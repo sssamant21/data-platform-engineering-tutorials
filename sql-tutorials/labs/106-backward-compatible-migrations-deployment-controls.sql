@@ -86,4 +86,28 @@ BEGIN
  RAISE NOTICE '106 synthetic migration assertions passed: 5 total, 3 copied, 2 missing, 5 compatible, 2 divergent, contract blocked';
 END
 $assert$;
+
+-- Policy truth-table regression: independent failure cases and one success.
+-- These inputs model readiness metrics, not actual deployment evidence.
+DO $gate_tests$
+DECLARE failures integer;
+BEGIN
+ WITH cases(label,missing,divergent,old_readers_retired,writers_synchronized,expected) AS (
+  VALUES ('ready',0,0,true,true,true),
+         ('missing',1,0,true,true,false),
+         ('divergent',0,1,true,true,false),
+         ('legacy_reader',0,0,false,true,false),
+         ('writer_unsynchronized',0,0,true,false,false),
+         ('multiple_failures',2,2,false,false,false)
+ ), evaluated AS (
+  SELECT *, (missing = 0 AND divergent = 0 AND old_readers_retired AND writers_synchronized) AS actual
+  FROM cases
+ )
+ SELECT count(*) INTO failures FROM evaluated WHERE actual IS DISTINCT FROM expected;
+ IF failures <> 0 THEN
+  RAISE EXCEPTION '106 readiness truth-table failures: %', failures;
+ END IF;
+ RAISE NOTICE '106 readiness truth-table: six synthetic cases passed';
+END
+$gate_tests$;
 ROLLBACK;
