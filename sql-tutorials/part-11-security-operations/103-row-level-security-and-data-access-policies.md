@@ -79,11 +79,11 @@ psql -X -v ON_ERROR_STOP=1 -d sql_tutorials \
   -f sql-tutorials/labs/103-row-level-security-data-access-policies.sql
 ```
 
-[Lab 103](../labs/103-row-level-security-data-access-policies.sql) runs inside `BEGIN READ ONLY` with version/database guards, local timeouts, inline synthetic rows, and a rollback. It **models** tenant filtering using ordinary SELECT predicates; it does not enable real RLS, create policies, alter roles, or inspect real tenant data. The lab checks two-way multiset equality using `EXCEPT ALL` and raises an exception on mismatches.
+[Lab 103](../labs/103-row-level-security-data-access-policies.sql) runs inside `BEGIN READ ONLY` with version/database guards, local timeouts, inline synthetic rows, and a rollback. It **models** tenant filtering using ordinary SELECT predicates; it does not enable real RLS, create policies, alter roles, or inspect real tenant data. The lab checks two-way multiset equality using `EXCEPT ALL` at two levels: aggregate rows (context, count, total amount) and exact visible records (context, order ID, tenant ID, amount). It raises an exception on missing, unexpected, or duplicate records even if aggregate totals match. The missing-context case must return no exact records; the aggregate result still contains its zero-count row.
 
 **Exercise A:** Verify tenant 10's three rows sum to 90.00. **Exercise B:** Verify tenant 20's two rows sum to 60.00. **Exercise C:** Verify no tenant-20 row appears in tenant-10's result. **Exercise D:** Explain why an absent tenant context should deny access. **Exercise E:** Design a separate *approved isolated* integration test that connects as the real application role and checks SELECT, INSERT, UPDATE, DELETE, owner bypass, and pooled-session behavior.
 
-**Calculated expectations:** 5 total orders, tenant 10: 3 rows/90.00, tenant 20: 2 rows/60.00, missing context: 0 rows, cross-tenant leakage: 0, assertion mismatches: 0. These are static calculations, not observed PostgreSQL output.
+**Calculated expectations:** 5 total orders, tenant 10: 3 rows/90.00, tenant 20: 2 rows/60.00, missing context: 0 rows, missing and unexpected exact records: 0 each, aggregate assertion mismatches: 0 in both directions. These expectations apply only to the synthetic model, not actual RLS enforcement. These are static calculations, not observed PostgreSQL output.
 
 ## 5. Troubleshooting, safety, and operational review (50–55 minutes)
 
