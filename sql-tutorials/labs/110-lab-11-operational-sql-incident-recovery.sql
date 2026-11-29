@@ -1,6 +1,6 @@
 -- Chapter 110: fictional incident/recovery decision exercise, not a real restore.
 -- Run ONLY against isolated PostgreSQL 18 database sql_tutorials, with nonproduction credentials.
--- Expected: 4 observations, 3 slow, 2 blocked, 1 plan review;
+-- Expected: 5 observations, 4 slow, 2 blocked, 1 plan review, 1 investigate;
 --           1 accepted recovery, 6 blocked; 1 source-only and 1 target-only row.
 \set ON_ERROR_STOP on
 -- Invoke with: psql -X -v ON_ERROR_STOP=1 -d sql_tutorials -f 110-lab-11-operational-sql-incident-recovery.sql
@@ -22,11 +22,12 @@ $guard$;
 
 WITH observations(query_id, duration_ms, blocked, plan_concern) AS (
  VALUES ('q01',90,false,false), ('q02',820,true,false),
-        ('q03',950,false,true), ('q04',710,true,true)
+        ('q03',950,false,true), ('q04',710,true,true), ('q05',500,false,false)
 )
 SELECT query_id, duration_ms,
  CASE WHEN blocked THEN 'BLOCKING'
       WHEN duration_ms >= 500 AND plan_concern THEN 'PLAN_REVIEW'
+      WHEN duration_ms >= 500 THEN 'INVESTIGATE'
       ELSE 'NORMAL' END AS triage
 FROM observations ORDER BY query_id;
 
@@ -63,18 +64,19 @@ SELECT (SELECT count(*) FROM source) AS source_rows,
 -- Expected: 3 | 90.00 | 3 | 90.00 | 2 | BLOCK
 
 DO $assert$
-DECLARE v_samples integer; v_slow integer; v_blocked integer; v_plan integer;
+DECLARE v_samples integer; v_slow integer; v_blocked integer; v_plan integer; v_investigate integer;
         v_accept integer; v_reject integer; v_source_only integer; v_target_only integer;
         v_source_sum numeric; v_target_sum numeric; v_source_rows integer; v_target_rows integer;
 BEGIN
  WITH observations(query_id, duration_ms, blocked, plan_concern) AS (
   VALUES ('q01',90,false,false), ('q02',820,true,false),
-         ('q03',950,false,true), ('q04',710,true,true)
+         ('q03',950,false,true), ('q04',710,true,true), ('q05',500,false,false)
  )
  SELECT count(*), count(*) FILTER (WHERE duration_ms >= 500),
         count(*) FILTER (WHERE blocked),
-        count(*) FILTER (WHERE NOT blocked AND duration_ms >= 500 AND plan_concern)
- INTO v_samples,v_slow,v_blocked,v_plan FROM observations;
+        count(*) FILTER (WHERE NOT blocked AND duration_ms >= 500 AND plan_concern),
+        count(*) FILTER (WHERE query_id = 'q05' AND (CASE WHEN blocked THEN 'BLOCKING' WHEN duration_ms >= 500 AND plan_concern THEN 'PLAN_REVIEW' WHEN duration_ms >= 500 THEN 'INVESTIGATE' ELSE 'NORMAL' END) = 'INVESTIGATE')
+ INTO v_samples,v_slow,v_blocked,v_plan,v_investigate FROM observations;
 
  WITH candidates(name, loss_min, rpo_min, restore_min, rto_min, checksum_ok, app_signoff, reconciled) AS (
   VALUES ('drill_a',3,5,18,30,true,true,true),
@@ -102,9 +104,9 @@ BEGIN
         (SELECT count(*) FROM source), (SELECT count(*) FROM target),
         (SELECT sum(amount) FROM source), (SELECT sum(amount) FROM target)
  INTO v_source_only,v_target_only,v_source_rows,v_target_rows,v_source_sum,v_target_sum;
- IF (v_samples,v_slow,v_blocked,v_plan,v_accept,v_reject,
+ IF (v_samples,v_slow,v_blocked,v_plan,v_investigate,v_accept,v_reject,
      v_source_only,v_target_only,v_source_rows,v_target_rows,v_source_sum,v_target_sum)
-    IS DISTINCT FROM (4,3,2,1,1,6,1,1,3,3,90.00::numeric,90.00::numeric) THEN
+    IS DISTINCT FROM (5,4,2,1,1,1,6,1,1,3,3,90.00::numeric,90.00::numeric) THEN
    RAISE EXCEPTION 'Chapter 110 assertions failed: samples %, slow %, blocked %, plan %, accepted %, rejected %, source_only %, target_only %',
      v_samples,v_slow,v_blocked,v_plan,v_accept,v_reject,v_source_only,v_target_only;
  END IF;
