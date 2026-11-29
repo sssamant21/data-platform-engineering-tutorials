@@ -1,7 +1,7 @@
 -- Chapter 110: fictional incident/recovery decision exercise, not a real restore.
 -- Run ONLY against isolated PostgreSQL 18 database sql_tutorials, with nonproduction credentials.
 -- Expected: 4 observations, 3 slow, 2 blocked, 1 plan review;
---           1 accepted recovery, 2 blocked; 1 source-only and 1 target-only row.
+--           1 accepted recovery, 6 blocked; 1 source-only and 1 target-only row.
 \set ON_ERROR_STOP on
 -- Invoke with: psql -X -v ON_ERROR_STOP=1 -d sql_tutorials -f 110-lab-11-operational-sql-incident-recovery.sql
 BEGIN READ ONLY;
@@ -33,7 +33,11 @@ FROM observations ORDER BY query_id;
 WITH candidates(name, loss_min, rpo_min, restore_min, rto_min, checksum_ok, app_signoff, reconciled) AS (
  VALUES ('drill_a',3,5,18,30,true,true,true),
         ('drill_b',8,5,20,30,true,true,true),
-        ('drill_c',2,5,24,30,true,false,true)
+        ('drill_c',2,5,24,30,true,false,true),
+        ('drill_d',2,5,31,30,true,true,true),
+        ('drill_e',2,5,24,30,false,true,true),
+        ('drill_f',2,5,24,30,true,true,false),
+        ('drill_g',2,5,24,30,NULL,true,true)
 )
 SELECT name,
  CASE WHEN loss_min <= rpo_min AND restore_min <= rto_min
@@ -75,13 +79,17 @@ BEGIN
  WITH candidates(name, loss_min, rpo_min, restore_min, rto_min, checksum_ok, app_signoff, reconciled) AS (
   VALUES ('drill_a',3,5,18,30,true,true,true),
          ('drill_b',8,5,20,30,true,true,true),
-         ('drill_c',2,5,24,30,true,false,true)
+         ('drill_c',2,5,24,30,true,false,true),
+        ('drill_d',2,5,31,30,true,true,true),
+        ('drill_e',2,5,24,30,false,true,true),
+        ('drill_f',2,5,24,30,true,true,false),
+        ('drill_g',2,5,24,30,NULL,true,true)
  ), decisions AS (
-  SELECT loss_min <= rpo_min AND restore_min <= rto_min
-     AND checksum_ok AND app_signoff AND reconciled AS accepted
+  SELECT name, (loss_min <= rpo_min AND restore_min <= rto_min
+     AND checksum_ok AND app_signoff AND reconciled) IS TRUE AS accepted
   FROM candidates
  )
- SELECT count(*) FILTER (WHERE accepted),count(*) FILTER (WHERE NOT accepted)
+ SELECT count(*) FILTER (WHERE accepted AND name = 'drill_a'),count(*) FILTER (WHERE NOT accepted AND name IN ('drill_b','drill_c','drill_d','drill_e','drill_f','drill_g'))
  INTO v_accept,v_reject FROM decisions;
 
  WITH source(order_id, amount) AS (
@@ -96,7 +104,7 @@ BEGIN
  INTO v_source_only,v_target_only,v_source_rows,v_target_rows,v_source_sum,v_target_sum;
  IF (v_samples,v_slow,v_blocked,v_plan,v_accept,v_reject,
      v_source_only,v_target_only,v_source_rows,v_target_rows,v_source_sum,v_target_sum)
-    IS DISTINCT FROM (4,3,2,1,1,2,1,1,3,3,90.00::numeric,90.00::numeric) THEN
+    IS DISTINCT FROM (4,3,2,1,1,6,1,1,3,3,90.00::numeric,90.00::numeric) THEN
    RAISE EXCEPTION 'Chapter 110 assertions failed: samples %, slow %, blocked %, plan %, accepted %, rejected %, source_only %, target_only %',
      v_samples,v_slow,v_blocked,v_plan,v_accept,v_reject,v_source_only,v_target_only;
  END IF;
