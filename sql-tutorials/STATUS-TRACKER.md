@@ -1,6 +1,16 @@
 # SQL Tutorials — Status Tracker
 
-## Current QA checkpoint — 2026-11-26
+## Current QA checkpoint — Chapters 103–108 (2026-11-28)
+
+- Authored/published: **120/120**.
+- Targeted SQL source/expected-output review: **108/120 (90%)**. [Consolidated evidence](labs/validation/SQL-STATIC-REVIEW-103-108-2026-11-28.md), commit `e42bcb20bf204fd1a43ec55462b2ea7d8d70423e`, fetched back and verified on main.
+- Previously reported scoped structural inspection: **120/120**; comprehensive Markdown/link and parser QA pending.
+- Independent editorial acceptance **0/120**; Markdown regression execution **0/16**; migration gate regression execution **0/6**; isolated PostgreSQL 18 runtime validation **0/120**.
+- Next: Chapters 109–114 targeted source review, then 115–120, comprehensive static QA and isolated runtime acceptance. No SQL executed or production access.
+
+Historical checkpoints below are retained; the checkpoint above supersedes them.
+
+## Historical QA checkpoint — 2026-11-26
 
 - Authored/published: **120/120**; no further chapter authoring required.
 - Targeted sequential SQL expected-output review: **84/120 (70%)**. The earlier November 15 tracker entry already recorded 84; the November 26 [consolidated evidence](labs/validation/SQL-STATIC-REVIEW-079-084-2026-11-26.md) (commit `101c5ed6ff89c0116493671a60f5b47ab9f73a39`, verified blob `e66d54f8943ecc54494182eedab1cf10034c23d0`) refreshes evidence for the same six chapters, not six additional chapters.
@@ -9,7 +19,7 @@
 - Chapter 085 preliminary targeted review: four customers, six orders, four paid orders totaling 72.50; pending-inclusive total 171.50; zero-activity customer preserved; exact multiset and reconciliation assertions enforced. The lab simulates a view contract and does not test actual view privileges. Chapter blob `4621d68863deba800f04fa093d05417ac8f12d47`, lab blob `100256b881fc2af46b9cf09c4bc25308f77e6668`. No SQL executed; do not increment consolidated count until next batch evidence is published.
 - Next: complete Chapters 085–090 targeted review, publish evidence, execute regression suite and comprehensive static QA, then isolated PostgreSQL 18 runtime acceptance. QA issue #50 remains the tracking reference.
 
-Historical entries below are retained as dated records; use this checkpoint for current counts.
+Historical entries below are retained as dated records.
 
 ## Chapter 062 targeted navigation and source QA (2026-11-23)
 
