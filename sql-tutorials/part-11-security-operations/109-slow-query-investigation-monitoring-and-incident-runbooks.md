@@ -8,7 +8,7 @@
 
 After this lesson you can distinguish query latency from system saturation, capture evidence safely, interpret PostgreSQL monitoring views, classify blocking versus expensive plans, create an incident timeline, and propose reversible remediation with verification. Prerequisites: [EXPLAIN (091)](../part-10-performance/091-read-execution-plans-with-explain.md), [locks and blocking (105)](105-locks-blocking-deadlocks-and-troubleshooting.md), [recovery concepts (108)](108-backup-recovery-and-restore-validation-concepts.md).
 
-**Scenario:** A fictional order-search API's p95 latency increases from 150 ms to 900 ms. Three query samples exceed 500 ms. Is the cause necessarily a missing index? No: blocking, resource pressure, plan changes, increased data volume, client/network time, or connection-pool waits may explain the symptom.
+**Scenario:** A fictional order-search API's p95 latency increases from 150 ms to 900 ms. Four synthetic query samples are at or above 500 ms. Is the cause necessarily a missing index? No: blocking, resource pressure, plan changes, increased data volume, client/network time, or connection-pool waits may explain the symptom.
 
 ## 2. Concepts, telemetry, and safe boundaries (5–15 minutes)
 
@@ -66,8 +66,9 @@ The plan node types and costs are **environment-dependent**, not a fixed expecte
 | q04 | 80 | no | no | normal |
 | q05 | 650 | yes | no | investigate blocking |
 | q06 | 240 | no | no | normal |
+| q07 | 500 | no | no | investigate |
 
-**Calculated:** six samples, three at or above 500 ms, two with blocking indicators, one with an index hypothesis. These are fictional values, not measurements. The [SQL lab](../labs/109-slow-query-monitoring-incident-runbook.sql) asserts the exact classifications.
+**Calculated:** seven samples, four at or above 500 ms, two with blocking indicators, one with an index hypothesis, and one unexplained slow sample. Blocking takes precedence; an unexplained slow query is not normal. These are fictional values, not measurements. The [SQL lab](../labs/109-slow-query-monitoring-incident-runbook.sql) asserts the exact classifications.
 
 ## 4. Hands-on exercise (30–50 minutes)
 
@@ -75,11 +76,11 @@ The plan node types and costs are **environment-dependent**, not a fixed expecte
 
 1. Inspect the [SQL lab](../labs/109-slow-query-monitoring-incident-runbook.sql). Verify `BEGIN READ ONLY`, PostgreSQL 18/database guards, transaction-local timeouts, and `ROLLBACK`.
 2. Execute with `psql -X -v ON_ERROR_STOP=1 -d sql_tutorials -f sql-tutorials/labs/109-slow-query-monitoring-incident-runbook.sql` from the repository root, using only the isolated lab connection. The guard refuses a different database or major version.
-3. Record the six classifications, the count of slow samples, and the blocking/index-hypothesis counts.
+3. Record the seven classifications, the count of slow samples, and the blocking/index-hypothesis counts.
 4. Explain why a blocking signal should be investigated before proposing an index for q02/q05.
 5. Draft a hypothetical incident note: impact, timeline, evidence, root-cause hypothesis (not confirmed), proposed mitigation, approval owner, rollback, and post-change checks.
 
-**Expected output (calculated, not runtime observed):** q01 NORMAL; q02 BLOCKING; q03 PLAN_REVIEW; q04 NORMAL; q05 BLOCKING; q06 NORMAL. Totals: six samples, three slow, two blocking, one plan-review, zero assertion mismatches. The SQL lab models decisions; it does not reproduce an actual slow query, capture production monitoring, or certify a mitigation.
+**Expected output (calculated, not runtime observed):** q01 NORMAL; q02 BLOCKING; q03 PLAN_REVIEW; q04 NORMAL; q05 BLOCKING; q06 NORMAL; q07 INVESTIGATE. Totals: seven samples, four slow, two blocking, one plan-review, one unexplained slow query, zero assertion mismatches. The SQL lab models decisions; it does not reproduce an actual slow query, capture production monitoring, or certify a mitigation.
 
 ## 5. Incident runbook, troubleshooting, and guardrails (50–55 minutes)
 
@@ -90,7 +91,7 @@ The plan node types and costs are **environment-dependent**, not a fixed expecte
 5. **Verify:** compare equivalent pre/post workload windows, error rates, p95/p99, throughput, wait time, and resource pressure; monitor for recurrence.
 6. **Close:** retain sanitized evidence, corrective actions, owners, rollback decision, and follow-up date.
 
-**Common pitfalls:** `pg_stat_activity` is a point-in-time snapshot; `pg_stat_statements` is optional and cumulative; p95 from six rows is not a reliable production SLO estimate; lock waits are not necessarily deadlocks; an estimated plan is not measured execution; an index can increase write and maintenance cost. Avoid unbounded monitoring queries, raw sensitive SQL logging, and any automatic backend termination.
+**Common pitfalls:** `pg_stat_activity` is a point-in-time snapshot; `pg_stat_statements` is optional and cumulative; p95 from seven rows is not a reliable production SLO estimate; lock waits are not necessarily deadlocks; an estimated plan is not measured execution; an index can increase write and maintenance cost. Avoid unbounded monitoring queries, raw sensitive SQL logging, and any automatic backend termination.
 
 ## 6. Review questions with answers and references (55–60 minutes)
 
