@@ -14,11 +14,11 @@ Use a disposable PostgreSQL **18** database named `sql_tutorials` with a nonprod
 
 ## 2. Scenario and decision model (5–15 min)
 
-A fictional order-ingestion service reports delayed requests and a planned recovery drill. Evidence includes four synthetic query observations, three synthetic recovery candidates, and source/target order snapshots. An incident commander needs an evidence-based recommendation—not an automatic termination, failover, or restore.
+A fictional order-ingestion service reports delayed requests and a planned recovery drill. Evidence includes five synthetic query observations, seven synthetic recovery candidates, and source/target order snapshots. An incident commander needs an evidence-based recommendation—not an automatic termination, failover, or restore.
 
 **Signal versus cause:** a high query duration may reflect locking, CPU/I/O contention, bad cardinality estimates, network delay, or workload changes. A lock wait does not prove a deadlock. A backup existing does not prove restorability. **RPO** is maximum acceptable data loss measured against a recovery point; **RTO** is maximum acceptable elapsed restoration time. Both must be approved for the service.
 
-Decision gates for a candidate recovery: `data_loss_min <= rpo_limit_min`, `restore_min <= rto_limit_min`, `checksum_ok`, `app_signoff`, and `reconciled`. A missing approval blocks promotion even when timings pass. The SQL models this logic; it does **not** measure a restore.
+Decision gates for a candidate recovery: `loss_min <= rpo_min`, `restore_min <= rto_min`, `checksum_ok`, `app_signoff`, and `reconciled`. A missing approval or unknown checksum status (NULL) blocks acceptance even when timings pass. The SQL models this logic; it does **not** measure a restore.
 
 ## 3. Walkthrough: classify query evidence (15–25 min)
 
@@ -30,8 +30,9 @@ Synthetic query samples:
 | q02 | 820 | yes | no | BLOCKING |
 | q03 | 950 | no | yes | PLAN_REVIEW |
 | q04 | 710 | yes | yes | BLOCKING |
+| q05 | 500 | no | no | INVESTIGATE |
 
-A simple rule prioritizes blocking over plan review; it is a **triage heuristic**, not a diagnosis. The lab should report **4 samples, 3 slow (>=500 ms), 2 blocked, 1 plan-review**. Do not extrapolate p95 or SLO compliance from four fictional observations.
+A simple rule prioritizes blocking over plan review; it is a **triage heuristic**, not a diagnosis. The lab should report **5 samples, 4 slow (>=500 ms), 2 blocked, 1 plan-review, 1 investigate**. Do not extrapolate p95 or SLO compliance from five fictional observations.
 
 **Portable pattern:**
 ```sql
@@ -39,11 +40,13 @@ WITH observations(query_id, duration_ms, blocked, plan_concern) AS (
   VALUES ('q01', 90, FALSE, FALSE),
          ('q02', 820, TRUE, FALSE),
          ('q03', 950, FALSE, TRUE),
-         ('q04', 710, TRUE, TRUE)
+         ('q04', 710, TRUE, TRUE),
+         ('q05', 500, FALSE, FALSE)
 )
 SELECT query_id,
        CASE WHEN blocked THEN 'BLOCKING'
             WHEN duration_ms >= 500 AND plan_concern THEN 'PLAN_REVIEW'
+            WHEN duration_ms >= 500 THEN 'INVESTIGATE'
             ELSE 'NORMAL' END AS triage
 FROM observations
 ORDER BY query_id;
@@ -58,18 +61,22 @@ In a *separately approved* real investigation, PostgreSQL's `pg_stat_activity`, 
 | drill_a | 3 / 5 | 18 / 30 | yes | yes | yes | ACCEPT |
 | drill_b | 8 / 5 | 20 / 30 | yes | yes | yes | BLOCK |
 | drill_c | 2 / 5 | 24 / 30 | yes | no | yes | BLOCK |
+| drill_d | 2 / 5 | 31 / 30 | yes | yes | yes | BLOCK |
+| drill_e | 2 / 5 | 24 / 30 | no | yes | yes | BLOCK |
+| drill_f | 2 / 5 | 24 / 30 | yes | yes | no | BLOCK |
+| drill_g | 2 / 5 | 24 / 30 | unknown (NULL) | yes | yes | BLOCK |
 
-Exactly **one** candidate passes. No candidate is executed. A failed gate requires an owner and remediation, not an override by the SQL exercise.
+Exactly **one** candidate passes and **six** are blocked. SQL CASE accepts only a TRUE conjunction; FALSE or UNKNOWN falls through to BLOCK. No candidate is executed. A failed gate requires an owner and remediation, not an override by the SQL exercise.
 
 ## 5. Hands-on lab (35–50 min)
 
 1. Confirm you are on a disposable PostgreSQL 18 database `sql_tutorials`; use a nonproduction connection and read the entire SQL file before running it.
 2. Execute the [lab SQL](../labs/110-lab-11-operational-sql-incident-recovery.sql) with `psql -X -v ON_ERROR_STOP=1 -d sql_tutorials -f sql-tutorials/labs/110-lab-11-operational-sql-incident-recovery.sql` from the repository root, with your already configured *isolated* connection. Never substitute a production DSN.
-3. Record the four classifications, recovery decisions, and snapshot reconciliation results. Expected: 4 query samples, 3 slow, 2 blocked, 1 plan review; 1 accepted recovery, 2 blocked; source/target snapshots have 3 rows each and totals 90.00 each, but **one source-only and one target-only row**.
-4. Explain why equal totals do **not** prove equal datasets. The modeled incident closure must remain **BLOCKED** because record-level reconciliation fails.
+3. Record the five classifications, recovery decisions, and snapshot reconciliation results. Expected: 5 query samples, 4 slow, 2 blocked, 1 plan review, 1 investigate; 1 accepted recovery, 6 blocked; source/target snapshots have 3 rows each and totals 90.00 each, but **one source-only and one target-only row**.
+4. Explain why equal totals do **not** prove equal datasets. The modeled incident closure must remain **BLOCK** because record-level reconciliation fails.
 5. Verify the SQL ends with `ROLLBACK`; it uses `BEGIN READ ONLY`, local timeouts, version/database guards, and in-memory `VALUES` only. Assertions raise an exception on unexpected results.
 
-**Expected notices:** `Chapter 110 synthetic assertions passed`. No tables, roles, settings, production data, backups, or real incidents are changed.
+**Expected notices:** `Chapter 110 synthetic assertions passed; no actual restore or incident validated`. No tables, roles, settings, production data, backups, or real incidents are changed.
 
 **Practice extension:** Explain how an incident decision changes if `drill_a` lacks app sign-off, or if the source-only discrepancy is resolved. Do not alter real recovery configuration. Optional: copy the `VALUES` query into a scratch file and change a fictional flag; distinguish the resulting simulated decision from an observed system outcome.
 
