@@ -71,4 +71,59 @@ BEGIN
  RAISE NOTICE 'Chapter 113 synthetic assertions passed: 5 deliveries, 4 unique events, 3 latest keys, 2 active orders, 80.00 total, 1 tombstone, 0 mismatches';
 END
 $assert$;
+-- Extended target-state regression: full-image events, globally unique cursor.
+-- Model two applications with immutable CTEs; no actual checkpoint is written.
+DO $extended$
+DECLARE diffs integer; replay_diffs integer; conflicts integer; blocked integer;
+BEGIN
+ WITH target(order_id,cursor_no,op,amount) AS (
+   VALUES (10,100,'U',50::numeric),(20,100,'U',30::numeric),
+          (40,100,'U',15::numeric),(50,110,'D',NULL::numeric)
+ ), events(cursor_no,event_id,order_id,op,amount) AS (
+   VALUES (101,'e101',10,'U',55::numeric),(104,'e104',10,'U',60::numeric),
+          (104,'e104',10,'U',60::numeric),(102,'e102',30,'I',20::numeric),
+          (103,'e103',20,'D',NULL::numeric),(99,'e99',40,'U',999::numeric),
+          (109,'e109',50,'U',999::numeric)
+ ), dedup AS (SELECT DISTINCT * FROM events),
+ bad_batch AS (
+   SELECT * FROM dedup UNION ALL SELECT 104,'e104',10,'U',999::numeric
+ ), conflict_ids AS (
+   SELECT event_id FROM bad_batch GROUP BY event_id HAVING count(*) > 1
+ ), candidates AS (
+   SELECT order_id,cursor_no,op,amount,0 AS priority FROM target
+   UNION ALL SELECT order_id,cursor_no,op,amount,1 FROM dedup
+ ), ranked AS (
+   SELECT *,row_number() OVER(PARTITION BY order_id ORDER BY cursor_no DESC,priority) AS rn
+   FROM candidates
+ ), applied AS (SELECT order_id,cursor_no,op,amount FROM ranked WHERE rn=1),
+ replay_candidates AS (
+   SELECT *,0 AS priority FROM applied
+   UNION ALL SELECT order_id,cursor_no,op,amount,1 FROM dedup
+ ), replay_ranked AS (
+   SELECT *,row_number() OVER(PARTITION BY order_id ORDER BY cursor_no DESC,priority) AS rn
+   FROM replay_candidates
+ ), replayed AS (SELECT order_id,cursor_no,op,amount FROM replay_ranked WHERE rn=1),
+ expected(order_id,cursor_no,op,amount) AS (
+   VALUES (10,104,'U',60::numeric),(20,103,'D',NULL::numeric),
+          (30,102,'I',20::numeric),(40,100,'U',15::numeric),(50,110,'D',NULL::numeric)
+ ), mismatch AS (
+   (SELECT * FROM applied EXCEPT ALL SELECT * FROM expected)
+   UNION ALL (SELECT * FROM expected EXCEPT ALL SELECT * FROM applied)
+ ), replay_mismatch AS (
+   (SELECT * FROM applied EXCEPT ALL SELECT * FROM replayed)
+   UNION ALL (SELECT * FROM replayed EXCEPT ALL SELECT * FROM applied)
+ ), gates(conflict_count,mismatch_count,durable_commit) AS (
+   VALUES (0,0,true),(1,0,true),(0,1,true),(0,0,false)
+ )
+ SELECT (SELECT count(*) FROM mismatch),(SELECT count(*) FROM replay_mismatch),
+        (SELECT count(*) FROM conflict_ids),
+        (SELECT count(*) FROM gates WHERE NOT (conflict_count=0 AND mismatch_count=0 AND durable_commit))
+ INTO diffs,replay_diffs,conflicts,blocked;
+ IF (diffs,replay_diffs,conflicts,blocked) IS DISTINCT FROM (0,0,1,3) THEN
+   RAISE EXCEPTION 'Extended CDC regression failed: state %, replay %, conflicts %, blocked %',
+     diffs,replay_diffs,conflicts,blocked;
+ END IF;
+ RAISE NOTICE 'Extended CDC regression: 0 state differences, 0 replay differences, 1 conflicting identity, 3 blocked gate scenarios';
+END
+$extended$;
 ROLLBACK;
