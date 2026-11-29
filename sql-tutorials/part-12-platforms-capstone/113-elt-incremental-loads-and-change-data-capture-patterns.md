@@ -70,6 +70,22 @@ The lab uses synthetic CTEs, a read-only transaction, version/database checks, t
 
 **Calculated expected results:** 5 delivered messages; 4 distinct events; 3 latest-key events; 2 active orders; total 80.00; one deleted order; zero assertion mismatches.
 
+### Extended target-state regression
+
+The second assertion block models an existing target with four keys, including a retained tombstone for order 50 at cursor 110. It adds a stale update for order 40 at cursor 99 and a stale update for order 50 at cursor 109. The simulation combines target and deduplicated incoming rows, selects the highest cursor per key, and prefers the existing target on equal cursors. It repeats the operation against the resulting state to check replay.
+
+| Order | Final cursor | Operation | Amount |
+|---:|---:|---|---:|
+| 10 | 104 | U | 60.00 |
+| 20 | 103 | D | NULL |
+| 30 | 102 | I | 20.00 |
+| 40 | 100 | U | 15.00 |
+| 50 | 110 | D | NULL |
+
+Calculated final state: three active orders totaling 95.00 and two tombstones. The extended block asserts zero bidirectional state differences, zero replay differences, one conflicting event identity in a separate deliberately invalid batch, and three blocked checkpoint scenarios (conflict, reconciliation failure, or missing durable commit). The fourth gate scenario is eligible. These are expected results, not observed execution results.
+
+The invalid batch is inspected separately; the lab does not execute a real rejection transaction. The gate uses synthetic inputs rather than measuring actual durability. This model assumes full-image events, unique source ordering positions for distinct events, and consistent payloads for previously applied positions. In production, validate event identity and cursor collisions before application, persist sufficient identity history, and quarantine conflicting payloads rather than resolving them arbitrarily. Partial-image updates require different merge logic.
+
 ## 5. Production design and troubleshooting (50–55 minutes)
 
 | Symptom | Likely cause | Safe action |
