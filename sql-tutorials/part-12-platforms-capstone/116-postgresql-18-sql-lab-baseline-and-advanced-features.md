@@ -85,6 +85,8 @@ psql -X -v ON_ERROR_STOP=1 -d sql_tutorials \
 
 **Calculated expected results:** five delivered events; three latest keys; two active keys; one tombstone; active amount total 70.00; three generated integers (1,2,3); zero mismatches between latest-event methods and the expected rows. A passing assertion notice is only meaningful if **actually observed** on an isolated PostgreSQL 18 runtime.
 
+**Additional tie-breaker regression (separate fixture):** Four synthetic events include `(101,2,1003,'U')`, `(101,2,1006,'D')`, `(101,1,1001,'U')`, and `(102,1,1002,'U')`, in the order `(order_id,event_seq,event_id,operation)`. Both latest-row methods must select `(101,2,1006,'D')` and `(102,1,1002,'U')`. The lab compares both methods against these exact expected rows using bidirectional `EXCEPT ALL` and raises an exception if any differences exist. Expected differences: zero. This fixture does not change the five-event walkthrough totals. A higher event ID wins here only because the synthetic source contract defines that ordering; real CDC requires a documented source ordering contract, and arbitrary unique IDs do not establish chronology. Runtime execution remains pending.
+
 ## 5. Validation, troubleshooting and production safeguards (50–55 minutes)
 
 - **Wrong database/version:** the guard raises an exception; stop and provision the correct isolated instance. Do not bypass the guard.
