@@ -43,6 +43,7 @@ DO $assert$
 DECLARE mismatch_count integer; total_count integer; known_count integer;
         null_count integer; grand_total numeric; lower_matches integer;
         ilike_matches integer; pagination_mismatches integer;
+        standard_ids integer[]; vendor_ids integer[];
 BEGIN
  WITH orders(order_id,region,amount) AS (
    VALUES (101,'East',40.00::numeric),(102,'East',NULL::numeric),
@@ -57,10 +58,12 @@ BEGIN
    UNION ALL
    (SELECT * FROM expected EXCEPT ALL SELECT * FROM actual)
  ), standard_page AS (
-   SELECT order_id FROM orders ORDER BY region,order_id FETCH FIRST 3 ROWS ONLY
+   SELECT order_id, row_number() OVER (ORDER BY region,order_id) AS position
+   FROM orders ORDER BY region,order_id FETCH FIRST 3 ROWS ONLY
  ), vendor_page AS (
-   SELECT order_id FROM orders ORDER BY region,order_id LIMIT 3
- ), expected_page(order_id) AS (VALUES (101),(102),(103)),
+   SELECT order_id, row_number() OVER (ORDER BY region,order_id) AS position
+   FROM orders ORDER BY region,order_id LIMIT 3
+ ), expected_page(order_id,position) AS (VALUES (101,1::bigint),(102,2::bigint),(103,3::bigint)),
  page_mismatch AS (
    (SELECT * FROM standard_page EXCEPT ALL SELECT * FROM expected_page)
    UNION ALL (SELECT * FROM expected_page EXCEPT ALL SELECT * FROM standard_page)
@@ -74,12 +77,16 @@ BEGIN
         (SELECT sum(coalesce(amount,0)) FROM orders),
         (SELECT count(*) FROM orders WHERE lower(region)=lower('east')),
         (SELECT count(*) FROM orders WHERE region ILIKE 'east'),
-        (SELECT count(*) FROM page_mismatch)
+        (SELECT count(*) FROM page_mismatch),
+        (SELECT array_agg(order_id ORDER BY position) FROM standard_page),
+        (SELECT array_agg(order_id ORDER BY position) FROM vendor_page)
  INTO mismatch_count,total_count,known_count,null_count,grand_total,
-      lower_matches,ilike_matches,pagination_mismatches;
+      lower_matches,ilike_matches,pagination_mismatches,standard_ids,vendor_ids;
  IF (mismatch_count,total_count,known_count,null_count,grand_total,
      lower_matches,ilike_matches,pagination_mismatches)
-    IS DISTINCT FROM (0,4,3,1,120.00::numeric,2,2,0) THEN
+    IS DISTINCT FROM (0,4,3,1,120.00::numeric,2,2,0)
+    OR standard_ids IS DISTINCT FROM ARRAY[101,102,103]
+    OR vendor_ids IS DISTINCT FROM ARRAY[101,102,103] THEN
    RAISE EXCEPTION 'Chapter 115 contract failed: mismatch %, rows %, known %, null %, total %, lower %, ilike %, page %',
      mismatch_count,total_count,known_count,null_count,grand_total,
      lower_matches,ilike_matches,pagination_mismatches;
