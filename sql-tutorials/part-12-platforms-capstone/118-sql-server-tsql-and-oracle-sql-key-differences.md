@@ -77,6 +77,13 @@ Calculated rows: 203/West and 204/West. SQL Server also supports `SELECT TOP (2)
 SELECT CASE WHEN '' IS NULL THEN 'null' ELSE 'not null' END AS classification;
 ```
 
+The SELECT above is valid in PostgreSQL and SQL Server. For Oracle releases requiring a FROM clause, use the following equivalent (also suitable for newer releases):
+
+```sql
+SELECT CASE WHEN '' IS NULL THEN 'null' ELSE 'not null' END AS classification
+FROM DUAL;
+```
+
 Oracle commonly classifies a zero-length character string as NULL, unlike PostgreSQL and SQL Server. This matters when migrating optional identifiers, external keys, CSV blanks, and audit fields. Explicitly define the source-to-target contract for empty versus missing values. Oracle's future behavior should not be assumed unchanged across all releases.
 
 ### 3.4 DML syntax differs: illustrative only
@@ -113,7 +120,7 @@ psql -X -v ON_ERROR_STOP=1 -d sql_tutorials \
 
 Tasks: (1) inspect the safety guard; (2) calculate regional counts and revenue; (3) retrieve page two using `OFFSET/FETCH`; (4) compare `COUNT(*)` and `COUNT(amount)`; (5) examine `NOT IN` with NULL versus `NOT EXISTS`; (6) verify assertion logic; (7) document why PostgreSQL results **do not certify** SQL Server or Oracle.
 
-**Calculated, not observed expectations:** five orders, four priced orders, one NULL, revenue 100.00, East 45.00, West 55.00, page IDs 203/204, one unmatched order ID (205) with `NOT EXISTS`, zero rows for `NOT IN` with a NULL-bearing exclusion set, and zero assertion differences.
+**Calculated, not observed expectations:** five orders, four priced orders, one NULL, revenue 100.00, East 3 orders / 2 priced / 45.00, West 2 orders / 2 priced / 55.00, page positions 3 and 4 containing 203/West and 204/West respectively, one unmatched order (205/East) with `NOT EXISTS`, zero rows for `NOT IN` with a NULL-bearing exclusion set, and zero assertion differences. The additional exact multiset assertion checks logical page positions and regions as well as the anti-join row; bidirectional `EXCEPT ALL` detects missing, extra, and duplicate rows. A mismatch raises an exception. These are source-derived expectations, not execution evidence.
 
 **Cross-engine acceptance design (not executed):** in separate disposable SQL Server and Oracle instances, record product/version, database compatibility level, session collation and settings, execution SQL, result rows, data types, query plans where appropriate, and error messages. Test empty string, nulls, pagination, identity, timestamp conversion, and concurrent upsert separately. Store reproducible evidence and mark each engine pass/fail; do not label this PostgreSQL lab a SQL Server or Oracle test.
 
