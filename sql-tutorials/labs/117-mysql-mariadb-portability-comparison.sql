@@ -99,4 +99,77 @@ BEGIN
   RAISE NOTICE 'Chapter 117 calculated assertions matched: 0 mismatches';
 END
 $assert$;
+-- Explicit case-sensitive grouping for the ASCII fixture (PostgreSQL C collation).
+WITH orders(order_id,region,amount) AS (
+  VALUES (101,'East',40.00::numeric(10,2)),
+         (102,'east',20.00::numeric(10,2)),
+         (103,'West',NULL::numeric(10,2)),
+         (104,'West',60.00::numeric(10,2))
+)
+SELECT region COLLATE "C" AS region_key, COUNT(*) AS orders,
+       COUNT(amount) AS known_amounts, SUM(amount) AS total
+FROM orders GROUP BY region COLLATE "C" ORDER BY region_key;
+-- Expected: East 1/1/40.00; West 2/1/60.00; east 1/1/20.00.
+
+DO $coverage$
+DECLARE mismatch_count bigint;
+        page_ids integer[];
+        page_regions text[];
+        excluded_ids integer[];
+        safe_ids integer[];
+BEGIN
+  WITH orders(order_id,region,amount) AS (
+    VALUES (101,'East',40.00::numeric(10,2)),
+           (102,'east',20.00::numeric(10,2)),
+           (103,'West',NULL::numeric(10,2)),
+           (104,'West',60.00::numeric(10,2))
+  ), observed AS (
+    SELECT 'exact'::text AS mode, region COLLATE "C" AS region_key,
+           COUNT(*) AS n, COUNT(amount) AS known, SUM(amount) AS total
+    FROM orders GROUP BY region COLLATE "C"
+    UNION ALL
+    SELECT 'normalized', lower(region COLLATE "C"), COUNT(*),
+           COUNT(amount), SUM(COALESCE(amount,0))
+    FROM orders GROUP BY lower(region COLLATE "C")
+  ), expected(mode,region_key,n,known,total) AS (
+    VALUES ('exact','East' COLLATE "C",1::bigint,1::bigint,40::numeric),
+           ('exact','West',2,1,60),('exact','east',1,1,20),
+           ('normalized','east',2,2,60),('normalized','west',2,1,60)
+  ), differences AS (
+    (SELECT * FROM observed EXCEPT ALL SELECT * FROM expected)
+    UNION ALL
+    (SELECT * FROM expected EXCEPT ALL SELECT * FROM observed)
+  )
+  SELECT COUNT(*) INTO mismatch_count FROM differences;
+  IF mismatch_count <> 0 THEN
+    RAISE EXCEPTION 'Chapter 117 grouping mismatch: %', mismatch_count;
+  END IF;
+
+  WITH orders(order_id,region) AS (
+    VALUES (101,'East'),(102,'east'),(103,'West'),(104,'West')
+  ), ranked AS (
+    SELECT *, ROW_NUMBER() OVER (ORDER BY order_id) AS pos FROM orders
+  ), page AS (
+    SELECT * FROM ranked ORDER BY order_id LIMIT 2 OFFSET 1
+  )
+  SELECT array_agg(order_id ORDER BY pos), array_agg(region ORDER BY pos)
+    INTO page_ids,page_regions FROM page;
+  IF page_ids IS DISTINCT FROM ARRAY[102,103]
+     OR page_regions IS DISTINCT FROM ARRAY['east','West']::text[] THEN
+    RAISE EXCEPTION 'Chapter 117 ordered page mismatch';
+  END IF;
+
+  WITH ids(id) AS (VALUES (101),(102),(103),(104)),
+       excluded(id) AS (VALUES (101),(102),(103),(NULL::integer))
+  SELECT ARRAY(SELECT id FROM ids WHERE id NOT IN (SELECT id FROM excluded) ORDER BY id),
+         ARRAY(SELECT i.id FROM ids i WHERE NOT EXISTS
+               (SELECT 1 FROM excluded e WHERE e.id=i.id) ORDER BY i.id)
+    INTO excluded_ids,safe_ids;
+  IF excluded_ids IS DISTINCT FROM ARRAY[]::integer[]
+     OR safe_ids IS DISTINCT FROM ARRAY[104] THEN
+    RAISE EXCEPTION 'Chapter 117 NULL anti-join mismatch';
+  END IF;
+  RAISE NOTICE 'Chapter 117 additional grouping, pagination and anti-join assertions matched';
+END
+$coverage$;
 ROLLBACK;
