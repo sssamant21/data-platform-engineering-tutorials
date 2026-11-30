@@ -12,11 +12,11 @@ Prerequisites: [003 — PostgreSQL 18 lab setup](../part-01-fundamentals/003-set
 
 ## 2. Architecture and contract (5–15 minutes)
 
-**Synthetic source events → delivery deduplication → latest event per order → active order fact → daily region KPI → quality gate.** This is a *query-only simulation*, not a deployed Kafka connector, production ETL job, or disaster-recovery exercise.
+**Synthetic source events → delivery deduplication → latest event per order → active order fact → current-state regional KPI → quality gate.** This is a *query-only simulation*, not a deployed Kafka connector, production ETL job, or disaster-recovery exercise.
 
 **Timestamp interpretation:** The sample labels timestamps as UTC but uses PostgreSQL `timestamp without time zone` literals. PostgreSQL does not store or enforce a time zone for that type: UTC is an input-data convention in this synthetic exercise. A real CDC pipeline must specify source time-zone semantics, normalize timestamps consistently, and validate `timestamptz` conversion where appropriate; do not assume that attaching a UTC label performs conversion.
 
-Each delivered message has an immutable `event_id`, business key `order_id`, timestamp `event_ts`, operation `U` (upsert) or `D` (delete), region and amount. Event identity is distinct from business-key identity: a retry can repeat an event, while an order can legitimately have multiple different events. An ordering tie uses `event_id` after timestamp; real systems require a trustworthy monotonic source sequence/LSN and documented conflict rules. The analytical grain is **one active row per order**, not one row per event. Never discard delete events before selecting the latest state.
+Each delivered message has an immutable `event_id`, business key `order_id`, timestamp `event_ts`, operation `U` (upsert) or `D` (delete), region and amount. Event identity is distinct from business-key identity: a retry can repeat an event, while an order can legitimately have multiple different events. The original fixture uses `event_id` after timestamp only because its synthetic ordering is known. The independent regression below instead uses a trustworthy per-order source sequence. Real systems require an authoritative source sequence/LSN and documented conflict rules; arbitrary event IDs and arrival order are not chronological evidence. The analytical grain is **one active row per order**, not one row per event. Never discard delete events before selecting the latest state.
 
 The SQL uses standard-style `WITH`, `ROW_NUMBER`, `CASE`, `GROUP BY`, and `EXCEPT` concepts. `VALUES` with PostgreSQL casts, `DO` blocks, `SET LOCAL`, `EXCEPT ALL`, `current_setting` and transaction-local guardrails are **PostgreSQL-specific lab mechanics**. Snowflake and BigQuery offer `QUALIFY` for post-window filtering, but syntax, types, timestamp semantics, partition pruning and costs must be separately tested; no cross-engine execution is claimed.
 
@@ -63,6 +63,30 @@ Run from the repository root; set a local sandbox connection via normal `PGHOST`
 **Exercise C (5 min):** Reconcile region totals to the active fact. Verify the exact assertions report zero differences; this is a calculated expectation until the SQL is actually run.
 
 **Exercise D (5 min):** Modify the *copy in your disposable workspace* to add a second retry of event 4. Predict that unique event count and final revenue remain unchanged. Restore the original file before recording acceptance.
+
+### Regression acceptance: exact records and replay
+
+The original fixture asserts the following complete active-record projection:
+
+| Order | Event | Region | Amount |
+|---:|---:|---|---:|
+| 701 | 3 | East | 55.00 |
+| 703 | 4 | West | 30.00 |
+| 704 | 6 | East | 15.00 |
+
+Bidirectional `EXCEPT ALL` compares observed and expected multisets, detecting missing, extra, duplicate or changed records even if totals match.
+
+The independent regression uses five unique events with intentionally nonchronological event IDs. For order 801, event 90 (sequence 1, upsert 15) precedes event 10 (sequence 2, delete); for order 802, event 80 (sequence 1, upsert 10) precedes event 20 (sequence 2, upsert 25). Both pairs share a timestamp. Order 803 has event 30 (sequence 1, upsert 5). Sequence, not arrival order or event ID, determines latest state.
+
+| Scenario | Deliveries | Expected latest states |
+|---|---:|---|
+| Original regression batch | 5 | 801 deleted; 802 West 25; 803 East 5 |
+| Full batch replay | 10 | Identical to original regression batch |
+| Conflicting payload for event 20 (amount 999) | 6 | Entire scenario excluded; one conflicting event ID |
+
+The regression also excludes scenarios with conflicting per-order source sequences; the fixture does not independently inject a sequence-only conflict. The first two scenarios each retain three latest states (including the tombstone), with two active orders totaling 30. The third demonstrates query-level batch rejection, not durable quarantine or transactional checkpoint recovery. Replay equivalence is a read-only result comparison, not proof of persistent sink idempotency.
+
+All results above are calculated expectations. A successful isolated execution must emit both assertion notices and complete rollback with exit code zero.
 
 ## 5. Operational acceptance and troubleshooting (50–55 minutes)
 
