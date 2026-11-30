@@ -107,4 +107,59 @@ BEGIN
  RAISE NOTICE 'Chapter 120 exact-result assertions matched: zero mismatches';
 END
 $assert$;
+
+-- Independent regression: source sequence is authoritative within each order.
+-- Event IDs deliberately do not follow source sequence; arrival order is shuffled.
+DO $regression$
+DECLARE mismatches integer;
+BEGIN
+ WITH fixture(event_id,order_id,source_seq,event_ts,operation,region,amount) AS (
+  VALUES
+  (10,801,2,'2026-01-02 00:00'::timestamp,'D','East',NULL::numeric),
+  (90,801,1,'2026-01-02 00:00'::timestamp,'U','East',15::numeric),
+  (20,802,2,'2026-01-02 00:00'::timestamp,'U','West',25::numeric),
+  (80,802,1,'2026-01-02 00:00'::timestamp,'U','West',10::numeric),
+  (30,803,1,'2026-01-01 23:59:59.999999'::timestamp,'U','East',5::numeric)
+ ), deliveries AS (
+  SELECT 1 AS scenario, f.* FROM fixture f
+  UNION ALL SELECT 2, f.* FROM fixture f
+  UNION ALL SELECT 2, f.* FROM fixture f
+  UNION ALL SELECT 3, f.* FROM fixture f
+  UNION ALL SELECT 3, event_id,order_id,source_seq,event_ts,operation,region,999::numeric
+    FROM fixture WHERE event_id=20
+ ), unique_events AS (
+  SELECT DISTINCT * FROM deliveries
+ ), conflicts AS (
+  SELECT scenario,event_id FROM unique_events GROUP BY scenario,event_id HAVING COUNT(*)>1
+ ), sequence_conflicts AS (
+  SELECT scenario,order_id,source_seq FROM unique_events
+  GROUP BY scenario,order_id,source_seq HAVING COUNT(*)>1
+ ), accepted AS (
+  SELECT u.* FROM unique_events u
+  WHERE NOT EXISTS (SELECT 1 FROM conflicts c WHERE c.scenario=u.scenario)
+    AND NOT EXISTS (SELECT 1 FROM sequence_conflicts c WHERE c.scenario=u.scenario)
+ ), ranked AS (
+  SELECT *,ROW_NUMBER() OVER (PARTITION BY scenario,order_id ORDER BY source_seq DESC) AS rn
+  FROM accepted
+ ), observed AS (
+  SELECT scenario,order_id,event_id,operation,region,amount FROM ranked WHERE rn=1
+ ), expected(scenario,order_id,event_id,operation,region,amount) AS (
+  VALUES (1,801,10,'D','East',NULL::numeric),(1,802,20,'U','West',25::numeric),
+         (1,803,30,'U','East',5::numeric),(2,801,10,'D','East',NULL::numeric),
+         (2,802,20,'U','West',25::numeric),(2,803,30,'U','East',5::numeric)
+ ), differences AS (
+  (SELECT * FROM observed EXCEPT ALL SELECT * FROM expected)
+  UNION ALL (SELECT * FROM expected EXCEPT ALL SELECT * FROM observed)
+ )
+ SELECT (SELECT COUNT(*) FROM differences)
+      + CASE WHEN (SELECT COUNT(*) FROM conflicts)=1
+              AND EXISTS (SELECT 1 FROM conflicts WHERE scenario=3 AND event_id=20)
+             THEN 0 ELSE 1 END
+ INTO mismatches;
+ IF mismatches <> 0 THEN
+  RAISE EXCEPTION 'Chapter 120 replay/order/conflict regression failed: %',mismatches;
+ END IF;
+ RAISE NOTICE 'Chapter 120 replay/order/conflict regression matched';
+END
+$regression$;
 ROLLBACK;
