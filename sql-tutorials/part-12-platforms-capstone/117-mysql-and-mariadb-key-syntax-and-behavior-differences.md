@@ -111,6 +111,8 @@ Tasks: (1) inspect the guards and timeouts; (2) count NULL versus non-NULL amoun
 
 **Calculated expectations:** four orders; three non-NULL amounts; one NULL; overall known total 120.00; two normalized regions each totaling 60.00; page IDs 102 and 103; `NOT IN` with a NULL-bearing set returns zero rows; equivalent NULL-safe `NOT EXISTS` returns ID 104; zero assertion differences. These values have **not** been observed in PostgreSQL 18.
 
+**Additional regression coverage:** The companion lab explicitly groups the ASCII fixture using PostgreSQL's `COLLATE "C"` (three exact-case groups: East 1/1/40.00, West 2/1/60.00, east 1/1/20.00; values are row count / known amount count / total). Normalized groups are east 2/2/60.00 and west 2/1/60.00. The lab compares complete group rows using bidirectional `EXCEPT ALL`, checks ordered arrays of page IDs and regions (102/east, 103/West), and asserts an empty array for NULL-bearing `NOT IN` versus [104] for `NOT EXISTS`. These are calculated expectations; the assertions raise exceptions on mismatches. The C collation is a PostgreSQL-specific control for this ASCII fixture, not evidence of equivalent MySQL or MariaDB collation behavior. Runtime execution remains pending.
+
 **Additional dialect acceptance exercise (design only):** For a disposable MySQL and a separate disposable MariaDB instance, draft a matrix recording server version, `SELECT @@sql_mode`, `SELECT @@collation_connection`, table collation, storage engine, expected and observed case grouping, NULL behavior, duplicate-key handling, and transaction rollback. Do not copy PostgreSQL's `DO`, `jsonb`, `ILIKE`, or `EXCEPT ALL` lab assertions directly: rewrite using supported target syntax.
 
 ## 5. Troubleshooting and DBRE/SRE guardrails (50–55 minutes)
