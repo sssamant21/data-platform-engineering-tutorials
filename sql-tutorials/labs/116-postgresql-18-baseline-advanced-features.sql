@@ -84,4 +84,37 @@ BEGIN
  RAISE NOTICE 'Chapter 116 assertions passed: 5 events, 3 keys, 2 active, 1 tombstone, total 70, series 3, mismatches 0';
 END
 $assert$;
+-- Explicit tie regression: same business key and sequence, distinct event IDs.
+-- Higher event ID wins only under this synthetic source ordering contract.
+DO $tie$
+DECLARE
+  mismatches integer;
+BEGIN
+  WITH events(order_id,event_seq,event_id,operation) AS (
+    VALUES (101,2,1003,'U'), (101,2,1006,'D'), (101,1,1001,'U'),
+           (102,1,1002,'U')
+  ), latest AS (
+    SELECT DISTINCT ON (order_id) *
+    FROM events ORDER BY order_id,event_seq DESC,event_id DESC
+  ), ranked AS (
+    SELECT *, ROW_NUMBER() OVER (
+      PARTITION BY order_id ORDER BY event_seq DESC,event_id DESC
+    ) AS rn FROM events
+  ), expected(order_id,event_seq,event_id,operation) AS (
+    VALUES (101,2,1006,'D'), (102,1,1002,'U')
+  ), window_actual AS (
+    SELECT order_id,event_seq,event_id,operation FROM ranked WHERE rn=1
+  ), differences AS (
+    (SELECT * FROM latest EXCEPT ALL SELECT * FROM expected)
+    UNION ALL (SELECT * FROM expected EXCEPT ALL SELECT * FROM latest)
+    UNION ALL (SELECT * FROM window_actual EXCEPT ALL SELECT * FROM expected)
+    UNION ALL (SELECT * FROM expected EXCEPT ALL SELECT * FROM window_actual)
+  )
+  SELECT COUNT(*) INTO mismatches FROM differences;
+  IF mismatches IS DISTINCT FROM 0 THEN
+    RAISE EXCEPTION 'Chapter 116 tie regression failed: % differences', mismatches;
+  END IF;
+  RAISE NOTICE 'Chapter 116 tie regression passed: 0 differences';
+END
+$tie$;
 ROLLBACK;
