@@ -44,7 +44,7 @@ Use this fictional CDC delivery stream (amount is in hypothetical currency units
 
 **Timestamp semantics:** The `event_ts (UTC)` label describes the synthetic source-data convention only. The PostgreSQL companion lab uses `timestamp without time zone`, which stores a wall-clock value without a UTC offset or time-zone enforcement. In a real CDC pipeline, retain an explicit source time-zone contract and normalize instants deliberately (for example, using PostgreSQL `timestamptz` with explicit conversion). Snowflake and BigQuery timestamp types and conversions require separate dialect tests. This clarification does not change the calculated results.
 
-**Portable-style pattern (CTE + ROW_NUMBER):** Use a unique, stable ordering key to break timestamp ties.
+**Portable-style pattern (CTE + ROW_NUMBER):** Use a source-defined ordering key to break timestamp ties. In this synthetic fixture, `event_id` represents a monotonically increasing source sequence for each order. A random UUID may make sorting deterministic but does not establish which event occurred last. In production, use the source commit position and intra-transaction sequence (or another documented ordering contract), and reject or quarantine unresolved conflicting ties.
 
 ```sql
 WITH ranked AS (
@@ -56,7 +56,7 @@ WITH ranked AS (
 )
 SELECT order_id, amount
 FROM ranked
-WHERE rn = 1 AND operation <> 'D'
+WHERE rn = 1 AND operation = 'U'
 ORDER BY order_id;
 ```
 
@@ -74,7 +74,7 @@ QUALIFY ROW_NUMBER() OVER (
 ) = 1;
 ```
 
-This returns the three latest-key events, including the delete for order 502. To filter active orders, wrap this result in an outer SELECT with `WHERE operation <> 'D'`. A WHERE clause on the same SELECT runs before QUALIFY and can give the wrong answer.
+This returns the three latest-key events, including the delete for order 502. To filter active orders, wrap this result in an outer SELECT with `WHERE operation = 'U'`. A WHERE clause on the same SELECT runs before QUALIFY and can give the wrong answer.
 
 **Half-open time window:** For timestamps, prefer `event_ts >= TIMESTAMP '2026-01-01 00:00:00' AND event_ts < TIMESTAMP '2026-01-02 00:00:00'` to avoid missing fractional seconds at day end. BigQuery and Snowflake timestamp literal/type syntax and timezone conversions must be verified separately. When querying a partitioned BigQuery table, ensure the predicate is compatible with its partitioning expression.
 
@@ -88,7 +88,21 @@ The companion [Chapter 119 SQL lab](../labs/119-snowflake-bigquery-cloud-analyti
 2. From a trusted local PostgreSQL 18 `psql` client, run `psql -X -v ON_ERROR_STOP=1 -d sql_tutorials -f sql-tutorials/labs/119-snowflake-bigquery-cloud-analytical-patterns.sql` (adjust path to your working directory). The guard aborts if the database/version does not match.
 3. Compare the latest-event query to the deliberately incorrect prefiltered-delete query. Observe how delete tombstones affect correctness.
 4. Confirm the exact-result assertions and rollback. **Expected, not runtime-observed:** six delivered events, three distinct keys, three latest-key events, two active orders, active sum 90.00, one tombstone, three first-day events, zero mismatches.
-5. For an optional **separate, approved sandbox** on each cloud platform, port the synthetic dataset, execute the QUALIFY form, compare output row-for-row, and record query IDs, SQL dialect/version, scan metrics, and cost controls. Do not run unbounded queries against paid or production datasets.
+5. Inspect the independent tie/boundary regression fixture described below.
+6. For an optional **separate, approved sandbox** on each cloud platform, port the synthetic dataset, execute the QUALIFY form, compare output row-for-row, and record query IDs, SQL dialect/version, scan metrics, and cost controls. Do not run unbounded queries against paid or production datasets.
+
+**Independent regression fixture (calculated expectations):** The lab also tests six events for orders 601–603. Event IDs are synthetic source sequence numbers; timestamps are wall-clock values under the stated UTC convention.
+
+| Event ID | Order | Timestamp | Operation | Amount |
+|---:|---:|---|---|---:|
+| 1 | 601 | 2026-01-01 00:00:00 | U | 10.00 |
+| 2 | 601 | 2026-01-01 23:59:59.999999 | U | 15.00 |
+| 3 | 601 | 2026-01-01 23:59:59.999999 | D | NULL |
+| 4 | 602 | 2026-01-02 00:00:00 | U | 20.00 |
+| 5 | 602 | 2026-01-02 00:00:00 | U | 25.00 |
+| 6 | 603 | 2025-12-31 23:59:59.999999 | U | 5.00 |
+
+The latest events are 3, 5 and 6. Active events are 5 and 6 (total 30.00); event 3 is a tombstone. The deliberately wrong prefiltered query returns events 2, 5 and 6 (total 45.00), resurrecting order 601. The January 1 half-open window includes exactly events 1, 2 and 3; it excludes both January 2 midnight events and the preceding day's last microsecond. The lab compares complete rows for all four scenarios using bidirectional `EXCEPT ALL`, which detects missing, extra and duplicate rows. Zero differences are expected; any mismatch raises an exception. These are source-derived expectations, not observed execution results. The fixture assumes only U and D operations; real pipelines must explicitly map inserts, updates, deletes and unknown operations.
 
 **Practice:** Change event 5 from D to U with amount 25.00 in a disposable copy of the CTE. Predict three active orders and total 115.00; then restore the original. Add a duplicate delivery and reason about a stable deduplication key. Explain why timestamp alone is not sufficient if events tie.
 
