@@ -100,4 +100,61 @@ BEGIN
  RAISE NOTICE 'Chapter 119 exact-result assertions matched: zero mismatches';
 END
 $assert$;
+-- Independent regression fixture: event_id is a synthetic source sequence,
+-- not an arbitrary UUID. Equal timestamps require a source ordering contract.
+DO $regression$
+DECLARE mismatch_count integer;
+BEGIN
+ WITH events(event_id,order_id,event_ts,operation,amount) AS (
+  VALUES (1,601,TIMESTAMP '2026-01-01 00:00:00','U',10::numeric),
+         (2,601,TIMESTAMP '2026-01-01 23:59:59.999999','U',15::numeric),
+         (3,601,TIMESTAMP '2026-01-01 23:59:59.999999','D',NULL::numeric),
+         (4,602,TIMESTAMP '2026-01-02 00:00:00','U',20::numeric),
+         (5,602,TIMESTAMP '2026-01-02 00:00:00','U',25::numeric),
+         (6,603,TIMESTAMP '2025-12-31 23:59:59.999999','U',5::numeric)
+ ), ranked AS (
+  SELECT *, ROW_NUMBER() OVER (
+   PARTITION BY order_id ORDER BY event_ts DESC,event_id DESC
+  ) AS rn FROM events
+ ), wrong_ranked AS (
+  SELECT *, ROW_NUMBER() OVER (
+   PARTITION BY order_id ORDER BY event_ts DESC,event_id DESC
+  ) AS rn FROM events WHERE operation='U'
+ ), observed(scenario,event_id,order_id,event_ts,operation,amount) AS (
+  SELECT 'latest'::text,event_id,order_id,event_ts,operation,amount
+    FROM ranked WHERE rn=1
+  UNION ALL
+  SELECT 'active',event_id,order_id,event_ts,operation,amount
+    FROM ranked WHERE rn=1 AND operation='U'
+  UNION ALL
+  SELECT 'wrong',event_id,order_id,event_ts,operation,amount
+    FROM wrong_ranked WHERE rn=1
+  UNION ALL
+  SELECT 'first_day',event_id,order_id,event_ts,operation,amount
+    FROM events WHERE event_ts >= TIMESTAMP '2026-01-01 00:00:00'
+                  AND event_ts < TIMESTAMP '2026-01-02 00:00:00'
+ ), expected(scenario,event_id,order_id,event_ts,operation,amount) AS (
+  VALUES ('latest',3,601,TIMESTAMP '2026-01-01 23:59:59.999999','D',NULL::numeric),
+         ('latest',5,602,TIMESTAMP '2026-01-02 00:00:00','U',25::numeric),
+         ('latest',6,603,TIMESTAMP '2025-12-31 23:59:59.999999','U',5::numeric),
+         ('active',5,602,TIMESTAMP '2026-01-02 00:00:00','U',25::numeric),
+         ('active',6,603,TIMESTAMP '2025-12-31 23:59:59.999999','U',5::numeric),
+         ('wrong',2,601,TIMESTAMP '2026-01-01 23:59:59.999999','U',15::numeric),
+         ('wrong',5,602,TIMESTAMP '2026-01-02 00:00:00','U',25::numeric),
+         ('wrong',6,603,TIMESTAMP '2025-12-31 23:59:59.999999','U',5::numeric),
+         ('first_day',1,601,TIMESTAMP '2026-01-01 00:00:00','U',10::numeric),
+         ('first_day',2,601,TIMESTAMP '2026-01-01 23:59:59.999999','U',15::numeric),
+         ('first_day',3,601,TIMESTAMP '2026-01-01 23:59:59.999999','D',NULL::numeric)
+ ), differences AS (
+  (SELECT * FROM observed EXCEPT ALL SELECT * FROM expected)
+  UNION ALL
+  (SELECT * FROM expected EXCEPT ALL SELECT * FROM observed)
+ )
+ SELECT COUNT(*) INTO mismatch_count FROM differences;
+ IF mismatch_count <> 0 THEN
+  RAISE EXCEPTION 'Chapter 119 tie/boundary regression failed: % differences',mismatch_count;
+ END IF;
+ RAISE NOTICE 'Chapter 119 tie/boundary regression matched: zero mismatches';
+END
+$regression$;
 ROLLBACK;
