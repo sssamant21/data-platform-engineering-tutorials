@@ -95,12 +95,22 @@ BEGIN
   ('total_revenue',100::numeric),('east_orders',2::numeric),
   ('east_revenue',70::numeric),('west_orders',1::numeric),
   ('west_revenue',30::numeric)
+ ), expected_active(order_id,event_id,region,amount) AS (
+  VALUES (701,3,'East',55::numeric),(703,4,'West',30::numeric),
+         (704,6,'East',15::numeric)
+ ), actual_active AS (
+  SELECT order_id,event_id,region,amount FROM active
+ ), active_differences AS (
+  (SELECT * FROM actual_active EXCEPT ALL SELECT * FROM expected_active)
+  UNION ALL
+  (SELECT * FROM expected_active EXCEPT ALL SELECT * FROM actual_active)
  ), differences AS (
   (SELECT * FROM observed EXCEPT ALL SELECT * FROM expected)
   UNION ALL
   (SELECT * FROM expected EXCEPT ALL SELECT * FROM observed)
  )
- SELECT COUNT(*) INTO mismatch_count FROM differences;
+ SELECT (SELECT COUNT(*) FROM differences)
+      + (SELECT COUNT(*) FROM active_differences) INTO mismatch_count;
  IF mismatch_count <> 0 THEN
   RAISE EXCEPTION 'Chapter 120 assertions failed: % mismatches',mismatch_count;
  END IF;
