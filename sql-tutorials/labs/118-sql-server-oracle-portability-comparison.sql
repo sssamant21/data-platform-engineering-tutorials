@@ -67,6 +67,8 @@ BEGIN
    UNION ALL SELECT 'nulls',(COUNT(*)-COUNT(amount))::numeric FROM orders
    UNION ALL SELECT 'revenue',SUM(amount) FROM orders
    UNION ALL SELECT 'east_rows',COUNT(*)::numeric FROM orders WHERE region='East'
+   UNION ALL SELECT 'east_priced',COUNT(amount)::numeric FROM orders WHERE region='East'
+   UNION ALL SELECT 'west_priced',COUNT(amount)::numeric FROM orders WHERE region='West'
    UNION ALL SELECT 'east_revenue',SUM(amount) FROM orders WHERE region='East'
    UNION ALL SELECT 'west_rows',COUNT(*)::numeric FROM orders WHERE region='West'
    UNION ALL SELECT 'west_revenue',SUM(amount) FROM orders WHERE region='West'
@@ -75,17 +77,14 @@ BEGIN
    UNION ALL SELECT 'not_in_rows',(
      WITH excluded(id) AS (VALUES (201),(202),(203),(204),(NULL::integer))
      SELECT COUNT(*)::numeric FROM orders o WHERE o.order_id NOT IN (SELECT id FROM excluded))
-   UNION ALL SELECT 'not_exists_id',(
-     WITH excluded(id) AS (VALUES (201),(202),(203),(204),(NULL::integer))
-     SELECT MAX(o.order_id)::numeric FROM orders o WHERE NOT EXISTS (
-       SELECT 1 FROM excluded e WHERE e.id=o.order_id))
+
  ),
  expected(metric,n) AS (
    VALUES ('rows',5::numeric),('priced',4::numeric),('nulls',1::numeric),
           ('revenue',100::numeric),('east_rows',3::numeric),('east_revenue',45::numeric),
-          ('west_rows',2::numeric),('west_revenue',55::numeric),
+          ('east_priced',2::numeric),('west_priced',2::numeric),('west_rows',2::numeric),('west_revenue',55::numeric),
           ('page_1',203::numeric),('page_2',204::numeric),
-          ('not_in_rows',0::numeric),('not_exists_id',205::numeric)
+          ('not_in_rows',0::numeric)
  ),
  differences AS (
   (SELECT * FROM observed EXCEPT ALL SELECT * FROM expected)
@@ -99,4 +98,32 @@ BEGIN
  RAISE NOTICE 'Chapter 118 calculated assertions matched: zero mismatches';
 END
 $assert$;
+-- Exact multiset check for the anti-join and position-aware page.
+DO $exact$
+DECLARE mismatches bigint;
+BEGIN
+ WITH orders(order_id,region) AS (
+   VALUES (201,'East'),(202,'East'),(203,'West'),(204,'West'),(205,'East')
+ ), excluded(id) AS (VALUES (201),(202),(203),(204),(NULL::integer)),
+ ranked AS (
+   SELECT order_id,region,ROW_NUMBER() OVER (ORDER BY order_id) AS pos FROM orders
+ ), observed(kind,pos,order_id,region) AS (
+   SELECT 'page'::text,pos,order_id,region FROM ranked WHERE pos BETWEEN 3 AND 4
+   UNION ALL
+   SELECT 'anti',NULL::bigint,o.order_id,o.region FROM orders o
+   WHERE NOT EXISTS (SELECT 1 FROM excluded e WHERE e.id=o.order_id)
+ ), expected(kind,pos,order_id,region) AS (
+   VALUES ('page',3::bigint,203,'West'),('page',4::bigint,204,'West'),
+          ('anti',NULL::bigint,205,'East')
+ ), differences AS (
+   (SELECT * FROM observed EXCEPT ALL SELECT * FROM expected)
+   UNION ALL
+   (SELECT * FROM expected EXCEPT ALL SELECT * FROM observed)
+ )
+ SELECT COUNT(*) INTO mismatches FROM differences;
+ IF mismatches <> 0 THEN
+   RAISE EXCEPTION 'Chapter 118 exact row assertions failed: % mismatches',mismatches;
+ END IF;
+END
+$exact$;
 ROLLBACK;
