@@ -1,5 +1,15 @@
 # SQL Tutorials — Status Tracker
 
+## Current QA checkpoint — Chapters 109–114 (2026-12-01)
+
+- Authored/published: **120/120**.
+- Targeted SQL source/expected-output review: **114/120 (95%)**. [Refreshed evidence](labs/validation/SQL-STATIC-REVIEW-109-114-2026-11-16.md), commit `81ffc36051601c2173f687351b7228cc6648a6b7`, fetched back and verified on main.
+- Previously reported scoped structural inspection: **120/120**; comprehensive Markdown/link and parser QA pending.
+- Independent editorial acceptance **0/120**; Markdown regression execution **0/16**; migration gate regression execution **0/6**; isolated PostgreSQL 18 runtime validation **0/120**.
+- Next: Chapters 115–120 targeted source review, comprehensive static QA and isolated runtime acceptance. No SQL executed or production access.
+
+Historical checkpoints below are retained; this checkpoint supersedes them.
+
 ## Current QA checkpoint — Chapters 103–108 (2026-11-28)
 
 - Authored/published: **120/120**.
