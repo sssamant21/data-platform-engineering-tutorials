@@ -2,7 +2,7 @@
 
 **Audience:** Developers, Data Engineers, DBREs, SREs and Platform Engineers  
 **Workflow:** Planned → Draft → Technical review → Documentation accepted; runtime certification is a separate optional workstream  
-**Progress:** 80/80 written; 8/80 documentation accepted; 0/80 runtime certified (deferred).  
+**Progress:** 80/80 written; 9/80 documentation accepted; 0/80 runtime certified (deferred).  
 **Lab baseline:** MongoDB 8.0 syntax; record exact server, mongosh, driver, tool and operator versions in every lab. Existing 7.0 deployments require their own compatibility review. Enterprise-only exercises require authorized Enterprise binaries and entitlements; Community labs must not claim Enterprise feature validation.
 
 ## Part 1 — Foundations and Architecture
@@ -22,7 +22,7 @@
 
 | # | Chapter | Lab outcome | Status |
 |---|---|---|---|
-| 09 | [Nested Documents and Arrays](09-nested-documents-and-arrays.md) | Verify precise nested/array updates, duplicate semantics, bounded summaries and shape repair | Written; documentation acceptance pending |
+| 09 | [Nested Documents and Arrays](09-nested-documents-and-arrays.md) | Verify precise nested/array updates, duplicate semantics, bounded summaries and shape repair | Documentation accepted; runtime deferred |
 | 10 | [Embedding Versus Referencing](10-embedding-versus-referencing.md) | Compare equivalent models, reconcile copied data and detect cross-document consistency gaps | Written; documentation acceptance pending |
 | 11 | [Schema Validation and Evolution](11-schema-validation-and-evolution.md) | Preview conversions, quarantine unresolved data, enforce versioned schema and restore lab originals | Written; documentation acceptance pending |
 | 12 | [Updates Upserts and Bulk Writes](12-updates-upserts-and-bulk-writes.md) | Reconcile ordered/unordered partial success, replay desired states and classify pipeline conversions | Written; documentation acceptance pending |
