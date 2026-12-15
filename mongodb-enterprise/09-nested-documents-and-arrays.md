@@ -1,12 +1,12 @@
 # 09 — Nested Documents and Arrays
 
-**Status:** Written; static review complete; runtime lab validation pending  
+**Status:** Documentation accepted (2026-12-15); runtime certification deferred  
 **Part:** 2 — Data Modeling and Application Development  
 **Goal:** Read and update embedded structures without losing sibling fields or modifying the wrong array elements.  
 **Audience:** Developers, Data Engineers, DBREs and SREs  
 **Time:** 75–105 minutes  
 **Baseline:** MongoDB 8.0 with mongosh; record exact server/shell versions.  
-**Deployment:** Community-compatible or Enterprise standalone/replica set. All updates are single-document operations.
+**Deployment:** Community-compatible or Enterprise standalone/replica set. All updates are single-document operations. Atlas may support the CRUD operators, but this exercise is scoped to an isolated self-managed unsharded deployment; verify service permissions separately. Other server versions require compatibility review.
 
 ## 1. Embedded structures describe related data
 
@@ -40,14 +40,21 @@ The query $elemMatch operator chooses a document with an element satisfying all 
 
 ## 3. Lab setup
 
-Connect to an authorized training deployment using the verified Chapter 06 pattern. The account needs collection creation, CRUD and cleanup in **mongodb_enterprise_tutorial_ch09**. Run all JavaScript in one session.
+Connect to an authorized training deployment using the verified Chapter 06 pattern. Use a dedicated, exclusive disposable training deployment, not a shared or production database. A database-scoped readWrite role on **mongodb_enterprise_tutorial_ch09** suffices for the exercise (or a custom role with listCollections, createCollection, find, insert, update, remove and dropCollection on the appropriate resources). No cluster administrator role is required. Use primary reads and acknowledged writes; on replica sets use majority write concern for durability where available. Run all JavaScript in one session; stop on any failed assertion or ambiguous write, inspect state before retrying.
 
 ```javascript
 var lab = db.getSiblingDB("mongodb_enterprise_tutorial_ch09");
 if (lab.getCollectionNames().includes("profiles")) {
   throw new Error("Existing Chapter 09 collection");
 }
-lab.createCollection("profiles");
+var hello = lab.runCommand({ hello: 1 });
+if (hello.ok !== 1 || !hello.isWritablePrimary || hello.msg === "isdbgrid") {
+  throw new Error("Require writable standalone or replica-set primary");
+}
+var created = lab.createCollection("profiles");
+if (created.ok !== 1) throw new Error("Collection creation failed");
+var ownedUUID = lab.getCollectionInfos({ name: "profiles" })[0]?.info?.uuid;
+if (!ownedUUID) throw new Error("Missing collection identity; stop");
 
 function check(ok, message) {
   if (!ok) throw new Error(message);
@@ -150,7 +157,166 @@ check(addresses.find(a => a.addressId === "A2").city === "Boston", "A2 preserved
 
 The positional placeholder refers to the first matching array element. This contract assumes addressId is unique within the array; ordinary collection _id uniqueness does not enforce that assumption for array elements.
 
-Do not use this positional pattern as a generic upsert when the array may not exist. For multiple arrays or more complex targeting, use explicit filtered positional updates where supported.
+Do not use `# 09 — Nested Documents and Arrays
+
+**Status:** Documentation accepted (2026-12-15); runtime certification deferred  
+**Part:** 2 — Data Modeling and Application Development  
+**Goal:** Read and update embedded structures without losing sibling fields or modifying the wrong array elements.  
+**Audience:** Developers, Data Engineers, DBREs and SREs  
+**Time:** 75–105 minutes  
+**Baseline:** MongoDB 8.0 with mongosh; record exact server/shell versions.  
+**Deployment:** Community-compatible or Enterprise standalone/replica set. All updates are single-document operations. Atlas may support the CRUD operators, but this exercise is scoped to an isolated self-managed unsharded deployment; verify service permissions separately. Other server versions require compatibility review.
+
+## 1. Embedded structures describe related data
+
+An embedded object is a named structure within a document. An array is an ordered sequence that can contain scalars or objects. These shapes are useful when related information is normally read together, but they need type, cardinality and update rules.
+
+For a synthetic profile, contact is one object, tags is an array of strings, addresses is an array of objects with stable addressId values, and recentEvents is a bounded summary.
+
+| Structure | Access pattern | Design requirement |
+|---|---|---|
+| contact.preferences | Update one preference | Preserve other contact fields |
+| tags | Add a scalar if absent | Decide whether duplicates/order matter |
+| addresses | Change one address by identity | Stable element identifier and precise filter |
+| recentEvents | Return a small recent summary | Defined bound and a durable history source elsewhere |
+
+An array position is not a business identifier. Deleting or reordering elements changes positions. Use an element identifier when the application needs to update a particular entity.
+
+## 2. Operator map
+
+| Operation | Operator | Important boundary |
+|---|---|---|
+| Set one nested field | $set with dot notation | Replaces the named field, not all sibling fields |
+| Replace an embedded object | $set of object field | Omits previous child fields not supplied |
+| Add an array element | $push | Can append duplicates |
+| Add a value only if absent | $addToSet | Does not clean existing duplicates or guarantee sorted order |
+| Remove matching elements | $pull | Removes matching values/elements |
+| Update first query-matched element | $ | Requires the array match in the query |
+| Update all elements | $[] | Broad within the matched document |
+| Update selected elements | $[identifier] with arrayFilters | Explicit per-element predicate |
+
+The query $elemMatch operator chooses a document with an element satisfying all conditions. arrayFilters chooses which elements an update modifies. These are separate parts of the operation.
+
+## 3. Lab setup
+
+Connect to an authorized training deployment using the verified Chapter 06 pattern. Use a dedicated, exclusive disposable training deployment, not a shared or production database. A database-scoped readWrite role on **mongodb_enterprise_tutorial_ch09** suffices for the exercise (or a custom role with listCollections, createCollection, find, insert, update, remove and dropCollection on the appropriate resources). No cluster administrator role is required. Use primary reads and acknowledged writes; on replica sets use majority write concern for durability where available. Run all JavaScript in one session; stop on any failed assertion or ambiguous write, inspect state before retrying.
+
+```javascript
+var lab = db.getSiblingDB("mongodb_enterprise_tutorial_ch09");
+if (lab.getCollectionNames().includes("profiles")) {
+  throw new Error("Existing Chapter 09 collection");
+}
+var hello = lab.runCommand({ hello: 1 });
+if (hello.ok !== 1 || !hello.isWritablePrimary || hello.msg === "isdbgrid") {
+  throw new Error("Require writable standalone or replica-set primary");
+}
+var created = lab.createCollection("profiles");
+if (created.ok !== 1) throw new Error("Collection creation failed");
+var ownedUUID = lab.getCollectionInfos({ name: "profiles" })[0]?.info?.uuid;
+if (!ownedUUID) throw new Error("Missing collection identity; stop");
+
+function check(ok, message) {
+  if (!ok) throw new Error(message);
+}
+lab.profiles.insertMany([
+  {
+    _id: "P1",
+    contact: {
+      email: "demo@example.invalid",
+      phone: "000-000-0000",
+      preferences: { sms: false, email: true }
+    },
+    tags: ["lab", "synthetic"],
+    addresses: [
+      { addressId: "A1", kind: "home", city: "Austin", active: true },
+      { addressId: "A2", kind: "work", city: "Boston", active: false }
+    ],
+    recentEvents: [
+      { eventId: "E1", at: ISODate("2026-10-10T01:00:00Z") }
+    ]
+  },
+  {
+    _id: "P2",
+    contact: { email: "second@example.invalid", preferences: { sms: false, email: true } },
+    tags: ["lab"],
+    addresses: [
+      { addressId: "A3", kind: "home", city: "Boston", active: true }
+    ],
+    recentEvents: []
+  }
+]);
+check(lab.profiles.countDocuments({}) === 2, "Expected two profiles");
+```
+
+These are synthetic addresses and contact details. No real patient data is used.
+
+## 4. Dot notation and sibling preservation
+
+```javascript
+var preferenceChange = lab.profiles.updateOne(
+  { _id: "P1" }, { $set: { "contact.preferences.sms": true } }
+);
+check(preferenceChange.modifiedCount === 1, "Expected preference change");
+var profile = lab.profiles.findOne({ _id: "P1" });
+check(profile.contact.preferences.sms === true, "SMS flag");
+check(profile.contact.preferences.email === true, "Sibling preference preserved");
+check(profile.contact.email === "demo@example.invalid", "Contact email preserved");
+
+var savedContact = profile.contact;
+lab.profiles.updateOne(
+  { _id: "P1" }, { $set: { contact: { preferences: { sms: false } } } }
+);
+var replaced = lab.profiles.findOne({ _id: "P1" });
+check(!("email" in replaced.contact), "Object replacement should omit old email");
+check(!("phone" in replaced.contact), "Object replacement should omit old phone");
+
+lab.profiles.updateOne({ _id: "P1" }, { $set: { contact: savedContact } });
+check(lab.profiles.findOne({ _id: "P1" }).contact.email === "demo@example.invalid",
+  "Synthetic object restoration failed");
+```
+
+The second update replaces the whole contact object. It is deliberately reversed using a saved synthetic value in this session. That value is not a durable backup.
+
+Use dot notation when changing one child. Use whole-object replacement only when the complete new object is intentional.
+
+## 5. Match the same address element
+
+```javascript
+var loose = lab.profiles.find({
+  "addresses.kind": "home", "addresses.city": "Boston"
+}, { _id: 1 }).sort({ _id: 1 }).toArray();
+var precise = lab.profiles.find({
+  addresses: { $elemMatch: { kind: "home", city: "Boston" } }
+}, { _id: 1 }).sort({ _id: 1 }).toArray();
+
+check(JSON.stringify(loose.map(d => d._id)) === JSON.stringify(["P1", "P2"]),
+  "Expected independent-element match");
+check(JSON.stringify(precise.map(d => d._id)) === JSON.stringify(["P2"]),
+  "Expected same-element match");
+```
+
+P1 has a home address in Austin and a work address in Boston. Only P2 has a single address satisfying both requested conditions.
+
+Avoid treating a successful broad query as evidence that its business semantics are correct.
+
+## 6. Update one identified element with $
+
+```javascript
+var addressUpdate = lab.profiles.updateOne(
+  { _id: "P1", "addresses.addressId": "A1" },
+  { $set: { "addresses.$.city": "Dallas" } }
+);
+check(addressUpdate.matchedCount === 1 && addressUpdate.modifiedCount === 1,
+  "Expected one identified address update");
+
+var addresses = lab.profiles.findOne({ _id: "P1" }).addresses;
+check(addresses.find(a => a.addressId === "A1").city === "Dallas", "A1 changed");
+check(addresses.find(a => a.addressId === "A2").city === "Boston", "A2 preserved");
+```
+
+The positional placeholder refers to the first matching array element. This contract assumes addressId is unique within the array; ordinary collection _id uniqueness does not enforce that assumption for array elements.
+
+ for upsert. It cannot traverse multiple nested arrays, and matching multiple array fields can make its target ambiguous. For nested arrays use `$[]` or `$[identifier]` with explicit predicates. If an upsert using either of those operators inserts a document, its query must include exact equality on the array field. Filter identifiers start with a lowercase letter and contain only alphanumeric characters; arrayFilters cannot use `$expr`, `$text` or `$where`, and are unavailable for pipeline updates.
 
 ## 7. Filtered updates and all-element updates
 
@@ -172,7 +338,7 @@ check(!("reviewed" in afterFiltered.find(a => a.addressId === "A1")),
 lab.profiles.updateOne(
   { _id: "P1" }, { $set: { "addresses.$[].schemaVersion": Int32(1) } }
 );
-check(lab.profiles.findOne({ _id: "P1" }).addresses.every(a => a.schemaVersion === 1),
+check(lab.profiles.findOne({ _id: "P1" }).addresses.every(a => Number(a.schemaVersion) === 1),
   "All elements should have schemaVersion");
 ```
 
@@ -243,7 +409,7 @@ check(JSON.stringify(recent.map(e => e.eventId)) ===
   JSON.stringify(["E5", "E4", "E3"]), "Expected newest three events");
 ```
 
-The bound applies to updates following this contract; another writer could bypass it. The two older events are removed from this summary. If full history is required, preserve it in a separately designed durable collection before applying summary retention.
+The push is not application-replay-idempotent: repeating it can duplicate event IDs and evict valid history. Reconcile ambiguous outcomes using durable event identities; do not blindly replay. The bound applies to updates following this contract; another writer could bypass it. The two older events are removed from this summary. If full history is required, preserve it in a separately designed durable collection before applying summary retention.
 
 A bounded display summary is not an audit log or backup. Do not use slicing to discard the only copy of required business history.
 
@@ -273,6 +439,7 @@ try {
   lab.profiles.updateOne({ _id: "BAD" }, { $push: { tags: "synthetic" } });
 } catch (e) {
   pushRejected = e.code === 2;
+  if (!pushRejected) throw e;
   printjson({ code: e.code, message: e.message });
 }
 check(pushRejected, "Expected non-array push rejection");
@@ -287,7 +454,8 @@ lab.profiles.updateOne({ _id: "BAD" }, { $set: { tags: ["lab"] } });
 lab.profiles.updateOne({ _id: "BAD" }, { $push: { tags: "synthetic" } });
 check(lab.profiles.findOne({ _id: "BAD" }).tags.length === 2,
   "Corrected array should accept push");
-lab.profiles.deleteOne({ _id: "BAD" });
+check(lab.profiles.deleteOne({ _id: "BAD", tags: ["lab", "synthetic"] }).deletedCount === 1,
+  "Expected repaired fixture deletion");
 ```
 
 The repair uses a known fixture. Real mixed-type arrays require source validation, controlled conversion and producer fixes; schema validation can prevent recurrence.
@@ -331,13 +499,20 @@ Exact BSON sizes are informational. An application's growth budget must be teste
 
 Single-document array updates are atomic at the document boundary, but hot profiles can still be contention points. Large arrays increase document size, network payload and update complexity.
 
+Keep documents below the 16 MiB BSON limit and budget headroom for growth. Multikey indexes can support array queries but increase index entries and write cost; compound multikey indexes cannot index independent array fields in the same document. Unique multikey indexes do not enforce uniqueness among elements of a single document. Use explain on representative queries and monitor latency, document sizes, index growth and replica lag. Use expected-state/version predicates for concurrent writes, and avoid restoring stale whole objects over other writers. For required history, use a durable source and reconcile the derived summary after failover or restore; replication alone is not backup. Enforce tenant authorization in the application, not merely in an array filter.
+
 Specify identity, cardinality, order, duplicate rules and removal semantics for each array. Test the actual driver serialization and all producer paths. Schema and index chapters expand enforcement and query-planning considerations.
 
 ## 15. Cleanup and acceptance
 
 ```javascript
 check(lab.getName() === "mongodb_enterprise_tutorial_ch09", "Unexpected cleanup database");
-lab.profiles.drop();
+var currentUUID = lab.getCollectionInfos({ name: "profiles" })[0]?.info?.uuid;
+check(currentUUID && EJSON.stringify(currentUUID) === EJSON.stringify(ownedUUID),
+  "Collection identity changed; stop");
+check(JSON.stringify(lab.profiles.find({}, { _id: 1 }).sort({ _id: 1 }).toArray().map(d => d._id)) ===
+  JSON.stringify(["P1", "P2"]), "Unexpected fixture IDs; stop");
+check(lab.profiles.drop(), "Drop failed");
 check(!lab.getCollectionNames().includes("profiles"), "Cleanup failed");
 print("PASS: Chapter 09 collection removed");
 ```
@@ -351,7 +526,9 @@ print("PASS: Chapter 09 collection removed");
 - [ ] Observe and repair the scalar/array mismatch.
 - [ ] Capture final assertions, sizes and cleanup.
 
-**Authoring validation:** JavaScript syntax and official operator references reviewed; live MongoDB execution remains pending. Record exact versions, deployment, operator, date and outputs after running.
+Cleanup checks are not atomic with drop; exclusive ownership is required. If interrupted or identity differs, stop and reconcile manually rather than dropping by name.
+
+**Documentation acceptance (2026-12-15):** Static inspection of all exercise blocks, navigation and expected fixture transitions; reviewed MongoDB 8.0 positional, filtered positional, array-update and multikey references. Corrected topology/privilege boundaries, BSON numeric comparison, upsert restrictions, replay/concurrency guidance and UUID-scoped cleanup. Expected by inspection: loose match P1/P2, precise match P2, A1 Dallas and A2 removed, E5/E4/E3 retained, BAD repaired and deleted, final two profiles. No labs or syntax parsers executed in this acceptance review. Exact shell representations, server error codes, permissions and runtime behavior remain to be verified by readers; no runtime certification or deployment approval.
 
 Review questions:
 
@@ -362,6 +539,11 @@ Review questions:
 5. What controls prevent a different producer from bypassing an array bound?
 
 ## Technical references
+
+- [Multikey indexes — 8.0](https://www.mongodb.com/docs/v8.0/core/indexes/index-types/index-multikey/)
+- [Array update operators — 8.0](https://www.mongodb.com/docs/v8.0/reference/operator/update-array/)
+- [Atomicity — 8.0](https://www.mongodb.com/docs/v8.0/core/write-operations-atomicity/)
+- [Limits — 8.0](https://www.mongodb.com/docs/v8.0/reference/limits/)
 
 - [Positional $ — 8.0](https://www.mongodb.com/docs/v8.0/reference/operator/update/positional/)
 - [All positional $[] — 8.0](https://www.mongodb.com/docs/v8.0/reference/operator/update/positional-all/)
