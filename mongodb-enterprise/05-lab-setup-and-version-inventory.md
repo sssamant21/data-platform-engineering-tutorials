@@ -1,12 +1,12 @@
 # 05 — Lab Setup and Version Inventory
 
-**Status:** Written; static review complete; runtime lab validation pending  
+**Status:** Documentation accepted; runtime certification deferred  
 **Part:** 1 — Foundations and Architecture  
 **Goal:** Build an authenticated, persistent local training server and record an exact compatibility inventory.  
 **Audience:** Developers, DBREs, SREs and Platform Engineers  
 **Time:** 60–90 minutes  
 **Baseline:** MongoDB 8.0 Docker image; record the resolved digest and patch version. Docker Desktop on Windows with Linux containers or Docker Engine on Linux.  
-**Deployment:** Community-compatible standalone lab. Enterprise learners may use an authorized Enterprise training deployment instead. No HA, sharding or Enterprise-only capability is validated.
+**Deployment:** Community-compatible standalone lab. Enterprise learners may adapt the inventory to an authorized isolated self-managed Enterprise deployment; the Docker bootstrap and destructive cleanup apply only to the dedicated local Community container. Atlas uses service-managed provisioning and database users, not this bootstrap. No HA, sharding or Enterprise-only capability is validated.
 
 ## 1. A reproducible lab has an identity
 
@@ -31,12 +31,12 @@ A mutable image tag such as mongo:8.0 is convenient for initial setup, but it ca
 
 The container also needs CPU and available disk space. These values are a small lab configuration, not a production capacity plan.
 
-Authentication and TLS solve different problems. This chapter enables authentication on a loopback-only local lab. Chapter 06 covers TLS for remote connections; do not expose this lab as a remote database service.
+Authentication and TLS solve different problems. This chapter enables authentication on a loopback-only local lab. Chapter 06 covers TLS for remote connections; do not expose this lab as a remote database service. Docker Engine versions before 28.0.0 have a documented same-L2 reachability caveat for localhost-published ports. Use a supported patched engine and an isolated host/network; other containers on the same network may reach the container directly. The simplest alternative for this exec-only exercise is to omit the publish option in both run commands.
 
 ## 3. Prerequisites
 
 - Docker available and running; on Windows, use Linux containers.
-- Port 27035 and the resource names above are unused.
+- Port 27035 and the resource names above are unused. Use a dedicated trusted Docker host/context; verify `docker context show` before creating resources. Do not use a shared or production daemon.
 - Space for the image and a small persistent volume.
 - A secure place to retain the two training passwords until cleanup.
 - mongosh available inside the container; a host installation is optional.
@@ -58,18 +58,18 @@ Review the exact names in the output. If either resource already exists, stop se
 
 ```bash
 docker pull mongo:8.0
-docker volume create mongodb-ch05-data
-docker run --name mongodb-ch05 --detach --publish 127.0.0.1:27035:27017 --memory 2g --mount source=mongodb-ch05-data,target=/data/db mongo:8.0 --auth --wiredTigerCacheSizeGB 0.5
+docker volume create --label tutorial=mongodb-ch05 mongodb-ch05-data
+docker run --name mongodb-ch05 --label tutorial=mongodb-ch05 --detach --publish 127.0.0.1:27035:27017 --memory 2g --mount source=mongodb-ch05-data,target=/data/db mongo:8.0 --auth --wiredTigerCacheSizeGB 0.5
 docker logs --tail 50 mongodb-ch05
 ```
 
 Expected: running container, named volume and a startup log showing a listener. If startup is still in progress, recheck the logs and container status; a successful docker run alone does not prove database readiness.
 
-No root-password environment variable is used. Credentials are entered interactively during bootstrap.
+No root-password environment variable is used. Credentials are entered interactively during bootstrap. Without TLS, user creation can transmit password material unencrypted; this is acceptable only for the isolated in-container loopback exercise with disposable credentials. Use verified TLS for remote administration.
 
 ## 5. Bootstrap the first administrative account
 
-The localhost exception applies only while no users or roles exist. Connect through loopback **inside the new container**, not through the published host port:
+The localhost exception applies only while no users or roles exist and the exception is enabled. Creating the first user or role closes it; the first user must be able to administer users. Connect through loopback **inside the new container**, not through the published host port:
 
 ```bash
 docker exec -it mongodb-ch05 mongosh --host 127.0.0.1 --port 27017
@@ -118,12 +118,18 @@ printjson({
   configuredStorage: opts.parsed.storage,
   authorization: opts.parsed.security
 });
+if (hello.setName || hello.msg === "isdbgrid" || hello.isWritablePrimary !== true) {
+  throw new Error("Expected writable standalone lab");
+}
+if (opts.parsed?.security?.authorization !== "enabled") {
+  throw new Error("Expected authorization enabled");
+}
 if (!build.version.startsWith("8.0.")) {
   throw new Error("Expected the selected 8.0 server baseline");
 }
 ```
 
-Expected: 8.0 patch version, standalone topology, FCV evidence and authorization enabled. Record the actual FCV response; do not set FCV as part of this chapter.
+Expected: 8.0 patch version, standalone topology, FCV evidence and authorization enabled. Record the actual FCV response; a fresh 8.0 deployment normally has FCV 8.0, whereas an upgraded deployment can retain an earlier FCV. The FCV getParameter operation is undefined on mongos; use approved member-level inventory for sharded deployments. Atlas may restrict administrative commands; use supported service inventory. Do not set FCV as part of this chapter.
 
 In another terminal:
 
@@ -132,10 +138,10 @@ docker exec mongodb-ch05 mongosh --version
 docker inspect mongodb-ch05 --format '{{.Image}}'
 docker inspect mongodb-ch05 --format '{{.HostConfig.Memory}}'
 docker inspect mongodb-ch05 --format '{{json .Mounts}}'
-docker image inspect mongo:8.0 --format '{{json .RepoDigests}}'
+docker image inspect IMAGE_ID_FROM_CONTAINER --format '{{json .RepoDigests}}'
 ```
 
-Record image ID and repository digest. The memory limit should be 2147483648 bytes, and /data/db should map to mongodb-ch05-data.
+Replace IMAGE_ID_FROM_CONTAINER with the exact ID from the preceding container inspection. Record image ID and repository digest from that image, not a potentially retagged image. If no digest is available, retain the local image ID and record the limitation. The memory limit should be 2147483648 bytes, and /data/db should map to mongodb-ch05-data.
 
 If database tools are required later, inventory them separately:
 
@@ -188,7 +194,8 @@ lab.setup_checks.insertOne({
   version: Int32(1),
   createdAt: ISODate("2026-10-10T00:00:00Z")
 });
-if (lab.setup_checks.findOne({ _id: "persistent-marker" }).version !== 1) {
+var inserted = lab.setup_checks.findOne({ _id: "persistent-marker" });
+if (!inserted || Number(inserted.version) !== 1 || inserted.purpose !== "chapter05") {
   throw new Error("Application read/write contract failed");
 }
 
@@ -203,7 +210,7 @@ if (!adminReadDenied) throw new Error("Expected unauthorized administrative user
 print("PASS: scoped CRUD succeeds and administrative user inventory is denied");
 ```
 
-Expected: CRUD succeeds; usersInfo in admin is denied with code 13. The test verifies the intended boundary without attempting to access another application's data.
+Expected: CRUD succeeds; usersInfo in admin is denied with code 13 because the scoped account lacks viewUser on admin. The database readWrite role is intentionally broader than a single collection; production applications should use a narrower custom role where appropriate. The test verifies the intended boundary without attempting to access another application's data.
 
 ## 9. Failure exercise — wrong authentication source
 
@@ -221,17 +228,17 @@ Correct only the authSource and reconnect with the URI from Section 7. The error
 
 This is a local lab-only exercise. The named volume remains attached to the same logical server data. It is not a backup and must not be mounted by two active mongod processes.
 
-Exit mongosh. Stop and remove only the chapter container:
+Exit mongosh. Before removal, inspect `docker context show`, `docker inspect mongodb-ch05` and `docker volume inspect mongodb-ch05-data`; verify the tutorial labels, exact mount, recorded image ID and ownership against your setup record. Stop if any differ or the volume is shared. Stop and remove only the chapter container:
 
 ```bash
 docker stop --time 30 mongodb-ch05
 docker rm --volumes mongodb-ch05
 ```
 
-Recreate it with the retained volume. For reproducibility, use the previously recorded repository digest instead of the mutable tag when needed; substitute the actual digest value, never a guessed one.
+Recreate it with the retained volume and the exact previously recorded local image ID (or approved repository digest). Substitute the actual value for IMAGE_ID_FROM_CONTAINER; if unavailable, stop rather than silently changing binaries. This is a persistence test, not an upgrade.
 
 ```bash
-docker run --name mongodb-ch05 --detach --publish 127.0.0.1:27035:27017 --memory 2g --mount source=mongodb-ch05-data,target=/data/db mongo:8.0 --auth --wiredTigerCacheSizeGB 0.5
+docker run --name mongodb-ch05 --label tutorial=mongodb-ch05 --detach --publish 127.0.0.1:27035:27017 --memory 2g --mount source=mongodb-ch05-data,target=/data/db IMAGE_ID_FROM_CONTAINER --auth --wiredTigerCacheSizeGB 0.5
 docker logs --tail 50 mongodb-ch05
 docker exec -it mongodb-ch05 mongosh "mongodb://127.0.0.1:27017/mongodb_enterprise_tutorial_ch05?authSource=mongodb_enterprise_tutorial_ch05" --username chapter05_user --password
 ```
@@ -243,7 +250,7 @@ Inside mongosh:
 ```javascript
 var lab = db.getSiblingDB("mongodb_enterprise_tutorial_ch05");
 var marker = lab.setup_checks.findOne({ _id: "persistent-marker" });
-if (!marker || marker.purpose !== "chapter05") {
+if (!marker || marker.purpose !== "chapter05" || Number(marker.version) !== 1) {
   throw new Error("Persistence marker missing");
 }
 if (lab.setup_checks.countDocuments({}) !== 1) {
@@ -289,12 +296,16 @@ Do not copy database passwords into this worksheet.
 
 ## 13. Cleanup
 
-If retaining the local server for your own continued study, explicitly record it as retained and keep its credentials secure. For a complete chapter cleanup, first connect as the scoped user and remove the fixture:
+If retaining the local server for your own continued study, explicitly record it as retained and keep its credentials secure. For a complete chapter cleanup, verify the recorded Docker context, container and volume ownership/labels and mount as in Section 10. Do not apply this cleanup to an adapted Enterprise or Atlas environment. Connect as the scoped user and remove the fixture only if it is the single expected marker created in this session:
 
 ```javascript
 var lab = db.getSiblingDB("mongodb_enterprise_tutorial_ch05");
 if (lab.getName() !== "mongodb_enterprise_tutorial_ch05") {
   throw new Error("Unexpected cleanup database");
+}
+var owned = lab.setup_checks.findOne({ _id: "persistent-marker", purpose: "chapter05" });
+if (!owned || lab.setup_checks.countDocuments({}) !== 1) {
+  throw new Error("Unexpected fixture state; inspect before cleanup");
 }
 lab.setup_checks.drop();
 if (lab.getCollectionNames().includes("setup_checks")) {
@@ -320,7 +331,7 @@ if (training.getUser("chapter05_user") !== null) {
 print("PASS: scoped user removed");
 ```
 
-Exit, then remove only the chapter's container and volume:
+Exit, then recheck the recorded context, labels and mount; ensure no other container uses the volume. Remove only the chapter's container and volume:
 
 ```bash
 docker stop --time 30 mongodb-ch05
@@ -350,7 +361,16 @@ Review questions:
 4. Why is a persistent volume not a backup?
 5. Which component versions belong in a reproducibility record?
 
+## Documentation acceptance — 2026-12-15
+
+Reviewed the 8.0 localhost exception, FCV inspection, scoped user permissions, Docker networking and persistent-volume workflow against official references. Corrected image identity capture and replacement, added ownership and topology guards, clarified TLS and Atlas boundaries, and strengthened fixture checks. By inspection the intended outcomes are one marker, one denied admin inventory request, a failed wrong-authSource login, one retained marker after replacement and scoped cleanup. No Docker, database or syntax parser was executed in this review. Actual image availability, host support, permissions, resource use and recovery remain unverified. For production, use supported OS/CPU and patch combinations, approved images, verified TLS, separate administrative identities, monitoring and tested backups; a standalone lab is not HA or DR evidence.
+
 ## Technical references
+
+- [FCV — 8.0](https://www.mongodb.com/docs/v8.0/reference/command/setfeaturecompatibilityversion/)
+- [Privilege actions — 8.0](https://www.mongodb.com/docs/v8.0/reference/privilege-actions/)
+- [Docker port publishing](https://docs.docker.com/engine/network/port-publishing/)
+- [Docker image inspect](https://docs.docker.com/reference/cli/docker/image/inspect/)
 
 - [Localhost exception — 8.0](https://www.mongodb.com/docs/v8.0/core/localhost-exception/)
 - [Enable access control — 8.0](https://www.mongodb.com/docs/v8.0/tutorial/enable-authentication/)
