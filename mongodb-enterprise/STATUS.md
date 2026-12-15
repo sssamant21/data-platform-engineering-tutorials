@@ -3,7 +3,7 @@
 **Updated:** 2026-12-15  
 **Written:** 80/80  
 **Runtime validated:** 0/80  
-**Documentation accepted:** 12/80 (Chapters 01–12)  
+**Documentation accepted:** 13/80 (Chapters 01–13)  
 **Runtime-certified canonical:** 0/80  
 **Authoring:** Complete — Chapters 01–80 written.  
 **Next phase:** Chapter-by-chapter documentation acceptance and remediation; runtime labs deferred.
@@ -24,7 +24,7 @@ The previous 28-chapter track was removed from the active folder in this rebuild
 | 10 | Embedding Versus Referencing | Written | Documentation accepted (2026-12-15); bounded summaries, replay, tenant isolation and UUID cleanup | Deferred |
 | 11 | Schema Validation and Evolution | Written | Documentation accepted (2026-12-15); validator compatibility, migration guards, quarantine and UUID cleanup | Deferred |
 | 12 | Updates Upserts and Bulk Writes | Written | Documentation accepted (2026-12-15); bulk error classification, retry boundaries, bounded migration and UUID cleanup | Deferred |
-| 13 | Aggregation Pipeline Fundamentals | Written | Reviewed | Pending |
+| 13 | Aggregation Pipeline Fundamentals | Written | Documentation accepted (2026-12-15); scalar types, reconciliation, spill limits and UUID cleanup | Deferred |
 | 14 | Advanced Aggregations and Joins | Written | Reviewed | Pending |
 | 15 | Pagination and API Query Design | Written | Reviewed | Pending |
 | 16 | Transactions Sessions and Retry Semantics | Written | Reviewed | Pending |
@@ -93,4 +93,4 @@ The previous 28-chapter track was removed from the active folder in this rebuild
 | 79 | Backup Restore and Disaster Recovery Project | Written | Reviewed; Python/JavaScript/shell syntax and actual offline recovery-objective/fixture checks passed | Pending |
 | 80 | Production Readiness and Final Acceptance Project | Written | Reviewed; Python/JavaScript syntax and actual offline readiness-packet failure cases passed | Pending |
 
-Documentation acceptance is tracked separately from historical static review and runtime certification. Chapters 01–12 are accepted for documentation; Chapters 13–80 await acceptance review. Runtime execution is deferred for all chapters; remaining Pending entries denote missing recorded runtime evidence, not required work in this phase. Runtime-certified canonical status still requires actual compatible-environment results and cleanup evidence. See [chapter standard](CHAPTER-STANDARD.md).
+Documentation acceptance is tracked separately from historical static review and runtime certification. Chapters 01–13 are accepted for documentation; Chapters 14–80 await acceptance review. Runtime execution is deferred for all chapters; remaining Pending entries denote missing recorded runtime evidence, not required work in this phase. Runtime-certified canonical status still requires actual compatible-environment results and cleanup evidence. See [chapter standard](CHAPTER-STANDARD.md).
