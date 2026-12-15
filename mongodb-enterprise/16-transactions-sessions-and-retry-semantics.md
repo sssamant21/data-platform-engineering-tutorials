@@ -1,12 +1,12 @@
 # 16 — Transactions Sessions and Retry Semantics
 
-**Status:** Written; static review complete; runtime lab validation pending  
+**Status:** Documentation accepted (2026-12-15); runtime certification deferred  
 **Part:** 2 — Data Modeling and Application Development  
 **Goal:** Execute an atomic transfer, demonstrate abort and isolation, and distinguish transaction retries from commit retries.  
 **Audience:** Developers, Data Engineers, DBREs and SREs  
 **Time:** 75–105 minutes  
 **Baseline:** MongoDB 8.0 and mongosh; record exact server and shell versions.  
-**Deployment:** Community-compatible replica set or sharded cluster. Standalone servers do not support this transaction lab.
+**Deployment:** Community/Enterprise-compatible unsharded WiredTiger replica set for this exercise; Atlas and sharded deployments require separate review. Standalone servers do not support this transaction lab.
 
 ## 1. Choose the smallest consistency boundary
 
@@ -36,13 +36,13 @@ Use deployment defaults deliberately. The options below make the teaching contra
 
 Complete Chapters 05–06 and 12. Use a disposable replica set or a training deployment where you can create, read, update and drop this chapter's database. A user limited to the chapter database should not need cluster administration privileges for the transfer exercises.
 
-For an existing replica set, use its approved primary-capable connection URI and authentication. Do not initiate or reconfigure an existing deployment. For a sharded deployment, connect through mongos and follow its transaction prerequisites.
+For an existing replica set, use its approved primary-capable connection URI and authentication. Do not initiate or reconfigure an existing deployment. Use exclusive disposable training resources, no concurrent writers or DDL. A database-scoped readWrite role suffices for fixture CRUD and collection cleanup; production identities need only find/insert on ledger and find/update on accounts. Use authenticated TLS connections outside the isolated container. Historical minimum FCV is 4.0 for replica sets and 4.2 for sharded clusters; these are not recommended deployment versions. Review 7.0 separately. Atlas requires its own tier and permission review. Cross-shard transactions use mongos and cannot span shards involving an arbiter or a shard with majority journaling disabled.
 
 Optional isolated local lab, with Docker installed:
 
 ```bash
 docker run --name mongodb-ch16 --detach \
-  --publish 127.0.0.1:27046:27017 \
+  --network none \
   --memory 2g \
   mongo:8.0 \
   --replSet rs16 --bind_ip_all --wiredTigerCacheSizeGB 0.5
@@ -51,7 +51,7 @@ docker exec -it mongodb-ch16 mongosh \
   "mongodb://localhost:27017/?directConnection=true"
 ```
 
-The container has no authentication and exposes a loopback-only host port. It is a disposable teaching environment. Pin an exact image tag or digest for repeatable evidence. The client commands below run inside the container, where the advertised localhost:27017 member address is reachable. A host client on port 27046 would need a different discovery/address design.
+The container has no authentication and has no external network or published port. It is a disposable teaching environment. Pin an exact image tag or digest for repeatable evidence. The client commands below run inside the container, where the advertised localhost:27017 member address is reachable. Record the container ID immediately after successful creation using `docker inspect --format '{{.Id}}' mongodb-ch16`; use that ID for cleanup. Host clients cannot connect to this isolated container.
 
 In mongosh, only for the newly created container:
 
@@ -83,8 +83,8 @@ printjson({
   mongos: hello16.msg === "isdbgrid",
   writablePrimary: hello16.isWritablePrimary
 });
-if (!hello16.setName && hello16.msg !== "isdbgrid") {
-  throw new Error("Use a replica set or mongos; this is a standalone server");
+if (!hello16.setName || hello16.msg === "isdbgrid") {
+  throw new Error("Use the exclusive unsharded training replica set");
 }
 if (!hello16.isWritablePrimary) {
   throw new Error("Connect to the primary or mongos before continuing");
@@ -105,6 +105,12 @@ if (lab16.getCollectionNames().length !== 0) {
 }
 lab16.createCollection("accounts");
 lab16.createCollection("ledger");
+function uuid16(name) {
+  const info = lab16.getCollectionInfos({ name })[0];
+  if (!info || !info.info || !info.info.uuid) throw new Error("Missing collection identity");
+  return EJSON.stringify(info.info.uuid);
+}
+const owned16 = { accounts: uuid16("accounts"), ledger: uuid16("ledger") };
 lab16.accounts.insertMany([
   { _id: "A", balance: Int32(100) },
   { _id: "B", balance: Int32(50) }
@@ -139,6 +145,7 @@ This is an explicit mongosh session example. It does not implement a production 
 const session16 = db.getMongo().startSession({ causalConsistency: false });
 const tx16 = session16.getDatabase(labName16);
 const options16 = {
+  readPreference: "primary",
   readConcern: { level: "snapshot" },
   writeConcern: { w: "majority", wtimeout: 5000 }
 };
@@ -167,18 +174,18 @@ function transfer16(eventId, from, to, amount) {
         _id: eventId, from, to, amount: Int32(amount)
       });
       const debit = tx16.accounts.updateOne(
-        { _id: from, balance: { $gte: amount } },
-        { $inc: { balance: -amount } }
+        { _id: from, balance: { $type: "int", $gte: Int32(amount) } },
+        { $inc: { balance: Int32(-amount) } }
       );
       if (debit.modifiedCount !== 1) {
         throw new Error("Source missing or insufficient balance");
       }
       const credit = tx16.accounts.updateOne(
-        { _id: to },
-        { $inc: { balance: amount } }
+        { _id: to, balance: { $type: "int", $gte: Int32(0), $lte: Int32(2147483647 - amount) } },
+        { $inc: { balance: Int32(amount) } }
       );
       if (credit.modifiedCount !== 1) {
-        throw new Error("Destination account missing");
+        throw new Error("Destination account missing or balance outside permitted range");
       }
       result = "applied";
     }
@@ -188,7 +195,7 @@ function transfer16(eventId, from, to, amount) {
   } catch (error) {
     if (phase === "body") {
       try { session16.abortTransaction(); } catch (abortError) {
-        print("Abort did not acknowledge: " + abortError.message);
+        throw new Error("Abort did not acknowledge; stop and reconcile: " + abortError.message);
       }
     } else {
       printjson({
@@ -275,7 +282,7 @@ Read an intermediate update through the transaction's database and through the o
 ```javascript
 session16.startTransaction(options16);
 try {
-  tx16.accounts.updateOne({ _id: "A" }, { $inc: { balance: -1 } });
+  tx16.accounts.updateOne({ _id: "A" }, { $inc: { balance: Int32(-1) } });
   check16(Number(tx16.accounts.findOne({ _id: "A" }).balance) === 89,
           "Transaction did not see its own write");
   check16(balance16("A") === 90,
@@ -300,7 +307,7 @@ Expected transaction-local balance is 89; the ordinary reader sees the committed
 
 Use the selected driver's documented transaction API. For example, the Node.js convenient transaction API includes retry handling and may invoke its callback more than once. The explicit shell function above deliberately exposes the phase distinction instead of claiming to reproduce that helper.
 
-Production callbacks must tolerate replay. Do not send emails, call payment services or publish irreversible external events directly inside a callback that may be rerun. A transactional outbox can record a pending event alongside application data; a separate publisher needs its own delivery and deduplication policy.
+Writes inside transactions are not individually retryable even with retryWrites enabled; drivers can retry commit and abort. Use the selected driver's label API and retry limits. Production callbacks must tolerate replay. Do not send emails, call payment services or publish irreversible external events directly inside a callback that may be rerun. A transactional outbox can record a pending event alongside application data; a separate publisher needs its own delivery and deduplication policy.
 
 Bound attempts and elapsed time, use appropriate backoff, and surface exhausted retries with enough identity to reconcile. A retry policy must respect request deadlines. Do not run parallel operations within one transaction/session; follow the driver's supported usage.
 
@@ -350,10 +357,10 @@ Do not log credentials or complete sensitive documents. Record event IDs, operat
 - Index transaction filters so the boundary does not scan large collections. This fixture uses _id lookups.
 - Keep point or money representation consistent. Real currency requires an explicit exact numeric and rounding policy; a JavaScript double is not that policy.
 - Use stable caller-provided operation identity across retries. Decide retention carefully: deleting deduplication evidence can allow old requests to be applied again.
-- Measure aborts, conflicts, retry counts, elapsed time and commit acknowledgement latency.
+- Measure aborts, conflicts, retry counts, elapsed time and commit acknowledgement latency; monitor WiredTiger cache pressure, pinned history, replication lag and oplog headroom. Default transaction lifetime is approximately 60 seconds, with periodic expiry cleanup; the illustrative 5-second write concern timeout does not bound the whole request.
 - A majority acknowledgement on a single-member replica set is not a high-availability guarantee.
 - Consider collection/shard placement and supported operations before adopting cross-shard transactions.
-- Resolve uncertain outcomes before reporting final business success/failure. A subsequent stale read can mislead reconciliation.
+- Resolve uncertain outcomes before reporting final business success/failure. Reconcile the complete event payload using primary majority reads after resolving commit protocol; absence alone is not proof of failure while commit is uncertain. After restore reconcile ledger and accounts at a consistent recovery point before reopening writes. Cross-shard outside local reads can observe partial visibility after commit.
 - Set application timeouts and pool limits coherently with retry budgets. Do not increase server transaction lifetime as the first response to slow application work.
 - Benchmark realistic contention. This small fixture proves state assertions when run; it does not establish throughput or latency objectives.
 
@@ -364,16 +371,22 @@ End the session after all successful exercises and known aborts:
 ```javascript
 session16.endSession();
 assertState16(90, 60, 1);
-lab16.dropDatabase();
+check16(lab16.getCollectionNames().sort().join(',') === 'accounts,ledger', 'Unexpected namespaces');
+check16(uuid16('accounts') === owned16.accounts && uuid16('ledger') === owned16.ledger, 'Collection identity changed');
+check16(lab16.accounts.countDocuments({}) === 2, 'Unexpected accounts');
+check16(lab16.ledger.countDocuments({ _id: 'T1', from: 'A', to: 'B', amount: Int32(10) }) === 1, 'Unexpected ledger');
+check16(lab16.accounts.drop(), 'Accounts cleanup failed');
+check16(uuid16('ledger') === owned16.ledger, 'Ledger identity changed');
+check16(lab16.ledger.drop(), 'Ledger cleanup failed');
 ```
 
-If an unexpected commit error occurred, resolve its outcome before cleanup so evidence is not erased. Drop only this named training database.
+If an unexpected commit error occurred, resolve its outcome before cleanup so evidence is not erased. Drop only these session-owned fixture collections. Identity checks and drops are not atomic; exclusive access is mandatory. Stop on failed checks.
 
 For the optional disposable container, exit mongosh and run:
 
 ```bash
-docker stop mongodb-ch16
-docker rm --volumes mongodb-ch16
+docker stop <recorded-container-ID>
+docker rm --volumes <recorded-container-ID>
 ```
 
 The volume option removes this container's anonymous volumes. No shared deployment or other lab containers are touched.
@@ -389,7 +402,11 @@ The volume option removes this container's anonymous volumes. No shared deployme
 - [ ] Explained whole-transaction retry versus same-transaction commit retry.
 - [ ] Captured sanitized output before ending the session and scoped cleanup.
 
-**Evidence:** topology/version output, assertions, ledger document, failure messages, visibility results and cleanup outcome. Runtime validation remains pending until these commands are run on the stated deployment. Syntax review alone does not establish transactional behavior.
+**Evidence:** topology/version output, assertions, ledger document, failure messages, visibility results and cleanup outcome. Runtime certification is deferred; the checklist is for optional reader execution. Syntax review alone does not establish transactional behavior.
+
+### Documentation review evidence — 2026-12-15
+
+Static inspection: initial 100/50, T1 90/60 with one ledger record; replay unchanged; conflicting payload, missing destination and insufficient balance reject; transaction-local debit 89 versus committed 90; abort restores 90/60. Added explicit primary routing, bounded Int32 arithmetic, abort uncertainty stop, isolated container networking, least privilege and UUID-scoped cleanup. Reviewed MongoDB 8.0 transaction and retryable-write references and adjacent navigation. No lab or syntax parser executed; shell compatibility, actual transaction outcomes, failover and performance remain uncertified.
 
 ## 14. Review questions
 
@@ -407,6 +424,8 @@ The volume option removes this container's anonymous volumes. No shared deployme
 - [MongoDB 8.0: Session.commitTransaction](https://www.mongodb.com/docs/v8.0/reference/method/Session.commitTransaction/)
 - [MongoDB 8.0: Session.abortTransaction](https://www.mongodb.com/docs/v8.0/reference/method/Session.abortTransaction/)
 - [MongoDB 8.0: transaction production considerations](https://www.mongodb.com/docs/v8.0/core/transactions-production-consideration/)
+- [MongoDB 8.0: transactions](https://www.mongodb.com/docs/v8.0/core/transactions/)
+- [MongoDB 8.0: retryable writes](https://www.mongodb.com/docs/v8.0/core/retryable-writes/)
 - [Node.js driver: transactions and retry behavior](https://www.mongodb.com/docs/drivers/node/current/crud/transactions/)
 
 ---
