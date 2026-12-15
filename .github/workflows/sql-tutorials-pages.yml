@@ -1,0 +1,66 @@
+name: SQL Tutorials website
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'sql-tutorials/**'
+      - '.github/workflows/sql-tutorials-pages.yml'
+permissions:
+  contents: read
+concurrency:
+  group: sql-tutorials-pages
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install mkdocs-material==9.6.23
+      - name: Stage SQL curriculum only
+        working-directory: sql-tutorials
+        run: |
+          mkdir -p website-source
+          cp -R part-* labs website-source/
+          cp MASTER-TOC.md STATUS-TRACKER.md website-source/
+          cp README.md website-source/README.md
+          cp website-home.md website-source/index.md
+          # MkDocs treats README.md as index.md; preserve both by renaming the chapter directory page.
+          mv website-source/README.md website-source/chapter-index.md
+          python - <<'PY'
+          from pathlib import Path
+          import re
+          for p in Path("website-source").rglob("*.md"):
+              s = p.read_text(encoding="utf-8")
+              s = re.sub(r'(?<=\()((?:\.\./|\./)*)README\.md(?=[)#])', r'\1chapter-index.md', s) if p.parent == Path("website-source") else s
+              # Rewrite links that resolve specifically to the original root README.
+              def rewrite(m):
+                  target = m.group(1)
+                  if (p.parent / target).resolve() == Path("website-source/README.md").resolve():
+                      return "(" + target.removesuffix("README.md") + "chapter-index.md"
+                  return m.group(0)
+              s = re.sub(r'\(([^()\s]*README\.md)(?=[)#])', rewrite, s)
+              p.write_text(s, encoding="utf-8")
+          PY
+          mkdocs build --config-file mkdocs.yml
+          printf '%s\n' '<!doctype html><meta charset="utf-8"><title>SQL Engineering</title><a href="sql-tutorials/">SQL Engineering tutorials</a>' > website-build/index.html
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: sql-tutorials/website-build
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4
