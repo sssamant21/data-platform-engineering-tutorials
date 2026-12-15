@@ -1,12 +1,12 @@
 # 13 — Aggregation Pipeline Fundamentals
 
-**Status:** Written; static review complete; runtime lab validation pending  
+**Status:** Documentation accepted (2026-12-15); runtime certification deferred  
 **Part:** 2 — Data Modeling and Application Development  
 **Goal:** Build a reconciled synthetic claims summary while identifying stage-order and mixed-type errors.  
 **Audience:** Developers, Data Engineers, DBREs and SREs  
 **Time:** 60–90 minutes  
 **Baseline:** MongoDB 8.0/mongosh; record exact versions.  
-**Deployment:** Community-compatible or Enterprise training database. Read-only pipelines; no $merge or $out.
+**Deployment:** MongoDB 8.0 Community or Enterprise self-managed, authenticated standalone or unsharded replica set, exclusive training database. Core read pipelines also apply to Atlas and sharded clusters; verify service tier, permissions, routing and limits separately. Setup, repair and cleanup write data; report pipelines do not use $merge or $out.
 
 ## 1. Each stage consumes the preceding output
 
@@ -34,22 +34,25 @@ The authoritative reconciliation is the known synthetic fixture, not whether the
 
 ## 3. Setup
 
-Connect through the approved training URI with collection creation, CRUD and cleanup access in **mongodb_enterprise_tutorial_ch13**. Run all blocks in one mongosh session.
+Connect through the approved training URI (Chapter 06), with primary read preference and TLS as required. Record server patch, mongosh version and topology. Use a dedicated database-scoped readWrite identity for **mongodb_enterprise_tutorial_ch13**, not a cluster administrator; a reporting-only identity needs find on the source collection, not repair or drop rights. Run all blocks in one mongosh session, with no other writers or DDL. Verify the endpoint against the approved training inventory before proceeding. Never use real claims.
 
 ```javascript
 var lab = db.getSiblingDB("mongodb_enterprise_tutorial_ch13");
 if (lab.getCollectionNames().includes("claims")) throw new Error("Existing chapter collection");
-lab.createCollection("claims");
 function check(ok, message) { if (!ok) throw new Error(message); }
+var hello = lab.runCommand({ hello: 1 });
+check(hello.ok === 1 && hello.isWritablePrimary && hello.msg !== "isdbgrid", "Expected writable training mongod");
+check(lab.createCollection("claims").ok === 1, "Collection creation failed");
+var ownedUUID = lab.getCollectionInfos({ name: "claims" })[0].info.uuid.toString();
 
-lab.claims.insertMany([
+var inserted = lab.claims.insertMany([
   { _id: "C1", region: "east", status: "approved", amount: Decimal128("10.00") },
   { _id: "C2", region: "east", status: "approved", amount: Decimal128("20.00") },
   { _id: "C3", region: "west", status: "approved", amount: Decimal128("40.00") },
   { _id: "C4", region: "west", status: "pending", amount: Decimal128("100.00") },
   { _id: "C5", region: "east", status: "approved", amount: "5.00" }
 ]);
-check(lab.claims.countDocuments({}) === 5, "Expected five fixtures");
+check(inserted.acknowledged && lab.claims.countDocuments({}) === 5, "Expected five acknowledged fixtures");
 ```
 
 Expected approved count is four. The correct total after repairing C5 is 75.00; pending C4 must not contribute.
@@ -95,13 +98,15 @@ var preview = lab.claims.aggregate([
 ]).toArray();
 check(preview[0].converted !== null && preview[0].converted.toString() === "5.00",
   "Expected known decimal conversion");
-lab.claims.updateOne({ _id: "C5", amount: "5.00" },
+var repair = lab.claims.updateOne({ _id: "C5", region: "east", status: "approved", amount: "5.00",
+  $expr: { $eq: [{ $type: "$amount" }, "string"] } },
   { $set: { amount: preview[0].converted } });
-check(lab.claims.countDocuments({ amount: { $type: "decimal" } }) === 5,
+check(repair.acknowledged && repair.matchedCount === 1 && repair.modifiedCount === 1, "Repair failed or source changed");
+check(lab.claims.countDocuments({ $expr: { $eq: [{ $type: "$amount" }, "decimal"] } }) === 5,
   "All fixture amounts should now be decimal");
 ```
 
-Only the known synthetic value is repaired. Production conversion needs quarantine, precision policies, batching, compatible writers and reconciliation as described in Chapter 11.
+Only the known synthetic value is repaired. Aggregation $type tests the field itself; query $type can also match array elements. Decimal128 alone does not establish valid currency, scale, range or finite values. Validate these separately and reject or quarantine invalid inputs before publishing. If a write outcome is ambiguous, reconcile the exact fixture before retrying. Production conversion needs quarantine, precision policies, batching, compatible writers and reconciliation as described in Chapter 11.
 
 ## 6. Build the report stage by stage
 
@@ -158,7 +163,7 @@ var broken = lab.claims.aggregate([
   { $group: { _id: "$region", total: { $sum: "$amount" } } },
   { $sort: { _id: 1 } }
 ]).toArray();
-check(broken.every(row => row.total === 0), "Expected missing amount to produce zero sums");
+check(broken.length === 2 && broken.every(row => Number(row.total) === 0), "Expected missing amount to produce zero sums");
 ```
 
 The early projection removed amount. The pipeline is syntactically valid but produces the wrong business result.
@@ -172,7 +177,7 @@ var corrected = lab.claims.aggregate([
   { $group: { _id: "$region", total: { $sum: "$amount" } } },
   { $sort: { _id: 1 } }
 ]).toArray();
-check(corrected[0].total.toString() === "35.00" &&
+check(corrected.length === 2 && corrected[0]._id === "east" && corrected[1]._id === "west" && corrected[0].total.toString() === "35.00" &&
   corrected[1].total.toString() === "40.00", "Corrected projection report");
 ```
 
@@ -234,7 +239,9 @@ executionStats executes the query. This small lab is safe to inspect; a large pr
 
 Record actual plan stages and examined/returned counts where present. The explain shape varies with server version and execution engine. No index-efficiency or latency threshold is asserted here.
 
-Avoid unbounded result materialization, giant group arrays and unnecessary sorts. allowDiskUse is not a universal cure for poor pipeline shape; different stages have different memory and output limits.
+Avoid unbounded result materialization, giant group arrays and unnecessary sorts. For the top-N shape, evaluate a compound index { status: 1, amount: -1, _id: 1 }; compare actual plans and write/storage overhead before deploying. A final sort on computed group totals cannot use that source index. MongoDB 8.0 permits at most 1,000 pipeline stages and each returned BSON document must fit 16 MiB. Eligible blocking stages such as $group and non-indexed $sort can spill above 100 MB depending on allowDiskUseByDefault (introduced in 6.0) and per-command allowDiskUse; accumulators such as $push have separate limits. Spilling consumes disk and I/O, not unlimited memory. Atlas tier restrictions may differ. Use bounded time windows, cursor iteration, maxTimeMS, concurrency budgets and monitor examined/returned counts, latency, usedDisk, CPU, cache, disk and replication lag. On sharded deployments inspect per-shard and merge work; include authorized tenant and shard-key predicates when applicable and use a globally unique sort tie-breaker.
+
+For financial reconciliation, define source cutoff, currency and rounding, and use a stable input snapshot or immutable batch. Separate aggregate calls are not automatically a common snapshot; majority read concern alone does not guarantee this. On supported replica sets/sharded deployments evaluate snapshot read concern and its history window, or reconcile a frozen batch. After failover or restore, verify source watermark and totals before publishing; discard incomplete cursor results and rerun against the same logical cutoff. Keep independent backups of authoritative data; a report is not a backup.
 
 ## 12. Troubleshooting
 
@@ -260,7 +267,12 @@ check(reconciled[0].count === 4 && reconciled[0].total.toString() === "75.00",
   "Final approved reconciliation");
 print("PASS: types, stages, grouping, projection repair, ordering and empty results");
 check(lab.getName() === "mongodb_enterprise_tutorial_ch13", "Unexpected cleanup database");
-lab.claims.drop();
+var currentInfo = lab.getCollectionInfos({ name: "claims" });
+check(currentInfo.length === 1 && currentInfo[0].info.uuid.toString() === ownedUUID, "Collection identity changed");
+var expected = [["C1","east","approved","10.00"],["C2","east","approved","20.00"],["C3","west","approved","40.00"],["C4","west","pending","100.00"],["C5","east","approved","5.00"]];
+var actual = lab.claims.find().sort({ _id: 1 }).toArray();
+check(actual.length === expected.length && actual.every((d,i) => d._id === expected[i][0] && d.region === expected[i][1] && d.status === expected[i][2] && d.amount.toString() === expected[i][3]), "Fixture identity changed; stop cleanup");
+check(lab.claims.drop(), "Drop failed");
 check(!lab.getCollectionNames().includes("claims"), "Cleanup failed");
 print("PASS: Chapter 13 collection removed");
 ```
@@ -272,7 +284,7 @@ print("PASS: Chapter 13 collection removed");
 - [ ] Record actual explain output and its limits.
 - [ ] Verify cleanup.
 
-**Authoring validation:** JavaScript syntax and official pipeline references reviewed; runtime execution pending. Record exact versions, environment, date, operator and results after running.
+**Documentation acceptance evidence (2026-12-15):** Reviewed MongoDB 8.0 aggregation command, group, limits and optimizer documentation; inspected stage dependencies and fixture arithmetic (four approved, initial total 70.00, repaired east 35.00/west 40.00/global 75.00, top C3/C2, empty count no row). Added scalar type and acknowledged repair checks, scoped identity/UUID cleanup, capacity and consistent reporting guidance. Cleanup checks are not atomic with drop; exclusive ownership is mandatory. No labs or syntax parsers executed in this acceptance review. Actual shell representation, execution plans, performance and recovery remain uncertified. Record exact versions, environment, date, operator and results if the optional exercise is run.
 
 Review questions:
 
@@ -289,6 +301,8 @@ Review questions:
 - [$sum — 8.0](https://www.mongodb.com/docs/v8.0/reference/operator/aggregation/sum/)
 - [$count — 8.0](https://www.mongodb.com/docs/v8.0/reference/operator/aggregation/count/)
 - [Aggregation limits — 8.0](https://www.mongodb.com/docs/v8.0/core/aggregation-pipeline-limits/)
+- [Aggregation command — 8.0](https://www.mongodb.com/docs/v8.0/reference/command/aggregate/)
+- [Pipeline optimization — 8.0](https://www.mongodb.com/docs/v8.0/core/aggregation-pipeline-optimization/)
 - [Explain — 8.0](https://www.mongodb.com/docs/v8.0/reference/method/db.collection.explain/)
 
 Previous: [Chapter 12 — Updates Upserts and Bulk Writes](12-updates-upserts-and-bulk-writes.md).  
