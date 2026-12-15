@@ -1,12 +1,12 @@
 # 14 — Advanced Aggregations and Joins
 
-**Status:** Written; static review complete; runtime lab validation pending  
+**Status:** Documentation accepted (2026-12-15); runtime certification deferred  
 **Part:** 2 — Data Modeling and Application Development  
 **Goal:** Control join/unwind cardinality, reconcile line-item totals and build bounded facets and running totals.  
 **Audience:** Developers, Data Engineers, DBREs and SREs  
 **Time:** 75–105 minutes  
 **Baseline:** MongoDB 8.0/mongosh; record exact versions.  
-**Deployment:** Community-compatible or Enterprise training deployment; read-only aggregation pipelines.
+**Deployment:** Optional exercise: exclusive authenticated self-managed 8.0 standalone or unsharded replica set, Community or Enterprise; pipelines are read-only but setup and cleanup write data. Atlas supports these stages, but its access and service limits require separate review.
 
 ## 1. Cardinality is a correctness concern
 
@@ -26,7 +26,7 @@ allowDiskUse does not remove all stage-specific memory limits or the BSON result
 
 ## 2. Setup equivalent parent and child values
 
-Connect with approved training credentials and create/CRUD/index/cleanup permissions in **mongodb_enterprise_tutorial_ch14**. Run all JavaScript in one session.
+Use Chapter 06 connection guidance and record server and mongosh versions. Use a database-scoped readWrite role on **mongodb_enterprise_tutorial_ch14** for this optional exercise (including collection creation, inventory, inserts and drops); production reporting needs only find on the source and foreign collections. Do not grant cluster administration. Confirm exclusive ownership of the isolated deployment and no concurrent writers or DDL. Run all JavaScript in one session; stop on any error, and do not rerun setup over existing resources.
 
 ```javascript
 var lab = db.getSiblingDB("mongodb_enterprise_tutorial_ch14");
@@ -34,8 +34,17 @@ var names = ["orders", "customers", "ambiguous_customers"];
 if (names.some(name => lab.getCollectionNames().includes(name))) {
   throw new Error("Existing Chapter 14 resources");
 }
-names.forEach(name => lab.createCollection(name));
 function check(ok, message) { if (!ok) throw new Error(message); }
+var hello = lab.runCommand({ hello: 1 });
+check(hello.ok === 1 && hello.isWritablePrimary && hello.msg !== "isdbgrid",
+  "Use an isolated writable self-managed standalone or unsharded replica set");
+var owned = {};
+names.forEach(name => {
+  check(lab.createCollection(name).ok === 1, "Create failed: " + name);
+  var info = lab.getCollectionInfos({ name: name })[0];
+  check(info && info.type === "collection" && info.info.uuid, "Missing UUID");
+  owned[name] = info.info.uuid.toString();
+});
 
 lab.customers.insertMany([
   { _id: "C1", name: "Demo Alpha" },
@@ -103,7 +112,7 @@ var projectedJoin = lab.orders.aggregate([
 check(projectedJoin[0].customer[0].name === "Demo Alpha", "Projected lookup");
 ```
 
-Actual lookup index behavior depends on predicate, variable values and server version. Inspect explain rather than assuming every correlated expression is efficient.
+The ordinary lookup joins within one database; missing equality keys are treated as null, so enforce non-null scalar keys and matching BSON types. For correlated $expr comparisons, eligible foreign indexes require a field-to-constant comparison (the let value must resolve to a constant for that invocation); missing/empty let values and multikey indexes prevent this optimization. Inspect explain. Sharded foreign collections are supported from 5.1; lookup targeting a sharded collection inside a transaction is supported from 8.0, not 7.0. If _id is not the shard key, global uniqueness must be enforced by the application. In multi-tenant systems authorize the tenant before querying and include tenant identity in both sides of the join; an index alone is not an authorization boundary.
 
 ## 4. Inner-like versus left-like expansion
 
@@ -178,7 +187,7 @@ check(lineTotals[2]._id === "S3" && lineTotals[2].total.toString() === "3.00",
   "S3 total");
 ```
 
-For parent totals after expansion, regroup by the parent identity and deliberately select a single parent amount before summing across parents.
+For parent totals after expansion, preserve empty arrays if all parents must remain, regroup by globally unique parent identity and verify the repeated amount is invariant before selecting one value. Prefer aggregating directly from the parent collection when possible. Validate finite Decimal128 amounts, currency, integer quantities and price ranges before multiplication; taxes, discounts and rounding need explicit business rules.
 
 ## 7. Bounded facet report
 
@@ -209,7 +218,7 @@ printjson(faceted);
 
 Each facet branch returns an array inside the final result. Unbounded branch output can exceed stage/result limits. $facet has a stage-specific 100 MB limit that allowDiskUse does not remove, and the final BSON document still has a size limit.
 
-For production, filter the intended source early, bound branch cardinality and inspect actual index/plan behavior. A facet as the first stage does not create an index-friendly filter by itself.
+For production, filter the intended source early, bound branch cardinality and inspect actual index/plan behavior. A facet as the first stage performs a collection scan. Earlier indexed match/sort stages can reduce work. The final returned document is limited to 16 MiB; the facet intermediate document limit is 100 MB and cannot spill. The byCustomer branch is bounded only by this four-order fixture; in production constrain the input domain or use separately paginated summaries rather than silently truncating a complete report.
 
 ## 8. Running totals with windows
 
@@ -233,13 +242,13 @@ check(running[1]._id === "O2" && running[1].runningTotal.toString() === "20.00",
 
 The window accumulates within customerId in defined order. The final sort states the API output order explicitly; do not assume a window stage alone guarantees the final result order.
 
-Document windows and time/range windows have different requirements. This lab uses a document window with a unique tie-breaker.
+Document windows allow the compound ordering used here; range/time-range windows require a single ascending sort field, with numeric/date values respectively. This lab uses a document window with a unique tie-breaker. Filtering before the window changes the population included in running totals; for historical balances calculate over the required history before filtering the output interval.
 
 ## 9. Production diagnostics
 
 For a representative pipeline, inspect the actual explain plan and record source matches, join fan-out, unwind output, grouped rows, examined keys/documents and any sort/spill evidence available in that release.
 
-executionStats executes work, so bound diagnostic queries appropriately. The tiny fixture is a correctness exercise rather than a performance benchmark.
+For example, inspect the bounded fixture with `lab.orders.explain("queryPlanner").aggregate([{ $match: { customerId: "C1" } }, joinStage], { maxTimeMS: 5000 })`. A candidate production index is `{customerId: 1, createdAt: 1, _id: 1}`; verify actual plans and write/storage overhead rather than assuming it eliminates every sort. executionStats executes work, so bound diagnostic queries appropriately. Monitor join fan-out, largest partitions, CPU, cache pressure, temporary disk usage, latency and replication lag; set concurrency and time budgets. Eligible group/sort/window stages can spill depending on allowDiskUse and server defaults, unlike facet. On sharded deployments inspect per-shard and merger work. Use an approved consistent snapshot or immutable source watermark for multi-query reconciliation; majority read concern alone does not pin multiple independent queries to one snapshot. After failover or restore, reconcile parent counts, unresolved keys and totals against the same source cutoff before publishing; retain independent backups and test recovery separately. The tiny fixture is a correctness exercise rather than a performance benchmark.
 
 A pipeline can be syntactically valid and return a plausible total while losing unmatched parents or multiplying amounts. Reconciliation across known source invariants is essential.
 
@@ -265,7 +274,18 @@ check(source[0].count === 4 && source[0].total.toString() === "23.00",
   "Source must remain unchanged");
 print("PASS: join cardinality, unwind grain, facets and running totals");
 check(lab.getName() === "mongodb_enterprise_tutorial_ch14", "Unexpected cleanup database");
-names.forEach(name => lab.getCollection(name).drop());
+var expectedIds = { orders: ["O1","O2","O3","O4"],
+  customers: ["C1","C2"], ambiguous_customers: ["X1","X2"] };
+names.forEach(name => {
+  var info = lab.getCollectionInfos({ name: name })[0];
+  check(info && info.info.uuid.toString() === owned[name], "Identity changed: " + name);
+  var ids = lab.getCollection(name).find({}, { _id: 1 }).sort({ _id: 1 })
+    .toArray().map(doc => doc._id);
+  check(JSON.stringify(ids) === JSON.stringify(expectedIds[name]), "Fixture changed: " + name);
+});
+names.forEach(name => {
+  check(lab.getCollection(name).drop(), "Drop failed: " + name);
+});
 check(!names.some(name => lab.getCollectionNames().includes(name)), "Cleanup failed");
 print("PASS: Chapter 14 collections removed");
 ```
@@ -277,7 +297,7 @@ print("PASS: Chapter 14 collections removed");
 - [ ] Verify bounded facets and ordered running totals.
 - [ ] Capture source-preservation and cleanup assertions.
 
-**Authoring validation:** JavaScript syntax and official join/unwind/window references reviewed. Runtime execution pending; record exact versions, operator, date and outputs after running.
+**Documentation acceptance (2026-12-15):** Reviewed MongoDB 8.0 lookup, facet, index and aggregation limits references; clarified sharded lookup compatibility, null keys, tenant isolation, window constraints, resource budgets and recovery reconciliation. By inspection: four parents, three resolved, inner/left counts 3/4; duplicate C1 join yields four rows and 40.00 instead of 20.00; item expansion yields four rows and 35.00 instead of 23.00; SKU totals 10/10/3; running totals 12/20. Added UUID and fixture-ID cleanup guards. Checks and drops are not atomic; exclusive ownership is required. No labs or syntax parser executed in this acceptance review; actual shell types, plans, performance and recovery remain uncertified. Record exact versions, operator, date and outputs if optionally executing.
 
 Review questions:
 
@@ -293,6 +313,7 @@ Review questions:
 - [$unwind — 8.0](https://www.mongodb.com/docs/v8.0/reference/operator/aggregation/unwind/)
 - [$facet — 8.0](https://www.mongodb.com/docs/v8.0/reference/operator/aggregation/facet/)
 - [$setWindowFields — 8.0](https://www.mongodb.com/docs/v8.0/reference/operator/aggregation/setWindowFields/)
+- [Indexes — 8.0](https://www.mongodb.com/docs/v8.0/indexes/)
 - [Aggregation limits — 8.0](https://www.mongodb.com/docs/v8.0/core/aggregation-pipeline-limits/)
 
 Previous: [Chapter 13 — Aggregation Pipeline Fundamentals](13-aggregation-pipeline-fundamentals.md).  
