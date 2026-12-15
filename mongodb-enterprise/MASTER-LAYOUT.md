@@ -2,7 +2,7 @@
 
 **Audience:** Developers, Data Engineers, DBREs, SREs and Platform Engineers  
 **Workflow:** Planned → Draft → Technical review → Documentation accepted; runtime certification is a separate optional workstream  
-**Progress:** 80/80 written; 1/80 documentation accepted; 0/80 runtime certified (deferred).  
+**Progress:** 80/80 written; 2/80 documentation accepted; 0/80 runtime certified (deferred).  
 **Lab baseline:** MongoDB 8.0 syntax; record exact server, mongosh, driver, tool and operator versions in every lab. Existing 7.0 deployments require their own compatibility review. Enterprise-only exercises require authorized Enterprise binaries and entitlements; Community labs must not claim Enterprise feature validation.
 
 ## Part 1 — Foundations and Architecture
@@ -10,7 +10,7 @@
 | # | Chapter | Lab outcome | Status |
 |---|---|---|---|
 | 01 | [MongoDB Enterprise Fundamentals](01-mongodb-enterprise-fundamentals.md) | Create, query, update and verify a synthetic document collection | Documentation accepted; runtime deferred |
-| 02 | [Document Model and BSON Types](02-document-model-and-bson-types.md) | Inspect BSON types, repair mismatches, verify EJSON and reject invalid documents | Written; documentation acceptance pending |
+| 02 | [Document Model and BSON Types](02-document-model-and-bson-types.md) | Inspect BSON types, repair mismatches, verify EJSON and reject invalid documents | Documentation accepted; runtime deferred |
 | 03 | [Server Architecture and WiredTiger](03-server-architecture-and-wiredtiger.md) | Collect WiredTiger snapshots, verify a bounded workload and distinguish storage sizes | Written; documentation acceptance pending |
 | 04 | [Community Enterprise Advanced and Atlas](04-community-enterprise-advanced-and-atlas.md) | Inventory build/topology, verify a common contract and separate entitlement evidence | Written; documentation acceptance pending |
 | 05 | [Lab Setup and Version Inventory](05-lab-setup-and-version-inventory.md) | Build authenticated persistent training server, inventory versions and test scoped access | Written; documentation acceptance pending |
