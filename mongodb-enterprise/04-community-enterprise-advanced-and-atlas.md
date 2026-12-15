@@ -1,11 +1,11 @@
 # 04 — Community Enterprise Advanced and Atlas
 
-**Status:** Written; static review complete; runtime lab validation pending  
+**Status:** Documentation accepted; runtime certification deferred  
 **Part:** 1 — Foundations and Architecture  
 **Goal:** Identify the actual server build and topology, and turn deployment requirements into verifiable operational responsibilities.  
 **Audience:** Developers, DBREs, SREs, Platform Engineers and Architects  
 **Time:** 45–75 minutes  
-**Baseline:** MongoDB 8.0 syntax; product and support information reviewed on 2026-10-10. Recheck current product documentation when making a deployment decision.  
+**Baseline:** MongoDB 8.0 syntax; product and support information reviewed on 2026-12-15. Recheck current product documentation when making a deployment decision.  
 **Deployment:** Existing authorized Community, Enterprise or Atlas training deployment. No subscription or cloud provisioning is performed by this lab.
 
 ## 1. Separate four decisions
@@ -23,7 +23,7 @@ An Enterprise standalone is still a standalone. A Community replica set can exer
 
 ## 2. Community Server
 
-Community is useful for core document-database development and compatible labs. You operate the deployment: installation, security, storage, patching, monitoring, backups, failover readiness and recovery testing.
+Community is source-available under the SSPL, not an OSI-approved open-source license. Review license obligations with the appropriate legal owner, particularly when offering database services to third parties. Community is useful for core document-database development and compatible labs. You operate the deployment: installation, security, storage, patching, monitoring, backups, failover readiness and recovery testing.
 
 Core CRUD, indexes, aggregation and replica-set behavior can be learned on Community. That does not validate Enterprise-only auditing or the native Enterprise encrypted storage engine.
 
@@ -47,6 +47,8 @@ Ops Manager can automate and monitor supported deployments and provide backup fu
 
 Atlas is MongoDB's managed platform. It changes how infrastructure and database-service administration are delivered. Application teams still need explicit ownership of data modeling, access rules, client behavior, workload tuning, data correctness and recovery acceptance.
 
+Atlas database auditing is unavailable on Free and Flex clusters; check the current tier and project permissions before committing to an audit requirement. Successful database authentication does not grant project administration rights.
+
 Verify each feature against the actual deployment configuration and current service documentation. Treat region, connectivity, backup options, retention and recovery procedures as requirements to confirm, not assumptions inherited from a different project.
 
 | Responsibility | Self-managed baseline | Atlas planning question |
@@ -63,9 +65,9 @@ These rows are an operational planning model. Confirm the precise service bounda
 
 ## 5. Version-sensitive decisions
 
-The 8.0 manual identifies LDAP authentication and authorization as deprecated. A new authentication design should account for the supported alternatives and migration path rather than assume LDAP remains the default long-term choice.
+The 8.0 manual identifies LDAP authentication and authorization as deprecated. A new authentication design should account for the supported alternatives and migration path rather than assume LDAP remains the default long-term choice. Deprecation is not removal in 8.0. Evaluate supported OIDC workforce and workload identity federation alternatives, driver compatibility, role mappings and independent recovery access before migration.
 
-Current Kubernetes documentation identifies MongoDB Controllers for Kubernetes as the successor to the older Enterprise Kubernetes Operator. Record installed operator/CRD versions and review migration guidance before applying manifests. Old examples can remain syntactically recognizable while being inappropriate for a new deployment.
+Current Kubernetes documentation identifies MongoDB Controllers for Kubernetes as the successor to the older Enterprise Kubernetes Operator. Record installed operator/CRD versions and review migration guidance before applying manifests. The successor replaces both the former Enterprise and Community operators. Follow the release-specific migration procedure, including the distinct OLM path on OpenShift; some migration paths trigger rolling pod restarts. Verify quorum, backups and rollback constraints before changes. Old examples can remain syntactically recognizable while being inappropriate for a new deployment.
 
 Search and vector capabilities also require product-specific checks; do not infer availability from server edition alone. Some current self-managed capabilities are offered through additional components and entitlements.
 
@@ -73,9 +75,9 @@ This track deliberately keeps the core lab baseline at 8.0. It does not claim 8.
 
 ## 6. Lab prerequisites
 
-Use an existing training deployment and a dedicated database named **mongodb_enterprise_tutorial_ch04**. You need CRUD, collection creation and cleanup permissions. buildInfo access may be limited by deployment or user permissions; report unavailable evidence honestly.
+Use an existing training deployment and a dedicated database named **mongodb_enterprise_tutorial_ch04**. Use a dedicated training identity with readWrite on this database only (or equivalent scoped privileges); obtain inventory evidence separately if needed. You need CRUD, collection creation and cleanup permissions. buildInfo access may be limited by deployment or user permissions; report unavailable evidence honestly.
 
-Connect using the approved training URI. For an existing local server:
+Connect using the approved training URI. For an existing isolated local training server only:
 
 ```bash
 mongosh "mongodb://127.0.0.1:27017"
@@ -99,7 +101,7 @@ try {
   buildEvidence = {
     available: true,
     version: build.version,
-    modules: build.modules || []
+    modules: Array.isArray(build.modules) ? build.modules : null
   };
 } catch (e) {
   buildEvidence = {
@@ -114,7 +116,7 @@ function describeTopology(response) {
   return "standalone-or-unclassified";
 }
 var observed = {
-  serverVersion: db.version(),
+  serverVersion: buildEvidence.available ? buildEvidence.version : null,
   topology: describeTopology(hello),
   replicaSet: hello.setName || null,
   writable: hello.isWritablePrimary,
@@ -123,7 +125,7 @@ var observed = {
 printjson(observed);
 ```
 
-Expected: actual version, topology evidence and either build modules or a clear unavailable status. The Enterprise module marker can support a build classification. Its absence or a restricted command should not be used to infer all managed-service capabilities.
+Expected: version if build evidence is available (otherwise obtain it from authorized inventory), topology evidence and either build modules or a clear unavailable status. The Enterprise module marker can support a build classification. Its absence or a restricted command should not be used to infer all managed-service capabilities.
 
 Do not classify hosting from a hostname suffix alone. Managed-service/project inventory and ownership records supply hosting evidence.
 
@@ -133,7 +135,7 @@ A naive classifier treats edition and hosting as the same thing. Demonstrate a s
 
 ```javascript
 function classifyBuild(evidence) {
-  if (!evidence.available) return "unknown";
+  if (!evidence.available || !Array.isArray(evidence.modules)) return "unknown";
   if (evidence.modules.includes("enterprise")) return "enterprise-build";
   return "no-enterprise-module-reported";
 }
@@ -166,11 +168,14 @@ This exercise validates inventory logic. It does not prove a product entitlement
 The core database contract should be independently verified rather than assumed from edition. Create a small synthetic collection:
 
 ```javascript
+if (hello.isWritablePrimary !== true) throw new Error("Use an approved writable training endpoint");
 var lab = db.getSiblingDB("mongodb_enterprise_tutorial_ch04");
+var createdByThisSession = false;
 if (lab.getCollectionNames().includes("capability_checks")) {
   throw new Error("Existing chapter collection; review cleanup first");
 }
 lab.createCollection("capability_checks");
+createdByThisSession = true;
 lab.capability_checks.insertMany([
   { _id: "C1", environment: "training", active: true, value: Int32(10) },
   { _id: "C2", environment: "training", active: true, value: Int32(20) },
@@ -239,7 +244,7 @@ Write a short architecture decision record containing requirements, options cons
 ## 13. Cleanup and acceptance
 
 ```javascript
-if (lab.getName() !== "mongodb_enterprise_tutorial_ch04") {
+if (!createdByThisSession || lab.getName() !== "mongodb_enterprise_tutorial_ch04") {
   throw new Error("Unexpected cleanup namespace");
 }
 lab.capability_checks.drop();
@@ -269,7 +274,16 @@ No deployment, subscription, role or server setting was changed.
 4. Why must auditing and backup recovery be tested separately from CRUD?
 5. What current compatibility checks are needed before reusing an old operator manifest?
 
+## Documentation acceptance — 2026-12-15
+
+Reviewed edition, entitlement, hosting and topology distinctions, Atlas audit tier restrictions, LDAP deprecation, controller migration and buildInfo semantics against official documentation. Static inspection confirmed the fixture selects C1 and C2 (count 2, total 30), and rejects unverified hosting. Missing module/version evidence stays unknown; writable endpoint and session-owned cleanup guards added. No runtime or syntax parser executed. Actual contracts, license obligations, service tier, permissions, feature configuration, recovery and compatibility require environment-specific verification.
+
 ## Technical references
+
+- [MongoDB licensing FAQ](https://www.mongodb.com/legal/licensing/server-side-public-license/faq)
+- [Atlas database auditing](https://www.mongodb.com/docs/atlas/database-auditing/)
+- [Controller migration](https://www.mongodb.com/docs/kubernetes/current/tutorial/migrate-to-mck/)
+- [Self-managed authorization — 8.0](https://www.mongodb.com/docs/v8.0/core/authorization/)
 
 - [Enterprise Advanced](https://www.mongodb.com/products/self-managed/enterprise-advanced)
 - [Enterprise installation — 8.0](https://www.mongodb.com/docs/v8.0/administration/install-enterprise/)
