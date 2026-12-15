@@ -2,7 +2,7 @@
 
 **Audience:** Developers, Data Engineers, DBREs, SREs and Platform Engineers  
 **Workflow:** Planned → Draft → Technical review → Documentation accepted; runtime certification is a separate optional workstream  
-**Progress:** 80/80 written; 6/80 documentation accepted; 0/80 runtime certified (deferred).  
+**Progress:** 80/80 written; 7/80 documentation accepted; 0/80 runtime certified (deferred).  
 **Lab baseline:** MongoDB 8.0 syntax; record exact server, mongosh, driver, tool and operator versions in every lab. Existing 7.0 deployments require their own compatibility review. Enterprise-only exercises require authorized Enterprise binaries and entitlements; Community labs must not claim Enterprise feature validation.
 
 ## Part 1 — Foundations and Architecture
@@ -15,7 +15,7 @@
 | 04 | [Community Enterprise Advanced and Atlas](04-community-enterprise-advanced-and-atlas.md) | Inventory build/topology, verify a common contract and separate entitlement evidence | Documentation accepted; runtime deferred |
 | 05 | [Lab Setup and Version Inventory](05-lab-setup-and-version-inventory.md) | Build authenticated persistent training server, inventory versions and test scoped access | Documentation accepted; runtime deferred |
 | 06 | [mongosh Connections TLS and Authentication](06-mongosh-connections-tls-and-authentication.md) | Build verified TLS/SCRAM lab and distinguish transport, authentication and permission failures | Documentation accepted; runtime deferred |
-| 07 | [Databases Collections and Namespaces](07-databases-collections-and-namespaces.md) | Inspect namespace metadata, reproduce a typo, verify read-only views and reverse a controlled rename | Written; documentation acceptance pending |
+| 07 | [Databases Collections and Namespaces](07-databases-collections-and-namespaces.md) | Inspect namespace metadata, reproduce a typo, verify read-only views and reverse a controlled rename | Documentation accepted; runtime deferred |
 | 08 | [CRUD Filters Projections and Sorting](08-crud-filters-projections-and-sorting.md) | Verify bounded query contracts, guarded state transitions, upserts, bulk counts and scoped deletion | Written; documentation acceptance pending |
 
 ## Part 2 — Data Modeling and Application Development
