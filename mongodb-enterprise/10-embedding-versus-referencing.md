@@ -1,12 +1,12 @@
 # 10 — Embedding Versus Referencing
 
-**Status:** Written; static review complete; runtime lab validation pending  
+**Status:** Documentation accepted (2026-12-15); runtime certification deferred  
 **Part:** 2 — Data Modeling and Application Development  
 **Goal:** Compare two models for the same synthetic workload and demonstrate their consistency and lifecycle tradeoffs.  
 **Audience:** Developers, Data Engineers, Architects, DBREs and SREs  
 **Time:** 75–105 minutes  
 **Baseline:** MongoDB 8.0/mongosh; record exact versions.  
-**Deployment:** Community-compatible or Enterprise standalone/replica set. No multi-document transaction is exercised.
+**Deployment:** Community-compatible or Enterprise self-managed standalone/replica set, unsharded collections only. No multi-document transaction is exercised. Atlas supports the core modeling concepts, but this exercise does not certify Atlas tier permissions or provisioning. Other server versions and sharded deployments require separate review.
 
 ## 1. Start with reads, writes and growth
 
@@ -37,7 +37,7 @@ Calling every differing copy “stale” can corrupt historical meaning. Record 
 
 ## 3. Lab setup
 
-Use **mongodb_enterprise_tutorial_ch10** with collection creation, CRUD, index and cleanup permissions. Connect using the approved TLS/authentication pattern. Run JavaScript in one session.
+Optional reader exercise only. Use an exclusive disposable deployment and **mongodb_enterprise_tutorial_ch10** with a dedicated database-scoped readWrite identity (including collection creation, CRUD, index creation, listCollections and dropCollection); no cluster administrator is needed. Connect using Chapter 06's verified TLS/authentication pattern, primary read preference and acknowledged writes. Record server and mongosh versions; use only synthetic data. Run JavaScript in one session and stop on any failed assertion. Never run against shared or production data.
 
 ```javascript
 var lab = db.getSiblingDB("mongodb_enterprise_tutorial_ch10");
@@ -45,8 +45,16 @@ var names = ["providers", "patients_ref", "visits", "patients_embedded"];
 if (names.some(name => lab.getCollectionNames().includes(name))) {
   throw new Error("Existing Chapter 10 resources");
 }
-names.forEach(name => lab.createCollection(name));
 function check(ok, message) { if (!ok) throw new Error(message); }
+var hello = lab.runCommand({ hello: 1 });
+check(hello.ok === 1 && hello.isWritablePrimary === true && hello.msg !== "isdbgrid", "Writable self-managed lab required");
+var owned = {};
+names.forEach(name => {
+  check(lab.createCollection(name).ok === 1, "Create " + name);
+  var info = lab.getCollectionInfos({ name: name })[0];
+  check(info && info.info && info.info.uuid, "Missing UUID " + name);
+  owned[name] = EJSON.stringify(info.info.uuid);
+});
 
 lab.providers.insertMany([
   { _id: "D1", displayName: "Demo Provider One", version: Int32(1) },
@@ -130,11 +138,12 @@ The join returns an array; zero or multiple matches require explicit handling. T
 Rename the canonical provider:
 
 ```javascript
-lab.providers.updateOne({ _id: "D1", version: Int32(1) }, {
+var renamed = lab.providers.updateOne({ _id: "D1", version: Int32(1) }, {
   $set: { displayName: "Demo Provider One Updated" },
   $inc: { version: Int32(1) }
 });
-check(lab.providers.findOne({ _id: "D1" }).version === 2, "Canonical version");
+check(renamed.acknowledged && renamed.modifiedCount === 1, "Provider rename");
+check(Number(lab.providers.findOne({ _id: "D1" }).version) === 2, "Canonical version");
 check(lab.patients_embedded.countDocuments({ providerVersion: Int32(1) }) === 2,
   "Expected two old current-display copies");
 ```
@@ -162,17 +171,18 @@ In the embedded model, append a visit and increment its summary count in one gua
 
 ```javascript
 var embeddedWrite = lab.patients_embedded.updateOne(
-  { _id: "P1", revision: Int32(0) },
+  { _id: "P1", revision: Int32(0), "recentVisits.visitId": { $ne: "V4" } },
   {
     $push: { recentVisits: {
-      visitId: "V4", at: ISODate("2026-10-10T04:00:00Z"), kind: "demo"
+      $each: [{ visitId: "V4", at: ISODate("2026-10-10T04:00:00Z"), kind: "demo" }],
+      $sort: { at: -1, visitId: 1 }, $slice: 10
     } },
     $inc: { visitCount: Int32(1), revision: Int32(1) }
   }
 );
 check(embeddedWrite.modifiedCount === 1, "Embedded write");
 var updatedEmbedded = lab.patients_embedded.findOne({ _id: "P1" });
-check(updatedEmbedded.visitCount === 3 && updatedEmbedded.recentVisits.length === 3,
+check(Number(updatedEmbedded.visitCount) === 3 && updatedEmbedded.recentVisits.length === 3,
   "Embedded summary and count agree");
 ```
 
@@ -183,17 +193,17 @@ lab.visits.insertOne({
   _id: "V4", patientId: "P1", at: ISODate("2026-10-10T04:00:00Z"), kind: "demo"
 });
 check(lab.visits.countDocuments({ patientId: "P1" }) === 3, "Reference visit count");
-check(lab.patients_ref.findOne({ _id: "P1" }).visitCount === 2,
+check(lab.patients_ref.findOne({ _id: "P1" }).visitCount.valueOf() === 2,
   "Expected intermediate summary mismatch");
 
 lab.patients_ref.updateOne(
   { _id: "P1", visitCount: Int32(2) }, { $set: { visitCount: Int32(3) } }
 );
-check(lab.patients_ref.findOne({ _id: "P1" }).visitCount === 3,
+check(lab.patients_ref.findOne({ _id: "P1" }).visitCount.valueOf() === 3,
   "Referenced summary reconciliation");
 ```
 
-This gap is deliberately observed between commands. Requirements may be met through derived counts, an eventually consistent summary with reconciliation, or a transaction on a suitable topology. Chapter 16 develops transaction semantics.
+This gap is deliberately observed between commands. The fixed count repair is valid only for this exclusive fixture; concurrent writers require a versioned reconciliation protocol or a transaction. On ambiguous write results, inspect the stable visit ID and expected revision before retrying; a bounded recent array cannot provide lifetime deduplication after eviction. Keep durable event identities in the canonical history. Transactions require a replica set or sharded cluster, not standalone; atomicity does not by itself establish majority durability. Requirements may be met through derived counts, an eventually consistent summary with reconciliation, or a transaction on a suitable topology. Chapter 16 develops transaction semantics.
 
 ## 8. Failure exercise — references are not automatic foreign keys
 
@@ -258,7 +268,7 @@ A real comparison needs representative cardinality, read/write ratios, indexes, 
 
 A practical model can keep a canonical provider, a referenced complete visit history and a small patient summary with recent visits. That combines fast common reads with independent history growth.
 
-Document the summary's bound, freshness, repair source and failure handling. Avoid a “hybrid” that merely creates undocumented duplicate state.
+Document the summary's bound, freshness, repair source and failure handling. Keep the recent array at ten entries in this example and budget BSON bytes well below the 16 MiB document limit. In multi-tenant deployments enforce tenant authorization and include tenant identity in references, joins and indexes; database roles alone do not enforce document-level tenant isolation. Monitor summary lag, mismatch counts, document-size percentiles and write amplification. Restore canonical history and provider data to a consistent recovery point, rebuild derived summaries and reconcile counts before reopening reads; do not claim recovery without a drill. Avoid a “hybrid” that merely creates undocumented duplicate state.
 
 Write an architecture decision record:
 
@@ -292,12 +302,19 @@ check(lab.providers.countDocuments({}) === 2, "Provider count");
 check(lab.patients_ref.countDocuments({}) === 2, "Referenced patient count");
 check(lab.patients_embedded.countDocuments({}) === 2, "Embedded patient count");
 check(lab.visits.countDocuments({}) === 4, "Visit count");
-check(lab.patients_ref.findOne({ _id: "P1" }).visitCount === 3, "Reference count reconciled");
-check(lab.patients_embedded.findOne({ _id: "P1" }).visitCount === 3, "Embedded count");
+check(lab.patients_ref.findOne({ _id: "P1" }).visitCount.valueOf() === 3, "Reference count reconciled");
+check(lab.patients_embedded.findOne({ _id: "P1" }).visitCount.valueOf() === 3, "Embedded count");
 print("PASS: model reads, freshness reconciliation, write boundaries and orphan detection");
 
 check(lab.getName() === "mongodb_enterprise_tutorial_ch10", "Unexpected cleanup database");
-names.forEach(name => lab.getCollection(name).drop());
+var expectedIds = { providers: ["D1","D2"], patients_ref: ["P1","P2"], patients_embedded: ["P1","P2"], visits: ["V1","V2","V3","V4"] };
+names.forEach(name => {
+  var info = lab.getCollectionInfos({ name: name })[0];
+  check(info && info.info && EJSON.stringify(info.info.uuid) === owned[name], "Ownership changed: " + name);
+  var ids = lab.getCollection(name).find({}, { _id: 1 }).sort({ _id: 1 }).toArray().map(d => d._id);
+  check(JSON.stringify(ids) === JSON.stringify(expectedIds[name]), "Unexpected fixture IDs: " + name);
+});
+names.forEach(name => check(lab.getCollection(name).drop(), "Drop " + name));
 check(!names.some(name => lab.getCollectionNames().includes(name)), "Cleanup failed");
 print("PASS: Chapter 10 collections removed");
 ```
@@ -309,7 +326,7 @@ print("PASS: Chapter 10 collections removed");
 - [ ] Capture logical size evidence without claiming a benchmark.
 - [ ] Complete the model decision record and verify cleanup.
 
-**Authoring validation:** JavaScript syntax and official modeling references reviewed. Live execution pending; record exact versions, environment, date, operator and results after running.
+**Documentation acceptance (2026-12-15):** Reviewed MongoDB 8.0 embedding, referencing, consistency, atomicity and unbounded-array guidance. Static inspection confirms two providers, two patients per model, three initial visits, four after V4, two refreshed copies, one unresolved provider and one orphan fixture removed. Added bounded sorted updates, replay caveats, topology/privilege boundaries, tenant and recovery guidance, and UUID/fixture cleanup checks. Cleanup checks and drops are not atomic; exclusive ownership is mandatory. No labs or syntax parsers executed in this acceptance review. Runtime certification deferred; record exact versions, environment, date, operator and results if a reader executes the exercise.
 
 Review questions:
 
@@ -321,6 +338,9 @@ Review questions:
 
 ## Technical references
 
+- [Embedding — 8.0](https://www.mongodb.com/docs/v8.0/data-modeling/embedding/)
+- [Referencing — 8.0](https://www.mongodb.com/docs/v8.0/data-modeling/referencing/)
+- [Data consistency — 8.0](https://www.mongodb.com/docs/v8.0/data-modeling/data-consistency/)
 - [Modeling best practices — 8.0](https://www.mongodb.com/docs/v8.0/data-modeling/best-practices/)
 - [Avoid unbounded arrays — 8.0](https://www.mongodb.com/docs/v8.0/data-modeling/design-antipatterns/unbounded-arrays/)
 - [$lookup — 8.0](https://www.mongodb.com/docs/v8.0/reference/operator/aggregation/lookup/)
