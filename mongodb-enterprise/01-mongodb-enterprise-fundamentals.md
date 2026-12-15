@@ -1,6 +1,6 @@
 # 01 — MongoDB Enterprise Fundamentals
 
-**Status:** Written; static review complete; runtime lab validation pending  
+**Status:** Documentation reviewed and accepted against MongoDB 8.0 references; runtime lab not certified  
 **Part:** 1 — Foundations and Architecture  
 **Goal:** Understand the document database model and complete a verifiable first lab.  
 **Audience:** Developers, Data Engineers, DBREs, SREs and Platform Engineers  
@@ -40,7 +40,7 @@ Replication improves availability; it is not a replacement for backups. An accid
 | Database | Database | Groups collections |
 | Table | Collection | Documents may have different fields unless validation restricts them |
 | Row | Document | Supports embedded objects and arrays |
-| Primary key | _id | Unique identifier with an automatically created index for a normal collection |
+| Primary key | _id | Required immutable identifier with an automatically created unique index for a standard collection |
 | Join | Referencing or aggregation lookup | Model and query cost must be considered |
 
 Example synthetic document:
@@ -57,6 +57,8 @@ Example synthetic document:
 ```
 
 BSON supports types beyond JSON, including dates and ObjectId. A date string and a BSON date are different types. A flexible schema does not make those types interchangeable.
+
+For a sharded collection where `_id` is not the shard key, the default `_id` index enforces uniqueness only within each shard. Applications must ensure cluster-wide identifier uniqueness. Do not infer global uniqueness from a successful standalone lab.
 
 Normal BSON documents have a 16 MiB size limit. Large file use cases require a different design, such as GridFS, rather than indefinitely growing an embedded array.
 
@@ -100,7 +102,7 @@ docker run --name mongodb-ch01 --detach --publish 127.0.0.1:27017:27017 mongo:8.
 docker exec -it mongodb-ch01 mongosh
 ```
 
-This is an ephemeral, unauthenticated local training container with no persistent volume. Record its image digest and server patch version. It does not test Enterprise features, high availability or a production security configuration. Enterprise learners can instead use an authorized Enterprise training server.
+This is an ephemeral, unauthenticated local training container with no persistent volume. Record its image digest and server patch version. It does not test Enterprise features, high availability or a production security configuration. Do not expose this unauthenticated container to a shared network or load real data. Pin a reviewed patch version and digest for repeatable training; the floating `8.0` tag above is illustrative. Enterprise learners can instead use an authorized Enterprise training server.
 
 ## 6. Record context before changing data
 
@@ -304,6 +306,8 @@ Remove only the container created for this lab. The exercise is destructive to i
 
 ## 16. Production takeaways and review questions
 
+Before production onboarding, define the system of record and data owner; choose a supported topology and version; enforce authentication, least privilege, TLS and network restrictions; size for workload and failure headroom; define latency and availability objectives, retention, and backup RPO/RTO; and require environment-specific restore and failover evidence. A documentation review is not permission to deploy or evidence that these controls work.
+
 Keep application connection handling, data modeling, security, availability and recovery as separate responsibilities. Core CRUD working successfully does not show that Enterprise auditing is enabled or a backup can be restored.
 
 1. Why can a collection have flexible fields while still needing a schema design?
@@ -312,7 +316,16 @@ Keep application connection handling, data modeling, security, availability and 
 4. Why does a standalone CRUD lab fail to prove replica-set resilience?
 5. What evidence would demonstrate that an Enterprise-only feature is active?
 
+## Documentation acceptance — 2026-12-14
+
+Reviewed fundamentals, topology and edition boundaries, BSON/document identifiers, CRUD fixture logic (three inserts, one update, duplicate rejection, one deletion, two remaining), connection safety, scoped cleanup and production prerequisites. Corrected sharded `_id` uniqueness and clarified disposable Docker security and reproducibility. Expected outcomes were checked by inspection, not execution. Documentation accepted for the 8.0 baseline; runtime certification deferred. Deployment-specific feature availability and actual permissions remain to be verified by the operator.
+
 ## Technical references
+
+- [MongoDB 8.0 unique indexes](https://www.mongodb.com/docs/v8.0/core/index-unique/)
+- [MongoDB 8.0 security checklist](https://www.mongodb.com/docs/v8.0/administration/security-checklist/)
+- [MongoDB 8.0 transaction production considerations](https://www.mongodb.com/docs/v8.0/core/transactions-production-consideration/)
+- [MongoDB 8.0 encryption at rest](https://www.mongodb.com/docs/v8.0/core/security-encryption-at-rest/)
 
 - [Documents](https://www.mongodb.com/docs/manual/core/document/)
 - [BSON types](https://www.mongodb.com/docs/manual/reference/bson-types/)
