@@ -1,0 +1,162 @@
+site_name: SQL Engineering — From Fundamentals to Production
+site_url: https://sssamant21.github.io/data-platform-engineering-tutorials/sql-tutorials/
+repo_url: https://github.com/sssamant21/data-platform-engineering-tutorials
+docs_dir: website-source
+site_dir: website-build/sql-tutorials
+theme:
+  name: material
+  features:
+    - navigation.sections
+    - navigation.footer
+    - content.code.copy
+  palette:
+    - scheme: default
+      toggle:
+        icon: material/weather-night
+        name: Dark mode
+    - scheme: slate
+      toggle:
+        icon: material/weather-sunny
+        name: Light mode
+plugins:
+  - search
+markdown_extensions:
+  - pymdownx.highlight
+  - pymdownx.superfences
+  - tables
+nav:
+  - Home: index.md
+  - Curriculum: MASTER-TOC.md
+  - Validation status: STATUS-TRACKER.md
+  - "Part 01 — Fundamentals":
+      - "001 — Introduction to SQL: purpose, use cases, and stakeholder roles": part-01-fundamentals/001-introduction-to-sql.md
+      - "002 — Relational databases and DBMS architecture": part-01-fundamentals/002-relational-databases-and-dbms-architecture.md
+      - "003 — Set up the SQL lab: PostgreSQL 18, Docker, and SQL clients": part-01-fundamentals/003-set-up-sql-lab-postgresql-18-docker-and-sql-clients.md
+      - "004 — Databases, schemas, tables, rows, and columns": part-01-fundamentals/004-databases-schemas-tables-rows-columns.md
+      - "005 — Records, relationships, keys, and relational terminology": part-01-fundamentals/005-records-relationships-keys-and-relational-terminology.md
+      - "006 — Anatomy of a SQL statement and logical query processing": part-01-fundamentals/006-anatomy-of-sql-statement-and-logical-query-processing.md
+      - "007 — SELECT fundamentals: retrieve rows and columns": part-01-fundamentals/007-select-fundamentals-retrieve-rows-and-columns.md
+      - "008 — Aliases, expressions, literals, and calculated columns": part-01-fundamentals/008-aliases-expressions-literals-and-calculated-columns.md
+      - "009 — Data types, NULL, and explicit type conversion": part-01-fundamentals/009-data-types-null-and-explicit-type-conversion.md
+      - "010 — Lab 01: explore the sample database and write first queries": part-01-fundamentals/010-lab-01-explore-sample-database-and-write-first-queries.md
+  - "Part 02 — Filtering and sorting":
+      - "011 — WHERE and comparison operators": part-02-filtering/011-where-and-comparison-operators.md
+      - "012 — AND, OR, NOT, and Boolean precedence": part-02-filtering/012-and-or-not-and-boolean-precedence.md
+      - "013 — NULL handling and SQL three-valued logic": part-02-filtering/013-null-handling-and-sql-three-valued-logic.md
+      - "014 — IN, BETWEEN, and range predicates": part-02-filtering/014-in-between-and-range-predicates.md
+      - "015 — LIKE, wildcard matching, and dialect-specific ILIKE": part-02-filtering/015-like-wildcard-matching-and-dialect-specific-ilike.md
+      - "016 — DISTINCT and duplicate handling": part-02-filtering/016-distinct-and-duplicate-handling.md
+      - "017 — ORDER BY and deterministic sorting": part-02-filtering/017-order-by-and-deterministic-sorting.md
+      - "018 — LIMIT, OFFSET, FETCH, and TOP across dialects": part-02-filtering/018-limit-offset-fetch-and-top-across-dialects.md
+      - "019 — CASE, COALESCE, and NULLIF": part-02-filtering/019-case-coalesce-and-nullif.md
+      - "020 — Lab 02: filter and rank operational records": part-02-filtering/020-lab-02-filter-and-rank-operational-records.md
+  - "Part 03 — Data modeling and DDL":
+      - "021 — Entity relationships and conceptual data modeling": part-03-modeling/021-entity-relationships-and-conceptual-data-modeling.md
+      - "022 — CREATE DATABASE, CREATE SCHEMA, and CREATE TABLE": part-03-modeling/022-create-database-create-schema-and-create-table.md
+      - "023 — Choosing numeric, character, Boolean, and temporal types": part-03-modeling/023-choosing-numeric-character-boolean-and-temporal-types.md
+      - "024 — Primary keys, natural keys, surrogate keys, and UNIQUE": part-03-modeling/024-primary-keys-natural-keys-surrogate-keys-and-unique.md
+      - "025 — Foreign keys and referential integrity": part-03-modeling/025-foreign-keys-and-referential-integrity.md
+      - "026 — NOT NULL, CHECK, DEFAULT, and constraint validation": part-03-modeling/026-not-null-check-default-and-constraint-validation.md
+      - "027 — Identity columns, sequences, and generated values": part-03-modeling/027-identity-columns-sequences-and-generated-values.md
+      - "028 — ALTER TABLE, rename operations, and safe schema changes": part-03-modeling/028-alter-table-rename-operations-and-safe-schema-changes.md
+      - "029 — Normalization (1NF–3NF) and intentional denormalization": part-03-modeling/029-normalization-1nf-3nf-and-intentional-denormalization.md
+      - "030 — Lab 03: design and build a normalized operational schema": part-03-modeling/030-lab-03-design-and-build-a-normalized-operational-schema.md
+  - "Part 04 — Transactions":
+      - "031 — INSERT single-row and multi-row records": part-04-data-modification/031-insert-single-row-and-multi-row-records.md
+      - "032 — INSERT ... SELECT and bulk-loading fundamentals": part-04-data-modification/032-insert-select-and-bulk-loading-fundamentals.md
+      - "033 — UPDATE with safe predicates and preview queries": part-04-data-modification/033-update-with-safe-predicates-and-preview-queries.md
+      - "034 — DELETE with safe predicates and referential implications": part-04-data-modification/034-delete-with-safe-predicates-and-referential-implications.md
+      - "035 — DELETE versus TRUNCATE versus DROP": part-04-data-modification/035-delete-versus-truncate-versus-drop.md
+      - "036 — UPSERT and MERGE patterns across SQL dialects": part-04-data-modification/036-upsert-and-merge-patterns-across-sql-dialects.md
+      - "037 — RETURNING, OUTPUT, and write verification": part-04-data-modification/037-returning-output-and-write-verification.md
+      - "038 — BEGIN, COMMIT, ROLLBACK, and SAVEPOINT": part-04-data-modification/038-begin-commit-rollback-and-savepoint.md
+      - "039 — Isolation levels and common transaction anomalies": part-04-data-modification/039-isolation-levels-and-common-transaction-anomalies.md
+      - "040 — Lab 04: complete a safe, auditable transaction workflow": part-04-data-modification/040-lab-04-complete-a-safe-auditable-transaction-workflow.md
+  - "Part 05 — Joins":
+      - "041 — Join fundamentals and relationship cardinality": part-05-joins/041-join-fundamentals-and-relationship-cardinality.md
+      - "042 — INNER JOIN: matched records": part-05-joins/042-inner-join-matched-records.md
+      - "043 — LEFT OUTER JOIN: preserve unmatched left rows": part-05-joins/043-left-outer-join-preserve-unmatched-left-rows.md
+      - "044 — RIGHT and FULL OUTER JOIN: applicability and portability": part-05-joins/044-right-and-full-outer-join-applicability-and-portability.md
+      - "045 — CROSS JOIN and SELF JOIN": part-05-joins/045-cross-join-and-self-join.md
+      - "046 — Multi-table joins and join condition design": part-05-joins/046-multi-table-joins-and-join-condition-design.md
+      - "047 — One-to-many and many-to-many relationships": part-05-joins/047-one-to-many-and-many-to-many-relationships.md
+      - "048 — Semi-joins and anti-joins using EXISTS and NOT EXISTS": part-05-joins/048-semi-joins-and-anti-joins-using-exists-and-not-exists.md
+      - "049 — Diagnose duplicate rows, fan-out, and NULL join pitfalls": part-05-joins/049-diagnose-duplicate-rows-fan-out-and-null-join-pitfalls.md
+      - "050 — Lab 05: consolidate customers, orders, and payments": part-05-joins/050-lab-05-consolidate-customers-orders-and-payments.md
+  - "Part 06 — Aggregation":
+      - "051 — COUNT, SUM, AVG, MIN, and MAX": part-06-aggregation/051-count-sum-avg-min-and-max.md
+      - "052 — GROUP BY and aggregation grain": part-06-aggregation/052-group-by-and-aggregation-grain.md
+      - "053 — HAVING versus WHERE": part-06-aggregation/053-having-versus-where.md
+      - "054 — Conditional aggregation with CASE and FILTER": part-06-aggregation/054-conditional-aggregation-with-case-and-filter.md
+      - "055 — Date-based grouping and time buckets": part-06-aggregation/055-date-based-grouping-and-time-buckets.md
+      - "056 — Text transformations for reporting": part-06-aggregation/056-text-transformations-for-reporting.md
+      - "057 — Numeric rounding, ratios, and safe division": part-06-aggregation/057-numeric-rounding-ratios-and-safe-division.md
+      - "058 — ROLLUP, CUBE, and GROUPING SETS": part-06-aggregation/058-rollup-cube-and-grouping-sets.md
+      - "059 — Pivoting and unpivoting: portable and vendor features": part-06-aggregation/059-pivoting-and-unpivoting-portable-and-vendor-features.md
+      - "060 — Lab 06: build a monthly KPI report": part-06-aggregation/060-lab-06-build-a-monthly-kpi-report.md
+  - "Part 07 — Subqueries and CTEs":
+      - "061 — Scalar subqueries and derived tables": part-07-subqueries/061-scalar-subqueries-and-derived-tables.md
+      - "062 — IN, ANY, ALL, and multi-row subqueries": part-07-subqueries/062-in-any-all-and-multi-row-subqueries.md
+      - "063 — EXISTS versus IN and NULL-sensitive behavior": part-07-subqueries/063-exists-versus-in-and-null-sensitive-behavior.md
+      - "064 — Correlated subqueries and performance tradeoffs": part-07-subqueries/064-correlated-subqueries-and-performance-tradeoffs.md
+      - "065 — Common table expressions (WITH)": part-07-subqueries/065-common-table-expressions-with.md
+      - "066 — Recursive CTEs and hierarchical queries": part-07-subqueries/066-recursive-ctes-and-hierarchical-queries.md
+      - "067 — UNION versus UNION ALL": part-07-subqueries/067-union-versus-union-all.md
+      - "068 — INTERSECT and EXCEPT (MINUS in some systems)": part-07-subqueries/068-intersect-and-except.md
+      - "069 — Refactor complex SQL for readability and correctness": part-07-subqueries/069-refactor-complex-sql-for-readability-and-correctness.md
+      - "070 — Lab 07: query a multi-level organizational hierarchy": part-07-subqueries/070-lab-07-query-a-multi-level-organizational-hierarchy.md
+  - "Part 08 — Window functions":
+      - "071 — Window-function anatomy: OVER, PARTITION BY, ORDER BY": part-08-window-functions/071-window-function-anatomy-over-partition-by-order-by.md
+      - "072 — ROW_NUMBER, RANK, and DENSE_RANK": part-08-window-functions/072-row-number-rank-and-dense-rank.md
+      - "073 — LAG and LEAD for change analysis": part-08-window-functions/073-lag-and-lead-for-change-analysis.md
+      - "074 — Running totals and cumulative measures": part-08-window-functions/074-running-totals-and-cumulative-measures.md
+      - "075 — Rolling averages and moving windows": part-08-window-functions/075-rolling-averages-and-moving-windows.md
+      - "076 — FIRST_VALUE, LAST_VALUE, and window frames": part-08-window-functions/076-first-value-last-value-and-window-frames.md
+      - "077 — NTILE, percentiles, and distribution analysis": part-08-window-functions/077-ntile-percentiles-and-distribution-analysis.md
+      - "078 — Gaps-and-islands patterns": part-08-window-functions/078-gaps-and-islands-patterns.md
+      - "079 — Cohort analysis, retention, and event sequencing": part-08-window-functions/079-cohort-analysis-retention-and-event-sequencing.md
+      - "080 — Lab 08: produce an analytical customer activity report": part-08-window-functions/080-lab-08-produce-an-analytical-customer-activity-report.md
+  - "Part 09 — SQL objects":
+      - "081 — String functions and regular expressions": part-09-functions-views-json/081-string-functions-and-regular-expressions.md
+      - "082 — Dates, intervals, timestamps, and time zones": part-09-functions-views-json/082-dates-intervals-timestamps-and-time-zones.md
+      - "083 — Numeric expressions and precision considerations": part-09-functions-views-json/083-numeric-expressions-and-precision-considerations.md
+      - "084 — JSON and semi-structured SQL queries": part-09-functions-views-json/084-json-and-semi-structured-sql-queries.md
+      - "085 — Views and secure abstraction": part-09-functions-views-json/085-views-and-secure-abstraction.md
+      - "086 — Materialized views and refresh strategies": part-09-functions-views-json/086-materialized-views-and-refresh-strategies.md
+      - "087 — Temporary tables and intermediate result sets": part-09-functions-views-json/087-temporary-tables-and-intermediate-result-sets.md
+      - "088 — Stored functions and procedures: dialect-specific syntax": part-09-functions-views-json/088-stored-functions-and-procedures-dialect-specific-syntax.md
+      - "089 — Triggers, dynamic SQL, and parameterization safeguards": part-09-functions-views-json/089-triggers-dynamic-sql-and-parameterization-safeguards.md
+      - "090 — Lab 09: build reusable reporting objects": part-09-functions-views-json/090-lab-09-build-reusable-reporting-objects.md
+  - "Part 10 — Performance":
+      - "091 — Read execution plans with EXPLAIN": part-10-performance/091-read-execution-plans-with-explain.md
+      - "092 — Table scans, index scans, row estimates, and selectivity": part-10-performance/092-table-scans-index-scans-row-estimates-and-selectivity.md
+      - "093 — B-tree indexes and common index access patterns": part-10-performance/093-btree-indexes-and-common-index-access-patterns.md
+      - "094 — Composite indexes and column order": part-10-performance/094-composite-indexes-and-column-order.md
+      - "095 — Partial, expression, and covering indexes": part-10-performance/095-partial-expression-and-covering-indexes.md
+      - "096 — Optimizer statistics and PostgreSQL maintenance basics": part-10-performance/096-optimizer-statistics-and-postgresql-maintenance-basics.md
+      - "097 — Make predicates index-friendly and rewrite expensive SQL": part-10-performance/097-make-predicates-index-friendly-and-rewrite-expensive-sql.md
+      - "098 — Optimize joins, aggregations, and subqueries": part-10-performance/098-optimize-joins-aggregations-and-subqueries.md
+      - "099 — Keyset pagination, benchmarking, and regression tests": part-10-performance/099-keyset-pagination-benchmarking-and-regression-tests.md
+      - "100 — Lab 10: baseline, tune, and remeasure a slow query": part-10-performance/100-lab-10-baseline-tune-and-remeasure-a-slow-query.md
+  - "Part 11 — Security and operations":
+      - "101 — Least privilege and SQL access-control principles": part-11-security-operations/101-least-privilege-and-sql-access-control-principles.md
+      - "102 — Users, roles, GRANT, REVOKE, and ownership": part-11-security-operations/102-users-roles-grant-revoke-and-ownership.md
+      - "103 — Row-level security and data-access policies": part-11-security-operations/103-row-level-security-and-data-access-policies.md
+      - "104 — Sensitive data protection, masking, and audit requirements": part-11-security-operations/104-sensitive-data-protection-masking-and-audit-requirements.md
+      - "105 — Locks, blocking, deadlocks, and troubleshooting": part-11-security-operations/105-locks-blocking-deadlocks-and-troubleshooting.md
+      - "106 — Backward-compatible migrations and deployment controls": part-11-security-operations/106-backward-compatible-migrations-and-deployment-controls.md
+      - "107 — Data quality assertions and reconciliation queries": part-11-security-operations/107-data-quality-assertions-and-reconciliation-queries.md
+      - "108 — Backup, recovery, and restore-validation concepts": part-11-security-operations/108-backup-recovery-and-restore-validation-concepts.md
+      - "109 — Slow-query investigation, monitoring, and incident runbooks": part-11-security-operations/109-slow-query-investigation-monitoring-and-incident-runbooks.md
+      - "110 — Lab 11: operational SQL incident and recovery exercise": part-11-security-operations/110-lab-11-operational-sql-incident-and-recovery-exercise.md
+  - "Part 12 — Data engineering and capstone":
+      - "111 — OLTP versus OLAP query design": part-12-platforms-capstone/111-oltp-versus-olap-query-design.md
+      - "112 — Star schemas, facts, dimensions, and surrogate keys": part-12-platforms-capstone/112-star-schemas-facts-dimensions-and-surrogate-keys.md
+      - "113 — ELT, incremental loads, and change data capture patterns": part-12-platforms-capstone/113-elt-incremental-loads-and-change-data-capture-patterns.md
+      - "114 — Data Warehouse SQL and Analytical Cost Considerations": part-12-platforms-capstone/114-data-warehouse-sql-and-analytical-cost-considerations.md
+      - "115 — Portable SQL versus vendor-specific syntax and testing": part-12-platforms-capstone/115-portable-sql-versus-vendor-specific-syntax-and-testing.md
+      - "116 — PostgreSQL 18 SQL: lab baseline and advanced features": part-12-platforms-capstone/116-postgresql-18-sql-lab-baseline-and-advanced-features.md
+      - "117 — MySQL and MariaDB: key syntax and behavior differences": part-12-platforms-capstone/117-mysql-and-mariadb-key-syntax-and-behavior-differences.md
+      - "118 — SQL Server/T-SQL and Oracle SQL: key differences": part-12-platforms-capstone/118-sql-server-tsql-and-oracle-sql-key-differences.md
+      - "119 — Snowflake and BigQuery: cloud analytical SQL patterns": part-12-platforms-capstone/119-snowflake-and-bigquery-cloud-analytical-sql-patterns.md
+      - "120 — Final capstone: end-to-end operational and analytical SQL project": part-12-platforms-capstone/120-final-capstone-end-to-end-operational-and-analytical-sql-project.md
