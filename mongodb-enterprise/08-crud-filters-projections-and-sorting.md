@@ -1,6 +1,6 @@
 # 08 — CRUD Filters Projections and Sorting
 
-**Status:** Written; static review complete; runtime lab validation pending  
+**Status:** Documentation accepted (2026-12-15); runtime certification deferred  
 **Part:** 1 — Foundations and Architecture  
 **Goal:** Implement bounded reads and guarded writes for a synthetic claims workflow, including predictable retries and verified deletes.  
 **Audience:** Developers, Data Engineers, DBREs and SREs  
@@ -44,13 +44,13 @@ Fields in a filter usually combine with logical AND. $or expresses alternatives;
 
 Projection usually chooses either included fields or excluded fields. Excluding _id is the common exception when including other fields. Do not mix arbitrary inclusion and exclusion.
 
-A sort on a non-unique field can contain ties. Include a unique field such as _id as a final tie-breaker when deterministic order matters. This establishes an order for a given result set; it does not freeze a changing dataset across independent requests.
+A sort on a non-unique field can contain ties. MongoDB does not guarantee relative ordering of tied records. On sharded collections, ensure the tie-breaker is globally unique; the default _id index alone may not enforce that across shards. Include a unique field such as _id as a final tie-breaker when deterministic order matters. This establishes an order for a given result set; it does not freeze a changing dataset across independent requests.
 
 A cursor is not an array. toArray materializes its results in client memory, so use it only for bounded results like these small labs.
 
 ## 4. Lab prerequisites and connection
 
-Use the dedicated database **mongodb_enterprise_tutorial_ch08**. You need collection creation, CRUD, index creation and cleanup permissions.
+Use an exclusive disposable training deployment and the dedicated database **mongodb_enterprise_tutorial_ch08**. Obtain database-scoped readWrite permissions (including collection inventory, creation, index creation and drop); no cluster administrator is needed. Use primary reads and acknowledged writes; never use w:0. Atlas dedicated training deployments can use core CRUD with authorized access, but this exercise does not certify Atlas tiers or sharded routing. Do not run against production.
 
 For an existing local server:
 
@@ -66,11 +66,20 @@ Run all JavaScript blocks in one session in order. The synthetic patient identif
 
 ```javascript
 var lab = db.getSiblingDB("mongodb_enterprise_tutorial_ch08");
+var hello = lab.runCommand({ hello: 1 });
+if (!hello.isWritablePrimary || hello.msg === "isdbgrid") throw new Error("Require standalone or replica-set primary");
 if (["claims", "replacement_demo"].some(name =>
   lab.getCollectionNames().includes(name))) {
   throw new Error("Existing Chapter 08 resources; review cleanup first");
 }
+var owned = {};
+function rememberCollection(name) {
+  var info = lab.getCollectionInfos({ name: name })[0];
+  if (!info || !info.info || !info.info.uuid) throw new Error("Missing collection identity");
+  owned[name] = EJSON.stringify(info.info.uuid);
+}
 lab.createCollection("claims");
+rememberCollection("claims");
 lab.claims.createIndex({ claimId: 1 }, { unique: true });
 
 function check(ok, message) {
@@ -184,14 +193,14 @@ check(firstTransition.matchedCount === 1 && firstTransition.modifiedCount === 1,
 var staleTransition = lab.claims.updateOne(transitionFilter, transitionUpdate);
 check(staleTransition.matchedCount === 0 && staleTransition.modifiedCount === 0,
   "Stale revision/state must not match");
-check(lab.claims.findOne({ _id: "C001" }).revision === 1,
+check(Number(lab.claims.findOne({ _id: "C001" }).revision) === 1,
   "Revision must advance exactly once");
 print("PASS: stale state transition rejected by filter");
 ```
 
 The second call uses stale assumptions. The application should read/reconcile current state rather than remove the guard.
 
-This is optimistic concurrency for one document. It does not make updates across separate documents atomic and is not a full retryable-write or transaction demonstration.
+This is optimistic concurrency for one document. An acknowledged write is not necessarily majority durable. Choose write concern and read concern for the application durability contract; after a timeout or lost response reconcile the stable operation identity and stored revision before deciding whether to retry. Driver retryable writes require a supported replica set or sharded cluster and acknowledged writes; updateMany/deleteMany are not individually retryable. It does not make updates across separate documents atomic and is not a full retryable-write or transaction demonstration.
 
 ## 9. Distinguish unchanged values from missing records
 
@@ -217,8 +226,8 @@ Define a known desired record and creation-only fields:
 
 ```javascript
 var upsertUpdate = {
-  $set: { status: "pending" },
   $setOnInsert: {
+    status: "pending",
     _id: "C007",
     patientId: "EMP0007",
     amount: Decimal128("75.00"),
@@ -244,7 +253,7 @@ check(lab.claims.countDocuments({}) === 7, "Replay must not create another recor
 
 The equality filter supplies claimId for the inserted document. The unique index protects that business key. Concurrent upserts can still require duplicate-key handling and reconciliation; this sequential lab does not prove all concurrency cases.
 
-A later replay of this particular upsert could set a previously approved claim back to pending. Its idempotency is limited to the demonstrated unchanged desired state. For a production state machine, define allowed transitions and replay semantics explicitly.
+All creation fields, including status, now use $setOnInsert so a replay cannot reset an existing approved claim. An existing key with conflicting immutable attributes still requires explicit reconciliation; a no-op is not proof that the request payload agrees with stored data.
 
 ## 11. Failure exercise — duplicate business identifier
 
@@ -272,7 +281,7 @@ Expected: code 11000 for the unique claimId index, while the collection remains 
 ## 12. Update a bounded set
 
 ```javascript
-var reviewFilter = { status: "pending", "metadata.source": "synthetic" };
+var reviewFilter = { _id: { $in: ["C003", "C005", "C007"] }, status: "pending", "metadata.source": "synthetic" };
 var planned = lab.claims.countDocuments(reviewFilter);
 check(planned === 3, "Expected three pending synthetic claims");
 var reviewed = lab.claims.updateMany(reviewFilter, { $set: { reviewRequired: true } });
@@ -289,7 +298,9 @@ Counting before writing is a useful preview but is not an atomic guarantee; conc
 Demonstrate replacement on an independent copy, preserving the source claim:
 
 ```javascript
+check(!lab.getCollectionNames().includes("replacement_demo"), "Replacement namespace already exists");
 lab.createCollection("replacement_demo");
+rememberCollection("replacement_demo");
 var originalCopy = lab.claims.findOne({ _id: "C004" });
 lab.replacement_demo.insertOne(originalCopy);
 
@@ -362,7 +373,7 @@ This is a focused input-contract demonstration, not a complete API security impl
 ```javascript
 check(lab.claims.countDocuments({}) === 7, "Final claim count");
 check(lab.claims.findOne({ _id: "C001" }).status === "approved", "Transition state");
-check(lab.claims.findOne({ _id: "C001" }).revision === 1, "Transition revision");
+check(Number(lab.claims.findOne({ _id: "C001" }).revision) === 1, "Transition revision");
 check(lab.claims.countDocuments({ claimId: "CLM007" }) === 1, "Upsert uniqueness");
 check(lab.claims.countDocuments({ reviewRequired: true }) === 3, "Review flag count");
 check(lab.claims.getIndexes().some(index =>
@@ -390,7 +401,7 @@ print("PASS: bounded reads, projections, stable ordering, guarded updates, upser
 
 ## 18. Production takeaways
 
-Bound query outputs and choose projections deliberately. Deterministic sorting helps correctness, but indexing is needed to understand large-scale cost. Explain-plan and pagination chapters examine that separately.
+Bound query outputs and choose projections deliberately. For the pending-claims query, evaluate a compound index {status: 1, amount: 1, _id: 1} with explain("executionStats") on representative data; inspect keys/documents examined and blocking sorts. A limit bounds returned rows, not necessarily work. Apply service-side deadlines, tenant authorization in every filter, schema validation and redacted telemetry. MongoDB 8.0 adds a sort option to updateOne/replaceOne (requires compatible client); without a unique predicate or explicit ordering, a single-document write may select an arbitrary match. Deterministic sorting helps correctness, but indexing is needed to understand large-scale cost. Explain-plan and pagination chapters examine that separately.
 
 Use expected state/revision for business transitions, and treat result counts as part of the API response contract. Do not automatically create a missing record through upsert unless that is the intended operation.
 
@@ -400,7 +411,14 @@ Bulk writes and deletions require explicit filters, recovery planning and reconc
 
 ```javascript
 check(lab.getName() === "mongodb_enterprise_tutorial_ch08", "Unexpected cleanup namespace");
-["replacement_demo", "claims"].forEach(name => lab.getCollection(name).drop());
+["replacement_demo", "claims"].forEach(name => {
+  var info = lab.getCollectionInfos({ name: name })[0];
+  check(info && info.info && owned[name] && EJSON.stringify(info.info.uuid) === owned[name], "Cleanup identity mismatch: " + name);
+});
+check(lab.claims.countDocuments({}) === 7 && lab.replacement_demo.countDocuments({}) === 1, "Unexpected cleanup counts");
+check(lab.claims.countDocuments({ _id: { $in: ["C001","C002","C003","C004","C005","C006","C007"] }, "metadata.source": "synthetic" }) === 7, "Unexpected cleanup fixtures");
+check(lab.replacement_demo.countDocuments({ _id: "C004", "metadata.source": "synthetic" }) === 1, "Unexpected replacement fixture");
+["replacement_demo", "claims"].forEach(name => check(lab.getCollection(name).drop(), "Drop failed: " + name));
 check(!["replacement_demo", "claims"].some(name =>
   lab.getCollectionNames().includes(name)), "Cleanup failed");
 print("PASS: Chapter 08 collections removed");
@@ -418,16 +436,22 @@ print("PASS: Chapter 08 collections removed");
 
 **Authoring validation:** JavaScript syntax and official CRUD guidance reviewed. No live database execution was available during authoring; runtime validation remains pending. Record date, operator, versions and command outputs after execution.
 
+Cleanup identity checks and drops are separate operations, not atomic; exclusive training ownership is mandatory. If a partial run fails, inspect the owned UUIDs and fixtures manually rather than bypassing guards.
+
+**Documentation acceptance (2026-12-15):** Reviewed against MongoDB 8.0 atomicity, updateOne, replaceOne and retryable writes references. By inspection: six initial records; pending amount matches C001/C003/C005; OR count three; date count four; sorted page C001/C005/C003; one guarded transition; one upsert; three review flags; delete/restoration counts six/seven. Corrected replay regression, bounded update IDs, numeric revision comparison, topology/permissions and UUID cleanup. No commands or syntax parsers executed in this review. Projection error code and shell serialization remain runtime checks.
+
 ## 20. Review questions
 
 1. Why do matchedCount and modifiedCount answer different questions?
 2. Why should a non-unique sort include a tie-breaker?
 3. How does a state/revision filter prevent a stale transition?
-4. What replay risk remains in the demonstrated upsert?
+4. Why does $setOnInsert preserve existing state, and how should conflicting payloads be reconciled?
 5. Why is a preview count not a concurrency guarantee?
 6. Why is a saved shell object not a backup?
 
 ## Technical references
+
+- [Retryable writes — 8.0](https://www.mongodb.com/docs/v8.0/core/retryable-writes/)
 
 - [CRUD operations — 8.0](https://www.mongodb.com/docs/v8.0/crud/)
 - [Query documents — 8.0](https://www.mongodb.com/docs/v8.0/tutorial/query-documents/)
