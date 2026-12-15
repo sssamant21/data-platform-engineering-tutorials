@@ -3,7 +3,7 @@
 **Updated:** 2026-12-15  
 **Written:** 80/80  
 **Runtime validated:** 0/80  
-**Documentation accepted:** 4/80 (Chapters 01–04)  
+**Documentation accepted:** 5/80 (Chapters 01–05)  
 **Runtime-certified canonical:** 0/80  
 **Authoring:** Complete — Chapters 01–80 written.  
 **Next phase:** Chapter-by-chapter documentation acceptance and remediation; runtime labs deferred.
@@ -16,7 +16,7 @@ The previous 28-chapter track was removed from the active folder in this rebuild
 | 02 | Document Model and BSON Types | Written | Documentation accepted (2026-12-14); clarified BSON type queries, EJSON, permissions and backfill safeguards | Deferred |
 | 03 | Server Architecture and WiredTiger | Written | Documentation accepted (2026-12-15); cache sizing, metric guards, topology and cleanup | Deferred |
 | 04 | Community Enterprise Advanced and Atlas | Written | Documentation accepted (2026-12-15); edition, Atlas audit, identity, controller and inventory safeguards | Deferred |
-| 05 | Lab Setup and Version Inventory | Written | Reviewed | Pending |
+| 05 | Lab Setup and Version Inventory | Written | Documentation accepted (2026-12-15); bootstrap, image identity, FCV, networking and cleanup guards | Deferred |
 | 06 | mongosh Connections TLS and Authentication | Written | Reviewed | Pending |
 | 07 | Databases Collections and Namespaces | Written | Reviewed | Pending |
 | 08 | CRUD Filters Projections and Sorting | Written | Reviewed | Pending |
