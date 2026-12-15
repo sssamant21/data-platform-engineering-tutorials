@@ -1,6 +1,6 @@
 # 06 — mongosh Connections TLS and Authentication
 
-**Status:** Written; static review complete; runtime lab validation pending  
+**Status:** Documentation accepted; runtime certification deferred  
 **Part:** 1 — Foundations and Architecture  
 **Goal:** Establish a certificate-verified, authenticated connection and distinguish transport, authentication and authorization failures.  
 **Audience:** Developers, DBREs, SREs and Platform Engineers  
@@ -34,7 +34,7 @@ For production connections, use approved CA trust and the actual deployment conn
 | serverSelectionTimeoutMS | 5000 | Bound time spent selecting an eligible server |
 | connectTimeoutMS | 5000 | Bound establishment of a connection |
 
-The default database and authentication database can differ. Replica-set discovery can return hosts beyond the initial seed, so DNS, network access and certificate names must work for discovered members too.
+The default database and authentication database can differ. For SCRAM, absent authSource, the URI database is used, or admin if neither is specified. SRV uses one DNS hostname without a port and enables TLS by default; Atlas SRV records normally supply authSource=admin. Standard URIs do not enable TLS by default. SCRAM-SHA-256 is preferred for modern deployments; explicitly select it where policy requires and verify client compatibility. Replica-set discovery can return hosts beyond the initial seed, so DNS, network access and certificate names must work for discovered members too.
 
 directConnection is appropriate for certain controlled diagnostic/lab cases; it is not a general fix for broken production replica-set discovery. SRV connections require DNS behavior to be understood and tested.
 
@@ -57,7 +57,7 @@ Use Bash on Linux/macOS or WSL with Docker Desktop integration on Windows for th
 
 The local CA and certificates are short-lived learning resources. They are not an organizational PKI or a production certificate-rotation design.
 
-Check resource-name collisions with docker ps --all and docker volume ls before creating anything. If an exact name exists, identify it rather than overwriting it.
+Use an isolated trusted Docker network/host; loopback publication alone is not a complete security boundary (particularly Docker releases before 28.0). Do not use production data or credentials. Check resource-name collisions with docker ps --all and docker volume ls before creating anything. If an exact name exists, identify it rather than overwriting it.
 
 ## 4. Generate a local CA and server certificate
 
@@ -101,6 +101,9 @@ The certificate has both serverAuth and clientAuth EKUs to match the documented 
 Create volumes:
 
 ```bash
+docker pull mongo:8.0
+LAB_IMAGE=$(docker image inspect mongo:8.0 --format '{{.Id}}')
+docker image inspect "$LAB_IMAGE" --format '{{json .RepoDigests}}'
 docker volume create mongodb-ch06-data
 docker volume create mongodb-ch06-tls
 ```
@@ -108,7 +111,7 @@ docker volume create mongodb-ch06-tls
 The official image normally runs mongod under its mongodb user. Use a short initialization container to set certificate ownership without making the key world-readable:
 
 ```bash
-docker run --rm --user 0 --entrypoint sh --mount "type=bind,source=$(pwd)/tls,target=/input,readonly" --mount source=mongodb-ch06-tls,target=/lab-tls mongo:8.0 -c 'set -eu; cp /input/server.pem /lab-tls/server.pem; cp /input/ca.crt /lab-tls/ca.crt; chown mongodb:mongodb /lab-tls /lab-tls/server.pem /lab-tls/ca.crt; chmod 700 /lab-tls; chmod 400 /lab-tls/server.pem; chmod 444 /lab-tls/ca.crt'
+docker run --rm --user 0 --entrypoint sh --mount "type=bind,source=$(pwd)/tls,target=/input,readonly" --mount source=mongodb-ch06-tls,target=/lab-tls "$LAB_IMAGE" -c 'set -eu; cp /input/server.pem /lab-tls/server.pem; cp /input/ca.crt /lab-tls/ca.crt; chown mongodb:mongodb /lab-tls /lab-tls/server.pem /lab-tls/ca.crt; chmod 700 /lab-tls; chmod 400 /lab-tls/server.pem; chmod 444 /lab-tls/ca.crt'
 ```
 
 The initialization container runs briefly as root to set ownership. The database container uses the image's normal entrypoint. If a different approved image has different user conventions, adjust ownership from its actual user inventory.
@@ -116,7 +119,7 @@ The initialization container runs briefly as root to set ownership. The database
 Start the server:
 
 ```bash
-docker run --name mongodb-ch06 --detach --publish 127.0.0.1:27036:27017 --memory 2g --mount source=mongodb-ch06-data,target=/data/db --mount source=mongodb-ch06-tls,target=/lab-tls,readonly mongo:8.0 --auth --wiredTigerCacheSizeGB 0.5 --tlsMode requireTLS --tlsCertificateKeyFile /lab-tls/server.pem --tlsCAFile /lab-tls/ca.crt --tlsAllowConnectionsWithoutCertificates
+docker run --name mongodb-ch06 --detach --publish 127.0.0.1:27036:27017 --memory 2g --mount source=mongodb-ch06-data,target=/data/db --mount source=mongodb-ch06-tls,target=/lab-tls,readonly "$LAB_IMAGE" --auth --wiredTigerCacheSizeGB 0.5 --tlsMode requireTLS --tlsCertificateKeyFile /lab-tls/server.pem --tlsCAFile /lab-tls/ca.crt --tlsAllowConnectionsWithoutCertificates
 docker logs --tail 50 mongodb-ch06
 ```
 
@@ -124,7 +127,7 @@ requireTLS rejects plaintext connections. tlsAllowConnectionsWithoutCertificates
 
 ## 6. Bootstrap and authenticate over TLS
 
-Connect through localhost inside the new container:
+Connect through localhost inside the new container only after checking the server startup logs. The localhost exception applies only when no users or roles exist; it closes after the first user or role is created. Never use this bootstrap on an existing deployment.
 
 ```bash
 docker exec -it mongodb-ch06 mongosh "mongodb://localhost:27017/admin?serverSelectionTimeoutMS=5000" --tls --tlsCAFile /lab-tls/ca.crt
@@ -187,7 +190,8 @@ if (lab.getCollectionNames().includes("connection_checks")) {
 }
 lab.createCollection("connection_checks");
 lab.connection_checks.insertOne({ _id: "TLS01", verified: true });
-if (!lab.connection_checks.findOne({ _id: "TLS01" }).verified) {
+var fixture = lab.connection_checks.findOne({ _id: "TLS01" });
+if (!fixture || fixture.verified !== true) {
   throw new Error("TLS application contract failed");
 }
 
@@ -233,7 +237,7 @@ Correct by supplying /lab-tls/ca.crt. Do not add tlsAllowInvalidCertificates or 
 On the host in the chapter working directory, use OpenSSL to inspect identity verification independently of database authentication:
 
 ```bash
-openssl s_client -connect 127.0.0.1:27036 -CAfile tls/ca.crt -verify_hostname localhost -verify_return_error </dev/null
+openssl s_client -connect 127.0.0.1:27036 -servername localhost -CAfile tls/ca.crt -verify_hostname localhost -verify_return_error </dev/null
 openssl s_client -connect 127.0.0.1:27036 -CAfile tls/ca.crt -verify_hostname wrong-host.invalid -verify_return_error </dev/null
 ```
 
@@ -286,6 +290,8 @@ Keep key ownership, certificate renewal, CA trust distribution and application r
 
 TLS negotiation and database authentication failures should be distinguished in monitoring. Replica-set and sharded-cluster member TLS/authentication require a dedicated design; this standalone lab does not establish that design.
 
+For Atlas use the provider-issued URI, supported database identity and network access controls; do not apply self-managed server TLS flags to Atlas. For certificate renewal, stage trust overlap before changing issuers, validate fresh connections across all advertised endpoints, retain a supported rollback path and monitor handshake errors and connection-pool recovery. Existing pooled sessions alone cannot prove a new certificate is usable.
+
 A root training account is an administrative bootstrap convenience, not an application role. Use scoped identities and separate incident-monitoring permissions in production.
 
 ## 15. Cleanup
@@ -297,6 +303,10 @@ var lab = db.getSiblingDB("mongodb_enterprise_tutorial_ch06");
 if (lab.getName() !== "mongodb_enterprise_tutorial_ch06") {
   throw new Error("Unexpected cleanup namespace");
 }
+var fixture = lab.connection_checks.findOne({ _id: "TLS01" });
+if (!fixture || fixture.verified !== true || lab.connection_checks.countDocuments({}) !== 1) {
+  throw new Error("Unexpected fixture state; inspect ownership before cleanup");
+}
 lab.connection_checks.drop();
 if (lab.getCollectionNames().includes("connection_checks")) {
   throw new Error("Fixture cleanup failed");
@@ -304,7 +314,7 @@ if (lab.getCollectionNames().includes("connection_checks")) {
 print("PASS: Chapter 06 fixture removed");
 ```
 
-Exit and remove only chapter-owned containers/volumes:
+Exit and remove only chapter-owned containers/volumes. Inspect container ID, image and mounts against the setup record before deletion; stop if ownership is uncertain.
 
 ```bash
 docker stop --time 30 mongodb-ch06
@@ -342,7 +352,16 @@ Review questions:
 4. Why is directConnection not a universal replica-set repair?
 5. Which evidence proves authorization boundaries separately from login?
 
+## Documentation acceptance — 2026-12-15
+
+Reviewed TLS enforcement and optional client certificates, SCRAM identity and authSource defaults, SRV discovery, bootstrap restrictions, fixture assertions, image identity, certificate checks, cleanup and managed-service boundaries against the MongoDB 8.0 references below. Expected positive and negative outcomes were inspected only; no lab, database command or parser was executed in this review. Actual certificate trust, image availability, platform permissions and authentication behavior require environment-specific validation.
+
 ## Technical references
+
+- [Connection string formats — 8.0](https://www.mongodb.com/docs/v8.0/reference/connection-string-formats/)
+- [TLS client configuration — 8.0](https://www.mongodb.com/docs/v8.0/core/tls/configure-client-tls-tutorial/)
+- [SCRAM setup — 8.0](https://www.mongodb.com/docs/v8.0/tutorial/configure-scram-client-authentication/)
+- [Configuration options — 8.0](https://www.mongodb.com/docs/v8.0/reference/configuration-options/)
 
 - [TLS configuration — 8.0](https://www.mongodb.com/docs/v8.0/tutorial/configure-ssl/)
 - [mongosh connections](https://www.mongodb.com/docs/mongodb-shell/connect/)
