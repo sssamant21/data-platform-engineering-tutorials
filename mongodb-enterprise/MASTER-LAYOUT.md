@@ -2,7 +2,7 @@
 
 **Audience:** Developers, Data Engineers, DBREs, SREs and Platform Engineers  
 **Workflow:** Planned → Draft → Technical review → Documentation accepted; runtime certification is a separate optional workstream  
-**Progress:** 80/80 written; 10/80 documentation accepted; 0/80 runtime certified (deferred).  
+**Progress:** 80/80 written; 11/80 documentation accepted; 0/80 runtime certified (deferred).  
 **Lab baseline:** MongoDB 8.0 syntax; record exact server, mongosh, driver, tool and operator versions in every lab. Existing 7.0 deployments require their own compatibility review. Enterprise-only exercises require authorized Enterprise binaries and entitlements; Community labs must not claim Enterprise feature validation.
 
 ## Part 1 — Foundations and Architecture
@@ -24,7 +24,7 @@
 |---|---|---|---|
 | 09 | [Nested Documents and Arrays](09-nested-documents-and-arrays.md) | Verify precise nested/array updates, duplicate semantics, bounded summaries and shape repair | Documentation accepted; runtime deferred |
 | 10 | [Embedding Versus Referencing](10-embedding-versus-referencing.md) | Compare equivalent models, reconcile copied data and detect cross-document consistency gaps | Documentation accepted; runtime deferred |
-| 11 | [Schema Validation and Evolution](11-schema-validation-and-evolution.md) | Preview conversions, quarantine unresolved data, enforce versioned schema and restore lab originals | Written; documentation acceptance pending |
+| 11 | [Schema Validation and Evolution](11-schema-validation-and-evolution.md) | Preview conversions, quarantine unresolved data, enforce versioned schema and restore lab originals | Documentation accepted; runtime deferred |
 | 12 | [Updates Upserts and Bulk Writes](12-updates-upserts-and-bulk-writes.md) | Reconcile ordered/unordered partial success, replay desired states and classify pipeline conversions | Written; documentation acceptance pending |
 | 13 | [Aggregation Pipeline Fundamentals](13-aggregation-pipeline-fundamentals.md) | Reconcile typed claims reports and repair stage-order/projection mistakes | Written; documentation acceptance pending |
 | 14 | [Advanced Aggregations and Joins](14-advanced-aggregations-and-joins.md) | Detect join/unwind inflation and reconcile facets, line totals and ordered windows | Written; documentation acceptance pending |
