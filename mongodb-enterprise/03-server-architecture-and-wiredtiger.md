@@ -1,6 +1,6 @@
 # 03 — Server Architecture and WiredTiger
 
-**Status:** Written; static review complete; runtime lab validation pending  
+**Status:** Documentation accepted for MongoDB 8.0; runtime certification deferred  
 **Part:** 1 — Foundations and Architecture  
 **Goal:** Trace a database operation through mongod and collect interpretable storage-engine evidence.  
 **Audience:** Developers, DBREs, SREs and Platform Engineers  
@@ -29,11 +29,15 @@ A slow application request can include time before the database receives it and 
 
 WiredTiger is the default storage engine for this track's normal mongod deployments. Its internal cache holds data needed for database operations; the operating system also caches filesystem data. The configured WiredTiger cache limit is not a total process-memory limit.
 
+For a single instance, the default cache budget is max(0.5 × (available RAM in GB − 1), 0.256 GB). For example, 16 GB yields 7.5 GB. Check `hostInfo.system.memLimitMB`, the actual container/cgroup limit and the effective cache maximum; host memory alone is not a safe sizing input. Index builds, connections, aggregation and filesystem caching also require headroom. Avoid increasing the default without workload evidence; multiple instances or constrained containers may require a smaller explicit `storage.wiredTiger.engineConfig.cacheSizeGB`.
+
 A high cache occupancy percentage alone does not establish an incident. Look at workload latency, eviction activity, dirty data, storage behavior and operation queues together. Metrics differ across versions; preserve the exact server version when comparing nodes.
 
 Checkpointing and journaling have different roles. A checkpoint establishes a consistent recovery point in data files. The journal records modifications between checkpoints for recovery. A journaled acknowledgement is a durability setting, not proof that a separate replica has received the write.
 
-Compression changes storage and CPU tradeoffs. Logical data size, allocated storage size, process memory and filesystem space are different quantities. Do not infer one from another.
+Compression changes storage and CPU tradeoffs. Collection pages in the internal cache use an uncompressed representation, while filesystem caching can retain compressed file blocks; index prefix compression can also reduce internal-cache use. Logical data size, allocated storage size, process memory and filesystem space are different quantities. Do not infer one from another.
+
+Since MongoDB 7.0, the default storage-engine admission algorithm adjusts read/write ticket capacity dynamically. Low available tickets alone are not overload evidence; examine queued work, wait time and application latency. Do not hard-code ticket limits as a routine response.
 
 Document-level concurrency lets unrelated writes proceed concurrently, but a hot document can still create contention. Long-running work may retain history or consume resources even when it is not holding an obvious exclusive collection lock.
 
@@ -52,7 +56,7 @@ Do not tune concurrency or cache simply to make a chart appear less busy. Later 
 
 ## 4. Lab prerequisites and connection
 
-Use synthetic data in **mongodb_enterprise_tutorial_ch03**. The account needs collection creation, CRUD, index creation and cleanup permissions. It also needs authorized access to serverStatus, getCmdLineOpts and collection statistics for the inspection exercises. If those commands are restricted, record the inspection as unavailable rather than marking it passed.
+Use synthetic data in **mongodb_enterprise_tutorial_ch03**. The account needs collection creation, CRUD, index creation and cleanup permissions. Use a scoped readWrite role on the lab database and a separate approved monitoring identity (for example clusterMonitor on admin, subject to policy). It also needs authorized access to serverStatus, getCmdLineOpts and collection statistics for the inspection exercises. If those commands are restricted, record the inspection as unavailable rather than marking it passed.
 
 For an existing training mongod:
 
@@ -69,7 +73,7 @@ docker run --name mongodb-ch03 --detach --publish 127.0.0.1:27033:27017 --memory
 docker exec -it mongodb-ch03 mongosh
 ```
 
-The cache value is a lab setting, not a production sizing recommendation. Docker's memory limit covers more than WiredTiger cache. This container has no authentication or persistent volume; its lifecycle is intentionally temporary.
+The cache value is a lab setting, not a production sizing recommendation. Docker's memory limit covers more than WiredTiger cache. This container has no authentication or explicitly managed persistent volume; its lifecycle is intentionally temporary. Use only synthetic data on a trusted isolated host; pin a reviewed image patch and digest for reproducibility. Atlas users should use supported Atlas metrics and controls rather than assume access to host configuration or restart commands.
 
 Record actual versions:
 
@@ -87,7 +91,7 @@ Inside mongosh:
 ```javascript
 var admin = db.getSiblingDB("admin");
 var topology = admin.runCommand({ hello: 1 });
-if (topology.msg === "isdbgrid") {
+if (topology.ok !== 1 || topology.msg === "isdbgrid" || topology.isWritablePrimary !== true) {
   throw new Error("Connect to an authorized training mongod for this storage-engine lab");
 }
 printjson({ version: db.version(), setName: topology.setName,
@@ -101,7 +105,7 @@ printjson({
 });
 
 var status = admin.runCommand({ serverStatus: 1 });
-if (status.ok !== 1 || status.storageEngine.name !== "wiredTiger") {
+if (status.ok !== 1 || !status.storageEngine || status.storageEngine.name !== "wiredTiger") {
   throw new Error("Expected WiredTiger mongod");
 }
 printjson({
@@ -155,6 +159,13 @@ Expected: 2,000 records and an account/sequence compound index. Indexes consume 
 Define a small sampling function:
 
 ```javascript
+function metric(value, label) {
+  // mongosh may expose BSON numeric wrappers rather than JS numbers.
+  check(value !== undefined && value !== null, "Missing " + label);
+  var n = Number(value);
+  check(Number.isSafeInteger(n) && n >= 0, "Invalid or unsafe " + label);
+  return n;
+}
 function sampleStorage() {
   var s = admin.runCommand({ serverStatus: 1 });
   check(s.ok === 1 && s.wiredTiger && s.wiredTiger.cache,
@@ -162,13 +173,18 @@ function sampleStorage() {
   var cache = s.wiredTiger.cache;
   return {
     sampledAt: new Date(),
-    uptime: s.uptime,
-    currentBytes: cache["bytes currently in the cache"],
-    maxBytes: cache["maximum bytes configured"],
-    dirtyBytes: cache["tracked dirty bytes in the cache"],
-    pagesRead: cache["pages read into cache"],
-    pagesWritten: cache["pages written from cache"],
-    opcounters: s.opcounters,
+    host: s.host,
+    pid: metric(s.pid, "pid"),
+    uptime: metric(s.uptime, "uptime"),
+    currentBytes: metric(cache["bytes currently in the cache"], "cache bytes"),
+    maxBytes: metric(cache["maximum bytes configured"], "cache maximum"),
+    dirtyBytes: metric(cache["tracked dirty bytes in the cache"], "dirty bytes"),
+    pagesRead: metric(cache["pages read into cache"], "pages read"),
+    pagesWritten: metric(cache["pages written from cache"], "pages written"),
+    opcounters: {
+      query: metric(s.opcounters.query, "query counter"),
+      update: metric(s.opcounters.update, "update counter")
+    },
     executionQueues: s.queues ? s.queues.execution : null
   };
 }
@@ -193,9 +209,12 @@ check(changed.matchedCount === 100 && changed.modifiedCount === 100,
   "Expected 100 changed documents");
 
 var after = sampleStorage();
-check(after.uptime >= before.uptime, "Unexpected process restart");
-check(typeof after.maxBytes === "number" && after.maxBytes > 0,
-  "Expected positive cache capacity");
+check(before.host && before.host === after.host && before.pid === after.pid &&
+  after.uptime >= before.uptime, "Process identity changed or restarted");
+check(after.maxBytes > 0, "Expected positive cache capacity");
+check(after.pagesRead >= before.pagesRead && after.pagesWritten >= before.pagesWritten &&
+  after.opcounters.query >= before.opcounters.query &&
+  after.opcounters.update >= before.opcounters.update, "Counter reset; discard interval");
 printjson({
   cacheOccupancyPercent: 100 * after.currentBytes / after.maxBytes,
   dirtyBytes: after.dirtyBytes,
@@ -209,7 +228,7 @@ printjson({
 
 Page deltas may be zero because the tiny fixture is already cached. Server counters include other activity and command-accounting rules; they are not a count of only this lab's documents. The assertions verify fixture behavior rather than demanding a fabricated metric increase.
 
-For production rates, sample a known interval and divide a counter delta by elapsed seconds. Reject intervals that span a process restart or contain invalid counter values.
+For production rates, sample a known interval and divide a counter delta by elapsed seconds. Reject intervals that span a process restart or contain invalid counter values. Host/PID/uptime checks are useful but cannot rule out PID reuse; production collectors should also track process start identity and monotonic sampling time. Page counts are engine activity, not physical disk IOPS. The query counter need not equal the number of find calls under every command-accounting path.
 
 ## 8. Compare data, storage and index sizes
 
@@ -227,7 +246,7 @@ check(collectionStats.count === 2000, "Statistics count mismatch");
 check(collectionStats.nindexes === 2, "Expected _id plus compound index");
 ```
 
-The command is used here for the 8.0 lab; version-specific alternatives such as $collStats should be evaluated for monitoring integrations. Exact byte values depend on compression, allocation and timing.
+The legacy collStats command is deprecated since MongoDB 6.2; it is retained for this 8.0 example. Prefer the `$collStats` aggregation stage for new monitoring integrations and review its output shape and permissions. Use countDocuments for exact fixture counts; storage statistics can be inaccurate after an unclean shutdown. Exact byte values depend on compression, allocation and timing.
 
 A database delete does not necessarily reduce filesystem usage immediately. Internally reusable storage and free filesystem blocks are different. Avoid deleting WiredTiger files manually to reclaim space.
 
@@ -290,7 +309,7 @@ if (lab.events.countDocuments({}) !== 2001) {
 print("PASS: marker survives graceful restart");
 ```
 
-The same container retains its writable layer across restart. Removing it without a volume removes the lab data. This is why a restart test is not a backup.
+Restarting the same container preserves its attached storage. The official image may create anonymous volumes even without an explicit volume option; removing a container is not a reliable way to remove all associated data. This is why a restart test is not a backup.
 
 ## 11. Troubleshooting
 
@@ -325,7 +344,7 @@ If you created the optional container:
 
 ```bash
 docker stop mongodb-ch03
-docker rm mongodb-ch03
+docker rm -v mongodb-ch03
 ```
 
 - [ ] Record server/shell versions and process/topology.
@@ -349,7 +368,18 @@ Use multiple signals to diagnose a database bottleneck. Separate query cost, sto
 4. Why does deletion not guarantee an immediate filesystem-space reduction?
 5. Which evidence distinguishes a mongod sample from a mongos sample?
 
+## Documentation acceptance — 2026-12-15
+
+Reviewed the 8.0 self-managed storage architecture, cache configuration, metric fields, topology and permissions, restart boundaries and cleanup by inspection. Fixture arithmetic: 2,000 documents across 20 accounts gives 100 per account; five bounded reads return 50 each; one revision update affects 100; optional sentinel yields 2,001 documents. Corrected numeric-wrapper handling, counter-reset guards, writable-target checks, deprecated statistics guidance and anonymous-volume cleanup. No runtime or syntax-parser execution was performed. Exact patch-level metric availability, permissions, storage behavior and performance remain environment-specific. Atlas management differs from self-managed Community and Enterprise.
+
 ## Technical references
+
+- [Production notes — 8.0](https://www.mongodb.com/docs/v8.0/administration/production-notes/)
+- [Configuration options — 8.0](https://www.mongodb.com/docs/v8.0/reference/configuration-options/)
+- [Diagnostics FAQ — 8.0](https://www.mongodb.com/docs/v8.0/faq/diagnostics/)
+- [Storage FAQ — 8.0](https://www.mongodb.com/docs/v8.0/faq/storage/)
+- [hostInfo — 8.0](https://www.mongodb.com/docs/v8.0/reference/command/hostInfo/)
+- [$collStats — 8.0](https://www.mongodb.com/docs/v8.0/reference/operator/aggregation/collStats/)
 
 - [WiredTiger — 8.0](https://www.mongodb.com/docs/v8.0/core/wiredtiger/)
 - [serverStatus — 8.0](https://www.mongodb.com/docs/v8.0/reference/command/serverStatus/)
