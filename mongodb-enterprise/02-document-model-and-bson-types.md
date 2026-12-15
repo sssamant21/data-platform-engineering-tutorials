@@ -1,6 +1,6 @@
 # 02 — Document Model and BSON Types
 
-**Status:** Written; static review complete; runtime lab validation pending  
+**Status:** Documentation accepted against MongoDB 8.0 references; runtime lab not certified  
 **Part:** 1 — Foundations and Architecture  
 **Goal:** Design and inspect typed documents, reproduce type-related query errors, and enforce a basic BSON contract.  
 **Audience:** Developers, Data Engineers, DBREs, SREs and Platform Engineers  
@@ -88,7 +88,7 @@ Do not embed an unbounded history just because the first few records fit. Large 
 
 ## 5. Prerequisites and lab connection
 
-Use a dedicated training deployment and synthetic data. The account needs to create collections, read, insert, update and drop the named lab collections in **mongodb_enterprise_tutorial_ch02**. Basic CRUD privileges do not automatically include collection creation; check the assigned permissions.
+Use a dedicated training deployment and synthetic data. The account needs to create collections, read, insert, update and drop the named lab collections in **mongodb_enterprise_tutorial_ch02**. Also require listCollections for the setup/cleanup guards. A database-scoped self-managed readWrite role includes collection creation and dropping; a custom CRUD-only role may not. Prefer an isolated database or explicitly scoped training privileges, and verify the corresponding Atlas role and service restrictions if using Atlas.
 
 For an existing local training server:
 
@@ -111,7 +111,7 @@ docker run --name mongodb-ch02 --detach --publish 127.0.0.1:27017:27017 mongo:8.
 docker exec -it mongodb-ch02 mongosh
 ```
 
-This unauthenticated training container is bound to loopback and has no persistent volume. Its core BSON exercises do not validate Enterprise capabilities. Record its image digest and actual server patch version.
+This unauthenticated training container is bound to loopback and has no persistent volume. Its core BSON exercises do not validate Enterprise capabilities. Do not use real data or expose the unauthenticated service to shared networks. The floating 8.0 tag is illustrative; pin an approved patch and digest for repeatability. Record its image digest and actual server patch version.
 
 In a terminal, record:
 
@@ -284,7 +284,7 @@ lab.profiles.find({ updatedAt: { $type: "string" } },
   { patientId: 1, updatedAt: 1 }).toArray();
 ```
 
-Expected mismatch record: EMP0003. Comparison predicates generally use type bracketing; a date bound is not an instruction to parse date strings.
+Expected mismatch record: EMP0003. Comparison predicates generally use type bracketing; a date bound is not an instruction to parse date strings. Numeric BSON types are an important comparison exception. Query `$type` can match elements inside arrays (except the special array-type test); for exact top-level field-type inventories use aggregation `$type`, which reports the array itself.
 
 Repair only the known synthetic record. Preview a conversion with explicit failure behavior:
 
@@ -366,7 +366,7 @@ expectIds(lab.presence, { contact: { $size: 0 } },
   ["empty-array"], "Empty array");
 ```
 
-Expected results are included in every assertion. The null cases here have scalar null values; arrays containing null introduce additional query semantics and are not part of these fixtures.
+Expected results are included in every assertion. The null cases here have scalar null values; arrays containing null introduce additional query semantics and are not part of these fixtures. For an exact top-level null test, use `{ $expr: { $eq: [{ $type: "$contact" }, "null"] } }`. This excludes missing fields and arrays containing null. MongoDB 8.0 also changed equality-to-null behavior for legacy BSON undefined values; inventory those separately when migrating from older releases.
 
 Inspect missing and null through aggregation:
 
@@ -441,11 +441,15 @@ check(decoded._id.toString() === original._id.toString(), "ObjectId round-trip")
 check(decoded.updatedAt.getTime() === original.updatedAt.getTime(), "Date round-trip");
 check(decoded.externalSequence.toString() === "9007199254740993", "Long round-trip");
 check(decoded.balance.toString() === "19.95", "Decimal round-trip");
+var wrappers = JSON.parse(encoded);
+check(wrappers.externalSequence.$numberLong === "9007199254740993", "Canonical Long wrapper");
+check(wrappers.visitCount.$numberInt === "3", "Canonical Int32 wrapper");
+check(wrappers.balance.$numberDecimal === "19.95", "Canonical Decimal128 wrapper");
 ```
 
 Expected output includes wrappers such as `$oid`, `$date`, `$numberLong`, `$numberInt` and `$numberDecimal`. The exact formatting is not the acceptance criterion; the restored typed values are.
 
-Canonical Extended JSON is verbose and useful when preserving exact BSON numeric types. Relaxed Extended JSON improves readability but can represent some numeric values as ordinary JSON numbers. Plain JSON consumers also need a defined decoding contract; a wrapper-shaped object is not automatically a BSON value unless a suitable parser interprets it.
+Canonical Extended JSON is verbose and useful when preserving exact BSON numeric types. It preserves the types represented in the client object, not types already lost through driver promotion or conversion. For production exports verify server-side types and driver decoding options, especially for small Int64 and integral Double values. Relaxed Extended JSON improves readability but can represent some numeric values as ordinary JSON numbers. Plain JSON consumers also need a defined decoding contract; a wrapper-shaped object is not automatically a BSON value unless a suitable parser interprets it.
 
 ## 14. Add a basic collection contract
 
@@ -587,7 +591,7 @@ The small fixture sizes vary with document content. This inspection does not pro
 
 **Security:** Use synthetic fixtures and avoid displaying sensitive values when collecting incident evidence. Prefer type/count summaries where possible.
 
-**Recovery:** A type-changing backfill is a data change. Define rollback evidence, backups, filters, batching and reconciliation before running it on production.
+**Recovery:** A type-changing backfill is a data change. Define rollback evidence, backups, filters, batching and reconciliation before running it on production. Use a stable identifier and compare-and-set version or source-value predicates to avoid overwriting concurrent application updates; quarantine failed conversions, record counts and resume checkpoints, and stop on unexpected mismatch rates. Confirm replication lag and oplog headroom for large backfills.
 
 **Direct MongoDB→Snowflake integration:** Specify how dates, Decimal128, Long, arrays and missing/null states map into the connector and target schema. Test the actual export format and connector behavior. Elasticsearch is not required as an intermediary in this track.
 
@@ -646,7 +650,17 @@ Do not remove a shared training server or Chapter 01 resources. To repeat this l
 5. What does this validator enforce, and what does it leave unconstrained?
 6. Which type information could an ordinary JSON export lose?
 
+## Documentation acceptance — 2026-12-14
+
+Reviewed the complete chapter against MongoDB 8.0 query/aggregation type and schema validation references and mongosh BSON/EJSON documentation. By inspection, the three profile fixtures produce two initial typed matches, three after repair, a decimal sum of 35.00, two loose address matches versus one same-element match, five presence fixtures and two accepted validated documents after one rejection. Clarified exact top-level type checks, legacy undefined behavior, scoped permissions, canonical EJSON wrapper assertions and migration concurrency safeguards. Optional lab setup, expected outputs and scoped cleanup retained. No syntax parser or database execution was performed in this review; actual client serialization, error codes and cleanup remain runtime-unverified. Documentation acceptance only.
+
 ## Technical references
+
+- [mongosh BSON data types](https://www.mongodb.com/docs/mongodb-shell/reference/data-types/)
+- [mongosh EJSON.stringify](https://www.mongodb.com/docs/mongodb-shell/reference/ejson/stringify/)
+- [mongosh EJSON.parse](https://www.mongodb.com/docs/mongodb-shell/reference/ejson/parse/)
+- [Built-in roles — 8.0](https://www.mongodb.com/docs/v8.0/reference/built-in-roles/)
+- [Migrate undefined data — 8.0](https://www.mongodb.com/docs/v8.0/reference/bson-types/migrate-undefined/)
 
 Use the versioned manual matching the server you operate.
 
