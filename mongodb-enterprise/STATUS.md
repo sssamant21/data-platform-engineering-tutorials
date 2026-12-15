@@ -3,7 +3,7 @@
 **Updated:** 2026-12-15  
 **Written:** 80/80  
 **Runtime validated:** 0/80  
-**Documentation accepted:** 7/80 (Chapters 01–07)  
+**Documentation accepted:** 8/80 (Chapters 01–08)  
 **Runtime-certified canonical:** 0/80  
 **Authoring:** Complete — Chapters 01–80 written.  
 **Next phase:** Chapter-by-chapter documentation acceptance and remediation; runtime labs deferred.
@@ -19,7 +19,7 @@ The previous 28-chapter track was removed from the active folder in this rebuild
 | 05 | Lab Setup and Version Inventory | Written | Documentation accepted (2026-12-15); bootstrap, image identity, FCV, networking and cleanup guards | Deferred |
 | 06 | mongosh Connections TLS and Authentication | Written | Documentation accepted (2026-12-15); TLS, SCRAM, image identity and cleanup safeguards | Deferred |
 | 07 | Databases Collections and Namespaces | Written | Documentation accepted (2026-12-15); namespace limits, privileges, rename/CDC and owned cleanup | Deferred |
-| 08 | CRUD Filters Projections and Sorting | Written | Reviewed | Pending |
+| 08 | CRUD Filters Projections and Sorting | Written | Documentation accepted (2026-12-15); replay, bounded writes, topology and UUID cleanup | Deferred |
 | 09 | Nested Documents and Arrays | Written | Reviewed | Pending |
 | 10 | Embedding Versus Referencing | Written | Reviewed | Pending |
 | 11 | Schema Validation and Evolution | Written | Reviewed | Pending |
