@@ -1,6 +1,6 @@
 # 18 — ESR Index Design and Covered Queries
 
-**Status:** Written; static review complete; runtime lab validation pending  
+**Status:** Documentation accepted (2026-12-16); runtime certification deferred  
 **Part:** 3 — Indexes and Performance  
 **Goal:** Compare Equality–Sort–Range and Equality–Range–Sort indexes for broad and selective ranges, then prove and deliberately break query coverage.  
 **Audience:** Developers, Data Engineers, DBREs and SREs  
@@ -43,23 +43,41 @@ The fixture uses a unique sequence within each tenant and fixes tenant/status in
 
 Complete Chapters 15 and 17. Connect using the approved training connection from Chapter 06. Use the replica-set primary if applicable.
 
-The user needs database-scoped collection creation, read/write, createIndex, listIndexes, dropIndex, collection statistics and cleanup access for this lab database. No profiling, failover, topology change or cluster administration is required.
+Use an authorized database-scoped readWrite training role or custom role granting find, insert, createCollection, listCollections, createIndex, listIndexes, collStats and dropCollection on appropriate lab resources. Verify effective permissions before setup. No profiling, failover, topology change or cluster administration is required.
 
-Do not reuse a production collection or alter application indexes for this experiment. Use ordinary scalar keys and default simple collation. Arrays, null predicates, partial indexes, custom collation and sharding require separate coverage analysis.
+Independently verify an isolated training endpoint and exclusive namespace ownership, with no concurrent writers or DDL. Do not connect directly to a shard member. Atlas requires separate tier, role and topology checks; this exercise targets self-managed Community or Enterprise. Do not reuse a production collection or alter application indexes for this experiment. Use ordinary scalar keys and default simple collation. Arrays, null predicates, partial indexes, custom collation and sharding require separate coverage analysis.
 
 In mongosh:
 
 ```javascript
 const labName18 = "mongodb_enterprise_tutorial_ch18";
 const lab18 = db.getSiblingDB(labName18);
-printjson({ serverVersion: db.version(), database: labName18 });
-if (lab18.getCollectionNames().length !== 0) {
+const version18 = db.version();
+if (!/^8\.0\./.test(version18)) throw new Error("Expected MongoDB 8.0.x");
+function topology18() {
+  const h = lab18.runCommand({ hello: 1 });
+  if (h.ok !== 1 || !h.isWritablePrimary || h.msg === "isdbgrid" || h.configsvr !== undefined) throw new Error("Expected isolated standalone or writable non-sharded primary");
+  return h.setName || null;
+}
+const set18 = topology18();
+printjson({ serverVersion: version18, database: labName18, replicaSet: set18 });
+if (lab18.getCollectionInfos().length !== 0) {
   throw new Error("Chapter database already exists; review before resetting");
 }
 lab18.createCollection("workItems");
 const items18 = lab18.workItems;
 function check18(condition, message) {
   if (!condition) throw new Error(message);
+}
+function currentUuid18() {
+  const info = lab18.getCollectionInfos({ name: "workItems" });
+  check18(info.length === 1 && info[0].type === "collection" && info[0].info?.uuid, "Missing collection UUID");
+  return EJSON.stringify(info[0].info.uuid);
+}
+const uuid18 = currentUuid18();
+printjson({ namespace: labName18 + ".workItems", uuid: uuid18 });
+function owned18() {
+  check18(topology18() === set18 && currentUuid18() === uuid18, "Topology or collection identity changed; stop");
 }
 ```
 
@@ -82,7 +100,9 @@ for (let tenant = 0; tenant < 10; tenant++) {
       payload: "Synthetic payload " + tenant + "/" + seq
     });
     if (batch18.length === 1000) {
-      items18.insertMany(batch18);
+      owned18();
+      const inserted = items18.insertMany(batch18, { ordered: true });
+      check18(inserted.acknowledged && Object.keys(inserted.insertedIds).length === 1000, "Incomplete batch; stop and reconcile");
       batch18 = [];
     }
   }
@@ -117,7 +137,7 @@ function query18(threshold, hint, projection = projection18) {
     tenantId: "tenant-03",
     status: "OPEN",
     score: { $gte: threshold }
-  }, projection).sort(sort18).limit(20);
+  }, projection).sort(sort18).limit(20).maxTimeMS(10000);
   return hint === undefined ? cursor : cursor.hint(hint);
 }
 function expectedSeq18(threshold) {
@@ -133,7 +153,7 @@ function verify18(threshold, rows) {
           JSON.stringify(expectedSeq18(threshold)),
           "Wrong page sequence for threshold " + threshold);
   check18(rows.every(r => r.tenantId === "tenant-03" &&
-    r.status === "OPEN" && Number(r.score) >= threshold),
+    r.status === "OPEN" && Number(r.score) === Number(r.seq) % 1000 && Number(r.score) >= threshold),
     "Wrong tenant/status/range scope");
 }
 verify18(100, query18(100, { $natural: 1 }).toArray());
@@ -190,15 +210,21 @@ Explain with executionStats executes query work. Its timing is a small isolated 
 ```javascript
 const esrName18 = "tenant_status_seq_score";
 const ersName18 = "tenant_status_score_seq";
+owned18();
 items18.createIndex(
   { tenantId: 1, status: 1, seq: -1, score: 1 },
   { name: esrName18 }
 );
+owned18();
 items18.createIndex(
   { tenantId: 1, status: 1, score: 1, seq: -1 },
   { name: ersName18 }
 );
-printjson(items18.getIndexes());
+const indexes18 = items18.getIndexes();
+for (const [name, key] of [[esrName18, {tenantId:1,status:1,seq:-1,score:1}], [ersName18, {tenantId:1,status:1,score:1,seq:-1}]]) {
+  check18(indexes18.some(i => i.name === name && EJSON.stringify(i.key) === EJSON.stringify(key)), "Index metadata mismatch: " + name);
+}
+printjson(indexes18);
 ```
 
 The names identify the ordering. Both contain the same fields but are not interchangeable. Creating a second index with the same fields in another order incurs another physical index and maintenance cost.
@@ -295,7 +321,7 @@ const accidentalRows18 = query18(
   100, esrName18, accidentalProjection18
 ).toArray();
 verify18(100, accidentalRows18);
-check18(accidentalRows18.every(r => Object.hasOwn(r, "_id")),
+check18(accidentalRows18.every(r => Object.hasOwn(r, "_id") && Number(r._id) === 6000 + Number(r.seq)),
         "Expected default _id inclusion");
 const accidental18 = measure18("implicit-id-fetch",
   query18(100, esrName18, accidentalProjection18));
@@ -322,7 +348,7 @@ const payloadProjection18 = {
 };
 const payloadRows18 = query18(100, esrName18, payloadProjection18).toArray();
 verify18(100, payloadRows18);
-check18(payloadRows18.every(r => typeof r.payload === "string"),
+check18(payloadRows18.every(r => r.payload === "Synthetic payload 3/" + Number(r.seq)),
         "Payload missing");
 const payload18 = measure18("required-payload-fetch",
   query18(100, esrName18, payloadProjection18));
@@ -342,8 +368,9 @@ for (const threshold of [100, 995]) {
   const chosen = measure18("unhinted-" + threshold, query18(threshold));
   printjson(chosen.explain.queryPlanner.winningPlan);
 }
-const stats18 = lab18.runCommand({ collStats: "workItems", scale: 1 });
-check18(stats18.ok === 1, "Collection statistics failed");
+const statsRows18 = items18.aggregate([{ $collStats: { storageStats: { scale: 1 } } }], { maxTimeMS: 10000 }).toArray();
+check18(statsRows18.length === 1 && statsRows18[0].storageStats, "Collection statistics failed");
+const stats18 = statsRows18[0].storageStats;
 printjson({ totalIndexSize: stats18.totalIndexSize, indexSizes: stats18.indexSizes });
 ```
 
@@ -378,19 +405,22 @@ Index-only reads still depend on index pages and cache residency. Track index si
 
 For a production change, capture original index definitions, identify named hints and query settings, build candidates under a reviewed resource plan, and measure representative traffic. Removing an index requires a recovery path that may involve a costly rebuild. Hiding preserves maintenance cost and offers a different reversal path, as Chapter 17 showed.
 
+Before building indexes on a replica set, confirm healthy data-bearing voting members, free disk on every member, replication lag and an approved resource window. Default commit quorum is votingMembers; in 8.0 write concern acknowledges replication of the commit oplog entry, not necessarily completed secondary builds. Verify actual index readiness on relevant members before routing reads. Do not weaken quorum or retry ambiguous DDL blindly; reconcile index metadata and in-progress operations first. Disk-space protection introduced in 7.1 is not a substitute for capacity planning. Avoid concurrent rolling and coordinated builds.
+
 ## 16. Cleanup
 
-Capture evidence first. These commands affect only this chapter's database:
+Capture evidence first. Verify the original endpoint, replica-set identity and recorded UUID independently after reconnecting; never reconstruct ownership from the current target. The UUID check is not an atomic lock against concurrent DDL. If exclusive ownership or fixture integrity cannot be established, stop and obtain reviewed scoped recovery approval.
 
 ```javascript
 check18(items18.countDocuments({}) === 20000, "Fixture unexpectedly changed");
 verify18(100, query18(100, esrName18).toArray());
 verify18(995, query18(995, ersName18).toArray());
-lab18.dropDatabase();
-check18(lab18.getCollectionNames().length === 0, "Cleanup incomplete");
+owned18();
+check18(items18.drop() === true, "Owned collection drop not confirmed");
+check18(lab18.getCollectionInfos({ name: "workItems" }).length === 0, "Cleanup incomplete");
 ```
 
-No server settings or external application indexes changed, so no configuration rollback is needed. Both experimental indexes disappear with the database.
+No server settings or external application indexes changed, so no configuration rollback is needed. Both experimental indexes disappear with the owned collection; unrelated collections are untouched.
 
 ## 17. Acceptance and evidence
 
@@ -405,7 +435,7 @@ No server settings or external application indexes changed, so no configuration 
 - [ ] Recorded unhinted plans and index sizes.
 - [ ] Saved evidence and completed scoped cleanup.
 
-**Evidence:** versions, fixture counts, exact sequence lists, index definitions, complete explain documents, comparison worksheet, coverage-failure/correction output, index sizes and cleanup. Runtime validation remains pending until these commands execute successfully on the stated MongoDB deployment.
+**Evidence:** versions, fixture counts, exact sequence lists, index definitions, complete explain documents, comparison worksheet, coverage-failure/correction output, index sizes and cleanup. Documentation review (2026-12-16): inspected ESR/ERS ordering, coverage, fixture arithmetic, exact score/identity/payload assertions, bounded query deadlines, permissions, topology, index metadata and UUID-scoped cleanup. The broad range admits 1,800 items and returns 20; the narrow range admits and returns 10. Explain stages and counters remain expected, not measured. Runtime certification is deferred; no lab or recovery was executed.
 
 ## 18. Review questions
 
@@ -424,6 +454,9 @@ No server settings or external application indexes changed, so no configuration 
 - [MongoDB 8.0: query optimization and covered queries](https://www.mongodb.com/docs/v8.0/core/query-optimization/)
 - [MongoDB 8.0: explain results and coverage evidence](https://www.mongodb.com/docs/v8.0/reference/explain-results/)
 - [MongoDB 8.0: indexes and sorting](https://www.mongodb.com/docs/v8.0/tutorial/sort-results-with-indexes/)
+- [MongoDB 8.0: index builds](https://www.mongodb.com/docs/v8.0/core/index-creation/)
+- [MongoDB 8.0: collection statistics](https://www.mongodb.com/docs/v8.0/reference/operator/aggregation/collStats/)
+- [MongoDB 8.0: listCollections](https://www.mongodb.com/docs/v8.0/reference/command/listCollections/)
 - [MongoDB 8.0: cursor.explain](https://www.mongodb.com/docs/v8.0/reference/method/cursor.explain/)
 
 ---
