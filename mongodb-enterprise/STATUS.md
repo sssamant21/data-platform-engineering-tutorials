@@ -3,7 +3,7 @@
 **Updated:** 2026-12-16  
 **Written:** 80/80  
 **Runtime validated:** 0/80  
-**Documentation accepted:** 19/80 (Chapters 01–19)  
+**Documentation accepted:** 20/80 (Chapters 01–20)  
 **Runtime-certified canonical:** 0/80  
 **Authoring:** Complete — Chapters 01–80 written.  
 **Next phase:** Chapter-by-chapter documentation acceptance and remediation; runtime labs deferred.
@@ -31,7 +31,7 @@ The previous 28-chapter track was removed from the active folder in this rebuild
 | 17 | Single Field and Compound Indexes | Written | Documentation accepted (2026-12-15); true timestamp ties, index evidence, FCV/privilege and UUID cleanup safeguards; assembled JS syntax and fixture arithmetic checked | Deferred |
 | 18 | ESR Index Design and Covered Queries | Written | Documentation accepted (2026-12-16); ESR/ERS coverage, exact fixture assertions, topology, deadlines, index readiness and UUID cleanup reviewed by inspection | Deferred |
 | 19 | Multikey Partial Sparse and Unique Indexes | Written | Documentation accepted (2026-12-16); multikey bounds, sparse/null membership, partial uniqueness, fixture ordering and UUID cleanup reviewed by inspection | Deferred |
-| 20 | TTL Retention and Index Lifecycle | Written | Reviewed | Pending |
+| 20 | TTL Retention and Index Lifecycle | Written | Documentation accepted (2026-12-16); TTL semantics, retention changes, bounded polling and UUID cleanup reviewed by inspection | Deferred |
 | 21 | Explain Plans and Query Optimization | Written | Reviewed | Pending |
 | 22 | Profiling Slow Queries and Query Statistics | Written | Reviewed | Pending |
 | 23 | WiredTiger Cache Eviction and Checkpoints | Written | Reviewed | Pending |
@@ -93,4 +93,4 @@ The previous 28-chapter track was removed from the active folder in this rebuild
 | 79 | Backup Restore and Disaster Recovery Project | Written | Reviewed; Python/JavaScript/shell syntax and actual offline recovery-objective/fixture checks passed | Pending |
 | 80 | Production Readiness and Final Acceptance Project | Written | Reviewed; Python/JavaScript syntax and actual offline readiness-packet failure cases passed | Pending |
 
-Documentation acceptance is tracked separately from historical static review and runtime certification. Chapters 01–19 are accepted for documentation; Chapters 20–80 await acceptance review. Runtime execution is deferred for all chapters; remaining Pending entries denote missing recorded runtime evidence, not required work in this phase. Runtime-certified canonical status still requires actual compatible-environment results and cleanup evidence. See [chapter standard](CHAPTER-STANDARD.md).
+Documentation acceptance is tracked separately from historical static review and runtime certification. Chapters 01–20 are accepted for documentation; Chapters 21–80 await acceptance review. Runtime execution is deferred for all chapters; remaining Pending entries denote missing recorded runtime evidence, not required work in this phase. Runtime-certified canonical status still requires actual compatible-environment results and cleanup evidence. See [chapter standard](CHAPTER-STANDARD.md).
