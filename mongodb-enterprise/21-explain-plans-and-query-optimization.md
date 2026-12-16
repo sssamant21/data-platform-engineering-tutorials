@@ -1,6 +1,6 @@
 # 21 — Explain Plans and Query Optimization
 
-**Status:** Written; static review complete; runtime lab validation pending  
+**Status:** Documentation accepted (2026-12-16); runtime certification deferred  
 **Part:** 3 — Indexes and Performance  
 **Goal:** Diagnose examined work and blocking operations, compare candidate plans, and verify that a faster-looking query preserves the original result contract.  
 **Audience:** Developers, Data Engineers, DBREs and SREs  
@@ -55,18 +55,26 @@ Sort spill and memory evidence depend on stage, version and execution shape. Ins
 
 Complete Chapters 17–18. Connect using the approved training URI from Chapter 06. Use the primary for index changes if working on a replica set.
 
-The user needs collection creation, read/write, index creation/listing/removal and database cleanup privileges on this chapter database. No profiler activation, plan-cache clearing, query settings or cluster changes are required.
+Use an authenticated, isolated, self-managed training deployment with exclusive access to this namespace. A scoped custom role needs listCollections on the chapter database and createCollection, find, insert, createIndex, listIndexes and dropCollection on the requests collection; no dropDatabase or administrative role is required. Atlas may expose the same query features subject to tier and role restrictions, but is not the exercise target. Confirm FCV 8.0 and that the server is not a shard member with the administrator before starting. No profiler activation, plan-cache clearing, query settings or cluster changes are required.
 
 In mongosh:
 
 ```javascript
 const labName21 = "mongodb_enterprise_tutorial_ch21";
 const lab21 = db.getSiblingDB(labName21);
-printjson({ serverVersion: db.version(), database: labName21 });
+const hello21 = lab21.runCommand({ hello: 1 });
+printjson({ serverVersion: db.version(), database: labName21, hello: hello21 });
+if (!/^8\.0\./.test(db.version()) || hello21.ok !== 1 ||
+    hello21.msg === "isdbgrid" || !hello21.isWritablePrimary) {
+  throw new Error("Expected MongoDB 8.0 standalone or writable replica-set primary");
+}
 if (lab21.getCollectionNames().length !== 0) {
   throw new Error("Chapter database already exists; review before resetting");
 }
-lab21.createCollection("requests");
+const created21 = lab21.createCollection("requests");
+if (created21.ok !== 1) throw new Error("Collection creation failed");
+const uuid21 = lab21.getCollectionInfos({ name: "requests" })[0]?.info?.uuid;
+if (!uuid21) throw new Error("Missing collection UUID");
 const requests21 = lab21.requests;
 function check21(condition, message) {
   if (!condition) throw new Error(message);
@@ -120,16 +128,22 @@ const projection21 = {
 const expectedSeq21 = Array.from({ length: 20 }, (_, i) => 2997 - i * 3);
 function cursor21(hint) {
   const cursor = requests21.find(filter21, projection21)
-    .sort({ seq: -1 }).limit(20);
+    .sort({ seq: -1 }).limit(20).maxTimeMS(10000);
   return hint === undefined ? cursor : cursor.hint(hint);
 }
-function verify21(rows) {
+function verify21(rows, lean = false) {
   check21(rows.length === 20, "Wrong page size");
   check21(JSON.stringify(rows.map(r => Number(r.seq))) ===
           JSON.stringify(expectedSeq21), "Wrong ordered sequence");
   check21(rows.every(r => r.tenantId === "tenant-03" &&
     r.status === "OPEN" && Number(r.seq) >= 2700),
     "Response violated scope");
+  check21(rows.every(r => lean ?
+    Object.keys(r).sort().join(",") === "seq,status,tenantId" :
+    Object.keys(r).sort().join(",") === "_id,durationMs,payload,seq,status,tenantId" &&
+    Number(r._id) === 9000 + Number(r.seq) &&
+    Number(r.durationMs) === (Number(r.seq) * 17) % 1000 &&
+    r.payload === "Synthetic request 3/" + Number(r.seq)), "Wrong response fields or values");
 }
 verify21(cursor21({ $natural: 1 }).toArray());
 ```
@@ -241,7 +255,7 @@ const wrongPipeline21 = [
   { $match: { status: "OPEN" } },
   { $project: projection21 }
 ];
-const wrongRows21 = requests21.aggregate(wrongPipeline21).toArray();
+const wrongRows21 = requests21.aggregate(wrongPipeline21, { maxTimeMS: 10000, allowDiskUse: false }).toArray();
 check21(wrongRows21.length === 6, "Unexpected failure fixture result");
 check21(JSON.stringify(wrongRows21.map(r => Number(r.seq))) !==
         JSON.stringify(expectedSeq21),
@@ -261,10 +275,10 @@ const correctPipeline21 = [
   { $limit: 20 },
   { $project: projection21 }
 ];
-const correctRows21 = requests21.aggregate(correctPipeline21).toArray();
+const correctRows21 = requests21.aggregate(correctPipeline21, { maxTimeMS: 10000, allowDiskUse: false }).toArray();
 verify21(correctRows21);
 const aggregationExplain21 = requests21.explain("executionStats")
-  .aggregate(correctPipeline21);
+  .aggregate(correctPipeline21, { maxTimeMS: 10000, allowDiskUse: false });
 printjson(aggregationExplain21);
 ```
 
@@ -281,10 +295,10 @@ const leanProjection21 = {
   _id: 0, tenantId: 1, status: 1, seq: 1
 };
 const leanRows21 = requests21.find(filter21, leanProjection21)
-  .sort({ seq: -1 }).limit(20).hint("tenant_status_seq").toArray();
-verify21(leanRows21);
+  .sort({ seq: -1 }).limit(20).maxTimeMS(10000).hint("tenant_status_seq").toArray();
+verify21(leanRows21, true);
 const leanExplain21 = requests21.find(filter21, leanProjection21)
-  .sort({ seq: -1 }).limit(20).hint("tenant_status_seq")
+  .sort({ seq: -1 }).limit(20).maxTimeMS(10000).hint("tenant_status_seq")
   .explain("executionStats");
 const lean21 = summarize21("lean-covered-contract", leanExplain21);
 check21(lean21.returned > 0 && lean21.documents === 0,
@@ -319,7 +333,7 @@ printjson({
 });
 const emptyExplain21 = requests21.find({
   tenantId: "tenant-does-not-exist", status: "OPEN", seq: { $gte: 2700 }
-}, projection21).sort({ seq: -1 }).limit(20)
+}, projection21).sort({ seq: -1 }).limit(20).maxTimeMS(10000)
   .hint("tenant_status_seq").explain("executionStats");
 const empty21 = summarize21("empty-result", emptyExplain21);
 check21(empty21.returned === 0, "Empty fixture unexpectedly matched");
@@ -388,11 +402,15 @@ Save fixture counts, full plans, comparison summaries, wrong/correct pipeline ou
 ```javascript
 verify21(cursor21("tenant_status_seq").toArray());
 check21(requests21.countDocuments({}) === 30000, "Fixture changed");
-lab21.dropDatabase();
-check21(lab21.getCollectionNames().length === 0, "Cleanup incomplete");
+const current21 = lab21.getCollectionInfos({ name: "requests" })[0];
+check21(current21 && current21.info?.uuid &&
+  EJSON.stringify(current21.info.uuid) === EJSON.stringify(uuid21),
+  "Collection identity changed; stop cleanup");
+check21(requests21.drop(), "Collection drop failed");
+check21(lab21.getCollectionInfos({ name: "requests" }).length === 0, "Cleanup incomplete");
 ```
 
-All data and indexes belong to the named chapter database. No shared settings or external application resources were changed. Dropping the lab database is the only required cleanup.
+Only the owned requests collection and its indexes are removed. Never drop the database. UUID checking is not atomic with drop; exclusive namespace access is mandatory. If interrupted or ownership cannot be established, stop and have the administrator reconcile the original UUID. Index builds can consume disk, CPU and replication capacity; obtain approval, check free space and member health before production DDL, and verify readiness and lag afterward. Dropping an index is not a recovery mechanism for deleted data.
 
 ## 17. Acceptance and evidence
 
@@ -408,6 +426,8 @@ All data and indexes belong to the named chapter database. No shared settings or
 - [ ] Saved evidence and completed scoped cleanup.
 
 **Evidence:** versions, query contract, index definitions, fixture/result assertions, all full explain documents, candidate counters, aggregation correction, empty-result handling, timing samples and cleanup. Runtime lab validation remains pending until these commands run successfully on the stated deployment.
+
+**Documentation review (2026-12-16):** Static inspection against the MongoDB 8.0 explain-results reference confirmed winning completion versus candidate trials, engine-dependent output and plan-cache hash semantics. Fixture arithmetic checked by inspection: 30,000 total, 3,000 per tenant, 100 recent OPEN, newest OPEN sequence 2997 through 2940, and six OPEN among the newest twenty unfiltered rows. Strengthened full/lean response assertions, bounded query execution, deployment and privilege prerequisites, and collection-only UUID cleanup. Exact stage/counter expectations remain reader diagnostics, not guaranteed across engines or patch versions; investigate deviations rather than certify performance. No labs or syntax parser executed. Runtime certification deferred.
 
 ## 18. Review questions
 
