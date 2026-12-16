@@ -1,6 +1,6 @@
 # 19 — Multikey Partial Sparse and Unique Indexes
 
-**Status:** Written; static review complete; runtime lab validation pending  
+**Status:** Documentation accepted (2026-12-16); runtime certification deferred  
 **Part:** 3 — Indexes and Performance  
 **Goal:** Verify array indexing, distinguish missing from null, measure partial-index eligibility and enforce scoped uniqueness with reproducible failures.  
 **Audience:** Developers, Data Engineers, DBREs and SREs  
@@ -27,7 +27,7 @@ Do not combine sparse and partialFilterExpression in one index definition. Choos
 
 Complete Chapters 09, 17 and 18. Connect using the approved training URI from Chapter 06. Use the primary for writes/index changes on a replica set.
 
-The user needs collection creation, read/write, index creation/listing/removal and cleanup privileges on this chapter database. No server configuration changes are needed.
+Use an authenticated database-scoped readWrite training identity (find, insert, update, createCollection, listCollections, createIndex, listIndexes and dropCollection). No cluster-wide privileges or configuration changes are needed. Independently verify an isolated self-managed endpoint, exclusive ownership and healthy replica-set members before running. Do not use a direct shard connection or production endpoint. Atlas deployments require separate access and topology checks; these ordinary index features do not require Enterprise licensing.
 
 The examples use default simple collation and scalar string email values where stated. Addresses are synthetic example.test values, not real accounts. Sharded unique-index restrictions and collation-specific comparisons require separate design.
 
@@ -36,15 +36,35 @@ In mongosh:
 ```javascript
 const labName19 = "mongodb_enterprise_tutorial_ch19";
 const lab19 = db.getSiblingDB(labName19);
-printjson({ serverVersion: db.version(), database: labName19 });
+const version19 = db.version();
+const hello19 = lab19.runCommand({ hello: 1 });
+check19(/^8\.0\./.test(version19) && hello19.ok === 1 && hello19.isWritablePrimary && hello19.msg !== "isdbgrid" && hello19.configsvr === undefined, "Expected MongoDB 8.0 writable non-sharded training endpoint");
+const set19 = hello19.setName || null;
+printjson({ serverVersion: version19, database: labName19, replicaSet: set19 });
 if (lab19.getCollectionNames().length !== 0) {
   throw new Error("Chapter database already exists; review before resetting");
 }
 function check19(condition, message) {
   if (!condition) throw new Error(message);
 }
+const ownedCollections19 = new Map();
+function uuid19(name) {
+  const info = lab19.getCollectionInfos({ name });
+  check19(info.length === 1 && info[0].type === "collection" && info[0].info && info[0].info.uuid, "Missing collection identity: " + name);
+  return EJSON.stringify(info[0].info.uuid);
+}
+function create19(name) {
+  check19(lab19.getCollectionInfos({ name }).length === 0, "Namespace already exists");
+  lab19.createCollection(name, { collation: { locale: "simple" } });
+  ownedCollections19.set(name, uuid19(name));
+  printjson({ name, uuid: ownedCollections19.get(name) });
+}
+function owned19(name) {
+  const h = lab19.runCommand({ hello: 1 });
+  check19(h.ok === 1 && h.isWritablePrimary && h.msg !== "isdbgrid" && h.configsvr === undefined && (h.setName || null) === set19 && ownedCollections19.has(name) && uuid19(name) === ownedCollections19.get(name), "Topology or collection identity changed");
+}
 function ids19(cursor) {
-  return cursor.toArray().map(r => Number(r._id)).sort((a, b) => a - b);
+  return cursor.maxTimeMS(10000).toArray().map(r => Number(r._id)).sort((a, b) => a - b);
 }
 function expectIds19(cursor, expected, message) {
   check19(JSON.stringify(ids19(cursor)) === JSON.stringify(expected), message);
@@ -77,7 +97,7 @@ Record mongosh --version separately. Keep the shell session open because later b
 ## 3. Multikey: one document, multiple indexed values
 
 ```javascript
-lab19.createCollection("catalog");
+create19("catalog");
 const catalog19 = lab19.catalog;
 catalog19.insertMany([
   { _id: 1, tenantId: "t1", title: "Queue", tags: ["ops", "db"] },
@@ -92,7 +112,7 @@ expectIds19(
   [1], "Wrong scalar-to-array membership result"
 );
 const tagExplain19 = catalog19.find({ tenantId: "t1", tags: "ops" })
-  .hint("tenant_tags").explain("executionStats");
+  .hint("tenant_tags").maxTimeMS(10000).explain("executionStats");
 check19(tagExplain19.executionStats.nReturned === 1,
         "Wrong tag result count");
 printjson(tagExplain19.queryPlanner.winningPlan);
@@ -107,7 +127,7 @@ A compound index with a scalar tenant and one array tags field is supported. An 
 Attempt a compound index over two independent array fields:
 
 ```javascript
-lab19.createCollection("parallelArrays");
+create19("parallelArrays");
 const parallel19 = lab19.parallelArrays;
 parallel19.insertOne({
   _id: 1, tags: ["ops", "db"], regions: ["east", "west"]
@@ -146,7 +166,7 @@ These separate indexes do not guarantee an efficient combined tags-and-regions q
 ## 5. Same-element semantics still need $elemMatch
 
 ```javascript
-lab19.createCollection("measurements");
+create19("measurements");
 const measurements19 = lab19.measurements;
 measurements19.insertMany([
   { _id: 1, values: [70, 100] },
@@ -166,7 +186,7 @@ expectIds19(
 );
 const sameElementExplain19 = measurements19.find({
   values: { $elemMatch: { $gte: 80, $lte: 90 } }
-}).hint("values_idx").explain("executionStats");
+}).hint("values_idx").maxTimeMS(10000).explain("executionStats");
 printjson(sameElementExplain19.queryPlanner.winningPlan);
 ```
 
@@ -177,7 +197,7 @@ An index accelerates the query's actual semantics. It does not repair an incorre
 ## 6. Sparse: missing and null are different
 
 ```javascript
-lab19.createCollection("optionalContacts");
+create19("optionalContacts");
 const optional19 = lab19.optionalContacts;
 optional19.insertMany([
   { _id: 1, email: "a@example.test" },
@@ -212,7 +232,7 @@ Compound sparse indexes have membership rules depending on their component types
 ## 7. Sparse plus unique: multiple missing, only one null
 
 ```javascript
-lab19.createCollection("sparseUnique");
+create19("sparseUnique");
 const sparseUnique19 = lab19.sparseUnique;
 sparseUnique19.createIndex({ email: 1 }, {
   name: "email_sparse_unique", sparse: true, unique: true
@@ -241,7 +261,7 @@ If the business rule is “unique string emails while allowing any number of mis
 Create a larger bounded fixture of jobs, only a fraction of which are OPEN:
 
 ```javascript
-lab19.createCollection("jobs");
+create19("jobs");
 const jobs19 = lab19.jobs;
 let jobBatch19 = [];
 for (let i = 0; i < 1000; i++) {
@@ -265,12 +285,12 @@ check19(jobs19.countDocuments({}) === 1000, "Wrong job fixture");
 check19(jobs19.countDocuments({ tenantId: "t1", status: "OPEN" }) === 50,
         "Wrong OPEN tenant count");
 const openRows19 = jobs19.find({ tenantId: "t1", status: "OPEN" })
-  .sort({ seq: -1 }).limit(5).hint("open_tenant_seq").toArray();
+  .sort({ seq: -1 }).limit(5).hint("open_tenant_seq").maxTimeMS(10000).toArray();
 check19(JSON.stringify(openRows19.map(r => Number(r.seq))) ===
         JSON.stringify([981, 961, 941, 921, 901]), "Wrong OPEN page");
 const openPlan19 = jobs19.find({ tenantId: "t1", status: "OPEN" })
   .sort({ seq: -1 }).limit(5).hint("open_tenant_seq")
-  .explain("executionStats");
+  .maxTimeMS(10000).explain("executionStats");
 printjson(openPlan19.queryPlanner.winningPlan);
 ```
 
@@ -278,11 +298,11 @@ The query includes the partial condition, so this access path can supply a compl
 
 ```javascript
 const allTenantRows19 = jobs19.find({ tenantId: "t1" })
-  .sort({ seq: -1 }).limit(5).toArray();
+  .sort({ seq: -1 }).limit(5).maxTimeMS(10000).toArray();
 check19(JSON.stringify(allTenantRows19.map(r => Number(r.seq))) ===
         JSON.stringify([996, 991, 986, 981, 976]), "Incomplete tenant page");
 const allTenantPlan19 = jobs19.find({ tenantId: "t1" })
-  .sort({ seq: -1 }).limit(5).explain("executionStats");
+  .sort({ seq: -1 }).limit(5).maxTimeMS(10000).explain("executionStats");
 printjson(allTenantPlan19.queryPlanner.winningPlan);
 ```
 
@@ -295,7 +315,7 @@ Do not force a partial index for a query outside its membership contract. Retain
 Enforce unique string email values within each tenant:
 
 ```javascript
-lab19.createCollection("tenantContacts");
+create19("tenantContacts");
 const contacts19 = lab19.tenantContacts;
 contacts19.createIndex({ tenantId: 1, email: 1 }, {
   name: "tenant_string_email_unique",
@@ -353,7 +373,7 @@ A business rule limited to active documents can use a different partial filter. 
 ## 11. Ordinary unique indexes treat missing as a key
 
 ```javascript
-lab19.createCollection("ordinaryUnique");
+create19("ordinaryUnique");
 const ordinary19 = lab19.ordinaryUnique;
 ordinary19.createIndex({ externalId: 1 }, {
   name: "external_unique", unique: true
@@ -376,7 +396,7 @@ For a single-field ordinary unique index, missing and null map to the null index
 ## 12. Unique multikey does not deduplicate an array
 
 ```javascript
-lab19.createCollection("aliases");
+create19("aliases");
 const aliases19 = lab19.aliases;
 aliases19.createIndex({ aliases: 1 }, {
   name: "aliases_unique", unique: true
@@ -397,7 +417,7 @@ Repeated key values generated by one document are allowed here. A value shared w
 ## 13. Unique index builds require clean existing data
 
 ```javascript
-lab19.createCollection("migration");
+create19("migration");
 const migration19 = lab19.migration;
 migration19.insertMany([
   { _id: 1, tenantId: "t1", externalId: "dup", source: "first" },
@@ -470,7 +490,9 @@ Unique rules affect writes and application error handling. Map conflicts to a cl
 
 Before changing a constraint, capture its exact key pattern, unique flag, filter, sparse setting and collation. Dropping a unique index removes enforcement; hiding a unique index does not remove its uniqueness enforcement. Hiding is therefore not a rehearsal of accepting conflicting writes.
 
-Sharded collections have specific requirements for unique indexes, including shard-key-prefix constraints. This unsharded lab does not validate a sharded identity model. TTL membership and lifecycle follow in Chapter 20.
+For ranged sharded collections, unique secondary indexes must have the shard key as a prefix; the default _id index enforces uniqueness only per shard when _id is not the shard key. Hashed indexes cannot be unique or multikey; shard-key indexes cannot be partial. Review shard-key and collation restrictions before deployment.
+
+Before a replicated index build, review disk headroom, I/O, CPU, lag, member health and write load. Default commit quorum requires all data-bearing voting members; in 8.0 write concern acknowledges replication of the commit oplog entry, distinct from readiness to commit. A unique build can fail at final constraint checking if concurrent writes introduce conflicts. Fence conflicting writes or use an approved migration protocol, reconcile ambiguous outcomes using index metadata and active-build evidence, and do not weaken quorum or mix rolling and coordinated builds. Capture examined keys/documents, index sizes and representative write latency before and after changes; no measured savings are implied here. This unsharded lab does not validate a sharded identity model. TTL membership and lifecycle follow in Chapter 20.
 
 ## 16. Cleanup and rollback
 
@@ -481,11 +503,15 @@ check19(contacts19.countDocuments({}) === 6, "Unexpected contact count");
 check19(contacts19.findOne({ _id: 5 }).email === "b@example.test",
         "Corrected contact state missing");
 check19(migration19.countDocuments({}) === 3, "Migration state mismatch");
-lab19.dropDatabase();
-check19(lab19.getCollectionNames().length === 0, "Cleanup incomplete");
+for (const name of ownedCollections19.keys()) owned19(name);
+for (const name of ownedCollections19.keys()) {
+  owned19(name);
+  check19(lab19.getCollection(name).drop() === true, "Drop not confirmed: " + name);
+  check19(lab19.getCollectionInfos({ name }).length === 0, "Cleanup incomplete: " + name);
+}
 ```
 
-The named database owns every fixture and index in this chapter. Do not run a blanket cleanup against unrelated databases. A production uniqueness change would need a separate recovery plan; deleting a teaching database is not such a plan.
+Only the recorded collection UUIDs are eligible for cleanup. Preserve the original endpoint, replica-set identity and UUID evidence; after reconnecting verify against that evidence rather than recording fresh UUIDs. These checks are not atomic locks; exclusive lab ownership is required. For interrupted exercises reconcile partial state before approved scoped cleanup. Never use database-wide deletion. A production uniqueness change would need a separate recovery plan; deleting a teaching database is not such a plan.
 
 ## 17. Acceptance and evidence
 
@@ -502,7 +528,7 @@ The named database owns every fixture and index in this chapter. Do not run a bl
 - [ ] Reconciled duplicate fixture data before a successful unique build.
 - [ ] Captured evidence and completed scoped cleanup.
 
-**Evidence:** versions, complete index options, fixture/result IDs, winning plans and bounds, duplicate/parallel-array error codes, post-failure state checks, corrected migration and cleanup. Runtime validation remains pending until this lab is executed on the specified environment.
+**Evidence:** versions, complete index options, fixture/result IDs, winning plans and bounds, duplicate/parallel-array error codes, post-failure state checks, corrected migration and cleanup. Documentation review (2026-12-16): inspected fixture membership and ordering (50 OPEN jobs per tenant; t1 newest OPEN IDs 981, 961, 941, 921, 901), array bounds, null/missing keys, partial uniqueness, duplicate failure state, privileges, topology, read deadlines and scoped cleanup against the 8.0 manual. Runtime certification remains deferred; error codes, plans, counters and cleanup outcomes require actual reader execution. No lab or syntax parser was run.
 
 ## 18. Review questions
 
@@ -516,6 +542,10 @@ The named database owns every fixture and index in this chapter. Do not run a bl
 8. Why does hiding a unique index leave duplicate enforcement active?
 
 ## 19. Official references
+
+- [MongoDB 8.0: index builds and commit quorum](https://www.mongodb.com/docs/v8.0/core/index-creation/)
+- [MongoDB 8.0: shard key indexes](https://www.mongodb.com/docs/v8.0/core/sharding-shard-key-indexes/)
+- [MongoDB 8.0: listCollections](https://www.mongodb.com/docs/v8.0/reference/command/listcollections/)
 
 - [MongoDB 8.0: multikey indexes](https://www.mongodb.com/docs/v8.0/core/indexes/index-types/index-multikey/)
 - [MongoDB 8.0: multikey bounds and $elemMatch](https://www.mongodb.com/docs/v8.0/core/indexes/index-types/index-multikey/multikey-index-bounds/)
