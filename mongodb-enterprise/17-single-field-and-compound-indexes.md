@@ -1,6 +1,6 @@
 # 17 — Single Field and Compound Indexes
 
-**Status:** Written; static review complete; runtime lab validation pending  
+**Status:** Documentation accepted (2026-12-15); runtime certification deferred  
 **Part:** 3 — Indexes and Performance  
 **Goal:** Compare a collection scan, a single-field index and a compound index against the same bounded query, then diagnose a sort-direction mismatch.  
 **Audience:** Developers, Data Engineers, DBREs and SREs  
@@ -39,23 +39,44 @@ An index on _id already exists by default on this ordinary collection. Including
 
 Complete Chapters 05–08 and 15. Connect using your approved training URI and credentials from Chapter 06. Do not paste passwords into the chapter or evidence.
 
-The training user needs read/write, collection creation, index creation, index listing, index removal and database cleanup permissions on this chapter database. The hide/unhide exercise requires the corresponding index-modification privilege. A database-scoped role such as readWrite can supply relevant lab permissions; verify your actual custom role.
+The training user needs `find`, `insert`, `createCollection`, `listCollections`, `createIndex`, `listIndexes`, `dropIndex`, `collStats` and `dropCollection` on the appropriate chapter database/collection resources. A database-scoped `readWrite` role supplies the basic data and index permissions. Hiding/unhiding is a `collMod` operation: grant that action only on the training collection through an approved role (or use an authorized database-scoped `dbAdmin` operator). Confirm FCV is at least 5.0 with the lab administrator before the hide exercise; use a confirmed MongoDB 8.0 training deployment. Do not grant cluster-wide privileges or change FCV for this exercise.
 
-This lab intentionally does not need serverStatus, profiler configuration or cluster reconfiguration. For replica sets, connect to the primary for index changes. Do not run these index experiments against a production collection.
+This lab intentionally does not need serverStatus, profiler configuration or cluster reconfiguration. Use an independently verified isolated training endpoint, with no application writers or other administrators changing the chapter namespace during the exercise. For replica sets, connect through a primary read preference and confirm writable primary and healthy data-bearing voting members before index changes. Do not connect directly to a shard of a sharded deployment; a direct shard member can resemble a replica-set primary. Do not run these experiments against production.
 
 In mongosh:
 
 ```javascript
 const labName17 = "mongodb_enterprise_tutorial_ch17";
 const lab17 = db.getSiblingDB(labName17);
-printjson({ serverVersion: db.version(), database: labName17 });
-if (lab17.getCollectionNames().length !== 0) {
-  throw new Error("Chapter database already exists; review before resetting");
-}
-lab17.createCollection("tasks");
-const tasks17 = lab17.tasks;
 function check17(condition, message) {
   if (!condition) throw new Error(message);
+}
+function topology17() {
+  const hello = lab17.runCommand({ hello: 1 });
+  check17(hello.ok === 1 && hello.isWritablePrimary === true &&
+          hello.msg !== "isdbgrid" && hello.configsvr === undefined,
+          "Expected a confirmed standalone or writable non-sharded training primary");
+  return hello.setName || null;
+}
+const set17 = topology17();
+const version17 = db.version();
+check17(/^8\.0\./.test(version17), "Expected MongoDB 8.0.x");
+printjson({ serverVersion: version17, database: labName17, replicaSet: set17 });
+check17(lab17.getCollectionInfos().length === 0,
+        "Chapter namespace already exists; inspect rather than resetting");
+lab17.createCollection("tasks");
+const tasks17 = lab17.tasks;
+function currentUuid17() {
+  const info = lab17.getCollectionInfos({ name: "tasks" });
+  check17(info.length === 1 && info[0].type === "collection" &&
+          info[0].info && info[0].info.uuid, "Missing ordinary collection UUID");
+  return EJSON.stringify(info[0].info.uuid);
+}
+const uuid17 = currentUuid17();
+printjson({ ownedCollection: labName17 + ".tasks", uuid: uuid17 });
+function owned17() {
+  check17(topology17() === set17 && currentUuid17() === uuid17,
+          "Training topology or collection identity changed; stop");
 }
 ```
 
@@ -63,7 +84,7 @@ Record mongosh --version separately. Explain structure can change between versio
 
 ## 4. Build a deterministic fixture
 
-Create 20,000 small scalar documents in batches of 1,000. Ten tenants receive 2,000 tasks each. Status alternates independently within each tenant, so tenant-03 receives 1,000 OPEN tasks and 1,000 CLOSED tasks. Consecutive task pairs share a timestamp, making the identifier tie-break meaningful.
+Create 20,000 small scalar documents in batches of 1,000. Ten tenants receive 2,000 tasks each. Status alternates independently within each tenant, so tenant-03 receives 1,000 OPEN tasks and 1,000 CLOSED tasks. Each group of four consecutive tasks within one tenant shares a timestamp. Each such group contains two OPEN tasks: the canonical query therefore really encounters timestamp ties and needs the identifier tie-break.
 
 ```javascript
 const baseTime17 = Date.parse("2026-01-01T00:00:00Z");
@@ -75,11 +96,15 @@ for (let i = 0; i < 20000; i++) {
     _id: i,
     tenantId: "tenant-" + String(tenantNumber).padStart(2, "0"),
     status: withinTenant % 2 === 0 ? "OPEN" : "CLOSED",
-    createdAt: new Date(baseTime17 + Math.floor(i / 2) * 1000),
+    createdAt: new Date(baseTime17 + Math.floor(withinTenant / 4) * 1000),
     payload: "Synthetic task " + i
   });
   if (batch17.length === 1000) {
-    tasks17.insertMany(batch17);
+    owned17();
+    const inserted = tasks17.insertMany(batch17, { ordered: true });
+    check17(inserted.acknowledged === true &&
+            Object.keys(inserted.insertedIds).length === 1000,
+            "Incomplete batch acknowledgement; stop and reconcile");
     batch17 = [];
   }
 }
@@ -89,7 +114,10 @@ check17(tasks17.countDocuments({ tenantId: "tenant-03" }) === 2000,
 check17(tasks17.countDocuments({
   tenantId: "tenant-03", status: "OPEN"
 }) === 1000, "Wrong tenant/status count");
-printjson(tasks17.getIndexes());
+const initialIndexes17 = tasks17.getIndexes();
+check17(initialIndexes17.length === 1 && initialIndexes17[0].name === "_id_",
+        "Unexpected initial indexes");
+printjson(initialIndexes17);
 ```
 
 The initial index list should contain only _id_. If it contains other indexes, resolve the fixture setup before comparing plans. Do not proceed with a partially loaded dataset.
@@ -106,7 +134,7 @@ const projection17 = {
 };
 function query17(hint) {
   const cursor = tasks17.find(filter17, projection17)
-    .sort(order17).limit(20);
+    .sort(order17).limit(20).maxTimeMS(10000);
   return hint === undefined ? cursor : cursor.hint(hint);
 }
 const expectedIds17 = Array.from({ length: 20 }, (_, n) => 19983 - n * 20);
@@ -114,9 +142,14 @@ function verifyRows17(rows) {
   check17(rows.length === 20, "Wrong page size");
   check17(JSON.stringify(rows.map(r => Number(r._id))) ===
           JSON.stringify(expectedIds17), "Wrong result order");
-  check17(rows.every(r =>
-    r.tenantId === "tenant-03" && r.status === "OPEN"),
-    "Query escaped tenant/status scope");
+  check17(rows.every((r, n) =>
+    r.tenantId === "tenant-03" && r.status === "OPEN" &&
+    r.createdAt instanceof Date &&
+    r.createdAt.getTime() === baseTime17 + Math.floor(Math.floor(expectedIds17[n] / 10) / 4) * 1000 &&
+    r.payload === "Synthetic task " + expectedIds17[n]),
+    "Query scope, timestamp or payload mismatch");
+  check17(rows[0].createdAt.getTime() === rows[1].createdAt.getTime(),
+        "Fixture failed to exercise a real timestamp tie");
 }
 verifyRows17(query17({ $natural: 1 }).toArray());
 ```
@@ -169,7 +202,10 @@ Inspect the full explain output if an assertion fails. The helper traverses only
 ## 6. Measure the single-field index
 
 ```javascript
+owned17();
 tasks17.createIndex({ tenantId: 1 }, { name: "tenant_asc" });
+check17(tasks17.getIndexes().some(i => i.name === "tenant_asc" && i.key.tenantId === 1),
+        "Single-field index metadata not confirmed");
 verifyRows17(query17("tenant_asc").toArray());
 const single17 = evidence17("single-field",
   query17("tenant_asc").explain("executionStats"));
@@ -195,7 +231,11 @@ const compoundName17 = "tenant_status_created_id";
 const compoundKey17 = {
   tenantId: 1, status: 1, createdAt: -1, _id: -1
 };
+owned17();
 tasks17.createIndex(compoundKey17, { name: compoundName17 });
+check17(tasks17.getIndexes().some(i => i.name === compoundName17 &&
+        EJSON.stringify(i.key) === EJSON.stringify(compoundKey17)),
+        "Compound index metadata not confirmed");
 printjson(tasks17.getIndexes());
 verifyRows17(query17(compoundName17).toArray());
 const compound17 = evidence17("compound",
@@ -232,7 +272,7 @@ Force the compound index for a tenant-only query, which uses its leading prefix:
 
 ```javascript
 const prefixExplain17 = tasks17.find({ tenantId: "tenant-03" })
-  .hint(compoundName17).explain("executionStats");
+  .hint(compoundName17).maxTimeMS(10000).explain("executionStats");
 const prefix17 = evidence17("tenant-prefix", prefixExplain17);
 check17(prefix17.nReturned === 2000, "Prefix query returned wrong count");
 ```
@@ -241,10 +281,10 @@ Compare a status-only query using a forced compound path with a forced collectio
 
 ```javascript
 const statusScan17 = evidence17("status-only-forced-compound",
-  tasks17.find({ status: "OPEN" }).hint(compoundName17)
+  tasks17.find({ status: "OPEN" }).hint(compoundName17).maxTimeMS(10000)
     .explain("executionStats"));
 const statusNatural17 = evidence17("status-only-natural",
-  tasks17.find({ status: "OPEN" }).hint({ $natural: 1 })
+  tasks17.find({ status: "OPEN" }).hint({ $natural: 1 }).maxTimeMS(10000)
     .explain("executionStats"));
 check17(statusScan17.nReturned === 10000 &&
         statusNatural17.nReturned === 10000,
@@ -261,20 +301,22 @@ Create an index that almost matches the query but has ascending _id after descen
 
 ```javascript
 const wrongName17 = "tenant_status_created_id_wrong";
-tasks17.createIndex(
-  { tenantId: 1, status: 1, createdAt: -1, _id: 1 },
-  { name: wrongName17 }
-);
+owned17();
+const wrongKey17 = { tenantId: 1, status: 1, createdAt: -1, _id: 1 };
+tasks17.createIndex(wrongKey17, { name: wrongName17 });
+check17(tasks17.getIndexes().some(i => i.name === wrongName17 &&
+        EJSON.stringify(i.key) === EJSON.stringify(wrongKey17)),
+        "Wrong-direction index metadata not confirmed");
 verifyRows17(query17(wrongName17).toArray());
 const wrong17 = evidence17("wrong-sort-direction",
   query17(wrongName17).explain("executionStats"));
 check17(wrong17.winningStages.includes("SORT"),
         "Expected blocking sort for mixed direction mismatch");
-check17(wrong17.totalDocsExamined > compound17.totalDocsExamined,
-        "Expected more fetched candidates with mismatched ordering");
+check17(wrong17.totalKeysExamined > compound17.totalKeysExamined,
+        "Expected broader index work with mismatched ordering");
 ```
 
-The result remains correct because MongoDB performs the required sort. The failure is extra work, not an incorrect page. Diagnose by comparing the requested sort, compound key directions and winning SORT stage.
+The result remains correct because MongoDB performs the required sort. The failure is extra work, not an incorrect page. Examine keys, documents and execution stages independently: an engine may defer fetching payload until after sorting and limiting, so the number of fetched documents alone need not demonstrate the extra sort work. Diagnose by comparing the requested sort, compound key directions and winning SORT stage.
 
 Correction: use the already-created matching compound index, verify result identity and confirm the sort stage disappears.
 
@@ -284,7 +326,10 @@ const corrected17 = evidence17("corrected-sort-direction",
   query17(compoundName17).explain("executionStats"));
 check17(!corrected17.winningStages.includes("SORT"),
         "Correction did not remove blocking sort");
-tasks17.dropIndex(wrongName17);
+owned17();
+check17(tasks17.dropIndex(wrongName17).ok === 1, "Drop not confirmed");
+check17(!tasks17.getIndexes().some(i => i.name === wrongName17),
+        "Experimental index remains");
 ```
 
 No production index is changed. Capture before/after plans before removing the chapter's experimental index.
@@ -296,31 +341,40 @@ A prefix index may be redundant when an ordinary compound index already serves t
 In this isolated database, hide the tenant-only index, verify the normal query, and unhide it:
 
 ```javascript
-tasks17.hideIndex("tenant_asc");
+owned17();
+const initialTenantIndex17 = tasks17.getIndexes().find(i => i.name === "tenant_asc");
+check17(initialTenantIndex17 && initialTenantIndex17.hidden !== true,
+        "Expected visible owned tenant index");
 try {
+  tasks17.hideIndex("tenant_asc");
   const hidden17 = tasks17.getIndexes().find(i => i.name === "tenant_asc");
   check17(hidden17 && hidden17.hidden === true, "Index not hidden");
   verifyRows17(query17().toArray());
   evidence17("tenant-index-hidden",
     query17().explain("executionStats"));
 } finally {
-  tasks17.unhideIndex("tenant_asc");
+  owned17();
+  const current = tasks17.getIndexes().find(i => i.name === "tenant_asc");
+  check17(current, "Tenant index disappeared; stop and investigate");
+  if (current.hidden === true) tasks17.unhideIndex("tenant_asc");
+  const restored = tasks17.getIndexes().find(i => i.name === "tenant_asc");
+  check17(restored && restored.hidden !== true, "Index not restored");
 }
-check17(tasks17.getIndexes().find(i => i.name === "tenant_asc").hidden !== true,
-        "Index not restored");
 ```
 
-Hidden indexes are maintained on writes and still consume storage. Hiding tests planner availability; it does not measure the write/storage savings of dropping an index. A hidden index cannot be explicitly hinted. Do not reuse the tenant_asc hint while it is hidden.
+Hidden indexes are maintained on writes and still consume storage. Hiding tests planner availability; it does not measure the write/storage savings of dropping an index. A hidden index cannot be explicitly hinted. Do not reuse the tenant_asc hint while it is hidden. Hiding or unhiding a changed visibility state resets that index's usage statistics; capture representative `$indexStats` evidence before changing visibility and account for the reset when interpreting later results.
 
 If your authorized training role cannot hide indexes, record that exercise as unvalidated rather than escalating privileges without a reason. Continue only after restoring any index you did hide.
 
 ## 11. Storage and write-cost evidence
 
 ```javascript
-const collectionStats17 = lab17.runCommand({
-  collStats: "tasks", scale: 1
-});
-check17(collectionStats17.ok === 1, "collStats failed");
+const storageRows17 = tasks17.aggregate([
+  { $collStats: { storageStats: { scale: 1 } } }
+], { maxTimeMS: 10000 }).toArray();
+check17(storageRows17.length === 1 && storageRows17[0].storageStats,
+        "Expected storage statistics for one unsharded collection");
+const collectionStats17 = storageRows17[0].storageStats;
 printjson({
   count: collectionStats17.count,
   totalIndexSize: collectionStats17.totalIndexSize,
@@ -328,11 +382,11 @@ printjson({
 });
 ```
 
-Record sizes for _id_, tenant_asc and tenant_status_created_id. Actual bytes depend on engine, compression, data and server version; do not prescribe a universal size ratio.
+The `$collStats` stage replaces the deprecated `collStats` command. Record sizes for _id_, tenant_asc and tenant_status_created_id. Actual bytes depend on engine, compression, data and server version; do not prescribe a universal size ratio.
 
 Every retained index adds maintenance work. To quantify write cost, use a separate controlled benchmark with the same fixture, batch sizes, concurrency, durability settings and index sets. Do not compare an idle single insert with an index build and call the difference a production write regression.
 
-A production index build can compete for CPU, I/O, memory and disk. Replica-set build coordination and maintenance procedures need their own deployment-specific plan; this small lab is not that plan.
+A production index build can compete for CPU, I/O, memory and disk. Before building, review free space on every member, replication lag, I/O latency, write workload, build progress, maintenance window and rollback criteria. In MongoDB 8.0 the default replica-set commit quorum is `votingMembers` (data-bearing voting members); a missing required voter can stall the build. Commit quorum governs readiness to commit the build, while write concern governs acknowledgement of the commit oplog entry. Do not weaken either to clear a stalled build without incident-specific approval. Inspect current operations and member health using authorized operational access; reconcile actual index metadata before retrying ambiguous build/drop results. Do not mix rolling and coordinated index builds. This small lab is not a production build procedure.
 
 ## 12. Troubleshooting
 
@@ -361,35 +415,38 @@ Array values, custom collation, partial predicates and sharding can change concl
 
 ## 14. Cleanup and rollback
 
-Restore a hidden tenant index first if the exercise was interrupted. Use this chapter's database only:
+Restore a hidden tenant index first if the exercise was interrupted. Use only the original dedicated lab collection. Keep the recorded endpoint, replica-set name and collection UUID; after reconnecting, verify them independently against the captured evidence before executing recovery. If identity or exclusive ownership cannot be established, stop rather than reconstructing the UUID from the current target. The UUID check is an evidence gate, not an atomic lock against concurrent DDL.
 
 ```javascript
+owned17();
 const tenantIndex17 = tasks17.getIndexes().find(i => i.name === "tenant_asc");
 if (tenantIndex17 && tenantIndex17.hidden === true) {
   tasks17.unhideIndex("tenant_asc");
 }
 verifyRows17(query17(compoundName17).toArray());
 check17(tasks17.countDocuments({}) === 20000, "Fixture changed");
-lab17.dropDatabase();
-check17(lab17.getCollectionNames().length === 0, "Cleanup incomplete");
+owned17();
+check17(tasks17.drop() === true, "Owned collection drop not confirmed");
+check17(lab17.getCollectionInfos({ name: "tasks" }).length === 0,
+        "Cleanup incomplete");
 ```
 
-Dropping the named lab database removes its data and experimental indexes. Keep evidence before cleanup. No container, cluster settings or other databases are changed by this chapter.
+Dropping only the UUID-verified `tasks` collection removes its data and experimental indexes without deleting unrelated collections. Keep evidence before cleanup. If a partial exercise cannot meet the full fixture checks, preserve evidence and obtain explicit approval for scoped cleanup after verifying the original collection UUID; never use `dropDatabase()` as a shortcut.
 
 ## 15. Acceptance and evidence
 
 - [ ] Recorded exact MongoDB/mongosh versions and an unsharded training context.
 - [ ] Loaded 20,000 tasks with validated tenant/status counts.
-- [ ] Verified the exact same 20 result identifiers for every canonical query.
+- [ ] Verified the exact same 20 result identifiers, payloads and timestamp ties for every canonical query.
 - [ ] Collection scan examined the full fixture.
 - [ ] Single-field index reduced document examination but retained a sort.
 - [ ] Matching compound index fetched the page without a blocking sort.
 - [ ] Recorded unhinted optimizer choice separately from forced comparisons.
 - [ ] Diagnosed mixed sort-direction extra work and verified correction.
 - [ ] Restored the hidden index and recorded storage evidence.
-- [ ] Captured evidence and dropped only the named chapter database.
+- [ ] Captured evidence, verified the original collection UUID and dropped only the owned collection.
 
-**Evidence:** version inventory, index definitions, result IDs, full explain outputs and summary counters, failure/correction plans, hide/unhide metadata, index sizes and cleanup outcome. Runtime validation stays pending until the lab runs on the specified deployment; static syntax checks do not prove access-path behavior.
+**Evidence:** version inventory, index definitions, result IDs, full explain outputs and summary counters, failure/correction plans, hide/unhide metadata, index sizes and cleanup outcome. Documentation acceptance records the static inspection of query/index behavior, fixture arithmetic, privilege/FCV gates, bounded read operations, hide/unhide recovery and collection-UUID cleanup against the MongoDB 8.0 manual. Runtime certification is deferred: expected counters, stage shapes and command behavior must be verified on the recorded server/mongosh versions before claiming a runtime pass.
 
 ## 16. Review questions
 
@@ -410,6 +467,11 @@ Dropping the named lab database removes its data and experimental indexes. Keep 
 - [MongoDB 8.0: cursor.explain](https://www.mongodb.com/docs/v8.0/reference/method/cursor.explain/)
 - [MongoDB 8.0: hideIndex](https://www.mongodb.com/docs/v8.0/reference/method/db.collection.hideIndex/)
 - [MongoDB 8.0: createIndex](https://www.mongodb.com/docs/v8.0/reference/method/db.collection.createIndex/)
+- [MongoDB 8.0: index builds](https://www.mongodb.com/docs/v8.0/core/index-creation/)
+- [MongoDB 8.0: hidden indexes](https://www.mongodb.com/docs/v8.0/core/index-hidden/)
+- [MongoDB 8.0: explain results](https://www.mongodb.com/docs/v8.0/reference/explain-results/)
+- [MongoDB 8.0: listCollections and metadata](https://www.mongodb.com/docs/v8.0/reference/command/listcollections/)
+- [MongoDB 8.0: $collStats](https://www.mongodb.com/docs/v8.0/reference/operator/aggregation/collStats/)
 
 ---
 
