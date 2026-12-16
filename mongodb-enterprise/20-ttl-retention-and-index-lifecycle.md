@@ -1,6 +1,6 @@
 # 20 — TTL Retention and Index Lifecycle
 
-**Status:** Written; static review complete; runtime lab validation pending  
+**Status:** Documentation accepted (2026-12-16); runtime certification deferred  
 **Part:** 3 — Indexes and Performance  
 **Goal:** Verify asynchronous TTL deletion, repair an invalid expiration field, change retention with collMod and rehearse reversible query-index changes.  
 **Audience:** Developers, Data Engineers, DBREs and SREs  
@@ -28,7 +28,7 @@ TTL uses the stored date, not insertion time. Updating the date changes eligibil
 
 ## 2. Restrictions and lifecycle distinctions
 
-For ordinary collections, TTL uses a single-field index. A compound tenant/date query index is not a TTL replacement. Keep a single-field expiration index for cleanup and design query indexes separately.
+For ordinary collections, TTL uses a single-field index (not `_id`), with an integer duration from 0 through 2147483647 seconds. Conversion of an eligible existing index via collMod is supported starting in 5.1. Time-series expiration is bucket-based; partial TTL indexes starting in 7.0 use the time field as key and filter on the meta field. Those exercises are out of scope. A standalone with residual replica-set metadata can have its TTL monitor stopped; use a fresh training standalone rather than modifying local metadata. A compound tenant/date query index is not a TTL replacement. Keep a single-field expiration index for cleanup and design query indexes separately.
 
 Missing expiration fields, strings and other non-date values do not expire through this ordinary TTL rule. Arrays containing dates use the earliest date for expiration; TTL removes the whole document, not one array element. Validate scalar date shape when that is the intended contract.
 
@@ -40,7 +40,7 @@ Dropping an index removes that index. Recreating it costs resources and, for TTL
 
 Complete Chapters 05–06 and 17–19. Connect using the approved training URI; use the primary on a replica set. TTL deletion runs on the primary and its deletes replicate to secondaries.
 
-The user needs database-scoped collection/read/write/index permissions, collMod access for retention changes and index hiding, and dropDatabase for cleanup. A custom role may need additional collMod privileges beyond ordinary application read/write. Do not change roles or global TTL monitor settings to make the lab pass.
+Use an authenticated, isolated training deployment with no concurrent namespace changes. Grant only find, insert, update, createCollection, listCollections, listIndexes, createIndex, dropIndex, collMod and dropCollection on the chapter database or applicable namespaces. No database-wide deletion privilege is needed. Use an approved primary-read connection and bounded client connection/server-selection/socket timeouts. Confirm FCV 8.0 with the administrator before starting (hidden indexes require FCV >= 5.0). Atlas requires separate tier/role/command availability verification; this exercise targets self-managed Community or Enterprise. Do not change roles or global TTL monitor settings to make the lab pass.
 
 No cluster configuration changes are required. Optional serverStatus TTL counters require separate monitoring privilege; omit that optional observation if unavailable.
 
@@ -59,11 +59,26 @@ printjson({
   replicaSet: hello20.setName || null,
   writablePrimary: hello20.isWritablePrimary
 });
-if (!hello20.isWritablePrimary) {
+if (!/^8\.0\./.test(db.version()) || hello20.msg === "isdbgrid" ||
+    hello20.configsvr || !hello20.isWritablePrimary) {
   throw new Error("Use a writable training server or replica-set primary");
 }
 function check20(condition, message) {
   if (!condition) throw new Error(message);
+}
+const owned20 = new Map();
+function createOwned20(name) {
+  check20(!lab20.getCollectionInfos({name}).length, "Namespace already exists");
+  const result = lab20.createCollection(name);
+  check20(result.ok === 1, "Collection creation failed");
+  const info = lab20.getCollectionInfos({name})[0];
+  check20(info && info.type === "collection" && info.info.uuid, "Missing collection UUID");
+  owned20.set(name, EJSON.stringify(info.info.uuid));
+}
+function verifyOwned20(name) {
+  const info = lab20.getCollectionInfos({name})[0];
+  check20(owned20.has(name) && info && info.type === "collection" &&
+    EJSON.stringify(info.info.uuid) === owned20.get(name), "Collection identity changed: " + name);
 }
 function serverNow20() {
   const value = db.adminCommand({ hello: 1 }).localTime;
@@ -78,14 +93,14 @@ function ttlOption20(collection, name) {
 function waitAbsent20(collection, ids, timeoutMs = 180000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    const remaining = collection.countDocuments({ _id: { $in: ids } });
+    const remaining = collection.countDocuments({ _id: { $in: ids } }, {maxTimeMS: 5000});
     if (remaining === 0) {
       printjson({ removedIds: ids, observation: "absent" });
       return;
     }
     sleep(1000);
   }
-  printjson(collection.find({ _id: { $in: ids } }).toArray());
+  printjson(collection.find({ _id: { $in: ids } }).maxTimeMS(5000).toArray());
   throw new Error("TTL observation window elapsed; diagnose rather than force-delete");
 }
 ```
@@ -97,7 +112,7 @@ The 180-second observation window is a lab budget, not a MongoDB deletion guaran
 ## 4. Absolute expiration with BSON dates
 
 ```javascript
-lab20.createCollection("sessions");
+createOwned20("sessions");
 const sessions20 = lab20.sessions;
 const now20 = serverNow20().getTime();
 sessions20.insertMany([
@@ -182,7 +197,7 @@ Adding validation does not retroactively remove or fix existing invalid document
 Use a separate collection so the session validator does not interfere:
 
 ```javascript
-lab20.createCollection("arrayDeadlines");
+createOwned20("arrayDeadlines");
 const arrays20 = lab20.arrayDeadlines;
 const arrayNow20 = serverNow20().getTime();
 arrays20.insertOne({
@@ -206,7 +221,7 @@ The earliest date makes the whole record eligible despite another future date. T
 Create an age-based collection with a generous initial duration. The old item is two hours old but initially protected by a one-year age limit.
 
 ```javascript
-lab20.createCollection("events");
+createOwned20("events");
 const events20 = lab20.events;
 const ageNow20 = serverNow20().getTime();
 events20.insertMany([
@@ -267,7 +282,7 @@ Increasing retention changes future eligibility. It does not resurrect deleted d
 ## 8. Hiding TTL does not pause deletion
 
 ```javascript
-lab20.createCollection("hiddenExpiry");
+createOwned20("hiddenExpiry");
 const hiddenExpiry20 = lab20.hiddenExpiry;
 hiddenExpiry20.createIndex({ expiresAt: 1 }, {
   name: "hidden_expiry_ttl", expireAfterSeconds: 0
@@ -299,7 +314,7 @@ Do not use hideIndex as an emergency response to accidental TTL deletion. Stop t
 MongoDB 8.0 supports adding TTL expiration to an existing eligible single-field index through collMod. Test the conversion on an empty disposable collection:
 
 ```javascript
-lab20.createCollection("conversion");
+createOwned20("conversion");
 const conversion20 = lab20.conversion;
 conversion20.createIndex({ expiresAt: 1 }, { name: "expires_regular" });
 check20(!Object.hasOwn(conversion20.getIndexes().find(
@@ -339,7 +354,7 @@ This drop/recreate rehearsal is safe because the collection is empty and disposa
 A query index can be hidden before retirement to observe planner behavior, with unhide as a quick reversal. Use a separate non-TTL fixture:
 
 ```javascript
-lab20.createCollection("lookup");
+createOwned20("lookup");
 const lookup20 = lab20.lookup;
 lookup20.insertMany(Array.from({ length: 200 }, (_, i) => ({
   _id: i, tenantId: "t" + (i % 5), seq: i
@@ -350,7 +365,7 @@ const capturedDefinition20 = lookup20.getIndexes().find(
 );
 printjson(capturedDefinition20);
 function lookupQuery20() {
-  return lookup20.find({ tenantId: "t1" }).sort({ seq: -1 }).limit(5);
+  return lookup20.find({ tenantId: "t1" }).sort({ seq: -1 }).limit(5).maxTimeMS(10000);
 }
 function verifyLookup20() {
   check20(JSON.stringify(lookupQuery20().toArray().map(r => Number(r.seq))) ===
@@ -429,9 +444,10 @@ TTL deletion can generate replication and change-stream activity. Downstream con
 
 ## 13. Cleanup
 
-Save timing observations, index definitions, type/failure output, retention preview and post-change state before cleanup. Restore the hidden flag if an exercise was interrupted:
+Save timing observations, index definitions, type/failure output, retention preview and post-change state before cleanup. For a completed exercise, verify collection identities before restoring metadata or cleaning up:
 
 ```javascript
+for (const name of owned20.keys()) verifyOwned20(name);
 const expiryIndex20 = hiddenExpiry20.getIndexes().find(
   i => i.name === "hidden_expiry_ttl"
 );
@@ -446,11 +462,15 @@ if (lookupIndex20 && lookupIndex20.hidden === true) {
 }
 check20(ttlOption20(events20, "created_age_ttl") === originalRetention20,
         "Age-retention metadata was not restored");
-lab20.dropDatabase();
-check20(lab20.getCollectionNames().length === 0, "Cleanup incomplete");
+for (const name of owned20.keys()) verifyOwned20(name);
+for (const name of owned20.keys()) {
+  verifyOwned20(name);
+  check20(lab20.getCollection(name).drop(), "Collection drop failed: " + name);
+  check20(!lab20.getCollectionInfos({name}).length, "Cleanup incomplete: " + name);
+}
 ```
 
-Every affected collection belongs to this named database. No cluster settings, shared containers or other databases are touched. If the lab stopped before a collection was created, inspect existing collections and clean up the chapter database deliberately rather than executing helpers referencing missing variables.
+Every affected collection belongs to this named database. No cluster settings, shared containers or other databases are touched. If interrupted, do not run helpers referencing missing variables. Preserve the ownership map and verify UUIDs before any manual collection cleanup; if ownership cannot be established, stop. UUID checks are not atomic with drop, so exclusive namespace control is mandatory.
 
 ## 14. Acceptance and evidence
 
@@ -468,6 +488,8 @@ Every affected collection belongs to this named database. No cluster settings, s
 - [ ] Saved evidence and completed scoped cleanup.
 
 **Evidence:** versions/server time, index definitions/options, polling timestamps and outcomes, BSON types, validator error, eligible-record preview, retention metadata before/after, post-rollback absence, hidden-state checks, query result IDs and cleanup. Runtime validation remains pending until executed successfully; the written polling helper is not evidence that TTL deletion has occurred.
+
+**Documentation review evidence (2026-12-16):** Static inspection against MongoDB 8.0 TTL and hidden-index references confirmed asynchronous expiration, earliest-date array behavior, primary-only TTL work, duration limits, conversion and time-series version boundaries, and metadata versus data recovery. Fixture inspection: the session starts with four records, only the past BSON date is initially eligible; repairing the string makes it eligible; the missing field remains. The lookup sequence for tenant t1 is 196, 191, 186, 181, 176. Added scoped privileges, topology/FCV prerequisites, UUID ownership checks and bounded polling queries. Polling budget is not a hard end-to-end deadline; client timeouts and scheduling can extend it. No lab or syntax parser was executed. Actual TTL timing, failover, recovery and performance remain unverified.
 
 ## 15. Review questions
 
