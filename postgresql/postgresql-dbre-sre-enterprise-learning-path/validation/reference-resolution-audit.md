@@ -332,3 +332,26 @@ Added an offline regression test for same-version, wrong-page redirects (nine te
 ## PostgreSQL 18 documentation page retrieval — 2026-11-10
 
 Read-only web documentation retrieval succeeded for the three previously blocked PostgreSQL 18 *page* URLs: `runtime-config-wal.html` (Recovery Target section visible), `sql-createtable.html` (Storage Parameters section visible), and `functions-admin.html` (Database Object Size Functions table visible). This confirms readable PostgreSQL 18 content at the page level only. The web reader did not expose raw HTML `id` attributes or authoritative redirect/status traces; **none of the exact fragment IDs** `RUNTIME-CONFIG-WAL-RECOVERY-TARGET`, `SQL-CREATETABLE-STORAGE-PARAMETERS`, or `FUNCTIONS-ADMIN-DBSIZE` is certified present by this method. Do not advance the fragment gate. Exact-source ten-case regression execution, raw-HTML anchor checking, and remaining external-link verification are pending. No Docker, PostgreSQL, or destructive execution; PG17/PG18 runtime acceptance remains 0/20. Historical evidence remains unchanged.
+
+## Executed PostgreSQL 18 fragment regression and live anchor validation — 2026-12-15 (US Eastern)
+
+Resumed the pending checkpoint using the exact GitHub `main` source blobs retrieved through the GitHub connector and verified locally against their Git blob SHA-1 identities before execution:
+
+- `validation/check_pg18_fragments.py`: `59d5627c68c76edc52c3b3e880b379e989be7437`
+- `validation/test_check_pg18_fragments.py`: `3c877c065db486ed96a23a3bb49effa001570662`
+
+**Offline regression:** Python 3.12.16; command `python -m unittest discover -s validation -p 'test_check_pg18_fragments.py' -v`; actual exit code 0, **10 tests passed** (0.048 seconds). Covered exact IDs, named anchors, text-only headings, wrong-version/host/page redirects, non-HTML response, oversized response, HTTP 404, and DNS failure. This closes the previously unexecuted ten-case offline regression checkpoint, not a database lab acceptance gate.
+
+**Live verification:** executed `python validation/check_pg18_fragments.py` against the official PostgreSQL 18 HTML; UTC run timestamp `2026-12-16T01:02:18.132003+00:00`; actual exit code 0. The requested and final page URLs matched exactly in all three cases; HTTP status was 200, and the exact case-sensitive IDs were found by HTML attribute parsing.
+
+| Chapter | Official PostgreSQL 18 target | HTTP | Result |
+|---|---|---:|---|
+| 11 | [Recovery target](https://www.postgresql.org/docs/18/runtime-config-wal.html#RUNTIME-CONFIG-WAL-RECOVERY-TARGET) | 200 | anchor_present: `RUNTIME-CONFIG-WAL-RECOVERY-TARGET` |
+| 13 | [Storage parameters](https://www.postgresql.org/docs/18/sql-createtable.html#SQL-CREATETABLE-STORAGE-PARAMETERS) | 200 | anchor_present: `SQL-CREATETABLE-STORAGE-PARAMETERS` |
+| 18 | [Database object size functions](https://www.postgresql.org/docs/18/functions-admin.html#FUNCTIONS-ADMIN-DBSIZE) | 200 | anchor_present: `FUNCTIONS-ADMIN-DBSIZE` |
+
+All three previously pending distinct fragment destinations (five previously inventoried link occurrences) were verified; no source URL correction is required for these targets. Earlier statements that these exact anchors were unverified remain historical. This does not complete exhaustive external endpoint, redirect, internal-link or semantic reference review across the course.
+
+**Runtime/certification limits:** Neither Docker nor psql was found on the execution PATH; no database lab, cloud exercise, destructive command or failover was executed. PostgreSQL 18 lab runtime validation remains 0/20. Independent review and production certification remain pending. The separate 100-chapter curriculum was not touched.
+
+**Next:** Complete remaining parser-aware reference resolution and external URL checks without repeating this three-fragment checkpoint; address ownership/cleanup and negative-test assertion safeguards, then advance PostgreSQL 18 lab source migration and genuinely isolated runtime testing as available, preserving the version-correct PGDATA/volume policy.
