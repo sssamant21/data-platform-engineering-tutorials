@@ -2,7 +2,7 @@
 
 **Audience:** Developers, Data Engineers, DBREs, SREs and Platform Engineers  
 **Workflow:** Planned → Draft → Technical review → Documentation accepted; runtime certification is a separate optional workstream  
-**Progress:** 80/80 written; 16/80 documentation accepted; 0/80 runtime certified (deferred).  
+**Progress:** 80/80 written; 17/80 documentation accepted; 0/80 runtime certified (deferred).  
 **Lab baseline:** MongoDB 8.0 syntax; record exact server, mongosh, driver, tool and operator versions in every lab. Existing 7.0 deployments require their own compatibility review. Enterprise-only exercises require authorized Enterprise binaries and entitlements; Community labs must not claim Enterprise feature validation.
 
 ## Part 1 — Foundations and Architecture
@@ -35,7 +35,7 @@
 
 | # | Chapter | Lab outcome | Status |
 |---|---|---|---|
-| 17 | [Single Field and Compound Indexes](17-single-field-and-compound-indexes.md) | Compare scan/index work, verify sort support and rehearse reversible index hiding | Written; documentation acceptance pending |
+| 17 | [Single Field and Compound Indexes](17-single-field-and-compound-indexes.md) | Compare scan/index work, verify sort support and rehearse reversible index hiding | Documentation accepted; runtime deferred |
 | 18 | [ESR Index Design and Covered Queries](18-esr-index-design-and-covered-queries.md) | Compare ESR/ERS range tradeoffs and prove, break and restore query coverage | Written; documentation acceptance pending |
 | 19 | [Multikey Partial Sparse and Unique Indexes](19-multikey-partial-sparse-and-unique-indexes.md) | Verify array semantics, index membership, scoped uniqueness and failed-write state | Written; documentation acceptance pending |
 | 20 | [TTL Retention and Index Lifecycle](20-ttl-retention-and-index-lifecycle.md) | Observe TTL cleanup, repair dates, change retention and rehearse index lifecycle reversals | Written; documentation acceptance pending |
