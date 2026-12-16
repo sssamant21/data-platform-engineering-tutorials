@@ -206,7 +206,7 @@ FROM pg_stat_user_tables ORDER BY relname;
 
 These are starting points, not a complete health certification. Statistics may lag current activity.
 
-## Step 7 — Logical backup and independent restore
+## Step 7 — Logical backup and restore to a separate database
 
 Exit `psql` using `\q`. Run in PowerShell:
 

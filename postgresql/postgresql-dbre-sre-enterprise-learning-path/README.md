@@ -8,7 +8,7 @@
 
 **PostgreSQL 18 is the official documentation baseline for this learning path, effective 2026-11-06.** Use the version-pinned [PostgreSQL 18 manual](https://www.postgresql.org/docs/18/index.html) for new or revised technical guidance. Read the [PostgreSQL 18 baseline and lab migration policy](POSTGRESQL-18-BASELINE.md) before reviewing version-specific commands.
 
-**Runtime distinction:** The 20 existing labs were originally authored for PostgreSQL 17 and are **not** thereby validated on PostgreSQL 18. The official PostgreSQL 18 Docker image has a different persistent-volume/PGDATA layout; lab commands, image tags, mounts, and expected outputs must be migrated and tested safely before the runtime target changes. Runtime verification remains 0/20.
+**Runtime distinction:** The labs were originally authored for PostgreSQL 17. Chapters 01–05 now target PostgreSQL 18 at source level; Chapters 06–20 retain PostgreSQL 17 assumptions pending review/migration. Runtime verification remains 0/20 and is expressly deferred until after documentation publication. Inspect prerequisites and the version of each lab; do not run an incompatible or unidentified setup. The official PostgreSQL 18 Docker image has a different persistent-volume/PGDATA layout. This material is production-oriented education, not a production-certified operational reference.
 
 ## What makes this track different?
 

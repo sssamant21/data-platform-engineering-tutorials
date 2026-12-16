@@ -2,7 +2,7 @@
 
 **Track:** PostgreSQL Database Engineering (DBRE/SRE) — Enterprise Learning Path  
 **Audience:** Beginner-to-intermediate DBRE/SRE · **Duration:** 60 minutes  
-**Reference runtime:** PostgreSQL 17 (disposable local Docker instance)  
+**Reference runtime:** PostgreSQL 18 (disposable local Docker instance)  
 **Publication status:** Authored; lab execution, independent review and production certification **not performed**
 
 [Course home](../README.md) · [Master TOC](../MASTER-TOC.md) · [Chapter 04 lab](../labs/chapter-04/README.md) · [Progress](../STATUS-TRACKER.md)
@@ -13,7 +13,7 @@ At the end of the session, an engineer can:
 1. trace a committed write from client backend through shared buffers, WAL and durable storage;
 2. distinguish WAL buffers, WAL segment files, dirty data buffers, background writer and checkpointer;
 3. explain crash recovery, checkpoints, full-page images and why WAL is **not** a backup;
-4. interpret WAL LSN changes and PostgreSQL 17 cumulative WAL, checkpoint and I/O statistics;
+4. interpret WAL LSN changes and PostgreSQL 18 cumulative WAL, checkpoint and I/O statistics;
 5. identify operational symptoms of excessive WAL, I/O stalls, checkpoint pressure and retention growth;
 6. gather safe evidence without changing cluster-wide durability or checkpoint settings.
 
@@ -72,12 +72,12 @@ PostgreSQL backend (SQL parsing, plan, execution)
 
 ## 4. WAL, LSN and crash recovery
 
-**Write-Ahead Log (WAL)** records changes needed to recover database pages. A WAL **Log Sequence Number (LSN)** identifies a position in the WAL byte stream. On a writable primary, `pg_current_wal_lsn()` exposes the current insert position, and `pg_wal_lsn_diff(end, start)` measures byte-distance between two LSNs.
+**Write-Ahead Log (WAL)** records changes needed to recover database pages. A WAL **Log Sequence Number (LSN)** identifies a position in the WAL byte stream. On a writable primary, `pg_current_wal_insert_lsn()` exposes the current insert position, and `pg_wal_lsn_diff(end, start)` measures byte-distance between two LSNs.
 
 For a quiet, isolated lab:
 
 ```sql
-SELECT pg_current_wal_lsn();
+SELECT pg_current_wal_insert_lsn();
 SELECT wal_records, wal_fpi, wal_bytes, wal_buffers_full
 FROM pg_stat_wal;
 ```
@@ -118,21 +118,21 @@ SHOW synchronous_commit;
 
 Potential causes include high write volume, bulk loads, frequent full-page images, checkpoint/recycling policy, lagging physical or logical replication slots, archive failures, and backup/recovery requirements. Investigate **which** retention constraint applies before changing configuration. Never manually delete files from `pg_wal`.
 
-## 6. PostgreSQL 17 monitoring surfaces
+## 6. PostgreSQL 18 monitoring surfaces
 
-PostgreSQL 17 exposes distinct statistics for WAL, checkpointing, background writer and general I/O.
+PostgreSQL 18 exposes distinct statistics for WAL, checkpointing, background writer and general I/O.
 
 | View / function | Useful signals | Interpretation limit |
 |---|---|---|
 | `pg_stat_wal` | `wal_bytes`, `wal_records`, `wal_fpi`, `wal_buffers_full` | Cluster-wide, cumulative since reset |
 | `pg_stat_checkpointer` | `num_timed`, `num_requested`, `buffers_written`, `write_time`, `sync_time` | Counters can remain unchanged during a short lab |
-| `pg_stat_bgwriter` | `buffers_clean`, `maxwritten_clean`, `buffers_alloc` | Separate from checkpointer counters in PostgreSQL 17 |
-| `pg_stat_io` | I/O by backend type, object and context | Not all operations/paths are counted; some cells are NULL |
+| `pg_stat_bgwriter` | `buffers_clean`, `maxwritten_clean`, `buffers_alloc` | Separate from checkpointer counters since PostgreSQL 17 |
+| `pg_stat_io` | Relation and WAL I/O by backend type, object and context | Not all operations/paths are counted; some cells are NULL |
 | `pg_stat_database` | `blks_hit`, `blks_read` | Cache hit ratio is not a complete latency measure |
-| `pg_current_wal_lsn()` | Current WAL insert position | Primary-only observation; not a disk-space metric |
+| `pg_current_wal_insert_lsn()` | Current WAL insert position | Primary-only observation; not a disk-space metric |
 | `pg_replication_slots` | Slot activity and retained restart LSN | Empty in a standalone lab; production interpretation needs context |
 
-**Version warning:** examples in older tutorials may read checkpoint fields from `pg_stat_bgwriter`. In PostgreSQL **17**, use `pg_stat_checkpointer` for checkpoint counts and timing.
+**Version warning:** examples in older tutorials may read checkpoint fields from `pg_stat_bgwriter`. In PostgreSQL **17 and 18**, use `pg_stat_checkpointer` for checkpoint counts and timing.
 
 ```sql
 SELECT wal_records, wal_fpi, wal_bytes, wal_buffers_full, stats_reset
@@ -149,7 +149,16 @@ ORDER BY backend_type, context
 LIMIT 20;
 ```
 
-The timing columns of WAL/I/O views depend on `track_wal_io_timing` / `track_io_timing`; zeros do **not** necessarily prove fast storage.
+In PostgreSQL 18, WAL write/fsync operation counters and timing are in `pg_stat_io` with `object = 'wal'`, not in `pg_stat_wal` as in PostgreSQL 17. The WAL generation counters remain in `pg_stat_wal`. Timing requires the applicable `track_wal_io_timing` or `track_io_timing` setting; zero does **not** prove fast storage.
+
+```sql
+SELECT backend_type, context, writes, fsyncs, write_time, fsync_time
+FROM pg_stat_io
+WHERE object = 'wal'
+ORDER BY backend_type, context;
+```
+
+The WAL insertion position is the logical end of WAL, not the write or durable flush position. Use `pg_current_wal_lsn()` for the write position and `pg_current_wal_flush_lsn()` for the flush position. The insertion LSN delta is cluster-wide and is not a direct measure of durable bytes or per-transaction WAL.
 
 ## 7. Safe lab: generate modest WAL and observe it
 
@@ -200,15 +209,16 @@ Recommended investigation order:
 | Symptom | Explanation | Safe response |
 |---|---|---|
 | `pg_stat_checkpointer` missing | Connected to an older PostgreSQL version | Confirm `server_version_num`; use version-specific docs |
-| `pg_current_wal_lsn()` returns NULL | Server is in recovery | Confirm `pg_is_in_recovery()`; do not treat as primary |
+| `pg_current_wal_insert_lsn()` is not available during recovery | Server is in recovery | Confirm `pg_is_in_recovery()`; do not treat as primary |
 | No checkpoint delta | Short exercise, scheduled interval not reached | Record unchanged counters; do not force checkpoint |
 | I/O time columns zero | Timing instrumentation disabled or no activity | Check `track_io_timing` and `track_wal_io_timing` |
 | LSN delta differs from `wal_bytes` delta | Different measurement semantics, asynchronous stats, other workload | Explain differences rather than forcing agreement |
 | `pg_wal` remains large | Recycling, slots, archiving or checkpoint policy | Investigate retention constraints; never delete WAL manually |
 | Permission denied on stats | Insufficient role privileges | Use an approved monitoring role and least-privilege access |
 
-## 11. Official references (PostgreSQL 17)
+## 11. Official references (PostgreSQL 18)
 
+- [PostgreSQL 18 release notes — monitoring compatibility](https://www.postgresql.org/docs/18/release-18.html)
 - [Write-Ahead Logging overview](https://www.postgresql.org/docs/18/wal-intro.html)
 - [WAL configuration and checkpoint tradeoffs](https://www.postgresql.org/docs/18/wal-configuration.html)
 - [Monitoring statistics: WAL, checkpointer, background writer and I/O](https://www.postgresql.org/docs/18/monitoring-stats.html)

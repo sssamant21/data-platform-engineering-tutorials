@@ -1,15 +1,15 @@
 # Chapter 05 Lab — Index Design, EXPLAIN and Performance Evidence
 
-**Duration:** ~22 minutes of a 60-minute lesson · **Reference:** PostgreSQL 17, Docker Desktop/Engine  
+**Duration:** ~22 minutes of a 60-minute lesson · **Reference:** PostgreSQL 18, Docker Desktop/Engine  
 **State:** Instructions authored. **No commands have been run or runtime evidence collected.**
 
 [Chapter 05 lesson](../../chapters/05-indexes-query-plans-and-performance.md) · [Course home](../../README.md)
 
 ## Scope and safety
 
-This lab creates **only** a disposable database named `training_ch05` in the `pg-fleet-lab` Docker container established in Chapter 01. It does not touch Chapter 01–04 databases, production data, server configuration, or real credentials.
+This lab creates **only** a disposable database named `training_ch05` in the `pg18-fleet-lab` Docker container established in Chapter 01. It does not touch Chapter 01–04 databases, production data, server configuration, or real credentials.
 
-- Requires Docker in Linux-container mode, PostgreSQL 17 image, and enough disk space for ~200,000 synthetic event rows and indexes. Actual footprint varies.
+- Requires Docker in Linux-container mode, PostgreSQL 18 image, and enough disk space for ~200,000 synthetic event rows and indexes. Actual footprint varies.
 - The `postgres` superuser is used **only** inside the local teaching container; never model this as an application credential.
 - Do not copy commands to a production system. In particular, `CREATE INDEX` can use locks and resources; production indexing needs change review.
 - All `EXPLAIN (ANALYZE, BUFFERS)` commands here are read-only `SELECT` statements; the `ANALYZE` option **executes** the query.
@@ -21,52 +21,61 @@ In PowerShell:
 
 ```powershell
 $ErrorActionPreference = 'Stop'
+$expectedContext = Read-Host 'Recorded Chapter 01 Docker context'
+$expectedId = Read-Host 'Recorded Chapter 01 full container ID'
+$expectedImageId = Read-Host 'Recorded Chapter 01 immutable image ID (sha256:...)'
+if (-not $expectedContext -or $expectedId -notmatch '^[a-f0-9]{64}$' -or
+    $expectedImageId -notmatch '^sha256:[a-f0-9]{64}$') { throw 'Missing or invalid retained Chapter 01 evidence' }
 $context = docker context show
-if ($LASTEXITCODE -ne 0 -or -not $context) { throw 'Cannot determine Docker context' }
-docker context inspect $context
-if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect Docker endpoint' }
-# Independently compare the context and endpoint with the Chapter 01 creation record.
-# Stop if that record is absent, changed, or not an approved local disposable engine.
-$engine = docker info --format '{{.OSType}}'
-if ($LASTEXITCODE -ne 0 -or $engine -ne 'linux') { throw 'Requires Linux Docker engine' }
-$names = @(docker ps --filter 'name=^/pg-fleet-lab$' --format '{{.Names}}')
-if ($LASTEXITCODE -ne 0 -or $names.Count -ne 1 -or $names[0] -ne 'pg-fleet-lab') {
-    throw 'Expected disposable container is not uniquely running'
+if ($LASTEXITCODE -ne 0 -or $context -ne $expectedContext) { throw 'Docker context mismatch' }
+docker context inspect $expectedContext
+if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect Docker context' }
+# Manually verify the endpoint is the original, locally owned disposable Docker engine.
+$engine = docker --context $expectedContext info --format '{{.OSType}}'
+if ($LASTEXITCODE -ne 0 -or $engine -ne 'linux') { throw 'Linux container engine required' }
+$cJson = docker --context $expectedContext inspect --type container --format '{{json .}}' $expectedId
+if ($LASTEXITCODE -ne 0 -or -not $cJson) { throw 'Cannot inspect retained container ID' }
+# This JSON contains environment variables. Do not print or publish it.
+$c = $cJson | ConvertFrom-Json
+if ($c.Id -ne $expectedId -or $c.Name -ne '/pg18-fleet-lab' -or
+    $c.Config.Labels.'dbre.training' -ne 'postgresql-enterprise-ch01' -or
+    $c.Config.Image -ne 'postgres:18' -or $c.Image -ne $expectedImageId -or
+    -not $c.State.Running) { throw 'Training container identity, image or state mismatch' }
+if (@($c.Mounts).Count -ne 1 -or $c.Mounts[0].Type -ne 'volume' -or
+    $c.Mounts[0].Name -ne 'pg18_fleet_data' -or $c.Mounts[0].Destination -ne '/var/lib/postgresql') {
+    throw 'Unexpected or additional data mount; do not use a PostgreSQL 17 volume'
 }
-$labId = docker inspect --format '{{.Id}}' pg-fleet-lab
-if ($LASTEXITCODE -ne 0 -or -not $labId) { throw 'Cannot inspect container ID' }
-# Compare the full container ID to the retained Chapter 01 creation record; stop on mismatch.
-$label = docker inspect --format '{{index .Config.Labels "dbre.training"}}' $labId
-if ($LASTEXITCODE -ne 0 -or $label -ne 'postgresql-enterprise-ch01') { throw 'Training ownership label mismatch' }
-$image = docker inspect --format '{{.Config.Image}}' $labId
-if ($LASTEXITCODE -ne 0 -or $image -ne 'postgres:17') { throw 'Unexpected image' }
-$volume = docker inspect --format '{{range .Mounts}}{{if eq .Destination "/var/lib/postgresql/data"}}{{.Name}}{{end}}{{end}}' $labId
-if ($LASTEXITCODE -ne 0 -or $volume -ne 'pg_fleet_data') { throw 'Unexpected PostgreSQL 17 data volume' }
-docker exec $labId pg_isready -U postgres
-if ($LASTEXITCODE -ne 0) { throw 'PostgreSQL is not ready' }
-$identity = docker exec $labId psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres -tAc "SELECT current_setting('server_version_num'), pg_is_in_recovery();"
-if ($LASTEXITCODE -ne 0 -or @($identity).Count -ne 1 -or $identity.Trim() -notmatch '^17[0-9]{4}\|f$') {
-    throw 'Expected PostgreSQL 17 primary; stop before running lab SQL'
+docker --context $expectedContext exec $expectedId pg_isready -U postgres
+if ($LASTEXITCODE -ne 0) { throw 'PostgreSQL readiness failed' }
+$identity = @(docker --context $expectedContext exec $expectedId psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres -tA -F '|' -c "SELECT current_setting('server_version_num')::int / 10000, pg_is_in_recovery(), current_setting('data_directory');")
+if ($LASTEXITCODE -ne 0 -or $identity.Count -ne 1 -or $identity[0].Trim() -ne '18|f|/var/lib/postgresql/18/docker') {
+    throw 'PostgreSQL 18 primary and data-directory identity not verified'
 }
 ```
 
-Expected: the exact retained Chapter 01 disposable container, Linux engine, PostgreSQL 17 primary, and the recorded data volume. Verify the Docker context endpoint and full container ID against the independent Chapter 01 creation record **before any database operation**. The version check is a fail-closed assertion, not just a displayed result. Do not reuse this PostgreSQL 17 mount for PostgreSQL 18.
+**Expected:** exactly one identity row, `18|f|/var/lib/postgresql/18/docker`, plus the retained creation-time container/image IDs and correct mount. Stop on any failed check; never substitute current lookup values into the retained IDs. Use the explicitly selected Docker context and full immutable container ID for subsequent commands. If the engine/context or container changes, stop and reverify before continuing. If Chapter 01 does not exist, do not adopt or delete another resource. This is a source-migrated procedure, not runtime verification.
+
 
 Check whether this lab database already exists:
 
 ```powershell
-docker exec pg-fleet-lab psql -U postgres -d postgres -tAc "SELECT datname FROM pg_database WHERE datname = 'training_ch05';"
+$existingDb = @(docker --context $expectedContext exec $expectedId psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres -tAc "SELECT datname FROM pg_database WHERE datname='training_ch05';")
+if ($LASTEXITCODE -ne 0 -or $existingDb.Count -ne 0) { throw 'Database-existence check failed or name already occupied; stop' }
 ```
 
 For a fresh lab, expect no output. If it exists, **stop and inspect it**; do not drop or overwrite it.
+
+**Interactive error handling:** `ON_ERROR_STOP` does not guarantee that an interactive psql process terminates after an error. Stop on every unexpected SQL error and verify expected outputs before continuing; exit status alone is not proof of success.
 
 ## Step 1 — Create and connect (2 minutes)
 
 Run **only when the database does not exist**:
 
 ```powershell
-docker exec pg-fleet-lab createdb -U postgres training_ch05
-docker exec -it pg-fleet-lab psql -U postgres -d training_ch05
+docker --context $expectedContext exec $expectedId createdb -U postgres training_ch05
+if ($LASTEXITCODE -ne 0) { throw 'Database creation failed; stop, do not retry blindly' }
+docker --context $expectedContext exec -it $expectedId psql -X -v ON_ERROR_STOP=1 -U postgres -d training_ch05
+if ($LASTEXITCODE -ne 0) { throw 'psql exited with error; stop and retain evidence' }
 ```
 
 The following statements run **inside the psql prompt** unless otherwise specified.
@@ -76,7 +85,7 @@ SELECT current_database(), current_user, current_setting('server_version');
 CREATE SCHEMA perf_lab;
 ```
 
-Expected: `training_ch05`, `postgres`, PostgreSQL 17, and `CREATE SCHEMA`.
+Expected: `training_ch05`, `postgres`, PostgreSQL 18, and `CREATE SCHEMA`.
 
 ## Step 2 — Create a deterministic synthetic workload (4 minutes)
 
@@ -281,7 +290,7 @@ Do not delete the `training_ch05` database as part of the lab; retain it for fol
 
 ### Acceptance checklist
 
-- [ ] PostgreSQL 17 and disposable target verified.
+- [ ] PostgreSQL 18 and disposable target verified.
 - [ ] 200,000 synthetic rows loaded; 20,000 pending; 2,000 distinct customers.
 - [ ] Baseline `EXPLAIN (ANALYZE, BUFFERS)` captured.
 - [ ] Composite index created and second plan captured.
@@ -298,7 +307,7 @@ Do not delete the `training_ch05` database as part of the lab; retain it for fol
 
 | Symptom | Safe response |
 |---|---|
-| `pg-fleet-lab` is absent | Follow Chapter 01 Docker setup; never redirect to a production server |
+| `pg18-fleet-lab` is absent | Follow Chapter 01 Docker setup; never redirect to a production server |
 | `training_ch05` already exists | Inspect first; do not overwrite or drop automatically |
 | `CREATE SCHEMA` or `CREATE TABLE` says already exists | A previous run left objects; verify their contents rather than rerunning blindly |
 | `INSERT` reports 0 or unexpected count | Check whether the lab was already populated and confirm current database |
@@ -307,7 +316,7 @@ Do not delete the `training_ch05` database as part of the lab; retain it for fol
 | Plan shows many `shared hit` buffers | Shared-memory activity is not necessarily a storage problem |
 | SQL output differs from examples | Treat examples as illustrative; record actual observations and version |
 
-## Official PostgreSQL 18 documentation references (lab runtime remains PostgreSQL 17)
+## Official PostgreSQL 18 documentation references (runtime execution pending)
 
 - [EXPLAIN](https://www.postgresql.org/docs/18/sql-explain.html)
 - [Using EXPLAIN](https://www.postgresql.org/docs/18/using-explain.html)

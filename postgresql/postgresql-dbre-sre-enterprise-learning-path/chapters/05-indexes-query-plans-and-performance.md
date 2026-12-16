@@ -1,7 +1,7 @@
 # Chapter 05 — Indexes, Query Plans and Performance
 
 **Track:** PostgreSQL Database Engineering (DBRE/SRE) — Enterprise Learning Path  
-**Level:** Beginner to intermediate · **Duration:** 60 minutes · **Reference version:** PostgreSQL 17  
+**Level:** Beginner to intermediate · **Duration:** 60 minutes · **Reference version:** PostgreSQL 18  
 **Publication state:** Authored. Runtime lab execution and independent review are **pending**.
 
 [Course home](../README.md) · [Master TOC](../MASTER-TOC.md) · [Chapter 05 lab](../labs/chapter-05/README.md) · [Progress](../STATUS-TRACKER.md)

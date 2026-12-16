@@ -1,6 +1,6 @@
 # Chapter 02 — Databases, Schemas, Tables, Columns, Rows and Relationships
 
-**Level:** Beginner DBRE/SRE · **Duration:** 60 minutes · **Reference runtime:** PostgreSQL 17 · **State:** Authored; lab execution pending
+**Level:** Beginner DBRE/SRE · **Duration:** 60 minutes · **Reference runtime:** PostgreSQL 18 · **State:** Authored; lab execution pending
 
 [Learning path](../README.md) · [Master TOC](../MASTER-TOC.md) · [Chapter 02 lab](../labs/chapter-02/README.md) · [Progress](../STATUS-TRACKER.md)
 

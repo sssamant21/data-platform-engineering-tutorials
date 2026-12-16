@@ -1,7 +1,7 @@
 # Chapter 03 — SQL Transactions, ACID and MVCC
 
 **Track:** PostgreSQL Database Engineering (DBRE/SRE) — Enterprise Learning Path  
-**Level:** Beginner → Intermediate · **Duration:** 60 minutes · **Reference:** PostgreSQL 17  
+**Level:** Beginner → Intermediate · **Duration:** 60 minutes · **Reference:** PostgreSQL 18  
 **State:** Authored; runtime testing and independent review pending
 
 [Course home](../README.md) · [Master TOC](../MASTER-TOC.md) · [Chapter 03 lab](../labs/chapter-03/README.md) · [Progress](../STATUS-TRACKER.md)

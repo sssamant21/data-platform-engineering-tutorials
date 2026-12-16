@@ -1,16 +1,16 @@
 # Chapter 04 Lab — Observe WAL, Shared Buffers, Checkpoints and I/O
 
-**Lab mode:** local, disposable PostgreSQL 17 container · **Guided time:** ~22 minutes  
+**Lab mode:** local, disposable PostgreSQL 18 container · **Guided time:** ~22 minutes  
 **Runtime status:** Instructions authored, **not executed** · **Risk:** low, small synthetic write workload  
 [Chapter 04 lesson](../../chapters/04-postgresql-internals-wal-buffers-and-checkpoints.md) · [Chapter 01 setup](../chapter-01/README.md)
 
 ## Objectives and safeguards
 
-Use a **separate database** (`training_ch04`) to observe a controlled write workload. Capture an LSN delta and PostgreSQL 17 monitoring views without forcing a checkpoint or changing durability settings.
+Use a **separate database** (`training_ch04`) to observe a controlled write workload. Capture an LSN delta and PostgreSQL 18 monitoring views without forcing a checkpoint or changing durability settings.
 
 **Do not** run this against production or an unidentified server. Do not change `fsync`, `full_page_writes`, `synchronous_commit`, `checkpoint_timeout`, `max_wal_size`, `archive_mode`, or replication slots. Do not delete files from `pg_wal` or reset shared statistics.
 
-The Chapter 01 lab uses the container name `pg-fleet-lab`, PostgreSQL image `postgres:17`, host port `127.0.0.1:55432`, and disposable volume `pg_fleet_data`. These names must be checked against your actual environment before proceeding.
+The Chapter 01 lab uses the container name `pg18-fleet-lab`, PostgreSQL image `postgres:18`, host port `127.0.0.1:55432`, and disposable volume `pg18_fleet_data`. These names must be checked against your actual environment before proceeding.
 
 ## Step 0 — Preflight (3 minutes)
 
@@ -20,42 +20,50 @@ Before running any SQL, retrieve the **original Chapter 01 creation record** (Do
 
 ```powershell
 $ErrorActionPreference = 'Stop'
-$expectedContext = '<context-from-chapter-01-record>'
-$expectedId = '<full-container-id-from-chapter-01-record>'
-$expectedVolume = 'pg_fleet_data'
+$expectedContext = Read-Host 'Recorded Chapter 01 Docker context'
+$expectedId = Read-Host 'Recorded Chapter 01 full container ID'
+$expectedImageId = Read-Host 'Recorded Chapter 01 immutable image ID (sha256:...)'
+if (-not $expectedContext -or $expectedId -notmatch '^[a-f0-9]{64}$' -or
+    $expectedImageId -notmatch '^sha256:[a-f0-9]{64}$') { throw 'Missing or invalid retained Chapter 01 evidence' }
 $context = docker context show
 if ($LASTEXITCODE -ne 0 -or $context -ne $expectedContext) { throw 'Docker context mismatch' }
-docker context inspect $context
-if ($LASTEXITCODE -ne 0) { throw 'Docker context inspection failed' }
-# Independently verify the inspected endpoint is your approved local disposable engine.
-$engine = docker info --format '{{.OSType}}'
-if ($LASTEXITCODE -ne 0 -or $engine -ne 'linux') { throw 'Expected Linux Docker engine' }
-$id = docker inspect --format '{{.Id}}' pg-fleet-lab
-if ($LASTEXITCODE -ne 0 -or $id -ne $expectedId) { throw 'Container identity mismatch' }
-$label = docker inspect --format '{{index .Config.Labels "dbre.training"}}' $id
-if ($LASTEXITCODE -ne 0 -or $label -ne 'postgresql-enterprise-ch01') { throw 'Training ownership label mismatch' }
-$image = docker inspect --format '{{.Config.Image}}' $id
-if ($LASTEXITCODE -ne 0 -or $image -ne 'postgres:17') { throw 'Unexpected image' }
-$mount = docker inspect --format '{{range .Mounts}}{{if eq .Destination "/var/lib/postgresql/data"}}{{.Name}}{{end}}{{end}}' $id
-if ($LASTEXITCODE -ne 0 -or $mount -ne $expectedVolume) { throw 'Unexpected data mount' }
-$running = docker inspect --format '{{.State.Running}}' $id
-if ($LASTEXITCODE -ne 0 -or $running -ne 'true') { throw 'Container is not running' }
-docker exec $id pg_isready -U postgres
-if ($LASTEXITCODE -ne 0) { throw 'PostgreSQL is not ready' }
-$version = docker exec $id psql -U postgres -d postgres -tAc 'SHOW server_version_num;'
-if ($LASTEXITCODE -ne 0 -or $version.Trim() -notmatch '^17[0-9]{4}$') { throw 'Expected PostgreSQL 17' }
-$recovery = docker exec $id psql -U postgres -d postgres -tAc 'SELECT pg_is_in_recovery();'
-if ($LASTEXITCODE -ne 0 -or $recovery.Trim() -ne 'f') { throw 'Expected writable primary' }
+docker context inspect $expectedContext
+if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect Docker context' }
+# Manually verify the endpoint is the original, locally owned disposable Docker engine.
+$engine = docker --context $expectedContext info --format '{{.OSType}}'
+if ($LASTEXITCODE -ne 0 -or $engine -ne 'linux') { throw 'Linux container engine required' }
+$cJson = docker --context $expectedContext inspect --type container --format '{{json .}}' $expectedId
+if ($LASTEXITCODE -ne 0 -or -not $cJson) { throw 'Cannot inspect retained container ID' }
+# This JSON contains environment variables. Do not print or publish it.
+$c = $cJson | ConvertFrom-Json
+if ($c.Id -ne $expectedId -or $c.Name -ne '/pg18-fleet-lab' -or
+    $c.Config.Labels.'dbre.training' -ne 'postgresql-enterprise-ch01' -or
+    $c.Config.Image -ne 'postgres:18' -or $c.Image -ne $expectedImageId -or
+    -not $c.State.Running) { throw 'Training container identity, image or state mismatch' }
+if (@($c.Mounts).Count -ne 1 -or $c.Mounts[0].Type -ne 'volume' -or
+    $c.Mounts[0].Name -ne 'pg18_fleet_data' -or $c.Mounts[0].Destination -ne '/var/lib/postgresql') {
+    throw 'Unexpected or additional data mount; do not use a PostgreSQL 17 volume'
+}
+docker --context $expectedContext exec $expectedId pg_isready -U postgres
+if ($LASTEXITCODE -ne 0) { throw 'PostgreSQL readiness failed' }
+$identity = @(docker --context $expectedContext exec $expectedId psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres -tA -F '|' -c "SELECT current_setting('server_version_num')::int / 10000, pg_is_in_recovery(), current_setting('data_directory');")
+if ($LASTEXITCODE -ne 0 -or $identity.Count -ne 1 -or $identity[0].Trim() -ne '18|f|/var/lib/postgresql/18/docker') {
+    throw 'PostgreSQL 18 primary and data-directory identity not verified'
+}
 ```
 
-**Expected:** approved local Linux Docker engine, original full container ID, matching training label/image/volume, PostgreSQL 17 and `f` (writable primary). Any mismatch is a **stop condition**. For subsequent steps, `pg-fleet-lab` refers only to this verified container; recheck identity if the context or container state changes.
+**Expected:** exactly one identity row, `18|f|/var/lib/postgresql/18/docker`, plus the retained creation-time container/image IDs and correct mount. Stop on any failed check; never substitute current lookup values into the retained IDs. Use the explicitly selected Docker context and full immutable container ID for subsequent commands. If the engine/context or container changes, stop and reverify before continuing. If Chapter 01 does not exist, do not adopt or delete another resource. This is a source-migrated procedure, not runtime verification.
+
+
+**Interactive error handling:** `ON_ERROR_STOP` does not guarantee that an interactive psql process terminates after an error. Stop on every unexpected SQL error and verify expected outputs before continuing; exit status alone is not proof of success.
 
 ## Step 1 — Create an isolated database (2 minutes)
 
 Check whether the name is already in use:
 
 ```powershell
-docker exec pg-fleet-lab psql -U postgres -d postgres -tAc "SELECT datname FROM pg_database WHERE datname='training_ch04';"
+$existingDb = @(docker --context $expectedContext exec $expectedId psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres -tAc "SELECT datname FROM pg_database WHERE datname='training_ch04';")
+if ($LASTEXITCODE -ne 0 -or $existingDb.Count -ne 0) { throw 'Database-existence check failed or name already occupied; stop' }
 ```
 
 **Expected for first run:** blank output. If `training_ch04` already exists, inspect its ownership and contents first; do **not** drop it or rerun CREATE statements blindly.
@@ -63,8 +71,10 @@ docker exec pg-fleet-lab psql -U postgres -d postgres -tAc "SELECT datname FROM 
 If absent, create:
 
 ```powershell
-docker exec pg-fleet-lab createdb -U postgres training_ch04
-docker exec -it pg-fleet-lab psql -U postgres -d training_ch04
+docker --context $expectedContext exec $expectedId createdb -U postgres training_ch04
+if ($LASTEXITCODE -ne 0) { throw 'Database creation failed; stop, do not retry blindly' }
+docker --context $expectedContext exec -it $expectedId psql -X -v ON_ERROR_STOP=1 -U postgres -d training_ch04
+if ($LASTEXITCODE -ne 0) { throw 'psql exited with error; stop and retain evidence' }
 ```
 
 All commands from here through Step 8 run **inside the interactive `psql` session**, not PowerShell, unless explicitly noted.
@@ -76,7 +86,7 @@ SELECT current_database(), current_user, pg_is_in_recovery();
 SHOW server_version_num;
 ```
 
-**Expected:** `training_ch04`, `postgres`, `f`, and a version number starting with `17`.
+**Expected:** `training_ch04`, `postgres`, `f`, and a version number starting with `18`.
 
 ## Step 2 — Create a synthetic event table (2 minutes)
 
@@ -103,7 +113,7 @@ Capture cluster-wide cumulative WAL statistics:
 SELECT wal_records, wal_fpi, wal_bytes, wal_buffers_full, stats_reset
 FROM pg_stat_wal;
 
-SELECT pg_current_wal_lsn() AS start_lsn \gset
+SELECT pg_current_wal_insert_lsn() AS start_lsn \gset
 ```
 
 **Important:** `\gset` is a `psql` meta-command. Keep the line exactly as shown, **without a semicolon** before `\gset`. It stores `start_lsn` in the current `psql` client.
@@ -149,7 +159,7 @@ FROM generate_series(1, 2000) AS g(n);
 COMMIT;
 
 SELECT count(*) AS event_rows FROM public.wal_events;
-SELECT pg_current_wal_lsn() AS end_lsn \gset
+SELECT pg_current_wal_insert_lsn() AS end_lsn \gset
 ```
 
 **Expected:** `INSERT 0 2000`, `COMMIT`, `event_rows = 2000`. The `end_lsn` is captured after the commit.
@@ -173,8 +183,13 @@ SELECT :'start_lsn'::pg_lsn AS start_lsn,
 
 ```sql
 SELECT wal_records, wal_fpi, wal_bytes, wal_buffers_full,
-       wal_write, wal_sync, stats_reset
+       stats_reset
 FROM pg_stat_wal;
+
+-- PostgreSQL 18 moved WAL I/O operation and timing statistics to pg_stat_io.
+SELECT backend_type, context, writes, fsyncs, write_time, fsync_time
+FROM pg_stat_io WHERE object = 'wal'
+ORDER BY backend_type, context;
 
 SELECT
     pg_size_pretty(pg_relation_size('public.wal_events')) AS heap_size,
@@ -233,7 +248,7 @@ Capture a sanitized note with:
 
 | Evidence | Expected/required observation |
 |---|---|
-| Server version and identity | PostgreSQL 17, `training_ch04`, writable primary |
+| Server version and identity | PostgreSQL 18, `training_ch04`, writable primary |
 | `start_lsn` and `end_lsn` | Both recorded; positive byte-distance |
 | Insert count | 2,000 rows in a fresh lab |
 | `pg_stat_wal` before/after | Observed counters, reset timestamp and any lag |
@@ -256,7 +271,7 @@ Exit the client:
 
 | Observation | Possible reason | Safe next step |
 |---|---|---|
-| `pg_current_wal_lsn()` NULL | Connected to standby | Verify `pg_is_in_recovery()`; use the designated primary lab |
+| `pg_current_wal_insert_lsn()` unavailable during recovery | Connected to standby | Verify `pg_is_in_recovery()`; use the designated primary lab |
 | `\gset` fails | Running in non-psql client or misplaced semicolon | Use interactive `psql` and the exact syntax shown |
 | `:'start_lsn'` appears literally or variable missing | `\gset` did not execute | Repeat Step 3 baseline capture before a fresh workload |
 | Table already exists | Lab previously run | Inspect and record existing state; don't drop automatically |

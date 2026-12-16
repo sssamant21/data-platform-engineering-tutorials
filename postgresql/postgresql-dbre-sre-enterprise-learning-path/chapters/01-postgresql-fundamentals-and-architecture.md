@@ -2,8 +2,8 @@
 
 **Audience:** Beginner DBRE/SRE and Database Engineers  
 **Duration:** ~60 minutes  
-**Platform:** Any host with Docker Desktop or Docker Engine for the first lab  
-**Runtime target:** PostgreSQL 17 container for a reproducible teaching example; production environments may use different supported versions  
+**Platform:** Windows PowerShell + Docker Desktop (Linux containers) for the exact first-lab procedure  
+**Runtime target:** PostgreSQL 18 container for a reproducible teaching example; production environments may use different supported versions  
 **State:** Authored; runtime lab **not** executed / certified
 
 [Learning path](../README.md) · [Chapter 01 lab](../labs/chapter-01/README.md) · [Progress](../STATUS-TRACKER.md)
@@ -89,11 +89,11 @@ Persistent storage: table/index files + WAL
 
 ## 5. Hands-on lab (25 minutes)
 
-Use the [fully reproducible Chapter 01 lab](../labs/chapter-01/README.md).
+Use the [source-reviewed Chapter 01 lab (runtime execution pending)](../labs/chapter-01/README.md).
 
 ### Lab activities
 
-1. Start PostgreSQL 17 bound to the local loopback interface.
+1. Start PostgreSQL 18 bound to the local loopback interface.
 2. Check `pg_isready` and connect with `psql`.
 3. Create a two-table customer/order model and insert sample data.
 4. Compare `EXPLAIN (ANALYZE, BUFFERS)` before and after an index.
@@ -124,7 +124,7 @@ Mark this chapter `Lab verified` only after retaining:
 - two query plans and a brief explanation of differences;
 - transaction rollback evidence;
 - database health-query output;
-- independent logical restore and row-count evidence;
+- logical restore to a separate database on the same disposable instance and row-count evidence (not a separate failure domain);
 - sanitized logs and reviewer acknowledgement.
 
 A successful `pg_dump` is **not** proof of disaster-recovery readiness or point-in-time recovery.
@@ -135,7 +135,7 @@ A successful `pg_dump` is **not** proof of disaster-recovery readiness or point-
 |---|---|---|
 | Docker daemon unavailable | `docker info` | Start Docker Desktop / verify container mode |
 | Port 55432 occupied | `docker ps`, host port listing | Use an unused local port |
-| Connection refused | `docker logs pg-fleet-lab`; `pg_isready` | Validate container startup and mapping |
+| Connection refused | `docker logs using the recorded full Chapter 01 container ID`; `pg_isready` | Validate container startup and mapping |
 | SQL fails with permission error | `SELECT current_user;` | Connect as designated lab administrator |
 | Sequential scan after index creation | Compare row estimates and table size | Do not force index usage without evidence |
 | Restore produces errors | Review `pg_restore` output and target DB state | Repeat restore into a fresh disposable database |

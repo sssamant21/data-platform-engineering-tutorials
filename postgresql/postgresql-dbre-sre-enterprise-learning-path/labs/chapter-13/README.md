@@ -278,6 +278,6 @@ Expected cleanup proof: the filtered container list is empty, and volume inspect
 
 - [PostgreSQL 18: Routine Vacuuming](https://www.postgresql.org/docs/18/routine-vacuuming.html)
 - [PostgreSQL 18: VACUUM](https://www.postgresql.org/docs/18/sql-vacuum.html)
-- [PostgreSQL 18: Autovacuum Configuration](https://www.postgresql.org/docs/18/runtime-config-autovacuum.html)
+- [PostgreSQL 18: Autovacuum Configuration](https://www.postgresql.org/docs/18/runtime-config-vacuum.html)
 - [PostgreSQL 18: Monitoring Statistics](https://www.postgresql.org/docs/18/monitoring-stats.html)
 - [PostgreSQL 18: Progress Reporting](https://www.postgresql.org/docs/18/progress-reporting.html)

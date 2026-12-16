@@ -1,0 +1,2895 @@
+{
+  "checked_at_utc": "2026-12-16T01:09:09.393743+00:00",
+  "external": [
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://cloudnative-pg.io/docs/",
+      "http_status": 200,
+      "review_title": true,
+      "sources": [
+        "README.md",
+        "chapters/08-postgresql-on-kubernetes.md",
+        "chapters/11-backup-restore-pitr-and-disaster-recovery.md",
+        "chapters/15-fleet-inventory-and-governance.md",
+        "chapters/17-lifecycle-upgrades-and-automation.md",
+        "chapters/20-enterprise-postgresql-dbre-sre-capstone.md",
+        "labs/chapter-08/README.md",
+        "labs/chapter-15/README.md"
+      ],
+      "status": "page_present",
+      "title": "",
+      "url": "https://cloudnative-pg.io/docs/"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://cloudnative-pg.io/docs/1.28/",
+      "http_status": 200,
+      "sources": [
+        "chapters/09-selecting-the-right-enterprise-postgresql-architecture.md",
+        "labs/chapter-09/README.md"
+      ],
+      "status": "page_present",
+      "title": "CloudNativePG",
+      "url": "https://cloudnative-pg.io/docs/1.28/"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://cloudnative-pg.io/docs/1.28/backup/",
+      "http_status": 200,
+      "sources": [
+        "chapters/09-selecting-the-right-enterprise-postgresql-architecture.md",
+        "labs/chapter-09/README.md"
+      ],
+      "status": "page_present",
+      "title": "Backup | CloudNativePG",
+      "url": "https://cloudnative-pg.io/docs/1.28/backup/"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://cloudnative-pg.io/docs/1.28/bootstrap/",
+      "http_status": 200,
+      "sources": [
+        "chapters/08-postgresql-on-kubernetes.md"
+      ],
+      "status": "page_present",
+      "title": "Bootstrap | CloudNativePG",
+      "url": "https://cloudnative-pg.io/docs/1.28/bootstrap/"
+    },
+    {
+      "final_url": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Appendix.PostgreSQL.CommonDBATasks.Roles.rds_superuser.html",
+      "http_status": 403,
+      "sources": [
+        "chapters/07-postgresql-on-aws-rds.md",
+        "chapters/07-postgresql-on-aws-rds.md",
+        "labs/chapter-07/README.md"
+      ],
+      "status": "http_error",
+      "url": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Appendix.PostgreSQL.CommonDBATasks.Roles.rds_superuser.html"
+    },
+    {
+      "final_url": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/CHAP_PostgreSQL.html",
+      "http_status": 403,
+      "sources": [
+        "README.md",
+        "chapters/07-postgresql-on-aws-rds.md",
+        "chapters/11-backup-restore-pitr-and-disaster-recovery.md",
+        "chapters/20-enterprise-postgresql-dbre-sre-capstone.md",
+        "labs/chapter-07/README.md"
+      ],
+      "status": "http_error",
+      "url": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/CHAP_PostgreSQL.html"
+    },
+    {
+      "final_url": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.MultiAZSingleStandby.html",
+      "http_status": 403,
+      "sources": [
+        "chapters/07-postgresql-on-aws-rds.md",
+        "chapters/07-postgresql-on-aws-rds.md",
+        "chapters/09-selecting-the-right-enterprise-postgresql-architecture.md",
+        "labs/chapter-09/README.md"
+      ],
+      "status": "http_error",
+      "url": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.MultiAZSingleStandby.html"
+    },
+    {
+      "final_url": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.RDS_Fea_Regions_DB-eng.Feature.MultiAZDBClusters.html",
+      "http_status": 403,
+      "sources": [
+        "chapters/09-selecting-the-right-enterprise-postgresql-architecture.md"
+      ],
+      "status": "http_error",
+      "url": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.RDS_Fea_Regions_DB-eng.Feature.MultiAZDBClusters.html"
+    },
+    {
+      "final_url": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_PIT.html",
+      "http_status": 403,
+      "sources": [
+        "chapters/07-postgresql-on-aws-rds.md",
+        "chapters/07-postgresql-on-aws-rds.md",
+        "labs/chapter-07/README.md"
+      ],
+      "status": "http_error",
+      "url": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_PIT.html"
+    },
+    {
+      "final_url": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_PerfInsights.Overview.html",
+      "http_status": 403,
+      "sources": [
+        "chapters/07-postgresql-on-aws-rds.md",
+        "chapters/07-postgresql-on-aws-rds.md"
+      ],
+      "status": "http_error",
+      "url": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_PerfInsights.Overview.html"
+    },
+    {
+      "final_url": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_ReadRepl.html",
+      "http_status": 403,
+      "sources": [
+        "chapters/07-postgresql-on-aws-rds.md"
+      ],
+      "status": "http_error",
+      "url": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_ReadRepl.html"
+    },
+    {
+      "final_url": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_UpgradeDBInstance.PostgreSQL.html",
+      "http_status": 403,
+      "sources": [
+        "chapters/17-lifecycle-upgrades-and-automation.md"
+      ],
+      "status": "http_error",
+      "url": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_UpgradeDBInstance.PostgreSQL.html"
+    },
+    {
+      "final_url": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_WorkingWithAutomatedBackups.BackupRetention.html",
+      "http_status": 403,
+      "sources": [
+        "chapters/07-postgresql-on-aws-rds.md",
+        "labs/chapter-07/README.md"
+      ],
+      "status": "http_error",
+      "url": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_WorkingWithAutomatedBackups.BackupRetention.html"
+    },
+    {
+      "final_url": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_WorkingWithAutomatedBackups.html",
+      "http_status": 403,
+      "sources": [
+        "chapters/07-postgresql-on-aws-rds.md",
+        "chapters/07-postgresql-on-aws-rds.md"
+      ],
+      "status": "http_error",
+      "url": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_WorkingWithAutomatedBackups.html"
+    },
+    {
+      "final_url": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_WorkingWithParamGroups.Associating.html",
+      "http_status": 403,
+      "sources": [
+        "chapters/07-postgresql-on-aws-rds.md",
+        "chapters/07-postgresql-on-aws-rds.md"
+      ],
+      "status": "http_error",
+      "url": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_WorkingWithParamGroups.Associating.html"
+    },
+    {
+      "final_url": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/multi-az-db-clusters-concepts.html",
+      "http_status": 403,
+      "sources": [
+        "chapters/07-postgresql-on-aws-rds.md",
+        "chapters/07-postgresql-on-aws-rds.md",
+        "chapters/09-selecting-the-right-enterprise-postgresql-architecture.md",
+        "labs/chapter-09/README.md"
+      ],
+      "status": "http_error",
+      "url": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/multi-az-db-clusters-concepts.html"
+    },
+    {
+      "final_url": "https://docs.aws.amazon.com/cli/latest/reference/rds/describe-db-instances.html",
+      "http_status": 403,
+      "sources": [
+        "chapters/15-fleet-inventory-and-governance.md",
+        "labs/chapter-15/README.md"
+      ],
+      "status": "http_error",
+      "url": "https://docs.aws.amazon.com/cli/latest/reference/rds/describe-db-instances.html"
+    },
+    {
+      "final_url": "https://docs.docker.com/guides/postgresql/",
+      "http_status": 404,
+      "sources": [
+        "POSTGRESQL-18-BASELINE.md"
+      ],
+      "status": "http_error",
+      "url": "https://docs.docker.com/guides/postgresql/"
+    },
+    {
+      "content_type": "text/html",
+      "final_url": "https://docs.docker.com/reference/cli/docker/container/run/",
+      "http_status": 200,
+      "sources": [
+        "labs/chapter-19/README.md"
+      ],
+      "status": "page_present",
+      "title": "docker container run | Docker Docs",
+      "url": "https://docs.docker.com/reference/cli/docker/container/run/"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://github.com/prometheus-community/postgres_exporter",
+      "http_status": 200,
+      "sources": [
+        "chapters/12-monitoring-alerting-and-observability.md",
+        "labs/chapter-12/README.md"
+      ],
+      "status": "page_present",
+      "title": "GitHub - prometheus-community/postgres_exporter: A PostgreSQL metric exporter for Prometheus \u00b7 GitHub",
+      "url": "https://github.com/prometheus-community/postgres_exporter"
+    },
+    {
+      "content_type": "text/html",
+      "final_url": "https://grafana.com/docs/grafana/latest/datasources/postgres/",
+      "http_status": 200,
+      "sources": [
+        "chapters/12-monitoring-alerting-and-observability.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL data source | Grafana documentation",
+      "url": "https://grafana.com/docs/grafana/latest/datasources/postgres/"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://hub.docker.com/_/postgres",
+      "http_status": 200,
+      "sources": [
+        "POSTGRESQL-18-BASELINE.md",
+        "POSTGRESQL-18-BASELINE.md",
+        "chapters/18-capacity-planning-performance-and-finops.md",
+        "labs/chapter-15/README.md",
+        "labs/chapter-17/README.md",
+        "labs/chapter-18/README.md",
+        "labs/chapter-20/README.md"
+      ],
+      "status": "page_present",
+      "title": "postgres - Official Image | Docker Hub",
+      "url": "https://hub.docker.com/_/postgres"
+    },
+    {
+      "content_type": "text/html; charset=UTF-8",
+      "final_url": "https://kubernetes.io/docs/concepts/storage/persistent-volumes/",
+      "http_status": 200,
+      "sources": [
+        "chapters/08-postgresql-on-kubernetes.md",
+        "chapters/09-selecting-the-right-enterprise-postgresql-architecture.md",
+        "labs/chapter-08/README.md",
+        "labs/chapter-09/README.md"
+      ],
+      "status": "page_present",
+      "title": "Persistent Volumes | Kubernetes",
+      "url": "https://kubernetes.io/docs/concepts/storage/persistent-volumes/"
+    },
+    {
+      "content_type": "text/html; charset=UTF-8",
+      "final_url": "https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/",
+      "http_status": 200,
+      "sources": [
+        "chapters/08-postgresql-on-kubernetes.md",
+        "labs/chapter-08/README.md"
+      ],
+      "status": "page_present",
+      "title": "StatefulSets | Kubernetes",
+      "url": "https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/"
+    },
+    {
+      "content_type": "text/html; charset=UTF-8",
+      "final_url": "https://kubernetes.io/docs/concepts/workloads/pods/disruptions/",
+      "http_status": 200,
+      "sources": [
+        "chapters/08-postgresql-on-kubernetes.md",
+        "labs/chapter-08/README.md"
+      ],
+      "status": "page_present",
+      "title": "Disruptions | Kubernetes",
+      "url": "https://kubernetes.io/docs/concepts/workloads/pods/disruptions/"
+    },
+    {
+      "content_type": "text/html; charset=UTF-8",
+      "final_url": "https://kubernetes.io/docs/reference/access-authn-authz/rbac/",
+      "http_status": 200,
+      "sources": [
+        "chapters/08-postgresql-on-kubernetes.md",
+        "chapters/15-fleet-inventory-and-governance.md"
+      ],
+      "status": "page_present",
+      "title": "Using RBAC Authorization | Kubernetes",
+      "url": "https://kubernetes.io/docs/reference/access-authn-authz/rbac/"
+    },
+    {
+      "content_type": "text/html; charset=UTF-8",
+      "final_url": "https://prometheus.io/docs/prometheus/latest/configuration/alerting_rules/",
+      "http_status": 200,
+      "sources": [
+        "chapters/12-monitoring-alerting-and-observability.md",
+        "labs/chapter-12/README.md"
+      ],
+      "status": "page_present",
+      "title": "Alerting rules | Prometheus",
+      "url": "https://prometheus.io/docs/prometheus/latest/configuration/alerting_rules/"
+    },
+    {
+      "content_type": "text/html; charset=UTF-8",
+      "final_url": "https://prometheus.io/docs/prometheus/latest/installation/",
+      "http_status": 200,
+      "sources": [
+        "labs/chapter-12/README.md"
+      ],
+      "status": "page_present",
+      "title": "Installation | Prometheus",
+      "url": "https://prometheus.io/docs/prometheus/latest/installation/"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/",
+      "http_status": 200,
+      "sources": [
+        "chapters/20-enterprise-postgresql-dbre-sre-capstone.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL: Documentation: 18: PostgreSQL 18.7 Documentation",
+      "url": "https://www.postgresql.org/docs/18/"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/app-pg-ctl.html",
+      "http_status": 200,
+      "sources": [
+        "chapters/06-postgresql-on-bare-metal.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL: Documentation: 18: pg_ctl",
+      "url": "https://www.postgresql.org/docs/18/app-pg-ctl.html"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/app-pgbasebackup.html",
+      "http_status": 200,
+      "sources": [
+        "POSTGRESQL-18-BASELINE.md",
+        "chapters/10-streaming-replication-and-high-availability.md",
+        "chapters/11-backup-restore-pitr-and-disaster-recovery.md",
+        "labs/chapter-10/README.md",
+        "labs/chapter-11/README.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL: Documentation: 18: pg_basebackup",
+      "url": "https://www.postgresql.org/docs/18/app-pgbasebackup.html"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/app-pgdump.html",
+      "http_status": 200,
+      "sources": [
+        "chapters/01-postgresql-fundamentals-and-architecture.md",
+        "labs/chapter-07/README.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL: Documentation: 18: pg_dump",
+      "url": "https://www.postgresql.org/docs/18/app-pgdump.html"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/app-pgrestore.html",
+      "http_status": 200,
+      "sources": [
+        "chapters/01-postgresql-fundamentals-and-architecture.md",
+        "labs/chapter-07/README.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL: Documentation: 18: pg_restore",
+      "url": "https://www.postgresql.org/docs/18/app-pgrestore.html"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/app-pgverifybackup.html",
+      "http_status": 200,
+      "sources": [
+        "chapters/11-backup-restore-pitr-and-disaster-recovery.md",
+        "labs/chapter-11/README.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL: Documentation: 18: pg_verifybackup",
+      "url": "https://www.postgresql.org/docs/18/app-pgverifybackup.html"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/app-psql.html",
+      "http_status": 200,
+      "sources": [
+        "labs/chapter-02/README.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL: Documentation: 18: psql",
+      "url": "https://www.postgresql.org/docs/18/app-psql.html"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/auth-password.html",
+      "http_status": 200,
+      "sources": [
+        "chapters/16-security-roles-secrets-and-compliance.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL: Documentation: 18: 20.5.\u00a0Password Authentication",
+      "url": "https://www.postgresql.org/docs/18/auth-password.html"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/auth-pg-hba-conf.html",
+      "http_status": 200,
+      "sources": [
+        "chapters/06-postgresql-on-bare-metal.md",
+        "labs/chapter-06/README.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL: Documentation: 18: 20.1.\u00a0The pg_hba.conf File",
+      "url": "https://www.postgresql.org/docs/18/auth-pg-hba-conf.html"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/backup.html",
+      "http_status": 200,
+      "sources": [
+        "chapters/11-backup-restore-pitr-and-disaster-recovery.md",
+        "chapters/17-lifecycle-upgrades-and-automation.md",
+        "chapters/19-application-requirement-gathering-and-database-design.md",
+        "chapters/20-enterprise-postgresql-dbre-sre-capstone.md",
+        "labs/chapter-20/README.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL: Documentation: 18: Chapter\u00a025.\u00a0Backup and Restore",
+      "url": "https://www.postgresql.org/docs/18/backup.html"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/catalog-pg-database.html",
+      "http_status": 200,
+      "sources": [
+        "chapters/15-fleet-inventory-and-governance.md",
+        "labs/chapter-15/README.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL: Documentation: 18: 52.15.\u00a0pg_database",
+      "url": "https://www.postgresql.org/docs/18/catalog-pg-database.html"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/catalogs.html",
+      "http_status": 200,
+      "sources": [
+        "chapters/15-fleet-inventory-and-governance.md",
+        "labs/chapter-15/README.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL: Documentation: 18: Chapter\u00a052.\u00a0System Catalogs",
+      "url": "https://www.postgresql.org/docs/18/catalogs.html"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/client-authentication.html",
+      "http_status": 200,
+      "sources": [
+        "chapters/16-security-roles-secrets-and-compliance.md",
+        "chapters/19-application-requirement-gathering-and-database-design.md",
+        "chapters/20-enterprise-postgresql-dbre-sre-capstone.md",
+        "labs/chapter-16/README.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL: Documentation: 18: Chapter\u00a020.\u00a0Client Authentication",
+      "url": "https://www.postgresql.org/docs/18/client-authentication.html"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/continuous-archiving.html",
+      "http_status": 200,
+      "sources": [
+        "chapters/04-postgresql-internals-wal-buffers-and-checkpoints.md",
+        "chapters/08-postgresql-on-kubernetes.md",
+        "chapters/09-selecting-the-right-enterprise-postgresql-architecture.md",
+        "chapters/11-backup-restore-pitr-and-disaster-recovery.md",
+        "chapters/14-troubleshooting-and-incident-response.md",
+        "labs/chapter-04/README.md",
+        "labs/chapter-08/README.md",
+        "labs/chapter-11/README.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL: Documentation: 18: 25.3.\u00a0Continuous Archiving and Point-in-Time Recovery (PITR)",
+      "url": "https://www.postgresql.org/docs/18/continuous-archiving.html"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/datatype.html",
+      "http_status": 200,
+      "sources": [
+        "chapters/02-databases-schemas-tables-and-relationships.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL: Documentation: 18: Chapter\u00a08.\u00a0Data Types",
+      "url": "https://www.postgresql.org/docs/18/datatype.html"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/ddl-constraints.html",
+      "http_status": 200,
+      "sources": [
+        "chapters/02-databases-schemas-tables-and-relationships.md",
+        "chapters/19-application-requirement-gathering-and-database-design.md",
+        "labs/chapter-02/README.md",
+        "labs/chapter-19/README.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL: Documentation: 18: 5.5.\u00a0Constraints",
+      "url": "https://www.postgresql.org/docs/18/ddl-constraints.html"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/ddl-identity-columns.html",
+      "http_status": 200,
+      "sources": [
+        "chapters/02-databases-schemas-tables-and-relationships.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL: Documentation: 18: 5.3.\u00a0Identity Columns",
+      "url": "https://www.postgresql.org/docs/18/ddl-identity-columns.html"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/ddl-priv.html",
+      "http_status": 200,
+      "sources": [
+        "chapters/16-security-roles-secrets-and-compliance.md",
+        "labs/chapter-16/README.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL: Documentation: 18: 5.8.\u00a0Privileges",
+      "url": "https://www.postgresql.org/docs/18/ddl-priv.html"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/ddl-rowsecurity.html",
+      "http_status": 200,
+      "sources": [
+        "chapters/16-security-roles-secrets-and-compliance.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL: Documentation: 18: 5.9.\u00a0Row Security Policies",
+      "url": "https://www.postgresql.org/docs/18/ddl-rowsecurity.html"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/ddl-schemas.html",
+      "http_status": 200,
+      "sources": [
+        "chapters/02-databases-schemas-tables-and-relationships.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL: Documentation: 18: 5.10.\u00a0Schemas",
+      "url": "https://www.postgresql.org/docs/18/ddl-schemas.html"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/ddl.html",
+      "http_status": 200,
+      "sources": [
+        "chapters/19-application-requirement-gathering-and-database-design.md",
+        "labs/chapter-02/README.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL: Documentation: 18: Chapter\u00a05.\u00a0Data Definition",
+      "url": "https://www.postgresql.org/docs/18/ddl.html"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/diskusage.html",
+      "http_status": 200,
+      "sources": [
+        "chapters/12-monitoring-alerting-and-observability.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL: Documentation: 18: 27.6.\u00a0Monitoring Disk Usage",
+      "url": "https://www.postgresql.org/docs/18/diskusage.html"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/explicit-locking.html",
+      "http_status": 200,
+      "sources": [
+        "chapters/03-sql-transactions-acid-and-mvcc.md",
+        "chapters/14-troubleshooting-and-incident-response.md",
+        "labs/chapter-14/README.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL: Documentation: 18: 13.3.\u00a0Explicit Locking",
+      "url": "https://www.postgresql.org/docs/18/explicit-locking.html"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/functions-admin.html",
+      "http_status": 200,
+      "sources": [
+        "chapters/04-postgresql-internals-wal-buffers-and-checkpoints.md",
+        "labs/chapter-04/README.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL: Documentation: 18: 9.28.\u00a0System Administration Functions",
+      "url": "https://www.postgresql.org/docs/18/functions-admin.html"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/functions-admin.html",
+      "http_status": 200,
+      "sources": [
+        "chapters/18-capacity-planning-performance-and-finops.md",
+        "labs/chapter-18/README.md"
+      ],
+      "status": "anchor_present",
+      "title": "PostgreSQL: Documentation: 18: 9.28.\u00a0System Administration Functions",
+      "url": "https://www.postgresql.org/docs/18/functions-admin.html#FUNCTIONS-ADMIN-DBSIZE"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/functions-info.html",
+      "http_status": 200,
+      "sources": [
+        "labs/chapter-15/README.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL: Documentation: 18: 9.27.\u00a0System Information Functions and Operators",
+      "url": "https://www.postgresql.org/docs/18/functions-info.html"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/high-availability.html",
+      "http_status": 200,
+      "sources": [
+        "chapters/10-streaming-replication-and-high-availability.md",
+        "chapters/20-enterprise-postgresql-dbre-sre-capstone.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL: Documentation: 18: Chapter\u00a026.\u00a0High Availability, Load Balancing, and Replication",
+      "url": "https://www.postgresql.org/docs/18/high-availability.html"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/index.html",
+      "http_status": 200,
+      "sources": [
+        "POSTGRESQL-18-BASELINE.md",
+        "README.md",
+        "README.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL: Documentation: 18: PostgreSQL 18.7 Documentation",
+      "url": "https://www.postgresql.org/docs/18/index.html"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/indexes-examine.html",
+      "http_status": 200,
+      "sources": [
+        "chapters/05-indexes-query-plans-and-performance.md",
+        "labs/chapter-05/README.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL: Documentation: 18: 11.12.\u00a0Examining Index Usage",
+      "url": "https://www.postgresql.org/docs/18/indexes-examine.html"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/indexes-index-only-scans.html",
+      "http_status": 200,
+      "sources": [
+        "chapters/05-indexes-query-plans-and-performance.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL: Documentation: 18: 11.9.\u00a0Index-Only Scans and Covering Indexes",
+      "url": "https://www.postgresql.org/docs/18/indexes-index-only-scans.html"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/indexes-multicolumn.html",
+      "http_status": 200,
+      "sources": [
+        "chapters/05-indexes-query-plans-and-performance.md",
+        "labs/chapter-05/README.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL: Documentation: 18: 11.3.\u00a0Multicolumn Indexes",
+      "url": "https://www.postgresql.org/docs/18/indexes-multicolumn.html"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/indexes-partial.html",
+      "http_status": 200,
+      "sources": [
+        "chapters/05-indexes-query-plans-and-performance.md",
+        "labs/chapter-05/README.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL: Documentation: 18: 11.8.\u00a0Partial Indexes",
+      "url": "https://www.postgresql.org/docs/18/indexes-partial.html"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/indexes-types.html",
+      "http_status": 200,
+      "sources": [
+        "labs/chapter-05/README.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL: Documentation: 18: 11.2.\u00a0Index Types",
+      "url": "https://www.postgresql.org/docs/18/indexes-types.html"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/indexes.html",
+      "http_status": 200,
+      "sources": [
+        "chapters/05-indexes-query-plans-and-performance.md",
+        "chapters/19-application-requirement-gathering-and-database-design.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL: Documentation: 18: Chapter\u00a011.\u00a0Indexes",
+      "url": "https://www.postgresql.org/docs/18/indexes.html"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/information-schema.html",
+      "http_status": 200,
+      "sources": [
+        "labs/chapter-02/README.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL: Documentation: 18: Chapter\u00a035.\u00a0The Information Schema",
+      "url": "https://www.postgresql.org/docs/18/information-schema.html"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/manage-ag-createdb.html",
+      "http_status": 200,
+      "sources": [
+        "chapters/02-databases-schemas-tables-and-relationships.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL: Documentation: 18: 22.2.\u00a0Creating a Database",
+      "url": "https://www.postgresql.org/docs/18/manage-ag-createdb.html"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/monitoring-locks.html",
+      "http_status": 200,
+      "sources": [
+        "chapters/14-troubleshooting-and-incident-response.md",
+        "labs/chapter-14/README.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL: Documentation: 18: 27.3.\u00a0Viewing Locks",
+      "url": "https://www.postgresql.org/docs/18/monitoring-locks.html"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/monitoring-stats.html",
+      "http_status": 200,
+      "sources": [
+        "POSTGRESQL-18-BASELINE.md",
+        "chapters/01-postgresql-fundamentals-and-architecture.md",
+        "chapters/03-sql-transactions-acid-and-mvcc.md",
+        "chapters/04-postgresql-internals-wal-buffers-and-checkpoints.md",
+        "chapters/06-postgresql-on-bare-metal.md",
+        "chapters/08-postgresql-on-kubernetes.md",
+        "chapters/09-selecting-the-right-enterprise-postgresql-architecture.md",
+        "chapters/10-streaming-replication-and-high-availability.md",
+        "chapters/12-monitoring-alerting-and-observability.md",
+        "chapters/13-vacuum-autovacuum-bloat-and-maintenance.md",
+        "chapters/14-troubleshooting-and-incident-response.md",
+        "chapters/15-fleet-inventory-and-governance.md",
+        "chapters/18-capacity-planning-performance-and-finops.md",
+        "chapters/20-enterprise-postgresql-dbre-sre-capstone.md",
+        "labs/chapter-03/README.md",
+        "labs/chapter-04/README.md",
+        "labs/chapter-06/README.md",
+        "labs/chapter-08/README.md",
+        "labs/chapter-09/README.md",
+        "labs/chapter-10/README.md",
+        "labs/chapter-12/README.md",
+        "labs/chapter-13/README.md",
+        "labs/chapter-14/README.md",
+        "labs/chapter-15/README.md",
+        "labs/chapter-18/README.md",
+        "labs/chapter-20/README.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL: Documentation: 18: 27.2.\u00a0The Cumulative Statistics System",
+      "url": "https://www.postgresql.org/docs/18/monitoring-stats.html"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/monitoring.html",
+      "http_status": 200,
+      "sources": [
+        "chapters/12-monitoring-alerting-and-observability.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL: Documentation: 18: Chapter\u00a027.\u00a0Monitoring Database Activity",
+      "url": "https://www.postgresql.org/docs/18/monitoring.html"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/mvcc-intro.html",
+      "http_status": 200,
+      "sources": [
+        "labs/chapter-03/README.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL: Documentation: 18: 13.1.\u00a0Introduction",
+      "url": "https://www.postgresql.org/docs/18/mvcc-intro.html"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/mvcc.html",
+      "http_status": 200,
+      "sources": [
+        "chapters/01-postgresql-fundamentals-and-architecture.md",
+        "chapters/03-sql-transactions-acid-and-mvcc.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL: Documentation: 18: Chapter\u00a013.\u00a0Concurrency Control",
+      "url": "https://www.postgresql.org/docs/18/mvcc.html"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/pgupgrade.html",
+      "http_status": 200,
+      "sources": [
+        "chapters/17-lifecycle-upgrades-and-automation.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL: Documentation: 18: pg_upgrade",
+      "url": "https://www.postgresql.org/docs/18/pgupgrade.html"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/predefined-roles.html",
+      "http_status": 200,
+      "sources": [
+        "chapters/12-monitoring-alerting-and-observability.md",
+        "labs/chapter-12/README.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL: Documentation: 18: 21.5.\u00a0Predefined Roles",
+      "url": "https://www.postgresql.org/docs/18/predefined-roles.html"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/progress-reporting.html",
+      "http_status": 200,
+      "sources": [
+        "chapters/13-vacuum-autovacuum-bloat-and-maintenance.md",
+        "labs/chapter-13/README.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL: Documentation: 18: 27.4.\u00a0Progress Reporting",
+      "url": "https://www.postgresql.org/docs/18/progress-reporting.html"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/release-18.html",
+      "http_status": 200,
+      "sources": [
+        "POSTGRESQL-18-BASELINE.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL: Documentation: 18: E.7.\u00a0Release 18",
+      "url": "https://www.postgresql.org/docs/18/release-18.html"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/routine-vacuuming.html",
+      "http_status": 200,
+      "sources": [
+        "chapters/13-vacuum-autovacuum-bloat-and-maintenance.md",
+        "chapters/18-capacity-planning-performance-and-finops.md",
+        "labs/chapter-13/README.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL: Documentation: 18: 24.1.\u00a0Routine Vacuuming",
+      "url": "https://www.postgresql.org/docs/18/routine-vacuuming.html"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/runtime-config-vacuum.html",
+      "http_status": 200,
+      "redirected": true,
+      "sources": [
+        "chapters/13-vacuum-autovacuum-bloat-and-maintenance.md",
+        "labs/chapter-13/README.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL: Documentation: 18: 19.10.\u00a0Vacuuming",
+      "url": "https://www.postgresql.org/docs/18/runtime-config-autovacuum.html"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/runtime-config-client.html",
+      "http_status": 200,
+      "sources": [
+        "chapters/14-troubleshooting-and-incident-response.md",
+        "labs/chapter-14/README.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL: Documentation: 18: 19.11.\u00a0Client Connection Defaults",
+      "url": "https://www.postgresql.org/docs/18/runtime-config-client.html"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/runtime-config-connection.html",
+      "http_status": 200,
+      "sources": [
+        "chapters/14-troubleshooting-and-incident-response.md",
+        "labs/chapter-14/README.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL: Documentation: 18: 19.3.\u00a0Connections and Authentication",
+      "url": "https://www.postgresql.org/docs/18/runtime-config-connection.html"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/runtime-config-file-locations.html",
+      "http_status": 200,
+      "sources": [
+        "chapters/06-postgresql-on-bare-metal.md",
+        "labs/chapter-06/README.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL: Documentation: 18: 19.2.\u00a0File Locations",
+      "url": "https://www.postgresql.org/docs/18/runtime-config-file-locations.html"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/runtime-config-locks.html",
+      "http_status": 200,
+      "sources": [
+        "chapters/14-troubleshooting-and-incident-response.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL: Documentation: 18: 19.12.\u00a0Lock Management",
+      "url": "https://www.postgresql.org/docs/18/runtime-config-locks.html"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/runtime-config-logging.html",
+      "http_status": 200,
+      "sources": [
+        "chapters/16-security-roles-secrets-and-compliance.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL: Documentation: 18: 19.8.\u00a0Error Reporting and Logging",
+      "url": "https://www.postgresql.org/docs/18/runtime-config-logging.html"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/runtime-config-replication.html",
+      "http_status": 200,
+      "sources": [
+        "chapters/10-streaming-replication-and-high-availability.md",
+        "chapters/14-troubleshooting-and-incident-response.md",
+        "labs/chapter-10/README.md",
+        "labs/chapter-14/README.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL: Documentation: 18: 19.6.\u00a0Replication",
+      "url": "https://www.postgresql.org/docs/18/runtime-config-replication.html"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/runtime-config-resource.html",
+      "http_status": 200,
+      "sources": [
+        "chapters/18-capacity-planning-performance-and-finops.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL: Documentation: 18: 19.4.\u00a0Resource Consumption",
+      "url": "https://www.postgresql.org/docs/18/runtime-config-resource.html"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/runtime-config-wal.html",
+      "http_status": 200,
+      "sources": [
+        "chapters/11-backup-restore-pitr-and-disaster-recovery.md",
+        "labs/chapter-11/README.md"
+      ],
+      "status": "anchor_present",
+      "title": "PostgreSQL: Documentation: 18: 19.5.\u00a0Write Ahead Log",
+      "url": "https://www.postgresql.org/docs/18/runtime-config-wal.html#RUNTIME-CONFIG-WAL-RECOVERY-TARGET"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/runtime.html",
+      "http_status": 200,
+      "sources": [
+        "chapters/06-postgresql-on-bare-metal.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL: Documentation: 18: Chapter\u00a018.\u00a0Server Setup and Operation",
+      "url": "https://www.postgresql.org/docs/18/runtime.html"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/server-start.html",
+      "http_status": 200,
+      "sources": [
+        "chapters/06-postgresql-on-bare-metal.md",
+        "labs/chapter-06/README.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL: Documentation: 18: 18.3.\u00a0Starting the Database Server",
+      "url": "https://www.postgresql.org/docs/18/server-start.html"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/sql-alterdefaultprivileges.html",
+      "http_status": 200,
+      "sources": [
+        "chapters/16-security-roles-secrets-and-compliance.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL: Documentation: 18: ALTER DEFAULT PRIVILEGES",
+      "url": "https://www.postgresql.org/docs/18/sql-alterdefaultprivileges.html"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/sql-altertable.html",
+      "http_status": 200,
+      "sources": [
+        "chapters/17-lifecycle-upgrades-and-automation.md",
+        "labs/chapter-17/README.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL: Documentation: 18: ALTER TABLE",
+      "url": "https://www.postgresql.org/docs/18/sql-altertable.html"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/sql-analyze.html",
+      "http_status": 200,
+      "sources": [
+        "chapters/05-indexes-query-plans-and-performance.md",
+        "labs/chapter-18/README.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL: Documentation: 18: ANALYZE",
+      "url": "https://www.postgresql.org/docs/18/sql-analyze.html"
+    },
+    {
+      "final_url": "https://www.postgresql.org/docs/18/sql-createindex.html",
+      "http_status": 503,
+      "sources": [
+        "chapters/05-indexes-query-plans-and-performance.md",
+        "labs/chapter-05/README.md",
+        "labs/chapter-19/README.md"
+      ],
+      "status": "http_error",
+      "url": "https://www.postgresql.org/docs/18/sql-createindex.html"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/sql-createtable.html",
+      "http_status": 200,
+      "sources": [
+        "labs/chapter-09/README.md",
+        "labs/chapter-19/README.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL: Documentation: 18: CREATE TABLE",
+      "url": "https://www.postgresql.org/docs/18/sql-createtable.html"
+    },
+    {
+      "final_url": "https://www.postgresql.org/docs/18/sql-createtable.html",
+      "http_status": 503,
+      "sources": [
+        "chapters/13-vacuum-autovacuum-bloat-and-maintenance.md"
+      ],
+      "status": "http_error",
+      "url": "https://www.postgresql.org/docs/18/sql-createtable.html#SQL-CREATETABLE-STORAGE-PARAMETERS"
+    },
+    {
+      "final_url": "https://www.postgresql.org/docs/18/sql-createview.html",
+      "http_status": 503,
+      "sources": [
+        "labs/chapter-09/README.md"
+      ],
+      "status": "http_error",
+      "url": "https://www.postgresql.org/docs/18/sql-createview.html"
+    },
+    {
+      "final_url": "https://www.postgresql.org/docs/18/sql-explain.html",
+      "http_status": 503,
+      "sources": [
+        "chapters/18-capacity-planning-performance-and-finops.md",
+        "labs/chapter-05/README.md",
+        "labs/chapter-18/README.md",
+        "labs/chapter-19/README.md"
+      ],
+      "status": "http_error",
+      "url": "https://www.postgresql.org/docs/18/sql-explain.html"
+    },
+    {
+      "final_url": "https://www.postgresql.org/docs/18/sql-grant.html",
+      "http_status": 503,
+      "sources": [
+        "chapters/16-security-roles-secrets-and-compliance.md",
+        "labs/chapter-16/README.md"
+      ],
+      "status": "http_error",
+      "url": "https://www.postgresql.org/docs/18/sql-grant.html"
+    },
+    {
+      "final_url": "https://www.postgresql.org/docs/18/sql-rollback-to.html",
+      "http_status": 503,
+      "sources": [
+        "chapters/03-sql-transactions-acid-and-mvcc.md"
+      ],
+      "status": "http_error",
+      "url": "https://www.postgresql.org/docs/18/sql-rollback-to.html"
+    },
+    {
+      "final_url": "https://www.postgresql.org/docs/18/sql-savepoint.html",
+      "http_status": 503,
+      "sources": [
+        "labs/chapter-03/README.md"
+      ],
+      "status": "http_error",
+      "url": "https://www.postgresql.org/docs/18/sql-savepoint.html"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/sql-vacuum.html",
+      "http_status": 200,
+      "sources": [
+        "chapters/13-vacuum-autovacuum-bloat-and-maintenance.md",
+        "labs/chapter-13/README.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL: Documentation: 18: VACUUM",
+      "url": "https://www.postgresql.org/docs/18/sql-vacuum.html"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/sql.html",
+      "http_status": 200,
+      "sources": [
+        "labs/chapter-20/README.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL: Documentation: 18: Part\u00a0II.\u00a0The SQL Language",
+      "url": "https://www.postgresql.org/docs/18/sql.html"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/ssl-tcp.html",
+      "http_status": 200,
+      "sources": [
+        "chapters/16-security-roles-secrets-and-compliance.md",
+        "labs/chapter-16/README.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL: Documentation: 18: 18.9.\u00a0Secure TCP/IP Connections with SSL",
+      "url": "https://www.postgresql.org/docs/18/ssl-tcp.html"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/storage-file-layout.html",
+      "http_status": 200,
+      "sources": [
+        "chapters/06-postgresql-on-bare-metal.md",
+        "labs/chapter-06/README.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL: Documentation: 18: 66.1.\u00a0Database File Layout",
+      "url": "https://www.postgresql.org/docs/18/storage-file-layout.html"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/transaction-iso.html",
+      "http_status": 200,
+      "sources": [
+        "chapters/03-sql-transactions-acid-and-mvcc.md",
+        "chapters/19-application-requirement-gathering-and-database-design.md",
+        "labs/chapter-03/README.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL: Documentation: 18: 13.2.\u00a0Transaction Isolation",
+      "url": "https://www.postgresql.org/docs/18/transaction-iso.html"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/tutorial-transactions.html",
+      "http_status": 200,
+      "sources": [
+        "chapters/20-enterprise-postgresql-dbre-sre-capstone.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL: Documentation: 18: 3.4.\u00a0Transactions",
+      "url": "https://www.postgresql.org/docs/18/tutorial-transactions.html"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/tutorial.html",
+      "http_status": 200,
+      "sources": [
+        "chapters/01-postgresql-fundamentals-and-architecture.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL: Documentation: 18: Part\u00a0I.\u00a0Tutorial",
+      "url": "https://www.postgresql.org/docs/18/tutorial.html"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/upgrading.html",
+      "http_status": 200,
+      "sources": [
+        "chapters/17-lifecycle-upgrades-and-automation.md",
+        "labs/chapter-17/README.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL: Documentation: 18: 18.6.\u00a0Upgrading a PostgreSQL Cluster",
+      "url": "https://www.postgresql.org/docs/18/upgrading.html"
+    },
+    {
+      "error": "URLError: <urlopen error timed out>",
+      "sources": [
+        "chapters/16-security-roles-secrets-and-compliance.md",
+        "labs/chapter-16/README.md"
+      ],
+      "status": "unverified",
+      "url": "https://www.postgresql.org/docs/18/user-manag.html"
+    },
+    {
+      "error": "URLError: <urlopen error timed out>",
+      "sources": [
+        "chapters/05-indexes-query-plans-and-performance.md",
+        "chapters/19-application-requirement-gathering-and-database-design.md",
+        "chapters/20-enterprise-postgresql-dbre-sre-capstone.md",
+        "labs/chapter-05/README.md",
+        "labs/chapter-20/README.md"
+      ],
+      "status": "unverified",
+      "url": "https://www.postgresql.org/docs/18/using-explain.html"
+    },
+    {
+      "error": "URLError: <urlopen error timed out>",
+      "sources": [
+        "chapters/10-streaming-replication-and-high-availability.md",
+        "labs/chapter-10/README.md"
+      ],
+      "status": "unverified",
+      "url": "https://www.postgresql.org/docs/18/view-pg-replication-slots.html"
+    },
+    {
+      "error": "URLError: <urlopen error timed out>",
+      "sources": [
+        "chapters/15-fleet-inventory-and-governance.md",
+        "labs/chapter-15/README.md"
+      ],
+      "status": "unverified",
+      "url": "https://www.postgresql.org/docs/18/view-pg-roles.html"
+    },
+    {
+      "error": "URLError: <urlopen error timed out>",
+      "sources": [
+        "chapters/06-postgresql-on-bare-metal.md",
+        "chapters/07-postgresql-on-aws-rds.md",
+        "chapters/15-fleet-inventory-and-governance.md",
+        "labs/chapter-06/README.md",
+        "labs/chapter-07/README.md",
+        "labs/chapter-15/README.md"
+      ],
+      "status": "unverified",
+      "url": "https://www.postgresql.org/docs/18/view-pg-settings.html"
+    },
+    {
+      "error": "URLError: <urlopen error timed out>",
+      "sources": [
+        "chapters/04-postgresql-internals-wal-buffers-and-checkpoints.md",
+        "chapters/18-capacity-planning-performance-and-finops.md",
+        "labs/chapter-04/README.md"
+      ],
+      "status": "unverified",
+      "url": "https://www.postgresql.org/docs/18/wal-configuration.html"
+    },
+    {
+      "error": "URLError: <urlopen error timed out>",
+      "sources": [
+        "chapters/04-postgresql-internals-wal-buffers-and-checkpoints.md",
+        "chapters/04-postgresql-internals-wal-buffers-and-checkpoints.md",
+        "labs/chapter-04/README.md"
+      ],
+      "status": "unverified",
+      "url": "https://www.postgresql.org/docs/18/wal-intro.html"
+    },
+    {
+      "error": "URLError: <urlopen error timed out>",
+      "sources": [
+        "chapters/04-postgresql-internals-wal-buffers-and-checkpoints.md"
+      ],
+      "status": "unverified",
+      "url": "https://www.postgresql.org/docs/18/wal-reliability.html"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/wal.html",
+      "http_status": 200,
+      "sources": [
+        "chapters/01-postgresql-fundamentals-and-architecture.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL: Documentation: 18: Chapter\u00a028.\u00a0Reliability and the Write-Ahead Log",
+      "url": "https://www.postgresql.org/docs/18/wal.html"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/docs/18/warm-standby.html",
+      "http_status": 200,
+      "sources": [
+        "chapters/10-streaming-replication-and-high-availability.md",
+        "labs/chapter-10/README.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL: Documentation: 18: 26.2.\u00a0Log-Shipping Standby Servers",
+      "url": "https://www.postgresql.org/docs/18/warm-standby.html"
+    },
+    {
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://www.postgresql.org/support/versioning/",
+      "http_status": 200,
+      "sources": [
+        "chapters/17-lifecycle-upgrades-and-automation.md",
+        "labs/chapter-17/README.md"
+      ],
+      "status": "page_present",
+      "title": "PostgreSQL: Versioning Policy",
+      "url": "https://www.postgresql.org/support/versioning/"
+    }
+  ],
+  "file_counts": {
+    "MASTER-TOC.md": 29,
+    "POSTGRESQL-18-BASELINE.md": 8,
+    "README.md": 49,
+    "STATUS-TRACKER.md": 5,
+    "chapters/01-postgresql-fundamentals-and-architecture.md": 12,
+    "chapters/02-databases-schemas-tables-and-relationships.md": 12,
+    "chapters/03-sql-transactions-acid-and-mvcc.md": 12,
+    "chapters/04-postgresql-internals-wal-buffers-and-checkpoints.md": 13,
+    "chapters/05-indexes-query-plans-and-performance.md": 14,
+    "chapters/06-postgresql-on-bare-metal.md": 14,
+    "chapters/07-postgresql-on-aws-rds.md": 24,
+    "chapters/08-postgresql-on-kubernetes.md": 15,
+    "chapters/09-selecting-the-right-enterprise-postgresql-architecture.md": 16,
+    "chapters/10-streaming-replication-and-high-availability.md": 13,
+    "chapters/11-backup-restore-pitr-and-disaster-recovery.md": 13,
+    "chapters/12-monitoring-alerting-and-observability.md": 13,
+    "chapters/13-vacuum-autovacuum-bloat-and-maintenance.md": 12,
+    "chapters/14-troubleshooting-and-incident-response.md": 14,
+    "chapters/15-fleet-inventory-and-governance.md": 11,
+    "chapters/16-security-roles-secrets-and-compliance.md": 10,
+    "chapters/17-lifecycle-upgrades-and-automation.md": 8,
+    "chapters/18-capacity-planning-performance-and-finops.md": 8,
+    "chapters/19-application-requirement-gathering-and-database-design.md": 8,
+    "chapters/20-enterprise-postgresql-dbre-sre-capstone.md": 10,
+    "labs/chapter-01/README.md": 1,
+    "labs/chapter-02/README.md": 7,
+    "labs/chapter-03/README.md": 6,
+    "labs/chapter-04/README.md": 7,
+    "labs/chapter-05/README.md": 9,
+    "labs/chapter-06/README.md": 8,
+    "labs/chapter-07/README.md": 9,
+    "labs/chapter-08/README.md": 10,
+    "labs/chapter-09/README.md": 10,
+    "labs/chapter-10/README.md": 8,
+    "labs/chapter-11/README.md": 6,
+    "labs/chapter-12/README.md": 7,
+    "labs/chapter-13/README.md": 7,
+    "labs/chapter-14/README.md": 9,
+    "labs/chapter-15/README.md": 10,
+    "labs/chapter-16/README.md": 5,
+    "labs/chapter-17/README.md": 4,
+    "labs/chapter-18/README.md": 5,
+    "labs/chapter-19/README.md": 5,
+    "labs/chapter-20/README.md": 6
+  },
+  "git_head": "87bf14451e0e8f89f0bc44e2dce8b659f9565b1f",
+  "internal": [
+    {
+      "fragment": "",
+      "link": "POSTGRESQL-18-BASELINE.md",
+      "source": "MASTER-TOC.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/POSTGRESQL-18-BASELINE.md"
+    },
+    {
+      "fragment": "",
+      "link": "chapters/01-postgresql-fundamentals-and-architecture.md",
+      "source": "MASTER-TOC.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/chapters/01-postgresql-fundamentals-and-architecture.md"
+    },
+    {
+      "fragment": "",
+      "link": "chapters/02-databases-schemas-tables-and-relationships.md",
+      "source": "MASTER-TOC.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/chapters/02-databases-schemas-tables-and-relationships.md"
+    },
+    {
+      "fragment": "",
+      "link": "chapters/03-sql-transactions-acid-and-mvcc.md",
+      "source": "MASTER-TOC.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/chapters/03-sql-transactions-acid-and-mvcc.md"
+    },
+    {
+      "fragment": "",
+      "link": "chapters/04-postgresql-internals-wal-buffers-and-checkpoints.md",
+      "source": "MASTER-TOC.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/chapters/04-postgresql-internals-wal-buffers-and-checkpoints.md"
+    },
+    {
+      "fragment": "",
+      "link": "chapters/05-indexes-query-plans-and-performance.md",
+      "source": "MASTER-TOC.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/chapters/05-indexes-query-plans-and-performance.md"
+    },
+    {
+      "fragment": "",
+      "link": "chapters/06-postgresql-on-bare-metal.md",
+      "source": "MASTER-TOC.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/chapters/06-postgresql-on-bare-metal.md"
+    },
+    {
+      "fragment": "",
+      "link": "chapters/07-postgresql-on-aws-rds.md",
+      "source": "MASTER-TOC.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/chapters/07-postgresql-on-aws-rds.md"
+    },
+    {
+      "fragment": "",
+      "link": "chapters/08-postgresql-on-kubernetes.md",
+      "source": "MASTER-TOC.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/chapters/08-postgresql-on-kubernetes.md"
+    },
+    {
+      "fragment": "",
+      "link": "chapters/09-selecting-the-right-enterprise-postgresql-architecture.md",
+      "source": "MASTER-TOC.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/chapters/09-selecting-the-right-enterprise-postgresql-architecture.md"
+    },
+    {
+      "fragment": "",
+      "link": "chapters/10-streaming-replication-and-high-availability.md",
+      "source": "MASTER-TOC.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/chapters/10-streaming-replication-and-high-availability.md"
+    },
+    {
+      "fragment": "",
+      "link": "chapters/11-backup-restore-pitr-and-disaster-recovery.md",
+      "source": "MASTER-TOC.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/chapters/11-backup-restore-pitr-and-disaster-recovery.md"
+    },
+    {
+      "fragment": "",
+      "link": "chapters/12-monitoring-alerting-and-observability.md",
+      "source": "MASTER-TOC.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/chapters/12-monitoring-alerting-and-observability.md"
+    },
+    {
+      "fragment": "",
+      "link": "chapters/13-vacuum-autovacuum-bloat-and-maintenance.md",
+      "source": "MASTER-TOC.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/chapters/13-vacuum-autovacuum-bloat-and-maintenance.md"
+    },
+    {
+      "fragment": "",
+      "link": "chapters/14-troubleshooting-and-incident-response.md",
+      "source": "MASTER-TOC.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/chapters/14-troubleshooting-and-incident-response.md"
+    },
+    {
+      "fragment": "",
+      "link": "labs/chapter-14/README.md",
+      "source": "MASTER-TOC.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-14/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "chapters/15-fleet-inventory-and-governance.md",
+      "source": "MASTER-TOC.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/chapters/15-fleet-inventory-and-governance.md"
+    },
+    {
+      "fragment": "",
+      "link": "labs/chapter-15/README.md",
+      "source": "MASTER-TOC.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-15/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "chapters/16-security-roles-secrets-and-compliance.md",
+      "source": "MASTER-TOC.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/chapters/16-security-roles-secrets-and-compliance.md"
+    },
+    {
+      "fragment": "",
+      "link": "labs/chapter-16/README.md",
+      "source": "MASTER-TOC.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-16/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "chapters/17-lifecycle-upgrades-and-automation.md",
+      "source": "MASTER-TOC.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/chapters/17-lifecycle-upgrades-and-automation.md"
+    },
+    {
+      "fragment": "",
+      "link": "labs/chapter-17/README.md",
+      "source": "MASTER-TOC.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-17/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "chapters/18-capacity-planning-performance-and-finops.md",
+      "source": "MASTER-TOC.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/chapters/18-capacity-planning-performance-and-finops.md"
+    },
+    {
+      "fragment": "",
+      "link": "labs/chapter-18/README.md",
+      "source": "MASTER-TOC.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-18/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "chapters/19-application-requirement-gathering-and-database-design.md",
+      "source": "MASTER-TOC.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/chapters/19-application-requirement-gathering-and-database-design.md"
+    },
+    {
+      "fragment": "",
+      "link": "labs/chapter-19/README.md",
+      "source": "MASTER-TOC.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-19/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "chapters/20-enterprise-postgresql-dbre-sre-capstone.md",
+      "source": "MASTER-TOC.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/chapters/20-enterprise-postgresql-dbre-sre-capstone.md"
+    },
+    {
+      "fragment": "",
+      "link": "labs/chapter-20/README.md",
+      "source": "MASTER-TOC.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-20/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../README.md",
+      "source": "MASTER-TOC.md",
+      "status": "present",
+      "target": "postgresql/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "STATUS-TRACKER.md",
+      "source": "POSTGRESQL-18-BASELINE.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/STATUS-TRACKER.md"
+    },
+    {
+      "fragment": "",
+      "link": "POSTGRESQL-18-BASELINE.md",
+      "source": "README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/POSTGRESQL-18-BASELINE.md"
+    },
+    {
+      "fragment": "",
+      "link": "../README.md",
+      "source": "README.md",
+      "status": "present",
+      "target": "postgresql/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "MASTER-TOC.md",
+      "source": "README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/MASTER-TOC.md"
+    },
+    {
+      "fragment": "",
+      "link": "STATUS-TRACKER.md",
+      "source": "README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/STATUS-TRACKER.md"
+    },
+    {
+      "fragment": "",
+      "link": "chapters/01-postgresql-fundamentals-and-architecture.md",
+      "source": "README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/chapters/01-postgresql-fundamentals-and-architecture.md"
+    },
+    {
+      "fragment": "",
+      "link": "labs/chapter-01/README.md",
+      "source": "README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-01/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "chapters/02-databases-schemas-tables-and-relationships.md",
+      "source": "README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/chapters/02-databases-schemas-tables-and-relationships.md"
+    },
+    {
+      "fragment": "",
+      "link": "labs/chapter-02/README.md",
+      "source": "README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-02/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "chapters/03-sql-transactions-acid-and-mvcc.md",
+      "source": "README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/chapters/03-sql-transactions-acid-and-mvcc.md"
+    },
+    {
+      "fragment": "",
+      "link": "labs/chapter-03/README.md",
+      "source": "README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-03/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "chapters/04-postgresql-internals-wal-buffers-and-checkpoints.md",
+      "source": "README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/chapters/04-postgresql-internals-wal-buffers-and-checkpoints.md"
+    },
+    {
+      "fragment": "",
+      "link": "labs/chapter-04/README.md",
+      "source": "README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-04/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "chapters/05-indexes-query-plans-and-performance.md",
+      "source": "README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/chapters/05-indexes-query-plans-and-performance.md"
+    },
+    {
+      "fragment": "",
+      "link": "labs/chapter-05/README.md",
+      "source": "README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-05/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "chapters/06-postgresql-on-bare-metal.md",
+      "source": "README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/chapters/06-postgresql-on-bare-metal.md"
+    },
+    {
+      "fragment": "",
+      "link": "labs/chapter-06/README.md",
+      "source": "README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-06/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "chapters/07-postgresql-on-aws-rds.md",
+      "source": "README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/chapters/07-postgresql-on-aws-rds.md"
+    },
+    {
+      "fragment": "",
+      "link": "labs/chapter-07/README.md",
+      "source": "README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-07/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "chapters/08-postgresql-on-kubernetes.md",
+      "source": "README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/chapters/08-postgresql-on-kubernetes.md"
+    },
+    {
+      "fragment": "",
+      "link": "labs/chapter-08/README.md",
+      "source": "README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-08/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "chapters/09-selecting-the-right-enterprise-postgresql-architecture.md",
+      "source": "README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/chapters/09-selecting-the-right-enterprise-postgresql-architecture.md"
+    },
+    {
+      "fragment": "",
+      "link": "labs/chapter-09/README.md",
+      "source": "README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-09/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "chapters/10-streaming-replication-and-high-availability.md",
+      "source": "README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/chapters/10-streaming-replication-and-high-availability.md"
+    },
+    {
+      "fragment": "",
+      "link": "labs/chapter-10/README.md",
+      "source": "README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-10/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "chapters/11-backup-restore-pitr-and-disaster-recovery.md",
+      "source": "README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/chapters/11-backup-restore-pitr-and-disaster-recovery.md"
+    },
+    {
+      "fragment": "",
+      "link": "labs/chapter-11/README.md",
+      "source": "README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-11/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "chapters/12-monitoring-alerting-and-observability.md",
+      "source": "README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/chapters/12-monitoring-alerting-and-observability.md"
+    },
+    {
+      "fragment": "",
+      "link": "labs/chapter-12/README.md",
+      "source": "README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-12/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "chapters/13-vacuum-autovacuum-bloat-and-maintenance.md",
+      "source": "README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/chapters/13-vacuum-autovacuum-bloat-and-maintenance.md"
+    },
+    {
+      "fragment": "",
+      "link": "labs/chapter-13/README.md",
+      "source": "README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-13/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "chapters/14-troubleshooting-and-incident-response.md",
+      "source": "README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/chapters/14-troubleshooting-and-incident-response.md"
+    },
+    {
+      "fragment": "",
+      "link": "labs/chapter-14/README.md",
+      "source": "README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-14/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "chapters/15-fleet-inventory-and-governance.md",
+      "source": "README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/chapters/15-fleet-inventory-and-governance.md"
+    },
+    {
+      "fragment": "",
+      "link": "labs/chapter-15/README.md",
+      "source": "README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-15/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "chapters/16-security-roles-secrets-and-compliance.md",
+      "source": "README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/chapters/16-security-roles-secrets-and-compliance.md"
+    },
+    {
+      "fragment": "",
+      "link": "labs/chapter-16/README.md",
+      "source": "README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-16/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "chapters/17-lifecycle-upgrades-and-automation.md",
+      "source": "README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/chapters/17-lifecycle-upgrades-and-automation.md"
+    },
+    {
+      "fragment": "",
+      "link": "labs/chapter-17/README.md",
+      "source": "README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-17/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "chapters/18-capacity-planning-performance-and-finops.md",
+      "source": "README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/chapters/18-capacity-planning-performance-and-finops.md"
+    },
+    {
+      "fragment": "",
+      "link": "labs/chapter-18/README.md",
+      "source": "README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-18/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "chapters/19-application-requirement-gathering-and-database-design.md",
+      "source": "README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/chapters/19-application-requirement-gathering-and-database-design.md"
+    },
+    {
+      "fragment": "",
+      "link": "labs/chapter-19/README.md",
+      "source": "README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-19/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "chapters/20-enterprise-postgresql-dbre-sre-capstone.md",
+      "source": "README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/chapters/20-enterprise-postgresql-dbre-sre-capstone.md"
+    },
+    {
+      "fragment": "",
+      "link": "labs/chapter-20/README.md",
+      "source": "README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-20/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "POSTGRESQL-18-BASELINE.md",
+      "source": "README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/POSTGRESQL-18-BASELINE.md"
+    },
+    {
+      "fragment": "",
+      "link": "POSTGRESQL-18-BASELINE.md",
+      "source": "STATUS-TRACKER.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/POSTGRESQL-18-BASELINE.md"
+    },
+    {
+      "fragment": "",
+      "link": "validation/semantic-review-progress.md",
+      "source": "STATUS-TRACKER.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/validation/semantic-review-progress.md"
+    },
+    {
+      "fragment": "",
+      "link": "validation/reference-resolution-audit.md",
+      "source": "STATUS-TRACKER.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/validation/reference-resolution-audit.md"
+    },
+    {
+      "fragment": "",
+      "link": "POSTGRESQL-18-BASELINE.md",
+      "source": "STATUS-TRACKER.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/POSTGRESQL-18-BASELINE.md"
+    },
+    {
+      "fragment": "",
+      "link": "../PROGRESS.md",
+      "source": "STATUS-TRACKER.md",
+      "status": "present",
+      "target": "postgresql/PROGRESS.md"
+    },
+    {
+      "fragment": "",
+      "link": "../README.md",
+      "source": "chapters/01-postgresql-fundamentals-and-architecture.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../labs/chapter-01/README.md",
+      "source": "chapters/01-postgresql-fundamentals-and-architecture.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-01/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../STATUS-TRACKER.md",
+      "source": "chapters/01-postgresql-fundamentals-and-architecture.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/STATUS-TRACKER.md"
+    },
+    {
+      "fragment": "",
+      "link": "../labs/chapter-01/README.md",
+      "source": "chapters/01-postgresql-fundamentals-and-architecture.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-01/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../../chapters/002-architecture-processes-memory-storage-and-wal.md",
+      "source": "chapters/01-postgresql-fundamentals-and-architecture.md",
+      "status": "present",
+      "target": "postgresql/chapters/002-architecture-processes-memory-storage-and-wal.md"
+    },
+    {
+      "fragment": "",
+      "link": "../../chapters/004-build-a-reproducible-postgresql-operations-lab.md",
+      "source": "chapters/01-postgresql-fundamentals-and-architecture.md",
+      "status": "present",
+      "target": "postgresql/chapters/004-build-a-reproducible-postgresql-operations-lab.md"
+    },
+    {
+      "fragment": "",
+      "link": "../README.md",
+      "source": "chapters/02-databases-schemas-tables-and-relationships.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../MASTER-TOC.md",
+      "source": "chapters/02-databases-schemas-tables-and-relationships.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/MASTER-TOC.md"
+    },
+    {
+      "fragment": "",
+      "link": "../labs/chapter-02/README.md",
+      "source": "chapters/02-databases-schemas-tables-and-relationships.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-02/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../STATUS-TRACKER.md",
+      "source": "chapters/02-databases-schemas-tables-and-relationships.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/STATUS-TRACKER.md"
+    },
+    {
+      "fragment": "",
+      "link": "../labs/chapter-02/README.md",
+      "source": "chapters/02-databases-schemas-tables-and-relationships.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-02/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../labs/chapter-02/README.md",
+      "source": "chapters/02-databases-schemas-tables-and-relationships.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-02/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../../chapters/031-b-tree-and-other-index-types-operational-tradeoffs.md",
+      "source": "chapters/02-databases-schemas-tables-and-relationships.md",
+      "status": "present",
+      "target": "postgresql/chapters/031-b-tree-and-other-index-types-operational-tradeoffs.md"
+    },
+    {
+      "fragment": "",
+      "link": "../README.md",
+      "source": "chapters/03-sql-transactions-acid-and-mvcc.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../MASTER-TOC.md",
+      "source": "chapters/03-sql-transactions-acid-and-mvcc.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/MASTER-TOC.md"
+    },
+    {
+      "fragment": "",
+      "link": "../labs/chapter-03/README.md",
+      "source": "chapters/03-sql-transactions-acid-and-mvcc.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-03/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../STATUS-TRACKER.md",
+      "source": "chapters/03-sql-transactions-acid-and-mvcc.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/STATUS-TRACKER.md"
+    },
+    {
+      "fragment": "",
+      "link": "../labs/chapter-03/README.md",
+      "source": "chapters/03-sql-transactions-acid-and-mvcc.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-03/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../labs/chapter-03/README.md",
+      "source": "chapters/03-sql-transactions-acid-and-mvcc.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-03/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../../chapters/016-mvcc-snapshots-and-tuple-visibility.md",
+      "source": "chapters/03-sql-transactions-acid-and-mvcc.md",
+      "status": "present",
+      "target": "postgresql/chapters/016-mvcc-snapshots-and-tuple-visibility.md"
+    },
+    {
+      "fragment": "",
+      "link": "../README.md",
+      "source": "chapters/04-postgresql-internals-wal-buffers-and-checkpoints.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../MASTER-TOC.md",
+      "source": "chapters/04-postgresql-internals-wal-buffers-and-checkpoints.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/MASTER-TOC.md"
+    },
+    {
+      "fragment": "",
+      "link": "../labs/chapter-04/README.md",
+      "source": "chapters/04-postgresql-internals-wal-buffers-and-checkpoints.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-04/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../STATUS-TRACKER.md",
+      "source": "chapters/04-postgresql-internals-wal-buffers-and-checkpoints.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/STATUS-TRACKER.md"
+    },
+    {
+      "fragment": "",
+      "link": "../labs/chapter-04/README.md",
+      "source": "chapters/04-postgresql-internals-wal-buffers-and-checkpoints.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-04/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../labs/chapter-04/README.md",
+      "source": "chapters/04-postgresql-internals-wal-buffers-and-checkpoints.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-04/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../README.md",
+      "source": "chapters/05-indexes-query-plans-and-performance.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../MASTER-TOC.md",
+      "source": "chapters/05-indexes-query-plans-and-performance.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/MASTER-TOC.md"
+    },
+    {
+      "fragment": "",
+      "link": "../labs/chapter-05/README.md",
+      "source": "chapters/05-indexes-query-plans-and-performance.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-05/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../STATUS-TRACKER.md",
+      "source": "chapters/05-indexes-query-plans-and-performance.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/STATUS-TRACKER.md"
+    },
+    {
+      "fragment": "",
+      "link": "../labs/chapter-05/README.md",
+      "source": "chapters/05-indexes-query-plans-and-performance.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-05/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../labs/chapter-05/README.md",
+      "source": "chapters/05-indexes-query-plans-and-performance.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-05/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../README.md",
+      "source": "chapters/06-postgresql-on-bare-metal.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../MASTER-TOC.md",
+      "source": "chapters/06-postgresql-on-bare-metal.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/MASTER-TOC.md"
+    },
+    {
+      "fragment": "",
+      "link": "../labs/chapter-06/README.md",
+      "source": "chapters/06-postgresql-on-bare-metal.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-06/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../STATUS-TRACKER.md",
+      "source": "chapters/06-postgresql-on-bare-metal.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/STATUS-TRACKER.md"
+    },
+    {
+      "fragment": "",
+      "link": "../labs/chapter-06/README.md",
+      "source": "chapters/06-postgresql-on-bare-metal.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-06/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../labs/chapter-06/README.md",
+      "source": "chapters/06-postgresql-on-bare-metal.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-06/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../README.md",
+      "source": "chapters/07-postgresql-on-aws-rds.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../MASTER-TOC.md",
+      "source": "chapters/07-postgresql-on-aws-rds.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/MASTER-TOC.md"
+    },
+    {
+      "fragment": "",
+      "link": "../labs/chapter-07/README.md",
+      "source": "chapters/07-postgresql-on-aws-rds.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-07/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../STATUS-TRACKER.md",
+      "source": "chapters/07-postgresql-on-aws-rds.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/STATUS-TRACKER.md"
+    },
+    {
+      "fragment": "",
+      "link": "../labs/chapter-07/README.md",
+      "source": "chapters/07-postgresql-on-aws-rds.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-07/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../labs/chapter-07/README.md",
+      "source": "chapters/07-postgresql-on-aws-rds.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-07/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../README.md",
+      "source": "chapters/08-postgresql-on-kubernetes.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../MASTER-TOC.md",
+      "source": "chapters/08-postgresql-on-kubernetes.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/MASTER-TOC.md"
+    },
+    {
+      "fragment": "",
+      "link": "../labs/chapter-08/README.md",
+      "source": "chapters/08-postgresql-on-kubernetes.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-08/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../STATUS-TRACKER.md",
+      "source": "chapters/08-postgresql-on-kubernetes.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/STATUS-TRACKER.md"
+    },
+    {
+      "fragment": "",
+      "link": "../labs/chapter-08/README.md",
+      "source": "chapters/08-postgresql-on-kubernetes.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-08/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../labs/chapter-08/cluster-example.yaml",
+      "source": "chapters/08-postgresql-on-kubernetes.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-08/cluster-example.yaml"
+    },
+    {
+      "fragment": "",
+      "link": "../labs/chapter-08/README.md",
+      "source": "chapters/08-postgresql-on-kubernetes.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-08/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../POSTGRESQL-18-BASELINE.md",
+      "source": "chapters/09-selecting-the-right-enterprise-postgresql-architecture.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/POSTGRESQL-18-BASELINE.md"
+    },
+    {
+      "fragment": "",
+      "link": "../README.md",
+      "source": "chapters/09-selecting-the-right-enterprise-postgresql-architecture.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../MASTER-TOC.md",
+      "source": "chapters/09-selecting-the-right-enterprise-postgresql-architecture.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/MASTER-TOC.md"
+    },
+    {
+      "fragment": "",
+      "link": "../labs/chapter-09/README.md",
+      "source": "chapters/09-selecting-the-right-enterprise-postgresql-architecture.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-09/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../STATUS-TRACKER.md",
+      "source": "chapters/09-selecting-the-right-enterprise-postgresql-architecture.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/STATUS-TRACKER.md"
+    },
+    {
+      "fragment": "",
+      "link": "../labs/chapter-09/README.md",
+      "source": "chapters/09-selecting-the-right-enterprise-postgresql-architecture.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-09/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../labs/chapter-09/README.md",
+      "source": "chapters/09-selecting-the-right-enterprise-postgresql-architecture.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-09/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../MASTER-TOC.md",
+      "source": "chapters/09-selecting-the-right-enterprise-postgresql-architecture.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/MASTER-TOC.md"
+    },
+    {
+      "fragment": "",
+      "link": "../POSTGRESQL-18-BASELINE.md",
+      "source": "chapters/10-streaming-replication-and-high-availability.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/POSTGRESQL-18-BASELINE.md"
+    },
+    {
+      "fragment": "",
+      "link": "../README.md",
+      "source": "chapters/10-streaming-replication-and-high-availability.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../MASTER-TOC.md",
+      "source": "chapters/10-streaming-replication-and-high-availability.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/MASTER-TOC.md"
+    },
+    {
+      "fragment": "",
+      "link": "../labs/chapter-10/README.md",
+      "source": "chapters/10-streaming-replication-and-high-availability.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-10/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../STATUS-TRACKER.md",
+      "source": "chapters/10-streaming-replication-and-high-availability.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/STATUS-TRACKER.md"
+    },
+    {
+      "fragment": "",
+      "link": "../labs/chapter-10/README.md",
+      "source": "chapters/10-streaming-replication-and-high-availability.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-10/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../labs/chapter-10/README.md",
+      "source": "chapters/10-streaming-replication-and-high-availability.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-10/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../README.md",
+      "source": "chapters/11-backup-restore-pitr-and-disaster-recovery.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../MASTER-TOC.md",
+      "source": "chapters/11-backup-restore-pitr-and-disaster-recovery.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/MASTER-TOC.md"
+    },
+    {
+      "fragment": "",
+      "link": "../labs/chapter-11/README.md",
+      "source": "chapters/11-backup-restore-pitr-and-disaster-recovery.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-11/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../STATUS-TRACKER.md",
+      "source": "chapters/11-backup-restore-pitr-and-disaster-recovery.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/STATUS-TRACKER.md"
+    },
+    {
+      "fragment": "",
+      "link": "../labs/chapter-11/README.md",
+      "source": "chapters/11-backup-restore-pitr-and-disaster-recovery.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-11/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../labs/chapter-11/README.md",
+      "source": "chapters/11-backup-restore-pitr-and-disaster-recovery.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-11/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../README.md",
+      "source": "chapters/12-monitoring-alerting-and-observability.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../MASTER-TOC.md",
+      "source": "chapters/12-monitoring-alerting-and-observability.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/MASTER-TOC.md"
+    },
+    {
+      "fragment": "",
+      "link": "../labs/chapter-12/README.md",
+      "source": "chapters/12-monitoring-alerting-and-observability.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-12/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../STATUS-TRACKER.md",
+      "source": "chapters/12-monitoring-alerting-and-observability.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/STATUS-TRACKER.md"
+    },
+    {
+      "fragment": "",
+      "link": "../labs/chapter-12/README.md",
+      "source": "chapters/12-monitoring-alerting-and-observability.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-12/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../labs/chapter-12/README.md",
+      "source": "chapters/12-monitoring-alerting-and-observability.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-12/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../README.md",
+      "source": "chapters/13-vacuum-autovacuum-bloat-and-maintenance.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../MASTER-TOC.md",
+      "source": "chapters/13-vacuum-autovacuum-bloat-and-maintenance.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/MASTER-TOC.md"
+    },
+    {
+      "fragment": "",
+      "link": "../labs/chapter-13/README.md",
+      "source": "chapters/13-vacuum-autovacuum-bloat-and-maintenance.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-13/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../STATUS-TRACKER.md",
+      "source": "chapters/13-vacuum-autovacuum-bloat-and-maintenance.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/STATUS-TRACKER.md"
+    },
+    {
+      "fragment": "",
+      "link": "../labs/chapter-13/README.md",
+      "source": "chapters/13-vacuum-autovacuum-bloat-and-maintenance.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-13/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../labs/chapter-13/README.md",
+      "source": "chapters/13-vacuum-autovacuum-bloat-and-maintenance.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-13/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../README.md",
+      "source": "chapters/14-troubleshooting-and-incident-response.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../MASTER-TOC.md",
+      "source": "chapters/14-troubleshooting-and-incident-response.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/MASTER-TOC.md"
+    },
+    {
+      "fragment": "",
+      "link": "../labs/chapter-14/README.md",
+      "source": "chapters/14-troubleshooting-and-incident-response.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-14/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../STATUS-TRACKER.md",
+      "source": "chapters/14-troubleshooting-and-incident-response.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/STATUS-TRACKER.md"
+    },
+    {
+      "fragment": "",
+      "link": "../labs/chapter-14/README.md",
+      "source": "chapters/14-troubleshooting-and-incident-response.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-14/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../labs/chapter-14/README.md",
+      "source": "chapters/14-troubleshooting-and-incident-response.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-14/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../labs/chapter-15/README.md",
+      "source": "chapters/15-fleet-inventory-and-governance.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-15/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../labs/chapter-15/inventory.sql",
+      "source": "chapters/15-fleet-inventory-and-governance.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-15/inventory.sql"
+    },
+    {
+      "fragment": "",
+      "link": "../labs/chapter-15/drift.sql",
+      "source": "chapters/15-fleet-inventory-and-governance.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-15/drift.sql"
+    },
+    {
+      "fragment": "",
+      "link": "../labs/chapter-16/README.md",
+      "source": "chapters/16-security-roles-secrets-and-compliance.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-16/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../labs/chapter-17/README.md",
+      "source": "chapters/17-lifecycle-upgrades-and-automation.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-17/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../labs/chapter-18/README.md",
+      "source": "chapters/18-capacity-planning-performance-and-finops.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-18/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../labs/chapter-19/README.md",
+      "source": "chapters/19-application-requirement-gathering-and-database-design.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-19/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../labs/chapter-20/README.md",
+      "source": "chapters/20-enterprise-postgresql-dbre-sre-capstone.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-20/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../../chapters/01-postgresql-fundamentals-and-architecture.md",
+      "source": "labs/chapter-01/README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/chapters/01-postgresql-fundamentals-and-architecture.md"
+    },
+    {
+      "fragment": "",
+      "link": "../../chapters/02-databases-schemas-tables-and-relationships.md",
+      "source": "labs/chapter-02/README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/chapters/02-databases-schemas-tables-and-relationships.md"
+    },
+    {
+      "fragment": "",
+      "link": "../../README.md",
+      "source": "labs/chapter-02/README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../chapter-01/README.md",
+      "source": "labs/chapter-02/README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-01/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../../chapters/03-sql-transactions-acid-and-mvcc.md",
+      "source": "labs/chapter-03/README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/chapters/03-sql-transactions-acid-and-mvcc.md"
+    },
+    {
+      "fragment": "",
+      "link": "../chapter-02/README.md",
+      "source": "labs/chapter-03/README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-02/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../../chapters/04-postgresql-internals-wal-buffers-and-checkpoints.md",
+      "source": "labs/chapter-04/README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/chapters/04-postgresql-internals-wal-buffers-and-checkpoints.md"
+    },
+    {
+      "fragment": "",
+      "link": "../chapter-01/README.md",
+      "source": "labs/chapter-04/README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-01/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../../chapters/05-indexes-query-plans-and-performance.md",
+      "source": "labs/chapter-05/README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/chapters/05-indexes-query-plans-and-performance.md"
+    },
+    {
+      "fragment": "",
+      "link": "../../README.md",
+      "source": "labs/chapter-05/README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../../chapters/06-postgresql-on-bare-metal.md",
+      "source": "labs/chapter-06/README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/chapters/06-postgresql-on-bare-metal.md"
+    },
+    {
+      "fragment": "",
+      "link": "../../README.md",
+      "source": "labs/chapter-06/README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../../chapters/07-postgresql-on-aws-rds.md",
+      "source": "labs/chapter-07/README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/chapters/07-postgresql-on-aws-rds.md"
+    },
+    {
+      "fragment": "",
+      "link": "../chapter-01/README.md",
+      "source": "labs/chapter-07/README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-01/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../../chapters/08-postgresql-on-kubernetes.md",
+      "source": "labs/chapter-08/README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/chapters/08-postgresql-on-kubernetes.md"
+    },
+    {
+      "fragment": "",
+      "link": "cluster-example.yaml",
+      "source": "labs/chapter-08/README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-08/cluster-example.yaml"
+    },
+    {
+      "fragment": "",
+      "link": "../../README.md",
+      "source": "labs/chapter-08/README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "cluster-example.yaml",
+      "source": "labs/chapter-08/README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-08/cluster-example.yaml"
+    },
+    {
+      "fragment": "",
+      "link": "../../chapters/09-selecting-the-right-enterprise-postgresql-architecture.md",
+      "source": "labs/chapter-09/README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/chapters/09-selecting-the-right-enterprise-postgresql-architecture.md"
+    },
+    {
+      "fragment": "",
+      "link": "../chapter-01/README.md",
+      "source": "labs/chapter-09/README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-01/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../../POSTGRESQL-18-BASELINE.md",
+      "source": "labs/chapter-10/README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/POSTGRESQL-18-BASELINE.md"
+    },
+    {
+      "fragment": "",
+      "link": "../../chapters/10-streaming-replication-and-high-availability.md",
+      "source": "labs/chapter-10/README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/chapters/10-streaming-replication-and-high-availability.md"
+    },
+    {
+      "fragment": "",
+      "link": "../../README.md",
+      "source": "labs/chapter-10/README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../../chapters/11-backup-restore-pitr-and-disaster-recovery.md",
+      "source": "labs/chapter-11/README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/chapters/11-backup-restore-pitr-and-disaster-recovery.md"
+    },
+    {
+      "fragment": "",
+      "link": "../../README.md",
+      "source": "labs/chapter-11/README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../../chapters/12-monitoring-alerting-and-observability.md",
+      "source": "labs/chapter-12/README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/chapters/12-monitoring-alerting-and-observability.md"
+    },
+    {
+      "fragment": "",
+      "link": "../../README.md",
+      "source": "labs/chapter-12/README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../../chapters/13-vacuum-autovacuum-bloat-and-maintenance.md",
+      "source": "labs/chapter-13/README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/chapters/13-vacuum-autovacuum-bloat-and-maintenance.md"
+    },
+    {
+      "fragment": "",
+      "link": "../../README.md",
+      "source": "labs/chapter-13/README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../../chapters/14-troubleshooting-and-incident-response.md",
+      "source": "labs/chapter-14/README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/chapters/14-troubleshooting-and-incident-response.md"
+    },
+    {
+      "fragment": "",
+      "link": "../../README.md",
+      "source": "labs/chapter-14/README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/README.md"
+    },
+    {
+      "fragment": "",
+      "link": "../../STATUS-TRACKER.md",
+      "source": "labs/chapter-14/README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/STATUS-TRACKER.md"
+    },
+    {
+      "fragment": "",
+      "link": "../../chapters/15-fleet-inventory-and-governance.md",
+      "source": "labs/chapter-15/README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/chapters/15-fleet-inventory-and-governance.md"
+    },
+    {
+      "fragment": "",
+      "link": "../../chapters/20-enterprise-postgresql-dbre-sre-capstone.md",
+      "source": "labs/chapter-20/README.md",
+      "status": "present",
+      "target": "postgresql/postgresql-dbre-sre-enterprise-learning-path/chapters/20-enterprise-postgresql-dbre-sre-capstone.md"
+    }
+  ],
+  "method": "Pandoc GFM AST Link/Image/HTML link extraction; Git index relative file target existence; GFM AST internal anchor check; external bounded HTTP GET + HTML title/ID parse. Not build or human semantic acceptance."
+}

@@ -1,58 +1,63 @@
 # Chapter 02 Lab — Relational Database Design and Safe Constraints
 
-**Duration:** ~25 minutes within the 60-minute lesson · **Audience:** Beginner DBRE/SRE · **Runtime:** PostgreSQL 17  
+**Duration:** ~25 minutes within the 60-minute lesson · **Audience:** Beginner DBRE/SRE · **Runtime:** PostgreSQL 18  
 **Status:** Instructions written; not executed. Do not treat expected results as observed results.
 
 [Chapter 02](../../chapters/02-databases-schemas-tables-and-relationships.md) · [Course home](../../README.md)
 
 ## Safety and prerequisite checks
 
-Run only against the explicitly disposable Docker container created in [Chapter 01](../chapter-01/README.md), named `pg-fleet-lab`. This lab creates a **separate** database, `training_ch02`; it does not modify the Chapter 01 `appdb` database.
+Run only against the explicitly disposable Docker container created in [Chapter 01](../chapter-01/README.md), named `pg18-fleet-lab`. This lab creates a **separate** database, `training_ch02`; it does not modify the Chapter 01 `appdb` database.
 
-**Version compatibility gate (PostgreSQL 18 migration):** Chapter 01 now provisions a PostgreSQL 18 container with a new volume mounted at `/var/lib/postgresql`, while this Chapter 02 procedure still checks for `postgres:17` and the legacy `/var/lib/postgresql/data` mount. **Do not run Chapter 02 against the source-migrated Chapter 01 container or weaken the identity checks to make it pass.** The shared-container prerequisite is currently unsatisfied. Keep this lab source-only/pending until its own commands, expected results, and version-specific mount checks are migrated and reviewed for PostgreSQL 18, then execute only in an approved disposable environment. The PostgreSQL 17 steps below are retained as historical instructions, not PG18 execution evidence.
+**Version policy:** The Chapter 01 PostgreSQL 18 setup creates a distinct training volume mounted at `/var/lib/postgresql`. Never attach or reuse a PostgreSQL 17 data volume. This migrated source has not been executed.
 
 Use PowerShell and Docker Desktop (Linux containers). No production credentials or customer data.
 
-Before running any SQL, retrieve the **full container ID and Docker context recorded during Chapter 01 creation**. Do not infer ownership from the container name, a successful readiness check, or the training label alone. Replace the two placeholders below with the retained values; never copy an ID from the current lookup into the expected-ID variable.
+Before running any SQL, retrieve the **full container ID, immutable image ID, and Docker context recorded during Chapter 01 creation**. Do not infer ownership from the container name, a successful readiness check, or the training label alone. Enter retained values when prompted; never copy an ID from the current lookup into the expected-ID variable.
 
 ```powershell
 $ErrorActionPreference = 'Stop'
-$expectedContext = '<recorded Chapter 01 Docker context>'
-$expectedId = '<recorded Chapter 01 full container ID>'
-if ($expectedContext -like '<*' -or $expectedId -like '<*') { throw 'Supply retained Chapter 01 creation evidence first' }
+$expectedContext = Read-Host 'Recorded Chapter 01 Docker context'
+$expectedId = Read-Host 'Recorded Chapter 01 full container ID'
+$expectedImageId = Read-Host 'Recorded Chapter 01 immutable image ID (sha256:...)'
+if (-not $expectedContext -or $expectedId -notmatch '^[a-f0-9]{64}$' -or
+    $expectedImageId -notmatch '^sha256:[a-f0-9]{64}$') { throw 'Missing or invalid retained Chapter 01 evidence' }
 $context = docker context show
-if ($LASTEXITCODE -ne 0 -or $context -ne $expectedContext) { throw 'Docker context differs from Chapter 01 evidence' }
-docker context inspect $context
-if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect Docker endpoint' }
-# Manually confirm this endpoint is the approved, local, disposable Docker engine.
-$engine = docker info --format '{{.OSType}}'
-if ($LASTEXITCODE -ne 0 -or $engine -ne 'linux') { throw 'Linux Docker engine required' }
-$id = docker inspect --type container --format '{{.Id}}' pg-fleet-lab
-if ($LASTEXITCODE -ne 0 -or $id -ne $expectedId) { throw 'Container identity mismatch' }
-$label = docker inspect --type container --format '{{index .Config.Labels "dbre.training"}}' $id
-if ($LASTEXITCODE -ne 0 -or $label -ne 'postgresql-enterprise-ch01') { throw 'Training label mismatch' }
-$image = docker inspect --type container --format '{{.Config.Image}}' $id
-if ($LASTEXITCODE -ne 0 -or $image -ne 'postgres:17') { throw 'Unexpected PostgreSQL image' }
-$volume = docker inspect --type container --format '{{range .Mounts}}{{if eq .Destination "/var/lib/postgresql/data"}}{{.Name}}{{end}}{{end}}' $id
-if ($LASTEXITCODE -ne 0 -or $volume -ne 'pg_fleet_data') { throw 'Unexpected PostgreSQL data mount' }
-$state = docker inspect --type container --format '{{.State.Running}}' $id
-if ($LASTEXITCODE -ne 0 -or $state -ne 'true') { throw 'Lab container not running' }
-docker exec $id pg_isready -U postgres
-if ($LASTEXITCODE -ne 0) { throw 'PostgreSQL is not ready' }
-$identityResult = @(docker exec $id psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres -tA -F '|' -c "SELECT current_setting('server_version_num')::int / 10000, pg_is_in_recovery();")
-if ($LASTEXITCODE -ne 0 -or $identityResult.Count -ne 1 -or $identityResult[0].Trim() -ne '17|f') {
-  throw 'PostgreSQL 17 primary identity check failed; do not execute this historical lab'
+if ($LASTEXITCODE -ne 0 -or $context -ne $expectedContext) { throw 'Docker context mismatch' }
+docker context inspect $expectedContext
+if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect Docker context' }
+# Manually verify the endpoint is the original, locally owned disposable Docker engine.
+$engine = docker --context $expectedContext info --format '{{.OSType}}'
+if ($LASTEXITCODE -ne 0 -or $engine -ne 'linux') { throw 'Linux container engine required' }
+$cJson = docker --context $expectedContext inspect --type container --format '{{json .}}' $expectedId
+if ($LASTEXITCODE -ne 0 -or -not $cJson) { throw 'Cannot inspect retained container ID' }
+# This JSON contains environment variables. Do not print or publish it.
+$c = $cJson | ConvertFrom-Json
+if ($c.Id -ne $expectedId -or $c.Name -ne '/pg18-fleet-lab' -or
+    $c.Config.Labels.'dbre.training' -ne 'postgresql-enterprise-ch01' -or
+    $c.Config.Image -ne 'postgres:18' -or $c.Image -ne $expectedImageId -or
+    -not $c.State.Running) { throw 'Training container identity, image or state mismatch' }
+if (@($c.Mounts).Count -ne 1 -or $c.Mounts[0].Type -ne 'volume' -or
+    $c.Mounts[0].Name -ne 'pg18_fleet_data' -or $c.Mounts[0].Destination -ne '/var/lib/postgresql') {
+    throw 'Unexpected or additional data mount; do not use a PostgreSQL 17 volume'
+}
+docker --context $expectedContext exec $expectedId pg_isready -U postgres
+if ($LASTEXITCODE -ne 0) { throw 'PostgreSQL readiness failed' }
+$identity = @(docker --context $expectedContext exec $expectedId psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres -tA -F '|' -c "SELECT current_setting('server_version_num')::int / 10000, pg_is_in_recovery(), current_setting('data_directory');")
+if ($LASTEXITCODE -ne 0 -or $identity.Count -ne 1 -or $identity[0].Trim() -ne '18|f|/var/lib/postgresql/18/docker') {
+    throw 'PostgreSQL 18 primary and data-directory identity not verified'
 }
 ```
 
-**Expected:** a verified Chapter 01 container, PostgreSQL major version `17`, and `f` for `pg_is_in_recovery()`. The PowerShell gate requires exactly one unaligned output row, `17|f`, and stops automatically on any other version or recovery role. If the container is absent, **stop**: the current Chapter 01 setup creates PostgreSQL 18 and cannot satisfy this historical PostgreSQL 17 prerequisite. Do not rerun Chapter 01 expecting a compatible PostgreSQL 17 container, and never adopt, replace, or delete an existing container to proceed. Wait for the scoped Chapter 02 PostgreSQL 18 migration and independent prerequisite review. Keep the recorded context/ID available for the rest of this lab. Keep the same PowerShell session and use `$expectedId` (the immutable ID retained from Chapter 01 creation) for every subsequent `docker exec`, not the mutable container name. If the container is recreated, the Docker context changes, or the retained identity cannot be reverified, stop; do not substitute a newly discovered ID.
+**Expected:** exactly one identity row, `18|f|/var/lib/postgresql/18/docker`, plus the retained creation-time container/image IDs and correct mount. Stop on any failed check; never substitute current lookup values into the retained IDs. Use the explicitly selected Docker context and full immutable container ID for subsequent commands. If the engine/context or container changes, stop and reverify before continuing. If Chapter 01 does not exist, do not adopt or delete another resource. This is a source-migrated procedure, not runtime verification.
+
 
 ## Step 1 — Check and create the chapter database
 
 Check whether it already exists:
 
 ```powershell
-$existingDb = @(docker exec $expectedId psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres -tA -c "SELECT datname FROM pg_database WHERE datname='training_ch02';")
+$existingDb = @(docker --context $expectedContext exec $expectedId psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres -tA -c "SELECT datname FROM pg_database WHERE datname='training_ch02';")
 if ($LASTEXITCODE -ne 0) { throw "Database-existence check failed; do not create anything" }
 if ($existingDb.Count -gt 0) { throw "training_ch02 already exists or output was unexpected; inspect manually before proceeding" }
 ```
@@ -62,7 +67,7 @@ if ($existingDb.Count -gt 0) { throw "training_ch02 already exists or output was
 When no database exists:
 
 ```powershell
-docker exec $expectedId createdb -U postgres training_ch02
+docker --context $expectedContext exec $expectedId createdb -U postgres training_ch02
 if ($LASTEXITCODE -ne 0) { throw 'Database creation failed; stop and inspect without retrying or dropping anything' }
 ```
 
@@ -71,7 +76,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Database creation failed; stop and inspect wit
 Connect:
 
 ```powershell
-docker exec -it $expectedId psql -X -v ON_ERROR_STOP=1 -U postgres -d training_ch02
+docker --context $expectedContext exec -it $expectedId psql -X -v ON_ERROR_STOP=1 -U postgres -d training_ch02
 if ($LASTEXITCODE -ne 0) { throw 'Interactive psql exited with an error; do not claim lab success' }
 ```
 
@@ -216,7 +221,9 @@ FROM retail_lab.orders AS o
 JOIN retail_lab.products AS p ON p.sku = 'SKU-002'
 LIMIT 1;
 
--- Expected ERROR: violates CHECK constraint for quantity > 0
+-- Expected ERROR: CHECK violation; SQLSTATE 23514
+\echo :SQLSTATE
+-- Stop if the SQLSTATE is not 23514; rollback the transaction, do not report success.
 ROLLBACK TO SAVEPOINT before_bad_row;
 COMMIT;
 ```
@@ -238,12 +245,14 @@ SAVEPOINT before_bad_customer;
 INSERT INTO retail_lab.orders (customer_id, status)
 VALUES (-999, 'created');
 
--- Expected ERROR: foreign key violation, no customer -999.
+-- Expected ERROR: foreign-key violation; SQLSTATE 23503
+\echo :SQLSTATE
+-- Stop if the SQLSTATE is not 23503; rollback the transaction, do not report success.
 ROLLBACK TO SAVEPOINT before_bad_customer;
 COMMIT;
 ```
 
-**Expected:** insert rejected; no orphan order created. Do not disable foreign-key enforcement to make the example succeed.
+**Expected:** insert rejected; no orphan order created. Confirm `SELECT count(*) FROM retail_lab.orders;` returns 1 after rollback. Record both exact SQLSTATE codes immediately after the intended failures; a successful insert (00000), unrelated error or changed count fails acceptance. Do not disable foreign-key enforcement to make the example succeed.
 
 ## Step 7 — Explore indexes and statistics
 
