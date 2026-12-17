@@ -1,6 +1,6 @@
 # 30 — Initial Sync Resync and Member Replacement
 
-**Status:** Written; static review complete; runtime lab validation pending  
+**Status:** Documentation accepted (2026-12-17); runtime lab deferred  
 **Part:** 4 — Replication and High Availability  
 **Goal:** Replace one secondary's storage with empty owned volumes, observe logical initial sync, reconcile application state and restore the original member storage.  
 **Audience:** DBREs, SREs and Platform Engineers  
@@ -21,7 +21,7 @@ An ordinary restart reuses existing data and can catch up through retained repli
 | Hostname changes | Controlled member host reconfiguration | DNS/TLS/reachability and full current configuration |
 | Accidental application deletion | Backup/PITR recovery | Recovery point and independently tested backup |
 
-This lab practices empty-storage replacement at the same hostname and member ID. The healthy original volume is retained for restoration. It does not manufacture a stale member, perform a host rename or validate production backup recovery.
+This lab practices empty-storage replacement at the same hostname and member ID. It is a controlled teaching shortcut, not the full production resync procedure: MongoDB's documented self-managed resync workflow removes and re-adds the member as non-voting during initial sync, then restores its voting configuration after catch-up. Do not use the lab shortcut as a production change runbook. The healthy original volume is retained for restoration. It does not manufacture a stale member, perform a host rename or validate production backup recovery.
 
 **Use case:** A secondary disk fails while two healthy members remain. An operator provisions replacement storage and verifies the replacement before considering the maintenance complete.
 
@@ -67,7 +67,8 @@ In the independent mongosh client:
 
 ```javascript
 const hosts30 = ["a:27017", "b:27017", "c:27017"];
-const name30 = "mongodb_enterprise_tutorial_ch30";
+const name30 = "mongodb_enterprise_tutorial_ch30_" + new ObjectId().toHexString();
+print("Record the generated lab database name: " + name30);
 const lab30 = db.getSiblingDB(name30);
 const wc30 = { w: "majority", j: true, wtimeout: 10000 };
 function check30(condition, message) {
@@ -82,7 +83,8 @@ function direct30(host) {
 }
 function status30() { return db.adminCommand({ replSetGetStatus: 1 }); }
 function healthy30(s) {
-  return s && s.ok === 1 && s.set === "rs26" && s.members.length === 3 &&
+  return s && s.ok === 1 && s.set === "rs26" &&
+    Array.isArray(s.members) && s.members.length === 3 &&
     s.members.filter(m => m.health === 1 && m.stateStr === "PRIMARY").length === 1 &&
     s.members.filter(m => m.health === 1 && m.stateStr === "SECONDARY").length === 2;
 }
@@ -106,7 +108,10 @@ function configContract30(cfg) {
     delay: Number(m.secondaryDelaySecs || 0)
   })).sort((a, b) => a.id - b.id) });
 }
-const cfg30 = db.adminCommand({ replSetGetConfig: 1 }).config;
+const cfgResult30 = db.adminCommand({ replSetGetConfig: 1 });
+check30(cfgResult30.ok === 1 && cfgResult30.config,
+        "Replica-set configuration inspection failed");
+const cfg30 = cfgResult30.config;
 check30(cfg30._id === "rs26" && cfg30.members.length === 3 &&
   cfg30.members.every(m => hosts30.includes(m.host) && !m.hidden && !m.arbiterOnly &&
     Number(m.votes === undefined ? 1 : m.votes) === 1 &&
@@ -119,6 +124,7 @@ const start30 = waitHealthy30();
 const target30 = start30.members.find(m => m.stateStr === "SECONDARY").name;
 const service30 = target30.split(":")[0];
 const targetId30 = cfg30.members.find(m => m.host === target30)._id;
+check30(["a", "b", "c"].includes(service30), "Unexpected target service");
 printjson({ version: db.version(), target: target30, memberId: targetId30,
             initialMembers: start30.members.map(m => ({ host: m.name, role: m.stateStr })) });
 ```
@@ -233,7 +239,7 @@ print("REPLACE: docker compose -p mongodb-ch26 -f compose.yaml -f compose.ch30.y
 
 Run the generated STOP then REPLACE commands in the host terminal. Inspect clean shutdown logs; forced timeout termination is a separate outcome. Do not run `down`, `down --volumes`, `rs.initiate`, `rs.remove`, or `rs.add` for this same-identity exercise.
 
-The selected service gets a new container and new empty storage. The old named volumes remain detached. Confirm the replacement's two mounts and unchanged image ID with `docker inspect` using the same target container name. Do not start a second container attached to the original target volumes.
+The selected service gets a new container and new empty storage. Because the member remains configured as a voter in this simplified lab, verify that the two surviving voting data members maintain majority acknowledgement throughout; do not generalize this procedure to production. The old named volumes remain detached. Confirm the replacement's two mounts and unchanged image ID with `docker inspect` using the same target container name. Do not start a second container attached to the original target volumes.
 
 ## 8. Observe initial sync and maintain bounded writes
 
@@ -379,6 +385,9 @@ waitHealthy30(180000);
 verifyAll30();
 check30(configContract30(db.adminCommand({ replSetGetConfig: 1 }).config) ===
         originalContract30, "Final member contract differs");
+check30(lab30.getCollectionNames().length === 1 &&
+        lab30.getCollectionNames()[0] === "events",
+        "Unexpected namespace; refuse destructive cleanup");
 check30(lab30.dropDatabase().ok === 1, "Chapter database cleanup failed");
 for (const host of hosts30) {
   const d = direct30(host).getDB(name30);
@@ -410,7 +419,7 @@ Remove `compose.ch30.yaml` only after successful restoration and detached-volume
 - [ ] Tested premature-completion rejection without a second-member outage.
 - [ ] Restored original mounts, verified catch-up and cleaned only named owned resources.
 
-**Evidence:** config, mount provenance, versions/image, fixture assertions, generated commands, shutdown/sync logs, source/target observations, mutation results, metadata verification and restoration/cleanup. Runtime validation remains pending until executed. Static JavaScript parsing does not test MongoDB behavior. One-host success does not establish production HA or an initial-sync SLA.
+**Evidence:** config, mount provenance, versions/image, fixture assertions, generated commands, shutdown/sync logs, source/target observations, mutation results, metadata verification and restoration/cleanup. Documentation accepted by inspection on 2026-12-17; runtime validation deferred. Static JavaScript parsing does not test MongoDB behavior. One-host success does not establish production HA or an initial-sync SLA.
 
 ## 16. Review questions
 
