@@ -2,7 +2,7 @@
 
 **Audience:** Developers, Data Engineers, DBREs, SREs and Platform Engineers  
 **Workflow:** Planned → Draft → Technical review → Documentation accepted; runtime certification is a separate optional workstream  
-**Progress:** 80/80 written; 23/80 documentation accepted; 0/80 runtime certified (deferred).  
+**Progress:** 80/80 written; 24/80 documentation accepted; 0/80 runtime certified (deferred).  
 **Lab baseline:** MongoDB 8.0 syntax; record exact server, mongosh, driver, tool and operator versions in every lab. Existing 7.0 deployments require their own compatibility review. Enterprise-only exercises require authorized Enterprise binaries and entitlements; Community labs must not claim Enterprise feature validation.
 
 ## Part 1 — Foundations and Architecture
@@ -42,7 +42,7 @@
 | 21 | [Explain Plans and Query Optimization](21-explain-plans-and-query-optimization.md) | Diagnose completed query work, interpret candidate trials and verify optimization correctness | Documentation accepted; runtime deferred |
 | 22 | [Profiling Slow Queries and Query Statistics](22-profiling-slow-queries-and-query-statistics.md) | Capture tagged operations, compare real query work, restore profiling and assess statistics availability | Documentation accepted; runtime deferred |
 | 23 | [WiredTiger Cache Eviction and Checkpoints](23-wiredtiger-cache-eviction-and-checkpoints.md) | Compare engine snapshots, observe checkpoint progress and diagnose cache/counter interpretation errors | Documentation accepted; runtime deferred |
-| 24 | [CPU Memory Storage IOPS and Capacity](24-cpu-memory-storage-iops-and-capacity.md) | Reconcile bounded workload/resource evidence and calculate I/O, growth and maintenance headroom | Written; documentation acceptance pending |
+| 24 | [CPU Memory Storage IOPS and Capacity](24-cpu-memory-storage-iops-and-capacity.md) | Reconcile bounded workload/resource evidence and calculate I/O, growth and maintenance headroom | Documentation accepted; runtime deferred |
 
 ## Part 4 — Replication and High Availability
 
