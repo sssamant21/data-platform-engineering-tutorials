@@ -3,7 +3,7 @@
 Part 7 — Backup Recovery and Disaster Recovery
 
 **Baseline:** MongoDB 8.0; separately versioned Database Tools and backup platform.  
-**Status:** Written; static review complete; live backup and restore validation pending.  
+**Status:** Documentation accepted (2026-12-17); live backup and restore validation deferred.  
 **Prerequisites:** Chapters 26–40 for replication/sharding and Chapters 41–48 for credentials, TLS, encryption and key custody.
 
 ## 1. Define what must be recovered
@@ -266,7 +266,7 @@ Inspect `claim: planning_only`, age 180 and RTO 2400. Then create separate files
 | Boolean used as a numeric limit | Exit 1 |
 | Duplicate or unknown JSON field | Exit 1 |
 
-Do not hide a failed case using an unconditional success command. Capture its actual exit code and distinguish an expected negative test from an accepted recovery. Boundary values exactly equal to the objectives pass the numeric checks.
+Do not hide a failed case using an unconditional success command. Capture its actual exit code and distinguish an expected negative test from an accepted recovery. For negative cases, explicitly assert the expected exit status (`2` for a valid failed objective; `1` for malformed input); a command failure by itself is not proof that the intended condition was detected. Boundary values exactly equal to the objectives pass the numeric checks.
 
 ## 13. Plan the actual backup and isolated restore
 
@@ -310,7 +310,7 @@ Rehearse source loss, unavailable ordinary administrator credentials, unavailabl
 
 ## 16. Acceptance evidence and cleanup
 
-Chapter 49 planning acceptance requires a signed recovery contract, architecture/fault-domain decision, complete dependency catalog, capacity assumptions, synthetic evaluator results and a scheduled actual restore drill. Label this **planning complete; live recovery pending**.
+Chapter 49 planning acceptance requires a signed recovery contract, architecture/fault-domain decision, complete dependency catalog, capacity assumptions, synthetic evaluator results and a scheduled actual restore drill. Documentation accepted by inspection on 2026-12-17; these planning deliverables and live restore evidence have not been executed or signed off in this review. Label this **planning complete; live recovery pending**.
 
 Live recovery acceptance additionally requires real backup/restore logs, verified cutoff, application reconciliation, key-access evidence, elapsed RPO/RTO results and owner signoff. The tutorial's static checks cannot satisfy those conditions.
 
