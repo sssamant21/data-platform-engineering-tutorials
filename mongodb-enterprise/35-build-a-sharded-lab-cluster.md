@@ -1,6 +1,6 @@
 # 35 — Build a Sharded Lab Cluster
 
-**Status:** Written; static review complete; runtime lab validation pending  
+**Status:** Documentation accepted (2026-12-17); runtime lab deferred  
 **Part:** 5 — Sharding and Scale  
 **Goal:** Build a persistent two-shard cluster, verify its control/data planes, shard an empty collection, reconcile routed CRUD and recover from one router outage.  
 **Audience:** Developers, Data Engineers, DBREs, SREs and Platform Engineers  
@@ -333,7 +333,9 @@ const name35 = "mongodb_enterprise_tutorial_ch35";
 const ns35 = name35 + ".events";
 const lab35 = db.getSiblingDB(name35);
 const wc35 = { w: "majority", j: true, wtimeout: 10000 };
-check35(lab35.getCollectionNames().length === 0, "Owned database already has collections; inspect rerun");
+check35(lab35.getCollectionNames().length === 0 &&
+        db.getSiblingDB("config").collections.findOne({ _id: ns35 }) === null,
+        "Chapter namespace or sharding metadata already exists; inspect rerun");
 check35(lab35.createCollection("events").ok === 1, "Create failed");
 const events35 = lab35.events;
 events35.createIndex({ eventId: "hashed" }, { name: "event_hash" });
@@ -515,7 +517,8 @@ To resume it, start data/config members, run `bootstrap35.js` to validate existi
 load("/scripts/lib35.js");
 router35();
 const cleanup35 = db.getSiblingDB("mongodb_enterprise_tutorial_ch35");
-check35(cleanup35.getCollectionNames().every(n => n === "events"), "Unexpected collections; preserve database");
+check35(JSON.stringify(cleanup35.getCollectionNames()) === JSON.stringify(["events"]),
+        "Expected exactly the owned events collection; preserve database");
 check35(cleanup35.dropDatabase().ok === 1, "Drop failed");
 check35(cleanup35.getCollectionNames().length === 0, "Namespace cleanup incomplete");
 ```
@@ -549,7 +552,7 @@ There is no in-place “unshard everything” rollback for this setup. Rollback 
 - [ ] Restored r1 and verified all 1001 documents through both routers with healthy original replica sets.
 - [ ] Chose retained lab, scoped fixture cleanup or intentional project teardown and verified that result.
 
-**Evidence:** Rendered configuration, digest/version inventory, bootstrap outputs, both router hello/listShards, read-only replica topology, sharding/index/catalog results, CRUD reconciliation, distribution/explain output, stopped-router error, marker acknowledgement and both final verifiers. Record actual durations and any failed assertions. Static parsing alone does not satisfy runtime acceptance.
+**Evidence:** Rendered configuration, digest/version inventory, bootstrap outputs, both router hello/listShards, read-only replica topology, sharding/index/catalog results, CRUD reconciliation, distribution/explain output, stopped-router error, marker acknowledgement and both final verifiers. Record actual durations and any failed assertions. Documentation accepted by inspection on 2026-12-17; runtime execution and certification deferred. Static parsing alone does not satisfy runtime acceptance.
 
 **Review questions:**
 
