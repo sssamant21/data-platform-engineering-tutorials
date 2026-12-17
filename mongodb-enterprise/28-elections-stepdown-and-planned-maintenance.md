@@ -1,6 +1,6 @@
 # 28 — Elections Stepdown and Planned Maintenance
 
-**Status:** Written; static review complete; runtime lab validation pending  
+**Status:** Documentation accepted (2026-12-17); runtime lab deferred  
 **Part:** 4 — Replication and High Availability  
 **Goal:** Rehearse one-member-at-a-time restarts, perform a non-forced primary stepdown, and verify topology and application state after each maintenance action.  
 **Audience:** DBREs, SREs and Platform Engineers  
@@ -64,13 +64,17 @@ The client publishes no ports and uses the existing internal network. Keep anoth
 In the independent mongosh client:
 
 ```javascript
-const labName28 = "mongodb_enterprise_tutorial_ch28";
+const labName28 = "mongodb_enterprise_tutorial_ch28_" + new ObjectId().toHexString();
+print("Record the generated lab database name: " + labName28);
 const lab28 = db.getSiblingDB(labName28);
 const allowedHosts28 = ["a:27017", "b:27017", "c:27017"];
 function check28(condition, message) {
   if (!condition) throw new Error(message);
 }
-const config28 = db.adminCommand({ replSetGetConfig: 1 }).config;
+const configResult28 = db.adminCommand({ replSetGetConfig: 1 });
+check28(configResult28.ok === 1 && configResult28.config,
+        "Could not inspect replica-set configuration");
+const config28 = configResult28.config;
 check28(config28._id === "rs26" && config28.members.length === 3,
         "Only the owned Chapter 26 rs26 topology is permitted");
 check28(config28.members.every(m =>
@@ -82,7 +86,8 @@ check28(config28.members.every(m =>
 check28(lab28.getCollectionNames().length === 0,
         "Chapter database exists; review before rerunning");
 function healthy28(status) {
-  return status && status.ok === 1 && status.members.length === 3 &&
+  return status && status.ok === 1 && Array.isArray(status.members) &&
+    status.members.length === 3 &&
     status.members.filter(m => m.health === 1 && m.stateStr === "PRIMARY").length === 1 &&
     status.members.filter(m => m.health === 1 && m.stateStr === "SECONDARY").length === 2;
 }
@@ -120,10 +125,11 @@ Record mongosh/Docker/Compose versions and image digest separately. The 90-secon
 lab28.createCollection("events");
 const events28 = lab28.events;
 const concern28 = { w: "majority", j: true, wtimeout: 10000 };
-events28.insertMany([
+const seeded28 = events28.insertMany([
   { _id: "baseline-0", revision: 1 },
   { _id: "baseline-1", revision: 1 }
 ], { writeConcern: concern28 });
+check28(seeded28.acknowledged, "Baseline majority write not acknowledged");
 const expectedIds28 = ["baseline-0", "baseline-1"];
 function verifyPrimary28() {
   const rows = events28.find().sort({ _id: 1 }).toArray();
@@ -376,6 +382,9 @@ Ensure all services are running and all members are healthy before cleanup. Leav
 waitHealthy28();
 verifyMembers28();
 check28(events28.countDocuments({}) === 3, "Final fixture count mismatch");
+check28(lab28.getCollectionNames().length === 1 &&
+        lab28.getCollectionNames()[0] === "events",
+        "Unexpected database contents; refuse cleanup");
 lab28.dropDatabase();
 check28(lab28.getCollectionNames().length === 0, "Cleanup incomplete");
 ```
@@ -397,7 +406,7 @@ No process-wide settings changed. A failed member restart requires restoring tha
 - [ ] Validated unsafe/recovered maintenance-gate logic.
 - [ ] Recorded observation limits and restored healthy topology before cleanup.
 
-**Evidence:** configuration/status, generated target commands, shutdown/startup logs, direct member assertions, stepdown response/error, old/new primary identities, observation timings, application state and cleanup. Runtime validation remains pending until executed. Post-transition success is not proof of uninterrupted production traffic.
+**Evidence:** configuration/status, generated target commands, shutdown/startup logs, direct member assertions, stepdown response/error, old/new primary identities, observation timings, application state and cleanup. Documentation accepted by inspection on 2026-12-17; runtime validation deferred. Post-transition success is not proof of uninterrupted production traffic.
 
 ## 16. Review questions
 
