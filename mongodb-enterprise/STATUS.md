@@ -3,7 +3,7 @@
 **Updated:** 2026-12-16  
 **Written:** 80/80  
 **Runtime validated:** 0/80  
-**Documentation accepted:** 26/80 (Chapters 01–26)  
+**Documentation accepted:** 27/80 (Chapters 01–27)  
 **Runtime-certified canonical:** 0/80  
 **Authoring:** Complete — Chapters 01–80 written.  
 **Next phase:** Chapter-by-chapter documentation acceptance and remediation; runtime labs deferred.
@@ -38,7 +38,7 @@ The previous 28-chapter track was removed from the active folder in this rebuild
 | 24 | CPU Memory Storage IOPS and Capacity | Written | Documentation accepted (2026-12-17); isolated namespace, cleanup guard and finite/nonnegative model input checks | Deferred |
 | 25 | Replica Set Architecture and Oplog | Written | Documentation accepted (2026-12-17); isolated fixture, secondary database identity, bounded oplog correlation and cleanup guard | Deferred |
 | 26 | Build a Three Member Replica Set | Written | Documentation accepted (2026-12-17); initialization guard, isolated fixture and guarded cleanup | Deferred |
-| 27 | Read Preference Read Concern and Write Concern | Written | Reviewed | Pending |
+| 27 | Read Preference Read Concern and Write Concern | Written | Documentation accepted (2026-12-17); unique fixture, topology checks and cleanup guard | Deferred |
 | 28 | Elections Stepdown and Planned Maintenance | Written | Reviewed | Pending |
 | 29 | Replication Lag and Oplog Sizing | Written | Reviewed | Pending |
 | 30 | Initial Sync Resync and Member Replacement | Written | Reviewed | Pending |
@@ -93,4 +93,4 @@ The previous 28-chapter track was removed from the active folder in this rebuild
 | 79 | Backup Restore and Disaster Recovery Project | Written | Reviewed; Python/JavaScript/shell syntax and actual offline recovery-objective/fixture checks passed | Pending |
 | 80 | Production Readiness and Final Acceptance Project | Written | Reviewed; Python/JavaScript syntax and actual offline readiness-packet failure cases passed | Pending |
 
-Documentation acceptance is tracked separately from historical static review and runtime certification. Chapters 01–26 are accepted for documentation; Chapters 27–80 await acceptance review. Runtime execution is deferred for all chapters; remaining Pending entries denote missing recorded runtime evidence, not required work in this phase. Runtime-certified canonical status still requires actual compatible-environment results and cleanup evidence. See [chapter standard](CHAPTER-STANDARD.md).
+Documentation acceptance is tracked separately from historical static review and runtime certification. Chapters 01–27 are accepted for documentation; Chapters 28–80 await acceptance review. Runtime execution is deferred for all chapters; remaining Pending entries denote missing recorded runtime evidence, not required work in this phase. Runtime-certified canonical status still requires actual compatible-environment results and cleanup evidence. See [chapter standard](CHAPTER-STANDARD.md).
