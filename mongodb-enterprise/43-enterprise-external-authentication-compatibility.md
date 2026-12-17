@@ -1,6 +1,6 @@
 # 43 — Enterprise External Authentication Compatibility
 
-**Status:** Written; static review complete; runtime lab validation pending  
+**Status:** Documentation accepted (2026-12-17); runtime lab deferred  
 **Part:** 6 — Enterprise Security and Governance  
 **Goal:** Inventory actual authentication capabilities, reject incompatible integration plans, prove a scoped TLS/SCRAM control path and define provider-specific authentication, authorization and recovery acceptance.  
 **Audience:** Developers, Data Engineers, DBREs, SREs and Platform Engineers  
@@ -275,7 +275,16 @@ if (require.main === module) {
 ```
 
 ```bash
+set +e
 node scripts/evaluate43.js evidence-ch43/inventory43.json plan43.json > evidence-ch43/preflight43.json
+rc43=$?
+set -e
+if [ "$rc43" -eq 2 ]; then
+  echo 'Expected: one or more candidates blocked; inspect preflight43.json'
+elif [ "$rc43" -ne 0 ]; then
+  echo "Evaluator failed with exit code $rc43" >&2
+  exit "$rc43"
+fi
 ```
 
 Exit code **2** means one or more candidates are blocked; code **1** means invalid input/evaluation failure; **0** means only that recorded prerequisites passed this policy. No exit code declares external integration tested or authorizes deployment. The default plan should be blocked. Review all reasons, including Community/Enterprise mismatch, and preserve the actual report.
@@ -533,7 +542,7 @@ If setup/cleanup was interrupted, inspect recorded `userId`, UUIDs and remaining
 - [ ] OIDC/Kerberos/LDAP runtime gates remain not tested unless their prepared-infrastructure runbooks actually execute.
 - [ ] Removed the owned control user/role/data; fresh control login fails and TLS administrator remains usable.
 
-**Evidence:** Actual build/platform/mechanism inventory, source/client review, nonsecret plan and evaluator reasons, local identity/read/code-13 results, provider-specific acceptance matrix and cleanup. Tokens/keytabs/passwords are never evidence attachments. Static evaluation does not satisfy runtime validation, and an IdP-independent control pass does not validate an external integration.
+**Evidence:** Actual build/platform/mechanism inventory, source/client review, nonsecret plan and evaluator reasons, local identity/read/code-13 results, provider-specific acceptance matrix and cleanup. Tokens/keytabs/passwords are never evidence attachments. Documentation accepted by inspection on 2026-12-17; runtime validation deferred. Static evaluation does not satisfy runtime validation, and an IdP-independent control pass does not validate an external integration.
 
 **Review questions:**
 
