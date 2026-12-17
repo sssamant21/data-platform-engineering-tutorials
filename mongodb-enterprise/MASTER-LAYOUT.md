@@ -2,7 +2,7 @@
 
 **Audience:** Developers, Data Engineers, DBREs, SREs and Platform Engineers  
 **Workflow:** Planned → Draft → Technical review → Documentation accepted; runtime certification is a separate optional workstream  
-**Progress:** 80/80 written; 33/80 documentation accepted; 0/80 runtime certified (deferred).  
+**Progress:** 80/80 written; 34/80 documentation accepted; 0/80 runtime certified (deferred).  
 **Lab baseline:** MongoDB 8.0 syntax; record exact server, mongosh, driver, tool and operator versions in every lab. Existing 7.0 deployments require their own compatibility review. Enterprise-only exercises require authorized Enterprise binaries and entitlements; Community labs must not claim Enterprise feature validation.
 
 ## Part 1 — Foundations and Architecture
@@ -62,7 +62,7 @@
 | # | Chapter | Lab outcome | Status |
 |---|---|---|---|
 | 33 | [Sharded Cluster Architecture](33-sharded-cluster-architecture.md) | Inspect deployment identity, verify synthetic routing boundaries/skew and optionally inventory a real router | Documentation accepted; runtime deferred |
-| 34 | [Shard Key Selection and Workload Analysis](34-shard-key-selection-and-workload-analysis.md) | Compare candidate keys using skew, weighted query shapes, analyzer evidence, failure repair and scoped cleanup | Written; documentation acceptance pending |
+| 34 | [Shard Key Selection and Workload Analysis](34-shard-key-selection-and-workload-analysis.md) | Compare candidate keys using skew, weighted query shapes, analyzer evidence, failure repair and scoped cleanup | Documentation accepted; runtime deferred |
 | 35 | [Build a Sharded Lab Cluster](35-build-a-sharded-lab-cluster.md) | Build two shards and redundant routers, reconcile routed data and recover a router outage | Written; documentation acceptance pending |
 | 36 | [Chunk Distribution Balancing and Zones](36-chunk-distribution-balancing-and-zones.md) | Verify manual range movement, automatic zone correction, overlap rejection and owned-policy cleanup | Written; documentation acceptance pending |
 | 37 | [Targeted Queries Scatter Gather and Hot Shards](37-targeted-queries-scatter-gather-and-hot-shards.md) | Verify real query fan-out, distinguish local indexing, compare tenant/document demand and restore scoped placement | Written; documentation acceptance pending |
