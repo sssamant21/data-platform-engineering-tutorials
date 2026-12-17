@@ -1,6 +1,6 @@
 # 31 — Network Partitions Rollback and Consistency
 
-**Status:** Written; static review complete; runtime lab validation pending  
+**Status:** Documentation accepted (2026-12-17); runtime lab deferred  
 **Part:** 4 — Replication and High Availability  
 **Goal:** Isolate the current primary, verify the surviving majority's election and durable writes, heal connectivity, reconcile operation identities and distinguish observed rollback from a rejected write.  
 **Audience:** DBREs, SREs, Developers and Platform Engineers  
@@ -65,7 +65,8 @@ In the independent mongosh client:
 
 ```javascript
 const hosts31 = ["a:27017", "b:27017", "c:27017"];
-const name31 = "mongodb_enterprise_tutorial_ch31";
+const name31 = "mongodb_enterprise_tutorial_ch31_" + new ObjectId().toHexString();
+print("Record the exact lab database name: " + name31);
 const lab31 = db.getSiblingDB(name31);
 const wc31 = { w: "majority", j: true, wtimeout: 10000 };
 function check31(condition, message) {
@@ -80,7 +81,8 @@ function direct31(host) {
 }
 function status31() { return db.adminCommand({ replSetGetStatus: 1 }); }
 function healthy31(s) {
-  return s && s.ok === 1 && s.set === "rs26" && s.members.length === 3 &&
+  return s && s.ok === 1 && s.set === "rs26" &&
+    Array.isArray(s.members) && s.members.length === 3 &&
     s.members.filter(m => m.health === 1 && m.stateStr === "PRIMARY").length === 1 &&
     s.members.filter(m => m.health === 1 && m.stateStr === "SECONDARY").length === 2;
 }
@@ -95,7 +97,10 @@ function waitHealthy31(timeoutMs = 180000) {
   printjson(last);
   throw new Error("Full topology not observed within budget");
 }
-const cfg31 = db.adminCommand({ replSetGetConfig: 1 }).config;
+const cfgResult31 = db.adminCommand({ replSetGetConfig: 1 });
+check31(cfgResult31.ok === 1 && cfgResult31.config,
+        "Replica-set configuration inspection failed");
+const cfg31 = cfgResult31.config;
 check31(cfg31._id === "rs26" && cfg31.members.length === 3 &&
   cfg31.members.every(m => hosts31.includes(m.host) && !m.arbiterOnly && !m.hidden &&
     Number(m.votes === undefined ? 1 : m.votes) === 1 &&
@@ -167,7 +172,7 @@ Prepare this local probe by generating its full command:
 
 ```javascript
 const probeCode31 = [
-  'const d = db.getSiblingDB("mongodb_enterprise_tutorial_ch31");',
+  'const d = db.getSiblingDB(' + JSON.stringify(name31) + ');',
   'const h = db.adminCommand({hello:1});',
   'let response = null; let error = null;',
   'if (h.isWritablePrimary === true) {',
@@ -381,6 +386,9 @@ for (const host of hosts31) check31(finalValid31(readRows31(host)),
                                    "Cleanup blocked by fixture mismatch: " + host);
 check31(EJSON.stringify(db.adminCommand({ replSetGetConfig: 1 }).config) ===
         originalConfig31, "Cleanup blocked by configuration change");
+check31(lab31.getCollectionNames().length === 1 &&
+        lab31.getCollectionNames()[0] === "events",
+        "Unexpected namespace; refuse cleanup");
 check31(lab31.dropDatabase().ok === 1, "Chapter database cleanup failed");
 for (const host of hosts31) {
   const d = direct31(host).getDB(name31);
@@ -413,7 +421,7 @@ Leave all three members running on original storage for Chapter 32. Do not use `
 - [ ] Preserved member identifier/log/UUID/artifact evidence where available.
 - [ ] Tested uncertain-outcome classification and completed scoped cleanup.
 
-**Evidence:** endpoint inventory, generated commands, initial/full/majority status, local probe output, write/read concerns, exact document snapshots, rollback identifiers/logs, collection UUID/artifacts and restoration/cleanup. Runtime validation remains pending until executed. A rejected candidate validates the partition/election branch but does not validate fixture rollback. Static parsing does not establish runtime behavior or uninterrupted production service.
+**Evidence:** endpoint inventory, generated commands, initial/full/majority status, local probe output, write/read concerns, exact document snapshots, rollback identifiers/logs, collection UUID/artifacts and restoration/cleanup. Documentation accepted by inspection on 2026-12-17; runtime validation deferred. A rejected candidate validates the partition/election branch but does not validate fixture rollback. Static parsing does not establish runtime behavior or uninterrupted production service.
 
 ## 16. Review questions
 
