@@ -3,7 +3,7 @@
 Part 6 — Enterprise Security and Governance
 
 **Baseline:** MongoDB Enterprise 8.0; record the exact patch, platform, mongosh and Database Tools versions.  
-**Status:** Written; static review complete; runtime Enterprise lab validation pending.  
+**Status:** Documentation accepted (2026-12-17); runtime Enterprise lab validation deferred.  
 **Prerequisites:** Chapters 41–43, an authorized Enterprise deployment, TLS, a working independent administrator and a protected audit destination.
 
 ## 1. What this chapter proves
@@ -369,7 +369,15 @@ if __name__ == "__main__":
 ```
 
 ```bash
+set +e
 python3 scripts/analyze44.py evidence/audit-closed.json > evidence/analysis.json
+rc44=$?
+set -e
+case "$rc44" in
+  0) echo 'All five audit signatures observed; independent evidence still required' ;;
+  2) echo 'Audit coverage incomplete; inspect evidence/analysis.json' >&2 ;;
+  *) echo "Analyzer input or execution failed (exit $rc44)" >&2; exit "$rc44" ;;
+esac
 ```
 
 Exit `0` means the five expected signatures were observed; `2` means coverage is incomplete; `1` means input or parsing failed. All three require interpretation. A syntactically valid log could still omit events, duplicate them, or contain old fixture events. Use a fresh service/evidence window and reconcile timestamps with Sections 8–10. The checker has no claim of tamper detection, provenance verification or full policy coverage.
@@ -505,7 +513,7 @@ The retained Chapter 41–43 TLS service and Chapter 35 sharded cluster remain a
 | Overhead | Equivalent workload measurements and capacity/collector monitoring | Runtime pending |
 | Analyzer | Complete, missing, wrong-identity/namespace and malformed synthetic cases | Offline tests only |
 
-Do not mark runtime acceptance from a successful synthetic fixture, a generated configuration, or a Community run. A real deployment acceptance record must include observed outputs and unresolved exceptions.
+Documentation accepted by inspection on 2026-12-17; runtime Enterprise validation deferred. Do not mark runtime acceptance from a successful synthetic fixture, a generated configuration, or a Community run. A real deployment acceptance record must include observed outputs and unresolved exceptions.
 
 Review questions:
 
