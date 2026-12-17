@@ -1,6 +1,6 @@
 # 40 — Scaling and Sharding Acceptance Lab
 
-**Status:** Written; static review complete; runtime lab validation pending  
+**Status:** Documentation accepted (2026-12-17); runtime lab deferred  
 **Part:** 5 — Sharding and Scale  
 **Goal:** Demonstrate a verified transition from one to two shard owners, measure a fixed workload without inventing scaling claims, verify router-outage continuity, and assemble evidence for the sharding acceptance decision.  
 **Audience:** Developers, Data Engineers, DBREs, SREs and Platform Engineers  
@@ -430,6 +430,8 @@ Stop only r1 after distribution. Fresh clients explicitly use r2; this checks th
 ```bash
 date -u +%FT%TZ > evidence-ch40/router-stop-time.txt
 dc stop -t 30 r1
+# If any subsequent probe fails, restore r1 before leaving this Bash shell.
+trap 'dc start r1' EXIT
 if docker run --rm --network mongodb-ch35_cluster "$MONGO_IMAGE" mongosh 'mongodb://r1:27017/?serverSelectionTimeoutMS=3000&connectTimeoutMS=2000' --quiet --eval 'db.adminCommand({ping:1})' > evidence-ch40/stopped-r1.txt 2>&1; then
   dc start r1
   exit 1
@@ -437,6 +439,7 @@ fi
 docker run --rm --network mongodb-ch35_cluster -v "$PWD/scripts:/scripts:ro" "$MONGO_IMAGE" mongosh 'mongodb://r2:27017/?serverSelectionTimeoutMS=5000&socketTimeoutMS=30000' --quiet --file /scripts/verify40.js > evidence-ch40/surviving-r2-verification.json
 docker run --rm --network mongodb-ch35_cluster -v "$PWD/scripts:/scripts:ro" "$MONGO_IMAGE" mongosh 'mongodb://r2:27017/?serverSelectionTimeoutMS=5000&socketTimeoutMS=30000' --quiet --file /scripts/workload40.js > evidence-ch40/surviving-r2-workload.json
 dc start r1
+trap - EXIT
 client40 verify40.js > evidence-ch40/restored-r1-verification.json
 docker run --rm --network mongodb-ch35_cluster -v "$PWD/scripts:/scripts:ro" "$MONGO_IMAGE" mongosh 'mongodb://r2:27017/?serverSelectionTimeoutMS=5000&socketTimeoutMS=30000' --quiet --file /scripts/verify40.js > evidence-ch40/restored-r2-verification.json
 ```
@@ -592,7 +595,7 @@ Preserve evidence and the Chapter 35 cluster. No volume deletion, Docker pruning
 - [ ] Capacity, actual driver recovery and backup restore limitations are recorded.
 - [ ] Chapter namespace removed; original 1001-document fixture passes through both routers; global policy/tags preserved.
 
-**Evidence:** Setup/ownership inventory, exact ranges and reconciled counts, before/after explains, raw workload timings and acknowledgements, migration responses/owners, resource/log observations, outage error, surviving/restored endpoint checks, full metadata cursor, acceptance worksheet and cleanup. Record actual failures and timings. Runtime lab validation remains pending until these steps execute on the recorded deployment.
+**Evidence:** Setup/ownership inventory, exact ranges and reconciled counts, before/after explains, raw workload timings and acknowledgements, migration responses/owners, resource/log observations, outage error, surviving/restored endpoint checks, full metadata cursor, acceptance worksheet and cleanup. Record actual failures and timings. Documentation accepted by inspection on 2026-12-17; runtime validation deferred. Runtime lab validation remains pending until these steps execute on the recorded deployment.
 
 **Review questions:**
 
