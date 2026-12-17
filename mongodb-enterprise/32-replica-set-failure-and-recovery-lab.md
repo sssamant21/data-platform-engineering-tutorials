@@ -1,6 +1,6 @@
 # 32 — Replica Set Failure and Recovery Lab
 
-**Status:** Written; static review complete; runtime lab validation pending  
+**Status:** Documentation accepted (2026-12-17); runtime lab deferred  
 **Part:** 4 — Replication and High Availability  
 **Goal:** Run bounded client traffic during primary failure, reconcile acknowledged/uncertain requests, deliberately demonstrate quorum loss and restore the original topology and application state.  
 **Audience:** DBREs, SREs, Developers and Platform Engineers  
@@ -58,7 +58,8 @@ In the independent operator mongosh client:
 
 ```javascript
 const hosts32 = ["a:27017", "b:27017", "c:27017"];
-const name32 = "mongodb_enterprise_tutorial_ch32";
+const name32 = "mongodb_enterprise_tutorial_ch32_" + new ObjectId().toHexString();
+print("Record exact lab database name for traffic32.js: " + name32);
 const lab32 = db.getSiblingDB(name32);
 const wc32 = { w: "majority", j: true, wtimeout: 5000 };
 function check32(condition, message) {
@@ -73,7 +74,8 @@ function direct32(host) {
 }
 function status32() { return db.adminCommand({ replSetGetStatus: 1 }); }
 function healthy32(s) {
-  return s && s.ok === 1 && s.set === "rs26" && s.members.length === 3 &&
+  return s && s.ok === 1 && s.set === "rs26" &&
+    Array.isArray(s.members) && s.members.length === 3 &&
     s.members.filter(m => m.health === 1 && m.stateStr === "PRIMARY").length === 1 &&
     s.members.filter(m => m.health === 1 && m.stateStr === "SECONDARY").length === 2;
 }
@@ -92,7 +94,10 @@ function ack32(r) {
   return r && r.ok === 1 && Number(r.n) === 1 &&
     (!r.writeErrors || r.writeErrors.length === 0) && !r.writeConcernError;
 }
-const cfg32 = db.adminCommand({ replSetGetConfig: 1 }).config;
+const cfgResult32 = db.adminCommand({ replSetGetConfig: 1 });
+check32(cfgResult32.ok === 1 && cfgResult32.config,
+        "Replica-set configuration inspection failed");
+const cfg32 = cfgResult32.config;
 check32(cfg32._id === "rs26" && cfg32.members.length === 3 &&
   cfg32.members.every(m => hosts32.includes(m.host) && !m.hidden && !m.arbiterOnly &&
     Number(m.votes === undefined ? 1 : m.votes) === 1 &&
@@ -159,7 +164,11 @@ Do not add new identities to `fixedIds32` until their acknowledgement is confirm
 Save the following complete JavaScript as `traffic32.js` beside `compose.yaml`. It runs in a separate mongosh process, makes 30 single-attempt requests and prints one JSON record per request plus a final summary. It never reuses a failed identity for a new request.
 
 ```javascript
-const trafficDb32 = db.getSiblingDB("mongodb_enterprise_tutorial_ch32");
+// Replace the placeholder with the exact name32 printed in Section 4.
+const trafficDbName32 = "PASTE_EXACT_GENERATED_CH32_DATABASE_NAME";
+if (!/^mongodb_enterprise_tutorial_ch32_[0-9a-f]{24}$/.test(trafficDbName32))
+  throw new Error("Set the exact generated Chapter 32 database name before running traffic");
+const trafficDb32 = db.getSiblingDB(trafficDbName32);
 const ledger32 = [];
 for (let i = 0; i < 30; i++) {
   const id = "traffic-" + String(i).padStart(3, "0");
@@ -471,6 +480,9 @@ check32(canonical32(cleanupRows32) === canonical32(committedRows32()),
         "Cleanup blocked by unresolved history mismatch");
 check32(EJSON.stringify(db.adminCommand({ replSetGetConfig: 1 }).config) ===
         originalConfig32, "Cleanup blocked by configuration change");
+check32(lab32.getCollectionNames().length === 1 &&
+        lab32.getCollectionNames()[0] === "events",
+        "Unexpected namespace; refuse destructive cleanup");
 check32(lab32.dropDatabase().ok === 1, "Chapter database cleanup failed");
 for (const host of hosts32) {
   const d = direct32(host).getDB(name32);
@@ -500,7 +512,7 @@ No process-wide settings changed. Crashed/restarted member leadership may differ
 - [ ] Verified exact final rows, unchanged configuration and original resource contracts.
 - [ ] Preserved evidence and completed scoped cleanup.
 
-**Evidence:** topology/versions, generated crash/stop/start commands, event timestamps, Docker/log outcomes, traffic ledger/raw errors, acknowledged/uncertain identity reconciliation, committed/local snapshots, quorum-loss response and cleanup. Runtime validation remains pending until executed. Concurrent traffic coverage must be recorded separately from topology recovery. A complete written Part 4 does not make any runtime lab canonical.
+**Evidence:** topology/versions, generated crash/stop/start commands, event timestamps, Docker/log outcomes, traffic ledger/raw errors, acknowledged/uncertain identity reconciliation, committed/local snapshots, quorum-loss response and cleanup. Documentation accepted by inspection on 2026-12-17; runtime validation deferred. Concurrent traffic coverage must be recorded separately from topology recovery. A complete written Part 4 does not make any runtime lab canonical.
 
 ## 16. Review questions
 
