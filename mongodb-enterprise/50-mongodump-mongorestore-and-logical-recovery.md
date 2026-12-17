@@ -3,14 +3,14 @@
 Part 7 — Backup Recovery and Disaster Recovery
 
 **Baseline:** MongoDB 8.0; approved, separately versioned Database Tools.  
-**Status:** Written; static review complete; live dump/restore validation pending.  
+**Status:** Documentation accepted (2026-12-17); live dump/restore validation deferred.  
 **Prerequisites:** Chapter 49 and the retained authenticated TLS standalone from Chapters 41–48.
 
 ## 1. Define the recovery claim
 
 This lab creates deterministic customers and orders, takes a scoped logical backup while that fixture is idle, deletes twenty known orders, and restores the original dataset into a new database. It verifies documents, business totals, a unique index and collection validation before cleanup.
 
-The retained `mongodb-ch41` server hosts both source and recovered namespaces. Namespace isolation is sufficient for this accidental-deletion exercise; it does **not** demonstrate recovery after host, storage, region or account loss. A production recovery drill needs a separately provisioned, isolated target and the complete Chapter 49 dependency set.
+The retained `mongodb-ch41` server hosts both source and recovered namespaces. Namespace isolation is sufficient for this accidental-deletion exercise; it does **not** demonstrate recovery after host, storage, region or account loss. The archive is stored in the local exercise workspace and must be independently copied to protected storage before claiming protection against source-host loss. A production recovery drill needs a separately provisioned, isolated target and the complete Chapter 49 dependency set.
 
 Do not run these commands against a production database. The guarded controller owns only this chapter's two named databases. It never restores over the source and never passes `--drop`.
 
@@ -495,7 +495,7 @@ Avoid `--noIndexRestore`, `--bypassDocumentValidation` or validation bypasses to
 
 ## 16. Acceptance and guarded cleanup
 
-Acceptance requires exact version inventory, maintained quiet capture boundary, successful dump and restore exit statuses, unchanged sealed archive, verified damaged source, exact restored documents/totals, restored metadata, live constraint rejection and reviewed evidence. These are instructions for the learner; this chapter remains runtime pending until actually executed.
+Acceptance requires exact version inventory, maintained quiet capture boundary, successful dump and restore exit statuses, unchanged sealed archive, verified damaged source, exact restored documents/totals, restored metadata, live constraint rejection and reviewed evidence. These are instructions for the learner; documentation accepted by inspection on 2026-12-17, while live dump/restore, metadata verification, negative constraints and cleanup remain deferred.
 
 After review, remove only the controller-owned source/recovered databases and the created dump user:
 
