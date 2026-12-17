@@ -1,6 +1,6 @@
 # 39 — Sharded Cluster Administration and Recovery
 
-**Status:** Written; static review complete; runtime lab validation pending  
+**Status:** Documentation accepted (2026-12-17); runtime lab deferred  
 **Part:** 5 — Sharding and Scale  
 **Goal:** Inventory the control and data planes, perform bounded failure drills, distinguish partial availability from complete results, and reconcile data and metadata after recovery.  
 **Audience:** Developers, Data Engineers, DBREs, SREs and Platform Engineers  
@@ -426,7 +426,12 @@ printjson({ at: new Date(), survivingShardWriteVerified: true });
 client39 verify39.js > evidence-ch39/before-full-shard-stop.json
 date -u +%FT%TZ > evidence-ch39/full-shard-stop-time.txt
 dc stop -t 30 a1 a2 a3
-client39 shard-outage39.js > evidence-ch39/full-shard-outage.json
+# Always restart the stopped shard, including when the outage probe fails.
+if ! client39 shard-outage39.js > evidence-ch39/full-shard-outage.json 2> evidence-ch39/full-shard-outage.err; then
+  dc start a1 a2 a3
+  echo "Outage probe failed; shard restarted. Inspect evidence before continuing." >&2
+  exit 1
+fi
 dc start a1 a2 a3
 client39 verify39.js > evidence-ch39/full-shard-recovered.json
 dc logs --since 10m --tail 200 a1 a2 a3 r1 r2 > evidence-ch39/full-shard-logs.txt
@@ -580,7 +585,7 @@ Keep the cluster, Chapter 35 fixture and evidence for Chapter 40. Do not run `do
 - [ ] Backup-recovery decisions written; actual restore remains separately untested.
 - [ ] Chapter namespace removed; original 1001-document fixture verified through both routers.
 
-**Evidence:** Before/after inventory, role-selection names, UTC timestamps, stop/start outputs, server and client errors, degraded-set status, actual elected primary, write acknowledgement and read-back, targeted versus complete-query outcomes, both final verifiers, full consistency results and cleanup. Record measured recovery times and failed assertions. Static parsing does not satisfy runtime acceptance.
+**Evidence:** Before/after inventory, role-selection names, UTC timestamps, stop/start outputs, server and client errors, degraded-set status, actual elected primary, write acknowledgement and read-back, targeted versus complete-query outcomes, both final verifiers, full consistency results and cleanup. Record measured recovery times and failed assertions. Documentation accepted by inspection on 2026-12-17; runtime validation deferred. Static parsing does not satisfy runtime acceptance.
 
 **Review questions:**
 
