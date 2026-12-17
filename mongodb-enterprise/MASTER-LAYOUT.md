@@ -2,7 +2,7 @@
 
 **Audience:** Developers, Data Engineers, DBREs, SREs and Platform Engineers  
 **Workflow:** Planned → Draft → Technical review → Documentation accepted; runtime certification is a separate optional workstream  
-**Progress:** 80/80 written; 21/80 documentation accepted; 0/80 runtime certified (deferred).  
+**Progress:** 80/80 written; 22/80 documentation accepted; 0/80 runtime certified (deferred).  
 **Lab baseline:** MongoDB 8.0 syntax; record exact server, mongosh, driver, tool and operator versions in every lab. Existing 7.0 deployments require their own compatibility review. Enterprise-only exercises require authorized Enterprise binaries and entitlements; Community labs must not claim Enterprise feature validation.
 
 ## Part 1 — Foundations and Architecture
@@ -40,7 +40,7 @@
 | 19 | [Multikey Partial Sparse and Unique Indexes](19-multikey-partial-sparse-and-unique-indexes.md) | Verify array semantics, index membership, scoped uniqueness and failed-write state | Documentation accepted; runtime deferred |
 | 20 | [TTL Retention and Index Lifecycle](20-ttl-retention-and-index-lifecycle.md) | Observe TTL cleanup, repair dates, change retention and rehearse index lifecycle reversals | Documentation accepted; runtime deferred |
 | 21 | [Explain Plans and Query Optimization](21-explain-plans-and-query-optimization.md) | Diagnose completed query work, interpret candidate trials and verify optimization correctness | Documentation accepted; runtime deferred |
-| 22 | [Profiling Slow Queries and Query Statistics](22-profiling-slow-queries-and-query-statistics.md) | Capture tagged operations, compare real query work, restore profiling and assess statistics availability | Written; documentation acceptance pending |
+| 22 | [Profiling Slow Queries and Query Statistics](22-profiling-slow-queries-and-query-statistics.md) | Capture tagged operations, compare real query work, restore profiling and assess statistics availability | Documentation accepted; runtime deferred |
 | 23 | [WiredTiger Cache Eviction and Checkpoints](23-wiredtiger-cache-eviction-and-checkpoints.md) | Compare engine snapshots, observe checkpoint progress and diagnose cache/counter interpretation errors | Written; documentation acceptance pending |
 | 24 | [CPU Memory Storage IOPS and Capacity](24-cpu-memory-storage-iops-and-capacity.md) | Reconcile bounded workload/resource evidence and calculate I/O, growth and maintenance headroom | Written; documentation acceptance pending |
 
