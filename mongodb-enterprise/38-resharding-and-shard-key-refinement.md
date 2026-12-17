@@ -1,6 +1,6 @@
 # 38 — Resharding and Shard Key Refinement
 
-**Status:** Written; static review complete; runtime lab validation pending  
+**Status:** Documentation accepted (2026-12-17); runtime lab deferred  
 **Part:** 5 — Sharding and Scale  
 **Goal:** Distinguish key refinement from resharding, repair a missing refinement index, verify unchanged placement after refinement, execute a monitored key replacement and restore shared maintenance state.  
 **Audience:** Developers, Data Engineers, DBREs, SREs and Platform Engineers  
@@ -500,7 +500,8 @@ check35(saved38 && equal38(saved38.namespaces, [refineNs38, reshardNs38]) &&
 check35(!saved38.reshardSubmitted || ["reshard-verified", "reshard-aborted-verified"].includes(saved38.phase),
         "Submitted operation not reconciled; preserve resources and shared pause");
 check35(active38().length === 0, "Active resharding operation; do not clean up");
-check35(lab38.getCollectionNames().every(n => ["refine_events", "reshard_events", "control"].includes(n)),
+check35(lab38.getCollectionNames().includes("control") &&
+  lab38.getCollectionNames().every(n => ["refine_events", "reshard_events", "control"].includes(n)),
         "Unexpected collections; preserve chapter database");
 for (const ns of saved38.namespaces) {
   const m = catalog38.collections.findOne({ _id: ns });
@@ -573,7 +574,7 @@ If resharding was never launched, omit worker inspection/removal and use the pre
 - [ ] Restored both effective shared maintenance states, removed only chapter resources and verified via r2.
 - [ ] Reverified original Chapter 35 data/topology through both routers.
 
-**Evidence:** Ownership record, version/FCV/configuration inventory, resource observations, fixture/index/catalog states, failure response, refinement prefix-map comparison, movement/explain results, worker/monitor logs, command outcome, current UUID/key/data/index results, post-commit CRUD and cleanup/restoration. An abort-only run exercises recovery but does not satisfy successful-reshard acceptance. Static review does not prove runtime completion or production online-write performance.
+**Evidence:** Ownership record, version/FCV/configuration inventory, resource observations, fixture/index/catalog states, failure response, refinement prefix-map comparison, movement/explain results, worker/monitor logs, command outcome, current UUID/key/data/index results, post-commit CRUD and cleanup/restoration. An abort-only run exercises recovery but does not satisfy successful-reshard acceptance. Documentation accepted by inspection on 2026-12-17; runtime validation deferred. Static review does not prove runtime completion or production online-write performance.
 
 **Review questions:**
 
