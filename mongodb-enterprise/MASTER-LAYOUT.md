@@ -2,7 +2,7 @@
 
 **Audience:** Developers, Data Engineers, DBREs, SREs and Platform Engineers  
 **Workflow:** Planned → Draft → Technical review → Documentation accepted; runtime certification is a separate optional workstream  
-**Progress:** 80/80 written; 24/80 documentation accepted; 0/80 runtime certified (deferred).  
+**Progress:** 80/80 written; 25/80 documentation accepted; 0/80 runtime certified (deferred).  
 **Lab baseline:** MongoDB 8.0 syntax; record exact server, mongosh, driver, tool and operator versions in every lab. Existing 7.0 deployments require their own compatibility review. Enterprise-only exercises require authorized Enterprise binaries and entitlements; Community labs must not claim Enterprise feature validation.
 
 ## Part 1 — Foundations and Architecture
@@ -48,7 +48,7 @@
 
 | # | Chapter | Lab outcome | Status |
 |---|---|---|---|
-| 25 | [Replica Set Architecture and Oplog](25-replica-set-architecture-and-oplog.md) | Inventory roles/votes, measure retained history and trace scoped writes into oplog evidence | Written; documentation acceptance pending |
+| 25 | [Replica Set Architecture and Oplog](25-replica-set-architecture-and-oplog.md) | Inventory roles/votes, measure retained history and trace scoped writes into oplog evidence | Documentation accepted; runtime deferred |
 | 26 | [Build a Three Member Replica Set](26-build-a-three-member-replica-set.md) | Build isolated three-member topology and verify discovery, majority writes and member convergence | Written; documentation acceptance pending |
 | 27 | [Read Preference Read Concern and Write Concern](27-read-preference-read-concern-and-write-concern.md) | Verify routing/visibility/acknowledgement, causal secondary reads and concern-error reconciliation | Written; documentation acceptance pending |
 | 28 | [Elections Stepdown and Planned Maintenance](28-elections-stepdown-and-planned-maintenance.md) | Rehearse sequential restarts, non-forced handoff and per-member data/readiness verification | Written; documentation acceptance pending |
