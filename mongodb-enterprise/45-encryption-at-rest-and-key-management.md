@@ -3,7 +3,7 @@
 Part 6 — Enterprise Security and Governance
 
 **Baseline:** MongoDB Enterprise 8.0 on Linux with WiredTiger; record the exact server, mongosh, OpenSSL and operating-system versions.  
-**Status:** Written; static review complete; live Enterprise encryption, KMIP and restore validation pending.  
+**Status:** Documentation accepted (2026-12-17); live Enterprise encryption, KMIP and restore validation deferred.  
 **Prerequisites:** Chapters 41–44, authorized Enterprise binaries and a disposable Linux lab account with private storage.
 
 ## 1. Outcomes and lab boundaries
@@ -124,7 +124,7 @@ python3 scripts/key45.py create secrets/master45.key
 python3 scripts/key45.py create secrets/unrelated45.key
 ```
 
-The unrelated key is a negative-test fixture. Never configure it on the original database. A replica-set authentication keyfile and a TLS PEM file are not interchangeable with either file.
+The unrelated key is a negative-test fixture. Never configure it on the original database. Keep shell tracing disabled while handling key material; do not print, upload or commit private keys. A replica-set authentication keyfile and a TLS PEM file are not interchangeable with either file.
 
 ## 6. Create TLS and the encrypted startup configuration
 
@@ -608,7 +608,7 @@ if __name__ == "__main__":
 python3 scripts/test_helpers45.py
 ```
 
-Passing these tests validates file guards and manifest behavior only. It does not exercise MongoDB encryption, KMIP or real recovery.
+Documentation accepted by inspection on 2026-12-17; runtime Enterprise encryption, KMIP and restore validation deferred. Passing these tests validates file guards and manifest behavior only. It does not exercise MongoDB encryption, KMIP or real recovery.
 
 ## 16. Cleanup and acceptance record
 
