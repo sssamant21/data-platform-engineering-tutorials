@@ -1,6 +1,6 @@
 # 33 — Sharded Cluster Architecture
 
-**Status:** Written; static review complete; runtime lab validation pending  
+**Status:** Documentation accepted (2026-12-17); runtime lab deferred  
 **Part:** 5 — Sharding and Scale  
 **Goal:** Explain cluster roles and request paths, distinguish replication from distribution, verify routing boundaries in a synthetic model and inspect a real router through an optional read-only path.  
 **Audience:** Developers, Data Engineers, DBREs, SREs and Platform Engineers  
@@ -92,14 +92,16 @@ Run in the independent mongosh client:
 
 ```javascript
 const hosts33 = ["a:27017", "b:27017", "c:27017"];
-const name33 = "mongodb_enterprise_tutorial_ch33";
+const name33 = "mongodb_enterprise_tutorial_ch33_" + new ObjectId().toHexString();
+print("Record generated lab database name: " + name33);
 const lab33 = db.getSiblingDB(name33);
 const wc33 = { w: "majority", j: true, wtimeout: 10000 };
 function check33(condition, message) {
   if (!condition) throw new Error(message);
 }
 function healthy33(s) {
-  return s && s.ok === 1 && s.set === "rs26" && s.members.length === 3 &&
+  return s && s.ok === 1 && s.set === "rs26" &&
+    Array.isArray(s.members) && s.members.length === 3 &&
     s.members.filter(m => m.health === 1 && m.stateStr === "PRIMARY").length === 1 &&
     s.members.filter(m => m.health === 1 && m.stateStr === "SECONDARY").length === 2;
 }
@@ -110,7 +112,10 @@ check33(healthy33(db.adminCommand({ replSetGetStatus: 1 })),
         "Original topology unhealthy; recover before this lab");
 check33(lab33.getCollectionNames().length === 0,
         "Chapter namespace exists; inspect before rerunning");
-const originalConfig33 = EJSON.stringify(db.adminCommand({ replSetGetConfig: 1 }).config);
+const configResult33 = db.adminCommand({ replSetGetConfig: 1 });
+check33(configResult33.ok === 1 && configResult33.config,
+        "Replica-set configuration inspection failed");
+const originalConfig33 = EJSON.stringify(configResult33.config);
 printjson({ version: db.version(), setName: hello33.setName,
   selectedHost: hello33.me, router: hello33.msg === "isdbgrid" });
 ```
@@ -366,6 +371,9 @@ check33(finalEvents33.length === 6 && finalEvents33.every((r, i) =>
 check33(EJSON.stringify(db.adminCommand({ replSetGetConfig: 1 }).config) ===
         originalConfig33, "Replica configuration changed");
 check33(healthy33(db.adminCommand({ replSetGetStatus: 1 })), "Topology not ready");
+check33(JSON.stringify(lab33.getCollectionNames().sort()) ===
+        JSON.stringify(["architecture_plan", "events", "range_model"]),
+        "Unexpected collections; refuse destructive cleanup");
 check33(lab33.dropDatabase().ok === 1, "Chapter database cleanup failed");
 for (const host of hosts33) {
   const c = new Mongo("mongodb://" + host + "/?directConnection=true&serverSelectionTimeoutMS=5000");
@@ -394,7 +402,7 @@ Leave Chapter 26's original set intact. Close the optional router shell without 
 - [ ] Reviewed MongoDB 8.0 config-shard/unsharded-placement differences.
 - [ ] Verified unchanged server configuration and scoped cleanup everywhere.
 
-**Evidence:** hello/status/version, plan/map/events, boundary/query assertions, demand calculations, failure/repair results, optional router inventory and cleanup. Runtime validation remains pending until executed. Core lab validation proves this synthetic model on `rs26`, not a deployed sharded cluster, balancer behavior or real query target count. Actual cluster deployment follows in Chapter 35.
+**Evidence:** hello/status/version, plan/map/events, boundary/query assertions, demand calculations, failure/repair results, optional router inventory and cleanup. Documentation accepted by inspection on 2026-12-17; runtime validation deferred. Core lab validation proves this synthetic model on `rs26`, not a deployed sharded cluster, balancer behavior or real query target count. Actual cluster deployment follows in Chapter 35.
 
 ## 16. Review questions
 
