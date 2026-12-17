@@ -1,6 +1,6 @@
 # 41 — Users Roles and Least Privilege
 
-**Status:** Written; static review complete; runtime lab validation pending  
+**Status:** Documentation accepted (2026-12-17); runtime lab deferred  
 **Part:** 6 — Enterprise Security and Governance  
 **Goal:** Bootstrap an authenticated lab, separate identity/data/application accounts, prove collection-scoped privileges with positive and negative tests, rotate credentials and remove owned security objects safely.  
 **Audience:** Developers, Data Engineers, DBREs, SREs and Platform Engineers  
@@ -566,7 +566,10 @@ check41(sentinel.length === 1 && sentinel[0]._id === "foreign-sentinel" && senti
   "Other fixture changed");
 printjson({ verifiedData: data41() });
 const users = app41.runCommand({ usersInfo: 1, showCredentials: false });
-check41(users.ok === 1 && users.users.every(u =>
+check41(users.ok === 1 &&
+  users.users.some(u => u.user === "ch41_reader") &&
+  users.users.some(u => u.user === "ch41_writer_v1") &&
+  users.users.every(u =>
   ["ch41_reader", "ch41_writer_v1", "ch41_writer_v2"].includes(u.user) &&
   u.customData && u.customData.owner === "chapter41"), "Unexpected user; stop cleanup");
 for (const u of users.users) {
@@ -621,7 +624,7 @@ Keep this lab for Chapter 42. Do not use `down -v`, global pruning or changes to
 - [ ] Effective role/privilege inventory matches the contract; no credential material saved.
 - [ ] Owned users/roles/data removed; removed user cannot log in; bootstrap remains usable.
 
-**Evidence:** Image/version inventory, redacted connection identities and authorization state, scoped administrator/role definitions, fixture/UUID inventory, actual positive results and code-13 negative results, code-18 authentication failures, revoke/grant/rotation milestone outputs, effective privileges and cleanup. Capture timestamps and failed assertions. Live application cutover, TLS, distributed cache/pool behavior and Enterprise audit logging remain separate gates.
+**Evidence:** Image/version inventory, redacted connection identities and authorization state, scoped administrator/role definitions, fixture/UUID inventory, actual positive results and code-13 negative results, code-18 authentication failures, revoke/grant/rotation milestone outputs, effective privileges and cleanup. Capture timestamps and failed assertions. Documentation accepted by inspection on 2026-12-17; runtime validation deferred. Live application cutover, TLS, distributed cache/pool behavior and Enterprise audit logging remain separate gates.
 
 **Review questions:**
 
