@@ -1,6 +1,6 @@
 # 34 — Shard Key Selection and Workload Analysis
 
-**Status:** Written; static review complete; runtime lab validation pending  
+**Status:** Documentation accepted (2026-12-17); runtime lab deferred  
 **Part:** 5 — Sharding and Scale  
 **Goal:** Measure key cardinality/frequency and workload bounds, run candidate analysis, diagnose a missing supporting index and produce an evidence-based key shortlist.  
 **Audience:** Developers, Data Engineers, DBREs, SREs and Platform Engineers  
@@ -65,12 +65,14 @@ Use the approved image digest and record versions/resource headroom. No addition
 
 ```javascript
 const hosts34 = ["a:27017", "b:27017", "c:27017"];
-const name34 = "mongodb_enterprise_tutorial_ch34";
+const name34 = "mongodb_enterprise_tutorial_ch34_" + new ObjectId().toHexString();
+print("Record generated lab database name: " + name34);
 const lab34 = db.getSiblingDB(name34);
 const wc34 = { w: "majority", j: true, wtimeout: 10000 };
 function check34(condition, message) { if (!condition) throw new Error(message); }
 function healthy34(s) {
-  return s && s.ok === 1 && s.set === "rs26" && s.members.length === 3 &&
+  return s && s.ok === 1 && s.set === "rs26" &&
+    Array.isArray(s.members) && s.members.length === 3 &&
     s.members.filter(m => m.health === 1 && m.stateStr === "PRIMARY").length === 1 &&
     s.members.filter(m => m.health === 1 && m.stateStr === "SECONDARY").length === 2;
 }
@@ -84,7 +86,10 @@ const hello34 = db.adminCommand({ hello: 1 });
 check34(hello34.setName === "rs26" && hello34.msg !== "isdbgrid", "Unexpected deployment");
 check34(healthy34(db.adminCommand({ replSetGetStatus: 1 })), "Topology not ready");
 check34(lab34.getCollectionNames().length === 0, "Chapter database exists; inspect before rerunning");
-const originalConfig34 = EJSON.stringify(db.adminCommand({ replSetGetConfig: 1 }).config);
+const configResult34 = db.adminCommand({ replSetGetConfig: 1 });
+check34(configResult34.ok === 1 && configResult34.config,
+        "Replica-set configuration inspection failed");
+const originalConfig34 = EJSON.stringify(configResult34.config);
 printjson({ version: db.version(), deployment: "unsharded rs26 analysis" });
 ```
 
@@ -406,6 +411,9 @@ check34(storedShapes34.length === 4 && storedShapes34.every(s => {
 check34(EJSON.stringify(db.adminCommand({ replSetGetConfig: 1 }).config) ===
         originalConfig34, "Replica configuration changed");
 check34(healthy34(db.adminCommand({ replSetGetStatus: 1 })), "Topology not ready");
+check34(JSON.stringify(lab34.getCollectionNames().sort()) ===
+        JSON.stringify(["events", "workload_shapes"]),
+        "Unexpected collections; refuse destructive cleanup");
 check34(lab34.dropDatabase().ok === 1, "Chapter cleanup failed");
 for (const host of hosts34) {
   const d = direct34(host).getDB(name34);
@@ -433,7 +441,7 @@ Retain the original replica set and preserve analysis outputs. Internal sample r
 - [ ] Produced a conditional shortlist and documented remaining production checks.
 - [ ] Restored sampling if changed, verified unchanged topology and scoped cleanup.
 
-**Evidence:** fixture/frequency results, index specs, analyzer output, weighted shapes, query assertions/explain, failure/repair response, optional sampling results and cleanup. Runtime validation remains pending until executed. A replica-set candidate analysis does not validate actual sharded distribution, future target counts or production throughput. Chapter 35 builds the live cluster for the next tests.
+**Evidence:** fixture/frequency results, index specs, analyzer output, weighted shapes, query assertions/explain, failure/repair response, optional sampling results and cleanup. Documentation accepted by inspection on 2026-12-17; runtime validation deferred. A replica-set candidate analysis does not validate actual sharded distribution, future target counts or production throughput. Chapter 35 builds the live cluster for the next tests.
 
 ## 16. Review questions
 
