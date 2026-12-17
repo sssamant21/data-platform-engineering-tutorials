@@ -3,7 +3,7 @@
 Part 6 — Enterprise Security and Governance
 
 **Baseline:** MongoDB 8.0, authenticated TLS/SCRAM lab retained from Chapters 41–43.  
-**Status:** Written; static review complete; live credential, privilege and cleanup validation pending.  
+**Status:** Documentation accepted (2026-12-17); live credential, privilege and cleanup validation deferred.  
 **Prerequisites:** Chapters 41–46, independent administrator access, approved secret custody and a rollback path.
 
 ## 1. Rotation is an application change with security evidence
@@ -446,7 +446,14 @@ admin47 --quiet --file /scripts/admin47.js
 export ACTION47='review'
 export REVIEW47='drift'
 admin47 --quiet --file /scripts/admin47.js
+set +e
 python3 scripts/review47.py evidence/review-drift.json
+rc47=$?
+set -e
+if [ "$rc47" -ne 2 ]; then
+  echo "Expected drift exit 2; got $rc47" >&2
+  exit 1
+fi
 ```
 
 Expect evaluator exit `2` with an unexpected role/privilege surface. Do **not** run the read-only smoke test during the deliberate excessive grant: its insert could succeed and would create unexpected fixture data.
@@ -581,7 +588,7 @@ if __name__ == '__main__':
 python3 scripts/test_review47.py
 ```
 
-Synthetic tests verify comparison/guard behavior only. They are never runtime access-review evidence.
+Documentation accepted by inspection on 2026-12-17; runtime credential, privilege and cleanup validation deferred. Synthetic tests verify comparison/guard behavior only. They are never runtime access-review evidence.
 
 After all positive/negative tests pass and drift is repaired, remove the owned fixtures:
 
