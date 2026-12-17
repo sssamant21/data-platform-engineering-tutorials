@@ -1,6 +1,6 @@
 # 42 — TLS Certificates and x509 Authentication
 
-**Status:** Written; static review complete; runtime lab validation pending  
+**Status:** Documentation accepted (2026-12-17); runtime lab deferred  
 **Part:** 6 — Enterprise Security and Governance  
 **Goal:** Enable validated TLS on an authenticated lab, map an x.509 certificate subject to a scoped MongoDB user, test trust/authentication/authorization failures separately, and rehearse certificate renewal and recovery.  
 **Audience:** Developers, Data Engineers, DBREs, SREs and Platform Engineers  
@@ -89,6 +89,7 @@ Save **`scripts/certificates42.sh`**. Run only once with a fresh `pki` directory
 set -euo pipefail
 umask 077
 test ! -e pki || { echo 'Existing PKI; inspect before changing it' >&2; exit 1; }
+# Do not run with shell tracing (set -x): private-key generation is sensitive.
 mkdir -p pki/ca pki/public pki/server pki/clients
 openssl req -x509 -newkey rsa:3072 -nodes -sha256 -days 365 \
   -keyout pki/ca/ca.key -out pki/public/ca.crt \
@@ -537,7 +538,7 @@ If setup/cleanup was interrupted, inspect recorded `userId`, UUIDs, role and rem
 - [ ] Effective access, public certificate inventory and known-good TLS recovery path recorded.
 - [ ] Owned external user/role/data removed; fresh reader login fails and TLS administrator remains usable.
 
-**Evidence:** Tool/image versions, redacted baseline/administrator identities, public certificate subjects/SANs/purposes/serials/fingerprints/validity, offline verification outcomes, rendered TLS configuration, server startup logs, reader identity/data and code-13 denials, actual transport/authentication failure categories, renewal overlap, effective privileges and cleanup. Do not attach private keys or password material. Docker/static certificate checks alone do not satisfy live MongoDB acceptance.
+**Evidence:** Tool/image versions, redacted baseline/administrator identities, public certificate subjects/SANs/purposes/serials/fingerprints/validity, offline verification outcomes, rendered TLS configuration, server startup logs, reader identity/data and code-13 denials, actual transport/authentication failure categories, renewal overlap, effective privileges and cleanup. Do not attach private keys or password material. Documentation accepted by inspection on 2026-12-17; runtime validation deferred. Docker/static certificate checks alone do not satisfy live MongoDB acceptance.
 
 **Review questions:**
 
