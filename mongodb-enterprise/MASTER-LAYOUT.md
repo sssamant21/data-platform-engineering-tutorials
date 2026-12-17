@@ -63,7 +63,7 @@
 |---|---|---|---|
 | 33 | [Sharded Cluster Architecture](33-sharded-cluster-architecture.md) | Inspect deployment identity, verify synthetic routing boundaries/skew and optionally inventory a real router | Documentation accepted; runtime deferred |
 | 34 | [Shard Key Selection and Workload Analysis](34-shard-key-selection-and-workload-analysis.md) | Compare candidate keys using skew, weighted query shapes, analyzer evidence, failure repair and scoped cleanup | Documentation accepted; runtime deferred |
-| 35 | [Build a Sharded Lab Cluster](35-build-a-sharded-lab-cluster.md) | Build two shards and redundant routers, reconcile routed data and recover a router outage | Written; documentation acceptance pending |
+| 35 | [Build a Sharded Lab Cluster](35-build-a-sharded-lab-cluster.md) | Build two shards and redundant routers, reconcile routed data and recover a router outage | Documentation accepted; runtime deferred |
 | 36 | [Chunk Distribution Balancing and Zones](36-chunk-distribution-balancing-and-zones.md) | Verify manual range movement, automatic zone correction, overlap rejection and owned-policy cleanup | Written; documentation acceptance pending |
 | 37 | [Targeted Queries Scatter Gather and Hot Shards](37-targeted-queries-scatter-gather-and-hot-shards.md) | Verify real query fan-out, distinguish local indexing, compare tenant/document demand and restore scoped placement | Written; documentation acceptance pending |
 | 38 | [Resharding and Shard Key Refinement](38-resharding-and-shard-key-refinement.md) | Refine a key suffix, reshard to a hashed key, verify routing and data, and restore cluster policy | Written; documentation acceptance pending |
