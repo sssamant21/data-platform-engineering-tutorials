@@ -3,7 +3,7 @@
 Part 6 — Enterprise Security and Governance
 
 **Baseline:** MongoDB 8.0; retained authenticated TLS/SCRAM standalone from Chapters 41–43 for the baseline lab.  
-**Status:** Written; static review complete; live security acceptance pending.  
+**Status:** Documentation accepted (2026-12-17); live security acceptance deferred.  
 **Prerequisites:** Chapters 41–47, independent administrator access, owned disposable fixtures and a protected evidence workspace.
 
 ## 1. Define the acceptance claim before testing
@@ -636,7 +636,7 @@ if __name__ == '__main__':
 python3 scripts/test_ledger48.py
 ```
 
-A synthetic complete ledger proves the validator accepts the intended shape, not that security controls passed. A missing Enterprise control, scope mismatch, altered artifact or stale capture must never be hidden by a successful helper-test result.
+Documentation accepted by inspection on 2026-12-17; deployment security controls and cleanup remain runtime-deferred. A synthetic complete ledger proves the validator accepts the intended shape, not that security controls passed. A missing Enterprise control, scope mismatch, altered artifact or stale capture must never be hidden by a successful helper-test result.
 
 ## 16. Cleanup, evaluate and obtain accountable signoff
 
@@ -657,7 +657,7 @@ Register the final cleanup observation, then evaluate:
 python3 scripts/ledger48.py evaluate > evidence/assessment48.json
 ```
 
-Exit `0` means declared evidence is structurally complete and bound to the selected scope; `2` means incomplete controls; `1` means invalid/unusable evidence. Review the actual report and source captures. The redirected report can exist even when evaluation fails; file existence is not acceptance.
+Exit `0` means declared evidence is structurally complete and bound to the selected scope; `2` means incomplete controls; `1` means invalid/unusable evidence. Review the actual report and source captures. The redirected report can exist even when evaluation fails; file existence is not acceptance. Capture the evaluator exit code immediately, require `0` before declaring the selected profile evidence-complete, and preserve the incomplete report and failure reason for exit `2`. Exit `1` requires investigation of invalid evidence or evaluator failure.
 
 The accountable signoff record must include run/target/profile, reviewer, source-observation review, result, unresolved issues/exceptions, recovery owner and decision time. Production approval additionally needs the actual deployment's policy, rollout/operational requirements and organization-approved process.
 
