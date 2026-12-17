@@ -2,7 +2,7 @@
 
 **Audience:** Developers, Data Engineers, DBREs, SREs and Platform Engineers  
 **Workflow:** Planned → Draft → Technical review → Documentation accepted; runtime certification is a separate optional workstream  
-**Progress:** 80/80 written; 41/80 documentation accepted; 0/80 runtime certified (deferred).  
+**Progress:** 80/80 written; 42/80 documentation accepted; 0/80 runtime certified (deferred).  
 **Lab baseline:** MongoDB 8.0 syntax; record exact server, mongosh, driver, tool and operator versions in every lab. Existing 7.0 deployments require their own compatibility review. Enterprise-only exercises require authorized Enterprise binaries and entitlements; Community labs must not claim Enterprise feature validation.
 
 ## Part 1 — Foundations and Architecture
@@ -75,7 +75,7 @@
 | # | Chapter | Lab outcome | Status |
 |---|---|---|---|
 | 41 | [Users Roles and Least Privilege](41-users-roles-and-least-privilege.md) | Bootstrap access control, verify scoped roles and denials, rotate credentials, and clean up owned identities/data | Documentation accepted; runtime deferred |
-| 42 | [TLS Certificates and x509 Authentication](42-tls-certificates-and-x509-authentication.md) | Validate TLS trust and names, authenticate scoped certificate users, test failures/renewal, and retain a TLS recovery path | Written; documentation acceptance pending |
+| 42 | [TLS Certificates and x509 Authentication](42-tls-certificates-and-x509-authentication.md) | Validate TLS trust and names, authenticate scoped certificate users, test failures/renewal, and retain a TLS recovery path | Documentation accepted; runtime deferred |
 | 43 | [Enterprise External Authentication Compatibility](43-enterprise-external-authentication-compatibility.md) | Inventory edition/platform/client gates, evaluate nonsecret plans, verify scoped control access, and define provider acceptance/recovery | Written; documentation acceptance pending |
 | 44 | [Enterprise Audit Configuration and Analysis](44-enterprise-audit-configuration-and-analysis.md) | Configure scoped Enterprise auditing, reconcile controlled events, analyze closed logs and plan retention and recovery | Written; documentation acceptance pending |
 | 45 | [Encryption at Rest and Key Management](45-encryption-at-rest-and-key-management.md) | Build fresh encrypted storage, verify key-dependent restart and recovery, and plan KMIP lifecycle and rotation | Written; documentation acceptance pending |
