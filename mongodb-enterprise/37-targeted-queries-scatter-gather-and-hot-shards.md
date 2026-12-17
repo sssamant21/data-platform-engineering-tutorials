@@ -1,6 +1,6 @@
 # 37 — Targeted Queries Scatter Gather and Hot Shards
 
-**Status:** Written; static review complete; runtime lab validation pending  
+**Status:** Documentation accepted (2026-12-17); runtime lab deferred  
 **Part:** 5 — Sharding and Scale  
 **Goal:** Verify actual query fan-out, separate routing from shard-local indexing, reproduce a missing-prefix lookup and compare tenant-wide versus single-document request concentration before/after a range move.  
 **Audience:** Developers, Data Engineers, DBREs, SREs and Platform Engineers  
@@ -435,7 +435,8 @@ for (const spec of sets35) wait35("cleanup " + spec.name, () => ready35(spec));
 const saved37 = lab37.control.findOne({ _id: "ownership" });
 check35(saved37 && saved37.namespace === ns37 && saved37.priorCollectionBalancing === true &&
   saved37.priorAutoMerger === true, "Missing/wrong ownership baseline");
-check35(lab37.getCollectionNames().every(n => ["events", "control"].includes(n)),
+check35(lab37.getCollectionNames().includes("control") &&
+  lab37.getCollectionNames().every(n => ["events", "control"].includes(n)),
         "Unexpected collection; preserve chapter database");
 check35(sh.getBalancerState() === saved37.globalBalancer &&
   equal37(catalog37.settings.findOne({ _id: "balancer" }), saved37.globalSettings),
@@ -486,7 +487,7 @@ The out-and-back migration reverses the measured hot-range owner before normal c
 - [ ] Restored fresh defaults, removed only chapter resources, preserved shared policy and checked cleanup through r2.
 - [ ] Reverified original Chapter 35 data/topology through both routers.
 
-**Evidence:** Versions, ownership record, UUID/bounds, logical verification and physical distribution, full raw explain plus summaries, local index specs, result equivalence, actual completed reads/timing, clearly labeled catalog-derived request assignments, migration/restoration responses and cleanup checks. Failed/unsupported steps must be recorded. Static checks do not count as runtime acceptance, and the bounded sequential workload does not establish production capacity or latency improvement.
+**Evidence:** Versions, ownership record, UUID/bounds, logical verification and physical distribution, full raw explain plus summaries, local index specs, result equivalence, actual completed reads/timing, clearly labeled catalog-derived request assignments, migration/restoration responses and cleanup checks. Failed/unsupported steps must be recorded. Documentation accepted by inspection on 2026-12-17; runtime validation deferred. Static checks do not count as runtime acceptance, and the bounded sequential workload does not establish production capacity or latency improvement.
 
 **Review questions:**
 
