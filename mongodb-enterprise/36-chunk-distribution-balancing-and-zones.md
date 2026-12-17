@@ -1,6 +1,6 @@
 # 36 — Chunk Distribution Balancing and Zones
 
-**Status:** Written; static review complete; runtime lab validation pending  
+**Status:** Documentation accepted (2026-12-17); runtime lab deferred  
 **Part:** 5 — Sharding and Scale  
 **Goal:** Inspect range placement, rehearse a scoped manual migration, observe automatic correction of zone violations, reject overlapping zone ranges and remove all chapter-owned configuration.  
 **Audience:** Developers, Data Engineers, DBREs, SREs and Platform Engineers  
@@ -81,7 +81,7 @@ No host ports or additional networks are needed. The lab retains Chapter 35's is
 load("/scripts/lib35.js");
 router35();
 for (const s of sets35) wait35("preflight " + s.name, () => ready35(s));
-const name36 = "mongodb_enterprise_tutorial_ch36";
+const name36 = "mongodb_enterprise_tutorial_ch36"; // Fixed namespace is shared with cleanup36.js; do not reuse an existing deployment.
 const ns36 = name36 + ".events";
 const lab36 = db.getSiblingDB(name36);
 const catalog36 = db.getSiblingDB("config");
@@ -382,7 +382,8 @@ const cleanZones36 = ["CH36_EAST", "CH36_WEST"];
 const record36 = cleanLab36.control.findOne({ _id: "ownership" });
 check35(record36 && record36.namespace === cleanNs36 &&
   EJSON.stringify(record36.zones) === EJSON.stringify(cleanZones36), "Missing/wrong ownership record");
-check35(cleanLab36.getCollectionNames().every(n => ["events", "control"].includes(n)),
+check35(cleanLab36.getCollectionNames().includes("control") &&
+  cleanLab36.getCollectionNames().every(n => ["events", "control"].includes(n)),
         "Unexpected collections; preserve chapter database");
 check35(record36.priorCollectionBalancing === true && record36.priorAutoMerger === true,
         "Unexpected prior fixture defaults");
@@ -458,7 +459,7 @@ Dropping the fixture reverses this lab's data/configuration footprint; it does n
 - [ ] Removed owned ranges/memberships/namespace, restored defaults and original shard tags, and preserved global policy.
 - [ ] Reverified Chapter 35 data/topology through both routers and cleanup through r2.
 
-**Evidence:** Ownership record, baseline catalog/distribution/status, supporting index/key/UUID, split bounds, manual movement responses, exact fixture verification, zone policy and staged violation, timed automatic owner changes, compliance result, failure error/policy checks and cleanup outputs. Record not exercised/failed steps honestly. Runtime validation remains pending until this lab executes on the recorded environment.
+**Evidence:** Ownership record, baseline catalog/distribution/status, supporting index/key/UUID, split bounds, manual movement responses, exact fixture verification, zone policy and staged violation, timed automatic owner changes, compliance result, failure error/policy checks and cleanup outputs. Record not exercised/failed steps honestly. Documentation accepted by inspection on 2026-12-17; runtime validation deferred. Runtime validation remains pending until this lab executes on the recorded environment.
 
 **Review questions:**
 
