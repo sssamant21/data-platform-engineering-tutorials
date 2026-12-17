@@ -2,7 +2,7 @@
 
 **Audience:** Developers, Data Engineers, DBREs, SREs and Platform Engineers  
 **Workflow:** Planned → Draft → Technical review → Documentation accepted; runtime certification is a separate optional workstream  
-**Progress:** 80/80 written; 46/80 documentation accepted; 0/80 runtime certified (deferred).  
+**Progress:** 80/80 written; 47/80 documentation accepted; 0/80 runtime certified (deferred).  
 **Lab baseline:** MongoDB 8.0 syntax; record exact server, mongosh, driver, tool and operator versions in every lab. Existing 7.0 deployments require their own compatibility review. Enterprise-only exercises require authorized Enterprise binaries and entitlements; Community labs must not claim Enterprise feature validation.
 
 ## Part 1 — Foundations and Architecture
@@ -80,7 +80,7 @@
 | 44 | [Enterprise Audit Configuration and Analysis](44-enterprise-audit-configuration-and-analysis.md) | Configure scoped Enterprise auditing, reconcile controlled events, analyze closed logs and plan retention and recovery | Documentation accepted; runtime deferred |
 | 45 | [Encryption at Rest and Key Management](45-encryption-at-rest-and-key-management.md) | Build fresh encrypted storage, verify key-dependent restart and recovery, and plan KMIP lifecycle and rotation | Documentation accepted; runtime deferred |
 | 46 | [Client Side and Queryable Encryption](46-client-side-and-queryable-encryption.md) | Verify CSFLE and QE equality, ciphertext and key dependency, gate automatic encryption, and plan KMS recovery | Documentation accepted; runtime deferred |
-| 47 | [Secrets Rotation and Access Review](47-secrets-rotation-and-access-review.md) | Rehearse scoped identity and password rotation, detect and repair excessive grants, and verify fresh access and ownership cleanup | Written; documentation acceptance pending |
+| 47 | [Secrets Rotation and Access Review](47-secrets-rotation-and-access-review.md) | Rehearse scoped identity and password rotation, detect and repair excessive grants, and verify fresh access and ownership cleanup | Documentation accepted; runtime deferred |
 | 48 | [Security Hardening Acceptance Lab](48-security-hardening-acceptance-lab.md) | Reconcile scoped positive and negative security controls, validate bound evidence, and retain independent recovery access | Written; documentation acceptance pending |
 
 ## Part 7 — Backup Recovery and Disaster Recovery
