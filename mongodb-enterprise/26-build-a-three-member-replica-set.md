@@ -1,6 +1,6 @@
 # 26 — Build a Three Member Replica Set
 
-**Status:** Written; static review complete; runtime lab validation pending  
+**Status:** Documentation accepted (2026-12-17); runtime lab deferred  
 **Part:** 4 — Replication and High Availability  
 **Goal:** Build an isolated three-data-member replica set, verify client discovery and majority writes, and confirm the fixture reaches both secondaries.  
 **Audience:** DBREs, SREs, Developers and Platform Engineers  
@@ -164,8 +164,15 @@ The following JavaScript runs in that mongosh session:
 
 ```javascript
 const hello26 = db.adminCommand({ hello: 1 });
-if (hello26.setName) {
-  throw new Error("This member already has a set configuration; inspect it, do not initiate again");
+if (hello26.msg === "isdbgrid") throw new Error("Expected mongod, not mongos");
+// A --replSet startup may advertise setName before rs.initiate().
+// Inspect actual configuration, rather than relying on hello.setName alone.
+const existingConfig26 = db.adminCommand({ replSetGetConfig: 1 });
+if (existingConfig26.ok === 1) {
+  throw new Error("Replica set already configured; inspect before continuing");
+}
+if (existingConfig26.codeName !== "NotYetInitialized") {
+  throw new Error("Could not verify uninitialized state: " + tojson(existingConfig26));
 }
 const initiated26 = rs.initiate({
   _id: "rs26",
@@ -248,7 +255,8 @@ A directConnection URI and a replicaSet URI serve different purposes. The first 
 Use a unique named database for this chapter. If it already contains data, inspect rather than replacing it.
 
 ```javascript
-const labName26 = "mongodb_enterprise_tutorial_ch26";
+const labName26 = "mongodb_enterprise_tutorial_ch26_" + new ObjectId().toHexString();
+print("Record this exact lab database name for cleanup: " + labName26);
 const lab26 = db.getSiblingDB(labName26);
 check26(lab26.getCollectionNames().length === 0,
         "Chapter database exists; review before rerunning fixture");
@@ -390,7 +398,15 @@ If retaining the project, leave the set running and document its state. Do not r
 If finishing this disposable lab, capture evidence and connect to the primary-aware URI to drop only the chapter database:
 
 ```javascript
-const cleanupLab26 = db.getSiblingDB("mongodb_enterprise_tutorial_ch26");
+const cleanupName26 = "<paste-the-labName26>";
+if (!/^mongodb_enterprise_tutorial_ch26_[0-9a-f]{24}$/.test(cleanupName26)) {
+  throw new Error("Provide the exact generated chapter database name");
+}
+const cleanupLab26 = db.getSiblingDB(cleanupName26);
+const cleanupCollections26 = cleanupLab26.getCollectionNames();
+if (cleanupCollections26.length !== 1 || cleanupCollections26[0] !== "events") {
+  throw new Error("Unexpected database contents; refuse cleanup");
+}
 cleanupLab26.dropDatabase();
 if (cleanupLab26.getCollectionNames().length !== 0) {
   throw new Error("Chapter database cleanup incomplete");
@@ -423,7 +439,7 @@ Expected: no chapter-project containers, volumes or network remain. Do not use d
 - [ ] Recorded single-host/security limits without claiming production HA.
 - [ ] Retained documented resources for later labs or completed scoped deletion.
 
-**Evidence:** Compose file/config output, image digest/version inventory, readiness/config/status, discovery hello, application assertions, per-member results, wrong/correct URI outcomes and retention/cleanup decision. Runtime validation remains pending until this lab runs successfully.
+**Evidence:** Compose file/config output, image digest/version inventory, readiness/config/status, discovery hello, application assertions, per-member results, wrong/correct URI outcomes and retention/cleanup decision. Documentation accepted by inspection on 2026-12-17. Runtime validation is deferred until this lab runs successfully.
 
 ## 16. Review questions
 
