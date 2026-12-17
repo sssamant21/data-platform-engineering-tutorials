@@ -1,6 +1,6 @@
 # 22 — Profiling Slow Queries and Query Statistics
 
-**Status:** Written; static review complete; runtime lab validation pending  
+**Status:** Documentation accepted (2026-12-16); runtime certification deferred  
 **Part:** 3 — Indexes and Performance  
 **Goal:** Capture narrowly tagged real query operations, compare their examined work before/after an index, restore diagnostic configuration, and distinguish profiler evidence from query-shape statistics.  
 **Audience:** DBREs, SREs, Developers and Data Engineers  
@@ -42,7 +42,7 @@ This lab changes only the chapter database's level/filter and leaves global slow
 
 ## 3. Prerequisites, permissions and deployment boundaries
 
-Use the approved training URI from Chapter 06. Connect to a self-managed mongod, not mongos. The database profiler cannot be enabled on mongos; router slow logs and relevant shard/member observations are separate.
+Use the approved training URI from Chapter 06, restricted to a single disposable mongod endpoint with directConnection=true (one host, no SRV or load balancer). For a replica set, select the current primary explicitly; never use automatic failover for this exercise. Coordinate exclusive diagnostic and namespace ownership for the entire exercise, including cleanup. Abort if the endpoint changes or the primary steps down; restore on the original process before resuming. Connect to a self-managed mongod, not mongos. The database profiler cannot be enabled on mongos; router slow logs and relevant shard/member observations are separate.
 
 The operator needs:
 
@@ -68,6 +68,15 @@ printjson({
   mongos: hello22.msg === "isdbgrid",
   writablePrimary: hello22.isWritablePrimary
 });
+if (!/^8\.0\./.test(db.version())) throw new Error("Requires MongoDB 8.0.x");
+const process22 = EJSON.stringify(hello22.topologyVersion?.processId);
+if (!process22) throw new Error("Missing process identity");
+function sameProcess22() {
+  const h = db.adminCommand({ hello: 1 });
+  if (EJSON.stringify(h.topologyVersion?.processId) !== process22)
+    throw new Error("Server process changed; stop and investigate original settings");
+  return h;
+}
 if (hello22.msg === "isdbgrid") {
   throw new Error("Core lab requires mongod; profiling is unavailable on mongos");
 }
@@ -90,6 +99,7 @@ Six tenants each have 2,000 requests. Every fourth sequence is OPEN. The recent 
 
 ```javascript
 lab22.createCollection("requests");
+const ownedRequests22 = EJSON.stringify(lab22.getCollectionInfos({name: "requests"})[0].info.uuid);
 const requests22 = lab22.requests;
 let batch22 = [];
 for (let tenant = 0; tenant < 6; tenant++) {
@@ -124,7 +134,7 @@ function verify22(rows) {
 function request22(comment, hint) {
   return requests22.find(filter22)
     .sort({ seq: -1 }).limit(20).batchSize(100)
-    .comment(comment).hint(hint).toArray();
+    .comment(comment).hint(hint).maxTimeMS(10000).toArray();
 }
 ```
 
@@ -170,6 +180,7 @@ const captureFilter22 = {
 const captureStart22 = new Date();
 let captureFailure22 = null;
 try {
+  check22(sameProcess22().isWritablePrimary, "Primary changed");
   const enabled22 = lab22.setProfilingLevel(1, { filter: captureFilter22 });
   check22(enabled22.ok === 1, "Filtered profiling was not enabled");
   const current22 = lab22.getProfilingStatus();
@@ -185,11 +196,13 @@ try {
   captureFailure22 = error;
   print("Capture failed: " + error.message);
 } finally {
+  sameProcess22();
   const restored22 = lab22.setProfilingLevel(
     Number(originalProfile22.was), restoreOptions22
   );
   check22(restored22.ok === 1, "Profiler restoration failed; use recovery command");
 }
+sameProcess22();
 const afterProfile22 = lab22.getProfilingStatus();
 check22(Number(afterProfile22.was) === Number(originalProfile22.was),
         "Profiling level not restored");
@@ -201,9 +214,9 @@ if (captureFailure22) throw captureFailure22;
 
 The filter captures matching operations even if they are fast. These are **selected operation records**, not proof that both queries crossed a slow threshold.
 
-The finally block handles ordinary exceptions in the active shell. It cannot run if the client is killed or disconnected before execution reaches it. Reconnect to the same server/database and use the saved recovery command in that case.
+The finally block handles ordinary exceptions in the active shell. It cannot run if the client is killed or disconnected before execution reaches it. Reconnect directly to the original endpoint/database, verify the saved process identity (record process22 and hello22 before capture), and coordinate restoration with the diagnostic owner. If the process restarted, inspect its actual startup policy instead of blindly replaying the old settings. A stepdown is not a reason to restore on the new primary.
 
-The index build and unrelated fixture/metadata work are not targeted by the exact comment filter. Keep the capture window short regardless; filtering is not zero-cost.
+Enabling or disabling profiling briefly takes a database write lock. The index build and unrelated fixture/metadata work are not targeted by the exact comment filter. Keep the capture window short regardless; filtering is not zero-cost.
 
 ## 7. Read narrow operation evidence after restoration
 
@@ -328,7 +341,7 @@ A slow getMore can reflect later result production or batch consumption. A singl
 
 MongoDB 8.0 documentation describes $queryStats as enabled on Atlas deployments of at least M10, and labels its output unsupported/stability-sensitive. Do not promise the stage works on every self-managed Community/Enterprise server or build an immutable production parser around its current schema.
 
-Run this read-only branch only on an independently authorized eligible Atlas training deployment with queryStatsRead privilege. Transformed identifier output additionally requires queryStatsReadTransformed. An existing appropriate monitoring role may provide them; this chapter does not grant roles.
+Run this read-only branch only on an independently authorized eligible Atlas training deployment with cluster-scoped queryStatsRead or queryStatsReadTransformed privilege. The latter permits both transformed and untransformed output; the former permits only untransformed output. An existing appropriate monitoring role may provide them; this chapter does not grant roles.
 
 The stage runs on admin and must be first. It is not a collection stage. For the untransformed synthetic namespace branch:
 
@@ -343,7 +356,7 @@ const statsEntries22 = queryStatsDatabase22.aggregate([
   } },
   { $limit: 10 },
   { $project: { _id: 0, key: 1, queryShapeHash: 1, metrics: 1 } }
-]).toArray();
+], { maxTimeMS: 10000 }).toArray();
 printjson(statsEntries22);
 ```
 
@@ -373,7 +386,7 @@ Unsupported command, feature-disabled and authorization failures have different 
 | Profiler averages differ from tracing | Selection and cursor boundaries | Biased sample or missing client waits | Compare consistent scopes and full requests |
 | $queryStats fails or empty | Version/tier/privileges/error and namespace | Unsupported branch or no recorded entries | Record limit; use available profiler/log evidence |
 
-system.profile is a capped diagnostic collection, not durable incident storage. Export sanitized evidence promptly if rollover would lose it. Do not assume profile data is a backup or audit trail.
+system.profile is a capped diagnostic collection (default 1 MB), not durable incident storage. Export sanitized evidence promptly if rollover would lose it. Do not assume profile data is a backup or audit trail.
 
 ## 13. Production capture runbook
 
@@ -389,13 +402,14 @@ system.profile is a capped diagnostic collection, not durable incident storage. 
 
 Comments may appear in server diagnostics. Use a nonsensitive correlation ID, not a patient identifier, token or password. Restrict raw diagnostic access because commands can contain literal values.
 
-Profiler overhead adds work to the system being measured. Start narrow and watch foreground latency and diagnostic storage. Do not turn on exhaustive capture indefinitely.
+Queryable Encryption can omit encrypted-collection CRUD from profiling; absence is not proof of inactivity. The plan-cache shape hash identifies a plan-cache shape, whereas the plan-cache key also depends on available indexes; neither is interchangeable with the newer queryShapeHash. Profiler overhead adds work to the system being measured. Start narrow and watch foreground latency and diagnostic storage. Do not turn on exhaustive capture indefinitely.
 
 ## 14. Cleanup and verified restoration
 
-The normal capture already restored the level/filter. Verify again before dropping the lab database:
+The normal capture already restored the level/filter. Verify again before dropping only the owned requests collection. Retain the local system.profile collection for authorized evidence retention; its removal, if required, is a separate approved action on the original member with profiling disabled. Never drop the database.
 
 ```javascript
+check22(sameProcess22().isWritablePrimary, "Primary changed; stop cleanup");
 const finalProfile22 = lab22.getProfilingStatus();
 check22(Number(finalProfile22.was) === Number(originalProfile22.was),
         "Profiler level still differs");
@@ -403,8 +417,11 @@ check22(!Object.hasOwn(finalProfile22, "filter"),
         "Capture filter remains; restore before cleanup");
 check22(requests22.countDocuments({}) === 12000, "Fixture changed");
 verify22(request22(runId22 + "-cleanup", "tenant_status_seq"));
-lab22.dropDatabase();
-check22(lab22.getCollectionNames().length === 0, "Cleanup incomplete");
+const info22 = lab22.getCollectionInfos({name: "requests"})[0];
+check22(info22 && EJSON.stringify(info22.info.uuid) === ownedRequests22,
+        "Collection ownership changed; stop cleanup");
+check22(requests22.drop(), "Owned collection drop failed");
+check22(lab22.getCollectionInfos({name: "requests"}).length === 0, "Cleanup incomplete");
 ```
 
 If capture ended abruptly, run the saved recovery command first and verify status. Dropping data is not a substitute for configuration restoration. The optional read-only query-statistics branch requires no setting rollback and makes no promise to erase in-memory aggregate observations.
@@ -422,7 +439,9 @@ If capture ended abruptly, run the saved recovery command first and verify statu
 - [ ] Recorded optional query-statistics eligibility and actual branch outcome.
 - [ ] Saved sanitized evidence and completed scoped cleanup.
 
-**Evidence:** versions/member, original/restored status, run ID, filter/recovery command, result sequences, sanitized operation summaries, expected scan counters, typo/correction counts, optional statistics schema/outcome and cleanup. Runtime validation remains pending until the lab executes successfully.
+**Evidence:** versions/member, original/restored status, run ID, filter/recovery command, result sequences, sanitized operation summaries, expected scan counters, typo/correction counts, optional statistics schema/outcome and cleanup. Runtime certification is deferred. Expected counters are not measured results.
+
+**Documentation acceptance evidence (2026-12-16):** Inspected fixture arithmetic (6 × 2,000; 50 matching; 20 returned), query/index ordering, diagnostic scope, recovery, privilege boundaries, optional Atlas branch and navigation. Added 8.0 guard, direct member/process safeguards, query deadline, UUID-scoped cleanup and diagnostic caveats. Reviewed official 8.0 profile command, profiler configuration/output, queryStats and privilege references. No lab or syntax execution performed. Exact profiler counters, shell compatibility, capture retention and recovery behavior remain runtime checks.
 
 ## 16. Review questions
 
@@ -436,6 +455,9 @@ If capture ended abruptly, run the saved recovery command first and verify statu
 8. Which client-visible waits require application evidence beyond profiler work?
 
 ## 17. Official references
+
+- [MongoDB 8.0: profile command and locking](https://www.mongodb.com/docs/v8.0/reference/command/profile/)
+- [MongoDB 8.0: privilege actions](https://www.mongodb.com/docs/v8.0/reference/privilege-actions/)
 
 - [MongoDB 8.0: database profiler and configuration scope](https://www.mongodb.com/docs/v8.0/tutorial/manage-the-database-profiler/)
 - [MongoDB 8.0: setProfilingLevel and filter restoration](https://www.mongodb.com/docs/v8.0/reference/method/db.setProfilingLevel/)
