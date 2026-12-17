@@ -1,6 +1,6 @@
 # 27 — Read Preference Read Concern and Write Concern
 
-**Status:** Written; static review complete; runtime lab validation pending  
+**Status:** Documentation accepted (2026-12-17); runtime lab deferred  
 **Part:** 4 — Replication and High Availability  
 **Goal:** Separate routing, visibility and acknowledgement contracts; verify explicit concerns and causal-session reads; reproduce an unsatisfiable acknowledgement without treating it as write rollback.  
 **Audience:** Developers, DBREs, SREs and Data Engineers  
@@ -69,7 +69,8 @@ The operator needs read/write/create/drop access for this chapter database and s
 In mongosh:
 
 ```javascript
-const labName27 = "mongodb_enterprise_tutorial_ch27";
+const labName27 = "mongodb_enterprise_tutorial_ch27_" + new ObjectId().toHexString();
+print("Record the exact lab database name: " + labName27);
 const lab27 = db.getSiblingDB(labName27);
 function check27(condition, message) {
   if (!condition) throw new Error(message);
@@ -77,7 +78,10 @@ function check27(condition, message) {
 const hello27 = db.adminCommand({ hello: 1 });
 check27(hello27.setName && hello27.isWritablePrimary,
         "Connect through a primary-capable replica-set URI");
-const config27 = db.adminCommand({ replSetGetConfig: 1 }).config;
+const configResult27 = db.adminCommand({ replSetGetConfig: 1 });
+check27(configResult27.ok === 1 && configResult27.config,
+        "Replica-set configuration inspection failed");
+const config27 = configResult27.config;
 check27(config27.members.length === 3 &&
         config27.members.every(m =>
           m.arbiterOnly !== true && m.hidden !== true &&
@@ -85,13 +89,15 @@ check27(config27.members.length === 3 &&
           !(Number(m.secondaryDelaySecs || 0) > 0)),
         "Use the ordinary three-data-member lab topology");
 const status27 = db.adminCommand({ replSetGetStatus: 1 });
+check27(status27.ok === 1 && Array.isArray(status27.members),
+        "Replica-set status inspection failed");
 check27(status27.members.filter(m =>
   m.stateStr === "PRIMARY" && m.health === 1).length === 1 &&
   status27.members.filter(m =>
   m.stateStr === "SECONDARY" && m.health === 1).length === 2,
   "Training topology is not healthy");
 check27(lab27.getCollectionNames().length === 0,
-        "Chapter database exists; review before resetting");
+        "Generated chapter database unexpectedly exists; stop and inspect");
 printjson({ version: db.version(), setName: hello27.setName,
             primary: hello27.primary, members: status27.members.map(m =>
               ({ name: m.name, state: m.stateStr, health: m.health })) });
@@ -307,6 +313,9 @@ Save operation results, causal session evidence and reconciliation output before
 check27(events27.countDocuments({}) === 4, "Unexpected final fixture count");
 check27(Number(events27.findOne({ _id: "ack-failure-event" }).revision) === 2,
         "Reconciliation state changed");
+check27(lab27.getCollectionNames().length === 1 &&
+        lab27.getCollectionNames()[0] === "events",
+        "Unexpected namespace; refuse destructive cleanup");
 lab27.dropDatabase();
 check27(lab27.getCollectionNames().length === 0, "Cleanup incomplete");
 ```
@@ -325,7 +334,7 @@ The session was ended and no defaults or member configuration changed. Keep the 
 - [ ] Classified command/write/acknowledgement errors separately.
 - [ ] Documented failure-test limits and completed scoped cleanup.
 
-**Evidence:** versions/topology, concern settings, fixture outputs, secondary explain identity, session operation time, complete failed concern response, reconciliation assertions and cleanup. Runtime validation remains pending until executed successfully.
+**Evidence:** versions/topology, concern settings, fixture outputs, secondary explain identity, session operation time, complete failed concern response, reconciliation assertions and cleanup. Documentation accepted by inspection on 2026-12-17; runtime validation remains deferred until executed successfully.
 
 ## 16. Review questions
 
