@@ -1,6 +1,6 @@
 # 23 — WiredTiger Cache Eviction and Checkpoints
 
-**Status:** Written; static review complete; runtime lab validation pending  
+**Status:** Documentation accepted (2026-12-16); runtime certification deferred  
 **Part:** 3 — Indexes and Performance  
 **Goal:** Collect comparable WiredTiger snapshots around bounded reads/writes, distinguish gauges from counters, observe checkpoints and diagnose misleading cache-pressure conclusions.  
 **Audience:** DBREs, SREs and Platform Engineers  
@@ -35,7 +35,7 @@ Write concern, journaling and replica-set durability have distinct contracts. A 
 
 Record server version, storage engine, member/host, uptime, configured cache maximum, container/VM memory limits, storage type and workload interval. A container memory limit and the host's RAM are not interchangeable.
 
-Use the actual reported maximum cache bytes for interpretation. Do not infer a safe custom cache setting from a generic percentage of host memory without checking deployment limits and other memory users.
+The documented default is max(0.5 × (RAM − 1 GB), 0.256 GB). Check effective container limits and hostInfo.system.memLimitMB where authorized; the default may not account for every container limit. Index-build memory is separate. Avoid increasing cache above its default without evidence and review. Use the actual reported maximum cache bytes for interpretation. Do not infer a safe custom cache setting from a generic percentage of host memory without checking deployment limits and other memory users.
 
 Useful metric groups:
 
@@ -54,7 +54,7 @@ Metric labels can change with bundled WiredTiger versions. Preserve actual outpu
 
 ## 4. Prerequisites and permissions
 
-Complete Chapters 03, 05 and 21–22. Connect using the approved training URI from Chapter 06. The training operator needs serverStatus monitoring access, plus collection/read/write/index/cleanup access on the chapter database.
+Complete Chapters 03, 05 and 21–22. Connect using the approved training URI from Chapter 06, targeting exactly one isolated mongod with directConnection=true, primary read preference and bounded server-selection/socket timeouts (for example 10/60 seconds). Stop on election, disconnect or restart; reconcile partial writes before restarting. Atlas is not the target of this exercise; use its supported monitoring interfaces and permissions. No Enterprise-only feature is required. The training operator needs serverStatus monitoring access, plus collection/read/write/index/cleanup access on the chapter database.
 
 The built-in clusterMonitor role can supply relevant monitoring privileges, but this chapter does not grant roles. Use an already authorized operator. No cache resizing, process restart, profiler activation or global parameter changes are required.
 
@@ -64,6 +64,9 @@ In mongosh:
 const labName23 = "mongodb_enterprise_tutorial_ch23";
 const lab23 = db.getSiblingDB(labName23);
 const hello23 = db.adminCommand({ hello: 1 });
+if (!/^8\.0\./.test(db.version())) throw new Error("MongoDB 8.0.x required");
+if (!hello23.topologyVersion?.processId) throw new Error("Process identity unavailable");
+const process23 = hello23.topologyVersion.processId.toString();
 if (hello23.msg === "isdbgrid") throw new Error("Connect to mongod, not mongos");
 if (!hello23.isWritablePrimary) throw new Error("Use a writable training server");
 if (lab23.getCollectionNames().length !== 0) {
@@ -96,15 +99,19 @@ For these short lab intervals, numeric conversion is convenient. Production coll
 function metric23(group, name) {
   if (!group || !Object.hasOwn(group, name)) return null;
   const value = Number(group[name]);
-  return Number.isFinite(value) ? value : null;
+  return group[name] != null && Number.isSafeInteger(value) && value >= 0 ? value : null;
 }
 function snapshot23(label) {
+  const identity = db.adminCommand({ hello: 1 });
+  check23(identity.isWritablePrimary && identity.topologyVersion?.processId?.toString() === process23, "Member changed; stop and reconcile");
   const status = db.adminCommand({ serverStatus: 1 });
+  const endIdentity = db.adminCommand({ hello: 1 });
+  check23(endIdentity.isWritablePrimary && endIdentity.topologyVersion?.processId?.toString() === process23, "Member changed during sample");
   check23(status.ok === 1 && status.wiredTiger, "WiredTiger status unavailable");
   const cache = status.wiredTiger.cache || {};
-  const transaction = status.wiredTiger.transaction || {};
+  const checkpoint = status.wiredTiger.checkpoint || {};
   const sample = {
-    label, host: status.host, uptime: Number(status.uptime),
+    label, host: status.host, processId: process23, uptime: Number(status.uptime),
     timestamp: status.localTime,
     cacheMaximum: metric23(cache, "maximum bytes configured"),
     cacheBytes: metric23(cache, "bytes currently in the cache"),
@@ -113,12 +120,12 @@ function snapshot23(label) {
     pagesWritten: metric23(cache, "pages written from cache"),
     unmodifiedEvicted: metric23(cache, "unmodified pages evicted"),
     modifiedEvicted: metric23(cache, "modified pages evicted"),
-    checkpointRunning: metric23(transaction, "transaction checkpoint currently running"),
-    checkpointGeneration: metric23(transaction, "transaction checkpoint generation"),
-    checkpointRecentMs: metric23(transaction, "transaction checkpoint most recent time (msecs)"),
-    checkpointTotalMs: metric23(transaction, "transaction checkpoint total time (msecs)"),
+    checkpointRunning: metric23(checkpoint, "progress state"),
+    checkpointGeneration: metric23(checkpoint, "generation"),
+    checkpointRecentMs: metric23(checkpoint, "most recent time (msecs)"),
+    checkpointTotalMs: metric23(checkpoint, "total time (msecs)"),
     rawCache: cache,
-    rawTransaction: transaction
+    rawCheckpoint: checkpoint
   };
   check23(sample.timestamp instanceof Date, "Snapshot timestamp unavailable");
   check23(sample.cacheMaximum !== null && sample.cacheMaximum > 0,
@@ -134,7 +141,7 @@ function occupancy23(sample) {
   };
 }
 function counterDelta23(before, after, key) {
-  if (before.host !== after.host || after.uptime < before.uptime) {
+  if (!before.processId || before.processId !== after.processId || before.host !== after.host || after.uptime < before.uptime) {
     return { delta: null, ratePerSecond: null, note: "Different process/reset" };
   }
   if (before[key] === null || after[key] === null) {
@@ -164,10 +171,10 @@ function compare23(before, after) {
 const beforeLoad23 = snapshot23("before-load");
 printjson({ label: beforeLoad23.label, ...occupancy23(beforeLoad23) });
 printjson(Object.keys(beforeLoad23.rawCache).sort());
-printjson(Object.keys(beforeLoad23.rawTransaction).sort());
+printjson(Object.keys(beforeLoad23.rawCheckpoint).sort());
 ```
 
-The helper compares counters only across the same reported host and nondecreasing uptime. A production identity should also track process start/restart identity explicitly; hostname alone is insufficient.
+The helper checks the hello topologyVersion process ID, host and nondecreasing uptime. Unsafe integers are unavailable; production collectors should retain BSON integer precision. The checkpoint group uses the documented 8.0 names; if a particular patch exposes different keys, record the discrepancy rather than silently substituting a legacy field.
 
 Dirty percentage uses configured cache maximum as denominator. If your monitoring system defines a different ratio, label it precisely. Gauges may rise or fall; do not apply monotonic-counter rate logic to cacheBytes.
 
@@ -176,7 +183,9 @@ Dirty percentage uses configured cache maximum as denominator. If your monitorin
 Create 8,000 documents with roughly 2 KiB of synthetic repeated payload each, plus ordinary metadata and an index. Compression means logical payload bytes are not a disk-size or cache-size prediction.
 
 ```javascript
-lab23.createCollection("workload");
+check23(lab23.createCollection("workload").ok === 1, "Create failed");
+const ownedUUID23 = lab23.getCollectionInfos({ name: "workload" })[0]?.info?.uuid;
+check23(ownedUUID23 != null, "Collection identity unavailable");
 const workload23 = lab23.workload;
 const payload23 = "x".repeat(2048);
 let batch23 = [];
@@ -210,12 +219,15 @@ function scan23(label) {
   let count = 0;
   let payloadCharacters = 0;
   const cursor = workload23.find({}, { _id: 1, payload: 1 })
-    .hint({ $natural: 1 }).batchSize(250);
+    .hint({ $natural: 1 }).maxTimeMS(30000).batchSize(250);
+  try {
   while (cursor.hasNext()) {
+    check23(Date.now() - started < 60000, "Scan observation deadline exceeded");
     const row = cursor.next();
     count++;
     payloadCharacters += row.payload.length;
   }
+  } finally { cursor.close(); }
   check23(count === 8000, "Scan omitted fixture records");
   check23(payloadCharacters === 8000 * 2048, "Payload reconciliation failed");
   const result = { label, count, payloadCharacters, elapsedMs: Date.now() - started };
@@ -244,8 +256,8 @@ Update only the first 1,000 known records, then reconcile the modified state:
 ```javascript
 const beforeWrite23 = snapshot23("before-write");
 const updated23 = workload23.updateMany(
-  { _id: { $lt: 1000 } },
-  { $inc: { revision: 1 } }
+  { _id: { $gte: 0, $lt: 1000 }, revision: 0 },
+  { $set: { revision: 1 } }
 );
 check23(updated23.matchedCount === 1000 && updated23.modifiedCount === 1000,
         "Wrong update scope");
@@ -271,7 +283,7 @@ Record checkpoint metric names available on your version. Prefer generation prog
 
 ```javascript
 function checkpointAdvanced23(before, after) {
-  if (before.host !== after.host || after.uptime < before.uptime) return false;
+  if (!before.processId || before.processId !== after.processId || before.host !== after.host || after.uptime < before.uptime) return false;
   if (before.checkpointGeneration !== null &&
       after.checkpointGeneration !== null &&
       after.checkpointGeneration > before.checkpointGeneration) return true;
@@ -312,11 +324,11 @@ Use synthetic snapshots to test interpretation logic. This does not restart a se
 
 ```javascript
 const syntheticBefore23 = {
-  host: "training", uptime: 1000, timestamp: new Date("2026-01-01T00:00:00Z"),
+  host: "training", processId: "synthetic-process", uptime: 1000, timestamp: new Date("2026-01-01T00:00:00Z"),
   pagesRead: 10000
 };
 const syntheticAfter23 = {
-  host: "training", uptime: 10, timestamp: new Date("2026-01-01T00:00:10Z"),
+  host: "training", processId: "synthetic-process", uptime: 10, timestamp: new Date("2026-01-01T00:00:10Z"),
   pagesRead: 50
 };
 const resetResult23 = counterDelta23(
@@ -325,7 +337,7 @@ const resetResult23 = counterDelta23(
 check23(resetResult23.delta === null, "Reset was misinterpreted as a valid delta");
 printjson(resetResult23);
 const validAfter23 = {
-  host: "training", uptime: 1010, timestamp: new Date("2026-01-01T00:00:10Z"),
+  host: "training", processId: "synthetic-process", uptime: 1010, timestamp: new Date("2026-01-01T00:00:10Z"),
   pagesRead: 10100
 };
 const validResult23 = counterDelta23(
@@ -379,32 +391,35 @@ Recovery evidence belongs in dedicated labs. This chapter does not simulate powe
 | Cache near maximum | Occupancy plus latency/churn | Normal residency or genuine pressure | Correlate before tuning |
 | No eviction increase | Fixture size and warm state | Small workload fits cache | Record limitation; do not force memory exhaustion |
 | Dirty bytes fall after updates | Checkpoint/reconciliation timing | Background work processed changes | Interpret as gauge, not failed write |
-| Checkpoint polling times out | Raw transaction keys, logs, uptime | Missing mapping or delayed progress | Diagnose and mark observation unvalidated |
+| Checkpoint polling times out | Raw checkpoint keys, logs, uptime | Missing mapping or delayed progress | Diagnose and mark observation unvalidated |
 | Scan slow but engine reads low | Client timing, payload, network | Serialization/transfer or other waiting | Measure full request components |
 | RSS exceeds cache bytes | Process/container/OS metrics | Additional memory users | Assess total memory budget |
 
 ## 14. Cleanup
 
-Capture summaries and selected raw metric groups first. Validate data before dropping only this chapter database:
+Capture summaries and selected raw metric groups first. Validate data before dropping only the owned collection. Require exclusive control of this training namespace throughout (UUID check and drop are not atomic); stop if ownership is uncertain:
 
 ```javascript
 check23(workload23.countDocuments({}) === 8000, "Fixture count changed");
 check23(workload23.countDocuments({ revision: 1 }) === 1000,
         "Updated state changed");
-lab23.dropDatabase();
-check23(lab23.getCollectionNames().length === 0, "Cleanup incomplete");
+snapshot23("pre-cleanup-identity");
+const currentUUID23 = lab23.getCollectionInfos({ name: "workload" })[0]?.info?.uuid;
+check23(currentUUID23 != null && currentUUID23.toString() === ownedUUID23.toString(), "Ownership changed; do not drop");
+check23(workload23.drop(), "Collection drop failed");
+check23(lab23.getCollectionInfos({ name: "workload" }).length === 0, "Cleanup incomplete");
 const afterCleanup23 = snapshot23("after-cleanup");
 printjson({ label: afterCleanup23.label, ...occupancy23(afterCleanup23) });
 ```
 
-Cache occupancy, RSS and filesystem allocation need not immediately return to their prelab values. Dropping a database is not a cache-flush command or a guarantee of instant OS memory/disk reclamation.
+Cache occupancy, RSS and filesystem allocation need not immediately return to their prelab values. Dropping a collection is not a cache-flush command or a guarantee of instant OS memory/disk reclamation.
 
 No server parameters, cache limits or profiler settings changed, so no configuration rollback is required. Do not restart or remove storage-engine files to make cleanup metrics look identical.
 
 ## 15. Acceptance and evidence
 
 - [ ] Recorded exact versions, WiredTiger engine, host/uptime and deployment memory/storage limits.
-- [ ] Collected actual cache/transaction metric keys and preserved unavailable fields.
+- [ ] Collected actual cache/checkpoint metric keys and preserved unavailable fields.
 - [ ] Loaded/reconciled 8,000 records and 1,000 tenant records.
 - [ ] Consumed two full scans without calling the first a cold-cache test.
 - [ ] Reconciled 1,000 modified records and 7,000 untouched records.
@@ -427,10 +442,15 @@ No server parameters, cache limits or profiler settings changed, so no configura
 7. Why can increasing engine cache harm the total memory budget?
 8. Which evidence distinguishes broad-query churn from inadequate storage performance?
 
+## Documentation acceptance evidence (2026-12-16)
+
+Static inspection against the MongoDB 8.0 serverStatus, WiredTiger and configuration references below corrected checkpoint group/units, cache sizing, process identity, integer guards, bounded scan and collection ownership cleanup. Fixture arithmetic: 16 batches of 500, eight tenants of 1,000, 16,384,000 ASCII payload characters, 1,000 guarded updates and 7,000 unchanged records. The synthetic valid interval is 100 pages / 10 seconds = 10 pages/s. Reviewed topology, monitoring permissions, recovery boundaries and adjacent navigation. No lab or executable syntax test performed; exact patch metric availability, observed timings, checkpoint progress and cleanup remain reader/runtime evidence. Socket and server-selection timeouts are not a hard end-to-end deadline. Use exclusive namespace ownership and approved scoped readWrite plus serverStatus access; do not retry ambiguous writes blindly.
+
 ## 17. Official references
 
 - [MongoDB 8.0: WiredTiger engine, cache and checkpoints](https://www.mongodb.com/docs/v8.0/core/wiredtiger/)
 - [MongoDB 8.0: serverStatus WiredTiger metrics](https://www.mongodb.com/docs/v8.0/reference/command/serverStatus/)
+- [MongoDB 8.0: configuration options](https://www.mongodb.com/docs/v8.0/reference/configuration-options/)
 - [MongoDB 8.0: self-managed storage FAQ](https://www.mongodb.com/docs/v8.0/faq/storage/)
 - [MongoDB 8.0: server parameter boundaries](https://www.mongodb.com/docs/v8.0/reference/parameters/)
 - [MongoDB 8.0: transaction production considerations](https://www.mongodb.com/docs/v8.0/core/transactions-production-consideration/)
