@@ -1,6 +1,6 @@
 # 25 — Replica Set Architecture and Oplog
 
-**Status:** Written; static review complete; runtime lab validation pending  
+**Status:** Documentation accepted (2026-12-17); runtime lab deferred  
 **Part:** 4 — Replication and High Availability  
 **Goal:** Inventory replica-set roles and configuration, trace ordinary writes into the oplog, measure a member's retained history window and distinguish replication evidence from HA acceptance.  
 **Audience:** DBREs, SREs, Developers and Platform Engineers  
@@ -80,7 +80,7 @@ Atlas and managed deployments can restrict direct member/local access. If raw in
 In mongosh:
 
 ```javascript
-const labName25 = "mongodb_enterprise_tutorial_ch25";
+const labName25 = "mongodb_enterprise_tutorial_ch25_" + new ObjectId().toHexString();
 const lab25 = db.getSiblingDB(labName25);
 const hello25 = db.adminCommand({ hello: 1 });
 if (!hello25.setName || hello25.msg === "isdbgrid") {
@@ -260,7 +260,8 @@ The acknowledgement options are deliberate teaching settings. A concern error or
 
 ```javascript
 const entries25 = oplog25.find({
-  ns: namespace25, ts: { $gt: anchorTimestamp25 }
+  ns: namespace25, ts: { $gt: anchorTimestamp25 },
+  $or: [ { "o._id": { $in: ids25 } }, { "o2._id": { $in: ids25 } } ]
 }).sort({ $natural: 1 }).limit(100).toArray();
 printjson(entries25.map(entry => ({
   ts: entry.ts, wall: entry.wall, operation: entry.op,
@@ -315,7 +316,8 @@ if (!secondaryHello25.secondary || !secondaryHello25.setName) {
   throw new Error("Optional branch requires a data-bearing secondary");
 }
 db.getMongo().setReadPref("secondary");
-const secondaryLab25 = db.getSiblingDB("mongodb_enterprise_tutorial_ch25");
+const secondaryLab25 = db.getSiblingDB("<paste-the-primary-labName25>");
+if (secondaryLab25.getName().startsWith("<")) throw new Error("Set the actual lab database name");
 const expectedRun25 = "<paste-the-primary-runId>";
 if (expectedRun25.startsWith("<")) throw new Error("Set the actual lab run ID");
 const secondaryDeadline25 = Date.now() + 30000;
@@ -415,6 +417,8 @@ Finish any optional secondary read before dropping the primary fixture. Capture 
 ```javascript
 check25(events25.countDocuments({ runId: runId25 }) === 2,
         "Fixture state changed");
+check25(lab25.getCollectionNames().length === 1 &&
+        lab25.getCollectionNames()[0] === "events", "Unexpected namespace; refuse cleanup");
 lab25.dropDatabase();
 check25(lab25.getCollectionNames().length === 0, "Cleanup incomplete");
 ```
@@ -436,7 +440,7 @@ No replica configuration, oplog size or concern defaults changed. No topology ro
 - [ ] Recorded optional secondary convergence as passed, failed or not applicable.
 - [ ] Explained commit-point/acknowledgement limits and completed cleanup.
 
-**Evidence:** versions/member identity, configuration/status snapshots, vote inventory, oldest/newest oplog bounds and sizes, anchor/run ID, application assertions, bounded operation records, optional branch result and cleanup. Runtime validation remains pending until executed on the stated deployment.
+**Evidence:** versions/member identity, configuration/status snapshots, vote inventory, oldest/newest oplog bounds and sizes, anchor/run ID, application assertions, bounded operation records, optional branch result and cleanup. Documentation accepted by inspection on 2026-12-17; runtime validation is deferred until execution on the stated deployment.
 
 ## 19. Review questions
 
