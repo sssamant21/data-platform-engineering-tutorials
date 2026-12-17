@@ -1,6 +1,6 @@
 # 24 — CPU Memory Storage IOPS and Capacity
 
-**Status:** Written; static review complete; runtime lab validation pending  
+**Status:** Documentation accepted (2026-12-17); runtime lab deferred  
 **Part:** 3 — Indexes and Performance  
 **Goal:** Inventory effective resource limits, measure a bounded workload, distinguish logical/allocated/device capacity, and build explicit growth and I/O headroom calculations.  
 **Audience:** DBREs, SREs and Platform Engineers  
@@ -57,7 +57,7 @@ The training operator needs collection/read/write/index/statistics/cleanup acces
 In mongosh:
 
 ```javascript
-const labName24 = "mongodb_enterprise_tutorial_ch24";
+const labName24 = "mongodb_enterprise_tutorial_ch24_" + UUID().toString().replace(/[^a-zA-Z0-9]/g, "");
 const lab24 = db.getSiblingDB(labName24);
 const hello24 = db.adminCommand({ hello: 1 });
 if (hello24.msg === "isdbgrid" || !hello24.isWritablePrimary) {
@@ -206,7 +206,8 @@ Use synthetic limits to compare two cases:
 const MiB24 = 1024 * 1024;
 const GiB24 = 1024 * MiB24;
 function ioEnvelope24(iops, bytesPerOperation, maxIops, maxMiBps) {
-  check24(iops >= 0 && bytesPerOperation > 0 &&
+  check24([iops, bytesPerOperation, maxIops, maxMiBps].every(Number.isFinite) &&
+          iops >= 0 && bytesPerOperation > 0 &&
           maxIops > 0 && maxMiBps > 0, "Invalid I/O model input");
   const mibps = iops * bytesPerOperation / MiB24;
   return {
@@ -245,7 +246,12 @@ Use projected data/index allocation plus explicit operational reserves. This syn
 
 ```javascript
 function storagePlan24(input) {
-  check24(input.currentBytes >= 0 && input.growthBytesPerDay >= 0 &&
+  check24([input.currentBytes, input.growthBytesPerDay, input.days,
+           input.oplogBytes, input.logsJournalBytes, input.maintenanceBytes,
+           input.targetOccupancy].every(Number.isFinite) &&
+          input.oplogBytes >= 0 && input.logsJournalBytes >= 0 &&
+          input.maintenanceBytes >= 0 &&
+          input.currentBytes >= 0 && input.growthBytesPerDay >= 0 &&
           input.days >= 0 && input.targetOccupancy > 0 &&
           input.targetOccupancy < 1, "Invalid storage inputs");
   const projectedDataBytes =
@@ -315,7 +321,8 @@ A useful alert asks how long until free space reaches a chosen reserve at the ob
 
 ```javascript
 function daysToReserve24(freeBytes, reserveBytes, netGrowthBytesPerDay) {
-  check24(freeBytes >= 0 && reserveBytes >= 0 &&
+  check24([freeBytes, reserveBytes, netGrowthBytesPerDay].every(Number.isFinite) &&
+          freeBytes >= 0 && reserveBytes >= 0 &&
           netGrowthBytesPerDay >= 0, "Invalid forecast");
   if (freeBytes <= reserveBytes) return 0;
   if (netGrowthBytesPerDay === 0) return null;
@@ -367,6 +374,8 @@ Save collection statistics, workload results and capacity assumptions first:
 check24(events24.countDocuments({}) === 10000, "Fixture changed");
 check24(events24.countDocuments({ revision: 1 }) === 500,
         "Updated fixture changed");
+check24(lab24.getCollectionNames().length === 1 &&
+        lab24.getCollectionNames()[0] === "events", "Unexpected chapter namespace; do not drop");
 lab24.dropDatabase();
 check24(lab24.getCollectionNames().length === 0, "Cleanup incomplete");
 ```
@@ -386,7 +395,7 @@ No infrastructure settings, limits or disk layouts changed. No configuration rol
 - [ ] Calculated time-to-reserve and handled zero growth.
 - [ ] Defined representative production acceptance scope and completed cleanup.
 
-**Evidence:** version/resource inventory, OS observation interval if available, collection sizes, result/update assertions, synthetic calculation inputs/outputs, forecast assumptions and cleanup. Runtime validation remains pending until executed. Arithmetic examples do not establish measured production capacity.
+**Evidence:** version/resource inventory, OS observation interval if available, collection sizes, result/update assertions, synthetic calculation inputs/outputs, forecast assumptions and cleanup. Documentation accepted by inspection on 2026-12-17; runtime validation remains deferred until executed. Arithmetic examples do not establish measured production capacity.
 
 ## 17. Review questions
 
