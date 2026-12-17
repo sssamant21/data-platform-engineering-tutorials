@@ -3,7 +3,7 @@
 Part 6 — Enterprise Security and Governance
 
 **Baseline:** MongoDB 8.0 replica set, Node.js driver 6.x and compatible `mongodb-client-encryption` 6.x; pin exact patches and record the native library version.  
-**Status:** Written; static review complete; live driver, encrypted-query and recovery validation pending.  
+**Status:** Documentation accepted (2026-12-17); live driver, encrypted-query and recovery validation deferred.  
 **Prerequisites:** Chapters 41–45, a separate authorized TLS/authenticated replica-set lab, Python 3, Node.js and approved native encryption dependencies.
 
 ## 1. What client-side encryption changes
@@ -105,7 +105,7 @@ print('Private 96-byte local KMS fixture created; content not displayed')
 PY
 ```
 
-The key stays on the application side. Do not mount it into MongoDB, commit it, print it, or place it in the evidence bundle. The database credentials, key-vault access and KMS access are independent controls even though this teaching lab uses one private local key.
+The key stays on the application side. Do not mount it into MongoDB, commit it, print it, or place it in the evidence bundle. Keep shell tracing disabled when handling credentials or local KMS material. The database credentials, key-vault access and KMS access are independent controls even though this teaching lab uses one private local key.
 
 ## 6. Prompt for credentials without command-line secrets
 
@@ -578,6 +578,8 @@ node scripts/test_contracts46.cjs
 Keep driver command monitoring, APM and application error reporting from recording plaintext values, tokens or KMS credentials. QE also limits/redacts some server diagnostics, so plan application-side latency/throughput measurements without logging sensitive payloads.
 
 Measure client CPU/memory, cryptographic initialization, KMS latency, pool pressure, metadata growth, read/write latency and contention under an equivalent workload. The three-record exercise proves a query contract, not production capacity or leakage resistance. Schedule documented QE state maintenance/compaction according to workload and the deployed version; ordinary plaintext-index housekeeping is not sufficient.
+
+Documentation accepted by inspection on 2026-12-17; runtime encryption, KMS and restore validation deferred.
 
 ## 16. Cleanup, acceptance and review questions
 
