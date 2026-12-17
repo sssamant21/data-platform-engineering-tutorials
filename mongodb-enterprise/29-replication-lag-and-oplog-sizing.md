@@ -1,6 +1,6 @@
 # 29 — Replication Lag and Oplog Sizing
 
-**Status:** Written; static review complete; runtime lab validation pending  
+**Status:** Documentation accepted (2026-12-17); runtime lab deferred  
 **Part:** 4 — Replication and High Availability  
 **Goal:** Measure replication progress and retained history, recover a secondary after a bounded outage, calculate an oplog capacity proposal and verify a member-local resize.  
 **Audience:** DBREs, SREs and Platform Engineers  
@@ -68,7 +68,8 @@ Run in the independent mongosh client:
 
 ```javascript
 const hosts29 = ["a:27017", "b:27017", "c:27017"];
-const name29 = "mongodb_enterprise_tutorial_ch29";
+const name29 = "mongodb_enterprise_tutorial_ch29_" + new ObjectId().toHexString();
+print("Record exact lab database name: " + name29);
 const lab29 = db.getSiblingDB(name29);
 const wc29 = { w: "majority", j: true, wtimeout: 10000 };
 function check29(condition, message) {
@@ -85,7 +86,8 @@ function status29() {
   return db.adminCommand({ replSetGetStatus: 1 });
 }
 function healthy29(s) {
-  return s.ok === 1 && s.set === "rs26" && s.members.length === 3 &&
+  return s && s.ok === 1 && s.set === "rs26" && Array.isArray(s.members) &&
+    s.members.length === 3 &&
     s.members.filter(m => m.health === 1 && m.stateStr === "PRIMARY").length === 1 &&
     s.members.filter(m => m.health === 1 && m.stateStr === "SECONDARY").length === 2;
 }
@@ -100,7 +102,10 @@ function waitHealthy29(timeoutMs = 90000) {
   printjson(last);
   throw new Error("Topology did not recover within observation budget");
 }
-const cfg29 = db.adminCommand({ replSetGetConfig: 1 }).config;
+const cfgResult29 = db.adminCommand({ replSetGetConfig: 1 });
+check29(cfgResult29.ok === 1 && cfgResult29.config,
+        "Replica-set configuration inspection failed");
+const cfg29 = cfgResult29.config;
 check29(cfg29._id === "rs26" && cfg29.members.length === 3 &&
   cfg29.members.every(m => hosts29.includes(m.host) && !m.arbiterOnly &&
     !m.hidden && Number(m.votes === undefined ? 1 : m.votes) === 1 &&
@@ -312,46 +317,28 @@ printjson({ proposal: capacity29(8, 4, 1.5), catchup: drain29(8, 20, 1800),
 
 The failure diagnosis is insufficient apply capacity. Corrective options include investigating storage/CPU/index work, controlling incoming ingestion or provisioning adequate capacity. Increasing retention can preserve recovery options but does not correct the deficit. The synthetic classifier validates arithmetic only; it does not benchmark a member.
 
-## 11. Guarded member-local resize
+## 11. Oplog resize: review-only on the Chapter 26 baseline
 
-This optional exercise changes only the recovered secondary, after all assertions pass. Record original settings first. Require at least 2 GiB of free host filesystem space for this small increment and normal workload headroom. Recheck role immediately before the command; if any check fails, omit the optional exercise and record why.
+**Do not execute an oplog resize in this chapter's default lab.** Chapter 26 starts members with a 128 MiB oplog. The `replSetResizeOplog` command has a minimum supported size of 990 MiB; increasing it and then attempting to restore the 128 MiB startup setting is not a reliable reversible exercise. The earlier proposed `original + 128 MiB` calculation would fail its own `> 990` guard on this baseline.
 
-```bash
-docker compose -p mongodb-ch26 exec a df -h /data/db
-docker compose -p mongodb-ch26 exec b df -h /data/db
-docker compose -p mongodb-ch26 exec c df -h /data/db
-```
-
-All volumes are on one host in this lab: these checks do not represent independent fault domains.
+Instead, capture the per-member original configuration and document a reviewed, nonexecuted resize proposal:
 
 ```javascript
 waitHealthy29();
 verify29();
-const originalSize29 = history29(secondary29);
-const resizeConn29 = direct29(secondary29);
-const resizeAdmin29 = resizeConn29.getDB("admin");
-check29(resizeAdmin29.runCommand({ hello: 1 }).secondary === true,
-        "Resize target is no longer secondary");
-const originalMiB29 = originalSize29.maxBytes / (1024 * 1024);
-const proposedMiB29 = Math.ceil(originalMiB29) + 128;
-check29(proposedMiB29 > 990, "Proposed size outside lab bounds");
-check29(resizeAdmin29.runCommand({
-  replSetResizeOplog: 1, size: Double(proposedMiB29)
-}).ok === 1, "Resize command failed");
-const resized29 = history29(secondary29);
-check29(Math.abs(resized29.maxBytes / (1024 * 1024) - proposedMiB29) < 1,
-        "Configured size did not match proposal");
-printjson({ original: originalSize29, resized: resized29,
-            otherMembers: hosts29.filter(h => h !== secondary29).map(history29) });
-waitHealthy29();
-verify29();
+const resizeBaseline29 = hosts29.map(history29);
+const proposedMiB29 = 1024;
+check29(resizeBaseline29.every(h => h.maxBytes > 0),
+        "Member-local oplog sizing evidence unavailable");
+printjson({
+  action: "REVIEW_ONLY_NO_RESIZE",
+  proposedMiB: proposedMiB29,
+  memberBaselines: resizeBaseline29,
+  reason: "128 MiB startup size cannot be safely restored via the resize command"
+});
 ```
 
-The command is applied individually to self-managed members; it is not a replicated configuration change and is not an Atlas command. A production rollout needs a per-member plan, with secondaries first, disk checks and automation/startup configuration reconciliation. Record command output and readiness after each member.
-
-Resizing does not restore entries already removed. The requested limit also does not immediately populate a longer time window. Minimum retention and majority commit-point protection can allow growth beyond nominal capacity. Monitor actual disk use as well as configured size.
-
-Minimum retention can be changed separately using `minRetentionHours`. It is deliberately not changed in this lab. A retention policy needs a disk-exhaustion model and clock synchronization review. Never shrink history while a dependent member, stream or backup still needs it.
+For a separate approved environment with a supported original size, resizing requires disk-headroom verification, per-member authorization, role/health checks, a change window and a validated restoration path. `replSetResizeOplog` is member-local and does not automatically update every replica. Never shrink history needed by lagging members, CDC consumers or recovery workflows. A larger configured oplog does not recreate expired entries.
 
 ## 12. Production monitoring and incident decisions
 
@@ -396,33 +383,21 @@ Preserve the failed operation and exact affected member. Avoid repeated restart 
 
 ## 14. Cleanup and settings restoration
 
-Start any stopped service first. Full readiness and fixture convergence are required before cleanup. If the optional resize was executed, restore only its original size on the same member. Shrink is permitted here only for the owned small fixture after all members converge and no streams/backups depend on this lab history.
+Start any stopped service first. Full readiness and fixture convergence are required before cleanup. Section 11 is read-only; **no oplog resize or restoration is performed**.
 
 ```javascript
 waitHealthy29();
 verify29();
-// Execute this block only if Section 11 actually resized the member.
-check29(resizeAdmin29.runCommand({
-  replSetResizeOplog: 1, size: Double(originalMiB29)
-}).ok === 1, "Original size restoration failed");
-check29(Math.abs(history29(secondary29).maxBytes - originalSize29.maxBytes) < 1024 * 1024,
-        "Original configured size not restored");
-waitHealthy29();
-verify29();
-```
-
-If Section 11 was omitted, skip that entire restoration block. Minimum retention was not changed. Reduced configured size does not guarantee filesystem space reclamation; no compact operation is performed.
-
-Then remove only the chapter database:
-
-```javascript
 check29(events29.countDocuments({}) === 1001, "Unexpected final fixture state");
+check29(lab29.getCollectionNames().length === 1 &&
+        lab29.getCollectionNames()[0] === "events",
+        "Unexpected namespace; refuse cleanup");
 check29(lab29.dropDatabase().ok === 1, "Chapter cleanup failed");
 check29(lab29.getCollectionNames().length === 0, "Chapter database not empty");
 waitHealthy29();
 ```
 
-If writes failed, reconcile stable IDs and recover topology before adapting cleanup; do not bypass final assertions. Retain Chapter 26 volumes for Chapter 30. No votes, priorities, FCV, image or delay settings changed.
+If writes failed, reconcile stable IDs and recover topology before adapting cleanup; do not bypass final assertions. Retain Chapter 26 volumes for Chapter 30. No votes, priorities, FCV, image, oplog size or delay settings changed.
 
 ## 15. Acceptance and evidence
 
@@ -435,10 +410,10 @@ If writes failed, reconcile stable IDs and recover topology before adapting clea
 - [ ] Captured overlap evidence without treating it as a catch-up guarantee.
 - [ ] Restarted the same service and verified 1001-document convergence everywhere.
 - [ ] Checked sizing/drain arithmetic and insufficient-capacity classification.
-- [ ] Recorded optional resize execution or omission, and restored settings if changed.
+- [ ] Recorded the member-local oplog baseline and review-only resize proposal; no resize executed.
 - [ ] Restored full topology before scoped cleanup.
 
-**Evidence:** versions/config, before/after status, timestamps/windows, generated stop/start commands, logs, fixture assertions, scoped BSON-byte totals, sizing inputs, optional resize results and cleanup. Runtime validation remains pending until executed. This one-host lab does not establish production throughput, fault-domain resilience or a recovery SLA.
+**Evidence:** versions/config, before/after status, timestamps/windows, generated stop/start commands, logs, fixture assertions, scoped BSON-byte totals, sizing inputs, review-only resize proposal and cleanup. Documentation accepted by inspection on 2026-12-17; runtime validation deferred. This one-host lab does not establish production throughput, fault-domain resilience or a recovery SLA.
 
 ## 16. Review questions
 
