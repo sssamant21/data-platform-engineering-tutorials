@@ -6,6 +6,7 @@ on:
     paths:
       - 'sql-tutorials/**'
       - 'postgresql/postgresql-dbre-sre-enterprise-learning-path/**'
+      - 'mongodb-enterprise/**'
       - '.github/workflows/sql-tutorials-pages.yml'
 permissions:
   contents: read
@@ -110,7 +111,46 @@ jobs:
           test -f website-build/sql-tutorials/index.html
           test -f website-build/postgresql-enterprise/index.html
           test -f website-build/postgresql-enterprise/chapters/20-enterprise-postgresql-dbre-sre-capstone/index.html
-          printf '%s\n' '<!doctype html><meta charset="utf-8"><title>Data Platform Engineering Tutorials</title><h1>Data Platform Engineering Tutorials</h1><p><a href="sql-tutorials/">SQL Engineering tutorials</a></p><p><a href="postgresql-enterprise/">PostgreSQL Enterprise DBRE/SRE learning path</a></p>' > website-build/index.html
+          # Build MongoDB 8.0 Enterprise curriculum into the existing Pages artifact.
+          # Do not deploy a second Pages artifact: that would replace SQL/PostgreSQL.
+          mkdir -p mongo-website-source
+          cp ../mongodb-enterprise/*.md mongo-website-source/
+          python - <<'PY'
+          from pathlib import Path
+          import yaml
+          root = Path("mongo-website-source")
+          chapters = sorted(root.glob("[0-9][0-9]-*.md"))
+          assert len(chapters) == 80, f"Expected 80 MongoDB chapters, got {len(chapters)}"
+          assert [int(p.name[:2]) for p in chapters] == list(range(1, 81))
+          for chapter in chapters:
+              body = chapter.read_text(encoding="utf-8")
+              assert body.startswith("# "), f"Missing chapter title: {chapter}"
+          # MkDocs maps README.md to index.html; the landing page is the track README.
+          nav = [
+              {"Home": "README.md"},
+              {"Curriculum": "MASTER-LAYOUT.md"},
+              {"Validation status": "STATUS.md"},
+              {"Chapter standard": "CHAPTER-STANDARD.md"},
+              {"Chapters": [{p.stem.replace("-", " ", 1): p.name} for p in chapters]},
+          ]
+          cfg = {
+              "site_name": "MongoDB Enterprise 8.0 — DBRE/SRE Learning Path",
+              "site_url": "https://sssamant21.github.io/data-platform-engineering-tutorials/mongodb-enterprise/",
+              "docs_dir": "mongo-website-source",
+              "site_dir": "website-build/mongodb-enterprise",
+              "theme": {"name": "material"},
+              "plugins": ["search"],
+              "markdown_extensions": ["tables", "pymdownx.superfences"],
+              "nav": nav,
+          }
+          Path("mongo-mkdocs.yml").write_text(yaml.safe_dump(cfg, sort_keys=False), encoding="utf-8")
+          PY
+          mkdocs build --config-file mongo-mkdocs.yml --strict
+          test -f website-build/mongodb-enterprise/index.html
+          test -f website-build/mongodb-enterprise/80-production-readiness-and-final-acceptance-project/index.html
+          test -f website-build/sql-tutorials/index.html
+          test -f website-build/postgresql-enterprise/index.html
+          printf '%s\\n' '<!doctype html><meta charset="utf-8"><title>Data Platform Engineering Tutorials</title><h1>Data Platform Engineering Tutorials</h1><p><a href="sql-tutorials/">SQL Engineering tutorials</a></p><p><a href="postgresql-enterprise/">PostgreSQL Enterprise DBRE/SRE learning path</a></p><p><a href="mongodb-enterprise/">MongoDB Enterprise 8.0 DBRE/SRE learning path</a></p>' > website-build/index.html
       - uses: actions/upload-pages-artifact@v3
         with:
           path: sql-tutorials/website-build
