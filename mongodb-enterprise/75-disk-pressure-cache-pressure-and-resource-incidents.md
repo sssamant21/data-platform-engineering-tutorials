@@ -5,13 +5,13 @@ Part 10 — Troubleshooting and Production Projects
 **Audience:** DBREs, SREs, Platform Engineers and on-call operators.  
 **Goal:** Distinguish space exhaustion, storage performance, cache/memory pressure and CPU contention; capture bounded evidence and verify recovery without destructive shortcuts.  
 **Baseline:** Retained authenticated TLS MongoDB 8.0 / FCV 8.0 replica set; exact recorded mongosh, Python 3.11+ and authorized host/Kubernetes monitoring access. Core lab is Community-compatible.  
-**Status:** Written; syntax and offline resource-triage checks complete; live resource evidence and recovery acceptance pending.  
+**Status:** Documentation accepted (2026-12-17); live resource observations, deletion/space evidence, recovery and owned cleanup acceptance deferred.  
 **Prerequisites:** Chapters 23–24, 29, 49–56, 61 and 69–74; member-to-volume inventory, capacity reserve, SLOs and recovery ownership.  
 **Estimated time:** 60–90 minutes for bounded labs; incident response begins with user impact and available headroom.
 
 ## 1. Incident acceptance contract
 
-High disk utilization and high cache occupancy are observations, not complete diagnoses. Record affected service/member/volume, UTC window, application errors/latency, growth and recent ingestion, index, backup or placement changes.
+High disk utilization and high cache occupancy are observations, not complete diagnoses. Confirm the exact filesystem/PVC, capacity reserve, device latency, cache eviction and service impact before attributing the incident to disk or memory pressure; never infer immediate physical reclamation from logical document deletion. Record affected service/member/volume, UTC window, application errors/latency, growth and recent ingestion, index, backup or placement changes.
 
 This chapter uses read-only resource observations, a modest owned MongoDB fixture and offline pressure scenarios. It deliberately does not fill a volume, exhaust memory, run compact/repair, delete database files or restart members to create an incident.
 
@@ -334,7 +334,7 @@ Review questions:
 
 Documentation reviewed on 2026-10-12. The bounded fixture, normalized triage flags and reserve/latency examples are teaching designs. Python/JavaScript and shell syntax plus actual offline triage/invalid-input assertions were checked. These checks do not validate live disk/cache behavior, exact server fields, Kubernetes/cloud limits, reclamation, expansion or production recovery. No resource exhaustion or live remediation was executed in the authoring environment.
 
-**Chapter completion:** Written and statically reviewed; offline triage acceptance complete. Runtime validation remains pending until the authorized resource observations, fixture/deletion checks and owned cleanup are executed with evidence.
+**Chapter completion:** Documentation accepted by inspection (2026-12-17). Historical Python/JavaScript/shell syntax and offline triage/fixture checks are documented but were not rerun in this review. No live MongoDB resource observation, disk-pressure simulation, logical-deletion drill, capacity expansion, recovery action or owned cleanup was executed. Runtime acceptance remains deferred until authorized evidence is recorded.
 
 Previous: [Chapter 74 — Connection Authentication and TLS Troubleshooting](74-connection-authentication-and-tls-troubleshooting.md).  
 Next: Chapter 76 — Replication Elections and Sharding Troubleshooting.
