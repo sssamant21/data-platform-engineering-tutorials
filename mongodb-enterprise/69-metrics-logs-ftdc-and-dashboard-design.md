@@ -5,13 +5,13 @@ Part 9 — Specialized Data and Observability
 **Audience:** DBREs, SREs, Platform Engineers and Developers.  
 **Goal:** Collect bounded diagnostic evidence, calculate valid per-member rates, correlate logs and FTDC with a workload, and specify dashboards that reveal missing monitoring data.  
 **Baseline:** Retained authenticated TLS MongoDB 8.0 / FCV 8.0 replica set, exact recorded mongosh and a reviewed pinned synchronous PyMongo 4.x release on Python 3.11+. Core exercises are Community-compatible.  
-**Status:** Written; syntax and offline rate/log-parser checks complete; live sampling, log correlation and FTDC acceptance pending.  
+**Status:** Documentation accepted (2026-12-17); live sampling, log correlation, FTDC and deployed-dashboard acceptance deferred.  
 **Prerequisites:** Chapters 21–24, 25–29, 41–42, 57–63 and 68; accepted deployment, member inventory and evidence ownership.  
 **Estimated time:** 60–90 minutes.
 
 ## 1. Define the monitoring contract
 
-A dashboard should answer whether users are affected, which member or dependency is constrained, what changed, and whether the evidence is fresh enough to support a decision. A green panel with no recent samples is a monitoring failure.
+A dashboard should answer whether users are affected, which member or dependency is constrained, what changed, and whether the evidence is fresh enough to support a decision. A green panel with no recent samples is a monitoring failure. Treat missing scrapes and stale last-success timestamps as explicit monitoring failures rather than replacing unavailable metrics with zero.
 
 The lab collects three samples from one pinned member, runs a small owned workload, calculates deltas with restart guards, summarizes structured log evidence, and inventories FTDC without changing its configuration. It does not install an exporter or publish a Grafana dashboard; the dashboard deliverable is an explicit panel/data contract that can be implemented in the accepted monitoring stack.
 
@@ -483,7 +483,7 @@ Review questions:
 
 Documentation reviewed on 2026-10-11. Sample budgets, uptime tolerance, panel contract and failure guards are teaching choices. Python/JavaScript syntax and offline counter/reset/unit/log-parser cases were checked. These checks do not validate live server fields, observer permissions, workload attribution, FTDC decoding, real log coverage or a deployed dashboard. No live MongoDB/FTDC/dashboard acceptance was performed in the authoring environment.
 
-**Chapter completion:** Written and statically reviewed. Runtime validation remains pending until the authorized evidence collection, dashboard mapping and owned cleanup are executed and recorded.
+**Chapter completion:** Documentation accepted by inspection (2026-12-17). Historical syntax and offline rate/log-parser checks are documented but were not rerun in this review. No live MongoDB sampling, FTDC inventory, log correlation, Grafana/Prometheus dashboard deployment or owned cleanup was executed. Runtime acceptance remains deferred until authorized evidence is recorded.
 
 Previous: [Chapter 68 — Import Export Migration and Data Reconciliation](68-import-export-migration-and-data-reconciliation.md).  
 Next: Chapter 70 — Alert Thresholds SLOs and Capacity Forecasting.
