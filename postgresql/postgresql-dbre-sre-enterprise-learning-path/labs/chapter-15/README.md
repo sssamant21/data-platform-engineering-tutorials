@@ -7,7 +7,7 @@
 ## 1. Prerequisites and platform assumptions
 
 - Docker Desktop/Engine with Linux containers; `docker version` and `docker info` must succeed. Tested command *design* for Bash and PowerShell; commands have **not** been executed as part of publication.
-- PostgreSQL **17** official image (`postgres:17`); Docker may pull image bytes over the network. Prefer an approved, pinned digest in controlled environments.
+- PostgreSQL **18** official image (`postgres:18`); Docker may pull image bytes over the network. Prefer an approved, pinned digest in controlled environments.
 - At least ~1 GB free disk and enough RAM for one small container. All data is synthetic.
 - Run from the **repository root** so paths beginning `postgresql/postgresql-dbre-sre-enterprise-learning-path/` resolve.
 - Port **55415** is used on `127.0.0.1` only; change it if occupied.
@@ -33,44 +33,47 @@ Your terminal (Bash or PowerShell)
    |
    | docker cp / docker exec psql
    v
-Docker container: pg-fleet-ch15
-   |-- PostgreSQL 17 (single instance, NOT HA)
+Docker container: pg18-fleet-ch15
+   |-- PostgreSQL 18 (single instance, NOT HA)
    |-- postgres (administrative database)
    |-- fleet_lab_app (synthetic app database)
    |-- fleet_lab_reporting (synthetic reporting database)
-   '-- Docker named volume: pg-fleet-ch15-data
+   '-- Docker named volume: pg18-fleet-ch15-data
 ```
 
 This is **one PostgreSQL cluster with two application databases**, not two independent fleet members. The lab demonstrates the inventory unit of observation and why a second, owner-attested record is needed. No replicas, backup or TLS certification are implied.
 
 ## 4. Start the isolated instance
 
+**Preflight:** Confirm the Docker context points to an approved disposable local Linux engine. Verify that neither `pg18-fleet-ch15` nor `pg18-fleet-ch15-data` exists and that host port 55415 is free; stop on any collision. The PostgreSQL 18 official image stores PGDATA at `/var/lib/postgresql/18/docker` beneath the volume mount `/var/lib/postgresql`. Never reuse PostgreSQL 17 data volumes.
+
+
 From a terminal at the repository root:
 
 ```bash
 docker version
 docker info --format '{{.OSType}}'
-docker ps -a --filter name=^/pg-fleet-ch15$
-docker volume ls --filter name=^pg-fleet-ch15-data$
+docker ps -a --filter name=^/pg18-fleet-ch15$
+docker volume ls --filter name=^pg18-fleet-ch15-data$
 ```
 
-**Stop if either lab name already exists**: inspect it and confirm provenance; do not overwrite or delete an unrelated resource. Only if neither exists:
+**Stop if either lab name already exists or port 55415 is occupied**: inspect it and confirm provenance; do not overwrite or delete an unrelated resource. Only if neither exists:
 
 ```bash
-docker volume create pg-fleet-ch15-data
-docker run -d --name pg-fleet-ch15 \
+docker volume create --label training.postgresql.chapter=15 pg18-fleet-ch15-data
+docker run -d --name pg18-fleet-ch15 \
   --label training.postgresql.chapter=15 \
   -e POSTGRES_PASSWORD=training_only_change_me \
   -e POSTGRES_DB=postgres \
   -p 127.0.0.1:55415:5432 \
-  -v pg-fleet-ch15-data:/var/lib/postgresql/data \
-  postgres:17
+  -v pg18-fleet-ch15-data:/var/lib/postgresql \
+  postgres:18
 ```
 
 **PowerShell:** the multi-line `docker run` above uses Bash continuations; enter it as a **single line** in PowerShell:
 
 ```powershell
-docker run -d --name pg-fleet-ch15 --label training.postgresql.chapter=15 -e POSTGRES_PASSWORD=training_only_change_me -e POSTGRES_DB=postgres -p 127.0.0.1:55415:5432 -v pg-fleet-ch15-data:/var/lib/postgresql/data postgres:17
+docker run -d --name pg18-fleet-ch15 --label training.postgresql.chapter=15 -e POSTGRES_PASSWORD=training_only_change_me -e POSTGRES_DB=postgres -p 127.0.0.1:55415:5432 -v pg18-fleet-ch15-data:/var/lib/postgresql postgres:18
 ```
 
 The password is a public training-only placeholder; do not reuse it. For a controlled environment use an approved secret injection method. The port is loopback-bound, but local machine users may still access it.
@@ -78,19 +81,19 @@ The password is a public training-only placeholder; do not reuse it. For a contr
 Wait until ready (repeat if necessary):
 
 ```bash
-docker exec pg-fleet-ch15 pg_isready -U postgres -d postgres
-docker exec pg-fleet-ch15 psql -U postgres -d postgres -Atc "SHOW server_version;"
+docker exec pg18-fleet-ch15 pg_isready -U postgres -d postgres
+docker exec pg18-fleet-ch15 psql -U postgres -d postgres -Atc "SHOW server_version;"
 ```
 
-**Expected:** `accepting connections` and a `17.x` version. First initialization may take several seconds. **At creation time, save the Docker context, the full container ID returned by `docker run`, and the `docker volume create` output in private lab evidence** (for example, `CH15_CONTAINER_ID` and `CH15_VOLUME_NAME`). Immediately inspect the new volume with `docker volume inspect pg-fleet-ch15-data` and retain its full `Mountpoint`, `CreatedAt`, `Driver`, `Scope`, and labels, where available, as provenance for later cleanup. Record the image ID/digest and container mount mapping too. If any creation-time evidence was not retained, cleanup must stop rather than reconstruct ownership from a later name lookup. Do not use the name or image tag as proof of ownership. Do not mistake a successful container launch for a healthy database.
+**Expected:** `accepting connections` and a `17.x` version. First initialization may take several seconds. **At creation time, save the Docker context, the full container ID returned by `docker run`, and the `docker volume create` output in private lab evidence** (for example, `CH15_CONTAINER_ID` and `CH15_VOLUME_NAME`). Immediately inspect the new volume with `docker volume inspect pg18-fleet-ch15-data` and retain its full `Mountpoint`, `CreatedAt`, `Driver`, `Scope`, and labels, where available, as provenance for later cleanup. Record the image ID/digest and container mount mapping too. If any creation-time evidence was not retained, cleanup must stop rather than reconstruct ownership from a later name lookup. Do not use the name or image tag as proof of ownership. Do not mistake a successful container launch for a healthy database.
 
 ## 5. Create synthetic roles and databases (lab-only writes)
 
 Copy the tracked setup script into the **named container**, then execute with stop-on-error:
 
 ```bash
-docker cp postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-15/setup.sql pg-fleet-ch15:/tmp/ch15-setup.sql
-docker exec pg-fleet-ch15 psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres -f /tmp/ch15-setup.sql
+docker cp postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-15/setup.sql pg18-fleet-ch15:/tmp/ch15-setup.sql
+docker exec pg18-fleet-ch15 psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres -f /tmp/ch15-setup.sql
 ```
 
 The script creates two `NOLOGIN` owner roles and two databases **only when absent**, then creates two synthetic tables and seed rows. `\gexec` is a `psql` meta-command; do not run this script via a generic SQL driver. It must never be pointed at a shared or production PostgreSQL server.
@@ -100,8 +103,8 @@ The script creates two `NOLOGIN` owner roles and two databases **only when absen
 ## 6. Read-only inventory collection
 
 ```bash
-docker cp postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-15/inventory.sql pg-fleet-ch15:/tmp/ch15-inventory.sql
-docker exec pg-fleet-ch15 psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres -f /tmp/ch15-inventory.sql
+docker cp postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-15/inventory.sql pg18-fleet-ch15:/tmp/ch15-inventory.sql
+docker exec pg18-fleet-ch15 psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres -f /tmp/ch15-inventory.sql
 ```
 
 **Expected observations (not actual run evidence):**
@@ -118,8 +121,8 @@ docker exec pg-fleet-ch15 psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres -f 
 ## 7. Compare with an illustrative policy (no config changes)
 
 ```bash
-docker cp postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-15/drift.sql pg-fleet-ch15:/tmp/ch15-drift.sql
-docker exec pg-fleet-ch15 psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres -f /tmp/ch15-drift.sql
+docker cp postgresql/postgresql-dbre-sre-enterprise-learning-path/labs/chapter-15/drift.sql pg18-fleet-ch15:/tmp/ch15-drift.sql
+docker exec pg18-fleet-ch15 psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres -f /tmp/ch15-drift.sql
 ```
 
 The lab's synthetic baseline expects `max_connections=200` to intentionally demonstrate a mismatch against the stock image default (often 100); other sample values are `wal_level=replica` and `password_encryption=scram-sha-256`. If the image or environment differs, **interpret actual values**; do not hardcode pass/fail based on the example.
@@ -184,8 +187,8 @@ No AWS or Kubernetes access is assumed. Do not create cloud resources, deploy an
 |---|---|
 | Docker daemon unavailable | Start Docker Desktop/Engine; check `docker info`; do not change managed host settings without IT approval |
 | Port 55415 busy | Use another localhost port; do not stop unrelated processes |
-| Container exists | Inspect `docker inspect pg-fleet-ch15`; do not overwrite a resource of unknown origin |
-| `pg_isready` fails | Wait for initialization, inspect `docker logs pg-fleet-ch15` (redact before sharing) |
+| Container exists | Inspect `docker inspect pg18-fleet-ch15`; do not overwrite a resource of unknown origin |
+| `pg_isready` fails | Wait for initialization, inspect `docker logs pg18-fleet-ch15` (redact before sharing) |
 | `psql: error` during setup | Confirm `-d postgres`, file copied, and `psql` client inside container; use `ON_ERROR_STOP` |
 | `\gexec` syntax error | Use `psql -f`, not a SQL-only executor |
 | Different config values | Capture `source` and actual image version; treat policy as synthetic |
@@ -193,43 +196,9 @@ No AWS or Kubernetes access is assumed. Do not create cloud resources, deploy an
 | Permission denied for system identifier | Admin-only function; omit in least-privilege inventory or use approved collector privileges |
 | `docker volume rm` reports in use | Container still references it; do not force-delete unrelated resources |
 
-## 11. Safe cleanup / rollback
+## 11. Cleanup / rollback boundary
 
-**PostgreSQL 17 legacy lab only:** These instructions apply solely to the disposable `postgres:17` container and its dedicated volume mounted at `/var/lib/postgresql/data`. They are not PostgreSQL 18 migration steps. Never run removal commands against a resource of unknown provenance.
-
-Before any removal, compare the Docker context with the context recorded at creation and compare the **full** inspected container ID with the ID saved immediately after `docker run`. Verify the chapter label, the sole expected named-volume mount, and that no other container references that volume. These are read-only checks, usable in Bash or PowerShell:
-
-```text
-docker context show
-docker inspect --format '{{.Id}}' pg-fleet-ch15
-docker inspect --format '{{index .Config.Labels "training.postgresql.chapter"}}' pg-fleet-ch15
-docker inspect --format '{{json .Mounts}}' pg-fleet-ch15
-docker volume inspect pg-fleet-ch15-data
-docker ps -a --filter volume=pg-fleet-ch15-data --format '{{.ID}} {{.Names}}'
-```
-
-**Stop unless every check passes:** context matches the original lab context; the full container ID matches the separately saved creation ID; the label equals `15`; the container has only the named volume `pg-fleet-ch15-data` mounted at `/var/lib/postgresql/data`; the volume was created for this lab; and the volume-reference listing contains only the originally created lab container. Do not derive the saved creation ID from the current inspect output. If any proof is absent or ambiguous, retain resources and record cleanup as blocked.
-
-Only after those checks pass, **recheck** that `docker inspect --format '{{.Id}}' pg-fleet-ch15` still equals the independently saved full creation ID. Substitute that exact ID for `<VERIFIED_FULL_CONTAINER_ID>` below; the angle-bracket token is a placeholder, **not** a command argument. Remove the verified container by its immutable ID rather than its mutable name. This remains a manual, non-atomic cleanup procedure; stop if the identity changes or any check is inconclusive.
-
-```text
-docker rm -f <VERIFIED_FULL_CONTAINER_ID>
-```
-
-Before removing the named volume, repeat `docker volume inspect pg-fleet-ch15-data` and `docker ps -a --filter volume=pg-fleet-ch15-data --format '{{.ID}} {{.Names}}'`. Confirm the original volume identity/provenance and that **no** container now references it. If the volume was removed/recreated or its identity cannot be established, retain it. Only then manually run:
-
-```text
-docker volume rm pg-fleet-ch15-data
-```
-
-Then verify absence with read-only commands and retain sanitized command output and exit statuses:
-
-```text
-docker ps -a --filter name=^/pg-fleet-ch15$
-docker volume ls --filter name=^pg-fleet-ch15-data$
-```
-
-Both filtered listings should be empty. A failed removal or a missing evidence record is **not** proof of cleanup. If a name is reused by an unrelated resource between inspection and deletion, stop; these manual checks are not an atomic identity lock. The container removal uses the verified full ID, while named-volume deletion still requires a fresh identity and reference check immediately beforehand. Do not automate this procedure or run it in a shared Docker context.
+Retain the disposable container and PostgreSQL 18 named volume for independent review. No destructive cleanup commands are included in this source-migrated exercise. A later disposal must be separately approved and verify original creation-time immutable IDs, Docker context, mounts, and volume consumers; never delete by name alone.
 
 ## 12. Acceptance checklist and evidence discipline
 
@@ -240,7 +209,7 @@ Both filtered listings should be empty. A failed removal or a missing evidence r
 - [ ] Demonstrated at least one synthetic policy `REVIEW` without altering server config.
 - [ ] Filled an owner-attestation and exception record, marking unknown RPO/RTO explicitly.
 - [ ] Avoided secrets, real customer data and production endpoints in output.
-- [ ] Performed safe, identity-checked cleanup or documented why it was skipped.
+- [ ] Documented that cleanup was deferred pending separate review.
 - [ ] Saved sanitized actual evidence **only if commands were executed**; otherwise marked as not executed.
 - [ ] Independent reviewer and production certification are recorded separately and remain pending unless supported by explicit evidence.
 
