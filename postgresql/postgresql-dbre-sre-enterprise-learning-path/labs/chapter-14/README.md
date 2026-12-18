@@ -1,6 +1,6 @@
 # Chapter 14 Lab — PostgreSQL Incident Triage and Bounded Lock-Wait Diagnosis
 
-**Status:** Written, **not executed**; independent review pending · **Reference:** PostgreSQL 17 · **Platform:** Windows 11 PowerShell + Docker Desktop (Linux containers), or equivalent local Docker shell · **Duration:** 35 minutes within the chapter's 60-minute session.
+**Status:** Written, **not executed**; independent review pending · **Reference:** PostgreSQL 18 · **Platform:** Windows 11 PowerShell + Docker Desktop (Linux containers), or equivalent local Docker shell · **Duration:** 35 minutes within the chapter's 60-minute session.
 
 [Chapter 14](../../chapters/14-troubleshooting-and-incident-response.md) · [Learning path](../../README.md) · [Progress](../../STATUS-TRACKER.md)
 
@@ -17,7 +17,7 @@
 | 50–55 | Safe rollback, cleanup and evidence |
 | 55–60 | Incident summary, troubleshooting and acceptance |
 
-**Architecture:** one disposable PostgreSQL 17 container, three separate interactive psql clients connected via docker exec. Session A holds a row lock; Session B waits for that row; Session C observes the blocking graph. A and B **ROLLBACK** so the synthetic data returns to its initial state.
+**Architecture:** one disposable PostgreSQL 18 container, three separate interactive psql clients connected via docker exec. Session A holds a row lock; Session B waits for that row; Session C observes the blocking graph. A and B **ROLLBACK** so the synthetic data returns to its initial state.
 
 ~~~text
 PowerShell terminal A -> psql A -> BEGIN / UPDATE id=1 (holds row lock)
@@ -29,8 +29,8 @@ PowerShell terminal C -> psql C -> pg_stat_activity / pg_blocking_pids
 
 ## 0. Prerequisites and safety gate (5 minutes)
 
-- Docker Desktop running with Linux containers, PostgreSQL 17 image available or downloadable, three terminal windows and enough local disk space for a small disposable database.
-- No production connectivity, AWS resources, Kubernetes deployment, host port publishing, bind mounts or named volumes are needed.
+- Docker Desktop running with Linux containers, PostgreSQL 18 image available or downloadable, three terminal windows and enough local disk space for a small disposable database.
+- No production connectivity, AWS resources, Kubernetes deployment, host port publishing or bind mounts are needed. A dedicated named PostgreSQL 18 data volume is created.
 - All data is synthetic. The lab password is a throwaway value **only** for this isolated container; do not use it in production.
 - **Stop** if a container with the same name already exists. Inspect rather than automatically replacing it.
 - Run all commands only in your personal/non-production Docker context. Verify context and container identity before cleanup.
@@ -41,20 +41,43 @@ In PowerShell:
 docker context show
 docker version
 docker info --format '{{.OSType}}'
-docker ps -a --filter "name=pg-ir-ch14"
+docker ps -a --filter "name=pg18-ir-ch14"
 ~~~
 
-**Expected:** Docker responds, OS type is linux, and there is no existing pg-ir-ch14 container. If the container exists, stop this exercise and determine its ownership; do **not** overwrite or delete it.
+**Expected:** Docker responds, OS type is linux, and there is no existing pg18-ir-ch14 container. If the container exists, stop this exercise and determine its ownership; do **not** overwrite or delete it.
 
-## 1. Start the isolated PostgreSQL 17 container (5 minutes)
+## 0a. Fail-closed identity preflight
 
 ~~~powershell
-docker run -d --name pg-ir-ch14 --label dbre.training.owner=chapter-14 -e POSTGRES_PASSWORD=TrainingOnly_Ch14_ChangeMe postgres:17
-$LabContainerId = (docker inspect --format '{{.Id}}' pg-ir-ch14).Trim()
+$ErrorActionPreference = 'Stop'
+$LabDockerContext = (docker context show).Trim()
+if ($LASTEXITCODE -ne 0 -or -not $LabDockerContext) { throw 'Docker context unavailable' }
+docker context inspect $LabDockerContext
+if ($LASTEXITCODE -ne 0) { throw 'Docker endpoint inspection failed' }
+$engine = docker info --format '{{.OSType}}'
+if ($LASTEXITCODE -ne 0 -or $engine -ne 'linux') { throw 'Linux Docker engine required' }
+$names = @(docker ps -a --format '{{.Names}}')
+if ($LASTEXITCODE -ne 0 -or $names -contains 'pg18-ir-ch14') { throw 'Container name occupied' }
+$volumes = @(docker volume ls --format '{{.Name}}')
+if ($LASTEXITCODE -ne 0 -or $volumes -contains 'pg18_ir_ch14_data') { throw 'Volume name occupied' }
+docker pull postgres:18
+if ($LASTEXITCODE -ne 0) { throw 'Image pull failed' }
+# Confirm this Docker endpoint is local, approved, and disposable before proceeding.
+~~~
+
+**PostgreSQL 18 storage:** Mount a fresh named volume at `/var/lib/postgresql`, with PGDATA under `/var/lib/postgresql/18/docker`. Never reuse PostgreSQL 17 storage.
+
+## 1. Start the isolated PostgreSQL 18 container (5 minutes)
+
+~~~powershell
+$labVolume = docker volume create --label dbre.training.owner=chapter-14 pg18_ir_ch14_data
+if ($LASTEXITCODE -ne 0 -or $labVolume.Trim() -ne 'pg18_ir_ch14_data') { throw 'Volume creation failed' }
+docker run -d --name pg18-ir-ch14 --label dbre.training.owner=chapter-14 -e POSTGRES_PASSWORD=TrainingOnly_Ch14_ChangeMe -v pg18_ir_ch14_data:/var/lib/postgresql postgres:18
+$LabContainerId = (docker inspect --format '{{.Id}}' pg18-ir-ch14).Trim()
 $LabDockerContext = (docker context show).Trim()
 Write-Output "Record privately: context=$LabDockerContext container_id=$LabContainerId"
-docker exec pg-ir-ch14 pg_isready -U postgres -d postgres
-docker exec pg-ir-ch14 psql -X -U postgres -d postgres -c "SELECT current_database(), current_user, current_setting('server_version') AS version, pg_is_in_recovery();"
+docker exec pg18-ir-ch14 pg_isready -U postgres -d postgres
+docker exec pg18-ir-ch14 psql -X -U postgres -d postgres -c "SELECT current_database(), current_user, current_setting('server_version') AS version, pg_is_in_recovery();"
 ~~~
 
 **Expected:** readiness eventually reports accepting connections; server version starts with 17, current database/user are postgres, pg_is_in_recovery is false. The image is not pinned to a minor patch release; record the actual server_version. No host TCP port is exposed.
@@ -64,7 +87,7 @@ If readiness initially fails while initdb runs, wait and retry. Do not substitut
 Open **three independent PowerShell terminals** (A, B, C). In each run:
 
 ~~~powershell
-docker exec -it pg-ir-ch14 psql -X -U postgres -d postgres
+docker exec -it pg18-ir-ch14 psql -X -U postgres -d postgres
 ~~~
 
 The SQL below runs **inside psql**, not in PowerShell. Keep terminals clearly labeled; \q exits psql. If a command is still waiting, do not type further SQL into that same session until it returns.
@@ -226,8 +249,8 @@ FROM pg_stat_archiver;
 In PowerShell (outside psql), inspect **container** filesystem space:
 
 ~~~powershell
-docker exec pg-ir-ch14 df -h /var/lib/postgresql/data
-docker stats --no-stream pg-ir-ch14
+docker exec pg18-ir-ch14 df -h /var/lib/postgresql/18/docker
+docker stats --no-stream pg18-ir-ch14
 ~~~
 
 **Expected:** filesystem capacity and container resource metrics; exact values depend on Docker Desktop. This is not the same as free storage on an AWS RDS instance or Kubernetes PVC.
@@ -267,42 +290,15 @@ Record:
 
 **Prohibited in this lab:** deadlock generation, connection floods, production session termination, failover/promotion, slot removal, pg_wal deletion, vacuum full, cluster-wide config changes and cloud resource creation.
 
-## 7. Cleanup and rollback (deliberate, isolated)
+## 7. Cleanup and rollback (isolated)
 
-First verify terminal A and B each completed **ROLLBACK**, and terminal C sees both rows unchanged. Exit all psql clients with \q.
+Confirm terminals A and B issued `ROLLBACK` and terminal C observes the two original rows. Exit each psql session with `\\q`. Retain the isolated container and named volume for review; destructive deletion is excluded from this source-migrated lab.
 
-To preserve evidence, leave the container stopped rather than deleting it. From PowerShell:
-
-~~~powershell
-$CurrentContext = (docker context show).Trim()
-$CurrentId = (docker inspect --format '{{.Id}}' pg-ir-ch14).Trim()
-$Ownership = (docker inspect --format '{{index .Config.Labels "dbre.training.owner"}}' pg-ir-ch14).Trim()
-docker inspect --format '{{json .Mounts}}' pg-ir-ch14
-if (-not $LabContainerId -or -not $LabDockerContext -or
-    $CurrentContext -ne $LabDockerContext -or
-    $CurrentId -ne $LabContainerId -or
-    $Ownership -ne 'chapter-14') {
-    throw 'STOP: Docker context, full container ID, or training ownership does not match creation evidence.'
-}
-docker stop $LabContainerId
-~~~
-
-Only after confirming the container is the disposable **pg-ir-ch14** you created and no evidence is needed, optionally remove it:
-
-~~~powershell
-# Recheck context, full ID, ownership label and mounts as above immediately before removal.
-# Do not run in a fresh shell without the original recorded creation values.
-docker rm -v $LabContainerId
-docker ps -a --no-trunc --filter "id=$LabContainerId"
-~~~
-
-**Important:** The PowerShell variables must come from the original creation session or securely retained creation record. If missing, do not reconstruct them from the current container and do not remove it. Inspect mounts and stop if any mount is shared or ownership uncertain. Record absence of the container after removal as cleanup evidence.
-
-**Warning:** removing this container permanently discards its ephemeral database data. No host port or named external volume was created. The PostgreSQL 17 image may create an anonymous data volume, which `docker rm -v` removes only for this verified disposable container. Do not prune unrelated volumes. Do not use docker system prune, docker volume prune, or commands targeting other containers.
+A later disposal requires owner approval, original creation-time container/volume IDs, Docker endpoint identity, mount and consumer checks, and a separate reviewed procedure. Never remove volumes or containers by name alone.
 
 ## 8. Acceptance and evidence checklist
 
-- [ ] Verified local Docker context, container identity, PostgreSQL major version 17, and database identity.
+- [ ] Verified local Docker context, container identity, PostgreSQL major version 18, and database identity.
 - [ ] Started three independent psql sessions with no host port exposure.
 - [ ] Created exactly two synthetic rows.
 - [ ] Demonstrated A holding an uncommitted row lock and B waiting with a bounded timeout.
