@@ -40,7 +40,10 @@ docker version
 if ($LASTEXITCODE -ne 0) { throw 'Docker unavailable' }
 $engine = docker info --format '{{.OSType}}'
 if ($LASTEXITCODE -ne 0 -or $engine -ne 'linux') { throw 'Expected Linux Docker engine' }
-$containers = @(docker ps -a --filter 'name=^/pg18-k8s-ch08
+$containers = @(docker ps -a --filter 'name=^/pg18-k8s-ch08$' --format '{{.Names}}')
+if ($LASTEXITCODE -ne 0 -or $containers.Count -ne 0) { throw 'Container name already exists or lookup failed; STOP' }
+$volumes = @(docker volume ls --filter 'name=^pg18_k8s_ch08_data$' --format '{{.Name}}')
+if ($LASTEXITCODE -ne 0 -or $volumes.Count -ne 0) { throw 'Volume name already exists or lookup failed; STOP' }
 # Windows PowerShell host check; an occupied port is a stop condition, not permission to stop a service.
 $portListener = Get-NetTCPConnection -LocalPort 55438 -State Listen -ErrorAction SilentlyContinue
 if ($portListener) { throw 'Host port 55438 is already listening; STOP' }
