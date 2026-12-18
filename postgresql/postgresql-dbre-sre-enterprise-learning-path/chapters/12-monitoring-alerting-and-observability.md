@@ -2,7 +2,7 @@
 
 **PostgreSQL Database Engineering (DBRE/SRE) — Enterprise Learning Path**  
 **Audience:** DBRE/SRE beginners progressing to enterprise operations  
-**Target:** PostgreSQL 17, local Docker (primary lab); AWS RDS and Kubernetes comparisons are conceptual/read-only  
+**Target:** PostgreSQL 18, local Docker (source-migrated lab; runtime unverified); AWS RDS and Kubernetes comparisons are conceptual/read-only  
 **Duration:** 60 minutes | **Status:** Authored; runtime lab and independent review pending
 
 [Course home](../README.md) · [Master TOC](../MASTER-TOC.md) · [Chapter 12 lab](../labs/chapter-12/README.md) · [Progress](../STATUS-TRACKER.md)
@@ -60,13 +60,13 @@ An available database can still deliver unacceptable application latency. Conver
 
 ## 3. PostgreSQL statistics: counters versus gauges
 
-PostgreSQL 17 has cumulative statistics views and live process views. Many values are counters since the last statistics reset, not "events per second."
+PostgreSQL 18 has cumulative statistics views and live process views. Many values are counters since the last statistics reset, not "events per second."
 
 - **`pg_stat_activity`:** live sessions, states, wait events, transaction age.
 - **`pg_stat_database`:** connection count (`numbackends`), committed/rolled-back transactions, block hits/reads, deadlocks, temporary-file bytes.
 - **`pg_stat_wal`:** generated WAL records and bytes; observe **rate of change** to infer workload-driven WAL generation.
 - **`pg_stat_io`:** I/O broken down by backend type, object and context; interpret according to version and collection settings.
-- **`pg_stat_checkpointer`:** checkpoint count and time, separate from background writer in PostgreSQL 17.
+- **`pg_stat_checkpointer`:** checkpoint count and time, separate from background writer in PostgreSQL 18.
 - **`pg_stat_user_tables`:** approximate live/dead tuple counts, scan activity, vacuum/analyze timestamps.
 - **`pg_stat_replication`:** connected standbys on a primary, LSNs, state, sync state and lag estimates. Empty on a standalone server is normal.
 - **`pg_stat_progress_vacuum`:** live progress only while a vacuum is running.
