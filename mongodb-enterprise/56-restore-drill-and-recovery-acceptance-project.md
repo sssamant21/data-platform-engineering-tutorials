@@ -3,14 +3,14 @@
 Part 7 — Backup Recovery and Disaster Recovery
 
 **Baseline:** MongoDB 8.0/FCV 8.0, compatible pinned Database Tools; Linux Docker lab from Chapter 54.  
-**Status:** Written; static review complete; live restore drill and recovery acceptance pending.  
+**Status:** Documentation accepted (2026-12-17); live restore drill and recovery acceptance deferred.  
 **Prerequisites:** Chapters 49–55, Python 3, Docker, OpenSSL, the saved Chapter 54 scripts and an approved isolated lab host.
 
 ## 1. Define the project and its acceptance boundary
 
 Run a fresh recovery exercise, collect independent observations, measure the recovery interval, reconcile lost acknowledged writes, and produce a reviewable acceptance packet. The required track is the authenticated TLS replica-set drill from [Chapter 54](54-replica-set-disaster-recovery.md). Chapter 55 supplies an optional, separately assessed sharded track.
 
-This chapter adds an evidence evaluator and an operational acceptance process. It does not create another backup mechanism or replace the restore instructions. Complete the referenced drill commands in their stated order. A successful evaluator means the supplied evidence meets this project's contract; it is not independent verification of the host, operator identity, or production infrastructure.
+This chapter adds an evidence evaluator and an operational acceptance process. It does not create another backup mechanism or replace the restore instructions. Complete the referenced drill commands in their stated order. A successful evaluator means the supplied evidence meets this project's contract; it is not independent verification of the host, operator identity, or production infrastructure. A passing synthetic packet must never be labeled as an executed recovery drill or runtime certification.
 
 The mandatory contract covers `mongodb_enterprise_tutorial_ch54`: 100 restored orders, 50,500 cents, exact documents, collection options and indexes, three healthy voting data-bearing recovery members, both secondary reads, fresh scoped application access and explicit acceptance of missing order 101 worth 1,010 cents. Credentials and infrastructure are separately provisioned. No production traffic is cut over.
 
@@ -421,7 +421,7 @@ Retention and next exercise actions:
 
 Only after the owner reviews retention, capture final logs and perform Chapter 54's guarded cleanup for its exact owned containers/networks. The source must remain stopped. Keep bind-mounted data and private materials under the stated retention and secure disposal policy. The evaluator supplies no deletion command and grants no cleanup authority for unrelated resources.
 
-Acceptance checklist: fresh one-run evidence; approved budgets; successful verified capture and restore; exact business reconciliation; healthy recovery redundancy; both secondary probes; constrained application access; declared loss accepted; final fence reviewed; measured readiness within budget; limitations stated; packet retained. Static evaluator tests alone leave this chapter's runtime status pending.
+Acceptance checklist: fresh one-run evidence; approved budgets; successful verified capture and restore; exact business reconciliation; healthy recovery redundancy; both secondary probes; constrained application access; declared loss accepted; final fence reviewed; measured readiness within budget; limitations stated; packet retained. Documentation accepted by inspection on 2026-12-17. Static evaluator tests alone leave this chapter's runtime status pending; no live restore drill, evidence evaluation against real run artifacts, or cleanup was executed in this review.
 
 ## 17. References and next chapter
 
