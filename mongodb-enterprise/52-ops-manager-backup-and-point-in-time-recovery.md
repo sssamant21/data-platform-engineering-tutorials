@@ -3,7 +3,7 @@
 Part 7 — Backup Recovery and Disaster Recovery
 
 **Baseline:** MongoDB Enterprise 8.0/FCV 8.0 and a compatible, approved Ops Manager/Agent release.  
-**Status:** Written; static review complete; live Ops Manager backup/PITR validation pending.  
+**Status:** Documentation accepted (2026-12-17); live Ops Manager backup/PITR validation deferred.  
 **Prerequisites:** Chapters 49–51, an authorized Ops Manager lab, dedicated source/recovery replica sets, TLS, backup storage and recovery credentials.
 
 ## 1. Define the managed recovery claim
@@ -379,7 +379,7 @@ This synthetic example is for offline arithmetic/ordering validation only. Save 
 python3 scripts/cutoff52.py evidence/synthetic-plan52.json
 ```
 
-Exit 0 means declared inputs pass; exit 2 means a valid plan fails a check; exit 1 means invalid input. A synthetic pass always says `planning_only`.
+Exit 0 means declared inputs pass; exit 2 means a valid plan fails a check; exit 1 means invalid input. For negative planning cases, assert the specific expected exit code rather than accepting any nonzero status. A synthetic pass always says `planning_only`.
 
 For the real drill, create a separate `drill-plan52.json` with actual IDs, `kind: drill`, exact marker timestamps and one actual available continuous range. Set `range_verified` only after reviewing its source evidence. If the UI shows only wall-clock endpoints, do not invent an increment: verify the selected oplog point is accepted by the installed platform and obtain its supported range representation. Keep gap, wrong-target, excluded-barrier and unverified-range tests separate from the live plan.
 
@@ -460,7 +460,7 @@ Do not claim zero RPO from successful majority writes or a clean barrier restore
 
 ## 16. Acceptance and cleanup without deleting history
 
-Accept the managed lab only after actual completed capture, verified inclusive cutoff in a valid range, successful delivery to the different target, exact clean state and live data/constraint/replica-set checks. Offline helper success is planning validation only. Without Ops Manager, retain the blocked reason and leave runtime acceptance pending.
+Accept the managed lab only after actual completed capture, verified inclusive cutoff in a valid range, successful delivery to the different target, exact clean state and live data/constraint/replica-set checks. Offline helper success is planning validation only. Documentation accepted by inspection on 2026-12-17. Without Ops Manager, retain the blocked reason and leave runtime acceptance pending; no live backup, restore or point-in-time selection has been executed in this review.
 
 Archive the protected evidence and decide retention for the lab deployment/artifacts. Use the installed release's documented stop/unmanage/decommission workflows for the dedicated resources, reviewing IDs before changes. Do not remove shared Agents, daemons, backing databases, buckets or key versions.
 
