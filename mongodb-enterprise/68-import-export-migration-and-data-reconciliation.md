@@ -5,13 +5,13 @@ Part 9 — Specialized Data and Observability
 **Audience:** Data Engineers, DBREs, SREs and Developers.  
 **Goal:** Transfer a frozen synthetic collection, verify BSON types and metadata, detect equal-count corruption, and define a reversible application cutover.  
 **Baseline:** Retained authenticated TLS MongoDB 8.0 / FCV 8.0 replica set; reviewed compatible Database Tools 100.x, mongosh, Python 3.11+ and pinned PyMongo 4.x. Record exact patch/tool versions; core exercises are Community-compatible.  
-**Status:** Written; static command/script review and local digest checks complete; live migration acceptance pending.  
+**Status:** Documentation accepted (2026-12-17); live export/import, BSON restore, reconciliation and migration cutover acceptance deferred.  
 **Prerequisites:** Chapters 11, 17–20, 41–42, 49–56, 63–64 and 67; accepted lab deployment and ownership record.  
 **Estimated time:** 90–120 minutes.
 
 ## 1. Define success before transferring data
 
-A migration is complete when the intended data, types, collection options, indexes and application behavior are accepted at a declared consistency boundary. A successful tool exit or equal document count is insufficient.
+A migration is complete when the intended data, types, collection options, indexes and application behavior are accepted at a declared consistency boundary. A successful tool exit or equal document count is insufficient. Publication requires a defined source consistency boundary, typed content reconciliation, restored metadata and index enforcement, and application-level verification.
 
 The lab uses three databases on the retained cluster:
 
@@ -478,7 +478,7 @@ Review questions:
 
 Documentation reviewed on 2026-10-11. The frozen fixture, reconciliation contract, negative tests and cutover gates are teaching designs. Python/JavaScript syntax and shell command structure were checked; local digest tests demonstrated that equal counts with changed typed values fail reconciliation. Those checks do not execute Database Tools, TLS/authentication, metadata restore, BSON round trips or a live migration. No live MongoDB/tool acceptance was performed in the authoring environment.
 
-**Chapter completion:** Written and statically reviewed. Runtime validation remains pending until the authorized fixture transfer, reconciliation, repair and cleanup are executed and recorded.
+**Chapter completion:** Documentation accepted by inspection (2026-12-17). Historical syntax, command-structure and local digest checks are documented but were not rerun in this review. No live export/import, BSON restore, constraint test, corruption/repair drill, cutover or cleanup was executed. Runtime acceptance remains deferred until authorized end-to-end evidence is recorded.
 
 Previous: [Chapter 67 — MongoDB to Snowflake Direct Integration](67-mongodb-to-snowflake-direct-integration.md).  
 Next: Chapter 69 — Metrics Logs FTDC and Dashboard Design.
