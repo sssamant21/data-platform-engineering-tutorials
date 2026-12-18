@@ -2,7 +2,7 @@
 
 **Audience:** Developers, Data Engineers, DBREs, SREs and Platform Engineers  
 **Workflow:** Planned → Draft → Technical review → Documentation accepted; runtime certification is a separate optional workstream  
-**Progress:** 80/80 written; 59/80 documentation accepted; 0/80 runtime certified (deferred).  
+**Progress:** 80/80 written; 60/80 documentation accepted; 0/80 runtime certified (deferred).  
 **Lab baseline:** MongoDB 8.0 syntax; record exact server, mongosh, driver, tool and operator versions in every lab. Existing 7.0 deployments require their own compatibility review. Enterprise-only exercises require authorized Enterprise binaries and entitlements; Community labs must not claim Enterprise feature validation.
 
 ## Part 1 — Foundations and Architecture
@@ -103,7 +103,7 @@
 | 57 | [Ops Manager Architecture and Prerequisites](57-ops-manager-architecture-and-prerequisites.md) | Map management and backup dependencies, review release compatibility and assess host and TLS connectivity prerequisites | Documentation accepted; runtime deferred |
 | 58 | [Ops Manager Automation Monitoring and Agents](58-ops-manager-automation-monitoring-and-agents.md) | Enroll lab agents, verify fresh monitoring, audit a scoped configuration change and reconcile accepted automation goals with runtime checks | Documentation accepted; runtime deferred |
 | 59 | [Linux Installation Configuration and Service Operations](59-linux-installation-configuration-and-service-operations.md) | Provision an isolated authenticated TLS service, reject configuration drift and validate graceful shutdown and persistence across controlled restarts | Documentation accepted; runtime deferred |
-| 60 | [Kubernetes Operator Compatibility and Deployment](60-kubernetes-operator-compatibility-and-deployment.md) | Review controller compatibility, deploy a scoped TLS/SCRAM replica set and verify workload ownership, retained storage and application acceptance | Written; documentation acceptance pending |
+| 60 | [Kubernetes Operator Compatibility and Deployment](60-kubernetes-operator-compatibility-and-deployment.md) | Review controller compatibility, deploy a scoped TLS/SCRAM replica set and verify workload ownership, retained storage and application acceptance | Documentation accepted; runtime deferred |
 | 61 | [Kubernetes Storage Scheduling and Maintenance](61-kubernetes-storage-scheduling-and-maintenance.md) | Verify a controlled secondary pod replacement with retained storage, placement and application evidence | Written; documentation acceptance pending |
 | 62 | [Rolling Upgrades FCV and Rollback Constraints](62-rolling-upgrades-fcv-and-rollback-constraints.md) | Verify recovered binary stages, separately gate FCV activation and document supported recovery constraints | Written; documentation acceptance pending |
 | 63 | [Drivers Connection Pools Timeouts and Retries](63-drivers-connection-pools-timeouts-and-retries.md) | Observe bounded client pools and deadlines, record retry outcomes and reconcile stable operation identities | Written; documentation acceptance pending |
