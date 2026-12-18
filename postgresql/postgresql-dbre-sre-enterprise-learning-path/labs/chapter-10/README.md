@@ -1,6 +1,6 @@
 # Chapter 10 Lab — Isolated PostgreSQL Physical Streaming Replication
 
-**Audience:** DBRE/SRE · **Lab:** ~23 minutes of a 60-minute lesson · **Legacy runtime target:** PostgreSQL 17 · **Documentation baseline:** PostgreSQL 18 ([version policy](../../POSTGRESQL-18-BASELINE.md))  
+**Audience:** DBRE/SRE · **Lab:** ~23 minutes of a 60-minute lesson · **Source-migrated runtime target:** PostgreSQL 18 · **Documentation baseline:** PostgreSQL 18 ([version policy](../../POSTGRESQL-18-BASELINE.md))  
 **Runtime state:** Authored, **not executed** or independently reviewed
 
 [Chapter 10](../../chapters/10-streaming-replication-and-high-availability.md) · [Course home](../../README.md)
@@ -20,26 +20,31 @@ The two servers share one Docker host, so this lab **does not demonstrate indepe
 ~~~powershell
 docker version
 docker info --format '{{.OSType}}'
-docker pull postgres:17
+docker pull postgres:18
+if ($LASTEXITCODE -ne 0) { throw 'Image pull failed; stop' }
 docker ps -a --filter "name=pg-ha10-"
 docker volume ls --filter "name=pg-ha10-"
 docker network ls --filter "name=pg-ha10-"
 ~~~
 
-**Expected:** Linux container mode, image available, and **no pre-existing resources** with these names. If any exist, stop and inspect them; do not overwrite or delete. Record the actual PostgreSQL minor version and Docker image digest; `postgres:17` is a moving tag. An image pull needs internet and local disk, but no cloud account.
+**Expected:** Linux container mode, image available, and **no pre-existing resources** with these names. If any exist, stop and inspect them; do not overwrite or delete. Record the actual PostgreSQL minor version and immutable image ID (and registry digest, if available); `postgres:18` is a moving tag. An image pull needs internet and local disk, but no cloud account.
 
 ## 0a. Fail-closed first-run preflight and provenance
 
-Run this **before** Section 1 in a fresh PowerShell session. It checks the selected Docker context, Linux mode, the exact names (rather than prefix matches), and the local PostgreSQL 17 image ID. Stop if any check fails. Keep the output in a private, timestamped lab record; do not include credentials. These checks do **not** prove a Docker daemon is dedicated or that a pre-existing volume is safe to reuse: obtain approval for the selected disposable Docker context before continuing.
+Run this **before** Section 1 in a fresh PowerShell session. It checks the selected Docker context, Linux mode, the exact names (rather than prefix matches), and the local PostgreSQL 18 image ID. Stop if any check fails. Keep the output in a private, timestamped lab record; do not include credentials. These checks do **not** prove a Docker daemon is dedicated or that a pre-existing volume is safe to reuse: obtain approval for the selected disposable Docker context before continuing.
 
 ~~~powershell
 $ErrorActionPreference = 'Stop'
 $labContext = (docker context show)
+if ($LASTEXITCODE -ne 0) { throw 'Docker context lookup failed' }
+docker context inspect $labContext
+if ($LASTEXITCODE -ne 0) { throw 'Docker endpoint inspection failed' }
+# Verify the endpoint belongs to an approved local disposable engine.
 if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($labContext)) { throw 'Cannot establish Docker context' }
 $osType = (docker info --format '{{.OSType}}')
 if ($LASTEXITCODE -ne 0 -or $osType.Trim() -ne 'linux') { throw 'Docker Linux engine required' }
-$imageId = (docker image inspect postgres:17 --format '{{.Id}}')
-if ($LASTEXITCODE -ne 0 -or $imageId -notmatch '^sha256:[0-9a-f]{64}$') { throw 'Invalid postgres:17 image ID' }
+$imageId = (docker image inspect postgres:18 --format '{{.Id}}')
+if ($LASTEXITCODE -ne 0 -or $imageId -notmatch '^sha256:[0-9a-f]{64}$') { throw 'Invalid postgres:18 image ID' }
 foreach ($name in @('pg-ha10-primary','pg-ha10-standby')) {
   $existing = @(docker ps -a --format '{{.Names}}')
   if ($LASTEXITCODE -ne 0) { throw 'Container inventory failed' }
@@ -74,9 +79,9 @@ if ($LASTEXITCODE -ne 0) { throw 'Standby volume creation failed' }
 ~~~powershell
 $creationContext = (docker context show)
 if ($LASTEXITCODE -ne 0 -or $creationContext.Trim() -cne $labContext.Trim()) { throw 'Docker context changed since preflight; stop' }
-$creationImageId = (docker image inspect postgres:17 --format '{{.Id}}')
+$creationImageId = (docker image inspect postgres:18 --format '{{.Id}}')
 if ($LASTEXITCODE -ne 0 -or $creationImageId.Trim() -cne $imageId.Trim()) { throw 'Image identity changed since preflight; stop' }
-docker image inspect postgres:17 --format '{{.Id}} {{json .RepoDigests}}'
+docker image inspect postgres:18 --format '{{.Id}} {{json .RepoDigests}}'
 if ($LASTEXITCODE -ne 0) { throw 'Image digest inventory failed; stop' }
 $networkId = (docker network inspect pg-ha10-net --format '{{.Id}}')
 if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($networkId)) { throw 'Network identity inspection failed; stop' }
@@ -140,7 +145,7 @@ function Assert-Ha10Container([string]$containerName, [string]$expectedVolume) {
   $mountRows = @(docker inspect $containerName --format '{{range .Mounts}}{{.Type}}|{{.Name}}|{{.Destination}}{{println}}{{end}}')
   $mountExit = $LASTEXITCODE
   if ($mountExit -ne 0 -or $mountRows.Count -ne 1 -or
-      $mountRows[0].Trim() -cne "volume|$expectedVolume|/var/lib/postgresql/data") {
+      $mountRows[0].Trim() -cne "volume|$expectedVolume|/var/lib/postgresql/18/docker") {
     throw "Unexpected container mount configuration: $containerName"
   }
   "PASS: verified $containerName image, label and data mount"
@@ -152,7 +157,7 @@ This verifies the PostgreSQL **17** mount only. PostgreSQL 18 migration requires
 ## 2. Start primary with WAL streaming settings
 
 ~~~powershell
-docker run -d --label training.track=pg-enterprise-ch10 --name pg-ha10-primary --network pg-ha10-net -e POSTGRES_PASSWORD=TrainingOnly_HA10_123 -e POSTGRES_DB=ha10_lab -v pg-ha10-primary-data:/var/lib/postgresql/data postgres:17 -c wal_level=replica -c max_wal_senders=5 -c max_replication_slots=5 -c wal_keep_size=64MB -c max_slot_wal_keep_size=256MB
+docker run -d --label training.track=pg-enterprise-ch10 --name pg-ha10-primary --network pg-ha10-net -e POSTGRES_PASSWORD=TrainingOnly_HA10_123 -e POSTGRES_DB=ha10_lab -v pg-ha10-primary-data:/var/lib/postgresql postgres:18 -c wal_level=replica -c max_wal_senders=5 -c max_replication_slots=5 -c wal_keep_size=64MB -c max_slot_wal_keep_size=256MB
 if ($LASTEXITCODE -ne 0) { throw 'Primary container creation failed; stop and inspect resource provenance' }
 Assert-Ha10Container 'pg-ha10-primary' 'pg-ha10-primary-data'
 
@@ -179,7 +184,7 @@ Expected: primary ready within 30 probes (up to approximately 60 seconds), `pg_i
 ~~~powershell
 docker exec pg-ha10-primary psql -X -v ON_ERROR_STOP=1 -U postgres -d ha10_lab -c "CREATE ROLE ha10_repl WITH REPLICATION LOGIN PASSWORD 'TrainingOnly_Repl_HA10_123';"
 if ($LASTEXITCODE -ne 0) { throw 'Replication role creation failed; stop' }
-docker exec -u postgres pg-ha10-primary sh -c 'echo host replication ha10_repl all scram-sha-256 >> /var/lib/postgresql/data/pg_hba.conf && pg_ctl reload -D /var/lib/postgresql/data'
+docker exec -u postgres pg-ha10-primary sh -c 'echo host replication ha10_repl all scram-sha-256 >> /var/lib/postgresql/18/docker/pg_hba.conf && pg_ctl reload -D /var/lib/postgresql/18/docker'
 if ($LASTEXITCODE -ne 0) { throw 'HBA append/reload failed; stop and inspect without retrying append' }
 docker exec pg-ha10-primary psql -X -v ON_ERROR_STOP=1 -U postgres -d ha10_lab -c "SELECT rolname, rolreplication, rolsuper FROM pg_roles WHERE rolname='ha10_repl';"
 if ($LASTEXITCODE -ne 0) { throw 'Replication role observation failed; stop' }
@@ -209,17 +214,17 @@ Expected: role has replication permission but is not superuser; HBA rule uses SC
 
 ## 4. Prepare empty standby volume and seed with pg_basebackup
 
-The new named volume may initially be root-owned. Set ownership **only** on the confirmed empty lab standby volume:
+PostgreSQL 18 stores PGDATA under `/var/lib/postgresql/18/docker` and Docker mounts the **parent** `/var/lib/postgresql`. Never mount an old PostgreSQL 17 volume. The new named volume may initially be root-owned. Set ownership **only** on the confirmed empty lab standby volume:
 
 ~~~powershell
-docker run --rm --user root -v pg-ha10-standby-data:/var/lib/postgresql/data postgres:17 sh -c 'chown postgres:postgres /var/lib/postgresql/data && chmod 700 /var/lib/postgresql/data'
+docker run --rm --user root -v pg-ha10-standby-data:/var/lib/postgresql postgres:18 sh -c 'chown postgres:postgres /var/lib/postgresql && chmod 700 /var/lib/postgresql'
 if ($LASTEXITCODE -ne 0) { throw 'Standby volume permission initialization failed; stop' }
 ~~~
 
 Seed standby using the physical replication protocol. The temporary `PGPASSWORD` is used for the base-backup process; the `passfile` connection option will be recorded by `-R` for later standby connections.
 
 ~~~powershell
-docker run --rm --network pg-ha10-net --user postgres -e PGPASSWORD=TrainingOnly_Repl_HA10_123 -v pg-ha10-standby-data:/var/lib/postgresql/data postgres:17 pg_basebackup -d 'host=pg-ha10-primary port=5432 user=ha10_repl passfile=/var/lib/postgresql/data/.pgpass application_name=ha10_standby' -D /var/lib/postgresql/data -Fp -Xs -P -R -C -S ha10_standby_slot
+docker run --rm --network pg-ha10-net --user postgres -e PGPASSWORD=TrainingOnly_Repl_HA10_123 -v pg-ha10-standby-data:/var/lib/postgresql postgres:18 pg_basebackup -d 'host=pg-ha10-primary port=5432 user=ha10_repl passfile=/var/lib/postgresql/18/docker/.pgpass application_name=ha10_standby' -D /var/lib/postgresql/18/docker -Fp -Xs -P -R -C -S ha10_standby_slot
 $baseBackupExit = $LASTEXITCODE
 if ($baseBackupExit -ne 0) { throw "pg_basebackup failed (exit $baseBackupExit); STOP: inspect slot and volume read-only; do not retry, start standby or clean up automatically" }
 ~~~
@@ -253,10 +258,10 @@ After standby startup, the slot should become active; do not rerun this pre-star
 Create the standby's credential file with restricted permissions **inside the lab volume**:
 
 ~~~powershell
-docker run --rm --user root -v pg-ha10-standby-data:/var/lib/postgresql/data postgres:17 sh -c 'echo pg-ha10-primary:5432:replication:ha10_repl:TrainingOnly_Repl_HA10_123 > /var/lib/postgresql/data/.pgpass && chown postgres:postgres /var/lib/postgresql/data/.pgpass && chmod 600 /var/lib/postgresql/data/.pgpass'
+docker run --rm --user root -v pg-ha10-standby-data:/var/lib/postgresql postgres:18 sh -c 'echo pg-ha10-primary:5432:replication:ha10_repl:TrainingOnly_Repl_HA10_123 > /var/lib/postgresql/18/docker/.pgpass && chown postgres:postgres /var/lib/postgresql/18/docker/.pgpass && chmod 600 /var/lib/postgresql/18/docker/.pgpass'
 if ($LASTEXITCODE -ne 0) { throw 'Standby passfile creation/permissions failed; stop' }
 # Record only metadata; never display passfile contents.
-docker run --rm --user postgres -v pg-ha10-standby-data:/var/lib/postgresql/data postgres:17 sh -c 'test "$(stat -c %a /var/lib/postgresql/data/.pgpass)" = 600 && test "$(stat -c %u /var/lib/postgresql/data/.pgpass)" = "$(id -u)"'
+docker run --rm --user postgres -v pg-ha10-standby-data:/var/lib/postgresql postgres:18 sh -c 'test "$(stat -c %a /var/lib/postgresql/18/docker/.pgpass)" = 600 && test "$(stat -c %u /var/lib/postgresql/18/docker/.pgpass)" = "$(id -u)"'
 if ($LASTEXITCODE -ne 0) { throw 'Standby passfile ownership/mode assertion failed; stop' }
 ~~~
 
@@ -265,7 +270,7 @@ Expected: exit code 0. Never commit the `.pgpass` file or any real secret. The p
 ## 5. Start standby and verify primary/standby roles
 
 ~~~powershell
-docker run -d --label training.track=pg-enterprise-ch10 --name pg-ha10-standby --network pg-ha10-net -v pg-ha10-standby-data:/var/lib/postgresql/data postgres:17
+docker run -d --label training.track=pg-enterprise-ch10 --name pg-ha10-standby --network pg-ha10-net -v pg-ha10-standby-data:/var/lib/postgresql postgres:18
 if ($LASTEXITCODE -ne 0) { throw 'Standby container creation failed; stop and inspect provenance' }
 Assert-Ha10Container 'pg-ha10-standby' 'pg-ha10-standby-data'
 $standbyReady = $false
@@ -446,48 +451,11 @@ Never "repair" the topology by skipping WAL consistency checks, deleting active 
 
 **Expected outputs are not execution evidence.** This document is authored, not runtime-verified or production-certified.
 
-## 11. Optional cleanup — destructive, never automatic
+## 11. Cleanup and retention policy
 
-Only an authorized lab owner may remove these resources, and only after recording the **full container IDs, volume names/IDs, network ID, Docker context, labels and mount/consumer inventory at creation time**. The resource names alone are insufficient proof of ownership. These commands permanently destroy lab data; never use them on production or shared resources. **If creation-time identity evidence is missing, stop: do not perform cleanup.** Do not remove resources still used by another container.
+Keep the isolated lab resources for review. No destructive cleanup commands are included in this exercise. Any later disposal requires separate owner approval, creation-time container/network/volume identity records, exclusive consumer verification, and a documented deletion procedure. Never run a cleanup sequence based only on names or labels.
 
-First inspect without changing anything:
-
-~~~powershell
-docker context show
-docker inspect pg-ha10-primary pg-ha10-standby --format '{{.Id}} {{json .Config.Labels}} {{json .Mounts}} {{json .NetworkSettings.Networks}}'
-docker volume inspect pg-ha10-primary-data pg-ha10-standby-data
-docker network inspect pg-ha10-net
-docker ps -a --filter volume=pg-ha10-primary-data
-docker ps -a --filter volume=pg-ha10-standby-data
-docker ps -a --filter network=pg-ha10-net
-~~~
-
-Compare the current Docker context and **full** container IDs against the saved creation records; verify each resource has `training.track=pg-enterprise-ch10`, that the mounts match the expected lab volumes, and that no unexpected containers use either volume or the network. The lab owner must explicitly approve deletion and confirm there is no retention requirement. **Stop if any check fails, an unexpected consumer appears, or ownership is ambiguous.** Labels can be spoofed and do not replace ID/provenance checks.
-
-Only after all checks pass, manually execute the following **one command at a time** in the approved preflight PowerShell session. Each command has an immediate native exit-code gate; stop at the first failure and re-establish identity and consumer evidence before any further removal. These checks do not substitute for the preceding manual approval. Do not add `--force`, `-v`, or automated name-based deletion:
-
-~~~powershell
-docker stop pg-ha10-standby
-if ($LASTEXITCODE -ne 0) { throw 'Standby stop failed; halt cleanup and inspect' }
-docker stop pg-ha10-primary
-if ($LASTEXITCODE -ne 0) { throw 'Primary stop failed; halt cleanup and inspect' }
-docker rm pg-ha10-standby
-if ($LASTEXITCODE -ne 0) { throw 'Standby removal failed; halt cleanup and inspect' }
-docker rm pg-ha10-primary
-if ($LASTEXITCODE -ne 0) { throw 'Primary removal failed; halt cleanup and inspect' }
-docker volume rm pg-ha10-standby-data
-if ($LASTEXITCODE -ne 0) { throw 'Standby volume removal failed; halt cleanup and inspect' }
-docker volume rm pg-ha10-primary-data
-if ($LASTEXITCODE -ne 0) { throw 'Primary volume removal failed; halt cleanup and inspect' }
-docker network rm pg-ha10-net
-if ($LASTEXITCODE -ne 0) { throw 'Lab network removal failed; halt cleanup and inspect' }
-~~~
-
-Record post-cleanup absence using `docker ps -a`, `docker volume ls` and `docker network ls` with exact-name comparisons, plus sanitized output and timestamps. A failed removal is **not** proof of cleanup; investigate without deleting other resources.
-
-No cleanup is required to pass the lab.
-
-## Official PostgreSQL 18 references (documentation only; lab still targets PostgreSQL 17)
+## Official PostgreSQL 18 references (lab source-migrated; runtime unverified)
 
 - [Streaming replication and standby setup](https://www.postgresql.org/docs/18/warm-standby.html)
 - [pg_basebackup](https://www.postgresql.org/docs/18/app-pgbasebackup.html)
