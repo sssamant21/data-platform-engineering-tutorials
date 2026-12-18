@@ -1,6 +1,6 @@
 # Chapter 14 — Troubleshooting and Incident Response
 
-**Audience:** PostgreSQL DBRE/SRE and application on-call engineers · **Duration:** 60 minutes · **Reference:** PostgreSQL 17, local Docker (Linux containers; Windows PowerShell examples) · **Status:** Authored only; runtime execution and independent review pending.
+**Audience:** PostgreSQL DBRE/SRE and application on-call engineers · **Duration:** 60 minutes · **Reference:** PostgreSQL 18, local Docker (Linux containers; Windows PowerShell examples) · **Status:** Authored only; runtime execution and independent review pending.
 
 [Learning path](../README.md) · [Master TOC](../MASTER-TOC.md) · [Chapter 14 lab](../labs/chapter-14/README.md) · [Progress tracker](../STATUS-TRACKER.md)
 
@@ -10,7 +10,7 @@ Triage PostgreSQL incidents without worsening them; distinguish symptoms from ca
 
 ## Prerequisites and version/platform assumptions
 
-Complete Chapters 01–05 and preferably Chapters 10–13. Be comfortable with SQL transactions, MVCC, locks, WAL, and PostgreSQL statistics. Examples target PostgreSQL **17** on a **disposable local Docker container**, with no host port, no cloud account, and no production data. Some monitoring views require elevated privileges for full visibility; on AWS RDS or operator-managed Kubernetes, permissions and host-level access differ. Never assume the local superuser model applies to managed PostgreSQL.
+Complete Chapters 01–05 and preferably Chapters 10–13. Be comfortable with SQL transactions, MVCC, locks, WAL, and PostgreSQL statistics. Examples target PostgreSQL **18** on a **disposable local Docker container**, with no host port, no cloud account, and no production data. Some monitoring views require elevated privileges for full visibility; on AWS RDS or operator-managed Kubernetes, permissions and host-level access differ. Never assume the local superuser model applies to managed PostgreSQL.
 
 ## 60-minute teaching outline
 
@@ -51,7 +51,7 @@ The same application symptom can have different root causes. A timeout might be 
 6. **Validate:** user-visible error rate and latency, application connectivity, writer identity, WAL retention, replication and disk headroom.
 7. **Close and learn:** document causal chain, contributing conditions, gaps, owner and preventive work without blaming individuals.
 
-## 2. Read-only triage SQL (PostgreSQL 17)
+## 2. Read-only triage SQL (PostgreSQL 18)
 
 Run in the intended database. Query text can contain sensitive values; collect only sanitized output. Some other-user activity fields are restricted without pg_read_all_stats or superuser privileges.
 
@@ -188,7 +188,7 @@ Check **host/container filesystem capacity** and inode availability separately f
 
 ## 5. Lab and acceptance
 
-The [Chapter 14 lab](../labs/chapter-14/README.md) creates one isolated PostgreSQL 17 container and three psql sessions. It demonstrates a bounded row-lock wait with a third-session blocking-graph query. All data is synthetic, the demonstration updates are rolled back, and there is no deadlock generation, connection flood, failover, cloud usage or production operation.
+The [Chapter 14 lab](../labs/chapter-14/README.md) creates one isolated PostgreSQL 18 container and three psql sessions. It demonstrates a bounded row-lock wait with a third-session blocking-graph query. All data is synthetic, the demonstration updates are rolled back, and there is no deadlock generation, connection flood, failover, cloud usage or production operation.
 
 **Acceptance checklist**
 - [ ] Explain incident ownership, evidence preservation, blast radius and rollback boundary.
@@ -203,7 +203,7 @@ The [Chapter 14 lab](../labs/chapter-14/README.md) creates one isolated PostgreS
 
 **Validation boundary:** Authored, not executed. No production-readiness certification.
 
-## Official references (PostgreSQL 17)
+## Official references (PostgreSQL 18)
 
 - [Monitoring statistics: pg_stat_activity, pg_stat_replication, pg_stat_archiver](https://www.postgresql.org/docs/18/monitoring-stats.html)
 - [Viewing locks and pg_locks](https://www.postgresql.org/docs/18/monitoring-locks.html)
