@@ -2,7 +2,7 @@
 
 **Audience:** Developers, Data Engineers, DBREs, SREs and Platform Engineers  
 **Workflow:** Planned → Draft → Technical review → Documentation accepted; runtime certification is a separate optional workstream  
-**Progress:** 80/80 written; 77/80 documentation accepted; 0/80 runtime certified (deferred).  
+**Progress:** 80/80 written; 78/80 documentation accepted; 0/80 runtime certified (deferred).  
 **Lab baseline:** MongoDB 8.0 syntax; record exact server, mongosh, driver, tool and operator versions in every lab. Existing 7.0 deployments require their own compatibility review. Enterprise-only exercises require authorized Enterprise binaries and entitlements; Community labs must not claim Enterprise feature validation.
 
 ## Part 1 — Foundations and Architecture
@@ -131,7 +131,7 @@
 | 75 | [Disk Pressure Cache Pressure and Resource Incidents](75-disk-pressure-cache-pressure-and-resource-incidents.md) | Correlate disk/cache/memory/I/O evidence, verify bounded logical deletion and apply resource incident/recovery gates | Documentation accepted; runtime deferred |
 | 76 | [Replication Elections and Sharding Troubleshooting](76-replication-elections-and-sharding-troubleshooting.md) | Reconcile acknowledged data and member recovery, rehearse gated handoff and inspect accepted sharded routing dependencies | Documentation accepted; runtime deferred |
 | 77 | [Production Data Modeling and Query Tuning Project](77-production-data-modeling-and-query-tuning-project.md) | Build a validated tenant queue, tune equivalent queries, verify seek pages and enforce guarded state transitions | Documentation accepted; runtime deferred |
-| 78 | [HA Failover and Application Resilience Project](78-ha-failover-and-application-resilience-project.md) | Run bounded acknowledged writes through gated handoff, preserve ambiguous outcomes and verify stable replay/member convergence | Written; documentation acceptance pending |
+| 78 | [HA Failover and Application Resilience Project](78-ha-failover-and-application-resilience-project.md) | Run bounded acknowledged writes through gated handoff, preserve ambiguous outcomes and verify stable replay/member convergence | Documentation accepted; runtime deferred |
 | 79 | [Backup Restore and Disaster Recovery Project](79-backup-restore-and-disaster-recovery-project.md) | Seal a frozen backup, restore isolated data/metadata, quantify excluded acknowledgements and evaluate recovery objectives | Written; documentation acceptance pending |
 | 80 | [Production Readiness and Final Acceptance Project](80-production-readiness-and-final-acceptance-project.md) | Bind final evidence to deployment/configuration, verify owned smoke correctness and block incomplete readiness packets | Written; documentation acceptance pending |
 
