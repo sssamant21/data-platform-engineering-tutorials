@@ -59,7 +59,7 @@ jobs:
           repo_root = Path("../postgresql").resolve()
           original_root = (repo_root / "postgresql-dbre-sre-enterprise-learning-path").resolve()
           base = "https://github.com/sssamant21/data-platform-engineering-tutorials/blob/main/postgresql/"
-          pattern = re.compile(r'(?<!!)(\\[[^\\]]+\\]\\()([^()\\s]+)(\\))')
+          pattern = re.compile(r'(?<!!)(\[[^\]]+\]\()([^()\s]+)(\))')
           for doc in root.rglob("*.md"):
               body = doc.read_text(encoding="utf-8")
               def rewrite(m):
