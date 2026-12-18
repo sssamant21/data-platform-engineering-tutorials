@@ -5,13 +5,13 @@ Part 10 — Troubleshooting and Production Projects
 **Audience:** DBREs, SREs, Developers and Platform Engineers.  
 **Goal:** Measure application behavior across a controlled primary handoff, reconcile acknowledged and ambiguous outcomes, verify stable-identity replay, and accept restored redundancy.  
 **Baseline:** Accepted retained MongoDB 8.0 / FCV 8.0 three-member TLS/SCRAM replica set; exact recorded mongosh and reviewed pinned synchronous PyMongo 4.x on Python 3.11+. Core lab is Community-compatible.  
-**Status:** Written; syntax and offline ledger/reconciliation checks complete; live failover and application acceptance pending.  
+**Status:** Documentation accepted (2026-12-17); live failover, client deadlines, write reconciliation, replay and member recovery acceptance deferred.  
 **Prerequisites:** Chapters 27–32, 41–42, 63, 69–71 and 76–77; healthy topology, resource/history reserve and independent maintenance/recovery identity.  
 **Estimated time:** 90–120 minutes including evidence review and member convergence.
 
 ## 1. Project contract
 
-High availability includes the database election, client discovery, application deadlines, acknowledgement semantics and final data correctness. A primary election without usable application recovery is incomplete HA acceptance.
+High availability includes the database election, client discovery, application deadlines, acknowledgement semantics and final data correctness. A primary election without usable application recovery is incomplete HA acceptance. A successful retry or replay also cannot substitute for pre-replay acknowledgement evidence; preserve missing-acknowledged and conflicting-payload findings as stop conditions before any repair.
 
 This project runs 60 bounded logical writes under one long-lived application client. Each write has a stable identity and immutable desired content. A local fsynced ledger records intent before submission and observed acknowledgement/error afterward. One separately operated non-forced handoff occurs during the workload under the retained lab's maintenance procedure. Reconciliation precedes optional application replay.
 
@@ -378,7 +378,7 @@ Review questions:
 
 Documentation reviewed on 2026-10-12. The immutable operation contract, local ledger, operation count/deadlines and acceptance gates are teaching designs. Python/JavaScript syntax and actual offline ledger/reconciliation helpers were checked. These checks do not validate live elections, PyMongo retries/deadlines, acknowledgement durability, member convergence or service failover. No live failover or process fault was executed in the authoring environment.
 
-**Chapter completion:** Written and statically reviewed; offline ledger acceptance complete. Runtime validation remains pending until the authorized workload, handoff, pre/post reconciliation, replay and member recovery evidence are recorded.
+**Chapter completion:** Documentation accepted by inspection (2026-12-17). Historical Python/JavaScript syntax and offline ledger/reconciliation checks are documented but were not rerun in this review. No live MongoDB workload, primary handoff, client retry/deadline test, replay, member convergence or owned cleanup was executed. Runtime acceptance remains deferred until authorized evidence is recorded.
 
 Previous: [Chapter 77 — Production Data Modeling and Query Tuning Project](77-production-data-modeling-and-query-tuning-project.md).  
 Next: Chapter 79 — Backup Restore and Disaster Recovery Project.
