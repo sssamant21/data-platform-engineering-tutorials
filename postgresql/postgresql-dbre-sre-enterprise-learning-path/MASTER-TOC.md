@@ -5,7 +5,7 @@
 ## Documentation and runtime versions
 
 - **Documentation baseline: PostgreSQL 18**, effective 2026-11-06. See the [baseline and migration policy](POSTGRESQL-18-BASELINE.md).
-- **Lab source migration:** Chapters 01–05 instructions target PostgreSQL 18 at source level but have not been executed; Chapters 06–20 still assume PostgreSQL 17. No lab has PostgreSQL 17 or 18 runtime-validation evidence. This table's “Authored” status does not imply runtime acceptance.
+- **Lab source migration:** Chapters 01–20 lessons and lab READMEs have been source-migrated to PostgreSQL 18, but supporting scripts and complete repository-wide compatibility still require an exhaustive audit. No lab has PostgreSQL 17 or 18 runtime-validation evidence. This table's “Authored” status does not imply runtime acceptance.
 
 ## Part 1 — PostgreSQL foundations
 
