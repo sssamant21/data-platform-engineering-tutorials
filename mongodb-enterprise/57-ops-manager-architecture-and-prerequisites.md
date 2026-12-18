@@ -3,7 +3,7 @@
 Part 8 — Administration Deployment and Integration
 
 **Baseline:** Managed MongoDB 8.0/FCV 8.0; an explicitly selected, supported Ops Manager release and compatible MongoDB Agent. Linux host assessment with Python 3 and OpenSSL.  
-**Status:** Written; static review complete; live Ops Manager prerequisite assessment pending.  
+**Status:** Documentation accepted (2026-12-17); live Ops Manager prerequisite assessment deferred.  
 **Prerequisites:** Chapters 25–32, 41–48 and 49–56; authorized lab hosts, release documentation and access to the intended internal endpoints.
 
 ## 1. Define what Ops Manager manages
@@ -119,7 +119,7 @@ Use configured ports rather than copying example defaults into firewalls. Ops Ma
 | Eligible downloader | Approved binary source or local repository | Installation/runtime artifacts | Package availability, checksum and proxy trust |
 | Components | DNS/time/identity/KMS/email as applicable | Supporting dependencies | Access under normal and recovery conditions |
 
-A successful probe from your workstation does not prove access from an agent pod or backup host. Run the relevant probes from each actual initiator. Load balancer reachability does not prove direct application-node or backing-member reachability.
+A successful probe from your workstation does not prove access from an agent pod or backup host. The probe verifies server-side TLS only; mutual-TLS endpoints require an approved client-certificate-aware check, not a reduction in authentication requirements. Run the relevant probes from each actual initiator. Load balancer reachability does not prove direct application-node or backing-member reachability.
 
 For restricted Internet environments, plan supported local binary distribution before onboarding. Retain required server/agent packages and release-specific manifests under controlled access. Local mode, proxy settings and client download paths must match the chosen release; do not grant broad outbound Internet as a substitute for a reviewed distribution design.
 
@@ -372,7 +372,7 @@ Next implementation scope and maintenance constraints:
 
 Acceptance requires all applicable gates to have evidence and an identified reviewer; a successful probe is only one input. Keep the packet outside database paths and omit secrets. The assessment creates only local files and temporary helper-test services. Stop only the exact owned test process after its tests; keep reports and approved public trust material under retention policy. Do not delete existing application data, backing stores or certificates.
 
-This chapter remains runtime pending until the actual authorized host/endpoint assessment and prerequisite review are performed. Offline syntax or local loopback tests do not establish Ops Manager installation readiness.
+This chapter remains runtime pending until the actual authorized host/endpoint assessment and prerequisite review are performed. Documentation accepted by inspection on 2026-12-17. Offline syntax or local loopback tests do not establish Ops Manager installation readiness; no live host assessment, endpoint probe, installation or agent enrollment was executed in this review.
 
 ## 17. References and next chapter
 
