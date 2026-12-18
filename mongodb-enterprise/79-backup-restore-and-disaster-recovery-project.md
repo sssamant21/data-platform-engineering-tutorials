@@ -5,13 +5,13 @@ Part 10 — Troubleshooting and Production Projects
 **Audience:** DBREs, SREs, Platform Engineers and recovery owners.  
 **Goal:** Restore an owned recovery point into an isolated namespace, reconcile data and metadata, quantify known post-backup loss, and evaluate a complete disaster-recovery acceptance packet.  
 **Baseline:** Accepted retained MongoDB 8.0 / FCV 8.0 TLS/SCRAM replica set; exact recorded compatible Database Tools 100.x, mongosh and pinned reviewed PyMongo 4.x on Python 3.11+. Core logical lab is Community-compatible. Managed PITR/encryption/sharded recovery requires the accepted specialized procedures.  
-**Status:** Written; syntax and offline recovery-boundary checks complete; live backup/restore and DR acceptance pending.  
+**Status:** Documentation accepted (2026-12-17); live backup/restore, data/metadata reconciliation, RPO/RTO and full deployment DR acceptance deferred.  
 **Prerequisites:** Chapters 49–56, 62, 68 and 76–78; recovery objectives, topology/key inventory, storage reserve and independent recovery access.  
 **Estimated time:** 90–120 minutes for the bounded logical drill; separate full deployment recovery adds provisioning and redundancy acceptance.
 
 ## 1. Recovery contract and scope
 
-A backup is useful only when the intended scope can be restored, validated and served within its recovery objectives. Backup-job completion and artifact checksum are necessary evidence but do not prove restored correctness.
+A backup is useful only when the intended scope can be restored, validated and served within its recovery objectives. Backup-job completion and artifact checksum are necessary evidence but do not prove restored correctness. Require a verified recovery boundary, original typed-data/metadata reconciliation, and explicit business approval of acknowledged writes excluded from the selected restore point.
 
 The lab freezes a synthetic source database, captures a data/metadata manifest and logical archive, creates five later acknowledged records, then simulates an accidental deletion of ten original records. It restores the earlier point into a fresh destination and compares it to the pre-backup manifest.
 
@@ -432,7 +432,7 @@ Review questions:
 
 Documentation reviewed on 2026-10-12. The frozen manifest, failure fixture, known-loss model and objective gates are teaching designs. Python/JavaScript/shell syntax and actual offline recovery-objective/fixture checks were executed. Those checks do not validate live BSON restore, metadata enforcement, actual artifact integrity, timing, key/deployment recovery or DR routing. No live backup/restore or disaster event was executed in the authoring environment.
 
-**Chapter completion:** Written and statically reviewed; offline recovery-boundary acceptance complete. Runtime validation remains pending until authorized backup, isolated restore, reconciliation, objective review and cleanup evidence are recorded.
+**Chapter completion:** Documentation accepted by inspection (2026-12-17). Historical Python/JavaScript/shell syntax and offline recovery-objective/fixture checks are documented but were not rerun in this review. No live mongodump/mongorestore, archive seal verification, metadata/constraint restoration, RPO/RTO measurement, deployment failover or owned cleanup was executed. Runtime acceptance remains deferred until authorized evidence is recorded.
 
 Previous: [Chapter 78 — HA Failover and Application Resilience Project](78-ha-failover-and-application-resilience-project.md).  
 Next: Chapter 80 — Production Readiness and Final Acceptance Project.
