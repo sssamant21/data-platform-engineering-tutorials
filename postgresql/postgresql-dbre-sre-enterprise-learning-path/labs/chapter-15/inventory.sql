@@ -1,5 +1,5 @@
 \set ON_ERROR_STOP on
--- Read-only PostgreSQL 17 inventory. Execute only in the named lab container.
+-- Read-only PostgreSQL 18 inventory. Execute only in the named lab container.
 \echo '== Collection timestamp and instance observation =='
 SELECT now() AT TIME ZONE 'UTC' AS observed_at_utc,
        current_setting('server_version') AS server_version,
