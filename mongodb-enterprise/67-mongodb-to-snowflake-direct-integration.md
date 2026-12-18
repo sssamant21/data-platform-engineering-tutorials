@@ -5,7 +5,7 @@ Part 9 — Specialized Data and Observability
 **Audience:** Data Engineers, Developers, DBREs and SREs.  
 **Goal:** Move MongoDB data directly into Snowflake, prove replay and deletion behavior, and define the production bootstrap/CDC recovery contract.  
 **Baseline:** Retained authenticated TLS MongoDB 8.0 / FCV 8.0 replica set; Python 3.11+, pinned reviewed PyMongo 4.x and Snowflake Connector for Python releases; authorized Snowflake lab account with an existing warehouse. Record exact versions and account/cloud region.  
-**Status:** Written; Python syntax and local contract checks complete; live MongoDB/Snowflake acceptance pending.  
+**Status:** Documentation accepted (2026-12-17); live MongoDB/Snowflake ingestion, replay, transaction and cleanup acceptance deferred.  
 **Prerequisites:** Chapters 27, 41–42, 49, 63–65; Snowflake roles, VARIANT, transactions and MERGE fundamentals.  
 **Estimated time:** 90–120 minutes, excluding account provisioning.
 
@@ -112,7 +112,7 @@ printjson(lab.assessments.find().sort({ _id: 1 }).toArray());
 
 Expected: six immutable mutations; live source identities A and C, versions 2, scores 15 and 35. Identity B is absent from current state and has a deletion record at version 2. Keep writers stopped until acceptance finishes.
 
-A real outbox requires publication of the business change and its mutation record atomically, or another independently verified capture mechanism. Independent sequential writes can leave missing or phantom changes during a crash. The lab's stopped fixture does not establish that production guarantee.
+A real outbox requires publication of the business change and its mutation record atomically, or another independently verified capture mechanism. In this frozen fixture, sequential source writes are acceptable only because concurrent writers are excluded; do not reuse this as a production CDC correctness claim. Independent sequential writes can leave missing or phantom changes during a crash. The lab's stopped fixture does not establish that production guarantee.
 
 ## 6. Worker environment and connection
 
@@ -501,7 +501,7 @@ Review questions:
 
 Documentation reviewed on 2026-10-11. The immutable-log fixture, version/tombstone protocol, single-worker assumption and failure drills are teaching designs. Python and JavaScript blocks were syntax-checked; a local model checked replay, stale-version suppression and equal-version conflict behavior. These checks do not execute Snowflake SQL or validate MongoDB extraction, driver authentication, warehouse transactions, network failures or live CDC. No live MongoDB/Snowflake acceptance was performed in the authoring environment.
 
-**Chapter completion:** Written and statically reviewed. Runtime validation remains pending until the authorized lab and cleanup are executed with recorded evidence.
+**Chapter completion:** Documentation accepted by inspection (2026-12-17). Historical syntax and local protocol-model checks are documented but were not rerun in this review. No live MongoDB extraction, Snowflake SQL execution, MERGE, replay, rollback or cleanup was performed. Runtime acceptance remains deferred until authorized end-to-end evidence is recorded.
 
 Previous: [Chapter 66 — GridFS Capped Collections and Workload Boundaries](66-gridfs-capped-collections-and-workload-boundaries.md).  
 Next: Chapter 68 — Import Export Migration and Data Reconciliation.
