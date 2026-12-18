@@ -3,7 +3,7 @@
 **Updated:** 2026-12-16  
 **Written:** 80/80  
 **Runtime validated:** 0/80  
-**Documentation accepted:** 55/80 (Chapters 01–55)  
+**Documentation accepted:** 56/80 (Chapters 01–56)  
 **Runtime-certified canonical:** 0/80  
 **Authoring:** Complete — Chapters 01–80 written.  
 **Next phase:** Chapter-by-chapter documentation acceptance and remediation; runtime labs deferred.
@@ -67,7 +67,7 @@ The previous 28-chapter track was removed from the active folder in this rebuild
 | 53 | Accidental Delete and Drop Recovery | Written | Documentation accepted (2026-12-17); scoped reconciliation, guarded restore and non-overwriting promotion reviewed | Deferred |
 | 54 | Replica Set Disaster Recovery | Written | Documentation accepted (2026-12-17); fencing, scoped restore, initial sync and acknowledged-loss accounting reviewed | Deferred |
 | 55 | Sharded Cluster Backup and Disaster Recovery | Written | Documentation accepted (2026-12-17); coordinated capture, catalog isolation, shard verification and transaction safeguards reviewed | Deferred |
-| 56 | Restore Drill and Recovery Acceptance Project | Written | Reviewed | Pending |
+| 56 | Restore Drill and Recovery Acceptance Project | Written | Documentation accepted (2026-12-17); evidence gates, loss budgets, timing and fail-closed evaluator reviewed | Deferred |
 | 57 | Ops Manager Architecture and Prerequisites | Written | Reviewed | Pending |
 | 58 | Ops Manager Automation Monitoring and Agents | Written | Reviewed | Pending |
 | 59 | Linux Installation Configuration and Service Operations | Written | Reviewed | Pending |
@@ -93,4 +93,4 @@ The previous 28-chapter track was removed from the active folder in this rebuild
 | 79 | Backup Restore and Disaster Recovery Project | Written | Reviewed; Python/JavaScript/shell syntax and actual offline recovery-objective/fixture checks passed | Pending |
 | 80 | Production Readiness and Final Acceptance Project | Written | Reviewed; Python/JavaScript syntax and actual offline readiness-packet failure cases passed | Pending |
 
-Documentation acceptance is tracked separately from historical static review and runtime certification. Chapters 01–55 are accepted for documentation; Chapters 56–80 await acceptance review. Runtime execution is deferred for all chapters; remaining Pending entries denote missing recorded runtime evidence, not required work in this phase. Runtime-certified canonical status still requires actual compatible-environment results and cleanup evidence. See [chapter standard](CHAPTER-STANDARD.md).
+Documentation acceptance is tracked separately from historical static review and runtime certification. Chapters 01–56 are accepted for documentation; Chapters 57–80 await acceptance review. Runtime execution is deferred for all chapters; remaining Pending entries denote missing recorded runtime evidence, not required work in this phase. Runtime-certified canonical status still requires actual compatible-environment results and cleanup evidence. See [chapter standard](CHAPTER-STANDARD.md).
