@@ -1,7 +1,7 @@
 # Chapter 10 — Streaming Replication and High Availability
 
 **Audience:** PostgreSQL DBRE/SRE, database and platform engineers  
-**Level:** Intermediate · **Session:** 60 minutes · **Documentation baseline:** PostgreSQL 18 ([version policy](../POSTGRESQL-18-BASELINE.md)); accompanying lab remains PostgreSQL 17-targeted and is not PostgreSQL 18 runtime-validated  
+**Level:** Intermediate · **Session:** 60 minutes · **Documentation baseline:** PostgreSQL 18 ([version policy](../POSTGRESQL-18-BASELINE.md)); accompanying lab source-migrated to PostgreSQL 18; not runtime-validated  
 **Status:** Authored; runtime exercise and independent review **not yet executed**
 
 [Course home](../README.md) · [Master TOC](../MASTER-TOC.md) · [Chapter 10 lab](../labs/chapter-10/README.md) · [Progress tracker](../STATUS-TRACKER.md)
@@ -183,7 +183,7 @@ A healthcare application requires 99.95% availability and a business-approved RP
 
 **Publication status:** Content authored; static formatting review only. No live lab execution, measured RPO/RTO, failover validation, independent approval or production certification is claimed.
 
-## 11. Official references (PostgreSQL 17)
+## 11. Official references (PostgreSQL 18)
 
 - [Warm standby and streaming replication](https://www.postgresql.org/docs/18/warm-standby.html)
 - [pg_basebackup](https://www.postgresql.org/docs/18/app-pgbasebackup.html)
