@@ -3,7 +3,7 @@
 Part 8 — Administration Deployment and Integration
 
 **Baseline:** Managed MongoDB 8.0/FCV 8.0; compatible selected Ops Manager release and MongoDB Agent from Chapter 57. Linux package-based disposable lab.  
-**Status:** Written; static review complete; live agent enrollment, monitoring and automation lab pending.  
+**Status:** Documentation accepted (2026-12-17); live agent enrollment, monitoring and automation lab deferred.  
 **Prerequisites:** Chapter 57 prerequisite acceptance, an authorized working Ops Manager installation, three fresh lab hosts, TLS/authentication, Python 3, curl and mongosh.
 
 ## 1. Define the operational contract
@@ -29,7 +29,7 @@ flowchart TD
   M --> R
 ```
 
-Configuration submission, agent reconciliation and application acceptance are separate milestones. Check the accepted goal version, per-process convergence and runtime behavior. A green management plan does not certify replica health, credentials or application correctness.
+Configuration submission, agent reconciliation and application acceptance are separate milestones. Check the accepted goal version, per-process convergence and runtime behavior. A green management plan does not certify replica health, credentials or application correctness. A successful convergence helper result is limited to the recorded status fields and must be corroborated by direct MongoDB runtime and application checks.
 
 Do not run multiple independent configuration owners against the same process. Manual service restarts, Ansible edits, Kubernetes controllers and automation imports can compete with Ops Manager. Select one authority and document the handoff before onboarding an existing deployment.
 
@@ -451,7 +451,7 @@ Before relying on the helpers, test synthetic configurations/statuses separately
 | Cross-project/run, stale/future capture or foreign hostname | Reject |
 | Empty status array or nonzero/error-string failure | Reject |
 
-These tests validate local evaluators, not Ops Manager. Runtime remains pending until the actual enrollment, provisioning, monitoring, interruption and parameter/application checks are performed.
+These tests validate local evaluators, not Ops Manager. Documentation accepted by inspection on 2026-12-17. Runtime remains pending until the actual enrollment, provisioning, monitoring, interruption and parameter/application checks are performed; none of those live operations was executed in this review.
 
 Retain a redacted acceptance summary with timestamps, project ID, process inventory, goal versions, config hashes, monitoring sample ages, runtime parameters and failed attempts. Keep full configurations/secret-bearing logs private under retention policy.
 
