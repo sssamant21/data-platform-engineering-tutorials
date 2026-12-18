@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - run: pip install mkdocs-material==9.6.23
@@ -57,6 +57,7 @@ jobs:
           import re
           root = Path("pg-website-source").resolve()
           repo_root = Path("../postgresql").resolve()
+          original_root = (repo_root / "postgresql-dbre-sre-enterprise-learning-path").resolve()
           base = "https://github.com/sssamant21/data-platform-engineering-tutorials/blob/main/postgresql/"
           pattern = re.compile(r'(?<!!)(\\[[^\\]]+\\]\\()([^()\\s]+)(\\))')
           for doc in root.rglob("*.md"):
@@ -68,8 +69,9 @@ jobs:
                   path, sep, fragment = target.partition("#")
                   if not path:
                       return m.group(0)
-                  resolved = (doc.parent / path).resolve()
-                  if resolved.is_relative_to(root) or not resolved.is_relative_to(repo_root):
+                  original_doc = original_root / doc.relative_to(root)
+                  resolved = (original_doc.parent / path).resolve()
+                  if resolved.is_relative_to(original_root) or not resolved.is_relative_to(repo_root):
                       return m.group(0)
                   relative = resolved.relative_to(repo_root).as_posix()
                   return m.group(1) + base + relative + (sep + fragment if sep else "") + m.group(3)
