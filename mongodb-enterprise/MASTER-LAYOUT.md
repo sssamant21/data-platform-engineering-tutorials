@@ -2,7 +2,7 @@
 
 **Audience:** Developers, Data Engineers, DBREs, SREs and Platform Engineers  
 **Workflow:** Planned → Draft → Technical review → Documentation accepted; runtime certification is a separate optional workstream  
-**Progress:** 80/80 written; 72/80 documentation accepted; 0/80 runtime certified (deferred).  
+**Progress:** 80/80 written; 73/80 documentation accepted; 0/80 runtime certified (deferred).  
 **Lab baseline:** MongoDB 8.0 syntax; record exact server, mongosh, driver, tool and operator versions in every lab. Existing 7.0 deployments require their own compatibility review. Enterprise-only exercises require authorized Enterprise binaries and entitlements; Community labs must not claim Enterprise feature validation.
 
 ## Part 1 — Foundations and Architecture
@@ -126,7 +126,7 @@
 
 | # | Chapter | Lab outcome | Status |
 |---|---|---|---|
-| 73 | [Query Slowness Investigation Runbook](73-query-slowness-investigation-runbook.md) | Locate latency boundaries, compare scan/index work with result equivalence and repair type/index regressions | Written; documentation acceptance pending |
+| 73 | [Query Slowness Investigation Runbook](73-query-slowness-investigation-runbook.md) | Locate latency boundaries, compare scan/index work with result equivalence and repair type/index regressions | Documentation accepted; runtime deferred |
 | 74 | [Connection Authentication and TLS Troubleshooting](74-connection-authentication-and-tls-troubleshooting.md) | Diagnose access layers, verify fresh TLS/SCRAM sessions and rehearse owned credential/authSource/authorization/CA failures | Written; documentation acceptance pending |
 | 75 | [Disk Pressure Cache Pressure and Resource Incidents](75-disk-pressure-cache-pressure-and-resource-incidents.md) | Correlate disk/cache/memory/I/O evidence, verify bounded logical deletion and apply resource incident/recovery gates | Written; documentation acceptance pending |
 | 76 | [Replication Elections and Sharding Troubleshooting](76-replication-elections-and-sharding-troubleshooting.md) | Reconcile acknowledged data and member recovery, rehearse gated handoff and inspect accepted sharded routing dependencies | Written; documentation acceptance pending |
