@@ -1,5 +1,5 @@
 \set ON_ERROR_STOP on
--- CH15 ONLY: run via psql against the disposable pg-fleet-ch15 container.
+-- CH15 ONLY: run via psql against the disposable pg18-fleet-ch15 container.
 -- The CREATE DATABASE statements require autocommit (psql -f, no BEGIN).
 SELECT 'CREATE ROLE fleet_lab_app_owner NOLOGIN'
 WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'fleet_lab_app_owner')
