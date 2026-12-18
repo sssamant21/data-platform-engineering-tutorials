@@ -1,19 +1,58 @@
 # Chapter 16 Lab — Least-Privilege Roles and Security Evidence
 
-**Platform:** Docker Desktop/Engine with Linux containers; official `postgres:17` image; Docker CLI. **Time:** 30–35 minutes within the 60-minute lesson. **Cost:** local only. **Runtime status:** instructions authored, not executed. No AWS, Kubernetes or production access required.
+**Platform:** Windows 11 PowerShell + Docker Desktop Linux containers · **Reference:** PostgreSQL 18 · **Duration:** 30–35 minutes · **Status:** Source reviewed; not runtime-executed or independently certified.
 
-## Prerequisites and safety
-Use an isolated workstation with Docker running. The lab uses a disposable container named `pg-dbre-ch16`, no published TCP ports, and synthetic rows only. Commands are Bash-compatible (Git Bash or WSL on Windows). Confirm the container name is unused before proceeding. Never reuse a production Docker context. The lab's bootstrap password is a **local disposable placeholder** used only for a container without published ports; replace it for any networked deployment.
+[Chapter 16](../../chapters/16-security-roles-secrets-and-compliance.md)
 
-## 1. Start isolated PostgreSQL
-```bash
-docker context show
-docker ps -a --filter name='^/pg-dbre-ch16$'
-# Continue only if no container with this name exists.
-docker run -d --name pg-dbre-ch16 --label training.postgresql.chapter=16 -e POSTGRES_PASSWORD=local_lab_only_change_me postgres:17
-# Record the full container ID returned by docker run in your lab notes; do not infer ownership from the name alone.
-docker exec pg-dbre-ch16 pg_isready -U postgres
-docker exec -i pg-dbre-ch16 psql -U postgres -v ON_ERROR_STOP=1 -d postgres <<'SQL'
+## Safety and prerequisites
+
+Use an approved **local disposable Docker engine**, never a production or shared context. This lab publishes no TCP ports and uses synthetic rows only. It creates a dedicated container `pg18-dbre-ch16` and named volume `pg18_dbre_ch16_data` mounted at `/var/lib/postgresql` (PostgreSQL 18 PGDATA: `/var/lib/postgresql/18/docker`). Do not reuse a PostgreSQL 17 volume. The password below is a disposable training placeholder, not a production credential.
+
+## 1. Fail-closed preflight (PowerShell)
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$labContext = (docker context show).Trim()
+if ($LASTEXITCODE -ne 0 -or -not $labContext) { throw 'Docker context unavailable' }
+docker context inspect $labContext
+if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect Docker endpoint' }
+$engine = docker info --format '{{.OSType}}'
+if ($LASTEXITCODE -ne 0 -or $engine -ne 'linux') { throw 'Linux Docker engine required' }
+$names = @(docker ps -a --format '{{.Names}}')
+if ($LASTEXITCODE -ne 0 -or $names -contains 'pg18-dbre-ch16') { throw 'Container name occupied' }
+$volumes = @(docker volume ls --format '{{.Name}}')
+if ($LASTEXITCODE -ne 0 -or $volumes -contains 'pg18_dbre_ch16_data') { throw 'Volume name occupied' }
+# Manually verify that the displayed endpoint is your approved local disposable engine.
+docker pull postgres:18
+if ($LASTEXITCODE -ne 0) { throw 'Image pull failed' }
+```
+
+## 2. Create isolated PostgreSQL 18
+
+```powershell
+$labVolume = docker volume create --label training.postgresql.chapter=16 pg18_dbre_ch16_data
+if ($LASTEXITCODE -ne 0 -or $labVolume.Trim() -ne 'pg18_dbre_ch16_data') { throw 'Volume creation failed' }
+$labContainerId = docker run -d --name pg18-dbre-ch16 --label training.postgresql.chapter=16 -e POSTGRES_PASSWORD=local_lab_only_change_me -v pg18_dbre_ch16_data:/var/lib/postgresql postgres:18
+if ($LASTEXITCODE -ne 0 -or -not $labContainerId) { throw 'Container creation failed; retain volume for review' }
+$labContainerId = $labContainerId.Trim()
+Write-Host "Record privately: context=$labContext container=$labContainerId volume=$labVolume"
+docker exec pg18-dbre-ch16 pg_isready -U postgres -d postgres
+docker exec pg18-dbre-ch16 psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres -c "SELECT current_setting('server_version'), pg_is_in_recovery();"
+```
+
+Wait and retry readiness if initialization is ongoing. Confirm server major version **18** and `pg_is_in_recovery() = false` before continuing. No host port is published.
+
+## 3. Create roles and synthetic table
+
+Open an interactive PowerShell terminal and connect:
+
+```powershell
+docker exec -it pg18-dbre-ch16 psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres
+```
+
+Run the following **inside psql**, only once on the fresh disposable instance:
+
+```sql
 CREATE ROLE ch16_owner NOLOGIN;
 CREATE ROLE ch16_reader NOLOGIN;
 CREATE ROLE ch16_writer NOLOGIN;
@@ -23,119 +62,99 @@ CREATE SCHEMA ch16_demo AUTHORIZATION ch16_owner;
 REVOKE ALL ON SCHEMA ch16_demo FROM PUBLIC;
 GRANT USAGE ON SCHEMA ch16_demo TO ch16_reader, ch16_writer;
 SET ROLE ch16_owner;
-CREATE TABLE ch16_demo.tickets (id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY, title text NOT NULL);
+CREATE TABLE ch16_demo.tickets (
+    id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    title text NOT NULL
+);
 INSERT INTO ch16_demo.tickets(title) VALUES ('synthetic ticket');
 RESET ROLE;
 GRANT SELECT ON ch16_demo.tickets TO ch16_reader;
 GRANT SELECT, INSERT, UPDATE ON ch16_demo.tickets TO ch16_writer;
-GRANT USAGE ON SEQUENCE ch16_demo.tickets_id_seq TO ch16_writer;
-ALTER DEFAULT PRIVILEGES FOR ROLE ch16_owner IN SCHEMA ch16_demo GRANT SELECT ON TABLES TO ch16_reader;
-SQL
+ALTER DEFAULT PRIVILEGES FOR ROLE ch16_owner IN SCHEMA ch16_demo
+  GRANT SELECT ON TABLES TO ch16_reader;
 ```
-Expected: `pg_isready` reports accepting connections, setup exits 0. If a setup statement fails, stop and use cleanup rather than rerunning blindly; role/schema creation is intentionally non-idempotent within the disposable container.
 
-## 2. Positive and negative authorization checks
-```bash
-docker exec -i pg-dbre-ch16 psql -U postgres -v ON_ERROR_STOP=1 -d postgres <<'SQL'
+**Identity-column note:** PostgreSQL manages the implicit identity sequence; inserting without an explicit ID does not require the application role to have separate `USAGE` on that sequence. Ordinary `serial`/explicit `nextval()` patterns differ.
+
+## 4. Positive and negative authorization checks
+
+While connected as the disposable `postgres` administrator, use `SET ROLE` to test effective privileges; this **does not** test login passwords or network authentication.
+
+```sql
 SET ROLE ch16_login;
-SELECT current_user, count(*) FROM ch16_demo.tickets GROUP BY current_user;
+SELECT current_user, count(*) AS visible_rows FROM ch16_demo.tickets GROUP BY current_user;
 RESET ROLE;
-SELECT rolname, rolcanlogin, rolsuper, rolcreatedb, rolcreaterole, rolreplication, rolbypassrls FROM pg_roles WHERE rolname LIKE 'ch16_%' ORDER BY 1;
-SQL
-# Expected denial: psql must exit nonzero; capture status without masking it.
-docker exec -i pg-dbre-ch16 psql -U postgres -v ON_ERROR_STOP=1 -d postgres <<'SQL'
-SET ROLE ch16_login;
-INSERT INTO ch16_demo.tickets(title) VALUES ('must be denied');
-SQL
-negative_status=$?
-if [ "$negative_status" -eq 0 ]; then
-  echo "FAIL: reader INSERT unexpectedly succeeded" >&2
-  exit 1
-fi
-echo "Reader INSERT exited $negative_status; verify stderr says permission denied for table tickets before marking PASS"
-# A nonzero exit by itself is NOT a passing negative test (connection, SQL syntax,
-# or SET ROLE errors also exit nonzero). Retain sanitized stderr and confirm the
-# denial targets the INSERT privilege on ch16_demo.tickets.
+SELECT rolname, rolcanlogin, rolsuper, rolcreatedb, rolcreaterole,
+       rolreplication, rolbypassrls
+FROM pg_roles WHERE rolname LIKE 'ch16_%' ORDER BY rolname;
 ```
-Expected: reader sees one row; INSERT fails with permission denied. A negative test is **successful only when the intended statement is rejected**; do not treat a zero exit status as passing.
 
-## 3. Grant scoped writer and verify
-```bash
-docker exec -i pg-dbre-ch16 psql -U postgres -v ON_ERROR_STOP=1 -d postgres <<'SQL'
+Expected: one synthetic row and no elevated flags for `ch16_login`.
+
+**Negative test:** In a *separate* psql invocation, so an expected SQL error does not disrupt the setup session:
+
+```powershell
+$denial = docker exec pg18-dbre-ch16 psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres -c "SET ROLE ch16_login; INSERT INTO ch16_demo.tickets(title) VALUES ('must be denied');" 2>&1
+$denialExit = $LASTEXITCODE
+$denialText = ($denial | Out-String)
+if ($denialExit -eq 0 -or $denialText -notmatch 'permission denied for table tickets') {
+    throw 'Negative authorization test did not produce the expected table privilege denial'
+}
+Write-Host 'PASS: reader INSERT denied for the intended table'
+```
+
+A nonzero exit alone is not proof of a successful negative test. Retain sanitized stderr evidence.
+
+## 5. Grant scoped writer and verify
+
+Back in the interactive psql session:
+
+```sql
 GRANT ch16_writer TO ch16_login;
 SET ROLE ch16_login;
 INSERT INTO ch16_demo.tickets(title) VALUES ('synthetic writer check');
-SELECT count(*) FROM ch16_demo.tickets;
+SELECT count(*) AS visible_rows FROM ch16_demo.tickets;
 RESET ROLE;
-SELECT grantee, privilege_type FROM information_schema.role_table_grants
+SELECT grantee, privilege_type
+FROM information_schema.role_table_grants
 WHERE table_schema='ch16_demo' AND table_name='tickets'
 ORDER BY grantee, privilege_type;
-SQL
 ```
-Expected: row count 2; runtime role has no superuser/CREATEDB/CREATEROLE/REPLICATION/BYPASSRLS flags. Note: this lab uses `SET ROLE` via the local administrative socket for repeatable privilege checks; it does **not** validate login passwords or network authentication.
 
-## 4. Evidence and governance discussion
-Record Docker image digest/version, SQL command outcomes, exact denial message, role flags, table grants, operator initials and date. Do not capture real secrets. Discuss: `pg_hba.conf` order, SCRAM, TLS verification, password rotation, audit logging policy, access-review cadence and break-glass access. These are **design exercises**, not implemented controls in this lab.
+Expected: two rows. `ch16_login` remains non-superuser and receives DML through the scoped `ch16_writer` bundle. The initial role membership and role inheritance must be reviewed if actual results differ.
 
-## Troubleshooting
-- Container not ready: `docker logs pg-dbre-ch16`; retry `pg_isready`.
-- Role/schema already exists: stop; inspect and clean up the **lab-only** container before retrying.
-- `permission denied for schema`: check `GRANT USAGE ON SCHEMA`.
-- INSERT unexpectedly succeeds before writer grant: inspect memberships, owner and session role; do not count the test as passed.
-- `SET ROLE` fails: confirm initial connection uses local lab admin and `ch16_login` was created.
+## 6. Security and compliance discussion
 
-## Rollback and cleanup
-Only after verifying that this is the exact disposable container created in step 1, and that it contains no data you need, inspect the Docker context, full container ID, ownership label and all mounts:
-```bash
-docker context show
-docker inspect --format '{{.Id}}' pg-dbre-ch16
-docker inspect --format '{{index .Config.Labels "training.postgresql.chapter"}}' pg-dbre-ch16
-docker inspect --format '{{json .Mounts}}' pg-dbre-ch16
-```
-**Stop unless** the full ID matches the one recorded from `docker run`, the label is exactly `16`, the context is the expected isolated lab context, and the mounts contain no unexpected host bind or named volumes. If any value is missing or unfamiliar, do not remove anything. After these checks only, substitute the **full ID saved from the original `docker run` output** below. Do not populate it from a fresh `docker inspect` or from the container name; a replacement container could reuse the name. This command fails closed if the saved ID no longer identifies the inspected container:
-```bash
-recorded_container_id='<FULL_ID_RECORDED_AT_CREATION>'
-current_container_id="$(docker inspect --format '{{.Id}}' pg-dbre-ch16)" || exit 1
-if [ "$recorded_container_id" = '<FULL_ID_RECORDED_AT_CREATION>' ] || \
-   [ -z "$recorded_container_id" ] || \
-   [ "$recorded_container_id" != "$current_container_id" ]; then
-  echo 'STOP: original full container ID missing or mismatched' >&2
-  exit 1
-fi
-# Only after the context, chapter label and mounts above have been reviewed.
-docker rm -f -v "$recorded_container_id"
-docker inspect "$recorded_container_id"  # Expected: not found; record output
-# Confirm no container remains under the original lab name.
-docker ps -a --filter name='^/pg-dbre-ch16
-Expected cleanup evidence: the filtered container listing is empty. If identity or mount provenance cannot be established, retain the container and document cleanup as blocked. The `docker rm -f -v` command irreversibly deletes this verified disposable container and its anonymous volumes; never use global prune commands.
+Document: effective role membership, schema/table/default privilege scope, `PUBLIC` grants, SCRAM password authentication, `pg_hba.conf` rule ordering, TLS certificate verification, secret rotation and emergency access. These last controls are **not exercised or certified** by the local socket-based lab. Never capture actual passwords, patient data, or production connection strings in evidence.
 
-## Acceptance checklist
-- [ ] Docker context and isolation checked.
-- [ ] Initial SELECT returns one synthetic row.
-- [ ] Reader INSERT rejected with an actual table-privilege denial, not merely any nonzero exit.
-- [ ] Writer INSERT succeeds and count becomes two.
-- [ ] Role flags show no elevated runtime privileges.
-- [ ] Privilege and membership evidence recorded.
-- [ ] Full container ID, ownership label, context and mounts verified before cleanup.
-- [ ] Post-cleanup absence captured if executed; otherwise cleanup marked not executed or blocked.
-- [ ] Runtime evidence and independent review tracked separately.
+## 7. Troubleshooting and retention
 
-## Official references
-[PostgreSQL 18 roles](https://www.postgresql.org/docs/18/user-manag.html) · [GRANT](https://www.postgresql.org/docs/18/sql-grant.html) · [Privileges](https://www.postgresql.org/docs/18/ddl-priv.html) · [Client authentication](https://www.postgresql.org/docs/18/client-authentication.html) · [TLS](https://www.postgresql.org/docs/18/ssl-tcp.html)
+- **Container not ready:** retry `pg_isready` after initialization; inspect sanitized logs.
+- **Role/schema already exists:** stop and inspect; never reset an unknown resource.
+- **Reader SELECT denied:** verify schema `USAGE`, table `SELECT`, and role membership.
+- **Reader INSERT succeeds:** stop; inspect membership and ownership before claiming least privilege.
+- **Writer INSERT denied:** inspect role membership, table INSERT and identity-column behavior.
 
-```
-Expected cleanup evidence: the filtered container listing is empty. If identity or mount provenance cannot be established, retain the container and document cleanup as blocked. The `docker rm -f -v` command irreversibly deletes this verified disposable container and its anonymous volumes; never use global prune commands.
+Exit psql with `\q`. Retain the container and named volume for independent review. This document deliberately contains **no destructive cleanup commands**. Later disposal requires separate approval, creation-time IDs, endpoint and mount checks, and a reviewed removal procedure.
 
-## Acceptance checklist
-- [ ] Docker context and isolation checked.
-- [ ] Initial SELECT returns one synthetic row.
-- [ ] Reader INSERT rejected with an actual table-privilege denial, not merely any nonzero exit.
-- [ ] Writer INSERT succeeds and count becomes two.
-- [ ] Role flags show no elevated runtime privileges.
-- [ ] Privilege and membership evidence recorded.
-- [ ] Full container ID, ownership label, context and mounts verified before cleanup.
-- [ ] Post-cleanup absence captured if executed; otherwise cleanup marked not executed or blocked.
-- [ ] Runtime evidence and independent review tracked separately.
+## Acceptance and evidence
 
-## Official references
-[PostgreSQL 18 roles](https://www.postgresql.org/docs/18/user-manag.html) · [GRANT](https://www.postgresql.org/docs/18/sql-grant.html) · [Privileges](https://www.postgresql.org/docs/18/ddl-priv.html) · [Client authentication](https://www.postgresql.org/docs/18/client-authentication.html) · [TLS](https://www.postgresql.org/docs/18/ssl-tcp.html)
+- [ ] Confirmed approved local Docker context, PostgreSQL 18 and isolated storage.
+- [ ] Created synthetic roles, schema and table.
+- [ ] Verified reader SELECT succeeds.
+- [ ] Verified reader INSERT fails **specifically** with table privilege denial.
+- [ ] Verified writer INSERT succeeds and row count becomes two.
+- [ ] Captured role flags, memberships and grants without secrets.
+- [ ] Distinguished SQL authorization tests from TLS, password and compliance certification.
+- [ ] Captured sanitized execution evidence **only if actually run**; independent review remains separate.
+
+**Current evidence status:** Commands are source-reviewed but not executed. Expected results are not test evidence.
+
+## Official PostgreSQL 18 references
+
+- [Roles](https://www.postgresql.org/docs/18/user-manag.html)
+- [GRANT](https://www.postgresql.org/docs/18/sql-grant.html)
+- [Privileges](https://www.postgresql.org/docs/18/ddl-priv.html)
+- [Identity columns](https://www.postgresql.org/docs/18/ddl-identity-columns.html)
+- [Client authentication](https://www.postgresql.org/docs/18/client-authentication.html)
+- [TLS](https://www.postgresql.org/docs/18/ssl-tcp.html)
