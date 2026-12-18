@@ -5,13 +5,13 @@ Part 10 — Troubleshooting and Production Projects
 **Audience:** DBREs, SREs, Platform Engineers and Developers.  
 **Goal:** Distinguish naming/network, TLS, topology selection, authentication and authorization failures; reproduce controlled client failures and verify recovery with fresh connections.  
 **Baseline:** Retained authenticated TLS MongoDB 8.0 / FCV 8.0 three-member SCRAM replica set; exact recorded mongosh, OpenSSL and pinned reviewed synchronous PyMongo 4.x on Python 3.11+. Core lab is Community-compatible. External authentication/x509 requires separate provider/version acceptance.  
-**Status:** Written; syntax and offline diagnostic-contract checks complete; live TLS/authentication/authorization acceptance pending.  
+**Status:** Documentation accepted (2026-12-17); live DNS/TCP/TLS, fresh SCRAM sessions, authorization and owned cleanup acceptance deferred.  
 **Prerequisites:** Chapters 6, 27, 41–43, 47, 63 and 69–71; accepted CA, member hostnames, replica-set inventory and independent recovery administrator.  
 **Estimated time:** 60–90 minutes.
 
 ## 1. Locate the failed layer
 
-A driver can report a server-selection timeout when the underlying failure is TLS or an unreachable discovered hostname. Preserve the outer error, sanitized underlying cause, UTC time, client/runtime version and intended endpoint. Do not assume every timeout means slow MongoDB queries.
+A driver can report a server-selection timeout when the underlying failure is TLS or an unreachable discovered hostname. Preserve the outer error, sanitized underlying cause, UTC time, client/runtime version and intended endpoint. Do not assume every timeout means slow MongoDB queries. Classify a selection timeout as TLS-related only when sanitized underlying certificate-verification evidence supports that cause; otherwise retain an unresolved classification.
 
 | Layer | Required evidence | Successful check proves |
 |---|---|---|
@@ -373,7 +373,7 @@ Review questions:
 
 Documentation reviewed on 2026-10-12. The owned identities, client-side negative tests, timeout budgets and classification contract are teaching designs. Python/JavaScript and shell syntax plus the actual offline classifier assertions were checked. These checks do not validate live certificates, DNS/routes, SCRAM/role enforcement, exact error wrapping, provider recovery or cleanup. No live MongoDB access changes were executed in the authoring environment.
 
-**Chapter completion:** Written and statically reviewed; offline classification acceptance complete. Runtime validation remains pending until the authorized fresh-session failure/recovery drills and owned cleanup are executed with evidence.
+**Chapter completion:** Documentation accepted by inspection (2026-12-17). Historical syntax and offline classifier checks are documented but were not rerun in this review. No live network/TLS verification, SCRAM login, authorization denial, fresh-session recovery, credential change or owned cleanup was executed. Runtime acceptance remains deferred until authorized evidence is recorded.
 
 Previous: [Chapter 73 — Query Slowness Investigation Runbook](73-query-slowness-investigation-runbook.md).  
 Next: Chapter 75 — Disk Pressure Cache Pressure and Resource Incidents.
