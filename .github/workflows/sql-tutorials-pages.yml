@@ -50,6 +50,31 @@ jobs:
           # Stage the separate 20-chapter enterprise curriculum in the same Pages artifact.
           mkdir -p pg-website-source
           cp -R ../postgresql/postgresql-dbre-sre-enterprise-learning-path/. pg-website-source/
+          # Rewrite links to the separate 100-chapter PostgreSQL curriculum as
+          # repository links; those files are intentionally outside this site's docs root.
+          python - <<'PY'
+          from pathlib import Path
+          import re
+          root = Path("pg-website-source").resolve()
+          repo_root = Path("../postgresql").resolve()
+          base = "https://github.com/sssamant21/data-platform-engineering-tutorials/blob/main/postgresql/"
+          pattern = re.compile(r'(?<!!)(\\[[^\\]]+\\]\\()([^()\\s]+)(\\))')
+          for doc in root.rglob("*.md"):
+              body = doc.read_text(encoding="utf-8")
+              def rewrite(m):
+                  target = m.group(2)
+                  if target.startswith(("http:", "https:", "#", "mailto:")):
+                      return m.group(0)
+                  path, sep, fragment = target.partition("#")
+                  if not path:
+                      return m.group(0)
+                  resolved = (doc.parent / path).resolve()
+                  if resolved.is_relative_to(root) or not resolved.is_relative_to(repo_root):
+                      return m.group(0)
+                  relative = resolved.relative_to(repo_root).as_posix()
+                  return m.group(1) + base + relative + (sep + fragment if sep else "") + m.group(3)
+              doc.write_text(pattern.sub(rewrite, body), encoding="utf-8")
+          PY
           # MkDocs treats README.md as the home page; keep links pointing to README.md.
           python - <<'PY'
           from pathlib import Path
