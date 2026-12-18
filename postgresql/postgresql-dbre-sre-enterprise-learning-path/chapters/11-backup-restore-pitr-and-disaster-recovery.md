@@ -1,7 +1,7 @@
 # Chapter 11 — Backup, Restore, PITR and Disaster Recovery
 
 **Audience:** PostgreSQL DBRE/SRE and platform engineers  
-**Level:** Intermediate · **Session:** 60 minutes · **Reference runtime:** PostgreSQL 17  
+**Level:** Intermediate · **Session:** 60 minutes · **Reference runtime:** PostgreSQL 18  
 **Status:** Authored; no runtime execution, independent approval, or production certification
 
 [Course home](../README.md) · [Master TOC](../MASTER-TOC.md) · [Chapter 11 lab](../labs/chapter-11/README.md) · [Progress tracker](../STATUS-TRACKER.md)
@@ -13,7 +13,7 @@ By the end, engineers should be able to:
 1. Distinguish logical backups, physical base backups, WAL archiving, PITR and replication.
 2. Explain how a base backup plus a continuous WAL chain enables point-in-time recovery.
 3. Inspect backup/archive health and interpret the limitations of a successful backup command.
-4. Perform an **isolated** physical restore to a named recovery point with PostgreSQL 17.
+4. Perform an **isolated** physical restore to a named recovery point with PostgreSQL 18.
 5. Define RPO/RTO, measure a bounded lab restore interval, and distinguish it from enterprise disaster-recovery acceptance.
 6. Describe recovery ownership and guardrails across self-managed PostgreSQL, AWS RDS and Kubernetes operators.
 
@@ -25,7 +25,7 @@ By the end, engineers should be able to:
 | 30–53 | [Isolated Chapter 11 lab](../labs/chapter-11/README.md) | Backup, named PITR, evidence |
 | 53–60 | Incident decision table and design review | Recovery runbook notes |
 
-**Prerequisites:** Chapters 03–04 (transactions and WAL), Chapter 10 (replication), local Docker Engine/Desktop with Linux containers, and enough local disk for several PostgreSQL 17 volumes. The lab is a teaching exercise on a **single host**, not an enterprise DR rehearsal.
+**Prerequisites:** Chapters 03–04 (transactions and WAL), Chapter 10 (replication), local Docker Engine/Desktop with Linux containers, and enough local disk for several PostgreSQL 18 volumes. The lab is a teaching exercise on a **single host**, not an enterprise DR rehearsal.
 
 ## 2. Start with business requirements, not a backup tool
 
@@ -55,7 +55,7 @@ A logical backup exports schema/data from a selected database. It is useful for 
 
 ~~~powershell
 # Illustrative command for a known disposable PostgreSQL container:
-docker exec pg-fleet-lab pg_dump -U postgres -d appdb -Fc -f /tmp/appdb.dump
+docker exec pg18-fleet-lab pg_dump -U postgres -d appdb -Fc -f /tmp/appdb.dump
 ~~~
 
 A successful dump file is not proof of a usable restore; validate it on a different, isolated database and compare expected objects and data.
@@ -129,7 +129,7 @@ These metrics are indicators, not an end-to-end guarantee. `pg_stat_archiver` co
 
 ## 5. Recovery target and timeline fundamentals
 
-In PostgreSQL 17, a physical PITR recovery uses a `recovery.signal` file, a `restore_command`, and a recovery target such as `recovery_target_name` or `recovery_target_time`. A named restore point can be written with `pg_create_restore_point`, which requires suitable privileges and WAL settings.
+In PostgreSQL 18, a physical PITR recovery uses a `recovery.signal` file, a `restore_command`, and a recovery target such as `recovery_target_name` or `recovery_target_time`. A named restore point can be written with `pg_create_restore_point`, which requires suitable privileges and WAL settings.
 
 When a recovery completes and a new primary is created, it follows a **new timeline**. This does not make the original primary and recovered copy safe to write simultaneously: a controlled production cutover needs independently verified fencing, routing controls and a plan for the old primary.
 
