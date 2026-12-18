@@ -2,7 +2,7 @@
 
 **Audience:** Developers, Data Engineers, DBREs, SREs and Platform Engineers  
 **Workflow:** Planned → Draft → Technical review → Documentation accepted; runtime certification is a separate optional workstream  
-**Progress:** 80/80 written; 62/80 documentation accepted; 0/80 runtime certified (deferred).  
+**Progress:** 80/80 written; 63/80 documentation accepted; 0/80 runtime certified (deferred).  
 **Lab baseline:** MongoDB 8.0 syntax; record exact server, mongosh, driver, tool and operator versions in every lab. Existing 7.0 deployments require their own compatibility review. Enterprise-only exercises require authorized Enterprise binaries and entitlements; Community labs must not claim Enterprise feature validation.
 
 ## Part 1 — Foundations and Architecture
@@ -106,7 +106,7 @@
 | 60 | [Kubernetes Operator Compatibility and Deployment](60-kubernetes-operator-compatibility-and-deployment.md) | Review controller compatibility, deploy a scoped TLS/SCRAM replica set and verify workload ownership, retained storage and application acceptance | Documentation accepted; runtime deferred |
 | 61 | [Kubernetes Storage Scheduling and Maintenance](61-kubernetes-storage-scheduling-and-maintenance.md) | Verify a controlled secondary pod replacement with retained storage, placement and application evidence | Documentation accepted; runtime deferred |
 | 62 | [Rolling Upgrades FCV and Rollback Constraints](62-rolling-upgrades-fcv-and-rollback-constraints.md) | Verify recovered binary stages, separately gate FCV activation and document supported recovery constraints | Documentation accepted; runtime deferred |
-| 63 | [Drivers Connection Pools Timeouts and Retries](63-drivers-connection-pools-timeouts-and-retries.md) | Observe bounded client pools and deadlines, record retry outcomes and reconcile stable operation identities | Written; documentation acceptance pending |
+| 63 | [Drivers Connection Pools Timeouts and Retries](63-drivers-connection-pools-timeouts-and-retries.md) | Observe bounded client pools and deadlines, record retry outcomes and reconcile stable operation identities | Documentation accepted; runtime deferred |
 | 64 | [Change Streams Resume Tokens and CDC](64-change-streams-resume-tokens-and-cdc.md) | Capture CRUD events, resume after restart, verify durable replay deduplication and plan CDC recovery | Written; documentation acceptance pending |
 
 ## Part 9 — Specialized Data and Observability
