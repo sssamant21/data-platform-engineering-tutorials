@@ -3,7 +3,7 @@
 Part 8 — Administration Deployment and Integration
 
 **Baseline:** Approved exact MongoDB Enterprise 8.0 patch/FCV 8.0, supported Ubuntu LTS/systemd, WiredTiger, mongosh, OpenSSL, Python 3 and PyYAML.  
-**Status:** Written; static review complete; live Linux/systemd service lab pending.  
+**Status:** Documentation accepted (2026-12-17); live Linux/systemd service lab deferred.  
 **Prerequisites:** Chapters 23–24, 41–48 and 57–58; a disposable Linux VM with sudo access and capacity for one isolated standalone.
 
 ## 1. Define installation and service acceptance
@@ -12,7 +12,7 @@ Install an approved Enterprise server binary into a dedicated lab location, crea
 
 The runnable path uses an approved manually downloaded Enterprise archive binary and a custom unit named `mongodb-ch59.service`. This avoids modifying a package's existing `mongod.service`. Package-managed production installation is discussed separately. No Ops Manager agent or Kubernetes operator manages this process.
 
-This standalone demonstrates service operations, not replica-set availability or disaster recovery. Its deliberate stop interrupts the only database process. Never transpose its stop/restart commands onto production without the appropriate topology, maintenance and application plan.
+This standalone demonstrates service operations, not replica-set availability or disaster recovery. A clean restart with journaled writes is not evidence of tolerance to sudden host failure or storage loss. Its deliberate stop interrupts the only database process. Never transpose its stop/restart commands onto production without the appropriate topology, maintenance and application plan.
 
 ## 2. Choose one installation and configuration authority
 
@@ -474,7 +474,7 @@ sudo ss -ltnp 'sport = :27559'
 
 After successful shutdown with no remaining unit process/listener, leave the lab service stopped and unenabled. Retain its data, configuration, binary and evidence until the retention decision. Any later unit/account/path deletion must target only these inspected owned resources. No purge or recursive wildcard deletion is supplied.
 
-This tutorial's runtime status remains pending until the full service exercise is executed on the authorized supported Linux VM. Local helper, certificate and unit-syntax tests do not establish live database durability or readiness.
+This tutorial's runtime status remains pending until the full service exercise is executed on the authorized supported Linux VM. Documentation accepted by inspection on 2026-12-17. Local helper, certificate and unit-syntax tests do not establish live database durability or readiness; no service installation, systemd restart, data-persistence test or cleanup was executed in this review.
 
 ## 17. References and next chapter
 
