@@ -1,6 +1,6 @@
 # Chapter 13 — VACUUM, Autovacuum, Bloat and Maintenance
 
-**Audience:** DBRE/SRE beginners and operators · **Duration:** 60 minutes · **Reference runtime:** PostgreSQL 17 on local Docker Desktop · **Status:** Authored; runtime validation and independent review pending.
+**Audience:** DBRE/SRE beginners and operators · **Duration:** 60 minutes · **Reference runtime:** PostgreSQL 18 on local Docker Desktop · **Status:** Source reviewed and lab migrated; runtime validation and independent review pending.
 
 [Learning path](../README.md) · [Master TOC](../MASTER-TOC.md) · [Chapter 13 lab](../labs/chapter-13/README.md) · [Progress](../STATUS-TRACKER.md)
 
@@ -54,7 +54,7 @@ PostgreSQL generally reuses freed pages inside tables and indexes. `pg_total_rel
 
 The autovacuum launcher schedules workers to vacuum/analyze eligible tables. It is a core safety mechanism, **not an optional housekeeping convenience**.
 
-A simplified UPDATE/DELETE vacuum trigger in PostgreSQL 17 is:
+A simplified UPDATE/DELETE vacuum trigger in PostgreSQL 18 is:
 
 ```text
 estimated_dead_tuple_trigger =
@@ -162,7 +162,7 @@ ORDER BY xact_start;
 
 ## 7. Lab and acceptance
 
-Complete [Chapter 13 lab](../labs/chapter-13/README.md) in a dedicated PostgreSQL 17 container. The lab uses only synthetic data, generates UPDATE/DELETE churn, compares before/after statistics, executes ordinary `VACUUM (VERBOSE, ANALYZE)`, and examines XID horizons and maintenance settings.
+Complete [Chapter 13 lab](../labs/chapter-13/README.md) in a dedicated PostgreSQL 18 container. The lab uses only synthetic data, generates UPDATE/DELETE churn, compares before/after statistics, executes ordinary `VACUUM (VERBOSE, ANALYZE)`, and examines XID horizons and maintenance settings.
 
 **Acceptance checklist**
 
@@ -178,7 +178,7 @@ Complete [Chapter 13 lab](../labs/chapter-13/README.md) in a dedicated PostgreSQ
 
 **Validation boundary:** Written examples and expected outputs are not runtime evidence. No production certification is implied.
 
-## Official PostgreSQL 17 references
+## Official PostgreSQL 18 references
 
 - [Routine Vacuuming](https://www.postgresql.org/docs/18/routine-vacuuming.html)
 - [VACUUM command](https://www.postgresql.org/docs/18/sql-vacuum.html)
