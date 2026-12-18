@@ -3,7 +3,7 @@
 Part 8 — Administration Deployment and Integration
 
 **Baseline:** Healthy three-member Enterprise 8.0/FCV 8.0 TLS/SCRAM replica set retained from Chapter 60 or a fully accepted Chapter 62 native lab. Pin a compatible synchronous PyMongo 4.x release supporting CSOT and the APIs below.  
-**Status:** Written; static/helper tests complete; live pool contention, deadline, election and application recovery validation pending.  
+**Status:** Documentation accepted (2026-12-17); live pool contention, deadline, election and application recovery validation deferred.  
 **Prerequisites:** Chapter 27 consistency, Chapter 28 elections, Chapter 41 least privilege, Chapter 42 TLS and the accepted deployment/ownership packet.
 
 ## 1. Define the client acceptance contract
@@ -12,7 +12,7 @@ Create a separate owned application fixture, reuse one client across bounded wor
 
 The required lab changes client settings and writes only to `mongodb_enterprise_tutorial_ch63`. It does not resize the retained database, alter its FCV, disable TLS, inject server failpoints or stop nodes. An optional election exercise uses Chapter 28’s separately reviewed maintenance procedure after the cluster is healthy.
 
-A successful request after failover does not establish that every request succeeded. Acceptance includes failed operations, checkout failures, attempted commands, deadlines and reconciliation. A pool-capacity experiment on 50 tiny orders is a demonstration, not a production capacity benchmark.
+A successful request after failover does not establish that every request succeeded. Driver retry success is not an exactly-once guarantee for a business workflow; ambiguous writes require stable operation IDs and authoritative reconciliation. Acceptance includes failed operations, checkout failures, attempted commands, deadlines and reconciliation. A pool-capacity experiment on 50 tiny orders is a demonstration, not a production capacity benchmark.
 
 ## 2. Understand discovery, selection and checkout
 
@@ -507,7 +507,7 @@ For Kubernetes, include application replica count, worker count, readiness/start
 
 ## 16. Acceptance, offline checks and cleanup
 
-Offline verification must parse all Bash/Python/JSON blocks, validate profile bounds, test complete and unknown-operation summaries, reject duplicate/missing/wrong operation IDs and altered fixture rows, and exercise recorder concurrency/cap behavior. Listener/mocked-client checks can establish callback/API wiring only; they cannot prove live pool, TLS or retry behavior.
+Offline verification must parse all Bash/Python/JSON blocks, validate profile bounds, test complete and unknown-operation summaries, reject duplicate/missing/wrong operation IDs and altered fixture rows, and exercise recorder concurrency/cap behavior. Documentation accepted by inspection on 2026-12-17. Listener/mocked-client checks can establish callback/API wiring only; they cannot prove live pool, TLS or retry behavior. No live driver load, checkout contention, timeout, election or application recovery test was executed in this review.
 
 Required live evidence includes reviewed topology and credentials, owned exact fixture, normal workload results, constrained-pool observations with honest demonstrated/inconclusive status, restored client behavior, deadline/selection observations and reconciliation. Optional election acceptance additionally requires actual overlapping traffic, primary transition, full recovery and reconciled operations.
 
