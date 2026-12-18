@@ -5,7 +5,7 @@ Part 9 — Specialized Data and Observability
 **Audience:** Developers, Data Engineers, DBREs and SREs.  
 **Goal:** Design a measurement collection, verify queries and demonstrate retention without confusing logical expiration with physical deletion.  
 **Baseline:** MongoDB 8.0 / FCV 8.0; use the retained authenticated TLS replica set from Chapters 60–62. Core operations are Community-compatible; this lab does not validate Enterprise-only features. Record the exact server patch and mongosh release.  
-**Status:** Written; static review complete; live MongoDB acceptance pending.  
+**Status:** Documentation accepted (2026-12-17); live MongoDB time-series, query-plan and TTL acceptance deferred.  
 **Prerequisites:** Chapters 11, 17–21, 24, 41–42 and 64; an accepted lab deployment and ownership record.  
 **Estimated time:** 60–90 minutes, including bounded TTL observation.
 
@@ -70,7 +70,7 @@ Consequences for operations:
 
 - An expired measurement can still appear in a query before bucket cleanup.
 - A query-time cutoff can enforce the application's visibility window while cleanup catches up.
-- TTL is not an exact deletion deadline, backup policy or archive mechanism.
+- TTL is not an exact deletion deadline, backup policy or archive mechanism. The retention period and any exception must be approved by the responsible data and business owners before production rollout; DBRE/SRE verifies operational safety and recoverability.
 - Increasing retention or disabling it cannot recreate deleted measurements.
 - Successful cleanup does not prove that the filesystem shrank; storage can remain allocated for reuse.
 
@@ -464,7 +464,7 @@ If interrupted before cleanup, inspect the exact owned namespace and its policie
 
 Documentation reviewed on 2026-10-11. Fixture design, query assertions, future control, observation budgets and operational acceptance criteria are teaching choices. JavaScript blocks were syntax-checked and deterministic fixture arithmetic was checked during authoring. These checks do not validate server permissions, index execution, bucket behavior, TTL scheduling or cleanup against a live MongoDB instance. No MongoDB server or mongosh runtime was available in the authoring environment.
 
-**Chapter completion:** Written and statically reviewed. Runtime acceptance remains pending until the retained authorized 8.0 lab is executed and the evidence above is recorded.
+**Chapter completion:** Documentation accepted by inspection (2026-12-17). Historical syntax and fixture-arithmetic checks are documented but were not rerun in this review. No live time-series insert, index plan, TTL expiry, policy modification or cleanup was executed. Runtime acceptance remains deferred until the retained authorized 8.0 lab is executed and evidence recorded.
 
 Previous: [Chapter 64 — Change Streams Resume Tokens and CDC](64-change-streams-resume-tokens-and-cdc.md).  
 Next: Chapter 66 — GridFS Capped Collections and Workload Boundaries.
