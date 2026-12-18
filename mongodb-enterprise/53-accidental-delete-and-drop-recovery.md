@@ -3,7 +3,7 @@
 Part 7 — Backup Recovery and Disaster Recovery
 
 **Baseline:** MongoDB 8.0; compatible pinned Database Tools; retained Chapter 41 authenticated TLS standalone.  
-**Status:** Written; static review complete; live delete/drop recovery validation pending.  
+**Status:** Documentation accepted (2026-12-17); live delete/drop recovery validation deferred.  
 **Prerequisites:** Chapters 49–52, an owned disposable fixture, protected artifacts and a quiet recovery scope.
 
 ## 1. Define two different repair contracts
@@ -453,7 +453,7 @@ export ACTION53=verify-repaired
 admin53
 ```
 
-The approval file binds the selected plan digest. Immediately before application, the controller recomputes the plan and verifies current source/candidate state and UUIDs. Keep all writers frozen between these checks and insertion; digest checks cannot remove that race by themselves.
+The approval file binds the selected plan digest. Immediately before application, the controller recomputes the plan and verifies current source/candidate state and UUIDs. Keep all writers frozen between these checks and insertion; digest checks cannot remove that race by themselves. The reviewed insert-only repair is not an atomic multi-document operation on this standalone; preserve evidence and reconcile partial writes before any retry.
 
 The controller uses insert-only writes. Duplicate IDs/code conflicts fail rather than overwriting survivors. Ordered insertion is not an atomic batch on this standalone. If insertion partially fails, freeze, preserve logs and reconcile exact inserted IDs before preparing a new reviewed plan; the phase checks intentionally refuse blind retry.
 
@@ -543,7 +543,7 @@ Before returning application traffic, review ownership/permissions, query behavi
 
 ## 16. Acceptance and guarded cleanup
 
-Acceptance requires two successful captures, sealed artifacts, incident evidence, verified baseline candidate, reviewed insert-only plan/approval, preserved newer writes, verified staging metadata, non-overwriting promotion and final live data/storage/constraint checks. Static/helper tests cannot satisfy these runtime requirements.
+Acceptance requires two successful captures, sealed artifacts, incident evidence, verified baseline candidate, reviewed insert-only plan/approval, preserved newer writes, verified staging metadata, non-overwriting promotion and final live data/storage/constraint checks. Documentation accepted by inspection on 2026-12-17. Static/helper tests cannot satisfy these runtime requirements; live capture, delete/drop repair, reconciliation, promotion and cleanup remain deferred.
 
 Once acceptance evidence is reviewed, clean only this controller's completed fixture:
 
