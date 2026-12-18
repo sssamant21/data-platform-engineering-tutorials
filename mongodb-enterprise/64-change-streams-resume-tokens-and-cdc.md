@@ -3,7 +3,7 @@
 Part 8 — Administration Deployment and Integration
 
 **Baseline:** Healthy three-member Enterprise 8.0/FCV 8.0 TLS/SCRAM replica set retained from Chapter 60 or a fully accepted Chapter 62 native lab. Pin a reviewed compatible synchronous PyMongo 4.x release.  
-**Status:** Written; Python syntax and mocked-consumer/SQLite helper tests complete; live CRUD, restart, replay, interruption and lifecycle acceptance pending.  
+**Status:** Documentation accepted (2026-12-17); live CRUD, restart, replay, interruption and lifecycle acceptance deferred.  
 **Prerequisites:** Chapters 25–28 replication and consistency, Chapter 41 least privilege, Chapter 42 TLS, Chapter 63 client lifecycle and the accepted deployment/ownership packet.
 
 ## 1. Define the CDC acceptance contract
@@ -88,7 +88,7 @@ A source drop or recreation is a data-contract change. Do not interpret successf
 | After checkpoint | Continue after acknowledged event | Durable checkpoint |
 | Checkpoint before sink write | Event can be skipped | Forbidden ordering |
 
-This is an application design rule. Change streams alone do not make a cross-system pipeline exactly once. A driver reconnect cannot resolve an application crash between two independent durable writes.
+This is an application design rule. Change streams alone do not make a cross-system pipeline exactly once. Durable inbox acceptance is not proof that an independent downstream search index, warehouse table or cache has applied the event. A driver reconnect cannot resolve an application crash between two independent durable writes.
 
 When the sink and checkpoint share one transactional store, consider committing event acceptance and offset together. Otherwise design for replay. For parallel workers, advance only across a contiguous acknowledged prefix; the fastest completed worker must not checkpoint past unfinished work.
 
@@ -598,6 +598,6 @@ Stop all consumer processes. Remove the failure-injection environment variable. 
 
 Documentation reviewed on 2026-10-11. The checkpoint ordering, SQLite inbox, drills, capacity examples and acceptance criteria are operational teaching designs. Python blocks were syntax-checked during authoring. A mocked-driver test using actual SQLite verified the acceptance-before-checkpoint crash boundary, restart token selection, replay deduplication, idle checkpoint advancement and contract mismatch rejection. These checks do not validate BSON round trips, actual server tokens, TLS, driver reconnection or live change delivery. Live MongoDB drills were not executed in the authoring environment; execute the acceptance lab on your retained authorized replica set before adopting the pattern.
 
-**Chapter completion:** Written; static syntax and mocked-consumer/SQLite checks complete. Runtime acceptance remains pending until the retained pinned-driver lab is executed and its evidence recorded.
+**Chapter completion:** Documentation accepted by inspection (2026-12-17); historical static syntax and mocked-consumer/SQLite checks are documented, but were not rerun in this review. No live change-stream CRUD, resume, crash/replay, interruption or lifecycle drill was executed. Runtime acceptance remains deferred until actual pinned-driver evidence is recorded.
 
 Previous: [Chapter 63 — Drivers Connection Pools Timeouts and Retries](63-drivers-connection-pools-timeouts-and-retries.md).
