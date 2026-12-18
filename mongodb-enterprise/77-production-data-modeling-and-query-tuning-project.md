@@ -5,7 +5,7 @@ Part 10 — Troubleshooting and Production Projects
 **Audience:** Developers, Data Engineers, DBREs and SREs.  
 **Goal:** Design a tenant-scoped work queue, enforce its schema/identity contract, tune ordered queries, verify pagination and guarded updates, and assemble a production acceptance packet.  
 **Baseline:** Retained authenticated TLS MongoDB 8.0 / FCV 8.0 replica set; exact recorded mongosh and Python 3.11+ for offline contract checks. Core project is Community-compatible.  
-**Status:** Written; syntax and offline modeling/pagination checks complete; live database and representative performance acceptance pending.  
+**Status:** Documentation accepted (2026-12-17); live schema/index, pagination, guarded-update and representative workload acceptance deferred.  
 **Prerequisites:** Chapters 9–21, 27, 41–42, 63, 68–73; accepted deployment, application identity and monitoring/capacity contract.  
 **Estimated time:** 90–120 minutes for the bounded fixture; production workload validation is a separate stage.
 
@@ -33,7 +33,7 @@ The task owns its current status and revision. A separate history collection is 
 
 Avoid copying mutable external profile data into every task without a refresh/reconciliation owner. If summaries are denormalized, record source identity/version, freshness and repair behavior. Keep sensitive fields outside queue projections unless the caller needs them.
 
-Tenant predicates are part of application authorization/correctness. A tenant field and index do not independently enforce row-level access; scoped identities/application policy must be reviewed. Never accept faster queries obtained by removing tenant filtering.
+Tenant predicates are part of application authorization/correctness. A tenant field and index do not independently enforce row-level access; scoped identities/application policy must be reviewed. Validate tenant identity at the service authorization boundary and bind signed/validated pagination cursors to the same tenant and filter contract. Never accept faster queries obtained by removing tenant filtering.
 
 ## 3. Schema and index contracts
 
@@ -345,7 +345,7 @@ Review questions:
 
 Documentation reviewed on 2026-10-12. The work-queue contract, fixture, index/page assertions and guarded transition are teaching designs. JavaScript/Python syntax and actual offline fixture/pagination/transition assertions were checked. These checks do not validate live MongoDB schema enforcement, uniqueness, query work, BSON updates, concurrent clients or production performance. No live modeling project was executed in the authoring environment.
 
-**Chapter completion:** Written and statically reviewed; offline project-contract acceptance complete. Runtime validation remains pending until authorized schema/query/pagination/failure/transition drills and owned cleanup are executed with evidence.
+**Chapter completion:** Documentation accepted by inspection (2026-12-17). Historical JavaScript/Python syntax and offline modeling/pagination/transition checks are documented but were not rerun in this review. No live MongoDB schema validation, unique-index enforcement, query explain, guarded update, workload benchmark or owned cleanup was executed. Runtime acceptance remains deferred until authorized evidence is recorded.
 
 Previous: [Chapter 76 — Replication Elections and Sharding Troubleshooting](76-replication-elections-and-sharding-troubleshooting.md).  
 Next: Chapter 78 — HA Failover and Application Resilience Project.
