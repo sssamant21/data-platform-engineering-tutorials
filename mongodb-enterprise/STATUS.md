@@ -3,7 +3,7 @@
 **Updated:** 2026-12-16  
 **Written:** 80/80  
 **Runtime validated:** 0/80  
-**Documentation accepted:** 75/80 (Chapters 01–75)  
+**Documentation accepted:** 76/80 (Chapters 01–76)  
 **Runtime-certified canonical:** 0/80  
 **Authoring:** Complete — Chapters 01–80 written.  
 **Next phase:** Chapter-by-chapter documentation acceptance and remediation; runtime labs deferred.
@@ -87,10 +87,10 @@ The previous 28-chapter track was removed from the active folder in this rebuild
 | 73 | Query Slowness Investigation Runbook | Written | Documentation accepted (2026-12-17); latency boundaries, explain work, tenant/type correctness and index restoration reviewed | Deferred |
 | 74 | Connection Authentication and TLS Troubleshooting | Written | Documentation accepted (2026-12-17); network/TLS layers, authSource/SCRAM, least privilege and fresh-session recovery reviewed | Deferred |
 | 75 | Disk Pressure Cache Pressure and Resource Incidents | Written | Documentation accepted (2026-12-17); disk/PVC identity, I/O and cache evidence, reclamation limits and recovery stop gates reviewed | Deferred |
-| 76 | Replication Elections and Sharding Troubleshooting | Written | Reviewed; Python/JavaScript syntax, actual offline recovery-gate and fixture arithmetic checks passed | Pending |
+| 76 | Replication Elections and Sharding Troubleshooting | Written | Documentation accepted (2026-12-17); voting quorum, acknowledged data, safe handoff, member convergence and sharded dependencies reviewed | Deferred |
 | 77 | Production Data Modeling and Query Tuning Project | Written | Reviewed; JavaScript/Python syntax and actual offline model/pagination/transition checks passed | Pending |
 | 78 | HA Failover and Application Resilience Project | Written | Reviewed; assembled Python/JavaScript syntax and actual offline ledger/reconciliation/conflict checks passed | Pending |
 | 79 | Backup Restore and Disaster Recovery Project | Written | Reviewed; Python/JavaScript/shell syntax and actual offline recovery-objective/fixture checks passed | Pending |
 | 80 | Production Readiness and Final Acceptance Project | Written | Reviewed; Python/JavaScript syntax and actual offline readiness-packet failure cases passed | Pending |
 
-Documentation acceptance is tracked separately from historical static review and runtime certification. Chapters 01–75 are accepted for documentation; Chapters 76–80 await acceptance review. Runtime execution is deferred for all chapters; remaining Pending entries denote missing recorded runtime evidence, not required work in this phase. Runtime-certified canonical status still requires actual compatible-environment results and cleanup evidence. See [chapter standard](CHAPTER-STANDARD.md).
+Documentation acceptance is tracked separately from historical static review and runtime certification. Chapters 01–76 are accepted for documentation; Chapters 77–80 await acceptance review. Runtime execution is deferred for all chapters; remaining Pending entries denote missing recorded runtime evidence, not required work in this phase. Runtime-certified canonical status still requires actual compatible-environment results and cleanup evidence. See [chapter standard](CHAPTER-STANDARD.md).
