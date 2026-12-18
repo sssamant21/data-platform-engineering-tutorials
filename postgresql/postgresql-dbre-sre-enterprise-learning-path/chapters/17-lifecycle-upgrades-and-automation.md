@@ -3,7 +3,7 @@
 **Audience:** DBRE/SRE · **Duration:** 60 minutes · **Status:** Authored, not runtime validated
 
 ## Objectives and prerequisites
-Explain PostgreSQL release lifecycle, minor versus major upgrades, staged upgrade choices, rollback limits, and automation safety. Prerequisites: Chapters 01–16, Docker Desktop with Linux containers, Docker CLI, 2 GB free memory, and PowerShell or bash. All executable examples target the official `postgres:17` image and a disposable local instance. Version 17 is a teaching baseline, not a claim that it is the newest supported major release. Check the upstream version policy before planning production changes.
+Explain PostgreSQL release lifecycle, minor versus major upgrades, staged upgrade choices, rollback limits, and automation safety. Prerequisites: Chapters 01–16, Docker Desktop with Linux containers, Docker CLI, 2 GB free memory, and PowerShell or bash. All executable examples target the official `postgres:18` image and a disposable local instance. Version 18 is the teaching baseline; check the upstream version policy before production planning. Check the upstream version policy before planning production changes.
 
 ## 60-minute teaching plan
 | Minutes | Activity |
@@ -32,7 +32,7 @@ A safe enterprise pipeline is **inventory → compatibility analysis → tested 
 **Rollback distinction:** a schema migration may be reversed if explicitly designed for it. A committed major upgrade or data transformation cannot safely be rolled back merely by switching binaries. Define restore/rebuild and data reconciliation procedures before cutover.
 
 ## Local exercise
-Follow [Chapter 17 lab](../labs/chapter-17/README.md). Inventory with `SHOW server_version;`, `SELECT current_setting('server_version_num');`, `SELECT extname, extversion FROM pg_extension;` and `SELECT datname FROM pg_database WHERE datallowconn;`. Create a synthetic table, apply an additive migration, verify it and reverse it safely. Expected: server major 17, a table column added then removed, and no changes to external databases.
+Follow [Chapter 17 lab](../labs/chapter-17/README.md). Inventory with `SHOW server_version;`, `SELECT current_setting('server_version_num');`, `SELECT extname, extversion FROM pg_extension;` and `SELECT datname FROM pg_database WHERE datallowconn;`. Create a synthetic table, apply an additive migration, verify it and reverse it safely. Expected: server major 18, a table column added then removed, and no changes to external databases.
 
 ## Automation guardrails
 - Require explicit environment identity, inventory snapshot and dry-run diff.
