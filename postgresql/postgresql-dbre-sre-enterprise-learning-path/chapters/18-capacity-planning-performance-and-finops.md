@@ -3,7 +3,7 @@
 **Audience:** DBRE/SRE and platform engineers · **Duration:** 60 minutes · **Status:** Authored; runtime untested; independent review pending.
 
 ## Learning outcomes and prerequisites
-Estimate storage, compute and connection capacity using measured workload data; distinguish logical table size, physical database footprint, WAL, backups and replica costs; define SLO-based scaling triggers and a defensible cost decision. Prerequisites: Chapters 01–17, Docker Desktop (Linux engine), Docker CLI, terminal (PowerShell or bash), 2 GB available RAM and sufficient free disk space for a small disposable PostgreSQL 17 instance. No cloud account or paid service is needed. Examples use the official `postgres:17` image; exact minor version is image-dependent.
+Estimate storage, compute and connection capacity using measured workload data; distinguish logical table size, physical database footprint, WAL, backups and replica costs; define SLO-based scaling triggers and a defensible cost decision. Prerequisites: Chapters 01–17, Docker Desktop (Linux engine), Docker CLI, terminal (PowerShell or bash), 2 GB available RAM and sufficient free disk space for a small disposable PostgreSQL 18 instance. No cloud account or paid service is needed. Examples use the official `postgres:18` image; exact minor version is image-dependent.
 
 ## 60-minute teaching outline
 | Minutes | Topic |
@@ -53,14 +53,14 @@ FROM pg_stat_user_tables ORDER BY n_dead_tup DESC LIMIT 10;
 Expected: database size and approximate row statistics; estimates may lag until ANALYZE and are not guarantees.
 
 ## Safety, rollback and governance
-Use an isolated container with **no published host port**. Confirm container identity before running; never reuse a production endpoint or paste a credential into logs. Do not change production `max_connections`, autovacuum, checkpoint settings, storage allocation or instance class from these examples. Scaling/downscaling requires backup/recovery proof, peak workload tests, replication checks, rollback trigger, maintenance approval and post-change SLO monitoring. Lab rollback is limited to deleting the synthetic table and the uniquely named lab container. No broad Docker prune commands.
+Use an isolated container with **no published host port**. Confirm container identity before running; never reuse a production endpoint or paste a credential into logs. Do not change production `max_connections`, autovacuum, checkpoint settings, storage allocation or instance class from these examples. Scaling/downscaling requires backup/recovery proof, peak workload tests, replication checks, rollback trigger, maintenance approval and post-change SLO monitoring. Lab assets are retained for review; any destructive cleanup requires separate approval. No broad Docker prune commands.
 
 ## Troubleshooting
 | Symptom | Diagnosis | Safe action |
 |---|---|---|
 | Docker unavailable | `docker info` | Start Docker Desktop; do not switch context silently |
-| Name conflict | `docker container inspect pg-dbre-ch18` | Stop; do not remove an unknown container |
-| `pg_isready` not ready | `docker logs pg-dbre-ch18` | Retry after startup; verify exact container |
+| Name conflict | `docker container inspect pg18-dbre-ch18` | Stop; do not remove an unknown container |
+| `pg_isready` not ready | `docker logs pg18-dbre-ch18` | Retry after startup; verify exact container |
 | Size hardly changes | Page allocation, caching, small dataset | Compare bytes and repeat with larger synthetic dataset |
 | Stats show zero or stale counts | Async stats, missing ANALYZE, snapshot caching | Run lab ANALYZE and start fresh session |
 | Query plan differs | Version, statistics, cache and platform | Record actual plan; do not hardcode timing expectations |
