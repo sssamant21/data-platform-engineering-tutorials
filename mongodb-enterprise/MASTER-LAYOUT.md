@@ -2,7 +2,7 @@
 
 **Audience:** Developers, Data Engineers, DBREs, SREs and Platform Engineers  
 **Workflow:** Planned → Draft → Technical review → Documentation accepted; runtime certification is a separate optional workstream  
-**Progress:** 80/80 written; 70/80 documentation accepted; 0/80 runtime certified (deferred).  
+**Progress:** 80/80 written; 71/80 documentation accepted; 0/80 runtime certified (deferred).  
 **Lab baseline:** MongoDB 8.0 syntax; record exact server, mongosh, driver, tool and operator versions in every lab. Existing 7.0 deployments require their own compatibility review. Enterprise-only exercises require authorized Enterprise binaries and entitlements; Community labs must not claim Enterprise feature validation.
 
 ## Part 1 — Foundations and Architecture
@@ -119,7 +119,7 @@
 | 68 | [Import Export Migration and Data Reconciliation](68-import-export-migration-and-data-reconciliation.md) | Transfer canonical JSON and BSON archives, reconcile types/data/metadata, detect equal-count corruption and repair owned targets | Documentation accepted; runtime deferred |
 | 69 | [Metrics Logs FTDC and Dashboard Design](69-metrics-logs-ftdc-and-dashboard-design.md) | Sample member metrics, verify reset-safe rates, summarize logs, inventory FTDC and define dashboards with freshness checks | Documentation accepted; runtime deferred |
 | 70 | [Alert Thresholds SLOs and Capacity Forecasting](70-alert-thresholds-slos-and-capacity-forecasting.md) | Evaluate SLO budgets and paired burn alerts; forecast storage reserve and recovery headroom with missing/stale-data guards | Documentation accepted; runtime deferred |
-| 71 | [Daily Administration and Maintenance Runbook](71-daily-administration-and-maintenance-runbook.md) | Review daily readiness, verify an application probe, hide/restore an owned index and enforce maintenance stop gates | Written; documentation acceptance pending |
+| 71 | [Daily Administration and Maintenance Runbook](71-daily-administration-and-maintenance-runbook.md) | Review daily readiness, verify an application probe, hide/restore an owned index and enforce maintenance stop gates | Documentation accepted; runtime deferred |
 | 72 | [Cost Optimization and Enterprise License Planning](72-cost-optimization-and-enterprise-license-planning.md) | Model recurring/transition/labor costs, reject unsupported savings candidates and assemble entitlement/renewal evidence | Written; documentation acceptance pending |
 
 ## Part 10 — Troubleshooting and Production Projects
