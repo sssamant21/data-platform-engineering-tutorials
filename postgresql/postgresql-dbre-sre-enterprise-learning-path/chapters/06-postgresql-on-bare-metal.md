@@ -2,7 +2,7 @@
 
 **Track:** PostgreSQL Database Engineering (DBRE/SRE) — Enterprise Learning Path  
 **Audience:** DBRE/SRE beginners progressing to host-level PostgreSQL ownership  
-**Duration:** 60 minutes · **Documentation baseline:** PostgreSQL 18 · **Legacy lab runtime:** PostgreSQL 17 (not PG18-validated) · **State:** Authored; runtime and independent review pending
+**Duration:** 60 minutes · **Documentation baseline:** PostgreSQL 18 · **Lab runtime:** PostgreSQL 18 (not execution-validated) · **State:** Authored; runtime and independent review pending
 
 [Course home](../README.md) · [Master TOC](../MASTER-TOC.md) · [Chapter 06 lab](../labs/chapter-06/README.md) · [Tracker](../STATUS-TRACKER.md)
 
@@ -17,7 +17,7 @@ After this chapter, learners can:
 5. Distinguish a configuration **reload** from a **restart**, including which changes require downtime.
 6. Propose a basic host design and an operational acceptance checklist without treating a container demonstration as bare-metal certification.
 
-**Training boundary:** The hands-on lab uses an isolated PostgreSQL 17 Docker container on Windows or Linux. It emulates several host-level responsibilities but **does not** validate bare-metal disk durability, NUMA, systemd, kernel tuning, networking, or HA. An optional read-only Linux-host checklist is provided for an approved staging VM.
+**Training boundary:** The hands-on lab uses an isolated PostgreSQL 18 Docker container on Windows or Linux. It emulates several host-level responsibilities but **does not** validate bare-metal disk durability, NUMA, systemd, kernel tuning, networking, or HA. An optional read-only Linux-host checklist is provided for an approved staging VM.
 
 ## 2. 60-minute lesson plan
 
@@ -125,12 +125,12 @@ For a Linux host installed via OS packages, prefer the package-provided **system
 
 ## 9. Hands-on lab
 
-Complete [Chapter 06 — Host Operations Lab](../labs/chapter-06/README.md). It creates a dedicated local container named \`pg-baremetal-ch06\`, with its own Docker volume and host loopback port. It does **not** reuse or mutate earlier chapter databases.
+Complete [Chapter 06 — Host Operations Lab](../labs/chapter-06/README.md). It creates a dedicated local container named \`pg18-baremetal-ch06\`, with its own Docker volume and host loopback port. It does **not** reuse or mutate earlier chapter databases.
 
 Learners will:
 
 1. Confirm Docker and a safe, unused local lab identity.
-2. Start PostgreSQL 17 with persistent storage.
+2. Start PostgreSQL 18 with persistent storage.
 3. Read service readiness, runtime configuration and authentication metadata.
 4. Inspect container OS/storage and Docker resource metrics.
 5. Create a tiny synthetic health marker and record its count.
