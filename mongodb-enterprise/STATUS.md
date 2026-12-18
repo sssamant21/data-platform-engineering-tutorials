@@ -3,7 +3,7 @@
 **Updated:** 2026-12-16  
 **Written:** 80/80  
 **Runtime validated:** 0/80  
-**Documentation accepted:** 79/80 (Chapters 01–79)  
+**Documentation accepted:** 80/80 (Chapters 01–80)  
 **Runtime-certified canonical:** 0/80  
 **Authoring:** Complete — Chapters 01–80 written.  
 **Next phase:** Chapter-by-chapter documentation acceptance and remediation; runtime labs deferred.
@@ -91,6 +91,6 @@ The previous 28-chapter track was removed from the active folder in this rebuild
 | 77 | Production Data Modeling and Query Tuning Project | Written | Documentation accepted (2026-12-17); schema/index, tenant-scoped seek pages, CAS updates and representative workload gates reviewed | Deferred |
 | 78 | HA Failover and Application Resilience Project | Written | Documentation accepted (2026-12-17); durable intent ledger, bounded failover, ambiguous writes, idempotent replay and member convergence reviewed | Deferred |
 | 79 | Backup Restore and Disaster Recovery Project | Written | Documentation accepted (2026-12-17); frozen restore point, artifact seal, typed metadata reconciliation, known acknowledged loss and RPO/RTO gates reviewed | Deferred |
-| 80 | Production Readiness and Final Acceptance Project | Written | Reviewed; Python/JavaScript syntax and actual offline readiness-packet failure cases passed | Pending |
+| 80 | Production Readiness and Final Acceptance Project | Written | Documentation accepted (2026-12-17); deployment-bound gates, smoke contract, evidence freshness, applicability and owner signoff reviewed | Deferred |
 
-Documentation acceptance is tracked separately from historical static review and runtime certification. Chapters 01–79 are accepted for documentation; Chapter 80 awaits acceptance review. Runtime execution is deferred for all chapters; remaining Pending entries denote missing recorded runtime evidence, not required work in this phase. Runtime-certified canonical status still requires actual compatible-environment results and cleanup evidence. See [chapter standard](CHAPTER-STANDARD.md).
+Documentation acceptance is tracked separately from historical static review and runtime certification. Chapters 01–80 are accepted for documentation; no chapters await documentation acceptance review. Runtime execution is deferred for all chapters; remaining Pending entries denote missing recorded runtime evidence, not required work in this phase. Runtime-certified canonical status still requires actual compatible-environment results and cleanup evidence. See [chapter standard](CHAPTER-STANDARD.md).
