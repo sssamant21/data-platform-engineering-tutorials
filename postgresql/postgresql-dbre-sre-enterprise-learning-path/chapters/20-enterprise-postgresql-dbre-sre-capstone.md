@@ -3,7 +3,7 @@
 **Status:** Authored; runtime not executed; independent review pending. **Audience:** DBRE/SRE and application engineers. **Duration:** 60 minutes.
 
 ## Prerequisites and assumptions
-Complete Chapters 01–19. Use Docker Desktop or Docker Engine, PostgreSQL **17** official image, 2 GB free RAM, and a terminal with Docker CLI. Commands use POSIX shell; Windows users can run them in Git Bash/WSL. The exercise uses synthetic data, an isolated container and no cloud account. Confirm Docker is running before starting. Do not use production credentials, workloads, or volumes.
+Complete Chapters 01–19. Use Docker Desktop or Docker Engine, PostgreSQL **18** official image, 2 GB free RAM, and a terminal with Docker CLI. Lab commands use POSIX shell; Windows users can run them in Git Bash/WSL. PostgreSQL 18 data resides on a dedicated lab volume mounted at `/var/lib/postgresql`. The exercise uses synthetic data, an isolated container and no cloud account. Confirm Docker is running before starting. Do not use production credentials, workloads, or volumes.
 
 ## Learning outcomes
 Design and defend a PostgreSQL service against application, security, reliability, observability, capacity, and governance requirements; collect reproducible evidence; distinguish design review from actual recovery/failover certification.
@@ -55,7 +55,7 @@ Follow [Chapter 20 lab](../labs/chapter-20/README.md) for copy/paste commands an
 **Pass for educational completion:** 80+ with no unsafe production commands and no unsupported claims of recovery or certification. Independent reviewer must record reviewer, date, findings and disposition. Runtime execution is tracked separately.
 
 ## Guardrails, rollback and troubleshooting
-All SQL writes are confined to a named lab schema in a disposable container. No failover, promotion, restore, network exposure, role escalation or production configuration changes. Rollback means dropping the lab container/volume after confirming its name; see lab cleanup. If Docker fails, inspect `docker info`; if SQL fails, check `docker logs pg-dbre-capstone20` and the expected database. A failed exercise is evidence of a failed exercise, not proof of PostgreSQL product failure.
+All SQL writes are confined to a named lab schema in a disposable container. No failover, promotion, restore, network exposure, role escalation or production configuration changes. The lab container and dedicated volume are retained for independent review; any later destructive disposal requires separate approval and creation-time identity checks. If Docker fails, inspect `docker info`; if SQL fails, check `docker logs pg18-dbre-capstone20` and the expected database. A failed exercise is evidence of a failed exercise, not proof of PostgreSQL product failure.
 
 ## Official references
 - [PostgreSQL 18 documentation](https://www.postgresql.org/docs/18/)
