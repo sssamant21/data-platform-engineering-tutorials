@@ -3,7 +3,7 @@
 **Updated:** 2026-12-16  
 **Written:** 80/80  
 **Runtime validated:** 0/80  
-**Documentation accepted:** 72/80 (Chapters 01–72)  
+**Documentation accepted:** 73/80 (Chapters 01–73)  
 **Runtime-certified canonical:** 0/80  
 **Authoring:** Complete — Chapters 01–80 written.  
 **Next phase:** Chapter-by-chapter documentation acceptance and remediation; runtime labs deferred.
@@ -84,7 +84,7 @@ The previous 28-chapter track was removed from the active folder in this rebuild
 | 70 | Alert Thresholds SLOs and Capacity Forecasting | Written | Documentation accepted (2026-12-17); burn windows, low-volume coverage, capacity reserve and oplog recovery budgets reviewed | Deferred |
 | 71 | Daily Administration and Maintenance Runbook | Written | Documentation accepted (2026-12-17); health evidence, index reversal, probe correctness and maintenance stop gates reviewed | Deferred |
 | 72 | Cost Optimization and Enterprise License Planning | Written | Documentation accepted (2026-12-17); direct/economic cost, entitlement scope, technical gates and realized-savings evidence reviewed | Deferred |
-| 73 | Query Slowness Investigation Runbook | Written | Reviewed; JavaScript/Python syntax and actual offline fixture/scope checks passed | Pending |
+| 73 | Query Slowness Investigation Runbook | Written | Documentation accepted (2026-12-17); latency boundaries, explain work, tenant/type correctness and index restoration reviewed | Deferred |
 | 74 | Connection Authentication and TLS Troubleshooting | Written | Reviewed; Python/JavaScript/shell syntax and actual offline classifier checks passed | Pending |
 | 75 | Disk Pressure Cache Pressure and Resource Incidents | Written | Reviewed; Python/JavaScript/shell syntax, actual offline triage and fixture checks passed | Pending |
 | 76 | Replication Elections and Sharding Troubleshooting | Written | Reviewed; Python/JavaScript syntax, actual offline recovery-gate and fixture arithmetic checks passed | Pending |
@@ -93,4 +93,4 @@ The previous 28-chapter track was removed from the active folder in this rebuild
 | 79 | Backup Restore and Disaster Recovery Project | Written | Reviewed; Python/JavaScript/shell syntax and actual offline recovery-objective/fixture checks passed | Pending |
 | 80 | Production Readiness and Final Acceptance Project | Written | Reviewed; Python/JavaScript syntax and actual offline readiness-packet failure cases passed | Pending |
 
-Documentation acceptance is tracked separately from historical static review and runtime certification. Chapters 01–72 are accepted for documentation; Chapters 73–80 await acceptance review. Runtime execution is deferred for all chapters; remaining Pending entries denote missing recorded runtime evidence, not required work in this phase. Runtime-certified canonical status still requires actual compatible-environment results and cleanup evidence. See [chapter standard](CHAPTER-STANDARD.md).
+Documentation acceptance is tracked separately from historical static review and runtime certification. Chapters 01–73 are accepted for documentation; Chapters 74–80 await acceptance review. Runtime execution is deferred for all chapters; remaining Pending entries denote missing recorded runtime evidence, not required work in this phase. Runtime-certified canonical status still requires actual compatible-environment results and cleanup evidence. See [chapter standard](CHAPTER-STANDARD.md).
