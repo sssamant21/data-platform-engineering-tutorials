@@ -2,7 +2,7 @@
 
 **Track:** PostgreSQL Database Engineering (DBRE/SRE) — Enterprise Learning Path  
 **Audience:** DBRE/SRE, database/platform engineers, application architects  
-**Duration:** 60 minutes · **Documentation baseline:** PostgreSQL 18 · **Legacy local lab runtime:** PostgreSQL 17 via Docker (not PostgreSQL 18 runtime-validated) · **Cloud:** Amazon RDS for PostgreSQL (not Aurora)  
+**Duration:** 60 minutes · **Documentation baseline:** PostgreSQL 18 · **Local lab runtime:** PostgreSQL 18 via isolated Docker container (not runtime-validated) · **Cloud:** Amazon RDS for PostgreSQL (not Aurora)  
 **Publication state:** Authored; no AWS resources created; local/AWS runtime evidence and independent review pending  
 **Last reviewed against AWS documentation:** 2026-11-02
 
@@ -17,7 +17,7 @@ By the end, an engineer should be able to (1) describe the AWS/customer responsi
 | 0–10 | Architecture and ownership | Responsibility matrix |
 | 10–20 | Availability modes and scaling | Deployment comparison |
 | 20–30 | Security, backups, parameter groups and monitoring | Control checklist |
-| 30–53 | [Cost-free local lab](../labs/chapter-07/README.md) | SQL and restore evidence |
+| 30–53 | [Cost-free local lab](../labs/chapter-07/README.md) | SQL and logical-restore evidence |
 | 53–60 | Design review and acceptance | One-page RDS recommendation |
 
 **No AWS account is required for the core lab.** Optional AWS CLI inventory commands are read-only and require existing authorized access. Do not provision billable RDS, VPC, CloudWatch, KMS or backup resources for this chapter.
@@ -156,7 +156,7 @@ An order-processing service has high write consistency needs, 1,000 connections 
 
 ## 9. Hands-on lab and optional AWS inventory
 
-Follow [Chapter 07 lab](../labs/chapter-07/README.md). The required portion uses **only the existing local Docker PostgreSQL 17 container** to collect settings/health evidence, practice least-privilege database grants, and restore a small logical backup to a separate disposable database. This is a **comparison exercise**, not an RDS emulator.
+Follow [Chapter 07 lab](../labs/chapter-07/README.md). The required portion uses **only a new, isolated local Docker PostgreSQL 18 container** to collect settings/health evidence, practice least-privilege database grants, and restore a small logical backup to a separate disposable database. This is a **comparison exercise**, not an RDS emulator.
 
 An **optional, explicitly authorized, read-only** AWS CLI section demonstrates `describe-db-instances` and `describe-db-clusters`. It makes no create/modify/delete requests and requires no new AWS resources.
 
