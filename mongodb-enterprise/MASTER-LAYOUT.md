@@ -2,7 +2,7 @@
 
 **Audience:** Developers, Data Engineers, DBREs, SREs and Platform Engineers  
 **Workflow:** Planned → Draft → Technical review → Documentation accepted; runtime certification is a separate optional workstream  
-**Progress:** 80/80 written; 54/80 documentation accepted; 0/80 runtime certified (deferred).  
+**Progress:** 80/80 written; 55/80 documentation accepted; 0/80 runtime certified (deferred).  
 **Lab baseline:** MongoDB 8.0 syntax; record exact server, mongosh, driver, tool and operator versions in every lab. Existing 7.0 deployments require their own compatibility review. Enterprise-only exercises require authorized Enterprise binaries and entitlements; Community labs must not claim Enterprise feature validation.
 
 ## Part 1 — Foundations and Architecture
@@ -93,7 +93,7 @@
 | 52 | [Ops Manager Backup and Point in Time Recovery](52-ops-manager-backup-and-point-in-time-recovery.md) | Configure continuous backup, select an exact clean barrier and validate managed PITR on a separate target | Documentation accepted; runtime deferred |
 | 53 | [Accidental Delete and Drop Recovery](53-accidental-delete-and-drop-recovery.md) | Reconcile confirmed missing rows while preserving later writes; recover dropped metadata through verified staging | Documentation accepted; runtime deferred |
 | 54 | [Replica Set Disaster Recovery](54-replica-set-disaster-recovery.md) | Fence source, restore an isolated seed, rebuild three-member redundancy and verify declared data loss and majority application writes | Documentation accepted; runtime deferred |
-| 55 | [Sharded Cluster Backup and Disaster Recovery](55-sharded-cluster-backup-and-disaster-recovery.md) | Capture a coordinated logical cluster backup, fence the source, restore into a fresh pre-sharded catalog and verify both shards | Written; documentation acceptance pending |
+| 55 | [Sharded Cluster Backup and Disaster Recovery](55-sharded-cluster-backup-and-disaster-recovery.md) | Capture a coordinated logical cluster backup, fence the source, restore into a fresh pre-sharded catalog and verify both shards | Documentation accepted; runtime deferred |
 | 56 | [Restore Drill and Recovery Acceptance Project](56-restore-drill-and-recovery-acceptance-project.md) | Execute a fresh restore drill, reconcile acknowledged loss and evaluate recovery evidence against agreed acceptance budgets | Written; documentation acceptance pending |
 
 ## Part 8 — Administration Deployment and Integration
