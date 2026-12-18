@@ -5,13 +5,13 @@ Part 9 — Specialized Data and Observability
 **Audience:** DBREs, SREs, Platform Engineers, FinOps and procurement owners.  
 **Goal:** Build a complete cost baseline, evaluate savings without weakening service/recovery requirements, and assemble an evidence-based Enterprise entitlement and renewal packet.  
 **Baseline:** MongoDB 8.0 / FCV 8.0 inventory from Chapters 60–71; Python 3.11+ for offline cost exercises; exact recorded mongosh for the optional read-only inventory. Enterprise feature/entitlement review uses the organization's actual contract and authorized records.  
-**Status:** Written; executable offline cost/acceptance checks complete; actual billing, entitlement and candidate deployment validation pending.  
+**Status:** Documentation accepted (2026-12-17); actual billing, entitlement, candidate deployment and realized-savings acceptance deferred.  
 **Prerequisites:** Chapters 4, 17–24, 41–62 and 69–71; service SLOs, RPO/RTO, capacity reserve, resource inventory and cost ownership.  
 **Estimated time:** 60–90 minutes offline; contract and production candidate review are separate owned activities.
 
 ## 1. Optimization acceptance contract
 
-An optimization is accepted when the measured economic benefit is real, its service and recovery requirements pass, and the implementation has an owned reversal/recovery path. Lower monthly compute charges alone are not sufficient evidence.
+An optimization is accepted when the measured economic benefit is real, its service and recovery requirements pass, and the implementation has an owned reversal/recovery path. Lower monthly compute charges alone are not sufficient evidence. Distinguish modeled economic savings from verified invoice reductions, and require explicit contract-owner entitlement review before treating any Enterprise deployment or temporary migration capacity as covered.
 
 This chapter's core lab is offline. It models a synthetic three-node deployment, compares a cheaper compute candidate, includes implementation cost and labor, and blocks acceptance when performance, recovery or entitlement evidence is missing. The optional MongoDB inventory is read-only. No resources are resized, licenses changed, data deleted or external messages sent.
 
@@ -398,7 +398,7 @@ Review questions:
 
 Documentation reviewed on 2026-10-12. The cost categories, rates, monthly quantities, labor estimates, gate and renewal packet are teaching designs. Python/JavaScript syntax and actual offline Decimal arithmetic/acceptance cases were checked, including invalid/missing inputs. No actual pricing quote, contract interpretation, billing access, license change, downsizing, failover test or resource retirement was performed.
 
-**Chapter completion:** Written with offline cost/gate acceptance complete. Runtime/commercial validation remains pending until actual inventory, entitlement, technical candidate tests and realized billing evidence are recorded.
+**Chapter completion:** Documentation accepted by inspection (2026-12-17). Historical offline Decimal cost and acceptance-gate checks are documented but were not rerun in this review. No actual billing/contract records, live MongoDB inventory, resource downsizing, failover, entitlement verification or realized savings were evaluated. Runtime/commercial acceptance remains deferred until owned evidence is recorded.
 
 Previous: [Chapter 71 — Daily Administration and Maintenance Runbook](71-daily-administration-and-maintenance-runbook.md).  
 Next: Chapter 73 — Query Slowness Investigation Runbook.
