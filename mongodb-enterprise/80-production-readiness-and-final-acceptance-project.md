@@ -5,13 +5,13 @@ Part 10 — Troubleshooting and Production Projects
 **Audience:** DBREs, SREs, Platform Engineers, Developers and service/recovery owners.  
 **Goal:** Assemble deployment-bound runtime evidence, verify the final application smoke contract, reject incomplete readiness packets, and hand off a production scope with explicit ownership and recovery limits.  
 **Baseline:** Recorded accepted MongoDB 8.0 / FCV 8.0 TLS/SCRAM deployment and exact client/tool/operator versions. Replica-set core exercises are Community-compatible; Enterprise, sharded and integration gates apply when those capabilities belong to the declared scope.  
-**Status:** Written; syntax and offline readiness-packet checks complete; live final acceptance pending.  
+**Status:** Documentation accepted (2026-12-17); live deployment-bound smoke, runtime evidence, owner approval and production acceptance deferred.  
 **Prerequisites:** Chapters 1–79; especially the runtime evidence from Chapters 48, 56, 70–72 and projects 77–79. Written chapter completion is not a substitute for executing those gates.  
 **Estimated time:** 90–120 minutes for packet review/smoke lab after required prerequisite evidence exists. Missing runtime work needs separate scheduled acceptance.
 
 ## 1. Completion and readiness are separate outcomes
 
-The curriculum now contains 80 written chapters. A deployment is production-ready only when its required runtime/security/recovery and ownership evidence is accepted for that exact scope. This chapter does not convert pending labs into passed labs or declare every MongoDB deployment covered.
+The curriculum now contains 80 written chapters. A deployment is production-ready only when its required runtime/security/recovery and ownership evidence is accepted for that exact scope. Documentation acceptance of this curriculum is not deployment certification, and an offline packet deemed eligible for owner review is not an approval to deploy. This chapter does not convert pending labs into passed labs or declare every MongoDB deployment covered.
 
 The project consists of an evidence matrix, a fresh owned smoke fixture, an executable packet validator with failure drills, and a rollout/handoff record. It publishes no service, sends no notifications and changes no production routing.
 
@@ -319,7 +319,7 @@ Review questions:
 
 Documentation reviewed on 2026-10-12. The evidence schema, mandatory/conditional gates, smoke fixture, freshness example and handoff process are teaching designs. Python/JavaScript syntax and actual offline complete/missing/pending/failed/stale/revision/applicability cases were checked. These checks do not verify referenced real artifacts, live database controls, representative workload, HA/DR, notification delivery or production rollout. No production readiness approval or deployment was performed in the authoring environment.
 
-**Chapter completion:** Written and statically reviewed; offline packet-gate acceptance complete. Live final acceptance remains pending until actual deployment-bound runtime evidence and owned smoke/cleanup are recorded and reviewed.
+**Chapter completion:** Documentation accepted by inspection (2026-12-17). Historical Python/JavaScript syntax and offline readiness-packet failure-case checks are documented but were not rerun in this review. No live MongoDB smoke fixture, identity test, production workload, HA/DR evidence verification, rollout, owner signoff or owned cleanup was executed. Deployment runtime certification and production readiness approval remain deferred.
 
 Previous: [Chapter 79 — Backup Restore and Disaster Recovery Project](79-backup-restore-and-disaster-recovery-project.md).  
 **End of the 80-chapter written curriculum. Next phase: recorded runtime validation and canonical review.**
