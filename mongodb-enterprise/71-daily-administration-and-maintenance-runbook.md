@@ -5,7 +5,7 @@ Part 9 — Specialized Data and Observability
 **Audience:** DBREs, SREs, Platform Engineers and on-call operators.  
 **Goal:** Run an evidence-based daily review, execute one reversible owned maintenance change, and verify service, data and recovery readiness before closing the change.  
 **Baseline:** Retained authenticated TLS MongoDB 8.0 / FCV 8.0 three-member replica set; exact recorded mongosh, Python 3.11+ and pinned reviewed PyMongo 4.x. Core exercises are Community-compatible. Enterprise/operator observations require their already accepted deployments.  
-**Status:** Written; script syntax and offline maintenance-gate checks complete; live daily review and maintenance acceptance pending.  
+**Status:** Documentation accepted (2026-12-17); live daily observation, application probe, index hide/restore and cleanup acceptance deferred.  
 **Prerequisites:** Chapters 17–24, 25–32, 41–48, 49–62 and 69–70; current inventory, ownership, monitoring and recovery records.  
 **Estimated time:** 60–90 minutes for the lab; daily production duration depends on scope and exceptions.
 
@@ -103,7 +103,7 @@ Before a change, record:
 
 For this lab, all three members must be healthy, telemetry fresh and declared reserve/recovery checks accepted. Production exceptions require a specific risk decision within the organization's existing change process. Do not weaken the evidence gate silently.
 
-A reversible configuration step is not necessarily harmless. A hidden index can change planner choices and foreground performance. A data deletion cannot be reversed by restoring a setting. After a failed step, pause dependent work and verify state before deciding to retry or reverse it.
+A reversible configuration step is not necessarily harmless. Require an authorized change window, original-state evidence, a named rollback owner and post-change application verification; stop rather than continuing when telemetry, quorum or recovery evidence is insufficient. A hidden index can change planner choices and foreground performance. A data deletion cannot be reversed by restoring a setting. After a failed step, pause dependent work and verify state before deciding to retry or reverse it.
 
 ## 7. Lab A — owned application fixture
 
@@ -413,7 +413,7 @@ Review questions:
 
 Documentation reviewed on 2026-10-12. Daily review ordering, fixture/probe contracts and maintenance gates are operational teaching designs. Python/JavaScript syntax and actual offline gate cases were checked, including invalid evidence/count inputs. These checks do not validate live MongoDB permissions, member health, index behavior, application recovery, operator reconciliation or log rotation. No live maintenance was executed in the authoring environment.
 
-**Chapter completion:** Written and statically reviewed; offline gate acceptance complete. Runtime validation remains pending until the authorized observation, application probe, index drill/restoration and cleanup are executed and recorded.
+**Chapter completion:** Documentation accepted by inspection (2026-12-17). Historical syntax and offline readiness-gate checks are documented but were not rerun in this review. No live MongoDB observation, application write probe, index hide/restore, or cleanup was executed. Runtime acceptance remains deferred until authorized operational evidence is recorded.
 
 Previous: [Chapter 70 — Alert Thresholds SLOs and Capacity Forecasting](70-alert-thresholds-slos-and-capacity-forecasting.md).  
 Next: Chapter 72 — Cost Optimization and Enterprise License Planning.
