@@ -3,7 +3,7 @@
 Part 8 — Administration Deployment and Integration
 
 **Baseline:** MongoDB Enterprise 8.0/FCV 8.0; an explicitly reviewed MongoDB Controllers for Kubernetes release, Kubernetes distribution, Ops Manager and Agent combination.  
-**Status:** Written; static review complete; live operator installation and database deployment pending.  
+**Status:** Documentation accepted (2026-12-17); live operator installation and database deployment deferred.  
 **Prerequisites:** Chapters 25–32, 41–48, 57–59; authorized disposable Kubernetes cluster, working Ops Manager, kubectl, Helm, Python 3, OpenSSL, private PKI and supported persistent storage.
 
 ## 1. Define the deployment contract
@@ -94,7 +94,7 @@ Plan enough schedulable capacity for the controller, three database/Agent pods a
 
 This lab requests a single 16Gi volume per member for its tiny fixture. That is an exercise allocation, not a production sizing recommendation. Data, journal and log placement, retention, IOPS, throughput and rebuild space require workload sizing. Chapter 61 adds topology spreading, disruptions and storage operations.
 
-Persistent storage is not a backup. A `Retain` PV can still become unavailable with its zone, storage account or underlying disk. Record separate backup objectives and recovery access. No backup is enabled by this chapter.
+Persistent storage is not a backup. Neither three Ready pods nor three retained PVCs proves database replica-set health, recoverability or independence across failure domains. A `Retain` PV can still become unavailable with its zone, storage account or underlying disk. Record separate backup objectives and recovery access. No backup is enabled by this chapter.
 
 ## 6. Install the matching controller and CRDs
 
@@ -479,7 +479,7 @@ For an existing legacy Enterprise Operator deployment, use the official migratio
 
 Test the workload evaluator with a clearly labeled synthetic packet. Require a valid three-member ownership/storage packet to pass. Require rejection for wrong UID/generation/run, disabled authentication, foreign owner references, stale StatefulSet revision, missing/unready/deleting pods, shared claims/PVs, unbound claims, wrong storage class, `Delete` reclaim policy and mismatched PV claim UID.
 
-Also parse every YAML example with duplicate-key rejection and check Bash/JS/Python syntax. Server-side dry-run and live controller/CSI/database behavior remain separate runtime checks. No synthetic packet or local evaluator result increases the series' runtime validation count.
+Also parse every YAML example with duplicate-key rejection and check Bash/JS/Python syntax. Server-side dry-run and live controller/CSI/database behavior remain separate runtime checks. Documentation accepted by inspection on 2026-12-17. No synthetic packet or local evaluator result increases the series' runtime validation count; no controller/CRD installation, database provisioning, CSI validation or live MongoDB application check was executed in this review.
 
 Deliver the compatibility review, tagged artifacts/hashes, cluster/namespace/project identities, admitted resource generation, workload/PVC/PV inventory, images/requests/placement, management convergence and direct TLS/application results. Record pending checks and failed attempts. Keep credentials and full sensitive inventories private.
 
