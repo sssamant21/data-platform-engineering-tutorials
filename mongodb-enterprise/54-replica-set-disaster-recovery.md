@@ -3,7 +3,7 @@
 Part 7 — Backup Recovery and Disaster Recovery
 
 **Baseline:** MongoDB 8.0/FCV 8.0, WiredTiger, compatible pinned Database Tools, Linux Docker host.  
-**Status:** Written; static review complete; live replica-set disaster recovery pending.  
+**Status:** Documentation accepted (2026-12-17); live replica-set disaster recovery deferred.  
 **Prerequisites:** Chapters 25–32 and 49–53; Python 3, OpenSSL, Docker and capacity for six disposable members.
 
 ## 1. Define the disaster-recovery claim
@@ -12,7 +12,7 @@ This lab creates a fresh authenticated TLS three-member source replica set, capt
 
 The recoverable scope is one ordinary application database with its collection metadata. Credentials, internal keyfiles, TLS and replica configuration are provisioned separately on recovery. This is a complete exercise for that stated dataset contract, not a claim that a scoped archive backs up every database, identity or deployment setting.
 
-Both deployments are on one host. Stopping all source members simulates total source-service loss; it does not prove recovery after losing the host or region. Production DR requires independently retained artifacts, keys, infrastructure and access. The retained Chapter 35/41/51 deployments are untouched.
+Both deployments are on one host. Stopping all source members simulates total source-service loss; it does not prove recovery after losing the host or region. The lab archive is on the same host; an independently protected off-host copy is necessary before claiming host-loss recoverability. Production DR requires independently retained artifacts, keys, infrastructure and access. The retained Chapter 35/41/51 deployments are untouched.
 
 ## 2. Distinguish failover, replacement and disaster recovery
 
@@ -617,7 +617,7 @@ After recovery accepts writes, the old source is stale. Failback requires a plan
 
 ## 16. Acceptance, troubleshooting and owned cleanup
 
-Acceptance requires verified capture, declared loss, source fencing, separate recovery identity, exact restored documents/metadata, healthy three-member topology, storage validation, both secondary observations and a scoped fresh application majority write/administrative rejection. Inspect logs and all evidence, not merely the last command's exit status.
+Acceptance requires verified capture, declared loss, source fencing, separate recovery identity, exact restored documents/metadata, healthy three-member topology, storage validation, both secondary observations and a scoped fresh application majority write/administrative rejection. Inspect logs and all evidence, not merely the last command's exit status. Documentation accepted by inspection on 2026-12-17; source fencing, restore, initial sync, application checks and cleanup have not been executed in this review.
 
 | Failure | Investigate |
 |---|---|
