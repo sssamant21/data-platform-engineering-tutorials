@@ -1,6 +1,6 @@
 # Chapter 12 Lab — PostgreSQL Monitoring and Observability
 
-**Runtime:** PostgreSQL 17, Docker Desktop (Linux containers), Windows PowerShell.  
+**Runtime:** PostgreSQL 18, Docker Desktop (Linux containers), Windows PowerShell.  
 **Time:** 25 minutes core + 15 minutes optional exporter/Prometheus.  
 **Status:** Authored; not executed or independently reviewed.
 
@@ -14,38 +14,65 @@ Use a disposable local Docker environment, not production. This lab creates a de
 docker version
 docker context show
 docker info --format '{{.OSType}}'
-docker ps -a --filter "name=pg-monitor-ch12"
-docker ps -a --filter "name=pg-exporter-ch12"
-docker ps -a --filter "name=prometheus-ch12"
-docker network ls --filter "name=pg-monitor-ch12-net"
+docker ps -a --filter "name=pg18-monitor-ch12"
+docker ps -a --filter "name=pg18-exporter-ch12"
+docker ps -a --filter "name=pg18-prometheus-ch12"
+docker network ls --filter "name=pg18-monitor-ch12-net"
 Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Where-Object { $_.LocalPort -in 55434,9188,9099 }
 ```
 
 Expected on first use: Linux Docker daemon, no existing Chapter 12 resources. **If any name collides, stop and inspect; do not overwrite or delete it.** Passwords shown below are disposable demo values only; never reuse them in production.
 
+**PostgreSQL 18 storage:** use a new named volume mounted at `/var/lib/postgresql`; PostgreSQL 18 uses `/var/lib/postgresql/18/docker` as PGDATA. Do not attach existing PostgreSQL 17 data volumes.
+
+## 0a. First-run identity preflight
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$context = docker context show
+if ($LASTEXITCODE -ne 0 -or -not $context) { throw 'Docker context unavailable' }
+docker context inspect $context
+if ($LASTEXITCODE -ne 0) { throw 'Docker endpoint inspection failed' }
+$engine = docker info --format '{{.OSType}}'
+if ($LASTEXITCODE -ne 0 -or $engine -ne 'linux') { throw 'Linux Docker engine required' }
+foreach ($name in @('pg18-monitor-ch12','pg18-exporter-ch12','pg18-prometheus-ch12')) {
+  $existing = @(docker ps -a --format '{{.Names}}')
+  if ($LASTEXITCODE -ne 0 -or $existing -contains $name) { throw "Container name unavailable: $name" }
+}
+$networks = @(docker network ls --format '{{.Name}}')
+if ($LASTEXITCODE -ne 0 -or $networks -contains 'pg18-monitor-ch12-net') { throw 'Network name unavailable' }
+$volumes = @(docker volume ls --format '{{.Name}}')
+if ($LASTEXITCODE -ne 0 -or $volumes -contains 'pg18_monitor_ch12_data') { throw 'Volume name unavailable' }
+$ports = Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Where-Object { $_.LocalPort -in 55434,9188,9099 }
+if ($ports) { throw 'One or more required local ports are in use' }
+# Independently confirm the Docker endpoint is an approved disposable local engine.
+```
+
 ## 1. Start PostgreSQL (3 minutes)
 
 ```powershell
 $labContext = docker context show
-$labNetworkId = docker network create --label training.owner=postgresql-dbre-sre-enterprise-learning-path --label training.chapter=12 pg-monitor-ch12-net
+$labNetworkId = docker network create --label training.owner=postgresql-dbre-sre-enterprise-learning-path --label training.chapter=12 pg18-monitor-ch12-net
 if ($LASTEXITCODE -ne 0 -or -not $labNetworkId) { throw 'Network creation failed; stop lab.' }
 $labNetworkId = $labNetworkId.Trim()
-$pgContainerId = docker run -d --name pg-monitor-ch12 --label training.owner=postgresql-dbre-sre-enterprise-learning-path --label training.chapter=12 --network pg-monitor-ch12-net -p 127.0.0.1:55434:5432 -e POSTGRES_PASSWORD=TrainingOnly_Ch12_ChangeMe postgres:17
+$pgVolume = docker volume create --label training.chapter=12 pg18_monitor_ch12_data
+if ($LASTEXITCODE -ne 0 -or -not $pgVolume) { throw 'Volume creation failed; stop' }
+$pgContainerId = docker run -d --name pg18-monitor-ch12 --label training.owner=postgresql-dbre-sre-enterprise-learning-path --label training.chapter=12 --network pg18-monitor-ch12-net -p 127.0.0.1:55434:5432 -e POSTGRES_PASSWORD=TrainingOnly_Ch12_ChangeMe -v pg18_monitor_ch12_data:/var/lib/postgresql postgres:18
 if ($LASTEXITCODE -ne 0 -or -not $pgContainerId) { throw 'PostgreSQL creation failed; stop lab.' }
 $pgContainerId = $pgContainerId.Trim()
 Write-Host "Retain privately for cleanup: context=$labContext network ID=$labNetworkId PostgreSQL ID=$pgContainerId"
-docker exec pg-monitor-ch12 pg_isready -U postgres -d postgres
-docker exec pg-monitor-ch12 psql -U postgres -d postgres -c "SELECT version(), current_database(), pg_is_in_recovery();"
+docker exec $pgContainerId pg_isready -U postgres -d postgres
+docker exec pg18-monitor-ch12 psql -U postgres -d postgres -c "SELECT version(), current_database(), pg_is_in_recovery();"
 ```
 
-Expected: PostgreSQL 17, database `postgres`, recovery = false. Retry readiness after a brief initialization delay if needed.
+Expected: PostgreSQL 18, database `postgres`, recovery = false. Retry readiness after a brief initialization delay if needed.
 
 ## 2. Baseline monitoring queries (5 minutes)
 
 Open a psql session:
 
 ```powershell
-docker exec -it pg-monitor-ch12 psql -U postgres -d postgres
+docker exec -it pg18-monitor-ch12 psql -U postgres -d postgres
 ```
 
 Execute the following SQL in psql, one statement at a time:
@@ -132,23 +159,23 @@ Avoid exporting query text because it can contain secrets or user data in real e
 This section demonstrates a least-privilege monitoring user. It uses a visible demo password in a local Docker environment variable; **production requires proper secrets, TLS, access controls and private endpoints**. The exporter version `v0.20.1` was released in July 2026.
 
 ```powershell
-docker exec pg-monitor-ch12 psql -U postgres -d postgres -c "CREATE ROLE monitor_ch12 LOGIN PASSWORD 'TrainingOnly_Monitor_Ch12';"
-docker exec pg-monitor-ch12 psql -U postgres -d postgres -c "GRANT pg_monitor TO monitor_ch12;"
-docker exec pg-monitor-ch12 psql -U postgres -d postgres -c "GRANT CONNECT ON DATABASE postgres TO monitor_ch12;"
+docker exec pg18-monitor-ch12 psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres -c "CREATE ROLE monitor_ch12 LOGIN PASSWORD 'TrainingOnly_Monitor_Ch12';"
+docker exec pg18-monitor-ch12 psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres -c "GRANT pg_monitor TO monitor_ch12;"
+docker exec pg18-monitor-ch12 psql -U postgres -d postgres -c "GRANT CONNECT ON DATABASE postgres TO monitor_ch12;"
 
-$exporterContainerId = docker run -d --name pg-exporter-ch12 --label training.owner=postgresql-dbre-sre-enterprise-learning-path --label training.chapter=12 --network pg-monitor-ch12-net -p 127.0.0.1:9188:9187 -e DATA_SOURCE_USER=monitor_ch12 -e DATA_SOURCE_PASS=TrainingOnly_Monitor_Ch12 quay.io/prometheuscommunity/postgres-exporter:v0.20.1 --datasource.uri="pg-monitor-ch12:5432/postgres?sslmode=disable"
+$exporterContainerId = docker run -d --name pg18-exporter-ch12 --label training.owner=postgresql-dbre-sre-enterprise-learning-path --label training.chapter=12 --network pg18-monitor-ch12-net -p 127.0.0.1:9188:9187 -e DATA_SOURCE_USER=monitor_ch12 -e DATA_SOURCE_PASS=TrainingOnly_Monitor_Ch12 quay.io/prometheuscommunity/postgres-exporter:v0.20.1 --datasource.uri="pg18-monitor-ch12:5432/postgres?sslmode=disable"
 if ($LASTEXITCODE -ne 0 -or -not $exporterContainerId) { throw 'Exporter creation failed; stop lab.' }
 $exporterContainerId = $exporterContainerId.Trim()
 Write-Host "Retain privately for cleanup: exporter ID=$exporterContainerId"
 
-docker logs --tail 25 pg-exporter-ch12
+docker logs --tail 25 pg18-exporter-ch12
 ```
 
 Visit `http://127.0.0.1:9188/metrics`. Look for `pg_up 1` and database statistics metrics. If `pg_up 0`, investigate connection, role and network rather than granting superuser. Exporter metric names may change by version; inspect actual series before writing PromQL.
 
 ## 6. Optional Prometheus scrape (5 minutes)
 
-In PowerShell, create `prometheus-ch12.yml` in a disposable working directory:
+In PowerShell, create `pg18-prometheus-ch12.yml` in a disposable working directory:
 
 ```powershell
 @'
@@ -157,18 +184,18 @@ global:
 scrape_configs:
   - job_name: postgres-ch12
     static_configs:
-      - targets: ['pg-exporter-ch12:9187']
-'@ | Set-Content -Path .\prometheus-ch12.yml -Encoding ascii
+      - targets: ['pg18-exporter-ch12:9187']
+'@ | Set-Content -Path .\pg18-prometheus-ch12.yml -Encoding ascii
 ```
 
 Start Prometheus:
 
 ```powershell
-$promContainerId = docker run -d --name prometheus-ch12 --label training.owner=postgresql-dbre-sre-enterprise-learning-path --label training.chapter=12 --network pg-monitor-ch12-net -p 127.0.0.1:9099:9090 -v "$($PWD.Path)\prometheus-ch12.yml:/etc/prometheus/prometheus.yml:ro" prom/prometheus:v3.7.3
+$promContainerId = docker run -d --name pg18-prometheus-ch12 --label training.owner=postgresql-dbre-sre-enterprise-learning-path --label training.chapter=12 --network pg18-monitor-ch12-net -p 127.0.0.1:9099:9090 -v "$($PWD.Path)\pg18-prometheus-ch12.yml:/etc/prometheus/prometheus.yml:ro" prom/prometheus:v3.7.3
 if ($LASTEXITCODE -ne 0 -or -not $promContainerId) { throw 'Prometheus creation failed; stop lab.' }
 $promContainerId = $promContainerId.Trim()
 Write-Host "Retain privately for cleanup: Prometheus ID=$promContainerId"
-docker logs --tail 25 prometheus-ch12
+docker logs --tail 25 pg18-prometheus-ch12
 ```
 
 Visit `http://127.0.0.1:9099/targets`; after a scrape, job `postgres-ch12` should show UP. Evaluate these expressions in the Prometheus query UI:
@@ -205,62 +232,16 @@ Acceptance checklist:
 |---|---|---|
 | Port already in use | Docker and host port inventory | Stop and choose unused port |
 | Docker daemon unavailable | `docker info` | Start Docker Desktop |
-| PostgreSQL not ready | `docker logs pg-monitor-ch12` | Wait for initialization |
+| PostgreSQL not ready | `docker logs pg18-monitor-ch12` | Wait for initialization |
 | Monitoring role already exists | Prior lab run | Inspect identity; do not overwrite blindly |
 | `pg_up = 0` | Exporter logs, credentials, network | Repair lab connection; don't grant superuser |
 | Prometheus target DOWN | `/targets`, Prometheus logs, YAML | Correct local config |
 | No replication rows | Single-node topology | Expected |
 | Unexpectedly low counters | Stats delay or reset | Inspect `stats_reset`; retry read |
 
-## 9. Optional cleanup (destructive to disposable lab only)
+## 9. Cleanup and retention policy
 
-Before cleanup, retain the **full** container IDs and network ID printed during creation, plus the original Docker context. If those values are lost, **stop** rather than guessing by name. Confirm no other containers or users depend on this network or any mounted volume. Never use these commands on shared or production resources.
-
-Run the following in the **same PowerShell session** that created the resources (or restore the recorded IDs and context explicitly). Optional container IDs may be absent when those steps were skipped. Inspect each mount and network attachment before removal; a bind mount must point only to the disposable configuration file, and unexpected volumes or connections are a stop condition.
-
-```powershell
-if (-not $labContext -or -not $labNetworkId -or -not $pgContainerId) { throw 'Missing creation evidence; do not clean up.' }
-if ((docker context show) -ne $labContext) { throw 'Docker context changed; stop.' }
-$expected = @(
-    @{ Name='pg-monitor-ch12'; Id=$pgContainerId },
-    @{ Name='pg-exporter-ch12'; Id=$exporterContainerId },
-    @{ Name='prometheus-ch12'; Id=$promContainerId }
-)
-foreach ($item in $expected) {
-    if (-not $item.Id) { continue } # Optional service was not created
-    $actual = docker inspect --format '{{.Id}}' $item.Name
-    if ($LASTEXITCODE -ne 0 -or $actual.Trim() -cne $item.Id) { throw "Container ID mismatch: $($item.Name)" }
-    $owner = docker inspect --format '{{index .Config.Labels "training.owner"}}' $item.Name
-    $chapter = docker inspect --format '{{index .Config.Labels "training.chapter"}}' $item.Name
-    if ($owner -cne 'postgresql-dbre-sre-enterprise-learning-path' -or $chapter -cne '12') { throw "Ownership mismatch: $($item.Name)" }
-    docker inspect --format '{{json .Mounts}}' $item.Name
-    docker inspect --format '{{json .NetworkSettings.Networks}}' $item.Name
-}
-$actualNetwork = docker network inspect --format '{{.Id}}' pg-monitor-ch12-net
-if ($LASTEXITCODE -ne 0 -or $actualNetwork.Trim() -cne $labNetworkId) { throw 'Network ID mismatch; stop.' }
-docker network inspect --format '{{json .Containers}}' pg-monitor-ch12-net
-```
-
-**Manual approval gate:** Inspect the displayed mounts and network members. Confirm every connected container is one of the captured lab IDs, the Prometheus bind source is the intended disposable file, and PostgreSQL's anonymous data volume belongs only to this lab. Do not proceed on any mismatch. The commands below intentionally omit `docker rm -v`; anonymous volumes may remain and require a separate identity-checked disposal procedure. Never prune volumes globally.
-
-```powershell
-foreach ($item in $expected) {
-    if (-not $item.Id) { continue }
-    docker stop $item.Id
-    if ($LASTEXITCODE -ne 0) { throw "Stop failed: $($item.Name)" }
-    docker rm $item.Id
-    if ($LASTEXITCODE -ne 0) { throw "Remove failed: $($item.Name)" }
-    docker inspect $item.Id 2>$null
-    if ($LASTEXITCODE -eq 0) { throw "Container still exists: $($item.Name)" }
-}
-docker network rm $labNetworkId
-if ($LASTEXITCODE -ne 0) { throw 'Network removal failed; inspect remaining connections.' }
-docker network inspect $labNetworkId 2>$null
-if ($LASTEXITCODE -eq 0) { throw 'Network still exists.' }
-# Optional: remove the local YAML only after verifying its absolute path and contents.
-```
-
-Record sanitized evidence of the context, IDs, ownership labels, mount review, network membership, cleanup result and absence checks. Do not publish `docker inspect` environment variables or credentials. If any command fails, stop and investigate rather than force-removing resources.
+No destructive cleanup commands are part of this source-migrated lab. Retain the disposable network, containers and named volume for review. Any later deletion requires separate owner approval, saved creation-time IDs, mount and consumer verification, and a reviewed procedure. Never delete resources by name alone.
 
 ## Official references
 
