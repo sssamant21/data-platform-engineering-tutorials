@@ -5,7 +5,7 @@ Part 10 — Troubleshooting and Production Projects
 **Audience:** DBREs, SREs, Developers and on-call engineers.  
 **Goal:** Locate the latency boundary, collect bounded evidence, reproduce inefficient query work, verify a correction without changing results, and close the incident with service recovery evidence.  
 **Baseline:** Retained authenticated TLS MongoDB 8.0 / FCV 8.0 replica set; exact recorded mongosh and Python 3.11+ for offline fixture checks. Core lab is Community-compatible; sharded/managed deployments require their own scope review.  
-**Status:** Written; JavaScript/Python syntax and offline fixture checks complete; live explain/query/incident acceptance pending.  
+**Status:** Documentation accepted (2026-12-17); live explain/query, typed-filter, index regression/restoration and incident acceptance deferred.  
 **Prerequisites:** Chapters 17–24, 27, 37, 63 and 69–71; current service objectives, member inventory and maintenance ownership.  
 **Estimated time:** 60–90 minutes for the lab; incident triage should start immediately with bounded observations.
 
@@ -13,7 +13,7 @@ Part 10 — Troubleshooting and Production Projects
 
 Start with the affected service, tenant/workload, namespace, UTC window, observed latency/error change and comparison baseline. Preserve the exact query filter, projection, sort, collation, limit, pagination, read preference/concern and client timeout settings through an approved restricted evidence path.
 
-A slow request can spend time before MongoDB receives it, inside query execution, waiting for results/getMore, during network transfer or during application processing. A fast explain alone does not clear the database or application.
+A slow request can spend time before MongoDB receives it, inside query execution, waiting for results/getMore, during network transfer or during application processing. A fast explain alone does not clear the database or application. Preserve client pool wait, server selection, command execution, getMore/network transfer and application processing as separate timing boundaries before assigning root cause.
 
 The lab demonstrates excessive scan/sort work using a deliberately forced collection scan, a compound-index correction, a field-type mismatch and an owned hidden-index regression/restoration. It verifies deterministic result identity and work reduction. It does not claim the small fixture will be slow in milliseconds or reproduce production saturation.
 
@@ -360,7 +360,7 @@ Review questions:
 
 Documentation reviewed on 2026-10-12. The forced baseline, fixture, result checks, observation scope and incident gates are teaching designs. JavaScript/Python syntax and actual offline fixture/scope assertions were checked. These checks do not validate live server plan shapes, work counters, BSON comparison behavior, permissions, profiling or application latency. No live MongoDB incident lab was executed in the authoring environment.
 
-**Chapter completion:** Written and statically reviewed; offline fixture acceptance complete. Runtime validation remains pending until the authorized query-plan, type, regression/restoration and cleanup drills are executed with evidence.
+**Chapter completion:** Documentation accepted by inspection (2026-12-17). Historical JavaScript/Python syntax and offline fixture checks are documented but were not rerun in this review. No live MongoDB query-plan execution, typed-filter drill, index hide/restore, profiler collection, service recovery verification or cleanup was executed. Runtime acceptance remains deferred until authorized evidence is recorded.
 
 Previous: [Chapter 72 — Cost Optimization and Enterprise License Planning](72-cost-optimization-and-enterprise-license-planning.md).  
 Next: Chapter 74 — Connection Authentication and TLS Troubleshooting.
