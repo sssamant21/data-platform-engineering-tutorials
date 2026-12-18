@@ -16,7 +16,8 @@
 | PostgreSQL 18 runtime-validated labs | 0/20 |
 | Chapter inline-link inventories | 20/20 documented; 212/212 relative links resolved in pinned pre-change sweep; external exceptions and site checks pending |
 | Runtime validation | 0/20 completed; deferred until after documentation publication |
-| Documentation acceptance and GitHub Pages | Pending — remaining version, safety and link/site checks |
+| Documentation acceptance and GitHub Pages | Pending — existing `.github/workflows/sql-tutorials-pages.yml` stages SQL only; PostgreSQL site routes are not yet included. Preserve existing SQL Pages artifact when integrating. |
+| Publication navigation check | README and MASTER-TOC reference 20 lessons and 20 labs; source references inspected, but generated-site link and external URL checks not rerun |
 | Enterprise / production certification | Not assessed |
 
 ## Chapter status
