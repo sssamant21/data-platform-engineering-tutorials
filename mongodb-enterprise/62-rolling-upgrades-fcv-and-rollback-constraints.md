@@ -3,7 +3,7 @@
 Part 8 — Administration Deployment and Integration
 
 **Baseline:** Self-managed MongoDB Enterprise; a separate three-member 7.0/FCV 7.0 replica set for the 7.0 → 8.0 major-upgrade exercise. Pin exact supported patches and platform/management versions before running.  
-**Status:** Written; static checks complete; live binary rollout, election, FCV transition and recovery validation pending.  
+**Status:** Documentation accepted (2026-12-17); live binary rollout, election, FCV transition and recovery validation deferred.  
 **Prerequisites:** Replica-set administration, Chapter 28 maintenance, Chapter 56 restore acceptance, Chapter 59 service operations and Chapters 60–61 for managed Kubernetes deployments.
 
 ## 1. Define the operational outcome
@@ -32,7 +32,7 @@ For this lab, record exact `SOURCE62_VERSION` in the 7.0 series and `TARGET62_VE
 
 Use the versioned 8.0 replica-set upgrade procedure for this 7.0 → 8.0 exercise. It requires a 7.0 source with FCV 7.0; older sources need intervening upgrade stages. Validate each hop separately. Mixed binaries are a controlled transition, not the desired long-term deployment.
 
-The 8.0 documentation states that binary downgrade requires MongoDB Support assistance. Lower source FCV during burn-in reduces exposure to incompatible persisted features, but does **not** grant permission to run old binaries on the upgraded data directory. FCV reversal, package reversal and restore are different actions with different constraints.
+The 8.0 documentation states that binary downgrade requires MongoDB Support assistance. Keeping source FCV during burn-in reduces exposure to incompatible persisted features, but does **not** grant permission to run old binaries on the upgraded data directory. An accepted FCV transition is not itself proof that a binary downgrade or point-in-time recovery is supported. FCV reversal, package reversal and restore are different actions with different constraints.
 
 Do not transplant downgrade instructions from another release family. In particular, later server releases can document different downgrade capabilities. Record the exact release-specific support decision, incompatibility removals and management workflow before any proposed reversal. This lab executes no binary downgrade.
 
@@ -380,7 +380,7 @@ A sharded cluster requires the release-specific config-server, shard and router 
 | Metrics disappeared | Changed metric names/exporter compatibility | Missing telemetry is not accepted healthy burn-in |
 | Extra member/pod restart | Controller/platform actions or process crash | Review expanded scope before continuing |
 
-Offline checks must parse all scripts, test valid source/mixed/target/FCV packets and reject wrong run, exact version, address, FCV, lag, freshness, UUID/digest and target-FCV-before-binaries cases. Test CLI output exclusivity and input hashes. Synthetic evidence tests only the checker.
+Offline checks must parse all scripts, test valid source/mixed/target/FCV packets and reject wrong run, exact version, address, FCV, lag, freshness, UUID/digest and target-FCV-before-binaries cases. Test CLI output exclusivity and input hashes. Documentation accepted by inspection on 2026-12-17. Synthetic evidence tests only the checker; no live binary rollout, primary election, FCV change, backup restore or application continuity test was executed in this review.
 
 Live acceptance requires verified source, isolated restored backup, each recovered binary stage, an observed election, representative application/authorization evidence, accepted burn-in, separately accepted FCV activation and post-change restore validation. Keep runtime status pending until those actions have actually run. Record errors and achieved recovery time instead of claiming zero downtime from a green final snapshot.
 
