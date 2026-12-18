@@ -3,7 +3,7 @@
 **Updated:** 2026-12-16  
 **Written:** 80/80  
 **Runtime validated:** 0/80  
-**Documentation accepted:** 59/80 (Chapters 01–59)  
+**Documentation accepted:** 60/80 (Chapters 01–60)  
 **Runtime-certified canonical:** 0/80  
 **Authoring:** Complete — Chapters 01–80 written.  
 **Next phase:** Chapter-by-chapter documentation acceptance and remediation; runtime labs deferred.
@@ -71,7 +71,7 @@ The previous 28-chapter track was removed from the active folder in this rebuild
 | 57 | Ops Manager Architecture and Prerequisites | Written | Documentation accepted (2026-12-17); compatibility, backing stores, identity, TLS and host prerequisite gates reviewed | Deferred |
 | 58 | Ops Manager Automation Monitoring and Agents | Written | Documentation accepted (2026-12-17); agent authority, monitoring freshness, config diff and convergence safeguards reviewed | Deferred |
 | 59 | Linux Installation Configuration and Service Operations | Written | Documentation accepted (2026-12-17); service ownership, TLS, configuration drift and restart-persistence safeguards reviewed | Deferred |
-| 60 | Kubernetes Operator Compatibility and Deployment | Written | Reviewed | Pending |
+| 60 | Kubernetes Operator Compatibility and Deployment | Written | Documentation accepted (2026-12-17); compatibility, controller ownership, TLS, storage and database acceptance gates reviewed | Deferred |
 | 61 | Kubernetes Storage Scheduling and Maintenance | Written | Reviewed | Pending |
 | 62 | Rolling Upgrades FCV and Rollback Constraints | Written | Reviewed | Pending |
 | 63 | Drivers Connection Pools Timeouts and Retries | Written | Reviewed | Pending |
@@ -93,4 +93,4 @@ The previous 28-chapter track was removed from the active folder in this rebuild
 | 79 | Backup Restore and Disaster Recovery Project | Written | Reviewed; Python/JavaScript/shell syntax and actual offline recovery-objective/fixture checks passed | Pending |
 | 80 | Production Readiness and Final Acceptance Project | Written | Reviewed; Python/JavaScript syntax and actual offline readiness-packet failure cases passed | Pending |
 
-Documentation acceptance is tracked separately from historical static review and runtime certification. Chapters 01–59 are accepted for documentation; Chapters 60–80 await acceptance review. Runtime execution is deferred for all chapters; remaining Pending entries denote missing recorded runtime evidence, not required work in this phase. Runtime-certified canonical status still requires actual compatible-environment results and cleanup evidence. See [chapter standard](CHAPTER-STANDARD.md).
+Documentation acceptance is tracked separately from historical static review and runtime certification. Chapters 01–60 are accepted for documentation; Chapters 61–80 await acceptance review. Runtime execution is deferred for all chapters; remaining Pending entries denote missing recorded runtime evidence, not required work in this phase. Runtime-certified canonical status still requires actual compatible-environment results and cleanup evidence. See [chapter standard](CHAPTER-STANDARD.md).
