@@ -2,7 +2,10 @@
 # REVIEW ONLY: do not apply to production or an unknown cluster.
 # Requires a compatible, preinstalled CloudNativePG operator/CRD and namespace.
 # Single instance: NOT high availability. NO backup/PITR configuration.
-# PostgreSQL image/version is operator-default; confirm before use.
+# PostgreSQL image/version is operator-selected, NOT pinned to 18 here.
+# Do not apply this illustrative manifest as a PostgreSQL 18 lab deployment.
+# Before any separately approved deployment, confirm operator support, image major,
+# storage class, credentials, backup/PITR, network policy and resource sizing.
 apiVersion: postgresql.cnpg.io/v1
 kind: Cluster
 metadata:
