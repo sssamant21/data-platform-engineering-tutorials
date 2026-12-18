@@ -3,7 +3,7 @@
 Part 7 — Backup Recovery and Disaster Recovery
 
 **Baseline:** MongoDB 8.0/FCV 8.0 and compatible pinned Database Tools.  
-**Status:** Written; static review complete; live sharded backup/recovery validation pending.  
+**Status:** Documentation accepted (2026-12-17); live sharded backup/recovery validation deferred.  
 **Prerequisites:** Chapters 35–40 and 49–54, saved Chapter 35 build files, Docker/Compose, Python 3 and capacity for a two-shard lab.
 
 ## 1. Define the cluster-wide recovery contract
@@ -12,7 +12,7 @@ This lab creates a new source sharded cluster, distributes deterministic orders 
 
 A sharded cluster is not a collection of independent replica-set backups. Recovery must preserve a consistent relationship between application data, sharding metadata, transaction history and the selected cutoff. A healthy router does not establish that every shard or config-server replica set recovered.
 
-The executable baseline reconstructs the destination catalog from the known application contract and restores data logically. Physical/managed catalog restoration is a different workflow in Section 14. Both clusters use one Docker host; this does not demonstrate host/region disaster recovery.
+The executable baseline reconstructs the destination catalog from the known application contract and restores data logically. Physical/managed catalog restoration is a different workflow in Section 14. Both clusters use one Docker host; this does not demonstrate host/region disaster recovery. An independently protected copy of the backup and its required security/configuration dependencies in a separate fault domain is necessary before claiming host-loss recovery.
 
 ## 2. Identify the complete recovery boundary
 
@@ -567,7 +567,7 @@ Once recovery accepts application writes, it becomes authoritative. The stopped 
 
 ## 16. Acceptance, failure handling and cleanup
 
-Acceptance requires a supported quiet/locked capture, successful dump, confirmed unlock, artifact integrity, all eleven source services fenced, distinct destination catalog, correct pre-sharding, exact data on both shards/routers and atomic cross-shard transaction behavior. Include actual security/storage/secondary checks for the production profile. Offline validation does not satisfy these live requirements.
+Acceptance requires a supported quiet/locked capture, successful dump, confirmed unlock, artifact integrity, all eleven source services fenced, distinct destination catalog, correct pre-sharding, exact data on both shards/routers and atomic cross-shard transaction behavior. Include actual security/storage/secondary checks for the production profile. Documentation accepted by inspection on 2026-12-17. Offline validation does not satisfy these live requirements; no coordinated capture, cluster restore, cross-shard transaction or cleanup was executed in this review.
 
 | Failure | Safe response |
 |---|---|
