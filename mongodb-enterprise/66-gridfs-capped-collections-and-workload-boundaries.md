@@ -5,13 +5,13 @@ Part 9 — Specialized Data and Observability
 **Audience:** Developers, Data Engineers, DBREs and SREs.  
 **Goal:** Verify large-file integrity and bounded-buffer rollover, then choose a storage model that fits the application's durability and recovery contract.  
 **Baseline:** Retained authenticated TLS MongoDB 8.0 / FCV 8.0 replica set from Chapters 60–62; Python 3.11+ and a reviewed, pinned synchronous PyMongo 4.x release. Record exact versions. These features are Community-compatible; the lab does not validate Enterprise-only features.  
-**Status:** Written; static syntax and synthetic fixture checks complete; live MongoDB acceptance pending.  
+**Status:** Documentation accepted (2026-12-17); live GridFS integrity, upload-abort, capped rollover and recovery acceptance deferred.  
 **Prerequisites:** Chapters 17, 24, 41–42, 49–56, 63 and 65; accepted deployment and ownership evidence.  
 **Estimated time:** 60–90 minutes.
 
 ## 1. Define the workload contract
 
-GridFS and capped collections solve different problems. GridFS stores a file as related metadata and chunk documents. A capped collection keeps a bounded, rolling set of documents. Neither feature turns MongoDB into an acknowledged message broker.
+GridFS and capped collections solve different problems. GridFS stores a file as related metadata and chunk documents. A capped collection keeps a bounded, rolling set of documents. Neither feature turns MongoDB into an acknowledged message broker. GridFS file publication requires verified immutable IDs and coordinated cleanup; capped rollover can permanently overtake a slow reader even when writes were majority-acknowledged.
 
 This lab uses a synthetic 17 MiB binary file and a small sequence-numbered diagnostic buffer. Acceptance requires a SHA-256 match after download, complete chunk sequencing, verified publication of a replacement file, explicit handling of a missing file, controlled upload abortion, observed rollover, detected consumer gaps and scoped cleanup.
 
@@ -435,7 +435,7 @@ Review questions:
 
 Documentation reviewed on 2026-10-11. The version-publication protocol, deterministic payload, consumer loss record and acceptance budgets are operational teaching designs. Python and JavaScript blocks were syntax-checked; local checks verified payload size, digest reproducibility, chunk arithmetic and expected serial sequence windows. These checks do not exercise MongoDB, GridFS driver behavior, authentication, abort cleanup, capped allocation or backup recovery. No live MongoDB or mongosh validation was performed in the authoring environment.
 
-**Chapter completion:** Written and statically reviewed. Runtime acceptance remains pending until the retained authorized lab is executed and evidence recorded.
+**Chapter completion:** Documentation accepted by inspection (2026-12-17). Historical syntax and synthetic-fixture checks are documented but were not rerun in this review. No live GridFS upload/download, abort, capped rollover, tailing, restore or cleanup was executed. Runtime acceptance remains deferred until the retained authorized lab is executed and evidence recorded.
 
 Previous: [Chapter 65 — Time Series Collections and Retention](65-time-series-collections-and-retention.md).  
 Next: Chapter 67 — MongoDB to Snowflake Direct Integration.
