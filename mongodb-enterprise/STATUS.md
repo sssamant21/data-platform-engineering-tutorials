@@ -1,12 +1,12 @@
 # MongoDB Enterprise — Rebuild Status
 
-**Updated:** 2026-12-16  
+**Updated:** 2026-12-17  
 **Written:** 80/80  
 **Runtime validated:** 0/80  
 **Documentation accepted:** 80/80 (Chapters 01–80)  
 **Runtime-certified canonical:** 0/80  
 **Authoring:** Complete — Chapters 01–80 written.  
-**Next phase:** Chapter-by-chapter documentation acceptance and remediation; runtime labs deferred.
+**Next phase:** Repository-wide publication/navigation audit and targeted remediation; runtime labs deferred.
 
 The previous 28-chapter track was removed from the active folder in this rebuild. Its contents remain recoverable through the parent Git commit. No old completion status carries forward.
 
