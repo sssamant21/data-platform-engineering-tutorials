@@ -5,7 +5,7 @@ Part 10 — Troubleshooting and Production Projects
 **Audience:** DBREs, SREs, Platform Engineers and on-call engineers.  
 **Goal:** Diagnose replication/election and routing failures, distinguish service availability from recoverability, and reconcile acknowledged data before declaring recovery.  
 **Baseline:** Accepted retained MongoDB 8.0 / FCV 8.0 three-member TLS/SCRAM replica set. Sharding observations require the separately accepted Chapter 35–40 cluster. Record exact server, mongosh and client versions. Core lab is Community-compatible.  
-**Status:** Written; syntax and offline topology/recovery checks complete; live handoff, member reconciliation and sharded diagnostics pending.  
+**Status:** Documentation accepted (2026-12-17); live handoff, acknowledged-write reconciliation, member convergence and sharded diagnostics deferred.  
 **Prerequisites:** Chapters 25–40, 49–56, 63–64 and 69–75; topology inventory, application concern contract and maintenance/recovery ownership.  
 **Estimated time:** 60–90 minutes for replica-set acceptance; sharded observation has its own deployment scope.
 
@@ -15,7 +15,7 @@ Record the affected application, deployment, UTC window, selected read/write con
 
 The lab creates an owned data fixture, records a majority-acknowledged barrier, optionally rehearses one planned non-forced handoff under the existing accepted maintenance procedure, and reconciles the fixture on every member. Sharding diagnostics are read-only on the retained accepted sharded lab. The chapter does not force reconfiguration, delete member data, induce network partitions or reshard business data.
 
-Acceptance means correct acknowledged data and application behavior, healthy declared redundancy, sufficient retained history and verified routing. A new primary or reachable mongos alone is insufficient.
+Acceptance means correct acknowledged data and application behavior, healthy declared redundancy, sufficient retained history and verified routing. A new primary or reachable mongos alone is insufficient. Require configured voting-quorum evidence, majority-acknowledged data reconciliation, member convergence, retained recovery history and verified application routing before declaring recovery.
 
 ## 2. Separate failure boundaries
 
@@ -319,7 +319,7 @@ Review questions:
 
 Documentation reviewed on 2026-10-12. Fixture, observation budgets and reviewed-evidence gate are teaching designs. Python/JavaScript syntax, fixture arithmetic and actual offline recovery-gate cases were checked, including invalid evidence inputs. These checks do not validate live elections, concerns, member convergence, routing metadata or recovery. No live member or sharded configuration change was executed in the authoring environment.
 
-**Chapter completion:** Written and statically reviewed; offline recovery-gate acceptance complete. Runtime validation remains pending until the authorized replica-set/member/sharded evidence and owned cleanup are recorded.
+**Chapter completion:** Documentation accepted by inspection (2026-12-17). Historical syntax, fixture arithmetic and offline recovery-gate checks are documented but were not rerun in this review. No live MongoDB stepdown/election, member reconciliation, sharded routing diagnostic, application recovery or owned cleanup was executed. Runtime acceptance remains deferred until authorized evidence is recorded.
 
 Previous: [Chapter 75 — Disk Pressure Cache Pressure and Resource Incidents](75-disk-pressure-cache-pressure-and-resource-incidents.md).  
 Next: Chapter 77 — Production Data Modeling and Query Tuning Project.
