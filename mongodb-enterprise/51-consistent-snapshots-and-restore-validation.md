@@ -3,7 +3,7 @@
 Part 7 — Backup Recovery and Disaster Recovery
 
 **Baseline:** MongoDB 8.0, WiredTiger, Linux Docker host and an approved pinned image.  
-**Status:** Written; static review complete; live physical backup/restore validation pending.  
+**Status:** Documentation accepted (2026-12-17); live physical backup/restore validation deferred.  
 **Prerequisites:** Chapters 49–50, Python 3, OpenSSL and sufficient space for three complete data directories.
 
 ## 1. Define the physical recovery claim
@@ -12,7 +12,7 @@ This lab starts a fresh authenticated TLS standalone, creates a deterministic fi
 
 The executable baseline is a **cold physical copy**, not a live block-device snapshot. It demonstrates the consistency and isolated-restore contract without requiring privileged storage provisioning. Section 13 provides the separate live snapshot runbook for an approved storage platform.
 
-Both containers use the same host and Docker network. This proves process/data-directory isolation, not regional or host-loss disaster recovery. The retained Chapter 35 and Chapter 41 deployments are untouched. Do not copy their live volumes or introduce an outage into those labs.
+Both containers use the same host and Docker network. This proves process/data-directory isolation, not regional or host-loss disaster recovery. Preserve an independently protected copy in a separate fault domain before making any source-host-loss recovery claim. The retained Chapter 35 and Chapter 41 deployments are untouched. Do not copy their live volumes or introduce an outage into those labs.
 
 ## 2. Choose the capture mechanism
 
@@ -501,7 +501,7 @@ docker network rm mongodb-ch51_net
 
 Execute removal only after the displayed mounts match the owned source/restore paths and no unrelated network attachments exist. Docker removal does not delete the host bind directories. Retain or delete those exact owned directories under the agreed evidence/backup/key retention decision; no recursive wildcard deletion command is supplied.
 
-Never delete retained encryption keys or actual production snapshots as tutorial cleanup. Runtime validation remains pending until the learner completes this procedure; local syntax/helper checks cannot establish MongoDB consistency.
+Never delete retained encryption keys or actual production snapshots as tutorial cleanup. Documentation accepted by inspection on 2026-12-17. Runtime validation remains deferred until the learner completes this procedure; local syntax/helper checks cannot establish MongoDB consistency.
 
 ## 17. References and next chapter
 
