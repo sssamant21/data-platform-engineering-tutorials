@@ -2,7 +2,7 @@
 
 **Audience:** Developers, Data Engineers, DBREs, SREs and Platform Engineers  
 **Workflow:** Planned → Draft → Technical review → Documentation accepted; runtime certification is a separate optional workstream  
-**Progress:** 80/80 written; 66/80 documentation accepted; 0/80 runtime certified (deferred).  
+**Progress:** 80/80 written; 67/80 documentation accepted; 0/80 runtime certified (deferred).  
 **Lab baseline:** MongoDB 8.0 syntax; record exact server, mongosh, driver, tool and operator versions in every lab. Existing 7.0 deployments require their own compatibility review. Enterprise-only exercises require authorized Enterprise binaries and entitlements; Community labs must not claim Enterprise feature validation.
 
 ## Part 1 — Foundations and Architecture
@@ -115,7 +115,7 @@
 |---|---|---|---|
 | 65 | [Time Series Collections and Retention](65-time-series-collections-and-retention.md) | Reconcile measurements, inspect bounded queries, reject invalid dates and verify global/partial TTL with policy recovery | Documentation accepted; runtime deferred |
 | 66 | [GridFS Capped Collections and Workload Boundaries](66-gridfs-capped-collections-and-workload-boundaries.md) | Verify file digests, version publication and abort cleanup; demonstrate capped rollover and consumer gaps | Documentation accepted; runtime deferred |
-| 67 | [MongoDB to Snowflake Direct Integration](67-mongodb-to-snowflake-direct-integration.md) | Reconcile direct batch ingestion, versioned MERGE, replay, deletion tombstones and conflicting-event rollback | Written; documentation acceptance pending |
+| 67 | [MongoDB to Snowflake Direct Integration](67-mongodb-to-snowflake-direct-integration.md) | Reconcile direct batch ingestion, versioned MERGE, replay, deletion tombstones and conflicting-event rollback | Documentation accepted; runtime deferred |
 | 68 | [Import Export Migration and Data Reconciliation](68-import-export-migration-and-data-reconciliation.md) | Transfer canonical JSON and BSON archives, reconcile types/data/metadata, detect equal-count corruption and repair owned targets | Written; documentation acceptance pending |
 | 69 | [Metrics Logs FTDC and Dashboard Design](69-metrics-logs-ftdc-and-dashboard-design.md) | Sample member metrics, verify reset-safe rates, summarize logs, inventory FTDC and define dashboards with freshness checks | Written; documentation acceptance pending |
 | 70 | [Alert Thresholds SLOs and Capacity Forecasting](70-alert-thresholds-slos-and-capacity-forecasting.md) | Evaluate SLO budgets and paired burn alerts; forecast storage reserve and recovery headroom with missing/stale-data guards | Written; documentation acceptance pending |
