@@ -9,14 +9,14 @@
 
 ## Learning outcomes
 
-By the end, you should be able to (1) define the boundary of a PostgreSQL fleet, (2) distinguish automatically discoverable metadata from owner-attested governance records, (3) collect a safe baseline from PostgreSQL 17, (4) detect and triage configuration drift without changing production settings, (5) design evidence and exception workflows across self-managed, AWS RDS, and Kubernetes deployments.
+By the end, you should be able to (1) define the boundary of a PostgreSQL fleet, (2) distinguish automatically discoverable metadata from owner-attested governance records, (3) collect a safe baseline from PostgreSQL 18, (4) detect and triage configuration drift without changing production settings, (5) design evidence and exception workflows across self-managed, AWS RDS, and Kubernetes deployments.
 
 ## Prerequisites and assumptions
 
 - Familiarity with Chapters 01–14, especially platform ownership, backups, and monitoring.
 - Docker Desktop/Engine with a running Linux container backend; `docker` CLI; a terminal (PowerShell or POSIX shell). No cloud account or Kubernetes cluster required.
-- **Reference runtime:** PostgreSQL 17 official Docker image, isolated and bound to localhost. SQL examples use PostgreSQL 17 catalogs and views; check compatibility before use on other versions.
-- Permission to create/delete a disposable local Docker container and volume. No access to a real fleet is assumed.
+- **Reference runtime:** PostgreSQL 18 official Docker image, isolated and bound to localhost. SQL examples use PostgreSQL 18 catalogs and views; check compatibility before use on other versions.
+- Permission to create a disposable local Docker container and volume; disposal requires a separate approved procedure. No access to a real fleet is assumed.
 
 ## 60-minute teaching outline
 
@@ -78,7 +78,7 @@ A single PostgreSQL cluster can host several application databases with differen
 
 ## 4. Read-only PostgreSQL discovery
 
-Execute on an **authorized, isolated PostgreSQL 17 instance** using `psql`. The full reproducible examples are in [inventory.sql](../labs/chapter-15/inventory.sql).
+Execute on an **authorized, isolated PostgreSQL 18 instance** using `psql`. The full reproducible examples are in [inventory.sql](../labs/chapter-15/inventory.sql).
 
 ```sql
 SELECT current_setting('server_version') AS version,
@@ -162,18 +162,18 @@ The AWS result is not guaranteed to include every Aurora topology or every regio
 
 ## 9. Guardrails and rollback
 
-All chapter SQL is read-only. The lab setup creates only disposable synthetic roles/databases in a named Docker container. Cleanup removes that **specific** container and named volume after verifying their identity. No production deletion, privilege changes, forced restarts, cloud provisioning or operator deployment is permitted. If a policy mismatch is found, record it; do not apply a fix automatically. The rollback for the local lab is to remove its disposable assets; production remediation requires an approved, tested rollback and evidence.
+All chapter SQL is read-only. The lab setup creates only disposable synthetic roles/databases in a named Docker container. Cleanup is deferred; retain the disposable container and named volume for review. No production deletion, privilege changes, forced restarts, cloud provisioning or operator deployment is permitted. If a policy mismatch is found, record it; do not apply a fix automatically. The rollback for the local lab is to remove its disposable assets; production remediation requires an approved, tested rollback and evidence.
 
 ## 10. Acceptance checklist
 
 - [ ] Explain the distinction between a cluster, database, platform asset and application service.
 - [ ] Produce a schema with asset identity, owners, classification, recovery targets, policy and provenance.
-- [ ] Collect a safe, timestamped PostgreSQL 17 metadata snapshot from the isolated lab.
+- [ ] Collect a safe, timestamped PostgreSQL 18 metadata snapshot from the isolated lab.
 - [ ] Identify a synthetic configuration mismatch without modifying the server.
 - [ ] Record one example exception with owner, priority, expiry and evidence source.
 - [ ] Explain why database role ownership and low usage counters are not sufficient for decommission.
 - [ ] Explain optional AWS/Kubernetes discovery limitations and access requirements.
-- [ ] Demonstrate scoped cleanup, and distinguish authored, executed, reviewed and production-certified status.
+- [ ] Explain scoped cleanup controls, and distinguish authored, executed, reviewed and production-certified status.
 
 ## Official references (checked 2026-11-02)
 
