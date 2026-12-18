@@ -3,7 +3,7 @@
 Part 8 — Administration Deployment and Integration
 
 **Baseline:** Retained Chapter 60 Enterprise 8.0/FCV 8.0 TLS/SCRAM replica set, reviewed controller/Kubernetes/CSI versions, three data-bearing members.  
-**Status:** Written; static review complete; live Kubernetes maintenance and storage continuity pending.  
+**Status:** Documentation accepted (2026-12-17); live Kubernetes maintenance and storage continuity deferred.  
 **Prerequisites:** Chapter 60 acceptance and saved helpers, authorized lab cluster, working diagnostic/application identities, Python 3, kubectl and mongosh.
 
 ## 1. Define the maintenance claim
@@ -12,7 +12,7 @@ Assess storage and member placement, validate a disruption budget, evict exactly
 
 The required lab reuses `mongodb-ch60/rs60lab` and Chapter 60's 50 orders worth 12,750 cents. It creates a separate maintenance run ID while preserving the original Chapter 60 ownership ID. It does not delete PVCs, move data between zones, resize volumes, drain a whole node or simulate sudden node/storage loss.
 
-A replacement may return to the same node. That proves a controlled pod replacement, not node evacuation or regional recovery. Optional node maintenance and volume expansion have additional prerequisites described later. Production application availability requires an actual client workload and failure contract beyond this small fixture.
+A replacement may return to the same node. That proves a controlled pod replacement, not node evacuation or regional recovery. A successful Eviction API response alone also does not prove application continuity or a healthy recovered voting majority. Optional node maintenance and volume expansion have additional prerequisites described later. Production application availability requires an actual client workload and failure contract beyond this small fixture.
 
 ## 2. Separate process, pod, node and storage failure
 
@@ -420,7 +420,7 @@ Preserve a clear event sequence: API action, pod termination, detach/attach, con
 
 Test helpers with separate labeled synthetic packets. Require preflight/final success for a healthy three-node layout and one changed target UID. Require rejection for duplicate placement, node not Ready, wrong run/UID/generation, stale/future captures, broad/overlapping PDBs, unavailable allowance, wrong database state/lag, unchanged target UID, another restarted pod, changed claim/PV UID and changed order UUID/digest.
 
-Parse Bash/JS/Python/YAML separately and retain the Chapter 60 helper version/hash. These offline tests establish evaluator behavior only. They do not perform eviction, validate CSI or prove application continuity.
+Parse Bash/JS/Python/YAML separately and retain the Chapter 60 helper version/hash. Documentation accepted by inspection on 2026-12-17. These offline tests establish evaluator behavior only. They do not perform eviction, validate CSI or prove application continuity; no live eviction, storage reattachment, replica recovery or application write was executed in this review.
 
 Live acceptance includes exact ownership, healthy voting baseline, reviewed scheduling/storage/PDB, one successful UID-bound eviction, unchanged claims/data identity, full replica recovery, majority marker and secondary reads, application authorization and final management health. Report any failed write/retry latency, extra restarts or policy exception.
 
