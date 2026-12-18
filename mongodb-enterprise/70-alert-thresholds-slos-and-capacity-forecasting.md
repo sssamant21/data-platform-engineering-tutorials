@@ -5,13 +5,13 @@ Part 9 — Specialized Data and Observability
 **Audience:** DBREs, SREs, Platform Engineers and service owners.  
 **Goal:** Define measurable reliability objectives, evaluate actionable alerts and forecast resource headroom with explicit uncertainty.  
 **Baseline:** MongoDB 8.0 / FCV 8.0 monitoring inventory from Chapter 69; Python 3.11+ for offline exercises. Exact monitoring/backend/exporter versions must be recorded before rule deployment. No Enterprise-only feature is exercised.  
-**Status:** Written; offline SLO/alert/forecast helper checks complete; deployed monitoring and live capacity acceptance pending.  
+**Status:** Documentation accepted (2026-12-17); live metric mapping, deployed alerts, notification routing and capacity acceptance deferred.  
 **Prerequisites:** Chapters 24, 29, 49, 64 and 69; service ownership, monitoring coverage and recorded recovery/capacity budgets.  
 **Estimated time:** 60–90 minutes offline, plus a separately scheduled monitoring acceptance drill.
 
 ## 1. Acceptance contract
 
-An alert is useful when its signal is trustworthy, its owner can act, and the action can reduce user impact or prevent a foreseeable failure. A threshold copied from another deployment does not establish that contract.
+An alert is useful when its signal is trustworthy, its owner can act, and the action can reduce user impact or prevent a foreseeable failure. A threshold copied from another deployment does not establish that contract. Record a service-specific owner, SLI denominator, coverage/freshness policy, response lead time and tested escalation route before enabling production paging.
 
 This chapter's lab runs entirely offline. It calculates request-based error budgets, evaluates paired burn-rate windows, exposes low-volume/missing-data cases and projects storage/oplog headroom. It does not stop MongoDB, publish alert rules or send notifications.
 
@@ -383,7 +383,7 @@ Review questions:
 
 Documentation reviewed on 2026-10-11. Python syntax and actual SLO/paired-window/forecast helper cases were executed offline, including invalid counts, unavailable traffic/coverage, reserve breach and stale input. No MongoDB workload, production metrics, monitoring rule publication, notification routing or live capacity remediation was executed.
 
-**Chapter completion:** Written with offline calculation acceptance complete. Runtime/deployed monitoring validation remains pending until real metric mapping, shadow decisions, test routing and capacity evidence are recorded.
+**Chapter completion:** Documentation accepted by inspection (2026-12-17). Historical offline SLO/paired-window/forecast tests are documented but were not rerun in this review. No MongoDB workload, deployed alert rule, notification delivery, live capacity measurement or remediation was executed. Runtime/deployed monitoring acceptance remains deferred until real metric mapping, shadow decisions, test routing and capacity evidence are recorded.
 
 Previous: [Chapter 69 — Metrics Logs FTDC and Dashboard Design](69-metrics-logs-ftdc-and-dashboard-design.md).  
 Next: Chapter 71 — Daily Administration and Maintenance Runbook.
