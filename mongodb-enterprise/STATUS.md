@@ -3,7 +3,7 @@
 **Updated:** 2026-12-16  
 **Written:** 80/80  
 **Runtime validated:** 0/80  
-**Documentation accepted:** 67/80 (Chapters 01–67)  
+**Documentation accepted:** 68/80 (Chapters 01–68)  
 **Runtime-certified canonical:** 0/80  
 **Authoring:** Complete — Chapters 01–80 written.  
 **Next phase:** Chapter-by-chapter documentation acceptance and remediation; runtime labs deferred.
@@ -79,7 +79,7 @@ The previous 28-chapter track was removed from the active folder in this rebuild
 | 65 | Time Series Collections and Retention | Written | Documentation accepted (2026-12-17); bucket/TTL semantics, deterministic queries and retention ownership reviewed | Deferred |
 | 66 | GridFS Capped Collections and Workload Boundaries | Written | Documentation accepted (2026-12-17); GridFS integrity/publication, capped overwrite and consumer-gap safeguards reviewed | Deferred |
 | 67 | MongoDB to Snowflake Direct Integration | Written | Documentation accepted (2026-12-17); source identity, MERGE version barriers, tombstones and replay/rollback boundaries reviewed | Deferred |
-| 68 | Import Export Migration and Data Reconciliation | Written | Reviewed; Python/JavaScript/shell syntax and local canonical-wrapper digest checks passed | Pending |
+| 68 | Import Export Migration and Data Reconciliation | Written | Documentation accepted (2026-12-17); consistency boundary, typed digests, metadata/constraints and cutover rollback reviewed | Deferred |
 | 69 | Metrics Logs FTDC and Dashboard Design | Written | Reviewed; Python/JavaScript syntax and actual rate-helper/log-parser offline checks passed | Pending |
 | 70 | Alert Thresholds SLOs and Capacity Forecasting | Written | Reviewed; executable offline SLO/alert/forecast cases and invalid-input checks passed | Pending |
 | 71 | Daily Administration and Maintenance Runbook | Written | Reviewed; Python/JavaScript syntax, fixture bounds and actual offline readiness-gate cases passed | Pending |
@@ -93,4 +93,4 @@ The previous 28-chapter track was removed from the active folder in this rebuild
 | 79 | Backup Restore and Disaster Recovery Project | Written | Reviewed; Python/JavaScript/shell syntax and actual offline recovery-objective/fixture checks passed | Pending |
 | 80 | Production Readiness and Final Acceptance Project | Written | Reviewed; Python/JavaScript syntax and actual offline readiness-packet failure cases passed | Pending |
 
-Documentation acceptance is tracked separately from historical static review and runtime certification. Chapters 01–67 are accepted for documentation; Chapters 68–80 await acceptance review. Runtime execution is deferred for all chapters; remaining Pending entries denote missing recorded runtime evidence, not required work in this phase. Runtime-certified canonical status still requires actual compatible-environment results and cleanup evidence. See [chapter standard](CHAPTER-STANDARD.md).
+Documentation acceptance is tracked separately from historical static review and runtime certification. Chapters 01–68 are accepted for documentation; Chapters 69–80 await acceptance review. Runtime execution is deferred for all chapters; remaining Pending entries denote missing recorded runtime evidence, not required work in this phase. Runtime-certified canonical status still requires actual compatible-environment results and cleanup evidence. See [chapter standard](CHAPTER-STANDARD.md).
