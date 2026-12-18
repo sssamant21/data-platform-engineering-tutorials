@@ -3,7 +3,7 @@
 **Updated:** 2026-12-16  
 **Written:** 80/80  
 **Runtime validated:** 0/80  
-**Documentation accepted:** 62/80 (Chapters 01–62)  
+**Documentation accepted:** 63/80 (Chapters 01–63)  
 **Runtime-certified canonical:** 0/80  
 **Authoring:** Complete — Chapters 01–80 written.  
 **Next phase:** Chapter-by-chapter documentation acceptance and remediation; runtime labs deferred.
@@ -74,7 +74,7 @@ The previous 28-chapter track was removed from the active folder in this rebuild
 | 60 | Kubernetes Operator Compatibility and Deployment | Written | Documentation accepted (2026-12-17); compatibility, controller ownership, TLS, storage and database acceptance gates reviewed | Deferred |
 | 61 | Kubernetes Storage Scheduling and Maintenance | Written | Documentation accepted (2026-12-17); PDB, UID-bound eviction, retained PV identity and majority recovery gates reviewed | Deferred |
 | 62 | Rolling Upgrades FCV and Rollback Constraints | Written | Documentation accepted (2026-12-17); member-by-member rollout, FCV gating, restore and downgrade constraints reviewed | Deferred |
-| 63 | Drivers Connection Pools Timeouts and Retries | Written | Reviewed | Pending |
+| 63 | Drivers Connection Pools Timeouts and Retries | Written | Documentation accepted (2026-12-17); pool fan-out, CSOT boundaries, retry identity and reconciliation safeguards reviewed | Deferred |
 | 64 | Change Streams Resume Tokens and CDC | Written | Reviewed; mocked-consumer/SQLite checks passed | Pending |
 | 65 | Time Series Collections and Retention | Written | Reviewed; JavaScript syntax and fixture arithmetic checked | Pending |
 | 66 | GridFS Capped Collections and Workload Boundaries | Written | Reviewed; Python/JavaScript syntax and synthetic fixture checks passed | Pending |
@@ -93,4 +93,4 @@ The previous 28-chapter track was removed from the active folder in this rebuild
 | 79 | Backup Restore and Disaster Recovery Project | Written | Reviewed; Python/JavaScript/shell syntax and actual offline recovery-objective/fixture checks passed | Pending |
 | 80 | Production Readiness and Final Acceptance Project | Written | Reviewed; Python/JavaScript syntax and actual offline readiness-packet failure cases passed | Pending |
 
-Documentation acceptance is tracked separately from historical static review and runtime certification. Chapters 01–62 are accepted for documentation; Chapters 63–80 await acceptance review. Runtime execution is deferred for all chapters; remaining Pending entries denote missing recorded runtime evidence, not required work in this phase. Runtime-certified canonical status still requires actual compatible-environment results and cleanup evidence. See [chapter standard](CHAPTER-STANDARD.md).
+Documentation acceptance is tracked separately from historical static review and runtime certification. Chapters 01–63 are accepted for documentation; Chapters 64–80 await acceptance review. Runtime execution is deferred for all chapters; remaining Pending entries denote missing recorded runtime evidence, not required work in this phase. Runtime-certified canonical status still requires actual compatible-environment results and cleanup evidence. See [chapter standard](CHAPTER-STANDARD.md).
