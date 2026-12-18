@@ -11,6 +11,8 @@
 | Documentation baseline | PostgreSQL 18 (effective 2026-11-06) — [policy](POSTGRESQL-18-BASELINE.md) |
 | Version-pinned lesson/lab documentation links | Migrated to PostgreSQL 18 where present; exhaustive endpoint/anchor and semantic verification pending |
 | Existing lab target | Chapters 01–20 lessons and lab READMEs source-migrated to PostgreSQL 18 (not executed); supporting scripts and complete static validation pending |
+| Supporting non-README lab files | 4 inventoried (1 Kubernetes YAML; 3 Chapter 15 SQL), source-inspected; runtime not executed |
+| Chapter 08 preflight syntax | Truncated PowerShell preflight repaired; runtime still untested |
 | PostgreSQL 18 runtime-validated labs | 0/20 |
 | Chapter inline-link inventories | 20/20 documented; 212/212 relative links resolved in pinned pre-change sweep; external exceptions and site checks pending |
 | Runtime validation | 0/20 completed; deferred until after documentation publication |
