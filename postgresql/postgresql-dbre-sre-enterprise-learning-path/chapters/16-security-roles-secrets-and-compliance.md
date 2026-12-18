@@ -3,7 +3,7 @@
 **Audience:** DBRE/SRE, platform and application engineers. **Duration:** 60 minutes. **Status:** Authored, not runtime-validated or independently reviewed.
 
 ## Outcomes and prerequisites
-Explain PostgreSQL identity and privilege boundaries; design least-privilege roles; evaluate TLS, `pg_hba.conf`, secret rotation and audit evidence. Prerequisites: Chapters 01–15, Docker Desktop with Linux containers, PostgreSQL 17 image, terminal with Docker CLI. All examples are for disposable local infrastructure; never apply to production.
+Explain PostgreSQL identity and privilege boundaries; design least-privilege roles; evaluate TLS, `pg_hba.conf`, secret rotation and audit evidence. Prerequisites: Chapters 01–15, Docker Desktop with Linux containers, PostgreSQL 18 image, terminal with Docker CLI. All examples are for disposable local infrastructure; never apply to production.
 
 ## 60-minute teaching plan
 | Minutes | Activity |
@@ -39,7 +39,7 @@ WHERE table_schema='ch16_demo' AND table_name='tickets' ORDER BY grantee, privil
 Expected: a runtime login without elevated role flags, a reader bundle with SELECT but no INSERT, and a writer bundle with explicitly scoped DML. Results depend on execution context and memberships.
 
 ## Enterprise guardrails and rollback
-Never change `pg_hba.conf`, `password_encryption`, `ssl`, `PUBLIC` grants, RLS or role memberships on a live fleet without impact analysis, application-owner approval, staged connectivity testing and rollback. `REVOKE` can break running applications. Prefer isolated changes with tested service accounts, explicit maintenance windows and emergency access plans. Lab cleanup removes only uniquely named disposable container/volume objects; no production commands.
+Never change `pg_hba.conf`, `password_encryption`, `ssl`, `PUBLIC` grants, RLS or role memberships on a live fleet without impact analysis, application-owner approval, staged connectivity testing and rollback. `REVOKE` can break running applications. Prefer isolated changes with tested service accounts, explicit maintenance windows and emergency access plans. The isolated lab retains its dedicated container and volume for review; destructive cleanup requires a separately approved procedure. No production commands.
 
 ## Troubleshooting
 | Symptom | Diagnosis | Safe action |
@@ -59,7 +59,7 @@ Never change `pg_hba.conf`, `password_encryption`, `ssl`, `PUBLIC` grants, RLS o
 - [ ] Describe safe secret rotation, TLS verification and audit evidence.
 - [ ] Confirm cleanup scope and record actual runtime evidence separately.
 
-## Official references (PostgreSQL 17)
+## Official references (PostgreSQL 18)
 - [Database roles](https://www.postgresql.org/docs/18/user-manag.html)
 - [Privileges](https://www.postgresql.org/docs/18/ddl-priv.html)
 - [GRANT](https://www.postgresql.org/docs/18/sql-grant.html)
