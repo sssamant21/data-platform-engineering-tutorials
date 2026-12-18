@@ -6,7 +6,7 @@
 
 ## Outcomes and prerequisites
 
-Learners can translate stakeholder statements into measurable database requirements, produce a logical/physical design, evaluate transaction boundaries and indexes, and write an architecture decision record (ADR) with operational acceptance gates. Prerequisites: Chapters 02–05, 09–12, 16 and 18; basic SQL and Docker CLI. Lab assumes PostgreSQL **17** official container image, Docker Engine/Desktop with Linux containers, ~1 GiB free RAM and no cloud account. SQL uses standard PostgreSQL 17 features; test on other versions before use.
+Learners can translate stakeholder statements into measurable database requirements, produce a logical/physical design, evaluate transaction boundaries and indexes, and write an architecture decision record (ADR) with operational acceptance gates. Prerequisites: Chapters 02–05, 09–12, 16 and 18; basic SQL and Docker CLI. Lab assumes PostgreSQL **18** official container image, Docker Engine/Desktop with Linux containers, ~1 GiB free RAM and no cloud account. SQL uses standard PostgreSQL 18 features; test on other versions before use.
 
 ## 60-minute teaching outline
 
@@ -81,7 +81,7 @@ Follow [Chapter 19 lab](../labs/chapter-19/README.md). It creates disposable tab
 
 ## 5. Guardrails, rollback and troubleshooting
 
-Use disposable local containers and fake data only. Never apply this schema, migrations or cleanup to shared databases. If constraints fail, inspect foreign-key parent existence and unique external IDs. If plans use sequential scans, inspect table size and selectivity before assuming an index is needed; small tables often prefer scans. If Docker cannot start, check daemon, port collision and memory. If transactions fail, inspect SQLSTATE and rollback explicitly. For lab cleanup, remove only the uniquely named Chapter 19 container and its anonymous data volume as documented in the lab. For a production schema migration, rollback may require a forward-fix and data reconciliation rather than DROP TABLE.
+Use disposable local containers and fake data only. Never apply this schema, migrations or cleanup to shared databases. If constraints fail, inspect foreign-key parent existence and unique external IDs. If plans use sequential scans, inspect table size and selectivity before assuming an index is needed; small tables often prefer scans. If Docker cannot start, check daemon, port collision and memory. If transactions fail, inspect SQLSTATE and rollback explicitly. Retain the isolated Chapter 19 container and its dedicated PostgreSQL 18 volume for review; disposal requires separate approval. For a production schema migration, rollback may require a forward-fix and data reconciliation rather than DROP TABLE.
 
 ## Acceptance checklist
 
@@ -90,7 +90,7 @@ Use disposable local containers and fake data only. Never apply this schema, mig
 - [ ] Schema constraints and query patterns explained
 - [ ] Local lab evidence recorded, or explicitly marked not executed
 - [ ] ADR includes options, SLO/RPO/RTO, operations and approval gaps
-- [ ] Cleanup scoped to isolated lab resources
+- [ ] Cleanup deferred with isolated lab resources documented
 - [ ] Independent reviewer identified (not yet completed)
 
 ## Official references
