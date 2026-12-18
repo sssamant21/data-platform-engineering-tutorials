@@ -2,7 +2,7 @@
 
 **Learning path:** PostgreSQL Database Engineering (DBRE/SRE) — Enterprise Learning Path  
 **Level:** Beginner to intermediate · **Time:** 60 minutes · **Publication status:** Authored, not runtime-verified or independently reviewed  
-**Documentation baseline:** PostgreSQL 18 (see [version policy](../POSTGRESQL-18-BASELINE.md)). **Legacy lab runtime target:** PostgreSQL 17, not PostgreSQL 18-validated. Check actual AWS RDS and CloudNativePG compatibility before deployment.
+**Documentation baseline:** PostgreSQL 18 (see [version policy](../POSTGRESQL-18-BASELINE.md)). **Lab runtime target:** PostgreSQL 18 (source-migrated, not runtime-validated). Check actual AWS RDS and CloudNativePG compatibility before deployment.
 
 [Course home](../README.md) · [Master TOC](../MASTER-TOC.md) · [Chapter 09 lab](../labs/chapter-09/README.md) · [Progress tracker](../STATUS-TRACKER.md)
 
@@ -182,7 +182,7 @@ Decision, approvers, review date:
 
 ## 9. Hands-on lab and acceptance
 
-In [Chapter 09 lab](../labs/chapter-09/README.md), use a **local PostgreSQL 17** container and session-scoped temporary tables to:
+In [Chapter 09 lab](../labs/chapter-09/README.md), use a **local PostgreSQL 18** container and session-scoped temporary tables to:
 
 1. Confirm the database environment and inspect safe configuration signals.
 2. Create a fictional workload's criteria weights and candidate assessment.
