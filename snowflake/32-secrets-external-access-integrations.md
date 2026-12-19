@@ -693,7 +693,7 @@ external_access_lab.security.test_api_rule
     );
 ```
 
-Replace the example endpoint with the approved lab endpoint.
+Replace the example endpoint with the approved lab endpoint. `api.example.com` is a documentation placeholder, not a live service; the lab cannot pass an integration test until the network rule and Python request URL both point to an approved, reachable test API.
 
 ## 87. Create Secret
 
@@ -704,7 +704,7 @@ external_access_lab.security.test_api_secret
     SECRET_STRING = '<lab-api-token>';
 ```
 
-Use only a non-production credential.
+Use only a non-production credential. Do not put a real token in source control, shared query history, or tutorial output; provision it through an approved secret-management workflow.
 
 ## 88. Create External Access Integration
 
@@ -734,7 +734,7 @@ CREATE OR REPLACE PROCEDURE
 external_access_lab.application.call_test_api()
 RETURNS STRING
 LANGUAGE PYTHON
-RUNTIME_VERSION = '<supported-python-version>'
+RUNTIME_VERSION = '3.12'
 PACKAGES = ('requests')
 HANDLER = 'main'
 EXTERNAL_ACCESS_INTEGRATIONS = (
@@ -762,8 +762,9 @@ def main(session):
     response = requests.get(
         "https://api.example.com/test",
         headers=headers,
-        timeout=30
+        timeout=10
     )
+    response.raise_for_status()
 
     return f"HTTP {response.status_code}"
 $$;
