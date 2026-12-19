@@ -376,7 +376,7 @@ A Snowflake **database** groups related schemas; a **schema** organizes objects;
 
 In the lab, `USE DATABASE` and `USE SCHEMA` change the session's default namespace. `USE WAREHOUSE` chooses compute. `INSERT` writes rows, `SELECT` reads them, and `UPDATE`/`DELETE` change matching rows. The `WHERE` clause is essential: without it, an update or delete may affect every row. Verify `CURRENT_DATABASE()`, `CURRENT_SCHEMA()`, and `CURRENT_ROLE()` before making changes.
 
-**Expected outcome:** Three rows appear after the first insert; Alice's salary changes after `UPDATE`; Carol disappears after `DELETE`; the final insert adds David. These changes affect only the lab table when the session context is correct.
+**Expected outcome:** Check the actual inserted employee names and row counts in the lab above. The `UPDATE` changes only rows matching its `WHERE` predicate, the `DELETE` removes only matching rows, and the final `INSERT` adds another record. Re-run `SELECT` after each statement to verify the result. These changes affect only the lab table when the session context is correct.
 
 **Production connection:** Give ingestion and reporting workloads separate warehouses when isolation is needed, restrict write privileges, and investigate query profiles and history before increasing compute.
 
