@@ -167,8 +167,18 @@ and syntax before execution.
 
 ## 66.22 Replication Pattern
 
-Source Account → Enable Replication → Authorize Target → Target Account
-→ Create Secondary.
+Source Account → Enable Replication → Authorize Target → Target Account → Create Secondary.
+
+**Source-account prerequisite (illustrative SQL):** an authorized administrator must explicitly enable replication to the approved target account before creating the secondary. Verify edition/feature eligibility, target account identity, object support, and residency first.
+
+```sql
+-- Execute only in the SOURCE account after change approval.
+-- Replace the organization/account identifier with the approved target.
+ALTER DATABASE PROD_DB
+ENABLE REPLICATION TO ACCOUNTS <ORGANIZATION>.<TARGET_ACCOUNT>;
+```
+
+Do not run this against an unreviewed production database or assume database replication includes users, roles, warehouses, integrations, or every dependency.
 
 ## 66.23 Create Secondary Database
 
@@ -199,6 +209,8 @@ SHOW SCHEMAS IN DATABASE PROD_DB_SECONDARY;
 # Refresh
 
 ## 66.26 Secondary Refresh
+
+Run this in the **target account** on an existing secondary database, with appropriate privileges and cost approval. The replica is read-only until an explicitly authorized promotion; a refresh can propagate source-side logical corruption, so preserve recovery evidence and consider pausing refreshes during a corruption incident.
 
 Conceptual pattern:
 
@@ -415,8 +427,7 @@ Account Replication.
 
 ## 66.59 Promotion Concept
 
-During a supported DR event, a secondary may be promoted/failover
-activated according to the configured architecture.
+For **database replication**, the documented promotion operation is `ALTER DATABASE <SECONDARY_DB> PRIMARY` when supported and authorized; this changes the replication topology and must not be confused with failover-group activation (`ALTER FAILOVER GROUP ... PRIMARY`). Promotion is **not** a complete account or application failover. Validate the current feature/edition prerequisites and exact supported behavior before use.
 
 ## 66.60 Do Not Promote Casually
 
