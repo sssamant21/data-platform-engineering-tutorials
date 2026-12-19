@@ -174,8 +174,10 @@ CREATE SCHEMA IF NOT EXISTS PROD_DB.SHARING;
 
 ## 65.16 Create Secure View
 
+Check that the destination view name is unused. For an existing consumer-facing contract, publish a versioned view and coordinate a migration rather than replacing it in place; even a compatible change requires access-policy and consumer testing.
+
 ``` sql
-CREATE OR REPLACE SECURE VIEW
+CREATE SECURE VIEW
 PROD_DB.SHARING.CUSTOMER_SUMMARY AS
 SELECT
     CUSTOMER_ID,
@@ -204,7 +206,7 @@ authorization to share it.
 ## 65.19 Row Filtering
 
 ``` sql
-CREATE OR REPLACE SECURE VIEW
+CREATE SECURE VIEW
 PROD_DB.SHARING.CUSTOMER_NC_SUMMARY AS
 SELECT
     CUSTOMER_ID,
@@ -219,7 +221,7 @@ Validate that filters implement the approved business rule.
 ## 65.20 Aggregated Sharing
 
 ``` sql
-CREATE OR REPLACE SECURE VIEW
+CREATE SECURE VIEW
 PROD_DB.SHARING.CUSTOMER_STATE_SUMMARY AS
 SELECT
     STATE,
@@ -231,7 +233,7 @@ GROUP BY
     STATUS;
 ```
 
-Aggregation can reduce unnecessary exposure.
+Aggregation can reduce unnecessary exposure, but small groups and differencing between releases can still disclose sensitive information. Apply approved privacy thresholds, complementary suppression, and re-identification review where required.
 
 ## 65.21 Sensitive Data
 
@@ -500,7 +502,7 @@ expectation, such as `< 24 hours` where appropriate.
 ## 65.55 Add Shared Object
 
 ``` sql
-CREATE OR REPLACE SECURE VIEW
+CREATE SECURE VIEW
 PROD_DB.SHARING.ORDER_SUMMARY AS
 SELECT
     ORDER_ID,
@@ -584,8 +586,7 @@ validate the exact topology against current Snowflake support.
 
 ## 65.66 Cross-Region Sharing
 
-Different regions may require additional Snowflake sharing/replication
-mechanisms depending on current platform capabilities.
+Do not assume a direct share works across regions. Verify the supported cross-region listing/sharing and replication workflow for the provider and consumer topology, including refresh lag, object eligibility, data residency, and associated charges.
 
 ## 65.67 Cross-Cloud Sharing
 
@@ -802,13 +803,14 @@ after approval → validate → monitor.
 
 A healthcare provider shares approved data with an analytics partner.
 The source contains PATIENT_ID, NAME, DOB, SSN, ADDRESS, PHONE, EMAIL,
-STATUS, and STATE. The consumer needs only PATIENT_ID, STATUS, and
-STATE.
+STATUS, and STATE. The consumer requests `PATIENT_ID`, `STATUS`, and `STATE`; **a patient identifier is still sensitive and may be regulated PHI**. Do not expose it without a documented lawful purpose, minimum-necessary assessment, Data Owner and Privacy/Security approval, and an appropriate partner agreement. Prefer an approved pseudonymous partner identifier when the use case allows.
 
 ## 65.96 Create Consumer Contract
 
+**Illustrative SQL, not approval to share patient-level data.** The following view retains a patient identifier and must remain internal until the privacy and contractual review above is complete. Verify that the view name is unused and validate its output under the actual consumer role before granting access.
+
 ``` sql
-CREATE OR REPLACE SECURE VIEW
+CREATE SECURE VIEW
 PROD_DB.SHARING.PARTNER_PATIENT_SUMMARY AS
 SELECT
     PATIENT_ID,
