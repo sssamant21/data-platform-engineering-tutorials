@@ -782,6 +782,8 @@ Run the same SELECT again and confirm that simply selecting from the stream does
 
 ### Step 8 — Consume in DML
 
+**Important:** The following is an *insert-only demonstration*, not a complete CDC replication pipeline. It ignores DELETE actions and the delete side of UPDATE records; the target will **not** represent the current source state. For production CDC, use a deterministic `MERGE`/delete strategy that handles updates, deletes, duplicate business keys, and ordering. Consuming the stream with this INSERT advances its offset for **all** change records, including those filtered out by the `WHERE` clause. Review the full change set before running it.
+
 ```sql
 CREATE OR REPLACE TABLE snowflake_tutorial.raw.cdc_lab_target (
     id         NUMBER,
