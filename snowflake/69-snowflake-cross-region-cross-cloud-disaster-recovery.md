@@ -135,8 +135,7 @@ before replicating data between regions or countries.
 
 ## 69.18 Healthcare Data
 
-PHI replicated to DR remains PHI. Apply required security and compliance
-controls.
+PHI replicated to DR remains PHI. Apply required security and compliance controls, including approved geography, encryption, identity boundaries, audit retention, access reviews, and business-associate/processor agreements where applicable. Cross-cloud replication does not automatically replicate cloud IAM policies, external secrets, network endpoints, or external storage permissions.
 
 ## 69.19 Region Availability
 
@@ -451,12 +450,19 @@ Activate Compute → Validate Auth → Validate Network → Redirect Ingestion
 
 ## 69.75 Fence Primary
 
-Prevent old-primary writes whenever possible.
+**Require a single write authority.** Stop or fence old-primary application writes, ingestion jobs, schedulers, and external producers before activating DR writers. If the old region is unreachable, record the uncertainty, obtain incident-command risk acceptance, and enforce fencing at accessible routing/identity/pipeline layers; do not assume that an unreachable primary is unable to accept writes.
 
 ## 69.76 Promote Snowflake
 
-Use the supported Snowflake failover procedure for the configured
-architecture.
+Use the supported Snowflake failover procedure for the configured architecture. For a **failover-group** topology, the authorized operation runs on the **secondary group in the target account**, not on the source primary:
+
+```sql
+-- Illustrative only: execute in the target account after DR approval
+-- and verified old-primary writer fencing.
+ALTER FAILOVER GROUP PROD_FAILOVER_GROUP_SECONDARY PRIMARY;
+```
+
+Database-replication-only topologies use a different promotion operation; do not substitute the failover-group command. Confirm supported features, last successful replication, estimated data loss, and target readiness before execution.
 
 ## 69.77 Activate Compute
 
@@ -518,8 +524,9 @@ integrations, ingestion, and applications.
 
 ## 69.89 Controlled Failback
 
-Synchronize → Validate → Approve → Fence Current Primary → Final Sync →
-Switch Authority → Route Workloads → Validate.
+Synchronize → Validate → Approve → Fence Current Primary → Final Sync → Switch Authority → Route Workloads → Validate.
+
+**Failback is not a reversal of DNS alone.** The recovered original account can be stale. Confirm the supported reverse-replication topology, reconcile changes made during DR, prove target freshness and writer fencing, and obtain a new change approval before promotion. Keep rollback criteria and evidence of the chosen recovery point.
 
 # DR Testing
 
