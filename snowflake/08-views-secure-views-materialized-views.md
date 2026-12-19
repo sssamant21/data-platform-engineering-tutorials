@@ -150,6 +150,9 @@ For slow queries first inspect Query Profile: pruning, scan volume, joins, queue
 RAW → STAGING → CURATED, with standard views for internal consumers, secure views for protected publication/sharing, and carefully selected MVs for performance-sensitive workloads.
 
 ## 26. Replace views carefully
+
+**Illustrative change only — do not execute against an existing consumer-facing view without an approved migration.** `CREATE OR REPLACE VIEW` replaces the view definition and can disrupt downstream consumers. Verify ownership, dependencies, grants, and rollback strategy first.
+
 ```sql
 CREATE OR REPLACE VIEW CUSTOMER_VIEW AS
 SELECT CUSTOMER_ID, CUSTOMER_NAME, EMAIL, STATUS
