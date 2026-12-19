@@ -1,11 +1,10 @@
-# Chapter 54 --- Snowflake Resource Monitors & Cost Controls
+# Chapter 54 --- Snowflake Resource Monitor Operations & Incident Response
 
 ## 54.1 Overview
 
-Snowflake resource monitors provide operational guardrails for compute
-consumption. The objective is to detect unexpected consumption, notify
-operators, prevent runaway workloads, preserve production reliability,
-and provide predictable incident response.
+**Chapter ownership:** [Chapter 52](52-snowflake-resource-monitors-budgets-cost-controls.md) is the canonical introduction to resource-monitor configuration, budgets, quota selection, and governance. **Chapter 54 is the operational companion** for DBRE/SRE teams: inventory, investigate alerts, assess blast radius, manage controlled changes, and verify recovery. The reference examples below overlap with Chapter 52 intentionally; use Chapter 52 for the underlying policy and feature explanation.
+
+Snowflake resource monitors provide operational guardrails for warehouse compute consumption. The objective is to detect unexpected consumption, notify operators, prevent runaway workloads, preserve production reliability, and provide predictable incident response.
 
 ## 54.2 Why Cost Controls Are Necessary
 
@@ -69,13 +68,11 @@ unnecessary alert noise.
 
 ## 54.12 SUSPEND
 
-`SUSPEND` provides stronger enforcement and should be applied carefully
-to production workloads.
+`SUSPEND` prevents new queries from starting on affected warehouses while allowing already-running queries to complete; credits may exceed the quota. Apply carefully to production workloads.
 
 ## 54.13 SUSPEND_IMMEDIATE
 
-Reserve immediate suspension for situations where strict containment
-outweighs the impact to running work.
+`SUSPEND_IMMEDIATE` can cancel running statements on affected warehouses. Reserve it for situations where strict containment outweighs the impact to running work, and confirm the downstream recovery procedure.
 
 ## 54.14 Recommended Threshold Pattern
 
@@ -235,6 +232,24 @@ consumption together.
 Identify the monitor and warehouses, compare against baseline, determine
 what changed, and classify consumption as expected or abnormal before
 modifying quotas.
+
+### Incident triage SQL — recent warehouse credit usage
+
+Use bounded historical metering to identify the warehouse and time window before taking action. `ACCOUNT_USAGE` is delayed and metered credits are not identical to final billed credits.
+
+```sql
+SELECT
+    warehouse_name,
+    DATE_TRUNC('hour', start_time) AS usage_hour,
+    ROUND(SUM(credits_used_compute), 2) AS compute_credits,
+    ROUND(SUM(credits_used_cloud_services), 2) AS cloud_services_credits
+FROM SNOWFLAKE.ACCOUNT_USAGE.WAREHOUSE_METERING_HISTORY
+WHERE start_time >= DATEADD(day, -2, CURRENT_TIMESTAMP())
+GROUP BY warehouse_name, usage_hour
+ORDER BY usage_hour DESC, compute_credits DESC;
+```
+
+Correlate with `SHOW RESOURCE MONITORS`, `SHOW WAREHOUSES`, query history, owner and deployment records. Never suspend a production warehouse solely because an account-usage view shows a spike; establish the active workload and impact first.
 
 ## 54.38 Warehouse Cost Investigation
 
@@ -516,4 +531,4 @@ After completing this chapter, you should be able to:
 -   Recover safely from quota enforcement.
 -   Apply the SRE/DBRE cost-control runbook.
 
-**Chapter 54 --- Snowflake Resource Monitors & Cost Controls: Complete**
+**Chapter 54 --- Snowflake Resource Monitor Operations & Incident Response: Reference content complete; live validation pending**
