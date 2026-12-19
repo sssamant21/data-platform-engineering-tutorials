@@ -397,6 +397,9 @@ DELETE FROM CUSTOMER WHERE CUSTOMER_ID='C100';
 ```
 
 ## 50. MERGE
+
+**Illustrative pattern only:** This statement assumes `TARGET_CUSTOMER` and `SOURCE_CUSTOMER` both have `CUSTOMER_ID`, `CUSTOMER_NAME`, and `STATUS` columns, with at most one source row per target key. The minimal source/target tables created later in the lab have only `CUSTOMER_ID`, so this example is **not executable against those lab tables** without extending their schemas. Duplicate source keys can cause nondeterministic updates; validate or deduplicate the source before production `MERGE`.
+
 ```sql
 MERGE INTO TARGET_CUSTOMER T
 USING SOURCE_CUSTOMER S
@@ -412,6 +415,9 @@ VALUES
 Tutorial 22 covers production MERGE and idempotent incremental processing.
 
 ## 51. Transactions
+
+**Illustrative pattern only:** `CUSTOMER_ADDRESS` is not created by the Chapter 10 lab. Run this transaction only after creating the required tables in a dedicated environment. The example commits changes; to practice safely, replace `COMMIT` with `ROLLBACK` after inspecting the affected rows.
+
 ```sql
 BEGIN;
 UPDATE CUSTOMER
