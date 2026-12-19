@@ -411,6 +411,12 @@ If no other tutorial lab uses the database:
 
 **Do not drop `SNOWFLAKE_TUTORIAL` as routine cleanup.** The setup uses `CREATE DATABASE IF NOT EXISTS`, so that database may predate this lab or contain objects from other chapters. Leave the database and schema intact. Remove them separately only if an authorized administrator has verified exclusive lab ownership and no unrelated objects.
 
+## Practical explanation: durability and lifecycle
+
+Use a **permanent table** for business-critical curated data requiring applicable Time Travel and Fail-safe protection. Use a **transient table** for reproducible staging data when reduced recovery protection is acceptable. Use a **temporary table** for session-scoped intermediate results; it is not available in a different session.
+
+**Expected behavior:** Transient and temporary tables have no Fail-safe. A pooled application connection may reuse a session, so do not assume a temporary table disappears between logical requests. **Production practice:** select table type using data criticality, retention, recoverability, and cost rather than applying transient tables everywhere.
+
 ## 35. Production takeaways
 **Permanent** = durable across sessions + Time Travel + Fail-safe; use for critical and authoritative data.
 
