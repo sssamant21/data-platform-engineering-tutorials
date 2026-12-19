@@ -291,7 +291,7 @@ VALUES (
 );
 ```
 
-This is a common current-state synchronization pattern.
+This is a common current-state synchronization pattern, **provided the source has at most one effective change per business key**. If multiple source rows match one target row, MERGE may fail with a nondeterministic-update error (or produce unexpected results for duplicate inserts). Deduplicate the CDC source using a deterministic sequence/version and tie-breaker before MERGE. A delete for a key absent from the target is a no-op; retain tombstones or enforce ordering if late events and replay are possible. Snowflake standard table `PRIMARY KEY` constraints do not generally enforce uniqueness, so validate keys explicitly.
 
 ---
 
