@@ -533,6 +533,16 @@ ALTER WAREHOUSE TUTORIAL_WH SUSPEND;
 DROP WAREHOUSE IF EXISTS TUTORIAL_WH;
 ```
 
+## Worked example: diagnose a slow dashboard
+
+A dashboard query takes 90 seconds. Before resizing its warehouse, separate **queue time** from **execution time**. If 60 seconds were spent queued, the main issue may be competing queries, provisioning, or concurrency. If execution consumed nearly all 90 seconds, inspect the Query Profile for large scans, poor pruning, join multiplication, and local or remote spilling.
+
+**Scale up** means increasing compute resources per warehouse cluster; it may help memory- or compute-intensive individual queries. **Scale out** means adding clusters to a multi-cluster warehouse; it primarily helps concurrent workloads. Neither fixes an incorrect join or unnecessarily broad scan.
+
+**Expected behavior:** Auto-resume starts a suspended warehouse when eligible work arrives, while auto-suspend stops idle compute after the configured interval. Frequent suspend/resume cycles can affect cache reuse and introduce startup delay. Evaluate cost and latency together.
+
+**Production connection:** Tag queries, monitor warehouse metering and queueing trends, use resource monitors where appropriate, and obtain change approval before resizing shared production compute.
+
 ## Production Takeaways
 
 - Separate workloads where isolation matters.
