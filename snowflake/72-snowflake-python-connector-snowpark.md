@@ -104,13 +104,16 @@ import snowflake.connector
 
 ## 72.13 Basic Connection
 
+The following is a **local teaching example**; load credentials from an approved secret store or environment, not a literal in source code. Close the connection when finished.
+
 ``` python
+import os
 import snowflake.connector
 
 conn = snowflake.connector.connect(
     account="<account_identifier>",
     user="<username>",
-    password="<password>",
+    password=os.environ["SNOWFLAKE_PASSWORD"],
     warehouse="COMPUTE_WH",
     database="PROD_DB",
     schema="PUBLIC",
@@ -381,9 +384,9 @@ with conn.cursor() as cur:
             SET VALUE = 'NEW'
             WHERE KEY = 'SETTING_A'
         """)
-        cur.execute("COMMIT")
+        conn.commit()
     except Exception:
-        cur.execute("ROLLBACK")
+        conn.rollback()
         raise
 ```
 
@@ -394,8 +397,7 @@ transactions. Validate transaction semantics.
 
 ## 72.45 Idempotency
 
-Automation should be designed so retries do not create unintended
-duplicate changes.
+Automation should be designed so retries do not create unintended duplicate changes. **A connection or client timeout does not prove the server-side transaction failed.** Before retrying a write, inspect the original query ID and committed state, use stable business keys and deduplication/merge logic, and avoid blindly replaying non-idempotent DML. DDL may implicitly commit an active transaction; do not mix DDL into this transactional example.
 
 # Batch Operations
 
@@ -494,13 +496,16 @@ from snowflake.snowpark import Session
 
 ## 72.62 Create Session
 
+Load credentials from an approved secret store or environment. This example uses an environment variable only to avoid embedding the secret in source.
+
 ``` python
+import os
 from snowflake.snowpark import Session
 
 connection_parameters = {
     "account": "<account>",
     "user": "<user>",
-    "password": "<password>",
+    "password": os.environ["SNOWFLAKE_PASSWORD"],
     "role": "APP_ROLE",
     "warehouse": "APP_WH",
     "database": "PROD_DB",
