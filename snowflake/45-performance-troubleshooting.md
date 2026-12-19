@@ -1597,7 +1597,7 @@ SELECT
     END,
     MOD(seq, 1000000) / 100.0
 FROM (
-    SELECT SEQ4() AS seq
+    SELECT ROW_NUMBER() OVER (ORDER BY SEQ4()) - 1 AS seq
     FROM TABLE(GENERATOR(ROWCOUNT => 20000000))
 );
 ```
@@ -1612,7 +1612,10 @@ Reduce row count if needed for your lab budget.
 
 ## 106. Session Setting
 
+Record the original setting so the lab does not change an existing session preference permanently:
+
 ```sql
+SHOW PARAMETERS LIKE 'USE_CACHED_RESULT' IN SESSION;
 ALTER SESSION SET USE_CACHED_RESULT = FALSE;
 ```
 
@@ -1684,7 +1687,7 @@ ORDER BY amount DESC;
 
 Inspect sort cost and spill.
 
-Do not retrieve unnecessary results through a client if the lab query would generate excessive transfer.
+**Caution:** This query sorts and returns up to 20 million rows. Run only within an approved lab budget, avoid exporting the result set, and inspect the Query Profile. For a lower-impact alternative, add `LIMIT 100` but note that top-K optimization can change the physical plan, so it is **not** an equivalent full-sort benchmark.
 
 ---
 
@@ -1718,7 +1721,7 @@ SELECT
     seq AS customer_id,
     'CUSTOMER-' || seq AS customer_name
 FROM (
-    SELECT SEQ4() AS seq
+    SELECT ROW_NUMBER() OVER (ORDER BY SEQ4()) - 1 AS seq
     FROM TABLE(GENERATOR(ROWCOUNT => 1000000))
 );
 ```
@@ -1789,11 +1792,15 @@ This is the most important part of the lab.
 
 # Part 105 — Restore Session
 
-## 117. Re-enable Persisted Results
+## 117. Restore Persisted Result Setting
+
+Restore the **original** `USE_CACHED_RESULT` value captured in step 106. If it was `TRUE`, run:
 
 ```sql
 ALTER SESSION SET USE_CACHED_RESULT = TRUE;
 ```
+
+If it was `FALSE`, leave it disabled. Do not assume the default was the original session preference.
 
 ---
 
