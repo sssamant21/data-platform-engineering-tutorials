@@ -213,6 +213,9 @@ CREATE TABLE API_REQUEST (
 Numeric sequences are compact and convenient surrogate keys; UUIDs are useful for distributed uniqueness patterns without sequential numbering. Choose by architecture.
 
 ## 36. Avoid MAX(ID)+1
+
+**Anti-pattern illustration only — not part of the runnable lab.** The `CUSTOMER` table in this example is conceptual; do not execute it unless you have explicitly created a suitable test table.
+
 ```sql
 SELECT MAX(CUSTOMER_KEY) + 1 FROM CUSTOMER;
 ```
@@ -263,6 +266,9 @@ SHOW SEQUENCES LIKE 'CUSTOMER_SEQ';
 ```
 
 ## 43. Sequence + table
+
+**First-run only:** The table and insert examples below persist data. Confirm the object name is unused before creating it; rerunning the inserts can duplicate business keys and consume additional sequence values.
+
 ```sql
 CREATE TABLE CUSTOMER_SEQUENCE (
     CUSTOMER_KEY NUMBER,
@@ -285,6 +291,9 @@ FROM VALUES
 ```
 
 ## 44. Identity lab
+
+**First-run only:** Verify that `CUSTOMER_IDENTITY` does not already exist. Rerunning the inserts adds duplicate business-key rows even when generated surrogate keys differ.
+
 ```sql
 CREATE TABLE CUSTOMER_IDENTITY (
     CUSTOMER_KEY NUMBER AUTOINCREMENT START 1 INCREMENT 1,
@@ -324,6 +333,9 @@ VALUES ('CREATE_CUSTOMER'),('UPDATE_CUSTOMER');
 ```
 
 ## 47. Duplicate business-key lab
+
+**Run once after the identity lab.** Repeating this insert will increase the duplicate count beyond the expected two rows; this example intentionally demonstrates missing business-key enforcement.
+
 ```sql
 INSERT INTO CUSTOMER_IDENTITY (CUSTOMER_ID,CUSTOMER_NAME)
 VALUES ('CUST-500','Test A'),('CUST-500','Test B');
