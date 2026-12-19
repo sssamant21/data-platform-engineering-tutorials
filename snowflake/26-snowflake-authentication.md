@@ -762,12 +762,12 @@ DESC USER snowflake_auth_lab_user;
 ## 71. Generate Key Pair
 
 ```bash
-openssl genrsa 2048 | openssl pkcs8 -topk8 -inform PEM -out snowflake_lab_key.p8
+openssl genrsa 2048 | openssl pkcs8 -topk8 -v2 aes-256-cbc -inform PEM -out snowflake_lab_key.p8
 
-openssl rsa     -in snowflake_lab_key.p8     -pubout     -out snowflake_lab_key.pub
+openssl pkey -in snowflake_lab_key.p8 -pubout -out snowflake_lab_key.pub
 ```
 
-Protect the private key.
+The first command prompts for a passphrase and writes an encrypted PKCS#8 private key; the second prompts to unlock it when exporting the public key. Protect the private key and its passphrase separately. Use your approved secrets manager or secure key store in production, and configure the connector to unlock the encrypted key securely. The `RSA_PUBLIC_KEY` user property expects the base64-encoded public-key body, not the private key or PEM header/footer.
 
 ---
 
