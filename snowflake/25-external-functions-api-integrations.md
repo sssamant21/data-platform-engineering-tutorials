@@ -215,7 +215,7 @@ API_INTEGRATION = my_api_integration
 AS '<proxy-endpoint>';
 ```
 
-Actual configuration depends on provider and remote service requirements.
+Actual configuration depends on provider and remote service requirements. **This is illustrative placeholder SQL, not executable as written**: replace the proxy endpoint and configure a supported provider-specific API integration and cloud trust relationship first. External functions send selected argument data to a remote service; approve data classification, minimize sensitive payloads, and validate egress, authentication, rate limits, retry behavior, and third-party costs before production use.
 
 ---
 
