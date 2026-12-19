@@ -379,7 +379,7 @@ SELECT
 FROM raw.application_events;
 ```
 
-If freshness exceeds the SLA, first determine whether no events are expected or events are expected but missing.
+A `NULL` freshness value means no non-NULL ingestion timestamp was found; do not interpret it as healthy freshness. If freshness exceeds the SLA, first determine whether no events are expected or events are expected but missing. Compare ingestion freshness with source event-time lag, since delayed events can arrive recently but still be stale.
 
 ---
 
