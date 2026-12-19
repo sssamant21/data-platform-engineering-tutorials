@@ -321,6 +321,12 @@ DROP TABLE IF EXISTS CUSTOMER;
 ## 46. Decision guide
 Use a standard view for abstraction, a secure view when protected definition/secure publication is required, and evaluate an MV for a repeated expensive eligible access pattern where measured benefit exceeds maintenance/storage cost.
 
+## Practical explanation: choosing a view type
+
+A standard **view** is a saved query definition that exposes a stable interface without separately storing its results. A **secure view** provides additional protection for sensitive definitions and sharing, but still requires appropriate privileges and governance. A **materialized view** maintains stored results for supported query shapes, potentially improving repeated reads at the expense of maintenance compute and storage.
+
+**Expected behavior:** A normal view reflects base-table changes according to transaction visibility. Materialized views have SQL restrictions and edition requirements. **Production practice:** publish explicit columns, treat views as data contracts, and measure end-to-end cost before deploying a materialized view.
+
 ## 47. Production takeaways
 Use standard views for abstraction and stable interfaces. Use secure views when security requirements justify them. Secure views do not replace RBAC/masking/row-access controls. Use MVs only after identifying a qualifying workload and measuring total cost. Treat published views as contracts, prefer explicit columns, and troubleshoot dependencies/context/privileges systematically.
 
