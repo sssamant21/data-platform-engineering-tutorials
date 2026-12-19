@@ -2372,7 +2372,7 @@ SELECT
     END,
     MOD(seq, 100000) / 100.0
 FROM (
-    SELECT SEQ4() AS seq
+    SELECT ROW_NUMBER() OVER (ORDER BY SEQ4()) - 1 AS seq
     FROM TABLE(GENERATOR(ROWCOUNT => 5000000))
 );
 ```
@@ -2387,11 +2387,14 @@ Reduce the row count if appropriate for your lab budget.
 
 ## 137. Lab Tag
 
-Using the currently supported Snowflake syntax, assign a query tag such as:
+Record the existing session query tag, then set a non-sensitive lab tag:
 
-```text
-tutorial=chapter47;workload=baseline
+```sql
+SHOW PARAMETERS LIKE 'QUERY_TAG' IN SESSION;
+ALTER SESSION SET QUERY_TAG = 'tutorial=chapter47;workload=baseline';
 ```
+
+Restore the original query tag after the lab. Query tags are visible in monitoring metadata and should not contain secrets.
 
 Do not place secrets or sensitive data in query tags.
 
@@ -2495,7 +2498,36 @@ Record the failed query ID.
 
 ## 144. Find Lab Queries
 
-Using the appropriate query-history interface, retrieve:
+Use recent query history for the lab rather than waiting for delayed `ACCOUNT_USAGE` ingestion. Run from a role with permission to view the relevant queries:
+
+```sql
+SELECT
+    query_id,
+    user_name,
+    role_name,
+    warehouse_name,
+    query_tag,
+    start_time,
+    execution_status,
+    total_elapsed_time,
+    execution_time,
+    queued_overload_time,
+    queued_provisioning_time,
+    bytes_scanned,
+    rows_produced,
+    bytes_spilled_to_local_storage,
+    bytes_spilled_to_remote_storage
+FROM TABLE(INFORMATION_SCHEMA.QUERY_HISTORY(
+    END_TIME_RANGE_START => DATEADD(hour, -2, CURRENT_TIMESTAMP()),
+    RESULT_LIMIT => 10000
+))
+WHERE query_tag = 'tutorial=chapter47;workload=baseline'
+ORDER BY start_time DESC;
+```
+
+Query-history visibility depends on role privileges. Note that the failed query and other lab statements may also carry the same tag.
+
+Retrieve:
 
 ```text
 Query ID
