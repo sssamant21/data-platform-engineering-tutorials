@@ -269,7 +269,7 @@ Each topic receives dedicated treatment later.
 
 When someone reports "Snowflake is slow," do not immediately resize a warehouse.
 
-Start by identifying the workload:
+Start by identifying the workload. **Permission and freshness note:** `SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY` requires a role with appropriate monitoring access to the `SNOWFLAKE` database and is delayed, so it is useful for historical investigation rather than immediate incident triage. If you lack access or need recent queries, use Snowsight Query History or an authorized `INFORMATION_SCHEMA.QUERY_HISTORY_BY_SESSION` query.
 
 ```sql
 SELECT
@@ -342,7 +342,7 @@ SELECT *
 FROM SNOWFLAKE_TUTORIAL.LAB.EMPLOYEES;
 ```
 
-Inspect recent query history:
+Inspect **historical** query activity (not necessarily the queries you just executed):
 
 ```sql
 SELECT
