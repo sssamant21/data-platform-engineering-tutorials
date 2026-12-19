@@ -66,7 +66,7 @@ Use meaningful names such as `PARTNER_ACME_READER`,
 
 ## 63.12 Create Reader Account
 
-Conceptual administrative pattern:
+**Provider-account administrative example (not ready to execute as written):** confirm that Reader Account provisioning is supported for the provider account and that an authorized administrator has approved the account, billing owner, initial administrator, and secure credential handoff. Replace all placeholders with validated values; never paste a real password into saved worksheets, source control, or query-history-producing automation.
 
 ``` sql
 CREATE MANAGED ACCOUNT <READER_ACCOUNT_NAME>
@@ -184,8 +184,17 @@ Verify administration is occurring in the intended account.
 
 ## 63.25 Shared Data Availability
 
-Validate that the expected provider share/database is available before
-configuring users.
+The provider must authorize the Reader Account on the share. **Inside the Reader Account**, an authorized administrator must then create the imported database before the role grant and query examples below can work:
+
+```sql
+-- Replace the provider identifier and approved destination name.
+CREATE DATABASE READER_SHARED_DB
+FROM SHARE <PROVIDER_ACCOUNT_IDENTIFIER>.CUSTOMER_READER_SHARE;
+
+SHOW DATABASES LIKE 'READER_SHARED_DB';
+```
+
+Check that `READER_SHARED_DB` does not already exist and verify the imported objects before granting access. Use `READER_SHARED_DB` in place of `<SHARED_DATABASE>` in §63.32.
 
 ## 63.26 Reader Account Compute
 
@@ -197,7 +206,7 @@ WITH
     AUTO_RESUME = TRUE;
 ```
 
-Start small and scale from measured workload.
+Start small and scale from measured workload. **The provider is responsible for Reader Account compute charges.** Obtain cost-owner approval, configure applicable resource monitors/alerts, and verify the warehouse name is unused before provisioning; use an approved existing warehouse if one is available.
 
 ## 63.27 Why Start X-Small
 
@@ -240,7 +249,7 @@ ON DATABASE <SHARED_DATABASE>
 TO ROLE READER_DATA_USER;
 ```
 
-Use the applicable shared/imported database privilege model.
+`IMPORTED PRIVILEGES` is a broad imported-database grant: it can expose all objects currently and subsequently made available by the provider through this share. Validate the complete sharing contract and isolate partner-specific datasets in separate shares/databases where necessary.
 
 ## 63.33 Grant Warehouse Access
 
@@ -484,7 +493,7 @@ ALTER SHARE CUSTOMER_READER_SHARE
 REMOVE ACCOUNTS = <READER_ACCOUNT_IDENTIFIER>;
 ```
 
-Validate access removal.
+Validate access removal in both the provider share configuration and Reader Account access path. **Revocation is a production-impacting change** and requires the approved offboarding or emergency incident procedure.
 
 ## 63.73 Preserve Audit Evidence
 
