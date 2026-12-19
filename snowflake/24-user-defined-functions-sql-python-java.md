@@ -240,7 +240,7 @@ SELECT snowflake_tutorial.raw.python_upper('snowflake');
 
 Expected: SNOWFLAKE.
 
-Runtime versions evolve over time. Always verify currently supported Python runtimes before production deployment.
+Runtime versions evolve over time. Always verify currently supported Python runtimes before production deployment. Pin and review third-party package versions where used; test the same runtime and dependencies in non-production before rollout. A Python UDF runs in Snowflake-managed execution, not in your local Python environment, so local imports and network access must not be assumed.
 
 ---
 
