@@ -251,6 +251,9 @@ USE SCHEMA DATA_MODEL;
 ```
 
 ## 42. Sequence lab
+
+**First-run only:** The sequence is a persistent schema object. If `CUSTOMER_SEQ` already exists, stop and verify ownership rather than replacing or resetting it. `NEXTVAL` advances sequence state, so rerunning these queries changes subsequent generated values.
+
 ```sql
 CREATE SEQUENCE CUSTOMER_SEQ START=1000 INCREMENT=1;
 SELECT CUSTOMER_SEQ.NEXTVAL;
@@ -341,7 +344,7 @@ DESC TABLE SNOWFLAKE_TUTORIAL.DATA_MODEL.CUSTOMER_IDENTITY;
 SELECT GET_DDL('TABLE','SNOWFLAKE_TUTORIAL.DATA_MODEL.CUSTOMER_IDENTITY');
 ```
 
-**Expected results:** Three calls to `CUSTOMER_SEQ.NEXTVAL` return generated numbers; subsequent inserts use additional generated values. The identity table assigns keys automatically. The default table receives `ACTIVE` status, and request-log rows receive UUID strings. The duplicate business-key query returns `CUST-500` with a count of 2, illustrating that surrogate keys do not enforce business-key uniqueness.
+**Expected results:** Three calls to `CUSTOMER_SEQ.NEXTVAL` return generated numbers; subsequent inserts use additional generated values. Do not assert that the values are contiguous, or that a subsequent run starts at 1000. The identity table assigns keys automatically. The default table receives `ACTIVE` status, and request-log rows receive UUID strings. The duplicate business-key query returns `CUST-500` with a count of 2, illustrating that surrogate keys do not enforce business-key uniqueness.
 
 ## 49. Cleanup
 
