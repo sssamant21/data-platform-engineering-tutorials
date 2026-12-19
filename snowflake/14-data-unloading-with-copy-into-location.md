@@ -115,11 +115,13 @@ FROM (
   SELECT CLAIM_ID,MEMBER_ID,SERVICE_DATE,CLAIM_AMOUNT
   FROM CLAIMS
 )
-PARTITION BY=('service_date=' || TO_VARCHAR(SERVICE_DATE))
+PARTITION BY=('service_date=' || TO_VARCHAR(SERVICE_DATE, 'YYYY-MM-DD'))
 FILE_FORMAT=(TYPE=PARQUET);
 ```
 
 Never put sensitive values such as SSN, patient/member identifiers, names, or email addresses into object paths. Paths can appear in metadata/logging.
+
+For partitioned unloads, use a deterministic date format and validate the generated object prefixes. Snowflake may include partition values in generated paths and query metadata; never use sensitive identifiers as partition keys.
 
 ## 9. Security and minimization
 An unload creates another copy of data. Verify:
@@ -297,6 +299,8 @@ LIST @CUSTOMER_EXPORT_STAGE/customer_parquet/;
 Only for disposable lab objects:
 
 ```sql
+-- Inspect the dedicated lab stage before deleting all staged export files.
+LIST @CUSTOMER_EXPORT_STAGE;
 REMOVE @CUSTOMER_EXPORT_STAGE;
 DROP STAGE IF EXISTS CUSTOMER_EXPORT_STAGE;
 DROP FILE FORMAT IF EXISTS CUSTOMER_EXPORT_CSV_FORMAT;
