@@ -440,6 +440,16 @@ DROP WAREHOUSE IF EXISTS TUTORIAL_REPORTING_WH;
 DROP WAREHOUSE IF EXISTS TUTORIAL_APP_WH;
 ```
 
+## Worked example: why a filtered query can be faster
+
+Suppose a claims table contains years of service dates. A report needs only one day. Snowflake uses micro-partition metadata to decide which partitions *might* contain matching dates. If partitions have useful date ranges, it can avoid reading irrelevant data; this is **pruning**. Pruning is not guaranteed merely because a `WHERE` clause exists—data distribution and predicate shape matter.
+
+After pruning, a virtual warehouse performs the scan, filtering, joins, and aggregation. The cloud services layer coordinates compilation and metadata. Consequently, a slow report can reflect inefficient SQL or data layout rather than insufficient warehouse size.
+
+**How to verify:** Open Query Profile for a representative query and compare partitions scanned versus total partitions, bytes scanned, elapsed time, queueing, and spilling. Compare repeated executions carefully: persisted result reuse and warehouse caching can change timings.
+
+**Production decision:** Improve selective predicates and join logic first. Consider a larger warehouse for resource-bound queries and multi-cluster compute for sustained concurrency, subject to edition and cost controls.
+
 ## Production Takeaways
 
 - Storage and compute are separated.
