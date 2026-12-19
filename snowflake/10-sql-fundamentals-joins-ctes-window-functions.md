@@ -678,10 +678,10 @@ The first query identifies 3 as missing from target; the second identifies 5 as 
 
 ## 74A. Runnable DML and transaction lab
 
-This optional exercise is **self-contained** after the Chapter 10 lab setup. It uses a separate table so the earlier reporting examples and reconciliation results are not changed. Run only in your dedicated `SNOWFLAKE_TUTORIAL.SQL_LAB` schema.
+This optional exercise is **self-contained** after the Chapter 10 lab setup. It uses a separate table so the earlier reporting examples and reconciliation results are not changed. Run only in your dedicated `SNOWFLAKE_TUTORIAL.SQL_LAB` schema. Confirm that `CUSTOMER_DML_PRACTICE` does not already exist; the `CREATE TABLE` below deliberately fails rather than overwriting an existing table.
 
 ```sql
-CREATE OR REPLACE TABLE SNOWFLAKE_TUTORIAL.SQL_LAB.CUSTOMER_DML_PRACTICE (
+CREATE TABLE SNOWFLAKE_TUTORIAL.SQL_LAB.CUSTOMER_DML_PRACTICE (
     CUSTOMER_ID NUMBER,
     CUSTOMER_NAME VARCHAR,
     STATUS VARCHAR
