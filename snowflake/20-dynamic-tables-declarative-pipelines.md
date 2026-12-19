@@ -193,7 +193,7 @@ The important components are DYNAMIC TABLE, TARGET_LAG, WAREHOUSE, and SELECT.
 
 ## 8. TARGET_LAG
 
-`TARGET_LAG` expresses the desired freshness relationship between the Dynamic Table and its upstream data.
+`TARGET_LAG` expresses the desired freshness relationship between the Dynamic Table and its upstream data. It is a **target, not a guaranteed SLA**: warehouse contention, refresh failures, and upstream delays can cause actual lag to exceed the target. Monitor refresh history and end-to-end data freshness rather than relying on the configured value alone.
 
 ```sql
 TARGET_LAG = '5 minutes'
