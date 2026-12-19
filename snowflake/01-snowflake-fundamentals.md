@@ -111,7 +111,7 @@ View databases:
 SHOW DATABASES;
 ```
 
-Create and select a training database:
+Create and select a training database (use an isolated training account; the name must not belong to an existing application or another learner):
 
 ```sql
 CREATE DATABASE SNOWFLAKE_TUTORIAL;
@@ -360,10 +360,15 @@ LIMIT 20;
 
 ## 13. Cleanup
 
+**Safety:** Run cleanup only in your isolated lab environment after verifying the current account and object ownership. Do not drop a shared database or warehouse. The statements below remove the lab table and warehouse, but intentionally preserve the database and schema in case other tutorials use them.
+
 ```sql
-DROP DATABASE IF EXISTS SNOWFLAKE_TUTORIAL;
+SELECT CURRENT_ACCOUNT_NAME(), CURRENT_ROLE();
+DROP TABLE IF EXISTS SNOWFLAKE_TUTORIAL.LAB.EMPLOYEES;
 DROP WAREHOUSE IF EXISTS TUTORIAL_WH;
 ```
+
+An administrator may remove the dedicated lab database separately **only after confirming that it contains no unrelated objects**.
 
 ## Production Takeaways
 
