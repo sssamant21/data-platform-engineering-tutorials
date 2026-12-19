@@ -158,7 +158,7 @@ Databases/Objects → Authorize Secondary Account.
 CREATE FAILOVER GROUP PROD_FAILOVER_GROUP
     OBJECT_TYPES = DATABASES, ROLES, USERS, WAREHOUSES
     ALLOWED_DATABASES = PROD_DB
-    ALLOWED_ACCOUNTS = <SECONDARY_ACCOUNT>
+    ALLOWED_ACCOUNTS = <ORGANIZATION>.<SECONDARY_ACCOUNT>
     REPLICATION_SCHEDULE = '15 MINUTE';
 ```
 
@@ -179,13 +179,25 @@ validation effort, testing scope, and blast radius.
 
 ## 68.25 Create Secondary
 
-Create the corresponding secondary failover group using Snowflake's
-supported process.
+In the **approved target account**, create a secondary failover group that references the primary group's fully qualified source identity:
+
+```sql
+-- Target account only. Replace organization and primary account placeholders.
+CREATE FAILOVER GROUP PROD_FAILOVER_GROUP_SECONDARY
+AS REPLICA OF <ORGANIZATION>.<PRIMARY_ACCOUNT>.PROD_FAILOVER_GROUP;
+```
+
+Check edition/feature eligibility, privileges, object-type support, and target name availability before running. Do not create an independent primary group on the target.
 
 ## 68.26 Initial Refresh
 
-Initial refresh establishes secondary state and may take longer than
-later incremental refreshes.
+Initial replication establishes secondary state and may take longer than later incremental refreshes. For an approved manual refresh in the **target account**, use:
+
+```sql
+ALTER FAILOVER GROUP PROD_FAILOVER_GROUP_SECONDARY REFRESH;
+```
+
+Confirm replication health, lag, and object-level completeness; a successful refresh is not proof of application recovery.
 
 ## 68.27 Initial Refresh Planning
 
@@ -419,11 +431,11 @@ Secondary Failover Group → Promote → Primary Failover Group.
 ## 68.69 Conceptual Promotion SQL
 
 ``` sql
-ALTER FAILOVER GROUP PROD_FAILOVER_GROUP PRIMARY;
+-- Execute in the TARGET account, only after DR authorization and fencing.
+ALTER FAILOVER GROUP PROD_FAILOVER_GROUP_SECONDARY PRIMARY;
 ```
 
-Do not use this blindly. Validate exact current syntax and failover
-semantics.
+This promotes the **target's secondary group**, not the source group's name. Do not execute during a routine refresh or while the old primary can still accept writes. Confirm last successful replication, expected data loss, external writer fencing, application routing, and rollback/failback authority. Validate exact current syntax and supported failover semantics before production use.
 
 ## 68.70 Promotion Changes Authority
 
