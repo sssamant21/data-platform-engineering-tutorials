@@ -46,6 +46,8 @@ Schema
 
 ## 2. Database
 
+**First-run example only:** The following unguarded `CREATE DATABASE` succeeds only when `SNOWFLAKE_TUTORIAL` does not already exist. If you completed Chapter 01, reuse the existing lab database instead of running this statement again. Verify account ownership and permissions first.
+
 Create:
 
 ```sql
@@ -80,6 +82,8 @@ SNOWFLAKE_TUTORIAL
 +-- CURATED
 +-- ADMIN
 ```
+
+**First-run example only:** These unguarded `CREATE SCHEMA` statements fail if the schemas already exist. For repeatable lab setup, use the `CREATE SCHEMA IF NOT EXISTS` statements in the hands-on section below. Do not reuse these names in shared or production databases.
 
 Create and inspect:
 
