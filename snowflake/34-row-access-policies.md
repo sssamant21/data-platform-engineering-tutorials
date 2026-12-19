@@ -1003,7 +1003,15 @@ row_access_lab.governance.region_policy;
 
 Query as the East role and observe that all rows can become visible if the role retains table SELECT.
 
-This demonstrates why removing a Row Access Policy is security-sensitive.
+This demonstrates why removing a Row Access Policy is security-sensitive. **Immediately restore the policy before ending the test:**
+
+```sql
+ALTER TABLE row_access_lab.data.customer
+ADD ROW ACCESS POLICY row_access_lab.governance.region_policy
+ON (region);
+```
+
+Retest with `ROW_LAB_EAST` and confirm only entitled rows are visible. Do not perform the removal exercise on production or real tenant/patient data: removing the policy can expose all rows to users with SELECT access, and a failed session could leave the table unprotected. Prefer a disposable table with synthetic data. Ensure the test role is actually granted to the session user and has the required warehouse and object privileges.
 
 ## 108. Cleanup
 
