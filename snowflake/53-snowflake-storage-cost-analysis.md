@@ -357,14 +357,14 @@ SELECT
     ROUND(retained_for_clone_bytes / POWER(1024, 3), 2) AS clone_retained_gb
 FROM snowflake.account_usage.table_storage_metrics
 ORDER BY
-    active_bytes
-    + time_travel_bytes
-    + failsafe_bytes
-    + retained_for_clone_bytes DESC
+    COALESCE(active_bytes, 0)
+    + COALESCE(time_travel_bytes, 0)
+    + COALESCE(failsafe_bytes, 0)
+    + COALESCE(retained_for_clone_bytes, 0) DESC
 LIMIT 100;
 ```
 
-This is one of the most important storage-investigation queries.
+This is one of the most important storage-investigation queries. **Interpretation:** this view can include dropped tables and historical table versions. Do not treat the top rows as only currently active tables, and do not equate a summed table-level footprint with an invoice without reconciling account-level usage and billing.
 
 ---
 
@@ -620,9 +620,14 @@ Storage cost should never override recovery requirements without explicit busine
 ## 53.26 Zero-Copy Cloning
 
 ```sql
+-- Illustrative only: use a small, approved non-production source.
+-- Never clone a production database into a less-restricted environment
+-- without explicit data-access and security approval.
 CREATE DATABASE DEV_CLONE
-CLONE PROD;
+CLONE APPROVED_LAB_SOURCE;
 ```
+
+`APPROVED_LAB_SOURCE` is a placeholder for a real, authorized source database. Confirm the target does not already exist and follow data-classification, masking, access-control, and retention requirements before cloning.
 
 Initially, source and clone can share underlying storage.
 
