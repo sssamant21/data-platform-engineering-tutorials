@@ -241,7 +241,7 @@ Ask whether a source key exists, whether a surrogate is needed, whether it must 
 
 ## 41. Lab setup
 
-**Prerequisites:** Use a dedicated training account. Confirm that `SNOWFLAKE_TUTORIAL.DATA_MODEL` is lab-owned and that the sequence and table names below are not already in use. Generated numeric values can have gaps and are not guaranteed to represent insertion chronology; do not assert exact sequential IDs in automated tests.
+**Prerequisites:** Use a dedicated training account. Confirm that `SNOWFLAKE_TUTORIAL.DATA_MODEL` is lab-owned and that the sequence and table names below are not already in use. Generated numeric values can have gaps and are not guaranteed to represent insertion chronology; do not assert exact sequential IDs in automated tests. Snowflake `IDENTITY`/`AUTOINCREMENT` columns use sequence semantics. Manually supplying a generated-key value can collide with a later automatically generated value; do not treat the column alone as business-key deduplication.
 
 ```sql
 CREATE DATABASE IF NOT EXISTS SNOWFLAKE_TUTORIAL;
@@ -331,7 +331,7 @@ GROUP BY CUSTOMER_ID
 HAVING COUNT(*) > 1;
 ```
 
-Different surrogate keys do not make the business duplicate disappear.
+Different surrogate keys do not make the business duplicate disappear. On standard Snowflake tables, declared primary/unique key constraints generally are not enforced; enforce business-key uniqueness in the pipeline or with validated reconciliation checks. See the official Snowflake constraints documentation before relying on database enforcement.
 
 ## 48. Operational validation
 ```sql
