@@ -54,8 +54,7 @@ ALTER TABLE CUSTOMER
 SET DATA_RETENTION_TIME_IN_DAYS = 7;
 ```
 
-The supported retention depends on the Snowflake edition and object
-type.
+The supported retention depends on the Snowflake edition and object type. **Important:** permanent objects can support longer retention on eligible editions, while transient and temporary tables are limited to 0 or 1 day. A 7-day setting is not universally supported. The examples below are policy illustrations, not commands to apply unchanged to production; obtain Data Owner and recovery-policy approval before changing retention.
 
 ## 56.6 Retention Is a Recovery Policy
 
@@ -78,6 +77,8 @@ table levels. Explicitly document intended retention for critical
 production objects.
 
 ## 56.9 Configure Database Retention
+
+**Production change example only:** verify edition eligibility, inherited defaults, object types, and the approved recovery window before running this statement.
 
 ``` sql
 ALTER DATABASE PROD_DB
@@ -264,6 +265,8 @@ distribution, critical columns, duplicate risk, and application
 expectations.
 
 ## 56.28 Restore Deleted Rows
+
+**Do not run this generic INSERT directly in production.** It is illustrative and assumes `CUSTOMER_ID` is a unique, non-null business key and that source/target columns still match. An anti-join alone does not prevent duplicates already present in the recovery set or resolve concurrent writes, updates, deletes, and downstream side effects. First materialize only the affected deleted keys, explicitly map columns, validate uniqueness and counts, coordinate writers, and execute a reviewed transaction with rollback criteria.
 
 ``` sql
 INSERT INTO CUSTOMER
@@ -617,7 +620,7 @@ DELETE FROM TT_RECOVERY_TEST
 WHERE ID = 2;
 ```
 
-Capture the DELETE query ID, then:
+Capture the DELETE query ID, then (run this drill only in a dedicated non-production schema with a unique table name; avoid collisions with existing objects):
 
 ``` sql
 SELECT *
@@ -636,6 +639,15 @@ SELECT *
 FROM TT_RECOVERY_TEST_RESTORE
 ORDER BY ID;
 ```
+
+After verifying the drill and recording evidence, remove **only these lab-owned objects**:
+
+```sql
+DROP TABLE IF EXISTS TT_RECOVERY_TEST_RESTORE;
+DROP TABLE IF EXISTS TT_RECOVERY_TEST;
+```
+
+Note that dropping permanent lab tables may retain historical bytes during the configured Time Travel and Fail-safe windows.
 
 ## 56.67 Recovery Drill Acceptance Criteria
 
