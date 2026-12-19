@@ -2602,8 +2602,10 @@ Use a non-production Snowflake environment.
 
 ## 126. Database
 
+Use a unique database name that does not already exist. `CREATE OR REPLACE DATABASE` would destroy an existing database and must not be used for this lab. Verify the database name and permissions before running:
+
 ```sql
-CREATE OR REPLACE DATABASE storage_monitor_lab;
+CREATE DATABASE storage_monitor_lab;
 ```
 
 ---
@@ -2656,7 +2658,7 @@ SELECT
         'category', MOD(seq, 100)
     )
 FROM (
-    SELECT SEQ4() AS seq
+    SELECT ROW_NUMBER() OVER (ORDER BY SEQ4()) - 1 AS seq
     FROM TABLE(GENERATOR(ROWCOUNT => 1000000))
 );
 ```
@@ -2710,7 +2712,7 @@ SELECT
         'sequence', seq
     )
 FROM (
-    SELECT SEQ4() AS seq
+    SELECT ROW_NUMBER() OVER (ORDER BY SEQ4()) - 1 AS seq
     FROM TABLE(GENERATOR(ROWCOUNT => 500000))
 );
 ```
@@ -2798,7 +2800,7 @@ SELECT
         'source', 'clone'
     )
 FROM (
-    SELECT SEQ4() AS seq
+    SELECT ROW_NUMBER() OVER (ORDER BY SEQ4()) - 1 AS seq
     FROM TABLE(GENERATOR(ROWCOUNT => 100000))
 );
 ```
@@ -2850,11 +2852,24 @@ as telemetry becomes available.
 
 ## 139. Table Storage Metrics
 
-Using the current supported columns, inspect the lab objects in:
+Use the following query to inspect active, Time Travel, Fail-safe, and clone-retained storage. `ACCOUNT_USAGE` is delayed, and permissions are required to access this view:
 
 ```sql
-SNOWFLAKE.ACCOUNT_USAGE.TABLE_STORAGE_METRICS
+SELECT
+    table_catalog,
+    table_schema,
+    table_name,
+    active_bytes,
+    time_travel_bytes,
+    failsafe_bytes,
+    retained_for_clone_bytes
+FROM SNOWFLAKE.ACCOUNT_USAGE.TABLE_STORAGE_METRICS
+WHERE table_catalog = 'STORAGE_MONITOR_LAB'
+  AND table_schema = 'DEMO'
+ORDER BY table_name;
 ```
+
+These categories are not interchangeable with logical row counts, and the metric view may lag behind changes.
 
 Capture:
 
