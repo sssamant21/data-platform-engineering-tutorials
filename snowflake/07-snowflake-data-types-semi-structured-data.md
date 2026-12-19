@@ -165,6 +165,8 @@ SELECT TRY_PARSE_JSON('{"name":"Alice"');
 Invalid input returns NULL.
 
 ## 22. Practical mixed-type problem
+
+**External dataset example (not part of the lab):** The `DAP.L2.EMPI` examples in this section and the JSON validation section below assume an existing application dataset and appropriate read privileges. They are illustrative production-diagnostics queries, not self-contained lab steps. Skip them if the database is unavailable; use the `API_EVENTS` and `PATIENT_EVENT` examples for the runnable exercises.
 A semi-structured column can contain different runtime types. Inspect them rather than assuming consistency.
 
 ```sql
