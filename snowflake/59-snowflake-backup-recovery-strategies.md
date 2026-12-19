@@ -120,8 +120,7 @@ backup strategy.
 
 ## 59.18 Layer 5 --- Replication
 
-Replication addresses region-level, cross-region/cross-cloud,
-account-level, and business-continuity recovery requirements.
+Replication can support region-level, cross-region/cross-cloud, account-level, and business-continuity recovery requirements **for supported objects and configurations**. It is asynchronous, may require eligible Snowflake editions/features, and does not automatically provide a complete account recovery or prevent logical corruption from being replicated. Define and test actual replication lag, failover prerequisites, object coverage, dependencies, and RPO/RTO before claiming disaster-recovery readiness.
 
 ## 59.19 Layer 6 --- Source-System Replay
 
@@ -143,8 +142,7 @@ requirements.
 
 ## 59.22 Export Is Not Automatically a Backup
 
-Know what was exported, when, completeness, encryption, storage
-location, retention, restore procedure, and restore duration.
+Know what was exported, when, completeness, encryption, storage location, retention, restore procedure, and restore duration. Verify that the recovery set includes required DDL, access controls, object dependencies, and a consistent recovery point; data files alone may not reconstruct a working Snowflake environment.
 
 ## 59.23 Recovery Scenario Matrix
 
@@ -313,6 +311,8 @@ objects, perform controlled DML, and inspect grants.
 
 ## 59.49 Recovery Warehouse
 
+**Optional, approval-required example:** create this warehouse only in an authorized environment after checking whether `RECOVERY_WH` already exists, validating privileges, selecting an approved size and resource monitor, and establishing cost ownership. Do not run blindly against production.
+
 ``` sql
 CREATE WAREHOUSE RECOVERY_WH
 WITH
@@ -409,6 +409,8 @@ validation, and final state.
 
 ## 59.65 Recovery Drill
 
+Run this only in a dedicated non-production schema using unique lab object names; confirm they do not already exist. Never reuse a generic table name in production.
+
 ``` sql
 CREATE TABLE RECOVERY_TEST (
     ID NUMBER,
@@ -441,6 +443,13 @@ BEFORE (
 SELECT *
 FROM RECOVERY_TEST_CLONE
 ORDER BY ID;
+```
+
+After capturing evidence and completing the drill, remove only lab-owned objects with approved cleanup:
+
+```sql
+DROP TABLE IF EXISTS RECOVERY_TEST_CLONE;
+DROP TABLE IF EXISTS RECOVERY_TEST;
 ```
 
 ## 59.67 Recovery Drill Acceptance Criteria
