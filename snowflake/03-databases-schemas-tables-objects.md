@@ -450,6 +450,9 @@ Namespace and identifier behavior are therefore troubleshooting concepts, not ju
 
 ## 16. Hands-On Lab
 
+**Prerequisites:** Use a dedicated training account and confirm that `SNOWFLAKE_TUTORIAL` is a lab-owned database. The `IF NOT EXISTS` statements reuse existing objects rather than guaranteeing an empty environment. Run `SHOW DATABASES LIKE 'SNOWFLAKE_TUTORIAL'` before setup and never run the earlier unguarded `CREATE DATABASE` example against an existing shared database.
+
+
 Build:
 
 ```text
@@ -503,6 +506,8 @@ SELECT
     CURRENT_DATABASE(),
     CURRENT_SCHEMA();
 ```
+
+**Expected lab results:** The metadata query lists the schemas and tables visible to your active role. Creating a schema does not automatically create its example tables; run the earlier data-flow exercise first if you want the complete `RAW` → `STAGING` → `CURATED` hierarchy. Keep this shared tutorial database for subsequent chapters rather than dropping it.
 
 ## Practical explanation: namespaces and safe operations
 
