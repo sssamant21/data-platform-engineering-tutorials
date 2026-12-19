@@ -885,7 +885,15 @@ UNSET MASKING POLICY;
 
 Query as the analyst and observe that raw data can become visible if SELECT access remains.
 
-Reapply the policy after the test.
+Immediately reapply the policy in the same controlled maintenance exercise:
+
+```sql
+ALTER TABLE masking_lab.data.customer
+MODIFY COLUMN email
+SET MASKING POLICY masking_lab.policies.email_mask;
+```
+
+Verify the analyst still sees `***MASKED***` and confirm the column's policy association. **Do not run this removal test on production or real sensitive data**: while the policy is unset, existing SELECT access can reveal raw values, and a failed or interrupted lab session may leave the column exposed. Prefer a disposable table populated only with synthetic values.
 
 ## 101. Cleanup
 
