@@ -319,6 +319,9 @@ For conversion errors, identify actual source values, expected types, and where 
 Check valid JSON, TYPEOF, string vs VARIANT, OBJECT vs ARRAY, path existence, FLATTEN target, and cross-row type consistency.
 
 ## 43. Hands-on structured lab
+
+**Prerequisites:** Run in a dedicated lab account with a role authorized to create objects. Confirm that `SNOWFLAKE_TUTORIAL.DATA_TYPES` is a lab-owned schema and does not already contain `CLAIM` or `PATIENT_EVENT`. These exercises use synthetic data and do not require the external `DAP.L2.EMPI` dataset discussed earlier.
+
 ```sql
 CREATE DATABASE IF NOT EXISTS SNOWFLAKE_TUTORIAL;
 CREATE SCHEMA IF NOT EXISTS SNOWFLAKE_TUTORIAL.DATA_TYPES;
@@ -394,7 +397,12 @@ FROM PATIENT_EVENT
 GROUP BY 1;
 ```
 
+**Expected results:** The `CLAIM` query returns one claim for member M100. The JSON payload reports `OBJECT`; extracting fields returns patient 1001 and Alice. `FLATTEN` returns two addresses (Charlotte and Atlanta). The malformed JSON example returns SQL `NULL`, while the valid JSON example returns a `VARIANT` object. The production validation queries report one row with an object payload and an array-valued addresses field.
+
 ## 49. Cleanup
+
+Only drop the two synthetic tables after verifying that this chapter created them. Preserve the database and schema for other chapters.
+
 ```sql
 DROP TABLE IF EXISTS SNOWFLAKE_TUTORIAL.DATA_TYPES.CLAIM;
 DROP TABLE IF EXISTS SNOWFLAKE_TUTORIAL.DATA_TYPES.PATIENT_EVENT;
