@@ -338,9 +338,10 @@ INSERT INTO PERMANENT_CUSTOMER VALUES (1, 'Alice');
 INSERT INTO TRANSIENT_CUSTOMER VALUES (2, 'Bob');
 INSERT INTO TEMP_CUSTOMER VALUES (3, 'Carol');
 
-SELECT * FROM PERMANENT_CUSTOMER;
-SELECT * FROM TRANSIENT_CUSTOMER;
-SELECT * FROM TEMP_CUSTOMER;
+SELECT * FROM SNOWFLAKE_TUTORIAL.TABLE_TYPES.PERMANENT_CUSTOMER;
+SELECT * FROM SNOWFLAKE_TUTORIAL.TABLE_TYPES.TRANSIENT_CUSTOMER;
+-- Expected failure after reconnect: temporary table no longer exists.
+SELECT * FROM SNOWFLAKE_TUTORIAL.TABLE_TYPES.TEMP_CUSTOMER;
 ```
 
 **Expected results:** Each table returns one customer row: Alice from the permanent table, Bob from the transient table, and Carol from the temporary table. The temporary table is accessible only in the session where it was created.
@@ -360,7 +361,7 @@ ORDER BY TABLE_NAME;
 ```
 
 ## 30. Test session behavior
-End the session and reconnect. Then query:
+End the session and reconnect **using the same role with access to the lab schema**. Temporary tables disappear when their creating session ends; permanent and transient tables persist. Use fully qualified names below so this test does not depend on the new session's database/schema context. The third query is expected to fail with an object-not-found or authorization-style error because the temporary table no longer exists.
 
 ```sql
 SELECT * FROM PERMANENT_CUSTOMER;
