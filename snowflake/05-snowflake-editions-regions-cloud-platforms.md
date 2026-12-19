@@ -488,7 +488,9 @@ SELECT
     CURRENT_SCHEMA();
 ```
 
-### Step 3 — Inspect organization accounts
+### Step 3 — Inspect organization accounts (optional)
+
+**Privilege prerequisite:** This query requires organization usage visibility and may not work for ordinary learner roles. If it returns an authorization error, skip it; Steps 1 and 2 remain valid. Organization usage data is not necessarily current, so confirm the edition with an authorized administrator before using edition-restricted features.
 
 If your role has access:
 
