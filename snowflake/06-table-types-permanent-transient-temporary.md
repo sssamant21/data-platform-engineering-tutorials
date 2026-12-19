@@ -401,13 +401,17 @@ If a staging table is dropped unexpectedly:
 ```
 
 ## 34. Cleanup
+
+Run these statements only in the same dedicated lab session/schema after confirming ownership. Fully qualified names avoid accidentally dropping similarly named objects in another schema. The temporary table can be dropped only in the session that created it.
+
 ```sql
-DROP TABLE IF EXISTS PERMANENT_CUSTOMER;
-DROP TABLE IF EXISTS TRANSIENT_CUSTOMER;
-DROP TABLE IF EXISTS TEMP_CUSTOMER;
+SELECT CURRENT_DATABASE(), CURRENT_SCHEMA(), CURRENT_ROLE();
+DROP TABLE IF EXISTS SNOWFLAKE_TUTORIAL.TABLE_TYPES.PERMANENT_CUSTOMER;
+DROP TABLE IF EXISTS SNOWFLAKE_TUTORIAL.TABLE_TYPES.TRANSIENT_CUSTOMER;
+DROP TABLE IF EXISTS SNOWFLAKE_TUTORIAL.TABLE_TYPES.TEMP_CUSTOMER;
 ```
 
-If no other tutorial lab uses the database:
+**Shared-lab safety:**
 
 **Do not drop `SNOWFLAKE_TUTORIAL` as routine cleanup.** The setup uses `CREATE DATABASE IF NOT EXISTS`, so that database may predate this lab or contain objects from other chapters. Leave the database and schema intact. Remove them separately only if an authorized administrator has verified exclusive lab ownership and no unrelated objects.
 
