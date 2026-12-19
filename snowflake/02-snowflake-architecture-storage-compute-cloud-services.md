@@ -393,6 +393,9 @@ Each workload can have its own size, lifecycle settings, scaling behavior, monit
 
 ## 17. Hands-On Lab
 
+**Prerequisites:** Use an isolated training account and a role authorized to create warehouses. The three warehouse names below are reserved for this chapter; verify they do not already exist before running the setup. Creating or resuming warehouses can incur compute charges. These exercises demonstrate workload isolation, not actual concurrent performance benchmarking.
+
+
 ```sql
 CREATE WAREHOUSE TUTORIAL_ETL_WH
     WAREHOUSE_SIZE = 'XSMALL'
@@ -433,6 +436,8 @@ Different Compute
 ```
 
 ## 18. Cleanup
+
+**Safety:** Verify that each warehouse was created by this lab and is not used by another learner or application. Do not drop shared warehouses. Run cleanup only after the exercise is complete.
 
 ```sql
 DROP WAREHOUSE IF EXISTS TUTORIAL_ETL_WH;
