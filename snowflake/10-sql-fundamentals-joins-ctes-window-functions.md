@@ -811,4 +811,4 @@ Do not use DISTINCT to hide broken joins. Understand cardinality before changing
 - https://docs.snowflake.com/en/user-guide/functions-window-using
 - https://docs.snowflake.com/en/sql-reference/constructs/qualify
 - https://docs.snowflake.com/en/sql-reference/sql/merge
-- https://docs.snowflake.com/en/user-guide/ui-query-profile
+- https://docs.snowflake.com/en/user-guide/ui-snowsight-activity
