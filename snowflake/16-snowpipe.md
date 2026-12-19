@@ -158,7 +158,7 @@ Before creating Snowpipe, confirm that Snowflake can successfully access and lis
 
 A pipe contains the `COPY INTO` statement Snowflake uses to ingest files.
 
-Example:
+Example (requires an external stage with cloud event notifications configured; `AUTO_INGEST=TRUE` is not a generic switch for internal stages):
 
 ```sql
 CREATE OR REPLACE PIPE raw.orders_pipe
@@ -167,6 +167,8 @@ AS
 COPY INTO raw.orders
 FROM @raw.orders_stage;
 ```
+
+Before enabling this in production, configure the cloud notification integration and verify the stage is external. The pipe alone does not create the cloud-side event subscription or permissions.
 
 Inspect the pipe:
 
