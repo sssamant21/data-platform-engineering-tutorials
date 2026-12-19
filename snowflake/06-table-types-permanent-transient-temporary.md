@@ -438,7 +438,6 @@ Use a **permanent table** for business-critical curated data requiring applicabl
 Table type is a **recovery, lifecycle, architecture, and cost decision**, not just a `CREATE TABLE` option.
 
 ## Technical references
-- Snowflake table considerations: https://docs.snowflake.com/en/user-guide/tables-considerations
 - Temporary and transient tables: https://docs.snowflake.com/en/user-guide/tables-temp-transient
 - Time Travel: https://docs.snowflake.com/en/user-guide/data-time-travel
 - Fail-safe: https://docs.snowflake.com/en/user-guide/data-failsafe
