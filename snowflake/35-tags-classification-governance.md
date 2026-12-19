@@ -960,7 +960,15 @@ Do not tag it initially. Run the governance inventory. The new column should app
 
 ## 109. Remediate
 
-Apply the organization's appropriate classification/tag.
+For this synthetic lab, treat date of birth as PII and apply the approved classification explicitly:
+
+```sql
+ALTER TABLE governance_lab.data.customer
+MODIFY COLUMN date_of_birth
+SET TAG governance_lab.governance.data_classification = 'PII';
+```
+
+Re-run the governance inventory and verify that `DATE_OF_BIRTH` is classified. In production, the classification must be approved by the data owner and Security/Compliance; do not assume all newly added columns have the same sensitivity. **Tags are metadata, not access controls**: classification alone does not mask a column or restrict SELECT. Enforce access separately through RBAC and, where required, masking and row-access policies.
 
 ```text
 New column
