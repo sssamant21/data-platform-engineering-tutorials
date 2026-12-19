@@ -272,7 +272,7 @@ SELECT
 FROM SNOWFLAKE.ORGANIZATION_USAGE.ACCOUNTS;
 ```
 
-Access requires appropriate privileges, and organization usage views can have latency.
+Access requires appropriate organization-level privileges. `SNOWFLAKE.ORGANIZATION_USAGE.ACCOUNTS` can lag by up to **24 hours**, so do not rely on it for immediate verification after an edition or account change. If you lack organization-level access, ask an authorized account/organization administrator to verify the edition in Snowsight or the organization account.
 
 ## 13. Account Identity
 
