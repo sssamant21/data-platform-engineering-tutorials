@@ -504,6 +504,12 @@ SELECT
     CURRENT_SCHEMA();
 ```
 
+## Practical explanation: namespaces and safe operations
+
+A database groups schemas, and a schema groups tables, views, and other objects. Session context determines how Snowflake resolves an unqualified name. For example, `UPDATE CUSTOMER` could target a different table after `USE SCHEMA` changes; production scripts should therefore use fully qualified object names and verify the active account and role. Qualification does not bypass access controls.
+
+**Expected behavior:** `SHOW` and `INFORMATION_SCHEMA` generally reflect objects visible to the active role. An object-not-found error can mean a wrong database/schema, a quoted case-sensitive identifier, or insufficient privileges. **Production practice:** separate environments, standardize naming, and review object ownership and grants before DDL.
+
 ## 17. Production Takeaways
 
 ```text
