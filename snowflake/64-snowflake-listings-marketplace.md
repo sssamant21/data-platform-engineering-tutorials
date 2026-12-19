@@ -70,8 +70,10 @@ CREATE SCHEMA IF NOT EXISTS PROD_DB.DATA_PRODUCTS;
 
 ## 64.12 Consumer-Facing Secure View
 
+Confirm the target view name is unused before creation. For an existing published product, use a versioned view and approved consumer migration rather than replacing the current contract in place.
+
 ``` sql
-CREATE OR REPLACE SECURE VIEW
+CREATE SECURE VIEW
 PROD_DB.DATA_PRODUCTS.CUSTOMER_MARKET_SUMMARY AS
 SELECT
     STATE,
@@ -551,8 +553,10 @@ patient-level PHI out of the product.
 
 ## 64.89 Build Aggregated Product
 
+**Privacy review required before publishing:** aggregated healthcare counts may still disclose sensitive information through small cells, rare diagnoses, differencing across releases, or combinations of dimensions. The following query is a **draft internal dataset**, not a publishable de-identified product. Define and validate an approved minimum cell size, suppression/aggregation strategy, complementary suppression, and re-identification risk assessment with Privacy/Compliance before any listing is exposed.
+
 ``` sql
-CREATE OR REPLACE SECURE VIEW
+CREATE SECURE VIEW
 PROD_DB.DATA_PRODUCTS.HEALTHCARE_MARKET_SUMMARY AS
 SELECT
     STATE,
@@ -585,14 +589,16 @@ FROM PROD_DB.DATA_PRODUCTS.HEALTHCARE_MARKET_SUMMARY;
 
 ## 64.92 Consumer Sample Query
 
+**Aggregation caveat:** `PATIENT_COUNT` is a distinct count *within each state/month/diagnosis category*. Summing these values across diagnosis categories can double-count patients with multiple diagnoses. The example below therefore reports **category-level counts** rather than a misleading monthly unique-patient total. For monthly unique patients, calculate `COUNT(DISTINCT PATIENT_ID)` at the monthly grain in the provider's approved source before applying privacy controls.
+
 ``` sql
 SELECT
     SERVICE_MONTH,
-    SUM(PATIENT_COUNT) AS PATIENT_COUNT
+    DIAGNOSIS_CATEGORY,
+    PATIENT_COUNT AS PATIENTS_IN_CATEGORY
 FROM <LISTING_DATABASE>.DATA_PRODUCTS.HEALTHCARE_MARKET_SUMMARY
 WHERE STATE = 'NC'
-GROUP BY SERVICE_MONTH
-ORDER BY SERVICE_MONTH;
+ORDER BY SERVICE_MONTH, DIAGNOSIS_CATEGORY;
 ```
 
 ## 64.93 Validate Privacy Boundary
