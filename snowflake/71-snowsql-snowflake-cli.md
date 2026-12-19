@@ -129,8 +129,7 @@ snow connection test -c prod
 snow connection set-default prod
 ```
 
-For production engineering, explicitly specifying the connection is
-often safer than relying on an implicit default.
+For production engineering, explicitly specifying the connection is often safer than relying on an implicit default. **Do not make `prod` the default connection on a shared workstation or automation runner.** Use separate least-privilege connection profiles and verify the resolved account and role before every change.
 
 # Connection Configuration
 
@@ -156,7 +155,7 @@ database = "PROD_DB"
 schema = "PUBLIC"
 ```
 
-Authentication depends on the selected method.
+Authentication depends on the selected method. This TOML example intentionally contains **no password, private key, or token**. Do not commit a populated local connection configuration to Git, print credentials in CI logs, or assume that SnowSQL and Snowflake CLI share the same connection configuration.
 
 # Credential Security
 
@@ -328,8 +327,7 @@ snow sql -c prod \
 
 ## 71.38 Choose Output for Consumer
 
-Use table output for human investigation, JSON for automation, and CSV
-for exports/downstream tooling where appropriate.
+Use table output for human investigation, JSON for automation, and CSV for exports/downstream tooling where appropriate. **Avoid `SELECT *` exports of production tables containing PHI/PII or secrets.** Export only approved columns, restrict destination permissions, and define retention/deletion for generated files.
 
 # Variables
 
@@ -487,8 +485,7 @@ SELECT
 
 ## 71.56 Human Confirmation
 
-Verify account, region, role, change ticket, and SQL before executing
-high-risk production work.
+Verify account, region, role, change ticket, and SQL before executing high-risk production work. A `SELECT CURRENT_ACCOUNT_NAME()` statement is **observational, not a fail-closed deployment guard**. In automation, compare returned values against explicit approved account/region/role allowlists, stop on mismatches or query errors, and require change approval before any mutating SQL. Do not proceed merely because the precheck query returned a row.
 
 # Automation
 
