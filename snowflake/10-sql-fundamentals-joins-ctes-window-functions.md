@@ -365,6 +365,9 @@ SELECT CUSTOMER_ID FROM SOURCE_B;
 Useful for migration reconciliation.
 
 ## 45. INSERT
+
+**Illustrative DML example:** This and the following `UPDATE`/`DELETE` examples use string customer IDs such as `C100`. The later hands-on lab uses numeric customer IDs, so do not paste these statements into that lab unchanged. For a runnable, isolated DML exercise, use the dedicated section after the reconciliation lab.
+
 ```sql
 INSERT INTO CUSTOMER (CUSTOMER_ID,CUSTOMER_NAME,STATUS)
 VALUES ('C100','Alice','ACTIVE');
@@ -673,12 +676,56 @@ SELECT CUSTOMER_ID FROM SOURCE_CUSTOMER;
 ```
 The first query identifies 3 as missing from target; the second identifies 5 as unexpected in target.
 
-## 75. Cleanup
+## 74A. Runnable DML and transaction lab
+
+This optional exercise is **self-contained** after the Chapter 10 lab setup. It uses a separate table so the earlier reporting examples and reconciliation results are not changed. Run only in your dedicated `SNOWFLAKE_TUTORIAL.SQL_LAB` schema.
+
 ```sql
-DROP TABLE IF EXISTS CUSTOMER;
-DROP TABLE IF EXISTS ORDERS;
-DROP TABLE IF EXISTS SOURCE_CUSTOMER;
-DROP TABLE IF EXISTS TARGET_CUSTOMER;
+CREATE OR REPLACE TABLE SNOWFLAKE_TUTORIAL.SQL_LAB.CUSTOMER_DML_PRACTICE (
+    CUSTOMER_ID NUMBER,
+    CUSTOMER_NAME VARCHAR,
+    STATUS VARCHAR
+);
+
+INSERT INTO SNOWFLAKE_TUTORIAL.SQL_LAB.CUSTOMER_DML_PRACTICE
+    (CUSTOMER_ID, CUSTOMER_NAME, STATUS)
+VALUES (101, 'Alice', 'ACTIVE'), (102, 'Bob', 'ACTIVE');
+
+-- Preview the exact target before changing data.
+SELECT * FROM SNOWFLAKE_TUTORIAL.SQL_LAB.CUSTOMER_DML_PRACTICE
+WHERE CUSTOMER_ID = 101;
+
+BEGIN TRANSACTION;
+UPDATE SNOWFLAKE_TUTORIAL.SQL_LAB.CUSTOMER_DML_PRACTICE
+SET STATUS = 'INACTIVE'
+WHERE CUSTOMER_ID = 101;
+
+-- Inspect the change within this transaction.
+SELECT * FROM SNOWFLAKE_TUTORIAL.SQL_LAB.CUSTOMER_DML_PRACTICE
+ORDER BY CUSTOMER_ID;
+
+-- Practice rollback rather than committing a change.
+ROLLBACK;
+
+-- Alice must be ACTIVE again.
+SELECT * FROM SNOWFLAKE_TUTORIAL.SQL_LAB.CUSTOMER_DML_PRACTICE
+ORDER BY CUSTOMER_ID;
+
+DROP TABLE IF EXISTS SNOWFLAKE_TUTORIAL.SQL_LAB.CUSTOMER_DML_PRACTICE;
+```
+
+**Expected results:** The first SELECT returns customer 101 as ACTIVE; the SELECT inside the transaction shows INACTIVE; the final SELECT after `ROLLBACK` shows ACTIVE again. The practice table is removed at the end. Do not run this exercise in a shared schema or reuse the table name for real data.
+
+## 75. Cleanup
+
+Confirm the dedicated lab account, schema, and object ownership before executing. These statements intentionally preserve the database and schema, which may be shared by other chapters.
+
+```sql
+SELECT CURRENT_DATABASE(), CURRENT_SCHEMA(), CURRENT_ROLE();
+DROP TABLE IF EXISTS SNOWFLAKE_TUTORIAL.SQL_LAB.CUSTOMER;
+DROP TABLE IF EXISTS SNOWFLAKE_TUTORIAL.SQL_LAB.ORDERS;
+DROP TABLE IF EXISTS SNOWFLAKE_TUTORIAL.SQL_LAB.SOURCE_CUSTOMER;
+DROP TABLE IF EXISTS SNOWFLAKE_TUTORIAL.SQL_LAB.TARGET_CUSTOMER;
 ```
 
 ## 76. Troubleshooting checklist
