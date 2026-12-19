@@ -10,6 +10,8 @@ All ten chapter files were inspected and received targeted technical or safety i
 
 **Documentation inventory:** 52 URL occurrences across the ten files, all under `https://docs.snowflake.com/`. This is a domain and inventory check, **not** a complete live HTTP/accessibility or page-content verification.
 
+**Live documentation spot-check:** Five referenced pages were opened successfully and matched their intended subjects: key concepts, `CREATE SEQUENCE`, materialized views, constraints overview, and `MERGE`. This confirms **5 pages only**; the other referenced URLs remain unverified for live accessibility and target relevance.
+
 ## Chapter status
 
 | Chapter | Review notes |
