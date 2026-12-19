@@ -959,9 +959,10 @@ GRANT USAGE ON WAREHOUSE <lab_warehouse> TO ROLE lab_reader;
 GRANT USAGE ON DATABASE rbac_lab TO ROLE lab_writer;
 GRANT USAGE ON SCHEMA rbac_lab.data TO ROLE lab_writer;
 GRANT INSERT, UPDATE, DELETE ON TABLE rbac_lab.data.customers TO ROLE lab_writer;
+GRANT USAGE ON WAREHOUSE <lab_warehouse> TO ROLE lab_writer;
 ```
 
-Grant required warehouse privileges as appropriate.
+Replace `<lab_warehouse>` with an approved lab warehouse. A role needs warehouse USAGE to execute these queries; without it, tests can fail for compute-access reasons rather than the intended table privilege.
 
 ---
 
@@ -1021,7 +1022,7 @@ DELETE FROM rbac_lab.data.customers
 WHERE customer_id = 1;
 ```
 
-It should fail because the reader role does not have DELETE.
+It should fail because the reader role does not have DELETE. Confirm that the reader role is actually granted to your current test user and that the session uses the intended role and an accessible warehouse; otherwise an unrelated authorization error can invalidate the test.
 
 This is a successful least-privilege test.
 
