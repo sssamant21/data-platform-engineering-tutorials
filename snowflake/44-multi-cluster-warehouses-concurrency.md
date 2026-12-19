@@ -1629,11 +1629,26 @@ All data is synthetic.
 
 Adjust the row count to match your approved lab budget.
 
-## 103. Disable Persisted Result Reuse
+## 103. Create an Isolated Lab Warehouse and Disable Persisted Result Reuse
+
+Record the current warehouse and session parameter value before changing them. Use an authorized role and confirm the Snowflake edition supports multi-cluster warehouses before starting the multi-cluster portion.
 
 ```sql
+SHOW PARAMETERS LIKE 'USE_CACHED_RESULT' IN SESSION;
+
+CREATE WAREHOUSE concurrency_lab_wh
+  WAREHOUSE_SIZE = 'XSMALL'
+  MIN_CLUSTER_COUNT = 1
+  MAX_CLUSTER_COUNT = 1
+  AUTO_SUSPEND = 60
+  AUTO_RESUME = TRUE
+  INITIALLY_SUSPENDED = TRUE;
+
+USE WAREHOUSE concurrency_lab_wh;
 ALTER SESSION SET USE_CACHED_RESULT = FALSE;
 ```
+
+Use a unique warehouse name that does not already exist. A single-cluster baseline can be run without enabling multiple clusters; check edition eligibility before the scaling step.
 
 ## 104. Representative Query
 
@@ -1684,7 +1699,7 @@ For each query, capture query ID, start time, queue time, execution time, and to
 
 If your Snowflake edition and lab environment support multi-cluster warehouses, configure a controlled range using current Snowflake-supported syntax.
 
-Conceptually:
+For the dedicated lab warehouse:
 
 ```sql
 ALTER WAREHOUSE concurrency_lab_wh
@@ -1694,7 +1709,7 @@ SET
     SCALING_POLICY = 'STANDARD';
 ```
 
-Validate syntax and account support first.
+Confirm edition support and budget approval first. A second cluster increases credit consumption while active; do not assume multi-cluster scaling improves the execution time of one slow query.
 
 ## 109. Repeat Concurrent Workload
 
@@ -1743,9 +1758,13 @@ Do not perform unnecessary load merely to observe scaling.
 
 ## 113. Restore Session
 
+Restore the original `USE_CACHED_RESULT` setting captured in step 103, rather than assuming it was `TRUE`. If it was `TRUE`, run:
+
 ```sql
 ALTER SESSION SET USE_CACHED_RESULT = TRUE;
 ```
+
+If it was `FALSE`, leave it disabled. Switch back to the original warehouse before cleanup.
 
 ## 114. Cleanup
 
@@ -1753,7 +1772,13 @@ ALTER SESSION SET USE_CACHED_RESULT = TRUE;
 DROP DATABASE IF EXISTS concurrency_lab;
 ```
 
-Restore the lab warehouse configuration to its approved baseline.
+If `CONCURRENCY_LAB_WH` was created exclusively for this exercise, confirm no other workloads depend on it and drop it:
+
+```sql
+DROP WAREHOUSE IF EXISTS concurrency_lab_wh;
+```
+
+Never drop an existing shared warehouse. If you reused an approved dedicated lab warehouse, restore its original cluster count, scaling policy, and other settings.
 
 ---
 
