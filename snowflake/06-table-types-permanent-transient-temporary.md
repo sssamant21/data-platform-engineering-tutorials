@@ -364,9 +364,10 @@ ORDER BY TABLE_NAME;
 End the session and reconnect **using the same role with access to the lab schema**. Temporary tables disappear when their creating session ends; permanent and transient tables persist. Use fully qualified names below so this test does not depend on the new session's database/schema context. The third query is expected to fail with an object-not-found or authorization-style error because the temporary table no longer exists.
 
 ```sql
-SELECT * FROM PERMANENT_CUSTOMER;
-SELECT * FROM TRANSIENT_CUSTOMER;
-SELECT * FROM TEMP_CUSTOMER;
+SELECT * FROM SNOWFLAKE_TUTORIAL.TABLE_TYPES.PERMANENT_CUSTOMER;
+SELECT * FROM SNOWFLAKE_TUTORIAL.TABLE_TYPES.TRANSIENT_CUSTOMER;
+-- Expected to fail after reconnect: the session-scoped table no longer exists.
+SELECT * FROM SNOWFLAKE_TUTORIAL.TABLE_TYPES.TEMP_CUSTOMER;
 ```
 
 Permanent and transient tables remain. The temporary table from the previous session does not.
