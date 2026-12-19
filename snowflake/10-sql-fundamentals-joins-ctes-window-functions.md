@@ -716,6 +716,58 @@ DROP TABLE IF EXISTS SNOWFLAKE_TUTORIAL.SQL_LAB.CUSTOMER_DML_PRACTICE;
 
 **Expected results:** The first SELECT returns customer 101 as ACTIVE; the SELECT inside the transaction shows INACTIVE; the final SELECT after `ROLLBACK` shows ACTIVE again. The practice table is removed at the end. Do not run this exercise in a shared schema or reuse the table name for real data.
 
+## 74B. Runnable MERGE lab
+
+This optional lab demonstrates an **idempotent upsert** using separate, synthetic tables. Run it only in the dedicated `SNOWFLAKE_TUTORIAL.SQL_LAB` schema. Confirm that neither table name already exists; `CREATE TABLE` intentionally fails rather than replacing existing data.
+
+```sql
+CREATE TABLE SNOWFLAKE_TUTORIAL.SQL_LAB.MERGE_SOURCE_PRACTICE (
+    CUSTOMER_ID NUMBER,
+    CUSTOMER_NAME VARCHAR,
+    STATUS VARCHAR
+);
+
+CREATE TABLE SNOWFLAKE_TUTORIAL.SQL_LAB.MERGE_TARGET_PRACTICE (
+    CUSTOMER_ID NUMBER,
+    CUSTOMER_NAME VARCHAR,
+    STATUS VARCHAR
+);
+
+INSERT INTO SNOWFLAKE_TUTORIAL.SQL_LAB.MERGE_SOURCE_PRACTICE
+VALUES (1, 'Alice', 'ACTIVE'), (2, 'Bob', 'ACTIVE');
+
+INSERT INTO SNOWFLAKE_TUTORIAL.SQL_LAB.MERGE_TARGET_PRACTICE
+VALUES (1, 'Alice', 'INACTIVE');
+
+-- Check for duplicate source business keys before merging.
+SELECT CUSTOMER_ID, COUNT(*) AS ROW_COUNT
+FROM SNOWFLAKE_TUTORIAL.SQL_LAB.MERGE_SOURCE_PRACTICE
+GROUP BY CUSTOMER_ID
+HAVING COUNT(*) > 1;
+
+MERGE INTO SNOWFLAKE_TUTORIAL.SQL_LAB.MERGE_TARGET_PRACTICE AS T
+USING SNOWFLAKE_TUTORIAL.SQL_LAB.MERGE_SOURCE_PRACTICE AS S
+ON T.CUSTOMER_ID = S.CUSTOMER_ID
+WHEN MATCHED THEN UPDATE SET
+    T.CUSTOMER_NAME = S.CUSTOMER_NAME,
+    T.STATUS = S.STATUS
+WHEN NOT MATCHED THEN INSERT (CUSTOMER_ID, CUSTOMER_NAME, STATUS)
+VALUES (S.CUSTOMER_ID, S.CUSTOMER_NAME, S.STATUS);
+
+SELECT CUSTOMER_ID, CUSTOMER_NAME, STATUS
+FROM SNOWFLAKE_TUTORIAL.SQL_LAB.MERGE_TARGET_PRACTICE
+ORDER BY CUSTOMER_ID;
+```
+
+**Expected results:** The duplicate-key check returns no rows. The final query returns exactly two customers: Alice (1, ACTIVE) and Bob (2, ACTIVE). Re-running **only the `MERGE` statement** with the same source rows leaves the target at two rows. Do not re-run the setup inserts without first resetting the dedicated practice tables.
+
+**Cleanup (only after verifying lab ownership):**
+
+```sql
+DROP TABLE IF EXISTS SNOWFLAKE_TUTORIAL.SQL_LAB.MERGE_SOURCE_PRACTICE;
+DROP TABLE IF EXISTS SNOWFLAKE_TUTORIAL.SQL_LAB.MERGE_TARGET_PRACTICE;
+```
+
 ## 75. Cleanup
 
 Confirm the dedicated lab account, schema, and object ownership before executing. These statements intentionally preserve the database and schema, which may be shared by other chapters.
