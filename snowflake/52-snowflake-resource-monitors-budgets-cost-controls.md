@@ -133,7 +133,7 @@ SUSPEND
 SUSPEND_IMMEDIATE
 ```
 
-Resource monitors are especially useful when organizations want to enforce warehouse credit limits.
+Resource monitors are especially useful when organizations want to enforce warehouse credit limits. **Scope limitation:** they do not provide a universal account-wide hard cap on all Snowflake charges. Serverless features, storage, and other consumption categories need separate cost monitoring and budget controls. Trigger evaluation is not instantaneous, so credit quotas are guardrails rather than guaranteed billing ceilings.
 
 ---
 
@@ -395,7 +395,7 @@ A stronger control is:
 SUSPEND
 ```
 
-This can prevent additional warehouse credit consumption after the resource-monitor threshold is exceeded according to Snowflake's resource-monitor behavior.
+`SUSPEND` prevents additional queries from starting on affected warehouses, while already-running statements are allowed to finish. Credits can therefore exceed the configured quota. The action is not equivalent to an immediate cancellation of all running work.
 
 Example:
 
@@ -478,7 +478,7 @@ TRIGGERS
     ON 110 PERCENT DO SUSPEND_IMMEDIATE;
 ```
 
-The exact thresholds should reflect workload criticality.
+The exact thresholds should reflect workload criticality. **Important:** after the 100% `SUSPEND` trigger, no new queries can start, but existing queries can continue and may push usage above 110%, causing `SUSPEND_IMMEDIATE` to cancel them. This escalation is intentional and can disrupt in-flight workloads. Verify the operational consequences and obtain approval before assigning this monitor to a warehouse.
 
 ---
 
@@ -1159,6 +1159,8 @@ Possible containment action:
 ```sql
 ALTER WAREHOUSE DEV_WH SUSPEND;
 ```
+
+A manual warehouse suspension is an operational action, not a resource-monitor quota reset. Confirm whether queries are still running and follow the approved incident procedure.
 
 Before suspending a production warehouse, determine:
 
