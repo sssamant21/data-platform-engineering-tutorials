@@ -127,7 +127,7 @@ Potential candidates have a large base table, repeated expensive access pattern,
 Be cautious with small tables, rare queries, highly volatile data, cases where a standard view already performs well, problems better solved by query design, or SQL shapes unsupported by materialized views.
 
 ## 21. SQL restrictions
-Materialized-view definitions are more restricted than standard views. Check current supported SQL before designing one; do not assume any CREATE VIEW definition can become CREATE MATERIALIZED VIEW.
+Materialized-view definitions are more restricted than standard views. Snowflake materialized views query a **single base table**; joins, window functions, and several other constructs are unsupported. Check the current supported SQL before designing one; do not assume any `CREATE VIEW` definition can become a materialized view.
 
 ## 22. Automatic optimizer use
 Snowflake can sometimes use a suitable materialized view when a query references the base table rather than naming the MV directly.
@@ -284,7 +284,7 @@ SELECT * FROM ACTIVE_CUSTOMER_MV ORDER BY CUSTOMER_ID;
 SHOW MATERIALIZED VIEWS;
 ```
 
-The tiny lab demonstrates object behavior, not realistic performance.
+The tiny lab demonstrates object behavior, not realistic performance. Materialized views cannot be updated directly with `INSERT`, `UPDATE`, `DELETE`, or `MERGE`; change the underlying base table instead. Use a materialized view for eligible repeated single-table query patterns, not as a replacement for a multi-table transformation pipeline.
 
 ## 43. Inspect all three
 ```sql
