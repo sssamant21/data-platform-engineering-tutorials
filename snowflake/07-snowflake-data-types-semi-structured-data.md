@@ -400,6 +400,12 @@ DROP TABLE IF EXISTS SNOWFLAKE_TUTORIAL.DATA_TYPES.CLAIM;
 DROP TABLE IF EXISTS SNOWFLAKE_TUTORIAL.DATA_TYPES.PATIENT_EVENT;
 ```
 
+## Practical explanation: validating semi-structured records
+
+A `VARIANT` field can contain an array in one row and a string in another. Use `TYPEOF` to inspect the runtime representation before applying `FLATTEN`. `PARSE_JSON` requires valid JSON; `TRY_PARSE_JSON` returns SQL `NULL` when parsing fails, which should be counted and investigated rather than ignored.
+
+**Expected behavior:** `FLATTEN` can produce multiple rows for each input record and therefore change join cardinality. SQL `NULL`, JSON null, and absent fields require careful handling. **Production practice:** use typed columns for stable business attributes, validate ingestion contracts, and keep explicit data-quality checks for evolving JSON payloads.
+
 ## 50. Production takeaways
 Choose types by business meaning. Use exact numeric types when exact decimal arithmetic is required. Define timestamp semantics deliberately. Use TRY_TO_* for malformed source values, VARIANT for flexible/nested raw ingestion, TYPEOF for troubleshooting, TRY_PARSE_JSON for validation, and FLATTEN for arrays. Do not publish an uncontrolled mixture of ARRAY, OBJECT, and VARCHAR-encoded JSON as a curated contract.
 
