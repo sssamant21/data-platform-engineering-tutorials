@@ -2374,8 +2374,10 @@ Use a non-production Snowflake environment.
 
 ## 130. Database
 
+Choose a unique lab database name and confirm it does not already exist. Avoid `CREATE OR REPLACE DATABASE`, which would destroy an existing database:
+
 ```sql
-CREATE OR REPLACE DATABASE observability_lab;
+CREATE DATABASE observability_lab;
 ```
 
 ---
@@ -2568,9 +2570,40 @@ Do not copy historical syntax blindly into production.
 
 # Part 131 — Native Alert Design
 
-## 143. Conceptual Definition
+## 143. Executable Lab Alert
 
-Design an alert equivalent to:
+With a role authorized to create alerts and use an approved warehouse, create a scheduled alert that logs a synthetic failure. Replace `LAB_WH` with an existing **dedicated, approved non-production warehouse**; do not use a shared production warehouse. Scheduled alerts incur compute charges.
+
+```sql
+CREATE ALERT observability_lab.monitoring.pipeline_failure_alert
+  WAREHOUSE = LAB_WH
+  SCHEDULE = '5 MINUTE'
+  IF (EXISTS (
+    SELECT 1
+    FROM observability_lab.app.pipeline_status
+    WHERE status <> 'SUCCESS'
+       OR last_success_time < DATEADD(minute, -30, CURRENT_TIMESTAMP())
+  ))
+  THEN
+    INSERT INTO observability_lab.monitoring.alert_events
+    SELECT CURRENT_TIMESTAMP(), 'LAB_PIPELINE_FAILURE', 'HIGH',
+           pipeline_name, status, 'Synthetic pipeline is failed or stale'
+    FROM observability_lab.app.pipeline_status
+    WHERE status <> 'SUCCESS'
+       OR last_success_time < DATEADD(minute, -30, CURRENT_TIMESTAMP());
+
+-- Resume only after checking schedule, ownership, and budget:
+ALTER ALERT observability_lab.monitoring.pipeline_failure_alert RESUME;
+```
+
+The alert can write repeated events while the condition remains true. A production design needs deduplication, routing, and suppression controls. Suspend and drop this lab alert before dropping its database:
+
+```sql
+ALTER ALERT observability_lab.monitoring.pipeline_failure_alert SUSPEND;
+DROP ALERT IF EXISTS observability_lab.monitoring.pipeline_failure_alert;
+```
+
+The intended logic is equivalent to:
 
 ```text
 Every N minutes:
@@ -2671,6 +2704,12 @@ You should see the failure event and recovery event.
 # Part 137 — Query Tag Exercise
 
 ## 149. Set Query Tag
+
+Capture the existing session value first and restore it after the lab (`ALTER SESSION UNSET QUERY_TAG` if originally unset):
+
+```sql
+SHOW PARAMETERS LIKE 'QUERY_TAG' IN SESSION;
+```
 
 ```sql
 ALTER SESSION SET QUERY_TAG =
