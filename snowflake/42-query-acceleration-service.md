@@ -1411,11 +1411,23 @@ All data is synthetic.
 
 Adjust row count downward if your lab environment should use less compute.
 
-## 91. Disable Persisted Result Reuse
+## 91. Create Dedicated Lab Warehouse and Disable Persisted Result Reuse
+
+The QAS configuration below references `QAS_LAB_WH`; create it first with an authorized warehouse-administration role. The warehouse consumes credits while running, so keep auto-suspend enabled and confirm the lab budget.
 
 ```sql
+CREATE WAREHOUSE IF NOT EXISTS qas_lab_wh
+  WAREHOUSE_SIZE = 'XSMALL'
+  AUTO_SUSPEND = 60
+  AUTO_RESUME = TRUE
+  INITIALLY_SUSPENDED = TRUE;
+
+USE WAREHOUSE qas_lab_wh;
+SHOW PARAMETERS LIKE 'USE_CACHED_RESULT' IN SESSION;
 ALTER SESSION SET USE_CACHED_RESULT = FALSE;
 ```
+
+Record the original warehouse and `USE_CACHED_RESULT` value before switching; restore both afterward. A small warehouse may not produce a QAS-eligible baseline for every workload.
 
 ## 92. Baseline Query
 
@@ -1540,17 +1552,26 @@ ALTER WAREHOUSE qas_lab_wh
 SET ENABLE_QUERY_ACCELERATION = FALSE;
 ```
 
-## 104. Restore Cached Results
+## 104. Restore Session
+
+Restore the original `USE_CACHED_RESULT` setting captured in step 91, rather than assuming it was `TRUE`. If the original value was `TRUE`, run:
 
 ```sql
 ALTER SESSION SET USE_CACHED_RESULT = TRUE;
 ```
 
+If it was `FALSE`, leave it disabled. Switch back to the original warehouse after the experiment.
+
 ## 105. Cleanup
 
 ```sql
 DROP DATABASE IF EXISTS qas_lab;
+
+-- Only if this warehouse was created exclusively for this lab:
+DROP WAREHOUSE IF EXISTS qas_lab_wh;
 ```
+
+Confirm no other workload uses the warehouse before dropping it. If `QAS_LAB_WH` already existed, do not drop it; restore its original QAS configuration instead.
 
 ---
 
