@@ -538,7 +538,14 @@ Use a dedicated lab role rather than broad administrative access.
 
 ## 82. Associate Policy with Test User
 
-Associate the policy only with the dedicated test identity using currently supported Snowflake syntax. Do not experiment using the only administrative account.
+Associate the policy only with the dedicated test identity; do not experiment using the only administrative account. After validating the allowlisted source and keeping an unaffected administrator session available, use:
+
+```sql
+ALTER USER network_policy_test_user
+    SET NETWORK_POLICY = lab_network_policy;
+```
+
+Confirm the test user's effective policy and perform a new login from the approved network before attempting a negative test. A network policy can lock out a user when the observed public egress IP differs from the intended address.
 
 ## 83. Positive Test
 
@@ -554,7 +561,16 @@ If approved client is blocked, confirm public source, VPN, proxy, NAT, CIDR, rul
 
 ## 86. Cleanup
 
-Remove the test policy association before dropping dependent objects, then clean up policy, database, user, roles, and credentials in supported dependency order.
+First remove the test user's policy assignment while an unaffected administrator session is still available:
+
+```sql
+ALTER USER network_policy_test_user UNSET NETWORK_POLICY;
+DROP NETWORK POLICY IF EXISTS lab_network_policy;
+DROP USER IF EXISTS network_policy_test_user;
+DROP DATABASE IF EXISTS network_security_lab;
+```
+
+Only run cleanup for lab-owned objects after confirming they are not used elsewhere. Remove any additional lab roles and credentials separately. Do not drop an account-wide policy or a shared network rule as part of this exercise.
 
 ---
 
