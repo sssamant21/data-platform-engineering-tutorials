@@ -219,16 +219,22 @@ capabilities.
 CREATE REPLICATION GROUP PROD_DR_GROUP
     OBJECT_TYPES = DATABASES, ROLES, USERS, WAREHOUSES
     ALLOWED_DATABASES = PROD_DB
-    ALLOWED_ACCOUNTS = <SECONDARY_ACCOUNT>;
+    ALLOWED_ACCOUNTS = <ORGANIZATION>.<SECONDARY_ACCOUNT>;
 ```
 
-This is an architectural example. Validate exact current syntax and
-supported object types before execution.
+This is an architectural example, **not a ready-to-run production change**. Replace the organization/account placeholders, confirm the current syntax, supported object types, edition/feature eligibility, account permissions, and whether included objects have all required dependencies. Scope `ALLOWED_DATABASES` and `ALLOWED_ACCOUNTS` to approved targets only.
 
 ## 67.31 Secondary Group
 
-The secondary account creates the corresponding secondary replication
-object using the supported Snowflake process.
+In the **target account**, create the corresponding secondary replication group from the authorized source group, using a distinct unused local name:
+
+```sql
+-- Target-account example; replace source identifiers before use.
+CREATE REPLICATION GROUP PROD_DR_GROUP_SECONDARY
+AS REPLICA OF <ORGANIZATION>.<PRIMARY_ACCOUNT>.PROD_DR_GROUP;
+```
+
+Verify the target account, permissions, group scope, and current Snowflake feature requirements. Do not create a second primary group in the target account.
 
 ## 67.32 Initial Refresh
 
@@ -244,7 +250,13 @@ Do not stop at "refresh succeeded." Validate actual service components.
 
 ## 67.34 Replication Refresh
 
-Refresh the secondary group using the supported Snowflake mechanism.
+Refresh the **secondary group in the target account** after confirming the primary is healthy and replication is authorized:
+
+```sql
+ALTER REPLICATION GROUP PROD_DR_GROUP_SECONDARY REFRESH;
+```
+
+A successful refresh does not prove application recovery. Review replication history, object-level results, and data lag. During suspected logical corruption, coordinate with incident command before refreshing because source-side destructive changes may propagate.
 
 ## 67.35 Refresh Frequency
 
