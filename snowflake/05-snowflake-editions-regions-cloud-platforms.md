@@ -521,6 +521,12 @@ Compliance requirements:
 
 Reuse this inventory later for security, FinOps, replication, and DR exercises.
 
+## Practical explanation: cloud, region, edition, and recovery
+
+A Snowflake account is deployed in one region on one supported cloud platform. Choose its location based on residency, source-system proximity, networking, and feature availability. An organization may use another account for disaster recovery; replication does not by itself restore application connections, integrations, authentication, or downstream jobs.
+
+**Example:** A regulated healthcare workload may require a particular geographic boundary and tested RPO/RTO. Check the required edition and contractual controls before deployment; no edition alone guarantees compliance. **Production practice:** inventory account, region, edition, DR destination, failover ownership, and tested recovery procedures.
+
 ## 22. Production Takeaways
 
 ```text
