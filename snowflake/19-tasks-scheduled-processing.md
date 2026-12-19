@@ -124,7 +124,7 @@ SELECT
 FROM snowflake_tutorial.raw.task_orders;
 ```
 
-This defines a task scheduled to run every five minutes.
+This defines a task scheduled to run every five minutes. **This introductory INSERT rereads the entire source on every run and will duplicate rows in the target.** Use it only as a disposable demonstration. In production, process changes through a stream with idempotent `MERGE`/deduplication or track an explicit watermark; test retries and overlapping schedules before enabling the task.
 
 ---
 
