@@ -4,8 +4,7 @@
 
 Snowflake Fail-safe provides a Snowflake-managed recovery period for
 historical data after the Time Travel retention period has ended.
-Fail-safe is a last-resort recovery mechanism, not a normal backup or
-operational recovery strategy.
+Fail-safe is a last-resort recovery mechanism, not a normal backup or operational recovery strategy. **It is not a customer-controlled restore service and provides no guaranteed recovery point or recovery time objective (RPO/RTO).** Maintain independent, tested recovery arrangements for critical workloads.
 
 Preferred sequence:
 
@@ -25,8 +24,7 @@ cannot directly query Fail-safe data.
 
 ## 57.3 Fail-safe Duration
 
-For eligible permanent Snowflake tables, Fail-safe provides a 7-day
-Snowflake-managed recovery period after Time Travel ends.
+For eligible permanent Snowflake tables, Fail-safe provides a 7-day Snowflake-managed recovery period after Time Travel ends. This period does not mean Snowflake Support can guarantee restoration of a requested point-in-time state; eligibility and feasibility must be confirmed during the incident.
 
 ## 57.4 Fail-safe Is Not Configurable
 
@@ -123,7 +121,9 @@ SELECT
     failsafe_bytes,
     retained_for_clone_bytes
 FROM snowflake.account_usage.table_storage_metrics
-ORDER BY failsafe_bytes DESC;
+WHERE failsafe_bytes > 0
+ORDER BY failsafe_bytes DESC
+LIMIT 100;
 ```
 
 ## 57.20 Convert Fail-safe Bytes to GB
@@ -137,8 +137,12 @@ SELECT
     ROUND(time_travel_bytes / POWER(1024, 3), 2) AS time_travel_gb,
     ROUND(failsafe_bytes / POWER(1024, 3), 2) AS failsafe_gb
 FROM snowflake.account_usage.table_storage_metrics
-ORDER BY failsafe_bytes DESC;
+WHERE failsafe_bytes > 0
+ORDER BY failsafe_bytes DESC
+LIMIT 100;
 ```
+
+These table-level results can include dropped and historical table versions; `ACCOUNT_USAGE` telemetry is delayed. `FAILSAFE_BYTES` is a storage accounting metric, **not** evidence that a particular historical state is recoverable by Support. Reconcile totals with account-level storage usage before using them for billing decisions.
 
 ## 57.21 Why Fail-safe Storage Can Grow
 
@@ -227,9 +231,7 @@ promptly because the recovery opportunity is finite.
 
 ## 57.34 Contact Snowflake Support
 
-Provide account/region information, affected objects, approximate
-incident time, query ID, data-loss type, retention, business impact,
-requested recovery point, severity, and contacts.
+Provide account/region information, affected objects, approximate incident time, query ID, data-loss type, retention, business impact, requested recovery point, severity, and contacts. Preserve the current state and avoid additional destructive DDL/DML while coordinating with the incident commander and Snowflake Support. Do not send credentials, private keys, or patient/customer records in a support ticket.
 
 ## 57.35 Example Support Request
 
