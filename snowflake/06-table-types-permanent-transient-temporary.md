@@ -409,7 +409,7 @@ If a staging table is dropped unexpectedly:
 
 ## 34. Cleanup
 
-Run these statements only in the same dedicated lab session/schema after confirming ownership. Fully qualified names avoid accidentally dropping similarly named objects in another schema. The temporary table can be dropped only in the session that created it.
+Run cleanup only after confirming that the permanent and transient tables belong to this lab. Fully qualified names avoid accidentally targeting a different schema. **If you already completed the reconnect test in Section 30, the original temporary table has disappeared and needs no cleanup.** If you have not reconnected, you can drop that temporary table in its creating session. Do not create or drop a new table merely to make cleanup succeed; a temporary table can shadow a permanent table with the same name in the same schema, so check object identity and session context before issuing `DROP TABLE`.
 
 ```sql
 SELECT CURRENT_DATABASE(), CURRENT_SCHEMA(), CURRENT_ROLE();
