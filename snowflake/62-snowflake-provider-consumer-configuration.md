@@ -96,7 +96,7 @@ operational objects.
 ## 62.13 Step 6 --- Create Consumer-Facing Secure View
 
 ``` sql
-CREATE OR REPLACE SECURE VIEW
+CREATE SECURE VIEW
 PROD_DB.SHARING.CUSTOMER_SUMMARY AS
 SELECT
     CUSTOMER_ID,
@@ -106,7 +106,7 @@ SELECT
 FROM PROD_DB.CUSTOMER.CUSTOMER_PROFILE;
 ```
 
-Use only approved columns.
+Use only approved columns. **Create a new versioned view name for production contract changes; do not use `CREATE OR REPLACE` against an existing consumer-facing view without an approved compatibility and rollback plan.** Confirm that the name is unused before executing this creation example.
 
 ## 62.14 Validate Secure View
 
@@ -228,7 +228,7 @@ CREATE DATABASE CUSTOMER_SHARED_DB
 FROM SHARE <PROVIDER_ACCOUNT>.CUSTOMER_DATA_SHARE;
 ```
 
-Use the exact provider/share identifier available to the consumer.
+Use the exact provider/share identifier available to the consumer. Confirm this database name is unused; this operation runs in the **consumer account** and requires the appropriate create-database privileges. Angle-bracket identifiers are placeholders, not executable SQL.
 
 ## 62.30 Verify Imported Database
 
@@ -262,6 +262,8 @@ The imported database does not provide a warehouse. The consumer
 supplies its own query compute.
 
 ## 62.35 Create Consumer Warehouse
+
+Only create a dedicated warehouse after the consumer's compute owner approves cost, sizing, and resource-monitor controls. Prefer an existing authorized warehouse when suitable.
 
 ``` sql
 CREATE WAREHOUSE IF NOT EXISTS SHARED_DATA_WH
@@ -303,7 +305,7 @@ ON DATABASE CUSTOMER_SHARED_DB
 TO ROLE CUSTOMER_SHARED_READER;
 ```
 
-Use Snowflake's applicable imported-database privilege model.
+`IMPORTED PRIVILEGES` can expose **all objects currently and subsequently available in this imported database**, not just `CUSTOMER_SUMMARY`. Treat this as a broad database-level grant: confirm the provider's entire share contract, isolate consumers by share/database where necessary, and review grants whenever the provider adds objects.
 
 ## 62.40 Grant Warehouse Usage
 
@@ -320,7 +322,7 @@ GRANT ROLE CUSTOMER_SHARED_READER
 TO USER <CONSUMER_USER>;
 ```
 
-Prefer role hierarchy over large numbers of direct user grants.
+Prefer role hierarchy over large numbers of direct user grants. Replace `<CONSUMER_USER>` with a reviewed, valid identifier; do not execute the placeholder literally.
 
 ## 62.42 Validate Consumer Role
 
