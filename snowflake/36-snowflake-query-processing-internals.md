@@ -974,24 +974,23 @@ query_processing_lab.demo.sales (
 ```sql
 INSERT INTO query_processing_lab.demo.sales
 SELECT
-    SEQ4(),
-    MOD(SEQ4(), 100000),
-    CASE MOD(SEQ4(), 4)
+    row_num,
+    MOD(row_num, 100000),
+    CASE MOD(row_num, 4)
         WHEN 0 THEN 'EAST'
         WHEN 1 THEN 'WEST'
         WHEN 2 THEN 'SOUTH'
         ELSE 'NORTH'
     END,
-    DATEADD(
-        day,
-        -MOD(SEQ4(), 365),
-        CURRENT_DATE()
-    ),
-    MOD(SEQ4(), 10000) / 100.0
-FROM TABLE(GENERATOR(ROWCOUNT => 1000000));
+    DATEADD(day, -MOD(row_num, 365), CURRENT_DATE()),
+    MOD(row_num, 10000) / 100.0
+FROM (
+    SELECT ROW_NUMBER() OVER (ORDER BY SEQ4()) - 1 AS row_num
+    FROM TABLE(GENERATOR(ROWCOUNT => 1000000))
+);
 ```
 
-The data is synthetic.
+The data is synthetic. A single generated `row_num` is reused across columns so customer, region, date, and amount are derived consistently from the same row. `ROW_NUMBER()` provides a gap-free sequence for this lab, unlike relying on repeated `SEQ4()` expressions for independent columns.
 
 ## 113. Baseline Query
 
