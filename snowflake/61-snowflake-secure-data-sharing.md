@@ -51,6 +51,8 @@ and the consumer creates an imported database from that share.
 
 ## 61.7 Create a Share
 
+**Provider-side example only.** Confirm the share name is unused and obtain Data Owner, Security/Compliance, and consumer approval before granting access. The examples in §§61.7–61.11 are alternative steps for the **same** share; do not execute both creation statements in one session.
+
 ``` sql
 CREATE SHARE CUSTOMER_DATA_SHARE;
 
@@ -114,7 +116,7 @@ ALTER SHARE CUSTOMER_DATA_SHARE
 ADD ACCOUNTS = <CONSUMER_ACCOUNT_IDENTIFIER>;
 ```
 
-Use the correct organization/account identifier for the environment.
+Use the correct organization/account identifier for the environment. **Adding an account makes all currently granted objects available to that consumer.** Review `SHOW GRANTS TO SHARE` and the consumer contract before executing this command; placeholders in angle brackets must be replaced and are not executable SQL.
 
 ## 61.14 Consumer Creates Database
 
@@ -123,7 +125,7 @@ CREATE DATABASE CUSTOMER_SHARED_DB
 FROM SHARE <PROVIDER_ACCOUNT>.CUSTOMER_DATA_SHARE;
 ```
 
-Use the exact provider identifier exposed to the consumer.
+Use the exact provider identifier exposed to the consumer. This command runs **in the consumer account**, not the provider account; consumer-side imported privileges and role grants must also be configured and tested.
 
 ## 61.15 Query Shared Data
 
@@ -157,6 +159,8 @@ not expose unrelated customer addresses, payment information,
 identifiers, or operational data.
 
 ## 61.20 Secure Views
+
+**Review before deployment:** secure views are not automatically de-identified. Confirm projected columns, row filters, masking/row-access behavior in the consumer context, and any referenced-object sharing requirements before granting consumer access.
 
 ``` sql
 CREATE SECURE VIEW PROD_DB.SHARING.CUSTOMER_SHARED_V AS
@@ -263,8 +267,7 @@ ON VIEW PROD_DB.SHARING.CUSTOMER_SUMMARY
 TO SHARE CUSTOMER_DATA_SHARE;
 ```
 
-Validate all required Snowflake sharing privileges for referenced
-objects.
+Validate all required Snowflake sharing privileges for referenced objects. When a shared secure view references objects in a **different database**, grant `REFERENCE_USAGE` on each referenced database to the share as required, and verify supported view/object dependencies. Do not grant underlying raw tables merely to work around a missing secure-view privilege.
 
 ## 61.32 Provider Sharing Pattern
 
