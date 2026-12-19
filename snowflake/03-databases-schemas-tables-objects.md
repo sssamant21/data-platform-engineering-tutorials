@@ -298,6 +298,8 @@ Consistency becomes increasingly valuable when CI/CD, Terraform, monitoring, and
 
 ## 11. Create a Simple Data Flow
 
+**Lab safety:** This example creates persistent `RAW.CUSTOMERS`, `STAGING.CUSTOMERS`, and `CURATED.CUSTOMERS` tables. Run it only in a dedicated lab database that you own, and verify that none of these table names already exists. The `CREATE TABLE` statements intentionally fail rather than overwrite existing objects; do not substitute `CREATE OR REPLACE` in a shared environment. This is a first-run example, not a rerunnable ingestion pipeline.
+
 ```sql
 CREATE SCHEMA IF NOT EXISTS RAW;
 CREATE SCHEMA IF NOT EXISTS STAGING;
