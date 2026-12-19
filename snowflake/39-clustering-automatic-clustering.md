@@ -1097,24 +1097,23 @@ clustering_lab.demo.events (
 ```sql
 INSERT INTO clustering_lab.demo.events
 SELECT
-    SEQ4(),
-    MOD(SEQ4(), 100000),
-    DATEADD(
-        day,
-        -MOD(SEQ4(), 730),
-        CURRENT_DATE()
-    ),
-    CASE MOD(SEQ4(), 4)
+    row_num,
+    MOD(row_num, 100000),
+    DATEADD(day, -MOD(row_num, 730), CURRENT_DATE()),
+    CASE MOD(row_num, 4)
         WHEN 0 THEN 'EAST'
         WHEN 1 THEN 'WEST'
         WHEN 2 THEN 'SOUTH'
         ELSE 'NORTH'
     END,
-    MOD(SEQ4(), 100000) / 100.0
-FROM TABLE(GENERATOR(ROWCOUNT => 10000000));
+    MOD(row_num, 100000) / 100.0
+FROM (
+    SELECT ROW_NUMBER() OVER (ORDER BY SEQ4()) - 1 AS row_num
+    FROM TABLE(GENERATOR(ROWCOUNT => 10000000))
+);
 ```
 
-All generated data is synthetic.
+All generated data is synthetic. A single gap-free `row_num` drives every generated column, making the data distribution consistent across repeated runs. The 10-million-row load consumes warehouse resources; confirm lab budget and use a smaller row count if appropriate.
 
 ## 103. Baseline Query
 
@@ -1150,7 +1149,7 @@ ALTER TABLE clustering_lab.demo.events
 CLUSTER BY (event_date);
 ```
 
-Validate current Snowflake syntax before executing in your environment.
+Setting a clustering key can trigger billable Automatic Clustering maintenance. Confirm the feature, permissions, expected benefit, and credit budget before running this lab. Do not apply clustering to a production table solely on the basis of this example.
 
 ## 106. Observe Maintenance
 
