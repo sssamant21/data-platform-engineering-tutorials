@@ -59,6 +59,8 @@ Verify before deletion:
 
 ```sql
 LIST @RAW_CUSTOMER_STAGE;
+-- First inspect LIST output and use the exact staged object name.
+-- Example only, if LIST confirms this exact path:
 REMOVE @RAW_CUSTOMER_STAGE/customer.csv.gz;
 LIST @RAW_CUSTOMER_STAGE;
 ```
@@ -112,7 +114,7 @@ CREATE FILE FORMAT CUSTOMER_CSV_FORMAT
   SKIP_HEADER=1
   FIELD_OPTIONALLY_ENCLOSED_BY='"';
 
-CREATE STAGE CUSTOMER_STAGE
+CREATE STAGE CUSTOMER_CSV_STAGE
   FILE_FORMAT=(FORMAT_NAME='CUSTOMER_CSV_FORMAT');
 ```
 
@@ -276,6 +278,9 @@ FROM @CUSTOMER_STAGE
 Only for the disposable lab:
 
 ```sql
+-- WARNING: REMOVE without a path removes all files from this stage.
+-- Only do this for the dedicated disposable lab stage after verifying LIST.
+LIST @CUSTOMER_STAGE;
 REMOVE @CUSTOMER_STAGE;
 DROP STAGE IF EXISTS CUSTOMER_STAGE;
 DROP FILE FORMAT IF EXISTS CUSTOMER_CSV_FORMAT;
