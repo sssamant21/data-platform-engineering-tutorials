@@ -1829,11 +1829,24 @@ All data is synthetic.
 
 Reduce the row count if appropriate for your lab budget.
 
-## 96. Disable Persisted Results
+## 96. Prepare an Isolated Warehouse and Disable Persisted Results
+
+Record the current warehouse and original `USE_CACHED_RESULT` session setting before the experiment. Create a **new, dedicated** warehouse for this lab (choose a different name if `WAREHOUSE_SIZING_LAB_WH` already exists):
 
 ```sql
+SHOW PARAMETERS LIKE 'USE_CACHED_RESULT' IN SESSION;
+
+CREATE WAREHOUSE warehouse_sizing_lab_wh
+  WAREHOUSE_SIZE = 'XSMALL'
+  AUTO_SUSPEND = 60
+  AUTO_RESUME = TRUE
+  INITIALLY_SUSPENDED = TRUE;
+
+USE WAREHOUSE warehouse_sizing_lab_wh;
 ALTER SESSION SET USE_CACHED_RESULT = FALSE;
 ```
+
+Run all comparisons against this same dedicated warehouse. Provisioning and resizing require the appropriate warehouse privileges; the load and queries consume credits.
 
 ## 97. Test Query
 
@@ -1855,7 +1868,7 @@ ORDER BY
 
 ## 98. Test Size A
 
-Run the workload on the approved smaller lab warehouse size.
+Start with `WAREHOUSE_SIZING_LAB_WH` at `XSMALL`. Run the workload on the approved smaller lab warehouse size.
 
 Capture:
 
@@ -1873,9 +1886,13 @@ Run multiple times.
 
 ## 99. Test Size B
 
-Resize the lab warehouse one size larger using current Snowflake-supported DDL.
+Resize only the dedicated lab warehouse:
 
-Run the same workload.
+```sql
+ALTER WAREHOUSE warehouse_sizing_lab_wh SET WAREHOUSE_SIZE = 'SMALL';
+```
+
+Run the same workload. Record whether the warehouse was warm, and repeat enough times to distinguish cache effects from compute effects.
 
 Capture the same metrics.
 
@@ -1937,9 +1954,13 @@ Subsequent warm query
 
 ## 105. Restore Session
 
+Restore the original `USE_CACHED_RESULT` value recorded in step 96, rather than assuming it was `TRUE`. If it was `TRUE`, run:
+
 ```sql
 ALTER SESSION SET USE_CACHED_RESULT = TRUE;
 ```
+
+Otherwise leave it disabled. Switch back to the original warehouse before cleanup.
 
 ## 106. Cleanup
 
@@ -1947,7 +1968,13 @@ ALTER SESSION SET USE_CACHED_RESULT = TRUE;
 DROP DATABASE IF EXISTS warehouse_sizing_lab;
 ```
 
-Restore the lab warehouse to its approved baseline configuration.
+If you created `WAREHOUSE_SIZING_LAB_WH` exclusively for this exercise, verify it has no other users and then clean it up:
+
+```sql
+DROP WAREHOUSE IF EXISTS warehouse_sizing_lab_wh;
+```
+
+Never drop a pre-existing or shared warehouse. If a dedicated warehouse must be retained, restore its approved size, auto-suspend, and other original settings.
 
 ---
 
