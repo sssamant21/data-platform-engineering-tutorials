@@ -298,6 +298,8 @@ and status.
 
 ## 70.39 Determine Secondary Data Point
 
+**Illustrative freshness check only:** `MAX(UPDATED_AT)` measures an application timestamp, not the replication recovery point. It can be unchanged despite successful replication, affected by late-arriving records, or misleading when source clocks differ. Record the last **successfully completed replication refresh**, group/database replication history, and a business transaction or ingestion watermark with a consistent time basis. Do not calculate or certify RPO from `MAX(UPDATED_AT)` alone.
+
 ``` sql
 SELECT MAX(UPDATED_AT) AS LAST_UPDATE
 FROM PROD_DB.EMPI.PATIENT;
@@ -309,12 +311,11 @@ If accessible, run the same freshness query against primary.
 
 ## 70.41 Calculate Potential Data Loss
 
-Example: primary last update 10:29; secondary 10:17; potential exposure
-12 minutes.
+Example: if a **validated source transaction watermark** is 10:29 and the latest **confirmed recoverable** watermark in DR is 10:17, the observed watermark gap is 12 minutes. This is a preliminary estimate, not proof that every transaction in the interval is lost. Verify refresh completion, transaction consistency, time zones, and source event ordering; if primary state is unavailable, report RPO as an estimate with uncertainty.
 
 ## 70.42 Compare With RPO
 
-Example: exposure 12 minutes; RPO 30 minutes; status within RPO.
+Example: estimated exposure 12 minutes versus a 30-minute RPO target suggests the target may be met, **but do not mark RPO as passed** until the recoverable transaction boundary and any gaps are validated.
 
 ## 70.43 Communicate Data-Loss Exposure
 
@@ -435,9 +436,15 @@ Use the current supported Snowflake failover process.
 
 ## 70.62 Promotion Command
 
-The exact command must come from the validated production runbook and
-current Snowflake documentation. Do not rely on memory during an
-incident.
+The exact command must come from the validated production runbook and current Snowflake documentation. Do not rely on memory during an incident. For a **failover-group** topology, the reviewed target-side pattern is:
+
+```sql
+-- TARGET account only; execute only after approved DR declaration,
+-- fencing verification, and recovery-point assessment.
+ALTER FAILOVER GROUP PROD_FAILOVER_GROUP_SECONDARY PRIMARY;
+```
+
+A database-replication-only topology has different promotion semantics. Never run this command on the old primary group or as part of a non-disruptive DR test.
 
 ## 70.63 Record Promotion
 
@@ -575,13 +582,11 @@ recovery, and business validation.
 
 ## 70.90 Calculate Actual RTO
 
-Example: DR declaration 10:20; business restored 11:32; actual RTO 72
-minutes.
+Example: DR declaration 10:20; business restored 11:32; **declaration-to-restoration duration** 72 minutes. If the business RTO clock starts at service disruption (for example 10:05), the actual outage-to-restoration RTO is **87 minutes**, not 72. Record both timestamps and use the business-approved start event for SLA/RTO pass/fail.
 
 ## 70.91 Calculate Actual RPO
 
-Example: last primary transaction 10:14; latest available in DR 10:08;
-actual RPO 6 minutes.
+Example: a verified last primary committed transaction at 10:14 and a confirmed DR recoverable transaction boundary at 10:08 indicate a **6-minute observed recovery-point gap**. Validate the underlying commit/ingestion watermark, timezone, and missing transactions before reporting measured RPO; if primary evidence is unavailable, report a bounded estimate rather than a definitive value.
 
 # Operating in DR
 
