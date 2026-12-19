@@ -240,6 +240,9 @@ Verify the expected AUTOINCREMENT/IDENTITY configuration.
 Ask whether a source key exists, whether a surrogate is needed, whether it must be numeric/globally unique/gap-free, whether ordering matters, whether inserts are concurrent, whether identity must survive reloads, and how duplicates are detected.
 
 ## 41. Lab setup
+
+**Prerequisites:** Use a dedicated training account. Confirm that `SNOWFLAKE_TUTORIAL.DATA_MODEL` is lab-owned and that the sequence and table names below are not already in use. Generated numeric values can have gaps and are not guaranteed to represent insertion chronology; do not assert exact sequential IDs in automated tests.
+
 ```sql
 CREATE DATABASE IF NOT EXISTS SNOWFLAKE_TUTORIAL;
 CREATE SCHEMA IF NOT EXISTS SNOWFLAKE_TUTORIAL.DATA_MODEL;
@@ -338,13 +341,19 @@ DESC TABLE SNOWFLAKE_TUTORIAL.DATA_MODEL.CUSTOMER_IDENTITY;
 SELECT GET_DDL('TABLE','SNOWFLAKE_TUTORIAL.DATA_MODEL.CUSTOMER_IDENTITY');
 ```
 
+**Expected results:** Three calls to `CUSTOMER_SEQ.NEXTVAL` return generated numbers; subsequent inserts use additional generated values. The identity table assigns keys automatically. The default table receives `ACTIVE` status, and request-log rows receive UUID strings. The duplicate business-key query returns `CUST-500` with a count of 2, illustrating that surrogate keys do not enforce business-key uniqueness.
+
 ## 49. Cleanup
+
+Verify object ownership and the current account before cleanup. Use fully qualified names to avoid dropping objects from another schema. Leave the shared tutorial database and schema intact.
+
 ```sql
-DROP TABLE IF EXISTS CUSTOMER_SEQUENCE;
-DROP TABLE IF EXISTS CUSTOMER_IDENTITY;
-DROP TABLE IF EXISTS CUSTOMER_DEFAULT;
-DROP TABLE IF EXISTS REQUEST_LOG;
-DROP SEQUENCE IF EXISTS CUSTOMER_SEQ;
+SELECT CURRENT_DATABASE(), CURRENT_SCHEMA(), CURRENT_ROLE();
+DROP TABLE IF EXISTS SNOWFLAKE_TUTORIAL.DATA_MODEL.CUSTOMER_SEQUENCE;
+DROP TABLE IF EXISTS SNOWFLAKE_TUTORIAL.DATA_MODEL.CUSTOMER_IDENTITY;
+DROP TABLE IF EXISTS SNOWFLAKE_TUTORIAL.DATA_MODEL.CUSTOMER_DEFAULT;
+DROP TABLE IF EXISTS SNOWFLAKE_TUTORIAL.DATA_MODEL.REQUEST_LOG;
+DROP SEQUENCE IF EXISTS SNOWFLAKE_TUTORIAL.DATA_MODEL.CUSTOMER_SEQ;
 ```
 
 ## 50. Decision guide
