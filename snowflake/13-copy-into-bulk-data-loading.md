@@ -283,7 +283,15 @@ FROM @CUSTOMER_STAGE
   (FILE_FORMAT => 'CUSTOMER_CSV_FORMAT');
 ```
 
-Validate then load:
+Validate the source types before loading. `VALIDATION_MODE` is not supported for COPY statements that transform staged data; use a staged-file query with `TRY_TO_NUMBER` and review bad rows first:
+
+```sql
+SELECT METADATA$FILENAME, METADATA$FILE_ROW_NUMBER, $1 AS CUSTOMER_ID_RAW
+FROM @CUSTOMER_STAGE (FILE_FORMAT => 'CUSTOMER_CSV_FORMAT')
+WHERE $1 IS NOT NULL AND TRY_TO_NUMBER($1) IS NULL;
+```
+
+When this returns no rows, run the transformed COPY (without `VALIDATION_MODE`):
 
 ```sql
 COPY INTO RAW_CUSTOMER (
@@ -297,10 +305,10 @@ FROM (
   FROM @CUSTOMER_STAGE
 )
 FILE_FORMAT=(FORMAT_NAME='CUSTOMER_CSV_FORMAT')
-VALIDATION_MODE='RETURN_ERRORS';
+ON_ERROR='ABORT_STATEMENT';
 ```
 
-After errors are clear, run the same COPY without VALIDATION_MODE and verify:
+After COPY succeeds, verify:
 
 ```sql
 SELECT SOURCE_FILE, COUNT(*) AS ROW_COUNT,
