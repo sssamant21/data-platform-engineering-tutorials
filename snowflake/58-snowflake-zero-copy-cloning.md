@@ -180,6 +180,8 @@ WHERE p.PATIENT_ID IS NULL;
 
 ## 58.23 Restore Missing Records
 
+**Illustrative SQL only — not a production-ready recovery command.** Before writing to production, identify the precise incident-affected keys, validate uniqueness and null handling for `PATIENT_ID`, explicitly map the columns, reconcile post-incident changes, coordinate concurrent writers, and obtain the Data Owner/application approval. An anti-join cannot prevent duplicates in the recovery source or handle subsequent legitimate updates. Execute a reviewed, bounded transaction with a rollback plan.
+
 ``` sql
 INSERT INTO PROD_DB.EMPI.PATIENT
 SELECT r.*
@@ -243,10 +245,16 @@ validation.
 
 ## 58.29 Development Environment from Production
 
+**Do not execute a production-to-development clone without explicit Security/Compliance and Data Owner approval.** Prefer a de-identified, approved non-production source:
+
 ``` sql
-CREATE DATABASE DEV_PROD_CLONE
-CLONE PROD_DB;
+-- Replace APPROVED_SANITIZED_SOURCE with a real authorized database.
+-- Confirm the destination name is unused before executing.
+CREATE DATABASE DEV_APPROVED_CLONE
+CLONE APPROVED_SANITIZED_SOURCE;
 ```
+
+If a production clone is required, create it only inside an approved access boundary, verify role grants and inherited policies, and confirm downstream sharing, tasks, integrations, and data-exposure controls before allowing use.
 
 Production data can contain PII, PHI, financial information, secrets,
 and regulated customer data. A zero-copy clone is still real production
@@ -305,6 +313,8 @@ exposure, governance problems, confusing lineage, and unnecessary object
 sprawl.
 
 ## 58.38 Clone Cleanup
+
+**Destructive commands below are examples, not routine instructions.** Verify the exact fully qualified target, its owner, incident/legal hold status, and dependencies. Require an approved change and never reuse a generic clone name that might belong to another team.
 
 ``` sql
 DROP DATABASE DEV_PROD_CLONE;
