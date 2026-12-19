@@ -355,7 +355,8 @@ SELECT
     credits_adjustment,
     credits_billed
 FROM snowflake.account_usage.metering_daily_history
-ORDER BY usage_date DESC;
+WHERE usage_date >= DATEADD(day, -30, CURRENT_DATE())
+ORDER BY usage_date DESC, service_type;
 ```
 
 ------------------------------------------------------------------------
@@ -439,8 +440,7 @@ GROUP BY warehouse_name
 ORDER BY total_credits DESC;
 ```
 
-This quickly answers which warehouse consumed the most credits during
-the last 30 days.
+This identifies the warehouses with the highest **metered** credit usage during the last 30 days. `WAREHOUSE_METERING_HISTORY.CREDITS_USED` is not necessarily the same as billed credits: cloud-services adjustments and other billing considerations are represented in daily metering. Do not treat this warehouse total as the final invoice amount.
 
 ------------------------------------------------------------------------
 
@@ -969,7 +969,7 @@ Then assign appropriate:
 -   Roles
 -   Budgets
 
-This improves both reliability and cost governance.
+This improves both reliability and cost governance. Warehouse-level credit metrics do not automatically identify individual application or team ownership; maintain an explicit warehouse-to-owner mapping and account for shared workloads.
 
 ------------------------------------------------------------------------
 
@@ -1020,7 +1020,7 @@ LIMIT 50;
 
 ## 51.37 Recommended FinOps Dashboard
 
-A production Snowflake cost dashboard should include at least:
+A production Snowflake cost dashboard should include at least the following. Label each metric as **metered credits**, **adjusted/billed credits**, or **estimated currency cost**; do not combine them without explaining the conversion and adjustment basis:
 
 -   Total credits/day
 -   Credits by warehouse
