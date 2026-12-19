@@ -213,6 +213,9 @@ If an MV is not helping, check query eligibility/use, selectivity, base-table ch
 Measure current query frequency, scans, duration, and warehouse cost, then compare projected MV storage/maintenance and query savings.
 
 ## 38. Lab setup
+
+**Prerequisites:** Use a dedicated training account and confirm `SNOWFLAKE_TUTORIAL.VIEWS` is a lab-owned schema with no pre-existing `CUSTOMER` or `ACTIVE_CUSTOMER` objects. A standard view and secure view require appropriate creation privileges; the optional materialized-view lab has additional edition, privilege, and cost requirements.
+
 ```sql
 CREATE DATABASE IF NOT EXISTS SNOWFLAKE_TUTORIAL;
 CREATE SCHEMA IF NOT EXISTS SNOWFLAKE_TUTORIAL.VIEWS;
@@ -310,12 +313,18 @@ WHERE TABLE_SCHEMA='VIEWS'
 ORDER BY TABLE_NAME;
 ```
 
+**Expected results:** The standard view initially returns three active customers. After inserting Emma, it returns four. The secure view returns the same qualifying customer IDs but omits email. The optional materialized view returns active customer rows; this small dataset is not a performance benchmark.
+
 ## 45. Cleanup
+
+Run only after confirming the objects were created by this lab. If the optional materialized-view step was skipped, the `IF EXISTS` cleanup remains safe **provided no unrelated object has the same name**.
+
 ```sql
-DROP MATERIALIZED VIEW IF EXISTS ACTIVE_CUSTOMER_MV;
-DROP VIEW IF EXISTS ACTIVE_CUSTOMER_SECURE;
-DROP VIEW IF EXISTS ACTIVE_CUSTOMER;
-DROP TABLE IF EXISTS CUSTOMER;
+SELECT CURRENT_DATABASE(), CURRENT_SCHEMA(), CURRENT_ROLE();
+DROP MATERIALIZED VIEW IF EXISTS SNOWFLAKE_TUTORIAL.VIEWS.ACTIVE_CUSTOMER_MV;
+DROP VIEW IF EXISTS SNOWFLAKE_TUTORIAL.VIEWS.ACTIVE_CUSTOMER_SECURE;
+DROP VIEW IF EXISTS SNOWFLAKE_TUTORIAL.VIEWS.ACTIVE_CUSTOMER;
+DROP TABLE IF EXISTS SNOWFLAKE_TUTORIAL.VIEWS.CUSTOMER;
 ```
 
 ## 46. Decision guide
