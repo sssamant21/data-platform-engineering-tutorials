@@ -1299,26 +1299,33 @@ CREATE OR REPLACE TABLE cache_lab.demo.sales (
 ```sql
 INSERT INTO cache_lab.demo.sales
 SELECT
-    SEQ4(),
-    MOD(SEQ4(), 100000),
-    DATEADD(
-        day,
-        -MOD(SEQ4(), 365),
-        CURRENT_DATE()
-    ),
-    CASE MOD(SEQ4(), 4)
+    row_num,
+    MOD(row_num, 100000),
+    DATEADD(day, -MOD(row_num, 365), CURRENT_DATE()),
+    CASE MOD(row_num, 4)
         WHEN 0 THEN 'EAST'
         WHEN 1 THEN 'WEST'
         WHEN 2 THEN 'SOUTH'
         ELSE 'NORTH'
     END,
-    MOD(SEQ4(), 100000) / 100.0
-FROM TABLE(GENERATOR(ROWCOUNT => 10000000));
+    MOD(row_num, 100000) / 100.0
+FROM (
+    SELECT ROW_NUMBER() OVER (ORDER BY SEQ4()) - 1 AS row_num
+    FROM TABLE(GENERATOR(ROWCOUNT => 10000000))
+);
 ```
 
-All data is synthetic.
+All data is synthetic. The same generated `row_num` is reused across columns to keep the sample distribution consistent. This 10-million-row load incurs warehouse credits; reduce the row count for constrained lab budgets.
 
 ## 106. Baseline Query
+
+Before changing session settings, record the original `USE_CACHED_RESULT` value so you can restore it afterward:
+
+```sql
+SHOW PARAMETERS LIKE 'USE_CACHED_RESULT' IN SESSION;
+```
+
+For a clean comparison, use the same role, warehouse, session settings, and SQL text; avoid concurrent writes to the lab table. A warm warehouse can affect timing even when persisted result reuse is disabled.
 
 ```sql
 SELECT
@@ -1406,9 +1413,13 @@ Compare pruning and cache effects.
 
 ## 114. Restore Session
 
+Restore the **original** session setting recorded before the lab. If the original value was `TRUE`, run:
+
 ```sql
 ALTER SESSION SET USE_CACHED_RESULT = TRUE;
 ```
+
+If it was `FALSE`, leave it disabled. Do not assume `TRUE` was the user's original setting. The parameter only controls persisted query-result reuse; it does not disable warehouse-local data caching or metadata optimizations.
 
 ## 115. Cleanup
 
