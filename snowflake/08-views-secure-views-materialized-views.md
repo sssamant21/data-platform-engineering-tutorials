@@ -266,6 +266,9 @@ SELECT * FROM ACTIVE_CUSTOMER ORDER BY CUSTOMER_ID;
 The new qualifying row appears because the view derives from current underlying data.
 
 ## 42. Materialized-view lab
+
+**Edition and cost prerequisite:** Materialized views require **Enterprise Edition or higher**. Snowflake automatically maintains materialized views, which can incur additional compute and storage charges. Run this optional exercise only in an authorized training environment with the required edition and permissions; otherwise skip it. Review refresh cost before considering a production materialized view.
+
 Verify account/edition and current SQL support before running.
 
 ```sql
