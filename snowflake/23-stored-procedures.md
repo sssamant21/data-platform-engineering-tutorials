@@ -1010,6 +1010,8 @@ END;
 $$;
 ```
 
+**Production caution:** This lab does not explicitly start a transaction or implement an exception handler. If the `MERGE` fails after the audit INSERT, the audit row may remain `RUNNING`, and earlier statements may already be committed. For a production procedure, define the transaction boundary deliberately, implement `EXCEPTION` handling with rollback where applicable, and persist failure details through a separate, tested audit strategy. The `ROW_NUMBER()` ordering should also include a stable tie-breaker when two source records have the same `updated_at`.
+
 ### Step 3 — Execute
 
 ```sql
