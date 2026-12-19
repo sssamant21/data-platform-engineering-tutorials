@@ -28,6 +28,7 @@ Inspect:
 ```sql
 SHOW FILE FORMATS;
 DESC FILE FORMAT CUSTOMER_CSV_FORMAT;
+-- Replace DB.SCHEMA with your actual database and schema.
 SELECT GET_DDL('FILE_FORMAT','DB.SCHEMA.CUSTOMER_CSV_FORMAT');
 ```
 
@@ -271,6 +272,8 @@ Compare the parsed output.
 
 ## 13. Cleanup
 ```sql
+-- Confirm this is the dedicated disposable lab stage; REMOVE deletes every file in it.
+LIST @CUSTOMER_STAGE;
 REMOVE @CUSTOMER_STAGE;
 DROP STAGE IF EXISTS CUSTOMER_STAGE;
 DROP FILE FORMAT IF EXISTS CUSTOMER_CSV_FORMAT;
