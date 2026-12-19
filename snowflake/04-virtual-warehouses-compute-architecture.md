@@ -379,6 +379,8 @@ Inspect configuration:
 SHOW WAREHOUSES;
 ```
 
+**Access prerequisite:** The `SNOWFLAKE.ACCOUNT_USAGE` views below require appropriate monitoring privileges, commonly through imported privileges on the `SNOWFLAKE` database or an applicable database role. They are not automatically available to every training role.
+
 Historical usage:
 
 ```sql
@@ -394,9 +396,11 @@ WHERE START_TIME >= DATEADD('day', -7, CURRENT_TIMESTAMP())
 ORDER BY START_TIME DESC;
 ```
 
-ACCOUNT_USAGE is not guaranteed to be real-time.
+**Freshness limitation:** `ACCOUNT_USAGE` has ingestion latency. Recent warehouse credits may not appear immediately, so do not use this query alone for real-time cost or incident decisions. `CREDITS_USED` includes compute and cloud-services credits and should not be added to those component columns again.
 
 ## 19. Detect Query Queueing
+
+This `ACCOUNT_USAGE.QUERY_HISTORY` query is a **historical** queueing check, not a live queue-depth monitor. Its ingestion latency means the last-hour filter may miss queries that have just completed. For active incidents, corroborate with Snowsight Query History and warehouse load/queueing metrics available to your role.
 
 ```sql
 SELECT
