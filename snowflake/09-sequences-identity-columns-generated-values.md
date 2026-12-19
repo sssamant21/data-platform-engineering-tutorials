@@ -350,6 +350,12 @@ DROP SEQUENCE IF EXISTS CUSTOMER_SEQ;
 ## 50. Decision guide
 Preserve a stable source business key. If Snowflake also needs a numeric surrogate, use a sequence when generation should be explicit or identity when automatic per-table generation is appropriate. Use UUIDs when that identifier model better fits the architecture. Always separately define duplicate detection.
 
+## Practical explanation: stable surrogate keys
+
+A sequence returns a generated value when `NEXTVAL` is requested; an `IDENTITY` column generates values as rows are inserted. These keys are useful for warehouse dimensions, but they are not guaranteed to be gap-free or chronological. Retried loads can consume additional values.
+
+**Expected behavior:** Assigning fresh surrogate keys on every reload can break fact-to-dimension relationships. **Production practice:** match records on stable business identifiers, preserve existing surrogate keys during incremental merges, validate uniqueness independently, and avoid `MAX(id)+1` under concurrency.
+
 ## 51. Production takeaways
 Do not assume sequence/identity values are gap-free. Do not use generated keys as event timestamps or guaranteed processing order. Never use MAX(ID)+1 for concurrent generation. Preserve business keys, validate duplicates, understand Snowflake constraint semantics, and store explicit event/ingestion timestamps when needed.
 
