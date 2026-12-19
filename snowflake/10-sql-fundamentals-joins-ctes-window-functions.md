@@ -681,6 +681,12 @@ For slowness: queueing, scan volume, pruning, join cardinality, Cartesian explos
 ## 77. Production SQL review
 Check correct database/schema references, explicit columns, predicates, join keys/cardinality, NULL behavior, compatible types, aggregation grain, deterministic windows, absence of accidental Cartesian joins, DML blast radius, recovery path, query tags, and realistic-volume testing.
 
+## Practical explanation: joins, windows, and safe DML
+
+Joining a customer to orders is normally one-to-many: the customer may appear once per matching order. An `INNER JOIN` drops unmatched customers; a `LEFT JOIN` preserves them. To select one latest order per customer, calculate `ROW_NUMBER()` partitioned by customer and use `QUALIFY` to retain row 1.
+
+**Expected behavior:** If multiple orders share a timestamp, add a deterministic secondary sort key. `WHERE` filters before window evaluation, while `QUALIFY` filters window results. **Production practice:** verify join cardinality, preview affected rows before `UPDATE`/`DELETE`/`MERGE`, and reconcile row counts after changes. `LIMIT` does not guarantee reduced scanning.
+
 ## 78. Production takeaways
 Do not use DISTINCT to hide broken joins. Understand cardinality before changing warehouse size. Use deterministic ROW_NUMBER ordering, QUALIFY for window filtering, UNION ALL when deduplication is unnecessary, and validate UPDATE/DELETE scope before execution. Verify account/role/database/schema before production mutation. Use query IDs/tags for investigation and Query Profile before assuming more compute is the answer.
 
