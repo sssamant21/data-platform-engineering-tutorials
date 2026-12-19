@@ -150,7 +150,7 @@ FILE_FORMAT=(FORMAT_NAME='CUSTOMER_CSV_FORMAT')
 VALIDATION_MODE='RETURN_ERRORS';
 ```
 
-Use this after stage parsing/type checks and before a sensitive bulk load.
+Use this after stage parsing/type checks and before a sensitive bulk load. This example assumes `CUSTOMER` is an existing target with columns matching the staged CSV file. `VALIDATION_MODE` is supported for a direct staged-file COPY, **not** a transformed COPY using a `SELECT` subquery. For transformed loads, validate staged fields with `TRY_TO_*` queries first, then use a controlled `ON_ERROR` policy.
 
 ## 10. Query and load history
 For recent session activity:
@@ -388,7 +388,7 @@ WHERE $1 IS NOT NULL
   AND TRY_TO_NUMBER($1) IS NULL;
 ```
 
-Run COPY with `VALIDATION_MODE='RETURN_ERRORS'`, identify the bad file/row, load only the known-good file using controlled FILES selection, reconcile, correct the bad source, revalidate, load the corrected file, and check duplicates.
+For the lab's `RAW_CUSTOMER` table, which includes extra lineage columns, use an explicit column mapping or transformed COPY; do not directly COPY three CSV fields into its six columns. First use staged-file `TRY_TO_NUMBER` checks to identify bad rows. For a direct three-column target, `VALIDATION_MODE='RETURN_ERRORS'` is appropriate. Load only the known-good file using controlled FILES selection, reconcile, correct the bad source, revalidate, load the corrected file, and check duplicates.
 
 Wrong-delimiter experiment:
 
@@ -429,9 +429,10 @@ Preventive Action:
 ```
 
 ## 23. Cleanup
-Only for disposable lab resources:
+Only for disposable lab resources. Confirm the stage is dedicated to this lab and inspect its files before deleting them:
 
 ```sql
+LIST @CUSTOMER_STAGE;
 REMOVE @CUSTOMER_STAGE;
 DROP TABLE IF EXISTS RAW_CUSTOMER;
 DROP STAGE IF EXISTS CUSTOMER_STAGE;
