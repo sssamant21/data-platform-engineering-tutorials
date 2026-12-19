@@ -1178,26 +1178,21 @@ query_profile_lab.demo.events (
 ```sql
 INSERT INTO query_profile_lab.demo.events
 SELECT
-    SEQ4(),
-    MOD(SEQ4(), 100000),
-    CASE MOD(SEQ4(), 4)
+    row_num,
+    MOD(row_num, 100000),
+    CASE MOD(row_num, 4)
         WHEN 0 THEN 'EAST'
         WHEN 1 THEN 'WEST'
         WHEN 2 THEN 'SOUTH'
         ELSE 'NORTH'
     END,
-    DATEADD(
-        day,
-        -MOD(SEQ4(), 365),
-        CURRENT_DATE()
-    ),
-    DATEADD(
-        second,
-        -MOD(SEQ4(), 31536000),
-        CURRENT_TIMESTAMP()
-    ),
-    MOD(SEQ4(), 100000) / 100.0
-FROM TABLE(GENERATOR(ROWCOUNT => 5000000));
+    DATEADD(day, -MOD(row_num, 365), CURRENT_DATE()),
+    DATEADD(second, -MOD(row_num, 31536000), CURRENT_TIMESTAMP())::TIMESTAMP_NTZ,
+    MOD(row_num, 100000) / 100.0
+FROM (
+    SELECT ROW_NUMBER() OVER (ORDER BY SEQ4()) - 1 AS row_num
+    FROM TABLE(GENERATOR(ROWCOUNT => 5000000))
+);
 ```
 
 ## 116. Test 1 — Broad Scan
