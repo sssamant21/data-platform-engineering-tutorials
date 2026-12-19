@@ -1480,7 +1480,7 @@ SELECT
     END,
     MOD(seq, 100000) / 100.0
 FROM (
-    SELECT SEQ4() AS seq
+    SELECT ROW_NUMBER() OVER (ORDER BY SEQ4()) - 1 AS seq
     FROM TABLE(GENERATOR(ROWCOUNT => 1000000))
 );
 ```
@@ -1552,7 +1552,27 @@ ORDER BY table_name, ordinal_position;
 
 ## 107. Find Lab Queries
 
-Use the appropriate current query-history interface and locate the query IDs recorded earlier.
+For recent query history, use the table function rather than waiting for `ACCOUNT_USAGE` ingestion. Run with a role authorized to see the relevant queries:
+
+```sql
+SELECT
+    query_id,
+    warehouse_name,
+    user_name,
+    role_name,
+    start_time,
+    total_elapsed_time,
+    execution_time,
+    bytes_scanned,
+    rows_produced
+FROM TABLE(INFORMATION_SCHEMA.QUERY_HISTORY(
+    END_TIME_RANGE_START => DATEADD(hour, -1, CURRENT_TIMESTAMP()),
+    RESULT_LIMIT => 10000
+))
+WHERE query_id IN ('<first_query_id>', '<second_query_id>');
+```
+
+Replace both placeholders with actual recorded query IDs. The `INFORMATION_SCHEMA` query-history table function has a bounded history window and visibility depends on privileges; use `ACCOUNT_USAGE` for longer-term historical analysis, allowing for ingestion latency.
 
 Capture query ID, warehouse, user, role, start time, elapsed time, execution time, bytes scanned, and rows produced.
 
