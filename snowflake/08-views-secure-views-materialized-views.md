@@ -316,7 +316,7 @@ WHERE TABLE_SCHEMA='VIEWS'
 ORDER BY TABLE_NAME;
 ```
 
-**Expected results:** The standard view initially returns three active customers. After inserting Emma, it returns four. The secure view returns the same qualifying customer IDs but omits email. The optional materialized view returns active customer rows; this small dataset is not a performance benchmark.
+**Expected results:** The standard view initially returns three active customers (Alice, Carol, and David). The secure-view query in Section 40 also returns those three customers, but omits email. After Section 41 inserts Emma, **both views** would return four active customers if queried again; the standard-view query shown there returns four. The optional materialized view is created after Emma is inserted and therefore returns four active customers if that step is run. This small dataset is not a performance benchmark.
 
 ## 45. Cleanup
 
