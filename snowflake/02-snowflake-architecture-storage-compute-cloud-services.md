@@ -192,6 +192,8 @@ Investigate concurrency + possible scale-out
 
 ## 8. Warehouse Lifecycle
 
+**Illustrative administration example — not part of the hands-on lab below.** `ETL_WH` is a generic warehouse name that may already be in use. Do not run these commands in a shared or production account without confirming ownership and obtaining change approval. `MEDIUM` compute and an explicit `RESUME` can incur charges. For the runnable, isolated exercise, use the `TUTORIAL_*` warehouses in Section 17 instead.
+
 Create:
 
 ```sql
