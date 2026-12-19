@@ -2424,17 +2424,23 @@ Use a non-production environment.
 
 Use a small approved warehouse size appropriate to your environment.
 
-Conceptually:
+Use a unique lab warehouse name and confirm that it does not already exist. `CREATE OR REPLACE WAREHOUSE` can replace an existing warehouse and should not be used casually in operational labs. With a role authorized to create warehouses:
 
 ```sql
-CREATE OR REPLACE WAREHOUSE warehouse_monitor_lab_wh
+CREATE WAREHOUSE warehouse_monitor_lab_wh
     WAREHOUSE_SIZE = 'XSMALL'
     AUTO_SUSPEND = 60
     AUTO_RESUME = TRUE
     INITIALLY_SUSPENDED = TRUE;
 ```
 
-Validate exact current syntax before running.
+Record the current warehouse before switching, then use the dedicated warehouse for all lab queries:
+
+```sql
+USE WAREHOUSE warehouse_monitor_lab_wh;
+```
+
+Warehouse creation, running queries, and resume operations incur credits.
 
 ---
 
@@ -2492,7 +2498,7 @@ SELECT
     END,
     MOD(seq, 100000) / 100.0
 FROM (
-    SELECT SEQ4() AS seq
+    SELECT ROW_NUMBER() OVER (ORDER BY SEQ4()) - 1 AS seq
     FROM TABLE(GENERATOR(ROWCOUNT => 5000000))
 );
 ```
@@ -2507,11 +2513,14 @@ Reduce the row count if necessary for lab cost control.
 
 ## 134. Query Tag
 
-Using current supported syntax, apply a query tag such as:
+Capture the original session tag before changing it, then apply a lab-specific tag:
 
-```text
-tutorial=chapter48;workload=warehouse-monitoring
+```sql
+SHOW PARAMETERS LIKE 'QUERY_TAG' IN SESSION;
+ALTER SESSION SET QUERY_TAG = 'tutorial=chapter48;workload=warehouse-monitoring';
 ```
+
+Restore the original query tag at the end of the lab.
 
 Do not place sensitive information in query tags.
 
@@ -2787,10 +2796,12 @@ DROP DATABASE IF EXISTS warehouse_monitor_lab;
 ## 150. Warehouse
 
 ```sql
+-- Run only after confirming this warehouse was created for the lab
+-- and is not used by any other workload.
 DROP WAREHOUSE IF EXISTS warehouse_monitor_lab_wh;
 ```
 
-Restore any session settings changed during the lab.
+Switch back to the original warehouse before dropping the lab warehouse. Restore the original `QUERY_TAG` session value; if it was unset, use `ALTER SESSION UNSET QUERY_TAG`. Do not drop a pre-existing or shared warehouse.
 
 ---
 
