@@ -909,9 +909,10 @@ CREATE ROLE privilege_lab_engineer;
 GRANT USAGE ON DATABASE privilege_lab TO ROLE privilege_lab_reader;
 GRANT USAGE ON SCHEMA privilege_lab.app TO ROLE privilege_lab_reader;
 GRANT SELECT ON TABLE privilege_lab.app.orders TO ROLE privilege_lab_reader;
+GRANT USAGE ON WAREHOUSE <lab_warehouse> TO ROLE privilege_lab_reader;
 ```
 
-Grant an appropriate lab warehouse privilege as needed.
+Replace `<lab_warehouse>` with an approved lab warehouse before running the SQL.
 
 ---
 
@@ -921,9 +922,10 @@ Grant an appropriate lab warehouse privilege as needed.
 GRANT USAGE ON DATABASE privilege_lab TO ROLE privilege_lab_writer;
 GRANT USAGE ON SCHEMA privilege_lab.app TO ROLE privilege_lab_writer;
 GRANT INSERT, UPDATE ON TABLE privilege_lab.app.orders TO ROLE privilege_lab_writer;
+GRANT USAGE ON WAREHOUSE <lab_warehouse> TO ROLE privilege_lab_writer;
 ```
 
-Do not grant DELETE yet.
+Replace `<lab_warehouse>` with the same approved lab warehouse. Do not grant DELETE yet.
 
 ---
 
@@ -962,6 +964,8 @@ TO USER privilege_lab_user;
 ---
 
 ## 89. Test Read
+
+Execute the following as `privilege_lab_user` (or grant the reader role to the current lab session user). `USE ROLE` does not impersonate another user, and switching to an ungranted role will fail. Select the approved lab warehouse before testing.
 
 ```sql
 USE ROLE privilege_lab_reader;
