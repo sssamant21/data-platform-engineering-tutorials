@@ -942,7 +942,7 @@ CREATE OR REPLACE TABLE future_grants_lab.reporting.table_c (
 );
 ```
 
-The new table should not receive the revoked future SELECT through that policy.
+The new table should not receive the revoked future SELECT through that policy. **Important:** `CREATE OR REPLACE TABLE` recreates an object and can alter existing grants; use a fresh, uniquely named lab table here. Check for other schema-level or database-level grants before interpreting the test.
 
 ---
 
@@ -950,7 +950,7 @@ The new table should not receive the revoked future SELECT through that policy.
 
 Confirm whether TABLE_A and TABLE_B still retain their existing grants.
 
-Revoking future policy does not automatically revoke historical object grants.
+Revoking future policy does not automatically revoke historical object grants. Verify using `SHOW GRANTS ON TABLE future_grants_lab.reporting.table_a;` and `SHOW GRANTS ON TABLE future_grants_lab.reporting.table_b;`. In a managed access schema, grant/revoke administration is restricted to the schema owner or a role with `MANAGE GRANTS`, not necessarily the table owner.
 
 ---
 
