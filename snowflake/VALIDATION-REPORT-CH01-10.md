@@ -10,7 +10,7 @@ All ten chapter files were inspected and received targeted technical or safety i
 
 **Documentation inventory:** 52 URL occurrences comprising **48 distinct URLs** across the ten files, all under `https://docs.snowflake.com/`. This is a domain and inventory check, **not** a complete live HTTP/accessibility or page-content verification.
 
-**Live documentation spot-check:** Twenty-eight distinct official documentation pages have been opened successfully and matched their intended subjects: key concepts, `CREATE SEQUENCE`, materialized views, constraints overview, `MERGE`, `CREATE TABLE`, `UUID_STRING`, the Information Schema `TABLES` view, warehouse overview, temporary/transient tables, `FLATTEN`, `QUALIFY`, Snowflake editions, `TRY_PARSE_JSON`, `CREATE MATERIALIZED VIEW`, `WAREHOUSE_METERING_HISTORY`, object identifiers, object name resolution, Time Travel, Fail-safe, warehouse considerations, multi-cluster warehouses, understanding compute cost, the Account Usage `QUERY_HISTORY` view, supported cloud platforms, supported cloud regions, organizations, and cross-account replication configuration. The `CREATE TABLE` documentation describes supported default-expression forms; the `TABLES` view documents `IS_TRANSIENT` and `RETENTION_TIME`. This confirms **28 of 48 distinct URLs**; the other **20 distinct URLs** have not been fully verified for live accessibility and relevance.
+**Live documentation spot-check:** Thirty-one distinct official documentation pages have been opened successfully and matched their intended subjects: key concepts, `CREATE SEQUENCE`, materialized views, constraints overview, `MERGE`, `CREATE TABLE`, `UUID_STRING`, the Information Schema `TABLES` view, warehouse overview, temporary/transient tables, `FLATTEN`, `QUALIFY`, Snowflake editions, `TRY_PARSE_JSON`, `CREATE MATERIALIZED VIEW`, `WAREHOUSE_METERING_HISTORY`, object identifiers, object name resolution, Time Travel, Fail-safe, warehouse considerations, multi-cluster warehouses, understanding compute cost, the Account Usage `QUERY_HISTORY` view, supported cloud platforms, supported cloud regions, organizations, cross-account replication configuration, cross-region secure sharing, SQL data types, and semi-structured data types. The `CREATE TABLE` documentation describes supported default-expression forms; the `TABLES` view documents `IS_TRANSIENT` and `RETENTION_TIME`. This confirms **31 of 48 distinct URLs**; the other **17 distinct URLs** have not been fully verified for live accessibility and relevance.
 
 ## Chapter status
 
@@ -42,3 +42,7 @@ All ten chapter files were inspected and received targeted technical or safety i
 - Check all unique documentation URLs for accessibility and relevance.
 - Execute runnable labs in an isolated Snowflake account with an authorized role, recording actual results and cleanup.
 - Reconcile any resulting issues in the chapters and update this report.
+
+## Latest reference-check exception
+
+- `https://docs.snowflake.com/en/user-guide/tables-considerations` could not be opened by the checking tool. **Do not mark this link verified or broken** without an independent retry or finding the current official replacement page.
