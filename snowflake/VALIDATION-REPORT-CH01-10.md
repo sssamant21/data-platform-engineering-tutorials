@@ -10,7 +10,7 @@ All ten chapter files were inspected and received targeted technical or safety i
 
 **Documentation inventory:** 52 URL occurrences across the ten files, all under `https://docs.snowflake.com/`. This is a domain and inventory check, **not** a complete live HTTP/accessibility or page-content verification.
 
-**Live documentation spot-check:** Five referenced pages were opened successfully and matched their intended subjects: key concepts, `CREATE SEQUENCE`, materialized views, constraints overview, and `MERGE`. This confirms **5 pages only**; the other referenced URLs remain unverified for live accessibility and target relevance.
+**Live documentation spot-check:** Eight distinct official documentation pages were opened successfully and matched their intended subjects: key concepts, `CREATE SEQUENCE`, materialized views, constraints overview, `MERGE`, `CREATE TABLE`, `UUID_STRING`, and the Information Schema `TABLES` view. The `CREATE TABLE` documentation confirms the permitted default-expression forms, while the `TABLES` view documents `IS_TRANSIENT` and `RETENTION_TIME`. This confirms **8 pages only**; remaining reference URLs have not been fully verified for live accessibility and relevance.
 
 ## Chapter status
 
