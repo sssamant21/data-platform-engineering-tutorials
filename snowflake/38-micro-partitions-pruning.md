@@ -1141,29 +1141,28 @@ pruning_lab.demo.events (
 ```sql
 INSERT INTO pruning_lab.demo.events
 SELECT
-    SEQ4(),
-    MOD(SEQ4(), 100000),
-    DATEADD(
-        day,
-        -MOD(SEQ4(), 365),
-        CURRENT_DATE()
-    ),
+    row_num,
+    MOD(row_num, 100000),
+    DATEADD(day, -MOD(row_num, 365), CURRENT_DATE()),
     DATEADD(
         second,
-        -MOD(SEQ4(), 31536000),
-        CURRENT_TIMESTAMP()
+        MOD(row_num, 86400),
+        DATEADD(day, -MOD(row_num, 365), CURRENT_DATE())::TIMESTAMP_NTZ
     ),
-    CASE MOD(SEQ4(), 4)
+    CASE MOD(row_num, 4)
         WHEN 0 THEN 'EAST'
         WHEN 1 THEN 'WEST'
         WHEN 2 THEN 'SOUTH'
         ELSE 'NORTH'
     END,
-    MOD(SEQ4(), 100000) / 100.0
-FROM TABLE(GENERATOR(ROWCOUNT => 5000000));
+    MOD(row_num, 100000) / 100.0
+FROM (
+    SELECT ROW_NUMBER() OVER (ORDER BY SEQ4()) - 1 AS row_num
+    FROM TABLE(GENERATOR(ROWCOUNT => 5000000))
+);
 ```
 
-All generated data is synthetic.
+All generated data is synthetic. Both `EVENT_DATE` and `EVENT_TIMESTAMP` now derive from the same row number and represent the same calendar day, so date and timestamp predicate comparisons are meaningful. This generator does **not** guarantee favorable physical ordering or pruning: inspect actual micro-partition metrics before drawing conclusions.
 
 ## 106. Test 1 — Full Scan
 
