@@ -486,6 +486,9 @@ SELECT
 ```
 
 ## 61. Capture query IDs
+
+**Prerequisite:** Access to `SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY` requires the appropriate account-level monitoring privileges (typically via imported privileges on the `SNOWFLAKE` database or a granted database role). This view has ingestion latency, so a recently executed query might not appear yet. Do not assume an empty result means no queries ran.
+
 ```sql
 SELECT
     QUERY_ID,
@@ -503,10 +506,13 @@ ORDER BY START_TIME DESC;
 ACCOUNT_USAGE has latency and is not a real-time operational source.
 
 ## 62. Current-session query history
+
+**Prerequisite:** Run with a role that can inspect the session's query history. This table function is intended for more recent query inspection than delayed `ACCOUNT_USAGE`; its visibility and result limits still apply. Qualify `INFORMATION_SCHEMA` using the tutorial database to avoid depending on the current database context.
+
 ```sql
 SELECT *
 FROM TABLE(
-    INFORMATION_SCHEMA.QUERY_HISTORY_BY_SESSION(
+    SNOWFLAKE_TUTORIAL.INFORMATION_SCHEMA.QUERY_HISTORY_BY_SESSION(
         RESULT_LIMIT => 100
     )
 )
