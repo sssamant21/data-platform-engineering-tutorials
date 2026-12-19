@@ -1388,27 +1388,32 @@ search_optimization_lab.demo.events (
 ```sql
 INSERT INTO search_optimization_lab.demo.events
 SELECT
-    SEQ4(),
-    'REQ-' || LPAD(SEQ4()::STRING, 12, '0'),
-    MOD(SEQ4(), 100000),
-    DATEADD(
-        day,
-        -MOD(SEQ4(), 365),
-        CURRENT_DATE()
-    ),
-    CASE MOD(SEQ4(), 4)
+    row_num,
+    'REQ-' || LPAD(row_num::STRING, 12, '0'),
+    MOD(row_num, 100000),
+    DATEADD(day, -MOD(row_num, 365), CURRENT_DATE()),
+    CASE MOD(row_num, 4)
         WHEN 0 THEN 'CREATE'
         WHEN 1 THEN 'UPDATE'
         WHEN 2 THEN 'READ'
         ELSE 'DELETE'
     END,
-    MOD(SEQ4(), 100000) / 100.0
-FROM TABLE(GENERATOR(ROWCOUNT => 10000000));
+    MOD(row_num, 100000) / 100.0
+FROM (
+    SELECT ROW_NUMBER() OVER (ORDER BY SEQ4()) - 1 AS row_num
+    FROM TABLE(GENERATOR(ROWCOUNT => 10000000))
+);
 ```
 
-All data is synthetic.
+All data is synthetic. The same gap-free `row_num` is used for `EVENT_ID` and `REQUEST_ID`, so the example request IDs are guaranteed to exist. A 10-million-row load incurs warehouse credits; use a smaller lab dataset when appropriate.
 
 ## 106. Disable Persisted Result Reuse
+
+Record the original session setting before changing it:
+
+```sql
+SHOW PARAMETERS LIKE 'USE_CACHED_RESULT' IN SESSION;
+```
 
 ```sql
 ALTER SESSION SET USE_CACHED_RESULT = FALSE;
@@ -1438,11 +1443,14 @@ Determine whether the workload performs substantial scanning relative to the one
 
 ## 110. Evaluate Search Optimization Configuration
 
-For the lab, configure Search Optimization for the supported equality-search pattern on `REQUEST_ID`.
+For this equality lookup, use the following DDL **only after confirming feature availability, permissions, and a lab credit budget**:
 
-Because Snowflake Search Optimization syntax and supported search methods can evolve, use the current Snowflake documentation to confirm the exact DDL before executing this step.
+```sql
+ALTER TABLE search_optimization_lab.demo.events
+ADD SEARCH OPTIMIZATION ON EQUALITY(request_id);
+```
 
-Do not guess production syntax.
+Search Optimization maintenance and storage are billable. Allow time for the search access path to build; enabling the feature does not guarantee an immediate speedup or that every query will use it.
 
 ## 111. Wait for Build Readiness
 
@@ -1498,9 +1506,13 @@ Observe that a range-oriented analytical workload has different characteristics 
 
 ## 117. Restore Session
 
+Restore the original `USE_CACHED_RESULT` value captured before the lab. If it was `TRUE`, run:
+
 ```sql
 ALTER SESSION SET USE_CACHED_RESULT = TRUE;
 ```
+
+If the original value was `FALSE`, leave it disabled; do not overwrite an existing session preference.
 
 ## 118. Cleanup
 
