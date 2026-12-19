@@ -321,6 +321,8 @@ Rerun without FORCE to observe file-level load tracking. Experiment with FORCE o
 
 ## 17. Cleanup
 ```sql
+-- Confirm this is the dedicated disposable lab stage; REMOVE deletes every file in it.
+LIST @CUSTOMER_STAGE;
 REMOVE @CUSTOMER_STAGE;
 DROP TABLE IF EXISTS RAW_CUSTOMER;
 DROP STAGE IF EXISTS CUSTOMER_STAGE;
