@@ -288,6 +288,8 @@ composite keys such as `PATIENT_ID + SOURCE_SYSTEM` or
 
 ## 60.26 Create Recovery Delta
 
+**Example assumption:** `(PATIENT_ID, SOURCE_SYSTEM)` uniquely identifies a record and neither column is NULL. Verify this with the Data Owner; substitute the real composite key and account for legitimate post-incident deletes, inserts, and updates. This anti-join is not sufficient by itself to authorize a production restore.
+
 ``` sql
 CREATE TABLE PROD_DB.EMPI.PATIENT_RECOVERY_DELTA_INC12345 AS
 SELECT r.*
@@ -296,6 +298,7 @@ WHERE NOT EXISTS (
     SELECT 1
     FROM PROD_DB.EMPI.PATIENT p
     WHERE p.PATIENT_ID = r.PATIENT_ID
+      AND p.SOURCE_SYSTEM = r.SOURCE_SYSTEM
 );
 ```
 
@@ -307,9 +310,10 @@ FROM PROD_DB.EMPI.PATIENT_RECOVERY_DELTA_INC12345;
 
 SELECT
     PATIENT_ID,
+    SOURCE_SYSTEM,
     COUNT(*)
 FROM PROD_DB.EMPI.PATIENT_RECOVERY_DELTA_INC12345
-GROUP BY PATIENT_ID
+GROUP BY PATIENT_ID, SOURCE_SYSTEM
 HAVING COUNT(*) > 1;
 ```
 
@@ -326,15 +330,7 @@ records.
 
 ## 60.29 Restore Deleted Records
 
-After approval:
-
-``` sql
-INSERT INTO PROD_DB.EMPI.PATIENT
-SELECT *
-FROM PROD_DB.EMPI.PATIENT_RECOVERY_DELTA_INC12345;
-```
-
-Use explicit columns for actual production restoration where practical.
+**Never use positional `INSERT ... SELECT *` for production recovery.** Confirm the approved incident scope, validate the composite business key is non-null and unique in both recovery and target sets, reconcile changes since the incident, and pause or coordinate concurrent writers. Have Data Engineering and the application owner sign off on a column-mapped, transaction-controlled restore with rollback criteria. The next section is a **schema-specific illustration**, not a command to run unchanged.
 
 ## 60.30 Prefer Explicit Columns
 
@@ -675,6 +671,8 @@ windows. Detection is part of recovery architecture.
 
 ## 60.76 Recovery Drill
 
+Run only in a dedicated non-production schema, after checking that these lab names are unused. Do not run this destructive simulation on business tables.
+
 ``` sql
 CREATE TABLE DELETE_RECOVERY_TEST (
     ID NUMBER,
@@ -742,6 +740,13 @@ ORDER BY ID;
 
 Expected IDs: 1, 2, and 3 with `ACTIVE` status.
 
+After capturing evidence and obtaining lab cleanup approval, drop only the two lab-owned objects:
+
+```sql
+DROP TABLE IF EXISTS DELETE_RECOVERY_TEST_CLONE;
+DROP TABLE IF EXISTS DELETE_RECOVERY_TEST;
+```
+
 ## 60.82 Drill Acceptance Criteria
 
 The operator should detect deletion, identify query ID, verify Time
@@ -787,6 +792,8 @@ validation, risk to legitimate post-incident writes, and known/unknown
 status. Avoid speculation.
 
 ## 60.85 Cleanup
+
+**Production destructive-operation warning:** the following are illustrative incident-specific names. Confirm each fully qualified object belongs to this recovery, is not under legal/audit hold, has no remaining dependencies, and has written cleanup approval before running any `DROP`.
 
 ``` sql
 DROP TABLE PROD_DB.EMPI.PATIENT_RECOVERY_DELTA_INC12345;
