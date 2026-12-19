@@ -994,6 +994,8 @@ FROM snowflake_tutorial.raw.cdc_orders_stream;
 
 ### Step 8 — Create task
 
+**Lab limitation:** This task processes only new INSERT records. UPDATE and DELETE changes are filtered out, but a successful INSERT statement still advances the stream offset past them. Therefore the target is **not** a complete CDC replica, despite the chapter's production-pipeline theme. Do not deploy this pattern for mutable source data. A production task must handle update/delete records (for example, with a deterministic `MERGE` plus delete handling), deduplicate conflicting keys, and validate replay behavior. This lab is appropriate only for demonstrating insert-only processing.
+
 ```sql
 CREATE OR REPLACE TASK snowflake_tutorial.raw.cdc_orders_task
     WAREHOUSE = tutorial_wh
