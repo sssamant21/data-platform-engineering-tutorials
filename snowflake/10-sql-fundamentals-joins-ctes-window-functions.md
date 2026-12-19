@@ -525,6 +525,9 @@ Tags improve observability, cost attribution, incident investigation, and worklo
 Readable SQL is easier to review, troubleshoot, optimize, audit, and modify safely. Use explicit aliases, indentation, and clear predicates.
 
 ## 65. Lab setup
+
+**First-run lab only:** Confirm `SNOWFLAKE_TUTORIAL.SQL_LAB` is dedicated to training and that the `CUSTOMER` and `ORDERS` tables do not already exist. `CREATE DATABASE IF NOT EXISTS` and `CREATE SCHEMA IF NOT EXISTS` do not make the table inserts idempotent. Do not rerun the setup inserts without resetting your own lab tables; otherwise counts and join results can change.
+
 ```sql
 CREATE DATABASE IF NOT EXISTS SNOWFLAKE_TUTORIAL;
 CREATE SCHEMA IF NOT EXISTS SNOWFLAKE_TUTORIAL.SQL_LAB;
