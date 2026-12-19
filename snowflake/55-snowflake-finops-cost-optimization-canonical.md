@@ -108,7 +108,7 @@ WHERE usage_date >= DATEADD('day', -30, CURRENT_DATE())
 ORDER BY usage_date DESC, credits_used DESC;
 ```
 
-The first question is: where is the consumption coming from?
+The first question is: where is the consumption coming from? `CREDITS_USED` measures metered usage; `CREDITS_BILLED` incorporates applicable adjustments. Neither is a direct currency amount, and these views do not include every storage or contract charge. Reconcile with the organization's billing source before reporting actual spend.
 
 ------------------------------------------------------------------------
 
@@ -141,8 +141,7 @@ GROUP BY warehouse_name
 ORDER BY credits_used DESC;
 ```
 
-This creates a warehouse cost leaderboard and identifies the largest
-compute consumers.
+This creates a **metered warehouse credit** leaderboard, not a final invoice or precise per-query chargeback. Warehouse cloud-services credits and daily billing adjustments can affect reconciliation; do not sum this result with account-wide daily metering as if they were disjoint costs.
 
 ------------------------------------------------------------------------
 
@@ -257,8 +256,7 @@ changes, and concurrency changes.
 Warehouse credits are consumed while compute is running, and multiple
 queries can execute concurrently.
 
-Do not assume query runtime multiplied by warehouse credit rate is
-always exact query-level billing.
+Do not assume query runtime multiplied by warehouse credit rate is always exact query-level billing. For query-level attribution, assess `SNOWFLAKE.ACCOUNT_USAGE.QUERY_ATTRIBUTION_HISTORY` where available and permitted, and document its coverage, latency, and exclusions. Query attribution and warehouse metering answer different questions; neither should be silently substituted for billed account totals.
 
 ------------------------------------------------------------------------
 
@@ -392,8 +390,7 @@ ceiling.
 Snowflake cost can include serverless and managed services in addition
 to warehouses.
 
-Review account metering by service type instead of assuming warehouses
-represent all compute consumption.
+Review account metering by service type instead of assuming warehouses represent all compute consumption. Resource monitors are not a hard cap for serverless features, storage, or all account charges. Use budgets, usage alerts, service-specific telemetry, and owner accountability alongside warehouse monitors.
 
 ------------------------------------------------------------------------
 
