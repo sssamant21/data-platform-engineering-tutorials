@@ -500,37 +500,42 @@ Sizing decision
 
 ## 22. Hands-On Lab
 
+**Prerequisites:** Use a dedicated training account and a role with warehouse creation/alteration privileges. This chapter uses `TUTORIAL_COMPUTE_WH` to avoid colliding with Chapter 01's `TUTORIAL_WH`. Verify that the name is unused before setup. The temporary resize from XSMALL to SMALL is for demonstration and may change compute cost; the lab returns the warehouse to XSMALL before suspending it.
+
+
 ```sql
-CREATE WAREHOUSE TUTORIAL_WH
+CREATE WAREHOUSE TUTORIAL_COMPUTE_WH
     WAREHOUSE_SIZE = 'XSMALL'
     AUTO_SUSPEND = 60
     AUTO_RESUME = TRUE
     INITIALLY_SUSPENDED = TRUE;
 
-SHOW WAREHOUSES LIKE 'TUTORIAL_WH';
+SHOW WAREHOUSES LIKE 'TUTORIAL_COMPUTE_WH';
 
-USE WAREHOUSE TUTORIAL_WH;
+USE WAREHOUSE TUTORIAL_COMPUTE_WH;
 
 SELECT
     CURRENT_WAREHOUSE(),
     CURRENT_DATABASE(),
     CURRENT_SCHEMA();
 
-ALTER WAREHOUSE TUTORIAL_WH
+ALTER WAREHOUSE TUTORIAL_COMPUTE_WH
 SET WAREHOUSE_SIZE = 'SMALL';
 
-SHOW WAREHOUSES LIKE 'TUTORIAL_WH';
+SHOW WAREHOUSES LIKE 'TUTORIAL_COMPUTE_WH';
 
-ALTER WAREHOUSE TUTORIAL_WH
+ALTER WAREHOUSE TUTORIAL_COMPUTE_WH
 SET WAREHOUSE_SIZE = 'XSMALL';
 
-ALTER WAREHOUSE TUTORIAL_WH SUSPEND;
+ALTER WAREHOUSE TUTORIAL_COMPUTE_WH SUSPEND;
 ```
 
 ## 23. Cleanup
 
+**Safety:** Drop only the warehouse created for this chapter after verifying it is not used by another learner or application. If setup failed because the name already existed, do not run this cleanup against the pre-existing warehouse.
+
 ```sql
-DROP WAREHOUSE IF EXISTS TUTORIAL_WH;
+DROP WAREHOUSE IF EXISTS TUTORIAL_COMPUTE_WH;
 ```
 
 ## Worked example: diagnose a slow dashboard
