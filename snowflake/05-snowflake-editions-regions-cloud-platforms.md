@@ -252,14 +252,15 @@ This connects cost to actual requirements.
 
 ## 12. Check the Current Edition
 
-With appropriate organization-level access, edition information can be obtained from organization usage.
+With appropriate organization-level access, edition information can be obtained from organization usage. Match the **account name and organization name** together: `CURRENT_ACCOUNT()` can represent an account locator, whereas `ACCOUNT_NAME` in organization usage is the account's name. Avoid comparing those different identifiers.
 
 Example:
 
 ```sql
-SELECT edition
+SELECT EDITION
 FROM SNOWFLAKE.ORGANIZATION_USAGE.ACCOUNTS
-WHERE account_name = CURRENT_ACCOUNT();
+WHERE ACCOUNT_NAME = CURRENT_ACCOUNT_NAME()
+  AND ORGANIZATION_NAME = CURRENT_ORGANIZATION_NAME();
 ```
 
 For broader inventory:
