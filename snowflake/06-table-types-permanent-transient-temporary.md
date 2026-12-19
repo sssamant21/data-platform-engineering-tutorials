@@ -409,9 +409,7 @@ DROP TABLE IF EXISTS TEMP_CUSTOMER;
 
 If no other tutorial lab uses the database:
 
-```sql
-DROP DATABASE IF EXISTS SNOWFLAKE_TUTORIAL;
-```
+**Do not drop `SNOWFLAKE_TUTORIAL` as routine cleanup.** The setup uses `CREATE DATABASE IF NOT EXISTS`, so that database may predate this lab or contain objects from other chapters. Leave the database and schema intact. Remove them separately only if an authorized administrator has verified exclusive lab ownership and no unrelated objects.
 
 ## 35. Production takeaways
 **Permanent** = durable across sessions + Time Travel + Fail-safe; use for critical and authoritative data.
