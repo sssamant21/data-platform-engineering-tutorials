@@ -401,7 +401,7 @@ DELETE FROM CUSTOMER WHERE CUSTOMER_ID='C100';
 
 ## 50. MERGE
 
-**Illustrative pattern only:** This statement assumes `TARGET_CUSTOMER` and `SOURCE_CUSTOMER` both have `CUSTOMER_ID`, `CUSTOMER_NAME`, and `STATUS` columns, with at most one source row per target key. The minimal source/target tables created later in the lab have only `CUSTOMER_ID`, so this example is **not executable against those lab tables** without extending their schemas. Duplicate source keys can cause nondeterministic updates; validate or deduplicate the source before production `MERGE`.
+**Illustrative pattern only:** This statement assumes `TARGET_CUSTOMER` and `SOURCE_CUSTOMER` both have `CUSTOMER_ID`, `CUSTOMER_NAME`, and `STATUS` columns, with at most one source row per target key. The minimal source/target tables created later in the lab have only `CUSTOMER_ID`, so this example is **not executable against those lab tables** without extending their schemas. Duplicate source keys can cause nondeterministic updates; by default, Snowflake raises an error when multiple source rows ambiguously update/delete the same target row (`ERROR_ON_NONDETERMINISTIC_MERGE = TRUE`). Importantly, **duplicate source rows with no matching target row can all be inserted**, so the default setting is not a uniqueness guarantee. Validate or deterministically deduplicate the source before production `MERGE`.
 
 ```sql
 MERGE INTO TARGET_CUSTOMER T
@@ -431,7 +431,7 @@ DELETE FROM CUSTOMER_ADDRESS
 WHERE CUSTOMER_ID='C100';
 COMMIT;
 ```
-Use ROLLBACK instead of COMMIT when appropriate.
+Use `ROLLBACK` instead of `COMMIT` when appropriate. **Transaction boundary:** Keep explicit transactions to DML and queries. Snowflake DDL (including `CREATE TABLE`, `ALTER TABLE`, and `DROP TABLE`) implicitly commits an active transaction; a later `ROLLBACK` cannot undo the committed work or the DDL. A failed DML statement does not necessarily end the transaction, so explicitly inspect and resolve the transaction state.
 
 ## 52. Performance starts with SQL
 Slow SQL can result from huge scans, poor pruning, join explosion, Cartesian behavior, expensive sort/aggregation/window work, repeated transformations, skew, spill, or queueing. Do not automatically conclude that the warehouse is too small.
