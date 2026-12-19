@@ -8,9 +8,9 @@
 
 All ten chapter files were inspected and received targeted technical or safety improvements during the review. Examples were clarified to distinguish illustrative SQL from runnable labs; permissions, object ownership, compute costs, persistence, repeatability, and cleanup were addressed where issues were identified.
 
-**Documentation inventory:** 52 URL occurrences across the ten files, all under `https://docs.snowflake.com/`. This is a domain and inventory check, **not** a complete live HTTP/accessibility or page-content verification.
+**Documentation inventory:** 52 URL occurrences comprising **48 distinct URLs** across the ten files, all under `https://docs.snowflake.com/`. This is a domain and inventory check, **not** a complete live HTTP/accessibility or page-content verification.
 
-**Live documentation spot-check:** Twelve distinct official documentation pages have been opened successfully and matched their intended subjects: key concepts, `CREATE SEQUENCE`, materialized views, constraints overview, `MERGE`, `CREATE TABLE`, `UUID_STRING`, the Information Schema `TABLES` view, warehouse overview, temporary/transient tables, `FLATTEN`, and `QUALIFY`. The `CREATE TABLE` documentation describes supported default-expression forms; the `TABLES` view documents `IS_TRANSIENT` and `RETENTION_TIME`. This confirms **12 distinct pages only**; remaining reference URLs have not been fully verified for live accessibility and relevance.
+**Live documentation spot-check:** Sixteen distinct official documentation pages have been opened successfully and matched their intended subjects: key concepts, `CREATE SEQUENCE`, materialized views, constraints overview, `MERGE`, `CREATE TABLE`, `UUID_STRING`, the Information Schema `TABLES` view, warehouse overview, temporary/transient tables, `FLATTEN`, `QUALIFY`, Snowflake editions, `TRY_PARSE_JSON`, `CREATE MATERIALIZED VIEW`, and `WAREHOUSE_METERING_HISTORY`. The `CREATE TABLE` documentation describes supported default-expression forms; the `TABLES` view documents `IS_TRANSIENT` and `RETENTION_TIME`. This confirms **16 of 48 distinct URLs**; the other **32 distinct URLs** have not been fully verified for live accessibility and relevance.
 
 ## Chapter status
 
