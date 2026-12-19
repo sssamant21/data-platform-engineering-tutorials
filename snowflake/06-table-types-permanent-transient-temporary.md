@@ -305,6 +305,9 @@ Fail-safe is not a normal backup interface. Production recovery should be design
 Historical data retained for Time Travel and Fail-safe can contribute to storage. Optimize retention based on business and recovery objectives, not just the smallest possible bill.
 
 ## 28. Hands-on lab
+
+**Prerequisites:** Use a dedicated training account and verify the `SNOWFLAKE_TUTORIAL.TABLE_TYPES` schema is lab-owned. `IF NOT EXISTS` does not prove the database or schema is empty. The three table names are reserved for this exercise; do not run `CREATE TABLE` against pre-existing objects with the same names. Temporary tables exist only within the session that creates them.
+
 ```sql
 CREATE DATABASE IF NOT EXISTS SNOWFLAKE_TUTORIAL;
 CREATE SCHEMA IF NOT EXISTS SNOWFLAKE_TUTORIAL.TABLE_TYPES;
@@ -339,6 +342,8 @@ SELECT * FROM PERMANENT_CUSTOMER;
 SELECT * FROM TRANSIENT_CUSTOMER;
 SELECT * FROM TEMP_CUSTOMER;
 ```
+
+**Expected results:** Each table returns one customer row: Alice from the permanent table, Bob from the transient table, and Carol from the temporary table. The temporary table is accessible only in the session where it was created.
 
 ## 29. Inspect metadata
 ```sql
