@@ -85,6 +85,8 @@ TRANSACTION_BLOCKED_TIME
 Use the fields available in the relevant Snowflake query-history
 interface.
 
+Also inspect COMPILATION_TIME, query retries, result retrieval and client-side latency where relevant. This chapter primarily covers conventional virtual warehouses; specialized warehouse types, serverless services and hybrid-table workloads have different telemetry and scaling characteristics.
+
 ## 82.5 Timing Model
 
 ``` text
@@ -102,6 +104,8 @@ TOTAL ELAPSED
     |
     +--> Execution
 ```
+
+Treat this diagram as a diagnostic model, not an exact additive identity for every query. Timing fields can have different semantics and some time is not represented by the displayed metrics; client network, connection-pool and result-fetch delays are separate from server-side execution.
 
 ## 82.6 Query History
 
@@ -125,6 +129,22 @@ FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
 WHERE START_TIME >= DATEADD('hour', -2, CURRENT_TIMESTAMP())
 ORDER BY START_TIME DESC;
 ```
+
+ACCOUNT_USAGE.QUERY_HISTORY values for these durations are milliseconds, and records can lag by up to 45 minutes. Use an approved monitoring role, recent Snowsight Query History or an Information Schema table function for initial triage. For example, in an authorized database context:
+
+```sql
+SELECT query_id, warehouse_name, execution_status, start_time,
+       total_elapsed_time, compilation_time, execution_time,
+       queued_overload_time, queued_provisioning_time,
+       queued_repair_time, transaction_blocked_time
+FROM TABLE(INFORMATION_SCHEMA.QUERY_HISTORY(
+    END_TIME_RANGE_START => DATEADD('minute', -30, CURRENT_TIMESTAMP()),
+    RESULT_LIMIT => 1000
+))
+ORDER BY start_time DESC;
+```
+
+Omit END_TIME_RANGE_END when investigating running queries as well as completed ones. The function applies its result limit before outer filters; narrow by warehouse or user for busy accounts, and distinguish incomplete records from final timings. Do not expose patient data, credentials or raw sensitive query text. Short hybrid-table queries may be absent from individual query history; use appropriate hybrid-table aggregate telemetry instead.
 
 ## 82.7 Queueing Example
 
@@ -171,11 +191,10 @@ Investigate warehouse startup, resize, or provisioning behavior.
 ## 82.11 Queue Percentage
 
 ``` text
-Queue % =
-QUEUED_OVERLOAD_TIME
---------------------
-TOTAL_ELAPSED_TIME
+Overload queue % = 100 × QUEUED_OVERLOAD_TIME / TOTAL_ELAPSED_TIME
 ```
+
+The numerator is overload wait only, not provisioning, repair or transaction wait. Exclude unknown or zero elapsed times from this percentage. If reporting all warehouse queue categories, label that separate metric explicitly.
 
 ## 82.12 Queue Percentage SQL
 
@@ -222,6 +241,8 @@ SHOW WAREHOUSES;
 Capture warehouse, state, size, min/max clusters, scaling policy, auto
 suspend/resume, and resource monitor where applicable.
 
+SHOW WAREHOUSES reflects current state subject to privileges, not past cluster changes. The configured maximum cluster count is not the actual active count. Use live warehouse monitoring and historical events to establish behavior during the incident.
+
 ## 82.15 Why Queries Queue
 
 Common causes:
@@ -246,6 +267,8 @@ Concurrency is not simply query count.
 Ten lightweight queries may be harmless. Ten large joins, aggregations,
 or data transformations may create significant resource pressure.
 
+MAX_CONCURRENCY_LEVEL (default 8 for standard warehouse clusters) controls statement concurrency per cluster; it is not an exact count of sessions or the throughput capacity of a workload. Reducing it can give heavy queries more resources but increase waiting for other statements. Increasing it may increase resource competition. Test against real workload mix.
+
 ## 82.17 Query Mix
 
 Determine:
@@ -267,15 +290,17 @@ query tag.
 
 ``` sql
 ALTER SESSION SET QUERY_TAG =
-'env=prod;service=patient360;workload=api';
+'env=lab;service=patient360;workload=api';
 ```
 
 ETL:
 
 ``` sql
 ALTER SESSION SET QUERY_TAG =
-'env=prod;service=empi;workload=etl';
+'env=lab;service=empi;workload=etl';
 ```
+
+These are illustrative tag formats, not required production changes. Use a dedicated test session, save the existing QUERY_TAG, then restore it (or ALTER SESSION UNSET QUERY_TAG if there was no session override). Never include PHI, secrets or personal identifiers in tags.
 
 ## 82.20 Shared Warehouse Risk
 
@@ -326,6 +351,8 @@ Additional warehouses can increase cost if poorly managed.
 Use auto suspend/resume, right sizing, monitoring, resource monitors,
 and cost attribution.
 
+Resource monitors are for warehouse-related credits, not serverless or AI service costs. Suspension actions can interrupt workloads; coordinate thresholds and escalation with service owners and FinOps. Budgets can monitor broader supported spending.
+
 ## 82.25 Scale Up vs Scale Out
 
 Scale up:
@@ -357,6 +384,8 @@ Execution time high
 Queue low
 Query benefits from more compute
 ```
+
+Resize a standard warehouse only after testing whether the query benefits; new resources are intended for subsequent or queued queries, not to automatically accelerate a query already executing. Examine pruning, spills and query design before adding compute.
 
 ## 82.27 When Scale Out Helps
 
@@ -396,6 +425,8 @@ Adding clusters does not inherently make that single query faster.
    Cluster 1    Cluster 2    Cluster 3
 ```
 
+Conventional multi-cluster warehouses require Enterprise Edition or higher. Additional clusters normally serve additional concurrent queries, not parallel execution of a single query across those clusters. Verify available warehouse type and account edition before proposing scale-out.
+
 ## 82.31 Min and Max Clusters
 
 Example:
@@ -407,6 +438,8 @@ MAX_CLUSTER_COUNT = 4
 
 The minimum controls baseline cluster availability; the maximum limits
 scale-out.
+
+MIN_CLUSTER_COUNT is a floor while the warehouse runs, not a guarantee that clusters stay up while the warehouse is suspended. Equal min/max runs in maximized mode; different values allow autoscaling. More active clusters increase credit consumption.
 
 ## 82.32 Scaling Policy
 
@@ -422,10 +455,14 @@ For latency-sensitive production applications, evaluate the policy
 against actual queue-time and cost requirements rather than selecting
 solely on cost.
 
+For standard multi-cluster autoscaling, STANDARD (default) prioritizes prompt capacity additions to reduce waiting; ECONOMY permits more queueing to conserve credits and starts an extra cluster when Snowflake estimates enough work to keep it busy for at least six minutes. The policy is relevant in auto-scale mode, not maximized mode. Interactive warehouses support STANDARD only. Neither policy guarantees zero queue time.
+
 ## 82.34 Auto-Suspend
 
 Auto-suspend reduces idle warehouse cost, but an excessively aggressive
 value can create frequent suspend/resume cycles.
+
+Each warehouse start/resume has a 60-second minimum compute charge, with per-second billing afterward. Suspending also loses the warehouse's local cache; repeated cold starts can hurt latency. Test both SLA and cost rather than categorically setting very short suspend times.
 
 ## 82.35 Auto-Resume
 
@@ -457,6 +494,8 @@ If repair-related queue time is significant, treat it as a distinct
 signal and investigate the warehouse/platform condition rather than
 assuming normal concurrency pressure.
 
+QUEUED_REPAIR_TIME reflects waiting for warehouse compute repair. Capture query IDs, warehouse events and service status; escalate persistent platform-related symptoms through the approved support process.
+
 ## 82.40 Warehouse Load History
 
 Snowflake warehouse load history can help analyze warehouse load and
@@ -464,6 +503,18 @@ queueing trends over time.
 
 Use the relevant Information Schema or Account Usage interfaces
 supported in the environment.
+
+For historical load (five-minute intervals):
+
+```sql
+SELECT start_time, end_time, warehouse_name,
+       avg_running, avg_queued_load, avg_queued_provisioning, avg_blocked
+FROM SNOWFLAKE.ACCOUNT_USAGE.WAREHOUSE_LOAD_HISTORY
+WHERE start_time >= DATEADD('hour', -24, CURRENT_TIMESTAMP())
+ORDER BY start_time, warehouse_name;
+```
+
+Load is the sum of query time spent in a given state during the interval divided by interval duration. It represents average simultaneous activity, can exceed 1, and is not CPU utilization or a count of query starts. ACCOUNT_USAGE load history can lag up to three hours. Use Snowsight or the Information Schema WAREHOUSE_LOAD_HISTORY table function, where authorized, for more recent load evidence.
 
 ## 82.41 Historical Analysis
 
@@ -489,6 +540,8 @@ Concurrency = 85
 ```
 
 This strongly points toward concurrency pressure.
+
+Define the concurrency measure (for example, average running queries or peak simultaneous outstanding requests) and use the same metric and time window in both samples. Query count in a time bucket measures arrivals, not concurrency.
 
 ## 82.43 Burst vs Sustained Contention
 
@@ -569,6 +622,18 @@ Timeout
 
 Use bounded retries, exponential backoff, jitter, concurrency limits,
 circuit breaking where appropriate, and idempotency.
+
+A client timeout does not establish whether Snowflake stopped or committed the statement. Reconcile the original query and transaction outcome before retrying writes. Inspect warehouse/session settings using read-only commands:
+
+```sql
+SHOW PARAMETERS LIKE 'STATEMENT_QUEUED_TIMEOUT_IN_SECONDS' IN SESSION;
+SHOW PARAMETERS LIKE 'STATEMENT_TIMEOUT_IN_SECONDS' IN SESSION;
+-- Use the authorized target warehouse name in place of the example.
+-- SHOW PARAMETERS LIKE 'MAX_CONCURRENCY_LEVEL' IN WAREHOUSE LAB_WH;
+-- SHOW PARAMETERS LIKE 'STATEMENT_QUEUED_TIMEOUT_IN_SECONDS' IN WAREHOUSE LAB_WH;
+```
+
+A queued timeout cancels a statement that exceeds its warehouse wait allowance; it does not add capacity. When both applicable session and warehouse queue timeouts are set, the lowest nonzero value applies. Coordinate with client budgets and retry behavior; test changes before rollout.
 
 ## 82.51 Application Connection Pools
 
@@ -667,10 +732,14 @@ Compare
 
 Measure whether the change improved the intended metric.
 
+Use an isolated nonproduction warehouse and synthetic workload with an approved credit cap and short test window. Compare equivalent query mix, cache state, arrival rate, concurrency, data volume, P95/P99 queue and execution, error rate and credits per completed workload. Record original warehouse settings. Apply only one configuration change per experiment, stop if guardrails fail and restore settings when done. Do not run load generation against production.
+
 ## 82.61 Temporary Incident Resize
 
 Document old size, new size, time changed, reason, owner, validation,
 and rollback condition.
+
+Obtain change approval and coordinate with workload owners and FinOps before scaling. For a move to another warehouse, verify USAGE permission, route future requests or scheduled jobs through the new warehouse, and drain or safely complete existing work. Running statements cannot be transparently migrated; do not cancel them without the Chapter 81 safety checks.
 
 ## 82.62 Do Not Forget to Revert
 
@@ -725,6 +794,18 @@ budget.
 Track query count, concurrency, queue time, execution time, warehouse
 credits, cluster count, warehouse uptime, and failed queries.
 
+Measure warehouse credits using hourly metering rather than deriving dollars directly from query execution or queue seconds.
+
+```sql
+SELECT start_time, warehouse_name, credits_used_compute,
+       credits_used_cloud_services, credits_used
+FROM SNOWFLAKE.ACCOUNT_USAGE.WAREHOUSE_METERING_HISTORY
+WHERE start_time >= DATEADD('day', -7, CURRENT_TIMESTAMP())
+ORDER BY start_time, warehouse_name;
+```
+
+Hourly metering is delayed, includes warehouse idle compute, and reported cloud-services credits may differ from net billable credits after adjustments. Reconcile to billing data for charged cost; compare equivalent workload volumes and complete metering windows.
+
 ## 82.67 Workload-Level Metrics
 
 Track service, query tag, user, role, query type, latency, queue,
@@ -747,6 +828,25 @@ Users may still experience severe latency.
 ## 82.69 Queue-Time Distribution
 
 Monitor P50, P95, and P99 queue time.
+
+Historical percentile SQL (includes zero waits so the distribution represents all observed warehouse queries):
+
+```sql
+SELECT warehouse_name, COUNT(*) AS observed_queries,
+       COUNT_IF(queued_overload_time > 0) AS queued_queries,
+       PERCENTILE_CONT(0.50) WITHIN GROUP (ORDER BY queued_overload_time) / 1000 AS p50_queue_sec,
+       PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY queued_overload_time) / 1000 AS p95_queue_sec,
+       PERCENTILE_CONT(0.99) WITHIN GROUP (ORDER BY queued_overload_time) / 1000 AS p99_queue_sec,
+       PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY execution_time) / 1000 AS p95_execution_sec
+FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
+WHERE start_time >= DATEADD('hour', -4, CURRENT_TIMESTAMP())
+  AND warehouse_name IS NOT NULL
+  AND queued_overload_time IS NOT NULL
+GROUP BY warehouse_name
+ORDER BY p95_queue_sec DESC;
+```
+
+Choose the SLA cohort using query tags, query type and execution status as appropriate, monitor failures separately, and interpret percentiles with sample counts. Filtering to positive waits changes the metric to a distribution conditional on queueing.
 
 ## 82.70 Execution-Time Distribution
 
@@ -784,6 +884,8 @@ The primary cause is warehouse resource contention caused by overlapping
 workloads.
 
 The Patient360 SQL itself did not materially regress.
+
+This is a hypothetical scenario. In a real incident, overlap is a hypothesis until supported by load history, query mix, event timeline and response to a controlled mitigation. Check for configuration changes and other simultaneous causes.
 
 ## 82.74 Immediate Mitigation
 
@@ -876,6 +978,8 @@ Use Chapter 81.
 14. Establish hypothesis.
 15. Apply minimum safe mitigation.
 
+Use recent/live telemetry and application metrics first; do not wait for delayed ACCOUNT_USAGE data during active impact. Include compilation and repair time if material.
+
 ## 82.81 Queueing Incident Runbook
 
 1.  Confirm high queue time.
@@ -909,6 +1013,18 @@ Use Chapter 81.
 8.  Determine whether behavior violates SLA.
 9.  Tune configuration if justified.
 10. Validate cost impact.
+
+Correlate resize/resume and cluster events after historical data becomes available:
+
+```sql
+SELECT timestamp, warehouse_name, cluster_number,
+       event_name, event_reason, event_state
+FROM SNOWFLAKE.ACCOUNT_USAGE.WAREHOUSE_EVENTS_HISTORY
+WHERE timestamp >= DATEADD('hour', -24, CURRENT_TIMESTAMP())
+ORDER BY timestamp DESC;
+```
+
+Use event state and reason to interpret intermediate events; do not treat every event row as a separate completed resize.
 
 ## 82.83 Shared Warehouse Runbook
 
@@ -1013,6 +1129,8 @@ Weak:
 Warehouse slow.
 ```
 
+The ten-minute example is a real-time alert objective, not achievable reliably using delayed ACCOUNT_USAGE alone. Use recent query telemetry and application monitoring for fast alerts; use Account Usage for trends, investigations and capacity reviews. Set minimum sample counts, treat missing data as unknown, and tune thresholds by workload.
+
 ## 82.90 Capacity Headroom
 
 Maintain reasonable operational headroom for traffic spikes, batch
@@ -1083,10 +1201,12 @@ Retry rate
 ``` sql
 SELECT
     WAREHOUSE_NAME,
-    COUNT(*) AS QUERY_COUNT,
+    COUNT(*) AS QUEUED_QUERY_COUNT,
     SUM(QUEUED_OVERLOAD_TIME) / 1000 AS QUEUED_SECONDS
 FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
 WHERE START_TIME >= DATEADD('hour', -4, CURRENT_TIMESTAMP())
+  AND WAREHOUSE_NAME IS NOT NULL
+  AND QUEUED_OVERLOAD_TIME > 0
 GROUP BY WAREHOUSE_NAME
 ORDER BY QUEUED_SECONDS DESC;
 ```
@@ -1096,10 +1216,12 @@ ORDER BY QUEUED_SECONDS DESC;
 ``` sql
 SELECT
     USER_NAME,
-    COUNT(*) AS QUERY_COUNT,
+    COUNT(*) AS QUEUED_QUERY_COUNT,
     SUM(QUEUED_OVERLOAD_TIME) / 1000 AS QUEUED_SECONDS
 FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
 WHERE START_TIME >= DATEADD('hour', -4, CURRENT_TIMESTAMP())
+  AND WAREHOUSE_NAME IS NOT NULL
+  AND QUEUED_OVERLOAD_TIME > 0
 GROUP BY USER_NAME
 ORDER BY QUEUED_SECONDS DESC;
 ```
@@ -1109,10 +1231,12 @@ ORDER BY QUEUED_SECONDS DESC;
 ``` sql
 SELECT
     QUERY_TYPE,
-    COUNT(*) AS QUERY_COUNT,
+    COUNT(*) AS QUEUED_QUERY_COUNT,
     SUM(QUEUED_OVERLOAD_TIME) / 1000 AS QUEUED_SECONDS
 FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
 WHERE START_TIME >= DATEADD('hour', -4, CURRENT_TIMESTAMP())
+  AND WAREHOUSE_NAME IS NOT NULL
+  AND QUEUED_OVERLOAD_TIME > 0
 GROUP BY QUERY_TYPE
 ORDER BY QUEUED_SECONDS DESC;
 ```
@@ -1133,6 +1257,8 @@ GROUP BY
 ORDER BY HOUR, WAREHOUSE_NAME;
 ```
 
+Hourly query counts and summed queue seconds are attributed to query start time, not apportioned across actual wait intervals. They can exceed an hour because requests wait concurrently. Use WAREHOUSE_LOAD_HISTORY for interval-level load.
+
 ## 82.101 Queue vs Execution
 
 ``` sql
@@ -1147,6 +1273,8 @@ ORDER BY QUEUE_SECONDS DESC;
 ```
 
 Use this as one signal, not as a complete performance diagnosis.
+
+Summed query durations can exceed wall-clock duration and are not warehouse utilization, billing time or average concurrency. Track zero-wait queries and latency distributions separately.
 
 ## 82.102 Incident Communication
 
@@ -1355,4 +1483,19 @@ After completing this chapter, you should be able to:
 -   Build production warehouse monitoring.
 -   Balance performance, SLA, and Snowflake cost.
 
-**Chapter 82 --- Snowflake Resource Contention & Queueing: Complete**
+**Chapter 82 --- Documentation validation complete; live SQL execution and load testing pending.**
+
+### Official references
+
+- [Query history view](https://docs.snowflake.com/en/sql-reference/account-usage/query_history)
+- [Query history table functions](https://docs.snowflake.com/en/sql-reference/functions/query_history)
+- [Warehouse load history](https://docs.snowflake.com/en/sql-reference/account-usage/warehouse_load_history)
+- [Warehouse events history](https://docs.snowflake.com/en/sql-reference/account-usage/warehouse_events_history)
+- [Warehouse metering history](https://docs.snowflake.com/en/sql-reference/account-usage/warehouse_metering_history)
+- [Warehouse considerations](https://docs.snowflake.com/en/user-guide/warehouses-considerations)
+- [Multi-cluster warehouses](https://docs.snowflake.com/en/user-guide/warehouses-multicluster)
+- [Concurrency controls](https://docs.snowflake.com/en/user-guide/performance-query-warehouse-max-concurrency)
+- [Parameters](https://docs.snowflake.com/en/sql-reference/parameters)
+- [Compute costs](https://docs.snowflake.com/en/user-guide/cost-understanding-compute)
+- [Resource monitors](https://docs.snowflake.com/en/user-guide/resource-monitors)
+
