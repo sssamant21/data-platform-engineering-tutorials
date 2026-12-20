@@ -33,6 +33,8 @@ Investigate application/network
 
 **Primary rule: Diagnose before resizing.**
 
+All examples are illustrative. Use approved monitoring roles, verified environment/object names and a dedicated diagnostic warehouse where required. Protect query text, patient identifiers, bind values and profile details. Test tuning changes with representative synthetic or authorized non-production data; avoid replaying production DML merely to benchmark it.
+
 ## 76.2 Troubleshooting Objectives
 
 For every slow-query incident determine what query is slow, when it
@@ -88,6 +90,21 @@ WHERE START_TIME >= DATEADD('hour', -1, CURRENT_TIMESTAMP())
 ORDER BY START_TIME DESC;
 ```
 
+The Account Usage view can lag by up to 45 minutes and should not be the sole source during an active incident. Use Snowsight Query History or the Information Schema function for more recent queries (replace `OPS_DB` and warehouse with authorized targets):
+
+``` sql
+SELECT QUERY_ID, EXECUTION_STATUS, WAREHOUSE_NAME,
+       START_TIME, TOTAL_ELAPSED_TIME, QUEUED_OVERLOAD_TIME
+FROM TABLE(OPS_DB.INFORMATION_SCHEMA.QUERY_HISTORY_BY_WAREHOUSE(
+    WAREHOUSE_NAME => 'PATIENT360_WH',
+    END_TIME_RANGE_START => DATEADD('hour', -1, CURRENT_TIMESTAMP()),
+    RESULT_LIMIT => 10000
+))
+ORDER BY START_TIME DESC;
+```
+
+Omitting `END_TIME_RANGE_END` includes active statements. The result limit is applied before SQL filters and visibility depends on privileges; narrow busy investigations by warehouse/session/user. Time fields in these sources are milliseconds, not seconds.
+
 ## 76.10 Historical Runtime
 
 Compare current runtime against historical executions rather than
@@ -96,7 +113,7 @@ judging a single execution.
 ## 76.11 Query Hash
 
 Where appropriate use `QUERY_HASH` and `QUERY_PARAMETERIZED_HASH` to
-identify repeated logically equivalent workloads.
+group repeated query shapes. `QUERY_HASH` identifies canonicalized text; `QUERY_PARAMETERIZED_HASH` also groups eligible literal variations, not every semantically equivalent query. Compare the corresponding hash versions and control selectivity, warehouse, cache and data changes.
 
 ## 76.12 Baseline
 
@@ -105,6 +122,23 @@ Historical P50: 3.2 sec
 Historical P95: 5.8 sec
 Current:        47 sec
 ```
+
+Historical percentile example for a specific standard-table query family (substitute the real hash; compare within the same warehouse, hash version and business time window):
+
+``` sql
+SELECT QUERY_PARAMETERIZED_HASH, QUERY_PARAMETERIZED_HASH_VERSION,
+       WAREHOUSE_NAME, WAREHOUSE_SIZE, COUNT(*) AS EXECUTIONS,
+       PERCENTILE_CONT(0.50) WITHIN GROUP (ORDER BY TOTAL_ELAPSED_TIME) / 1000 AS P50_SEC,
+       PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY TOTAL_ELAPSED_TIME) / 1000 AS P95_SEC,
+       PERCENTILE_CONT(0.99) WITHIN GROUP (ORDER BY TOTAL_ELAPSED_TIME) / 1000 AS P99_SEC
+FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
+WHERE START_TIME >= DATEADD('day', -7, CURRENT_TIMESTAMP())
+  AND LOWER(EXECUTION_STATUS) = 'success'
+  AND QUERY_PARAMETERIZED_HASH = '<verified-hash>'
+GROUP BY 1, 2, 3, 4;
+```
+
+Report sample count and avoid interpreting small-sample percentiles as robust trends. For hybrid-table workloads, ordinary query history can omit short queries; use `AGGREGATE_QUERY_HISTORY` and application telemetry instead.
 
 ## 76.13 Important Timing Fields
 
@@ -127,7 +161,7 @@ WHERE QUERY_ID = '<query_id>';
 
 Separate compilation, queueing, transaction blocking, execution, and
 other overhead. The largest component usually determines the next
-investigation.
+investigation. Do not assume the timing columns add up exactly to end-to-end latency; capture client timings independently. Missing values and overlapping/other phases can affect interpretation.
 
 ## 76.16 Queued Overload Time
 
@@ -170,7 +204,7 @@ Review `TRANSACTION_BLOCKED_TIME`.
 ## 76.24 Transaction Blocking
 
 Investigate concurrent DML, explicit/long transactions, and conflicting
-writes.
+writes. Inspect the relevant transaction/lock history and owning application before intervention. Do not cancel or abort a blocking transaction without verifying ownership, impact and rollback implications.
 
 ## 76.25 High Compilation Time
 
@@ -193,7 +227,15 @@ If `EXECUTION_TIME` dominates, inspect Query Profile.
 ## 76.29 Query Profile
 
 Review table scans, joins, aggregations, sorts, window functions, data
-exchange, spilling, and exploding joins.
+exchange, spilling, and exploding joins. For supported completed queries within the past 14 days, authorized roles with MONITOR or OPERATE on the warehouse can retrieve operator details programmatically:
+
+``` sql
+SELECT OPERATOR_ID, OPERATOR_TYPE, OPERATOR_STATISTICS,
+       EXECUTION_TIME_BREAKDOWN, OPERATOR_ATTRIBUTES
+FROM TABLE(GET_QUERY_OPERATOR_STATS('<verified-query-id>'));
+```
+
+Inspect the expensive operator and its actual input/output, not only the top-level query duration. The percentage breakdowns describe execution time; do not treat them as independent additive wall-clock times.
 
 ## 76.30 Large Table Scan
 
@@ -239,9 +281,11 @@ predicates unable to eliminate enough partitions.
 ``` sql
 SELECT EMPI, STATUS
 FROM PROD_DB.EMPI.PATIENT
-WHERE SERVICE_DATE >= '2026-10-01'
+WHERE SERVICE_DATE >= DATE '2026-10-01'
   AND STATUS = 'ACTIVE';
 ```
+
+Use appropriate typed parameters in applications and verify date/timestamp boundary semantics. The optimizer may push predicates itself; confirm pruning and actual row counts in the profile rather than assuming a SQL rewrite is faster.
 
 ## 76.37 Avoid Unnecessary Data
 
@@ -277,7 +321,7 @@ intermediate rows.
 
 ## 76.43 Validate Join Cardinality
 
-Confirm expected cardinality before blaming warehouse capacity.
+Confirm expected cardinality before blaming warehouse capacity. Examine duplicate counts on the actual join keys on both sides, including composite-key and NULL handling. Standard Snowflake table primary/unique constraints generally are not enforced, so verify the underlying data rather than assuming uniqueness.
 
 ## 76.44 Expensive Aggregation
 
@@ -317,7 +361,7 @@ intermediate operations.
 ## 76.51 Remote Spill
 
 Remote spilling is generally more expensive and is an important
-performance warning.
+performance warning. A small nonzero remote-spill metric alone is not proof of memory pressure: eligible queries can write a small amount to remote storage when Query Acceleration Service is enabled. Correlate meaningful spill volumes with operator details and latency.
 
 ## 76.52 Spill Query
 
@@ -327,7 +371,9 @@ SELECT QUERY_ID, WAREHOUSE_NAME, TOTAL_ELAPSED_TIME,
        BYTES_SPILLED_TO_REMOTE_STORAGE
 FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
 WHERE START_TIME >= DATEADD('hour', -4, CURRENT_TIMESTAMP())
-ORDER BY BYTES_SPILLED_TO_REMOTE_STORAGE DESC;
+  AND COALESCE(BYTES_SPILLED_TO_REMOTE_STORAGE, 0) > 0
+ORDER BY BYTES_SPILLED_TO_REMOTE_STORAGE DESC NULLS LAST
+LIMIT 50;
 ```
 
 ## 76.53 Spill Causes
@@ -361,17 +407,17 @@ selective access patterns.
 ## 76.59 Clustering Tradeoff
 
 Potential benefit is better pruning; potential cost is additional
-maintenance/credits.
+maintenance/credits. Evaluate clustering for selective patterns and test the benefit against ongoing automatic clustering compute and storage churn. Do not enable it during an incident without approved cost and impact review.
 
 ## 76.60 Search Optimization Service
 
 For appropriate selective lookup workloads, Search Optimization Service
-may help. Evaluate benefit and cost.
+may help. Evaluate benefit and cost, edition/feature availability, supported predicates and ongoing maintenance. It is not a general replacement for correcting joins or broad scans.
 
 ## 76.61 Query Acceleration Service
 
 For eligible workloads, evaluate Query Acceleration Service based on
-eligibility, performance, and cost.
+eligibility, performance, and cost. QAS uses additional serverless compute for eligible parts of queries; it is not a guaranteed fix for arbitrary SQL or queueing. Verify eligibility and measured end-to-end benefit.
 
 ## 76.62 Materialization
 
@@ -389,13 +435,20 @@ A query may appear very fast because cached results were reused.
 
 ## 76.65 Performance Testing
 
-Understand cache behavior before concluding a SQL change improved
-execution.
+Understand cache behavior before concluding a SQL change improved execution. In a dedicated benchmark session, disable persisted result reuse for controlled comparisons:
+
+``` sql
+ALTER SESSION SET USE_CACHED_RESULT = FALSE;
+-- Execute approved read-only benchmark here.
+ALTER SESSION UNSET USE_CACHED_RESULT;
+```
+
+If the session had a custom setting, restore its captured original value instead of blindly unsetting. This does not disable warehouse-local data caching; report whether results are warm or cold.
 
 ## 76.66 Warehouse-Local Cache
 
 Repeated queries on an active warehouse can behave differently after
-suspension/resume.
+suspension/resume. Warehouse suspension discards the local data cache. Do not suspend a shared production warehouse just to create a cold-cache benchmark; use approved isolated test compute.
 
 ## 76.67 Benchmark Consistently
 
@@ -409,8 +462,7 @@ bad filters, transaction blocking, or application latency.
 
 ## 76.69 Resize Test
 
-Capture before → resize → controlled comparison → measure runtime and
-cost → decide → restore if unnecessary.
+Capture before → obtain authorization → resize approved test/production compute as applicable → compare new executions under comparable conditions → measure runtime and cost → decide → restore if unnecessary. Standard warehouse resizing affects new queries, not already-running ones. Preserve availability and reconcile Terraform-managed configuration.
 
 ## 76.70 Concurrent Workload
 
@@ -419,7 +471,20 @@ A query may be fast alone and slow during peak concurrency.
 ## 76.71 Check Timing
 
 Compare slow executions with concurrent query count, queueing, batch
-schedules, BI usage, and ETL jobs.
+schedules, BI usage, and ETL jobs. Recent warehouse load for the last hour (replace authorized database/warehouse; omit the latest minute because it can be inaccurate):
+
+``` sql
+SELECT START_TIME, END_TIME, AVG_RUNNING, AVG_QUEUED_LOAD,
+       AVG_QUEUED_PROVISIONING, AVG_BLOCKED
+FROM TABLE(OPS_DB.INFORMATION_SCHEMA.WAREHOUSE_LOAD_HISTORY(
+    DATE_RANGE_START => DATEADD('hour', -1, CURRENT_TIMESTAMP()),
+    DATE_RANGE_END => DATEADD('minute', -1, CURRENT_TIMESTAMP()),
+    WAREHOUSE_NAME => 'PATIENT360_WH'
+))
+ORDER BY START_TIME;
+```
+
+These are average query-load ratios, not CPU utilization percentages, and may exceed 1. For historical trends use `ACCOUNT_USAGE.WAREHOUSE_LOAD_HISTORY` (up to three hours of latency).
 
 ## 76.72 Shared Warehouse Problem
 
@@ -434,7 +499,7 @@ Where justified use separate warehouses such as `PATIENT360_APP_WH`,
 ## 76.74 Multi-Cluster Warehouses
 
 Multi-cluster warehouses can help concurrency-heavy workloads but do not
-automatically fix one poor query.
+automatically fix one poor query. Standard multi-cluster warehouses require Enterprise Edition or higher; review scaling policy, min/max clusters and credit consumption. Distinguish scale-out for concurrency from scale-up for per-query compute.
 
 ## 76.75 Snowflake vs Application Runtime
 
@@ -469,8 +534,10 @@ DNS, packet loss, and network path.
 
 ``` sql
 ALTER SESSION SET QUERY_TAG =
-'service=patient360,env=prod,operation=patient-search';
+'service=patient360,env=dev,operation=patient-search';
 ```
+
+Use a non-sensitive tag; never embed patient identifiers, credentials or raw parameters. Set per workload/session and reset or restore the tag before returning pooled connections.
 
 ## 76.82 Compare Good vs Bad Execution
 
@@ -520,7 +587,7 @@ SELECT QUERY_ID, USER_NAME, WAREHOUSE_NAME, QUERY_TYPE,
        QUEUED_OVERLOAD_TIME, START_TIME
 FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
 WHERE START_TIME >= DATEADD('hour', -4, CURRENT_TIMESTAMP())
-ORDER BY TOTAL_ELAPSED_TIME DESC
+ORDER BY TOTAL_ELAPSED_TIME DESC NULLS LAST
 LIMIT 50;
 ```
 
@@ -531,7 +598,7 @@ SELECT QUERY_ID, WAREHOUSE_NAME, TOTAL_ELAPSED_TIME,
        QUEUED_OVERLOAD_TIME, QUEUED_PROVISIONING_TIME, START_TIME
 FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
 WHERE START_TIME >= DATEADD('hour', -4, CURRENT_TIMESTAMP())
-ORDER BY QUEUED_OVERLOAD_TIME DESC
+ORDER BY QUEUED_OVERLOAD_TIME DESC NULLS LAST
 LIMIT 50;
 ```
 
@@ -542,7 +609,7 @@ SELECT QUERY_ID, WAREHOUSE_NAME, TOTAL_ELAPSED_TIME,
        COMPILATION_TIME, START_TIME
 FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
 WHERE START_TIME >= DATEADD('hour', -4, CURRENT_TIMESTAMP())
-ORDER BY COMPILATION_TIME DESC
+ORDER BY COMPILATION_TIME DESC NULLS LAST
 LIMIT 50;
 ```
 
@@ -554,7 +621,8 @@ SELECT QUERY_ID, WAREHOUSE_NAME, TOTAL_ELAPSED_TIME,
        BYTES_SPILLED_TO_REMOTE_STORAGE, START_TIME
 FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
 WHERE START_TIME >= DATEADD('hour', -4, CURRENT_TIMESTAMP())
-ORDER BY BYTES_SPILLED_TO_REMOTE_STORAGE DESC
+  AND COALESCE(BYTES_SPILLED_TO_REMOTE_STORAGE, 0) > 0
+ORDER BY BYTES_SPILLED_TO_REMOTE_STORAGE DESC NULLS LAST
 LIMIT 50;
 ```
 
@@ -653,8 +721,7 @@ Patient360 query.
 
 ## 76.102 Immediate Mitigation
 
-Move/stop noncritical workload, temporarily scale, or use multi-cluster
-capacity as appropriate.
+Coordinate noncritical workload rescheduling/stopping with its owner; inspect data freshness and transaction impact. Temporarily scale or adjust multi-cluster capacity only when authorized, with a cost limit, rollback configuration, validation and expiry.
 
 ## 76.103 Long-Term Fix
 
@@ -726,7 +793,16 @@ Tag critical applications for easy workload attribution.
 
 ## 76.111 Cost and Performance Together
 
-Evaluate runtime improvements together with credit impact.
+Evaluate runtime improvements together with credit impact. For classic warehouse queries, compare attributed query compute and acceleration credits after the reporting delay:
+
+``` sql
+SELECT QUERY_ID, WAREHOUSE_NAME, CREDITS_ATTRIBUTED_COMPUTE,
+       COALESCE(CREDITS_USED_QUERY_ACCELERATION, 0) AS QAS_CREDITS
+FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_ATTRIBUTION_HISTORY
+WHERE QUERY_ID IN ('<baseline-query-id>', '<candidate-query-id>');
+```
+
+Allow up to eight hours for attribution and recognize it excludes warehouse idle-time charges and other services. Missing rows do not imply zero cost. Adaptive Warehouse per-query usage uses `QUERY_METERING_HISTORY`. Reconcile overall warehouse usage via metering, including idle/runtime changes and clustering or other serverless costs.
 
 ## 76.112 Common Mistakes
 
@@ -839,4 +915,14 @@ latency; compare good and bad executions; execute
 queueing/spill/scan/join/application runbooks; produce evidence-based
 RCA; and establish preventive performance monitoring.
 
-**Chapter 76 --- Snowflake Query Slowness Troubleshooting: Complete**
+## Official references
+
+- [Account Usage query history](https://docs.snowflake.com/en/sql-reference/account-usage/query_history) and [recent query history functions](https://docs.snowflake.com/en/sql-reference/functions/query_history)
+- [Query hash](https://docs.snowflake.com/en/user-guide/query-hash) and [operator statistics](https://docs.snowflake.com/en/sql-reference/functions/get_query_operator_stats)
+- [Warehouse load history](https://docs.snowflake.com/en/sql-reference/functions/warehouse_load_history) and [memory/spill troubleshooting](https://docs.snowflake.com/en/user-guide/performance-query-warehouse-memory)
+- [Query attribution history](https://docs.snowflake.com/en/sql-reference/account-usage/query_attribution_history)
+- [Warehouse considerations](https://docs.snowflake.com/en/user-guide/warehouses-considerations)
+
+For a condensed incident workflow, see [Query Performance Optimization DBRE/SRE Runbook](runbooks/query-performance-optimization.md).
+
+**Chapter 76 --- Snowflake Query Slowness Troubleshooting: Complete (documentation review; live SQL, profiling and controlled performance benchmarks pending).**
