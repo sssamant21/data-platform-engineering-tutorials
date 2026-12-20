@@ -1,5 +1,16 @@
 # 25 — External Functions & API Integrations
 
+**Review status:** Canonical technical/editorial and static SQL review; live Snowflake and cloud execution deferred.
+
+## Learning objectives and prerequisites
+
+Learn to distinguish external functions from external-access integrations, design the proxy/trust boundary, validate Snowflake's batched row-indexed JSON protocol, secure outbound data, assess retry/latency/cost behavior, and troubleshoot each layer without assuming that an HTTP 200 means a valid Snowflake result.
+
+**Prerequisites:** Chapters 01–24, Snowflake RBAC and UDF fundamentals, cloud IAM/API gateway concepts, and an exclusively owned non-production Snowflake schema and cloud sandbox. Creating an API integration requires a privileged deployment role with `CREATE INTEGRATION`; the function author requires `USAGE` on that integration and relevant schema privileges. Do not grant ACCOUNTADMIN to routine application roles.
+
+**Execution sequence:** Approve egress/data classification → deploy synthetic-only remote service → configure cloud proxy and trust → create narrowly scoped integration → inspect provider identity → create function → test one and multiple rows → validate request/response and failure handling → measure cost → optionally clean up only owned resources.
+
+
 ## Overview
 
 Snowflake External Functions allow SQL queries to invoke logic that runs outside Snowflake through a supported proxy service and remote endpoint.
@@ -27,6 +38,8 @@ Response
      v
 Snowflake Query
 ```
+
+External functions are **scalar UDFs**: a remote service must return one output row per input row, and Snowflake can batch several input rows in a request. They are not general-purpose stored procedures or arbitrary HTTP clients. External functions cannot be used in COPY transformations, column DEFAULT expressions, or Secure Data Sharing objects; verify these restrictions before architecture selection.
 
 External functions are useful when processing requires capabilities or services that do not run directly inside Snowflake.
 
@@ -127,7 +140,7 @@ The exact syntax depends on the cloud provider and architecture.
 Conceptually:
 
 ```sql
-CREATE OR REPLACE API INTEGRATION my_api_integration
+CREATE API INTEGRATION my_api_integration
     API_PROVIDER = <provider>
     API_PROVIDER_<configuration> = '<provider-resource>'
     ENABLED = TRUE
@@ -207,7 +220,7 @@ Avoid accidental production calls from development environments.
 Conceptually:
 
 ```sql
-CREATE OR REPLACE EXTERNAL FUNCTION my_external_function(
+CREATE EXTERNAL FUNCTION my_external_function(
     input_value VARCHAR
 )
 RETURNS VARCHAR
@@ -265,7 +278,7 @@ Malformed responses can cause the Snowflake query to fail even when the remote s
 
 External function requests and responses use a defined payload structure.
 
-The remote service must understand Snowflake's expected request format and return a compatible response.
+The remote service must understand Snowflake's expected request format and return a compatible response. A typical request body has a `data` array whose elements start with a **zero-based row index** followed by argument values, for example `{"data":[[0,"alpha"],[1,"beta"]]}`. The response must preserve the row indices, for example `{"data":[[0,"ALPHA"],[1,"BETA"]]}`. The proxy and remote service must honor Snowflake's full HTTP header, batching, and retry contracts, not merely return arbitrary JSON.
 
 Do not design the endpoint as though Snowflake were sending a simple arbitrary one-row HTTP request.
 
@@ -285,7 +298,7 @@ Snowflake may batch rows for external-function requests.
 
 One SQL query does not necessarily equal one HTTP request.
 
-Remote services should be designed for the documented request model.
+Remote services should be designed for the documented request model. **Do not assume a query results in one HTTP request or one invocation per row.** Snowflake may resend batches; treat remote execution as potentially repeated. External-function response batches have a documented maximum size of **10 MB**.
 
 ---
 
@@ -447,7 +460,7 @@ If an endpoint has side effects, duplicate invocation can be dangerous.
 
 If a remote operation has side effects, duplicate invocation can be unacceptable.
 
-External functions are best suited to calculation-style operations rather than uncontrolled side effects.
+External functions are best suited to calculation-style operations rather than uncontrolled side effects. **Snowflake does not guarantee exactly-once execution of a remote side effect**; a SQL retry or internal remote-call retry may repeat it.
 
 If side effects are unavoidable, design explicit idempotency.
 
@@ -751,6 +764,17 @@ Avoid arbitrary internet endpoints, broad cloud permissions, secrets in SQL, unn
 
 ## 70. Lab Objective
 
+**Safety and preflight:** This is an **integration-design lab**, not a fully runnable deployment script. The placeholder provider clauses, cloud identity, API URL, and remote handler must be supplied from an approved AWS/Azure/GCP implementation. No API endpoint is provisioned by the SQL examples below. Use synthetic data only; do not transmit PHI, PII, credentials, or production records.
+
+```sql
+SELECT CURRENT_ACCOUNT_NAME(), CURRENT_ROLE(), CURRENT_DATABASE(),
+       CURRENT_SCHEMA(), CURRENT_WAREHOUSE();
+SHOW INTEGRATIONS;
+SHOW USER FUNCTIONS IN SCHEMA SNOWFLAKE_TUTORIAL.RAW;
+```
+
+Confirm the proposed integration and function names are exclusively lab-owned and do not already exist. Integration objects are account-scoped and can affect other users. Request security approval before creation, and do not replace an existing integration.
+
 Because external functions require cloud-side infrastructure, the lab focuses on architecture, configuration validation, metadata inspection, and a controlled test endpoint.
 
 Use only a non-production environment.
@@ -772,7 +796,7 @@ Use the provider-specific Snowflake syntax documented for your environment.
 Conceptually:
 
 ```sql
-CREATE OR REPLACE API INTEGRATION tutorial_external_api
+CREATE API INTEGRATION tutorial_external_api
     API_PROVIDER = <provider>
     ...
     ENABLED = TRUE
@@ -781,7 +805,7 @@ CREATE OR REPLACE API INTEGRATION tutorial_external_api
     );
 ```
 
-Do not copy placeholder syntax directly into production.
+Do not execute this placeholder DDL as written. It lacks a real `API_PROVIDER` and cloud-specific trust/resource settings. Follow the provider-specific Snowflake guide and have a cloud/security administrator approve the proxy identity and endpoint allowlist.
 
 ---
 
@@ -804,7 +828,7 @@ Configure the cloud-side trust policy and permission to invoke the tutorial API 
 ## 75. Create External Function
 
 ```sql
-CREATE OR REPLACE EXTERNAL FUNCTION tutorial_external_function(
+CREATE EXTERNAL FUNCTION tutorial_external_function(
     input_value VARCHAR
 )
 RETURNS VARCHAR
@@ -829,7 +853,7 @@ Validate the Snowflake result, proxy request, backend request, backend response,
 ## 77. Test Multiple Inputs
 
 ```sql
-CREATE OR REPLACE TEMPORARY TABLE external_function_test (
+CREATE TEMPORARY TABLE external_function_test (
     id NUMBER,
     value VARCHAR
 );
@@ -883,13 +907,70 @@ Stop before exceeding approved test limits.
 DROP FUNCTION IF EXISTS tutorial_external_function(VARCHAR);
 ```
 
-Cloud resources must also be cleaned up through the appropriate cloud-management process.
+Cloud resources must also be cleaned up through the appropriate cloud-management process. If the API integration was created **exclusively for this lab**, the administrator can separately review and execute `DROP INTEGRATION tutorial_external_api;` after confirming no other function depends on it. Do not drop shared integrations or cloud roles.
 
 Do not leave unused API gateways, functions, roles, or endpoints running indefinitely.
 
 ---
 
 # Part 15 — Acceptance Criteria
+
+## Worked remote payload contract and validation
+
+For a **synthetic, side-effect-free uppercase service**, a representative request and response are:
+
+```json
+{"data":[[0,"alpha"],[1,"beta"],[2,null]]}
+```
+
+```json
+{"data":[[0,"ALPHA"],[1,"BETA"],[2,null]]}
+```
+
+The row index is part of the protocol; the service must not reorder or omit rows or return one output for an entire batch. Confirm JSON data types and null behavior with the provider-specific implementation guide. For the lab's three non-null test values, expect `ALPHA`, `BETA`, and `GAMMA` when the deployed remote handler implements uppercase conversion; the actual result is **not guaranteed by the SQL definition alone**.
+
+### Production deployment decision matrix
+
+| Concern | Required control |
+|---|---|
+| Data egress | Classify/minimize payload; approve recipient and retention/logging |
+| Snowflake RBAC | Narrow USAGE on integration/function and schema |
+| Cloud identity | Trust policy restricted to Snowflake identity and proxy resource |
+| Endpoint scope | Smallest practical `API_ALLOWED_PREFIXES` allowlist |
+| Retry and side effects | Pure functions preferred; explicit deduplication if unavoidable |
+| Scalability | Bounded load test, gateway/backend quotas, 429/5xx handling |
+| Protocol correctness | Batched row indexes, one result per input, valid JSON |
+| Observability | Correlate query ID, gateway request ID, backend trace ID |
+| Costs | Warehouse, transfer, API gateway, backend, logs, third-party fees |
+| Recovery | Preserve request scope and reconcile output before replay |
+
+**Platform caveat:** Supported proxy platforms include AWS API Gateway, Azure API Management, and Google Cloud API Gateway, with platform-specific restrictions. AWS API Gateway external-function endpoints use supported regional or private endpoint forms, not arbitrary custom domains. Private endpoints have region/cloud constraints.
+
+**Cost and sharing caveat:** External functions are generally slower than equivalent internal SQL functions and cannot currently be shared through Secure Data Sharing. Do not place them inside a shared view or a latency-critical dashboard without explicit acceptance testing.
+
+### Safe troubleshooting workflow
+
+1. Identify Snowflake query ID, function signature, integration, and requested data window.
+2. Verify `DESC INTEGRATION`, allowed prefixes, and Snowflake grants without changing the trust configuration.
+3. Match the proxy's request ID, HTTP status, and throttling to backend logs, without exposing sensitive payloads.
+4. Validate response JSON and row-index mapping; an HTTP success is insufficient if the payload is malformed.
+5. Determine whether retries produced side effects or duplicate charges before rerunning.
+6. Test a single synthetic row, then a small multi-row batch, then bounded concurrency.
+7. Reconcile all expected rows and measure end-to-end cost and latency before enabling production traffic.
+
+### Execution and validation status
+
+Static documentation/SQL review completed. **No Snowflake integration, cloud proxy, IAM role, remote service, external-function call, load test, or cleanup was executed.** Deployment requires provider-specific integration setup, security approval, handler implementation, protocol testing, and cost/performance sign-off.
+
+## Official Snowflake references
+
+- [Introduction to external functions](https://docs.snowflake.com/en/sql-reference/external-functions-introduction)
+- [External-function security](https://docs.snowflake.com/en/sql-reference/external-functions-security)
+- [Remote service request/response formats](https://docs.snowflake.com/en/sql-reference/external-functions-data-format)
+- [External-function implementation and performance](https://docs.snowflake.com/en/sql-reference/external-functions-implementation)
+- [AWS setup walkthrough](https://docs.snowflake.com/en/sql-reference/external-functions-creating-aws-ui)
+- [CREATE API INTEGRATION](https://docs.snowflake.com/en/sql-reference/sql/create-api-integration)
+- [CREATE EXTERNAL FUNCTION](https://docs.snowflake.com/en/sql-reference/sql/create-external-function)
 
 ## 82. Acceptance Criteria
 
