@@ -1,5 +1,16 @@
 # 30 — Network Policies & Connectivity Security
 
+**Review status:** Canonical editorial and static SQL/security review; live Snowflake and network tests deferred.
+
+## Learning objectives and prerequisites
+
+Explain the separation between network rules and policies, determine actual client egress, safely assign account/user policies, troubleshoot DNS and private connectivity, and verify both allowed and denied connections without risking administrative lockout.
+
+**Prerequisites:** Chapters 01–29; an approved non-production account; a designated security administrator; a separate lab user; a known approved public egress IP; and a tested, unaffected recovery session. Network policies are account-level security resources even when assigned to one user.
+
+**Safe workflow:** Inventory policies and user assignments → confirm egress and recovery → create lab-owned schema/rule/policy → assign only to the test user → verify from approved and denied sources → capture login evidence → unset assignment → remove only exclusively lab-owned objects. No live commands were executed during this review.
+
+
 ## Overview
 
 Authentication and RBAC answer who you are and what you are allowed to do. Network security adds another question: where are you allowed to connect from?
@@ -50,7 +61,7 @@ An account-level policy can provide a broad account security boundary. Use accou
 
 ## 8. User-Level Policy
 
-Different identities may require different network boundaries. Human users may use a corporate policy while AIRFLOW_SVC uses an AWS workload policy.
+A user-level network policy takes precedence over the account-level policy for that user; it is not automatically an intersection of both policies. Review this override behavior before granting a user-specific exception. Different identities may require different network boundaries. Human users may use a corporate policy while AIRFLOW_SVC uses an AWS workload policy.
 
 ## 9. Why Per-User Policies Can Help
 
@@ -127,7 +138,7 @@ Policies can also incorporate blocked network locations where supported.
 
 ## 19. Allow and Block Interaction
 
-Understand Snowflake's current evaluation behavior before using both allowed and blocked sources. Never assume precedence.
+When both allowed and blocked network rules apply, **blocked entries take precedence** over allowed entries. Do not assume a blocked list is an additive allowlist; test overlap and effective policy behavior before rollout.
 
 ---
 
@@ -491,9 +502,20 @@ Identify the actual public egress of the test environment. Do not guess. Record 
 
 ## 76. Create Lab Database and Schema
 
+**Mandatory preflight:** Obtain security approval and confirm the account, administrator role, existing policy assignments, and unique lab names. Keep an unaffected administrator session active. Stop if any name is already used or the recovery path is untested.
+
 ```sql
-CREATE OR REPLACE DATABASE network_security_lab;
-CREATE OR REPLACE SCHEMA network_security_lab.security;
+SELECT CURRENT_ACCOUNT_NAME(), CURRENT_USER(), CURRENT_ROLE();
+SHOW DATABASES LIKE 'NETWORK_SECURITY_LAB';
+SHOW NETWORK POLICIES LIKE 'LAB_NETWORK_POLICY';
+SHOW USERS LIKE 'NETWORK_POLICY_TEST_USER';
+```
+
+Do not apply the example policy to the account or your own administrator user. Use an exclusively owned test database and identity; replacing an existing database would destroy data and dependencies.
+
+```sql
+CREATE DATABASE network_security_lab;
+CREATE SCHEMA network_security_lab.security;
 ```
 
 ## 77. Create Test Network Rule
@@ -511,7 +533,14 @@ Replace the documentation address with the approved test CIDR. Do not activate t
 
 ## 78. Inspect Network Rule
 
-Use appropriate Snowflake metadata/SHOW commands and confirm name, mode, type, value list, and owner.
+Inspect the lab rule using an authorized role and verify the approved public CIDR, ingress mode, and IPv4 type:
+
+```sql
+SHOW NETWORK RULES IN SCHEMA NETWORK_SECURITY_LAB.SECURITY;
+DESCRIBE NETWORK RULE NETWORK_SECURITY_LAB.SECURITY.LAB_IPV4_RULE;
+```
+
+Confirm that the example documentation address was replaced **before** any policy assignment.
 
 ## 79. Create Lab Network Policy
 
@@ -527,14 +556,15 @@ Do not attach it account-wide.
 ## 80. Create Dedicated Lab User
 
 ```sql
-CREATE USER network_policy_test_user;
+CREATE USER network_policy_test_user
+    TYPE = PERSON;
 ```
 
-Configure secure authentication according to organizational policy.
+Configure approved human authentication and MFA/SSO according to account policy. A user with no configured authentication cannot prove whether the network policy works; do not misinterpret an authentication failure as a network denial.
 
 ## 81. Assign Minimum Lab Access
 
-Use a dedicated lab role rather than broad administrative access.
+Use a dedicated lab role rather than broad administrative access. Have the authorized security administrator grant that role to the test identity, and verify the test user's authentication succeeds **before** attaching a restrictive policy. Grant only the privileges required for a simple connection test; no production data access is needed.
 
 ## 82. Associate Policy with Test User
 
@@ -545,7 +575,14 @@ ALTER USER network_policy_test_user
     SET NETWORK_POLICY = lab_network_policy;
 ```
 
-Confirm the test user's effective policy and perform a new login from the approved network before attempting a negative test. A network policy can lock out a user when the observed public egress IP differs from the intended address.
+Verify assignment without changing the account policy:
+
+```sql
+DESCRIBE USER NETWORK_POLICY_TEST_USER;
+DESCRIBE NETWORK POLICY LAB_NETWORK_POLICY;
+```
+
+Confirm the test user's effective policy and perform a **new connection** from the approved network before attempting a negative test. Existing sessions may not prove the policy's effect on new authentication. A network policy can lock out a user when the observed public egress IP differs from the intended address.
 
 ## 83. Positive Test
 
@@ -553,7 +590,7 @@ Connect from the approved network and confirm valid authentication succeeds.
 
 ## 84. Negative Test
 
-Attempt from a controlled source outside the allowlist and confirm policy denial.
+Attempt a **new connection** from an approved, controlled test source outside the allowlist and confirm the login is denied **for network policy reasons**. Do not use an unauthorized network, a production service identity, or the sole administrator session. Distinguish network denial from bad password, MFA, SSO, or DNS failures.
 
 ## 85. Troubleshooting Exercise
 
@@ -561,7 +598,7 @@ If approved client is blocked, confirm public source, VPN, proxy, NAT, CIDR, rul
 
 ## 86. Cleanup
 
-First remove the test user's policy assignment while an unaffected administrator session is still available:
+First remove the test user's policy assignment while an unaffected administrator session is still available. **Confirm the objects are exclusively lab-owned and the policy is not used by any other identity before executing these destructive commands:**
 
 ```sql
 ALTER USER network_policy_test_user UNSET NETWORK_POLICY;
@@ -626,6 +663,73 @@ Only run cleanup for lab-owned objects after confirming they are not used elsewh
 - Monitoring enabled
 
 ---
+
+## Production verification and troubleshooting examples
+
+### Inspect effective network policy configuration
+
+```sql
+SHOW NETWORK POLICIES;
+SHOW NETWORK RULES IN SCHEMA NETWORK_SECURITY_LAB.SECURITY;
+DESCRIBE NETWORK POLICY LAB_NETWORK_POLICY;
+DESCRIBE NETWORK RULE NETWORK_SECURITY_LAB.SECURITY.LAB_IPV4_RULE;
+DESCRIBE USER NETWORK_POLICY_TEST_USER;
+```
+
+These examples assume the lab objects exist and the executing role has appropriate visibility. Record account-level and user-level assignments separately; a user-level policy can override the account-level policy.
+
+### Login-history evidence
+
+```sql
+SELECT EVENT_TIMESTAMP, USER_NAME, CLIENT_IP,
+       IS_SUCCESS, ERROR_CODE, ERROR_MESSAGE
+FROM SNOWFLAKE.ACCOUNT_USAGE.LOGIN_HISTORY
+WHERE USER_NAME = 'NETWORK_POLICY_TEST_USER'
+  AND EVENT_TIMESTAMP >= DATEADD('day', -1, CURRENT_TIMESTAMP())
+ORDER BY EVENT_TIMESTAMP DESC;
+```
+
+Account Usage has ingestion latency and requires monitoring privileges. For near-real-time investigations, use supported Information Schema login-history functions and correlate with the identity provider and client logs. Do not assume that every failed connection reaches Snowflake authentication; DNS, firewall, and TLS failures may occur earlier.
+
+### Production network-policy rollout gates
+
+| Gate | Acceptance |
+|---|---|
+| Source inventory | Human, ETL, BI, CI/CD, monitoring, and recovery egress documented |
+| Policy scope | Account versus user precedence and exception approval understood |
+| Network rule | Ingress IPv4 CIDRs validated; no tutorial addresses |
+| Allowed-source test | Fresh login succeeds with approved authentication |
+| Denied-source test | Fresh login denied for expected network-policy reason |
+| Recovery | Unaffected admin access and rollback owner confirmed |
+| Private path | DNS and endpoint routing verified from the actual workload |
+| Observability | Login history, egress logs, change record, and alerts reviewed |
+
+### Private connectivity is not automatic
+
+Creating a private endpoint does not by itself force a client to use that endpoint. Verify Snowflake account hostname, private DNS resolution, endpoint/route selection, firewall rules, certificate validation, and the application's real connection configuration. Check Snowflake's provider/region/edition prerequisites before choosing AWS PrivateLink, Azure Private Link, or Google Cloud private connectivity. Network policies control permitted source locations but do not replace transport encryption, authentication, or RBAC.
+
+### Incident decision matrix
+
+| Symptom | First evidence | Safe action |
+|---|---|---|
+| All users locked out | Recent account policy change, known recovery identity | Invoke approved break-glass recovery; do not widen CIDRs blindly |
+| One user blocked | User-specific policy, actual public egress | Verify override and approved source |
+| EKS/AKS/GKE workload fails | NAT, proxy, node subnet, DNS, client error | Test from workload network and correlate logs |
+| Private endpoint exists but traffic is public | DNS answers, routing, endpoint configuration | Correct private path and retest |
+| Policy appears correct but login fails | IdP/MFA/key-pair/client TLS evidence | Separate authentication from network failure |
+| Unexpected source succeeds | Policy scope, user override, grants, login history | Contain and preserve security evidence |
+
+**Execution status:** Static documentation/SQL review only. No network policy, network rule, user, database, private endpoint, or account configuration was created or changed. Live connectivity tests, negative testing, and rollback rehearsal remain deferred.
+
+## Official Snowflake references
+
+- [Network policies overview](https://docs.snowflake.com/en/user-guide/network-policies)
+- [Network rules](https://docs.snowflake.com/en/user-guide/network-rules)
+- [CREATE NETWORK POLICY](https://docs.snowflake.com/en/sql-reference/sql/create-network-policy)
+- [CREATE NETWORK RULE](https://docs.snowflake.com/en/sql-reference/sql/create-network-rule)
+- [ALTER USER](https://docs.snowflake.com/en/sql-reference/sql/alter-user)
+- [LOGIN_HISTORY](https://docs.snowflake.com/en/sql-reference/account-usage/login_history)
+- [Private connectivity overview](https://docs.snowflake.com/en/user-guide/private-connectivity-overview)
 
 # Acceptance Criteria
 
