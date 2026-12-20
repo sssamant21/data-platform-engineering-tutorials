@@ -13,7 +13,7 @@
 7. **Validation and evidence** — include read-only verification queries, expected outcomes, and what would indicate failure; distinguish static review from executed tests.
 8. **Production considerations** — least privilege, data protection, performance, workload isolation, cost, observability, failure modes, and change approval as relevant.
 9. **Troubleshooting and rollback/cleanup** — diagnosis, safe recovery, and guarded cleanup. Never delete shared or production resources as a default lab step.
-10. **Key takeaways and official references** — summarize core decisions and link to version-relevant Snowflake documentation.
+10. **Key takeaways and technical references (mandatory)** — summarize core decisions and provide topic-specific, working links to official Snowflake documentation, including the relevant SQL command references and operational/security guidance where applicable. A chapter without references does not pass editorial review.
 
 ## Editorial rules
 
@@ -32,7 +32,9 @@
 - [ ] Implementation is complete, with prerequisites, expected output, and validation.
 - [ ] SQL is statically reviewed for Snowflake syntax and operational safety.
 - [ ] Security, cost, performance, and rollback risks are explicitly handled.
-- [ ] Local navigation and external references are checked.
+- [ ] A **Technical References** section exists, with at least two topic-relevant official Snowflake documentation links (or a documented exception where fewer authoritative pages exist).
+- [ ] Each reference supports a concept, SQL example, limitation, or operational recommendation actually discussed in the chapter.
+- [ ] Reference URLs and local navigation are checked; broken, generic-only, or unrelated links are corrected.
 - [ ] Lab execution status is explicitly stated; no unsupported execution claims.
 - [ ] Chapter follows this standard without losing topic-specific depth.
 
