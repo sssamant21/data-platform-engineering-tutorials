@@ -34,6 +34,8 @@ Submit SQL
 The Snowflake SQL API can be used to submit SQL statements, check
 execution status, retrieve results, and cancel statements.
 
+This chapter covers the SQL API, not the separate object-management REST APIs. Run examples only in an approved DEV account using synthetic data; replace illustrative production object names with lab resources. Never send real PHI or credentials to unverified endpoints.
+
 ## 74.2 Common Use Cases
 
 Typical use cases include serverless applications, microservices, CI/CD
@@ -101,8 +103,7 @@ Every request must use an approved Snowflake authentication mechanism.
 ## 74.12 Supported SQL API Authentication
 
 Production integrations can use supported authentication such as OAuth
-or key-pair authentication. Use the method approved by your
-organization.
+or key-pair authentication (signed JWT), workload identity federation, or programmatic access tokens where permitted. Use the method approved by your organization.
 
 ## 74.13 Do Not Use Embedded Credentials
 
@@ -145,7 +146,7 @@ authentication mechanism.
 Authorization: Bearer <token>
 ```
 
-Never log the token.
+For OAuth, the optional `X-Snowflake-Authorization-Token-Type` header can be set to `OAUTH`; for key-pair JWTs use `KEYPAIR_JWT`. Workload identity federation uses the documented `WIF.<provider>.<token>` bearer format and `WORKLOAD_IDENTITY_FEDERATION` header. Never log the token.
 
 ## 74.19 Token Lifecycle
 
@@ -175,8 +176,9 @@ defaults.
 ## 74.22 Submit SQL with curl
 
 ``` bash
-curl -X POST \
-  "$SNOWFLAKE_URL/api/v2/statements" \
+# REQUEST_ID must contain a newly generated UUID; retain it for retries.
+curl --silent --show-error --max-time 30 -X POST \
+  "$SNOWFLAKE_URL/api/v2/statements?requestId=$REQUEST_ID" \
   -H "Authorization: Bearer $SNOWFLAKE_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
@@ -188,7 +190,7 @@ curl -X POST \
       }'
 ```
 
-Do not place real tokens in scripts committed to Git.
+Set `REQUEST_ID` to a UUID (for example, via `uuidgen` where installed) and obtain the bearer token securely before running the example. Inspect HTTP status and JSON body, including HTTP 202; curl's exit code alone does not establish SQL success. Do not place tokens in scripts committed to Git or expose them via shell tracing/process diagnostics. Bash is shown here; Windows PowerShell users can use section 74.99.
 
 ## 74.23 Verify Environment
 
@@ -209,7 +211,7 @@ SELECT
 
 Expected account/environment values should be validated
 programmatically. If the expected account does not match the actual
-account, stop.
+account, stop. Validate the HTTPS hostname against a trusted environment allowlist before sending credentials. Explicitly verify the intended user, role and object context too.
 
 ## 74.25 What Is a Statement Handle?
 
@@ -291,17 +293,17 @@ Generally indicates successful completion for the operation.
 
 ## 74.37 HTTP 202
 
-The statement is still executing. Continue status handling.
+The statement was accepted but has not completed. Save its handle and poll; never treat a 202 response as evidence of successful SQL execution.
 
 ## 74.38 HTTP 4xx
 
 Investigate authentication, authorization, request format, SQL failure,
-and invalid parameters before retrying.
+and invalid parameters before retrying. A 401 may require refreshing credentials; 408 from the SQL API indicates a statement timeout/cancellation status; 422 indicates a statement execution failure. HTTP 429 requires bounded, jittered backoff and reduced concurrency. Distinguish an API 408 from a local HTTP client timeout.
 
 ## 74.39 HTTP 5xx
 
 May indicate transient service/server-side failure. Apply controlled
-retry logic only when appropriate.
+retry logic only when appropriate. A lost response can hide a completed write: use the original request ID with `retry=true` for safe resubmission where applicable, and reconcile actual data state.
 
 ## 74.40 Never Retry Everything
 
@@ -339,13 +341,12 @@ behavior.
 Conceptually:
 
 ``` text
-requestId=<same-uuid>
-retry=true
+POST /api/v2/statements?requestId=<same-uuid>&retry=true
 ```
 
 ## 74.47 Do Not Generate a New ID During Retry
 
-For the same logical resubmission, preserve the original request ID.
+Persist the original UUID and exact request payload before submission. Reuse both for a retry of the same operation; add `retry=true` only to the resubmission. This avoids repeating a previously successful statement, not an unconditional exactly-once guarantee for the entire application workflow.
 
 ## 74.48 New Operation
 
@@ -358,7 +359,7 @@ Application workflows should still be designed for idempotency.
 ## 74.50 Safer Data Patterns
 
 Depending on the use case, use `MERGE`, unique business keys,
-idempotency keys, control tables, or processed-event tracking.
+idempotency keys, control tables, or processed-event tracking. Standard Snowflake table UNIQUE/PRIMARY KEY constraints generally do not enforce uniqueness; design and test deduplication and concurrency controls rather than relying on those constraints.
 
 ## 74.51 Non-Idempotent DML
 
@@ -380,12 +381,12 @@ Large query results can be divided into partitions.
 
 ## 74.55 Partition Metadata
 
-Responses can include result-partition metadata.
+The first successful result includes partition 0 and `resultSetMetaData.partitionInfo`. Subsequent requests use `GET /api/v2/statements/{statementHandle}?partition=1` and higher zero-based indices. Additional responses may be gzip-compressed and lack metadata; retain the initial metadata.
 
 ## 74.56 Retrieve Required Partitions
 
 Retrieve partitions according to response metadata/links rather than
-assuming a fixed partition count.
+assuming a fixed partition count. Decode values using `rowType` metadata: numeric and timestamp values are commonly represented as strings; preserve nulls and numeric precision.
 
 ## 74.57 Do Not Load Everything Into Memory
 
@@ -412,7 +413,7 @@ WHERE STATUS = 'ACTIVE';
 ## 74.60 Multiple SQL Statements
 
 The SQL API can execute multiple statements in supported request
-patterns.
+patterns. Supply semicolon-separated SQL and set `parameters.MULTI_STATEMENT_COUNT` to the statement count as a string, such as `"2"`; a valid warehouse is required. Bind variables are not supported in multi-statement requests. Use single-statement binds or another approved execution mechanism for dynamic inputs.
 
 ## 74.61 Individual Handles
 
@@ -427,24 +428,24 @@ multi-statement execution provides a deliberate advantage.
 ## 74.63 Explicit Transactions
 
 The SQL API supports workflows involving explicit Snowflake
-transactions.
+transactions only when BEGIN, SQL and COMMIT (or ROLLBACK) are included in a single multi-statement HTTP request. Do not assume a transaction or session survives separate requests. The SQL API requires AUTOCOMMIT = TRUE at statement/query level; explicit transactions still work within the single request.
 
 ## 74.64 Transaction Pattern
 
-``` sql
-BEGIN;
+Example request body for a disposable lab with an existing `LAB_EVENTS(ID, STATUS)` table. Use fixed synthetic values only; supply the approved lab warehouse/database/schema/role in the actual request.
 
-UPDATE ...;
-
-INSERT ...;
-
-COMMIT;
+``` json
+{
+  "statement": "BEGIN; UPDATE LAB_EVENTS SET STATUS = 'DONE' WHERE ID = 1; INSERT INTO LAB_EVENTS (ID, STATUS) VALUES (2, 'NEW'); COMMIT;",
+  "parameters": {
+    "MULTI_STATEMENT_COUNT": "4"
+  }
+}
 ```
 
 ## 74.65 Failure Handling
 
-Understand which statements executed, whether COMMIT occurred, whether
-rollback is required, and what session/transaction context is retained.
+Determine which statements executed and whether the changes committed. A multi-statement request that fails can leave earlier successful statements committed (especially outside explicit transactions); later statements are not executed. Avoid DDL within a DML transaction because DDL can implicitly commit. Reconcile using handles/query history and data checks rather than sending a separate ROLLBACK request and assuming it targets the same session.
 
 ## 74.66 Cancel Endpoint
 
@@ -464,12 +465,12 @@ has stopped.
 
 ## 74.69 Verify Cancellation
 
-Verify final query state after requesting cancellation.
+Verify final query state after requesting cancellation; the query may already have completed or committed. Cancellation does not undo committed DML.
 
 ## 74.70 Timeout Layers
 
 A REST integration can contain HTTP client, API gateway, load balancer,
-application, and Snowflake statement timeouts.
+application, and Snowflake statement timeouts. Set `timeout` (seconds) in the SQL API request body for statement execution; HTTP client connect/read timeouts are distinct from the SQL execution timeout and do not guarantee cancellation.
 
 ## 74.71 Align Timeouts
 
@@ -530,6 +531,8 @@ service=patient360-api
 environment=prod
 operation=get-patient
 ```
+
+Set the `QUERY_TAG` session parameter in the request's `parameters` object (for example, `{"QUERY_TAG":"service=patient360-api;environment=dev;operation=read"}`). Do not put patient IDs or other PHI in tags.
 
 ## 74.83 Why Query Tags?
 
@@ -607,7 +610,8 @@ import os
 import requests
 import uuid
 
-base_url = os.environ["SNOWFLAKE_URL"]
+base_url = os.environ["SNOWFLAKE_URL"].rstrip("/")
+# Verify this URL matches the trusted DEV account before running.
 token = os.environ["SNOWFLAKE_TOKEN"]
 request_id = str(uuid.uuid4())
 
@@ -615,7 +619,8 @@ url = f"{base_url}/api/v2/statements?requestId={request_id}"
 
 headers = {
     "Authorization": f"Bearer {token}",
-    "Content-Type": "application/json"
+    "Content-Type": "application/json",
+    "Accept": "application/json"
 }
 
 payload = {
@@ -626,9 +631,16 @@ payload = {
     "role": "SNOWFLAKE_API_ROLE"
 }
 
-response = requests.post(url, headers=headers, json=payload, timeout=30)
-response.raise_for_status()
+response = requests.post(
+    url, headers=headers, json=payload, timeout=(5, 30),
+    allow_redirects=False
+)
+if response.status_code not in (200, 202):
+    raise RuntimeError(f"SQL API HTTP {response.status_code}")
 result = response.json()
+if response.status_code == 202:
+    statement_handle = result["statementHandle"]
+    # Poll as described below; do not process results until HTTP 200.
 ```
 
 Production code must add proper token generation/renewal, retry
@@ -636,16 +648,18 @@ classification, logging, observability, and async handling.
 
 ## 74.95 Async Submit
 
-Conceptually:
+Alternative to the POST in section 74.94, not a second submission of that request. For a genuinely new operation create a new UUID.
 
 ``` python
 response = requests.post(
     url + "&async=true",
     headers=headers,
     json=payload,
-    timeout=30
+    timeout=(5, 30),
+    allow_redirects=False
 )
-
+if response.status_code not in (200, 202):
+    raise RuntimeError(f"SQL API HTTP {response.status_code}")
 result = response.json()
 statement_handle = result["statementHandle"]
 ```
@@ -658,13 +672,18 @@ status_url = f"{base_url}/api/v2/statements/{statement_handle}"
 response = requests.get(
     status_url,
     headers=headers,
-    timeout=30
+    timeout=(5, 30),
+    allow_redirects=False
 )
+if response.status_code not in (200, 202):
+    raise RuntimeError(f"SQL API HTTP {response.status_code}")
+status_result = response.json()
+# 202: continue bounded polling; 200: process results.
 ```
 
 ## 74.97 Polling Loop
 
-Poll → check status → backoff → poll again, with a maximum elapsed time.
+Poll → check status → backoff → poll again, with a maximum elapsed time. On 200 decode results and partitions; on 202 wait with jitter; on retryable GET errors retry within budget; on terminal errors or deadline escalate or cancel according to policy. Preserve the handle for reconciliation.
 
 ## 74.98 Language Independence
 
@@ -688,9 +707,11 @@ $body = @{
     role      = "SNOWFLAKE_API_ROLE"
 } | ConvertTo-Json
 
+$requestId = [guid]::NewGuid().ToString()
+# Use a trusted DEV endpoint and retain $requestId for retries.
 Invoke-RestMethod `
     -Method Post `
-    -Uri "$env:SNOWFLAKE_URL/api/v2/statements" `
+    -Uri "$env:SNOWFLAKE_URL/api/v2/statements?requestId=$requestId" `
     -Headers $headers `
     -Body $body
 ```
@@ -755,7 +776,18 @@ Avoid SQL string concatenation such as:
 
 ## 74.111 Secure Pattern
 
-Use controlled parameter binding and validate application inputs.
+Use controlled parameter binding and validate application inputs. For example, a single read-only statement against a synthetic lab table (provide warehouse/database/schema/role in the actual request):
+
+``` json
+{
+  "statement": "SELECT STATUS FROM LAB_PATIENT WHERE EMPI = ?",
+  "bindings": {
+    "1": {"type": "TEXT", "value": "SYNTHETIC-001"}
+  }
+}
+```
+
+Bindings are for values, not arbitrary identifiers or SQL fragments; use allowlisted object names. Authorize access to the requested patient/resource before querying.
 
 ## 74.112 Administrative API Operations
 
@@ -930,7 +962,7 @@ FROM PROD_DB.EMPI.PATIENT
 WHERE EMPI = ?;
 ```
 
-Use supported bindings.
+Use supported bindings as in section 74.111 and enforce per-resource authorization. Avoid real patient identifiers in URL paths and access logs; redact application and query telemetry according to policy.
 
 ## 74.134 Correlation
 
@@ -1044,4 +1076,13 @@ destructive DDL/DML; regression-test integrations; troubleshoot
 authentication, permissions, timeouts, duplicates, large results, and
 retry storms; and execute production API runbooks.
 
-**Chapter 74 --- Snowflake REST APIs & Automation: Complete**
+## Official references
+
+- [SQL API overview and limitations](https://docs.snowflake.com/en/developer-guide/sql-api/intro)
+- [Authentication](https://docs.snowflake.com/en/developer-guide/sql-api/authenticating)
+- [Submit requests and safe resubmission](https://docs.snowflake.com/en/developer-guide/sql-api/submitting-requests)
+- [SQL API reference](https://docs.snowflake.com/en/developer-guide/sql-api/reference)
+- [Handling responses](https://docs.snowflake.com/en/developer-guide/sql-api/handling-responses) and [errors](https://docs.snowflake.com/en/developer-guide/sql-api/handling-errors)
+- [Multiple statements](https://docs.snowflake.com/en/developer-guide/sql-api/submitting-multiple-statements) and [explicit transactions](https://docs.snowflake.com/en/developer-guide/sql-api/using-transactions)
+
+**Chapter 74 --- Snowflake REST APIs & Automation: Complete (documentation review; live API and integration tests pending).**
