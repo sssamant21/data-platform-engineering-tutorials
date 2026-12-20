@@ -81,52 +81,37 @@ Durability
 These properties help protect data correctness when multiple operations
 occur concurrently.
 
+For standard Snowflake tables, READ COMMITTED is the supported isolation level. Each statement reads committed data as of its start plus the transaction's own earlier writes. Successive statements can see newly committed changes from another transaction; do not assume repeatable-read or serializable isolation.
+
 ## 81.4 Autocommit
 
-Many Snowflake sessions operate with autocommit behavior.
+AUTOCOMMIT defaults to TRUE in Snowflake (clients can override it). Outside an explicit transaction, each successful DML statement commits independently; a failed statement is rolled back. BEGIN starts a multi-statement transaction even when AUTOCOMMIT is TRUE.
 
-``` text
-UPDATE table ...
-      |
-      v
-Statement completes
-      |
-      v
-Commit
+```sql
+SHOW PARAMETERS LIKE 'AUTOCOMMIT' IN SESSION;
+SHOW PARAMETERS LIKE 'TRANSACTION_ABORT_ON_ERROR' IN SESSION;
 ```
 
-Explicit transactions behave differently:
-
-``` sql
-BEGIN;
-
-UPDATE ...;
-
-INSERT ...;
-
-COMMIT;
-```
+Avoid changing AUTOCOMMIT during an open transaction: setting it implicitly commits an active transaction. Set session policies before beginning work.
 
 ## 81.5 Explicit Transactions
 
-Explicit transactions are useful when multiple operations must succeed
-or fail together.
+Use an explicit transaction when multiple DML statements must succeed or fail together. The following is an isolated, synthetic lab; choose an authorized sandbox schema and a fresh session, never a production schema. Use a unique table name if it already exists. Setup DDL is intentionally outside the transaction.
 
-``` sql
-BEGIN;
+```sql
+CREATE TEMP TABLE CH81_TX_DEMO (ID NUMBER, STATUS VARCHAR);
+INSERT INTO CH81_TX_DEMO (ID, STATUS) VALUES (1, 'NEW');
 
-DELETE FROM DAP.L2.EMPI_STAGE
-WHERE LOAD_ID = '20261007';
-
-INSERT INTO DAP.L2.EMPI_STAGE
-SELECT *
-FROM DAP.L1.EMPI_STAGE
-WHERE LOAD_ID = '20261007';
-
+BEGIN TRANSACTION;
+UPDATE CH81_TX_DEMO SET STATUS = 'READY' WHERE ID = 1;
+INSERT INTO CH81_TX_DEMO (ID, STATUS) VALUES (2, 'NEW');
+-- Commit only after both statements and required checks succeed.
 COMMIT;
+
+SELECT ID, STATUS FROM CH81_TX_DEMO ORDER BY ID;
 ```
 
-Use explicit transactions deliberately.
+Expected: ID 1 is READY and ID 2 is NEW. On any failure, stop execution and explicitly ROLLBACK in the same session, rather than continuing to COMMIT. Application code must enforce that branch; a SQL script alone may continue after an error. A failed DML statement does not necessarily undo earlier successful statements in the transaction (TRANSACTION_ABORT_ON_ERROR defaults to FALSE). Do not put DDL or AUTOCOMMIT changes between BEGIN and COMMIT. In real batch replacements, validate source completeness and use explicit column lists, not SELECT *.
 
 ## 81.6 Long Transactions
 
@@ -168,6 +153,8 @@ Transaction remains open
                          v
                        WAIT
 ```
+
+On standard tables, UPDATE, DELETE and MERGE generally prevent conflicting UPDATE, DELETE and MERGE operations against the same table, even when keys differ. INSERT operations often can proceed concurrently; behavior depends on the operation and resource. Hybrid tables use row-level locks, so row conflicts and timeout settings differ. Do not infer that disjoint keys guarantee concurrent standard-table writes, or that ordinary SELECT statements necessarily wait behind an UPDATE.
 
 ## 81.8 Why This Matters
 
@@ -270,6 +257,8 @@ WHERE START_TIME >= DATEADD('hour', -2, CURRENT_TIMESTAMP())
 ORDER BY START_TIME DESC;
 ```
 
+These ACCOUNT_USAGE timings are in milliseconds and may arrive up to 45 minutes late. Use authorized Snowsight Query History, SHOW LOCKS and SHOW TRANSACTIONS for active incident investigation, rather than treating historical data as live. The Information Schema QUERY_HISTORY table functions provide recent query visibility, subject to privileges and result limits. Use an approved monitoring role and protect query text, error messages and patient identifiers.
+
 ## 81.15 Find High Blocking Time
 
 ``` sql
@@ -303,12 +292,7 @@ ORDER BY TRANSACTION_BLOCKED_TIME DESC;
 
 ## 81.17 Blocking Percentage
 
-``` text
-blocked percentage =
-transaction blocked time
-------------------------
-total elapsed time
-```
+Blocking percentage = 100 × transaction blocked time / total elapsed time. Both inputs must use the same unit; exclude zero elapsed time from the denominator.
 
 ## 81.18 Blocking Percentage SQL
 
@@ -378,6 +362,8 @@ WHEN NOT MATCHED THEN
 Concurrent modifications against overlapping target data can create
 contention.
 
+Illustrative production-shaped SQL only: do not execute against real DAP tables as a lab. Verify source and target business-key integrity, non-null keys, deterministic source selection, and the intended matched/unmatched behavior before execution. Duplicate source keys can cause nondeterministic updates or multiple inserts. Standard table primary/unique key declarations generally do not enforce uniqueness.
+
 ## 81.22 CDC Example
 
 ``` text
@@ -438,6 +424,8 @@ Idempotency
 ```
 
 Avoid immediate unlimited retries.
+
+Retry only transient failures under an explicit error policy. After timeout or disconnect, establish whether the original query or transaction completed before retrying. Roll back a failed open transaction before returning its connection to the pool; use a durable batch or request identifier to reconcile ambiguous commits.
 
 ## 81.26 Transactions and Application Timeouts
 
@@ -526,10 +514,17 @@ tags.
 
 ## 81.34 Query Tags
 
-``` sql
+In a dedicated lab session, set and later restore the existing query tag (if any). Do not place patient identifiers, credentials or other sensitive values in tags.
+
+```sql
+SHOW PARAMETERS LIKE 'QUERY_TAG' IN SESSION;
 ALTER SESSION SET QUERY_TAG =
-'service=patient360;pipeline=empi-cdc;env=prod';
+'service=training;chapter=81;env=lab';
+-- Run approved diagnostic work here.
+ALTER SESSION UNSET QUERY_TAG;
 ```
+
+If a tag was explicitly set before the exercise, restore that value instead of unsetting it. Never change a shared application's session settings during an incident.
 
 ## 81.35 Application Identity
 
@@ -618,6 +613,25 @@ The blocked query is the victim.
 
 The blocking transaction is the dependency that must be investigated.
 
+Start with read-only live commands using an appropriately authorized role:
+
+```sql
+SHOW LOCKS;
+SHOW TRANSACTIONS;
+```
+
+Use DESCRIBE TRANSACTION with the observed transaction ID to inspect a specific transaction. Visibility depends on privileges. For historical evidence:
+
+```sql
+SELECT query_id, object_name, transaction_id, requested_at,
+       blocker_queries
+FROM SNOWFLAKE.ACCOUNT_USAGE.LOCK_WAIT_HISTORY
+WHERE requested_at >= DATEADD('hour', -4, CURRENT_TIMESTAMP())
+ORDER BY requested_at DESC;
+```
+
+Filter by the affected query ID and inspect the blocker_queries array for the blocker's transaction and query IDs. Investigate earlier statements in that same transaction as well using QUERY_HISTORY.TRANSACTION_ID; the current blocker query is not necessarily the statement that acquired the lock. Historical telemetry may be delayed. A concurrent write in QUERY_HISTORY alone does not establish causality.
+
 ## 81.42 Long-Running Does Not Mean Blocking
 
 A query may run for 30 minutes because it is legitimately processing
@@ -628,13 +642,14 @@ causal evidence.
 
 ## 81.43 Cancellation
 
-Where approved:
+Cancellation targets a running statement, not necessarily the entire explicit transaction. Use only after the checks in 81.44 and 81.87, with the actual query ID, the necessary privileges and incident approval. Prefer the workload owner's controlled stop or completion when safe.
 
-``` sql
-SELECT SYSTEM$CANCEL_QUERY('<query_id>');
+```sql
+-- Approved incident action only; replace the placeholder.
+-- SELECT SYSTEM$CANCEL_QUERY('<query_id>');
 ```
 
-Cancellation is not the default solution to every concurrency incident.
+Verify both query and transaction state after the action. The owner may still need to roll back an open transaction.
 
 ## 81.44 Before Canceling
 
@@ -655,6 +670,8 @@ For an open transaction, the correct resolution may be COMMIT or
 ROLLBACK depending on application intent and data correctness.
 
 Do not choose one simply to remove blocking.
+
+COMMIT or ROLLBACK must be executed in the owning session and appropriate transaction scope. For an abandoned explicit transaction, an authorized operator may use SYSTEM$ABORT_TRANSACTION with the verified transaction ID only after establishing ownership, impact and approval. Do not use it merely because a statement is slow. For autocommit work, investigate the associated query instead.
 
 ## 81.46 Data Correctness First
 
@@ -678,6 +695,8 @@ Object replacement
 ```
 
 Coordinate production DDL with active data pipelines.
+
+DDL executes in a separate transaction and implicitly commits an active transaction before running. A subsequent ROLLBACK does not undo that committed work. Keep schema changes outside intended atomic DML units.
 
 ## 81.48 Deployment Window
 
@@ -772,11 +791,15 @@ GROUP BY EMPI_ID
 HAVING COUNT(*) > 1;
 ```
 
+Also check for NULL keys and duplicate target keys. If the source contains multiple versions per key, use a documented deterministic winner rule with a stable tie-breaker (or reject the batch); arbitrary deduplication can hide data loss. Verify ERROR_ON_NONDETERMINISTIC_MERGE (default TRUE), and keep it enabled unless a justified design explicitly handles ambiguity. Duplicate unmatched source rows can still insert duplicates.
+
 ## 81.58 Transaction Failures
 
 Determine which statement failed, whether the transaction rolled back,
 whether the application retried, and whether external side effects
 already occurred.
+
+With the default TRANSACTION_ABORT_ON_ERROR = FALSE, a statement error does not automatically abort the whole explicit transaction. Roll back on any failure when the unit must be atomic; if configured TRUE, close the aborted transaction before reusing the connection. Never issue COMMIT on an unknown or failed unit of work.
 
 ## 81.59 External Side Effects
 
@@ -791,6 +814,8 @@ Stored procedures may contain multiple DML operations.
 
 Inspect transaction boundaries rather than treating the procedure as an
 opaque operation.
+
+Snowflake stored procedures support scoped transactions: start and finish a transaction within the same scope. Do not assume a transaction begun in a caller can be committed inside a procedure, or vice versa. Test exception paths and avoid unintended implicit DDL commits.
 
 ## 81.61 Task Concurrency
 
@@ -809,10 +834,14 @@ with blocking incidents.
 Concurrency design must consider consumer pattern, transaction
 boundaries, MERGE target, task scheduling, and retry behavior.
 
+A stream offset advances when the stream is consumed by DML in a transaction that commits; reading it with SELECT alone does not advance it. Rollback does not advance that offset. Monitor staleness and coordinate task scheduling with target writes.
+
 ## 81.64 Multiple Consumers
 
 Do not assume multiple consumers can independently mutate the same
 target without coordination.
+
+Use a separate stream per independent consumer when each must receive the full change set. Multiple consumers sharing one stream can advance its offset and deprive another consumer of changes.
 
 ## 81.65 Application Connection Pools
 
@@ -825,6 +854,8 @@ x
 ```
 
 This does not mean all 300 should perform concurrent writes.
+
+A session has a shared transaction context, so concurrent threads using the same connection can interfere with each other's COMMIT, ROLLBACK and session settings. Assign one connection exclusively per transaction, roll back failed units, reconcile unknown outcomes and reset session settings before pool reuse.
 
 ## 81.66 Bound Write Concurrency
 
@@ -862,6 +893,16 @@ Snowflake operation, and orchestration system.
 
 Misaligned timeouts can create orphaned or repeated work.
 
+Inspect effective settings before changing anything:
+
+```sql
+SHOW PARAMETERS LIKE 'LOCK_TIMEOUT' IN SESSION;
+SHOW PARAMETERS LIKE 'HYBRID_TABLE_LOCK_TIMEOUT' IN SESSION;
+SHOW PARAMETERS LIKE 'STATEMENT_TIMEOUT_IN_SECONDS' IN SESSION;
+```
+
+LOCK_TIMEOUT controls standard lock waits; hybrid row locks use HYBRID_TABLE_LOCK_TIMEOUT. STATEMENT_TIMEOUT_IN_SECONDS governs statement duration and is not a substitute for lock-wait policy. Test timeout behavior with the actual connector and table type; avoid global changes as an incident shortcut.
+
 ## 81.70 Incident Metrics
 
 Capture:
@@ -888,6 +929,8 @@ writers, MERGE duration, and batch overlap.
 Consider alerting on sustained abnormal transaction blocked time,
 blocked query count, write latency, application timeout rate, retry
 rate, and pipeline SLA delay.
+
+Use delayed ACCOUNT_USAGE data for trend reporting and RCA, not as the only real-time paging signal. Combine active monitoring, application latency/timeouts and pipeline SLA signals; choose thresholds against the workload baseline.
 
 ## 81.73 Do Not Alert on Every Wait
 
@@ -1047,11 +1090,14 @@ Before cancellation:
 If cancellation is appropriate:
 
 ``` sql
-SELECT SYSTEM$CANCEL_QUERY('<query_id>');
+-- Approved incident action only; replace the placeholder.
+-- SELECT SYSTEM$CANCEL_QUERY('<query_id>');
 ```
 
 Afterward validate rollback/state, dependent workloads, and application
 recovery, and document the action.
+
+Run the cancellation statement only with the actual verified query ID and approval. Confirm via live transaction/lock inspection whether locks remain. If the owning session is unavailable and an explicit transaction is abandoned, escalate to an authorized operator to assess SYSTEM$ABORT_TRANSACTION; never assume query cancellation closed it. Reconcile committed data and any external effects before restarting.
 
 ## 81.88 Transaction RCA Template
 
@@ -1129,6 +1175,8 @@ Retry behavior
 Test realistic data volume, write overlap, MERGE behavior, timeouts,
 retries, and failure recovery before high-volume production deployment.
 
+Use nonproduction synthetic data with two independent sessions for concurrency testing (temporary tables are session-specific and cannot be shared for this test). Create a uniquely named shared sandbox table outside the transaction. Have session A update it in an explicit transaction, then session B attempt a conflicting update under a bounded lock timeout. Observe lock/transaction evidence using an authorized monitoring session; roll back both test transactions and drop only the lab table after verifying no active test sessions remain. Test DML failure, timeout, disconnect, retry and duplicate-source cases separately. Do not run this against production data.
+
 ## 81.93 Operational Ownership
 
 Every critical write pipeline should document:
@@ -1178,7 +1226,7 @@ Pipeline SLA
 Track:
 
 ``` text
-Blocked time / Total elapsed time
+100 × Blocked time / Total elapsed time
 ```
 
 for important write workloads.
@@ -1387,7 +1435,8 @@ WHERE START_TIME >= DATEADD('hour', -4, CURRENT_TIMESTAMP())
   AND TRANSACTION_BLOCKED_TIME > 0
 ORDER BY BLOCKED_PCT DESC;
 
-SELECT SYSTEM$CANCEL_QUERY('<query_id>');
+SHOW LOCKS;
+SHOW TRANSACTIONS;
 ```
 
 ## 81.106 Key Principles
@@ -1466,4 +1515,18 @@ After completing this chapter, you should be able to:
 -   Produce an evidence-based transaction RCA.
 -   Implement preventive transaction/concurrency controls.
 
-**Chapter 81 --- Snowflake Locks, Transactions & Concurrency: Complete**
+**Chapter 81 --- Documentation validation complete; live Snowflake execution and concurrency tests pending.**
+
+### Official references
+
+- [Transactions and locking](https://docs.snowflake.com/en/sql-reference/transactions)
+- [Session parameters](https://docs.snowflake.com/en/sql-reference/parameters)
+- [SHOW LOCKS](https://docs.snowflake.com/en/sql-reference/sql/show-locks)
+- [SHOW TRANSACTIONS](https://docs.snowflake.com/en/sql-reference/sql/show-transactions)
+- [LOCK_WAIT_HISTORY](https://docs.snowflake.com/en/sql-reference/account-usage/lock_wait_history)
+- [QUERY_HISTORY](https://docs.snowflake.com/en/sql-reference/account-usage/query_history)
+- [MERGE](https://docs.snowflake.com/en/sql-reference/sql/merge)
+- [Query cancellation](https://docs.snowflake.com/en/sql-reference/functions/system_cancel_query)
+- [Transaction abort](https://docs.snowflake.com/en/sql-reference/functions/system_abort_transaction)
+- [Streams](https://docs.snowflake.com/en/user-guide/streams-intro)
+
