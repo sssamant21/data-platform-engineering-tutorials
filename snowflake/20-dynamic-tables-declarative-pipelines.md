@@ -1,5 +1,16 @@
 # 20 — Dynamic Tables & Declarative Pipelines
 
+**Status:** Canonical editorial and static SQL review; live Snowflake execution deferred.
+
+## Learning objectives and prerequisites
+
+After this chapter, explain how dynamic tables materialize SELECT results, distinguish `TARGET_LAG` from a schedule, choose a supported refresh mode, build a dependency chain, reconcile eventual results, and investigate refresh failures and cost.
+
+**Prerequisites:** Chapters 01–19, an exclusively owned non-production database/schema, an approved warehouse with appropriate privileges, and basic SQL aggregation skills. This chapter uses synthetic data. Creating a dynamic table starts refresh activity and can incur warehouse, cloud-services, and storage charges.
+
+**Implementation flow:** Verify role and ownership → create source → create clean dynamic table → create aggregate dynamic table → inspect definitions and refresh history → reconcile source and materialized results → test a new source row → verify eventual refresh → suspend/clean up only lab-owned objects.
+
+
 ## Overview
 
 Snowflake Dynamic Tables provide a declarative approach for building continuously refreshed data transformation pipelines.
@@ -151,7 +162,7 @@ Dynamic Tables may be better when the primary requirement is to keep a transform
 ## 6. Create a Lab Source Table
 
 ```sql
-CREATE OR REPLACE TABLE snowflake_tutorial.raw.orders_dt_source (
+CREATE TABLE snowflake_tutorial.raw.orders_dt_source (
     order_id        NUMBER,
     customer_id     NUMBER,
     order_status    VARCHAR,
@@ -174,7 +185,7 @@ FROM snowflake_tutorial.raw.orders_dt_source;
 ## 7. Create a Dynamic Table
 
 ```sql
-CREATE OR REPLACE DYNAMIC TABLE snowflake_tutorial.raw.completed_orders_dt
+CREATE DYNAMIC TABLE snowflake_tutorial.raw.completed_orders_dt
     TARGET_LAG = '5 minutes'
     WAREHOUSE = tutorial_wh
 AS
@@ -263,7 +274,7 @@ This supports layered data architecture without requiring a separate Task for ev
 ## 12. Create an Intermediate Dynamic Table
 
 ```sql
-CREATE OR REPLACE DYNAMIC TABLE snowflake_tutorial.raw.orders_clean_dt
+CREATE DYNAMIC TABLE snowflake_tutorial.raw.orders_clean_dt
     TARGET_LAG = DOWNSTREAM
     WAREHOUSE = tutorial_wh
 AS
@@ -282,7 +293,7 @@ WHERE order_id IS NOT NULL;
 ## 13. Create an Aggregate Dynamic Table
 
 ```sql
-CREATE OR REPLACE DYNAMIC TABLE snowflake_tutorial.raw.customer_order_summary_dt
+CREATE DYNAMIC TABLE snowflake_tutorial.raw.customer_order_summary_dt
     TARGET_LAG = '10 minutes'
     WAREHOUSE = tutorial_wh
 AS
@@ -342,7 +353,7 @@ WHERE customer_id = 501;
 
 ## 16. Refresh Modes
 
-Dynamic Table refresh behavior can use modes such as AUTO, INCREMENTAL, and FULL.
+Dynamic Table refresh behavior includes `AUTO`, `ADAPTIVE`, `INCREMENTAL`, and `FULL` (plus specialized custom incrementalization where supported). `ADAPTIVE` is recommended for eligible incremental workloads because it can reinitialize when large upstream changes make incremental refresh unsuitable. Verify current account support and SQL limitations before deployment.
 
 The exact refresh capability depends on the query definition and Snowflake-supported incrementalization behavior.
 
@@ -358,7 +369,7 @@ With:
 REFRESH_MODE = AUTO
 ```
 
-Snowflake determines an appropriate refresh mode based on the Dynamic Table definition and supported behavior.
+Snowflake selects a refresh mode at creation time: `AUTO` may choose `ADAPTIVE` for eligible efficient incremental workloads or `FULL` otherwise. Inspect the actual resulting mode; do not assume AUTO guarantees incremental processing.
 
 Production teams should still inspect the resulting refresh behavior. Do not assume AUTO guarantees incremental processing.
 
@@ -537,7 +548,7 @@ Freshness has a cost.
 Compare:
 
 ```sql
-TARGET_LAG = '1 minute'
+TARGET_LAG = '1 minute' -- 60 seconds is the minimum target lag
 ```
 
 with:
@@ -664,7 +675,7 @@ Do not monitor only whether the object exists.
 
 ```sql
 SELECT
-    MAX(order_timestamp) AS latest_source_event
+    MAX(latest_order_timestamp) AS latest_source_event
 FROM snowflake_tutorial.raw.customer_order_summary_dt;
 ```
 
@@ -676,7 +687,7 @@ SELECT
 FROM snowflake_tutorial.raw.orders_dt_source;
 ```
 
-This helps identify pipeline lag.
+This compares the latest **event timestamps**, not necessarily actual refresh completion times. Late-arriving or future-dated events can mislead this check; use refresh history and measured freshness alongside it.
 
 ---
 
@@ -785,6 +796,20 @@ Avoid setting every target lag extremely low, assuming target lag is an exact sc
 
 ## 44. End-to-End Hands-On Lab
 
+### Preflight: verify namespace, objects, and cost controls
+
+Do not use `CREATE OR REPLACE` on shared objects; replacing a dynamic table can interrupt consumers and trigger reinitialization. Use a dedicated, lab-owned `SNOWFLAKE_TUTORIAL.RAW` schema, confirm a preapproved `TUTORIAL_WH` warehouse, and inspect the intended object names **before** running the first CREATE.
+
+```sql
+SELECT CURRENT_ACCOUNT_NAME(), CURRENT_ROLE(), CURRENT_WAREHOUSE(),
+       CURRENT_DATABASE(), CURRENT_SCHEMA();
+SHOW TABLES IN SCHEMA SNOWFLAKE_TUTORIAL.RAW;
+SHOW DYNAMIC TABLES IN SCHEMA SNOWFLAKE_TUTORIAL.RAW;
+SHOW WAREHOUSES LIKE 'TUTORIAL_WH';
+```
+
+Stop if `SALES_DT_LAB`, `SALES_CLEAN_DT`, or `CUSTOMER_SALES_DT` is not exclusively owned by this exercise. Initial dynamic-table creation can initialize and materialize the query result; allow for compute charges and a refresh interval before evaluating output.
+
 ### Objective
 
 Build a two-layer declarative transformation pipeline.
@@ -792,7 +817,7 @@ Build a two-layer declarative transformation pipeline.
 ### Step 1 — Create source
 
 ```sql
-CREATE OR REPLACE TABLE snowflake_tutorial.raw.sales_dt_lab (
+CREATE TABLE snowflake_tutorial.raw.sales_dt_lab (
     sale_id      NUMBER,
     customer_id  NUMBER,
     amount       NUMBER(12,2),
@@ -814,7 +839,7 @@ VALUES
 ### Step 3 — Create clean layer
 
 ```sql
-CREATE OR REPLACE DYNAMIC TABLE snowflake_tutorial.raw.sales_clean_dt
+CREATE DYNAMIC TABLE snowflake_tutorial.raw.sales_clean_dt
     TARGET_LAG = DOWNSTREAM
     WAREHOUSE = tutorial_wh
 AS
@@ -831,7 +856,7 @@ WHERE sale_id IS NOT NULL;
 ### Step 4 — Create aggregate layer
 
 ```sql
-CREATE OR REPLACE DYNAMIC TABLE snowflake_tutorial.raw.customer_sales_dt
+CREATE DYNAMIC TABLE snowflake_tutorial.raw.customer_sales_dt
     TARGET_LAG = '10 minutes'
     WAREHOUSE = tutorial_wh
 AS
@@ -854,6 +879,8 @@ IN SCHEMA snowflake_tutorial.raw;
 
 ### Step 6 — Query result
 
+**Expected initial result, after successful initialization:** two rows: customer `101` has one completed sale totaling `100.00`; customer `102` has one completed sale totaling `200.00`. The pending `50.00` sale for customer 101 is excluded.
+
 ```sql
 SELECT *
 FROM snowflake_tutorial.raw.customer_sales_dt
@@ -869,6 +896,8 @@ VALUES
 ```
 
 ### Step 8 — Validate eventual refresh
+
+**Expected after successful refresh:** customer `101` has `completed_sales=2` and `total_sales=400.00`; customer `102` remains at `1` and `200.00`. The refresh may not occur immediately; check history before calling a delay a failure.
 
 ```sql
 SELECT *
@@ -890,9 +919,96 @@ FROM snowflake_tutorial.raw.customer_sales_dt;
 
 Review Dynamic Table state and refresh history using Snowflake monitoring interfaces available to your role.
 
-Confirm source changes flow through the clean layer and aggregate layer until the expected result is visible.
+Confirm source changes flow through the clean layer and aggregate layer until the expected result is visible. Do not infer pipeline health solely from a successful SELECT or the configured target lag.
 
 ---
+
+## Worked validation, refresh evidence, and production controls
+
+### Read-only reconciliation
+
+Run after the first refresh, then repeat after the fourth sale is inserted:
+
+```sql
+WITH expected AS (
+    SELECT CUSTOMER_ID,
+           COUNT(*) AS COMPLETED_SALES,
+           SUM(AMOUNT) AS TOTAL_SALES
+    FROM SNOWFLAKE_TUTORIAL.RAW.SALES_DT_LAB
+    WHERE UPPER(SALE_STATUS) = 'COMPLETE'
+    GROUP BY CUSTOMER_ID
+)
+SELECT COALESCE(e.CUSTOMER_ID, d.CUSTOMER_ID) AS CUSTOMER_ID,
+       e.COMPLETED_SALES AS EXPECTED_COUNT,
+       d.COMPLETED_SALES AS ACTUAL_COUNT,
+       e.TOTAL_SALES AS EXPECTED_TOTAL,
+       d.TOTAL_SALES AS ACTUAL_TOTAL
+FROM expected e
+FULL OUTER JOIN SNOWFLAKE_TUTORIAL.RAW.CUSTOMER_SALES_DT d
+    ON e.CUSTOMER_ID = d.CUSTOMER_ID
+WHERE e.COMPLETED_SALES IS DISTINCT FROM d.COMPLETED_SALES
+   OR e.TOTAL_SALES IS DISTINCT FROM d.TOTAL_SALES;
+```
+
+**Expected:** zero mismatch rows after the pipeline refreshes successfully. A mismatch during the target-lag window may be temporary; persistent mismatches require investigating refresh history, source changes, filters, and permissions.
+
+### Refresh-history inspection
+
+```sql
+SELECT NAME, STATE, REFRESH_START_TIME, REFRESH_END_TIME,
+       ERROR_CODE, ERROR_MESSAGE
+FROM TABLE(
+    SNOWFLAKE_TUTORIAL.INFORMATION_SCHEMA.DYNAMIC_TABLE_REFRESH_HISTORY(
+        NAME => 'SNOWFLAKE_TUTORIAL.RAW.CUSTOMER_SALES_DT',
+        RESULT_LIMIT => 20
+    )
+)
+ORDER BY REFRESH_START_TIME DESC;
+```
+
+Verify function columns and privileges against your Snowflake account; for longer-term reporting, consult the corresponding Account Usage history with its documented latency. Preserve error details and query identifiers before changing a failed definition.
+
+### Operational decision table
+
+| Symptom | First evidence | Safe response |
+|---|---|---|
+| Source unchanged | Source row count and event times | Investigate ingestion before refresh |
+| Refresh failing | Dynamic-table refresh history and error | Correct SQL, privileges, or source schema |
+| Refresh slow | Refresh mode, Query Profile, changed volume | Tune SQL/data layout before resizing |
+| Downstream stale | Dependency graph and first stale layer | Fix the earliest failing upstream table |
+| Cost increase | Refresh frequency, mode, warehouse, storage | Review target lag and full reinitializations |
+| Data mismatch | Business-key counts and totals | Reconcile source snapshot and transformation |
+
+### Refresh mode and target-lag choices
+
+For a new deployment, prefer explicit evaluation of `ADAPTIVE` for eligible incremental transformations; use `FULL` for small or unsupported queries where its cost is acceptable. `AUTO` is a creation-time decision, not a promise of permanent incremental behavior. A target lag of **60 seconds** is the documented minimum, but refresh timing is not guaranteed. `DOWNSTREAM` is appropriate for intermediate tables that have downstream consumers with a concrete lag target.
+
+### Cost, security, and lifecycle controls
+
+Review warehouse credits, cloud-services scheduling overhead, storage/Time Travel, query complexity, target lag, and data-change rate. Validate the actual dynamic-table owner privileges and source masking/row-access policies. Track source-to-target freshness and control totals; do not treat a refreshed object as proof that upstream ingestion is current.
+
+**Destructive, optional cleanup:** Confirm exclusive ownership and downstream dependencies first. Drop dependent dynamic tables before upstream objects. Do not drop the shared warehouse, schema, or database.
+
+```sql
+DROP DYNAMIC TABLE IF EXISTS SNOWFLAKE_TUTORIAL.RAW.CUSTOMER_SALES_DT;
+DROP DYNAMIC TABLE IF EXISTS SNOWFLAKE_TUTORIAL.RAW.SALES_CLEAN_DT;
+DROP TABLE IF EXISTS SNOWFLAKE_TUTORIAL.RAW.SALES_DT_LAB;
+```
+
+## Review and execution status
+
+- **Documentation:** Refined target lag, refresh modes, SQL correctness, reconciliation, troubleshooting, and production safeguards.
+- **SQL:** Static review only; no Snowflake DDL, refresh, query, or cleanup executed.
+- **Production validation pending:** Permissions, mode eligibility, cost baselines, refresh SLAs, and recovery tests.
+
+## Official Snowflake references
+
+- [Dynamic tables overview](https://docs.snowflake.com/en/user-guide/dynamic-tables/overview)
+- [Dynamic table refresh modes](https://docs.snowflake.com/en/user-guide/dynamic-tables/refresh-mode)
+- [Target lag and refresh scheduling](https://docs.snowflake.com/en/user-guide/dynamic-tables/target-lag)
+- [CREATE DYNAMIC TABLE](https://docs.snowflake.com/en/sql-reference/sql/create-dynamic-table)
+- [Dynamic table refresh history](https://docs.snowflake.com/en/sql-reference/functions/dynamic_table_refresh_history)
+- [Cost optimization](https://docs.snowflake.com/en/user-guide/dynamic-tables/costs)
 
 ## 45. Architecture Comparison
 
