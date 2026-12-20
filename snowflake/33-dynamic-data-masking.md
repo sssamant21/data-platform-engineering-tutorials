@@ -1,5 +1,14 @@
 # 33 — Dynamic Data Masking
 
+**Review status:** Canonical editorial/static SQL and security review; live Snowflake execution deferred.
+
+## Learning objectives and prerequisites
+
+Understand column-level masking, type-compatible policies, role-context evaluation, privileges, policy references, and safe positive/negative testing. Prerequisites: Chapters 01–32; approved non-production account, lab warehouse, authorized policy administrator, and dedicated test users. **Masking is a defense-in-depth control, not encryption or anonymization:** privileged users and authorized data exports can still access underlying sensitive values.
+
+**Safe workflow:** Inventory existing objects → create isolated synthetic data → configure explicit grants → attach policies → test three independent least-privilege identities → verify policy references → clean up only lab-owned resources. Never test policy removal against real PII/PHI.
+
+
 ## Overview
 
 Production Snowflake environments frequently contain sensitive information such as patient data, customer and employee information, email addresses, phone numbers, addresses, Social Security numbers, financial information, account identifiers, tokens, and internal business data.
@@ -163,7 +172,7 @@ A single CURRENT_ROLE comparison may not reflect the complete intended role hier
 ## 13. Full Mask
 
 ```sql
-CREATE OR REPLACE MASKING POLICY
+CREATE MASKING POLICY
 governance_db.policies.email_mask
 AS (val STRING)
 RETURNS STRING ->
@@ -205,7 +214,7 @@ Do not expose partial values merely because it is technically easy. Determine wh
 ## 19. Sensitive Identifier
 
 ```sql
-CREATE OR REPLACE MASKING POLICY
+CREATE MASKING POLICY
 governance_db.policies.ssn_mask
 AS (val STRING)
 RETURNS STRING ->
@@ -714,24 +723,36 @@ Use non-production only.
 
 ## 86. Create Lab Database
 
+**Mandatory preflight:** These commands create account-level roles and a database. Obtain approval and check for collisions before running. Stop if any name is already in use; do not replace shared objects.
+
 ```sql
-CREATE OR REPLACE DATABASE masking_lab;
+SELECT CURRENT_ACCOUNT_NAME(), CURRENT_USER(), CURRENT_ROLE(), CURRENT_WAREHOUSE();
+SHOW DATABASES LIKE 'MASKING_LAB';
+SHOW ROLES LIKE 'MASKING_LAB_PRIVILEGED';
+SHOW ROLES LIKE 'MASKING_LAB_ANALYST';
+SHOW ROLES LIKE 'MASKING_LAB_NO_ACCESS';
+```
+
+Use unique lab names for parallel learners. Execute policy creation and attachment under authorized governance/object-owner roles; do not assume an analyst can administer policies.
+
+```sql
+CREATE DATABASE masking_lab;
 ```
 
 ## 87. Create Schemas
 
 ```sql
-CREATE OR REPLACE SCHEMA
+CREATE SCHEMA
 masking_lab.data;
 
-CREATE OR REPLACE SCHEMA
+CREATE SCHEMA
 masking_lab.policies;
 ```
 
 ## 88. Create Table
 
 ```sql
-CREATE OR REPLACE TABLE
+CREATE TABLE
 masking_lab.data.customer (
     customer_id NUMBER,
     customer_name STRING,
@@ -768,14 +789,27 @@ CREATE ROLE masking_lab_analyst;
 
 ## 91. Grant Basic Access
 
-Grant required database/schema/table privileges to both lab roles according to the environment's role hierarchy.
+Grant only the container, table, and warehouse privileges required to read the synthetic data. The policy schema is administered separately; the querying roles need not own or modify masking policies.
 
-The objective is for both roles to query the table while seeing different protected values.
+```sql
+GRANT USAGE ON DATABASE masking_lab TO ROLE masking_lab_privileged;
+GRANT USAGE ON DATABASE masking_lab TO ROLE masking_lab_analyst;
+GRANT USAGE ON SCHEMA masking_lab.data TO ROLE masking_lab_privileged;
+GRANT USAGE ON SCHEMA masking_lab.data TO ROLE masking_lab_analyst;
+GRANT SELECT ON TABLE masking_lab.data.customer TO ROLE masking_lab_privileged;
+GRANT SELECT ON TABLE masking_lab.data.customer TO ROLE masking_lab_analyst;
+GRANT USAGE ON WAREHOUSE <approved_lab_warehouse> TO ROLE masking_lab_privileged;
+GRANT USAGE ON WAREHOUSE <approved_lab_warehouse> TO ROLE masking_lab_analyst;
+GRANT ROLE masking_lab_privileged TO USER <approved_privileged_test_user>;
+GRANT ROLE masking_lab_analyst TO USER <approved_analyst_test_user>;
+```
+
+Replace placeholders with approved values; the SQL is a template until identities and warehouse are selected. Grant no table privileges to the separate negative-test role. **Do not test masking as ACCOUNTADMIN or a policy owner.** `USE ROLE` does not impersonate a different user. Run the following tests as designated identities and disable secondary roles for isolation.
 
 ## 92. Create Email Policy
 
 ```sql
-CREATE OR REPLACE MASKING POLICY
+CREATE MASKING POLICY
 masking_lab.policies.email_mask
 AS (val STRING)
 RETURNS STRING ->
@@ -793,7 +827,7 @@ RETURNS STRING ->
 ## 93. Create Phone Policy
 
 ```sql
-CREATE OR REPLACE MASKING POLICY
+CREATE MASKING POLICY
 masking_lab.policies.phone_mask
 AS (val STRING)
 RETURNS STRING ->
@@ -811,7 +845,7 @@ RETURNS STRING ->
 ## 94. Create SSN Policy
 
 ```sql
-CREATE OR REPLACE MASKING POLICY
+CREATE MASKING POLICY
 masking_lab.policies.ssn_mask
 AS (val STRING)
 RETURNS STRING ->
@@ -851,11 +885,27 @@ masking_lab.policies.ssn_mask;
 
 ## 96. Test Privileged Role
 
-Query the table using the privileged lab role. Expected: fictional raw email, phone, and SSN values are visible.
+Log in as the designated privileged test user and run:
+
+```sql
+USE ROLE masking_lab_privileged;
+USE SECONDARY ROLES NONE;
+SELECT customer_id, email, phone, ssn FROM masking_lab.data.customer;
+```
+
+Expected: one synthetic row with `jane@example.com`, `704-555-1234`, and `123-45-6789`. Confirm the selected role is actually granted to this identity.
 
 ## 97. Test Analyst Role
 
-Query using the analyst role. Expected:
+Log in as the designated analyst test user and run:
+
+```sql
+USE ROLE masking_lab_analyst;
+USE SECONDARY ROLES NONE;
+SELECT customer_id, email, phone, ssn FROM masking_lab.data.customer;
+```
+
+Expected one row with the masked values below (not a permission error):
 
 ```text
 EMAIL         PHONE          SSN
@@ -865,17 +915,36 @@ EMAIL         PHONE          SSN
 
 ## 98. Negative Test
 
-Use a role with no table access. Expected: SELECT denied.
+Use a dedicated test user with a role that has no SELECT on the table, and disable secondary roles. Expected: SELECT denied for lack of object privileges, not for authentication or warehouse access. Do not grant a privileged role to the same negative-test identity.
+
+```sql
+-- Execute only under the separate unprivileged test identity.
+USE SECONDARY ROLES NONE;
+SELECT customer_id, email FROM masking_lab.data.customer;
+```
+
+This validates that masking is not a replacement for RBAC.
 
 This validates that masking is not a replacement for RBAC.
 
 ## 99. Inspect Policies
 
-Use supported Snowflake metadata commands/functions to review policy definitions, ownership, column associations, and dependencies.
+Inspect policies and associations using an authorized governance role:
+
+```sql
+SHOW MASKING POLICIES IN SCHEMA masking_lab.policies;
+SELECT *
+FROM TABLE(masking_lab.INFORMATION_SCHEMA.POLICY_REFERENCES(
+    REF_ENTITY_NAME => 'MASKING_LAB.DATA.CUSTOMER',
+    REF_ENTITY_DOMAIN => 'TABLE'
+));
+```
+
+The policy-reference function requires appropriate visibility. Inspect the returned `POLICY_NAME`, `POLICY_KIND`, and `REF_COLUMN_NAME` fields; verify all three sensitive columns are covered.
 
 ## 100. Test Policy Removal
 
-In the controlled lab only:
+**Optional security demonstration only, not required for passing the lab.** The following temporarily exposes raw synthetic email to the analyst. Run only with exclusive ownership, an approved test window, and an immediate reattachment/verification plan. The safer default is to skip this exercise and reason about the impact from metadata.
 
 ```sql
 ALTER TABLE masking_lab.data.customer
@@ -906,7 +975,7 @@ DROP ROLE IF EXISTS masking_lab_privileged;
 DROP ROLE IF EXISTS masking_lab_analyst;
 ```
 
-Follow dependency-safe cleanup order.
+Follow dependency-safe cleanup order. These DROP statements are destructive: first verify the database and roles are exclusively lab-owned and have no other grants, users, or downstream consumers. Revoke test-user role assignments and confirm policy dependencies before deleting any objects.
 
 ---
 
@@ -957,6 +1026,53 @@ Follow dependency-safe cleanup order.
 - Query activity available for investigation
 
 ---
+
+## Production policy verification and safeguards
+
+### Role-context and masking behavior
+
+`CURRENT_ROLE()` returns the primary role. `IS_ROLE_IN_SESSION` can account for role inheritance and active secondary roles according to Snowflake's execution context; **do not assume `USE SECONDARY ROLES NONE` neutralizes privileges inherited by the primary role**. Verify that test users do not inherit the privileged role through `PUBLIC`, a parent role, or an alternate role. For database-role authorization, use the appropriate database-role context function rather than assuming account-role functions evaluate database roles identically.
+
+### Expected lab results
+
+| Identity | Table SELECT | Email | Phone | SSN |
+|---|---|---|---|---|
+| Privileged test user | Allowed | `jane@example.com` | `704-555-1234` | `123-45-6789` |
+| Analyst test user | Allowed | `***MASKED***` | `XXX-XXX-XXXX` | `XXX-XX-XXXX` |
+| No-access test user | Denied | No result | No result | No result |
+
+Use **fictional values only**. Partial masking is not necessarily de-identification; consider joins, quasi-identifiers, aggregation, inference, and downstream exports in privacy reviews.
+
+### Production release and rollback gates
+
+1. Obtain data-owner, privacy, and security approval for each data category and raw-access role.
+2. Inventory policy attachments and dependencies before any replacement or ownership change.
+3. Validate direct-table, view, sharing, clone, and export access paths as applicable.
+4. Test raw, masked, and denied outcomes under separate identities with real role inheritance.
+5. Confirm policy references and classification coverage, including newly added columns.
+6. Benchmark important workloads and record a controlled rollback. **Never use `UNSET MASKING POLICY` as a casual rollback**: it can expose raw data.
+7. Monitor grant drift, policy changes, sensitive-column coverage, and unexpected raw-data access.
+
+### Incident decision matrix
+
+| Symptom | First evidence | Safe response |
+|---|---|---|
+| Analyst sees raw value | Policy reference, role hierarchy, secondary roles | Contain access, preserve query evidence, engage privacy/security |
+| Privileged user sees mask | Role activation and policy expression | Correct approved role path, not broad grants |
+| Query fails after attachment | Data type, referenced objects, policy privileges | Revert to last approved secure policy |
+| New sensitive column unmasked | Classification and policy inventory | Block exposure and attach approved policy |
+| Clone/share exposes unexpected data | Consumer context, policy references | Stop downstream exposure and review supported semantics |
+
+**Execution status:** Static review only; no masking policies, databases, roles, tables, grants, or user sessions were changed or tested. Production sign-off requires live positive/negative security validation.
+
+## Official Snowflake references
+
+- [Dynamic data masking](https://docs.snowflake.com/en/user-guide/security-column-ddm-intro)
+- [CREATE MASKING POLICY](https://docs.snowflake.com/en/sql-reference/sql/create-masking-policy)
+- [ALTER TABLE masking policy](https://docs.snowflake.com/en/sql-reference/sql/alter-table-column)
+- [POLICY_REFERENCES](https://docs.snowflake.com/en/sql-reference/functions/policy_references)
+- [IS_ROLE_IN_SESSION](https://docs.snowflake.com/en/sql-reference/functions/is_role_in_session)
+- [Tag-based masking policies](https://docs.snowflake.com/en/user-guide/tag-based-masking-policies)
 
 # Acceptance Criteria
 
