@@ -1,5 +1,16 @@
 # 31 — MFA, SSO & Key-Pair Authentication
 
+**Review status:** Canonical editorial and static security/SQL review; live Snowflake authentication and IdP testing deferred.
+
+## Learning objectives, prerequisites, and deployment sequence
+
+Distinguish authentication from authorization, design SSO/MFA for people and supported programmatic authentication for services, register public keys without exposing private keys, rotate credentials without outages, and investigate login failures.
+
+**Prerequisites:** Chapters 01–30, administrator-approved non-production Snowflake access, a designated test service identity, approved cryptographic tooling, and a secure secret store. Federation, authentication policies, and key registration are security changes requiring an owner and rollback.
+
+**Sequence:** Inventory identity and client compatibility → confirm account policy → provision a dedicated role and service user → generate an encrypted private key in a protected environment → register only the public key → grant the role → test from the real workload runtime → rehearse rotation → inspect login evidence → clean up exclusively lab-owned credentials.
+
+
 ## Overview
 
 Snowflake authentication answers a fundamental security question: who is attempting to connect?
@@ -114,7 +125,7 @@ SSO can provide centralized authentication, centralized MFA, enterprise identity
 
 ## 13. Supported Federation Models
 
-Snowflake supports federated authentication through SAML 2.0 and OpenID Connect (OIDC) security integrations.
+Snowflake supports federated SSO using supported SAML 2.0 and OpenID Connect (OIDC) configurations. **Do not conflate OIDC federated sign-in with OAuth access-token authentication:** their integration setup, token purpose, and client compatibility differ. Verify the selected federation flow in the current Snowflake documentation.
 
 Common enterprise identity providers include Microsoft Entra ID, Okta, and other supported standards-compliant providers.
 
@@ -250,10 +261,10 @@ Public key:
 A production-friendly example:
 
 ```bash
-openssl genrsa 2048 | openssl pkcs8 -topk8 -v2 des3 -inform PEM -out rsa_key.p8
+openssl genrsa 2048 | openssl pkcs8 -topk8 -v2 aes-256-cbc -inform PEM -out rsa_key.p8
 ```
 
-Follow organizational cryptographic and secret-management standards.
+This produces an encrypted PKCS#8 private key and prompts for a passphrase. Store the passphrase separately, use approved key management, and confirm the deployed connector supports the selected encryption format. Follow organizational cryptographic and secret-management standards.
 
 ## 32. Generate Public Key
 
@@ -678,6 +689,16 @@ Use a non-production environment.
 
 ## 91. Create Lab Role
 
+**Preflight:** This lab creates account-level identities and credentials. Confirm security approval, no existing objects with the proposed names, a dedicated lab warehouse, and an unaffected administrator/recovery path.
+
+```sql
+SELECT CURRENT_ACCOUNT_NAME(), CURRENT_USER(), CURRENT_ROLE();
+SHOW USERS LIKE 'AUTH_LAB_SVC';
+SHOW ROLES LIKE 'AUTH_LAB_ROLE';
+```
+
+Stop on name collision. Never replace a shared service user, alter production keys, or commit generated private keys. The named-key syntax below must be confirmed against the Snowflake account's supported feature set and client versions before execution.
+
 ```sql
 CREATE ROLE auth_lab_role;
 ```
@@ -688,15 +709,22 @@ Grant only minimum privileges required for the lab.
 
 ```sql
 CREATE USER auth_lab_svc
+    TYPE = SERVICE
     DEFAULT_ROLE = auth_lab_role;
 ```
 
-Configure the user according to current Snowflake requirements for the intended non-interactive service identity.
+Configure the user according to current Snowflake requirements for a non-interactive `SERVICE` identity. **A default role is not a grant.** An authorized administrator must execute:
+
+```sql
+GRANT ROLE auth_lab_role TO USER auth_lab_svc;
+```
+
+For a bounded query test, the administrator must separately grant the approved lab warehouse's `USAGE` privilege to the role. Do not grant `ACCOUNTADMIN` or production data access.
 
 ## 93. Generate Key Pair
 
 ```bash
-openssl genrsa 2048 | openssl pkcs8 -topk8 -v2 des3 -inform PEM -out auth_lab_key.p8
+openssl genrsa 2048 | openssl pkcs8 -topk8 -v2 aes-256-cbc -inform PEM -out auth_lab_key.p8
 
 openssl rsa   -in auth_lab_key.p8   -pubout   -out auth_lab_key.pub
 ```
@@ -736,11 +764,11 @@ Confirm the expected named key is registered.
 
 Use a supported Snowflake client with AUTH_LAB_SVC, the protected private key, and AUTH_LAB_ROLE.
 
-Confirm authentication succeeds.
+Confirm authentication succeeds, then separately confirm the active role and approved warehouse access. A successful login does not prove the workload has the correct privileges.
 
 ## 98. Negative Test
 
-Attempt authentication with a different private key. Authentication should fail.
+Attempt authentication with a different, controlled synthetic private key from the approved test client. Authentication should fail specifically because the public/private key pair does not match; distinguish this from an invalid username, unsupported client, network policy, or disabled identity.
 
 ## 99. Generate Rotation Key
 
@@ -779,7 +807,7 @@ DROP USER IF EXISTS auth_lab_svc;
 DROP ROLE IF EXISTS auth_lab_role;
 ```
 
-Securely remove local lab private-key files according to organizational policy.
+These DROP statements are destructive. Confirm the user and role were created exclusively for this lab and have no external grants, jobs, or dependent consumers. Securely remove local lab private-key files and secret-store copies according to organizational policy.
 
 ---
 
@@ -836,6 +864,66 @@ Securely remove local lab private-key files according to organizational policy.
 - Break-glass path tested
 
 ---
+
+## Production validation, diagnostics, and rotation safeguards
+
+### Named keys versus legacy slots
+
+| Mechanism | Operational guidance |
+|---|---|
+| Named user key pairs | Confirm feature availability, supported `ADD/ROTATE KEY PAIR` syntax, expiry, role restriction, and client support in the target account |
+| Legacy `RSA_PUBLIC_KEY` | Registered public key only; private key remains client-side |
+| Legacy `RSA_PUBLIC_KEY_2` | Overlapping second public-key slot for controlled rotation |
+| Workload identity federation | Prefer where supported and approved to reduce long-lived secrets |
+| Human SSO/MFA | Use `TYPE=PERSON` and enterprise IdP lifecycle controls |
+| Machine identity | Use `TYPE=SERVICE` and supported non-interactive methods |
+
+Do not assume every connector supports every newer key-management feature. A named-key rotation procedure and the legacy dual-slot procedure are different; document the actual deployed method.
+
+### Read-only authentication investigation
+
+```sql
+SELECT EVENT_TIMESTAMP, USER_NAME, CLIENT_IP,
+       REPORTED_CLIENT_TYPE, IS_SUCCESS, ERROR_CODE, ERROR_MESSAGE
+FROM SNOWFLAKE.ACCOUNT_USAGE.LOGIN_HISTORY
+WHERE USER_NAME = 'AUTH_LAB_SVC'
+  AND EVENT_TIMESTAMP >= DATEADD('day', -1, CURRENT_TIMESTAMP())
+ORDER BY EVENT_TIMESTAMP DESC;
+```
+
+This view requires monitoring privileges and may lag. Use supported Information Schema login-history functions for a more immediate bounded investigation, and correlate with IdP, gateway, secret manager, and application logs. Never log a private key, passphrase, assertion, or bearer token.
+
+### Expected lab results
+
+1. `AUTH_LAB_SVC` is a dedicated service user, with `AUTH_LAB_ROLE` explicitly granted.
+2. A supported client using the registered matching private key authenticates successfully.
+3. A different private key fails authentication for the expected reason.
+4. The role has only approved lab privileges; authentication success is tested separately from authorization.
+5. After rotation, the new key works from the real application runtime; old material is retired only after all consumers migrate.
+6. Cleanup removes only approved, exclusively lab-owned identities and secrets.
+
+### Incident and recovery decision matrix
+
+| Symptom | First evidence | Safe action |
+|---|---|---|
+| Human SSO outage | IdP status, federation integration, certificate | Invoke approved recovery path; do not disable MFA broadly |
+| MFA enrollment failure | Identity status and IdP/Snowflake policy | Follow identity verification and enrollment recovery |
+| Service key failure | Fingerprint, named/legacy key state, connector version | Validate key match without exposing private material |
+| Works locally, fails in Kubernetes | Mounted secret, permissions, clock, network, version | Compare deployed configuration and source |
+| Login succeeds, SQL fails | Active role, warehouse and object grants | Fix authorization rather than changing credentials |
+| Suspected credential compromise | Login history, secret access, query history | Contain, rotate/revoke, preserve evidence with security team |
+
+**Execution status:** Static review only. No users, keys, SSO integrations, authentication policies, IdP configurations, logins, or rotation operations were executed. Named-key commands and client interoperability require live validation before production adoption.
+
+## Official Snowflake references
+
+- [Authentication overview](https://docs.snowflake.com/en/user-guide/security-authentication)
+- [Key-pair authentication and rotation](https://docs.snowflake.com/en/user-guide/key-pair-auth)
+- [Federated authentication and SSO](https://docs.snowflake.com/en/user-guide/admin-security-fed-auth-overview)
+- [Authentication policies](https://docs.snowflake.com/en/user-guide/authentication-policies)
+- [Workload identity federation](https://docs.snowflake.com/en/user-guide/workload-identity-federation)
+- [CREATE USER](https://docs.snowflake.com/en/sql-reference/sql/create-user)
+- [LOGIN_HISTORY](https://docs.snowflake.com/en/sql-reference/account-usage/login_history)
 
 # Acceptance Criteria
 
