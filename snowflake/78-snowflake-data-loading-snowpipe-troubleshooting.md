@@ -32,6 +32,8 @@ DOWNSTREAM CONSUMER
 **Primary rule: Find the layer where data stopped before changing the
 pipeline.**
 
+Examples concern file-based Snowpipe and ordinary tables. Use synthetic files, verified non-production objects and restricted roles. Production recovery requires approved scope, exact file manifest, duplicate checks, rollback and source-owner reconciliation. Never test against a live target or watched prefix.
+
 ## 78.2 Standard Flow
 
 ``` text
@@ -202,18 +204,24 @@ nested structure changes.
 Use safe validation before modifying production data where appropriate.
 
 ``` sql
-COPY INTO DAP.L1.EMPI
-FROM @EMPI_STAGE
-FILE_FORMAT = (FORMAT_NAME = 'EMPI_CSV_FORMAT')
-VALIDATION_MODE = 'RETURN_ERRORS';
+COPY INTO LAB_DB.L1.EMPI_TEST
+FROM @LAB_DB.L1.EMPI_TEST_STAGE
+FILES = ('empi_sample.csv')
+FILE_FORMAT = (FORMAT_NAME = 'LAB_DB.L1.EMPI_CSV_FORMAT')
+VALIDATION_MODE = RETURN_ERRORS;
 ```
+
+Validation mode checks data without loading it. It does not support SELECT transformations, MATCH_BY_COLUMN_NAME or Iceberg tables, and does not evaluate CHECK constraints. Test actual transformations and constraints in the lab. Error details may expose source data.
 
 ## 78.25 Basic COPY
 
 ``` sql
-COPY INTO DAP.L1.EMPI
-FROM @EMPI_STAGE
-FILE_FORMAT = (FORMAT_NAME = 'EMPI_CSV_FORMAT');
+-- Use a lab stage not watched by any pipe.
+COPY INTO LAB_DB.L1.EMPI_TEST
+FROM @LAB_DB.L1.EMPI_TEST_STAGE
+FILES = ('empi_sample.csv')
+FILE_FORMAT = (FORMAT_NAME = 'LAB_DB.L1.EMPI_CSV_FORMAT')
+ON_ERROR = ABORT_STATEMENT;
 ```
 
 ## 78.26 Why Load History Matters
@@ -224,9 +232,10 @@ partially loaded, failed, was skipped, or was previously loaded.
 ## 78.27 COPY_HISTORY
 
 ``` sql
-SELECT *
+SELECT FILE_NAME, LAST_LOAD_TIME, STATUS, ROW_PARSED, ROW_COUNT,
+       ERROR_COUNT, FIRST_ERROR_MESSAGE, PIPE_NAME
 FROM TABLE(
-    INFORMATION_SCHEMA.COPY_HISTORY(
+    DAP.INFORMATION_SCHEMA.COPY_HISTORY(
         TABLE_NAME => 'DAP.L1.EMPI',
         START_TIME => DATEADD('hour', -4, CURRENT_TIMESTAMP())
     )
@@ -234,7 +243,7 @@ FROM TABLE(
 ORDER BY LAST_LOAD_TIME DESC;
 ```
 
-Validate exact function usage and privileges for the environment.
+The Information Schema function covers bulk COPY and Snowpipe within 14 days. Account-level `SNOWFLAKE.ACCOUNT_USAGE.COPY_HISTORY` covers 365 days, typically up to 2 hours delayed (up to 2 days for low-activity tables). Aborted bulk loads may not appear; check the COPY response and Query History. Visibility depends on privileges. Missing history does not prove a file never loaded.
 
 ## 78.28 Important Load Fields
 
@@ -248,7 +257,7 @@ format, target constraints, and transformation SQL.
 
 ## 78.30 ON_ERROR
 
-Do not change `ON_ERROR` merely to make a pipeline appear successful.
+Do not change `ON_ERROR` merely to make a pipeline appear successful. Bulk COPY defaults to ABORT_STATEMENT; Snowpipe defaults to SKIP_FILE. CONTINUE can partially load files and needs rejected-row reconciliation. Pipe definitions cannot use ABORT_STATEMENT, FORCE, FILES or VALIDATION_MODE.
 
 ## 78.31 Error-Handling Warning
 
@@ -304,7 +313,7 @@ configuration, and integration.
 ## 78.37 Pipe Status
 
 ``` sql
-SELECT SYSTEM$PIPE_STATUS('EMPI_PIPE');
+SELECT SYSTEM$PIPE_STATUS('DAP.L1.EMPI_PIPE');
 ```
 
 This is one of the most useful first checks for Snowpipe incidents.
@@ -313,21 +322,21 @@ This is one of the most useful first checks for Snowpipe incidents.
 
 Review execution state, pending files, notification information, last
 received/forwarded activity, and fault information where returned.
-Interpret status in context.
+Use an approved MONITOR/OWNERSHIP role. Parse JSON with `PARSE_JSON(SYSTEM$PIPE_STATUS('DAP.L1.EMPI_PIPE'))`; check executionState, pendingFileCount, oldestFileTimestamp when present, and available notification fields. RUNNING or zero pending files does not prove all expected data loaded.
 
 ## 78.39 Pipe Paused
 
 If the pipe is not operating as expected, determine whether it is paused
-or otherwise unable to process files.
+or otherwise unable to process files. A paused pipe retains queued notifications for up to 14 days; a longer pause makes it stale and requires the documented stale-pipe procedure. Recreating a pipe loses its deduplication metadata and is not a routine restart.
 
 ## 78.40 ALTER PIPE REFRESH
 
 ``` sql
-ALTER PIPE EMPI_PIPE REFRESH;
+-- Approved recovery only; path relative to the pipe FROM location.
+ALTER PIPE DAP.L1.EMPI_PIPE REFRESH PREFIX = '2026/10/07/';
 ```
 
-Use deliberately. Repeated refresh commands are not a substitute for
-identifying broken event delivery.
+Replace the prefix with the verified affected path. REFRESH queues files staged within the last 7 days and checks both pipe and target-table load metadata. MODIFIED_AFTER can further narrow the window. This is short-term recovery, not scheduled polling. For older files use an approved isolated backfill and exact manifest.
 
 ## 78.41 Targeted Recovery
 
@@ -375,8 +384,17 @@ event when files move to `prod/empi-v2/`.
 
 ## 78.47 Snowpipe History
 
-Use Snowflake-provided pipe usage/history interfaces to correlate
-ingestion activity, files, and credits during the incident window.
+Inspect recent attempted-load errors without returning rejected records:
+
+``` sql
+SELECT FILE, LINE, CODE, COLUMN_NAME, ERROR
+FROM TABLE(DAP.INFORMATION_SCHEMA.VALIDATE_PIPE_LOAD(
+    PIPE_NAME => 'DAP.L1.EMPI_PIPE',
+    START_TIME => DATEADD('hour', -4, CURRENT_TIMESTAMP())
+));
+```
+
+This function reports errors from the pipe's retained history (14 days); it does not validate arbitrary unprocessed files. If error coverage is incomplete, inspect COPY history and reproduce safely in the lab. Restrict error output because it may contain PHI.
 
 ## 78.48 Duplicate Data Investigation
 
@@ -386,14 +404,11 @@ downstream MERGE logic, or manual reload.
 
 ## 78.49 File Load Metadata
 
-Snowflake tracks loaded-file metadata for COPY/Snowpipe behavior. Do not
-assume renaming the same data file guarantees business-level
-deduplication.
+Snowpipe retains pipe-specific processed path/name metadata for 14 days, even for failed files. Replacing contents under the same name may be ignored; renamed files or replay after expiry can produce duplicates. Bulk COPY has separate target-table load metadata (64 days). Neither method normally prevents loading files processed by the other; REFRESH checks both. Maintain independent file/checksum and business-key manifests.
 
 ## 78.50 Reloading / FORCE
 
-Use forced reload behavior with extreme caution in production because it
-can create duplicate business data.
+Bulk FORCE = TRUE bypasses normal load checks and is not supported in a pipe definition. For corrected files identify already loaded rows, including partial loads, stage the fix outside all watched prefixes, bulk load exact files into an isolated recovery table, deduplicate/reconcile by source and business keys, and apply validated changes under approval. Standard table UNIQUE/PRIMARY KEY constraints generally do not enforce uniqueness.
 
 ## 78.51 File Loaded but Rows Missing
 
@@ -434,12 +449,14 @@ fail or require explicit handling.
 ## 78.57 Defensive Transformation
 
 ``` sql
-SELECT TRY_TO_NUMBER($1)
-FROM @EMPI_STAGE;
+SELECT $1::VARCHAR AS RAW_VALUE, TRY_TO_NUMBER($1::VARCHAR) AS PARSED_NUMBER,
+       METADATA$FILENAME AS SOURCE_FILE, METADATA$FILE_ROW_NUMBER AS SOURCE_ROW
+FROM @LAB_DB.L1.EMPI_TEST_STAGE/empi_sample.csv
+  (FILE_FORMAT => 'LAB_DB.L1.EMPI_CSV_FORMAT')
+LIMIT 100;
 ```
 
-Do not silently convert invalid business data without data-quality
-requirements.
+Do not silently convert invalid values to NULL. Distinguish genuine missing values from failed conversions; quarantine and reconcile rejected rows against the data contract.
 
 ## 78.58 Timestamp Problems
 
@@ -467,8 +484,7 @@ file takes longer to produce, transfer, and process.
 
 ## 78.62 File Sizing Principle
 
-Use appropriately sized files for the workload and validate current
-Snowflake recommendations for the ingestion method in use.
+A throughput starting point is roughly 100–250 MB compressed per file, not a hard requirement. For low-volume Snowpipe, smaller files delivered about once per minute can meet latency goals without waiting to accumulate this size. Test against the actual format, throughput and SLA.
 
 ## 78.63 Compression
 
@@ -493,8 +509,7 @@ contend.
 
 ## 78.67 Snowpipe Compute
 
-Snowpipe uses Snowflake-managed compute rather than a user-managed
-virtual warehouse for continuous file ingestion.
+Snowpipe uses managed compute, not a user-managed virtual warehouse. Resizing a user warehouse does not speed up Snowpipe itself, though downstream transforms may benefit.
 
 ## 78.68 Define Ingestion Latency
 
@@ -541,8 +556,7 @@ source data becomes available to the consumer within SLA.
 
 If automatic Snowpipe ingestion fails but manual COPY works, storage
 access, stage, file format, and target are likely functioning. Focus on
-pipe/event/notification behavior. Use a safe test file to avoid
-duplicates.
+pipe/event/notification behavior, while checking the pipe's role, COPY options and transformations may differ from the test. Use a synthetic file in a separate lab stage and target, never the live pipe target or watched prefix.
 
 ## 78.75 Controlled Test Files
 
@@ -552,9 +566,7 @@ diagnosis.
 
 ## 78.76 Metadata Latency
 
-Some ACCOUNT_USAGE views have latency. During active incidents, use the
-most appropriate near-real-time source available and understand its
-latency characteristics.
+During active incidents combine recent COPY_HISTORY, pipe status and Snowsight with cloud delivery telemetry. Account Usage COPY_HISTORY can lag two hours or more; PIPE_USAGE_HISTORY can lag three hours. Record event time and ingestion delay.
 
 ## 78.77 COPY Query ID
 
@@ -742,7 +754,7 @@ The file is visible.
 ## 78.97 Pipe Check
 
 ``` sql
-SELECT SYSTEM$PIPE_STATUS('EMPI_PIPE');
+SELECT SYSTEM$PIPE_STATUS('DAP.L1.EMPI_PIPE');
 ```
 
 The pipe appears operational.
@@ -845,8 +857,7 @@ duplicate behavior, unique event/record keys, and partial-load handling.
 ## 78.110 Safe Replay Process
 
 Identify affected files/current state/duplicate risk/rollback;
-understand file-load metadata and downstream transformations; replay
-controlled scope; validate and monitor.
+understand file-load metadata and downstream transformations; coordinate competing loads and preserve current state; use an exact file manifest and isolated recovery path; reconcile partial loads and business keys; apply approved idempotent changes; verify source/target counts, keys and totals; resume and monitor.
 
 ## 78.111 Do Not Blindly Reload
 
@@ -867,13 +878,22 @@ and masked examples.
 
 ## 78.114 Ingestion Cost
 
-Review file frequency/count, Snowpipe usage, warehouse runtime, repeated
-loads, retries, replay activity, and downstream processing.
+File-based Snowpipe uses fixed credits per billed GB under the current pricing model, not per-file or per-second/core compute charges. CSV/JSON use uncompressed size; binary formats such as Parquet use observed size. Verify the applicable rate against the service consumption table and agreement.
+
+``` sql
+SELECT START_TIME, END_TIME, PIPE_NAME, BYTES_INSERTED, BYTES_BILLED,
+       FILES_INSERTED, CREDITS_USED
+FROM SNOWFLAKE.ACCOUNT_USAGE.PIPE_USAGE_HISTORY
+WHERE PIPE_NAME = 'EMPI_PIPE'
+  AND START_TIME >= DATEADD('day', -7, CURRENT_TIMESTAMP())
+ORDER BY START_TIME;
+```
+
+Confirm PIPE_ID if names are reused. Allow reporting latency; measure repeat loads and downstream warehouse credits separately.
 
 ## 78.115 Tiny Files and Cost
 
-Excessive tiny files can increase ingestion overhead. Coordinate
-efficient delivery patterns with producers.
+Tiny files affect latency, throughput and operational overhead. Under the current credit-per-GB model, file count alone does not increase Snowpipe load charges for identical billed volume; cloud-side operations and downstream compute can still affect cost.
 
 ## 78.116 Batch vs Continuous
 
@@ -884,8 +904,7 @@ operations, and cost.
 ## 78.117 Snowpipe Streaming
 
 If using Snowpipe Streaming rather than file-based Snowpipe, use
-streaming-specific observability/troubleshooting. Do not apply
-file-notification assumptions.
+streaming-specific observability/troubleshooting. Validate channel health, rejected records and committed offset tokens against source checkpoints. Do not apply file notification, COPY_HISTORY, file deduplication or REFRESH assumptions to streaming.
 
 ## 78.118 Recommended Standards
 
@@ -977,14 +996,12 @@ DESC STAGE EMPI_STAGE;
 SHOW FILE FORMATS;
 SHOW PIPES;
 DESC PIPE EMPI_PIPE;
-SELECT SYSTEM$PIPE_STATUS('EMPI_PIPE');
-ALTER PIPE EMPI_PIPE REFRESH;
+SELECT SYSTEM$PIPE_STATUS('DAP.L1.EMPI_PIPE');
 SHOW TASKS;
 SHOW WAREHOUSES;
 ```
 
-Use recovery commands only after understanding current pipeline state
-and duplicate risk.
+Execute read-only checks first. See section 78.40 for the separately authorized recovery example; do not run it as part of a diagnostic batch.
 
 ## 78.123 Data Loading Principles
 
@@ -1022,5 +1039,11 @@ and slow COPY; perform safe replay; validate target/downstream
 completeness; build ingestion SLAs/monitoring/alerts; create production
 recovery procedures; and produce an evidence-based ingestion RCA.
 
-**Chapter 78 --- Snowflake Data Loading / Snowpipe Troubleshooting:
-Complete**
+## Official references
+
+- [Snowpipe introduction and limits](https://docs.snowflake.com/en/user-guide/data-load-snowpipe-intro), [troubleshooting](https://docs.snowflake.com/en/user-guide/data-load-snowpipe-ts) and [safe pipe management](https://docs.snowflake.com/en/user-guide/data-load-snowpipe-manage)
+- [COPY INTO table](https://docs.snowflake.com/en/sql-reference/sql/copy-into-table), [recent COPY_HISTORY](https://docs.snowflake.com/en/sql-reference/functions/copy_history) and [historical COPY_HISTORY](https://docs.snowflake.com/en/sql-reference/account-usage/copy_history)
+- [SYSTEM$PIPE_STATUS](https://docs.snowflake.com/en/sql-reference/functions/system_pipe_status), [VALIDATE_PIPE_LOAD](https://docs.snowflake.com/en/sql-reference/functions/validate_pipe_load) and [ALTER PIPE](https://docs.snowflake.com/en/sql-reference/sql/alter-pipe)
+- [File sizing](https://docs.snowflake.com/en/user-guide/data-load-considerations-prepare), [Snowpipe costs](https://docs.snowflake.com/en/user-guide/data-load-snowpipe-billing) and [PIPE_USAGE_HISTORY](https://docs.snowflake.com/en/sql-reference/account-usage/pipe_usage_history)
+
+**Chapter 78 --- Snowflake Data Loading / Snowpipe Troubleshooting: Complete (documentation review; live COPY, Snowpipe notification and recovery testing pending).**
