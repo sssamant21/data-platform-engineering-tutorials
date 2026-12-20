@@ -1,5 +1,13 @@
 # 39 — Clustering & Automatic Clustering
 
+**Review status:** Canonical editorial, technical and static SQL review; live Snowflake execution deferred.
+
+## Learning objectives and prerequisites
+
+Evaluate natural data locality, choose workload-driven clustering expressions, distinguish Clustering Classic and Optima Clustering, estimate and monitor maintenance consumption, and design a controlled rollout and rollback.
+
+**Prerequisites:** Chapters 36–38, SQL, Query Profile and Snowflake RBAC. This chapter concerns standard Snowflake tables; verify edition, feature availability and privileges in the target account. Use an approved non-production environment for changes and an authorized monitoring role for production evidence. All scenario metrics are illustrative unless measured in your environment.
+
 ## Overview
 
 Snowflake automatically stores table data in micro-partitions.
@@ -162,7 +170,7 @@ ALTER TABLE events
 CLUSTER BY (event_date);
 ```
 
-Before production use, validate the exact syntax and feature behavior against the current Snowflake documentation.
+This is valid ALTER TABLE syntax for a standard table where the feature is supported. Defining a key normally enables billable Automatic Clustering; it is not simply a metadata-only investigation. Treat this as illustrative, not a command to execute on an existing production table. First inspect existing keys, cost and privileges.
 
 ---
 
@@ -222,7 +230,7 @@ Now a narrow range may touch fewer partitions.
 
 Clustering depth is a way to reason about overlap among micro-partitions for clustering expressions.
 
-Higher overlap generally means more partitions can contain a particular value range.
+Higher overlap generally means more partitions can contain a particular value range. For a populated standard table, average depth is at least 1; a lower value indicates stronger locality for the chosen expressions. Overlap depth is a diagnostic, not a guarantee of a specific query scan ratio.
 
 ## 13. Do Not Use One Magic Number
 
@@ -245,11 +253,11 @@ SELECT SYSTEM$CLUSTERING_INFORMATION(
 );
 ```
 
-Use current Snowflake documentation for the exact supported syntax and interpretation.
+The second argument is a quoted parenthesized expression list and is required on a table without a configured key. The result is JSON text; use PARSE_JSON for individual metrics. On a clustered table, omitting the expression reports the configured key. The call does not set or modify a key.
 
 ## 15. Why Use It?
 
-It can help evaluate characteristics such as clustering depth, partition overlap, and distribution.
+It can report total partition count, average depth, average overlap, the clustering version and whether automatic key selection is in use (where available). Classic-specific fields such as constant-partition count and depth histogram can be absent for Optima; NULL does not mean zero.
 
 ## 16. Evidence Combination
 
@@ -386,7 +394,7 @@ These can have extremely high cardinality.
 
 A very high-cardinality column is not automatically a good clustering key.
 
-Consider query pattern, value locality, maintenance cost, and pruning benefit.
+Consider query pattern, value locality, maintenance cost, and pruning benefit. Highly unique IDs or raw timestamps may be expensive to organize; a coarser order-preserving expression can reduce cardinality when it matches the access pattern. For frequent selective point lookups, also evaluate Search Optimization.
 
 ---
 
@@ -422,9 +430,7 @@ CLUSTER BY (region, event_date)
 
 ## 32. Order Matters
 
-For multiple clustering expressions, ordering can influence organization and pruning behavior.
-
-Test using actual workload patterns.
+For multiple clustering expressions, ordering influences organization and pruning. Snowflake generally recommends ordering expressions from lower cardinality to higher cardinality. REGION followed by EVENT_DATE may be useful for queries using both, but date-only queries may favor date alone. Test the recurring workloads. Snowflake generally recommends limiting a key to three or four expressions, not treating that as a requirement to use all four.
 
 ## 33. Avoid Excessive Keys
 
@@ -440,7 +446,14 @@ Every clustering expression increases complexity and may increase maintenance co
 
 Snowflake can support expressions as clustering keys where appropriate.
 
-A time-oriented example might use an expression based on a timestamp.
+For an NTZ timestamp whose stored calendar-day convention is approved, a candidate expression could be:
+
+```sql
+-- Illustrative DDL only: test in a separately approved environment.
+ALTER TABLE events CLUSTER BY (TO_DATE(event_timestamp));
+```
+
+Use an expression consistent with the predicates, stored timezone convention and type. For LTZ/TZ, first validate business-day semantics. A cast or function in a key does not guarantee that every equivalent filter will prune efficiently.
 
 ## 35. Why Expressions?
 
@@ -505,7 +518,21 @@ Chapter 41 covers Search Optimization Service.
 
 As data changes, clustering quality can degrade.
 
-Snowflake provides Automatic Clustering to maintain clustering for tables with clustering keys.
+Snowflake provides Automatic Clustering to maintain clustering for eligible standard tables when there is expected benefit. It uses Snowflake-managed resources rather than a customer virtual warehouse. Confirm account edition and feature availability.
+
+### Clustering Classic versus Optima Clustering
+
+Snowflake's current documentation describes a rollout starting September 1, 2026: newly clustered tables use Optima Clustering, while already clustered tables continue using Clustering Classic. Verify the version on the actual table instead of inferring it from age alone.
+
+| Aspect | Clustering Classic | Optima Clustering |
+|---|---|---|
+| Existing or newly clustered tables | Existing Classic tables retain Classic | New clustered tables under the documented rollout |
+| Ongoing billing basis | Managed compute consumption | Ingested uncompressed data volume adjusted for overlap |
+| Key selection | Explicit key | Explicit or automatic key selection |
+| Key metadata | Short text key prefixes | Expanded combined key representation |
+| Monitoring | Classic depth/overlap metadata and usage | Version-specific metadata and usage; some Classic fields are absent |
+
+Optima can select a key automatically with ALTER TABLE ... CLUSTER BY AUTO where supported. It analyzes workload benefit and can choose not to apply a key. This is not a reason to enable it on every table: evaluate recurring costs, governance, workload benefit and eligibility first. For Classic tables, changing the explicit key does not automatically migrate the clustering implementation. Moving to automatic key selection requires dropping the existing key first; do not attempt that as an incident workaround.
 
 ## 42. Managed Maintenance
 
@@ -536,9 +563,7 @@ This involves rewriting storage.
 
 ## 44. Operational Consequence
 
-Reclustering is not free.
-
-It can consume Snowflake resources and credits.
+Reclustering is not free. Classic can rewrite micro-partitions and consume managed compute. Optima ongoing charges depend on ingested data and overlap. Rewrites can retain older storage versions through applicable Time Travel and Fail-safe periods, increasing storage usage temporarily. Measure actual credits and storage rather than assuming that all costs come from a warehouse.
 
 ---
 
@@ -546,9 +571,9 @@ It can consume Snowflake resources and credits.
 
 ## 45. Performance vs Maintenance
 
-Clustering may reduce query compute by improving pruning.
+Clustering may reduce query compute by improving pruning, but maintaining the layout incurs costs. Distinguish the one-time initial/change cost, steady-state maintenance and incremental storage. For Classic, use the actual Automatic Clustering credit usage rather than a virtual warehouse estimate. For Optima explicitly selected keys, ongoing costs use uncompressed GB ingested × applicable credit rate per GB × overlap factor (0 to 1). An initial key definition/change can incur a one-time charge based on existing data. Automatic key selection under Optima has a different documented charging model: no one-time selection/experimentation charge, with ongoing eligible ingestion billed after a key is chosen and validated. Check current account terms and service consumption rates; do not assume either model is free.
 
-But maintaining clustering consumes resources.
+Use the cost estimator where supported for one-time and Classic maintenance estimates. It is a best-effort sample, not a spending cap. Optima maintenance estimates are not currently returned by that function. Warehouse resource monitors cannot stop serverless clustering spend; monitor applicable budgets and usage alerts and define an authorized table-level stop procedure.
 
 ```text
 Query savings
@@ -627,17 +652,28 @@ ALTER TABLE database.schema.events
 CLUSTER BY (event_date);
 ```
 
-Validate exact current syntax before production use.
+The statement sets or modifies the explicit key and can initiate billable work. Confirm ownership or required privileges, capture the existing configuration, and obtain change authorization before executing.
 
 ## 56. Change a Key
 
-Changing clustering design should be treated as a production performance change.
-
-Do not change keys casually.
+Changing clustering design should be treated as a production performance change. Changing a key can trigger new one-time costs and may degrade other query patterns. Changing an explicit Classic key does not migrate it to Optima. Avoid deprecated manual RECLUSTER commands.
 
 ## 57. Remove a Key
 
-If clustering no longer provides sufficient value, evaluate removing the clustering key using the currently supported Snowflake syntax and operational process.
+If clustering no longer provides sufficient value, evaluate suspension or removal under change control. Choose one approved operation; these are not a sequence to run blindly.
+
+```sql
+-- Pause maintenance while retaining the defined key:
+ALTER TABLE database.schema.events SUSPEND RECLUSTER;
+
+-- Resume only with approval; accumulated work can incur charges:
+ALTER TABLE database.schema.events RESUME RECLUSTER;
+
+-- Remove the key / disable future clustering maintenance:
+ALTER TABLE database.schema.events DROP CLUSTERING KEY;
+```
+
+Suspension does not undo existing layout changes or refund incurred credits. Removing a key does not restore old physical layout or immediately remove historical storage. If a prior key is restored, it may incur fresh maintenance charges. Capture prior key, version and ON/OFF state first; include runtime and cost rollback criteria.
 
 ---
 
@@ -709,7 +745,7 @@ Clustering cost can change as data volume increases, data churn increases, backf
 
 Snowflake exposes usage/history information that can be used to understand Automatic Clustering activity and associated consumption.
 
-Use the current Snowflake ACCOUNT_USAGE documentation to identify the appropriate views and current column definitions.
+Use SNOWFLAKE.ACCOUNT_USAGE.AUTOMATIC_CLUSTERING_HISTORY for historical consumption, including CREDITS_USED, TABLE_ID, table identity, NUM_BYTES_RECLUSTERED, NUM_ROWS_RECLUSTERED and VERSION (CLASSIC or OPTIMA). Reclustered row/byte totals represent work, not necessarily distinct rows or net table growth. Account Usage may lag by three hours; use approved Snowsight cost management and Information Schema history for recent evidence, and recognize that billing visibility is delayed.
 
 ## 66. Questions to Answer
 
@@ -742,7 +778,7 @@ Bytes scanned      = 180 GB
 Execution          = 14 sec
 ```
 
-This demonstrates meaningful improvement.
+This hypothetical comparison suggests meaningful improvement, assuming equivalent results, comparable warehouse/cache/concurrency conditions and data scope. It is not a live measurement or a cost-benefit conclusion by itself.
 
 ---
 
@@ -1065,24 +1101,34 @@ The correct choice depends on actual production workload and measured behavior.
 
 Create a synthetic table, measure pruning, define a candidate clustering key, and compare behavior.
 
-Use a non-production environment.
+Use an approved non-production account, dedicated lab warehouse, appropriate lab role and fictional data. In a new disposable session:
+
+```sql
+SELECT CURRENT_ACCOUNT_NAME(), CURRENT_ROLE(), CURRENT_WAREHOUSE();
+SHOW DATABASES LIKE 'CLUSTERING_LAB';
+ALTER SESSION SET STATEMENT_TIMEOUT_IN_SECONDS = 300;
+ALTER SESSION SET USE_CACHED_RESULT = FALSE;
+ALTER SESSION SET QUERY_TAG = 'SNOWFLAKE_CH39_LAB';
+```
+
+Stop if the database already exists. The baseline is two million synthetic rows; increase only under a separate budget approval if too few partitions are produced. The clustering step is **optional and billable**: require an approved cost estimate, feature availability, required privileges, an owner for monitoring and an authorized stop condition. Warehouse timeouts/resource monitors do not cap serverless costs.
 
 ## 99. Create Database
 
 ```sql
-CREATE OR REPLACE DATABASE clustering_lab;
+CREATE DATABASE clustering_lab;
 ```
 
 ## 100. Create Schema
 
 ```sql
-CREATE OR REPLACE SCHEMA clustering_lab.demo;
+CREATE SCHEMA clustering_lab.demo;
 ```
 
 ## 101. Create Table
 
 ```sql
-CREATE OR REPLACE TABLE
+CREATE TABLE
 clustering_lab.demo.events (
     event_id NUMBER,
     customer_id NUMBER,
@@ -1099,7 +1145,7 @@ INSERT INTO clustering_lab.demo.events
 SELECT
     row_num,
     MOD(row_num, 100000),
-    DATEADD(day, -MOD(row_num, 730), CURRENT_DATE()),
+    DATEADD(day, -MOD(row_num, 730), DATE '2026-10-01'),
     CASE MOD(row_num, 4)
         WHEN 0 THEN 'EAST'
         WHEN 1 THEN 'WEST'
@@ -1109,11 +1155,11 @@ SELECT
     MOD(row_num, 100000) / 100.0
 FROM (
     SELECT ROW_NUMBER() OVER (ORDER BY SEQ4()) - 1 AS row_num
-    FROM TABLE(GENERATOR(ROWCOUNT => 10000000))
+    FROM TABLE(GENERATOR(ROWCOUNT => 2000000))
 );
 ```
 
-All generated data is synthetic. A single gap-free `row_num` drives every generated column, making the data distribution consistent across repeated runs. The 10-million-row load consumes warehouse resources; confirm lab budget and use a smaller row count if appropriate.
+All generated data is synthetic. A single gap-free `row_num` drives every generated column, making the data distribution consistent across repeated runs. The two-million-row load has interleaved dates, but actual physical layout depends on Snowflake. Record actual partition totals. A smaller table may show no material benefit; do not increase the lab size without a budget limit.
 
 ## 103. Baseline Query
 
@@ -1123,11 +1169,12 @@ SELECT
     COUNT(*),
     SUM(amount)
 FROM clustering_lab.demo.events
-WHERE event_date >= DATEADD(day, -7, CURRENT_DATE())
+WHERE event_date >= DATE '2026-09-25'
+  AND event_date < DATE '2026-10-02'
 GROUP BY region;
 ```
 
-Capture query ID, execution time, partitions total, partitions scanned, and bytes scanned.
+Capture query ID, execution time, partitions total, partitions scanned, and bytes scanned. Expect 19,180 matching fact rows summed across the four regions at the default scale. Save per-region counts and totals for correctness comparison. Record the baseline point and multi-predicate queries (sections 109–110) before changing the key as well.
 
 ## 104. Check Candidate Clustering Information
 
@@ -1138,11 +1185,19 @@ SELECT SYSTEM$CLUSTERING_INFORMATION(
 );
 ```
 
-Review the output using current Snowflake documentation.
+Review the JSON fields as documented. This is a diagnostic only; do not define a key if initial locality already meets requirements.
+
+```sql
+SELECT SYSTEM$ESTIMATE_AUTOMATIC_CLUSTERING_COSTS(
+    'CLUSTERING_LAB.DEMO.EVENTS', '(EVENT_DATE)'
+);
+```
+
+Run the estimate only with approved privileges and budget. It uses sampling and may consume resources. Inspect warnings, units and available one-time and maintenance estimates. If the estimate is unavailable or uncertain, do not proceed without conservative explicit approval.
 
 ## 105. Define Clustering Key
 
-In the lab:
+Optional billable step: execute only after the approvals in section 98 and capture of the pre-change baseline. Otherwise continue with read-only analysis and cleanup.
 
 ```sql
 ALTER TABLE clustering_lab.demo.events
@@ -1155,11 +1210,18 @@ Setting a clustering key can trigger billable Automatic Clustering maintenance. 
 
 Do not assume the physical organization changes instantaneously.
 
-Observe clustering/maintenance behavior according to current Snowflake implementation and account configuration.
+Inspect status and metadata after the approved change:
+
+```sql
+SHOW TABLES LIKE 'EVENTS' IN SCHEMA CLUSTERING_LAB.DEMO;
+SELECT SYSTEM$CLUSTERING_INFORMATION('CLUSTERING_LAB.DEMO.EVENTS');
+```
+
+Automatic Clustering may not start immediately or may decide no work is useful. The ON status means the service is enabled, not that work is complete. Check version, depth, usage history and actual query performance. If the approved time or budget threshold is approached, stop the experiment via the authorized suspension procedure; delayed usage records are not a real-time spending cap.
 
 ## 107. Re-Run Query
 
-Run the same baseline query again after the table reaches an appropriate state for comparison.
+Run the exact same fixed-range baseline again after the table has reached a suitable observed state, without changing data, role, warehouse or session settings. If the service performs no work or statistics do not change, record that rather than claiming improvement.
 
 Capture a new query ID.
 
@@ -1177,12 +1239,12 @@ Capture a new query ID.
 ## 109. Point-Lookup Test
 
 ```sql
-SELECT *
+SELECT COUNT(*), SUM(amount)
 FROM clustering_lab.demo.events
 WHERE customer_id = 1001;
 ```
 
-Determine whether EVENT_DATE clustering helps this different access pattern.
+Expect 20 matching fact rows at the default size. Determine whether EVENT_DATE clustering helps this different access pattern.
 
 It may not.
 
@@ -1191,20 +1253,31 @@ This demonstrates that clustering is workload-specific.
 ## 110. Multi-Predicate Test
 
 ```sql
-SELECT
-    COUNT(*)
+SELECT COUNT(*), SUM(amount)
 FROM clustering_lab.demo.events
 WHERE region = 'EAST'
-  AND event_date >= DATEADD(day, -7, CURRENT_DATE());
+  AND event_date >= DATE '2026-09-25'
+  AND event_date < DATE '2026-10-02';
 ```
 
-Compare its behavior with the date-only workload.
+Compare its behavior with the date-only workload. The synthetic date and region are correlated through row_num, so do not assume independent selectivity. Expect 5,480 EAST matching rows at the default size. Compare before/after totals and actual profile.
 
 ## 111. Cleanup
 
+**Only after the diagnostics below and approved experiment are complete.**
+
 ```sql
-DROP DATABASE IF EXISTS clustering_lab;
+-- If clustering was enabled, first execute the approved suspension separately:
+-- ALTER TABLE clustering_lab.demo.events SUSPEND RECLUSTER;
+
+-- Destructive; execute only after confirming exclusive lab ownership.
+DROP DATABASE clustering_lab;
+ALTER SESSION UNSET USE_CACHED_RESULT;
+ALTER SESSION UNSET STATEMENT_TIMEOUT_IN_SECONDS;
+ALTER SESSION UNSET QUERY_TAG;
 ```
+
+Complete diagnostics below first and preserve the baseline, post-change query IDs and table identity. Verify no external dependencies and only lab-created objects. If maintenance was enabled, execute the commented SUSPEND statement separately before cleanup under the approved stop procedure. Usage history may arrive after teardown; capture late usage for billing reconciliation. No cleanup command can reverse already accrued charges.
 
 ---
 
@@ -1314,6 +1387,154 @@ A successful clustering implementation should improve the workload without creat
 
 ---
 
+## Operational SQL — evidence, cost and rollback
+
+### 1. Inventory and candidate analysis (read-only)
+
+Use the lab table or substitute an approved, fully qualified standard table name. The SHOW result reports the current clustering expression and automatic clustering status when visible to the role.
+
+```sql
+SHOW TABLES LIKE 'EVENTS' IN SCHEMA CLUSTERING_LAB.DEMO;
+
+WITH candidate AS (
+    SELECT PARSE_JSON(SYSTEM$CLUSTERING_INFORMATION(
+        'CLUSTERING_LAB.DEMO.EVENTS', '(EVENT_DATE)')) AS info
+)
+SELECT info:cluster_by_keys::STRING AS candidate_key,
+       info:version::STRING AS clustering_version,
+       info:is_cluster_by_auto::BOOLEAN AS auto_key_selection,
+       info:total_partition_count::NUMBER AS partition_count,
+       info:average_overlaps::FLOAT AS avg_overlaps,
+       info:average_depth::FLOAT AS avg_depth,
+       info:partition_depth_histogram AS depth_histogram,
+       info:clustering_errors AS errors
+FROM candidate;
+```
+
+Compare one candidate at a time, for example (EVENT_DATE) versus (REGION, EVENT_DATE), using the same table and approved workload. Interpret unavailable metadata fields as NULL, not zero. Check configured-key metadata separately (omit the expression only when the table has a defined key).
+
+### 2. Monitor actual clustering credits by table and version
+
+The following Account Usage query is read-only and requires authorized access to the shared SNOWFLAKE database. Adjust the time window to the approved change period. For cross-system accounting, use an agreed timezone consistently.
+
+```sql
+SELECT DATE_TRUNC('DAY', start_time) AS usage_day,
+       database_name, schema_name, table_name, table_id, version,
+       SUM(credits_used) AS clustering_credits,
+       SUM(num_bytes_reclustered) AS bytes_reclustered,
+       SUM(num_rows_reclustered) AS rows_reclustered
+FROM SNOWFLAKE.ACCOUNT_USAGE.AUTOMATIC_CLUSTERING_HISTORY
+WHERE start_time >= DATEADD(day, -14, CURRENT_TIMESTAMP())
+GROUP BY 1, 2, 3, 4, 5, 6
+ORDER BY usage_day DESC, clustering_credits DESC;
+```
+
+For a particular rollout, restrict by database, schema, table and stable table ID as appropriate; names can be reused. Retain the table ID when available for post-cleanup attribution. A table with no returned records may not have been reclustered, or records may not yet be visible. The view can lag by up to three hours; repeated rows/bytes count work, not unique data. Interpret Optima credits according to its billing model, not as elapsed serverless compute time.
+
+For recent lab history before cleanup:
+
+```sql
+SELECT start_time, end_time, table_name, credits_used,
+       num_bytes_reclustered, num_rows_reclustered
+FROM TABLE(CLUSTERING_LAB.INFORMATION_SCHEMA.AUTOMATIC_CLUSTERING_HISTORY(
+    DATE_RANGE_START => DATEADD(hour, -12, CURRENT_TIMESTAMP()),
+    TABLE_NAME => 'CLUSTERING_LAB.DEMO.EVENTS'
+))
+ORDER BY start_time DESC;
+```
+
+Neither history interface is a real-time hard budget cap. Monitor relevant platform budget alerts and change status, and stop before the approved maximum if charges are uncertain.
+
+### 3. Measure query benefit and attributed credits
+
+Use captured baseline and post-change IDs, not matching raw SQL text. This example compares one pair; a rollout requires a representative cohort across workload patterns.
+
+```sql
+SET before_id = 'REPLACE_WITH_BASELINE_QUERY_ID';
+SET after_id = 'REPLACE_WITH_POST_CHANGE_QUERY_ID';
+
+SELECT CASE WHEN q.query_id = $before_id THEN 'BEFORE'
+            ELSE 'AFTER' END AS phase,
+       q.query_id, q.warehouse_name, q.warehouse_size,
+       q.execution_time, q.total_elapsed_time, q.bytes_scanned,
+       q.partitions_scanned, q.partitions_total,
+       ROUND(100.0 * q.partitions_scanned / NULLIF(q.partitions_total, 0), 2)
+           AS scanned_pct,
+       ROUND(100.0 * q.percentage_scanned_from_cache, 2) AS warehouse_cache_pct,
+       a.credits_attributed_compute, a.credits_used_query_acceleration
+FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY q
+LEFT JOIN SNOWFLAKE.ACCOUNT_USAGE.QUERY_ATTRIBUTION_HISTORY a
+    ON q.query_id = a.query_id
+WHERE q.query_id IN ($before_id, $after_id)
+  AND q.start_time >= DATEADD(day, -30, CURRENT_TIMESTAMP())
+ORDER BY q.start_time;
+```
+
+Query History can lag 45 minutes; Query Attribution History can lag eight hours and may not contain every short query. A NULL attribution record means unknown/unavailable, not zero cost. Attributed warehouse compute excludes idle time; acceleration credits are separate. Do not add per-query attributed warehouse credits to full warehouse metering credits, because this double counts compute. For immediate pruning evidence, use Snowsight Query Profile or the completed-query GET_QUERY_OPERATOR_STATS method in Chapter 37.
+
+Reconcile against warehouse-level consumption in comparable observation windows:
+
+```sql
+-- Replace BI_WH with the approved workload warehouse.
+SELECT DATE_TRUNC('DAY', start_time) AS usage_day,
+       warehouse_name,
+       SUM(credits_used_compute) AS warehouse_compute_credits,
+       SUM(credits_used_cloud_services) AS reported_cloud_services_credits
+FROM SNOWFLAKE.ACCOUNT_USAGE.WAREHOUSE_METERING_HISTORY
+WHERE warehouse_name = 'BI_WH'
+  AND start_time >= DATEADD(day, -14, CURRENT_TIMESTAMP())
+GROUP BY 1, 2
+ORDER BY usage_day;
+```
+
+The warehouse-level view includes idle compute; reported cloud services credits are not necessarily the final billed figure after adjustments. Compare identical day/time boundaries, query mix, throughput and data volumes. A workload credit estimate must not be represented as an invoice.
+
+### 4. Worked economics example (illustrative)
+
+Assume equivalent daily workloads and credit rates, one-time initial cost of 120 credits, and the following ongoing costs:
+
+| Cost component | Before (credits/day) | After (credits/day) |
+|---|---:|---:|
+| Warehouse compute | 100 | 70 |
+| Automatic Clustering | 0 | 12 |
+| Other incremental charge equivalents | 0 | 3 |
+| Comparable total | 100 | 85 |
+
+Net recurring saving: 15 credits/day. If this persists, the 120-credit initial cost is recovered in approximately eight days. This example assumes the same credit-equivalent basis; in practice translate service consumption and storage into currency using contracted rates, add initial build costs, and include acceleration and other changed services without double counting.
+
+If daily savings are negative, a cost-driven rollout has no payback. A latency-driven rollout might still be justified by a documented SLA benefit and explicit budget approval. For Optima, model ingestion volume and overlap bounds separately from Classic maintenance charges.
+
+### 5. Rollout and containment gates
+
+| Gate | Evidence required | Decision |
+|---|---|---|
+| Candidate | Repeated important queries, scan is dominant, poor pruning measured | Compare minimal candidate expressions |
+| Budget | Estimate and uncertainty, version-specific pricing, explicit stop threshold and owner | Approve pilot only |
+| Validation | Same business results, comparable cache/warehouse/data, multiple representative executions | No rollout on a single improvement |
+| Maintenance | Observe representative DML/backfills and completed usage windows | Compare recurring credits plus storage |
+| Regression | SLA, unrelated workload, or cost exceeds approved bound | Suspend maintenance under the approved runbook; evaluate key restoration/removal |
+| Approval | Data owner, application performance owner, DBRE/SRE and FinOps as appropriate | Controlled rollout and periodic review |
+
+Do not drop an existing production key merely to try AUTO; the next-generation engine can require a distinct migration approach and the old physical layout cannot be restored by undoing DDL. Record explicit key, version, maintenance state, owner and change ID before any change. New clones of clustered tables start with Automatic Clustering suspended even when the source had it enabled; do not assume cloned behavior matches production. Run pilots only on eligible lab or approved staging objects.
+
+**Execution status:** Static documentation and SQL review only. No Snowflake SQL, estimator, lab data, clustering operation or cost-producing service was executed. Synthetic result counts are calculated expectations; actual pruning, version, maintenance behavior and credits remain unverified in the target account.
+
+## Official Snowflake references
+
+- [Clustering keys and clustered tables](https://docs.snowflake.com/en/user-guide/tables-clustering-keys)
+- [Automatic Clustering, Optima and billing](https://docs.snowflake.com/en/user-guide/tables-auto-reclustering)
+- [ALTER TABLE](https://docs.snowflake.com/en/sql-reference/sql/alter-table)
+- [SYSTEM$CLUSTERING_INFORMATION](https://docs.snowflake.com/en/sql-reference/functions/system_clustering_information)
+- [SYSTEM$ESTIMATE_AUTOMATIC_CLUSTERING_COSTS](https://docs.snowflake.com/en/sql-reference/functions/system_estimate_automatic_clustering_costs)
+- [AUTOMATIC_CLUSTERING_HISTORY — Account Usage](https://docs.snowflake.com/en/sql-reference/account-usage/automatic_clustering_history)
+- [AUTOMATIC_CLUSTERING_HISTORY — Information Schema](https://docs.snowflake.com/en/sql-reference/functions/automatic_clustering_history)
+- [QUERY_HISTORY](https://docs.snowflake.com/en/sql-reference/account-usage/query_history)
+- [QUERY_ATTRIBUTION_HISTORY](https://docs.snowflake.com/en/sql-reference/account-usage/query_attribution_history)
+- [WAREHOUSE_METERING_HISTORY](https://docs.snowflake.com/en/sql-reference/account-usage/warehouse_metering_history)
+- [Resource monitors](https://docs.snowflake.com/en/user-guide/resource-monitors)
+
+---
+
 # Acceptance Criteria
 
 The chapter is complete when you can:
@@ -1394,13 +1615,13 @@ Candidate Clustering Key
 Then evaluate economics:
 
 ```text
-Query Performance Improvement
-             +
-Query Credit Savings
+Recurring query cost savings
              -
-Automatic Clustering Cost
+Recurring clustering and incremental storage costs
              =
-Operational Value
+Net recurring cost savings
+
+Evaluate one-time build cost, payback and SLA benefit separately.
 ```
 
 A good clustering decision is supported by measurements such as partitions scanned, bytes scanned, execution time, query frequency, query credits, clustering credits, and SLA impact.
