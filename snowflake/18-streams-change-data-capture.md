@@ -1,5 +1,16 @@
 # 18 — Streams & Change Data Capture
 
+**Review status:** Canonical editorial and static SQL review; live Snowflake execution deferred.
+
+## Learning objectives, prerequisites, and scope
+
+Learn to distinguish source change tracking from stream offsets, interpret net CDC records, build a safe consumption transaction, monitor staleness, and design independent consumers and recovery.
+
+**Prerequisites:** Chapters 01–17; a dedicated, non-production Snowflake database/schema and warehouse; appropriate CREATE TABLE/CREATE STREAM, SELECT, INSERT, UPDATE, and DELETE privileges. Use synthetic records only.
+
+**Execution plan:** Inspect ownership and context → create lab-only source/target → seed initial rows → create stream (initial offset) → generate changes → inspect metadata without consuming → apply an approved transactional CDC strategy → reconcile source and target → optional guarded cleanup.
+
+
 ## Overview
 
 Snowflake Streams provide Change Data Capture (CDC) capabilities for tracking changes made to tables and other supported objects.
@@ -45,7 +56,7 @@ Typical use cases include incremental ETL/ELT, CDC processing, synchronization b
 A stream records change-tracking information for a source object.
 
 ```sql
-CREATE OR REPLACE STREAM orders_stream
+CREATE STREAM orders_stream
 ON TABLE raw.orders;
 ```
 
@@ -85,7 +96,7 @@ ORDERS_STREAM
 CREATE DATABASE IF NOT EXISTS snowflake_tutorial;
 CREATE SCHEMA IF NOT EXISTS snowflake_tutorial.raw;
 
-CREATE OR REPLACE TABLE snowflake_tutorial.raw.orders (
+CREATE TABLE snowflake_tutorial.raw.orders (
     order_id       NUMBER,
     customer_id    NUMBER,
     status         VARCHAR,
@@ -110,7 +121,7 @@ ORDER BY order_id;
 ## 4. Create a Stream
 
 ```sql
-CREATE OR REPLACE STREAM snowflake_tutorial.raw.orders_stream
+CREATE STREAM snowflake_tutorial.raw.orders_stream
 ON TABLE snowflake_tutorial.raw.orders;
 
 SHOW STREAMS IN SCHEMA snowflake_tutorial.raw;
@@ -171,7 +182,7 @@ FROM snowflake_tutorial.raw.orders_stream;
 
 Common values are `INSERT` and `DELETE`.
 
-An update requires special interpretation because change tracking represents the old and new row versions.
+An update requires special interpretation: a standard stream commonly represents the old row as DELETE and the new row as INSERT, both with `METADATA$ISUPDATE=TRUE`. **A stream returns net changes between offsets, not necessarily every intermediate operation.**
 
 ---
 
@@ -266,7 +277,7 @@ does not by itself consume the stream.
 
 You can query it repeatedly while investigating.
 
-The stream offset advances when the stream participates in a committed DML transaction that consumes its change records.
+The stream offset advances when a committed DML transaction consumes it (including qualifying CTAS and COPY INTO location transactions). A plain SELECT does **not** advance it. In an explicit transaction, repeatable-read semantics allow multiple DML statements to use the same change set before COMMIT; a rollback does not advance the offset.
 
 This distinction is extremely useful during troubleshooting.
 
@@ -277,7 +288,7 @@ This distinction is extremely useful during troubleshooting.
 Create a target table:
 
 ```sql
-CREATE OR REPLACE TABLE snowflake_tutorial.raw.orders_processed (
+CREATE TABLE snowflake_tutorial.raw.orders_processed (
     order_id       NUMBER,
     customer_id    NUMBER,
     status         VARCHAR,
@@ -322,7 +333,7 @@ SELECT SYSTEM$STREAM_HAS_DATA(
 );
 ```
 
-This indicates whether the stream might contain change data and is especially useful with Snowflake Tasks.
+This indicates whether the stream **might** contain change data and is especially useful with Snowflake Tasks. It can return **false positives**; TRUE is not a guaranteed row count. When the stream is empty and the function returns FALSE, calling it can help prevent staleness. Do not rely on it to rescue a stream already past its stale boundary.
 
 ---
 
@@ -366,7 +377,7 @@ CURATED.ORDERS
 ```
 
 ```sql
-CREATE OR REPLACE TABLE snowflake_tutorial.raw.orders_curated (
+CREATE TABLE snowflake_tutorial.raw.orders_curated (
     order_id       NUMBER,
     customer_id    NUMBER,
     status         VARCHAR,
@@ -449,7 +460,7 @@ Do not make independent applications compete for one stream unless that behavior
 
 Streams cannot retain unconsumed changes indefinitely.
 
-If a stream is not consumed within the relevant retention window, it can become stale. Once stale, it can no longer reliably provide the required historical change set.
+If a stream is not consumed within the relevant retention window, it can become stale. The effective window depends on the source's `DATA_RETENTION_TIME_IN_DAYS`, `MAX_DATA_EXTENSION_TIME_IN_DAYS`, object type, and account settings; do **not** assume a universal 14-day guarantee. Once stale, it can no longer reliably provide the required historical change set.
 
 A stale stream can break an incremental pipeline.
 
@@ -463,7 +474,7 @@ SHOW STREAMS;
 
 Review properties such as `STALE` and `STALE_AFTER`.
 
-Operational monitoring should identify streams approaching their stale boundary before they become unusable.
+Operational monitoring should identify streams approaching their stale boundary before they become unusable. `STALE_AFTER` is an estimated boundary, not a guaranteed safe deadline. Replacing the source table with `CREATE OR REPLACE TABLE` destroys history and can make dependent streams stale.
 
 ---
 
@@ -710,12 +721,23 @@ Avoid:
 
 ### Objective
 
-Create a Snowflake Stream and observe INSERT, UPDATE, DELETE, and stream-consumption behavior.
+Create a Snowflake Stream and observe INSERT, UPDATE, DELETE, and stream-consumption behavior. The lab is **first-run only** and requires an exclusively owned `SNOWFLAKE_TUTORIAL.RAW` namespace. `CREATE DATABASE IF NOT EXISTS` or `CREATE SCHEMA IF NOT EXISTS` does not establish ownership.
+
+**Preflight, before any DDL:**
+
+```sql
+SELECT CURRENT_ACCOUNT_NAME(), CURRENT_ROLE(), CURRENT_WAREHOUSE(),
+       CURRENT_DATABASE(), CURRENT_SCHEMA();
+SHOW TABLES IN SCHEMA SNOWFLAKE_TUTORIAL.RAW;
+SHOW STREAMS IN SCHEMA SNOWFLAKE_TUTORIAL.RAW;
+```
+
+Stop if `CDC_LAB`, `CDC_LAB_STREAM`, or `CDC_LAB_TARGET` exists outside this exercise. Do not recreate a source table that has dependent streams.
 
 ### Step 1 — Create source
 
 ```sql
-CREATE OR REPLACE TABLE snowflake_tutorial.raw.cdc_lab (
+CREATE TABLE snowflake_tutorial.raw.cdc_lab (
     id         NUMBER,
     value      VARCHAR,
     updated_at TIMESTAMP_NTZ DEFAULT CURRENT_TIMESTAMP()
@@ -735,7 +757,7 @@ VALUES
 ### Step 3 — Create stream
 
 ```sql
-CREATE OR REPLACE STREAM snowflake_tutorial.raw.cdc_lab_stream
+CREATE STREAM snowflake_tutorial.raw.cdc_lab_stream
 ON TABLE snowflake_tutorial.raw.cdc_lab;
 ```
 
@@ -785,7 +807,7 @@ Run the same SELECT again and confirm that simply selecting from the stream does
 **Important:** The following is an *insert-only demonstration*, not a complete CDC replication pipeline. It ignores DELETE actions and the delete side of UPDATE records; the target will **not** represent the current source state. For production CDC, use a deterministic `MERGE`/delete strategy that handles updates, deletes, duplicate business keys, and ordering. Consuming the stream with this INSERT advances its offset for **all** change records, including those filtered out by the `WHERE` clause. Review the full change set before running it.
 
 ```sql
-CREATE OR REPLACE TABLE snowflake_tutorial.raw.cdc_lab_target (
+CREATE TABLE snowflake_tutorial.raw.cdc_lab_target (
     id         NUMBER,
     value      VARCHAR,
     updated_at TIMESTAMP_NTZ
@@ -800,6 +822,8 @@ FROM snowflake_tutorial.raw.cdc_lab_stream
 WHERE METADATA$ACTION = 'INSERT';
 ```
 
+**Expected result:** The target receives ID 4 and the updated value for ID 2; it does **not** receive the DELETE for ID 3 or a full snapshot of the source. The stream offset advances for the complete change window, including filtered-out records. This is deliberately **not** a correct production replication algorithm.
+
 ### Step 9 — Inspect stream again
 
 ```sql
@@ -810,6 +834,87 @@ FROM snowflake_tutorial.raw.cdc_lab_stream;
 Observe the stream state after committed DML processing.
 
 ---
+
+## Worked CDC validation and expected outcomes
+
+After the lab's three changes and **before** Step 8, query the standard stream:
+
+```sql
+SELECT ID, VALUE, METADATA$ACTION AS ACTION,
+       METADATA$ISUPDATE AS IS_UPDATE
+FROM SNOWFLAKE_TUTORIAL.RAW.CDC_LAB_STREAM
+ORDER BY ID, ACTION;
+```
+
+**Expected net change set (four CDC rows):**
+
+| ID | Action | Is update | Meaning |
+|---|---|---|---|
+| 2 | DELETE | TRUE | Previous value `B` |
+| 2 | INSERT | TRUE | New value `B-UPDATED` |
+| 3 | DELETE | FALSE | Deleted `C` |
+| 4 | INSERT | FALSE | Newly inserted `D` |
+
+The source's current state is IDs **1, 2, and 4**. The source had three rows before stream creation, so ID 1 is **not** emitted as a new insert. The `METADATA$ROW_ID` is a row identity, **not** a business key or global event sequence.
+
+**Read-only checks:**
+
+```sql
+SELECT COUNT(*) AS CDC_ROWS,
+       COUNT_IF(METADATA$ACTION = 'INSERT') AS INSERT_IMAGES,
+       COUNT_IF(METADATA$ACTION = 'DELETE') AS DELETE_IMAGES,
+       COUNT_IF(METADATA$ISUPDATE) AS UPDATE_IMAGES
+FROM SNOWFLAKE_TUTORIAL.RAW.CDC_LAB_STREAM;
+
+SELECT ID, VALUE
+FROM SNOWFLAKE_TUTORIAL.RAW.CDC_LAB
+ORDER BY ID;
+```
+
+Expected: `CDC_ROWS=4`, `INSERT_IMAGES=2`, `DELETE_IMAGES=2`, `UPDATE_IMAGES=2`. Repeated SELECT queries do not advance the stream. After the lab's committed INSERT consumption, expect zero pending rows until new source changes arrive.
+
+### Production CDC transaction pattern
+
+A full target-state replica requires an **initial snapshot or backfill** plus incremental changes. For a single source-table standard stream, a robust design stages the stream delta **once per transaction** into an intermediate change set, validates uniqueness by business key, applies deletes and insert/update images in a deterministic order, and commits target changes atomically with stream consumption. This is a design pattern, **not** permission to apply an unconditional `MERGE`: a source stream can contain both DELETE and INSERT for the same business key, and an unfiltered MERGE can produce nondeterministic matches.
+
+For multiple independent consumers, create **separate streams**. One consumer's committed DML advances its stream offset and can deprive another consumer of those changes if they share the same stream.
+
+### Staleness and recovery guardrails
+
+- Monitor `SHOW STREAMS` / `DESC STREAM` for `STALE` and `STALE_AFTER`; alert well ahead of the estimated deadline.
+- Verify source retention and extension parameters, task success, source/target freshness, and last successful consumer transaction.
+- If the stream is stale, preserve source and downstream evidence. Identify the missing interval and reconstruct it from Time Travel (if available), immutable raw data, or an authoritative source before creating a replacement stream.
+- Do not use `CREATE OR REPLACE TABLE` or `CREATE OR REPLACE STREAM` as a repair shortcut. Recreating the source can invalidate stream history; dropping a stream loses its offset.
+- For read-only historical CDC analysis without consuming a stream, consider the `CHANGES` clause where change tracking and retention support the requested interval.
+
+### Cleanup — destructive and optional
+
+Only after confirming the objects were created exclusively by this lab and no downstream task depends on them:
+
+```sql
+SELECT CURRENT_ACCOUNT_NAME(), CURRENT_ROLE(), CURRENT_DATABASE(), CURRENT_SCHEMA();
+SHOW STREAMS IN SCHEMA SNOWFLAKE_TUTORIAL.RAW;
+
+-- Only for disposable lab-owned objects:
+DROP STREAM IF EXISTS SNOWFLAKE_TUTORIAL.RAW.CDC_LAB_STREAM;
+DROP TABLE IF EXISTS SNOWFLAKE_TUTORIAL.RAW.CDC_LAB_TARGET;
+DROP TABLE IF EXISTS SNOWFLAKE_TUTORIAL.RAW.CDC_LAB;
+```
+
+Do **not** drop the tutorial schema/database or shared objects.
+
+## Review and execution status
+
+- Documentation and SQL examples reviewed statically; no Snowflake queries or DDL executed.
+- Production deployment still requires privilege review, retention sizing, recovery exercises, and deterministic CDC merge validation.
+
+## Official Snowflake references
+
+- [Introduction to streams and transactional offsets](https://docs.snowflake.com/en/user-guide/streams-intro)
+- [CREATE STREAM syntax and object behavior](https://docs.snowflake.com/en/sql-reference/sql/create-stream)
+- [Managing streams and staleness](https://docs.snowflake.com/en/user-guide/streams-manage)
+- [SHOW STREAMS and stale_after](https://docs.snowflake.com/en/sql-reference/sql/show-streams)
+- [CHANGES clause for read-only CDC windows](https://docs.snowflake.com/en/sql-reference/constructs/changes)
 
 ## 38. Acceptance Criteria
 
