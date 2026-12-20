@@ -90,6 +90,8 @@ and transformed into:
 DAP.L2.EMPI
 ```
 
+The DAP and PROD names in SQL are architecture examples, not permission to execute against real production resources. For hands-on work, consistently substitute a uniquely named nonproduction database, warehouse, role, integration and stage; use approved deployment and batch roles separately. Verify CURRENT_ACCOUNT_NAME(), CURRENT_REGION(), CURRENT_ROLE() and CURRENT_DATABASE() before each phase. Use synthetic records only, a restricted test storage prefix and bounded credit budget. Infrastructure setup and cloud IAM require authorized provisioning; do not create or replace shared production objects.
+
 ## 86.3 Production Requirements
 
 Assume:
@@ -133,6 +135,8 @@ Null business keys
 Batch completeness
 Source-to-target reconciliation
 ```
+
+This worked example models immutable daily upsert batches, not full-snapshot deletion semantics. Contract: exactly six CSV fields in order (EMPI_ID, SOURCE_SYSTEM, FIRST_NAME, LAST_NAME, DATE_OF_BIRTH in YYYY-MM-DD, ADDRESS_RAW as optional JSON object text); one record per nonblank (EMPI_ID, SOURCE_SYSTEM) per batch. The batch ID has a zero-padded source-effective chronological timestamp, not retry time. Corrections with conflicting content require an approved new source version and precedence rule. If the actual system uses events, tombstones or multiple versions per key, define a separate source version/deletion contract before adopting this MERGE.
 
 ## 86.6 Recovery Requirements
 
@@ -269,6 +273,8 @@ CREATE WAREHOUSE IF NOT EXISTS EMPI_BATCH_PROD_WH
 
 Production sizing must be based on measured workload behavior.
 
+Run warehouse creation only through the approved deployment role with a distinct lab name for the exercise. A Gen1 Medium warehouse is illustrative, not a mandatory size. Automatic suspend/resume has credit minimums and cache effects; monitor load, cost and recovery headroom.
+
 ## 86.12 Why Dedicated Compute
 
 A dedicated warehouse isolates the batch workload from Patient360
@@ -299,6 +305,8 @@ ALTER SESSION SET QUERY_TAG =
 
 This helps identify pipeline activity in query history.
 
+For a lab use env=lab consistently, including query-history filters. Restore the prior session QUERY_TAG when done. Never put patient identifiers, names, credentials or source payloads in the tag.
+
 ## 86.15 Database and Schemas
 
 ``` sql
@@ -317,15 +325,19 @@ already be governed through established deployment processes.
 Example CSV format:
 
 ``` sql
-CREATE OR REPLACE FILE FORMAT DAP.L1.EMPI_CSV_FORMAT
+CREATE FILE FORMAT IF NOT EXISTS DAP.L1.EMPI_CSV_FORMAT
     TYPE = CSV
     FIELD_DELIMITER = ','
     SKIP_HEADER = 1
+    DATE_FORMAT = 'YYYY-MM-DD'
+    ESCAPE_UNENCLOSED_FIELD = NONE
     FIELD_OPTIONALLY_ENCLOSED_BY = '"'
     NULL_IF = ('NULL', 'null', '')
     EMPTY_FIELD_AS_NULL = TRUE
     ERROR_ON_COLUMN_COUNT_MISMATCH = TRUE;
 ```
+
+Explicitly agree null markers, quoting, embedded delimiters and line endings with the producer; NULL_IF applies to all columns. The header is skipped rather than validated by COPY, so validate exact header names/order separately. IF NOT EXISTS avoids replacement but does not verify the existing definition; compare DESC FILE FORMAT before use. Changes require versioned deployment and compatibility tests.
 
 ## 86.17 File Format Ownership
 
@@ -336,22 +348,19 @@ appropriate, and testing.
 
 ## 86.18 Storage Integration
 
-Prefer a Snowflake storage integration for supported cloud object
-storage.
+Use an approved storage integration rather than embedded cloud credentials. Amazon S3 example (commented intentionally; substitute approved IAM role and bucket/prefix):
 
-Conceptually:
-
-``` sql
-CREATE STORAGE INTEGRATION EMPI_STORAGE_INT
-    TYPE = EXTERNAL_STAGE
-    STORAGE_PROVIDER = '<provider>'
-    ENABLED = TRUE
-    STORAGE_ALLOWED_LOCATIONS =
-        ('<cloud-storage-location>');
+```sql
+-- CREATE STORAGE INTEGRATION EMPI_STORAGE_INT
+--     TYPE = EXTERNAL_STAGE
+--     STORAGE_PROVIDER = S3
+--     STORAGE_AWS_ROLE_ARN = 'arn:aws:iam::<account-id>:role/<approved-role>'
+--     ENABLED = TRUE
+--     STORAGE_ALLOWED_LOCATIONS = ('s3://<approved-bucket>/empi/');
+-- DESC INTEGRATION EMPI_STORAGE_INT;
 ```
 
-Provider-specific properties must be configured for the cloud platform
-in use.
+The cloud administrator must configure the IAM trust relationship with the generated Snowflake principal and external ID, restrict List/Get to the approved source prefix, and grant KMS decrypt only if required for approved encrypted input. Do not grant write/delete for this read-only source. Azure and GCS have different required properties; use the provider-specific setup documentation. Test approved and denied access before enabling the batch role.
 
 ## 86.19 Storage Security
 
@@ -362,22 +371,26 @@ one ingestion prefix is required.
 
 ## 86.20 External Stage
 
-Example:
+After the integration and cloud trust are approved, create the external stage at the exact root prefix allowed by the integration:
 
-``` sql
-CREATE OR REPLACE STAGE DAP.L1.EMPI_PROD_STAGE
-    URL = '<cloud-storage-location>/empi/'
-    STORAGE_INTEGRATION = EMPI_STORAGE_INT
-    FILE_FORMAT = DAP.L1.EMPI_CSV_FORMAT;
+```sql
+-- CREATE STAGE IF NOT EXISTS DAP.L1.EMPI_PROD_STAGE
+--     URL = 's3://<approved-bucket>/empi/'
+--     STORAGE_INTEGRATION = EMPI_STORAGE_INT
+--     FILE_FORMAT = DAP.L1.EMPI_CSV_FORMAT;
 ```
+
+Validate the existing stage definition when IF NOT EXISTS skips creation. Do not replace an existing production stage or change its location during a load.
 
 ## 86.21 Verify Stage
 
 ``` sql
-LIST @DAP.L1.EMPI_PROD_STAGE;
+LIST @DAP.L1.EMPI_PROD_STAGE/2026/10/07/;
 ```
 
 Verify expected files before ingestion.
+
+Compare exact discovered names, expected versions/checksums, sizes and manifest file list, not just file count. LIST is scoped to the batch prefix. The manifest itself is not a CSV input. Use the same frozen manifest-derived FILES list for validation and loading.
 
 ## 86.22 Stage Path Convention
 
@@ -403,13 +416,15 @@ CREATE TABLE IF NOT EXISTS DAP.L1.EMPI_RAW (
     FIRST_NAME             VARCHAR,
     LAST_NAME              VARCHAR,
     DATE_OF_BIRTH          DATE,
-    ADDRESS_JSON           VARIANT,
+    ADDRESS_RAW            VARCHAR,
     SOURCE_FILE_NAME       VARCHAR,
     SOURCE_FILE_ROW_NUMBER NUMBER,
     LOAD_TIMESTAMP         TIMESTAMP_LTZ,
     BATCH_ID               VARCHAR
 );
 ```
+
+Preserve JSON text intact in L1 so invalid JSON is distinguishable from missing data. DATE_OF_BIRTH is intentionally typed in this example; malformed dates fail the structural preflight. Retain the original immutable file for byte-for-byte fidelity. Apply masking/access policies and retention appropriate to regulated fields; the synthetic lab must not contain actual patient data.
 
 ## 86.24 Ingestion Metadata
 
@@ -426,6 +441,8 @@ BATCH_ID
 
 These are invaluable during reconciliation and recovery.
 
+Use METADATA$FILENAME and METADATA$FILE_ROW_NUMBER to trace source rows, and METADATA$START_SCAN_TIME for load timing. Store immutable manifest file identity (path plus producer-controlled content hash/version) in the file ledger; metadata filename alone is not a globally unique file version.
+
 ## 86.25 Batch ID
 
 Generate a unique batch identifier.
@@ -437,6 +454,8 @@ EMPI_20261007_010000
 ```
 
 The batch ID should identify one logical ingestion run.
+
+A logical batch ID is stable across retries. Allocate a distinct attempt ID per execution and maintain an append-only attempt history. Only one active attempt per logical batch and one serialized writer per target are permitted in this simplified design. Standard Snowflake primary/unique keys are generally not enforced; use a durable scheduler/lock and explicit duplicate checks instead of assuming table constraints provide exactly-once control.
 
 ## 86.26 Batch Control Table
 
@@ -458,6 +477,22 @@ CREATE TABLE IF NOT EXISTS DAP.CONTROL.BATCH_RUN (
     CREATED_BY         VARCHAR
 );
 ```
+
+The batch run table is a current-state ledger; persist attempt history separately, for example:
+
+```sql
+CREATE TABLE IF NOT EXISTS DAP.CONTROL.BATCH_ATTEMPT (
+    BATCH_ID VARCHAR,
+    ATTEMPT_ID VARCHAR,
+    EVENT_TIME TIMESTAMP_LTZ,
+    PHASE VARCHAR,
+    STATUS VARCHAR,
+    QUERY_ID VARCHAR,
+    ERROR_CODE VARCHAR
+);
+```
+
+Enforce the logical keys in the orchestration layer; keep failure details sanitized and retain the append-only audit trail across retries. A failed state and later successful retry must remain independently traceable.
 
 ## 86.27 Batch Status
 
@@ -490,6 +525,8 @@ CREATE TABLE IF NOT EXISTS DAP.CONTROL.BATCH_FILE (
     LOAD_TIME       TIMESTAMP_LTZ
 );
 ```
+
+Extend the file ledger for production with immutable content hash/version, source row count, manifest identity, attempt ID and COPY query ID. Treat file identity as logical batch plus immutable source version, not just name; choose deliberately whether the same immutable file can belong to a different logical batch.
 
 ## 86.29 Error Table
 
@@ -524,6 +561,8 @@ VALUES (
     CURRENT_USER()
 );
 ```
+
+Execute this INSERT only once for a new logical batch after the scheduler acquires its durable exclusive claim and confirms there is no existing BATCH_ID. On restart, resume from the existing state and append an attempt event, rather than inserting a duplicate run row. Check the control-table update row count equals one at every state transition; zero or multiple rows are an operational failure.
 
 ## 86.31 File Discovery
 
@@ -566,6 +605,8 @@ Stable-size check
 
 Choose one contract with the source team.
 
+Object stores often implement rename as copy/delete rather than an atomic filesystem rename. Prefer immutable final object names plus a manifest or completion marker published only after all file uploads are verified. Stable size alone is not a strong completeness guarantee.
+
 ## 86.34 Manifest Pattern
 
 Example:
@@ -580,30 +621,46 @@ manifest_20261007.json
 The manifest can contain expected file names, file count, row count,
 checksums, and batch ID.
 
+For a minimal nonproduction fixture, upload these two files only after substituting a lab stage and bucket. Use source-generated actual byte counts and checksums in the manifest, not fabricated values.
+
+File empi_20261007_0001.csv:
+
+```csv
+EMPI_ID,SOURCE_SYSTEM,FIRST_NAME,LAST_NAME,DATE_OF_BIRTH,ADDRESS_RAW
+LAB001,LAB,Synthetic,One,2000-01-01,"{""city"":""Example""}"
+```
+
+File empi_20261007_0002.csv:
+
+```csv
+EMPI_ID,SOURCE_SYSTEM,FIRST_NAME,LAST_NAME,DATE_OF_BIRTH,ADDRESS_RAW
+LAB002,LAB,Synthetic,Two,2001-01-01,
+```
+
+Manifest expectations: two exact filenames, two total records, one per file, immutable checksum/version and logical batch EMPI_20261007_010000. The SQL examples below use this two-file fixture; real runs generate the exact FILES lists from their frozen manifest and split into groups when necessary.
+
 ## 86.35 Validate Before Load
 
-Use COPY validation where appropriate.
+Snowflake does not support VALIDATION_MODE with transformed COPY (SELECT expressions or metadata columns). Validate structural CSV and date conversion against a six-column validation-shape table using a direct COPY, without metadata columns. Deploy this empty helper table once in the sandbox:
 
-Example:
+```sql
+CREATE TABLE IF NOT EXISTS DAP.L1.EMPI_VALIDATION_SHAPE (
+    EMPI_ID VARCHAR,
+    SOURCE_SYSTEM VARCHAR,
+    FIRST_NAME VARCHAR,
+    LAST_NAME VARCHAR,
+    DATE_OF_BIRTH DATE,
+    ADDRESS_RAW VARCHAR
+);
 
-``` sql
-COPY INTO DAP.L1.EMPI_RAW
-FROM (
-    SELECT
-        $1,
-        $2,
-        $3,
-        $4,
-        $5,
-        TRY_PARSE_JSON($6),
-        METADATA$FILENAME,
-        METADATA$FILE_ROW_NUMBER,
-        CURRENT_TIMESTAMP(),
-        'EMPI_20261007_010000'
-    FROM @DAP.L1.EMPI_PROD_STAGE/2026/10/07/
-)
+COPY INTO DAP.L1.EMPI_VALIDATION_SHAPE
+FROM @DAP.L1.EMPI_PROD_STAGE/2026/10/07/
+FILES = ('empi_20261007_0001.csv', 'empi_20261007_0002.csv')
+FILE_FORMAT = (FORMAT_NAME = 'DAP.L1.EMPI_CSV_FORMAT')
 VALIDATION_MODE = 'RETURN_ALL_ERRORS';
 ```
+
+This preflight returns errors without loading rows. Stop on any error or command failure; ensure the manifest/header and files are unchanged. Structural validation does not evaluate business keys, JSON object semantics or all constraints. Column-count mismatch checks are ignored in transformed COPY, so the direct COPY preflight is important. Use identical format settings and exact files for both steps. Restrict access to validation results, which can contain source payloads.
 
 ## 86.36 Validation Purpose
 
@@ -631,37 +688,28 @@ The threshold must be a business/data-quality decision.
 
 ## 86.38 Load Raw Data
 
-Example:
+After the manifest and direct COPY preflight pass, load the validated immutable files into L1 with metadata. In this fixed two-file example:
 
-``` sql
+```sql
 COPY INTO DAP.L1.EMPI_RAW (
-    EMPI_ID,
-    SOURCE_SYSTEM,
-    FIRST_NAME,
-    LAST_NAME,
-    DATE_OF_BIRTH,
-    ADDRESS_JSON,
-    SOURCE_FILE_NAME,
-    SOURCE_FILE_ROW_NUMBER,
-    LOAD_TIMESTAMP,
-    BATCH_ID
+    EMPI_ID, SOURCE_SYSTEM, FIRST_NAME, LAST_NAME, DATE_OF_BIRTH,
+    ADDRESS_RAW, SOURCE_FILE_NAME, SOURCE_FILE_ROW_NUMBER,
+    LOAD_TIMESTAMP, BATCH_ID
 )
 FROM (
-    SELECT
-        $1,
-        $2,
-        $3,
-        $4,
-        $5,
-        TRY_PARSE_JSON($6),
-        METADATA$FILENAME,
-        METADATA$FILE_ROW_NUMBER,
-        CURRENT_TIMESTAMP(),
-        'EMPI_20261007_010000'
+    SELECT $1, $2, $3, $4, TO_DATE($5, 'YYYY-MM-DD'), $6,
+           METADATA$FILENAME, METADATA$FILE_ROW_NUMBER,
+           METADATA$START_SCAN_TIME, 'EMPI_20261007_010000'
     FROM @DAP.L1.EMPI_PROD_STAGE/2026/10/07/
 )
-ON_ERROR = 'ABORT_STATEMENT';
+FILES = ('empi_20261007_0001.csv', 'empi_20261007_0002.csv')
+FILE_FORMAT = (FORMAT_NAME = 'DAP.L1.EMPI_CSV_FORMAT')
+ON_ERROR = 'ABORT_STATEMENT'
+FORCE = FALSE
+PURGE = FALSE;
 ```
+
+Capture the result and query ID immediately; if split across statements, previous successful chunks may already be committed. Reconcile each file and source record before promotion. Do not use a broad prefix-only COPY that could load nonmanifest files. Raw JSON is intentionally stored as text and validated before parsing in MERGE.
 
 ## 86.39 Why ABORT_STATEMENT
 
@@ -669,6 +717,8 @@ For critical data, silently skipping malformed rows can create
 incomplete datasets.
 
 The correct `ON_ERROR` policy depends on business requirements.
+
+ABORT_STATEMENT protects the current COPY statement; it does not roll back earlier successful autocommitted COPY chunks or all pipeline operations. Record the actual committed state before recovery.
 
 ## 86.40 Load Result
 
@@ -679,12 +729,28 @@ errors, and first error.
 
 Persist relevant results into the control tables.
 
+Capture the COPY query ID directly from the driver (or LAST_QUERY_ID immediately in the same dedicated session before unrelated statements). The result can be queried using RESULT_SCAN with the observed query ID while available; persist per-file status/row counts and query IDs to the ledger. Treat skipped files as a reconciliation case, not automatically as either success or failure. Never export raw first-error text without redaction.
+
 ## 86.41 Load History
 
 Use Snowflake load history to investigate ingestion.
 
 Operationally capture file name, load time, status, rows loaded, and
 errors.
+
+For recent file history, query the authorized target in context:
+
+```sql
+SELECT file_name, status, last_load_time, row_count,
+       row_parsed, error_count
+FROM TABLE(INFORMATION_SCHEMA.COPY_HISTORY(
+    TABLE_NAME => 'DAP.L1.EMPI_RAW',
+    START_TIME => DATEADD('day', -1, CURRENT_TIMESTAMP())
+))
+ORDER BY last_load_time DESC;
+```
+
+Use longer-term Account Usage COPY_HISTORY for audit, subject to latency and retention. Historical load metadata/history can be affected by target recreation or truncate. Use durable ledger and L1 evidence as the primary replay control.
 
 ## 86.42 Duplicate File Protection
 
@@ -698,6 +764,8 @@ When can FORCE be used?
 Who approves it?
 How is downstream duplication prevented?
 ```
+
+Bulk COPY load metadata has a limited window (64 days for uncertainty rules). Older files with unknown status may be skipped by default; LOAD_UNCERTAIN_FILES is not a proof they were never loaded. Reconcile durable file identity, raw-row evidence and source manifest before any exceptional reload. Do not TRUNCATE the target or recreate it to reset deduplication metadata.
 
 ## 86.43 FORCE Caution
 
@@ -753,13 +821,16 @@ WHERE BATCH_ID = 'EMPI_20261007_010000'
 GROUP BY BATCH_ID;
 ```
 
+A raw row count of zero must be distinguishable from a missing batch; the grouped query returns no row for an empty batch. File count derived from rows omits header-only/empty files; use per-file COPY/manifest evidence as well. Match counts for every file, and check duplicates on (BATCH_ID, SOURCE_FILE_NAME, SOURCE_FILE_ROW_NUMBER) before promotion.
+
 ## 86.47 Required-Key Validation
 
 ``` sql
 SELECT COUNT(*) AS INVALID_ROWS
 FROM DAP.L1.EMPI_RAW
 WHERE BATCH_ID = 'EMPI_20261007_010000'
-  AND EMPI_ID IS NULL;
+  AND (EMPI_ID IS NULL OR TRIM(EMPI_ID) = ''
+       OR SOURCE_SYSTEM IS NULL OR TRIM(SOURCE_SYSTEM) = '');
 ```
 
 Expected: `0` unless explicitly allowed.
@@ -783,18 +854,18 @@ Interpret duplicates using the actual business key.
 
 ## 86.49 JSON Validation
 
-Example:
+Keep the raw JSON text and distinguish SQL NULL from malformed JSON, JSON null or an unexpected array/scalar. This example contract permits either missing address or a valid JSON object.
 
-``` sql
-SELECT
-    TYPEOF(ADDRESS_JSON),
-    COUNT(*)
+```sql
+SELECT COUNT(*) AS invalid_address_rows
 FROM DAP.L1.EMPI_RAW
 WHERE BATCH_ID = 'EMPI_20261007_010000'
-GROUP BY TYPEOF(ADDRESS_JSON);
+  AND ADDRESS_RAW IS NOT NULL
+  AND (TRY_PARSE_JSON(ADDRESS_RAW) IS NULL
+       OR COALESCE(TYPEOF(TRY_PARSE_JSON(ADDRESS_RAW)), 'NULL') <> 'OBJECT');
 ```
 
-This is especially useful when semi-structured source fields can drift.
+Expected: zero. Do not treat TRY_PARSE_JSON returning NULL as successful parsing of nonnull input. Gate promotion until invalid rows are reconciled according to policy.
 
 ## 86.50 Data Type Drift
 
@@ -854,7 +925,7 @@ USING (
         FIRST_NAME,
         LAST_NAME,
         DATE_OF_BIRTH,
-        ADDRESS_JSON,
+        PARSE_JSON(ADDRESS_RAW) AS ADDRESS_JSON,
         BATCH_ID
     FROM DAP.L1.EMPI_RAW
     WHERE BATCH_ID = 'EMPI_20261007_010000'
@@ -862,7 +933,7 @@ USING (
 ON T.EMPI_ID = S.EMPI_ID
 AND T.SOURCE_SYSTEM = S.SOURCE_SYSTEM
 
-WHEN MATCHED THEN UPDATE SET
+WHEN MATCHED AND (T.SOURCE_BATCH_ID IS NULL OR S.BATCH_ID > T.SOURCE_BATCH_ID) THEN UPDATE SET
     FIRST_NAME      = S.FIRST_NAME,
     LAST_NAME       = S.LAST_NAME,
     DATE_OF_BIRTH   = S.DATE_OF_BIRTH,
@@ -892,6 +963,8 @@ VALUES (
 );
 ```
 
+This upsert assumes fixed-width chronological source batch IDs and one row per business key in both source and target. The matched condition makes same-batch retries no-ops and prevents an older batch overwriting a newer row. This is not a substitute for an actual upstream source version when records can arrive out of order; do not use it for full snapshot deletes or historical insertions without an approved precedence policy. Run only after the source and target gates pass and the writer claim is held. Keep ERROR_ON_NONDETERMINISTIC_MERGE = TRUE (default). Capture inserted/updated row counts from the MERGE result before other statements. A changed payload under the same batch ID violates immutable-source assumptions and must fail, not silently overwrite.
+
 ## 86.54 MERGE Key Requirement
 
 The source used by MERGE should be deterministic for the target business
@@ -901,6 +974,17 @@ Unexpected duplicate source keys can create incorrect or
 nondeterministic processing behavior.
 
 Validate them before MERGE.
+
+Check target key integrity before merging (scope to touched keys in large environments):
+
+```sql
+SELECT EMPI_ID, SOURCE_SYSTEM, COUNT(*) AS duplicate_count
+FROM DAP.L2.EMPI
+GROUP BY EMPI_ID, SOURCE_SYSTEM
+HAVING COUNT(*) > 1;
+```
+
+Check null/blank target keys as well. Standard table uniqueness constraints are not generally enforced. Duplicate unmatched input keys can cause duplicate inserts even with ERROR_ON_NONDETERMINISTIC_MERGE enabled. Stop on invalid keys/duplicates; do not arbitrarily choose a record.
 
 ## 86.55 Deduplication Policy
 
@@ -938,6 +1022,8 @@ L2 MERGE
 
 Do not hold a transaction open while waiting on external systems.
 
+Keep L1 load durable to support restart. Under the exclusive writer claim, use one explicit DML transaction for the L2 MERGE, post-MERGE reconciliation checks and the conditional batch-completion update. The client must issue ROLLBACK on any failed statement, failed count, or unexpected control-row count; COMMIT only after all checks pass. A failed DML statement does not automatically roll back prior successful DML under default Snowflake settings. No DDL, AUTOCOMMIT changes or external waits inside the transaction. Record the failure event in a separate committed operation after rollback. If commit outcome is unknown after disconnect, inspect committed batch state and query history before retrying.
+
 ## 86.57 Reconciliation
 
 After transformation compare source, L1, and L2 using business-aware
@@ -974,6 +1060,8 @@ input counts.
 
 Reconciliation must understand inserts vs updates.
 
+This query is a current-state snapshot, not historical affected-row counts: a newer batch can overwrite the marker. Capture MERGE output during execution and validate keys/content before committing. For the synthetic first load into an empty target, expected L1 = 2, inserted = 2, updated = 0, matched keys = 2. A same-batch retry should insert/update zero; an older replay must not overwrite newer state.
+
 ## 86.61 Reconciliation Metrics
 
 Capture:
@@ -989,6 +1077,8 @@ Unchanged rows
 L2 affected rows
 ```
 
+For unique-key upserts, reconcile each valid source key against its intended target values/version. Count inserted, updated and skipped/unchanged records from execution evidence and policy; compare source versus raw/rejected counts per manifest file. Older records skipped under precedence rules must be accounted for, not labeled missing. A count match alone does not establish content correctness.
+
 ## 86.62 Batch Completion
 
 Update the control record only after validation and reconciliation
@@ -1001,8 +1091,11 @@ UPDATE DAP.CONTROL.BATCH_RUN
 SET
     STATUS = 'COMPLETED',
     END_TIME = CURRENT_TIMESTAMP()
-WHERE BATCH_ID = 'EMPI_20261007_010000';
+WHERE BATCH_ID = 'EMPI_20261007_010000'
+  AND STATUS = 'RECONCILING';
 ```
+
+Execute inside the same L2 DML transaction after all preconditions and reconciliation succeed. Guard the state transition using the expected prior state (e.g. RECONCILING), update exactly one run row, and COMMIT only then. The example assumes the authorized orchestrator already advanced the state. A zero/multiple-row update is failure, not success.
 
 ## 86.63 Failed Batch
 
@@ -1046,6 +1139,8 @@ Jitter: enabled
 
 Do not use unlimited immediate retries.
 
+A timed-out client does not prove COPY or MERGE stopped. Reconcile original query outcome and transaction state; use a single active attempt, bounded delays and a dead-letter/escalation state. Do not retry data defects without an approved correction.
+
 ## 86.67 Replay Runbook
 
 Before replay:
@@ -1073,6 +1168,8 @@ source/dependency issue.
 Determine exactly which files succeeded.
 
 Do not automatically reload the entire directory.
+
+For partially completed chunks, use the exact remaining manifest files and preserve already committed raw rows. If a partial file load occurred under a different error policy, reconcile by immutable file version and source row number before repair. For exceptional reload use an isolated staging/recovery target and deduplicate/validate before publishing, not broad FORCE on L1.
 
 ## 86.70 Replay After L2 Failure
 
@@ -1141,6 +1238,8 @@ Also avoid single massive files that limit parallelism.
 
 Test representative file sizes for the workload.
 
+For conventional bulk loading, Snowflake generally recommends roughly 100–250 MB compressed files (or larger depending on workload) to support parallelism and avoid per-file overhead. Benchmark actual formats and volume; avoid rigid assumptions for tiny or sparse batches.
+
 ## 86.78 Parallel Loading
 
 Batch throughput depends partly on file count, file size, warehouse
@@ -1171,6 +1270,8 @@ LARGE
 
 Then compare credits and SLA.
 
+For illustrative one-cluster Gen1 standard warehouses, Medium at 4 credits/hour for 12 minutes ≈ 0.80 compute credits; Large at 8 for 7 minutes ≈ 0.93. Compare measured billed runtime, idle/resume overhead, end-to-end SLA and recovery margin. Rates differ by generation/type and contract.
+
 ## 86.81 Scaling Decision
 
 Choose the smallest configuration that consistently meets SLA,
@@ -1200,6 +1301,8 @@ WHERE QUERY_TAG =
   AND START_TIME >= DATEADD('day', -1, CURRENT_TIMESTAMP())
 ORDER BY START_TIME;
 ```
+
+Historical query history can lag up to 45 minutes. Use recent query history and the driver's query IDs for active runs. Filter env=lab if using the synthetic lab and avoid exposing ERROR_MESSAGE or raw data to broad audiences.
 
 ## 86.83 Queueing
 
@@ -1325,6 +1428,8 @@ Monthly ingestion credits
 Backfill credits
 ```
 
+Compute cost per successful reconciled batch using warehouse metering or query-attributed credits, with explicit allocation of idle and overlapping work. Query-level attributed credits exclude some costs and may be delayed; include storage, serverless, cloud-services adjustments and backfill separately. Avoid charging failed retries twice in batch and warehouse totals.
+
 ## 86.93 Cost Regression
 
 Example:
@@ -1341,22 +1446,15 @@ Investigate even if SLA is still met.
 
 ## 86.94 Security Model
 
-Conceptually:
+Illustrative least-privilege role design (grants are defined by an authorized deployment/security owner, not the service identity):
 
-``` text
-EMPI_BATCH_ROLE
-      |
-      +--> USAGE warehouse
-      +--> USAGE database
-      +--> USAGE schemas
-      +--> READ stage
-      +--> INSERT L1
-      +--> SELECT L1
-      +--> DML L2
-      +--> DML CONTROL
-```
+- USAGE on the warehouse, DAP database, required schemas, external stage and named file format.
+- Storage integration USAGE as required by the stage ownership/configuration; underlying AWS role restricted to read-only source prefix.
+- INSERT on EMPI_VALIDATION_SHAPE for COPY validation, INSERT and SELECT on EMPI_RAW.
+- SELECT, INSERT and UPDATE on the L2 target for this upsert design.
+- SELECT, INSERT and UPDATE on batch/file control tables as required; INSERT on append-only attempt/error history, with separate monitoring read access.
 
-Grant only what is required.
+External stages use USAGE, not the READ privilege used for internal stages. USAGE on an external stage can permit write operations if the cloud policy allows them; restrict the storage IAM role to source reads, and keep PURGE disabled. No DELETE, DROP, ownership or broad account-level privileges for the normal loader. Validate role inheritance and positive/negative access tests; keep provisioning authority separate.
 
 ## 86.95 Avoid ACCOUNTADMIN
 
@@ -1438,31 +1536,31 @@ Detect and normalize deliberately.
 
 ## 86.103 Type Inspection
 
-Example:
+Inspect parsed JSON types without discarding the original text:
 
-``` sql
-SELECT
-    TYPEOF(ADDRESS_JSON),
-    COUNT(*)
+```sql
+SELECT TYPEOF(TRY_PARSE_JSON(ADDRESS_RAW)) AS parsed_type,
+       COUNT(*) AS row_count
 FROM DAP.L1.EMPI_RAW
 WHERE BATCH_ID = 'EMPI_20261007_010000'
-GROUP BY TYPEOF(ADDRESS_JSON);
+GROUP BY 1;
 ```
+
+This distribution alone cannot distinguish missing values from failed parses; use the explicit validation gate in 86.49/86.104.
 
 ## 86.104 Parsing Validation
 
-Where a raw string may contain JSON:
+Validate retained raw JSON text before any L2 promotion:
 
-``` sql
-SELECT
-    COUNT(*) AS INVALID_JSON
+```sql
+SELECT COUNT(*) AS INVALID_JSON
 FROM DAP.L1.EMPI_RAW
 WHERE BATCH_ID = 'EMPI_20261007_010000'
-  AND <raw_address_column> IS NOT NULL
-  AND TRY_PARSE_JSON(<raw_address_column>) IS NULL;
+  AND ADDRESS_RAW IS NOT NULL
+  AND TRY_PARSE_JSON(ADDRESS_RAW) IS NULL;
 ```
 
-Adapt the column to the actual raw schema.
+Expected zero; additionally reject valid JSON of an unexpected type, including JSON null, using 86.49. Keep invalid payloads access-controlled and report only sanitized counts/categories.
 
 ## 86.105 Incident Scenario --- Missing Files
 
@@ -1728,6 +1826,8 @@ Alerting
 Recovery
 ```
 
+All acceptance testing is nonproduction with synthetic fixtures, bounded cost, documented setup/cleanup and actual observed outcomes. Include extra-column CSV, invalid date, malformed JSON, same filename/different content, duplicate key, missing file, header-only file, ambiguous commit and old-batch replay after a newer batch. Require actual PASS evidence; documentation review is not execution.
+
 ## 86.120 Acceptance Test --- Normal Batch
 
 Verify:
@@ -1763,6 +1863,8 @@ Attempt to reprocess a previously loaded file.
 
 Verify duplicate behavior matches the documented design.
 
+Repeat the exact frozen two-file manifest under the same batch ID: expected no additional L1 source row identities and no L2 changes. Run a stale replay after a newer source batch updates LAB001; verify the current L2 row is unchanged. For changed bytes under an existing immutable filename or batch ID, expect manifest validation failure.
+
 ## 86.123 Acceptance Test --- L2 Failure
 
 Force a controlled transformation failure.
@@ -1789,6 +1891,8 @@ Require `Alert tested`.
 Recover a failed batch using the documented runbook.
 
 Measure detection time, diagnosis time, recovery time, and total RTO.
+
+Record evidence of counts, query IDs, data reconciliation, recovery duration and no downstream duplicates. Remove only uniquely named lab-owned objects and test source files using the approved teardown procedure after checking active sessions. Never delete shared stages, integrations or warehouse objects by name pattern.
 
 ## 86.126 SRE/DBRE Dashboard
 
@@ -2098,5 +2202,20 @@ After completing this project, you should be able to:
 -   Establish capacity and recovery headroom.
 -   Hand the pipeline safely to production operations.
 
-**Chapter 86 --- Snowflake Batch Ingestion Production Project:
-Complete**
+**Chapter 86 --- Documentation validation complete; live SQL, cloud integration, replay and acceptance tests pending. This project is an instructional design, not a certified deployed ingestion service.**
+
+### Official references
+
+- [COPY INTO table](https://docs.snowflake.com/en/sql-reference/sql/copy-into-table)
+- [Transform data during a load](https://docs.snowflake.com/en/user-guide/data-load-transform)
+- [File format](https://docs.snowflake.com/en/sql-reference/sql/create-file-format)
+- [Storage integration](https://docs.snowflake.com/en/sql-reference/sql/create-storage-integration)
+- [Secure S3 access](https://docs.snowflake.com/en/user-guide/data-load-s3-config)
+- [Stage creation](https://docs.snowflake.com/en/sql-reference/sql/create-stage)
+- [Staged file metadata](https://docs.snowflake.com/en/user-guide/querying-metadata)
+- [COPY_HISTORY](https://docs.snowflake.com/en/sql-reference/functions/copy_history)
+- [TRY_PARSE_JSON](https://docs.snowflake.com/en/sql-reference/functions/try_parse_json)
+- [MERGE](https://docs.snowflake.com/en/sql-reference/sql/merge)
+- [Transactions](https://docs.snowflake.com/en/sql-reference/transactions)
+- [Access control privileges](https://docs.snowflake.com/en/user-guide/security-access-control-privileges)
+
