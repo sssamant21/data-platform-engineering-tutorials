@@ -1,5 +1,16 @@
 # 29 — Future Grants & Managed Access Schemas
 
+**Review status:** Canonical editorial and static SQL/security review completed; live Snowflake execution deferred.
+
+## Learning objectives, prerequisites, and safe workflow
+
+Distinguish existing grants from future grants, explain scope precedence, identify the grant authority in managed-access schemas, validate positive and negative access, and plan a safe migration or rollback.
+
+**Prerequisites:** Chapters 01–28; an approved non-production account; a dedicated lab warehouse; an authorized schema owner/grant administrator; and a separate least-privileged test user. Creating databases, roles, and managed-access schemas changes security configuration.
+
+**Workflow:** Inspect existing objects and grants → create exclusively lab-owned resources → grant container/warehouse access → configure existing and future grants → create new objects → verify effective privileges → revoke future policy → create another object → verify historical grants remain → clean up only owned lab resources.
+
+
 ## Overview
 
 A Snowflake role can have perfect access today and fail tomorrow when a new object is created.
@@ -232,7 +243,7 @@ ON FUTURE TABLES IN DATABASE analytics
 TO ROLE analytics_reader;
 ```
 
-This is broader than a single-schema future grant.
+This is broader than a single-schema future grant. **Precedence rule:** for the same object type, a schema-level future grant takes precedence over database-level future grants in that schema; the database-level grant is not added to it. Test this explicitly when combining scopes. Different object types are evaluated separately.
 
 ---
 
@@ -310,6 +321,14 @@ Schema architecture and security architecture often reinforce each other.
 
 Use Snowflake grant metadata and SHOW commands appropriate to the scope to inspect configured future grants.
 
+```sql
+SHOW FUTURE GRANTS IN DATABASE ANALYTICS;
+SHOW FUTURE GRANTS IN SCHEMA ANALYTICS.REPORTING;
+SHOW FUTURE GRANTS TO ROLE REPORTING_READER;
+```
+
+These are read-only examples for the named objects, assuming appropriate metadata visibility. Review both database-level and schema-level entries to diagnose precedence.
+
 Do not assume a future grant exists merely because existing objects currently have access.
 
 ---
@@ -358,7 +377,7 @@ Future policy and existing grants must be reviewed separately.
 
 A managed access schema centralizes privilege management for objects within the schema.
 
-The key goal is consistent centralized access governance.
+The key goal is consistent centralized access governance. In a managed-access schema, **the schema owner or a role with global MANAGE GRANTS** administers grants on contained objects; the individual object owner does not automatically have independent grant authority. Managed access does not remove object ownership or bypass normal USAGE requirements.
 
 ---
 
@@ -771,8 +790,18 @@ Use a non-production environment.
 
 ## 69. Create Database
 
+**Mandatory preflight:** Confirm administrator approval, a unique database/role name, a designated test identity, and a dedicated warehouse. Stop if the database or role already exists; never replace shared security resources.
+
 ```sql
-CREATE OR REPLACE DATABASE future_grants_lab;
+SELECT CURRENT_ACCOUNT_NAME(), CURRENT_USER(), CURRENT_ROLE(), CURRENT_WAREHOUSE();
+SHOW DATABASES LIKE 'FUTURE_GRANTS_LAB';
+SHOW ROLES LIKE 'FUTURE_GRANTS_READER';
+```
+
+The role that owns the managed-access schema (or an authorized MANAGE GRANTS role) must execute the relevant object GRANT/REVOKE statements. A different object-creator role may not be able to administer grants. For parallel labs, rename every object consistently.
+
+```sql
+CREATE DATABASE future_grants_lab;
 ```
 
 ---
@@ -780,7 +809,7 @@ CREATE OR REPLACE DATABASE future_grants_lab;
 ## 70. Create Managed Access Schema
 
 ```sql
-CREATE OR REPLACE SCHEMA future_grants_lab.reporting
+CREATE SCHEMA future_grants_lab.reporting
 WITH MANAGED ACCESS;
 ```
 
@@ -806,14 +835,21 @@ ON SCHEMA future_grants_lab.reporting
 TO ROLE future_grants_reader;
 ```
 
-Grant appropriate warehouse access separately for testing.
+Grant appropriate warehouse access separately for testing. The administrator must also assign the reader role to the designated lab test identity:
+
+```sql
+GRANT USAGE ON WAREHOUSE <approved_lab_warehouse> TO ROLE future_grants_reader;
+GRANT ROLE future_grants_reader TO USER <approved_lab_test_user>;
+```
+
+Replace placeholders with approved names before execution. `USE ROLE` does not impersonate another user. Execute SELECT tests as the designated test identity with `USE SECONDARY ROLES NONE` to prevent unrelated privileges from masking expected denials.
 
 ---
 
 ## 73. Create Existing Table
 
 ```sql
-CREATE OR REPLACE TABLE future_grants_lab.reporting.table_a (
+CREATE TABLE future_grants_lab.reporting.table_a (
     id NUMBER,
     value VARCHAR
 );
@@ -844,7 +880,7 @@ TO ROLE future_grants_reader;
 ## 76. Create New Table
 
 ```sql
-CREATE OR REPLACE TABLE future_grants_lab.reporting.table_b (
+CREATE TABLE future_grants_lab.reporting.table_b (
     id NUMBER,
     value VARCHAR
 );
@@ -860,6 +896,7 @@ Using an appropriately configured lab user:
 
 ```sql
 USE ROLE future_grants_reader;
+USE SECONDARY ROLES NONE;
 
 SELECT *
 FROM future_grants_lab.reporting.table_a;
@@ -868,14 +905,14 @@ SELECT *
 FROM future_grants_lab.reporting.table_b;
 ```
 
-Both should be readable when required warehouse access is present.
+Both should be readable when required warehouse access is present. Both tables are empty, so success means the SELECT statements return **zero rows without an authorization error**; do not confuse an empty result with denied access.
 
 ---
 
 ## 78. Test Future View Behavior
 
 ```sql
-CREATE OR REPLACE VIEW future_grants_lab.reporting.view_a AS
+CREATE VIEW future_grants_lab.reporting.view_a AS
 SELECT *
 FROM future_grants_lab.reporting.table_a;
 ```
@@ -915,7 +952,7 @@ Now validate the existing view.
 ## 81. Create Another View
 
 ```sql
-CREATE OR REPLACE VIEW future_grants_lab.reporting.view_b AS
+CREATE VIEW future_grants_lab.reporting.view_b AS
 SELECT *
 FROM future_grants_lab.reporting.table_b;
 ```
@@ -937,12 +974,12 @@ FROM ROLE future_grants_reader;
 ## 83. Create Table After Revocation
 
 ```sql
-CREATE OR REPLACE TABLE future_grants_lab.reporting.table_c (
+CREATE TABLE future_grants_lab.reporting.table_c (
     id NUMBER
 );
 ```
 
-The new table should not receive the revoked future SELECT through that policy. **Important:** `CREATE OR REPLACE TABLE` recreates an object and can alter existing grants; use a fresh, uniquely named lab table here. Check for other schema-level or database-level grants before interpreting the test.
+Under the isolated lab role, SELECT on TABLE_C should fail specifically for missing SELECT after future-policy revocation, while SELECT on TABLE_A and TABLE_B should still succeed. Check database-level future grants and other role paths before interpreting the result. The new table should not receive the revoked future SELECT through that policy. **Important:** `CREATE OR REPLACE TABLE` recreates an object and can alter existing grants; use a fresh, uniquely named lab table here. Check for other schema-level or database-level grants before interpreting the test.
 
 ---
 
@@ -975,7 +1012,7 @@ DROP DATABASE IF EXISTS future_grants_lab;
 DROP ROLE IF EXISTS future_grants_reader;
 ```
 
-Remove any lab users or role relationships created specifically for the exercise.
+**Destructive cleanup:** Before dropping, verify the database and role were created exclusively for this exercise, have no external consumers, and have approved removal. Revoke any lab-only user-role assignments and verify no unexpected dependencies; do not drop a shared account role, database, or test user.
 
 ---
 
@@ -1024,6 +1061,68 @@ When a deployment creates new objects:
 - No broad unintended grants
 
 ---
+
+## Production validation: scope precedence, grant authority, and recovery
+
+### Read-only grant verification
+
+```sql
+SHOW FUTURE GRANTS IN DATABASE FUTURE_GRANTS_LAB;
+SHOW FUTURE GRANTS IN SCHEMA FUTURE_GRANTS_LAB.REPORTING;
+SHOW FUTURE GRANTS TO ROLE FUTURE_GRANTS_READER;
+SHOW GRANTS ON TABLE FUTURE_GRANTS_LAB.REPORTING.TABLE_A;
+SHOW GRANTS ON TABLE FUTURE_GRANTS_LAB.REPORTING.TABLE_B;
+SHOW GRANTS ON TABLE FUTURE_GRANTS_LAB.REPORTING.TABLE_C;
+SHOW SCHEMAS LIKE 'REPORTING' IN DATABASE FUTURE_GRANTS_LAB;
+```
+
+Inspect the returned `MANAGED_ACCESS` schema property, current object grants, and future-grant entries. Account Usage grant views may lag; use SHOW commands for current state.
+
+### Expected lab outcomes
+
+| Check | Expected outcome |
+|---|---|
+| TABLE_A created before future grant | SELECT works because of ON ALL TABLES |
+| TABLE_B created after future grant | SELECT works because of ON FUTURE TABLES |
+| VIEW_A created before future view grant | No automatic view SELECT; grant existing views separately |
+| VIEW_B created after future view grant | SELECT works via future view policy |
+| TABLE_C created after revoking future table grant | SELECT denied for the isolated reader role |
+| TABLE_A/TABLE_B after revocation | Existing SELECT remains granted |
+| Managed access | Object creator alone cannot administer grants unless authorized |
+
+**Important:** Run negative tests as the designated least-privileged user with secondary roles disabled. Confirm the denial is for the expected object privilege, not missing warehouse access, a wrong role, or absent database/schema USAGE.
+
+### Production migration and rollback guardrails
+
+1. Inventory schema owner, object owners, direct grants, future grants at both scopes, downstream roles, and deployment automation.
+2. Confirm that schema-level future grants will **override**, not combine with, database-level grants for the same object type.
+3. Review restricted/regulated data boundaries before granting future access to all tables in a database.
+4. Test managed-access grant authority under the actual pipeline owner, schema owner, and security administrator.
+5. For migration, use approved `ALTER SCHEMA ... ENABLE MANAGED ACCESS` only after checking current Snowflake prerequisites and downstream dependencies; do not run it as an exploratory lab command.
+6. Keep the prior grant inventory and IaC state for recovery; changing managed-access mode or transferring ownership can require controlled administrative changes.
+7. Validate new-object access, existing-object access, and denied access, then record approvals and rollback evidence.
+
+### Incident decision matrix
+
+| Symptom | Likely check | Safe action |
+|---|---|---|
+| New table inaccessible | Future grants, scope precedence, role grants | Correct narrowly scoped policy |
+| Existing table works but new table fails | ON ALL versus ON FUTURE | Validate future grant for object type |
+| Future grant exists but no access | Schema-level override, container USAGE | Inspect both grant scopes |
+| Grant fails in managed access | Schema owner / MANAGE GRANTS | Use authorized grant administrator |
+| New sensitive table exposed | Broad future grants, PUBLIC, inheritance | Contain with security team; preserve audit evidence |
+| Access changed after deployment | Object replacement, ownership, IaC drift | Reconcile grants and deploy through change control |
+
+**Execution status:** Static review only; no database, schema, role, grant, table, view, or user was created or changed. Live positive/negative permission testing and migration rehearsal remain deferred.
+
+## Official Snowflake references
+
+- [Granting privileges on future objects](https://docs.snowflake.com/en/user-guide/security-access-control-configure#granting-privileges-on-future-objects)
+- [GRANT privileges](https://docs.snowflake.com/en/sql-reference/sql/grant-privilege)
+- [SHOW FUTURE GRANTS](https://docs.snowflake.com/en/sql-reference/sql/show-grants)
+- [Managed access schemas](https://docs.snowflake.com/en/user-guide/security-access-control-configure#creating-managed-access-schemas)
+- [CREATE SCHEMA](https://docs.snowflake.com/en/sql-reference/sql/create-schema)
+- [ALTER SCHEMA](https://docs.snowflake.com/en/sql-reference/sql/alter-schema)
 
 # Acceptance Criteria
 
