@@ -4,6 +4,14 @@
 **Part:** 2 — Data Objects & SQL  
 **Goal:** Understand Snowflake permanent, transient, and temporary tables; their lifecycle, Time Travel, Fail-safe, recovery implications, cost tradeoffs, and production selection.
 
+## Learning objectives and prerequisites
+
+After this chapter, you should be able to explain **why** permanent, transient, and temporary tables have different recovery guarantees; choose a type based on data criticality and rebuild capability; create all three in a controlled lab; and validate their metadata and session behavior.
+
+**Prerequisites:** Chapters 01–05, basic SQL, a dedicated non-production Snowflake account, a lab-owned database/schema, an authorized role, and an available warehouse for DML. SQL execution and stored data may incur charges. **All examples are statically reviewed; live lab execution remains deferred.**
+
+**Implementation sequence:** Confirm namespace and ownership → create three uniquely named tables → insert and verify rows → inspect table metadata → test session boundaries → perform guarded cleanup.
+
 ## 1. Why table type matters
 Snowflake supports three primary table lifecycles: **permanent**, **transient**, and **temporary**. Choosing among them is not merely syntax; it changes persistence and data-protection behavior.
 
@@ -44,7 +52,7 @@ Fail-safe period
 Expiration
 ```
 
-Time Travel and Fail-safe solve different problems.
+Time Travel and Fail-safe solve different problems. **Time Travel** provides user-accessible historical query/recovery operations within retention. **Fail-safe** is a Snowflake-managed, non-queryable recovery period for permanent tables after Time Travel. Permanent tables have a seven-day Fail-safe period; temporary and transient tables have none.
 
 ## 4. Time Travel
 Time Travel lets authorized users query or restore historical data within the configured retention period.
@@ -198,9 +206,12 @@ Request 2 → Connection / Session B → TMP_CUSTOMER not found
 If an application relies on temporary objects, understand whether it is guaranteed to reuse the same Snowflake session.
 
 ## 16. Name conflicts and shadowing
-Temporary objects can use names that overlap with other objects in the same namespace, which can create confusing resolution behavior. Prefer clear names such as `TMP_CUSTOMER` and avoid ambiguous production naming.
+Temporary objects can use names that overlap with other objects in the same namespace, which can create confusing resolution behavior. **Important:** A session's temporary table can shadow a permanent or transient table of the same name, even when referenced with a fully qualified name. A careless `DROP TABLE` can therefore target the temporary object instead of the persistent one. Prefer clear names such as `TMP_CUSTOMER` and avoid ambiguous production naming.
 
 ## 17. Comparison
+
+**Retention details:** For transient and temporary tables, Time Travel retention is **0 or 1 day**; the default is 1 day. Temporary-table history ends when its creating session ends, even if its configured retention would otherwise be longer. Permanent tables support 0 or 1 day on Standard Edition, and up to 90 days on Enterprise Edition or higher where applicable. Permanent tables have a fixed seven-day Fail-safe period; transient and temporary tables have none. Confirm current edition and retention policy before setting values.
+
 | Capability | Permanent | Transient | Temporary |
 |---|---|---|---|
 | Persists across sessions | Yes | Yes | No |
@@ -306,6 +317,20 @@ Historical data retained for Time Travel and Fail-safe can contribute to storage
 
 ## 28. Hands-on lab
 
+### What this implementation demonstrates
+
+The three tables hold the same simple structure but have different persistence and recovery behavior. **Why it matters:** table type is a data-protection decision, not a query-performance optimization switch. Use a unique, exclusively owned lab namespace; `IF NOT EXISTS` does not guarantee that an existing database or schema is safe to reuse.
+
+**Before setup, verify identity and naming conflicts:**
+
+```sql
+SELECT CURRENT_ACCOUNT_NAME(), CURRENT_USER(), CURRENT_ROLE(), CURRENT_DATABASE();
+SHOW TABLES IN SCHEMA SNOWFLAKE_TUTORIAL.TABLE_TYPES;
+```
+
+The `SHOW` statement assumes the lab schema already exists; if it does not, create it in the isolated account first. If any of the intended table names already exists, stop and choose new names rather than overwriting objects.
+
+
 **Prerequisites:** Use a dedicated training account and verify the `SNOWFLAKE_TUTORIAL.TABLE_TYPES` schema is lab-owned. `IF NOT EXISTS` does not prove the database or schema is empty. The three table names are reserved for this exercise; do not run `CREATE TABLE` against pre-existing objects with the same names. Temporary tables exist only within the session that creates them.
 
 ```sql
@@ -340,13 +365,16 @@ INSERT INTO TEMP_CUSTOMER VALUES (3, 'Carol');
 
 SELECT * FROM SNOWFLAKE_TUTORIAL.TABLE_TYPES.PERMANENT_CUSTOMER;
 SELECT * FROM SNOWFLAKE_TUTORIAL.TABLE_TYPES.TRANSIENT_CUSTOMER;
--- Expected failure after reconnect: temporary table no longer exists.
+-- In the creating session, this returns Carol. After the session ends, it is unavailable.
 SELECT * FROM SNOWFLAKE_TUTORIAL.TABLE_TYPES.TEMP_CUSTOMER;
 ```
 
 **Expected results:** Each table returns one customer row: Alice from the permanent table, Bob from the transient table, and Carol from the temporary table. The temporary table is accessible only in the session where it was created.
 
 ## 29. Inspect metadata
+
+**Why:** `SHOW TABLES` and Information Schema help distinguish table types and configured retention. Inspect the returned `IS_TRANSIENT` and `RETENTION_TIME` values; temporary tables may appear differently across sessions because their visibility is session-scoped. Metadata visibility is also role-dependent.
+
 ```sql
 SHOW TABLES IN SCHEMA SNOWFLAKE_TUTORIAL.TABLE_TYPES;
 
@@ -361,6 +389,9 @@ ORDER BY TABLE_NAME;
 ```
 
 ## 30. Test session behavior
+
+**Expected verification:** In the original session, the three SELECT statements return Alice, Bob, and Carol. After closing that Snowflake session and opening a new one with the same authorized role, only the permanent and transient tables remain. **A new worksheet tab or connection does not necessarily prove a new session**; confirm the session identifier if testing session boundaries.
+
 End the session and reconnect **using the same role with access to the lab schema**. Temporary tables disappear when their creating session ends; permanent and transient tables persist. Use fully qualified names below so this test does not depend on the new session's database/schema context. The third query is expected to fail with an object-not-found or authorization-style error because the temporary table no longer exists.
 
 ```sql
@@ -409,6 +440,9 @@ If a staging table is dropped unexpectedly:
 
 ## 34. Cleanup
 
+**Production safety:** Before dropping any table, verify the active account, schema, table identity, and that no dependent workload uses it. Do not use `CREATE OR REPLACE` or `DROP` against existing shared objects. Cleanup statements below are for the isolated lab only.
+
+
 Run cleanup only after confirming that the permanent and transient tables belong to this lab. Fully qualified names avoid accidentally targeting a different schema. **If you already completed the reconnect test in Section 30, the original temporary table has disappeared and needs no cleanup.** If you have not reconnected, you can drop that temporary table in its creating session. Do not create or drop a new table merely to make cleanup succeed; a temporary table can shadow a permanent table with the same name in the same schema, so check object identity and session context before issuing `DROP TABLE`.
 
 ```sql
@@ -428,6 +462,49 @@ Use a **permanent table** for business-critical curated data requiring applicabl
 
 **Expected behavior:** Transient and temporary tables have no Fail-safe. A pooled application connection may reuse a session, so do not assume a temporary table disappears between logical requests. **Production practice:** select table type using data criticality, retention, recoverability, and cost rather than applying transient tables everywhere.
 
+## Worked implementation validation and expected evidence
+
+Run the following **read-only** checks in the same session immediately after loading the three lab tables:
+
+```sql
+SELECT 'PERMANENT' AS TABLE_KIND, COUNT(*) AS ROW_COUNT
+FROM SNOWFLAKE_TUTORIAL.TABLE_TYPES.PERMANENT_CUSTOMER
+UNION ALL
+SELECT 'TRANSIENT', COUNT(*)
+FROM SNOWFLAKE_TUTORIAL.TABLE_TYPES.TRANSIENT_CUSTOMER
+UNION ALL
+SELECT 'TEMPORARY', COUNT(*)
+FROM SNOWFLAKE_TUTORIAL.TABLE_TYPES.TEMP_CUSTOMER;
+```
+
+**Expected:** Three result rows, each with `ROW_COUNT = 1`, assuming the lab INSERT statements were executed once. If a row count differs, inspect the table and previous INSERT results before retrying; rerunning inserts can create duplicates.
+
+```sql
+SELECT CURRENT_SESSION(), CURRENT_ROLE(), CURRENT_DATABASE(), CURRENT_SCHEMA();
+SHOW TABLES IN SCHEMA SNOWFLAKE_TUTORIAL.TABLE_TYPES;
+```
+
+Record the session ID. After ending that session and reconnecting, check the new session ID and query the permanent and transient tables. The temporary table should no longer exist. **Do not create a replacement table merely to make the last SELECT succeed.**
+
+### Troubleshooting and recovery
+
+- **Temporary table unexpectedly missing:** Check session identity, connection pooling, session expiration, and active schema.
+- **Wrong table affected:** Check for temporary-name shadowing; a fully qualified name alone does not disambiguate a shadowed table.
+- **Transient table accidentally dropped:** Determine whether its Time Travel window is still open; otherwise rebuild from the authoritative source. There is no Fail-safe fallback.
+- **Retention not as expected:** Inspect table type, retention parameter, edition, and parent transient database/schema behavior before changing settings.
+- **Metadata inconsistent:** Verify role visibility and whether the temporary object belongs to the current session.
+
+### Production implementation considerations
+
+Choose permanent tables when the business needs stronger recovery protection. Use transient tables only when an authoritative source and tested rebuild process exist. Use temporary tables for session-local intermediate data; explicitly drop large temporary tables when no longer needed because they can incur storage charges while the session remains open. High volumes of temporary tables can also degrade some Information Schema metadata queries. Do not optimize Fail-safe cost at the expense of approved recovery objectives.
+
+## Review and execution status
+
+- **Concepts and references:** Reviewed against official Snowflake table-type, Time Travel, and Fail-safe documentation.
+- **SQL:** Static review only; no live Snowflake execution in this pass.
+- **Session-boundary and recovery tests:** Described but not executed.
+- **Production approval:** Requires account-specific security, retention, cost, and recovery validation.
+
 ## 35. Production takeaways
 **Permanent** = durable across sessions + Time Travel + Fail-safe; use for critical and authoritative data.
 
@@ -438,7 +515,7 @@ Use a **permanent table** for business-critical curated data requiring applicabl
 Table type is a **recovery, lifecycle, architecture, and cost decision**, not just a `CREATE TABLE` option.
 
 ## Technical references
-- Temporary and transient tables: https://docs.snowflake.com/en/user-guide/tables-temp-transient
+- Temporary and transient tables (lifecycles, retention, shadowing, and storage): https://docs.snowflake.com/en/user-guide/tables-temp-transient
 - Time Travel: https://docs.snowflake.com/en/user-guide/data-time-travel
 - Fail-safe: https://docs.snowflake.com/en/user-guide/data-failsafe
 - CREATE TABLE: https://docs.snowflake.com/en/sql-reference/sql/create-table
