@@ -1,5 +1,16 @@
 # 22 — MERGE, UPSERT & Incremental Processing
 
+**Status:** Canonical technical and static SQL review; live Snowflake execution deferred.
+
+## Learning objectives, prerequisites, and implementation flow
+
+Learn to write deterministic `MERGE` statements, enforce one effective source row per business key, handle NULLs and delete tombstones, protect newer target versions, reconcile outcomes, and design safe bounded replay.
+
+**Prerequisites:** Chapters 01–21; SQL window functions and transactions; an isolated non-production database/schema; appropriate CREATE, SELECT, INSERT, UPDATE, and DELETE privileges. No warehouse or SQL execution was performed during this review.
+
+**Safe flow:** Verify lab ownership → create dedicated tables → seed synthetic records → check null/duplicate keys → run deterministic MERGE → verify expected rows → replay same batch → test late events → perform optional guarded cleanup.
+
+
 ## Overview
 
 Production data pipelines rarely perform only inserts. Data changes over time through INSERT, UPDATE, and DELETE operations.
@@ -73,14 +84,23 @@ WHEN NOT MATCHED THEN
     INSERT (...);
 ```
 
-This pattern is commonly called an UPSERT because it combines UPDATE and INSERT.
+This pattern is commonly called an UPSERT because it combines UPDATE and INSERT. **MERGE does not itself enforce business-key uniqueness:** if multiple source rows do not match a target key, multiple rows can be inserted. With conflicting source rows that match one target row, an UPDATE/DELETE MERGE can be nondeterministic and fail when `ERROR_ON_NONDETERMINISTIC_MERGE=TRUE` (the default). Never disable that guardrail as a substitute for source normalization.
 
 ---
 
 ## 2. Create Lab Tables
 
+**Preflight:** Use only a dedicated, lab-owned `SNOWFLAKE_TUTORIAL.RAW` schema. These examples are first-run only and must not replace existing tables.
+
 ```sql
-CREATE OR REPLACE TABLE snowflake_tutorial.raw.customer_target (
+SELECT CURRENT_ACCOUNT_NAME(), CURRENT_ROLE(), CURRENT_DATABASE(), CURRENT_SCHEMA();
+SHOW TABLES IN SCHEMA SNOWFLAKE_TUTORIAL.RAW;
+```
+
+Stop if `CUSTOMER_TARGET`, `CUSTOMER_STAGE`, `CUSTOMER_CDC_STAGE`, or `PIPELINE_AUDIT` is shared or already exists unexpectedly. The example email addresses and names are synthetic.
+
+```sql
+CREATE TABLE snowflake_tutorial.raw.customer_target (
     customer_id    NUMBER,
     customer_name  VARCHAR,
     email           VARCHAR,
@@ -88,7 +108,7 @@ CREATE OR REPLACE TABLE snowflake_tutorial.raw.customer_target (
     updated_at      TIMESTAMP_NTZ
 );
 
-CREATE OR REPLACE TABLE snowflake_tutorial.raw.customer_stage (
+CREATE TABLE snowflake_tutorial.raw.customer_stage (
     customer_id    NUMBER,
     customer_name  VARCHAR,
     email           VARCHAR,
@@ -242,7 +262,7 @@ THEN UPDATE SET
 Suppose staging contains an operation indicator: I = Insert, U = Update, D = Delete.
 
 ```sql
-CREATE OR REPLACE TABLE snowflake_tutorial.raw.customer_cdc_stage (
+CREATE TABLE snowflake_tutorial.raw.customer_cdc_stage (
     customer_id    NUMBER,
     customer_name  VARCHAR,
     email           VARCHAR,
@@ -339,7 +359,7 @@ QUALIFY ROW_NUMBER() OVER (
 ) = 1;
 ```
 
-This selects the most recent row per customer, but timestamp ties must still be considered.
+This selects one row per customer, but timestamp ties can produce an arbitrary winner. **Do not use this example as production deterministic deduplication** without a unique source sequence and stable tie-breaker.
 
 ---
 
@@ -357,7 +377,7 @@ QUALIFY ROW_NUMBER() OVER (
 ) = 1
 ```
 
-The ordering should produce a deterministic winner.
+The ordering should produce a deterministic winner. The sample assumes `source_sequence` and `ingested_at` exist in an extended CDC staging schema; they are **not columns of the five-column CUSTOMER_STAGE table** defined above. A unique event ID or source log position is needed when ties remain.
 
 ---
 
@@ -401,7 +421,7 @@ WHEN NOT MATCHED THEN
     );
 ```
 
-This pattern is safer when staging can contain multiple versions of the same key.
+This pattern is safer when staging can contain multiple versions of the same key, **but `updated_at` ties are unresolved**. For production, reject ties or add a unique, trustworthy source sequence/event ID to the stage and ORDER BY. Also reject NULL business keys and enforce the expected operation contract before MERGE.
 
 ---
 
@@ -750,7 +770,7 @@ These metrics are invaluable during incidents.
 ## 44. Pipeline Audit Table
 
 ```sql
-CREATE OR REPLACE TABLE snowflake_tutorial.raw.pipeline_audit (
+CREATE TABLE snowflake_tutorial.raw.pipeline_audit (
     batch_id          VARCHAR,
     pipeline_name     VARCHAR,
     source_row_count  NUMBER,
@@ -926,11 +946,16 @@ Avoid MERGE without understanding the business key, SELECT *, blindly processing
 
 ## 57. Hands-On Lab — Production UPSERT
 
-### Step 1 — Reset target
+**Safety correction:** The earlier lab reset used `TRUNCATE` on shared tutorial tables. Instead, run this exercise **only in a newly created, dedicated lab namespace** with empty `CUSTOMER_TARGET` and `CUSTOMER_STAGE` tables from Section 2. If you already ran Sections 3–5, use a new lab schema and recreate the two tables there; do not truncate shared data or silently replace objects.
+
+### Step 1 — Confirm empty lab tables (read-only)
 
 ```sql
-TRUNCATE TABLE snowflake_tutorial.raw.customer_target;
+SELECT COUNT(*) AS TARGET_ROWS FROM SNOWFLAKE_TUTORIAL.RAW.CUSTOMER_TARGET;
+SELECT COUNT(*) AS STAGE_ROWS FROM SNOWFLAKE_TUTORIAL.RAW.CUSTOMER_STAGE;
 ```
+
+Both counts must be zero for the expected results below. Otherwise stop and use a new dedicated schema.
 
 ### Step 2 — Seed target
 
@@ -941,11 +966,9 @@ VALUES
     (102, 'Bob',   'bob@example.com',   'ACTIVE', '2026-10-04 10:00:00');
 ```
 
-### Step 3 — Reset staging
+### Step 3 — Verify staging is empty
 
-```sql
-TRUNCATE TABLE snowflake_tutorial.raw.customer_stage;
-```
+Do not truncate existing data. Continue only after the empty-stage preflight above.
 
 ### Step 4 — Add changes
 
@@ -1009,7 +1032,7 @@ FROM snowflake_tutorial.raw.customer_target
 ORDER BY customer_id;
 ```
 
-Expected: customer 101 updated, 102 unchanged, and 103 inserted.
+Expected: customer 101 updated, 102 unchanged, and 103 inserted. Total target rows: **3**, unique customers: **3**, customer 101 email: `alice.new@example.com`. This lab is a version-aware UPSERT, not a full CDC delete demonstration.
 
 ---
 
@@ -1040,11 +1063,104 @@ VALUES
     (101, 'Alice', 'old@example.com', 'ACTIVE', '2026-10-04 09:00:00');
 ```
 
-Run the deduplicated/version-aware processing logic.
+**Do not rerun the raw Section 57 MERGE now:** staging contains two rows for customer 101, which can make MERGE nondeterministic. First validate the latest row per key, then use a deduplicated MERGE source:
+
+```sql
+SELECT CUSTOMER_ID, CUSTOMER_NAME, EMAIL, STATUS, UPDATED_AT
+FROM SNOWFLAKE_TUTORIAL.RAW.CUSTOMER_STAGE
+QUALIFY ROW_NUMBER() OVER (
+  PARTITION BY CUSTOMER_ID
+  ORDER BY UPDATED_AT DESC
+) = 1;
+```
+
+For this controlled lab, the two customer-101 timestamps are distinct, so the latest row is unambiguous. Production must use a unique source version/sequence and a deterministic tie-breaker. Repeat the Section 57 MERGE **with the USING source replaced by this deduplicated subquery**, and retain the `s.updated_at > t.updated_at` predicate.
 
 The target should retain the newer state. This demonstrates why `s.updated_at > t.updated_at` or a stronger source-version rule is important.
 
 ---
+
+## Production validation: deterministic MERGE and safe recovery
+
+### Source acceptance checks
+
+```sql
+SELECT COUNT(*) AS NULL_CUSTOMER_KEYS
+FROM SNOWFLAKE_TUTORIAL.RAW.CUSTOMER_STAGE
+WHERE CUSTOMER_ID IS NULL;
+
+SELECT CUSTOMER_ID, COUNT(*) AS ROWS_PER_KEY
+FROM SNOWFLAKE_TUTORIAL.RAW.CUSTOMER_STAGE
+GROUP BY CUSTOMER_ID
+HAVING COUNT(*) > 1;
+```
+
+Before the first lab MERGE, expect zero NULL keys and no duplicate keys. After the deliberate late-data test, customer 101 has two staged versions; **this is expected and must be deduplicated**. Production should reject conflicting source versions rather than rely on timestamp ties.
+
+### Exact expected lab outcomes
+
+| Check | Expected |
+|---|---|
+| First MERGE | 1 updated (101), 1 inserted (103), 102 unchanged |
+| Target row count | 3 |
+| Distinct customer IDs | 3 |
+| Customer 101 email | `alice.new@example.com` |
+| Replaying the same batch | No duplicate business keys; no older-value regression |
+| Late event for 101 at 09:00 | Remains ignored because target is newer |
+
+```sql
+SELECT COUNT(*) AS TARGET_ROWS,
+       COUNT(DISTINCT CUSTOMER_ID) AS UNIQUE_CUSTOMERS
+FROM SNOWFLAKE_TUTORIAL.RAW.CUSTOMER_TARGET;
+
+SELECT CUSTOMER_ID, EMAIL, UPDATED_AT
+FROM SNOWFLAKE_TUTORIAL.RAW.CUSTOMER_TARGET
+ORDER BY CUSTOMER_ID;
+```
+
+### Full CDC and tombstone guardrails
+
+A standard stream can emit DELETE and INSERT images for a single UPDATE. Normalize them to **one effective operation per business key** before merging; do not send both images directly into an ambiguous MERGE. A DELETE for a key absent from the target is a no-op, but late UPSERT events can resurrect a deleted key unless the pipeline retains tombstones/source versions. Decide whether the authoritative business policy requires hard delete, soft delete, or history retention before writing CDC DML.
+
+For watermark-driven extraction, `updated_at > last_successful` can miss ties or late-arriving changes. Prefer a monotonic source sequence or composite `(timestamp, unique_id)` cursor; otherwise use a documented overlap window plus idempotent reconciliation. Advance durable checkpoints only after target changes and audit state commit successfully.
+
+### Incident decision matrix
+
+| Symptom | Likely risk | Safe response |
+|---|---|---|
+| MERGE reports nondeterministic match | Multiple source operations per target key | Stop, inspect duplicate keys and versions |
+| Duplicate target keys | Unmatched source duplicates or concurrent writers | Quarantine duplicates and reconcile before retry |
+| Old data overwrites new | Missing source version guard | Restore correct state from authoritative source |
+| Unexpected delete | Incorrect tombstone/operation mapping | Preserve batch/query evidence; evaluate Time Travel |
+| Slow MERGE | Large source batch, poor pruning, spilling | Inspect Query Profile and change volume |
+| Missing rows after replay | Incomplete watermark window | Reconstruct bounded source range, reconcile |
+
+### Cleanup — optional, destructive
+
+After confirming these are exclusively lab-owned objects and no downstream references exist:
+
+```sql
+DROP TABLE IF EXISTS SNOWFLAKE_TUTORIAL.RAW.CUSTOMER_CDC_STAGE;
+DROP TABLE IF EXISTS SNOWFLAKE_TUTORIAL.RAW.PIPELINE_AUDIT;
+DROP TABLE IF EXISTS SNOWFLAKE_TUTORIAL.RAW.CUSTOMER_STAGE;
+DROP TABLE IF EXISTS SNOWFLAKE_TUTORIAL.RAW.CUSTOMER_TARGET;
+```
+
+Do not drop shared schemas, databases, or warehouses.
+
+## Review and execution status
+
+- **Static review completed:** MERGE source uniqueness, NULL-safe comparison, timestamp ties, late-arrival protection, watermark semantics, audit/replay safeguards, and lab cleanup.
+- **Live SQL execution deferred:** No Snowflake queries, DML, or destructive operations were run.
+- **Production readiness pending:** Source ordering contract, transactional CDC testing, least-privilege review, workload performance, and replay sign-off.
+
+## Official Snowflake references
+
+- [MERGE syntax, duplicate joins, and deterministic behavior](https://docs.snowflake.com/en/sql-reference/sql/merge)
+- [Transactions and isolation](https://docs.snowflake.com/en/sql-reference/transactions)
+- [Streams and CDC semantics](https://docs.snowflake.com/en/user-guide/streams-intro)
+- [Query Profile](https://docs.snowflake.com/en/user-guide/ui-query-profile)
+- [Time Travel](https://docs.snowflake.com/en/user-guide/data-time-travel)
 
 ## 60. Acceptance Criteria
 
