@@ -1,5 +1,16 @@
 # 19 — Tasks & Scheduled Processing
 
+**Status:** Canonical documentation and static SQL review; live Snowflake execution deferred.
+
+## Learning objectives and prerequisites
+
+After this chapter, explain scheduled versus triggered tasks, task graph dependencies, serverless versus user-managed compute, stream-driven incremental processing, task ownership, execution history, and safe incident recovery.
+
+**Prerequisites:** Chapters 01–18; a dedicated non-production schema, a preapproved lab warehouse or serverless task privileges, and task owner privileges for all referenced objects. The lab is first-run only and uses synthetic data. **Do not resume tasks in production without change approval.**
+
+**Implementation flow:** Check context and object ownership → create isolated source/target/stream → create a suspended task → inspect SQL, privileges, schedule, and condition → insert test records → manually execute or resume under supervision → reconcile source and target → suspend → optional guarded cleanup.
+
+
 ## Overview
 
 Snowflake Tasks provide native scheduling and orchestration for executing SQL statements, stored procedures, and data-pipeline operations inside Snowflake.
@@ -80,7 +91,7 @@ CURATED.ORDERS
 ## 3. Create the Lab Environment
 
 ```sql
-CREATE OR REPLACE TABLE snowflake_tutorial.raw.task_orders (
+CREATE TABLE snowflake_tutorial.raw.task_orders (
     order_id       NUMBER,
     customer_id    NUMBER,
     status         VARCHAR,
@@ -88,7 +99,7 @@ CREATE OR REPLACE TABLE snowflake_tutorial.raw.task_orders (
     updated_at     TIMESTAMP_NTZ DEFAULT CURRENT_TIMESTAMP()
 );
 
-CREATE OR REPLACE TABLE snowflake_tutorial.raw.task_orders_processed (
+CREATE TABLE snowflake_tutorial.raw.task_orders_processed (
     order_id       NUMBER,
     customer_id    NUMBER,
     status         VARCHAR,
@@ -110,9 +121,9 @@ VALUES
 A task can run using a user-managed virtual warehouse.
 
 ```sql
-CREATE OR REPLACE TASK snowflake_tutorial.raw.process_orders_task
+CREATE TASK snowflake_tutorial.raw.process_orders_task
     WAREHOUSE = tutorial_wh
-    SCHEDULE = '5 MINUTE'
+    SCHEDULE = '5 MINUTES'
 AS
 INSERT INTO snowflake_tutorial.raw.task_orders_processed
 SELECT
@@ -124,7 +135,7 @@ SELECT
 FROM snowflake_tutorial.raw.task_orders;
 ```
 
-This defines a task scheduled to run every five minutes. **This introductory INSERT rereads the entire source on every run and will duplicate rows in the target.** Use it only as a disposable demonstration. In production, process changes through a stream with idempotent `MERGE`/deduplication or track an explicit watermark; test retries and overlapping schedules before enabling the task.
+This defines a task scheduled to run every five minutes. **Do not resume this illustrative task**: the INSERT rereads the entire source on every run and will duplicate rows in the target. Use it only to understand task DDL; use the safe Stream + Task lab in Section 41 for execution. In production, process changes through a stream with idempotent `MERGE`/deduplication or track an explicit watermark; test retries and overlapping schedules before enabling the task.
 
 ---
 
@@ -137,7 +148,7 @@ SHOW TASKS
 IN SCHEMA snowflake_tutorial.raw;
 ```
 
-Resume it when ready:
+Resume it **only after replacing the non-idempotent introductory SQL with an approved implementation**:
 
 ```sql
 ALTER TASK snowflake_tutorial.raw.process_orders_task
@@ -184,7 +195,7 @@ Another common scheduling mechanism is CRON:
 SCHEDULE = 'USING CRON 0 2 * * * UTC'
 ```
 
-Always specify and document the intended timezone.
+Always specify and document the intended timezone. Cron expressions are evaluated in the specified timezone, so daylight-saving changes may affect wall-clock schedules. For interval tasks, document cadence and expected maximum runtime separately.
 
 ---
 
@@ -193,7 +204,7 @@ Always specify and document the intended timezone.
 CRON schedules are useful for predictable calendar-based processing such as hourly, daily, weekly, month-end, and business-hour workflows.
 
 ```sql
-CREATE OR REPLACE TASK daily_processing_task
+CREATE TASK daily_processing_task
     WAREHOUSE = tutorial_wh
     SCHEDULE = 'USING CRON 0 3 * * * UTC'
 AS
@@ -209,7 +220,7 @@ Document schedules in operational runbooks.
 Snowflake can manage compute for tasks instead of requiring a specific virtual warehouse.
 
 ```sql
-CREATE OR REPLACE TASK serverless_processing_task
+CREATE TASK serverless_processing_task
     SCHEDULE = '10 MINUTE'
 AS
 INSERT INTO target_table
@@ -217,7 +228,7 @@ SELECT *
 FROM source_table;
 ```
 
-Snowflake manages compute sizing according to the serverless task configuration and workload.
+Snowflake manages compute sizing according to the serverless task configuration and workload. **This illustrative INSERT is also non-idempotent and should not be resumed.** For a serverless triggered task, configure the required `TARGET_COMPLETION_INTERVAL` and a supported trigger, and verify the owner has `EXECUTE MANAGED TASK`.
 
 ---
 
@@ -302,7 +313,7 @@ Target
 Create a stream:
 
 ```sql
-CREATE OR REPLACE STREAM snowflake_tutorial.raw.task_orders_stream
+CREATE STREAM snowflake_tutorial.raw.task_orders_stream
 ON TABLE snowflake_tutorial.raw.task_orders;
 ```
 
@@ -313,9 +324,9 @@ Now the task can process only changed data.
 ## 15. Conditional Task Execution
 
 ```sql
-CREATE OR REPLACE TASK snowflake_tutorial.raw.process_order_changes
+CREATE TASK snowflake_tutorial.raw.process_order_changes
     WAREHOUSE = tutorial_wh
-    SCHEDULE = '5 MINUTE'
+    SCHEDULE = '5 MINUTES'
     WHEN SYSTEM$STREAM_HAS_DATA(
         'SNOWFLAKE_TUTORIAL.RAW.TASK_ORDERS_STREAM'
     )
@@ -332,7 +343,7 @@ WHERE METADATA$ACTION = 'INSERT'
   AND METADATA$ISUPDATE = FALSE;
 ```
 
-This combines scheduling with change detection.
+This combines scheduling with change detection. It is **insert-only** and deliberately ignores update/delete records; consuming the stream still advances its offset across all records in the committed change window. It is not a general CDC replica. `SYSTEM$STREAM_HAS_DATA` can return false positives; TRUE does not guarantee rows will be inserted.
 
 ---
 
@@ -381,7 +392,7 @@ This creates a task graph.
 ## 18. Create a Child Task
 
 ```sql
-CREATE OR REPLACE TASK transform_orders_task
+CREATE TASK transform_orders_task
     WAREHOUSE = tutorial_wh
     AFTER load_orders_task
 AS
@@ -423,7 +434,7 @@ When troubleshooting a child task that did not run, investigate the parent chain
 
 ## 21. Task Dependencies
 
-A downstream task depends on successful progression through its graph.
+A downstream task depends on successful progression through its graph. For graph edits, suspend the root task first, change dependencies deliberately, then resume the root and inspect task graph history. Newly created tasks are suspended; do not assume creation activates scheduling.
 
 Troubleshooting should ask:
 
@@ -746,6 +757,21 @@ Avoid scheduling everything every minute, assuming task success means data fresh
 
 ## 41. Hands-On Lab
 
+### Preflight and isolation
+
+The following objects must belong exclusively to this lab: `ORDERS_TASK_LAB`, `ORDERS_TASK_TARGET`, `ORDERS_TASK_STREAM`, and `ORDERS_TASK`. `CREATE DATABASE IF NOT EXISTS` does not establish ownership. Run the following after the lab schema has been created and stop if any name collides with shared resources:
+
+```sql
+SELECT CURRENT_ACCOUNT_NAME(), CURRENT_ROLE(), CURRENT_WAREHOUSE(),
+       CURRENT_DATABASE(), CURRENT_SCHEMA();
+SHOW TABLES IN SCHEMA SNOWFLAKE_TUTORIAL.RAW;
+SHOW STREAMS IN SCHEMA SNOWFLAKE_TUTORIAL.RAW;
+SHOW TASKS IN SCHEMA SNOWFLAKE_TUTORIAL.RAW;
+SHOW WAREHOUSES LIKE 'TUTORIAL_WH';
+```
+
+Confirm that `TUTORIAL_WH` is an approved lab warehouse, with suitable auto-suspend and cost controls. If unavailable, substitute an existing approved warehouse; do not create shared compute casually. For this exercise, the source is **append-only**. Any UPDATE/DELETE test requires a separate, explicitly designed CDC task.
+
 ### Objective
 
 Build a Stream + Task incremental processing pipeline.
@@ -753,7 +779,7 @@ Build a Stream + Task incremental processing pipeline.
 ### Step 1 — Create source
 
 ```sql
-CREATE OR REPLACE TABLE snowflake_tutorial.raw.orders_task_lab (
+CREATE TABLE snowflake_tutorial.raw.orders_task_lab (
     order_id       NUMBER,
     customer_id    NUMBER,
     amount         NUMBER(12,2),
@@ -764,7 +790,7 @@ CREATE OR REPLACE TABLE snowflake_tutorial.raw.orders_task_lab (
 ### Step 2 — Create target
 
 ```sql
-CREATE OR REPLACE TABLE snowflake_tutorial.raw.orders_task_target (
+CREATE TABLE snowflake_tutorial.raw.orders_task_target (
     order_id       NUMBER,
     customer_id    NUMBER,
     amount         NUMBER(12,2),
@@ -775,14 +801,14 @@ CREATE OR REPLACE TABLE snowflake_tutorial.raw.orders_task_target (
 ### Step 3 — Create stream
 
 ```sql
-CREATE OR REPLACE STREAM snowflake_tutorial.raw.orders_task_stream
+CREATE STREAM snowflake_tutorial.raw.orders_task_stream
 ON TABLE snowflake_tutorial.raw.orders_task_lab;
 ```
 
 ### Step 4 — Create task
 
 ```sql
-CREATE OR REPLACE TASK snowflake_tutorial.raw.orders_task
+CREATE TASK snowflake_tutorial.raw.orders_task
     WAREHOUSE = tutorial_wh
     SCHEDULE = '5 MINUTE'
     WHEN SYSTEM$STREAM_HAS_DATA(
@@ -806,14 +832,25 @@ WHERE METADATA$ACTION = 'INSERT'
 DESC TASK snowflake_tutorial.raw.orders_task;
 ```
 
-### Step 6 — Resume
+### Step 6 — Manually test before scheduling
+
+Leave the new task **suspended** initially. Insert the two synthetic rows in Step 7, then test the task once:
 
 ```sql
-ALTER TASK snowflake_tutorial.raw.orders_task
-RESUME;
+EXECUTE TASK SNOWFLAKE_TUTORIAL.RAW.ORDERS_TASK;
 ```
 
-### Step 7 — Generate data
+Wait for the task to finish and inspect `TASK_HISTORY` and target reconciliation before enabling recurring execution. `EXECUTE TASK` schedules an execution; it does not synchronously prove success.
+
+After a successful, reconciled manual run, optional supervised scheduling:
+
+```sql
+ALTER TASK SNOWFLAKE_TUTORIAL.RAW.ORDERS_TASK RESUME;
+```
+
+Keep the task running only for the minimum lab window, then suspend it.
+
+### Step 7 — Generate data (perform **before** the manual execution in Step 6)
 
 ```sql
 INSERT INTO snowflake_tutorial.raw.orders_task_lab
@@ -835,7 +872,7 @@ FROM snowflake_tutorial.raw.orders_task_stream;
 ```sql
 SELECT *
 FROM TABLE(
-    INFORMATION_SCHEMA.TASK_HISTORY(
+    SNOWFLAKE_TUTORIAL.INFORMATION_SCHEMA.TASK_HISTORY(
         TASK_NAME => 'ORDERS_TASK',
         SCHEDULED_TIME_RANGE_START =>
             DATEADD('hour', -1, CURRENT_TIMESTAMP())
@@ -854,6 +891,23 @@ ORDER BY processed_at DESC;
 
 ### Step 11 — Suspend after lab
 
+**Expected acceptance:** After one successful run, the target contains **two rows**, IDs `2001` and `2002`, total amount `125.00`, with no duplicate order IDs. A second run with no new stream changes should not add rows. A scheduled run that was skipped because the stream was empty is not a failure.
+
+```sql
+SELECT COUNT(*) AS LOADED_ROWS,
+       COUNT(DISTINCT ORDER_ID) AS DISTINCT_ORDERS,
+       SUM(AMOUNT) AS TOTAL_AMOUNT
+FROM SNOWFLAKE_TUTORIAL.RAW.ORDERS_TASK_TARGET;
+
+SELECT ORDER_ID, CUSTOMER_ID, AMOUNT, PROCESSED_AT
+FROM SNOWFLAKE_TUTORIAL.RAW.ORDERS_TASK_TARGET
+ORDER BY ORDER_ID;
+```
+
+If the result differs, check task state/history, source data, stream offset, and the `WHEN` condition before retrying. A successful task does not guarantee target completeness.
+
+
+
 ```sql
 ALTER TASK snowflake_tutorial.raw.orders_task
 SUSPEND;
@@ -862,6 +916,81 @@ SUSPEND;
 Do not leave unnecessary lab tasks running.
 
 ---
+
+## Production design corrections and operational acceptance
+
+### Task compute, ownership, and scheduling
+
+- **User-managed:** Task specifies `WAREHOUSE`; the owner needs `EXECUTE TASK`, appropriate warehouse `USAGE`, and referenced-object privileges.
+- **Serverless:** Task omits `WAREHOUSE`; the owner needs `EXECUTE MANAGED TASK`. Set minimum/maximum statement sizes or completion targets where appropriate and monitor serverless credits.
+- **Triggered tasks:** Use supported event conditions (for example, `WHEN SYSTEM$STREAM_HAS_DATA(...)`) rather than polling unnecessarily; serverless triggered tasks require a target completion interval.
+- **Graphs:** Maintain a clear root/child dependency map, validate failure and overlap behavior, and suspend the root before structural modifications. Do not replace active production tasks as a shortcut; replacement suspends the task and can cancel the next scheduled root run.
+
+### Safe task history and validation
+
+```sql
+SELECT NAME, STATE, SCHEDULED_TIME, COMPLETED_TIME,
+       QUERY_ID, ERROR_CODE, ERROR_MESSAGE
+FROM TABLE(
+    SNOWFLAKE_TUTORIAL.INFORMATION_SCHEMA.TASK_HISTORY(
+        TASK_NAME => 'ORDERS_TASK',
+        SCHEDULED_TIME_RANGE_START =>
+            DATEADD('hour', -4, CURRENT_TIMESTAMP())
+    )
+)
+ORDER BY SCHEDULED_TIME DESC;
+```
+
+This is an example of recent Information Schema history. Check account-level history and task graph execution history for longer incident windows, allowing for Account Usage latency. Record the query ID and exact failing statement. **Do not assume a scheduled task executed just because it was eligible.**
+
+### Incident decision matrix
+
+| Symptom | Evidence | Safe response |
+|---|---|---|
+| Task not scheduled | `SHOW TASKS`, task history, timezone | Verify suspended state, schedule, and graph root |
+| Task skipped | `WHEN` condition and stream state | Confirm expected data arrival; false positives are possible |
+| Task failed | Error code, query ID, role privileges | Correct SQL/permissions before retry |
+| Task succeeded, target stale | Source freshness, target counts, stream offsets | Reconcile data and inspect filters |
+| Duplicates after retry | Business keys, task SQL, manual runs | Stop non-idempotent replay; repair using approved dedup |
+| Long runtime | Query Profile, warehouse queueing, volume | Tune based on bottleneck, not blind resizing |
+| Stream approaching staleness | `SHOW STREAMS`, `STALE_AFTER` | Recover consumer and preserve replay evidence |
+
+### Recovery and rollback
+
+1. Suspend the **lab** task before changing its SQL or replay strategy.
+2. Capture task definition, query ID, history, last successful run, and target counts.
+3. Determine the missing or duplicate business-key range and whether the source stream is still valid.
+4. Repair the SQL or privilege issue and test against synthetic data.
+5. Replay only the approved missing range with idempotent logic; avoid resetting streams or blindly rerunning a full-table INSERT.
+6. Validate source/target counts, uniqueness, freshness, cost, and downstream consumers before resuming.
+
+### Cleanup (destructive, optional)
+
+After confirming exclusive lab ownership and that no downstream task depends on these objects:
+
+```sql
+-- Execute only if the lab task exists:
+ALTER TASK SNOWFLAKE_TUTORIAL.RAW.ORDERS_TASK SUSPEND;
+DROP TASK IF EXISTS SNOWFLAKE_TUTORIAL.RAW.ORDERS_TASK;
+DROP STREAM IF EXISTS SNOWFLAKE_TUTORIAL.RAW.ORDERS_TASK_STREAM;
+DROP TABLE IF EXISTS SNOWFLAKE_TUTORIAL.RAW.ORDERS_TASK_TARGET;
+DROP TABLE IF EXISTS SNOWFLAKE_TUTORIAL.RAW.ORDERS_TASK_LAB;
+```
+
+Never drop the shared warehouse, schema, or database as part of tutorial cleanup.
+
+## Review and execution status
+
+**Documentation:** Reviewed for safe DDL, task execution, conditional scheduling, observability, and recovery. **SQL:** Static review only; no Snowflake session, task run, warehouse usage, or cleanup executed. Production readiness still requires environment-specific role testing, idempotency, performance, and recovery exercises.
+
+## Official Snowflake references
+
+- [Introduction to tasks](https://docs.snowflake.com/en/user-guide/tasks-intro)
+- [CREATE TASK](https://docs.snowflake.com/en/sql-reference/sql/create-task)
+- [ALTER TASK](https://docs.snowflake.com/en/sql-reference/sql/alter-task)
+- [EXECUTE TASK](https://docs.snowflake.com/en/sql-reference/sql/execute-task)
+- [TASK_HISTORY](https://docs.snowflake.com/en/sql-reference/functions/task_history)
+- [Triggered tasks](https://docs.snowflake.com/en/user-guide/tasks-triggered)
 
 ## 42. Acceptance Criteria
 
