@@ -4,6 +4,16 @@
 **Part:** 2 — Data Objects & SQL  
 **Goal:** Build production-ready Snowflake SQL skills covering filtering, aggregation, joins, CTEs, subqueries, QUALIFY, window functions, set operations, DML, query safety, and performance troubleshooting.
 
+## Learning objectives and prerequisites
+
+After this chapter, you should be able to write correct SELECT/WHERE/GROUP BY/HAVING queries; reason about INNER/LEFT/FULL joins and join cardinality; organize transformations with CTEs; use deterministic window functions and QUALIFY; reconcile datasets with set operators; and validate DML blast radius and rollback behavior.
+
+**Prerequisites:** Chapters 01–09, basic relational concepts, a dedicated non-production Snowflake account, a lab-owned schema, CREATE TABLE/INSERT privileges, and a warehouse for query execution. The examples are **statically reviewed; live Snowflake execution is deferred**.
+
+**Implementation sequence:** Verify account/role → create synthetic CUSTOMER and ORDERS tables → inspect counts and join cardinality → aggregate with CTEs → select latest orders with QUALIFY → reconcile sets → run isolated DML/MERGE demonstrations → validate and clean up only lab-owned objects.
+
+**Example scope:** Sections 2–64 include illustrative queries against conceptual tables; Sections 65–75 contain the self-contained lab. Do not execute illustrative UPDATE/DELETE/MERGE statements against existing production objects.
+
 ## 1. SQL in Snowflake
 SQL is the primary interface for SELECT, INSERT, UPDATE, DELETE, MERGE, JOIN, GROUP BY, CTEs, window functions, DDL, and administration. Production SQL must be correct and also consider performance, data volume, concurrency, compute consumption, and recoverability.
 
@@ -37,7 +47,7 @@ WHERE REGION IN ('EAST','WEST');
 SELECT * FROM CLAIM
 WHERE SERVICE_DATE BETWEEN '2026-10-01' AND '2026-10-31';
 ```
-BETWEEN includes both boundaries.
+BETWEEN includes both boundaries. For timestamps, prefer a **half-open** interval (`>= start AND < next_boundary`) to include all times in a day/month without relying on an implicit midnight conversion. For a DATE column, inclusive BETWEEN can be appropriate.
 
 ## 6. NULL
 Do not use `EMAIL = NULL`. Use:
@@ -167,6 +177,9 @@ An incomplete predicate such as joining only on a low-cardinality REGION can exp
 If expected output is 100M rows but intermediate output is billions, investigate join keys, duplicate keys, many-to-many relationships, missing predicates, and skew.
 
 ## 23. Validate cardinality
+
+**Illustrative schema caveat:** The second query assumes `CLAIM.CUSTOMER_ID` exists. The CLAIM table created in Chapter 07 uses `MEMBER_ID` instead, so this is **not runnable against that earlier table without adapting the business key**. Validate join keys and grain before using this pattern.
+
 ```sql
 SELECT CUSTOMER_ID, COUNT(*) AS CNT
 FROM CUSTOMER
@@ -273,6 +286,9 @@ QUALIFY ROW_NUMBER() OVER (
 ```
 
 ## 34. Deterministic deduplication
+
+**Important:** The following `QUALIFY` fragment is illustrative, not a standalone SELECT statement. Add it to a query with the named columns. If all sort keys tie, `ROW_NUMBER()` still cannot guarantee which record is chosen; add a stable unique source identifier or reject ambiguous duplicates.
+
 When timestamps tie, add reliable tie-breakers:
 ```sql
 QUALIFY ROW_NUMBER() OVER (
@@ -305,6 +321,9 @@ FROM STATUS_HISTORY;
 ```
 
 ## 38. Running total
+
+**Why an explicit frame matters:** `ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW` specifies a row-based cumulative window. If `EVENT_DATE` is not unique, add a stable tie-breaker to `ORDER BY` so the running total is deterministic.
+
 ```sql
 SELECT
     EVENT_DATE,
@@ -531,6 +550,19 @@ Tags improve observability, cost attribution, incident investigation, and worklo
 Readable SQL is easier to review, troubleshoot, optimize, audit, and modify safely. Use explicit aliases, indentation, and clear predicates.
 
 ## 65. Lab setup
+
+### Preflight and safety
+
+Before creating objects, confirm account, role, and warehouse. After the lab schema exists, inspect it for conflicting object names:
+
+```sql
+SELECT CURRENT_ACCOUNT_NAME(), CURRENT_ROLE(), CURRENT_WAREHOUSE(),
+       CURRENT_DATABASE(), CURRENT_SCHEMA();
+SHOW TABLES IN SCHEMA SNOWFLAKE_TUTORIAL.SQL_LAB;
+```
+
+If any intended lab object already exists and is not exclusively yours, stop and choose a different namespace. `CREATE DATABASE IF NOT EXISTS` is not proof of exclusive ownership.
+
 
 **First-run lab only:** Confirm `SNOWFLAKE_TUTORIAL.SQL_LAB` is dedicated to training and that the `CUSTOMER` and `ORDERS` tables do not already exist. `CREATE DATABASE IF NOT EXISTS` and `CREATE SCHEMA IF NOT EXISTS` do not make the table inserts idempotent. Do not rerun the setup inserts without resetting your own lab tables; otherwise counts and join results can change.
 
@@ -779,6 +811,9 @@ DROP TABLE IF EXISTS SNOWFLAKE_TUTORIAL.SQL_LAB.MERGE_TARGET_PRACTICE;
 
 ## 75. Cleanup
 
+**Destructive cleanup:** `DROP TABLE IF EXISTS` prevents errors for missing tables, but does not establish that an existing object belongs to the lab. Verify ownership and downstream dependencies before running any DROP statement.
+
+
 Confirm the dedicated lab account, schema, and object ownership before executing. These statements intentionally preserve the database and schema, which may be shared by other chapters.
 
 ```sql
@@ -801,14 +836,70 @@ Joining a customer to orders is normally one-to-many: the customer may appear on
 
 **Expected behavior:** If multiple orders share a timestamp, add a deterministic secondary sort key. `WHERE` filters before window evaluation, while `QUALIFY` filters window results. **Production practice:** verify join cardinality, preview affected rows before `UPDATE`/`DELETE`/`MERGE`, and reconcile row counts after changes. `LIMIT` does not guarantee reduced scanning.
 
+## Worked validation and acceptance evidence
+
+After Sections 65–73, run these **read-only** checks against the synthetic data:
+
+```sql
+SELECT COUNT(*) AS CUSTOMER_COUNT
+FROM SNOWFLAKE_TUTORIAL.SQL_LAB.CUSTOMER;
+
+SELECT COUNT(*) AS ORDER_COUNT,
+       SUM(ORDER_AMOUNT) AS TOTAL_ORDER_AMOUNT
+FROM SNOWFLAKE_TUTORIAL.SQL_LAB.ORDERS;
+
+SELECT C.CUSTOMER_ID, COUNT(O.ORDER_ID) AS MATCHING_ORDERS
+FROM SNOWFLAKE_TUTORIAL.SQL_LAB.CUSTOMER AS C
+LEFT JOIN SNOWFLAKE_TUTORIAL.SQL_LAB.ORDERS AS O
+  ON C.CUSTOMER_ID = O.CUSTOMER_ID
+GROUP BY C.CUSTOMER_ID
+ORDER BY C.CUSTOMER_ID;
+```
+
+**Expected (first run):** Four customers, five orders, and a total order amount of **3200.00**. Matching order counts by customer are **1→2, 2→3, 3→0, 4→0**. The raw LEFT JOIN returns seven rows: five matched orders and two unmatched customers. A larger result indicates duplicate keys or repeated lab inserts; investigate before adding `DISTINCT`.
+
+```sql
+SELECT CUSTOMER_ID, ORDER_ID, ORDER_AMOUNT
+FROM SNOWFLAKE_TUTORIAL.SQL_LAB.ORDERS
+QUALIFY ROW_NUMBER() OVER (
+    PARTITION BY CUSTOMER_ID
+    ORDER BY ORDER_DATE DESC, ORDER_ID DESC
+) = 1
+ORDER BY CUSTOMER_ID;
+```
+
+**Expected:** Two rows: customer 1 → order 1002; customer 2 → order 1005. The secondary `ORDER_ID` sort key resolves the same-date tie for customer 2. QUALIFY filters **after** window evaluation; it is not interchangeable with WHERE.
+
+### Production SQL review and rollback guidance
+
+- **Correctness:** Verify business grain, join key uniqueness, NULL semantics, time boundaries, deterministic windows, and expected output counts.
+- **Cost and performance:** Inspect scanned partitions, join multiplication, spilling, queueing, and Query Profile. `LIMIT` is not a universal scan-cost safeguard.
+- **DML safety:** Capture target row counts with the exact predicate; confirm account/role/schema; use an approved recovery path and query ID; perform a controlled transaction test in a lab.
+- **MERGE safety:** Deduplicate source business keys. Snowflake can insert every duplicate unmatched source row; `ERROR_ON_NONDETERMINISTIC_MERGE` does **not** enforce uniqueness for inserts.
+- **Transactions:** Do not mix DDL into an explicit DML transaction expecting `ROLLBACK` to undo the DDL; Snowflake DDL implicitly commits.
+- **Security:** Use synthetic data and least privilege; do not run sample mutations against real customer or patient records.
+
+### Troubleshooting
+
+If a join returns too many rows, count duplicates on **both** join inputs and inspect the predicate. If latest-row results vary, add a stable unique tie-breaker. If MERGE fails, check duplicate source keys and target matches. If counts differ from the lab expectations, check whether setup inserts were rerun. If queries are slow, distinguish queueing from execution and investigate Query Profile before resizing compute.
+
+## Review and execution status
+
+- **Content:** Reviewed and expanded with implementation rationale, expected outputs, and production controls.
+- **SQL:** Static review only; no live lab, benchmark, or DML execution.
+- **Production certification:** Requires environment-specific testing, privilege review, and change approval.
+
 ## 78. Production takeaways
 Do not use DISTINCT to hide broken joins. Understand cardinality before changing warehouse size. Use deterministic ROW_NUMBER ordering, QUALIFY for window filtering, UNION ALL when deduplication is unnecessary, and validate UPDATE/DELETE scope before execution. Verify account/role/database/schema before production mutation. Use query IDs/tags for investigation and Query Profile before assuming more compute is the answer.
 
 ## Technical references
-- https://docs.snowflake.com/en/sql-reference/sql/select
-- https://docs.snowflake.com/en/sql-reference/constructs/join
-- https://docs.snowflake.com/en/sql-reference/constructs/with
-- https://docs.snowflake.com/en/user-guide/functions-window-using
-- https://docs.snowflake.com/en/sql-reference/constructs/qualify
-- https://docs.snowflake.com/en/sql-reference/sql/merge
-- https://docs.snowflake.com/en/user-guide/ui-snowsight-activity
+
+Official Snowflake documentation supporting the concepts, SQL syntax, and safety notes:
+
+- SELECT and query processing: https://docs.snowflake.com/en/sql-reference/sql/select
+- JOIN syntax and semantics: https://docs.snowflake.com/en/sql-reference/constructs/join
+- WITH and common table expressions: https://docs.snowflake.com/en/sql-reference/constructs/with
+- Window functions and frames: https://docs.snowflake.com/en/user-guide/functions-window-using
+- QUALIFY execution order: https://docs.snowflake.com/en/sql-reference/constructs/qualify
+- MERGE, duplicate source rows, and nondeterminism: https://docs.snowflake.com/en/sql-reference/sql/merge
+- Snowsight query history and activity: https://docs.snowflake.com/en/user-guide/ui-snowsight-activity
