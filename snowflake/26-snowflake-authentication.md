@@ -1,5 +1,16 @@
 # 26 — Snowflake Authentication
 
+**Review status:** Canonical editorial and static SQL/security review; live Snowflake authentication tests deferred.
+
+## Learning objectives, prerequisites, and workflow
+
+Distinguish authentication from authorization, choose supported human versus service authentication, understand authentication policies and MFA, safely provision and rotate RSA public keys, investigate login history, and recover without exposing credentials.
+
+**Prerequisites:** Chapters 01–25, basic Snowflake RBAC, access to a non-production account, and an approved identity/security administrator. User creation, key assignment, and policy changes are **account-level security operations**, not ordinary schema labs.
+
+**Safe workflow:** Confirm current role and existing identity → approve identity class and auth method → create only a dedicated lab user → configure authentication and least-privilege access → verify with the intended client → inspect login evidence → test rotation → remove only owned lab credentials. No commands were executed during this review.
+
+
 ## Overview
 
 Authentication answers one fundamental question: **Who are you?**
@@ -89,8 +100,12 @@ Snowflake users are account-level objects representing identities that can inter
 ## 5. Create a User
 
 ```sql
+-- Illustrative human-user DDL only; require approved account-level privileges.
+-- Replace placeholders with approved, pre-existing role and warehouse.
 CREATE USER tutorial_user
+    TYPE = PERSON
     PASSWORD = '<temporary-secure-password>'
+    MUST_CHANGE_PASSWORD = TRUE
     DEFAULT_ROLE = tutorial_role
     DEFAULT_WAREHOUSE = tutorial_wh;
 ```
@@ -145,7 +160,7 @@ Avoid using an employee account for both human access and production automation.
 
 If the employee leaves or the account is disabled, production automation can break.
 
-Prefer dedicated workload identities.
+Prefer dedicated workload identities. Snowflake user `TYPE` matters: use `PERSON` for humans and `SERVICE` for non-interactive machine identities. Service users are not a password/MFA bypass for people; choose supported key-pair, OAuth, workload identity federation, or programmatic access tokens according to policy. Review legacy-user migration and current restrictions before changing existing user types.
 
 ---
 
@@ -279,7 +294,7 @@ The public key is assigned to the Snowflake user.
 Example using OpenSSL:
 
 ```bash
-openssl genrsa 2048 | openssl pkcs8 -topk8 -inform PEM -out rsa_key.p8
+openssl genrsa 2048 | openssl pkcs8 -topk8 -v2 aes-256-cbc -inform PEM -out rsa_key.p8
 ```
 
 Generate the public key:
@@ -288,7 +303,7 @@ Generate the public key:
 openssl rsa -in rsa_key.p8 -pubout -out rsa_key.pub
 ```
 
-Use organizationally approved cryptographic standards and key-management procedures.
+The command produces an **encrypted PKCS#8 private key** and prompts for a passphrase. Protect the passphrase separately and use an approved key store. Use organizationally approved cryptographic standards and key-management procedures.
 
 ---
 
@@ -422,17 +437,19 @@ Not every authentication method is supported identically by every client/version
 ```python
 import snowflake.connector
 
+import os
+
 conn = snowflake.connector.connect(
-    account="my_account",
-    user="my_user",
-    password="...",
+    account=os.environ["SNOWFLAKE_ACCOUNT"],
+    user=os.environ["SNOWFLAKE_USER"],
+    password=os.environ["SNOWFLAKE_PASSWORD"],
     warehouse="my_wh",
     database="my_db",
     schema="my_schema"
 )
 ```
 
-Do not hard-code the password in production code.
+This example reads a credential from the process environment for illustration only; an approved secret manager is preferable. Never log or print environment secrets, and close connections after use.
 
 ---
 
@@ -739,13 +756,23 @@ Use a non-production environment.
 
 ## 69. Create Lab User
 
+**Preflight and approval:** The example below creates an **account-level identity**. Confirm security-team approval, current role, and that the name is not in use. Do not alter a shared account or disable authentication policies for a tutorial.
+
+```sql
+SELECT CURRENT_ACCOUNT_NAME(), CURRENT_ROLE(), CURRENT_USER();
+SHOW USERS LIKE 'SNOWFLAKE_AUTH_LAB_USER';
+```
+
+Stop if a user already exists. The following password-based `PERSON` user is a controlled teaching example for initial enrollment; it is **not** a production service-account pattern. The lab should use a short-lived identity, an approved role, and a bounded cleanup window.
+
 ```sql
 CREATE USER snowflake_auth_lab_user
+    TYPE = PERSON
     PASSWORD = '<secure-temporary-password>'
     MUST_CHANGE_PASSWORD = TRUE;
 ```
 
-Use a secure temporary password generated according to organizational policy.
+Use a secure temporary password generated according to organizational policy. Snowflake may require MFA enrollment under the account's current policies; do not weaken policies to make the exercise easier.
 
 Do not commit it to the tutorial repository.
 
@@ -819,7 +846,7 @@ Update the client to use the second private key and validate:
 SELECT CURRENT_USER();
 ```
 
-Only after successful validation should the old key be retired.
+Only after successful validation should the old key be retired. For rotation, set `RSA_PUBLIC_KEY_2` to the new public-key body, test the new private key using the actual connector, and then remove the old `RSA_PUBLIC_KEY` property when approved. The two public-key slots allow overlap, not an indefinite exemption from rotation.
 
 ---
 
@@ -837,7 +864,7 @@ Capture timestamp, user, client, error, and authentication method, then investig
 DROP USER IF EXISTS snowflake_auth_lab_user;
 ```
 
-Securely remove lab private keys according to organizational key-handling procedures.
+Drop this user **only if you created it exclusively for this lab**, after verifying no sessions, grants, integrations, or workloads depend on it. Securely remove lab private keys according to organizational key-handling procedures; remove temporary secret-store copies and audit the cleanup.
 
 ---
 
@@ -891,6 +918,70 @@ Before a new application connects to Snowflake:
 - Failure runbook documented
 
 ---
+
+## Production-grade authentication controls and validation
+
+### Human versus service identity selection
+
+| Identity | Recommended default | Operational controls |
+|---|---|---|
+| Human analyst/engineer | `TYPE=PERSON`, enterprise SSO and MFA | Identity-provider lifecycle, phishing-resistant MFA where supported, session policy |
+| ETL/dbt/CI workload | `TYPE=SERVICE`, supported key-pair or workload identity federation | Least-privilege role, no interactive MFA, managed credential lifecycle |
+| OAuth application | Approved OAuth integration and supported user mapping | Audience, issuer, scopes, token expiry, revocation |
+| Emergency administrator | Dedicated, protected break-glass process | Strong authentication, monitoring, periodic access tests |
+
+**Policy nuance:** Authentication policy, network policy, MFA enforcement, and client compatibility are separate controls. Snowflake's MFA rollout and restrictions on password-only access can evolve; verify current account policy and user type before selecting a connection method. Programmatic access tokens are another supported option but require policy, lifetime, and revocation controls.
+
+### Read-only login investigation
+
+```sql
+SELECT EVENT_TIMESTAMP, USER_NAME, CLIENT_IP, REPORTED_CLIENT_TYPE,
+       IS_SUCCESS, ERROR_CODE, ERROR_MESSAGE
+FROM SNOWFLAKE.ACCOUNT_USAGE.LOGIN_HISTORY
+WHERE USER_NAME = 'SNOWFLAKE_AUTH_LAB_USER'
+  AND EVENT_TIMESTAMP >= DATEADD('day', -1, CURRENT_TIMESTAMP())
+ORDER BY EVENT_TIMESTAMP DESC;
+```
+
+Account Usage views can have latency and require appropriate imported/monitoring privileges. For near-real-time investigation, consider the supported `INFORMATION_SCHEMA.LOGIN_HISTORY` table function with a bounded window and the required monitoring privileges. Do not treat an absent recent Account Usage row as proof that no login attempt occurred.
+
+### RSA public-key fingerprint validation
+
+After assigning the **public** key to the user, compare its documented SHA-256 fingerprint against the client-side key fingerprint. Never paste a private key into SQL or ticket attachments.
+
+```sql
+DESC USER SNOWFLAKE_AUTH_LAB_USER;
+```
+
+Review `RSA_PUBLIC_KEY_FP` and `RSA_PUBLIC_KEY_2_FP` where available, as well as user `TYPE`, disabled status, and assigned policies. Confirm that the intended connector supports the chosen private-key encoding and passphrase mechanism.
+
+### Incident decision matrix
+
+| Symptom | First evidence | Safe response |
+|---|---|---|
+| Invalid credentials | Login history error and client method | Verify identity and policy; avoid blind resets |
+| Key-pair failure | Public-key fingerprint, key slot, connector config | Compare keys without exposing private material |
+| SSO failure | IdP events, federation mapping, MFA | Diagnose IdP and Snowflake independently |
+| OAuth failure | Token issuer/audience/expiry and integration | Refresh or revoke according to approved flow |
+| Kubernetes-only failure | Secret mount, file permissions, clock, network | Compare deployed secret version and client |
+| Login works but SELECT fails | Current role and object grants | Investigate authorization, not authentication |
+| Suspected compromise | Security events, source IP, access history | Contain and preserve evidence with security team |
+
+### Production acceptance checklist
+
+Verify identity classification, owner, approved auth method, client compatibility, user/policy assignment, least-privilege grants, secret storage, dual-key rotation or token revocation, failed-login monitoring, recovery owner, and end-to-end testing from the actual workload runtime.
+
+**Execution status:** Static review only; no user was created, no key generated, no authentication attempted, no security policy changed, and no lab user deleted.
+
+## Official Snowflake references
+
+- [Authentication overview](https://docs.snowflake.com/en/user-guide/security-authentication)
+- [User types](https://docs.snowflake.com/en/user-guide/admin-user-management)
+- [Key-pair authentication and rotation](https://docs.snowflake.com/en/user-guide/key-pair-auth)
+- [Workload identity federation](https://docs.snowflake.com/en/user-guide/workload-identity-federation)
+- [Authentication policies](https://docs.snowflake.com/en/user-guide/authentication-policies)
+- [LOGIN_HISTORY](https://docs.snowflake.com/en/sql-reference/account-usage/login_history)
+- [CREATE USER](https://docs.snowflake.com/en/sql-reference/sql/create-user)
 
 # Acceptance Criteria
 
