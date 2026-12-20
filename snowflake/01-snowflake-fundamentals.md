@@ -4,6 +4,14 @@
 **Part:** 1 — Foundations & Architecture  
 **Goal:** Establish the Snowflake concepts needed for every later tutorial.
 
+## Learning objectives and prerequisites
+
+After this chapter, you should be able to explain Snowflake's storage, compute, and cloud services layers; distinguish databases, schemas, tables, roles, and warehouses; run basic SQL in an isolated lab; and verify the outcome before cleaning up.
+
+**Prerequisites:** Access to a non-production Snowflake account, a role permitted to create a training database/schema and warehouse, and a basic understanding of SQL. Warehouse creation, resumption, and query execution can incur charges. Do not use `ACCOUNTADMIN` for routine labs; request a dedicated least-privilege training role. The examples below have **not** been executed against a live Snowflake account as part of this documentation review.
+
+**Implementation workflow:** Confirm session identity and privileges → create isolated lab objects → choose compute → insert/query/update/delete sample rows → verify results → clean up only owned objects.
+
 ## 1. What is Snowflake?
 
 Snowflake is a cloud-native data platform for storing, processing, analyzing, and sharing structured, semi-structured, and unstructured data. A foundational architectural characteristic is the separation of persistent storage, compute, and cloud services.
@@ -111,14 +119,14 @@ View databases:
 SHOW DATABASES;
 ```
 
-Create and select a training database (use an isolated training account; the name must not belong to an existing application or another learner):
+Create and select a training database (use an isolated training account; confirm the name is not already used by an application or another learner). **Why:** a database is the top-level namespace for the exercise, keeping sample objects separate from application data:
 
 ```sql
 CREATE DATABASE SNOWFLAKE_TUTORIAL;
 USE DATABASE SNOWFLAKE_TUTORIAL;
 ```
 
-Create and select a schema:
+Create and select a schema. **Why:** a schema groups the sample table and gives the session a default namespace:
 
 ```sql
 CREATE SCHEMA LAB;
@@ -127,7 +135,7 @@ USE SCHEMA LAB;
 
 ## 5. Working with a Virtual Warehouse
 
-Create a small lab warehouse:
+Create a small lab warehouse. **Why:** a warehouse provides compute independently of storage. The X-Small size and 60-second auto-suspend limit idle consumption; `INITIALLY_SUSPENDED` avoids starting it at creation:
 
 ```sql
 CREATE WAREHOUSE TUTORIAL_WH
@@ -163,7 +171,7 @@ CREATE TABLE employees (
 );
 ```
 
-Insert records:
+Insert records. **Expected result:** three employee rows are added to the isolated table:
 
 ```sql
 INSERT INTO employees
@@ -174,16 +182,19 @@ VALUES
     (3, 'Carol', 'Analytics', 110000);
 ```
 
-Query:
+Query the rows to confirm that the insert succeeded:
 
 ```sql
-SELECT *
-FROM employees;
+SELECT employee_id, employee_name, department, salary
+FROM employees
+ORDER BY employee_id;
 ```
+
+**Expected result:** employee IDs 1, 2, and 3 appear, with salaries 120000, 115000, and 110000 respectively.
 
 ## 7. Basic DML Operations
 
-Update:
+Update only employee 1. **Why:** the `WHERE` predicate prevents changing every employee's salary:
 
 ```sql
 UPDATE employees
@@ -191,14 +202,14 @@ SET salary = 125000
 WHERE employee_id = 1;
 ```
 
-Delete:
+Delete only employee 3. **Why:** an unqualified `DELETE` would remove all rows:
 
 ```sql
 DELETE FROM employees
 WHERE employee_id = 3;
 ```
 
-Insert:
+Insert a fourth employee with an explicit timestamp:
 
 ```sql
 INSERT INTO employees
@@ -358,6 +369,35 @@ ORDER BY start_time DESC
 LIMIT 20;
 ```
 
+## Implementation validation and expected evidence
+
+Run these **read-only** checks after the DML examples, before cleanup:
+
+```sql
+SELECT
+    COUNT(*) AS employee_count,
+    COUNT_IF(employee_id = 1 AND salary = 125000) AS updated_employee_count,
+    COUNT_IF(employee_id = 3) AS deleted_employee_remaining,
+    COUNT_IF(employee_id = 4) AS inserted_employee_count
+FROM SNOWFLAKE_TUTORIAL.LAB.EMPLOYEES;
+```
+
+**Expected result:** `EMPLOYEE_COUNT = 3`, `UPDATED_EMPLOYEE_COUNT = 1`, `DELETED_EMPLOYEE_REMAINING = 0`, and `INSERTED_EMPLOYEE_COUNT = 1`. These checks assume each DML statement ran once against a fresh lab table; rerunning the insert can change the count.
+
+```sql
+SELECT CURRENT_DATABASE(), CURRENT_SCHEMA(), CURRENT_WAREHOUSE(), CURRENT_ROLE();
+```
+
+**Interpretation:** Confirm the intended lab namespace and warehouse before executing any additional write statement. If an object cannot be found, inspect session context and privileges before recreating it.
+
+## Production implementation considerations
+
+- **Security:** Grant only the minimum `USAGE` and object privileges needed. Use a training role and avoid using production data or credentials in examples.
+- **Performance:** Isolate ingestion and reporting warehouses when workloads interfere; use Query Profile and query history to identify the bottleneck before resizing.
+- **Cost:** Warehouse compute is billed when running; auto-suspend reduces idle time but does not make execution free. Review warehouse ownership and consumption.
+- **Change safety:** Verify the active account, role, database, schema, and target rows before `UPDATE`, `DELETE`, or `DROP`.
+- **Observability:** `ACCOUNT_USAGE` is delayed and requires appropriate access; use recent query history interfaces for immediate triage.
+
 ## 13. Cleanup
 
 **Safety:** Run cleanup only in your isolated lab environment after verifying the current account and object ownership. Do not drop a shared database or warehouse. The statements below remove the lab table and warehouse, but intentionally preserve the database and schema in case other tutorials use them.
@@ -397,6 +437,12 @@ Snowflake
 ```
 
 The most important foundation is the separation of storage and compute. Many later decisions about performance tuning, workload isolation, scaling, concurrency, and cost follow from this architecture.
+
+## Review and execution status
+
+- **Documentation:** reviewed and aligned to the canonical concept-to-implementation chapter structure.
+- **SQL:** static review only; sample statements and expected outcomes have not been executed in a live Snowflake lab in this pass.
+- **Production certification:** pending environment-specific privilege, edition, cost, and operational acceptance checks.
 
 ## Technical references
 
