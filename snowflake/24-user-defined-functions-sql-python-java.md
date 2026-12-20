@@ -1,5 +1,16 @@
 # 24 — User-Defined Functions — SQL/Python/Java
 
+**Review status:** Canonical editorial and static SQL/handler review. Live Snowflake execution deferred.
+
+## Learning objectives, prerequisites, and safety
+
+By the end of this chapter, select the simplest supported UDF language, define and test SQL/Python/Java handlers, explain SQL NULL versus JSON null, pin supported runtimes and dependencies, evaluate security/sharing constraints, and safely deploy or roll back a function.
+
+**Prerequisites:** Chapters 01–23; SQL basics; an isolated non-production schema; an approved warehouse; and CREATE FUNCTION/USAGE privileges. Python and Java examples execute **inside Snowflake**, not on your workstation. All examples are synthetic.
+
+**Implementation flow:** Verify context and object ownership → create functions without replacing existing names → run scalar and NULL tests → compare SQL/Python results → inspect signatures and query history → review cost/security → optionally remove only lab-owned objects.
+
+
 ## Overview
 
 Snowflake User-Defined Functions (UDFs) allow reusable custom logic to be called directly from SQL.
@@ -76,7 +87,7 @@ Scalar UDFs can be used in SELECT statements and other SQL expressions according
 ## 4. Basic SQL UDF
 
 ```sql
-CREATE OR REPLACE FUNCTION snowflake_tutorial.raw.add_tax(
+CREATE FUNCTION snowflake_tutorial.raw.add_tax(
     amount NUMBER,
     tax_rate NUMBER
 )
@@ -101,7 +112,7 @@ Expected result: 108.
 ## 5. Use SQL UDF with Table Data
 
 ```sql
-CREATE OR REPLACE TABLE snowflake_tutorial.raw.orders_udf_lab (
+CREATE TABLE snowflake_tutorial.raw.orders_udf_lab (
     order_id NUMBER,
     amount   NUMBER(12,2)
 );
@@ -124,7 +135,7 @@ FROM snowflake_tutorial.raw.orders_udf_lab;
 ## 6. SQL UDF for String Normalization
 
 ```sql
-CREATE OR REPLACE FUNCTION snowflake_tutorial.raw.normalize_email(
+CREATE FUNCTION snowflake_tutorial.raw.normalize_email(
     email VARCHAR
 )
 RETURNS VARCHAR
@@ -164,7 +175,7 @@ Determine whether a NULL input should return NULL, a default value, or an error 
 ## 9. Explicit NULL Handling
 
 ```sql
-CREATE OR REPLACE FUNCTION snowflake_tutorial.raw.normalize_email_safe(
+CREATE FUNCTION snowflake_tutorial.raw.normalize_email_safe(
     email VARCHAR
 )
 RETURNS VARCHAR
@@ -217,7 +228,7 @@ Potential use cases include advanced text processing, custom parsing, specialize
 ## 14. Basic Python UDF
 
 ```sql
-CREATE OR REPLACE FUNCTION snowflake_tutorial.raw.python_upper(
+CREATE FUNCTION snowflake_tutorial.raw.python_upper(
     input_string VARCHAR
 )
 RETURNS VARCHAR
@@ -240,7 +251,7 @@ SELECT snowflake_tutorial.raw.python_upper('snowflake');
 
 Expected: SNOWFLAKE.
 
-Runtime versions evolve over time. Always verify currently supported Python runtimes before production deployment. Pin and review third-party package versions where used; test the same runtime and dependencies in non-production before rollout. A Python UDF runs in Snowflake-managed execution, not in your local Python environment, so local imports and network access must not be assumed.
+The example pins Python 3.12, which is currently supported. Runtime versions evolve; verify current supported Python runtimes before production deployment. Pin and review third-party package versions where used; test the same runtime and dependencies in non-production before rollout. A Python UDF runs in Snowflake-managed execution, not in your local Python environment, so local imports and network access must not be assumed.
 
 ---
 
@@ -248,7 +259,7 @@ Runtime versions evolve over time. Always verify currently supported Python runt
 
 The HANDLER identifies the Python function Snowflake invokes.
 
-The handler signature must align with the UDF definition.
+The handler signature must align with the UDF definition, including input and return types; Python handler names are case-sensitive. Pin a supported `RUNTIME_VERSION` and reviewed `PACKAGES` versions when dependencies are required. Snowflake validates some Python handler properties at CREATE time, but test invocation as well.
 
 ---
 
@@ -270,14 +281,14 @@ def normalize_name(value):
     return value.strip().lower()
 ```
 
-NULL handling should be tested explicitly.
+NULL handling should be tested explicitly. For ordinary SQL types, Python receives SQL NULL as `None`; VARIANT can distinguish SQL NULL from JSON `null`, so a VARIANT handler must test both cases.
 
 ---
 
 ## 18. Python UDF Example — Normalize Name
 
 ```sql
-CREATE OR REPLACE FUNCTION snowflake_tutorial.raw.normalize_name_py(
+CREATE FUNCTION snowflake_tutorial.raw.normalize_name_py(
     value VARCHAR
 )
 RETURNS VARCHAR
@@ -324,7 +335,7 @@ Track Python runtime, package, package version, function source, and deployment 
 
 Some workloads may require code or packages staged outside the inline handler.
 
-Keep external dependencies controlled and versioned. Do not overwrite shared dependency artifacts casually.
+Keep external dependencies controlled and versioned. Do not overwrite shared dependency artifacts casually. Python/Java UDFs and objects that depend on them have documented Secure Data Sharing restrictions; assess these before designing a cross-account interface.
 
 ---
 
@@ -406,7 +417,7 @@ $$
 $$;
 ```
 
-Supported runtime versions change over time. Verify current Snowflake documentation before selecting a production runtime.
+Snowflake currently documents Java 11, 17, and 21 support. Verify current runtime availability before deployment. This section's ellipsis is a **conceptual sketch, not runnable DDL**; use the complete Java example in the production notes below.
 
 ---
 
@@ -805,6 +816,17 @@ Avoid reimplementing built-ins, complex Python for simple SQL, broad exception h
 
 ## 65. Lab Objective
 
+**Preflight:** Use an exclusively owned `SNOWFLAKE_TUTORIAL.RAW` namespace. Do not assume `CREATE SCHEMA IF NOT EXISTS` establishes ownership, and do not replace existing shared functions or tables. Check before running any DDL:
+
+```sql
+SELECT CURRENT_ACCOUNT_NAME(), CURRENT_ROLE(), CURRENT_WAREHOUSE(),
+       CURRENT_DATABASE(), CURRENT_SCHEMA();
+SHOW USER FUNCTIONS IN SCHEMA SNOWFLAKE_TUTORIAL.RAW;
+SHOW TABLES IN SCHEMA SNOWFLAKE_TUTORIAL.RAW;
+```
+
+Stop if `CLEAN_TEXT_SQL(VARCHAR)`, `CLEAN_TEXT_PYTHON(VARCHAR)`, or `UDF_TEST_DATA` already exists for another workflow. A SQL function and a Python function are not interchangeable for sharing, packaging, performance, or runtime maintenance.
+
 Create and test a SQL UDF, Python UDF, NULL handling, table-based invocation, performance comparison, and failure troubleshooting.
 
 ---
@@ -812,7 +834,7 @@ Create and test a SQL UDF, Python UDF, NULL handling, table-based invocation, pe
 ## 66. Create SQL UDF
 
 ```sql
-CREATE OR REPLACE FUNCTION snowflake_tutorial.raw.clean_text_sql(
+CREATE FUNCTION snowflake_tutorial.raw.clean_text_sql(
     input_value VARCHAR
 )
 RETURNS VARCHAR
@@ -851,7 +873,7 @@ Expected: NULL.
 Use a currently supported Python runtime in your Snowflake account.
 
 ```sql
-CREATE OR REPLACE FUNCTION snowflake_tutorial.raw.clean_text_python(
+CREATE FUNCTION snowflake_tutorial.raw.clean_text_python(
     input_value VARCHAR
 )
 RETURNS VARCHAR
@@ -879,7 +901,7 @@ SELECT snowflake_tutorial.raw.clean_text_python(
 ## 69. Create Test Table
 
 ```sql
-CREATE OR REPLACE TABLE snowflake_tutorial.raw.udf_test_data (
+CREATE TABLE snowflake_tutorial.raw.udf_test_data (
     id    NUMBER,
     value VARCHAR
 );
@@ -907,6 +929,18 @@ ORDER BY id;
 ```
 
 Validate that both implementations produce the intended business result.
+
+**Expected results:** ID 1 → `alpha`; ID 2 → `beta`; ID 3 → SQL NULL in both result columns; ID 4 → `gamma`. The two implementations should agree on all four rows.
+
+```sql
+SELECT COUNT(*) AS MISMATCHES
+FROM SNOWFLAKE_TUTORIAL.RAW.UDF_TEST_DATA
+WHERE SNOWFLAKE_TUTORIAL.RAW.CLEAN_TEXT_SQL(VALUE)
+      IS DISTINCT FROM
+      SNOWFLAKE_TUTORIAL.RAW.CLEAN_TEXT_PYTHON(VALUE);
+```
+
+Expected: `MISMATCHES=0` on the clean synthetic lab.
 
 ---
 
@@ -947,9 +981,75 @@ DROP FUNCTION IF EXISTS
 snowflake_tutorial.raw.clean_text_python(VARCHAR);
 ```
 
-Only clean up lab objects that are no longer needed.
+Only clean up lab objects that are exclusively owned by this lab, after verifying no views, tasks, or queries depend on them. The lab also creates `UDF_TEST_DATA`, which must be removed separately if owned by the exercise:
+
+```sql
+DROP TABLE IF EXISTS SNOWFLAKE_TUTORIAL.RAW.UDF_TEST_DATA;
+```
+
+Do not drop the shared schema, database, warehouse, or unrelated functions.
 
 ---
+
+## Java UDF — complete minimal example
+
+Use a currently supported Java runtime. This example uses a static handler, no external JAR, and no dependencies:
+
+```sql
+CREATE FUNCTION SNOWFLAKE_TUTORIAL.RAW.NORMALIZE_JAVA(INPUT_VALUE VARCHAR)
+RETURNS VARCHAR
+LANGUAGE JAVA
+RUNTIME_VERSION = '17'
+HANDLER = 'TextHandler.normalize'
+AS
+$
+class TextHandler {
+  public static String normalize(String value) {
+    if (value == null) return null;
+    return value.trim().toLowerCase(java.util.Locale.ROOT);
+  }
+}
+$;
+
+SELECT SNOWFLAKE_TUTORIAL.RAW.NORMALIZE_JAVA('  ALPHA  ') AS NORMALIZED;
+SELECT SNOWFLAKE_TUTORIAL.RAW.NORMALIZE_JAVA(NULL) AS NULL_RESULT;
+```
+
+Expected: `alpha`, then SQL NULL. **Java type mapping, handler signatures, runtime versions, and package/JAR availability must be validated in the target account.** Do not use an unrestricted default-locale conversion for a canonical normalization contract.
+
+For an exclusively lab-owned function, optional cleanup:
+
+```sql
+DROP FUNCTION IF EXISTS SNOWFLAKE_TUTORIAL.RAW.NORMALIZE_JAVA(VARCHAR);
+```
+
+## Production UDF decision and acceptance controls
+
+| Question | Recommended validation |
+|---|---|
+| Can native SQL express the logic? | Compare built-in expression against SQL UDF and handler UDF |
+| Is NULL behavior explicit? | Test SQL NULL, empty strings, and VARIANT JSON null separately |
+| Are results reproducible? | Test determinism and pin runtimes/dependencies |
+| Is the UDF shareable? | Check language-specific Secure Data Sharing limitations |
+| Can the handler access files/secrets? | Review IMPORTS, USAGE grants, and external access integrations |
+| Is performance acceptable? | Benchmark realistic row counts and inspect Query Profile |
+| Is the deployment safe? | Version signatures, review dependencies, preserve rollback source |
+
+**Security caveat:** Granting USAGE on a Python or Java UDF can expose imported-file contents to code executed in the same statement under documented conditions. Avoid placing credentials in staged import files. External network access is not implicitly available; configure approved integrations and secrets where required.
+
+**Error handling:** A broad `except: return None` masks failures. Test handler exceptions, malformed Unicode, overflow, memory/time limits, and type conversion. Validate package provenance and permissions before enabling UDFs in production pipelines.
+
+**Execution status:** Documentation and SQL/handler code reviewed statically only. No Snowflake DDL, Python/Java handler, benchmark, or cleanup was executed. Production readiness requires runtime testing, security review, representative performance results, and dependency/signature regression tests.
+
+## Official Snowflake references
+
+- [User-defined functions overview](https://docs.snowflake.com/en/developer-guide/udf/udf-overview)
+- [Creating UDFs](https://docs.snowflake.com/en/developer-guide/udf/udf-creating-sql)
+- [SQL UDF introduction](https://docs.snowflake.com/en/developer-guide/udf/sql/udf-sql-introduction)
+- [Python UDF design and NULL handling](https://docs.snowflake.com/en/developer-guide/udf/python/udf-python-designing)
+- [Python UDF limitations](https://docs.snowflake.com/en/developer-guide/udf/python/udf-python-limitations)
+- [Java UDF introduction](https://docs.snowflake.com/en/developer-guide/udf/java/udf-java-introduction)
+- [Java UDF limitations](https://docs.snowflake.com/en/developer-guide/udf/java/udf-java-limitations)
 
 ## 75. Acceptance Criteria
 
