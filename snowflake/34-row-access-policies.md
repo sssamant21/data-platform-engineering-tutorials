@@ -1,5 +1,16 @@
 # 34 — Row Access Policies
 
+**Review status:** Canonical editorial, security, and static SQL review; live Snowflake tests deferred.
+
+## Learning objectives, prerequisites, and safe workflow
+
+Learn to implement fail-closed row filtering, secure entitlement mappings, reason about role inheritance, and test tenant isolation across SQL, BI, and application paths.
+
+**Prerequisites:** Chapters 01–33; an approved non-production Snowflake account, dedicated lab warehouse, security-governance administrator, and separate least-privileged test identities. **A row access policy is not a substitute for tenant-aware authentication, RBAC, or environment isolation.**
+
+**Safe workflow:** Inventory names and role grants → create isolated synthetic tables → grant least-privilege access → attach policy → test independent identities with secondary roles disabled → validate mapping changes and policy references → clean up only owned resources.
+
+
 ## Overview
 
 Dynamic Data Masking controls **what value a user sees in a column**.
@@ -281,7 +292,7 @@ RETURNS BOOLEAN ->
     OR EXISTS (
         SELECT 1
         FROM governance_db.security.region_entitlements e
-        WHERE e.region = region
+        WHERE e.region = row_region
           AND IS_ROLE_IN_SESSION(e.role_name)
     );
 ```
@@ -828,24 +839,36 @@ Then validate access in non-production.
 
 ## 92. Create Database
 
+**Mandatory preflight:** The lab creates an account-level database and roles. Obtain approval, identify three separate test users, and check for collisions. Do not replace or drop any shared resources.
+
 ```sql
-CREATE OR REPLACE DATABASE row_access_lab;
+SELECT CURRENT_ACCOUNT_NAME(), CURRENT_USER(), CURRENT_ROLE(), CURRENT_WAREHOUSE();
+SHOW DATABASES LIKE 'ROW_ACCESS_LAB';
+SHOW ROLES LIKE 'ROW_LAB_EAST';
+SHOW ROLES LIKE 'ROW_LAB_WEST';
+SHOW ROLES LIKE 'ROW_LAB_ADMIN';
+```
+
+Stop if any name is already in use. Run creation and grant administration under authorized governance roles, not an analyst account.
+
+```sql
+CREATE DATABASE row_access_lab;
 ```
 
 ## 93. Create Schemas
 
 ```sql
-CREATE OR REPLACE SCHEMA
+CREATE SCHEMA
 row_access_lab.data;
 
-CREATE OR REPLACE SCHEMA
+CREATE SCHEMA
 row_access_lab.governance;
 ```
 
 ## 94. Create Customer Table
 
 ```sql
-CREATE OR REPLACE TABLE
+CREATE TABLE
 row_access_lab.data.customer (
     customer_id NUMBER,
     region STRING,
@@ -873,12 +896,32 @@ CREATE ROLE row_lab_west;
 CREATE ROLE row_lab_admin;
 ```
 
-Grant required database/schema/table privileges according to the lab role hierarchy.
+Grant the three roles read-only access to the synthetic table and a dedicated lab warehouse. Grant role memberships to **separate designated test identities**, replacing placeholders:
+
+```sql
+GRANT USAGE ON DATABASE row_access_lab TO ROLE row_lab_east;
+GRANT USAGE ON DATABASE row_access_lab TO ROLE row_lab_west;
+GRANT USAGE ON DATABASE row_access_lab TO ROLE row_lab_admin;
+GRANT USAGE ON SCHEMA row_access_lab.data TO ROLE row_lab_east;
+GRANT USAGE ON SCHEMA row_access_lab.data TO ROLE row_lab_west;
+GRANT USAGE ON SCHEMA row_access_lab.data TO ROLE row_lab_admin;
+GRANT SELECT ON TABLE row_access_lab.data.customer TO ROLE row_lab_east;
+GRANT SELECT ON TABLE row_access_lab.data.customer TO ROLE row_lab_west;
+GRANT SELECT ON TABLE row_access_lab.data.customer TO ROLE row_lab_admin;
+GRANT USAGE ON WAREHOUSE <approved_lab_warehouse> TO ROLE row_lab_east;
+GRANT USAGE ON WAREHOUSE <approved_lab_warehouse> TO ROLE row_lab_west;
+GRANT USAGE ON WAREHOUSE <approved_lab_warehouse> TO ROLE row_lab_admin;
+GRANT ROLE row_lab_east TO USER <approved_east_test_user>;
+GRANT ROLE row_lab_west TO USER <approved_west_test_user>;
+GRANT ROLE row_lab_admin TO USER <approved_admin_test_user>;
+```
+
+This block is a template until warehouse and user names are approved. Do not grant the admin role to the regional test identities. The entitlement table should remain writable only by the designated governance administrator; regional users need no direct SELECT on it for policy evaluation.
 
 ## 97. Create Entitlement Table
 
 ```sql
-CREATE OR REPLACE TABLE
+CREATE TABLE
 row_access_lab.governance.region_entitlements (
     role_name STRING,
     region STRING
@@ -898,15 +941,15 @@ VALUES
 ## 99. Create Row Access Policy
 
 ```sql
-CREATE OR REPLACE ROW ACCESS POLICY
+CREATE ROW ACCESS POLICY
 row_access_lab.governance.region_policy
-AS (region STRING)
+AS (row_region STRING)
 RETURNS BOOLEAN ->
     IS_ROLE_IN_SESSION('ROW_LAB_ADMIN')
     OR EXISTS (
         SELECT 1
         FROM row_access_lab.governance.region_entitlements e
-        WHERE e.region = region
+        WHERE e.region = row_region
           AND IS_ROLE_IN_SESSION(e.role_name)
     );
 ```
@@ -924,9 +967,11 @@ ON (region);
 
 ## 101. Test East Role
 
-Using ROW_LAB_EAST:
+Log in as the designated East test identity and isolate secondary roles:
 
 ```sql
+USE ROLE row_lab_east;
+USE SECONDARY ROLES NONE;
 SELECT *
 FROM row_access_lab.data.customer
 ORDER BY customer_id;
@@ -943,7 +988,7 @@ No West or South rows should appear.
 
 ## 102. Test West Role
 
-Using ROW_LAB_WEST, expected:
+Log in as the designated West test identity, run `USE ROLE row_lab_west;` and `USE SECONDARY ROLES NONE;`, then query the table. Expected:
 
 ```text
 1002 | WEST | Robert Example
@@ -953,11 +998,11 @@ No East or South rows should appear.
 
 ## 103. Test Admin
 
-Using ROW_LAB_ADMIN, all four rows should be visible.
+Log in as the separate designated admin test identity, run `USE ROLE row_lab_admin;` and `USE SECONDARY ROLES NONE;`, then query the table. All four synthetic rows should be visible. Never use ACCOUNTADMIN to prove a regional role's isolation.
 
 ## 104. Negative Test
 
-As East:
+As the East test identity with `ROW_LAB_EAST` active and secondary roles disabled:
 
 ```sql
 SELECT *
@@ -978,7 +1023,7 @@ VALUES
     ('ROW_LAB_EAST', 'SOUTH');
 ```
 
-Retest. The East role should now see EAST and SOUTH.
+Retest as the East test identity. Expect three rows: customer IDs 1001, 1003, 1004. This mapping INSERT is a security change; perform only under the governance administrator.
 
 ## 106. Remove Entitlement
 
@@ -989,11 +1034,11 @@ WHERE role_name = 'ROW_LAB_EAST'
   AND region = 'SOUTH';
 ```
 
-Retest. SOUTH should disappear.
+Retest as the East test identity. Expect exactly two rows: customer IDs 1001 and 1004. Reconcile the mapping table to ensure no duplicate entitlement still grants SOUTH.
 
 ## 107. Remove Policy Test
 
-In the controlled lab only:
+**Optional high-risk demonstration — skip by default.** Even synthetic tables can be queried by other sessions during the gap. If specifically approved, perform only on an exclusively owned disposable table, with immediate reattachment and verification. **Never remove the policy on production or real tenant/PHI data.**
 
 ```sql
 ALTER TABLE row_access_lab.data.customer
@@ -1025,7 +1070,7 @@ DROP ROLE IF EXISTS row_lab_west;
 DROP ROLE IF EXISTS row_lab_admin;
 ```
 
-Follow dependency-safe cleanup order.
+These DROP statements are destructive. Before running, verify the database and roles were created exclusively for the lab and have no other users, grants, or dependencies. Revoke lab user-role grants first; do not drop shared account roles or data.
 
 ---
 
@@ -1075,6 +1120,68 @@ Follow dependency-safe cleanup order.
 - Exposure investigation process
 
 ---
+
+## Production validation, policy references, and tenant-isolation controls
+
+### Read-only metadata inspection
+
+```sql
+SELECT CURRENT_USER(), CURRENT_ROLE(), CURRENT_SECONDARY_ROLES();
+SHOW ROW ACCESS POLICIES IN SCHEMA row_access_lab.governance;
+SHOW GRANTS TO ROLE ROW_LAB_EAST;
+SHOW GRANTS TO ROLE ROW_LAB_WEST;
+SHOW GRANTS TO ROLE ROW_LAB_ADMIN;
+SELECT *
+FROM TABLE(row_access_lab.INFORMATION_SCHEMA.POLICY_REFERENCES(
+  REF_ENTITY_NAME => 'ROW_ACCESS_LAB.DATA.CUSTOMER',
+  REF_ENTITY_DOMAIN => 'TABLE'
+));
+```
+
+These queries require appropriate metadata visibility and assume the lab objects exist. Validate the row-access policy association and its protected `REGION` column. `CURRENT_ROLE()` does not capture all secondary roles; `IS_ROLE_IN_SESSION` can reflect active/inherited role context. **Disabling secondary roles does not remove privileges inherited by the primary role.**
+
+### Expected lab outcomes
+
+| Identity or change | Visible customer IDs |
+|---|---|
+| East test user | 1001, 1004 |
+| West test user | 1002 |
+| Separate lab admin | 1001, 1002, 1003, 1004 |
+| East explicitly requests WEST | No rows |
+| East granted SOUTH temporarily | 1001, 1003, 1004 |
+| SOUTH entitlement revoked | 1001, 1004 |
+
+A query returning zero rows is not proof of correct security unless the same identity can read its allowed rows. Check role activation, warehouse access, and current entitlements separately.
+
+### Production tenant isolation requirements
+
+- Use the **actual Snowflake session identity** or approved entitlement context. A shared BI/service account does not automatically represent individual end users.
+- Protect mapping tables with restricted write access, change approval, audit evidence, and reconciliation against the authoritative tenant entitlement system.
+- Canonicalize tenant/region identifiers and fail closed for `NULL`, unknown, stale, or revoked entitlements.
+- Validate application connection pooling, session reuse, role switching, secure views, shares, and masking interactions.
+- For healthcare workloads, require privacy/security approval and test for cross-organization/tenant access using synthetic records.
+- Benchmark representative queries; optimize mappings without dropping security controls.
+
+### Incident decision matrix
+
+| Symptom | First check | Safe action |
+|---|---|---|
+| Tenant sees another tenant's rows | Policy attachment, entitlement mapping, active roles | Contain access, preserve query evidence, engage privacy/security |
+| Allowed rows missing | Mapping values, NULLs, role inheritance | Correct approved entitlement only |
+| BI user sees broad rows | Shared service identity and connection pool | Redesign identity propagation and policy |
+| Policy query fails | Mapping object visibility, SQL type, dependencies | Restore last approved secure policy |
+| Performance regression | Query Profile and mapping design | Optimize while preserving filtering |
+
+**Execution status:** Static documentation/SQL review only. No roles, policies, entitlements, tables, or user sessions were created or changed; live positive/negative testing deferred.
+
+## Official Snowflake references
+
+- [Row access policies](https://docs.snowflake.com/en/user-guide/security-row-intro)
+- [CREATE ROW ACCESS POLICY](https://docs.snowflake.com/en/sql-reference/sql/create-row-access-policy)
+- [ALTER TABLE row access policy](https://docs.snowflake.com/en/sql-reference/sql/alter-table)
+- [POLICY_REFERENCES](https://docs.snowflake.com/en/sql-reference/functions/policy_references)
+- [IS_ROLE_IN_SESSION](https://docs.snowflake.com/en/sql-reference/functions/is_role_in_session)
+- [Understanding row access policy evaluation](https://docs.snowflake.com/en/user-guide/security-row-intro#understanding-row-access-policy-evaluation)
 
 # Acceptance Criteria
 
