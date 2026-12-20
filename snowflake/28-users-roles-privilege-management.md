@@ -1,5 +1,14 @@
 # 28 — Users, Roles & Privilege Management
 
+**Review status:** Canonical static SQL and security review; live Snowflake execution deferred.
+
+## Learning objectives, prerequisites, and safe workflow
+
+Manage human and service identities, roles, privileges, effective access, onboarding/offboarding, audits, and least-privilege positive/negative tests. Prerequisites: Chapters 01–27; approved non-production account; administrator-approved test identity and warehouse; privileges to create account-level users, roles, and databases.
+
+**Workflow:** Inventory existing names → approve account-level changes → create exclusively lab-owned objects → grant roles and configure authentication → test under the intended identity with secondary roles disabled → reconcile expected results → remove only verified lab resources.
+
+
 ## Overview
 
 Snowflake access management is not complete after designing an RBAC hierarchy.
@@ -61,6 +70,7 @@ Human and machine identities should be managed differently.
 
 ```sql
 CREATE USER jane_smith
+    TYPE = PERSON
     LOGIN_NAME = 'jane.smith'
     DISPLAY_NAME = 'Jane Smith'
     DEFAULT_ROLE = data_analyst
@@ -77,11 +87,12 @@ If enterprise SSO is used, do not create unnecessary standalone credentials.
 
 ```sql
 CREATE USER airflow_svc
+    TYPE = SERVICE
     DEFAULT_ROLE = airflow_role
     DEFAULT_WAREHOUSE = etl_wh;
 ```
 
-Then configure the approved non-interactive authentication mechanism.
+Then configure approved non-interactive authentication such as key-pair authentication or supported workload identity federation. Do not use an interactive human credential for automation.
 
 Avoid sharing a human user's identity with automation.
 
@@ -89,7 +100,7 @@ Avoid sharing a human user's identity with automation.
 
 ## 4. Human vs Service User
 
-Human users commonly use SSO/MFA and functional roles. Service users should use approved non-interactive authentication and dedicated service roles.
+Use `TYPE = PERSON` for human identities and `TYPE = SERVICE` for non-interactive workloads. A default role is a session preference, **not a role grant**: separately issue `GRANT ROLE ... TO USER`. Verify current authentication-policy and client restrictions.
 
 Keep these identity classes separate.
 
@@ -626,7 +637,7 @@ Do not stop at the first role found.
 
 ## 57. Effective Privileges
 
-A user's effective access may come from direct roles, inherited roles, secondary roles, database roles, PUBLIC, ownership, and administrative roles.
+Effective access can include activated secondary roles, inherited account roles, database roles granted through account roles, PUBLIC, and ownership. `CURRENT_ROLE()` alone is not the full effective privilege set; isolate negative tests with `USE SECONDARY ROLES NONE`.
 
 One user can therefore have multiple access paths.
 
@@ -875,12 +886,25 @@ Use a non-production environment.
 
 ## 82. Create Lab Objects
 
+**Mandatory preflight:** This lab changes account-level users, roles, and a database. Obtain security approval and confirm no name belongs to another workload. Stop on any collision.
+
 ```sql
-CREATE OR REPLACE DATABASE privilege_lab;
+SELECT CURRENT_ACCOUNT_NAME(), CURRENT_USER(), CURRENT_ROLE(), CURRENT_WAREHOUSE();
+SHOW DATABASES LIKE 'PRIVILEGE_LAB';
+SHOW ROLES LIKE 'PRIVILEGE_LAB_READER';
+SHOW ROLES LIKE 'PRIVILEGE_LAB_WRITER';
+SHOW ROLES LIKE 'PRIVILEGE_LAB_ENGINEER';
+SHOW USERS LIKE 'PRIVILEGE_LAB_USER';
+```
 
-CREATE OR REPLACE SCHEMA privilege_lab.app;
+Use unique names if other learners share the account. Do not replace or truncate existing resources.
 
-CREATE OR REPLACE TABLE privilege_lab.app.orders (
+```sql
+CREATE DATABASE privilege_lab;
+
+CREATE SCHEMA privilege_lab.app;
+
+CREATE TABLE privilege_lab.app.orders (
     order_id NUMBER,
     amount NUMBER
 );
@@ -947,10 +971,11 @@ The engineer now inherits read and write access.
 
 ```sql
 CREATE USER privilege_lab_user
+    TYPE = PERSON
     DEFAULT_ROLE = privilege_lab_reader;
 ```
 
-Configure authentication according to the lab environment's policy.
+Configure approved human authentication and MFA/SSO enrollment before attempting login. The default role must still be granted explicitly.
 
 ---
 
@@ -969,6 +994,7 @@ Execute the following as `privilege_lab_user` (or grant the reader role to the c
 
 ```sql
 USE ROLE privilege_lab_reader;
+USE SECONDARY ROLES NONE;
 
 SELECT *
 FROM privilege_lab.app.orders;
@@ -988,7 +1014,7 @@ WHERE order_id = 1;
 
 This should fail under the reader role.
 
-That failure proves least privilege is working.
+That failure proves least privilege only if it is specifically an UPDATE authorization denial, not a warehouse, authentication, or role-activation failure. The initial two orders must remain unchanged.
 
 ---
 
@@ -999,6 +1025,7 @@ GRANT ROLE privilege_lab_engineer
 TO USER privilege_lab_user;
 
 USE ROLE privilege_lab_engineer;
+USE SECONDARY ROLES NONE;
 ```
 
 ---
@@ -1014,7 +1041,7 @@ SET amount = 300
 WHERE order_id = 1;
 ```
 
-Both should succeed if all required privileges and warehouse access are configured.
+Both should succeed with the required privileges. Expect order 1 amount 300 and order 2 amount 250 afterward.
 
 ---
 
@@ -1025,7 +1052,7 @@ DELETE FROM privilege_lab.app.orders
 WHERE order_id = 2;
 ```
 
-This should still fail because DELETE was never granted.
+This should fail specifically for missing DELETE; confirm order 2 remains present.
 
 Inheritance does not create privileges that do not exist.
 
@@ -1082,7 +1109,7 @@ DROP ROLE IF EXISTS privilege_lab_writer;
 DROP ROLE IF EXISTS privilege_lab_reader;
 ```
 
-Clean up credentials or secrets created for the lab according to organizational procedures.
+**Destructive cleanup:** verify that every object and identity was created exclusively for this lab, has no external consumers, and is approved for deletion. Remove lab user grants and verify role dependencies before dropping roles. Preserve incident/audit evidence and securely retire lab credentials.
 
 ---
 
@@ -1147,6 +1174,54 @@ Clean up credentials or secrets created for the lab according to organizational 
 - Decommission procedure
 
 ---
+
+## Production validation and incident controls
+
+### Read-only authorization inspection
+
+```sql
+SELECT CURRENT_USER(), CURRENT_ROLE(), CURRENT_SECONDARY_ROLES(),
+       CURRENT_DATABASE(), CURRENT_SCHEMA(), CURRENT_WAREHOUSE();
+SHOW GRANTS TO USER PRIVILEGE_LAB_USER;
+SHOW GRANTS TO ROLE PRIVILEGE_LAB_READER;
+SHOW GRANTS TO ROLE PRIVILEGE_LAB_WRITER;
+SHOW GRANTS TO ROLE PRIVILEGE_LAB_ENGINEER;
+SHOW GRANTS OF ROLE PRIVILEGE_LAB_ENGINEER;
+SHOW GRANTS ON TABLE PRIVILEGE_LAB.APP.ORDERS;
+```
+
+These statements require appropriate visibility and assume the lab resources exist. Use current SHOW commands for immediate grants; Account Usage historical views can lag.
+
+### Expected lab results
+
+| Test | Expected |
+|---|---|
+| Initial orders | (1, 100), (2, 250) |
+| Reader SELECT | Allowed, returns 2 rows |
+| Reader UPDATE | Denied for missing UPDATE |
+| Engineer SELECT and UPDATE | Allowed; order 1 becomes 300 |
+| Engineer DELETE | Denied; order 2 remains 250 |
+| Writer role revoked from engineer | SELECT still allowed, UPDATE denied |
+| Cleanup | Only exclusively lab-owned objects and identity removed |
+
+For negative tests, execute `USE SECONDARY ROLES NONE` under the designated test identity; `USE ROLE` does not impersonate another user. An alternative account role or inherited grant can invalidate a denial test.
+
+### Lifecycle and production incident guidance
+
+Human users should be `TYPE=PERSON` with approved SSO/MFA. Non-interactive workloads should be `TYPE=SERVICE` with dedicated least-privilege roles and supported programmatic authentication. Record identity owner, environment, rotation/revocation method, and decommissioning dependency checks.
+
+If authentication fails, inspect login history and authentication policies before changing roles. If authorization fails, inspect current/secondary roles, database/schema USAGE, object privilege, and warehouse access. If access persists after a revoke, trace alternative roles, PUBLIC, future grants, and IaC reconciliation. During suspected compromise, coordinate containment and preserve evidence rather than deleting identities immediately.
+
+**Execution status:** Static review only. No Snowflake DDL, grants, authentication, login, negative test, or cleanup was executed. Production sign-off requires supervised least-privilege tests and security approval.
+
+## Official Snowflake references
+
+- [User management](https://docs.snowflake.com/en/user-guide/admin-user-management)
+- [CREATE USER](https://docs.snowflake.com/en/sql-reference/sql/create-user)
+- [ALTER USER](https://docs.snowflake.com/en/sql-reference/sql/alter-user)
+- [Access control overview](https://docs.snowflake.com/en/user-guide/security-access-control-overview)
+- [GRANT ROLE](https://docs.snowflake.com/en/sql-reference/sql/grant-role)
+- [SHOW GRANTS](https://docs.snowflake.com/en/sql-reference/sql/show-grants)
 
 # Acceptance Criteria
 
