@@ -1,5 +1,15 @@
 # 36 — Snowflake Query Processing Internals
 
+**Review status:** Canonical editorial, technical and static SQL review; live Snowflake execution deferred.
+
+## Learning objectives and prerequisites
+
+Trace a SQL statement from submission to result, distinguish compilation, warehouse provisioning, overload, blocking and execution, identify inefficient operators, and choose a targeted remediation based on measured latency and cost.
+
+**Prerequisites:** Chapters 01–35, basic SQL and Snowflake RBAC, an approved non-production account and an isolated lab warehouse. Use an authorized read-only monitoring role for production investigation; use a separate role with object creation privileges for synthetic lab data.
+
+The diagrams describe a conceptual model for standard Snowflake tables and warehouses, not a contractual sequence of internal implementation stages. Some operations use metadata, persisted results or serverless resources rather than the selected warehouse.
+
 ## Overview
 
 Troubleshooting Snowflake performance requires understanding what happens between submitting SQL and receiving the result.
@@ -205,7 +215,18 @@ After execution, Query Profile provides visibility into how Snowflake executed t
 
 This becomes one of the most important tools for performance troubleshooting.
 
-Chapter 37 covers Query Profile in depth.
+Chapter 37 covers Query Profile in depth. `EXPLAIN` returns a logical plan without executing the statement; it can be compiled without a running warehouse, and estimates of assigned partitions/bytes are not measured runtime statistics. Query Profile is the execution evidence. The optimizer can use runtime strategies that differ from the logical plan.
+
+For example:
+
+```sql
+EXPLAIN USING TEXT
+SELECT region, SUM(amount)
+FROM query_processing_lab.demo.sales
+GROUP BY region;
+```
+
+Run after the lab table exists.
 
 ---
 
@@ -271,7 +292,9 @@ Snowflake automatically organizes table data into micro-partitions. Applications
 
 ## 24. Metadata
 
-Snowflake maintains metadata about micro-partitions that can help determine whether partitions need to be scanned.
+For standard tables, a micro-partition represents roughly 50–500 MB of uncompressed columnar data; actual compressed size varies. Metadata includes column value ranges and other statistics, allowing the engine to skip partitions whose ranges cannot satisfy eligible predicates.
+
+For example, if date ranges are disjoint, a filter for October can skip partitions containing only September data. If every partition contains dates from both months, the same selective filter may still scan most partitions. **Row selectivity and partition pruning are not the same.** Column projection also reduces scanning of irrelevant columns. Hybrid tables use a different architecture.
 
 ## 25. Why This Matters
 
@@ -336,7 +359,7 @@ WHERE transaction_date >= '2026-10-01'
   AND transaction_date < '2026-10-02';
 ```
 
-A selective predicate may allow Snowflake to eliminate irrelevant data.
+A selective predicate may allow Snowflake to eliminate irrelevant data. For a timestamp column, prefer a typed half-open interval (start inclusive, end exclusive) with the correct timezone semantics. Avoid unnecessary casts or functions on filtered columns when equivalent direct comparisons are possible; optimizer rewrites are not guaranteed. Verify actual partitions scanned rather than assuming that any particular predicate guarantees pruning.
 
 ## 31. Broad Query
 
@@ -374,7 +397,7 @@ Join performance depends on input size, filter selectivity, join cardinality, da
 
 ## 35. Exploding Joins
 
-An unexpectedly many-to-many join can produce a massive intermediate result even when each input looks manageable.
+An unexpectedly many-to-many join can produce a massive intermediate result even when each input looks manageable. If 10 rows on one side and 20 rows on the other share one key, that key alone produces 200 matching rows. Confirm the intended grain and key uniqueness before joining. Do not remove duplicates blindly: a many-to-many relationship may be correct for the business model.
 
 ## 36. Symptoms
 
@@ -510,7 +533,7 @@ The query can be limited by the slowest portion.
 
 ## 52. Troubleshooting
 
-Look for uneven operator timing, unexpectedly large intermediate data, dominant key values, NULL-heavy join keys, and default/sentinel values.
+Look for uneven operator timing, unexpectedly large intermediate data, dominant key values, NULL-heavy join keys, and default/sentinel values. Ordinary equality joins do not match NULL to NULL; NULL-safe predicates or replacement of NULL with a sentinel can create different cardinality. These observations are clues, not proof of per-worker skew; inspect key frequencies and the query profile.
 
 ---
 
@@ -564,7 +587,7 @@ Remote Storage
 
 ## 58. Performance Impact
 
-Remote spilling is generally much more expensive than processing in memory and is an important performance signal.
+Substantial remote spilling is generally slower than in-memory processing and merits investigation. A small nonzero remote spill metric can also occur with Query Acceleration Service enabled for eligible queries; corroborate memory pressure using operator statistics and latency rather than diagnosing every nonzero value as an incident.
 
 ## 59. Typical Causes
 
@@ -606,7 +629,7 @@ If queue time is 90 seconds and execution is 10 seconds, the SQL executed quickl
 
 ## 64. Correct Diagnosis
 
-The primary issue is concurrency or warehouse capacity, not necessarily bad SQL.
+For overload queueing, the primary issue is concurrent demand relative to capacity, though expensive queries can cause that demand. Distinguish overload from provisioning/resume, repair, and transaction blocking (which has its own metric). Each requires a different response.
 
 ---
 
@@ -637,7 +660,7 @@ Separating workload classes can reduce interference.
 
 ## 68. Scaling Concurrency
 
-Multi-cluster warehouses can add clusters to handle concurrent workloads according to configuration. They primarily address concurrency rather than making a single query inherently faster.
+Multi-cluster warehouses (Enterprise Edition or higher) can add clusters to handle concurrent workloads according to configuration. They primarily address concurrency rather than making a single query inherently faster.
 
 ## 69. Important Distinction
 
@@ -701,7 +724,7 @@ Running warehouses can retain data locally to accelerate subsequent access. This
 
 ## 76. Warehouse Suspension
 
-When a warehouse suspends, local cache behavior differs from permanent table storage. Performance after resume may differ from a warm warehouse.
+Suspending a warehouse removes its data cache; permanent table data remains intact. After resume, the first scans may be slower. Balance the credit cost of idle compute against warm-cache benefits. Do not suspend a shared warehouse simply to benchmark cold-cache performance.
 
 ---
 
@@ -757,18 +780,7 @@ External dependency latency can contribute to query duration. A larger warehouse
 
 ## 85. User-Perceived Time
 
-Conceptually:
-
-```text
-Total Time
-   =
-Compilation
-+ Queueing
-+ Execution
-+ Coordination
-+ External Dependencies
-+ Result Delivery
-```
+Conceptually, end-to-end client latency includes submission, service-side processing and result transfer/fetch. Use `TOTAL_ELAPSED_TIME` for Snowflake's recorded statement duration (milliseconds), not as a substitute for client-observed latency. Compilation, execution, queueing and blocked time identify major contributors. External operations can already be reflected in execution time; do not sum overlapping measurements or presume an exact arithmetic identity.
 
 ## 86. Example A
 
@@ -941,25 +953,35 @@ Concurrency   Execution
 
 Create a dataset and observe how filtering, aggregation, joins, and sorting change query behavior.
 
-Use a non-production environment.
+Use an approved non-production environment, with fictional data only. Select a dedicated, budget-approved lab warehouse and an appropriate lab-creation role before running the following. Set a bounded statement timeout in a new disposable session and disable persisted result reuse for comparisons:
+
+```sql
+SELECT CURRENT_ACCOUNT_NAME(), CURRENT_ROLE(), CURRENT_WAREHOUSE();
+SHOW DATABASES LIKE 'QUERY_PROCESSING_LAB';
+ALTER SESSION SET STATEMENT_TIMEOUT_IN_SECONDS = 300;
+ALTER SESSION SET USE_CACHED_RESULT = FALSE;
+ALTER SESSION SET QUERY_TAG = 'SNOWFLAKE_CH36_LAB';
+```
+
+Stop if the lab database name already exists. Do not run this in a production session or use an administrative role by default. The examples create about one million synthetic fact rows, which still consume compute and storage.
 
 ## 109. Create Database
 
 ```sql
-CREATE OR REPLACE DATABASE query_processing_lab;
+CREATE DATABASE query_processing_lab;
 ```
 
 ## 110. Create Schema
 
 ```sql
-CREATE OR REPLACE SCHEMA
+CREATE SCHEMA
 query_processing_lab.demo;
 ```
 
 ## 111. Create Sales Table
 
 ```sql
-CREATE OR REPLACE TABLE
+CREATE TABLE
 query_processing_lab.demo.sales (
     transaction_id NUMBER,
     customer_id NUMBER,
@@ -982,7 +1004,7 @@ SELECT
         WHEN 2 THEN 'SOUTH'
         ELSE 'NORTH'
     END,
-    DATEADD(day, -MOD(row_num, 365), CURRENT_DATE()),
+    DATEADD(day, -MOD(row_num, 365), DATE '2026-10-01'),
     MOD(row_num, 10000) / 100.0
 FROM (
     SELECT ROW_NUMBER() OVER (ORDER BY SEQ4()) - 1 AS row_num
@@ -995,20 +1017,18 @@ The data is synthetic. A single generated `row_num` is reused across columns so 
 ## 113. Baseline Query
 
 ```sql
-SELECT *
+SELECT SUM(amount) AS total_amount
 FROM query_processing_lab.demo.sales;
 ```
 
-Do not unnecessarily return a full large result to a client in a real production test.
+This scans the relevant amount column without fetching one million rows. Compare these same-column aggregations to isolate the effect of the date filter. The deterministic synthetic data is interleaved by date, so a selective predicate may still touch many partitions.
 
 ## 114. Selective Query
 
 ```sql
-SELECT
-    customer_id,
-    amount
+SELECT SUM(amount) AS total_amount
 FROM query_processing_lab.demo.sales
-WHERE transaction_date = CURRENT_DATE();
+WHERE transaction_date = DATE '2026-10-01';
 ```
 
 Compare the Query Profile with the broader query.
@@ -1041,15 +1061,13 @@ Compare it with grouping by only four regions.
 ## 117. Sorting Query
 
 ```sql
-SELECT
-    transaction_id,
-    customer_id,
-    amount
+EXPLAIN USING TEXT
+SELECT transaction_id, customer_id, amount
 FROM query_processing_lab.demo.sales
-ORDER BY amount DESC;
+ORDER BY amount DESC, transaction_id;
 ```
 
-Observe sorting behavior.
+Inspect the planned sort without delivering a million-row result. If an actual full-sort execution is necessary, run it only with an approved synthetic workload and explicit resource budget; the following limited query is the default runtime exercise.
 
 ## 118. Limited Sorting Query
 
@@ -1059,16 +1077,16 @@ SELECT
     customer_id,
     amount
 FROM query_processing_lab.demo.sales
-ORDER BY amount DESC
+ORDER BY amount DESC, transaction_id
 LIMIT 100;
 ```
 
-Compare behavior.
+Inspect the executed profile for top-K optimization where applicable; do not treat EXPLAIN estimates from the preceding example as measured runtime. The secondary unique key makes ties deterministic.
 
 ## 119. Create Customer Table
 
 ```sql
-CREATE OR REPLACE TABLE
+CREATE TABLE
 query_processing_lab.demo.customer (
     customer_id NUMBER,
     customer_segment STRING
@@ -1080,13 +1098,16 @@ query_processing_lab.demo.customer (
 ```sql
 INSERT INTO query_processing_lab.demo.customer
 SELECT
-    SEQ4(),
-    CASE MOD(SEQ4(), 3)
+    row_num,
+    CASE MOD(row_num, 3)
         WHEN 0 THEN 'STANDARD'
         WHEN 1 THEN 'PREMIUM'
         ELSE 'ENTERPRISE'
     END
-FROM TABLE(GENERATOR(ROWCOUNT => 100000));
+FROM (
+    SELECT ROW_NUMBER() OVER (ORDER BY SEQ4()) - 1 AS row_num
+    FROM TABLE(GENERATOR(ROWCOUNT => 100000))
+);
 ```
 
 ## 121. Join Query
@@ -1102,18 +1123,40 @@ JOIN query_processing_lab.demo.customer c
 GROUP BY c.customer_segment;
 ```
 
-Observe scan, join, aggregation, and data movement.
+Observe scan, join, aggregation, and data movement. Validate join correctness first:
+
+```sql
+SELECT COUNT(*) AS joined_rows
+FROM query_processing_lab.demo.sales s
+JOIN query_processing_lab.demo.customer c
+  ON s.customer_id = c.customer_id;
+
+SELECT COUNT(*) AS customer_rows,
+       COUNT(DISTINCT customer_id) AS unique_keys
+FROM query_processing_lab.demo.customer;
+```
+
+Expected: 1,000,000 joined rows, and 100,000 customer rows with 100,000 unique customer keys. These expectations follow from the generated ranges; verify them at runtime.
 
 ## 122. Query IDs
 
-After each query, capture its query ID through the appropriate Snowflake interface.
+After each query, capture its query ID directly from Snowsight or your driver. In an interactive SQL session, immediately save the last statement's ID before running another command:
+
+```sql
+SET target_query_id = (SELECT LAST_QUERY_ID());
+SELECT step_id, operator_id, operator_type, operator_statistics,
+       execution_time_breakdown
+FROM TABLE(GET_QUERY_OPERATOR_STATS($target_query_id));
+```
+
+Run the SET immediately after the target completed query (not another diagnostic). The operator function supports completed executions from the preceding 14 days and requires appropriate warehouse monitoring or operation privileges. Save a separate ID for each test.
 
 | Test | Query ID | Duration | Observation |
 |---|---|---:|---|
 | Selective scan | ... | ... | ... |
 | Region aggregate | ... | ... | ... |
 | Customer aggregate | ... | ... | ... |
-| Sort | ... | ... | ... |
+| Limited sort | ... | ... | ... |
 | Join | ... | ... | ... |
 
 ## 123. Compare Query Profiles
@@ -1129,13 +1172,21 @@ For each query ask:
 
 ## 124. Cache Awareness
 
-Run an eligible query more than once and observe whether subsequent execution differs. Do not immediately conclude that the SQL became more efficient; caching may have influenced the result.
+Keep `USE_CACHED_RESULT = FALSE` while comparing execution plans and runtime. This disables persisted result reuse, not the warehouse's local data cache. Record warm/cache context and repeat runs with consistent input.
+
+For a separate cache demonstration, set `USE_CACHED_RESULT = TRUE` and run the identical deterministic aggregate twice using unchanged data and session context. Result reuse is conditional, not guaranteed. Persisted results normally expire after 24 hours; reuse can extend retention subject to Snowflake limits. Do not compare the cached result's duration to an uncached query as a SQL optimization.
 
 ## 125. Cleanup
 
 ```sql
-DROP DATABASE IF EXISTS query_processing_lab;
+-- Destructive: only if verified exclusively lab-owned.
+DROP DATABASE query_processing_lab;
+ALTER SESSION UNSET USE_CACHED_RESULT;
+ALTER SESSION UNSET STATEMENT_TIMEOUT_IN_SECONDS;
+ALTER SESSION UNSET QUERY_TAG;
 ```
+
+Run the Operational SQL session-history example below before cleanup. Review ownership, confirm no external dependencies, retain query IDs and evidence, and clean up only the database created for this exercise. Use a new disposable session so unsetting parameters does not overwrite established application settings. Never suspend or resize a shared warehouse for cleanup.
 
 ---
 
@@ -1267,6 +1318,86 @@ Consider same SQL, data volume, warehouse, concurrency, cache state where practi
 ## 140. Optimize the Largest Bottleneck
 
 If queueing accounts for most user latency, rewriting a scan operator may not materially improve the experience. Focus on the dominant contributor.
+
+---
+
+## Operational SQL — read-only diagnosis
+
+### Step 1: Inspect recent queries
+
+For immediate investigation, use Snowsight Query History or the Information Schema table function in a database you can access. The function has a seven-day history window and applies visibility privileges and its result limit before outer filtering. This session-local example avoids retrieving sensitive SQL text:
+
+```sql
+SELECT query_id, query_tag, warehouse_name, execution_status,
+       total_elapsed_time, compilation_time, execution_time,
+       queued_provisioning_time, queued_repair_time,
+       queued_overload_time, transaction_blocked_time,
+       bytes_scanned
+FROM TABLE(QUERY_PROCESSING_LAB.INFORMATION_SCHEMA.QUERY_HISTORY_BY_SESSION(
+    RESULT_LIMIT => 100
+))
+WHERE query_tag = 'SNOWFLAKE_CH36_LAB'
+ORDER BY start_time DESC;
+```
+
+Execute before lab cleanup. The Information Schema history function exposes fewer fields than Account Usage; use the operator function or Snowsight Query Profile for immediate detailed pruning and spill evidence.
+
+### Step 2: Investigate a production query by ID
+
+With the approved monitoring role and access to the shared SNOWFLAKE database, replace the placeholder with an actual incident query ID:
+
+```sql
+SET incident_query_id = 'REPLACE_WITH_QUERY_ID';
+
+SELECT query_id, warehouse_name, warehouse_size, start_time,
+       execution_status, total_elapsed_time, compilation_time,
+       execution_time, queued_overload_time, queued_provisioning_time,
+       queued_repair_time, transaction_blocked_time,
+       bytes_scanned, partitions_scanned, partitions_total,
+       ROUND(100.0 * partitions_scanned / NULLIF(partitions_total, 0), 2)
+         AS partitions_scanned_pct,
+       ROUND(100.0 * percentage_scanned_from_cache, 2) AS warehouse_cache_pct,
+       bytes_spilled_to_local_storage, bytes_spilled_to_remote_storage
+FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
+WHERE query_id = $incident_query_id
+  AND start_time >= DATEADD(day, -1, CURRENT_TIMESTAMP());
+```
+
+A NULL partition ratio means no applicable nonzero denominator. For multi-table queries the ratio aggregates the partitions of all tables in the query; use individual scan operators to identify the problematic input. Adjust the time filter for the incident. Account Usage history can lag by up to 45 minutes; a missing record does not prove the query never ran. Use the recent-history surface for immediate response. Avoid collecting full SQL text, literal values or query tags containing credentials or regulated data into shared incident records.
+
+### Step 3: Map the evidence to a response
+
+| Dominant signal | Evidence to confirm | Targeted response |
+|---|---|---|
+| Compilation | High compilation time across equivalent executions | Review generated SQL and nested views; escalate persistent abnormal compilation |
+| Overload queue | High queued_overload_time and warehouse contention | Isolate workload or adjust approved cluster capacity |
+| Provisioning queue | High queued_provisioning_time | Review resume patterns, startup and autosuspend trade-offs |
+| Repair queue | High queued_repair_time and repeated impact | Assess service status and escalate through support |
+| Transaction blocking | High transaction_blocked_time | Investigate concurrent DML and transaction ownership |
+| Scan/pruning | Scan bytes and partition ratio high relative to needed rows | Inspect predicates, projection, data distribution and storage optimization economics |
+| Join explosion | Operator output far exceeds expected grain | Repair join cardinality and verify results |
+| Spill | Substantial local/remote spill plus long operator time | Reduce intermediate data; test an approved larger warehouse or smaller batches |
+| Client latency | Server duration low but application latency high | Review fetch size, network and client-side processing |
+
+A high scanned ratio is not inherently a problem for a required full-table aggregation; a low ratio can still represent many bytes on a huge table. Operator costs differ across execution environments. Compare the same metrics from the same source.
+
+### Acceptance gate for performance changes
+
+Capture a representative cohort of executions and record warehouse configuration, workload concurrency, query ID, exact SQL version, data snapshot/range, cache context, elapsed and execution time, queue components, scanned bytes and spill. Validate result counts and business totals; use comparable percentile measurements when there are enough samples. Assess warehouse credits over a comparable workload window (including idle and scaling overhead), not merely elapsed time or scanned bytes. Require an agreed SLA improvement, no correctness regression and an approved cost impact before rolling out a change. If the experiment fails, restore the prior SQL or warehouse routing/configuration under change control.
+
+**Execution status:** Static SQL and documentation review only. No Snowflake statements, warehouse resize, lab creation, data generation or cleanup were executed. Lab observations and expected counts remain to be confirmed in the live environment.
+
+## Official Snowflake references
+
+- [EXPLAIN](https://docs.snowflake.com/en/sql-reference/sql/explain)
+- [GET_QUERY_OPERATOR_STATS](https://docs.snowflake.com/en/sql-reference/functions/get_query_operator_stats)
+- [QUERY_HISTORY — Account Usage](https://docs.snowflake.com/en/sql-reference/account-usage/query_history)
+- [Information Schema history functions](https://docs.snowflake.com/en/sql-reference/functions/query_history)
+- [Micro-partitions and data clustering](https://docs.snowflake.com/en/user-guide/tables-clustering-micropartitions)
+- [Persisted query results](https://docs.snowflake.com/en/user-guide/querying-persisted-results)
+- [Warehouse cache](https://docs.snowflake.com/en/user-guide/performance-query-warehouse-cache)
+- [Memory and spilling](https://docs.snowflake.com/en/user-guide/performance-query-warehouse-memory)
+- [Multi-cluster warehouses](https://docs.snowflake.com/en/user-guide/warehouses-multicluster)
 
 ---
 
