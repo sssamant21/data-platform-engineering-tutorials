@@ -4,6 +4,14 @@
 **Part:** 2 — Data Objects & SQL  
 **Goal:** Understand scalar and semi-structured data types, conversions, VARIANT, JSON, ARRAY, OBJECT, FLATTEN, and production modeling.
 
+## Learning objectives and prerequisites
+
+After completing this chapter, you should be able to choose numeric, string, date/time, and semi-structured types based on business meaning; parse and validate JSON safely; distinguish SQL NULL from JSON null; extract typed attributes from VARIANT; and use LATERAL FLATTEN without accidentally multiplying rows.
+
+**Prerequisites:** Chapters 01–06, basic SQL, an isolated non-production Snowflake account, a lab-owned database/schema, a role with CREATE TABLE and INSERT privileges, and an available warehouse. Lab queries use synthetic data. **Live execution is deferred; SQL has been reviewed statically.**
+
+**Implementation sequence:** Check session and object ownership → create typed and VARIANT tables → insert synthetic records → inspect TYPEOF and extracted attributes → FLATTEN arrays → validate row counts and malformed data → clean up only lab-created objects.
+
 ## 1. Why data types matter
 Data types affect validation, query behavior, comparisons, arithmetic, storage, transformations, and application compatibility.
 
@@ -33,6 +41,9 @@ CREATE TABLE PAYMENT (
 ```
 
 ## 4. Precision and scale
+
+**Why:** Fixed-point precision and scale are a data contract. A value exceeding the declared precision can fail to load, and scale can cause rounding; test realistic extremes before selecting a financial column type.
+
 `NUMBER(12,2)` has precision 12 and scale 2. Exact fixed-point numbers are generally appropriate for financial amounts.
 
 ## 5. Floating point
@@ -100,6 +111,9 @@ SHOW PARAMETERS LIKE 'TIMEZONE';
 TIMESTAMP_TZ retains offset information associated with the value. Timestamp selection should be part of the application/data contract.
 
 ## 14. Timestamp production rule
+
+**Implementation caution:** `TIMESTAMP_TZ` stores an offset, not the original named time zone; an offset alone cannot reproduce future daylight-saving rules. `TIMESTAMP_NTZ` has no timezone conversion semantics. Define source-zone, UTC normalization, and display requirements explicitly.
+
 Before choosing a timestamp type, decide whether it represents a real instant, whether timezone conversion matters, whether display should follow session timezone, whether an offset must be retained, or whether it is only a local wall-clock value.
 
 ## 15. Type conversion
@@ -112,7 +126,7 @@ SELECT 'TRUE'::BOOLEAN;
 ```
 
 ## 16. TRY conversion functions
-Defensive conversion returns NULL rather than failing on malformed values.
+Defensive conversion functions return SQL NULL rather than raising conversion errors on malformed values. **However, an invalid non-NULL source and an actual NULL can both produce NULL output**; preserve the raw input and separately count rejected non-NULL records.
 
 ```sql
 SELECT TRY_TO_NUMBER('ABC');
@@ -257,6 +271,11 @@ SELECT OBJECT_CONSTRUCT(
 ```
 
 ## 31. FLATTEN
+
+**Why:** `FLATTEN` is a table function that expands array/object elements into rows. A lateral join preserves access to columns from the parent row. An inner lateral flatten produces no output row for an empty/missing array by default; use `OUTER => TRUE` if retaining the parent is required, and interpret NULL expansion rows carefully.
+
+**Standalone example note:** `PATIENT_EVENTS` below is a conceptual upstream table. The runnable lab creates `PATIENT_EVENT` (singular) in Section 44; use the Section 46 query for executable SQL in this repository.
+
 ```sql
 SELECT
     PAYLOAD:patient_id::NUMBER AS PATIENT_ID,
@@ -293,6 +312,9 @@ Frequently filtered or joined business fields such as PATIENT_ID, CLAIM_ID, SERV
 A column containing ARRAY, VARCHAR-encoded JSON, OBJECT, and NULL may be technically legal in VARIANT but expensive for consumers to reason about. Define an expected contract.
 
 ## 38. Normalize mixed JSON types
+
+**Caution:** This illustration returns an ARRAY for existing array values, but `TRY_PARSE_JSON` can return an OBJECT, scalar, or ARRAY. Production normalization must **validate that the parsed result is an ARRAY** before publishing it as an array contract; reject or quarantine other types.
+
 ```sql
 SELECT
     CASE
@@ -307,6 +329,9 @@ FROM SOURCE_TABLE;
 Then validate TYPEOF on the normalized result.
 
 ## 39. SQL NULL vs JSON null
+
+**Concept:** A missing path typically produces SQL NULL, whereas a JSON `null` stored in VARIANT is a distinct value. Use `IS_NULL_VALUE` to test JSON null and `IS NULL` for SQL NULL. Consumers must define whether missing, JSON null, and malformed inputs are equivalent.
+
 Do not assume all visually null values have identical semantics. Inspect the value and TYPEOF when debugging semi-structured data.
 
 ## 40. Schema-on-read still needs governance
@@ -319,6 +344,16 @@ For conversion errors, identify actual source values, expected types, and where 
 Check valid JSON, TYPEOF, string vs VARIANT, OBJECT vs ARRAY, path existence, FLATTEN target, and cross-row type consistency.
 
 ## 43. Hands-on structured lab
+
+**Preflight — read-only checks (run after the schema exists):**
+
+```sql
+SELECT CURRENT_ACCOUNT_NAME(), CURRENT_ROLE(), CURRENT_DATABASE(), CURRENT_SCHEMA();
+SHOW TABLES IN SCHEMA SNOWFLAKE_TUTORIAL.DATA_TYPES;
+```
+
+Stop if `CLAIM` or `PATIENT_EVENT` already exists and is not exclusively owned by this exercise. Avoid `CREATE OR REPLACE` against existing tables. The DDL below is for first-time setup only.
+
 
 **Prerequisites:** Run in a dedicated lab account with a role authorized to create objects. Confirm that `SNOWFLAKE_TUTORIAL.DATA_TYPES` is a lab-owned schema and does not already contain `CLAIM` or `PATIENT_EVENT`. These exercises use synthetic data and do not require the external `DAP.L2.EMPI` dataset discussed earlier.
 
@@ -401,6 +436,9 @@ GROUP BY 1;
 
 ## 49. Cleanup
 
+**Guardrail:** These DROP statements are destructive and are **optional**. Run them only in an isolated lab after confirming both tables were created by this chapter, are not shared, and have no downstream dependencies.
+
+
 Only drop the two synthetic tables after verifying that this chapter created them. Preserve the database and schema for other chapters.
 
 ```sql
@@ -414,13 +452,100 @@ A `VARIANT` field can contain an array in one row and a string in another. Use `
 
 **Expected behavior:** `FLATTEN` can produce multiple rows for each input record and therefore change join cardinality. SQL `NULL`, JSON null, and absent fields require careful handling. **Production practice:** use typed columns for stable business attributes, validate ingestion contracts, and keep explicit data-quality checks for evolving JSON payloads.
 
+## Worked validation: JSON contracts and array cardinality
+
+After Sections 43–46, use read-only queries to check the result rather than relying only on a successful INSERT:
+
+```sql
+SELECT COUNT(*) AS CLAIM_ROWS,
+       COUNT_IF(CLAIM_AMOUNT IS NULL) AS NULL_AMOUNTS
+FROM SNOWFLAKE_TUTORIAL.DATA_TYPES.CLAIM;
+
+SELECT
+    EVENT_ID,
+    TYPEOF(PAYLOAD) AS PAYLOAD_TYPE,
+    TYPEOF(PAYLOAD:addresses) AS ADDRESSES_TYPE,
+    ARRAY_SIZE(PAYLOAD:addresses) AS ADDRESS_COUNT
+FROM SNOWFLAKE_TUTORIAL.DATA_TYPES.PATIENT_EVENT;
+```
+
+**Expected:** One claim with a non-NULL amount; one event with `PAYLOAD_TYPE = 'OBJECT'`, `ADDRESSES_TYPE = 'ARRAY'`, and `ADDRESS_COUNT = 2`.
+
+```sql
+SELECT
+    E.EVENT_ID,
+    F.INDEX AS ADDRESS_INDEX,
+    F.VALUE:city::VARCHAR AS CITY
+FROM SNOWFLAKE_TUTORIAL.DATA_TYPES.PATIENT_EVENT AS E,
+LATERAL FLATTEN(INPUT => E.PAYLOAD:addresses) AS F
+ORDER BY E.EVENT_ID, F.INDEX;
+```
+
+**Expected:** Two rows for the one parent event. In real pipelines, compare input event counts to flattened output counts and account for empty or missing arrays before joining to other datasets.
+
+### Validate malformed JSON without silently losing records
+
+```sql
+WITH RAW_INPUT AS (
+    SELECT 1 AS ID, '{"status":"ACTIVE"}' AS JSON_TEXT
+    UNION ALL
+    SELECT 2, '{"status":'
+    UNION ALL
+    SELECT 3, NULL
+)
+SELECT
+    ID,
+    JSON_TEXT,
+    TRY_PARSE_JSON(JSON_TEXT) AS PARSED,
+    CASE
+        WHEN JSON_TEXT IS NULL THEN 'SOURCE_NULL'
+        WHEN TRY_PARSE_JSON(JSON_TEXT) IS NULL THEN 'INVALID_JSON'
+        ELSE 'VALID_JSON'
+    END AS QUALITY_STATUS
+FROM RAW_INPUT
+ORDER BY ID;
+```
+
+**Expected:** `VALID_JSON`, `INVALID_JSON`, and `SOURCE_NULL` in that order. In production, preserve raw data and error counts, route invalid records to a quarantine workflow, and define explicit thresholds for alerting.
+
+### SQL NULL versus JSON null
+
+```sql
+SELECT
+    PARSE_JSON('{"present":null}'):present AS JSON_NULL_VALUE,
+    IS_NULL_VALUE(PARSE_JSON('{"present":null}'):present) AS IS_JSON_NULL,
+    PARSE_JSON('{"present":null}'):missing IS NULL AS IS_MISSING_SQL_NULL;
+```
+
+**Expected:** `IS_JSON_NULL = TRUE` and `IS_MISSING_SQL_NULL = TRUE`, demonstrating two different conditions.
+
+### Production checklist and troubleshooting
+
+- **Schema contract:** Specify mandatory keys, types, decimal precision, timestamp semantics, and whether nulls are allowed.
+- **Data quality:** Count invalid conversions and malformed JSON; do not mistake `TRY_*` NULL output for successful validation.
+- **Performance:** Extract frequently filtered or joined attributes into typed curated columns; check Query Profile and FLATTEN row multiplication.
+- **Security:** Do not use real patient or customer identifiers in tutorials. Apply classification, masking, and least-privilege controls to sensitive payloads.
+- **Operations:** Monitor schema drift, unexpected `TYPEOF` values, malformed payload rates, and consumer compatibility.
+- **Troubleshooting:** Check path spelling/case, actual `TYPEOF`, ARRAY versus OBJECT, missing fields, and the session's database/schema context.
+- **Change safety:** Version schema changes and validate consumer compatibility before publishing curated contracts.
+
+## Review and execution status
+
+- **Documentation:** Expanded concepts, guided implementation, expected results, and production practices.
+- **SQL:** Static review only; no live Snowflake lab execution.
+- **Production certification:** Requires account-specific privilege, performance, governance, and data-quality validation.
+
 ## 50. Production takeaways
 Choose types by business meaning. Use exact numeric types when exact decimal arithmetic is required. Define timestamp semantics deliberately. Use TRY_TO_* for malformed source values, VARIANT for flexible/nested raw ingestion, TYPEOF for troubleshooting, TRY_PARSE_JSON for validation, and FLATTEN for arrays. Do not publish an uncontrolled mixture of ARRAY, OBJECT, and VARCHAR-encoded JSON as a curated contract.
 
 ## Technical references
-- https://docs.snowflake.com/en/sql-reference/data-types
-- https://docs.snowflake.com/en/sql-reference/data-types-semistructured
-- https://docs.snowflake.com/en/sql-reference/functions/parse_json
-- https://docs.snowflake.com/en/sql-reference/functions/try_parse_json
-- https://docs.snowflake.com/en/sql-reference/functions/typeof
-- https://docs.snowflake.com/en/sql-reference/functions/flatten
+
+Official Snowflake documentation supporting the type definitions, SQL examples, and implementation considerations:
+
+- Data types and conversion semantics: https://docs.snowflake.com/en/sql-reference/data-types
+- Semi-structured data types: https://docs.snowflake.com/en/sql-reference/data-types-semistructured
+- PARSE_JSON: https://docs.snowflake.com/en/sql-reference/functions/parse_json
+- TRY_PARSE_JSON and invalid-input behavior: https://docs.snowflake.com/en/sql-reference/functions/try_parse_json
+- TYPEOF: https://docs.snowflake.com/en/sql-reference/functions/typeof
+- FLATTEN and lateral expansion: https://docs.snowflake.com/en/sql-reference/functions/flatten
+- IS_NULL_VALUE: https://docs.snowflake.com/en/sql-reference/functions/is_null_value
