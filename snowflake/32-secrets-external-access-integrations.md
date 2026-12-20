@@ -1,5 +1,16 @@
 # 32 — Secrets & External Access Integrations
 
+**Review status:** Canonical editorial and static SQL/security review; live Snowflake and external API execution deferred.
+
+## Learning objectives, prerequisites, and safe workflow
+
+Learn to distinguish Snowflake secret objects, egress network rules, and external access integrations; implement a Python handler with explicit secret mapping; separate administrator, developer, and runtime privileges; and investigate external calls without exposing credentials.
+
+**Prerequisites:** Chapters 01–31; approved non-production Snowflake account, security administrator, dedicated schema/role, an approved reachable synthetic test API, and an authorized method for securely provisioning a short-lived test credential.
+
+**Workflow:** Approve endpoint and data classification → inventory names and grants → provision lab-owned network rule and secret → create a narrowly scoped integration → deploy a synthetic-only handler → test approved and denied access → inspect logs and costs → revoke test credentials → clean up only owned objects.
+
+
 ## Overview
 
 Snowflake workloads sometimes need to communicate with systems outside Snowflake.
@@ -400,7 +411,7 @@ Validate exact privilege requirements for the operation being performed.
 
 ## 45. Secret Privilege
 
-The role creating a UDF or procedure that references a secret requires the appropriate secret privilege. Validate current requirements before production implementation.
+The creating role needs `USAGE` on the external access integration, `READ` on each referenced secret, and appropriate database/schema privileges, including `CREATE PROCEDURE` or `CREATE FUNCTION`. The role administering an account-level integration is distinct from the role executing the completed handler. For managed-access schemas, grant administration must follow the schema owner's or `MANAGE GRANTS` authority.
 
 ---
 
@@ -674,10 +685,21 @@ Use non-production Snowflake and a non-sensitive test API.
 
 ## 85. Create Security Schema
 
-```sql
-CREATE OR REPLACE DATABASE external_access_lab;
+**Mandatory preflight:** This lab creates account-level integration objects and stores credential material. Obtain security approval and confirm these names are unused. Do not run `CREATE OR REPLACE` against shared resources.
 
-CREATE OR REPLACE SCHEMA
+```sql
+SELECT CURRENT_ACCOUNT_NAME(), CURRENT_USER(), CURRENT_ROLE(),
+       CURRENT_DATABASE(), CURRENT_SCHEMA();
+SHOW DATABASES LIKE 'EXTERNAL_ACCESS_LAB';
+SHOW INTEGRATIONS LIKE 'TEST_API_EAI';
+```
+
+Stop on any name collision. The security administrator must own or administer the integration; the schema owner must control network-rule and secret creation. Never use production PHI/PII or a live production API credential.
+
+```sql
+CREATE DATABASE external_access_lab;
+
+CREATE SCHEMA
 external_access_lab.security;
 ```
 
@@ -704,7 +726,7 @@ external_access_lab.security.test_api_secret
     SECRET_STRING = '<lab-api-token>';
 ```
 
-Use only a non-production credential. Do not put a real token in source control, shared query history, or tutorial output; provision it through an approved secret-management workflow.
+Use only a non-production credential. **SQL literals can appear in query history and administrative audit surfaces**; the placeholder `'<lab-api-token>'` is intentionally nonfunctional. Provision a real test credential only through an approved, access-controlled workflow, and never copy it into Git, tickets, screenshots, or shared worksheets.
 
 ## 88. Create External Access Integration
 
@@ -729,8 +751,10 @@ external_access_lab.application;
 
 ## 90. Create Python Procedure
 
+**Deployment preconditions:** The sample is **not executable unchanged**: `api.example.com` is a documentation hostname and the placeholder token is invalid. Replace the URL and network rule with the same approved test service, confirm Python 3.12 and the `requests` package are supported, and obtain `READ` on the secret and `USAGE` on the integration for the creating role. Do not invoke an external endpoint until its owner approves the test.
+
 ```sql
-CREATE OR REPLACE PROCEDURE
+CREATE PROCEDURE
 external_access_lab.application.call_test_api()
 RETURNS STRING
 LANGUAGE PYTHON
@@ -762,10 +786,11 @@ def main(session):
     response = requests.get(
         "https://api.example.com/test",
         headers=headers,
-        timeout=10
+        timeout=(3, 10),
+        allow_redirects=False
     )
     response.raise_for_status()
-
+    # Return status only; never return token, response body, or sensitive headers.
     return f"HTTP {response.status_code}"
 $$;
 ```
@@ -778,15 +803,15 @@ Replace the endpoint with the approved lab service.
 CALL external_access_lab.application.call_test_api();
 ```
 
-Validate the expected response.
+For an approved synthetic test API returning HTTP 200, expect the procedure to return `HTTP 200`. If the endpoint or token is still a placeholder, **do not execute**; the lab has no valid success expectation. Capture the Snowflake query ID and correlate it with the external service's sanitized request log.
 
 ## 92. Negative Test — Wrong Host
 
-Call a hostname that is not in the network rule and confirm external access is denied/fails.
+Create a separate, lab-owned test handler or controlled parameterized test that targets a deliberately unallowlisted synthetic hostname; do **not** edit or replace a production procedure. Confirm that outbound access is denied for the network-rule reason, rather than DNS failure or invalid credentials.
 
 ## 93. Negative Test — Secret
 
-Remove or misconfigure the authorized secret mapping in a controlled test and confirm the procedure cannot retrieve an unauthorized secret.
+Use a separate disposable handler or test integration to attempt an unapproved secret mapping. Expect a compile-time/authorization failure where applicable. Never revoke a shared production secret or change the working procedure solely to demonstrate a negative test.
 
 ## 94. Disable Integration
 
@@ -822,7 +847,7 @@ IF EXISTS test_api_eai;
 DROP DATABASE IF EXISTS external_access_lab;
 ```
 
-Revoke any external lab credential created specifically for the exercise.
+These DROP commands are destructive. Confirm that the procedure, integration, database, and any account-level grants belong exclusively to this lab and have no external consumers. Revoke the test credential at the vendor and remove approved secret-store copies. Do not drop a shared integration or production security schema.
 
 ---
 
@@ -872,6 +897,68 @@ Revoke any external lab credential created specifically for the exercise.
 - Response validated
 
 ---
+
+## Production-grade security and validation controls
+
+### Privilege separation
+
+| Actor | Minimum responsibility |
+|---|---|
+| Security/integration administrator | Approve egress, create and manage account-level external access integration |
+| Secret/schema administrator | Provision and rotate secret, maintain network rule, control grants |
+| Procedure developer | `USAGE` on integration, `READ` on referenced secret, appropriate schema `CREATE PROCEDURE` |
+| Application runtime | `USAGE` on database/schema and `USAGE` on procedure, plus only necessary data privileges |
+| Security/operations | Audit outbound activity, vendor logs, incident response and revocation |
+
+A caller does not automatically need direct `READ` on a secret merely to call an approved owner-rights stored procedure. Review the handler's rights model and prevent exposing secret values in results or errors.
+
+### Read-only preflight and evidence
+
+```sql
+SELECT CURRENT_USER(), CURRENT_ROLE(), CURRENT_DATABASE(), CURRENT_SCHEMA();
+SHOW INTEGRATIONS LIKE 'TEST_API_EAI';
+SHOW NETWORK RULES IN SCHEMA EXTERNAL_ACCESS_LAB.SECURITY;
+SHOW SECRETS IN SCHEMA EXTERNAL_ACCESS_LAB.SECURITY;
+SHOW GRANTS ON INTEGRATION TEST_API_EAI;
+```
+
+Run the object-specific statements only after objects exist, with an authorized metadata role. Use the supported `SNOWFLAKE.ACCOUNT_USAGE.EXTERNAL_ACCESS_HISTORY` view where available to correlate outbound events to query IDs; Account Usage ingestion may lag. Avoid logging headers, tokens, secret contents, or sensitive response bodies.
+
+### Expected lab outcomes
+
+1. Only the approved `HOST_PORT` endpoint is permitted by the egress network rule.
+2. A dedicated test handler can reference only the secret alias authorized in its `SECRETS` clause.
+3. With a real approved test endpoint and credential, the example returns `HTTP 200` on a successful response.
+4. Unallowlisted destinations and unauthorized secret references fail for the intended reason.
+5. Disabling the integration blocks its dependent outbound calls; re-enabling restores only approved connectivity.
+6. No credential, API response body, or sensitive header appears in procedure output or diagnostic logs.
+7. Cleanup is reviewed for dependencies and the vendor-side lab credential is revoked.
+
+### Retry, privacy, and cost guardrails
+
+Use finite connect/read timeouts, bounded retries only for safe/idempotent operations, exponential backoff with jitter for 429/5xx where appropriate, and explicit rate limits. External calls can be repeated if a query or handler retries; **do not put irreversible side effects in a UDF** without an approved deduplication design. Verify TLS and certificate validation, redirect targets, external data-retention policies, egress classification, and warehouse/API billing. Treat API tokens as sensitive even when stored in Snowflake SECRET objects.
+
+### Incident decision matrix
+
+| Symptom | First check | Safe response |
+|---|---|---|
+| Procedure cannot reach host | Network rule, port, DNS, redirect | Correct narrowly scoped approved destination |
+| Secret lookup denied | `READ` privilege, mapping alias, allowed secrets | Fix least-privilege grant or mapping |
+| HTTP 401/403 | Vendor token, scopes, expiry, resource policy | Rotate/re-authorize without logging secrets |
+| HTTP 429 | Vendor quotas and concurrency | Throttle, back off, avoid retry storms |
+| Unexpected outbound calls | External access history and vendor logs | Disable integration if approved; preserve evidence |
+| Compromised token | Secret owner and external service | Revoke vendor token, rotate, investigate exposure |
+
+**Execution status:** Static review only. No external integration, network rule, secret, procedure, vendor credential, or API call was created, changed, or executed. Live positive/negative testing and credential rotation remain deferred.
+
+## Official Snowflake references
+
+- [External network access overview](https://docs.snowflake.com/en/developer-guide/external-network-access/external-network-access-overview)
+- [Creating and using an external access integration](https://docs.snowflake.com/en/developer-guide/external-network-access/creating-using-external-network-access)
+- [CREATE SECRET](https://docs.snowflake.com/en/sql-reference/sql/create-secret)
+- [CREATE EXTERNAL ACCESS INTEGRATION](https://docs.snowflake.com/en/sql-reference/sql/create-external-access-integration)
+- [CREATE NETWORK RULE](https://docs.snowflake.com/en/sql-reference/sql/create-network-rule)
+- [EXTERNAL_ACCESS_HISTORY](https://docs.snowflake.com/en/sql-reference/account-usage/external_access_history)
 
 # Acceptance Criteria
 
