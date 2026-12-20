@@ -6,6 +6,14 @@
 
 Snowflake supports accounts on AWS, Microsoft Azure, and Google Cloud. An account is deployed into a specific cloud platform and region.
 
+## Learning objectives and prerequisites
+
+After completing this chapter, you should be able to distinguish **organization, account, cloud provider, region, and edition**; explain why account placement affects residency, latency, and recovery; identify an account's location with SQL; and evaluate edition-dependent features without assuming that a higher edition automatically satisfies compliance.
+
+**Prerequisites:** Chapters 01–04 and access to a Snowflake account. The core exercises are **read-only**. Optional organization-wide inventory requires authorized `SNOWFLAKE.ORGANIZATION_USAGE` access and may be delayed. Do not create accounts, replicate regulated data, or change editions as part of this tutorial.
+
+**Implementation path:** Verify account identity → inspect edition through an authorized source → document placement and dependencies → compare feature and residency requirements → obtain architecture/security approval before any deployment.
+
 ## 1. Snowflake Deployment Model
 
 ```text
@@ -25,7 +33,7 @@ The storage, compute, and cloud-services architecture discussed earlier operates
 
 ## 2. One Account Has One Region
 
-A Snowflake account is hosted in a single region. Multi-region architectures use multiple accounts plus the appropriate replication, sharing, failover, or application patterns.
+A Snowflake account is hosted in a single region. **Why this matters:** compute and stored data for that account are region-bound; moving data or providing recovery in another region requires an explicitly designed second account and supported mechanisms. Multi-region architectures use multiple accounts plus the appropriate replication, sharing, failover, or application patterns.
 
 ```text
 Organization
@@ -144,7 +152,7 @@ Business Critical
 Virtual Private Snowflake
 ```
 
-Higher editions build on lower-edition capabilities and add enterprise, security, data-protection, or isolation features.
+Higher editions build on lower-edition capabilities and add enterprise, security, data-protection, or isolation features. **Selection is a requirements and cost decision:** compare needed features against the official edition matrix and pricing for the target region; do not infer entitlement from the edition name alone.
 
 ## 7. Standard Edition
 
@@ -193,7 +201,7 @@ Account-level replication/failover capabilities
 Failback requirements
 ```
 
-For healthcare or other regulated data, do not infer compliance solely from choosing an edition. Contractual, configuration, organizational, and regulatory requirements must also be satisfied. For example, organizations handling applicable PHI should verify current Snowflake healthcare/compliance requirements and contractual prerequisites before storing that data.
+For healthcare or other regulated data, do not infer compliance solely from choosing an edition. **Snowflake documents Business Critical or higher for PHI support and requires a signed Business Associate Agreement (BAA) before PHI is stored.** Contractual, configuration, organizational, and regulatory requirements must also be satisfied. For example, organizations handling applicable PHI should verify current Snowflake healthcare/compliance requirements and contractual prerequisites before storing that data.
 
 ## 10. Virtual Private Snowflake
 
@@ -469,6 +477,13 @@ For DBRE/SRE work, verify context before administrative mutations.
 
 ## 21. Hands-On Lab
 
+### What this lab proves
+
+These read-only statements establish **which account and region you are connected to** and, when authorized, provide edition inventory. They do **not** prove that an account is compliant, that replication is configured, or that a disaster-recovery failover will work. Compare the returned values against your approved architecture inventory.
+
+**Expected outcome:** The organization, account, and region functions return the current session's identity. The optional inventory lists only accounts visible to the authorized role; because organization usage can be delayed, verify recent changes through an administrator.
+
+
 ### Step 1 — Identify the account
 
 ```sql
@@ -530,7 +545,60 @@ A Snowflake account is deployed in one region on one supported cloud platform. C
 
 **Example:** A regulated healthcare workload may require a particular geographic boundary and tested RPO/RTO. Check the required edition and contractual controls before deployment; no edition alone guarantees compliance. **Production practice:** inventory account, region, edition, DR destination, failover ownership, and tested recovery procedures.
 
-## 22. Production Takeaways
+## 22. Worked architecture and implementation example
+
+**Scenario:** A healthcare analytics platform processes regulated data in a US production account and requires recovery in a second region. The architecture team must select a cloud/region/edition combination before provisioning.
+
+**Step 1 — Record the current account (read-only):**
+
+```sql
+SELECT
+    CURRENT_ORGANIZATION_NAME() AS ORGANIZATION_NAME,
+    CURRENT_ACCOUNT_NAME() AS ACCOUNT_NAME,
+    CURRENT_REGION() AS REGION_NAME,
+    CURRENT_ROLE() AS ACTIVE_ROLE;
+```
+
+**Step 2 — Verify edition with authorized organization inventory:**
+
+```sql
+SELECT
+    ORGANIZATION_NAME,
+    ACCOUNT_NAME,
+    REGION,
+    EDITION
+FROM SNOWFLAKE.ORGANIZATION_USAGE.ACCOUNTS
+WHERE ORGANIZATION_NAME = CURRENT_ORGANIZATION_NAME()
+  AND ACCOUNT_NAME = CURRENT_ACCOUNT_NAME();
+```
+
+**Expected:** One matching account record when the authorized view contains the current account and has refreshed. A missing row is **not** proof that the account does not exist; check access and view latency.
+
+**Step 3 — Make the design decision before implementation.** Confirm data classification, permitted geographies, available regions, edition-gated features, contractual requirements, source-system location, RPO/RTO, data-transfer costs, and application endpoint behavior. For applicable PHI, verify Business Critical-or-higher eligibility and an executed BAA before storing data. <https://docs.snowflake.com/en/user-guide/intro-editions>
+
+**Step 4 — Validate the DR plan.** Account replication is not a complete recovery design: inventory users/roles, integrations, network policies, application connectivity, secrets, endpoints, downstream jobs, and supported replication scope. Establish a tested failover/failback procedure and evidence for RPO/RTO.
+
+### Production verification checklist
+
+- **Residency:** Confirm the exact cloud region is supported and approved; a US region is not automatically appropriate for every regulated workload.
+- **Edition:** Match each required feature to the official feature matrix and verify the current account's entitlement.
+- **Security:** Confirm encryption, identity integration, network connectivity, access roles, data classification, and contractual controls.
+- **Continuity:** Test recovery end-to-end, including applications and integrations, not only replicated Snowflake objects.
+- **Cost:** Include edition pricing, storage, warehouse compute, and cross-region/cloud data transfer.
+- **Change safety:** Account creation, edition changes, and replication setup require separate reviewed implementation plans.
+
+### Troubleshooting
+
+If the edition query fails, verify organization usage privileges; do not escalate to the highest role merely to run a tutorial. If it returns no rows, compare organization/account identifiers and check data freshness. If a feature is unavailable, confirm edition **and** regional support before assuming a syntax error. If data movement is blocked, investigate policy and supported replication/share scope rather than bypassing residency controls.
+
+### Review and execution status
+
+- **Concepts and references:** Documentation reviewed against official Snowflake editions and supported-region guidance.
+- **SQL:** Static review only; live Snowflake execution remains deferred.
+- **Account provisioning, replication, and DR tests:** Not performed.
+- **Production readiness:** Requires account-specific compliance, entitlement, architecture, and change approval.
+
+## 23. Production Takeaways
 
 ```text
 Snowflake Organization
@@ -558,9 +626,9 @@ Core rules:
 
 ## Technical references
 
-- Snowflake editions: https://docs.snowflake.com/en/user-guide/intro-editions
+- Snowflake editions and feature matrix (including PHI prerequisites): https://docs.snowflake.com/en/user-guide/intro-editions
 - Supported cloud platforms: https://docs.snowflake.com/en/user-guide/intro-cloud-platforms
-- Regions: https://docs.snowflake.com/en/user-guide/intro-regions
+- Supported cloud regions and residency considerations: https://docs.snowflake.com/en/user-guide/intro-regions
 - Organizations: https://docs.snowflake.com/en/user-guide/organizations
 - Replication and failover: https://docs.snowflake.com/en/user-guide/account-replication-config
 - Cross-region/platform sharing: https://docs.snowflake.com/en/user-guide/secure-data-sharing-across-regions-platforms
