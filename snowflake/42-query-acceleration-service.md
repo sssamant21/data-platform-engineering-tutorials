@@ -1,5 +1,15 @@
 # 42 — Query Acceleration Service
 
+**Review status:** Documentation and SQL reviewed statically; live Snowflake execution deferred. Examples are for an authorized sandbox; production changes require workload-owner approval.
+
+## Learning objectives
+
+- Distinguish QAS eligibility, configuration and actual acceleration.
+- Measure latency and incremental serverless cost using query-level and warehouse-level evidence.
+- Run a controlled, reversible experiment without affecting shared workloads.
+
+Prerequisites: Chapters 39–41, Enterprise Edition or higher, an authorized lab role, and read access to approved account usage views. Use an independent monitoring warehouse for historical analysis.
+
 ## Overview
 
 Snowflake's Query Acceleration Service (QAS) can improve the performance of eligible queries by using additional serverless compute resources to process portions of query workloads.
@@ -194,9 +204,7 @@ Again, QAS is unlikely to be the correct primary solution.
 
 QAS is worth investigating when queries involve substantial eligible processing and when acceleration could materially reduce elapsed time.
 
-Candidate workloads often include large analytical operations where portions of the work can be parallelized or offloaded.
-
-Always validate exact current eligibility against Snowflake documentation.
+Typical candidates include large scans with selective filtering or modest-cardinality aggregation, and large scans inserting or loading rows. Supported statement types include SELECT, INSERT, CTAS and COPY INTO a table. Eligibility is determined by Snowflake for the actual plan and warehouse; there is no fixed partition or row-count threshold. Small scans, insufficient filter selectivity and high-cardinality grouping can make a query ineligible. Eligibility is not a guarantee of actual acceleration.
 
 ---
 
@@ -259,7 +267,7 @@ QAS Estimate
        +---- Potential candidate
 ```
 
-Use the current Snowflake documentation for the exact function syntax and output fields.
+Use the estimate for a representative, already executed query from the last 14 days, preferably from a QAS-off baseline. Estimated runtimes assume the required compute is available and exclude concurrency effects; they are not SLA guarantees.
 
 ---
 
@@ -267,15 +275,24 @@ Use the current Snowflake documentation for the exact function syntax and output
 
 ## 12. Candidate Evaluation
 
-A Snowflake system function commonly used for this purpose is:
+Replace the placeholder with an authorized representative query ID:
 
 ```sql
-SELECT SYSTEM$ESTIMATE_QUERY_ACCELERATION('<query_id>');
+SELECT PARSE_JSON(SYSTEM$ESTIMATE_QUERY_ACCELERATION('<query_id>'))
+       AS acceleration_estimate;
 ```
 
-The function can provide information that helps determine whether a query may benefit from Query Acceleration.
+Interpret the returned JSON:
 
-Always validate current function behavior and output fields against the Snowflake version/documentation used by your account.
+| Property | Interpretation |
+|---|---|
+| `status` | `eligible`, `ineligible`, `accelerated` or `invalid` |
+| `ineligibleReason` | Diagnostic reason where applicable |
+| `originalQueryTime` | Original runtime in seconds |
+| `estimatedQueryTimes` | Estimated seconds by scale factor, if eligible |
+| `upperLimitScaleFactor` | Highest scale factor represented in the estimate |
+
+An invalid result can mean an expired or unknown ID; an ineligible result calls for another candidate or a different optimization. An accelerated query is not a clean QAS-off baseline.
 
 ---
 
@@ -328,9 +345,7 @@ Warehouse compute
 
 ## 16. Why Scale Factor Matters
 
-Higher scale factors can potentially allow more acceleration resources.
-
-But they can also increase serverless credit consumption.
+Higher scale factors permit more serverless capacity relative to warehouse size and can raise the potential credit consumption rate. The limit applies across the warehouse, including all clusters, not independently to each query. A value of 0 removes the upper limit; it does not disable QAS. The documented default scale factor is 8 for new standard warehouses under the 2026_06 behavior change. Earlier defaults differed, so inspect actual settings. Avoid unlimited acceleration without explicit approval.
 
 ---
 
@@ -362,18 +377,13 @@ Increase only when evidence justifies it.
 
 ## 19. Warehouse Configuration
 
-QAS is configured at the virtual warehouse level.
-
-A commonly used configuration pattern is conceptually:
+QAS requires Enterprise Edition or higher. Under the 2026_06 behavior change, new standard warehouses (Gen1, Gen2, single- and multi-cluster) default to QAS enabled; Snowpark-optimized warehouses default to disabled. Existing warehouses do not automatically switch when altered. Explicitly set the desired configuration and check the actual warehouse before changing it.
 
 ```sql
-ALTER WAREHOUSE analytics_wh
-SET ENABLE_QUERY_ACCELERATION = TRUE;
+SHOW WAREHOUSES LIKE 'ANALYTICS_WH';
 ```
 
-A scale factor can also be configured.
-
-Exact syntax and parameter behavior should be validated against current Snowflake documentation before production execution.
+Record the exact warehouse name, size, owner, `enable_query_acceleration` and `query_acceleration_max_scale_factor` output. Run the next example only on an approved warehouse using a role authorized to modify it (for example, with MODIFY or OWNERSHIP).
 
 ---
 
@@ -390,7 +400,7 @@ SET
     QUERY_ACCELERATION_MAX_SCALE_FACTOR = 4;
 ```
 
-Validate the current allowed values, defaults, and semantics before using this in production.
+This example explicitly enables QAS and sets the limit in the same change. It is not a universal scale-factor recommendation. Verify with SHOW WAREHOUSES after the change.
 
 ---
 
@@ -407,7 +417,7 @@ ALTER WAREHOUSE analytics_wh
 SET ENABLE_QUERY_ACCELERATION = FALSE;
 ```
 
-Validate current syntax before production use.
+Disable QAS if the approved baseline was disabled; if acceleration was already enabled, restore both the recorded prior enabled state and scale factor. Verify the final configuration. Do not assume changing the setting cancels running work or reverses credits already incurred.
 
 ---
 
@@ -662,7 +672,19 @@ Queueing
 Bytes scanned
 ```
 
-Use this data to identify potential QAS candidates.
+Use this data to investigate potential candidates. The following read-only query identifies eligible, not-yet-accelerated executions (up to three hours of view latency). Rank by eligible execution time, not total elapsed time; query family frequency and SLA still matter.
+
+```sql
+SELECT query_id, warehouse_name, warehouse_size,
+       eligible_query_acceleration_time, upper_limit_scale_factor,
+       query_parameterized_hash
+FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_ACCELERATION_ELIGIBLE
+WHERE start_time >= DATEADD(day, -7, CURRENT_TIMESTAMP())
+ORDER BY eligible_query_acceleration_time DESC
+LIMIT 100;
+```
+
+Use a monitoring role with appropriate access to SNOWFLAKE.ACCOUNT_USAGE. Do not export sensitive production query text unnecessarily.
 
 ---
 
@@ -695,15 +717,7 @@ Cheaper query
 
 ## 44. Total Cost
 
-Evaluate:
-
-```text
-Warehouse credits
-       +
-QAS credits
-       =
-Total compute cost
-```
+Evaluate warehouse compute credits plus separately billed QAS credits. QAS compute is metered per second while used; the configured scale factor is a capacity-rate limit, not a fixed cost or spending cap. For example, a standard warehouse consuming 4 credits/hour with scale factor 2 can lease acceleration resources at up to an additional 8 credits/hour while fully utilized. Actual usage depends on eligibility, availability and demand. Cloud services, storage and other account charges are outside this compute-only comparison.
 
 ---
 
@@ -728,9 +742,20 @@ For a monthly internal report, it may not be.
 
 ## 46. Useful Metric
 
-Calculate cost per execution before and after QAS.
+Use per-query attribution, not elapsed seconds multiplied by a warehouse rate when queries share compute.
 
-Then calculate daily, monthly, and annual cost.
+```sql
+SELECT query_id, warehouse_name, query_tag,
+       credits_attributed_compute AS warehouse_compute_credits,
+       COALESCE(credits_used_query_acceleration, 0) AS qas_credits,
+       credits_attributed_compute
+         + COALESCE(credits_used_query_acceleration, 0) AS attributed_total
+FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_ATTRIBUTION_HISTORY
+WHERE start_time >= DATEADD(day, -7, CURRENT_TIMESTAMP())
+  AND query_id IN ('<baseline_query_id>', '<accelerated_query_id>');
+```
+
+Replace IDs. The view can lag eight hours and does not cover every execution (notably very short queries). NULL QAS credits on an existing attribution row indicate no acceleration; a missing row is not evidence of zero cost. Warehouse attribution excludes idle time, so reconcile total billed compute separately at warehouse level. Compare equivalent successful executions, then project cost using representative daily frequency and contract credit prices.
 
 ---
 
@@ -738,11 +763,33 @@ Then calculate daily, monthly, and annual cost.
 
 ## 47. Monitor QAS Consumption
 
-Snowflake provides usage information for Query Acceleration serverless compute.
+Use the metered QAS history and warehouse compute metering separately. Aggregate before joining by warehouse ID and period; otherwise individual hourly rows can multiply charges. Example for seven complete calendar days, using the same session timezone:
 
-Use current `ACCOUNT_USAGE` or other supported monitoring interfaces to determine credits consumed, warehouse, time period, and usage trend.
+```sql
+WITH wh AS (
+  SELECT warehouse_id, warehouse_name, SUM(credits_used_compute) AS wh_credits
+  FROM SNOWFLAKE.ACCOUNT_USAGE.WAREHOUSE_METERING_HISTORY
+  WHERE start_time >= DATEADD(day, -7, CURRENT_DATE())
+    AND start_time < CURRENT_DATE()
+  GROUP BY warehouse_id, warehouse_name
+), qas AS (
+  SELECT warehouse_id, warehouse_name, SUM(credits_used) AS qas_credits
+  FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_ACCELERATION_HISTORY
+  WHERE start_time >= DATEADD(day, -7, CURRENT_DATE())
+    AND start_time < CURRENT_DATE()
+  GROUP BY warehouse_id, warehouse_name
+)
+SELECT COALESCE(wh.warehouse_name, qas.warehouse_name) AS warehouse_name,
+       COALESCE(wh.wh_credits, 0) AS warehouse_compute_credits,
+       COALESCE(qas.qas_credits, 0) AS qas_credits,
+       COALESCE(wh.wh_credits, 0) + COALESCE(qas.qas_credits, 0) AS compute_total
+FROM wh FULL OUTER JOIN qas
+  ON wh.warehouse_id = qas.warehouse_id
+ AND wh.warehouse_name = qas.warehouse_name
+ORDER BY compute_total DESC;
+```
 
-Validate exact view names and fields against current Snowflake documentation.
+This reports warehouse-name segments if a warehouse was renamed. Allow ingestion latency (QAS history up to three hours), and reconcile billing windows and timezone. Do not add attributed query credits again to metered warehouse credits.
 
 ---
 
@@ -778,6 +825,8 @@ Set budget thresholds
 Review candidate workload
 Compare SLA improvement
 ```
+
+Warehouse resource monitors do not control QAS serverless usage. Use serverless-aware budgets/alerts and an operational response owner; a budget alert is not a hard spending cap. Review the configured scale factor, daily burn rate and escalation threshold.
 
 ---
 
@@ -905,7 +954,7 @@ Queue time     = 70 sec
 Execution      = 20 sec
 ```
 
-Accelerating execution cannot remove the 70-second queue.
+QAS does not directly accelerate time already spent queued. Faster eligible executions may indirectly relieve warehouse contention, but do not substitute QAS for diagnosing concurrency.
 
 The primary problem is concurrency/capacity.
 
@@ -928,7 +977,7 @@ Data skew
 Intermediate row explosion
 ```
 
-Warehouse resizing or SQL redesign may be more appropriate.
+Warehouse resizing or SQL redesign may be more appropriate. With QAS enabled, a small amount of remote-storage spill can appear even when QAS is not used; investigate material spill and corroborate it with operator-level evidence before declaring memory pressure.
 
 ---
 
@@ -1308,7 +1357,7 @@ Runtime    = 4 min
 Total cost = 1.0 credit
 ```
 
-Whether this is acceptable depends on business value.
+Whether this is acceptable depends on business value. For both examples, the numbers are illustrative attributed compute costs, not billed totals. Compare equivalent workload windows, including idle compute, before approving a production decision.
 
 ---
 
@@ -1350,30 +1399,46 @@ Whether this is acceptable depends on business value.
 
 # Part 60 — Hands-On Lab
 
-## 86. Objective
+## 86. Objective and preflight
 
-Evaluate a large analytical workload before and after QAS.
+Use a disposable non-production session and an authorized role able to create a warehouse, database, schema and table. Obtain a credit and storage budget, a maximum run count, and a stop time. No production data is needed. Inspect the original context and lab names:
 
-Use a non-production environment.
+```sql
+SELECT CURRENT_ACCOUNT(), CURRENT_ROLE(), CURRENT_WAREHOUSE(),
+       CURRENT_DATABASE(), CURRENT_SCHEMA();
+SHOW DATABASES LIKE 'QAS_LAB';
+SHOW WAREHOUSES LIKE 'QAS_LAB_WH';
+```
 
-QAS uses billable serverless compute. Confirm account feature availability and current pricing before running the lab.
+**Stop if either lab object already exists or if you cannot confirm name availability.** Choose approved unique names and substitute throughout. Do not use existing/shared objects or CREATE OR REPLACE. The CREATE statements below deliberately fail on collisions; stop on any error.
+
+```sql
+CREATE WAREHOUSE qas_lab_wh
+  WAREHOUSE_SIZE = 'XSMALL'
+  AUTO_SUSPEND = 60
+  AUTO_RESUME = TRUE
+  INITIALLY_SUSPENDED = TRUE
+  ENABLE_QUERY_ACCELERATION = FALSE
+  QUERY_ACCELERATION_MAX_SCALE_FACTOR = 2;
+USE WAREHOUSE qas_lab_wh;
+```
 
 ## 87. Create Database
 
 ```sql
-CREATE OR REPLACE DATABASE qas_lab;
+CREATE DATABASE qas_lab;
 ```
 
 ## 88. Create Schema
 
 ```sql
-CREATE OR REPLACE SCHEMA qas_lab.demo;
+CREATE SCHEMA qas_lab.demo;
 ```
 
 ## 89. Create Synthetic Fact Table
 
 ```sql
-CREATE OR REPLACE TABLE qas_lab.demo.sales (
+CREATE TABLE qas_lab.demo.sales (
     transaction_id NUMBER,
     customer_id NUMBER,
     product_id NUMBER,
@@ -1387,191 +1452,151 @@ CREATE OR REPLACE TABLE qas_lab.demo.sales (
 
 ```sql
 INSERT INTO qas_lab.demo.sales
-SELECT
-    SEQ4(),
-    MOD(SEQ4(), 1000000),
-    MOD(SEQ4(), 100000),
-    DATEADD(
-        day,
-        -MOD(SEQ4(), 730),
-        CURRENT_DATE()
-    ),
-    CASE MOD(SEQ4(), 5)
-        WHEN 0 THEN 'EAST'
-        WHEN 1 THEN 'WEST'
-        WHEN 2 THEN 'NORTH'
-        WHEN 3 THEN 'SOUTH'
-        ELSE 'CENTRAL'
-    END,
-    MOD(SEQ4(), 1000000) / 100.0
-FROM TABLE(GENERATOR(ROWCOUNT => 50000000));
+SELECT n,
+       MOD(n, 1000000),
+       MOD(n, 100000),
+       DATEADD(day, -MOD(n, 730), DATE '2026-12-01'),
+       CASE MOD(n, 5)
+           WHEN 0 THEN 'EAST'
+           WHEN 1 THEN 'WEST'
+           WHEN 2 THEN 'NORTH'
+           WHEN 3 THEN 'SOUTH'
+           ELSE 'CENTRAL'
+       END,
+       MOD(n, 1000000) / 100.0
+FROM (
+    SELECT ROW_NUMBER() OVER (ORDER BY SEQ4()) AS n
+    FROM TABLE(GENERATOR(ROWCOUNT => 2000000))
+);
 ```
 
-All data is synthetic.
+The fixed date anchor permits consistent tests. All rows are synthetic. Start small, and only increase volume after explicit budget approval. Eligibility is not guaranteed; a small lab may correctly return NO_LARGE_ENOUGH_SCAN.
 
-Adjust row count downward if your lab environment should use less compute.
-
-## 91. Create Dedicated Lab Warehouse and Disable Persisted Result Reuse
-
-The QAS configuration below references `QAS_LAB_WH`; create it first with an authorized warehouse-administration role. The warehouse consumes credits while running, so keep auto-suspend enabled and confirm the lab budget.
+## 91. Verify QAS-off baseline and disable persisted-result reuse
 
 ```sql
-CREATE WAREHOUSE IF NOT EXISTS qas_lab_wh
-  WAREHOUSE_SIZE = 'XSMALL'
-  AUTO_SUSPEND = 60
-  AUTO_RESUME = TRUE
-  INITIALLY_SUSPENDED = TRUE;
-
-USE WAREHOUSE qas_lab_wh;
+SHOW WAREHOUSES LIKE 'QAS_LAB_WH';
 SHOW PARAMETERS LIKE 'USE_CACHED_RESULT' IN SESSION;
+SHOW PARAMETERS LIKE 'QUERY_TAG' IN SESSION;
 ALTER SESSION SET USE_CACHED_RESULT = FALSE;
+ALTER SESSION SET QUERY_TAG = 'QAS_LAB_OFF';
 ```
 
-Record the original warehouse and `USE_CACHED_RESULT` value before switching; restore both afterward. A small warehouse may not produce a QAS-eligible baseline for every workload.
+Confirm QAS is disabled, the scale factor is 2, and the session is using the dedicated warehouse. Keep the session disposable; persisted result reuse is disabled but the warehouse cache remains.
 
 ## 92. Baseline Query
 
 ```sql
-SELECT
-    region,
-    product_id,
-    COUNT(*) AS transaction_count,
-    SUM(amount) AS total_amount,
-    AVG(amount) AS average_amount
+SELECT region,
+       COUNT(*) AS transaction_count,
+       SUM(amount) AS total_amount,
+       AVG(amount) AS average_amount
 FROM qas_lab.demo.sales
-WHERE transaction_date >= DATEADD(day, -365, CURRENT_DATE())
-GROUP BY
-    region,
-    product_id
-ORDER BY
-    total_amount DESC;
+WHERE transaction_date >= DATE '2026-09-01'
+  AND transaction_date < DATE '2026-10-02'
+  AND amount >= 100.00
+GROUP BY region
+ORDER BY region;
 ```
+
+The fixed date range, selective filter and low-cardinality grouping make this a candidate to evaluate, not a guaranteed accelerated query.
 
 ## 93. Capture Baseline
 
-Record:
+Immediately capture the query ID in the same session:
 
-```text
-Query ID:
-Warehouse:
-Warehouse size:
-
-Runtime:
-Bytes scanned:
-Partitions scanned:
-Queue time:
-Spill:
+```sql
+SELECT LAST_QUERY_ID() AS baseline_query_id;
 ```
+
+Record output rows and totals, warehouse size, elapsed and execution time, queue time, partitions scanned, bytes scanned, cache state and material spill. Do not include the diagnostic query ID in the experiment.
 
 ## 94. Repeat Baseline
 
-Run several executions under comparable conditions.
-
-Do not base conclusions on one run.
+Repeat the same query within the run budget. Record every query ID and compare similar warm or cold conditions. Retain identical data and results.
 
 ## 95. Evaluate Candidate
 
-Use the current Snowflake-supported QAS estimation capability against the representative query ID.
-
-For example, after validating current syntax:
-
 ```sql
-SELECT SYSTEM$ESTIMATE_QUERY_ACCELERATION('<query_id>');
+SELECT PARSE_JSON(SYSTEM$ESTIMATE_QUERY_ACCELERATION('<baseline_query_id>'));
 ```
 
-Record the returned recommendation/estimate.
+Replace the placeholder. If the baseline is ineligible, document the reason; do not increase spend automatically. If invalid, check the ID and 14-day validity window. Proceed only with eligible evidence and the approved lab budget.
 
 ## 96. Enable QAS
 
-On the lab warehouse, use the current supported Snowflake DDL to enable Query Acceleration.
-
-Conceptually:
+Enable and set the conservative limit together, only on the verified dedicated lab warehouse.
 
 ```sql
-ALTER WAREHOUSE qas_lab_wh
-SET ENABLE_QUERY_ACCELERATION = TRUE;
+ALTER WAREHOUSE qas_lab_wh SET
+    ENABLE_QUERY_ACCELERATION = TRUE
+    QUERY_ACCELERATION_MAX_SCALE_FACTOR = 2;
 ```
 
-Do not run against a shared production warehouse for a lab.
-
-## 97. Configure Conservative Scale Factor
-
-After validating current syntax:
+## 97. Verify Conservative Scale Factor
 
 ```sql
-ALTER WAREHOUSE qas_lab_wh
-SET QUERY_ACCELERATION_MAX_SCALE_FACTOR = 2;
+SHOW WAREHOUSES LIKE 'QAS_LAB_WH';
+ALTER SESSION SET QUERY_TAG = 'QAS_LAB_ON';
 ```
 
-The value is an example for controlled testing, not a universal production recommendation.
+Confirm enabled state and scale factor before starting the second phase.
 
 ## 98. Re-Run Query
 
-Execute the same analytical query.
-
-Capture the new query ID.
+Execute exactly the SQL from step 92, capture `LAST_QUERY_ID()` immediately, and reconcile results with the baseline.
 
 ## 99. Repeat
 
-Run several controlled executions.
+Collect the same number of successful comparable executions. Actual acceleration must be demonstrated by query profile or history, not merely an enabled warehouse setting.
 
 ## 100. Compare
 
 | Metric | QAS Off | QAS On |
 |---|---:|---:|
-| Runtime | | |
-| Bytes scanned | | |
-| Partitions scanned | | |
+| Successful executions | | |
+| Median / P95 elapsed time | | |
+| Execution time | | |
 | Queue time | | |
-| Warehouse credits | | |
+| Partitions offloaded to QAS | | |
+| Attributed warehouse credits | | |
 | QAS credits | | |
-| Total credits | | |
+| Attributed total credits | | |
+| Result equality | | |
 
 ## 101. Evaluate SLA
 
-Example:
-
-```text
-Target runtime = < 120 seconds
-```
-
-Record whether QAS achieved the target.
+Example: P95 runtime under 120 seconds. A tiny lab sample is illustrative only; production percentile estimates require sufficient representative executions.
 
 ## 102. Evaluate Cost
 
-Calculate cost per query, daily projected cost, and monthly projected cost.
+Use the query attribution and metering examples above after their documented ingestion delays. Compare cost per successful execution and projected daily spend. Missing billing records mean pending evidence, not zero cost.
 
 ## 103. Disable QAS
 
-After testing, restore the warehouse according to your lab baseline.
-
-Conceptually:
+On the dedicated lab warehouse:
 
 ```sql
-ALTER WAREHOUSE qas_lab_wh
-SET ENABLE_QUERY_ACCELERATION = FALSE;
+ALTER WAREHOUSE qas_lab_wh SET ENABLE_QUERY_ACCELERATION = FALSE;
+SHOW WAREHOUSES LIKE 'QAS_LAB_WH';
 ```
+
+Stop further benchmark submissions. Suspend the dedicated warehouse if it is still running and no lab work remains.
 
 ## 104. Restore Session
 
-Restore the original `USE_CACHED_RESULT` setting captured in step 91, rather than assuming it was `TRUE`. If the original value was `TRUE`, run:
-
-```sql
-ALTER SESSION SET USE_CACHED_RESULT = TRUE;
-```
-
-If it was `FALSE`, leave it disabled. Switch back to the original warehouse after the experiment.
+This lab requires a disposable session. Switch back to the original authorized warehouse and database/schema if needed, then close the session so its query tag and result-cache overrides do not leak into future work. Do not set defaults blindly in a reused session.
 
 ## 105. Cleanup
 
-```sql
-DROP DATABASE IF EXISTS qas_lab;
+Only after recording query IDs, results, and object ownership, confirm these exact objects were created exclusively by this lab and no other workload uses them. Run the following only on those confirmed objects:
 
--- Only if this warehouse was created exclusively for this lab:
-DROP WAREHOUSE IF EXISTS qas_lab_wh;
+```sql
+DROP DATABASE qas_lab;
+DROP WAREHOUSE qas_lab_wh;
 ```
 
-Confirm no other workload uses the warehouse before dropping it. If `QAS_LAB_WH` already existed, do not drop it; restore its original QAS configuration instead.
+If setup was interrupted, drop only the objects this run actually created. Never drop pre-existing objects. Historical cost evidence can be retrieved later using the saved IDs.
 
 ---
 
@@ -1611,6 +1636,24 @@ Applications and workloads change.
 # Part 63 — Operational Dashboard
 
 ## 110. Recommended Metrics
+
+To verify actual offload and distinguish it from an enabled setting:
+
+```sql
+SELECT query_id, warehouse_name, query_tag, total_elapsed_time,
+       execution_time, queued_overload_time,
+       bytes_scanned, partitions_scanned,
+       query_acceleration_bytes_scanned,
+       query_acceleration_partitions_scanned,
+       query_acceleration_upper_limit_scale_factor
+FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
+WHERE start_time >= DATEADD(day, -1, CURRENT_TIMESTAMP())
+  AND query_acceleration_partitions_scanned > 0
+ORDER BY query_acceleration_bytes_scanned DESC
+LIMIT 100;
+```
+
+Time columns are milliseconds. Query Profile also shows accelerated scan statistics. The combined warehouse and QAS scan counts may increase due to intermediate results, so do not infer worse pruning solely from their sum. Use metering for cost and individual query evidence for offload.
 
 A QAS dashboard should include:
 
@@ -1741,6 +1784,20 @@ What is the rollback threshold?
 If these questions cannot be answered, the production change is not ready.
 
 ---
+
+# Official Snowflake references
+
+- [Using Query Acceleration Service](https://docs.snowflake.com/en/user-guide/query-acceleration-service)
+- [2026_06 warehouse QAS default behavior](https://docs.snowflake.com/en/release-notes/bcr-bundles/2026_06/bcr-2373)
+- [CREATE WAREHOUSE](https://docs.snowflake.com/en/sql-reference/sql/create-warehouse)
+- [ALTER WAREHOUSE](https://docs.snowflake.com/en/sql-reference/sql/alter-warehouse)
+- [SYSTEM$ESTIMATE_QUERY_ACCELERATION](https://docs.snowflake.com/en/sql-reference/functions/system_estimate_query_acceleration)
+- [QUERY_ACCELERATION_ELIGIBLE](https://docs.snowflake.com/en/sql-reference/account-usage/query_acceleration_eligible)
+- [QUERY_ACCELERATION_HISTORY](https://docs.snowflake.com/en/sql-reference/account-usage/query_acceleration_history)
+- [QUERY_HISTORY](https://docs.snowflake.com/en/sql-reference/account-usage/query_history)
+- [QUERY_ATTRIBUTION_HISTORY](https://docs.snowflake.com/en/sql-reference/account-usage/query_attribution_history)
+- [WAREHOUSE_METERING_HISTORY](https://docs.snowflake.com/en/sql-reference/account-usage/warehouse_metering_history)
+- [Resource monitors](https://docs.snowflake.com/en/user-guide/resource-monitors)
 
 # Acceptance Criteria
 
