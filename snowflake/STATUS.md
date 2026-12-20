@@ -2,7 +2,7 @@
 
 **Track:** Snowflake  
 **Canonical progress:** **90/90 — COMPLETE**  
-**Curriculum status:** **COMPLETE**  
+**Curriculum status:** **COMPLETE — static documentation review; live labs pending**  
 **Final chapter:** 90 — Production Pipeline Reliability & Recovery Project  
 **Workflow:** Draft → Technical Validation → Production Review → Canonical
 
@@ -106,3 +106,13 @@ All 90 numbered Snowflake chapters are present on `main`. The repository audit f
 **90/90 chapters complete.** Chapter 90 is the final chapter in this Snowflake curriculum.
 
 A chapter is canonical when its tutorial content is complete and the repository copy is present and verified. No chapter may be intentionally shortened for a repository push.
+
+## Final documentation QA — 2026-12-20
+
+- All 90 chapter files retrieved from `main`; chapter numbers 01–90 are contiguous and unique.
+- The master curriculum and status register agree on all 90 chapter paths.
+- All numbered chapters have a title and balanced Markdown code fences.
+- Local Markdown file links in the 90 chapters, curriculum, status, landing page, query optimization runbook and DBRE guides were checked against the referenced files.
+- Chapter-level technical review is complete; SQL examples were reviewed statically, not executed against a live Snowflake account during this QA pass.
+- Live SQL/lab execution, role and edition compatibility, recovery/DR drills, workload-specific tests and production sign-off remain pending. Canonical means the documentation is complete, not certified for production.
+- External reference availability and rendered-site acceptance are separate checks; this register does not claim every external URL was tested.
