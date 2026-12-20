@@ -7,6 +7,14 @@
 ## Goal
 Build production-safe outbound pipelines using `COPY INTO <location>`, including internal/external stages, explicit export contracts, file formats, compression, file sizing, partitioning, security, validation, reconciliation, and troubleshooting.
 
+## Learning objectives and prerequisites
+
+After this chapter, you should be able to distinguish `COPY INTO <location>` from loading into tables; define a versioned outbound file contract; export to a named internal stage; validate CSV output with a compatible read-back format; reconcile row counts; and explain external-stage authorization, partitioning, replay, and retention.
+
+**Prerequisites:** Chapters 01–13, basic SQL, a dedicated non-production account, a lab-owned schema, a warehouse, and CREATE TABLE/STAGE/FILE FORMAT privileges. For external exports, a separately approved cloud storage integration and least-privilege cloud IAM permissions are required. **Static SQL review only; live Snowflake execution is deferred.**
+
+**Workflow:** Confirm account/role → create isolated sample data and export objects → count the source → export selected columns to a unique path → inspect COPY results and LIST → read the files back → reconcile rows and NULL/quoting semantics → perform optional lab-only cleanup.
+
 ## 1. Unload flow
 ```text
 Snowflake table/query -> COPY INTO <location> -> Stage -> S3/Azure/GCS or consumer
@@ -16,7 +24,7 @@ Loading uses `COPY INTO <table>`; unloading uses `COPY INTO <location>`.
 
 ## 2. Basic unload
 ```sql
-CREATE OR REPLACE STAGE CUSTOMER_EXPORT_STAGE;
+CREATE STAGE CUSTOMER_EXPORT_STAGE; -- first run only; verify name is unused
 
 COPY INTO @CUSTOMER_EXPORT_STAGE
 FROM CUSTOMER;
@@ -49,7 +57,7 @@ Prefer storage integrations/cloud-native identity to embedded long-lived credent
 CSV example:
 
 ```sql
-CREATE OR REPLACE FILE FORMAT CUSTOMER_EXPORT_CSV_FORMAT
+CREATE FILE FORMAT CUSTOMER_EXPORT_CSV_FORMAT
   TYPE=CSV
   FIELD_DELIMITER=','
   FIELD_OPTIONALLY_ENCLOSED_BY='"'
@@ -107,6 +115,9 @@ customer/export_date=2026-10-04/batch_id=20261004_001/
 instead of repeatedly overwriting a shared `current/` prefix.
 
 ## 8. Partitioning
+
+**Compatibility and security:** `PARTITION BY` cannot be combined with `SINGLE=TRUE`, `OVERWRITE=TRUE`, or `INCLUDE_QUERY_ID=FALSE`. Partition values appear in file paths and potentially support logs. Prefer non-sensitive date/time/Boolean expressions; avoid identifiers or free-text values.
+
 Partitioned output can help downstream consumers:
 
 ```sql
@@ -168,7 +179,7 @@ LIST @CUSTOMER_EXPORT_STAGE/customer/;
 Read it back with a compatible file format:
 
 ```sql
-CREATE OR REPLACE FILE FORMAT CUSTOMER_EXPORT_READ_FORMAT
+CREATE FILE FORMAT CUSTOMER_EXPORT_READ_FORMAT
   TYPE=CSV
   FIELD_DELIMITER=','
   FIELD_OPTIONALLY_ENCLOSED_BY='"'
@@ -225,6 +236,21 @@ CREATE WAREHOUSE IF NOT EXISTS EXPORT_WH
 Choose size from measured workload. Include compute, storage, retention, and cross-region/cloud transfer considerations in FinOps review.
 
 ## 17. Hands-on lab
+
+### Preflight and lab isolation
+
+Run in an account and schema exclusively controlled by the learner. `IF NOT EXISTS` does not prove an existing schema belongs to this exercise. Before creating any objects, inspect current context and existing names:
+
+```sql
+SELECT CURRENT_ACCOUNT_NAME(), CURRENT_ROLE(), CURRENT_WAREHOUSE(),
+       CURRENT_DATABASE(), CURRENT_SCHEMA();
+SHOW TABLES IN SCHEMA SNOWFLAKE_TUTORIAL.UNLOAD_LAB;
+SHOW STAGES IN SCHEMA SNOWFLAKE_TUTORIAL.UNLOAD_LAB;
+SHOW FILE FORMATS IN SCHEMA SNOWFLAKE_TUTORIAL.UNLOAD_LAB;
+```
+
+Run the SHOW commands after the schema has been created. If `CUSTOMER`, `CUSTOMER_EXPORT_STAGE`, or the named file formats already exist, stop and use a new namespace. Prefer an approved existing lab warehouse to creating a new one; warehouse usage can incur charges. **Do not rerun the INSERT statements** without resetting exclusively owned test objects.
+
 ```sql
 CREATE DATABASE IF NOT EXISTS SNOWFLAKE_TUTORIAL;
 CREATE SCHEMA IF NOT EXISTS SNOWFLAKE_TUTORIAL.UNLOAD_LAB;
@@ -237,7 +263,7 @@ CREATE WAREHOUSE IF NOT EXISTS TUTORIAL_EXPORT_WH
   INITIALLY_SUSPENDED=TRUE;
 USE WAREHOUSE TUTORIAL_EXPORT_WH;
 
-CREATE OR REPLACE TABLE CUSTOMER (
+CREATE TABLE CUSTOMER (
   CUSTOMER_ID NUMBER,
   CUSTOMER_NAME VARCHAR,
   REGION VARCHAR,
@@ -258,7 +284,7 @@ CREATE OR REPLACE FILE FORMAT CUSTOMER_EXPORT_CSV_FORMAT
   COMPRESSION=GZIP
   NULL_IF=('NULL');
 
-CREATE OR REPLACE STAGE CUSTOMER_EXPORT_STAGE
+CREATE STAGE CUSTOMER_EXPORT_STAGE
   FILE_FORMAT=(FORMAT_NAME='CUSTOMER_EXPORT_CSV_FORMAT');
 ```
 
@@ -296,18 +322,83 @@ LIST @CUSTOMER_EXPORT_STAGE/customer_parquet/;
 ```
 
 ## 18. Cleanup
-Only for disposable lab objects:
+
+**Destructive and optional:** Verify the account, object ownership, downstream consumers, and retention/replay requirements first. A broad `REMOVE` is intentionally omitted. Dropping a named internal stage deletes its staged files. Do not drop a shared warehouse or any object not created by this lab.
 
 ```sql
--- Inspect the dedicated lab stage before deleting all staged export files.
-LIST @CUSTOMER_EXPORT_STAGE;
-REMOVE @CUSTOMER_EXPORT_STAGE;
-DROP STAGE IF EXISTS CUSTOMER_EXPORT_STAGE;
-DROP FILE FORMAT IF EXISTS CUSTOMER_EXPORT_CSV_FORMAT;
-DROP FILE FORMAT IF EXISTS CUSTOMER_EXPORT_READ_FORMAT;
-DROP TABLE IF EXISTS CUSTOMER;
-DROP WAREHOUSE IF EXISTS TUTORIAL_EXPORT_WH;
+SELECT CURRENT_ACCOUNT_NAME(), CURRENT_ROLE(), CURRENT_DATABASE(), CURRENT_SCHEMA();
+LIST @SNOWFLAKE_TUTORIAL.UNLOAD_LAB.CUSTOMER_EXPORT_STAGE;
+
+-- Only after confirming exclusive lab ownership:
+DROP STAGE IF EXISTS SNOWFLAKE_TUTORIAL.UNLOAD_LAB.CUSTOMER_EXPORT_STAGE;
+DROP FILE FORMAT IF EXISTS SNOWFLAKE_TUTORIAL.UNLOAD_LAB.CUSTOMER_EXPORT_READ_FORMAT;
+DROP FILE FORMAT IF EXISTS SNOWFLAKE_TUTORIAL.UNLOAD_LAB.CUSTOMER_EXPORT_CSV_FORMAT;
+DROP TABLE IF EXISTS SNOWFLAKE_TUTORIAL.UNLOAD_LAB.CUSTOMER;
+
+-- Optional ONLY if this lab created the warehouse and it is unshared:
+-- DROP WAREHOUSE IF EXISTS TUTORIAL_EXPORT_WH;
 ```
+
+## Worked validation and acceptance criteria
+
+After the lab export completes, run the following **read-only** checks:
+
+```sql
+SELECT COUNT(*) AS EXPECTED_ROWS,
+       COUNT_IF(CUSTOMER_NAME IS NULL) AS NULL_NAMES
+FROM SNOWFLAKE_TUTORIAL.UNLOAD_LAB.CUSTOMER
+WHERE STATUS = 'ACTIVE';
+
+LIST @SNOWFLAKE_TUTORIAL.UNLOAD_LAB.CUSTOMER_EXPORT_STAGE/customer/;
+```
+
+**Expected source result:** Four active customers, including one NULL name. The CSV export includes a header, and quoted CSV must preserve `Carol, Jones` as a single field. Do not assume exactly one output file: multi-file output is normal.
+
+Create a dedicated **read-back** format only after checking that its name is unused:
+
+```sql
+CREATE FILE FORMAT SNOWFLAKE_TUTORIAL.UNLOAD_LAB.CUSTOMER_EXPORT_READ_FORMAT
+  TYPE = CSV
+  FIELD_DELIMITER = ','
+  FIELD_OPTIONALLY_ENCLOSED_BY = '"'
+  SKIP_HEADER = 1
+  COMPRESSION = AUTO
+  NULL_IF = ('NULL');
+```
+
+```sql
+SELECT
+    METADATA$FILENAME AS FILE_NAME,
+    $1::NUMBER AS CUSTOMER_ID,
+    $2::VARCHAR AS CUSTOMER_NAME,
+    $3::VARCHAR AS REGION
+FROM @SNOWFLAKE_TUTORIAL.UNLOAD_LAB.CUSTOMER_EXPORT_STAGE/customer/
+  (FILE_FORMAT => 'SNOWFLAKE_TUTORIAL.UNLOAD_LAB.CUSTOMER_EXPORT_READ_FORMAT')
+ORDER BY CUSTOMER_ID;
+```
+
+**Expected:** Four parsed records with IDs 1, 2, 3, and 5; `Carol, Jones` remains intact and the customer 5 name is NULL. Compare the COPY result's reported row and file counts with the read-back query. If the output prefix contains files from prior attempts, counts can be inflated; use a new unique batch prefix and inspect LIST before exporting.
+
+### Production export safety
+
+- **Destination:** Confirm the exact approved stage/prefix, integration, cloud IAM write permissions, and encryption policy.
+- **Data minimization:** Export only authorized columns/rows. Review masking and row-access policies under the actual export role.
+- **Contract:** Version field order, types, CSV quoting/NULL representation, compression, timezone formatting, and schema changes.
+- **Partitioning:** Use non-sensitive partition expressions; do not combine incompatible COPY options.
+- **Completion:** Record query ID, batch ID, destination, file list, exported row count, and checksums/control totals where needed before notifying consumers.
+- **Replays:** Write to a fresh batch prefix; do not overwrite a consumer-visible prefix while files are being read.
+- **Costs:** Review warehouse compute, external storage, request costs, and cross-region/cloud data transfer.
+- **Recovery:** Retain output according to approved policy and maintain a reproducible source snapshot or extraction boundary.
+
+### Troubleshooting
+
+If LIST shows no files, verify the source query count, stage path, privileges, and COPY result. If read-back parsing fails, compare writer and reader formats, compression, and header settings. If counts differ, check reused prefixes, source changes between count and export, join multiplication, and row-access policies. If external writes fail, validate the storage integration and cloud-side encryption/IAM permissions.
+
+## Review and execution status
+
+- **Documentation:** Expanded with expected outputs, safe implementation, reconciliation, and production controls.
+- **SQL:** Static review only; no export, read-back, cloud write, or cleanup executed.
+- **Production approval:** Requires environment-specific security, data contract, and recovery testing.
 
 ## Production takeaways
 1. Treat exports as external data contracts.
@@ -322,8 +413,11 @@ DROP WAREHOUSE IF EXISTS TUTORIAL_EXPORT_WH;
 10. Treat outbound movement as a security/governance boundary.
 
 ## Technical references
-- https://docs.snowflake.com/en/sql-reference/sql/copy-into-location
-- https://docs.snowflake.com/en/user-guide/data-unload-overview
-- https://docs.snowflake.com/en/user-guide/data-unload-snowflake
-- https://docs.snowflake.com/en/sql-reference/sql/create-file-format
-- https://docs.snowflake.com/en/sql-reference/sql/list
+
+Official Snowflake documentation:
+
+- COPY INTO location syntax, formats, partitioning, validation, and option restrictions: https://docs.snowflake.com/en/sql-reference/sql/copy-into-location
+- Unloading concepts and destinations: https://docs.snowflake.com/en/user-guide/data-unload-overview
+- Unloading from Snowflake tables and queries: https://docs.snowflake.com/en/user-guide/data-unload-snowflake
+- CREATE FILE FORMAT and CSV read-back options: https://docs.snowflake.com/en/sql-reference/sql/create-file-format
+- LIST staged export files: https://docs.snowflake.com/en/sql-reference/sql/list
