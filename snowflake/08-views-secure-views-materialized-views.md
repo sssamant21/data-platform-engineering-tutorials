@@ -4,6 +4,14 @@
 **Part:** 2 — Data Objects & SQL  
 **Goal:** Understand standard views, secure views, and materialized views; when to use each; security, performance, maintenance, cost, and production troubleshooting.
 
+## Learning objectives and prerequisites
+
+After this chapter, you should be able to distinguish standard, secure, and materialized views; explain their access-control and performance trade-offs; publish an explicit-column view contract; validate row filtering with synthetic data; and assess whether an Enterprise Edition materialized view is cost-effective.
+
+**Prerequisites:** Chapters 01–07, basic SQL, an isolated training account, a dedicated lab-owned schema, a role authorized to create tables/views, and a warehouse for DML. The optional materialized-view exercise requires Enterprise Edition or higher and can incur maintenance/storage charges. **Live execution remains deferred; examples are statically reviewed.**
+
+**Implementation sequence:** Verify session/namespace → create the synthetic base table → create standard and secure views → verify expected rows and columns → optionally create an MV → inspect metadata → perform guarded cleanup.
+
 ## 1. What is a view?
 A view is a named SQL query over underlying objects.
 
@@ -14,7 +22,7 @@ FROM CUSTOMER
 WHERE STATUS = 'ACTIVE';
 ```
 
-A standard view does not normally store a separate result copy.
+A standard view stores a query definition rather than a separately maintained result set. **This introductory SQL assumes a `CUSTOMER` table exists**; for a self-contained implementation, use Sections 38–45.
 
 ## 2. Why use views?
 Views provide SQL abstraction, simplify complex queries, hide unnecessary columns, provide stable interfaces, reuse business logic, and separate consumers from base tables.
@@ -60,6 +68,9 @@ A common architecture is Applications/BI → Published Views → Curated Tables 
 For important published views, explicit columns provide a clearer contract, easier review, stronger governance, and less accidental exposure if a sensitive base-table column is later added.
 
 ## 8. Views do not automatically provide security
+
+**Why:** A view can expose a restricted interface, but it is not a substitute for a reviewed privilege model. Consumers generally need USAGE on the containing database/schema and SELECT on the view, while base-table access should be restricted separately.
+
 A view that omits SSN can be part of access control, but creating it does not automatically secure the base table. Privileges must ensure the consumer can select the view without inappropriate direct access to the base table.
 
 ## 9. Secure views
@@ -70,7 +81,7 @@ FROM CUSTOMER
 WHERE STATUS='ACTIVE';
 ```
 
-Secure views are designed for cases where the definition and underlying-data details require stronger protection.
+Secure views protect sensitive definitions and restrict optimizer behavior that could otherwise leak information through query behavior. They are **not** an encryption mechanism and do not automatically prevent leakage through an unsafe SELECT list, exposed identifiers, or overly broad grants.
 
 ## 10. Why secure views exist
 Secure views protect view definitions/details from unauthorized consumers and are especially relevant in secure sharing and sensitive publication.
@@ -102,7 +113,7 @@ Security guarantees can constrain optimizer transformations that might expose un
 | Optimizer freedom | Normal | Security can constrain optimization |
 
 ## 15. Materialized views
-A materialized view stores derived results and Snowflake maintains them as base-table data changes.
+A materialized view stores precomputed results and Snowflake maintains them as base-table data changes. **Snowflake ensures queries see current data:** when maintenance is behind, it can combine maintained data with newer base-table data rather than returning stale results. Materialized views are not user-managed refresh snapshots.
 
 ```sql
 CREATE MATERIALIZED VIEW CUSTOMER_ACTIVE_MV AS
@@ -217,6 +228,21 @@ Measure current query frequency, scans, duration, and warehouse cost, then compa
 
 ## 38. Lab setup
 
+### Lab purpose and preflight
+
+This scenario publishes active customers through a standard view and a secure view that omits email, then optionally tests a materialized view. The lab uses synthetic data; **the secure view is a security-behavior demonstration, not a full access-control test** until separate consumer-role grants and negative-access tests are performed.
+
+Run these read-only checks **after confirming the lab schema exists**:
+
+```sql
+SELECT CURRENT_ACCOUNT_NAME(), CURRENT_ROLE(), CURRENT_DATABASE(), CURRENT_SCHEMA();
+SHOW TABLES IN SCHEMA SNOWFLAKE_TUTORIAL.VIEWS;
+SHOW VIEWS IN SCHEMA SNOWFLAKE_TUTORIAL.VIEWS;
+```
+
+If `CUSTOMER` or any intended view name already exists, stop and select a new isolated namespace; do not replace shared objects.
+
+
 **Prerequisites:** Use a dedicated training account and confirm `SNOWFLAKE_TUTORIAL.VIEWS` is a lab-owned schema with no pre-existing `CUSTOMER` or `ACTIVE_CUSTOMER` objects. A standard view and secure view require appropriate creation privileges; the optional materialized-view lab has additional edition, privilege, and cost requirements.
 
 ```sql
@@ -320,6 +346,9 @@ ORDER BY TABLE_NAME;
 
 ## 45. Cleanup
 
+**Destructive operation:** Run the following statements only after verifying every named object was created by this chapter and has no other consumers. `IF EXISTS` prevents missing-object errors but does **not** establish ownership.
+
+
 Run only after confirming the objects were created by this lab. If the optional materialized-view step was skipped, the `IF EXISTS` cleanup remains safe **provided no unrelated object has the same name**.
 
 ```sql
@@ -339,12 +368,72 @@ A standard **view** is a saved query definition that exposes a stable interface 
 
 **Expected behavior:** A normal view reflects base-table changes according to transaction visibility. Materialized views have SQL restrictions and edition requirements. **Production practice:** publish explicit columns, treat views as data contracts, and measure end-to-end cost before deploying a materialized view.
 
+## Worked validation and production acceptance checks
+
+### Verify row filtering and column contracts
+
+After Sections 38–41, run:
+
+```sql
+SELECT COUNT(*) AS ACTIVE_ROWS
+FROM SNOWFLAKE_TUTORIAL.VIEWS.ACTIVE_CUSTOMER;
+
+SELECT COUNT(*) AS SECURE_ACTIVE_ROWS
+FROM SNOWFLAKE_TUTORIAL.VIEWS.ACTIVE_CUSTOMER_SECURE;
+
+SELECT COLUMN_NAME, DATA_TYPE
+FROM SNOWFLAKE_TUTORIAL.INFORMATION_SCHEMA.COLUMNS
+WHERE TABLE_SCHEMA = 'VIEWS'
+  AND TABLE_NAME = 'ACTIVE_CUSTOMER_SECURE'
+ORDER BY ORDINAL_POSITION;
+```
+
+**Expected:** Both views return four active customers after Emma is inserted. The secure view exposes `CUSTOMER_ID`, `CUSTOMER_NAME`, and `REGION` but **not** `EMAIL`. This verifies the published schema; it does not prove that a separate consumer role cannot access the base table.
+
+### Validate access boundaries
+
+For a real security acceptance test, have an authorized administrator provision a **separate least-privileged test role** with USAGE on the database/schema and SELECT on the secure view only. Confirm that it can query the secure view, cannot query the base table, and cannot retrieve the secure view definition through `GET_DDL`. Do not grant broad privileges merely to make a tutorial succeed. View owners and other authorized roles can see definitions; visibility varies by role.
+
+### Assess a materialized view before deployment
+
+```sql
+SHOW MATERIALIZED VIEWS IN SCHEMA SNOWFLAKE_TUTORIAL.VIEWS;
+```
+
+For production, measure baseline query frequency, scan/elapsed time, and credit consumption; compare them with materialized-view storage and maintenance charges over a representative workload. A tiny four-row lab cannot demonstrate a performance benefit. The optimizer **may**, but is not guaranteed to, rewrite a base-table query to use an eligible materialized view.
+
+### Troubleshooting and rollback
+
+- **Object not found:** Check fully qualified names, role privileges, and base-table/view dependencies.
+- **Secure-view definition unavailable:** This may be intentional for non-owner roles; verify role identity before escalating.
+- **Unexpected rows or sensitive columns:** Review the view definition, filters, and consumer grants; remove inappropriate access before publication.
+- **Materialized view not used:** Check supported SQL, query shape, selectivity, optimizer choice, and maintenance costs.
+- **Published view changed incompatibly:** Roll back to a reviewed versioned definition and migrate consumers deliberately; do not blindly run `CREATE OR REPLACE` against a shared interface.
+
+### Production checklist
+
+- Publish explicit columns and stable versioned contracts.
+- Use secure views when privacy requirements justify the optimizer/security trade-off.
+- Test base-table denial and view access with a least-privileged consumer role.
+- Apply masking/row-access policies and classification where required.
+- Evaluate MV storage and background maintenance credits against measured query savings.
+- Review dependencies, grants, and rollback before changing consumer-facing views.
+
+## Review and execution status
+
+- **Documentation and references:** Expanded with official Snowflake view/security/materialized-view guidance.
+- **SQL:** Static review only; no live execution or access-control test performed.
+- **Production certification:** Requires account-specific grants, security testing, cost measurement, and change approval.
+
 ## 47. Production takeaways
 Use standard views for abstraction and stable interfaces. Use secure views when security requirements justify them. Secure views do not replace RBAC/masking/row-access controls. Use MVs only after identifying a qualifying workload and measuring total cost. Treat published views as contracts, prefer explicit columns, and troubleshoot dependencies/context/privileges systematically.
 
 ## Technical references
-- https://docs.snowflake.com/en/user-guide/views-introduction
-- https://docs.snowflake.com/en/sql-reference/sql/create-view
-- https://docs.snowflake.com/en/user-guide/views-secure
-- https://docs.snowflake.com/en/user-guide/views-materialized
-- https://docs.snowflake.com/en/sql-reference/sql/create-materialized-view
+
+Official Snowflake documentation directly supporting the chapter's implementation and trade-offs:
+
+- View concepts: https://docs.snowflake.com/en/user-guide/views-introduction
+- CREATE VIEW syntax and privileges: https://docs.snowflake.com/en/sql-reference/sql/create-view
+- Secure views, definition visibility, and optimizer security: https://docs.snowflake.com/en/user-guide/views-secure
+- Materialized views, maintenance, and cost considerations: https://docs.snowflake.com/en/user-guide/views-materialized
+- CREATE MATERIALIZED VIEW syntax and restrictions: https://docs.snowflake.com/en/sql-reference/sql/create-materialized-view
