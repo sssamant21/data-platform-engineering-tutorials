@@ -4,6 +4,14 @@
 **Part:** 1 — Foundations & Architecture  
 **Goal:** Understand Snowflake's logical object hierarchy, namespaces, object naming, session context, and core commands for managing database objects.
 
+## Learning objectives and prerequisites
+
+After this chapter, you should be able to distinguish account-level resources from database/schema objects, explain why namespaces and object ownership matter, implement a small RAW → STAGING → CURATED flow, inspect metadata, and troubleshoot name-resolution errors.
+
+**Prerequisites:** Chapters 01–02, basic SQL, a dedicated non-production training account, a lab-owned database, and a role authorized to create the example schemas, tables, and view. Query execution may incur warehouse compute charges. **Live lab execution remains deferred**; SQL is reviewed statically.
+
+**Implementation sequence:** Confirm account and role → establish isolated namespaces → create source data → transform and curate → inspect metadata and expected rows → clean up only objects created by this exercise.
+
 ## 1. Snowflake Object Hierarchy
 
 A database is a logical container for schemas, and schemas provide namespaces for many database objects.
@@ -46,6 +54,9 @@ Schema
 
 ## 2. Database
 
+**Concept:** A database groups schemas and provides a logical boundary for data organization, access grants, and lifecycle operations. It is not a separate virtual warehouse: compute is selected independently. **When to use:** separate applications, environments, or governance boundaries where appropriate. **Trade-off:** excessive database proliferation can complicate grants, deployment, and discovery.
+
+
 **First-run example only:** The following unguarded `CREATE DATABASE` succeeds only when `SNOWFLAKE_TUTORIAL` does not already exist. If you completed Chapter 01, reuse the existing lab database instead of running this statement again. Verify account ownership and permissions first.
 
 Create:
@@ -71,6 +82,9 @@ SELECT CURRENT_DATABASE();
 Snowflake supports lifecycle operations such as CREATE, ALTER, DROP, UNDROP, USE, SHOW, and cloning for applicable database objects.
 
 ## 3. Schema
+
+**Concept:** A schema is a namespace inside a database. It groups objects and can support ownership and privilege boundaries. Creating a schema does not copy data or automatically provision compute.
+
 
 Organize the tutorial database:
 
@@ -131,6 +145,9 @@ This can provide cleaner boundaries for ownership, RBAC, lifecycle management, g
 
 ## 5. Tables
 
+**Concept:** A table stores rows; its fully qualified identity includes database and schema. The following is a **standalone demonstration**, not an additional prerequisite for the data-flow exercise in Section 11. If you create `RAW.CUSTOMERS` here, **skip its CREATE TABLE statement in Section 11** or use a fresh, separately named lab table. Do not overwrite an existing table to make the examples run.
+
+
 ```sql
 USE DATABASE SNOWFLAKE_TUTORIAL;
 USE SCHEMA RAW;
@@ -152,6 +169,9 @@ SHOW TABLES;
 ```
 
 ## 6. Fully Qualified Object Names
+
+**Why it matters:** A fully qualified name is stable across changes to session database/schema context. It does **not** grant access; the active role still needs privileges.
+
 
 A schema object can be referenced with:
 
@@ -219,6 +239,9 @@ FROM PROD.CURATED.CUSTOMERS;
 This reduces the chance that a script runs against the wrong object because session context differs from what the operator expected.
 
 ## 9. Identifier Case Sensitivity
+
+**Implementation detail:** Unquoted identifiers are generally normalized to uppercase. Double-quoted identifiers preserve spelling and case under default identifier behavior. Account parameters can affect identifier resolution; avoid relying on unusual settings in portable scripts.
+
 
 Unquoted identifiers are normally stored and resolved in uppercase.
 
@@ -298,6 +321,17 @@ Consistency becomes increasingly valuable when CI/CD, Terraform, monitoring, and
 
 ## 11. Create a Simple Data Flow
 
+**Concept:** RAW retains source-shaped records; STAGING applies initial normalization; CURATED exposes a business-ready representation. This simple example copies all rows once. It is **not** an incremental ingestion pipeline and does not by itself provide data quality rules, deduplication, or governance.
+
+**Important prerequisite:** Section 5 already demonstrates creating `RAW.CUSTOMERS`. Execute **either** the Section 5 standalone table creation **or** the Section 11 end-to-end flow on a fresh lab namespace—not both CREATE statements against the same table. For the full flow below, ensure the `RAW.CUSTOMERS`, `STAGING.CUSTOMERS`, and `CURATED.CUSTOMERS` names are unused. Verify `CURRENT_DATABASE()` is `SNOWFLAKE_TUTORIAL` before proceeding.
+
+```sql
+SELECT CURRENT_ACCOUNT_NAME(), CURRENT_ROLE(), CURRENT_DATABASE();
+SHOW TABLES IN SCHEMA SNOWFLAKE_TUTORIAL.RAW;
+```
+
+
+
 **Lab safety:** This example creates persistent `RAW.CUSTOMERS`, `STAGING.CUSTOMERS`, and `CURATED.CUSTOMERS` tables. Run it only in a dedicated lab database that you own, and verify that none of these table names already exists. The `CREATE TABLE` statements intentionally fail rather than overwrite existing objects; do not substitute `CREATE OR REPLACE` in a shared environment. This is a first-run example, not a rerunnable ingestion pipeline.
 
 ```sql
@@ -363,6 +397,11 @@ Analytics / Applications
 Later tutorials replace this simplified full-copy example with incremental patterns using MERGE, Streams, Tasks, and Dynamic Tables.
 
 ## 12. Views
+
+**Concept:** A standard view stores a SQL definition rather than a second physical copy of the underlying table's rows. It provides a reusable interface, but access control and the view definition determine what data is exposed.
+
+**Naming caveat:** `ACTIVE_CUSTOMERS` below is only a teaching name. The example has no `IS_ACTIVE` field or active-status filter, so it returns **all** curated customers. Do not treat this view as an actual active-customer filter in production.
+
 
 ```sql
 CREATE VIEW CURATED.ACTIVE_CUSTOMERS AS
@@ -521,7 +560,81 @@ A database groups schemas, and a schema groups tables, views, and other objects.
 
 **Expected behavior:** `SHOW` and `INFORMATION_SCHEMA` generally reflect objects visible to the active role. An object-not-found error can mean a wrong database/schema, a quoted case-sensitive identifier, or insufficient privileges. **Production practice:** separate environments, standardize naming, and review object ownership and grants before DDL.
 
-## 17. Production Takeaways
+## 17. Worked validation and expected results
+
+**Scenario:** A data engineer receives two customer records and wants a normalized, curated dataset. After running the **Section 11 flow once** in the isolated tutorial database, validate with read-only SQL:
+
+```sql
+SELECT 'RAW' AS LAYER, COUNT(*) AS ROW_COUNT
+FROM SNOWFLAKE_TUTORIAL.RAW.CUSTOMERS
+UNION ALL
+SELECT 'STAGING', COUNT(*)
+FROM SNOWFLAKE_TUTORIAL.STAGING.CUSTOMERS
+UNION ALL
+SELECT 'CURATED', COUNT(*)
+FROM SNOWFLAKE_TUTORIAL.CURATED.CUSTOMERS;
+```
+
+**Expected:** Three rows, one per layer, each with `ROW_COUNT = 2`. If counts differ, check which creation/insert step completed and whether a table predated the exercise.
+
+```sql
+SELECT CUSTOMER_ID, FIRST_NAME, LAST_NAME, EMAIL
+FROM SNOWFLAKE_TUTORIAL.CURATED.CUSTOMERS
+ORDER BY CUSTOMER_ID;
+```
+
+**Expected:** Alice and Bob's names are uppercase and their email addresses are lowercase. This checks transformation behavior, not whether the source records are correct or deduplicated.
+
+```sql
+SELECT TABLE_SCHEMA, TABLE_NAME, TABLE_TYPE
+FROM SNOWFLAKE_TUTORIAL.INFORMATION_SCHEMA.TABLES
+WHERE TABLE_SCHEMA IN ('RAW', 'STAGING', 'CURATED')
+ORDER BY TABLE_SCHEMA, TABLE_NAME;
+```
+
+**Expected:** Metadata reflects the three tables and, if Section 12 was run, the view. Visibility depends on the active role's privileges.
+
+### Troubleshooting and recovery
+
+If a `CREATE TABLE` reports that an object already exists, **do not replace it**. Confirm whether it belongs to a prior tutorial run, another learner, or an application. If an object is not found, verify the account, database, schema, role, quoted identifier case, and applicable grants. If row counts differ, inspect the specific layer and rerun only the missing step in an isolated lab after assessing duplication risk.
+
+### Guarded lab cleanup
+
+These statements are **optional** and destructive. Run them **only after confirming ownership and that no later tutorial relies on these objects**. They intentionally preserve the shared tutorial database and schemas.
+
+```sql
+SELECT CURRENT_ACCOUNT_NAME(), CURRENT_ROLE(), CURRENT_DATABASE();
+SHOW TABLES IN SCHEMA SNOWFLAKE_TUTORIAL.RAW;
+SHOW TABLES IN SCHEMA SNOWFLAKE_TUTORIAL.STAGING;
+SHOW TABLES IN SCHEMA SNOWFLAKE_TUTORIAL.CURATED;
+```
+
+After separately verifying each object belongs exclusively to this exercise:
+
+```sql
+DROP VIEW IF EXISTS SNOWFLAKE_TUTORIAL.CURATED.ACTIVE_CUSTOMERS;
+DROP TABLE IF EXISTS SNOWFLAKE_TUTORIAL.CURATED.CUSTOMERS;
+DROP TABLE IF EXISTS SNOWFLAKE_TUTORIAL.STAGING.CUSTOMERS;
+DROP TABLE IF EXISTS SNOWFLAKE_TUTORIAL.RAW.CUSTOMERS;
+```
+
+**Do not run cleanup in shared or production environments.** Dropping a table can affect downstream queries, views, and pipelines.
+
+## Production considerations
+
+- **Security and ownership:** Use environment-specific roles and grants; qualifying a name does not bypass RBAC. Avoid privileged roles for routine object creation.
+- **Data lifecycle:** Define retention, recovery, and dependency ownership before replacing or dropping tables.
+- **Cost and performance:** CTAS operations read and write data and can consume warehouse compute and storage. A full-copy pipeline is illustrative, not a scalable incremental default.
+- **Operational controls:** Version DDL, review migrations, test in non-production, and check downstream dependencies before changes.
+- **Observability:** Record expected row counts, freshness, and transformation checks; metadata alone does not validate data quality.
+
+## Review and execution status
+
+- **Concepts and documentation:** Reviewed and expanded to the canonical structure.
+- **SQL:** Static review only; no live Snowflake execution or measured query results in this pass.
+- **Production readiness:** Requires account-specific privileges, data governance, change approval, and execution validation.
+
+## 18. Production Takeaways
 
 ```text
 DATABASE
