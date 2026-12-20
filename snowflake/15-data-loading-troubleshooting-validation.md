@@ -7,6 +7,14 @@
 ## Goal
 Provide an SRE/DBRE-ready method for Snowflake loading incidents across source delivery, stages, integrations/IAM, file formats, parsing, COPY, schema drift, duplicates, partial loads, performance, reconciliation, replay, and post-load acceptance.
 
+## Learning objectives and prerequisites
+
+After this chapter, you should be able to triage missing files, cloud IAM, stage parsing, conversion, COPY, duplicates, and partial loads; capture file/row evidence; distinguish transient retries from controlled replay; and define post-load acceptance criteria.
+
+**Prerequisites:** Chapters 01–14, SQL fundamentals, access to a non-production lab-owned schema and an approved warehouse, and appropriate monitoring permissions. A supported local client is needed for `PUT`; it does not execute in Snowsight SQL worksheets. **Static SQL review only; live execution is deferred.**
+
+**Runbook order:** Identify incident scope → verify environment → inspect LIST → validate stage access and parsing → inspect type errors → inspect COPY/query history → reconcile target and source → choose correction/replay → validate business acceptance → document root cause and prevention.
+
 ## 1. Troubleshoot source to target
 ```text
 Source -> Storage -> Integration/IAM -> Stage -> File format
@@ -143,6 +151,9 @@ ARRAY versus VARCHAR/stringified JSON is a schema/source consistency issue; norm
 For Parquet/other supported formats, use INFER_SCHEMA and representative files to detect schema evolution.
 
 ## 9. Validate COPY
+
+**Safety:** `VALIDATION_MODE` is supported for eligible direct staged-file COPY operations, but **not** for transformed COPY using `FROM (SELECT ...)`. It does not replace preflight checks, reconciliation, or an approved `ON_ERROR` policy.
+
 ```sql
 COPY INTO CUSTOMER
 FROM @CUSTOMER_STAGE
@@ -153,6 +164,9 @@ VALIDATION_MODE='RETURN_ERRORS';
 Use this after stage parsing/type checks and before a sensitive bulk load. This example assumes `CUSTOMER` is an existing target with columns matching the staged CSV file. `VALIDATION_MODE` is supported for a direct staged-file COPY, **not** a transformed COPY using a `SELECT` subquery. For transformed loads, validate staged fields with `TRY_TO_*` queries first, then use a controlled `ON_ERROR` policy.
 
 ## 10. Query and load history
+
+**Visibility:** The Information Schema `COPY_HISTORY` table function provides recent load history (14 days); Account Usage history has ingestion latency. Query history shows execution context but is not a durable file-level ledger. COPY file-load metadata is retained for a limited period (typically 64 days), so maintain an independent batch/file audit record for long-lived replay guarantees.
+
 For recent session activity:
 
 ```sql
@@ -320,6 +334,21 @@ Monitor file arrival delay/count/bytes, rows loaded/rejected, rejection percenta
 Alert on missing expected files, failed loads, duration regression, rejection thresholds, count mismatches, freshness SLA misses, unexpected schema changes, repeated replay, and stage-access failures.
 
 ## 21. Hands-on incident lab
+
+### Preflight and isolation
+
+Use synthetic data only, in an exclusively lab-owned schema. Creating a database/schema with `IF NOT EXISTS` does not establish ownership. Inspect names after schema creation and **stop** if any of `CUSTOMER_STAGE`, `CUSTOMER_CSV_FORMAT`, `WRONG_FORMAT`, or `RAW_CUSTOMER` already exists outside this lab.
+
+```sql
+SELECT CURRENT_ACCOUNT_NAME(), CURRENT_ROLE(), CURRENT_WAREHOUSE(),
+       CURRENT_DATABASE(), CURRENT_SCHEMA();
+SHOW TABLES IN SCHEMA SNOWFLAKE_TUTORIAL.LOAD_TROUBLESHOOTING;
+SHOW STAGES IN SCHEMA SNOWFLAKE_TUTORIAL.LOAD_TROUBLESHOOTING;
+SHOW FILE FORMATS IN SCHEMA SNOWFLAKE_TUTORIAL.LOAD_TROUBLESHOOTING;
+```
+
+Run SHOW after creating the lab schema. Prefer a preapproved warehouse; creating or resuming one incurs compute charges. Do not replace existing shared objects or rerun setup without checking ownership.
+
 ```sql
 CREATE DATABASE IF NOT EXISTS SNOWFLAKE_TUTORIAL;
 CREATE SCHEMA IF NOT EXISTS SNOWFLAKE_TUTORIAL.LOAD_TROUBLESHOOTING;
@@ -332,17 +361,17 @@ CREATE WAREHOUSE IF NOT EXISTS TUTORIAL_LOAD_WH
   INITIALLY_SUSPENDED=TRUE;
 USE WAREHOUSE TUTORIAL_LOAD_WH;
 
-CREATE OR REPLACE FILE FORMAT CUSTOMER_CSV_FORMAT
+CREATE FILE FORMAT CUSTOMER_CSV_FORMAT
   TYPE=CSV FIELD_DELIMITER=',' SKIP_HEADER=1
   FIELD_OPTIONALLY_ENCLOSED_BY='"'
   NULL_IF=('NULL','\\N')
   EMPTY_FIELD_AS_NULL=TRUE
   ERROR_ON_COLUMN_COUNT_MISMATCH=TRUE;
 
-CREATE OR REPLACE STAGE CUSTOMER_STAGE
+CREATE STAGE CUSTOMER_STAGE
   FILE_FORMAT=(FORMAT_NAME='CUSTOMER_CSV_FORMAT');
 
-CREATE OR REPLACE TABLE RAW_CUSTOMER (
+CREATE TABLE RAW_CUSTOMER (
   CUSTOMER_ID NUMBER,
   CUSTOMER_NAME VARCHAR,
   REGION VARCHAR,
@@ -388,12 +417,29 @@ WHERE $1 IS NOT NULL
   AND TRY_TO_NUMBER($1) IS NULL;
 ```
 
-For the lab's `RAW_CUSTOMER` table, which includes extra lineage columns, use an explicit column mapping or transformed COPY; do not directly COPY three CSV fields into its six columns. First use staged-file `TRY_TO_NUMBER` checks to identify bad rows. For a direct three-column target, `VALIDATION_MODE='RETURN_ERRORS'` is appropriate. Load only the known-good file using controlled FILES selection, reconcile, correct the bad source, revalidate, load the corrected file, and check duplicates.
+For the lab's `RAW_CUSTOMER` table, which includes extra lineage columns, use an explicit column mapping or transformed COPY; do not directly COPY three CSV fields into its six columns. First use staged-file `TRY_TO_NUMBER` checks to identify bad rows. For a direct three-column target, `VALIDATION_MODE='RETURN_ERRORS'` is appropriate. Load only the known-good file using controlled `FILES` selection, reconcile, correct the bad source, revalidate, load the corrected file, and check duplicates. For example, **after** the correct compressed filename is confirmed with `LIST`, adapt this transformed COPY:
+
+```sql
+COPY INTO SNOWFLAKE_TUTORIAL.LOAD_TROUBLESHOOTING.RAW_CUSTOMER
+  (CUSTOMER_ID, CUSTOMER_NAME, REGION, SOURCE_FILE,
+   SOURCE_ROW_NUMBER, BATCH_ID, INGESTED_AT)
+FROM (
+  SELECT $1::NUMBER, $2::VARCHAR, $3::VARCHAR,
+         METADATA$FILENAME, METADATA$FILE_ROW_NUMBER,
+         'LAB_GOOD_001', CURRENT_TIMESTAMP()
+  FROM @SNOWFLAKE_TUTORIAL.LOAD_TROUBLESHOOTING.CUSTOMER_STAGE
+)
+FILES = ('good_customer.csv.gz')
+FILE_FORMAT = (FORMAT_NAME = 'SNOWFLAKE_TUTORIAL.LOAD_TROUBLESHOOTING.CUSTOMER_CSV_FORMAT')
+ON_ERROR = 'ABORT_STATEMENT';
+```
+
+The filename is an **illustrative placeholder**; use the exact name shown by `LIST`. Never point this statement at both good and bad files. `VALIDATION_MODE` is unavailable for this transformed COPY. The expected successful first batch has three rows with IDs 1, 2, and 3.
 
 Wrong-delimiter experiment:
 
 ```sql
-CREATE OR REPLACE FILE FORMAT WRONG_FORMAT
+CREATE FILE FORMAT WRONG_FORMAT
   TYPE=CSV FIELD_DELIMITER='|' SKIP_HEADER=1;
 
 SELECT $1,$2,$3
@@ -429,17 +475,66 @@ Preventive Action:
 ```
 
 ## 23. Cleanup
-Only for disposable lab resources. Confirm the stage is dedicated to this lab and inspect its files before deleting them:
+
+**Destructive and optional.** Confirm exclusive lab ownership, source retention/replay requirements, and downstream dependencies. Broad `REMOVE` is intentionally omitted; dropping an internal stage deletes its staged files. Never drop a warehouse used by other workloads.
 
 ```sql
-LIST @CUSTOMER_STAGE;
-REMOVE @CUSTOMER_STAGE;
-DROP TABLE IF EXISTS RAW_CUSTOMER;
-DROP STAGE IF EXISTS CUSTOMER_STAGE;
-DROP FILE FORMAT IF EXISTS CUSTOMER_CSV_FORMAT;
-DROP FILE FORMAT IF EXISTS WRONG_FORMAT;
-DROP WAREHOUSE IF EXISTS TUTORIAL_LOAD_WH;
+SELECT CURRENT_ACCOUNT_NAME(), CURRENT_ROLE(), CURRENT_DATABASE(), CURRENT_SCHEMA();
+LIST @SNOWFLAKE_TUTORIAL.LOAD_TROUBLESHOOTING.CUSTOMER_STAGE;
+
+-- Run only for lab-created, unshared objects:
+DROP TABLE IF EXISTS SNOWFLAKE_TUTORIAL.LOAD_TROUBLESHOOTING.RAW_CUSTOMER;
+DROP STAGE IF EXISTS SNOWFLAKE_TUTORIAL.LOAD_TROUBLESHOOTING.CUSTOMER_STAGE;
+DROP FILE FORMAT IF EXISTS SNOWFLAKE_TUTORIAL.LOAD_TROUBLESHOOTING.WRONG_FORMAT;
+DROP FILE FORMAT IF EXISTS SNOWFLAKE_TUTORIAL.LOAD_TROUBLESHOOTING.CUSTOMER_CSV_FORMAT;
+
+-- Optional ONLY if this lab created the warehouse and it is unshared:
+-- DROP WAREHOUSE IF EXISTS TUTORIAL_LOAD_WH;
 ```
+
+## Worked incident validation and acceptance
+
+The synthetic files contain **six** data rows in total: three valid in the good file, and three in the bad file, of which **one** has an invalid numeric customer ID (`ABC`). Before COPY, the read-only `TRY_TO_NUMBER` query should return exactly **one invalid record** (assuming the stage contains only these two files). Use `METADATA$FILENAME` and `METADATA$FILE_ROW_NUMBER` to identify it.
+
+After loading only the good file, validate the target:
+
+```sql
+SELECT COUNT(*) AS LOADED_ROWS,
+       COUNT(DISTINCT CUSTOMER_ID) AS DISTINCT_IDS,
+       COUNT_IF(CUSTOMER_ID IS NULL) AS NULL_IDS
+FROM SNOWFLAKE_TUTORIAL.LOAD_TROUBLESHOOTING.RAW_CUSTOMER
+WHERE BATCH_ID = 'LAB_GOOD_001';
+
+SELECT CUSTOMER_ID, CUSTOMER_NAME, REGION,
+       SOURCE_FILE, SOURCE_ROW_NUMBER
+FROM SNOWFLAKE_TUTORIAL.LOAD_TROUBLESHOOTING.RAW_CUSTOMER
+WHERE BATCH_ID = 'LAB_GOOD_001'
+ORDER BY CUSTOMER_ID;
+```
+
+**Expected:** `LOADED_ROWS=3`, `DISTINCT_IDS=3`, `NULL_IDS=0`, and customers 1/Alice, 2/Bob, and 3/Carol, Jones. Correct the invalid source upstream and upload a **new, clearly versioned** corrected file before a separate approved COPY; avoid `FORCE=TRUE` or broad replays.
+
+### Incident decision matrix
+
+| Symptom | First evidence | Safe next action |
+|---|---|---|
+| File missing | `LIST`, producer delivery log | Escalate upstream; do not resize compute |
+| `LIST` denied | Stage/integration description, role, IAM | Restore authorized least-privilege access |
+| CSV fields shifted | Staged-file `$1/$2/$3` preview | Fix file-format contract or producer |
+| Conversion error | `TRY_TO_*` plus file/row metadata | Quarantine or correct source record |
+| Zero rows loaded | COPY result and load history | Verify path and already-loaded status; avoid FORCE |
+| Duplicate rows | Batch lineage and business-key counts | Determine replay/producer cause before dedup |
+| Slow load | Queue, scan, file size/count, Query Profile | Tune based on bottleneck evidence |
+
+### Production acceptance and incident closure
+
+Capture expected and actual file counts; source/loaded/rejected/filtered rows; duplicate counts; batch and query IDs; last successful load; freshness; schema contract; and representative business control totals. The reconciliation equation applies only when each source row is accounted for exactly once in mutually exclusive categories. Record the approved replay scope, recovery outcome, root cause, prevention, and stakeholder sign-off **before publishing downstream data**.
+
+## Review and execution status
+
+- **Content:** Expanded with implementation rationale, executable-pattern examples, expected outcomes, decision matrix, and production controls.
+- **SQL:** Static review only; no warehouse, PUT, COPY, replay, or cleanup executed.
+- **Production readiness:** Requires role, source-contract, observability, and recovery testing in the target environment.
 
 ## Production takeaways
 1. Verify environment/context first.
@@ -457,10 +552,13 @@ DROP WAREHOUSE IF EXISTS TUTORIAL_LOAD_WH;
 13. Do not publish a partially understood batch.
 
 ## Technical references
-- https://docs.snowflake.com/en/sql-reference/sql/copy-into-table
-- https://docs.snowflake.com/en/user-guide/data-load-bulk
-- https://docs.snowflake.com/en/user-guide/querying-stage
-- https://docs.snowflake.com/en/user-guide/querying-metadata
-- https://docs.snowflake.com/en/sql-reference/functions/validate
-- https://docs.snowflake.com/en/sql-reference/functions/copy_history
-- https://docs.snowflake.com/en/sql-reference/functions/infer_schema
+
+Official Snowflake documentation:
+
+- COPY INTO table, transformation restrictions, validation, and ON_ERROR: https://docs.snowflake.com/en/sql-reference/sql/copy-into-table
+- Bulk loading workflow: https://docs.snowflake.com/en/user-guide/data-load-bulk
+- Querying staged files: https://docs.snowflake.com/en/user-guide/querying-stage
+- Source-file metadata: https://docs.snowflake.com/en/user-guide/querying-metadata
+- VALIDATE function: https://docs.snowflake.com/en/sql-reference/functions/validate
+- COPY_HISTORY function: https://docs.snowflake.com/en/sql-reference/functions/copy_history
+- INFER_SCHEMA for supported formats: https://docs.snowflake.com/en/sql-reference/functions/infer_schema
