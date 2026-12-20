@@ -42,6 +42,8 @@ EXECUTE OPERATION
 **Primary rule: Determine whether the problem is authentication or
 authorization before changing privileges.**
 
+Use the least-privileged approved monitoring and security-administration roles. Examples are illustrative: test grants/key changes only with dedicated lab users and synthetic objects, then apply authorized production changes through approved deployment or emergency processes. Record reversals, credential recovery and independent administrative access paths before security policy changes.
+
 ## 79.2 Authentication
 
 Authentication answers: **Who are you?**
@@ -155,6 +157,7 @@ privileges. This can hide the real problem and violate least privilege.
 SELECT
     CURRENT_USER(),
     CURRENT_ROLE(),
+    CURRENT_SECONDARY_ROLES(),
     CURRENT_WAREHOUSE(),
     CURRENT_DATABASE(),
     CURRENT_SCHEMA();
@@ -179,9 +182,14 @@ SHOW USERS;
 
 ## 79.12 Specific User
 
-Confirm that the user exists and review login name, disabled state,
-authentication configuration, default role, and default warehouse using
-appropriate Snowflake inspection commands.
+Confirm that the user object exists and review login name, type, disabled/lock state, authentication configuration, default role and default warehouse using an authorized role:
+
+``` sql
+DESC USER SVC_PATIENT360;
+SHOW PARAMETERS IN USER SVC_PATIENT360;
+```
+
+The login name and user object identifier can differ. Inspect results within the secure incident workspace; do not share raw authentication configuration or personal metadata.
 
 ## 79.13 User Disabled
 
@@ -232,14 +240,31 @@ WHERE EVENT_TIMESTAMP >= DATEADD('hour', -4, CURRENT_TIMESTAMP())
 ORDER BY EVENT_TIMESTAMP DESC;
 ```
 
-Review current Snowflake documentation for exact fields available in the
-environment.
+Account Usage login history can be up to two hours delayed. For recent triage, use the authorized Information Schema function (replace `OPS_DB`):
+
+``` sql
+SELECT EVENT_TIMESTAMP, USER_NAME, IS_SUCCESS, ERROR_CODE, ERROR_MESSAGE
+FROM TABLE(OPS_DB.INFORMATION_SCHEMA.LOGIN_HISTORY_BY_USER(
+    USER_NAME => 'SVC_PATIENT360',
+    TIME_RANGE_START => DATEADD('hour', -1, CURRENT_TIMESTAMP()),
+    RESULT_LIMIT => 1000
+))
+ORDER BY EVENT_TIMESTAMP DESC;
+```
+
+The function covers seven days and returns bounded, permission-filtered results. Also inspect LOGIN_HISTORY without a user filter when the failed user could not be identified (USER_NAME can be NULL). Limit IP/error detail sharing.
 
 ## 79.18 Authentication Investigation
 
 Determine whether login was attempted, whether Snowflake received it,
 whether it succeeded, which client and source IP were used, the error
-code/message, and whether failures began suddenly.
+code/message, and whether failures began suddenly. For supported failed External OAuth, SAML or key-pair logins, capture the failure UUID from the client error and use an authorized administrator with MONITOR privilege:
+
+``` sql
+SELECT SYSTEM$GET_LOGIN_FAILURE_DETAILS('<failure-uuid>');
+```
+
+The failure UUID is not the query ID or numeric login EVENT_ID. Restrict error JSON access; it may include sensitive identity/network information.
 
 ## 79.19 Source IP
 
@@ -251,7 +276,7 @@ firewall, and DNS.
 
 Snowflake network policies can restrict access based on network
 rules/configuration. A blocked connection can appear to be an
-authentication problem even when credentials are correct.
+authentication problem even when credentials are correct. Generally integration-level policies take precedence over user-level policies, which take precedence over account-level policies. Snowflake OAuth token requests have specific policy rules; verify the actual request path. Inspect the assigned policy and its allowed/blocked network rules; never detach broad restrictions to test. Preserve a separately tested administrative access path and approved rollback.
 
 ## 79.21 Network Investigation
 
@@ -315,7 +340,7 @@ Move applications
 Remove old key
 ```
 
-Do not remove the working credential before validating the replacement.
+Snowflake supports two simultaneous public keys via `RSA_PUBLIC_KEY` and `RSA_PUBLIC_KEY_2`. Inspect both slots first with DESC USER, then install the replacement public key in the empty slot. Never overwrite an occupied slot or remove a valid key before validation. Test a new connection from the actual application's deployment environment, verify all instances have switched, monitor failures, then remove only the obsolete key. Keep private keys in an approved secret manager and reconcile the change with IaC.
 
 ## 79.25 Key Verification
 
@@ -323,7 +348,7 @@ Confirm expected user/public key, application secret version, deployment
 version, rotation timestamp, last successful login, and first failed
 login.
 
-Correlate failures with credential rotation.
+Correlate failures with credential rotation. Inspect the `RSA_PUBLIC_KEY_FP` and `RSA_PUBLIC_KEY_2_FP` properties from DESC USER and compare with the SHA-256 fingerprint derived from the application's public key following the official key-pair guide. Do not export the private key or send it through tickets. If compromise is suspected, follow security incident containment instead of extending use of a compromised key.
 
 ## 79.26 Secret Manager
 
@@ -337,7 +362,7 @@ Do not expose secret values.
 
 Potential causes include expired/invalid tokens, wrong audience or
 issuer, incorrect integration, unauthorized role, clock skew, token
-scope, or client configuration.
+scope, or client configuration. Distinguish Snowflake OAuth from External OAuth; validate issuer, audience, expiry, signature/key set, integration enablement, mapping and permitted role/scope in the appropriate issuer configuration. Do not paste bearer tokens into online decoders or logs.
 
 ## 79.28 OAuth Investigation
 
@@ -377,11 +402,9 @@ Do not bypass MFA controls merely to restore convenience.
 
 ## 79.32 Service Account vs Human User
 
-Human users may use SSO, MFA, and interactive login.
+Human users normally use `TYPE=PERSON` and approved SSO/MFA or other strong authentication. Password-based sign-in for human users requires MFA under Snowflake's strong-authentication rollout; do not assume password-only access is supported.
 
-Service identities may use key pair, OAuth, or workload identity.
-
-Avoid treating them identically.
+Machine identities should use `TYPE=SERVICE` and approved key-pair, OAuth, workload identity federation or programmatic access tokens as applicable. `LEGACY_SERVICE` and service-user password authentication are being deprecated; do not introduce them as workarounds. Check current enforcement status and applicable authentication policies before migrating clients.
 
 ## 79.33 Authorization
 
@@ -390,7 +413,7 @@ If login succeeds but SQL fails, move to authorization troubleshooting.
 ## 79.34 Current Role
 
 ``` sql
-SELECT CURRENT_ROLE();
+SELECT CURRENT_ROLE(), CURRENT_SECONDARY_ROLES();
 ```
 
 ## 79.35 Role Inventory
@@ -405,7 +428,7 @@ SHOW ROLES;
 SHOW GRANTS TO USER SVC_PATIENT360;
 ```
 
-Confirm the required role is granted to the user.
+Confirm the required role is available to the user and review direct user grants if present. PUBLIC is implicitly available and not listed as a user role grant. Prefer governed role assignments rather than direct user grants.
 
 ## 79.37 Role Grants
 
@@ -428,7 +451,7 @@ PATIENT360_READ_ROLE
 Object privileges
 ```
 
-Understand inherited privileges before adding duplicate grants.
+The arrow means PATIENT360_READ_ROLE is granted to PATIENT360_APP_ROLE, so the latter inherits the former's privileges. Inspect both roles and nested database roles; where supported use `SHOW GRANTS TO ROLE PATIENT360_APP_ROLE INCLUDE HIERARCHY`. This lists inherited grants but does not establish which roles are active in a specific session.
 
 ## 79.39 Default Role
 
@@ -441,13 +464,11 @@ required privileges.
 USE ROLE PATIENT360_APP_ROLE;
 ```
 
-If this resolves the issue, investigate default-role/session
-configuration rather than adding unnecessary object privileges.
+If this resolves the issue, investigate default-role/session configuration rather than adding unnecessary privileges. Match the original application's effective secondary-role settings; in a dedicated diagnostic session `USE SECONDARY ROLES NONE` isolates the primary role for testing, but is not a substitute for reproducing the real session. Standard object operations can use privileges from active secondary roles; CREATE authorization depends on the primary role. Do not alter pooled application sessions casually.
 
 ## 79.41 Warehouse Privilege
 
-To execute queries using a warehouse, the active role needs the
-appropriate warehouse privilege.
+For a warehouse-backed SELECT use USAGE on the warehouse, directly or through the effective role hierarchy. OPERATE is for operational control and is not a routine application requirement. Some metadata operations do not require warehouse compute.
 
 ## 79.42 Warehouse Failure
 
@@ -532,9 +553,10 @@ Verify database, schema, object name, and role.
 ## 79.51 Fully Qualified Name
 
 ``` sql
-SELECT *
+-- Read-only authorization probe that does not return patient values.
+SELECT 1
 FROM DAP.L2.EMPI
-LIMIT 10;
+LIMIT 1;
 ```
 
 This helps distinguish context problems from object problems.
@@ -544,7 +566,8 @@ This helps distinguish context problems from object problems.
 Quoted identifiers can create case-sensitive names.
 
 ``` sql
-CREATE TABLE "EmpiData" (...);
+-- Illustrative lab DDL; do not create production objects to test access.
+CREATE TABLE LAB_DB.PUBLIC."EmpiData" (ID NUMBER);
 ```
 
 is not equivalent to every unquoted spelling.
@@ -567,13 +590,20 @@ Investigate future grants and ownership.
 
 Ask who created the object, who owns it, whether future grants are
 configured, whether the schema is managed access, and whether ownership
-changed.
+changed. Inspect both levels:
+
+``` sql
+SHOW FUTURE GRANTS IN DATABASE DAP;
+SHOW FUTURE GRANTS IN SCHEMA DAP.L2;
+SHOW FUTURE GRANTS TO ROLE PATIENT360_APP_ROLE;
+SHOW GRANTS ON TABLE DAP.L2.EMPI_V2;
+```
+
+Future grants affect new objects, not existing ones retroactively. If schema and database future grants exist for the same object type, schema-level grants override database-level grants even for different roles. Do not add broad future grants simply to repair access to one object.
 
 ## 79.56 Managed Access Schema
 
-Managed access schemas centralize grant management. Understand whether
-the schema is managed access before attempting object-level grant
-changes.
+Managed access schemas centralize grant management. In a managed access schema, only its owner or a role with MANAGE GRANTS can administer object grants/future grants, not solely the individual object's owner. Inspect schema configuration before granting.
 
 ## 79.57 OWNERSHIP
 
@@ -587,9 +617,7 @@ authorized to grant access.
 
 ## 79.59 Views
 
-A user may have access to a view but encounter problems related to
-dependencies, security model, or referenced objects depending on the
-view type/design.
+A role with SELECT on a standard view and appropriate parent access normally does not need direct SELECT on underlying tables. Investigate view-owner access, valid dependencies and masking/row-access policies. Do not grant underlying-table access just to bypass the view boundary.
 
 ## 79.60 Secure Objects
 
@@ -598,25 +626,22 @@ troubleshoot access.
 
 ## 79.61 Stored Procedures
 
-Procedure behavior can depend on EXECUTE privilege, owner's rights,
-caller's rights, referenced objects, and execution role.
+The object privilege for calling a Snowflake stored procedure is USAGE (not EXECUTE). Inspect the exact procedure signature, parent access and execution mode. Caller-rights procedures use the caller's privileges; owner-rights procedures generally use the owner's privileges; restricted caller rights may further limit the effective rights. Do not switch the execution mode merely to bypass an authorization error.
 
 ## 79.62 Functions
 
-Verify appropriate function privileges and referenced-object permissions
-for the execution model.
+Verify USAGE on the specific UDF/external-function signature and appropriate parent access. The function owner needs access to referenced objects; callers generally do not need direct privileges on those objects. Verify any integration-specific requirements.
 
 ## 79.63 Stage Authorization
 
-For loading/unloading, verify access to stage, storage integration, file
-format, target/source object, and warehouse where required.
+For loading/unloading, distinguish USAGE on external stages from READ/WRITE on internal stages (as applicable), named file-format USAGE, target/source privileges and warehouse USAGE. Integration usage may be required for creating or configuring an external stage; do not automatically grant integration USAGE to a role that only uses an existing stage. Check cloud permissions separately.
 
 ## 79.64 Task Authorization
 
 Task failures may be caused by execution-role privileges even when the
 task owner can manually execute similar SQL under another role.
 
-Always identify the actual automation context.
+Always identify the actual automation context. For owner-run tasks, the owner requires EXECUTE TASK at account level, appropriate object privileges, and USAGE on user-managed warehouse or EXECUTE MANAGED TASK for serverless tasks as applicable. Check the actual task execution identity if configured differently.
 
 ## 79.65 Service Account Production Standard
 
@@ -682,12 +707,12 @@ SELECT
     ERROR_MESSAGE,
     START_TIME
 FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
-WHERE EXECUTION_STATUS = 'FAIL'
+WHERE LOWER(EXECUTION_STATUS) IN ('fail', 'incident')
   AND START_TIME >= DATEADD('hour', -4, CURRENT_TIMESTAMP())
 ORDER BY START_TIME DESC;
 ```
 
-Protect sensitive SQL/data when sharing troubleshooting output.
+Protect sensitive SQL/data when sharing troubleshooting output. Account Usage query history may lag up to 45 minutes; use Snowsight or authorized Information Schema QUERY_HISTORY for recent failures. Distinguish canceled operations from SQL authorization errors.
 
 ## 79.73 Last Successful Query
 
@@ -792,9 +817,7 @@ can break authentication.
 
 ## 79.86 Network
 
-If login history shows no corresponding attempt, investigate DNS,
-firewall, proxy, routing, private connectivity, TLS, and client
-behavior.
+If recent login history and client/IdP telemetry show no corresponding attempt, investigate DNS, firewall, proxy, routing, private connectivity, TLS and client behavior. Rule out history delay, role visibility and unresolved login names first. Do not disable TLS certificate validation.
 
 ## 79.87 Private Connectivity
 
@@ -951,8 +974,7 @@ application switched to the new private key.
 
 ## 79.105 Immediate Mitigation
 
-Restore a valid credential pairing through the approved
-rotation/recovery process.
+Restore a valid credential pairing through the approved rotation/recovery process. If a compromised key is involved, prioritize revocation and Security-led containment; do not restore compromised credentials.
 
 ## 79.106 Permanent Fix
 
@@ -1076,8 +1098,7 @@ required privilege, business reason, owner approval, and duration.
 
 ## 79.120 Temporary Access
 
-Temporary elevated access should have a planned removal mechanism. Do
-not rely on someone remembering to revoke it.
+Temporary elevated access should have a planned removal mechanism: record intended role, exact grants, approval, expiry, tracked revocation automation or owner, and verify removal. Do not revoke grants that predated the emergency request. Reconcile IaC and audit evidence.
 
 ## 79.121 Common Mistakes
 
@@ -1176,6 +1197,7 @@ LOGIN HISTORY
 SELECT
     CURRENT_USER(),
     CURRENT_ROLE(),
+    CURRENT_SECONDARY_ROLES(),
     CURRENT_WAREHOUSE(),
     CURRENT_DATABASE(),
     CURRENT_SCHEMA();
@@ -1256,5 +1278,11 @@ After completing this chapter, you should be able to:
 -   Produce an evidence-based access RCA.
 -   Establish preventive access monitoring.
 
-**Chapter 79 --- Snowflake Authentication & Permission Troubleshooting:
-Complete**
+## Official references
+
+- [Strong authentication rollout](https://docs.snowflake.com/en/user-guide/security-mfa-rollout), [key-pair authentication and rotation](https://docs.snowflake.com/en/user-guide/key-pair-auth), [DESCRIBE USER](https://docs.snowflake.com/en/sql-reference/sql/desc-user)
+- [Recent login history](https://docs.snowflake.com/en/sql-reference/functions/login_history), [login failure details](https://docs.snowflake.com/en/sql-reference/functions/system_get_login_failure_details), [network policies](https://docs.snowflake.com/en/user-guide/network-policies)
+- [Access control privileges](https://docs.snowflake.com/en/user-guide/security-access-control-privileges), [configuring RBAC and future grants](https://docs.snowflake.com/en/user-guide/security-access-control-configure), [SHOW GRANTS](https://docs.snowflake.com/en/sql-reference/sql/show-grants), [secondary roles](https://docs.snowflake.com/en/sql-reference/functions/current_secondary_roles)
+- [Procedure rights](https://docs.snowflake.com/en/developer-guide/stored-procedure/stored-procedures-rights), [task security](https://docs.snowflake.com/en/user-guide/tasks-intro)
+
+**Chapter 79 --- Snowflake Authentication & Permission Troubleshooting: Complete (documentation review; live login, effective privilege and rotation tests pending).**
