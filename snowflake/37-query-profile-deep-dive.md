@@ -1,5 +1,15 @@
 # 37 — Query Profile Deep Dive
 
+**Review status:** Canonical editorial, technical and static SQL review; live Snowflake execution deferred.
+
+## Learning objectives and prerequisites
+
+Navigate a real Query Profile, interpret operator timing and row flow, distinguish scan inefficiency from join cardinality or memory pressure, and prove a remediation with comparable evidence.
+
+**Prerequisites:** Chapter 36, SQL joins and aggregations, an approved non-production account, a dedicated budget-controlled lab warehouse, and the appropriate monitoring privileges. For production, start with an authorized monitoring role and read-only diagnostics; deploy changes through the normal change process.
+
+Illustrative profiles in this chapter are hypothetical, not measured Snowflake results. Operator names, plan shape and available metrics can vary.
+
 ## Overview
 
 When a Snowflake query is slow, one of the most important questions is:
@@ -87,7 +97,7 @@ For interactive testing, a recent query ID can be retrieved using supported Snow
 SELECT LAST_QUERY_ID();
 ```
 
-Be aware that executing additional statements can affect which query is considered the last query.
+Be aware that executing additional statements (including child statements) can affect which query is considered the last query. Capture the completed target statement's ID immediately in the same session, or obtain it directly from the driver or Snowsight. Do not confuse the ID of the diagnostic query with the ID being investigated.
 
 ---
 
@@ -107,7 +117,7 @@ Queue time    = 120 seconds
 Execution     = 8 seconds
 ```
 
-Query Profile may show an efficient 8-second execution. The dominant problem is queueing.
+Query Profile may show an efficient 8-second execution. The dominant problem is queueing. Use the individual history fields for overload, provisioning and repair; transaction blocking is separate. All these timing fields are in milliseconds. Client latency may additionally include network and result fetching.
 
 ## 6. Another Example
 
@@ -146,7 +156,15 @@ Sort
 Result
 ```
 
-Real plans can contain many branches and execution stages.
+Real plans can contain many branches and execution stages. To navigate in Snowsight:
+
+1. Open **Monitoring → Query History** and choose the relevant query ID.
+2. Check query details, role, warehouse and recorded timing.
+3. Select **Query Profile**. Begin with **Most Expensive Nodes**.
+4. Select a node to see its attributes and statistics; follow arrows representing rowsets to its inputs and downstream consumers.
+5. If there are multiple steps, inspect each relevant step. Record the step ID and operator ID together.
+
+Profile availability is best-effort. The detailed view may be absent for incomplete or failed executions, insufficient privileges, older queries, or redacted contexts. Detailed profiles are normally available for up to 14 days; preserve approved evidence promptly. EXPLAIN is a logical plan, not a substitute for a measured execution.
 
 ## 8. Data Flows Through Operators
 
@@ -170,7 +188,7 @@ Did the operator spill?
 
 ## 10. Do Not Read Every Operator Equally
 
-Start with the operators responsible for the largest percentage of execution time or resource consumption.
+Start with the operators responsible for the largest percentage of query time or resource consumption. Click the node and inspect its processing, synchronization, local/remote I/O and network components where available. These are reported metrics, not independent wall-clock timers to sum across concurrently running operators. A costly downstream operator can be a symptom of an upstream join or filter issue.
 
 ## 11. Example
 
@@ -256,7 +274,7 @@ Partitions scanned / Partitions total
 Example:
 
 ```text
-100 / 10,000 = 1%
+100 / 10,000 = 1% scanned (99% pruned)
 ```
 
 Interpret this in context rather than using a universal threshold.
@@ -410,7 +428,7 @@ Cartesian product
 
 ## 32. Missing Predicate
 
-Bad:
+Bad — illustrative only; do not execute against real tables:
 
 ```sql
 SELECT *
@@ -418,7 +436,7 @@ FROM orders o
 JOIN customers c;
 ```
 
-This can create Cartesian behavior.
+An inner JOIN with omitted condition can produce a Cartesian product in Snowflake. Make intentional Cartesian operations explicit with CROSS JOIN; never run this unbounded example against production tables. A missing or incomplete predicate is a correctness issue before it is a performance issue.
 
 ## 33. Incomplete Key
 
@@ -428,7 +446,17 @@ Suppose uniqueness requires CUSTOMER_ID and SOURCE_SYSTEM but the query joins on
 ON a.customer_id = b.customer_id
 ```
 
-Rows from different source systems may multiply.
+Rows from different source systems may multiply. When the approved business key is composite, use both components and check uniqueness at that grain:
+
+```sql
+-- Illustrative query; use approved, qualified objects.
+SELECT customer_id, source_system, COUNT(*) AS key_count
+FROM customer_dimension
+GROUP BY customer_id, source_system
+HAVING COUNT(*) > 1;
+```
+
+For an ordinary equality join, NULL does not match NULL. NULL-safe conditions or coalescing to an UNKNOWN sentinel can produce a different cardinality. For outer joins, moving a right-side predicate from ON to WHERE may remove unmatched rows; validate semantics before rewriting.
 
 ---
 
@@ -595,7 +623,7 @@ Suppose customer_id = UNKNOWN represents 70% of rows. Operations grouped or join
 
 ## 53. Skew Symptoms
 
-Look for one execution path much slower than others, a dominant key, NULL-heavy keys, default values, and uneven processing.
+Look for a dominant key, NULL-heavy keys, default values, and unexpectedly slow parallel processing. These are possible clues, not proof of per-worker skew: Query Profile does not guarantee a per-worker breakdown. Validate key distributions and join multiplicity using bounded or representative data.
 
 ## 54. Verify with SQL
 
@@ -638,11 +666,11 @@ Warehouse undersizing
 
 ## 58. Meaning
 
-Remote spill means intermediate processing exceeded available memory/local capacity and required remote storage.
+Remote spill commonly indicates intermediate processing exceeded available memory/local capacity and required remote storage; see the QAS qualification below.
 
 ## 59. Why It Matters
 
-Remote storage is substantially slower than memory and is generally an important warning signal in performance analysis.
+Substantial remote spilling is a strong performance signal when correlated with a costly operator. Query Acceleration Service (QAS) can also record a small remote-storage write for eligible queries; nonzero remote bytes alone do not prove a memory problem. Confirm operator-level spill, volume and latency before resizing.
 
 ## 60. Investigation Order
 
@@ -725,7 +753,7 @@ If persisted query results are reused, the query may not perform the same underl
 
 ## 66. Performance Testing
 
-When comparing before/after performance, verify whether cache/result reuse affected either execution.
+For a controlled comparison, set USE_CACHED_RESULT = FALSE in an isolated session. This disables persisted result reuse, not warehouse-local caching. Run several comparable executions and record warm versus cold conditions; do not suspend a shared warehouse to clear cache. A cached result is not evidence that underlying SQL became cheaper.
 
 ---
 
@@ -770,7 +798,7 @@ Capture the same metrics.
 | Remote spill | 50 GB | 0 |
 | Output rows | 10M | 10M |
 
-This demonstrates why performance improved.
+This is an illustrative before/after comparison, not actual benchmark evidence. The reduced scans and remote spill suggest a potential improvement; equal output-row counts alone do not establish correctness. Compare business aggregates, key coverage and duplicate multiplicity.
 
 ---
 
@@ -1060,7 +1088,7 @@ If 100 queries all queue for two minutes but execute normally, analyzing each op
 ## 109. Slow Query Runbook
 
 1. Capture query ID.
-2. Capture SQL text.
+2. Capture an approved SQL version or sanitized query fingerprint; avoid copying sensitive literals, regulated data or secrets into incident tickets.
 3. Capture user.
 4. Capture role.
 5. Capture warehouse.
@@ -1144,25 +1172,35 @@ Before/after validation:
 
 Generate synthetic data and compare Query Profiles for selective scan, broad scan, aggregation, join, sort, and window function.
 
-Use non-production.
+Use an approved non-production account, a dedicated budget-approved warehouse and fictional data only. Start a new disposable session; verify active account/role/warehouse and confirm the lab database does not already exist:
+
+```sql
+SELECT CURRENT_ACCOUNT_NAME(), CURRENT_ROLE(), CURRENT_WAREHOUSE();
+SHOW DATABASES LIKE 'QUERY_PROFILE_LAB';
+ALTER SESSION SET STATEMENT_TIMEOUT_IN_SECONDS = 300;
+ALTER SESSION SET USE_CACHED_RESULT = FALSE;
+ALTER SESSION SET QUERY_TAG = 'SNOWFLAKE_CH37_LAB';
+```
+
+If the database exists, stop and use an approved unique lab name rather than replacing it. Use a role with the required lab creation privileges; operator inspection requires appropriate warehouse monitoring rights. The lab uses one million synthetic fact rows. Limit the number of runs according to the approved compute budget.
 
 ## 112. Create Database
 
 ```sql
-CREATE OR REPLACE DATABASE query_profile_lab;
+CREATE DATABASE query_profile_lab;
 ```
 
 ## 113. Create Schema
 
 ```sql
-CREATE OR REPLACE SCHEMA
+CREATE SCHEMA
 query_profile_lab.demo;
 ```
 
 ## 114. Create Events Table
 
 ```sql
-CREATE OR REPLACE TABLE
+CREATE TABLE
 query_profile_lab.demo.events (
     event_id NUMBER,
     customer_id NUMBER,
@@ -1186,14 +1224,17 @@ SELECT
         WHEN 2 THEN 'SOUTH'
         ELSE 'NORTH'
     END,
-    DATEADD(day, -MOD(row_num, 365), CURRENT_DATE()),
-    DATEADD(second, -MOD(row_num, 31536000), CURRENT_TIMESTAMP())::TIMESTAMP_NTZ,
+    DATEADD(day, -MOD(row_num, 365), DATE '2026-10-01'),
+    DATEADD(second, MOD(row_num, 86400),
+        DATEADD(day, -MOD(row_num, 365), '2026-10-01 00:00:00'::TIMESTAMP_NTZ)),
     MOD(row_num, 100000) / 100.0
 FROM (
     SELECT ROW_NUMBER() OVER (ORDER BY SEQ4()) - 1 AS row_num
-    FROM TABLE(GENERATOR(ROWCOUNT => 5000000))
+    FROM TABLE(GENERATOR(ROWCOUNT => 1000000))
 );
 ```
+
+The single gap-free row number (0 through 999,999) determines all generated fields. Fixed date anchors ensure repeatability and timestamps agree with EVENT_DATE. Dates are interleaved, so strong row selectivity does not guarantee strong micro-partition pruning.
 
 ## 116. Test 1 — Broad Scan
 
@@ -1213,10 +1254,10 @@ SELECT
     COUNT(*),
     SUM(amount)
 FROM query_profile_lab.demo.events
-WHERE event_date = CURRENT_DATE();
+WHERE event_date = DATE '2026-10-01';
 ```
 
-Compare partitions scanned, bytes scanned, and execution time.
+Compare partitions scanned, bytes scanned, and execution time. The expected number of selected rows is 2,740 (including row number zero). The profile may still show most partitions scanned because the data is interleaved; the actual plan and timing must be measured.
 
 ## 118. Test 3 — Aggregation
 
@@ -1246,7 +1287,7 @@ Compare operator behavior with region aggregation.
 ## 120. Create Customer Table
 
 ```sql
-CREATE OR REPLACE TABLE
+CREATE TABLE
 query_profile_lab.demo.customer (
     customer_id NUMBER,
     segment STRING
@@ -1258,13 +1299,16 @@ query_profile_lab.demo.customer (
 ```sql
 INSERT INTO query_profile_lab.demo.customer
 SELECT
-    SEQ4(),
-    CASE MOD(SEQ4(), 3)
+    row_num,
+    CASE MOD(row_num, 3)
         WHEN 0 THEN 'STANDARD'
         WHEN 1 THEN 'PREMIUM'
         ELSE 'ENTERPRISE'
     END
-FROM TABLE(GENERATOR(ROWCOUNT => 100000));
+FROM (
+    SELECT ROW_NUMBER() OVER (ORDER BY SEQ4()) - 1 AS row_num
+    FROM TABLE(GENERATOR(ROWCOUNT => 100000))
+);
 ```
 
 ## 122. Test 5 — Join
@@ -1280,7 +1324,36 @@ JOIN query_profile_lab.demo.customer c
 GROUP BY c.segment;
 ```
 
-Inspect join inputs, join output, aggregation, and data movement.
+Inspect join inputs, join output, aggregation, and data movement. Verify the expected fact/dimension relationship:
+
+```sql
+SELECT COUNT(*) AS dim_rows, COUNT(DISTINCT customer_id) AS unique_keys
+FROM query_profile_lab.demo.customer;
+
+SELECT COUNT(*) AS joined_rows
+FROM query_profile_lab.demo.events e
+JOIN query_profile_lab.demo.customer c
+  ON e.customer_id = c.customer_id;
+```
+
+Expected: 100,000 dimension rows and unique keys; 1,000,000 joined rows. To demonstrate multiplicity safely, restrict both inputs to 100 customer keys and duplicate those dimension keys:
+
+```sql
+WITH small_dim AS (
+    SELECT customer_id FROM query_profile_lab.demo.customer
+    WHERE customer_id < 100
+), duplicated_dim AS (
+    SELECT customer_id FROM small_dim
+    UNION ALL
+    SELECT customer_id FROM small_dim
+)
+SELECT COUNT(*) AS joined_rows, SUM(e.amount) AS total_amount
+FROM query_profile_lab.demo.events e
+JOIN duplicated_dim d ON e.customer_id = d.customer_id
+WHERE e.customer_id < 100;
+```
+
+Expected: 2,000 joined rows instead of 1,000 if each dimension key were unique. Capture the query ID to inspect the join; optimizer transformations may affect the actual operator tree. This demonstrates why applying DISTINCT to the final result would not repair the doubled sum.
 
 ## 123. Test 6 — Sort
 
@@ -1290,11 +1363,11 @@ SELECT
     customer_id,
     amount
 FROM query_profile_lab.demo.events
-ORDER BY amount DESC
+ORDER BY amount DESC, event_id
 LIMIT 100;
 ```
 
-Inspect sort behavior.
+Inspect the profile for sorting and possible top-K optimization. The unique tie-breaker gives deterministic results. A limited sort is not equivalent to a global sort of all rows.
 
 ## 124. Test 7 — Window Function
 
@@ -1305,13 +1378,13 @@ SELECT
     amount,
     ROW_NUMBER() OVER (
         PARTITION BY customer_id
-        ORDER BY event_timestamp DESC
+        ORDER BY event_timestamp DESC, event_id DESC
     ) AS rn
 FROM query_profile_lab.demo.events
 QUALIFY rn = 1;
 ```
 
-Inspect window processing.
+Inspect window processing. Expect one row per generated customer (100,000 rows); the unique event ID breaks timestamp ties. Do not add pre-window filters unless they preserve the intended meaning of latest event.
 
 ## 125. Record Results
 
@@ -1340,8 +1413,14 @@ For each query answer:
 ## 127. Cleanup
 
 ```sql
-DROP DATABASE IF EXISTS query_profile_lab;
+-- Destructive; run only after confirming exclusive lab ownership.
+DROP DATABASE query_profile_lab;
+ALTER SESSION UNSET USE_CACHED_RESULT;
+ALTER SESSION UNSET STATEMENT_TIMEOUT_IN_SECONDS;
+ALTER SESSION UNSET QUERY_TAG;
 ```
+
+Run the read-only diagnostics below before cleanup. Preserve query IDs and approved evidence. Verify the database contains exclusively lab-created synthetic objects with no dependent users or workloads. Do not drop a shared database or suspend a shared warehouse.
 
 ---
 
@@ -1407,6 +1486,135 @@ Validate cost
 A query that runs faster but returns incorrect data is not optimized.
 
 Always validate row count, aggregates, business results, and data completeness.
+
+---
+
+## Production diagnostic SQL and interpretation
+
+### 1. Locate the completed query and identify the timing bottleneck
+
+Capture the target query ID immediately after a lab query, in the same session, before another diagnostic statement runs:
+
+```sql
+SET profile_query_id = (SELECT LAST_QUERY_ID());
+```
+
+For an existing incident, instead set the variable to the captured query ID:
+
+```sql
+SET profile_query_id = 'REPLACE_WITH_QUERY_ID';
+```
+
+Choose one of the two SET statements, not both. Use the approved monitoring role. For historical investigation, the following read-only Account Usage query omits SQL text:
+
+```sql
+SELECT query_id, warehouse_name, warehouse_size,
+       execution_status, start_time, total_elapsed_time,
+       compilation_time, execution_time, queued_overload_time,
+       queued_provisioning_time, queued_repair_time,
+       transaction_blocked_time, bytes_scanned,
+       partitions_scanned, partitions_total,
+       bytes_spilled_to_local_storage, bytes_spilled_to_remote_storage
+FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
+WHERE query_id = $profile_query_id
+  AND start_time >= DATEADD(day, -14, CURRENT_TIMESTAMP());
+```
+
+Account Usage Query History retains longer historical data but can lag by 45 minutes. Use Snowsight or the Information Schema QUERY_HISTORY functions for recent timing. Access and retention depend on the selected interface. Do not treat absent history as proof that the query did not run.
+
+### 2. Retrieve and rank operator statistics
+
+```sql
+SELECT step_id, operator_id, parent_operators, operator_type,
+       execution_time_breakdown:overall_percentage::FLOAT AS time_share_raw,
+       operator_statistics:input_rows::NUMBER AS input_rows,
+       operator_statistics:output_rows::NUMBER AS output_rows,
+       operator_statistics:io:bytes_scanned::NUMBER AS scanned_bytes,
+       operator_statistics:pruning:partitions_scanned::NUMBER AS scanned_partitions,
+       operator_statistics:pruning:partitions_total::NUMBER AS total_partitions,
+       operator_statistics:network:network_bytes::NUMBER AS network_bytes,
+       operator_statistics:spilling:bytes_spilled_local_storage::NUMBER AS local_spill_bytes,
+       operator_statistics:spilling:bytes_spilled_remote_storage::NUMBER AS remote_spill_bytes,
+       operator_attributes
+FROM TABLE(GET_QUERY_OPERATOR_STATS($profile_query_id))
+ORDER BY time_share_raw DESC NULLS LAST, step_id, operator_id;
+```
+
+The function returns per-operator records for completed executions in the past 14 days and requires MONITOR or OPERATE on the warehouse. Some queries lack profiles and some operator types omit particular metrics. A NULL is unavailable/not applicable, **not** zero. Keep the raw time-share value and compare it with the human-readable percentage in Snowsight; it is not a millisecond measurement. Step ID and operator ID together identify the node. Inspect parent operators to trace data flow. Avoid persisting sensitive operator attributes or query text in unsecured logs.
+
+### 3. Find high scan ratios
+
+```sql
+SELECT step_id, operator_id,
+       operator_attributes:table_name::STRING AS scanned_table,
+       operator_statistics:pruning:partitions_scanned::NUMBER AS scanned_partitions,
+       operator_statistics:pruning:partitions_total::NUMBER AS total_partitions,
+       ROUND(100.0 * scanned_partitions / NULLIF(total_partitions, 0), 2)
+           AS scanned_pct,
+       operator_statistics:io:bytes_scanned::NUMBER AS scanned_bytes
+FROM TABLE(GET_QUERY_OPERATOR_STATS($profile_query_id))
+WHERE operator_type = 'TableScan'
+ORDER BY scanned_bytes DESC NULLS LAST;
+```
+
+A large ratio is reasonable for full-history reports; a small ratio can still mean many terabytes on a huge table. Compare absolute bytes, projected columns and expected date/key coverage. Query-level and operator-level bytes may use different accounting boundaries; compare consistently within one measurement source.
+
+### 4. Flag potentially expanding joins
+
+```sql
+SELECT step_id, operator_id, operator_type,
+       operator_statistics:input_rows::NUMBER AS input_rows,
+       operator_statistics:output_rows::NUMBER AS output_rows,
+       ROUND(output_rows / NULLIF(input_rows, 0), 2) AS output_to_total_input,
+       operator_attributes:equality_join_condition::STRING AS join_condition,
+       operator_attributes:join_type::STRING AS join_type
+FROM TABLE(GET_QUERY_OPERATOR_STATS($profile_query_id))
+WHERE operator_type IN ('Join', 'CartesianJoin')
+ORDER BY output_to_total_input DESC NULLS LAST;
+```
+
+The operator's input_rows may combine both inputs. A ratio above 1 is a useful investigation signal, but a ratio below 1 does not prove the join is correct. For example, an input of 100 facts and 10,000 dimension rows could produce 500 rows: five times the intended fact count despite a small ratio against total inputs. Follow the incoming arrows separately, check the expected preserved side, and validate composite-key uniqueness and business totals. The query does not rewrite or execute the target workload.
+
+### 5. Correlate with workload-level pressure
+
+Replace the example warehouse name and time range with the approved incident window:
+
+```sql
+SELECT start_time, end_time, warehouse_name,
+       avg_running, avg_queued_load, avg_queued_provisioning, avg_blocked
+FROM SNOWFLAKE.ACCOUNT_USAGE.WAREHOUSE_LOAD_HISTORY
+WHERE warehouse_name = 'BI_WH'
+  AND start_time >= DATEADD(hour, -24, CURRENT_TIMESTAMP())
+ORDER BY start_time;
+```
+
+Load values represent average query load within each interval, not CPU utilization or exact query counts. The Account Usage load view can lag up to three hours; use recent Snowsight warehouse activity or the Information Schema load-history function during an active incident.
+
+### Production decision and validation gate
+
+| Finding | Check | Remediation candidate |
+|---|---|---|
+| High overload queue with normal execution | Concurrency, workload overlap | Isolate workloads or approve additional cluster capacity |
+| Expensive scan with unexpected partition coverage | Predicate, table layout, projection | Rewrite equivalent predicate; evaluate clustering only with cost evidence |
+| Join output exceeds intended grain | Composite keys, duplicates, NULL semantics | Correct data or join logic; compare business totals |
+| High sort/window pressure | Required ordering and partition grain | Remove only unnecessary processing; preserve deterministic results |
+| Substantial remote spill | Spilling operator, input sizes, QAS | Reduce intermediate data; evaluate a larger warehouse with budget approval |
+| Missing operator metrics | Profile age, privileges, redaction | Use available history and approved evidence; state uncertainty |
+
+Capture representative executions before and after, including query IDs, SQL version, warehouse settings, input ranges, cache state and concurrency. Validate row counts, duplicate multiplicity, business totals, and SLA percentiles across a suitable sample. Evaluate workload-level credit consumption including warehouse idle/provisioning overhead. A faster single execution is insufficient to justify a production resize. Roll back if correctness, SLA, or approved cost bounds regress.
+
+**Execution status:** Static SQL and documentation review only. No Snowflake queries, lab objects, warehouse changes, or cleanup were executed. Expected synthetic counts and operator behavior require live validation.
+
+## Official Snowflake references
+
+- [Monitor query activity with Query History](https://docs.snowflake.com/en/user-guide/ui-snowsight-activity)
+- [Exploring execution times](https://docs.snowflake.com/en/user-guide/performance-query-exploring)
+- [GET_QUERY_OPERATOR_STATS](https://docs.snowflake.com/en/sql-reference/functions/get_query_operator_stats)
+- [QUERY_HISTORY — Account Usage](https://docs.snowflake.com/en/sql-reference/account-usage/query_history)
+- [QUERY_HISTORY — Information Schema](https://docs.snowflake.com/en/sql-reference/functions/query_history)
+- [WAREHOUSE_LOAD_HISTORY — Account Usage](https://docs.snowflake.com/en/sql-reference/account-usage/warehouse_load_history)
+- [WAREHOUSE_LOAD_HISTORY — Information Schema](https://docs.snowflake.com/en/sql-reference/functions/warehouse_load_history)
+- [Queries too large to fit in memory](https://docs.snowflake.com/en/user-guide/performance-query-warehouse-memory)
 
 ---
 
