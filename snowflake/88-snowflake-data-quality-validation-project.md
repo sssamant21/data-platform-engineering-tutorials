@@ -78,11 +78,13 @@ A failed check should leave enough evidence to answer:
 8. Can the affected records be identified?
 9. Can the validation safely be rerun?
 
+In this lab, CURATED.CUSTOMERS is an isolated **unpublished candidate**, not a consumer-accessible production table. In production validate a frozen batch/candidate before publishing, and give consumers access only to the approved version. A quality check performed after a committed MERGE against a live consumer table cannot retroactively prevent exposure.
+
 ---
 
 ## 3. Create the Project Environment
 
-Use a dedicated training database and schemas.
+Use a fresh, uniquely named approved training database and warehouse; consistently substitute the names below, including qualified metadata queries. Never run against production or reuse existing shared objects. Verify account, region, role and database. Use only synthetic data, a bounded warehouse and an authorized setup role; SYSADMIN is illustrated for setup only where permitted, not routine execution.
 
 ```sql
 USE ROLE SYSADMIN;
@@ -115,15 +117,15 @@ USE DATABASE SNOWFLAKE_DQ_PROJECT;
 Create a sample customer landing table.
 
 ```sql
-CREATE OR REPLACE TABLE RAW.CUSTOMER_EVENTS (
+CREATE TABLE RAW.CUSTOMER_EVENTS (
     EVENT_ID       NUMBER,
     CUSTOMER_ID    NUMBER,
     EMAIL          VARCHAR,
     COUNTRY_CODE   VARCHAR,
     STATUS         VARCHAR,
     CREDIT_LIMIT   NUMBER(12,2),
-    UPDATED_AT     TIMESTAMP_NTZ,
-    INGESTED_AT    TIMESTAMP_NTZ DEFAULT CURRENT_TIMESTAMP()
+    UPDATED_AT     TIMESTAMP_LTZ,
+    INGESTED_AT    TIMESTAMP_LTZ DEFAULT CURRENT_TIMESTAMP()
 );
 ```
 
@@ -149,21 +151,23 @@ The intentional defects are:
 - customer `1004` has an unsupported country code
 - customer `1005` has an unsupported status
 - customer `1006` has a negative credit limit
-- customer `1002` appears more than once
+- customer `1002` has two distinct source events; this is valid version history, not a duplicate EVENT_ID
+
+The contract is one final current-state row per nonnull CUSTOMER_ID, with unique nonnull EVENT_ID and nonnull UPDATED_AT on source events. In this synthetic fixture, timestamp and EVENT_ID define precedence; real event ordering requires a trustworthy source version/sequence and tombstone handling. Source events are upserts only. Do not use this reduction to reconstruct deletes or arbitrary out-of-order source changes.
 
 ---
 
 ## 5. Create the Curated Target
 
 ```sql
-CREATE OR REPLACE TABLE CURATED.CUSTOMERS (
+CREATE TABLE CURATED.CUSTOMERS (
     CUSTOMER_ID    NUMBER,
     EMAIL          VARCHAR,
     COUNTRY_CODE   VARCHAR,
     STATUS         VARCHAR,
     CREDIT_LIMIT   NUMBER(12,2),
-    UPDATED_AT     TIMESTAMP_NTZ,
-    LOAD_TS        TIMESTAMP_NTZ DEFAULT CURRENT_TIMESTAMP()
+    UPDATED_AT     TIMESTAMP_LTZ,
+    LOAD_TS        TIMESTAMP_LTZ DEFAULT CURRENT_TIMESTAMP()
 );
 ```
 
@@ -188,6 +192,8 @@ QUALIFY ROW_NUMBER() OVER (
 
 This target intentionally contains the bad source values so the validation framework can detect them.
 
+Expected initial candidate: 6 current-state rows from 7 events; customer 1002 has the latest email and limit 2700. There are four deliberately invalid current rows (null email, invalid country, invalid status, negative limit). Target key uniqueness should initially pass. The candidate must not be published.
+
 ---
 
 # Part I — Data Quality Metadata
@@ -199,7 +205,7 @@ A production framework should avoid hard-coding every rule into one monolithic p
 Create a metadata table describing the validations.
 
 ```sql
-CREATE OR REPLACE TABLE DQ.RULE_CONFIG (
+CREATE TABLE DQ.RULE_CONFIG (
     RULE_ID             NUMBER AUTOINCREMENT,
     RULE_NAME           VARCHAR,
     DATABASE_NAME       VARCHAR,
@@ -210,8 +216,8 @@ CREATE OR REPLACE TABLE DQ.RULE_CONFIG (
     EXPECTED_VALUE      VARCHAR,
     SEVERITY            VARCHAR,
     IS_ACTIVE           BOOLEAN DEFAULT TRUE,
-    CREATED_AT          TIMESTAMP_NTZ DEFAULT CURRENT_TIMESTAMP(),
-    UPDATED_AT          TIMESTAMP_NTZ DEFAULT CURRENT_TIMESTAMP()
+    CREATED_AT          TIMESTAMP_LTZ DEFAULT CURRENT_TIMESTAMP(),
+    UPDATED_AT          TIMESTAMP_LTZ DEFAULT CURRENT_TIMESTAMP()
 );
 ```
 
@@ -265,6 +271,27 @@ FROM DQ.RULE_CONFIG
 ORDER BY RULE_ID;
 ```
 
+This table is a rule catalogue, not an arbitrary SQL execution engine. The worked procedure uses a fixed, reviewed nine-rule contract, not dynamic SQL from RULE_CONFIG; changing IS_ACTIVE or EXPECTED_VALUE here does not change runtime behavior. In production version rule definitions and approved thresholds with the deployed implementation, and enforce exact rule coverage. Never run untrusted CUSTOM_SQL as an owner-rights procedure.
+
+Add the remaining four catalogue entries for the fixed lab contract:
+
+```sql
+INSERT INTO DQ.RULE_CONFIG
+    (RULE_NAME, DATABASE_NAME, SCHEMA_NAME, TABLE_NAME,
+     COLUMN_NAME, RULE_TYPE, EXPECTED_VALUE, SEVERITY)
+VALUES
+    ('valid_country', 'SNOWFLAKE_DQ_PROJECT', 'CURATED', 'CUSTOMERS',
+     'COUNTRY_CODE', 'REFERENTIAL_INTEGRITY', '0', 'HIGH'),
+    ('credit_source_contract', 'SNOWFLAKE_DQ_PROJECT', 'RAW', 'CUSTOMER_EVENTS',
+     'EVENT_ID', 'CUSTOM_SQL', '0', 'CRITICAL'),
+    ('customer_freshness', 'SNOWFLAKE_DQ_PROJECT', 'CURATED', 'CUSTOMERS',
+     'UPDATED_AT', 'FRESHNESS', '0-1800 seconds', 'HIGH'),
+    ('customer_reconciliation', 'SNOWFLAKE_DQ_PROJECT', 'CURATED', 'CUSTOMERS',
+     NULL, 'CUSTOM_SQL', '0', 'CRITICAL');
+```
+
+For this lab, all nine rules are blocking at zero tolerance. Catalogue names must match the static implementation. The reference list is illustrative only, not a complete world-country reference dataset.
+
 ---
 
 ## 7. Create the Validation Run Table
@@ -272,11 +299,11 @@ ORDER BY RULE_ID;
 Each execution should have a unique run identifier.
 
 ```sql
-CREATE OR REPLACE TABLE DQ.VALIDATION_RUNS (
+CREATE TABLE DQ.VALIDATION_RUNS (
     RUN_ID          VARCHAR,
     PIPELINE_NAME   VARCHAR,
-    STARTED_AT      TIMESTAMP_NTZ,
-    COMPLETED_AT    TIMESTAMP_NTZ,
+    STARTED_AT      TIMESTAMP_LTZ,
+    COMPLETED_AT    TIMESTAMP_LTZ,
     STATUS          VARCHAR,
     TOTAL_CHECKS    NUMBER,
     PASSED_CHECKS   NUMBER,
@@ -294,12 +321,14 @@ FAILED
 ERROR
 ```
 
+Each evaluation creates a fresh attempt/run ID. Version and bind the run to the exact candidate, rule-set revision and source watermark in a deployed system. The static lab uses an exclusive, frozen candidate and does not persist those deployment-specific identifiers; do not reuse its PASS after any candidate change. ERROR means execution failed and blocks promotion, not zero failures.
+
 ---
 
 ## 8. Create the Validation Result Table
 
 ```sql
-CREATE OR REPLACE TABLE DQ.VALIDATION_RESULTS (
+CREATE TABLE DQ.VALIDATION_RESULTS (
     RUN_ID              VARCHAR,
     RULE_NAME           VARCHAR,
     DATABASE_NAME       VARCHAR,
@@ -312,12 +341,14 @@ CREATE OR REPLACE TABLE DQ.VALIDATION_RESULTS (
     EXPECTED_VALUE      VARCHAR,
     ACTUAL_VALUE        VARCHAR,
     FAILED_ROW_COUNT    NUMBER,
-    CHECKED_AT          TIMESTAMP_NTZ DEFAULT CURRENT_TIMESTAMP(),
+    CHECKED_AT          TIMESTAMP_LTZ DEFAULT CURRENT_TIMESTAMP(),
     DETAILS             VARCHAR
 );
 ```
 
 This becomes the primary operational history for data quality checks.
+
+FAILED_ROW_COUNT is nullable: dataset-level freshness and other non-row metrics must not be reported as failed rows. Duplicate excess counts and mismatch counts are violations, not necessarily distinct affected customers. Preserve rule metadata for each run.
 
 ---
 
@@ -325,56 +356,15 @@ This becomes the primary operational history for data quality checks.
 
 ## 9. Required-Column Validation
 
-Check whether required values are missing.
+Check whether required values are missing or blank:
 
 ```sql
 SELECT COUNT(*) AS FAILED_ROWS
 FROM CURATED.CUSTOMERS
-WHERE EMAIL IS NULL;
+WHERE EMAIL IS NULL OR TRIM(EMAIL) = '';
 ```
 
-Expected result for the sample dataset:
-
-```text
-1
-```
-
-Record the failure.
-
-```sql
-INSERT INTO DQ.VALIDATION_RESULTS
-(
-    RUN_ID,
-    RULE_NAME,
-    DATABASE_NAME,
-    SCHEMA_NAME,
-    TABLE_NAME,
-    COLUMN_NAME,
-    RULE_TYPE,
-    SEVERITY,
-    STATUS,
-    EXPECTED_VALUE,
-    ACTUAL_VALUE,
-    FAILED_ROW_COUNT,
-    DETAILS
-)
-SELECT
-    UUID_STRING(),
-    'email_not_null',
-    'SNOWFLAKE_DQ_PROJECT',
-    'CURATED',
-    'CUSTOMERS',
-    'EMAIL',
-    'NOT_NULL',
-    'HIGH',
-    IFF(COUNT(*) = 0, 'PASS', 'FAIL'),
-    '0 null rows',
-    COUNT(*) || ' null rows',
-    COUNT(*),
-    'EMAIL must be populated'
-FROM CURATED.CUSTOMERS
-WHERE EMAIL IS NULL;
-```
+Expected result: 1 for the initial fixture. This is a read-only diagnostic; the procedure in Section 20 persists the result with the associated validation run ID. Do not insert standalone result rows with unrelated UUIDs. This rule checks presence only, not address format, deliverability or consent.
 
 ---
 
@@ -404,6 +394,8 @@ FROM (
 ```
 
 Do not assume a declared Snowflake primary key automatically guarantees uniqueness. Validate business-key uniqueness explicitly when correctness depends on it.
+
+The sum of RECORD_COUNT - 1 counts excess rows, not every row in a duplicate group. Initial curated result is zero; raw CUSTOMER_ID is intentionally repeated across events. Check NULL keys separately. Standard table primary/unique/foreign-key constraints are generally unenforced (NOT NULL and CHECK are enforced per current Snowflake documentation); hybrid-table constraints differ.
 
 ---
 
@@ -436,7 +428,7 @@ Validate that credit limits cannot be negative.
 ```sql
 SELECT *
 FROM CURATED.CUSTOMERS
-WHERE CREDIT_LIMIT < 0;
+WHERE CREDIT_LIMIT IS NULL OR CREDIT_LIMIT < 0;
 ```
 
 A more general numeric validation can test both boundaries.
@@ -444,9 +436,11 @@ A more general numeric validation can test both boundaries.
 ```sql
 SELECT *
 FROM CURATED.CUSTOMERS
-WHERE CREDIT_LIMIT < 0
+WHERE CREDIT_LIMIT IS NULL OR CREDIT_LIMIT < 0
    OR CREDIT_LIMIT > 1000000;
 ```
+
+The fixed procedure enforces a nonnull, nonnegative value, not the optional upper bound example. A NULL is not caught by ordinary comparisons, so explicitly define and test null policy. Do not infer domain rules from SQL types alone.
 
 ---
 
@@ -455,7 +449,7 @@ WHERE CREDIT_LIMIT < 0
 Create a valid-country reference table.
 
 ```sql
-CREATE OR REPLACE TABLE CURATED.COUNTRY_REFERENCE (
+CREATE TABLE CURATED.COUNTRY_REFERENCE (
     COUNTRY_CODE VARCHAR,
     COUNTRY_NAME VARCHAR
 );
@@ -479,38 +473,25 @@ WHERE r.COUNTRY_CODE IS NULL;
 
 This detects customer `1004` with country code `XX`.
 
+Validate reference-key uniqueness/nullability and use a versioned authorized reference snapshot. The lab list is deliberately scoped to four countries. An unmatched null/unknown code fails; use NOT EXISTS for violation counts to avoid multiplying rows if reference data is duplicated.
+
 ---
 
 ## 14. Freshness Validation
 
-Freshness checks determine whether a pipeline is continuing to deliver current data.
+For this continuously delivered synthetic workload, freshness requires a nonempty dataset with newest source update between 0 and 1800 seconds old.
 
 ```sql
-SELECT
-    MAX(UPDATED_AT) AS LATEST_RECORD,
-    DATEDIFF('minute', MAX(UPDATED_AT), CURRENT_TIMESTAMP()) AS AGE_MINUTES
+SELECT MAX(UPDATED_AT) AS latest_record,
+       DATEDIFF('second', MAX(UPDATED_AT), CURRENT_TIMESTAMP()) AS age_seconds,
+       CASE WHEN MAX(UPDATED_AT) IS NULL THEN 'FAIL'
+            WHEN MAX(UPDATED_AT) > CURRENT_TIMESTAMP() THEN 'FAIL'
+            WHEN MAX(UPDATED_AT) < DATEADD('second', -1800, CURRENT_TIMESTAMP()) THEN 'FAIL'
+            ELSE 'PASS' END AS status
 FROM CURATED.CUSTOMERS;
 ```
 
-Example SLA:
-
-```text
-The newest customer record must be less than 30 minutes old.
-```
-
-Validation query:
-
-```sql
-SELECT
-    IFF(
-        DATEDIFF('minute', MAX(UPDATED_AT), CURRENT_TIMESTAMP()) <= 30,
-        'PASS',
-        'FAIL'
-    ) AS STATUS
-FROM CURATED.CUSTOMERS;
-```
-
-Freshness is especially important for CDC pipelines because a pipeline can technically succeed while processing no new data due to an upstream failure.
+This rejects empty/all-null and future timestamps, and uses the exact 30-minute boundary instead of truncating to whole minutes. Initial data passes only when run promptly. In production, MAX(updated_at) is data age, not exact CDC lag or evidence that all records are fresh. Use expected batch/arrival windows, applied source watermark and monitoring heartbeats; distinguish legitimate inactivity, clock skew, late arrivals and missing data.
 
 ---
 
@@ -562,6 +543,8 @@ Expected:
 0
 ```
 
+Freeze the expected source event boundary, candidate and reference data for all checks and promotion. The lab expects 6 versus 6; raw event count is 7. A count difference of zero is not a quality PASS if other rules fail. When source and target are changing concurrently, compare a documented common snapshot rather than sequential live counts.
+
 ---
 
 ## 16. Missing-Key Reconciliation
@@ -602,6 +585,8 @@ LEFT JOIN EXPECTED e
 WHERE e.CUSTOMER_ID IS NULL;
 ```
 
+Check null/duplicate keys independently, using a stable candidate. Unexpected and missing keys can offset each other in counts; both must be tested.
+
 ---
 
 ## 17. Aggregate Reconciliation
@@ -636,6 +621,8 @@ Other useful reconciliation dimensions include:
 - counts by date
 - counts by region
 - counts by tenant/customer
+
+Initial fixture source and candidate totals both equal 15,700. Matching totals do not establish validity: the negative amount is included on both sides. Compare the same eligible population and exact numeric types/currencies; define approved tolerances and treat NULL/missing data explicitly.
 
 ---
 
@@ -696,83 +683,45 @@ WHERE s.ROW_HASH IS DISTINCT FROM t.ROW_HASH;
 
 Hash comparison is useful when many columns need to be compared efficiently, but the selected columns and normalization rules must remain consistent on both sides.
 
+HASH is a signed 64-bit noncryptographic hash and can collide; it is not a uniqueness proof or PHI anonymization technique. Confirm material discrepancies with exact NULL-safe comparisons (IS DISTINCT FROM) and key uniqueness checks. The fixed procedure uses exact comparisons of all six candidate fields.
+
 ---
 
 # Part IV — Quarantine Pattern
 
 ## 19. Create a Quarantine Table
 
-Invalid records should not disappear silently.
+Invalid records should not disappear silently. Retain a restricted diagnostic record referencing the immutable candidate/run rather than copying all personal fields by default.
 
 ```sql
-CREATE OR REPLACE TABLE QUARANTINE.CUSTOMER_FAILURES (
-    RUN_ID          VARCHAR,
-    CUSTOMER_ID     NUMBER,
-    EMAIL           VARCHAR,
-    COUNTRY_CODE    VARCHAR,
-    STATUS          VARCHAR,
-    CREDIT_LIMIT    NUMBER(12,2),
-    UPDATED_AT      TIMESTAMP_NTZ,
-    RULE_NAME       VARCHAR,
-    FAILURE_REASON  VARCHAR,
-    QUARANTINED_AT  TIMESTAMP_NTZ DEFAULT CURRENT_TIMESTAMP()
+CREATE TABLE QUARANTINE.CUSTOMER_FAILURES (
+    RUN_ID VARCHAR,
+    CUSTOMER_ID NUMBER,
+    RULE_NAME VARCHAR,
+    FAILURE_REASON VARCHAR,
+    QUARANTINED_AT TIMESTAMP_LTZ DEFAULT CURRENT_TIMESTAMP()
 );
 ```
 
-Quarantine invalid credit limits.
+After running Section 20, use the returned failed run ID, while the associated candidate is still frozen. Set the session variable to the actual ID before executing (the example is intentionally commented).
 
 ```sql
-INSERT INTO QUARANTINE.CUSTOMER_FAILURES
-(
-    RUN_ID,
-    CUSTOMER_ID,
-    EMAIL,
-    COUNTRY_CODE,
-    STATUS,
-    CREDIT_LIMIT,
-    UPDATED_AT,
-    RULE_NAME,
-    FAILURE_REASON
-)
-SELECT
-    UUID_STRING(),
-    CUSTOMER_ID,
-    EMAIL,
-    COUNTRY_CODE,
-    STATUS,
-    CREDIT_LIMIT,
-    UPDATED_AT,
-    'credit_limit_non_negative',
-    'CREDIT_LIMIT is below zero'
-FROM CURATED.CUSTOMERS
-WHERE CREDIT_LIMIT < 0;
+-- SET DQ_RUN_ID = '<returned-failed-run-id>';
+-- INSERT INTO QUARANTINE.CUSTOMER_FAILURES
+--     (RUN_ID, CUSTOMER_ID, RULE_NAME, FAILURE_REASON)
+-- SELECT $DQ_RUN_ID, C.CUSTOMER_ID,
+--        'credit_limit_non_negative', 'Missing or negative credit limit'
+-- FROM CURATED.CUSTOMERS C
+-- WHERE (C.CREDIT_LIMIT IS NULL OR C.CREDIT_LIMIT < 0)
+--   AND EXISTS (
+--       SELECT 1 FROM DQ.VALIDATION_RESULTS R
+--       WHERE R.RUN_ID = $DQ_RUN_ID
+--         AND R.RULE_NAME = 'credit_limit_non_negative'
+--         AND R.STATUS = 'FAIL'
+--   );
 ```
 
-Review quarantined records.
-
-```sql
-SELECT *
-FROM QUARANTINE.CUSTOMER_FAILURES
-ORDER BY QUARANTINED_AT DESC;
-```
-
-### Quarantine Design Rule
-
-Do not automatically delete questionable production data merely because a quality rule fails.
-
-The response depends on the rule and workload.
-
-Possible actions include:
-
-```text
-WARN
-QUARANTINE
-BLOCK_BATCH
-BLOCK_PUBLISH
-CONTINUE_WITH_ALERT
-```
-
-A critical business-key failure may justify stopping publication, while a low-severity optional-field failure may only generate an alert.
+Use one approved capture per run and scope to the immutable candidate; retries require a serialized idempotency policy or distinct audit attempt. This example records evidence for one rule only. Customer identifiers remain sensitive and require restricted access, appropriate masking and retention. If operationally necessary, store an access-controlled source record/version reference for replay. Quarantine is not equivalent to removing a row from a production dataset: approved actions include WARN, BLOCK_BATCH, BLOCK_PUBLISH or controlled correction/replay. The worked project blocks all nine failures and never deletes production data automatically.
 
 ---
 
@@ -780,10 +729,12 @@ A critical business-key failure may justify stopping publication, while a low-se
 
 ## 20. Create a Simple Validation Procedure
 
-The following SQL procedure demonstrates how multiple checks can be executed under one run identifier.
+### Fixed nine-rule validation engine
+
+The procedure implements reviewed rules explicitly rather than executing rule-config strings as SQL. All checks evaluate in a single INSERT ... SELECT statement, using a consistent statement snapshot of the frozen candidate, source and reference tables. It commits results and the terminal run state together. Invoke with no outer transaction and only under an exclusive candidate validation/publication workflow.
 
 ```sql
-CREATE OR REPLACE PROCEDURE DQ.RUN_CUSTOMER_VALIDATION()
+CREATE PROCEDURE DQ.RUN_CUSTOMER_VALIDATION()
 RETURNS VARCHAR
 LANGUAGE SQL
 EXECUTE AS OWNER
@@ -791,175 +742,173 @@ AS
 $$
 DECLARE
     V_RUN_ID VARCHAR DEFAULT UUID_STRING();
+    V_STARTED_AT TIMESTAMP_LTZ DEFAULT CURRENT_TIMESTAMP();
     V_FAILED NUMBER DEFAULT 0;
+    V_TOTAL NUMBER DEFAULT 0;
+    V_ERROR_CODE NUMBER;
+    V_TX_OPEN BOOLEAN DEFAULT FALSE;
+    E_COVERAGE EXCEPTION (-20001, 'Incomplete DQ rule coverage');
 BEGIN
+    BEGIN TRANSACTION;
+    V_TX_OPEN := TRUE;
 
-    INSERT INTO DQ.VALIDATION_RUNS
-    (
-        RUN_ID,
-        PIPELINE_NAME,
-        STARTED_AT,
-        STATUS
+    INSERT INTO DQ.VALIDATION_RESULTS (
+        RUN_ID, RULE_NAME, DATABASE_NAME, SCHEMA_NAME, TABLE_NAME,
+        COLUMN_NAME, RULE_TYPE, SEVERITY, STATUS, EXPECTED_VALUE,
+        ACTUAL_VALUE, FAILED_ROW_COUNT, DETAILS
     )
-    VALUES
-    (
-        :V_RUN_ID,
-        'CUSTOMER_PIPELINE',
-        CURRENT_TIMESTAMP(),
-        'RUNNING'
-    );
-
-    INSERT INTO DQ.VALIDATION_RESULTS
-    (
-        RUN_ID,
-        RULE_NAME,
-        DATABASE_NAME,
-        SCHEMA_NAME,
-        TABLE_NAME,
-        COLUMN_NAME,
-        RULE_TYPE,
-        SEVERITY,
-        STATUS,
-        EXPECTED_VALUE,
-        ACTUAL_VALUE,
-        FAILED_ROW_COUNT,
-        DETAILS
+    WITH EXPECTED AS (
+        SELECT CUSTOMER_ID, EMAIL, COUNTRY_CODE, STATUS,
+               CREDIT_LIMIT, UPDATED_AT
+        FROM RAW.CUSTOMER_EVENTS
+        QUALIFY ROW_NUMBER() OVER (
+            PARTITION BY CUSTOMER_ID
+            ORDER BY UPDATED_AT DESC NULLS LAST, EVENT_ID DESC NULLS LAST
+        ) = 1
+    ),
+    TARGET_METRICS AS (
+        SELECT
+            COALESCE(COUNT_IF(CUSTOMER_ID IS NULL), 0) AS NULL_KEYS,
+            COALESCE(COUNT_IF(EMAIL IS NULL OR TRIM(EMAIL) = ''), 0) AS BAD_EMAILS,
+            COALESCE(COUNT_IF(STATUS IS NULL OR STATUS NOT IN
+                ('ACTIVE','INACTIVE','SUSPENDED')), 0) AS BAD_STATUS,
+            COALESCE(COUNT_IF(CREDIT_LIMIT IS NULL OR CREDIT_LIMIT < 0), 0) AS BAD_LIMITS,
+            MAX(UPDATED_AT) AS LAST_UPDATE
+        FROM CURATED.CUSTOMERS
+    ),
+    DUPLICATES AS (
+        SELECT COALESCE(SUM(N - 1), 0) AS EXCESS_ROWS
+        FROM (
+            SELECT CUSTOMER_ID, COUNT(*) AS N
+            FROM CURATED.CUSTOMERS
+            WHERE CUSTOMER_ID IS NOT NULL
+            GROUP BY CUSTOMER_ID HAVING COUNT(*) > 1
+        )
+    ),
+    INVALID_COUNTRY AS (
+        SELECT COUNT(*) AS N
+        FROM CURATED.CUSTOMERS C
+        WHERE NOT EXISTS (
+            SELECT 1 FROM CURATED.COUNTRY_REFERENCE R
+            WHERE R.COUNTRY_CODE = C.COUNTRY_CODE
+        )
+    ),
+    SOURCE_CONTRACT AS (
+        SELECT
+            (SELECT COUNT(*) FROM RAW.CUSTOMER_EVENTS
+             WHERE CUSTOMER_ID IS NULL OR EVENT_ID IS NULL OR UPDATED_AT IS NULL)
+            + (SELECT COALESCE(SUM(N - 1), 0)
+               FROM (SELECT EVENT_ID, COUNT(*) AS N
+                     FROM RAW.CUSTOMER_EVENTS
+                     WHERE EVENT_ID IS NOT NULL
+                     GROUP BY EVENT_ID HAVING COUNT(*) > 1)) AS N
+    ),
+    MISMATCH AS (
+        SELECT COUNT(*) AS N
+        FROM EXPECTED S
+        FULL OUTER JOIN CURATED.CUSTOMERS T ON S.CUSTOMER_ID = T.CUSTOMER_ID
+        WHERE S.CUSTOMER_ID IS NULL OR T.CUSTOMER_ID IS NULL
+           OR S.EMAIL IS DISTINCT FROM T.EMAIL
+           OR S.COUNTRY_CODE IS DISTINCT FROM T.COUNTRY_CODE
+           OR S.STATUS IS DISTINCT FROM T.STATUS
+           OR S.CREDIT_LIMIT IS DISTINCT FROM T.CREDIT_LIMIT
+           OR S.UPDATED_AT IS DISTINCT FROM T.UPDATED_AT
+    ),
+    CHECKS AS (
+        SELECT 'customer_id_not_null' AS RULE_NAME, 'CURATED' AS SCHEMA_NAME,
+               'CUSTOMERS' AS TABLE_NAME, 'CUSTOMER_ID' AS COLUMN_NAME,
+               'NOT_NULL' AS RULE_TYPE, 'CRITICAL' AS SEVERITY,
+               NULL_KEYS AS VIOLATIONS, '0' AS EXPECTED_VALUE,
+               NULL_KEYS::VARCHAR AS ACTUAL_VALUE, NULL_KEYS AS FAILED_ROW_COUNT
+        FROM TARGET_METRICS
+        UNION ALL SELECT 'customer_id_unique','CURATED','CUSTOMERS','CUSTOMER_ID',
+            'UNIQUE','CRITICAL',EXCESS_ROWS,'0',EXCESS_ROWS::VARCHAR,EXCESS_ROWS
+        FROM DUPLICATES
+        UNION ALL SELECT 'email_not_null','CURATED','CUSTOMERS','EMAIL',
+            'NOT_NULL','HIGH',BAD_EMAILS,'0',BAD_EMAILS::VARCHAR,BAD_EMAILS
+        FROM TARGET_METRICS
+        UNION ALL SELECT 'valid_status','CURATED','CUSTOMERS','STATUS',
+            'ACCEPTED_VALUES','HIGH',BAD_STATUS,'0',BAD_STATUS::VARCHAR,BAD_STATUS
+        FROM TARGET_METRICS
+        UNION ALL SELECT 'credit_limit_non_negative','CURATED','CUSTOMERS','CREDIT_LIMIT',
+            'MIN_VALUE','HIGH',BAD_LIMITS,'0',BAD_LIMITS::VARCHAR,BAD_LIMITS
+        FROM TARGET_METRICS
+        UNION ALL SELECT 'valid_country','CURATED','CUSTOMERS','COUNTRY_CODE',
+            'REFERENTIAL_INTEGRITY','HIGH',N,'0',N::VARCHAR,N
+        FROM INVALID_COUNTRY
+        UNION ALL SELECT 'credit_source_contract','RAW','CUSTOMER_EVENTS','EVENT_ID',
+            'CUSTOM_SQL','CRITICAL',N,'0',N::VARCHAR,NULL
+        FROM SOURCE_CONTRACT
+        UNION ALL SELECT 'customer_freshness','CURATED','CUSTOMERS','UPDATED_AT',
+            'FRESHNESS','HIGH',
+            IFF(LAST_UPDATE BETWEEN DATEADD('second', -1800, CURRENT_TIMESTAMP())
+                               AND CURRENT_TIMESTAMP(), 0, 1),
+            '0-1800 seconds',
+            COALESCE(DATEDIFF('second', LAST_UPDATE, CURRENT_TIMESTAMP())::VARCHAR, 'NO DATA'),
+            NULL
+        FROM TARGET_METRICS
+        UNION ALL SELECT 'customer_reconciliation','CURATED','CUSTOMERS',NULL,
+            'CUSTOM_SQL','CRITICAL',N,'0',N::VARCHAR,NULL
+        FROM MISMATCH
     )
-    SELECT
-        :V_RUN_ID,
-        'email_not_null',
-        'SNOWFLAKE_DQ_PROJECT',
-        'CURATED',
-        'CUSTOMERS',
-        'EMAIL',
-        'NOT_NULL',
-        'HIGH',
-        IFF(COUNT(*) = 0, 'PASS', 'FAIL'),
-        '0',
-        COUNT(*)::VARCHAR,
-        COUNT(*),
-        'EMAIL must not be NULL'
-    FROM CURATED.CUSTOMERS
-    WHERE EMAIL IS NULL;
+    SELECT :V_RUN_ID, RULE_NAME, CURRENT_DATABASE(), SCHEMA_NAME, TABLE_NAME,
+           COLUMN_NAME, RULE_TYPE, SEVERITY,
+           IFF(VIOLATIONS = 0, 'PASS', 'FAIL'), EXPECTED_VALUE,
+           ACTUAL_VALUE, FAILED_ROW_COUNT, 'Fixed lab rule contract v1'
+    FROM CHECKS;
 
-    INSERT INTO DQ.VALIDATION_RESULTS
-    (
-        RUN_ID,
-        RULE_NAME,
-        DATABASE_NAME,
-        SCHEMA_NAME,
-        TABLE_NAME,
-        COLUMN_NAME,
-        RULE_TYPE,
-        SEVERITY,
-        STATUS,
-        EXPECTED_VALUE,
-        ACTUAL_VALUE,
-        FAILED_ROW_COUNT,
-        DETAILS
-    )
-    SELECT
-        :V_RUN_ID,
-        'valid_status',
-        'SNOWFLAKE_DQ_PROJECT',
-        'CURATED',
-        'CUSTOMERS',
-        'STATUS',
-        'ACCEPTED_VALUES',
-        'HIGH',
-        IFF(COUNT(*) = 0, 'PASS', 'FAIL'),
-        'ACTIVE,INACTIVE,SUSPENDED',
-        COUNT(*)::VARCHAR || ' invalid rows',
-        COUNT(*),
-        'Unexpected STATUS value detected'
-    FROM CURATED.CUSTOMERS
-    WHERE STATUS NOT IN ('ACTIVE', 'INACTIVE', 'SUSPENDED')
-       OR STATUS IS NULL;
-
-    INSERT INTO DQ.VALIDATION_RESULTS
-    (
-        RUN_ID,
-        RULE_NAME,
-        DATABASE_NAME,
-        SCHEMA_NAME,
-        TABLE_NAME,
-        COLUMN_NAME,
-        RULE_TYPE,
-        SEVERITY,
-        STATUS,
-        EXPECTED_VALUE,
-        ACTUAL_VALUE,
-        FAILED_ROW_COUNT,
-        DETAILS
-    )
-    SELECT
-        :V_RUN_ID,
-        'credit_limit_non_negative',
-        'SNOWFLAKE_DQ_PROJECT',
-        'CURATED',
-        'CUSTOMERS',
-        'CREDIT_LIMIT',
-        'MIN_VALUE',
-        'HIGH',
-        IFF(COUNT(*) = 0, 'PASS', 'FAIL'),
-        '>= 0',
-        COUNT(*)::VARCHAR || ' invalid rows',
-        COUNT(*),
-        'Negative credit limit detected'
-    FROM CURATED.CUSTOMERS
-    WHERE CREDIT_LIMIT < 0;
-
-    SELECT COUNT(*)
-      INTO :V_FAILED
+    SELECT COUNT(*), COALESCE(COUNT_IF(STATUS <> 'PASS' OR STATUS IS NULL), 0)
+      INTO :V_TOTAL, :V_FAILED
     FROM DQ.VALIDATION_RESULTS
-    WHERE RUN_ID = :V_RUN_ID
-      AND STATUS = 'FAIL';
-
-    UPDATE DQ.VALIDATION_RUNS
-    SET
-        COMPLETED_AT = CURRENT_TIMESTAMP(),
-        STATUS = IFF(:V_FAILED = 0, 'PASSED', 'FAILED'),
-        TOTAL_CHECKS = (
-            SELECT COUNT(*)
-            FROM DQ.VALIDATION_RESULTS
-            WHERE RUN_ID = :V_RUN_ID
-        ),
-        PASSED_CHECKS = (
-            SELECT COUNT(*)
-            FROM DQ.VALIDATION_RESULTS
-            WHERE RUN_ID = :V_RUN_ID
-              AND STATUS = 'PASS'
-        ),
-        FAILED_CHECKS = :V_FAILED
     WHERE RUN_ID = :V_RUN_ID;
 
+    IF (V_TOTAL <> 9) THEN
+        RAISE E_COVERAGE;
+    END IF;
+
+    INSERT INTO DQ.VALIDATION_RUNS (
+        RUN_ID, PIPELINE_NAME, STARTED_AT, COMPLETED_AT, STATUS,
+        TOTAL_CHECKS, PASSED_CHECKS, FAILED_CHECKS
+    ) VALUES (
+        :V_RUN_ID, 'CUSTOMER_PIPELINE', :V_STARTED_AT, CURRENT_TIMESTAMP(),
+        IFF(:V_FAILED = 0, 'PASSED', 'FAILED'), :V_TOTAL,
+        :V_TOTAL - :V_FAILED, :V_FAILED
+    );
+
+    COMMIT;
+    V_TX_OPEN := FALSE;
     RETURN V_RUN_ID;
+EXCEPTION
+    WHEN OTHER THEN
+        V_ERROR_CODE := SQLCODE;
+        IF (V_TX_OPEN) THEN
+            ROLLBACK;
+            V_TX_OPEN := FALSE;
+        END IF;
+        BEGIN TRANSACTION;
+        INSERT INTO DQ.VALIDATION_RUNS (
+            RUN_ID, PIPELINE_NAME, STARTED_AT, COMPLETED_AT, STATUS, ERROR_MESSAGE
+        ) VALUES (
+            :V_RUN_ID, 'CUSTOMER_PIPELINE', :V_STARTED_AT, CURRENT_TIMESTAMP(),
+            'ERROR', 'DQ execution error; SQLCODE=' || TO_VARCHAR(:V_ERROR_CODE)
+        );
+        COMMIT;
+        RAISE;
 END;
 $$;
 ```
 
-Run the framework.
+Run the framework after preparing the reference table in Section 13:
 
 ```sql
 CALL DQ.RUN_CUSTOMER_VALIDATION();
+SELECT * FROM DQ.VALIDATION_RUNS ORDER BY STARTED_AT DESC;
+SELECT * FROM DQ.VALIDATION_RESULTS WHERE STATUS = 'FAIL' ORDER BY CHECKED_AT DESC;
 ```
 
-Review recent runs.
+Initial fixture expected (run promptly): 9 checks, 5 PASS, 4 FAIL (email, country, status and credit limit), overall FAILED. If data is older than 30 minutes, freshness also fails. Duplicate injection, missing keys and attribute mismatches must fail. The procedure records failures but returns the run ID; a successful CALL is not a policy PASS. A caller must retrieve the exact returned RUN_ID, require PASSED with TOTAL_CHECKS = 9, nine distinct approved rule names and no failed/error/missing results, and separately verify required schema and release gates. Treat an exception, missing audit, unknown commit outcome or unsupported rule as NOT VERIFIED and block publication. Do not query the latest global run for a release decision.
 
-```sql
-SELECT *
-FROM DQ.VALIDATION_RUNS
-ORDER BY STARTED_AT DESC;
-```
-
-Review failures.
-
-```sql
-SELECT *
-FROM DQ.VALIDATION_RESULTS
-WHERE STATUS = 'FAIL'
-ORDER BY CHECKED_AT DESC;
-```
+This is a static lab implementation; source-contract violation counts may overlap and reconciliation counts may be inflated by duplicate keys, which have separate blocking checks. It is not a general metadata engine or per-row quarantine procedure. Production requires a durable candidate/version and rule-set identity, actual release/alert integration and acceptance testing. Restrict procedure owner privileges to read the three candidate/source/reference objects and write only DQ metadata/results; grant USAGE only to the controlled orchestrator. Check source, candidate, reference and DQ data access separately.
 
 ---
 
@@ -967,36 +916,16 @@ ORDER BY CHECKED_AT DESC;
 
 ## 21. Recommended CDC Processing Flow
 
-The Chapter 87 CDC pipeline can be extended with a quality gate.
+For critical CDC pipelines, a failed validation must prevent publishing or committing invalid current state.
 
 ```text
-CDC events arrive
-      |
-      v
-Stream detects changes
-      |
-      v
-Task / procedure processes changes
-      |
-      v
-MERGE target
-      |
-      v
-Run DQ validations
-      |
-      +-----------------------+
-      |                       |
-      v                       v
-PASS                      FAIL
- |                         |
- v                         v
-Publish / Continue     Log / Quarantine
-                           |
-                           v
-                     Alert / Investigate
+CDC changes -> stable candidate or transactional work set
+            -> DQ checks against source boundary
+            -> PASS: approved target/offset commit or controlled publish
+            -> FAIL/ERROR/unknown: preserve evidence, block publish, alert
 ```
 
-For critical pipelines, consider validating before downstream publication rather than assuming a successful `MERGE` means the data is correct.
+When adapting Chapter 87, execute required checks inside the same target/stream consumption transaction, without DDL or an independently committing DQ procedure. If validation fails, roll back target changes and stream offset; record failure evidence in a separate transaction afterward. Alternatively consume into a durable replayable candidate and keep consumers on the prior approved version until all release checks pass. Do not CALL the self-committing procedure in Section 20 from inside the Chapter 87 transaction as if its results and outer DML would be atomic; scoped transactions have separate boundaries. For this lab, validation runs against an unpublished frozen candidate, and publication is conceptual. Production must bind approval to the exact immutable candidate version and prevent any mutation between validation and publish.
 
 ---
 
@@ -1025,45 +954,24 @@ SOURCE_BATCH_ID
 
 This allows validations to target exactly the records associated with a load.
 
+LOAD_TS is an insertion timestamp in this sample; updates may not set it and deletes disappear. A time-window check can miss updates, late events or replays. Use exact changed keys/run identity and include delete reconciliation and target uniqueness against unchanged rows, then execute periodic full checks.
+
 ---
 
 ## 23. Idempotent Validation
 
-Validation jobs should be safe to rerun.
+Each validation attempt uses a new RUN_ID; preserve historical failures and never overwrite a result simply to turn it green. For a durable production orchestrator, persist a separate batch/candidate version and rule-set version alongside the attempt ID. An ambiguous response after COMMIT must be reconciled by that stable identity before deciding whether to launch another evaluation.
 
-A practical design uses:
-
-```text
-RUN_ID
-RULE_NAME
-OBJECT_NAME
-BATCH_ID
-```
-
-as the logical identity of a validation result.
-
-If reruns are expected, use a `MERGE` rather than blindly inserting duplicate results.
+The lab procedure writes one row per fixed rule per run atomically. Check for unexpected duplicate rows:
 
 ```sql
-MERGE INTO DQ.VALIDATION_RESULTS t
-USING (
-    SELECT
-        'RUN-1001' AS RUN_ID,
-        'email_not_null' AS RULE_NAME,
-        'FAIL' AS STATUS,
-        1 AS FAILED_ROW_COUNT
-) s
-ON  t.RUN_ID = s.RUN_ID
-AND t.RULE_NAME = s.RULE_NAME
-WHEN MATCHED THEN UPDATE SET
-    STATUS = s.STATUS,
-    FAILED_ROW_COUNT = s.FAILED_ROW_COUNT,
-    CHECKED_AT = CURRENT_TIMESTAMP()
-WHEN NOT MATCHED THEN INSERT
-    (RUN_ID, RULE_NAME, STATUS, FAILED_ROW_COUNT)
-VALUES
-    (s.RUN_ID, s.RULE_NAME, s.STATUS, s.FAILED_ROW_COUNT);
+SELECT RUN_ID, RULE_NAME, COUNT(*) AS copies
+FROM DQ.VALIDATION_RESULTS
+GROUP BY RUN_ID, RULE_NAME
+HAVING COUNT(*) <> 1;
 ```
+
+Expected zero rows. This alone does not detect missing rules; validate the exact approved rule set and count. Standard table uniqueness is not enforced, so serialize retries and enforce logical result identity in the orchestrator. A retry gets a new auditable run; an old PASS never authorizes a changed candidate.
 
 ---
 
@@ -1110,6 +1018,8 @@ Schema validation can detect:
 
 This is especially useful when upstream systems evolve independently from the Snowflake pipeline.
 
+The displayed existence query does not validate types, precision/scale, or nullability. Compare all expected definitions in an approved schema contract, including timestamps and NUMBER(12,2). Missing visibility or insufficient privileges are NOT VERIFIED, not PASS. This schema checklist is a separate gate from the nine-rule procedure.
+
 ---
 
 # Part VIII — Monitoring
@@ -1139,9 +1049,9 @@ LIMIT 20;
 SELECT
     RULE_NAME,
     COUNT(*) AS EXECUTIONS,
-    COUNT_IF(STATUS = 'FAIL') AS FAILURES,
+    COALESCE(COUNT_IF(STATUS = 'FAIL'), 0) AS FAILURES,
     ROUND(
-        100 * COUNT_IF(STATUS = 'FAIL') / NULLIF(COUNT(*), 0),
+        100.0 * COALESCE(COUNT_IF(STATUS = 'FAIL'), 0) / NULLIF(COUNT(*), 0),
         2
     ) AS FAILURE_PERCENT
 FROM DQ.VALIDATION_RESULTS
@@ -1172,6 +1082,8 @@ GROUP BY 1
 ORDER BY 1;
 ```
 
+A rule failure percentage counts rule executions, not bad-row percentage. Summing failed row counts across rules double-counts customers with multiple violations; dataset-level metrics with NULL counts are excluded. Monitor ERROR runs, absent runs and incomplete rule coverage from VALIDATION_RUNS, not just FAIL rows. In production alert on failure of the gate itself.
+
 ---
 
 ## 26. Suggested Alert Conditions
@@ -1191,6 +1103,8 @@ Useful alert conditions include:
 | Quality failure rate suddenly increases | High |
 
 Severity should reflect business impact rather than simply the technical type of check.
+
+Thresholds must be documented and approved by data/business owners, with critical mandatory checks fail-closed. The lab implements zero tolerance; any optional percentage-based rule needs an explicit denominator, null/empty policy, minimum sample size and approved severity/action. Native Snowflake Data Quality Monitoring (data metric functions and expectations) requires Enterprise Edition; it can supplement monitoring but must be integrated with an actual publication gate.
 
 ---
 
@@ -1237,6 +1151,8 @@ Expected:
 CUSTOMER_ID 1001 is returned.
 ```
 
+Failure injection modifies only the dedicated lab candidate. Run Section 20 and verify the uniqueness rule fails and publication is blocked. Keep this result for history; restore by the controlled rebuild in Section 31 before any clean baseline test. Do not use broad DELETE to remove duplicates in production.
+
 ---
 
 ## 28. Inject a Freshness Failure
@@ -1256,6 +1172,8 @@ FROM CURATED.CUSTOMERS;
 ```
 
 If the freshness SLA is 30 minutes, the check should fail.
+
+Rerun the validation procedure and expect the freshness rule to fail (and reconciliation may fail because source timestamps are unchanged). This mutation must never be performed on a shared/production dataset.
 
 ---
 
@@ -1277,6 +1195,8 @@ Expected:
 ```
 
 The validation framework should detect the mismatch even though the target table itself remains queryable.
+
+Rerun the procedure; the reconciliation rule must fail. These three injections can be cumulative and may yield multiple failed rules. Keep evidence and rebuild the lab candidate to reset it.
 
 ---
 
@@ -1308,29 +1228,38 @@ Do not treat rerunning the pipeline as sufficient remediation unless the underly
 
 ## 31. Replay Validation
 
-After remediation, rerun the checks.
+For the synthetic fixture only, append corrected versions of the four invalid source events, preserving the original history. Give all corrections distinct EVENT_IDs and a later timestamp, and rebuild the **unpublished sandbox candidate** under an exclusive writer policy. Run once in a fresh exercise; if re-running, allocate new event IDs or reset the entire disposable lab. This is not a production repair script.
+
+```sql
+INSERT INTO RAW.CUSTOMER_EVENTS
+    (EVENT_ID, CUSTOMER_ID, EMAIL, COUNTRY_CODE, STATUS, CREDIT_LIMIT, UPDATED_AT)
+VALUES
+    (8,1003,'customer3@example.com','CA','ACTIVE',4000,CURRENT_TIMESTAMP()),
+    (9,1004,'customer4@example.com','US','ACTIVE',3000,CURRENT_TIMESTAMP()),
+    (10,1005,'customer5@example.com','US','ACTIVE',1500,CURRENT_TIMESTAMP()),
+    (11,1006,'customer6@example.com','US','ACTIVE',500,CURRENT_TIMESTAMP());
+
+BEGIN TRANSACTION;
+DELETE FROM CURATED.CUSTOMERS;
+INSERT INTO CURATED.CUSTOMERS
+    (CUSTOMER_ID, EMAIL, COUNTRY_CODE, STATUS, CREDIT_LIMIT, UPDATED_AT)
+SELECT CUSTOMER_ID, EMAIL, COUNTRY_CODE, STATUS, CREDIT_LIMIT, UPDATED_AT
+FROM RAW.CUSTOMER_EVENTS
+QUALIFY ROW_NUMBER() OVER (
+    PARTITION BY CUSTOMER_ID ORDER BY UPDATED_AT DESC, EVENT_ID DESC
+) = 1;
+-- Commit only if both DML statements succeed; otherwise ROLLBACK.
+COMMIT;
+```
+
+The client must stop and roll back on any failed statement; a SQL script can otherwise continue to COMMIT. This rebuild deliberately resets all candidate mutations from Sections 27–29. The source correction values are fabricated for the lab, not a rule for fixing real customers.
 
 ```sql
 CALL DQ.RUN_CUSTOMER_VALIDATION();
+SELECT * FROM DQ.VALIDATION_RUNS ORDER BY STARTED_AT DESC LIMIT 1;
 ```
 
-Verify the latest result.
-
-```sql
-SELECT *
-FROM DQ.VALIDATION_RUNS
-ORDER BY STARTED_AT DESC
-LIMIT 1;
-```
-
-Expected after successful remediation:
-
-```text
-STATUS = PASSED
-FAILED_CHECKS = 0
-```
-
-Then confirm reconciliation separately.
+Expected for a prompt, isolated lab run: 6 target rows, 9 checks, 9 PASS, 0 FAIL, overall PASSED. For release use the exact returned RUN_ID, not the latest-row demonstration. Verify schema and exact source/target reconciliation separately. In production repair source data through its owner and replay the controlled affected scope rather than deleting/rebuilding an exposed table.
 
 ---
 
@@ -1402,6 +1331,8 @@ Historical data helps identify:
 - repeated operational incidents
 
 Retention can be controlled separately from current-state dashboards.
+
+Preserve attempt history and rule-set/candidate versions; distinguish remediation from retroactive change to a result. Protect operational tables with appropriate retention and masking. Never record raw exception messages containing customer data or secrets.
 
 ---
 
@@ -1594,6 +1525,8 @@ The project is complete when all of the following have been demonstrated.
 - [ ] failure injection produces expected alerts/results.
 - [ ] remediation and replay can return the pipeline to a passing state.
 
+Do not mark requirements complete without observed results. Test execution errors (e.g. deliberately unavailable lab reference object) and missing-required-rule behavior in a disposable setup; verify ERROR/missing evidence blocks release. Test empty data, NULL/blank fields, future timestamps, duplicated events, exact reconciliation mismatch and old PASS reuse. Actual deployment must demonstrate consumers cannot see a failed candidate.
+
 ---
 
 ## 42. Final End-to-End Test
@@ -1618,6 +1551,8 @@ Perform the following sequence:
 ```
 
 This verifies not only detection, but also operational recoverability.
+
+Use a bounded synthetic sandbox, no production data or failure injection against real consumers. Record expected and actual counts, rule results, alert delivery, rejection/recovery and exact run/candidate identities. Perform cleanup only on the verified lab-owned database/warehouse after confirming no active work and approval.
 
 ---
 
@@ -1714,7 +1649,22 @@ In this project you created:
 - recovery and replay procedures
 - production acceptance criteria
 
-This framework can now be extended for application-specific tables and integrated with the CDC/incremental pipeline created in Chapter 87.
+This framework can be extended for application-specific tables and integrated with Chapter 87 only after the appropriate atomic commit or immutable candidate publication design is implemented and tested.
+
+**Chapter 88 status: Documentation validation complete; live SQL, publication, remediation and failure-injection tests pending.**
+
+### Official references
+
+- [Constraints](https://docs.snowflake.com/en/sql-reference/constraints)
+- [COUNT_IF](https://docs.snowflake.com/en/sql-reference/functions/count_if)
+- [NULL-safe comparisons](https://docs.snowflake.com/en/sql-reference/functions/is-distinct-from)
+- [HASH](https://docs.snowflake.com/en/sql-reference/functions/hash)
+- [Transactions](https://docs.snowflake.com/en/sql-reference/transactions)
+- [Snowflake Scripting procedures](https://docs.snowflake.com/en/developer-guide/stored-procedure/stored-procedures-snowflake-scripting)
+- [Owner and caller rights](https://docs.snowflake.com/en/developer-guide/stored-procedure/stored-procedures-rights)
+- [Information Schema](https://docs.snowflake.com/en/sql-reference/info-schema)
+- [Data quality expectations](https://docs.snowflake.com/en/user-guide/data-quality-expectations)
+- [Data quality notifications](https://docs.snowflake.com/en/user-guide/data-quality-notifications)
 
 ---
 
