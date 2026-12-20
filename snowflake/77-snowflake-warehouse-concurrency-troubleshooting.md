@@ -13,6 +13,8 @@ credit increases, and multi-cluster expansion.
 **Primary rule: Do not resize a warehouse until you know whether the
 problem is query execution or concurrency.**
 
+This chapter focuses on standard virtual warehouses. Adaptive and other warehouse types have different capabilities and controls; verify the type and edition before applying examples. All mutating SQL is illustrative: test in an approved DEV environment using lab warehouse names; capture current configuration, obtain authorization, and define rollback, cost limits and monitoring before production changes.
+
 ## 77.2 Virtual Warehouse
 
 A Snowflake virtual warehouse provides compute for queries, DML, data
@@ -59,7 +61,7 @@ clusters, scaling policy, and resource monitor where applicable.
 SELECT CURRENT_WAREHOUSE();
 ```
 
-Never troubleshoot an assumed warehouse.
+Never troubleshoot an assumed warehouse. Check account/region/role and actual target before altering anything. `CURRENT_WAREHOUSE()` describes the monitoring session, not necessarily the warehouse of the affected query.
 
 ## 77.10 Verify Query Warehouse
 
@@ -78,6 +80,21 @@ WHERE WAREHOUSE_NAME = 'PATIENT360_WH'
 ORDER BY START_TIME DESC;
 ```
 
+Account Usage query history may lag up to 45 minutes. For immediate triage use Snowsight or the Information Schema function with an authorized database and target warehouse:
+
+``` sql
+SELECT QUERY_ID, EXECUTION_STATUS, USER_NAME, QUERY_TAG, START_TIME,
+       TOTAL_ELAPSED_TIME, QUEUED_OVERLOAD_TIME, QUEUED_PROVISIONING_TIME
+FROM TABLE(OPS_DB.INFORMATION_SCHEMA.QUERY_HISTORY_BY_WAREHOUSE(
+    WAREHOUSE_NAME => 'PATIENT360_WH',
+    END_TIME_RANGE_START => DATEADD('hour', -1, CURRENT_TIMESTAMP()),
+    RESULT_LIMIT => 10000
+))
+ORDER BY START_TIME DESC;
+```
+
+Do not specify `END_TIME_RANGE_END` if active statements are needed. The result limit applies before WHERE filters, and role visibility may restrict the result. Timing fields are milliseconds. Protect users, tags and SQL details in incident evidence.
+
 ## 77.12 What Is Queueing?
 
 A query is queued when it cannot immediately begin required execution
@@ -86,7 +103,7 @@ work. The reason matters.
 ## 77.13 Major Queue Categories
 
 Review `QUEUED_OVERLOAD_TIME`, `QUEUED_PROVISIONING_TIME`,
-`QUEUED_REPAIR_TIME`, and `TRANSACTION_BLOCKED_TIME`.
+`QUEUED_REPAIR_TIME`, and `TRANSACTION_BLOCKED_TIME`. The last is transaction-lock waiting, not an overload queue. Correlate repair or provisioning delays with warehouse/service events, and investigate blocking with the transaction owner rather than blindly scaling.
 
 ## 77.14 Queued Overload Time
 
@@ -122,7 +139,9 @@ SELECT QUERY_ID, USER_NAME, WAREHOUSE_NAME,
        QUEUED_OVERLOAD_TIME, START_TIME
 FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
 WHERE START_TIME >= DATEADD('hour', -4, CURRENT_TIMESTAMP())
-ORDER BY QUEUED_OVERLOAD_TIME DESC
+  AND WAREHOUSE_NAME = 'PATIENT360_WH'
+  AND COALESCE(QUEUED_OVERLOAD_TIME, 0) > 0
+ORDER BY QUEUED_OVERLOAD_TIME DESC NULLS LAST
 LIMIT 50;
 ```
 
@@ -131,10 +150,32 @@ LIMIT 50;
 Conceptually:
 `Queue % = QUEUED_OVERLOAD_TIME / TOTAL_ELAPSED_TIME × 100`.
 
+This is overload share only, not all wait time or percentage of queries queued. Avoid division by zero; example for a closed historical window:
+
+``` sql
+SELECT QUERY_ID, TOTAL_ELAPSED_TIME, QUEUED_OVERLOAD_TIME,
+       ROUND(100.0 * QUEUED_OVERLOAD_TIME / NULLIF(TOTAL_ELAPSED_TIME, 0), 2) AS OVERLOAD_PCT
+FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
+WHERE WAREHOUSE_NAME = 'PATIENT360_WH'
+  AND START_TIME >= DATEADD('hour', -4, CURRENT_TIMESTAMP());
+```
+
 ## 77.20 Warehouse Load History
 
-Use warehouse load history to evaluate running and queued workload over
-time.
+For immediate diagnosis, inspect recent warehouse load (replace `OPS_DB`):
+
+``` sql
+SELECT START_TIME, END_TIME, AVG_RUNNING, AVG_QUEUED_LOAD,
+       AVG_QUEUED_PROVISIONING, AVG_BLOCKED
+FROM TABLE(OPS_DB.INFORMATION_SCHEMA.WAREHOUSE_LOAD_HISTORY(
+    DATE_RANGE_START => DATEADD('hour', -1, CURRENT_TIMESTAMP()),
+    DATE_RANGE_END => DATEADD('minute', -1, CURRENT_TIMESTAMP()),
+    WAREHOUSE_NAME => 'PATIENT360_WH'
+))
+ORDER BY START_TIME;
+```
+
+Omit the newest minute for accuracy. These figures are average query-state load ratios, not CPU percentages (values can exceed 1). For longer trends use `SNOWFLAKE.ACCOUNT_USAGE.WAREHOUSE_LOAD_HISTORY` (5-minute intervals; up to 3 hours of latency).
 
 ## 77.21 Incident Correlation
 
@@ -168,7 +209,7 @@ SELECT QUERY_ID, USER_NAME, WAREHOUSE_NAME,
 FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
 WHERE WAREHOUSE_NAME = 'PATIENT360_WH'
   AND START_TIME >= DATEADD('hour', -4, CURRENT_TIMESTAMP())
-ORDER BY EXECUTION_TIME DESC
+ORDER BY EXECUTION_TIME DESC NULLS LAST
 LIMIT 50;
 ```
 
@@ -199,6 +240,8 @@ poorly configured.
 ALTER WAREHOUSE PATIENT360_WH SET AUTO_SUSPEND = 60;
 ```
 
+The 60-second inactivity setting is an example, not a universal standard. Verify arrival patterns, cache warmth, latency SLO and cost before changing it; 0 or NULL disables auto-suspend. Avoid disabling suspension as routine incident mitigation.
+
 ## 77.32 Auto-Resume
 
 ``` sql
@@ -212,7 +255,7 @@ create `QUEUED_PROVISIONING_TIME`.
 
 ## 77.34 Auto-Suspend Tradeoff
 
-Aggressive suspension reduces idle cost but can increase resume latency.
+Aggressive suspension can reduce idle runtime but increases cold-cache/resume risk. For standard warehouses, compute is billed per second with a 60-second minimum per start/resume; repetitive short cycles may undermine savings. Suspension drops the local warehouse data cache. Tune to actual idle gaps and latency SLO.
 
 ## 77.35 Warehouse Resize
 
@@ -222,8 +265,7 @@ ALTER WAREHOUSE PATIENT360_WH SET WAREHOUSE_SIZE = 'LARGE';
 
 ## 77.36 Resize Is an Operational Change
 
-Before resizing capture current size, latency, queueing, concurrency,
-spill, credits, and business impact.
+Before resizing capture current size, latency, queueing, concurrency, spill, credits, and business impact. Resizing affects new queries; it does not accelerate already-running queries. Test one change at a time, set an expiry for temporary capacity, restore the previous settings if objectives are not met and reconcile IaC.
 
 ## 77.37 When Scale-Up May Help
 
@@ -243,7 +285,7 @@ runtime/queueing/spill/credits → DECIDE.
 
 ## 77.40 Measure Cost
 
-Performance improvement without cost measurement is incomplete.
+Performance improvement without cost measurement is incomplete. Compare credits for the whole workload and idle time, not just an individual query. For illustration, a standard Gen1 Medium cluster at 4 credits/hour costs 4 credits for one hour; three such clusters each running for that hour cost 12 credits. Actual rates depend on warehouse type/generation, size, runtime, region and contract; use the account's applicable rate card.
 
 ## 77.41 Multi-Cluster Purpose
 
@@ -257,23 +299,23 @@ as capacity expands.
 ## 77.43 Minimum and Maximum Clusters
 
 Configure minimum and maximum cluster counts according to supported
-account features and workload requirements.
+account features and workload requirements. Standard multi-cluster warehouses require Enterprise Edition or higher. `MIN_CLUSTER_COUNT < MAX_CLUSTER_COUNT` selects auto-scale mode; equal values select maximized mode (with both 1, a single cluster). Min must not exceed max, and supported maximum depends on warehouse size.
 
 ## 77.44 Example
 
 ``` sql
 ALTER WAREHOUSE BI_WH
 SET MIN_CLUSTER_COUNT = 1
-    MAX_CLUSTER_COUNT = 4;
+    MAX_CLUSTER_COUNT = 4
+    SCALING_POLICY = 'STANDARD';
 ```
 
 Validate production configuration against current Snowflake
-feature/edition support.
+feature/edition support. This permits up to four clusters, not four guaranteed always running. Capture prior min/max and policy, verify cost guardrails, and obtain approval before increasing the limit.
 
 ## 77.45 Scaling Policy
 
-Multi-cluster behavior can use policy concepts such as STANDARD and
-ECONOMY.
+`SCALING_POLICY` supports `STANDARD` and `ECONOMY` for auto-scale multi-cluster warehouses. It does not choose clustering behavior for fixed maximized mode or single-cluster warehouses.
 
 ## 77.46 Standard
 
@@ -311,8 +353,7 @@ can spike together.
 
 ## 77.53 Retry Response
 
-Control retry count, exponential backoff, jitter, timeouts, and worker
-concurrency.
+Control retry count, exponential backoff, jitter, timeouts, and worker concurrency. Distinguish client timeouts from actual SQL cancellation; never blindly retry ambiguous writes. Coordinate with the workload owner and monitor error rate as well as latency.
 
 ## 77.54 Connection Pool Behavior
 
@@ -321,7 +362,15 @@ query submission.
 
 ## 77.55 Concurrency Control
 
-Use bounded application concurrency where appropriate.
+Use bounded application concurrency where appropriate, and inspect warehouse-side guardrails:
+
+``` sql
+SHOW PARAMETERS LIKE 'MAX_CONCURRENCY_LEVEL' IN WAREHOUSE PATIENT360_WH;
+SHOW PARAMETERS LIKE 'STATEMENT_QUEUED_TIMEOUT_IN_SECONDS' IN WAREHOUSE PATIENT360_WH;
+SHOW PARAMETERS LIKE 'STATEMENT_TIMEOUT_IN_SECONDS' IN WAREHOUSE PATIENT360_WH;
+```
+
+`MAX_CONCURRENCY_LEVEL` influences scheduling per cluster, not a simple fixed number of connections. Small statements can consume fractional slots. `STATEMENT_QUEUED_TIMEOUT_IN_SECONDS` cancels statements when queue time exceeds the effective non-zero limit; `STATEMENT_TIMEOUT_IN_SECONDS` covers total statement runtime, including queueing. Do not lower timeouts or change concurrency limits without validating client retries, task timeouts, error budgets and business SLAs.
 
 ## 77.56 ETL Concurrency
 
@@ -346,7 +395,7 @@ application queries when SLA protection matters.
 ## 77.60 Resource Monitor
 
 A resource monitor can affect warehouse availability when
-thresholds/actions are reached.
+thresholds/actions are reached. Warehouse resource monitors are not a universal serverless or AI-spend cap. Monitor budget/usage separately; check the trigger action and reset time rather than automatically raising a quota.
 
 ## 77.61 Resource Monitor Troubleshooting
 
@@ -363,7 +412,7 @@ SHOW WAREHOUSES;
 ## 77.63 Manual Resume
 
 ``` sql
-ALTER WAREHOUSE PATIENT360_WH RESUME;
+ALTER WAREHOUSE PATIENT360_WH RESUME IF SUSPENDED;
 ```
 
 ## 77.64 Manual Suspend
@@ -372,7 +421,7 @@ ALTER WAREHOUSE PATIENT360_WH RESUME;
 ALTER WAREHOUSE PATIENT360_WH SUSPEND;
 ```
 
-Do not suspend without understanding active workload impact.
+Do not suspend without understanding active workload impact, coordinating new submissions and confirming authority. Standard warehouse suspension can wait for active work to finish; it is not a blanket query cancellation. Never use ABORT ALL QUERIES casually. Resume/suspend are separate alternatives, not sequential steps to run together.
 
 ## 77.65 Concurrency Can Increase Cost
 
@@ -386,8 +435,18 @@ clusters → retry storms.
 
 ## 77.67 Warehouse Metering
 
-Use warehouse metering/account usage data to correlate credits with
-warehouse, time, workload, resize, and cluster count.
+Use warehouse metering/account usage data to correlate credits with warehouse, time, workload, resize, and cluster count. Example:
+
+``` sql
+SELECT START_TIME, END_TIME, WAREHOUSE_NAME,
+       CREDITS_USED_COMPUTE, CREDITS_USED_CLOUD_SERVICES
+FROM SNOWFLAKE.ACCOUNT_USAGE.WAREHOUSE_METERING_HISTORY
+WHERE WAREHOUSE_NAME = 'PATIENT360_WH'
+  AND START_TIME >= DATEADD('day', -7, CURRENT_TIMESTAMP())
+ORDER BY START_TIME;
+```
+
+Allow up to 3 hours for metering and 6 hours for cloud-services credits. Usage differs from billed credits after adjustments. Compare like-for-like traffic and workloads, then reconcile with daily billed usage.
 
 ## 77.68 Warehouse Baseline
 
@@ -421,7 +480,18 @@ Capture `USER_NAME`, `ROLE_NAME`, `QUERY_TAG`, and `WAREHOUSE_NAME`.
 ## 77.74 Recent Changes
 
 Check resize, auto-suspend, multi-cluster settings, scaling policy,
-resource monitor, and workload movement.
+resource monitor, and workload movement. For historical configuration and cluster events:
+
+``` sql
+SELECT TIMESTAMP, WAREHOUSE_NAME, CLUSTER_NUMBER, EVENT_NAME,
+       EVENT_REASON, EVENT_STATE, SIZE, CLUSTER_COUNT
+FROM SNOWFLAKE.ACCOUNT_USAGE.WAREHOUSE_EVENTS_HISTORY
+WHERE WAREHOUSE_NAME = 'PATIENT360_WH'
+  AND TIMESTAMP >= DATEADD('day', -1, CURRENT_TIMESTAMP())
+ORDER BY TIMESTAMP DESC;
+```
+
+Some event attributes are only populated for consistent-state events. Account Usage is delayed; combine with current SHOW WAREHOUSES and approved change records rather than assuming no historical rows means no change.
 
 ## 77.75 Performance vs Cost
 
@@ -443,7 +513,7 @@ Forecast future peak concurrency before queueing becomes an incident.
 3.  Identify warehouse/state/size.
 4.  Capture queueing, provisioning, and execution time.
 5.  Identify concurrent workloads.
-6.  Check recent warehouse changes.
+6.  Check recent warehouse changes and use recent/live diagnostics, not delayed Account Usage alone.
 7.  Check resource monitor.
 8.  Check retry/request volume.
 
@@ -460,7 +530,7 @@ Forecast future peak concurrency before queueing becomes an incident.
 8.  Determine burst versus sustained load.
 9.  Evaluate optimization, isolation, staggering, multi-cluster, and
     scale-up.
-10. Apply minimum remediation.
+10. Apply minimum authorized remediation, define rollback threshold and temporary-change expiry.
 11. Validate queue reduction/application latency.
 12. Measure credit impact.
 13. Monitor, document root cause, and add preventive action.
@@ -476,8 +546,7 @@ justified.
 Confirm concurrency is the problem and single-query performance is
 acceptable; capture baseline queueing/concurrency/cost; review feature
 support, min/max clusters, and policy; apply controlled configuration;
-measure queueing, cluster expansion, latency, and credits; tune and
-document.
+measure queueing, cluster expansion, latency, and credits; tune and document. Revert prior min/max and policy if latency/cost outcomes fail; ensure scheduled peak tests and IaC reconciliation.
 
 ## 77.82 Resize Runbook
 
@@ -495,8 +564,7 @@ validate stable traffic and latency.
 
 Identify shared workloads; classify SLA/volume/concurrency/cost;
 identify interference; design warehouse separation, sizes, auto-suspend,
-monitors, and tags; test; migrate deliberately; validate and document
-ownership.
+monitors, and tags; test grants, task/BI/application connection routing and rollback to prior warehouse; migrate deliberately; validate freshness, latency and total credits; document ownership.
 
 ## 77.85 Patient360 Scenario
 
@@ -584,7 +652,7 @@ Capacity changes should be visible in FinOps monitoring.
 
 ## 77.96 Tag Workloads
 
-Use query tags so workload attribution is immediate.
+Use non-sensitive query tags so workload attribution is easier; history may be delayed. Set or reset tags at workload/session boundaries and never include patient identifiers, secrets or raw SQL parameters.
 
 ## 77.97 Control Application Concurrency
 
@@ -721,5 +789,12 @@ baselines and peak windows; perform capacity planning; execute
 queueing/provisioning/multi-cluster/resize/retry/isolation runbooks;
 produce an evidence-based RCA; and establish preventive monitoring.
 
-**Chapter 77 --- Snowflake Warehouse & Concurrency Troubleshooting:
-Complete**
+## Official references
+
+- [Query History](https://docs.snowflake.com/en/sql-reference/account-usage/query_history) and [recent query-history functions](https://docs.snowflake.com/en/sql-reference/functions/query_history)
+- [Warehouse load history function](https://docs.snowflake.com/en/sql-reference/functions/warehouse_load_history) and [historical load view](https://docs.snowflake.com/en/sql-reference/account-usage/warehouse_load_history)
+- [ALTER WAREHOUSE](https://docs.snowflake.com/en/sql-reference/sql/alter-warehouse), [SHOW PARAMETERS](https://docs.snowflake.com/en/sql-reference/sql/show-parameters) and [parameter reference](https://docs.snowflake.com/en/sql-reference/parameters)
+- [Multi-cluster warehouses](https://docs.snowflake.com/en/user-guide/warehouses-multicluster) and [warehouse sizing and credit rates](https://docs.snowflake.com/en/user-guide/performance-query-warehouse-size)
+- [Warehouse considerations](https://docs.snowflake.com/en/user-guide/warehouses-considerations), [warehouse metering](https://docs.snowflake.com/en/sql-reference/account-usage/warehouse_metering_history) and [warehouse events](https://docs.snowflake.com/en/sql-reference/account-usage/warehouse_events_history)
+
+**Chapter 77 --- Snowflake Warehouse & Concurrency Troubleshooting: Complete (documentation review; live diagnostics, load tests and scaling validation pending).**
