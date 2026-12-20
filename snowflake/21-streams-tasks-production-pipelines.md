@@ -1,5 +1,16 @@
 # 21 — Streams + Tasks Production Pipelines
 
+**Review status:** Canonical technical/editorial review; SQL reviewed statically. Live execution deferred.
+
+## Learning objectives and prerequisites
+
+Learn to implement an initial snapshot and incremental CDC handoff, distinguish append-only from full INSERT/UPDATE/DELETE processing, consume streams transactionally, design idempotent tasks, and recover safely from failures and staleness.
+
+**Prerequisites:** Chapters 01–20, a dedicated non-production schema, an approved warehouse, appropriate stream/task privileges, and basic MERGE skills. Use synthetic data only. **No live Snowflake SQL, task, or replay has been executed.**
+
+**Production design decision:** The runnable introductory lab below is **insert-only**; it must not be presented as full mutable-table replication. A separate full-CDC pattern with deterministic key handling and a transactional staged change set is explained later in this chapter.
+
+
 ## Overview
 
 Snowflake Streams and Tasks can be combined to build native incremental data pipelines.
@@ -89,7 +100,7 @@ This can significantly reduce unnecessary processing.
 ## 3. Create the Source Table
 
 ```sql
-CREATE OR REPLACE TABLE snowflake_tutorial.raw.orders_pipeline_source (
+CREATE TABLE snowflake_tutorial.raw.orders_pipeline_source (
     order_id          NUMBER,
     customer_id       NUMBER,
     status            VARCHAR,
@@ -109,7 +120,7 @@ VALUES
 ## 4. Create the Target Table
 
 ```sql
-CREATE OR REPLACE TABLE snowflake_tutorial.raw.orders_pipeline_target (
+CREATE TABLE snowflake_tutorial.raw.orders_pipeline_target (
     order_id          NUMBER,
     customer_id       NUMBER,
     status            VARCHAR,
@@ -126,7 +137,7 @@ The target should have a clear business key. Here, ORDER_ID is used for incremen
 ## 5. Create the Stream
 
 ```sql
-CREATE OR REPLACE STREAM snowflake_tutorial.raw.orders_pipeline_stream
+CREATE STREAM snowflake_tutorial.raw.orders_pipeline_stream
 ON TABLE snowflake_tutorial.raw.orders_pipeline_source;
 
 SHOW STREAMS
@@ -263,21 +274,11 @@ Skip       Execute
 
 ---
 
-## 11. Basic Production Task
+## 11. Task design skeleton (not executable SQL)
 
-```sql
-CREATE OR REPLACE TASK snowflake_tutorial.raw.orders_pipeline_task
-    WAREHOUSE = tutorial_wh
-    SCHEDULE = '5 MINUTE'
-    WHEN SYSTEM$STREAM_HAS_DATA(
-        'SNOWFLAKE_TUTORIAL.RAW.ORDERS_PIPELINE_STREAM'
-    )
-AS
--- incremental processing SQL
-;
-```
+A production task requires a **complete, validated** statement or procedure. Do not deploy a task with a placeholder body. The pattern is: approved warehouse + schedule/trigger + `WHEN SYSTEM$STREAM_HAS_DATA` + a tested idempotent statement/procedure. The `SYSTEM$STREAM_HAS_DATA` predicate can return false positives and does not guarantee the presence of processable records.
 
-The processing SQL should be designed carefully before the task is resumed.
+For mutable sources, use a task that calls a vetted transactionally safe CDC procedure rather than the insert-only demonstration in Section 20. The processing SQL must be designed and validated before the task is resumed.
 
 ---
 
@@ -435,9 +436,9 @@ Consumption and target changes should be part of a consistent transactional desi
 For a simplified insert-focused example:
 
 ```sql
-CREATE OR REPLACE TASK snowflake_tutorial.raw.orders_pipeline_task
+CREATE TASK snowflake_tutorial.raw.orders_pipeline_task
     WAREHOUSE = tutorial_wh
-    SCHEDULE = '5 MINUTE'
+    SCHEDULE = '5 MINUTES'
     WHEN SYSTEM$STREAM_HAS_DATA(
         'SNOWFLAKE_TUTORIAL.RAW.ORDERS_PIPELINE_STREAM'
     )
@@ -750,7 +751,7 @@ Any skip policy must be observable and auditable.
 ## 42. Quarantine Table Example
 
 ```sql
-CREATE OR REPLACE TABLE snowflake_tutorial.raw.orders_quarantine (
+CREATE TABLE snowflake_tutorial.raw.orders_quarantine (
     order_id          NUMBER,
     raw_payload       VARIANT,
     failure_reason    VARCHAR,
@@ -914,6 +915,21 @@ When the pipeline becomes stale:
 
 ## 52. Hands-On Production Lab
 
+### Preflight and lab ownership
+
+Use an exclusively lab-owned `SNOWFLAKE_TUTORIAL.RAW` namespace. Creating a schema with `IF NOT EXISTS` does not establish ownership. Confirm that `CDC_ORDERS_LAB`, `CDC_ORDERS_TARGET`, `CDC_ORDERS_STREAM`, and `CDC_ORDERS_TASK` do not already belong to another workflow. Do not replace shared objects or reset stream offsets.
+
+```sql
+SELECT CURRENT_ACCOUNT_NAME(), CURRENT_ROLE(), CURRENT_WAREHOUSE(),
+       CURRENT_DATABASE(), CURRENT_SCHEMA();
+SHOW TABLES IN SCHEMA SNOWFLAKE_TUTORIAL.RAW;
+SHOW STREAMS IN SCHEMA SNOWFLAKE_TUTORIAL.RAW;
+SHOW TASKS IN SCHEMA SNOWFLAKE_TUTORIAL.RAW;
+SHOW WAREHOUSES LIKE 'TUTORIAL_WH';
+```
+
+The lab is **first-run only**. Use a preapproved, auto-suspending lab warehouse and an isolated schema. The target starts with a snapshot of IDs 1 and 2, then the stream captures only later inserts.
+
 ### Objective
 
 Build and operate a Stream + Task incremental pipeline.
@@ -921,7 +937,7 @@ Build and operate a Stream + Task incremental pipeline.
 ### Step 1 — Create source
 
 ```sql
-CREATE OR REPLACE TABLE snowflake_tutorial.raw.cdc_orders_lab (
+CREATE TABLE snowflake_tutorial.raw.cdc_orders_lab (
     order_id       NUMBER,
     customer_id    NUMBER,
     status         VARCHAR,
@@ -933,7 +949,7 @@ CREATE OR REPLACE TABLE snowflake_tutorial.raw.cdc_orders_lab (
 ### Step 2 — Create target
 
 ```sql
-CREATE OR REPLACE TABLE snowflake_tutorial.raw.cdc_orders_target (
+CREATE TABLE snowflake_tutorial.raw.cdc_orders_target (
     order_id       NUMBER,
     customer_id    NUMBER,
     status         VARCHAR,
@@ -969,7 +985,7 @@ FROM snowflake_tutorial.raw.cdc_orders_lab;
 ### Step 5 — Create stream
 
 ```sql
-CREATE OR REPLACE STREAM snowflake_tutorial.raw.cdc_orders_stream
+CREATE STREAM snowflake_tutorial.raw.cdc_orders_stream
 ON TABLE snowflake_tutorial.raw.cdc_orders_lab;
 ```
 
@@ -997,7 +1013,7 @@ FROM snowflake_tutorial.raw.cdc_orders_stream;
 **Lab limitation:** This task processes only new INSERT records. UPDATE and DELETE changes are filtered out, but a successful INSERT statement still advances the stream offset past them. Therefore the target is **not** a complete CDC replica, despite the chapter's production-pipeline theme. Do not deploy this pattern for mutable source data. A production task must handle update/delete records (for example, with a deterministic `MERGE` plus delete handling), deduplicate conflicting keys, and validate replay behavior. This lab is appropriate only for demonstrating insert-only processing.
 
 ```sql
-CREATE OR REPLACE TASK snowflake_tutorial.raw.cdc_orders_task
+CREATE TASK snowflake_tutorial.raw.cdc_orders_task
     WAREHOUSE = tutorial_wh
     SCHEDULE = '5 MINUTE'
     WHEN SYSTEM$STREAM_HAS_DATA(
@@ -1017,18 +1033,31 @@ WHERE METADATA$ACTION = 'INSERT'
   AND METADATA$ISUPDATE = FALSE;
 ```
 
-### Step 9 — Inspect and resume task
+### Step 9 — Inspect and test before scheduling
 
 ```sql
 DESC TASK snowflake_tutorial.raw.cdc_orders_task;
-
-ALTER TASK snowflake_tutorial.raw.cdc_orders_task
-RESUME;
+EXECUTE TASK snowflake_tutorial.raw.cdc_orders_task;
 ```
+
+`EXECUTE TASK` schedules an asynchronous task run. Wait for a successful `TASK_HISTORY` record and validate target counts **before** enabling recurring scheduling. The new task starts suspended. Only after the manual run and reconciliation pass, optionally resume for a supervised lab window:
+
+```sql
+ALTER TASK snowflake_tutorial.raw.cdc_orders_task RESUME;
+```
+
+A failed manual run is not authorization to repeatedly replay non-idempotent inserts.
 
 ### Step 10 — Validate target
 
+**Expected after the first successful task run:** IDs 1, 2, and 3, with `COUNT(*)=3`, `COUNT(DISTINCT ORDER_ID)=3`, and `SUM(AMOUNT)=600.00`. After Step 12 and a second successful run, expect four unique IDs and total amount `1000.00`. These expectations require a clean lab and no overlapping manual/scheduled executions.
+
 ```sql
+SELECT COUNT(*) AS ROWS_LOADED,
+       COUNT(DISTINCT ORDER_ID) AS DISTINCT_ORDERS,
+       SUM(AMOUNT) AS TOTAL_AMOUNT
+FROM SNOWFLAKE_TUTORIAL.RAW.CDC_ORDERS_TARGET;
+
 SELECT *
 FROM snowflake_tutorial.raw.cdc_orders_target
 ORDER BY order_id;
@@ -1039,7 +1068,7 @@ ORDER BY order_id;
 ```sql
 SELECT *
 FROM TABLE(
-    INFORMATION_SCHEMA.TASK_HISTORY(
+    SNOWFLAKE_TUTORIAL.INFORMATION_SCHEMA.TASK_HISTORY(
         TASK_NAME => 'CDC_ORDERS_TASK',
         SCHEDULED_TIME_RANGE_START =>
             DATEADD('hour', -1, CURRENT_TIMESTAMP())
@@ -1056,7 +1085,7 @@ VALUES
     (4, 104, 'NEW', 400.00, CURRENT_TIMESTAMP());
 ```
 
-Confirm the pipeline processes it.
+Confirm the pipeline processes it and reconcile the expected four unique orders. Do not advance to failure testing while the target contains duplicates or missing IDs.
 
 ### Step 13 — Test failure handling
 
@@ -1078,6 +1107,95 @@ SUSPEND;
 ```
 
 ---
+
+## Full-CDC design: transactional apply with deterministic business keys
+
+The preceding task consumes **only INSERT records**. If a source row is updated or deleted, its stream offset can still advance while the target remains incorrect. For a mutable source, a production implementation must handle **all three operations**.
+
+A reliable current-state design follows this sequence:
+
+1. Establish a consistent initial snapshot and CDC boundary, using a documented source-version/cutover strategy. Creating the stream after the initial load is safe **only if source writes are quiesced or the handoff is otherwise coordinated**.
+2. Consume the standard stream into a lab-owned change staging table **inside an explicit transaction**, preserving `METADATA$ACTION`, `METADATA$ISUPDATE`, `METADATA$ROW_ID`, business key, and source version.
+3. Validate that the change set can be resolved deterministically per business key. A raw UPDATE can produce DELETE and INSERT images for the same key. Do **not** pass both directly into a naive MERGE; duplicate matches can be nondeterministic.
+4. For a current-state replica, resolve final keys against the **source's transactionally consistent state**, or use a source CDC sequence/version to choose the final operation. Apply deletes and upserts to the target using a deterministic, single-row-per-key plan.
+5. Commit the staged stream consumption and target changes in the **same explicit transaction**. A rollback must leave the stream offset unchanged; avoid nontransactional side effects inside the critical section.
+6. Reconcile target keys, amounts, deletes, versions, and freshness. Store batch/query IDs and source replay coordinates in an audit ledger.
+
+**Important concurrency nuance:** The source can change while a CDC transaction is running. A strategy that joins the stream to a live source table must define a consistent snapshot/cutoff; otherwise a late source update may be incorrectly included before its stream record is consumed. Validate the chosen transaction isolation and cutoff strategy with real workload tests.
+
+### Safe illustrative transaction boundary
+
+```sql
+-- Conceptual pattern only: replace the placeholders with vetted DML.
+BEGIN TRANSACTION;
+
+-- INSERT INTO <LAB_CHANGE_STAGE> SELECT ... FROM <STANDARD_STREAM>;
+-- Validate and resolve exactly one final operation per business key.
+-- Apply deterministic DELETE and MERGE to <LAB_TARGET>.
+-- Insert reconciliation/audit evidence.
+
+COMMIT;
+-- On error, ROLLBACK instead of COMMIT.
+```
+
+This is intentionally **not executable** as a complete full-CDC procedure. A production-grade implementation requires source-specific sequencing, null-key rules, duplicate handling, and a tested consistent snapshot. Chapter 22 covers MERGE details.
+
+### Read-only reconciliation for the insert-only lab
+
+```sql
+SELECT S.ORDER_ID
+FROM SNOWFLAKE_TUTORIAL.RAW.CDC_ORDERS_LAB S
+LEFT JOIN SNOWFLAKE_TUTORIAL.RAW.CDC_ORDERS_TARGET T
+  ON S.ORDER_ID = T.ORDER_ID
+WHERE T.ORDER_ID IS NULL;
+
+SELECT ORDER_ID, COUNT(*) AS OCCURRENCES
+FROM SNOWFLAKE_TUTORIAL.RAW.CDC_ORDERS_TARGET
+GROUP BY ORDER_ID
+HAVING COUNT(*) > 1;
+```
+
+**Expected:** both queries return zero rows after successful processing. For a mutable-source full-CDC pipeline, also reconcile keys deleted from the source and updated values, not merely missing keys.
+
+### Troubleshooting and incident decision matrix
+
+| Symptom | First evidence | Safe next step |
+|---|---|---|
+| No new source records | Source arrival/producer logs | Fix ingestion before task |
+| Stream appears empty | Stream offset, source transaction timing | Confirm correct stream and consumption history |
+| Task skipped | `WHEN` predicate, task history | Determine whether skip is expected |
+| Task failed | Task history, query ID, SQL error | Repair role/SQL/compute; preserve stream |
+| Target has duplicates | Key counts, manual runs, replay logs | Suspend non-idempotent task and reconcile |
+| Target missing deletes/updates | Stream metadata, consumer SQL | Replace insert-only design with full CDC |
+| Stream near stale boundary | `SHOW STREAMS`, `STALE_AFTER` | Recover consumer or prepare bounded backfill |
+| Warehouse contention | Query Profile and queueing | Tune based on evidence |
+
+### Cleanup — destructive and optional
+
+After confirming exclusive lab ownership and no downstream dependencies, suspend the lab task and drop **only** its objects. Do not drop the shared schema, warehouse, or database.
+
+```sql
+ALTER TASK SNOWFLAKE_TUTORIAL.RAW.CDC_ORDERS_TASK SUSPEND;
+DROP TASK IF EXISTS SNOWFLAKE_TUTORIAL.RAW.CDC_ORDERS_TASK;
+DROP STREAM IF EXISTS SNOWFLAKE_TUTORIAL.RAW.CDC_ORDERS_STREAM;
+DROP TABLE IF EXISTS SNOWFLAKE_TUTORIAL.RAW.CDC_ORDERS_TARGET;
+DROP TABLE IF EXISTS SNOWFLAKE_TUTORIAL.RAW.CDC_ORDERS_LAB;
+```
+
+## Review and execution status
+
+- **Static review:** Corrected unsafe replacements, placeholder task DDL, snapshot-to-stream boundary, and insert-only limitations; added acceptance criteria, reconciliation, and recovery guidance.
+- **Execution:** Deferred. No Snowflake SQL, task, warehouse, or cleanup executed.
+- **Production readiness:** Requires role/warehouse review, source CDC sequencing, atomic transaction tests, failure injection, bounded replay, and reconciliation sign-off.
+
+## Official Snowflake references
+
+- [Introduction to streams](https://docs.snowflake.com/en/user-guide/streams-intro)
+- [Introduction to tasks](https://docs.snowflake.com/en/user-guide/tasks-intro)
+- [CREATE TASK](https://docs.snowflake.com/en/sql-reference/sql/create-task)
+- [Stream management and staleness](https://docs.snowflake.com/en/user-guide/streams-manage)
+- [MERGE syntax and duplicate-source semantics](https://docs.snowflake.com/en/sql-reference/sql/merge)
+- [TASK_HISTORY](https://docs.snowflake.com/en/sql-reference/functions/task_history)
 
 ## 53. Acceptance Criteria
 
