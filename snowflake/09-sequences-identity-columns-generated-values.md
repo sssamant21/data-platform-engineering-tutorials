@@ -4,6 +4,14 @@
 **Part:** 2 — Data Objects & SQL  
 **Goal:** Understand sequences, NEXTVAL, identity/autoincrement, generated defaults, gaps, concurrency, UUIDs, and production surrogate-key design.
 
+## Learning objectives and prerequisites
+
+After this chapter, you should be able to distinguish natural/business keys from surrogate keys; create and use sequences, identity columns, defaults, and UUIDs; explain why sequence values can have gaps and are not reliable timestamps; and validate uniqueness and idempotent loading.
+
+**Prerequisites:** Chapters 01–08, basic SQL, a dedicated non-production account, a lab-owned schema, and a role permitted to create tables/sequences and insert rows. Use an appropriately sized warehouse for DML. **Live Snowflake execution is deferred; the SQL examples receive static review only.**
+
+**Implementation path:** Confirm account and object ownership → create an isolated sequence → insert sample rows → test identity/default/UUID generation → detect duplicate business keys → verify metadata → clean up only objects created by this lab.
+
 ## 1. Why generated values matter
 Tables often need CUSTOMER_ID, CLAIM_ID, ORDER_ID, EVENT_ID, BATCH_ID, or TRANSACTION_ID. Sometimes the source supplies a business key; other times Snowflake generates a surrogate key.
 
@@ -58,6 +66,9 @@ FROM CUSTOMER_STAGE;
 ```
 
 ## 9. Sequences are not gap-free
+
+**Implementation detail:** Snowflake sequences generate distinct values across concurrent statements under normal configuration, but do not guarantee consecutive values. Changing the increment from positive to negative (or vice versa) can reintroduce previously generated values; do not change a production sequence's direction without a migration review. Multiple `NEXTVAL` expressions in one SELECT can generate different values, even for the same output row. Snowflake does **not** support the `CURRVAL` syntax familiar from some other databases.
+
 Generated sequence values prioritize uniqueness rather than gap-free numbering. Missing numeric values can be normal.
 
 ## 10. Why gaps exist
@@ -165,6 +176,9 @@ Unique surrogate keys do not prevent duplicate business entities.
 Still enforce or test business-key uniqueness, source duplication, referential logic, reconciliation, deduplication, and pipeline idempotency.
 
 ## 29. Constraint consideration
+
+**Production implication:** For standard Snowflake tables, declaring a PRIMARY KEY or UNIQUE constraint generally does not enforce uniqueness. The application or pipeline must detect duplicates and implement idempotency. Hybrid tables differ; do not generalize these semantics to every Snowflake table type.
+
 For standard Snowflake tables, most PRIMARY KEY, UNIQUE, and FOREIGN KEY constraints are informational rather than enforced; NOT NULL is enforced. Do not assume a declared primary key prevents duplicates. Hybrid tables have different semantics and are outside this chapter.
 
 ## 30. Duplicate detection
@@ -243,6 +257,21 @@ Verify the expected AUTOINCREMENT/IDENTITY configuration.
 Ask whether a source key exists, whether a surrogate is needed, whether it must be numeric/globally unique/gap-free, whether ordering matters, whether inserts are concurrent, whether identity must survive reloads, and how duplicates are detected.
 
 ## 41. Lab setup
+
+### Why this exercise matters
+
+The sample separates a **stable business identifier** (`CUSTOMER_ID`) from a generated internal key (`CUSTOMER_KEY`). A retry that inserts the same business identifier again is a duplicate even when a new sequence or identity value is generated. The lab deliberately creates duplicates to demonstrate that risk.
+
+**Preflight after the lab schema exists:**
+
+```sql
+SELECT CURRENT_ACCOUNT_NAME(), CURRENT_ROLE(), CURRENT_DATABASE(), CURRENT_SCHEMA();
+SHOW SEQUENCES IN SCHEMA SNOWFLAKE_TUTORIAL.DATA_MODEL;
+SHOW TABLES IN SCHEMA SNOWFLAKE_TUTORIAL.DATA_MODEL;
+```
+
+If any of the names used below already belongs to another process or learner, stop and choose a different namespace. Do not replace or reset existing sequences.
+
 
 **Prerequisites:** Use a dedicated training account. Confirm that `SNOWFLAKE_TUTORIAL.DATA_MODEL` is lab-owned and that the sequence and table names below are not already in use. Generated numeric values can have gaps and are not guaranteed to represent insertion chronology; do not assert exact sequential IDs in automated tests. Snowflake `IDENTITY`/`AUTOINCREMENT` columns use sequence semantics. Manually supplying a generated-key value can collide with a later automatically generated value; do not treat the column alone as business-key deduplication.
 
@@ -360,6 +389,9 @@ SELECT GET_DDL('TABLE','SNOWFLAKE_TUTORIAL.DATA_MODEL.CUSTOMER_IDENTITY');
 
 ## 49. Cleanup
 
+**Safety:** These statements are destructive. Run them only after verifying that every named table and the sequence were created by this exercise and have no downstream consumers. `IF EXISTS` prevents a missing-object error; it does not prove an object is safe to drop.
+
+
 Verify object ownership and the current account before cleanup. Use fully qualified names to avoid dropping objects from another schema. Leave the shared tutorial database and schema intact.
 
 ```sql
@@ -380,12 +412,70 @@ A sequence returns a generated value when `NEXTVAL` is requested; an `IDENTITY` 
 
 **Expected behavior:** Assigning fresh surrogate keys on every reload can break fact-to-dimension relationships. **Production practice:** match records on stable business identifiers, preserve existing surrogate keys during incremental merges, validate uniqueness independently, and avoid `MAX(id)+1` under concurrency.
 
+## Worked validation and expected evidence
+
+After the sequence, identity, default, and UUID labs, run these read-only checks:
+
+```sql
+SELECT COUNT(*) AS ROW_COUNT,
+       COUNT(DISTINCT CUSTOMER_KEY) AS DISTINCT_KEYS,
+       COUNT(DISTINCT CUSTOMER_ID) AS DISTINCT_BUSINESS_IDS
+FROM SNOWFLAKE_TUTORIAL.DATA_MODEL.CUSTOMER_SEQUENCE;
+
+SELECT COUNT(*) AS ROW_COUNT,
+       COUNT(DISTINCT CUSTOMER_KEY) AS DISTINCT_KEYS
+FROM SNOWFLAKE_TUTORIAL.DATA_MODEL.CUSTOMER_IDENTITY;
+
+SELECT CUSTOMER_ID, STATUS, CREATED_AT
+FROM SNOWFLAKE_TUTORIAL.DATA_MODEL.CUSTOMER_DEFAULT;
+
+SELECT REQUEST_ID, REQUEST_TYPE, CREATED_AT
+FROM SNOWFLAKE_TUTORIAL.DATA_MODEL.REQUEST_LOG
+ORDER BY REQUEST_TYPE;
+```
+
+**Expected if run once:** The sequence table has four rows and four distinct generated keys. The identity table has three rows before Section 47 and five rows after the intentional duplicate insert. The default table shows `STATUS = 'ACTIVE'`; the request log has two non-NULL UUID values. Do not assert exact generated numeric values or consecutive numbering.
+
+### Validate business-key duplicates independently
+
+```sql
+SELECT CUSTOMER_ID, COUNT(*) AS ROW_COUNT
+FROM SNOWFLAKE_TUTORIAL.DATA_MODEL.CUSTOMER_IDENTITY
+GROUP BY CUSTOMER_ID
+HAVING COUNT(*) > 1
+ORDER BY CUSTOMER_ID;
+```
+
+**Expected after Section 47:** One row, `CUST-500` with count 2. If this query finds duplicates in a production dimension, investigate the load's matching logic before generating additional keys.
+
+### Safe incremental-load design (conceptual)
+
+A production dimension load should first deduplicate the source by its **business key**, match existing dimension rows by that key, preserve the existing surrogate key on matches, and generate a new surrogate key only for unmatched rows. Do not copy an unqualified `MERGE` into production without defining deterministic source precedence and testing concurrent load behavior. Chapter 22 covers `MERGE` implementation.
+
+### Troubleshooting and production checklist
+
+- **Unexpected key gaps:** Normal sequence behavior; investigate retries and consumed values, but do not attempt to renumber existing keys.
+- **Duplicate generated values:** Review whether a sequence was altered or restarted, whether keys were manually supplied, and whether multiple independent generators are being combined.
+- **Duplicate business records:** Check source deduplication, merge predicates, replay/retry logic, and validation queries.
+- **Key order differs from event order:** Use an explicit source event timestamp or ordering field; surrogate IDs are not chronology.
+- **Permission failures:** Verify active role and CREATE/USAGE privileges on the schema/sequence; do not use a high-privilege role as a routine workaround.
+- **Operations:** Version sequence/identity DDL, track data-quality failures, protect stable business keys, and review downstream foreign-key mapping before changes.
+
+## Review and execution status
+
+- **Concepts and references:** Expanded with official Snowflake sequence, identity, constraint, and UUID guidance.
+- **SQL:** Static review only; no live Snowflake lab execution or concurrency test performed.
+- **Production certification:** Requires account-specific security, data-quality, concurrency, and recovery validation.
+
 ## 51. Production takeaways
 Do not assume sequence/identity values are gap-free. Do not use generated keys as event timestamps or guaranteed processing order. Never use MAX(ID)+1 for concurrent generation. Preserve business keys, validate duplicates, understand Snowflake constraint semantics, and store explicit event/ingestion timestamps when needed.
 
 ## Technical references
-- https://docs.snowflake.com/en/user-guide/querying-sequences
-- https://docs.snowflake.com/en/sql-reference/sql/create-sequence
-- https://docs.snowflake.com/en/sql-reference/sql/create-table
-- https://docs.snowflake.com/en/sql-reference/constraints-overview
-- https://docs.snowflake.com/en/sql-reference/functions/uuid_string
+
+Official Snowflake documentation directly supporting this chapter:
+
+- Sequence behavior, concurrency, gaps, NEXTVAL, and absence of CURRVAL: https://docs.snowflake.com/en/user-guide/querying-sequences
+- CREATE SEQUENCE syntax: https://docs.snowflake.com/en/sql-reference/sql/create-sequence
+- CREATE TABLE, IDENTITY/AUTOINCREMENT, and column defaults: https://docs.snowflake.com/en/sql-reference/sql/create-table
+- Constraint enforcement differences: https://docs.snowflake.com/en/sql-reference/constraints-overview
+- UUID_STRING function: https://docs.snowflake.com/en/sql-reference/functions/uuid_string
