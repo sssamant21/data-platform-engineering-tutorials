@@ -7,6 +7,14 @@
 ## Goal
 Use `COPY INTO <table>` safely for production bulk loading, including explicit mapping, validation, lineage, file selection, error handling, history, replay, reconciliation, performance, and idempotency.
 
+## Learning objectives and prerequisites
+
+After this chapter, you should be able to distinguish file-level COPY tracking from business-level deduplication; validate staged input; load explicitly mapped columns with source-file lineage; interpret COPY results and history; and plan safe replay, reconciliation, and rollback.
+
+**Prerequisites:** Chapters 01–12, basic SQL, an isolated Snowflake training account, an exclusively lab-owned schema, CREATE TABLE/STAGE/FILE FORMAT privileges, an authorized warehouse, and a local client that supports `PUT`. `PUT` does not run in a Snowsight SQL worksheet. **Live execution is deferred; examples are reviewed statically.**
+
+**Implementation sequence:** Verify account/role/objects → stage synthetic CSV → inspect file/rows → check malformed IDs → run COPY once → capture results/query ID → reconcile row counts and lineage → inspect history → optional guarded cleanup.
+
 ## 1. Bulk-load flow
 ```text
 Source -> Stage -> File format -> COPY INTO -> RAW -> Validate -> STAGING -> CURATED
@@ -99,6 +107,9 @@ FILE_FORMAT=(FORMAT_NAME='CUSTOMER_CSV_FORMAT');
 Use FILES for controlled replay when the affected objects are known.
 
 ## 6. Load metadata and idempotency
+
+**Important limitation:** COPY tracks file-loading metadata for a limited period; it is not a permanent idempotency registry. Snowflake's documented load metadata retention is approximately **64 days** for bulk COPY, with additional behavior for older files and uncertain load status. Do not build an indefinite replay guarantee on COPY history alone; maintain a durable batch/file ledger and business-key deduplication.
+
 Snowflake records COPY load metadata and normally avoids reloading the same file. This is file-level idempotency, not business-record deduplication.
 
 ```text
@@ -120,6 +131,9 @@ FORCE=TRUE;
 FORCE deliberately bypasses normal file-load protection. Before using it, understand what already loaded, duplicate risk, rollback, and replay scope. Never use FORCE as the first response to “0 rows loaded.”
 
 ## 8. Error handling and validation
+
+**Scope:** `VALIDATION_MODE` is available for eligible non-transforming COPY statements. It is **not supported for COPY with a SELECT transformation** (as used in the lab below). For transformed loads, validate staged rows with `TRY_TO_*` before executing COPY, and reconcile the COPY result afterward.
+
 Use validation before sensitive loads:
 
 ```sql
@@ -132,6 +146,9 @@ VALIDATION_MODE='RETURN_ERRORS';
 Choose `ON_ERROR` behavior based on data-integrity requirements. If permissive loading is used, monitor rejected rows/files, thresholds, reconciliation, quarantine, and replay. “CONTINUE” must not mean silent data loss.
 
 ## 9. Load history
+
+For recent loads, use the table's Information Schema `COPY_HISTORY` table function (subject to privileges and its documented **14-day** window). For longer account-wide investigation, use Account Usage views, recognizing their latency and retention. Load-history visibility and query-history visibility are not identical.
+
 Use current Snowflake COPY history/load-history interfaces to determine:
 - whether a file loaded,
 - when,
@@ -203,6 +220,9 @@ Inbound -> COPY -> Validate -> Reconcile -> Mark success
 Source files can be recovery assets.
 
 ## 14. Performance
+
+**Cost caution:** Creating a warehouse in a tutorial can incur charges once it resumes or runs queries. The example below is illustrative; reuse an approved existing lab warehouse whenever possible. Do not create a production ingestion warehouse without an owner, budget, resource monitoring, and workload sizing.
+
 Bulk loading uses warehouse compute. Investigate file count/size, compression, parsing, transformation complexity, warehouse queueing, concurrency, and cloud-storage behavior before resizing.
 
 A dedicated ingestion warehouse can isolate COPY from BI/application workloads:
@@ -229,6 +249,23 @@ Choose size from measured workload.
 **Slow load:** compare current file count/size and queue/execution metrics with a normal baseline.
 
 ## 16. Hands-on lab
+
+### Lab scope and preflight
+
+The lab uses four synthetic customers and a dedicated internal stage. **First run only:** Do not rerun setup inserts, replace shared objects, or assume that `IF NOT EXISTS` proves the namespace is yours.
+
+After the lab schema exists, inspect names and current context:
+
+```sql
+SELECT CURRENT_ACCOUNT_NAME(), CURRENT_ROLE(), CURRENT_WAREHOUSE(),
+       CURRENT_DATABASE(), CURRENT_SCHEMA();
+SHOW TABLES IN SCHEMA SNOWFLAKE_TUTORIAL.COPY_LAB;
+SHOW STAGES IN SCHEMA SNOWFLAKE_TUTORIAL.COPY_LAB;
+SHOW FILE FORMATS IN SCHEMA SNOWFLAKE_TUTORIAL.COPY_LAB;
+```
+
+Stop if any intended object already exists and is not exclusively owned by this exercise. The following warehouse DDL is optional; if a preapproved lab warehouse exists, use that instead and omit its CREATE/DROP statements.
+
 ```sql
 CREATE DATABASE IF NOT EXISTS SNOWFLAKE_TUTORIAL;
 CREATE SCHEMA IF NOT EXISTS SNOWFLAKE_TUTORIAL.COPY_LAB;
@@ -241,17 +278,17 @@ CREATE WAREHOUSE IF NOT EXISTS TUTORIAL_INGEST_WH
   INITIALLY_SUSPENDED=TRUE;
 USE WAREHOUSE TUTORIAL_INGEST_WH;
 
-CREATE OR REPLACE FILE FORMAT CUSTOMER_CSV_FORMAT
+CREATE FILE FORMAT CUSTOMER_CSV_FORMAT
   TYPE=CSV FIELD_DELIMITER=',' SKIP_HEADER=1
   FIELD_OPTIONALLY_ENCLOSED_BY='"'
   NULL_IF=('NULL','\\N')
   EMPTY_FIELD_AS_NULL=TRUE
   ERROR_ON_COLUMN_COUNT_MISMATCH=TRUE;
 
-CREATE OR REPLACE STAGE CUSTOMER_STAGE
+CREATE STAGE CUSTOMER_STAGE
   FILE_FORMAT=(FORMAT_NAME='CUSTOMER_CSV_FORMAT');
 
-CREATE OR REPLACE TABLE RAW_CUSTOMER (
+CREATE TABLE RAW_CUSTOMER (
   CUSTOMER_ID NUMBER,
   CUSTOMER_NAME VARCHAR,
   REGION VARCHAR,
@@ -272,6 +309,8 @@ customer_id,customer_name,region
 ```
 
 ```sql
+-- Run PUT in Snowflake CLI or another supported client, NOT Snowsight worksheets.
+-- The local path must exist on the machine running the client.
 PUT file://C:/snowflake-lab/customer.csv
 @CUSTOMER_STAGE AUTO_COMPRESS=TRUE;
 
@@ -317,18 +356,83 @@ FROM RAW_CUSTOMER
 GROUP BY SOURCE_FILE;
 ```
 
-Rerun without FORCE to observe file-level load tracking. Experiment with FORCE only against this disposable lab and then inspect duplicates.
+Rerun the **COPY statement only** without FORCE to observe file-level load tracking; do not rerun the DDL or upload a renamed duplicate. Avoid FORCE even in the lab unless you intentionally want to demonstrate duplicates and are prepared to reset the lab. Never use FORCE as a routine retry strategy.
 
 ## 17. Cleanup
+
+**Destructive and optional.** Only execute after verifying exclusive lab ownership, that reconciliation is complete, and that staged files are no longer needed for replay. A broad `REMOVE` is intentionally omitted. Dropping an internal stage removes its staged files. **Do not drop an existing shared warehouse**; drop the optional tutorial warehouse only if this lab created it and no other workload uses it.
+
 ```sql
--- Confirm this is the dedicated disposable lab stage; REMOVE deletes every file in it.
-LIST @CUSTOMER_STAGE;
-REMOVE @CUSTOMER_STAGE;
-DROP TABLE IF EXISTS RAW_CUSTOMER;
-DROP STAGE IF EXISTS CUSTOMER_STAGE;
-DROP FILE FORMAT IF EXISTS CUSTOMER_CSV_FORMAT;
-DROP WAREHOUSE IF EXISTS TUTORIAL_INGEST_WH;
+SELECT CURRENT_ACCOUNT_NAME(), CURRENT_ROLE(), CURRENT_DATABASE(), CURRENT_SCHEMA();
+LIST @SNOWFLAKE_TUTORIAL.COPY_LAB.CUSTOMER_STAGE;
+
+-- Execute only for lab-created, unshared objects:
+DROP TABLE IF EXISTS SNOWFLAKE_TUTORIAL.COPY_LAB.RAW_CUSTOMER;
+DROP STAGE IF EXISTS SNOWFLAKE_TUTORIAL.COPY_LAB.CUSTOMER_STAGE;
+DROP FILE FORMAT IF EXISTS SNOWFLAKE_TUTORIAL.COPY_LAB.CUSTOMER_CSV_FORMAT;
+
+-- Optional, only if this lab created the warehouse:
+-- DROP WAREHOUSE IF EXISTS TUTORIAL_INGEST_WH;
 ```
+
+## Worked validation, load evidence, and replay decision
+
+After a **single** successful upload and COPY, run:
+
+```sql
+SELECT COUNT(*) AS LOADED_ROWS,
+       COUNT(DISTINCT CUSTOMER_ID) AS DISTINCT_CUSTOMER_IDS,
+       COUNT(DISTINCT SOURCE_FILE) AS SOURCE_FILES,
+       COUNT_IF(CUSTOMER_ID IS NULL) AS INVALID_IDS
+FROM SNOWFLAKE_TUTORIAL.COPY_LAB.RAW_CUSTOMER;
+
+SELECT CUSTOMER_ID, CUSTOMER_NAME, REGION,
+       SOURCE_FILE, SOURCE_ROW_NUMBER
+FROM SNOWFLAKE_TUTORIAL.COPY_LAB.RAW_CUSTOMER
+ORDER BY CUSTOMER_ID;
+```
+
+**Expected:** Four loaded rows, four distinct customer IDs, one source file, and zero invalid IDs. Names and regions should match the synthetic CSV. Source row numbers reflect the physical source file (including the header), not necessarily sequential target row numbers.
+
+### Inspect recent COPY activity
+
+```sql
+SELECT FILE_NAME, STATUS, ROW_COUNT, ERROR_COUNT, LAST_LOAD_TIME
+FROM TABLE(
+    SNOWFLAKE_TUTORIAL.INFORMATION_SCHEMA.COPY_HISTORY(
+        TABLE_NAME => 'SNOWFLAKE_TUTORIAL.COPY_LAB.RAW_CUSTOMER',
+        START_TIME => DATEADD('day', -1, CURRENT_TIMESTAMP())
+    )
+)
+ORDER BY LAST_LOAD_TIME DESC;
+```
+
+This query requires appropriate privileges and is limited to recent history. It is an **observability check**, not a permanent audit ledger. Capture the immediate COPY command output and query ID as part of a production batch record.
+
+### Replay decision tree
+
+1. **Zero rows loaded:** Confirm stage LIST, filename/pattern, source-file arrival, and whether the file already appears in COPY history.
+2. **Malformed source rows:** Identify exact file and row using metadata; quarantine or correct the source and obtain a new approved file.
+3. **Partial or failed load:** Reconcile the COPY result and target state before retrying. Confirm the configured `ON_ERROR` semantics.
+4. **Business duplicates:** Check target business keys and durable batch/file ledger. A new filename or `FORCE=TRUE` can defeat file-level deduplication.
+5. **Controlled replay:** Define how previously loaded rows will be removed, merged, or superseded; obtain approval and validate before exposing curated data.
+
+### Production acceptance checklist
+
+- Expected files and row counts reconciled with COPY results and target tables.
+- Invalid conversions and rejected rows counted and investigated.
+- Source filename and source row lineage retained for traceability.
+- Duplicate business keys detected independently of COPY metadata.
+- Query ID, role, warehouse, batch ID, and error status captured.
+- Recovery/replay plan and retention policy approved.
+- Warehouse cost and load throughput reviewed against workload baselines.
+- Sensitive records handled under classification and least-privilege controls.
+
+## Review and execution status
+
+- **Content:** Expanded implementation rationale, validation, history, replay, and production safeguards.
+- **SQL:** Static review only; no COPY, PUT, warehouse creation, or cleanup executed.
+- **Production readiness:** Requires environment-specific permission, file-format, performance, and recovery testing.
 
 ## Production takeaways
 1. LIST and stage-query before COPY troubleshooting.
@@ -343,8 +447,11 @@ DROP WAREHOUSE IF EXISTS TUTORIAL_INGEST_WH;
 10. Tune based on evidence, not warehouse size alone.
 
 ## Technical references
-- https://docs.snowflake.com/en/sql-reference/sql/copy-into-table
-- https://docs.snowflake.com/en/user-guide/data-load-bulk
-- https://docs.snowflake.com/en/sql-reference/functions/validate
-- https://docs.snowflake.com/en/sql-reference/functions/copy_history
-- https://docs.snowflake.com/en/user-guide/querying-metadata
+
+Official Snowflake documentation supporting this chapter:
+
+- COPY INTO table syntax, validation, FORCE, and load behavior: https://docs.snowflake.com/en/sql-reference/sql/copy-into-table
+- Bulk loading workflow: https://docs.snowflake.com/en/user-guide/data-load-bulk
+- VALIDATE table function: https://docs.snowflake.com/en/sql-reference/functions/validate
+- COPY_HISTORY table function and recent load history: https://docs.snowflake.com/en/sql-reference/functions/copy_history
+- Source-file metadata columns: https://docs.snowflake.com/en/user-guide/querying-metadata
