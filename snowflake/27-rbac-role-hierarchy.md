@@ -1,5 +1,16 @@
 # 27 — RBAC & Role Hierarchy
 
+**Review status:** Canonical documentation and static SQL/security review; live Snowflake privilege tests deferred.
+
+## Learning objectives, prerequisites, and safe workflow
+
+Learn to trace effective access from user → active account role (and optional secondary roles) → inherited account/database roles → database/schema/object privileges → warehouse USAGE. Distinguish object ownership, managed-access grants, future grants, and service-role design.
+
+**Prerequisites:** Chapters 01–26; a dedicated non-production Snowflake account or an administrator-approved lab namespace; permission to create roles and objects; a designated lab warehouse and test identity. Creating account roles and databases is a security/administrative operation, not an unprivileged exercise.
+
+**Safe workflow:** Inventory names and grants → create isolated objects and roles → grant role inheritance → grant lab roles to a designated test user → test positive/negative access with secondary roles disabled → inspect grants → restore any deliberately revoked access → clean up only exclusively lab-owned objects.
+
+
 ## Overview
 
 Authentication answers: **Who are you?**
@@ -35,7 +46,7 @@ A strong production design asks what job function requires access, which role sh
 
 Snowflake access control includes concepts from Role-Based Access Control, Discretionary Access Control, user-based access concepts, and policy-driven controls.
 
-For day-to-day administration, RBAC is the central operational model.
+For day-to-day administration, RBAC is the central operational model. Snowflake also combines role grants with **object ownership** and administrative grant authority. Do not assume that a role with object access can grant or transfer privileges; managed-access schemas centralize grant decisions with the schema owner or roles with appropriate MANAGE GRANTS authority.
 
 ---
 
@@ -207,7 +218,7 @@ GRANT ROLE reporting_reader
 TO ROLE analytics_engineer;
 ```
 
-The parent role inherits privileges from roles granted to it.
+The parent role inherits privileges from roles granted to it. The direction is important: `GRANT ROLE reporting_reader TO ROLE analytics_engineer` makes `ANALYTICS_ENGINEER` inherit `REPORTING_READER`, not vice versa.
 
 ---
 
@@ -447,7 +458,7 @@ They can participate in account-level role hierarchies and be granted to users.
 
 Snowflake also supports database roles.
 
-A database role scopes privileges and role relationships to a database-oriented security model.
+A database role scopes privileges and role relationships to a database-oriented security model. **Database roles cannot be granted directly to users**; grant them to account roles. They cannot hold account-level privileges such as warehouse USAGE, and the containing database's privileges must be planned explicitly.
 
 ---
 
@@ -573,7 +584,7 @@ Always check session context.
 
 Snowflake supports secondary-role behavior, which can affect effective privileges available during a session.
 
-Understand organizational secondary-role configuration when diagnosing unexpected access.
+Understand organizational secondary-role configuration when diagnosing unexpected access. `CURRENT_ROLE()` shows the primary role, not every effective role. `USE SECONDARY ROLES ALL` can activate additional account roles, so for isolated negative-permission tests use `USE SECONDARY ROLES NONE` and verify the test identity is not privileged through another path.
 
 ---
 
@@ -914,12 +925,24 @@ Use a non-production environment.
 
 ## 77. Create Lab Database Objects
 
+**Preflight — do not skip:** This lab creates an **account-level database and roles**. Confirm approval and that these names are unused. Do not run the lab with a shared account or production service identity. The commands below are intentionally not `CREATE OR REPLACE`: replacement can delete existing data or disrupt grants.
+
 ```sql
-CREATE OR REPLACE DATABASE rbac_lab;
+SELECT CURRENT_ACCOUNT_NAME(), CURRENT_USER(), CURRENT_ROLE(), CURRENT_WAREHOUSE();
+SHOW DATABASES LIKE 'RBAC_LAB';
+SHOW ROLES LIKE 'LAB_READER';
+SHOW ROLES LIKE 'LAB_WRITER';
+SHOW ROLES LIKE 'LAB_ENGINEER';
+```
 
-CREATE OR REPLACE SCHEMA rbac_lab.data;
+Stop if any name is already used. Prefer uniquely prefixed names for parallel learners and adjust every reference consistently. Execute object creation under a controlled lab owner role; execute account-role administration under the approved security/deployment role. A role cannot grant access to an object it does not own or administer.
 
-CREATE OR REPLACE TABLE rbac_lab.data.customers (
+```sql
+CREATE DATABASE rbac_lab;
+
+CREATE SCHEMA rbac_lab.data;
+
+CREATE TABLE rbac_lab.data.customers (
     customer_id NUMBER,
     customer_name VARCHAR
 );
@@ -978,6 +1001,16 @@ TO ROLE lab_engineer;
 
 LAB_ENGINEER now inherits both reader and writer roles.
 
+**Required test-user grants:** A newly created account role is not automatically available to the current user. Have an authorized administrator grant these lab roles to a **designated non-production test user**, replacing the placeholder:
+
+```sql
+GRANT ROLE lab_reader TO USER <approved_lab_test_user>;
+GRANT ROLE lab_writer TO USER <approved_lab_test_user>;
+GRANT ROLE lab_engineer TO USER <approved_lab_test_user>;
+```
+
+These statements are templates until the test identity is selected. Do not grant the roles to arbitrary users or production service accounts. Use the approved test identity for the following `USE ROLE` checks. Before each negative-permission test, run `USE SECONDARY ROLES NONE;` to prevent other granted roles from masking the intended denial.
+
 ---
 
 ## 82. Inspect Reader
@@ -1010,6 +1043,7 @@ Also inspect role inheritance to verify LAB_READER and LAB_WRITER are granted to
 
 ```sql
 USE ROLE lab_reader;
+USE SECONDARY ROLES NONE;
 
 SELECT *
 FROM rbac_lab.data.customers;
@@ -1024,7 +1058,7 @@ WHERE customer_id = 1;
 
 It should fail because the reader role does not have DELETE. Confirm that the reader role is actually granted to your current test user and that the session uses the intended role and an accessible warehouse; otherwise an unrelated authorization error can invalidate the test.
 
-This is a successful least-privilege test.
+This is a successful least-privilege test **only when the failure is specifically a DELETE authorization denial**, not a warehouse, session, or role-activation failure. Expected initial SELECT rows are customers 1/Alice and 2/Bob; the denied DELETE must leave both rows unchanged.
 
 ---
 
@@ -1032,12 +1066,13 @@ This is a successful least-privilege test.
 
 ```sql
 USE ROLE lab_writer;
+USE SECONDARY ROLES NONE;
 
 INSERT INTO rbac_lab.data.customers
 VALUES (3, 'Carol');
 ```
 
-Validate only the privileges intentionally granted.
+Validate only the privileges intentionally granted. After the INSERT, expect customers 1/Alice, 2/Bob, and 3/Carol; `LAB_WRITER` does **not** inherit `LAB_READER` in this design, so do not expect a SELECT under `LAB_WRITER` to succeed unless another explicitly approved access path exists.
 
 ---
 
@@ -1047,6 +1082,7 @@ Using LAB_ENGINEER:
 
 ```sql
 USE ROLE lab_engineer;
+USE SECONDARY ROLES NONE;
 
 SELECT *
 FROM rbac_lab.data.customers;
@@ -1094,7 +1130,15 @@ DROP ROLE IF EXISTS lab_writer;
 DROP ROLE IF EXISTS lab_reader;
 ```
 
-If roles were granted to lab users, remove those relationships as required.
+If roles were granted to lab users, remove those relationships first, under an authorized administrator role:
+
+```sql
+REVOKE ROLE lab_reader FROM USER <approved_lab_test_user>;
+REVOKE ROLE lab_writer FROM USER <approved_lab_test_user>;
+REVOKE ROLE lab_engineer FROM USER <approved_lab_test_user>;
+```
+
+Do not execute the placeholders literally. Before dropping the database or roles, verify ownership and that they were created exclusively for this lab. Account roles may have grants outside the lab; investigate those dependencies before removal. Do not drop a shared database or a role owned by another team.
 
 ---
 
@@ -1132,6 +1176,56 @@ If roles were granted to lab users, remove those relationships as required.
 - Stale roles removed
 
 ---
+
+## Production RBAC verification and audit controls
+
+### Read-only troubleshooting commands
+
+```sql
+SELECT CURRENT_USER(), CURRENT_ROLE(), CURRENT_SECONDARY_ROLES(),
+       CURRENT_DATABASE(), CURRENT_SCHEMA(), CURRENT_WAREHOUSE();
+
+SHOW GRANTS TO ROLE LAB_READER;
+SHOW GRANTS TO ROLE LAB_WRITER;
+SHOW GRANTS TO ROLE LAB_ENGINEER;
+SHOW GRANTS OF ROLE LAB_READER;
+SHOW GRANTS ON TABLE RBAC_LAB.DATA.CUSTOMERS;
+```
+
+Run these in a lab after creation, or substitute approved production objects for read-only diagnostics. `SHOW GRANTS TO ROLE` shows privileges received by a role; `SHOW GRANTS OF ROLE` shows where the role is granted. Account Usage grant views are useful for historical audits but may lag current state.
+
+### Account roles, database roles, and managed access
+
+| Design decision | Correct behavior |
+|---|---|
+| Account role hierarchy | `GRANT ROLE child TO ROLE parent` gives parent the child's privileges |
+| Database role | Granted to an account role or another database role in its database, not directly to a user |
+| Database/schema access | USAGE on the required path plus object-level privileges |
+| Warehouse | USAGE on the warehouse is required for ordinary warehouse-backed queries |
+| Managed-access schema | Schema owner or authorized MANAGE GRANTS role controls grants, not individual object owners |
+| Secondary roles | Can contribute to effective authorization; disable during isolated negative tests |
+| OWNERSHIP transfer | Review existing grants and `COPY CURRENT GRANTS` / `REVOKE CURRENT GRANTS` behavior before executing |
+
+### Deterministic lab acceptance
+
+1. Initial table contains exactly two synthetic rows.
+2. `LAB_READER` can SELECT and cannot DELETE, with secondary roles disabled.
+3. `LAB_WRITER` can INSERT but has no implied SELECT grant.
+4. `LAB_ENGINEER` inherits both reader and writer access.
+5. Removing schema USAGE from `LAB_READER` causes its SELECT to fail for the intended reason; restoring USAGE restores access.
+6. Grants and cleanup are reviewed against actual role dependencies before dropping any account-level object.
+
+**Execution status:** Static review only. No roles, grants, users, databases, tables, or warehouses were created, changed, tested, or dropped. Production readiness requires supervised least-privilege positive/negative tests and an approved change/rollback plan.
+
+## Official Snowflake references
+
+- [Overview of access control](https://docs.snowflake.com/en/user-guide/security-access-control-overview)
+- [Access-control considerations](https://docs.snowflake.com/en/user-guide/security-access-control-considerations)
+- [Database roles](https://docs.snowflake.com/en/user-guide/security-access-control-considerations#database-roles)
+- [GRANT ROLE](https://docs.snowflake.com/en/sql-reference/sql/grant-role)
+- [GRANT DATABASE ROLE](https://docs.snowflake.com/en/sql-reference/sql/grant-database-role)
+- [SHOW GRANTS](https://docs.snowflake.com/en/sql-reference/sql/show-grants)
+- [Managed access schemas](https://docs.snowflake.com/en/user-guide/security-access-control-configure#creating-managed-access-schemas)
 
 # Acceptance Criteria
 
