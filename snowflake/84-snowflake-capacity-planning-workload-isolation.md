@@ -80,6 +80,8 @@ PERFORMANCE + COST
 
 Capacity planning must evaluate all of these dimensions.
 
+This chapter focuses on conventional virtual warehouses. Serverless Snowpipe, serverless tasks and other managed compute features have separate consumption and capacity models. Inventory those separately rather than assigning them an arbitrary warehouse size. There is no fixed storage-TB-to-warehouse-size or QPS-to-size formula: pruning, query shape, data distribution and concurrency determine the measured requirements.
+
 ## 84.4 Workload Inventory
 
 Start by identifying every significant Snowflake workload.
@@ -138,6 +140,8 @@ Growth rate
 Criticality
 Cost center
 ```
+
+Also record warehouse type/generation, active clusters, effective runtime, peak arrival rate (queries per second), read/write mix, retry/error rate, cache characteristics, cost allocation method, dependencies and recovery requirements. Use workload-specific tests, not generic customer size tiers.
 
 ## 84.7 SLA First
 
@@ -230,6 +234,8 @@ Smaller incident blast radius
 Workload-specific SLAs
 ```
 
+Warehouse separation isolates compute, not data permissions, transaction locks, shared cloud-services limits or every account-wide dependency. Enforce data access with role grants and approved tenant/environment boundaries. Separate warehouses can still block each other on shared write targets.
+
 ## 84.12 Isolation Trade-Off
 
 Isolation can increase the number of warehouses.
@@ -315,6 +321,8 @@ WHERE START_TIME >= DATEADD('hour', -4, CURRENT_TIMESTAMP())
 ORDER BY START_TIME DESC;
 ```
 
+All timing columns are milliseconds. Historical QUERY_HISTORY can lag up to 45 minutes; use recent Snowsight/Information Schema and application telemetry for active incidents. Capture compilation and repair time if significant, and separate transaction waits from warehouse capacity. Restrict monitoring access and avoid exporting sensitive query text or patient identifiers.
+
 ## 84.17 Capacity Question
 
 If:
@@ -353,6 +361,8 @@ LARGE
 
 This increases compute resources available to the warehouse cluster.
 
+Warehouse type and generation affect capacity and credit rates. Resizing adds/removes resources per cluster; do not assume an already executing query will immediately benefit from a larger size. Test subsequent work under comparable cache settings. Scale-up is not the primary fix for concurrency queueing.
+
 ## 84.19 Scale Up Use Case
 
 Example:
@@ -384,17 +394,19 @@ SLA improvement
 Example:
 
 ``` text
-MEDIUM
+MEDIUM (Gen1, one cluster, 4 credits/hour)
 Runtime: 20 min
-Cost: X
+Estimated compute: 4 × 20 / 60 = 1.33 credits
 
-LARGE
+LARGE (Gen1, one cluster, 8 credits/hour)
 Runtime: 12 min
-Cost: Y
+Estimated compute: 8 × 12 / 60 = 1.60 credits
 ```
 
 Evaluate whether the runtime improvement justifies the credit
 consumption.
+
+In this illustrative isolated run, Large has 40% shorter elapsed duration but uses approximately 20% more compute credits. The break-even Large runtime is 10 minutes. These are Gen1 standard warehouse rates, not universal rates for Gen2 or other compute types. Assumes continuous billed runtime equals job duration, one cluster, no pre/post idle time, resize overhead or extra services. Use measured billed cluster runtime and contractual credit prices for actual cost.
 
 ## 84.22 Scale Out
 
@@ -409,6 +421,8 @@ warehouse clusters where multi-cluster configuration is appropriate.
        v         v         v
    Cluster 1 Cluster 2 Cluster 3
 ```
+
+Conventional multi-cluster warehouses require Enterprise Edition or higher. Scale-out runs additional independent clusters for concurrent queries, not one query spread across clusters. If the account cannot use multi-cluster, consider dedicated warehouses, scheduling or workload admission controls.
 
 ## 84.23 Scale Out Use Case
 
@@ -457,6 +471,18 @@ Measure the maximum and percentile concurrency during normal business
 hours, peak hours, batch windows, month-end, quarter-end, and special
 events.
 
+Measure average simultaneous query activity over fixed time intervals, alongside actual peak outstanding requests from application instrumentation. Query arrivals/hour and connection count are not concurrency. Example historical warehouse load:
+
+```sql
+SELECT start_time, end_time, warehouse_name,
+       avg_running, avg_queued_load, avg_queued_provisioning, avg_blocked
+FROM SNOWFLAKE.ACCOUNT_USAGE.WAREHOUSE_LOAD_HISTORY
+WHERE start_time >= DATEADD('day', -7, CURRENT_TIMESTAMP())
+ORDER BY start_time, warehouse_name;
+```
+
+Each row covers five minutes; load is the sum of time spent in a state divided by interval length. It can exceed 1 and is not CPU utilization. The view may be delayed up to three hours. Its maximum AVG_RUNNING is the largest interval average, not instantaneous peak concurrency.
+
 ## 84.27 Average Is Dangerous
 
 ``` text
@@ -470,6 +496,8 @@ Sizing only for average load can create severe queueing.
 
 Use P50, P95, P99, and peak rather than only averages.
 
+For a first-order steady-state estimate, Little's Law gives mean outstanding requests = average arrival rate × average time in the system. Example: 20 requests/sec × 2 sec = 40 average outstanding requests. Use mean values over a stable interval, consistent units and equivalent system boundaries. This is not peak concurrency, active warehouse execution count or a direct cluster-sizing formula.
+
 ## 84.29 Query Volume Trend
 
 Track queries/hour, queries/day, and queries/month by workload.
@@ -481,6 +509,8 @@ SQL remains unchanged.
 
 Track table size, rows, partitions, files, and historical retention
 because larger datasets may change query execution requirements.
+
+Track storage growth separately from compute: distinguish active data from historical storage (Time Travel, Fail-safe and clone-retained bytes). Use a scheduled snapshot of authorized TABLE_STORAGE_METRICS or account/database storage history. Historical growth of table storage cannot be inferred from a single current snapshot. For compute demand, measure scanned bytes, partition pruning, spill and data-growth effects using equivalent queries. Retention changes require data-owner/compliance approval.
 
 ## 84.31 Workload Growth
 
@@ -498,6 +528,17 @@ Monthly growth:            10%
 
 Future demand should be modeled before the current configuration reaches
 its operational limit.
+
+Illustrative compound forecast: projected peak = current peak × (1 + monthly growth rate)^months. Round up to whole requests.
+
+| Horizon | Calculation | Forecast peak |
+|---|---|---:|
+| Now | 50 | 50 |
+| 3 months | 50 × 1.10^3 | 67 |
+| 6 months | 50 × 1.10^6 | 89 |
+| 12 months | 50 × 1.10^12 | 157 |
+
+This is a scenario, not a prediction or a linear warehouse sizing rule. Model low/base/high growth, changes in data size and query mix, seasonality, SLA changes and forecast error. Re-run load tests at future demand points.
 
 ## 84.33 Headroom
 
@@ -522,6 +563,8 @@ A critical API may require more reserve capacity than a nightly batch
 process.
 
 Define headroom based on business risk.
+
+Define sustainable tested capacity as the highest workload rate/concurrency satisfying the latency, throughput, error and cost guardrails for a representative test duration. If measured sustainable capacity is 100 concurrent requests for a fixed mix, 80 projected requests consume 80% of that capacity, leaving 20% headroom relative to the ceiling. To reserve 20% at forecast demand 89, test at least CEIL(89 / 0.8) = 112 concurrent requests under the same workload assumptions. Do not treat this ratio as measured Snowflake CPU utilization.
 
 ## 84.35 Burst Capacity
 
@@ -582,15 +625,17 @@ recovery windows.
 
 ``` sql
 ALTER SESSION SET QUERY_TAG =
-'env=prod;service=patient360;workload=api';
+'env=lab;service=patient360;workload=api';
 ```
 
 ETL:
 
 ``` sql
 ALTER SESSION SET QUERY_TAG =
-'env=prod;service=empi;workload=etl';
+'env=lab;service=empi;workload=etl';
 ```
+
+Set tags only in a dedicated test session and restore any previous value (or unset the session override). Do not embed patient identifiers, credentials or sensitive business values. Tags help attribution but do not enforce warehouse isolation.
 
 ## 84.41 Service Accounts
 
@@ -642,6 +687,8 @@ Set auto-suspend according to workload behavior.
 Too long creates idle credits. Too short can create frequent resume
 cycles and potential startup latency.
 
+A warehouse start/resume incurs a 60-second minimum compute charge, then per-second billing. Suspension also discards warehouse-local cache. Test warm and cold query latency, billed idle time and resume frequency before selecting the timeout.
+
 ## 84.46 Auto-Resume
 
 For workloads requiring automatic availability, configure auto-resume
@@ -670,12 +717,16 @@ SCALING_POLICY
 
 along with the reason for each setting.
 
+Inspect the effective configuration using SHOW WAREHOUSES and the warehouse-specific SHOW PARAMETERS command under an approved monitoring role. Record actual active-cluster history independently of configured max. Warehouse types differ in supported controls.
+
 ## 84.49 Minimum Clusters
 
 A larger minimum can reduce some scale-out responsiveness concerns but
 increases baseline compute consumption.
 
 Choose based on workload requirements.
+
+The configured minimum applies while the warehouse is started, not while suspended. If MIN_CLUSTER_COUNT equals MAX_CLUSTER_COUNT, the warehouse uses maximized mode. Otherwise it uses auto-scale mode. Extra baseline clusters consume credits even if they are idle.
 
 ## 84.50 Maximum Clusters
 
@@ -689,6 +740,8 @@ Choose scaling behavior based on latency tolerance, concurrency pattern,
 SLA, and cost tolerance.
 
 Validate with actual workload tests.
+
+For standard multi-cluster warehouses in auto-scale mode, STANDARD (default) prioritizes queue responsiveness; ECONOMY can tolerate waiting to avoid starting clusters without enough estimated work. Scaling policy does not apply in maximized mode. Test provisioning lag and the maximum cluster ceiling rather than assuming guaranteed zero queueing.
 
 ## 84.52 Application Connection Pools
 
@@ -761,6 +814,8 @@ Repeated retries can multiply demand.
 Use bounded retries, exponential backoff, jitter, timeout budgets,
 circuit breaking where appropriate, and idempotency.
 
+A timeout might occur while an original request is still queued or running, and its outcome can be unknown. Reconcile query/transaction status before retrying writes; make retries idempotent and cap concurrent submissions. Review MAX_CONCURRENCY_LEVEL and STATEMENT_QUEUED_TIMEOUT_IN_SECONDS in context: lowering the concurrency limit may improve heavy query execution but increase queueing, while a queue timeout cancels waiting statements rather than adding capacity.
+
 ## 84.59 BI Capacity
 
 ``` text
@@ -786,10 +841,27 @@ warehouse size, credits, schedule, and concurrency.
 Useful metrics include rows processed/minute or GB processed/minute
 depending on the workload.
 
+Define throughput from successfully completed work, not raw submitted queries. Use input and output volume with explicit units and reconcile retries, duplicate rows, failed batches and validation time. Compare equivalent source and target data sets.
+
 ## 84.63 Cost per Workload
 
 Where attribution permits, estimate credits per pipeline, dashboard
 workload, application, and environment.
+
+For conventional warehouses, estimate query-attributed compute by tag using authorized historical data:
+
+```sql
+SELECT warehouse_name, query_tag,
+       COUNT(*) AS attributed_query_count,
+       SUM(credits_attributed_compute) AS query_compute_credits,
+       SUM(COALESCE(credits_used_query_acceleration, 0)) AS acceleration_credits
+FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_ATTRIBUTION_HISTORY
+WHERE start_time >= DATEADD('day', -7, CURRENT_TIMESTAMP())
+GROUP BY 1, 2
+ORDER BY query_compute_credits DESC;
+```
+
+The view may lag up to eight hours and does not capture all queries. It attributes query compute, not all idle warehouse time, and excludes other cost components. Query acceleration credits are separate. Use warehouse metering to reconcile warehouse-level spend, assign idle costs by an agreed FinOps policy, and use separate service-specific metering for serverless usage. Avoid double-counting parent/child workload costs or summing attributed costs on top of total warehouse metering.
 
 ## 84.64 Performance per Credit
 
@@ -797,12 +869,16 @@ A larger warehouse can cost more per unit time but finish work faster.
 
 Evaluate total credits, runtime, SLA, and throughput together.
 
+For a simple monthly estimate, add each cluster's billed running hours multiplied by that cluster's size/generation hourly credit rate (rather than MAX_CLUSTER_COUNT × all hours by default). Example: Gen1 Medium, 1 cluster at 4 credits/hour, 8 billed hours/day for 30 days = 960 compute credits. An additional Medium cluster active 2 billed hours/day adds 240 credits, totaling 1,200 credits. With an illustrative contractual rate of $3/credit, compute alone is $3,600. This is a hypothetical budget, not a quote. Add billing minimums where not reflected in billed hours, cloud services after adjustment, serverless, storage, data transfer and applicable charges separately. Compare measured credits per successful business unit, not only per query.
+
 ## 84.65 Resource Monitors
 
 Use resource monitors where appropriate to control warehouse credit
 consumption.
 
 Capacity planning without cost controls is incomplete.
+
+Resource monitors apply to virtual warehouse-related credit use and do not cover every serverless or AI service. Use budgets and service-specific metering where applicable. Configure notification ownership and escalation; resource monitors are not a precise real-time hard spending cap.
 
 ## 84.66 Resource Monitor Caution
 
@@ -812,12 +888,16 @@ can suspend compute.
 A cost-control action should not unexpectedly become a production
 outage.
 
+Understand NOTIFY, SUSPEND and SUSPEND_IMMEDIATE before configuring actions: suspension can prevent new work, and immediate suspension can cancel running statements. Evaluate impact to critical SLA, recovery and transaction integrity; agree thresholds with owners and FinOps. Do not suspend production compute automatically solely because a forecast exceeds budget.
+
 ## 84.67 Development Isolation
 
 Separate DEV, TEST, STAGING, and PROD appropriately.
 
 Development experiments should not compete with critical production
 workloads.
+
+Compute isolation alone does not separate sensitive production data from development users. Enforce environment-specific roles, least privilege, masking and approved nonproduction data policies. Restrict warehouse USAGE so workloads cannot silently fall back to the critical production warehouse.
 
 ## 84.68 Ad-Hoc Isolation
 
@@ -874,6 +954,8 @@ Application latency
 Retry rate
 ```
 
+Include an explicit telemetry freshness indicator and separate time windows for recent incident signals versus historical cost/capacity dashboards. Missing data is unknown, not zero.
+
 ## 84.74 Query Volume SQL
 
 ``` sql
@@ -888,6 +970,8 @@ GROUP BY
     WAREHOUSE_NAME
 ORDER BY HOUR, WAREHOUSE_NAME;
 ```
+
+This counts query starts by hour, not query completion or simultaneous concurrency. A NULL warehouse can indicate statements not using a warehouse; filter or report that workload separately. For active applications, compare against request rate and fan-out.
 
 ## 84.75 Queue Trend SQL
 
@@ -904,6 +988,8 @@ GROUP BY
 ORDER BY HOUR, WAREHOUSE_NAME;
 ```
 
+Summed wait seconds can exceed elapsed wall-clock time because queries overlap. This aggregation assigns all wait to the query's start hour; use WAREHOUSE_LOAD_HISTORY for interval-level queue load.
+
 ## 84.76 Execution Trend SQL
 
 ``` sql
@@ -918,6 +1004,36 @@ GROUP BY
     WAREHOUSE_NAME
 ORDER BY HOUR, WAREHOUSE_NAME;
 ```
+
+Summed execution seconds are not warehouse billed seconds or CPU utilization. Complement those trend queries with historical latency distributions and a meter-based cost view:
+
+```sql
+SELECT warehouse_name, query_tag, COUNT(*) AS samples,
+       PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY total_elapsed_time) / 1000 AS p95_total_sec,
+       PERCENTILE_CONT(0.99) WITHIN GROUP (ORDER BY total_elapsed_time) / 1000 AS p99_total_sec,
+       PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY execution_time) / 1000 AS p95_exec_sec,
+       PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY queued_overload_time) / 1000 AS p95_queue_sec
+FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
+WHERE start_time >= DATEADD('day', -7, CURRENT_TIMESTAMP())
+  AND warehouse_name IS NOT NULL
+GROUP BY 1, 2
+ORDER BY p95_queue_sec DESC;
+```
+
+Use all relevant zero-wait queries, consistent SLA cohorts, sample counts and separate error-rate tracking.
+
+```sql
+SELECT DATE_TRUNC('day', start_time) AS usage_day,
+       warehouse_name,
+       SUM(credits_used_compute) AS compute_credits,
+       SUM(credits_used_cloud_services) AS gross_cs_credits
+FROM SNOWFLAKE.ACCOUNT_USAGE.WAREHOUSE_METERING_HISTORY
+WHERE start_time >= DATEADD('day', -30, CURRENT_TIMESTAMP())
+GROUP BY 1, 2
+ORDER BY usage_day, warehouse_name;
+```
+
+Metering is hourly and delayed (typically up to three hours, with cloud-services fields up to six hours). Compare completed reporting periods and reconcile to METERING_DAILY_HISTORY for cloud-services adjustments. Warehouse compute includes idle runtime; gross cloud services is not necessarily billed cloud services.
 
 ## 84.77 Workload Attribution SQL
 
@@ -973,6 +1089,8 @@ Emergency scaling should be controlled.
 Capture why, old configuration, new configuration, start time, owner,
 expected effect, and rollback condition.
 
+Obtain approved change authorization, define explicit maximum capacity and cost exposure, and record a rollback owner/time. Monitor changes against live SLA/error signals; reconcile delayed credits after the test. Do not assume a running query can be transparently moved to another warehouse.
+
 ## 84.83 Temporary Capacity
 
 Temporary scaling should have an explicit expiration or review.
@@ -983,6 +1101,8 @@ Avoid permanent cost drift.
 
 Test with representative data volume, query mix, concurrency,
 application behavior, batch overlap, and retry behavior.
+
+Use an authorized dedicated nonproduction warehouse with synthetic or approved de-identified data and a finite workload. Cap concurrency, duration and credits; abort on safety guardrails. Establish warm/cold cache policy, reproduce realistic traffic bursts and validate correctness, retries and errors. Never run uncontrolled load generation against production.
 
 ## 84.85 Single-Query Tests Are Insufficient
 
@@ -1015,6 +1135,8 @@ Then separately test multi-cluster or workload isolation.
 
 Before a capacity change define target latency, target queue, target
 throughput, and maximum acceptable credits.
+
+Define minimum duration/sample size, throughput, error rate, queue latency, end-to-end latency, data correctness and credit per successful unit. Identify the owner of the sign-off and rollback trigger. Verify scale-out behavior with actual cluster activity.
 
 ## 84.89 Example Acceptance
 
@@ -1086,6 +1208,8 @@ After isolation measure API P95/P99, queue, execution, ETL runtime, BI
 runtime, and total credits.
 
 Do not declare success from latency alone.
+
+For a real migration, grant only required warehouse USAGE, update future application connections or job configuration, drain/complete in-flight work safely, and monitor downstream data consistency. Retain the original configuration as rollback until business acceptance. The scenario is hypothetical, not evidence of a real production change.
 
 ## 84.94 Cost Outcome
 
@@ -1206,6 +1330,8 @@ begin expansion planning.
 ```
 
 Thresholds should be evidence-based and workload-specific.
+
+Specify whether the 20% refers to a fraction of defined peak intervals and how those intervals are measured. Use recent telemetry for fast alerts; delayed Account Usage views are suited to recurring capacity review. At 80% of tested capacity, begin planning, not automatically resizing.
 
 ## 84.101 Capacity Readiness Review
 
@@ -1494,5 +1620,19 @@ After completing this chapter, you should be able to:
 -   Create a 3/6/12-month Snowflake capacity forecast.
 -   Balance SLA, performance, growth, resilience, and cost.
 
-**Chapter 84 --- Snowflake Capacity Planning & Workload Isolation:
-Complete**
+**Chapter 84 --- Documentation validation complete; live SQL execution and load testing pending.**
+
+### Official references
+
+- [Warehouse sizing and Gen1 compute rates](https://docs.snowflake.com/en/user-guide/performance-query-warehouse-size)
+- [Warehouse considerations](https://docs.snowflake.com/en/user-guide/warehouses-considerations)
+- [Multi-cluster warehouses](https://docs.snowflake.com/en/user-guide/warehouses-multicluster)
+- [Warehouse load history](https://docs.snowflake.com/en/sql-reference/account-usage/warehouse_load_history)
+- [Query history](https://docs.snowflake.com/en/sql-reference/account-usage/query_history)
+- [Warehouse metering history](https://docs.snowflake.com/en/sql-reference/account-usage/warehouse_metering_history)
+- [Query attribution history](https://docs.snowflake.com/en/sql-reference/account-usage/query_attribution_history)
+- [Table storage metrics](https://docs.snowflake.com/en/sql-reference/account-usage/table_storage_metrics)
+- [Compute cost](https://docs.snowflake.com/en/user-guide/cost-understanding-compute)
+- [Resource monitors](https://docs.snowflake.com/en/user-guide/resource-monitors)
+- [Warehouse cost controls](https://docs.snowflake.com/en/user-guide/cost-controlling-controls)
+
