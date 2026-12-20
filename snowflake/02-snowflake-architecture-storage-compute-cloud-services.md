@@ -4,6 +4,14 @@
 **Part:** 1 — Foundations & Architecture  
 **Goal:** Understand how Snowflake processes workloads and how the storage, compute, and cloud services layers affect performance, scalability, isolation, and cost.
 
+## Learning objectives and prerequisites
+
+By the end of this chapter, you should be able to explain **what** Snowflake's three architecture layers do, **how** a query moves through them, **why** warehouse isolation affects concurrency and cost, and **how** to validate a small implementation safely.
+
+**Prerequisites:** Basic SQL and Chapter 01. For the optional lab, use an isolated training account and a least-privilege role with permission to create and use warehouses. Creating or resuming compute can incur charges. All SQL here is **statically reviewed**, not live-executed during this editorial pass.
+
+**Implementation path:** Identify the layer responsible for a workload → create isolated compute → inspect the session and warehouse state → compare query evidence → suspend or clean up lab-owned compute.
+
 ## 1. Architecture Overview
 
 ```text
@@ -38,7 +46,7 @@
               +--------------------------+
 ```
 
-The key architectural idea is that storage, compute, and cloud services are separate layers managed by Snowflake.
+The key architectural idea is that storage, compute, and cloud services are separate layers managed by Snowflake. **Why this matters:** storing more data does not require permanently running a larger query warehouse; different teams can choose compute suited to their workloads. This separation does not eliminate shared account-level constraints, data access controls, or the need for cost governance.
 
 ## 2. Storage Layer
 
@@ -89,7 +97,7 @@ FROM CLAIMS
 WHERE SERVICE_DATE = '2026-01-06';
 ```
 
-Snowflake may be able to prune partitions whose metadata proves they cannot contain qualifying rows.
+Snowflake may be able to prune partitions whose metadata proves they cannot contain qualifying rows. **Implementation detail:** micro-partitions are managed automatically, not user-created partitions. Their metadata can enable pruning, but selectivity, data distribution, and the shape of predicates determine how much data is skipped.
 
 ```text
 MP1    MP2    MP3    MP4
@@ -114,7 +122,7 @@ Virtual warehouses provide compute for queries and DML.
        ETL jobs        BI queries      Application
 ```
 
-Warehouses can access common data while providing independent compute resources.
+Warehouses can access common data while providing independent compute resources. **Operational distinction:** warehouse separation helps isolate CPU/memory and warehouse queues, but it does not create separate copies of tables or bypass access controls. Each warehouse must still be monitored and cost-managed.
 
 ## 5. Workload Isolation
 
@@ -136,7 +144,7 @@ Reporting    -> REPORTING_WH
 Application  -> APP_WH
 ```
 
-This can improve workload isolation, monitoring, and cost attribution.
+This can improve workload isolation, monitoring, and cost attribution. **When to use it:** separate workloads with different latency, scheduling, or cost ownership needs. **When not to:** a tiny, infrequent workload may not justify additional warehouse management overhead.
 
 ## 6. Warehouse Scaling
 
@@ -176,7 +184,7 @@ It can help individual workloads that benefit from additional compute/memory.
        Cluster 1 Cluster 2 Cluster 3
 ```
 
-Multi-cluster warehouses primarily address concurrency.
+Multi-cluster warehouses primarily address concurrency. They do not guarantee that one slow query becomes faster. Availability and behavior depend on Snowflake edition and warehouse configuration; validate entitlement and cost before enabling additional clusters.
 
 ```text
 Slow individual query
@@ -222,7 +230,7 @@ Inspect:
 SHOW WAREHOUSES;
 ```
 
-Warehouse lifecycle configuration affects both compute consumption and cache behavior.
+Warehouse lifecycle configuration affects both compute consumption and cache behavior. A suspended warehouse does not consume warehouse compute credits while suspended, but storage and other applicable Snowflake services may still incur charges.
 
 ## 9. Warehouse Cache
 
@@ -240,7 +248,7 @@ Aggressive suspension can reduce idle cost but can also reduce warehouse cache r
 
 ## 10. Cloud Services Layer
 
-Cloud services coordinate activities including authentication, authorization, metadata management, query parsing/optimization, and transaction coordination.
+Cloud services coordinate activities including authentication, authorization, metadata management, query parsing/optimization, and transaction coordination. Some metadata-oriented statements can be served without the same warehouse execution path as a data-scanning query; the diagram below is a simplified model rather than a universal execution sequence.
 
 Simplified flow:
 
@@ -456,6 +464,66 @@ After pruning, a virtual warehouse performs the scan, filtering, joins, and aggr
 **How to verify:** Open Query Profile for a representative query and compare partitions scanned versus total partitions, bytes scanned, elapsed time, queueing, and spilling. Compare repeated executions carefully: persisted result reuse and warehouse caching can change timings.
 
 **Production decision:** Improve selective predicates and join logic first. Consider a larger warehouse for resource-bound queries and multi-cluster compute for sustained concurrency, subject to edition and cost controls.
+
+## Guided implementation: observe the architecture
+
+The following exercise is deliberately small. It does **not** benchmark concurrency or prove that one warehouse size is better than another.
+
+**Step 1 — Confirm the session before creating anything.**
+
+```sql
+SELECT CURRENT_ACCOUNT_NAME(), CURRENT_USER(), CURRENT_ROLE(), CURRENT_WAREHOUSE();
+SHOW WAREHOUSES;
+```
+
+**Why:** Confirm the training account, authorized role, and absence of naming conflicts. If any `TUTORIAL_*` warehouse already belongs to another user or process, choose different names rather than replacing it.
+
+**Step 2 — Create three independent X-Small warehouses** using the isolated lab statements in Section 17. Each warehouse provides a separate compute pool but no separate copy of the underlying data.
+
+**Step 3 — Select compute and inspect the active context.**
+
+```sql
+USE WAREHOUSE TUTORIAL_ETL_WH;
+SELECT CURRENT_WAREHOUSE() AS ACTIVE_WAREHOUSE;
+
+USE WAREHOUSE TUTORIAL_REPORTING_WH;
+SELECT CURRENT_WAREHOUSE() AS ACTIVE_WAREHOUSE;
+```
+
+**Expected result:** The first statement returns `TUTORIAL_ETL_WH` and the second returns `TUTORIAL_REPORTING_WH`. This verifies session selection, **not** that two workloads ran concurrently.
+
+**Step 4 — Inspect warehouse configuration.**
+
+```sql
+SHOW WAREHOUSES;
+```
+
+Review warehouse size, state, and auto-suspend configuration for the three lab objects. A warehouse can be created suspended and later resume when a query needs compute.
+
+**Step 5 — Diagnose a real slow query without guessing.**
+
+In Snowsight Query History, open an authorized representative query and inspect its Query Profile. Record total duration, queueing, partitions scanned versus total, bytes scanned, and spilling. Compare runs with similar inputs and cache conditions. A large partition scan suggests different work from long queueing; only resize after identifying the dominant bottleneck.
+
+**Step 6 — Clean up** using Section 18, after confirming that these are your own lab warehouses. Never drop an existing application warehouse merely because its name resembles a tutorial object.
+
+## Production implementation checklist
+
+- **Identity and privileges:** Use dedicated workload roles and grant only required warehouse `USAGE` and object access.
+- **Cost:** Select appropriate warehouse size, auto-suspend, and monitoring. Multiple active warehouses can increase consumption; multi-cluster scale-out adds potential compute cost.
+- **Performance:** Diagnose partition pruning, queueing, spill, compilation, and query shape independently before changing size or cluster count.
+- **Isolation:** Separate ingestion, reporting, and latency-sensitive application compute when justified by workload evidence.
+- **Observability:** Use Query Profile and authorized recent query history for active incidents; treat delayed account usage views as historical evidence.
+- **Change management:** Test changes in non-production, record before/after latency and credit use, and define a rollback to the previous warehouse configuration.
+
+## Validation and review status
+
+| Gate | Status |
+|---|---|
+| Concept and architecture explanation | Documentation reviewed |
+| Implementation examples and expected behavior | Statically reviewed |
+| Live Snowflake SQL execution | Deferred |
+| Workload-specific performance and cost benchmark | Not performed |
+| Production change approval | Not implied |
 
 ## Production Takeaways
 
