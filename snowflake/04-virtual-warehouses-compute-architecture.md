@@ -6,6 +6,14 @@
 
 A Snowflake virtual warehouse is a cluster of compute resources used to execute queries and DML. Warehouses can be resized, suspended, and resumed independently of persistent table storage.
 
+## Learning objectives and prerequisites
+
+By the end of this chapter, you should be able to explain what virtual warehouses provide, distinguish **scale up** from **scale out**, choose auto-suspend settings, compare warehouse caching with persisted query results, and validate compute changes using operational evidence.
+
+**Prerequisites:** Chapters 01–03, basic Snowflake SQL, and access to an isolated training account. To run the optional lab, use a role with the required `CREATE WAREHOUSE`, `USAGE`, and warehouse-management privileges. Warehouse starts and queries can incur credits. Multi-cluster warehouses require **Enterprise Edition or higher**. The SQL in this chapter is statically reviewed; live execution is deferred.
+
+**Implementation flow:** Inspect identity and existing warehouses → create a uniquely named X-Small lab warehouse → verify its properties → demonstrate lifecycle and optional resizing → restore the baseline → suspend and safely clean up.
+
 ## 1. What Is a Virtual Warehouse?
 
 ```text
@@ -41,7 +49,7 @@ X-Small
 ...
 ```
 
-For standard warehouse sizes, each size step generally provides approximately twice the compute resources and approximately twice the credit rate of the previous size.
+For **first-generation (Gen1) standard warehouses**, each full size step generally doubles both the available compute resources and the credit rate. **Do not assume this table describes every warehouse generation or type**: Gen2 and other warehouse configurations can have different pricing and resource characteristics. Consult the current service consumption table for your account and region.
 
 Example:
 
@@ -51,6 +59,9 @@ CREATE WAREHOUSE ETL_WH
 ```
 
 ## 3. Create a Production-Style Warehouse
+
+**Illustrative only — do not execute this generic `ETL_WH` example in a shared account.** The warehouse name might already be used by an application, and a Medium warehouse can incur significant credits if resumed. Use the isolated `TUTORIAL_COMPUTE_WH` lab in Section 22 instead. `CREATE WAREHOUSE` requires appropriate account-level privileges.
+
 
 ```sql
 CREATE WAREHOUSE ETL_WH
@@ -86,7 +97,7 @@ Running
 Suspended
 ```
 
-Commands:
+The following commands are **administration examples**, not instructions to change a production warehouse. Resuming and resizing can increase costs; confirm ownership and obtain change approval first.
 
 ```sql
 ALTER WAREHOUSE ETL_WH RESUME;
@@ -184,7 +195,7 @@ Large      8x
 X-Large   16x
 ```
 
-Warehouse usage is billed per second after a minimum charge each time a warehouse starts. Check current Snowflake pricing/compute documentation for exact billing behavior.
+For standard warehouses, usage is generally billed per second with a **60-second minimum each time a warehouse starts**. The size multipliers above illustrate **Gen1 standard** credit rates, not universal pricing for Gen2 or other compute types. Check the current Snowflake service consumption table and your contract for applicable rates.
 
 ## 9. Scale Up
 
@@ -288,7 +299,7 @@ CREATE WAREHOUSE REPORTING_WH
     INITIALLY_SUSPENDED = TRUE;
 ```
 
-Multi-cluster warehouse availability depends on Snowflake edition. Verify current edition requirements before adopting it.
+**Enterprise Edition or higher is required.** This is an illustrative configuration, not part of the lab. Each additional running cluster can consume additional compute credits. Snowflake documentation also states that **newly created multi-cluster warehouses enable Query Acceleration Service by default**; check `ENABLE_QUERY_ACCELERATION` and its potential charges when reviewing the configuration. Do not enable multi-cluster or QAS in production without a workload justification, cost controls, and approval.
 
 ## 14. Scaling Policies
 
@@ -504,6 +515,20 @@ Sizing decision
 
 ## 22. Hands-On Lab
 
+### Why this implementation matters
+
+A virtual warehouse supplies compute to execute SQL; creating or switching warehouses does not duplicate persistent tables. This lab demonstrates how to manage compute independently from storage and how to confirm the active warehouse. It does **not** prove that a larger warehouse is faster or that multi-cluster concurrency improves performance.
+
+**Before starting, inspect your session and any name conflict:**
+
+```sql
+SELECT CURRENT_ACCOUNT_NAME(), CURRENT_USER(), CURRENT_ROLE(), CURRENT_WAREHOUSE();
+SHOW WAREHOUSES LIKE 'TUTORIAL_COMPUTE_WH';
+```
+
+If the warehouse already exists and is not exclusively yours, stop and choose a different lab name. Do not resize or drop it.
+
+
 **Prerequisites:** Use a dedicated training account and a role with warehouse creation/alteration privileges. This chapter uses `TUTORIAL_COMPUTE_WH` to avoid colliding with Chapter 01's `TUTORIAL_WH`. Verify that the name is unused before setup. The temporary resize from XSMALL to SMALL is for demonstration and may change compute cost; the lab returns the warehouse to XSMALL before suspending it.
 
 
@@ -534,7 +559,22 @@ SET WAREHOUSE_SIZE = 'XSMALL';
 ALTER WAREHOUSE TUTORIAL_COMPUTE_WH SUSPEND;
 ```
 
-## 23. Cleanup
+## 23. Validation, troubleshooting, and cleanup
+
+### Expected lab evidence
+
+After the `USE WAREHOUSE` statement, `CURRENT_WAREHOUSE()` should return `TUTORIAL_COMPUTE_WH`. `SHOW WAREHOUSES LIKE 'TUTORIAL_COMPUTE_WH'` should show the configured size and suspension settings; after resizing to `SMALL`, confirm the size changed, then verify it returns to `XSMALL` before cleanup.
+
+For a production workload, collect baseline and after-change evidence rather than relying on a successful `ALTER WAREHOUSE` statement. Compare query execution time, queued time, spill, scanned partitions, concurrency, and credits over representative periods.
+
+### Troubleshooting
+
+- **Insufficient privileges:** Check the active role and warehouse ownership/management grants; do not switch to `ACCOUNTADMIN` as a routine workaround.
+- **Warehouse does not resume:** Check `AUTO_RESUME`, suspension state, permissions, and resource monitor restrictions.
+- **Queries remain slow after resize:** Examine query profile, join expansion, pruning, spilling, and compilation; a larger warehouse cannot correct an inefficient query.
+- **Costs increase unexpectedly:** Check repeated resume cycles, running clusters, warehouse generation, Query Acceleration Service, and account usage metering.
+
+### Cleanup
 
 **Safety:** Drop only the warehouse created for this chapter after verifying it is not used by another learner or application. If setup failed because the name already existed, do not run this cleanup against the pre-existing warehouse.
 
@@ -552,6 +592,22 @@ A dashboard query takes 90 seconds. Before resizing its warehouse, separate **qu
 
 **Production connection:** Tag queries, monitor warehouse metering and queueing trends, use resource monitors where appropriate, and obtain change approval before resizing shared production compute.
 
+## Production implementation checklist
+
+- **Access control:** Use dedicated warehouse roles and least privilege. Separate data-object grants from warehouse compute privileges.
+- **Sizing:** Measure representative queries before and after resizing; do not infer optimal sizing from warehouse size alone.
+- **Concurrency:** Use workload isolation or Enterprise Edition multi-cluster warehouses when queueing evidence supports it.
+- **Billing:** Consider the per-start minimum, auto-suspend trade-offs, additional clusters, QAS, and the applicable warehouse generation.
+- **Operations:** Monitor queueing, spilling, credits, warehouse state, and application latency. Document rollback to the prior size and settings.
+- **Change safety:** Obtain approval before altering shared warehouses; run examples only in a dedicated lab.
+
+## Review and execution status
+
+- **Concepts and references:** Reviewed and expanded using current official Snowflake documentation.
+- **SQL:** Static editorial review; no live execution in this pass.
+- **Performance claims:** Illustrative only; no benchmark or account-specific cost measurement performed.
+- **Production certification:** Requires environment-specific validation and change approval.
+
 ## Production Takeaways
 
 - Separate workloads where isolation matters.
@@ -564,9 +620,9 @@ A dashboard query takes 90 seconds. Before resizing its warehouse, separate **qu
 
 ## Technical references
 
-- Warehouse overview: https://docs.snowflake.com/en/user-guide/warehouses-overview
+- Warehouse overview, Gen1/Gen2 distinctions, and billing: https://docs.snowflake.com/en/user-guide/warehouses-overview
 - Warehouse considerations: https://docs.snowflake.com/en/user-guide/warehouses-considerations
-- Multi-cluster warehouses: https://docs.snowflake.com/en/user-guide/warehouses-multicluster
+- Multi-cluster warehouses, Enterprise Edition, and Query Acceleration Service defaults: https://docs.snowflake.com/en/user-guide/warehouses-multicluster
 - Compute cost: https://docs.snowflake.com/en/user-guide/cost-understanding-compute
 - Query history: https://docs.snowflake.com/en/sql-reference/account-usage/query_history
 - Warehouse metering history: https://docs.snowflake.com/en/sql-reference/account-usage/warehouse_metering_history
