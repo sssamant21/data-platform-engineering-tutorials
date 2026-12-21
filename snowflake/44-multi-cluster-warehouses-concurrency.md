@@ -1,5 +1,16 @@
 # 44 — Multi-Cluster Warehouses & Concurrency
 
+**Review status:** Technical documentation and SQL reviewed statically. Live SQL execution deferred.
+
+## Learning objectives
+
+- Diagnose warehouse contention independently of execution and provisioning delays.
+- Configure and evaluate multi-cluster auto-scale and maximized modes.
+- Correlate query telemetry, warehouse load, scaling events and metered credits.
+- Perform a controlled scale-out experiment and define safe rollback criteria.
+
+Prerequisites: Chapters 39–43, Snowflake Enterprise Edition or higher, an authorized warehouse administration role, and approved monitoring access. This chapter addresses multi-cluster standard warehouses, not Adaptive Warehouse sizing.
+
 ## Overview
 
 Snowflake virtual warehouses provide compute resources for executing queries and data-processing workloads.
@@ -133,7 +144,7 @@ Available execution resources
 
 The exact number of queries that can execute simultaneously is not a universal fixed number.
 
-It depends on workload characteristics and Snowflake execution behavior.
+It depends on workload characteristics and Snowflake execution behavior. The warehouse parameter MAX_CONCURRENCY_LEVEL defaults to 8, but is not an exact simultaneous-query limit: light statements can occupy fractional capacity and resource-intensive statements may require more. Lowering the parameter can improve an individual statement's resource allocation while increasing queueing or triggering more clusters in auto-scale mode. Do not change it and cluster counts together in a benchmark.
 
 ---
 
@@ -203,9 +214,7 @@ Execution     = 5 seconds
 Queue         = 40 seconds
 ```
 
-The query itself is not the primary performance problem.
-
-The concurrency environment is.
+If the 40 seconds are overload queueing, the primary observed bottleneck is warehouse contention. If they are provisioning or repair time, adding clusters may not help. Inspect the exact timing fields before drawing a conclusion.
 
 ---
 
@@ -316,7 +325,7 @@ PRODUCTION_BI_WH
 C1      C2  C3
 ```
 
-The application does not need to choose a cluster.
+The application does not need to choose a cluster. Snowflake dispatches work across available clusters; the warehouse remains the logical access and billing boundary. A role requires USAGE on the warehouse and separate privileges on the data objects. Cluster routing is not a method of isolating tenants or workloads within that warehouse.
 
 ---
 
@@ -351,7 +360,7 @@ Conceptually:
 MIN_CLUSTER_COUNT = 1
 ```
 
-This defines the lower bound for active warehouse clusters according to the current Snowflake multi-cluster behavior.
+This is the minimum cluster count while the warehouse is active (outside provisioning, failure or shutdown transitions). A fully suspended warehouse has zero active clusters; auto-resume starts the warehouse again. MIN_CLUSTER_COUNT must be at least 1 and no greater than MAX_CLUSTER_COUNT.
 
 ---
 
@@ -376,7 +385,7 @@ Maximum = 5
 1 <= active clusters <= 5
 ```
 
-depending on configuration and workload.
+while active and after transitions settle. MAX_CLUSTER_COUNT defaults to 1, and values greater than 1 require Enterprise Edition or higher. The supported maximum depends on warehouse size; check current documented limits before choosing it.
 
 ---
 
@@ -438,7 +447,7 @@ MAX_CLUSTER_COUNT = 3
 
 This represents a maximized-style configuration rather than dynamically varying between one and three clusters.
 
-Validate exact current Snowflake terminology and behavior before production configuration.
+This is Snowflake's Maximized mode: all three clusters run when the warehouse is active. Auto-suspend can still suspend the whole warehouse, and scaling policy does not drive per-cluster elasticity in Maximized mode. A 1/1 configuration is a single-cluster warehouse.
 
 ---
 
@@ -498,7 +507,7 @@ STANDARD
 ECONOMY
 ```
 
-The exact current behavior and timing rules should always be validated against Snowflake documentation.
+The policies apply only to Auto-scale mode; STANDARD is the default. They govern cluster start/stop decisions, not individual query scheduling guarantees.
 
 ---
 
@@ -520,7 +529,7 @@ Potential queueing
 Additional cluster
 ```
 
-This can provide better responsiveness at potentially higher compute cost.
+Snowflake can add capacity upon overload queueing or anticipated lack of capacity. With a maximum of ten clusters or fewer it expands one cluster at a time; with a higher ceiling it can add multiple clusters together. After sustained low demand, it removes lightly used clusters after their running work completes. Provisioning is not instantaneous, and low latency is not guaranteed.
 
 ---
 
@@ -542,7 +551,7 @@ Use existing capacity more aggressively
 Scale when justified
 ```
 
-This can reduce cluster expansion but may permit more queueing.
+Snowflake generally starts another cluster only if it estimates at least six minutes of work for it; it can mark the least-loaded cluster for shutdown when estimated remaining work drops below six minutes. This can reduce expansion but may increase tail latency. These are estimated-load decisions, not a fixed six-minute delay before every query.
 
 ---
 
@@ -555,7 +564,7 @@ This can reduce cluster expansion but may permit more queueing.
 | Standard | Performance / lower queueing |
 | Economy | Compute efficiency / fewer additional clusters |
 
-The exact scaling conditions are controlled by Snowflake and should not be reduced to a simplistic fixed threshold.
+Select policy against service objectives and measured workload; the documented policy behavior does not promise a particular threshold, startup time or number of simultaneously running statements.
 
 ---
 
@@ -581,22 +590,26 @@ Always validate using the real workload.
 
 # Part 23 — Multi-Cluster DDL
 
-## 24. Conceptual Configuration
+## 24. Configuration example
 
-A multi-cluster warehouse configuration can conceptually resemble:
+For an authorized Enterprise-or-higher sandbox administrator, choose an unused name and confirm the approved credit budget before creating this warehouse:
 
 ```sql
+SHOW WAREHOUSES LIKE 'PRODUCTION_BI_WH';
+
 CREATE WAREHOUSE production_bi_wh
-WITH
+    WAREHOUSE_TYPE = STANDARD
     WAREHOUSE_SIZE = 'MEDIUM'
     MIN_CLUSTER_COUNT = 1
     MAX_CLUSTER_COUNT = 4
     SCALING_POLICY = 'STANDARD'
     AUTO_SUSPEND = 300
-    AUTO_RESUME = TRUE;
+    AUTO_RESUME = TRUE
+    INITIALLY_SUSPENDED = TRUE
+    ENABLE_QUERY_ACCELERATION = FALSE;
 ```
 
-Validate current Snowflake syntax, feature availability, edition requirements, and defaults before production execution.
+This is an illustrative configuration, not a universal production recommendation. Stop if the name exists; choose a unique approved sandbox name when practicing. QAS is explicitly disabled for a warehouse-only benchmark because new standard warehouses may enable QAS by default under the 2026_06 behavior change. In actual production, record and approve the desired QAS setting separately. Verify warehouse type, generation and parameters; assign resource monitor, ownership and grants according to policy.
 
 ---
 
@@ -612,7 +625,7 @@ SET
     SCALING_POLICY = 'STANDARD';
 ```
 
-Use approved change management before modifying production warehouse capacity.
+Use approved change management before modifying production capacity. First capture SHOW WAREHOUSES LIKE 'PRODUCTION_BI_WH' and associated parameters with the proper MODIFY or OWNERSHIP privileges. After the change, repeat SHOW WAREHOUSES; inspect the configured range and actual running-cluster state. A raised maximum permits expansion rather than immediately starting all clusters. A reduced maximum may take time to drain running work. Preserve size, generation, QAS and other settings during a cluster-only test.
 
 ---
 
@@ -620,7 +633,7 @@ Use approved change management before modifying production warehouse capacity.
 
 ## 26. Feature Availability
 
-Multi-cluster warehouse capabilities can depend on Snowflake edition and current product behavior.
+Multi-cluster warehouses require Enterprise Edition or higher. If not available, isolate and route workloads across independent single-cluster warehouses. Account administrators should also check supported warehouse sizes, generation and current limits.
 
 Before designing around multi-cluster warehouses, verify:
 
@@ -659,7 +672,7 @@ is different from:
 1 × XLARGE cluster
 ```
 
-Even when total theoretical compute appears comparable, the workload behavior can differ significantly.
+For illustrative Gen1 standard rates, four Medium clusters at 4 credits/hour each and one X-Large cluster at 16 credits/hour have the same combined running compute rate. Their workload behavior can differ: the former supplies independent clusters for more concurrent queries, the latter provides more resources to a single query. Real credit utilization depends on active durations and applicable generation rates.
 
 ---
 
@@ -737,7 +750,26 @@ Snowflake Query History provides important workload telemetry.
 
 Capture fields related to query start/end time, execution time, warehouse, warehouse size, queueing, bytes scanned, and rows produced.
 
-Exact column names should be verified against the current Snowflake Query History interface.
+Use a role with approved access to ACCOUNT_USAGE and a separate monitoring warehouse. Analyze successful representative queries by time bucket (submission start), warehouse and query family:
+
+```sql
+SELECT TIME_SLICE(start_time::TIMESTAMP_NTZ, 15, 'MINUTE') AS bucket_start,
+       warehouse_id, warehouse_name, warehouse_size,
+       COUNT(*) AS successful_queries,
+       APPROX_PERCENTILE(total_elapsed_time, 0.95)/1000 AS elapsed_p95_s,
+       APPROX_PERCENTILE(execution_time, 0.95)/1000 AS execution_p95_s,
+       APPROX_PERCENTILE(queued_overload_time, 0.95)/1000 AS overload_p95_s,
+       APPROX_PERCENTILE(queued_provisioning_time, 0.95)/1000 AS provisioning_p95_s,
+       SUM(queued_overload_time)/1000 AS total_overload_seconds
+FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
+WHERE start_time >= DATEADD(day, -7, CURRENT_TIMESTAMP())
+  AND warehouse_name = 'PRODUCTION_BI_WH'
+  AND execution_status = 'success'
+GROUP BY 1, 2, 3, 4
+ORDER BY bucket_start;
+```
+
+Use a consistent session timezone for historical windows; use UTC for comparisons across regions. This groups statements by start time, not concurrent execution occupancy. Query History can lag up to 45 minutes. Review failure/cancellation counts separately (cancellation can be identified by error message), and break down mixed query families using QUERY_PARAMETERIZED_HASH or QUERY_TAG. Use Snowsight or the authorized Information Schema history functions for more recent evidence.
 
 ---
 
@@ -749,7 +781,7 @@ A key metric for concurrency analysis is time spent queued because warehouse exe
 
 Snowflake exposes queue-related timing in query telemetry.
 
-Use the exact current field names from Snowflake documentation.
+Use QUEUED_OVERLOAD_TIME to quantify overload waiting. QUEUED_PROVISIONING_TIME, QUEUED_REPAIR_TIME, TRANSACTION_BLOCKED_TIME and COMPILATION_TIME distinguish other states. All these timing fields are milliseconds. Do not calculate execution time as total elapsed minus only overload time.
 
 ---
 
@@ -807,7 +839,20 @@ Analyze workload in intervals such as:
 
 depending on workload.
 
-Daily averages can hide short but severe concurrency spikes.
+Daily averages can hide short but severe concurrency spikes. Inspect 5-minute warehouse load history:
+
+```sql
+SELECT start_time, end_time, warehouse_id, warehouse_name,
+       avg_running, avg_queued_load, avg_queued_provisioning, avg_blocked
+FROM SNOWFLAKE.ACCOUNT_USAGE.WAREHOUSE_LOAD_HISTORY
+WHERE start_time >= DATEADD(day, -7, CURRENT_TIMESTAMP())
+  AND warehouse_name = 'PRODUCTION_BI_WH'
+ORDER BY start_time;
+```
+
+These are time-weighted average numbers of queries in each state, not CPU utilization percentages or peak concurrent sessions. The view can lag up to three hours; a query spanning intervals contributes to each relevant interval. Use the documented Information Schema warehouse load history function or Snowsight for recent incident evidence.
+
+For a precise peak concurrent-query analysis, compute overlapping statement intervals or use monitoring telemetry at appropriate resolution. Do not confuse the number of statements submitted in a 15-minute bucket with simultaneous execution.
 
 ---
 
@@ -998,7 +1043,7 @@ Otherwise, cache effects can be mistaken for concurrency improvements or regress
 
 Auto-suspend remains important for multi-cluster warehouses.
 
-The exact relationship between warehouse suspension, individual cluster shutdown, and scaling behavior should be understood from current Snowflake documentation.
+Auto-suspend and auto-resume apply to the entire warehouse, not each individual cluster. In auto-scale mode, clusters above the minimum are removed according to the scaling policy; warehouse auto-suspend occurs after the minimum running clusters become idle for the configured interval. In maximized mode, the entire warehouse can suspend when inactive. AUTO_SUSPEND is expressed in seconds; 0 or NULL disables it. Resuming incurs provisioning and cold-cache effects, so do not assume a high minimum guarantees zero startup latency.
 
 ---
 
@@ -1020,7 +1065,7 @@ Compute credits
 More compute credits
 ```
 
-The exact consumption depends on warehouse size, active duration, and Snowflake billing rules.
+Meter each cluster's actual running interval, with a 60-second minimum for newly provisioned compute and per-second billing thereafter. Example: a Gen1 Medium warehouse (4 credits/hour per active cluster) runs for a 90-minute window; cluster 1 runs all 90 minutes, cluster 2 for 30 minutes, cluster 3 for 15 minutes. Estimated compute credits = 6 + 2 + 1 = 9. All three running for the full window would cost 18 credits. The configured maximum is a rate/capacity guardrail, not a budget or daily spending limit. Use applicable warehouse generation rates, actual billing evidence and contract price. QAS credits are billed separately; warehouse resource monitors do not cover them.
 
 ---
 
@@ -1046,7 +1091,7 @@ Queue P95     = 1 sec
 
 The performance improvement may be substantial.
 
-Now measure the additional credits.
+Now measure the additional credits. Collect equal workload volumes and query mix, time windows, successful requests and failures. P95 values of component times cannot simply be added or subtracted to derive P95 dashboard latency. Measure dashboard latency at the application layer.
 
 ---
 
@@ -1062,7 +1107,23 @@ Credits / active user
 Credits / 1,000 queries
 ```
 
-This provides better context than warehouse credits alone.
+This provides better context than warehouse credits alone. For example, if a comparable workload completes 10,000 refreshes at 100 credits before and 125 credits afterward, compute credits per 1,000 refreshes increase from 10 to 12.5. Compare both with the SLA and incremental business value. For warehouse-wide compute and idle costs:
+
+```sql
+SELECT warehouse_id, warehouse_name,
+       SUM(credits_used_compute) AS compute_credits,
+       CASE WHEN COUNT(credits_attributed_compute_queries) = COUNT(*)
+            THEN SUM(credits_used_compute) -
+                 SUM(credits_attributed_compute_queries)
+       END AS idle_compute_credits
+FROM SNOWFLAKE.ACCOUNT_USAGE.WAREHOUSE_METERING_HISTORY
+WHERE start_time >= DATEADD(day, -7, CURRENT_DATE())
+  AND end_time <= CURRENT_DATE()
+  AND warehouse_name = 'PRODUCTION_BI_WH'
+GROUP BY warehouse_id, warehouse_name;
+```
+
+Allow up to three hours for compute metering and six hours for attribution; missing attribution is not zero. Include QAS separately using QUERY_ACCELERATION_HISTORY if enabled. Cloud-services and other account costs are outside this compute-only calculation. For matched experiments, compare full metering windows (avoid overlapping hourly buckets).
 
 ---
 
@@ -1137,6 +1198,10 @@ SLA:
 
 A workload is a stronger scale-out candidate when queries are individually efficient, queueing occurs under concurrency, queueing affects SLA, and concurrency is legitimate business demand.
 
+---
+
+# Part 57 — Workloads Unsuitable for Scale-Out
+
 ## 60. Poor Candidate
 
 Multi-cluster may be a weak first response when one query dominates the warehouse, queries have poor pruning, join explosion exists, remote spill dominates, bad SQL dominates, or concurrency is caused by avoidable scheduling.
@@ -1171,7 +1236,7 @@ SLA target
 
 ## 65. Step 5
 
-Enable in a controlled environment or change window.
+Enable in a controlled environment or change window using the verified ALTER WAREHOUSE statement in section 25. Record a pre-change snapshot including actual min/max, policy, WH size, QAS, generation, concurrency parameter, ownership and resource monitor; establish an owner and explicit observation period.
 
 ## 66. Step 6
 
@@ -1209,7 +1274,17 @@ Cost guardrail: daily warehouse credits must remain within approved budget.
 
 ## 69. Define Before Production
 
-Examples include no meaningful queue reduction, no SLA improvement, unexpected cost increase, application regression, or operational instability.
+Examples include no meaningful queue reduction, no SLA improvement, unexpected cost increase, application regression, or operational instability. For an example prior 1/1 STANDARD baseline only:
+
+```sql
+ALTER WAREHOUSE production_bi_wh SET
+    MIN_CLUSTER_COUNT = 1
+    MAX_CLUSTER_COUNT = 1
+    SCALING_POLICY = 'STANDARD';
+SHOW WAREHOUSES LIKE 'PRODUCTION_BI_WH';
+```
+
+Restore the actual captured baseline if different. Existing work may drain as capacity contracts; do not suspend or abort production sessions just to speed rollback. Recheck query performance, errors and credit usage afterwards.
 
 ---
 
@@ -1228,7 +1303,7 @@ Warehouse size
 Workload mix
 ```
 
-The warehouse may already be at its configured maximum.
+The warehouse may already be at its configured maximum. Check SHOW WAREHOUSES for configured and started clusters and recent provisioning, then use warehouse events for historical corroboration. Distinct CLUSTER_NUMBER values in Query History show clusters that executed statements, not all running clusters. Avoid interpreting a temporarily provisioning cluster as immediately available.
 
 ---
 
@@ -1399,6 +1474,10 @@ Cost impact:
 
 Track peak concurrency, P95 concurrency, queue P95, queue P99, active clusters, and credits over time.
 
+---
+
+# Part 73 — Demand Growth Example
+
 ## 82. Trend Example
 
 ```text
@@ -1427,6 +1506,19 @@ Do not operate permanently at maximum configured capacity if the SLA requires pr
 ## 84. Recommended Metrics
 
 Track warehouse, warehouse size, min/max clusters, scaling policy, active clusters, query count, concurrency, queue percentiles, execution percentiles, credits/hour, credits/day, and SLA violations.
+
+Correlate cluster lifecycle and stable warehouse state:
+
+```sql
+SELECT timestamp, warehouse_name, cluster_number, event_name,
+       event_reason, event_state, size, cluster_count
+FROM SNOWFLAKE.ACCOUNT_USAGE.WAREHOUSE_EVENTS_HISTORY
+WHERE warehouse_name = 'PRODUCTION_BI_WH'
+  AND timestamp >= DATEADD(day, -7, CURRENT_TIMESTAMP())
+ORDER BY timestamp DESC;
+```
+
+WAREHOUSE_CONSISTENT events report the resulting stable size and cluster count; do not count every STARTED event as a new active cluster. Related events may share timestamps, and Account Usage can lag three hours. Use actual metering for billing instead of estimating charges solely from event intervals.
 
 ---
 
@@ -1574,28 +1666,54 @@ Actual configuration must be based on measured workload and current Snowflake ca
 
 # Part 85 — Hands-On Lab
 
-## 98. Objective
+## 98. Objective and safety preflight
 
-Observe concurrency and queueing behavior using a controlled non-production warehouse.
+Use a disposable non-production session and Enterprise-or-higher account. Approve a maximum of two clusters, bounded session count, query repetitions, wall-clock test window, row count and credit budget. An authorized administrator creates lab resources; worker sessions receive only required privileges. Do not run against production.
 
-Do not generate uncontrolled load against a shared or production warehouse.
+```sql
+SELECT CURRENT_ACCOUNT(), CURRENT_ROLE(), CURRENT_WAREHOUSE(),
+       CURRENT_DATABASE(), CURRENT_SCHEMA();
+SHOW DATABASES LIKE 'CONCURRENCY_LAB';
+SHOW WAREHOUSES LIKE 'CONCURRENCY_LAB_WH';
+```
+
+Stop if either name exists or availability is uncertain. Choose approved unique names consistently; do not use CREATE OR REPLACE or reuse an existing object. Stop on setup errors. Create compute before any data load:
+
+```sql
+CREATE WAREHOUSE concurrency_lab_wh
+    WAREHOUSE_TYPE = STANDARD
+    WAREHOUSE_SIZE = 'XSMALL'
+    MIN_CLUSTER_COUNT = 1
+    MAX_CLUSTER_COUNT = 1
+    SCALING_POLICY = 'STANDARD'
+    AUTO_SUSPEND = 60
+    AUTO_RESUME = TRUE
+    INITIALLY_SUSPENDED = TRUE
+    ENABLE_QUERY_ACCELERATION = FALSE
+    STATEMENT_TIMEOUT_IN_SECONDS = 180
+    STATEMENT_QUEUED_TIMEOUT_IN_SECONDS = 60;
+
+USE WAREHOUSE concurrency_lab_wh;
+```
+
+Timeouts may cancel statements; they are not spend caps. Hold warehouse generation, size and QAS constant through the experiment. QAS is explicitly disabled because modern warehouse creation defaults may enable it.
 
 ## 99. Create Lab Database
 
 ```sql
-CREATE OR REPLACE DATABASE concurrency_lab;
+CREATE DATABASE concurrency_lab;
 ```
 
 ## 100. Create Schema
 
 ```sql
-CREATE OR REPLACE SCHEMA concurrency_lab.demo;
+CREATE SCHEMA concurrency_lab.demo;
 ```
 
 ## 101. Create Synthetic Table
 
 ```sql
-CREATE OR REPLACE TABLE concurrency_lab.demo.sales (
+CREATE TABLE concurrency_lab.demo.sales (
     transaction_id NUMBER,
     customer_id NUMBER,
     product_id NUMBER,
@@ -1609,61 +1727,53 @@ CREATE OR REPLACE TABLE concurrency_lab.demo.sales (
 
 ```sql
 INSERT INTO concurrency_lab.demo.sales
-SELECT
-    SEQ4(),
-    MOD(SEQ4(), 1000000),
-    MOD(SEQ4(), 100000),
-    DATEADD(day, -MOD(SEQ4(), 730), CURRENT_DATE()),
-    CASE MOD(SEQ4(), 5)
-        WHEN 0 THEN 'EAST'
-        WHEN 1 THEN 'WEST'
-        WHEN 2 THEN 'NORTH'
-        WHEN 3 THEN 'SOUTH'
-        ELSE 'CENTRAL'
-    END,
-    MOD(SEQ4(), 1000000) / 100.0
-FROM TABLE(GENERATOR(ROWCOUNT => 20000000));
+SELECT n,
+       MOD(n, 1000000),
+       MOD(n, 100000),
+       DATEADD(day, -MOD(n, 730), DATE '2026-12-01'),
+       CASE MOD(n, 5)
+           WHEN 0 THEN 'EAST'
+           WHEN 1 THEN 'WEST'
+           WHEN 2 THEN 'NORTH'
+           WHEN 3 THEN 'SOUTH'
+           ELSE 'CENTRAL'
+       END,
+       MOD(n, 1000000) / 100.0
+FROM (
+    SELECT ROW_NUMBER() OVER (ORDER BY SEQ4()) AS n
+    FROM TABLE(GENERATOR(ROWCOUNT => 2000000))
+);
 ```
 
-All data is synthetic.
+All rows are synthetic; stable dates and a single row ordinal make both phases comparable. This small input may not create sufficient demand to initiate scale-out. That is a valid result, not a reason to increase spend automatically.
 
-Adjust the row count to match your approved lab budget.
+## 103. Prepare isolated worker sessions
 
-## 103. Create an Isolated Lab Warehouse and Disable Persisted Result Reuse
-
-Record the current warehouse and session parameter value before changing them. Use an authorized role and confirm the Snowflake edition supports multi-cluster warehouses before starting the multi-cluster portion.
+In each disposable approved session, run:
 
 ```sql
-SHOW PARAMETERS LIKE 'USE_CACHED_RESULT' IN SESSION;
-
-CREATE WAREHOUSE concurrency_lab_wh
-  WAREHOUSE_SIZE = 'XSMALL'
-  MIN_CLUSTER_COUNT = 1
-  MAX_CLUSTER_COUNT = 1
-  AUTO_SUSPEND = 60
-  AUTO_RESUME = TRUE
-  INITIALLY_SUSPENDED = TRUE;
-
 USE WAREHOUSE concurrency_lab_wh;
 ALTER SESSION SET USE_CACHED_RESULT = FALSE;
+ALTER SESSION SET QUERY_TAG = 'CONCURRENCY_LAB_SINGLE';
 ```
 
-Use a unique warehouse name that does not already exist. A single-cluster baseline can be run without enabling multiple clusters; check edition eligibility before the scaling step.
+Verify with SHOW WAREHOUSES that size and QAS state are correct and min/max are 1/1. Persisted result reuse is disabled in every worker, but warehouse-local cache still influences results. Record warm/cold state and use similar conditions across phases.
 
 ## 104. Representative Query
 
 ```sql
-SELECT
-    region,
-    product_id,
-    COUNT(*) AS transaction_count,
-    SUM(amount) AS total_amount,
-    AVG(amount) AS average_amount
+SELECT region, product_id,
+       COUNT(*) AS transaction_count,
+       SUM(amount) AS total_amount,
+       AVG(amount) AS average_amount
 FROM concurrency_lab.demo.sales
-WHERE transaction_date >= DATEADD(day, -365, CURRENT_DATE())
+WHERE transaction_date >= DATE '2025-12-02'
+  AND transaction_date < DATE '2026-12-02'
 GROUP BY region, product_id
-ORDER BY total_amount DESC;
+ORDER BY total_amount DESC, region, product_id;
 ```
+
+Compare output row counts and aggregates across phases. Do not change query text or data during comparison.
 
 ---
 
@@ -1671,7 +1781,7 @@ ORDER BY total_amount DESC;
 
 ## 105. Single Query
 
-Run one query and capture query ID, execution time, queue time, warehouse, and warehouse size.
+Run one query and immediately capture the query ID with SELECT LAST_QUERY_ID(); record execution, overload and provisioning times, warehouse, size, result and cache state. Use the ID of the test query, not the ID of a diagnostic statement.
 
 This establishes individual-query behavior.
 
@@ -1681,15 +1791,11 @@ This establishes individual-query behavior.
 
 ## 106. Generate Safe Concurrency
 
-From a small number of separate approved sessions, execute the representative query concurrently.
-
-Increase only within approved lab limits.
-
-Do not create a load test against production.
+For example, use four approved disposable sessions (or a lower approved cap), one query per worker at a coordinated start, and at most two rounds per phase. Never launch unbounded loops or retries. Use the exact same worker count, query and repetitions for the multi-cluster phase. Stop if errors, timeouts or the agreed credit/run-time limit occurs. If these bounded queries do not create overload, record insufficient demand; there is no obligation to force scaling.
 
 ## 107. Capture
 
-For each query, capture query ID, start time, queue time, execution time, and total elapsed time.
+For each query capture ID, submission time, completion status, result, overload and provisioning waits, execution and total elapsed time. Use warehouse events to identify whether the second cluster actually started and compare the same test windows.
 
 ---
 
@@ -1713,7 +1819,7 @@ Confirm edition support and budget approval first. A second cluster increases cr
 
 ## 109. Repeat Concurrent Workload
 
-Run the same controlled workload and capture queue time, execution time, total elapsed, active cluster behavior, and credits.
+After previous workers finish, verify min/max 1/2 and STANDARD using SHOW WAREHOUSES. In each worker session set ALTER SESSION SET QUERY_TAG = 'CONCURRENCY_LAB_MULTI'; then repeat the exact bounded workload. No second cluster is guaranteed: observe actual cluster lifecycle and record comparable cache state. Never change cluster count, size, concurrency limit or QAS simultaneously.
 
 ---
 
@@ -1730,7 +1836,28 @@ Run the same controlled workload and capture queue time, execution time, total e
 | P50 execution | | |
 | P95 execution | | |
 | Total elapsed | | |
-| Credits | | |
+| Metered compute credits (matched windows) | | |
+| Success / timeout / failure counts | | |
+| Completed queries per minute | | |
+| Actual cluster count / scale events | | |
+
+Use saved query IDs to retrieve query-level evidence after Account Usage ingestion:
+
+```sql
+SELECT query_id, query_tag, warehouse_size, cluster_number,
+       execution_status, start_time, end_time,
+       total_elapsed_time/1000 AS elapsed_seconds,
+       queued_overload_time/1000 AS overload_seconds,
+       queued_provisioning_time/1000 AS provisioning_seconds,
+       execution_time/1000 AS execution_seconds,
+       percentage_scanned_from_cache*100 AS cache_scan_pct
+FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
+WHERE warehouse_name = 'CONCURRENCY_LAB_WH'
+  AND query_id IN ('<single_query_id>', '<multi_query_id>')
+ORDER BY start_time;
+```
+
+Replace placeholders with the complete set of captured test IDs. Use query attribution for per-query compute (not idle cost) and warehouse metering for total window credits. Hourly metering overlapping the two phases cannot be uniquely assigned to one phase; use separate non-overlapping complete metering windows if exact per-phase totals are required. Missing metering is pending, not free. Report small-sample percentiles as illustrative only.
 
 ---
 
@@ -1738,7 +1865,7 @@ Run the same controlled workload and capture queue time, execution time, total e
 
 ## 111. Desired Observation
 
-If the workload is concurrency-bound, multi-cluster scaling should primarily improve queueing and throughput rather than fundamentally changing the execution characteristics of each individual query.
+If the workload is concurrency-bound and additional clusters actually start, scale-out may improve overload queueing and throughput. Individual query execution may also vary because of contention and cache state. If no additional clusters start or provisioning dominates, label the experiment inconclusive for scale-out benefit, rather than claiming success.
 
 ---
 
@@ -1758,27 +1885,28 @@ Do not perform unnecessary load merely to observe scaling.
 
 ## 113. Restore Session
 
-Restore the original `USE_CACHED_RESULT` setting captured in step 103, rather than assuming it was `TRUE`. If it was `TRUE`, run:
+Stop all lab submissions and let approved worker statements finish or handle their timeout status. Save query IDs. On the verified dedicated warehouse restore the single-cluster baseline if it is to be retained:
 
 ```sql
-ALTER SESSION SET USE_CACHED_RESULT = TRUE;
+ALTER WAREHOUSE concurrency_lab_wh SET
+    MIN_CLUSTER_COUNT = 1
+    MAX_CLUSTER_COUNT = 1
+    SCALING_POLICY = 'STANDARD';
+SHOW WAREHOUSES LIKE 'CONCURRENCY_LAB_WH';
 ```
 
-If it was `FALSE`, leave it disabled. Switch back to the original warehouse before cleanup.
+Close all disposable worker sessions to discard the session query tag and cache overrides. Switch back to the original authorized context if needed. Suspend the dedicated warehouse when no lab work remains.
 
 ## 114. Cleanup
 
-```sql
-DROP DATABASE IF EXISTS concurrency_lab;
-```
-
-If `CONCURRENCY_LAB_WH` was created exclusively for this exercise, confirm no other workloads depend on it and drop it:
+Verify the exact database and warehouse were created exclusively for this run, no other workload depends on them, and lab data can be discarded. Only then execute:
 
 ```sql
-DROP WAREHOUSE IF EXISTS concurrency_lab_wh;
+DROP DATABASE concurrency_lab;
+DROP WAREHOUSE concurrency_lab_wh;
 ```
 
-Never drop an existing shared warehouse. If you reused an approved dedicated lab warehouse, restore its original cluster count, scaling policy, and other settings.
+If setup was interrupted, drop only objects actually created by this run. Never delete a pre-existing or shared resource. Preserve IDs and monitoring evidence for delayed metering review.
 
 ---
 
@@ -1923,6 +2051,21 @@ Measure credits together with latency.
 Continuously revisit concurrency capacity as workloads grow.
 
 ---
+
+# Official Snowflake references
+
+- [Warehouse overview](https://docs.snowflake.com/en/user-guide/warehouses-overview)
+- [Multi-cluster warehouses and scaling policies](https://docs.snowflake.com/en/user-guide/warehouses-multicluster)
+- [Warehouse considerations and billing](https://docs.snowflake.com/en/user-guide/warehouses-considerations)
+- [CREATE WAREHOUSE](https://docs.snowflake.com/en/sql-reference/sql/create-warehouse)
+- [ALTER WAREHOUSE](https://docs.snowflake.com/en/sql-reference/sql/alter-warehouse)
+- [Limiting concurrency](https://docs.snowflake.com/en/user-guide/performance-query-warehouse-max-concurrency)
+- [QUERY_HISTORY](https://docs.snowflake.com/en/sql-reference/account-usage/query_history)
+- [TIME_SLICE](https://docs.snowflake.com/en/sql-reference/functions/time_slice)
+- [WAREHOUSE_LOAD_HISTORY](https://docs.snowflake.com/en/sql-reference/account-usage/warehouse_load_history)
+- [WAREHOUSE_EVENTS_HISTORY](https://docs.snowflake.com/en/sql-reference/account-usage/warehouse_events_history)
+- [WAREHOUSE_METERING_HISTORY](https://docs.snowflake.com/en/sql-reference/account-usage/warehouse_metering_history)
+- [2026_06 QAS defaults](https://docs.snowflake.com/en/release-notes/bcr-bundles/2026_06/bcr-2373)
 
 # Acceptance Criteria
 
