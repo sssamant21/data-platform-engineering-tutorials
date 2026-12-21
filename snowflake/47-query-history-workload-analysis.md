@@ -1,5 +1,13 @@
 # 47 — Query History & Workload Analysis
 
+**Static review completed.** Live Snowflake execution is deferred.
+
+## Investigation guide
+
+Start with a warehouse, a workload, and two comparable time windows. Capture the request IDs from the application and the query IDs from Snowflake. Use sections 47 and 97 for latency and failure rates, section 55 for repeated SQL, section 63 for capacity, and section 85 for credit attribution. Section 132 begins a sandbox exercise.
+
+Use an authorized monitoring role and a separate monitoring warehouse. Protect usernames, tags and error details. The examples omit raw SQL and bind values from routine reports.
+
 ## Overview
 
 Query History is one of the most important operational data sources in Snowflake.
@@ -172,7 +180,20 @@ Comparing them is often more useful than examining one isolated execution.
 
 During an active incident, freshness matters.
 
-Use the appropriate Snowflake query-history interface for the required time window and freshness.
+Use Snowsight or the Information Schema functions for the most recent seven days. Select a database you can access and substitute the affected warehouse.
+
+```sql
+SELECT query_id, start_time, execution_status, total_elapsed_time,
+       queued_overload_time, queued_provisioning_time
+FROM TABLE(INFORMATION_SCHEMA.QUERY_HISTORY_BY_WAREHOUSE(
+    WAREHOUSE_NAME => 'BI_WH',
+    END_TIME_RANGE_START => DATEADD(minute, -30, CURRENT_TIMESTAMP()),
+    RESULT_LIMIT => 10000
+))
+ORDER BY start_time DESC;
+```
+
+Omitting the end bound includes in-flight activity where visible. These functions select by completion time and apply their result limit before outer filters. The default is 100 rows and the maximum is 10,000. Narrow busy intervals and verify the caller can see the target workload. An empty result can reflect visibility or truncation.
 
 ## 5. Historical Investigation
 
@@ -184,7 +205,7 @@ Example:
 SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
 ```
 
-Always validate current latency, retention, privileges, and columns for the interface being used.
+The Account Usage view covers 365 days and can lag by 45 minutes. Use a role with access to the view, such as an approved role holding SNOWFLAKE.GOVERNANCE_VIEWER. Recent buckets may be incomplete. Record the source and collection time with incident evidence.
 
 ---
 
@@ -205,8 +226,8 @@ SELECT
     total_elapsed_time,
     execution_time,
     bytes_scanned,
-    rows_produced,
-    query_text
+    rows_written_to_result,
+    query_tag
 FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
 WHERE start_time >= DATEADD(hour, -4, CURRENT_TIMESTAMP())
 ORDER BY start_time DESC;
@@ -230,11 +251,11 @@ FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY;
 Instead:
 
 ```sql
-WHERE start_time >= :incident_start
-  AND start_time < :incident_end
+WHERE start_time >= '2026-12-01 14:00:00 +00:00'::TIMESTAMP_TZ
+  AND start_time <  '2026-12-01 15:00:00 +00:00'::TIMESTAMP_TZ
 ```
 
-This improves relevance and operational efficiency.
+Replace these example UTC bounds in sections 7 and 19. This filter counts submissions during the hour. For completed queries overlapping the hour, use start_time before the window end and end_time after the window start.
 
 ---
 
@@ -278,14 +299,14 @@ SELECT
     start_time,
     warehouse_name,
     total_elapsed_time,
-    query_text
+    query_tag
 FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
 WHERE start_time >= DATEADD(hour, -1, CURRENT_TIMESTAMP())
-  AND execution_status = 'SUCCESS'
+  AND LOWER(execution_status) = 'success'
 ORDER BY total_elapsed_time DESC;
 ```
 
-Validate current status values before using them in automated tooling.
+Account Usage documents success, fail and incident. Information Schema includes running states and distinct failure labels. Use the correct mapping for each source.
 
 ---
 
@@ -302,14 +323,14 @@ SELECT
     start_time,
     error_code,
     error_message,
-    query_text
+    query_tag
 FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
 WHERE start_time >= DATEADD(hour, -24, CURRENT_TIMESTAMP())
-  AND execution_status = 'FAIL'
+  AND LOWER(execution_status) IN ('fail', 'incident')
 ORDER BY start_time DESC;
 ```
 
-This helps identify recurring failure patterns.
+This retrieves unsuccessful statements including cancellations. Inspect error messages only in restricted tools. Use section 97 to separate cancellations and calculate rates.
 
 ---
 
@@ -394,7 +415,7 @@ Execution   = 7 sec
 
 The SQL may not be the primary problem.
 
-Concurrency is the stronger investigation path.
+Investigate concurrency when overload accounts for the delay. Provisioning and repair require separate checks.
 
 ---
 
@@ -462,14 +483,16 @@ SELECT
     queued_overload_time,
     queued_provisioning_time,
     queued_repair_time,
-    query_text
+    transaction_blocked_time,
+    compilation_time,
+    query_tag
 FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
-WHERE start_time >= :incident_start
-  AND start_time < :incident_end
+WHERE start_time >= '2026-12-01 14:00:00 +00:00'::TIMESTAMP_TZ
+  AND start_time <  '2026-12-01 15:00:00 +00:00'::TIMESTAMP_TZ
 ORDER BY queued_overload_time DESC;
 ```
 
-Validate exact fields and units against current Snowflake documentation.
+All timing fields above are milliseconds. Check blocking for concurrent DML, provisioning for resume or resize, and repair waits for infrastructure issues. Correlate client timing separately, including connection acquisition and result fetching.
 
 ---
 
@@ -505,7 +528,7 @@ SELECT
     warehouse_name,
     bytes_scanned,
     execution_time,
-    query_text
+    query_tag
 FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
 WHERE start_time >= DATEADD(day, -1, CURRENT_TIMESTAMP())
 ORDER BY bytes_scanned DESC
@@ -523,7 +546,7 @@ High scan volume is a signal, not automatically a defect.
 For dashboards:
 
 ```sql
-bytes_scanned / POWER(1024, 3) AS gb_scanned
+bytes_scanned / POWER(1024, 3) AS gib_scanned
 ```
 
 This can make operational reporting easier.
@@ -625,14 +648,14 @@ SELECT
     bytes_spilled_to_local_storage,
     bytes_spilled_to_remote_storage,
     execution_time,
-    query_text
+    query_tag
 FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
 WHERE start_time >= DATEADD(day, -1, CURRENT_TIMESTAMP())
 ORDER BY bytes_spilled_to_remote_storage DESC
 LIMIT 25;
 ```
 
-Validate exact current column names.
+Spill metrics are bytes. Compare substantial spill with Query Profile operators and check for join expansion or skew before resizing.
 
 ---
 
@@ -640,7 +663,7 @@ Validate exact current column names.
 
 ## 28. Result Volume
 
-Large result sets can affect:
+Use ROWS_WRITTEN_TO_RESULT and BYTES_WRITTEN_TO_RESULT for SELECT output. For DML, inspect ROWS_INSERTED, ROWS_UPDATED and ROWS_DELETED. Snowflake recommends these operation-specific fields over ROWS_PRODUCED. Large results can affect
 
 - execution
 - result transfer
@@ -696,7 +719,7 @@ This allows workload analysis by application rather than only by user.
 
 ## 31. Concept
 
-Using the current supported syntax, applications can assign a session or workload query tag.
+In a disposable session, run `ALTER SESSION SET QUERY_TAG = 'service=claims-api;environment=test';`. Restore the original tag before returning a pooled connection. Use stable service labels and keep request-level or sensitive values out of tags.
 
 Then Query History can answer:
 
@@ -796,7 +819,7 @@ GROUP BY query_tag
 ORDER BY query_count DESC;
 ```
 
-Validate current column availability.
+Include untagged activity when reporting coverage. A missing tag can represent a client that never set one.
 
 ---
 
@@ -941,7 +964,7 @@ Use the Snowflake percentile function appropriate to your analysis and current s
 
 P50 represents the median query.
 
-Half of queries are faster and half slower.
+At least half of observations are at or below the exact median, including ties.
 
 ---
 
@@ -976,16 +999,18 @@ It is useful for detecting intermittent degradation hidden by averages.
 ```sql
 SELECT
     warehouse_name,
+    COUNT(*) AS successful_queries,
+    APPROX_PERCENTILE(queued_overload_time, 0.95) AS overload_p95_ms,
     APPROX_PERCENTILE(total_elapsed_time, 0.50) AS p50_ms,
     APPROX_PERCENTILE(total_elapsed_time, 0.95) AS p95_ms,
     APPROX_PERCENTILE(total_elapsed_time, 0.99) AS p99_ms
 FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
 WHERE start_time >= DATEADD(day, -1, CURRENT_TIMESTAMP())
-  AND execution_status = 'SUCCESS'
+  AND LOWER(execution_status) = 'success'
 GROUP BY warehouse_name;
 ```
 
-Validate the current percentile function and telemetry field semantics before using this in canonical monitoring.
+These are approximate percentiles among successful statements, in milliseconds. A NULL warehouse can represent work without warehouse compute. Separate query families and display sample sizes. Compute percentiles from the full population for each period. Averaging hourly P95 values cannot recover daily P95. Track failures separately so timeouts cannot hide degradation.
 
 ---
 
@@ -1102,13 +1127,35 @@ A simple regular expression can incorrectly modify:
 - JSON
 - SQL syntax
 
-Use purpose-built tooling where reliable fingerprinting is required.
+Use QUERY_HASH for canonicalized SQL and QUERY_PARAMETERIZED_HASH for supported literal changes in comparison predicates. Include the corresponding version when grouping. The same family may have very different selectivity across parameter values.
 
 ---
 
 # Part 53 — Slow Query Families
 
-## 55. Better Than Top 10 Queries
+## 55. Rank recurring query families
+
+This example ranks successful families by cumulative execution time over the previous seven complete calendar days. Use UTC in a dedicated reporting session. Allow the latest day to finish ingesting.
+
+```sql
+SELECT warehouse_id, warehouse_size, query_tag,
+       query_parameterized_hash, query_parameterized_hash_version,
+       COUNT(*) AS runs,
+       SUM(execution_time)/1000 AS total_execution_s,
+       APPROX_PERCENTILE(execution_time, 0.95)/1000 AS execution_p95_s,
+       APPROX_PERCENTILE(queued_overload_time, 0.95)/1000 AS overload_p95_s,
+       SUM(bytes_scanned)/POWER(1024, 3) AS scan_gib
+FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
+WHERE start_time >= DATEADD(day, -7, CURRENT_DATE())
+  AND start_time < CURRENT_DATE()
+  AND LOWER(execution_status) = 'success'
+  AND query_parameterized_hash IS NOT NULL
+GROUP BY 1, 2, 3, 4, 5
+ORDER BY total_execution_s DESC NULLS LAST
+LIMIT 25;
+```
+
+For a regression review, repeat the query for days −14 through −7. Match the warehouse, size, tag, hash and version. Compare run count and per-run latency to distinguish higher demand from slower execution. Examine missing hashes separately.
 
 A single query may be slow once.
 
@@ -1150,7 +1197,7 @@ Runtime = 2 sec
 Runs/day = 100,000
 ```
 
-Query B may be the more important optimization target.
+Query A contributes 300 execution seconds daily. Query B contributes 200,000. Saving 10% on B removes 20,000 cumulative execution seconds per day. Overlapping execution means actual elapsed time and credit savings require separate measurement.
 
 ---
 
@@ -1217,7 +1264,7 @@ More load
 More latency
 ```
 
-This feedback loop can amplify incidents.
+This feedback loop can amplify incidents. Client resubmissions produce new query IDs. Use application traces to confirm retry attempts. Snowflake internal retries appear in QUERY_RETRY_TIME, QUERY_RETRY_CAUSE and FAULT_HANDLING_TIME. Adding these times to elapsed time can double count work.
 
 ---
 
@@ -1283,7 +1330,18 @@ Warehouse Load History helps explain:
 How loaded was the warehouse?
 ```
 
-Together they provide stronger evidence.
+Use five-minute load intervals for the affected warehouse.
+
+```sql
+SELECT start_time, warehouse_id, avg_running, avg_queued_load,
+       avg_queued_provisioning, avg_blocked
+FROM SNOWFLAKE.ACCOUNT_USAGE.WAREHOUSE_LOAD_HISTORY
+WHERE warehouse_name = 'BI_WH'
+  AND start_time >= DATEADD(day, -1, CURRENT_TIMESTAMP())
+ORDER BY start_time;
+```
+
+These are time-weighted averages of queries in each state. For example, two queries running throughout a five-minute bucket produce AVG_RUNNING = 2. A short spike may be hidden. Allow up to three hours of ingestion delay. Query start-to-end overlap includes time waiting and compiling, so use load metrics for actual execution occupancy.
 
 ---
 
@@ -1688,7 +1746,25 @@ Possible allocation models may use:
 - time windows
 - organizational chargeback rules
 
-Dedicated workload warehouses often make cost attribution cleaner.
+Use query IDs to attach attributed credits to individual statements. A left join preserves executions whose attribution is unavailable.
+
+```sql
+SELECT q.warehouse_id, q.query_tag, COUNT(*) AS statements,
+       COUNT(a.query_id) AS attributed_statements,
+       SUM(a.credits_attributed_compute) AS attributed_wh_credits,
+       SUM(IFF(a.query_id IS NULL, NULL,
+               COALESCE(a.credits_used_query_acceleration, 0))) AS qas_credits
+FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY q
+LEFT JOIN SNOWFLAKE.ACCOUNT_USAGE.QUERY_ATTRIBUTION_HISTORY a
+  ON q.query_id = a.query_id
+WHERE q.start_time >= DATEADD(day, -8, CURRENT_DATE())
+  AND q.start_time < DATEADD(day, -1, CURRENT_DATE())
+  AND q.warehouse_id IS NOT NULL
+GROUP BY 1, 2
+ORDER BY attributed_wh_credits DESC NULLS LAST;
+```
+
+Attribution may lag eight hours and omit very short queries. Report coverage alongside partial totals. Warehouse attribution excludes idle time. Reconcile with CREDITS_USED_COMPUTE in WAREHOUSE_METERING_HISTORY over aligned hours and account for separate QAS charges. Joining hourly metering directly to every statement would multiply the same credits across many rows.
 
 ---
 
@@ -1786,7 +1862,9 @@ Analyze cancellations separately from failures.
 
 # Part 89 — Long-Running Queries
 
-## 92. Top Queries
+## 92. Longest historical statements
+
+Use section 4 to find current activity. The delayed view below ranks historical statements.
 
 ```sql
 SELECT
@@ -1794,7 +1872,7 @@ SELECT
     user_name,
     warehouse_name,
     total_elapsed_time / 1000.0 AS elapsed_seconds,
-    query_text
+    query_tag
 FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
 WHERE start_time >= DATEADD(day, -1, CURRENT_TIMESTAMP())
 ORDER BY total_elapsed_time DESC
@@ -1814,8 +1892,8 @@ SELECT
     query_id,
     user_name,
     warehouse_name,
-    bytes_scanned / POWER(1024, 3) AS gb_scanned,
-    query_text
+    bytes_scanned / POWER(1024, 3) AS gib_scanned,
+    query_tag
 FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
 WHERE start_time >= DATEADD(day, -1, CURRENT_TIMESTAMP())
 ORDER BY bytes_scanned DESC
@@ -1834,7 +1912,7 @@ SELECT
     warehouse_name,
     bytes_spilled_to_local_storage,
     bytes_spilled_to_remote_storage,
-    query_text
+    query_tag
 FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
 WHERE start_time >= DATEADD(day, -1, CURRENT_TIMESTAMP())
 ORDER BY bytes_spilled_to_remote_storage DESC
@@ -1854,7 +1932,7 @@ SELECT
     queued_overload_time,
     execution_time,
     total_elapsed_time,
-    query_text
+    query_tag
 FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
 WHERE start_time >= DATEADD(day, -1, CURRENT_TIMESTAMP())
 ORDER BY queued_overload_time DESC
@@ -1892,7 +1970,31 @@ Failed queries
 Failure percentage
 ```
 
-This can identify localized workload problems.
+Use a single classification per statement. This definition includes all recorded outcomes in the denominator and reports cancellations separately. The combined failure rate includes both ordinary failures and incidents.
+
+```sql
+WITH classified AS (
+    SELECT warehouse_id, warehouse_name, query_tag,
+           CASE WHEN error_message ILIKE '%SQL execution canceled%'
+                    THEN 'canceled'
+                ELSE LOWER(execution_status) END AS outcome
+    FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
+    WHERE start_time >= DATEADD(day, -1, CURRENT_DATE())
+      AND start_time < CURRENT_DATE()
+)
+SELECT warehouse_id, warehouse_name, COUNT(*) AS statements,
+       SUM(IFF(outcome = 'success', 1, 0)) AS successes,
+       SUM(IFF(outcome = 'fail', 1, 0)) AS failures,
+       SUM(IFF(outcome = 'incident', 1, 0)) AS incidents,
+       SUM(IFF(outcome = 'canceled', 1, 0)) AS cancellations,
+       ROUND(100.0 * SUM(IFF(outcome IN ('fail', 'incident'), 1, 0))
+             / NULLIF(COUNT(*), 0), 2) AS failure_pct
+FROM classified
+GROUP BY 1, 2
+ORDER BY failure_pct DESC, statements DESC;
+```
+
+For 96 successes, two failures, one incident and one cancellation, the expected rate is 3%. Keep the NULL warehouse group visible because some failures occur before warehouse assignment. Validate the cancellation message pattern against local evidence.
 
 ---
 
@@ -1900,7 +2002,7 @@ This can identify localized workload problems.
 
 ## 98. Application Health
 
-If tags identify applications, calculate failure rates by query tag.
+To compute the same rate by application, replace warehouse_id and warehouse_name in the outer SELECT of section 97 with query_tag and change GROUP BY to GROUP BY 1. Keep the untagged group visible.
 
 This can reveal that only one service is failing while the warehouse itself remains healthy.
 
@@ -2314,7 +2416,29 @@ Exporting sensitive query text without protection.
 
 Generate several synthetic Snowflake workloads and analyze them using Query History.
 
-Use a non-production environment.
+Use a disposable non-production session with an authorized lab role. Set an approved credit budget and stop time. Check the current context and verify both proposed names are unused before creating anything.
+
+```sql
+SELECT CURRENT_ACCOUNT(), CURRENT_ROLE(), CURRENT_WAREHOUSE();
+SHOW DATABASES LIKE 'WORKLOAD_LAB';
+SHOW WAREHOUSES LIKE 'WORKLOAD_LAB_WH';
+```
+
+If a name is taken or visibility is uncertain, choose a verified unique name throughout. Run each setup step separately and stop on any error. Create dedicated compute before loading the table.
+
+```sql
+CREATE WAREHOUSE workload_lab_wh
+    WAREHOUSE_SIZE = 'XSMALL'
+    AUTO_SUSPEND = 60
+    AUTO_RESUME = TRUE
+    INITIALLY_SUSPENDED = TRUE
+    ENABLE_QUERY_ACCELERATION = FALSE
+    STATEMENT_TIMEOUT_IN_SECONDS = 180;
+USE WAREHOUSE workload_lab_wh;
+ALTER SESSION SET USE_CACHED_RESULT = FALSE;
+```
+
+Omit the QAS property on editions without QAS. The lab disables persisted result reuse to measure repeated work. Local warehouse cache can still influence timings. The timeout applies per statement and cannot enforce a total budget.
 
 ---
 
@@ -2323,7 +2447,7 @@ Use a non-production environment.
 ## 133. Database
 
 ```sql
-CREATE OR REPLACE DATABASE workload_lab;
+CREATE DATABASE workload_lab;
 ```
 
 ---
@@ -2333,7 +2457,7 @@ CREATE OR REPLACE DATABASE workload_lab;
 ## 134. Schema
 
 ```sql
-CREATE OR REPLACE SCHEMA workload_lab.demo;
+CREATE SCHEMA workload_lab.demo;
 ```
 
 ---
@@ -2343,7 +2467,7 @@ CREATE OR REPLACE SCHEMA workload_lab.demo;
 ## 135. Table
 
 ```sql
-CREATE OR REPLACE TABLE workload_lab.demo.events (
+CREATE TABLE workload_lab.demo.events (
     event_id NUMBER,
     customer_id NUMBER,
     event_date DATE,
@@ -2373,13 +2497,13 @@ SELECT
     MOD(seq, 100000) / 100.0
 FROM (
     SELECT ROW_NUMBER() OVER (ORDER BY SEQ4()) - 1 AS seq
-    FROM TABLE(GENERATOR(ROWCOUNT => 5000000))
+    FROM TABLE(GENERATOR(ROWCOUNT => 500000))
 );
 ```
 
 All data is synthetic.
 
-Reduce the row count if appropriate for your lab budget.
+At the supplied size, each customer has five events. The baseline should return four groups of 125,000 rows each, and the lookup should return five rows. Recalculate these checks if changing the sample size.
 
 ---
 
@@ -2396,7 +2520,7 @@ ALTER SESSION SET QUERY_TAG = 'tutorial=chapter47;workload=baseline';
 
 Restore the original query tag after the lab. Query tags are visible in monitoring metadata and should not contain secrets.
 
-Do not place secrets or sensitive data in query tags.
+Capture each test ID from Snowsight or the driver. If using SELECT LAST_QUERY_ID(), run it immediately and exclude the diagnostic statement itself from later measurements.
 
 ---
 
@@ -2462,9 +2586,12 @@ SELECT
     amount,
     ROW_NUMBER() OVER (
         PARTITION BY customer_id
-        ORDER BY event_date DESC
+        ORDER BY event_date DESC, event_id DESC
     ) AS event_rank
-FROM workload_lab.demo.events;
+FROM workload_lab.demo.events
+QUALIFY event_rank = 1
+ORDER BY customer_id
+LIMIT 100;
 ```
 
 Record the query ID.
@@ -2475,7 +2602,7 @@ Record the query ID.
 
 ## 142. Controlled Repetition
 
-Run the selective query a small approved number of times.
+Repeat section 139 twice, substituting 50001 and 50002. Compare query IDs, parameterized hashes and versions. The window query in section 141 limits returned rows and may still process substantial input.
 
 The objective is to create a recognizable query family without generating uncontrolled load.
 
@@ -2490,7 +2617,7 @@ SELECT *
 FROM workload_lab.demo.nonexistent_table;
 ```
 
-Record the failed query ID.
+This deliberately fails. Execute it separately and capture its ID from Snowsight or the driver. Continue in the same session after this expected error. Before running diagnostics, change the tag with `ALTER SESSION SET QUERY_TAG = 'tutorial=chapter47;workload=diagnostics';`.
 
 ---
 
@@ -2514,10 +2641,10 @@ SELECT
     queued_overload_time,
     queued_provisioning_time,
     bytes_scanned,
-    rows_produced,
+    rows_written_to_result,
     bytes_spilled_to_local_storage,
     bytes_spilled_to_remote_storage
-FROM TABLE(INFORMATION_SCHEMA.QUERY_HISTORY(
+FROM TABLE(workload_lab.INFORMATION_SCHEMA.QUERY_HISTORY_BY_SESSION(
     END_TIME_RANGE_START => DATEADD(hour, -2, CURRENT_TIMESTAMP()),
     RESULT_LIMIT => 10000
 ))
@@ -2525,7 +2652,7 @@ WHERE query_tag = 'tutorial=chapter47;workload=baseline'
 ORDER BY start_time DESC;
 ```
 
-Query-history visibility depends on role privileges. Note that the failed query and other lab statements may also carry the same tag.
+Use the original worker session. Filter the results to saved query IDs before computing metrics to exclude tag changes and helper statements. The failed statement belongs in failure counts. For percentiles include only successes. Use each worker's history separately if running concurrent sessions.
 
 Retrieve:
 
@@ -2620,7 +2747,7 @@ Explain why the values differ.
 
 ## 149. Controlled Concurrency
 
-If permitted, run a small bounded concurrent workload using a dedicated lab warehouse.
+If permitted, run one baseline query in each of two disposable sessions at the same time on WORKLOAD_LAB_WH. Apply matching session settings and a distinct test tag in each session. Record zero overload as a valid result.
 
 Record:
 
@@ -2676,11 +2803,14 @@ Cost implication:
 
 ## 152. Drop Lab
 
+Save the test IDs, stop submissions and close worker sessions. Confirm the database and warehouse were created by this exercise and contain no shared work. Run only the lines for resources this run created.
+
 ```sql
-DROP DATABASE IF EXISTS workload_lab;
+DROP DATABASE workload_lab;
+DROP WAREHOUSE workload_lab_wh;
 ```
 
-Restore query tags and any lab warehouse settings.
+Close the disposable setup session to discard the tag and cache overrides. If setup stopped midway, leave any pre-existing objects untouched.
 
 ---
 
@@ -2881,6 +3011,17 @@ Attribution         Scan/spill/join
 ```
 
 ---
+
+## Official Snowflake references
+
+- [Account Usage query history](https://docs.snowflake.com/en/sql-reference/account-usage/query_history)
+- [Information Schema query history](https://docs.snowflake.com/en/sql-reference/functions/query_history)
+- [Approximate percentiles](https://docs.snowflake.com/en/sql-reference/functions/approx_percentile)
+- [Query credit attribution](https://docs.snowflake.com/en/sql-reference/account-usage/query_attribution_history)
+- [Warehouse load](https://docs.snowflake.com/en/sql-reference/account-usage/warehouse_load_history)
+- [Warehouse metering](https://docs.snowflake.com/en/sql-reference/account-usage/warehouse_metering_history)
+- [Warehouse creation](https://docs.snowflake.com/en/sql-reference/sql/create-warehouse)
+- [Query hash behavior](https://docs.snowflake.com/en/user-guide/query-hash)
 
 # Acceptance Criteria
 
