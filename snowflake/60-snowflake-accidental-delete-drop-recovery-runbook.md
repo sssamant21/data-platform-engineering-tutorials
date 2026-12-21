@@ -1,71 +1,27 @@
-# Chapter 60 --- Snowflake Accidental DELETE/DROP Recovery Runbook
+# Chapter 60 — Snowflake Accidental DELETE/DROP Recovery Runbook
 
-## 60.1 Overview
+## 60.1 Incident routing
 
-This chapter is a production incident runbook for recovering from
-accidental Snowflake data deletion or object deletion.
+Use §§60.2–14 for containment and evidence. Then choose one recovery path in §60.3. For a guided exercise, **start at §60.76**. The SQL uses synthetic objects in LAB_DB. Do not execute the chapter as a script.
 
-Primary incidents covered:
+For a real incident, substitute reviewed identifiers and the complete writable column list. Assign a recovery lead, a data owner to approve keys and an application owner to validate service. Use a restricted workspace with verified role visibility, masking and row access policies. A filtered view of the target could make existing rows appear missing.
 
--   `DELETE`
--   `TRUNCATE TABLE`
--   `DROP TABLE`
--   `DROP SCHEMA`
--   `DROP DATABASE`
+## 60.2 Contain before repairing
 
-The runbook combines Time Travel, Zero-Copy Cloning, Fail-safe, Query
-History, selective restoration, and recovery validation.
+Stop the destructive writer and its retries. Verify that in-flight statements have ended. If the DELETE is still uncommitted, have the session owner assess a rollback of the entire transaction before attempting a repair. Avoid DDL in that session because it can commit pending changes. Use a separate investigation session.
 
-The objective is to stop further damage, preserve evidence, recover the
-correct state, preserve legitimate changes, validate the application,
-and prevent recurrence.
+## 60.3 Choose the recovery path
 
-## 60.2 Golden Rule
+| Incident | Start here | Stop condition |
+| --- | --- | --- |
+| Committed DELETE | §§60.15–35, selective repair | Unknown keys, unreviewed later changes or active writers |
+| Dropped table, schema or database | §§60.36–43, inspect history before UNDROP | Ambiguous version or name collision |
+| TRUNCATE TABLE | §§60.44–47, reconcile rows and files | Replay could duplicate loads |
+| History unavailable | §§60.48–51, backups, replay and Support | No verified clean recovery point |
 
-When accidental deletion is detected, **stop the destructive process
-first**.
+## 60.4 Recovery priority
 
-Sequence:
-
-``` text
-Stop
-  ↓
-Preserve
-  ↓
-Investigate
-  ↓
-Recover
-  ↓
-Validate
-  ↓
-Resume
-```
-
-## 60.3 Incident Types
-
-  Incident                     Typical Recovery
-  ---------------------------- ---------------------------------
-  Accidental DELETE            Time Travel + selective restore
-  Accidental TRUNCATE          Historical recovery
-  DROP TABLE                   UNDROP
-  DROP SCHEMA                  UNDROP
-  DROP DATABASE                UNDROP
-  Time Travel expired          Fail-safe evaluation
-  Repeated pipeline deletion   Stop pipeline + recover
-  Unknown deletion source      Query-history investigation
-
-## 60.4 Recovery Priority
-
-Use the least disruptive safe mechanism:
-
-1.  Time Travel query
-2.  Historical zero-copy clone
-3.  Selective restoration
-4.  UNDROP for dropped objects
-5.  Source-system replay if appropriate
-6.  Fail-safe evaluation if normal recovery expired
-
-Do not restore an entire database for a row-level DELETE.
+Preserve the smallest reliable clean state before retention expires. Do not replace a whole database to fix a row-level incident. Record the latest recoverable event and estimate time to validated service against the recovery objectives in [Chapter 59](59-snowflake-backup-recovery-strategies.md).
 
 ## 60.5 Incident Severity
 
@@ -92,102 +48,88 @@ Potential sources include Snowflake Tasks, Airflow, dbt, stored
 procedures, applications, Kafka consumers, ETL/ELT pipelines, CronJobs,
 and manual scripts.
 
-## 60.8 Suspend a Snowflake Task
+## 60.8 Suspend future task runs
 
-``` sql
-ALTER TASK PROD_DB.PIPELINES.LOAD_PATIENT
-SUSPEND;
+For an approved standalone lab task, record its prior state before changing it. For a graph identify the root and check active children. Skip this example during the drill.
 
-SHOW TASKS LIKE 'LOAD_PATIENT';
+```sql
+SHOW TASKS LIKE 'LOAD_PATIENT' IN SCHEMA LAB_DB.PIPELINES;
+ALTER TASK LAB_DB.PIPELINES.LOAD_PATIENT SUSPEND;
+SHOW TASKS LIKE 'LOAD_PATIENT' IN SCHEMA LAB_DB.PIPELINES;
 ```
 
-## 60.9 Preserve Incident Evidence
+Suspension allows an executing run to finish. Check task and query history. If a run is still destructive, coordinate targeted cancellation with its owner and verify termination. Stop any external scheduler separately.
 
-Capture incident ID, detection time, estimated incident time, affected
-database/schema/object, query ID, user, role, warehouse, query text,
-rows affected, pipeline/job, and application impact.
+## 60.9 Protect incident evidence
 
-## 60.10 Identify Recent Queries
+Record timestamps in UTC, account, object identity, query and transaction IDs, user, role, warehouse, job, affected rows and impact. Keep raw SQL and sensitive identifiers in restricted evidence storage. Share redacted summaries in incident channels.
 
-``` sql
-SELECT
-    query_id,
-    user_name,
-    role_name,
-    warehouse_name,
-    query_type,
-    start_time,
-    end_time,
-    query_text
-FROM snowflake.account_usage.query_history
-WHERE start_time >= DATEADD('hour', -6, CURRENT_TIMESTAMP())
+## 60.10 Find recent activity
+
+Use a role authorized to see the affected sessions. The Information Schema function applies its time window and result limit before outer filters. Split busy periods into shorter windows if the result reaches the cap. Check active queries separately in Snowsight.
+
+```sql
+SELECT query_id, user_name, role_name, warehouse_name, query_type,
+       execution_status, start_time, end_time
+FROM TABLE(LAB_DB.INFORMATION_SCHEMA.QUERY_HISTORY(
+    END_TIME_RANGE_START => DATEADD('minute', -30, CURRENT_TIMESTAMP()),
+    RESULT_LIMIT => 10000
+))
 ORDER BY start_time DESC;
 ```
 
-Account Usage can have latency; use the appropriate near-real-time
-query-history interface when required.
+## 60.11 Investigate DELETE
 
-## 60.11 Search for DELETE Statements
+Account Usage can lag. Include other DML that deleted rows, such as MERGE.
 
-``` sql
-SELECT
-    query_id,
-    user_name,
-    role_name,
-    warehouse_name,
-    start_time,
-    query_text
-FROM snowflake.account_usage.query_history
+```sql
+SELECT query_id, transaction_id, user_name, role_name, query_type,
+       start_time, end_time, execution_status, rows_deleted
+FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
 WHERE start_time >= DATEADD('hour', -24, CURRENT_TIMESTAMP())
-  AND query_text ILIKE '%DELETE%'
+  AND (rows_deleted > 0 OR query_type = 'DELETE')
 ORDER BY start_time DESC;
 ```
 
-Correlate results with the object and incident time.
+## 60.12 Investigate DROP
 
-## 60.12 Search for DROP Statements
+Text matches can include comments or procedure definitions. Verify the dropped object and its parent containers.
 
-``` sql
-SELECT
-    query_id,
-    user_name,
-    role_name,
-    start_time,
-    query_text
-FROM snowflake.account_usage.query_history
+```sql
+SELECT query_id, transaction_id, user_name, role_name, query_type,
+       start_time, end_time, execution_status, rows_deleted
+FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
 WHERE start_time >= DATEADD('hour', -24, CURRENT_TIMESTAMP())
-  AND query_text ILIKE '%DROP%'
+  AND (query_text ILIKE '%DROP%' AND query_type <> 'SELECT')
 ORDER BY start_time DESC;
 ```
 
-## 60.13 Search for TRUNCATE
+## 60.13 Investigate TRUNCATE
 
-``` sql
-SELECT
-    query_id,
-    user_name,
-    role_name,
-    start_time,
-    query_text
-FROM snowflake.account_usage.query_history
+Inspect related load jobs and their file manifests. Text searches can miss indirect calls.
+
+```sql
+SELECT query_id, transaction_id, user_name, role_name, query_type,
+       start_time, end_time, execution_status, rows_deleted
+FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
 WHERE start_time >= DATEADD('hour', -24, CURRENT_TIMESTAMP())
-  AND query_text ILIKE '%TRUNCATE%'
+  AND (query_text ILIKE '%TRUNCATE%' AND query_type <> 'SELECT')
 ORDER BY start_time DESC;
 ```
 
-## 60.14 Validate the Destructive Query
+## 60.14 Confirm the destructive event
 
-Confirm the correct query ID, object, user, timestamp, operation, and
-incident before recovery.
+Inspect the candidate statement securely. Verify the resolved object, predicate, transaction outcome and any subsequent writes. A successful statement inside a transaction may later have been rolled back. For a multi-statement transaction, identify a verified clean boundary and account for every other change in that transaction.
 
-## 60.15 Determine Current Row Count
+## 60.15 Establish the current baseline
 
-``` sql
-SELECT COUNT(*)
-FROM PROD_DB.EMPI.PATIENT;
+The drill uses three synthetic columns. The approved repair is limited to patient 2 from source ABC. The same ID exists in another source. Freeze all relevant writes and retries before recording the baseline. If the target changes, rebuild the comparison.
+
+```sql
+SELECT source_system, COUNT(*) AS current_rows
+FROM LAB_DB.RECOVERY_LAB.CH60_PATIENT
+GROUP BY source_system;
 ```
-
-Record the result.
 
 ## 60.16 Determine Expected Row Count
 
@@ -195,40 +137,32 @@ Use historical Snowflake state, source systems, pipeline metrics,
 data-quality dashboards, row-count monitoring, or business
 reconciliation. Do not guess.
 
-## 60.17 Verify Time Travel
+## 60.17 Check history availability
 
-``` sql
-SELECT COUNT(*)
-FROM PROD_DB.EMPI.PATIENT
-BEFORE (
-    STATEMENT => '<DELETE_QUERY_ID>'
-);
+Confirm the table identity and effective retention. Replace the placeholder with the verified DELETE query ID throughout. A statement ID must be within 14 days and the historical data must still be retained. For older retained history, use a verified timestamp with an explicit time zone.
+
+```sql
+SHOW TABLES LIKE 'CH60_PATIENT' IN SCHEMA LAB_DB.RECOVERY_LAB;
+SELECT COUNT(*) AS prior_rows FROM LAB_DB.RECOVERY_LAB.CH60_PATIENT
+BEFORE (STATEMENT => '<DELETE_QUERY_ID>');
 ```
 
-If the historical state is available and valid, customer-controlled
-recovery is likely possible.
+BEFORE refers to the point just before statement completion. Concurrent commits can be visible. Verify that this boundary actually contains the correct records.
 
-## 60.18 Inspect Historical Data
+## 60.18 Inspect the approved key
 
-``` sql
-SELECT *
-FROM PROD_DB.EMPI.PATIENT
-BEFORE (
-    STATEMENT => '<DELETE_QUERY_ID>'
-)
-WHERE PATIENT_ID IN (
-    '<EXPECTED_PATIENT_ID_1>',
-    '<EXPECTED_PATIENT_ID_2>'
-);
+```sql
+SELECT patient_id, source_system, status FROM LAB_DB.RECOVERY_LAB.CH60_PATIENT
+BEFORE (STATEMENT => '<DELETE_QUERY_ID>')
+WHERE patient_id = 2 AND source_system = 'ABC';
 ```
 
-Validate business records, not only counts.
+## 60.19 Preserve current state
 
-## 60.19 Preserve Current Production State
+Check that all destination names are unused and access is restricted. Stop on any collision. Perform clone and staging DDL before the repair transaction.
 
-``` sql
-CREATE TABLE PROD_DB.EMPI.PATIENT_CURRENT_INC12345
-CLONE PROD_DB.EMPI.PATIENT;
+```sql
+CREATE TABLE LAB_DB.RECOVERY_LAB.CH60_CURRENT CLONE LAB_DB.RECOVERY_LAB.CH60_PATIENT;
 ```
 
 ## 60.20 Why Preserve Current State
@@ -237,47 +171,53 @@ Legitimate inserts or updates may have occurred after the destructive
 statement. Preserving current state allows historical/current
 reconciliation instead of blindly rolling everything back.
 
-## 60.21 Create Historical Recovery Clone
+## 60.21 Create a historical clone
 
-``` sql
-CREATE TABLE PROD_DB.EMPI.PATIENT_RECOVERY_INC12345
-CLONE PROD_DB.EMPI.PATIENT
-BEFORE (
-    STATEMENT => '<DELETE_QUERY_ID>'
-);
+```sql
+CREATE TABLE LAB_DB.RECOVERY_LAB.CH60_HISTORY CLONE LAB_DB.RECOVERY_LAB.CH60_PATIENT
+BEFORE (STATEMENT => '<DELETE_QUERY_ID>');
 ```
 
-Do not modify production yet.
+## 60.22 Validate both snapshots
 
-## 60.22 Validate Recovery Clone
+Expect no results. Stop on null or duplicate keys. For large datasets use the complete incident scope. Confirm the key with the owner before using this test.
 
-``` sql
-SELECT COUNT(*)
-FROM PROD_DB.EMPI.PATIENT_RECOVERY_INC12345;
-
-SELECT *
-FROM PROD_DB.EMPI.PATIENT_RECOVERY_INC12345
-WHERE PATIENT_ID = '<PATIENT_ID>';
+```sql
+WITH snapshots AS (
+    SELECT 'before' AS snapshot_name, patient_id, source_system FROM LAB_DB.RECOVERY_LAB.CH60_HISTORY
+    UNION ALL
+    SELECT 'current', patient_id, source_system FROM LAB_DB.RECOVERY_LAB.CH60_CURRENT
+)
+SELECT snapshot_name, patient_id, source_system, COUNT(*) AS copies
+FROM snapshots
+GROUP BY snapshot_name, patient_id, source_system
+HAVING patient_id IS NULL OR source_system IS NULL OR COUNT(*) > 1;
 ```
 
-## 60.23 Compare Current vs. Historical
+## 60.23 Identify missing keys
 
-``` sql
-SELECT r.*
-FROM PROD_DB.EMPI.PATIENT_RECOVERY_INC12345 r
-LEFT JOIN PROD_DB.EMPI.PATIENT p
-    ON p.PATIENT_ID = r.PATIENT_ID
-WHERE p.PATIENT_ID IS NULL;
+```sql
+SELECT h.patient_id, h.source_system
+FROM LAB_DB.RECOVERY_LAB.CH60_HISTORY AS h
+WHERE h.source_system = 'ABC'
+  AND NOT EXISTS (
+      SELECT 1 FROM LAB_DB.RECOVERY_LAB.CH60_CURRENT AS c
+      WHERE c.patient_id = h.patient_id AND c.source_system = h.source_system
+  );
 ```
 
-## 60.24 Count Missing Records
+Missing keys are candidates only. In the drill, keys 2 and 3 are missing in ABC. Key 3 was deleted legitimately and must stay absent.
 
-``` sql
-SELECT COUNT(*) AS missing_rows
-FROM PROD_DB.EMPI.PATIENT_RECOVERY_INC12345 r
-LEFT JOIN PROD_DB.EMPI.PATIENT p
-    ON p.PATIENT_ID = r.PATIENT_ID
-WHERE p.PATIENT_ID IS NULL;
+## 60.24 Count candidates before exclusions
+
+```sql
+SELECT COUNT(*) AS candidates
+FROM LAB_DB.RECOVERY_LAB.CH60_HISTORY AS h
+WHERE h.source_system = 'ABC'
+  AND NOT EXISTS (
+      SELECT 1 FROM LAB_DB.RECOVERY_LAB.CH60_CURRENT AS c
+      WHERE c.patient_id = h.patient_id AND c.source_system = h.source_system
+  );
 ```
 
 ## 60.25 Validate Business Key
@@ -286,96 +226,82 @@ Confirm the actual unique business key. Some datasets may require
 composite keys such as `PATIENT_ID + SOURCE_SYSTEM` or
 `CLAIM_ID + LINE_NUMBER`.
 
-## 60.26 Create Recovery Delta
+## 60.26 Stage only approved rows
 
-**Example assumption:** `(PATIENT_ID, SOURCE_SYSTEM)` uniquely identifies a record and neither column is NULL. Verify this with the Data Owner; substitute the real composite key and account for legitimate post-incident deletes, inserts, and updates. This anti-join is not sufficient by itself to authorize a production restore.
+Use the incident manifest and subsequent events to establish an approved key list. Exclude authorized deletions, privacy erasures and unresolved conflicts. The exact predicate below represents the single approved drill key. For many keys, join a reviewed, unique manifest on every key column.
 
-``` sql
-CREATE TABLE PROD_DB.EMPI.PATIENT_RECOVERY_DELTA_INC12345 AS
-SELECT r.*
-FROM PROD_DB.EMPI.PATIENT_RECOVERY_INC12345 r
+```sql
+CREATE TABLE LAB_DB.RECOVERY_LAB.CH60_DELTA AS
+SELECT h.patient_id, h.source_system, h.status
+FROM LAB_DB.RECOVERY_LAB.CH60_HISTORY AS h
+WHERE h.source_system = 'ABC'
+  AND NOT EXISTS (
+      SELECT 1 FROM LAB_DB.RECOVERY_LAB.CH60_CURRENT AS c
+      WHERE c.patient_id = h.patient_id AND c.source_system = h.source_system
+  )
+  AND h.patient_id = 2;
+```
+
+## 60.27 Verify the staged count
+
+Require one row for the drill. In production compare both directions against the signed-off manifest and recheck key uniqueness. Restrict changes to the staging table after review.
+
+```sql
+SELECT COUNT(*) AS approved_rows FROM LAB_DB.RECOVERY_LAB.CH60_DELTA;
+```
+
+## 60.28 Review values
+
+Confirm the only drill row is (2, ABC, ACTIVE). In production, verify every mapped column against the clean source under authorized access.
+
+```sql
+SELECT patient_id, source_system, status FROM LAB_DB.RECOVERY_LAB.CH60_DELTA;
+```
+
+## 60.29 Authorize the repair
+
+Obtain peer review and owner approval for the precise rows, column mapping and rollback criteria. Verify the write pause is still effective and the live state matches the snapshot. An existence check alone cannot prevent concurrent inserts. Use one dedicated session for §§60.30–33. Stop on any error and explicitly roll back an open repair transaction.
+
+## 60.30 Apply the mapped insert
+
+Run only this block, then inspect the affected count and the following checks before deciding whether to commit. Expect one inserted row in the drill.
+
+```sql
+BEGIN TRANSACTION;
+INSERT INTO LAB_DB.RECOVERY_LAB.CH60_PATIENT (patient_id, source_system, status)
+SELECT d.patient_id, d.source_system, d.status
+FROM LAB_DB.RECOVERY_LAB.CH60_DELTA AS d
 WHERE NOT EXISTS (
-    SELECT 1
-    FROM PROD_DB.EMPI.PATIENT p
-    WHERE p.PATIENT_ID = r.PATIENT_ID
-      AND p.SOURCE_SYSTEM = r.SOURCE_SYSTEM
+    SELECT 1 FROM LAB_DB.RECOVERY_LAB.CH60_PATIENT AS p
+    WHERE p.patient_id = d.patient_id AND p.source_system = d.source_system
 );
 ```
 
-## 60.27 Validate Recovery Delta
+## 60.31 Check the count in the same session
 
-``` sql
-SELECT COUNT(*)
-FROM PROD_DB.EMPI.PATIENT_RECOVERY_DELTA_INC12345;
+Expect the frozen baseline plus the approved insert count, three rows in the drill.
 
-SELECT
-    PATIENT_ID,
-    SOURCE_SYSTEM,
-    COUNT(*)
-FROM PROD_DB.EMPI.PATIENT_RECOVERY_DELTA_INC12345
-GROUP BY PATIENT_ID, SOURCE_SYSTEM
-HAVING COUNT(*) > 1;
+```sql
+SELECT COUNT(*) AS repaired_rows FROM LAB_DB.RECOVERY_LAB.CH60_PATIENT;
 ```
 
-## 60.28 Sample Recovery Records
+## 60.32 Verify each approved row
 
-``` sql
-SELECT *
-FROM PROD_DB.EMPI.PATIENT_RECOVERY_DELTA_INC12345
-LIMIT 100;
+Expect no exceptions. Each staged key must have exactly one matching row with the approved status. Extend the comparison to all restored values in a real repair.
+
+```sql
+SELECT d.patient_id, d.source_system
+FROM LAB_DB.RECOVERY_LAB.CH60_DELTA AS d
+LEFT JOIN LAB_DB.RECOVERY_LAB.CH60_PATIENT AS p ON p.patient_id = d.patient_id AND p.source_system = d.source_system
+GROUP BY d.patient_id, d.source_system, d.status
+HAVING COUNT(p.patient_id) <> 1 OR MAX(p.status) IS DISTINCT FROM d.status;
 ```
 
-Have appropriate application/data owners validate representative
-records.
+## 60.33 Protect legitimate writes and decide
 
-## 60.29 Restore Deleted Records
+Compare the surviving rows with the frozen baseline. In the drill, verify the exact expected rows in §60.81 and run §60.63 before finishing the transaction. Confirm that key (3, ABC) remains absent and (2, XYZ) retains its later status.
 
-**Never use positional `INSERT ... SELECT *` for production recovery.** Confirm the approved incident scope, validate the composite business key is non-null and unique in both recovery and target sets, reconcile changes since the incident, and pause or coordinate concurrent writers. Have Data Engineering and the application owner sign off on a column-mapped, transaction-controlled restore with rollback criteria. The next section is a **schema-specific illustration**, not a command to run unchanged.
-
-## 60.30 Prefer Explicit Columns
-
-``` sql
-INSERT INTO PROD_DB.EMPI.PATIENT (
-    PATIENT_ID,
-    SOURCE_SYSTEM,
-    FIRST_NAME,
-    LAST_NAME,
-    STATUS
-)
-SELECT
-    PATIENT_ID,
-    SOURCE_SYSTEM,
-    FIRST_NAME,
-    LAST_NAME,
-    STATUS
-FROM PROD_DB.EMPI.PATIENT_RECOVERY_DELTA_INC12345;
-```
-
-## 60.31 Validate Restored Count
-
-``` sql
-SELECT COUNT(*)
-FROM PROD_DB.EMPI.PATIENT;
-```
-
-Compare pre-incident, post-incident, expected recovery, and final
-counts.
-
-## 60.32 Validate Missing Rows Again
-
-``` sql
-SELECT COUNT(*) AS remaining_missing_rows
-FROM PROD_DB.EMPI.PATIENT_RECOVERY_INC12345 r
-LEFT JOIN PROD_DB.EMPI.PATIENT p
-    ON p.PATIENT_ID = r.PATIENT_ID
-WHERE p.PATIENT_ID IS NULL;
-```
-
-Expected result is zero for the defined recovery scope.
-
-## 60.33 Validate Legitimate New Rows
-
-Confirm records created after the incident remain intact.
+On any discrepancy, execute `ROLLBACK;` and investigate. Only after all checks pass and the change is approved, execute `COMMIT;` in the same session. Never run both. Verify the committed state independently before releasing writers.
 
 ## 60.34 Application Validation
 
@@ -388,26 +314,30 @@ Accidental DELETE → stop workload → capture query ID → verify Time
 Travel → preserve current state → historical clone → compare → recovery
 delta → validate → selective INSERT → application validation.
 
-# DROP Recovery
 
-## 60.36 Accidental DROP TABLE
 
-``` sql
-UNDROP TABLE PROD_DB.EMPI.PATIENT;
+## 60.36 Recover a dropped table
+
+These are separate examples for previously dropped synthetic objects. Skip them in the DELETE exercise. Verify ownership, parent access, effective retention, exact name, creation time and drop time. LIKE treats underscores as wildcards. Name-based UNDROP targets the most recent dropped version. Stop if it is the wrong version.
+
+```sql
+SHOW TABLES HISTORY LIKE 'DROP_DEMO' IN SCHEMA LAB_DB.RECOVERY_LAB;
 ```
 
-Use when the table remains recoverable within the applicable Time Travel
-window.
+Proceed only after confirming authority, resolving name conflicts and approving the intended version. Keep consumers paused.
 
-## 60.37 Validate Restored Table
-
-``` sql
-SELECT COUNT(*)
-FROM PROD_DB.EMPI.PATIENT;
+```sql
+UNDROP TABLE LAB_DB.RECOVERY_LAB.DROP_DEMO;
 ```
 
-Validate schema, columns, data, privileges, dependencies, and
-application access.
+## 60.37 Verify the restored table
+
+```sql
+DESCRIBE TABLE LAB_DB.RECOVERY_LAB.DROP_DEMO;
+SHOW GRANTS ON TABLE LAB_DB.RECOVERY_LAB.DROP_DEMO;
+```
+
+Reconcile row counts and known keys with the source. Verify policy enforcement and dependent views using an application role.
 
 ## 60.38 Name Conflict During UNDROP
 
@@ -415,26 +345,37 @@ If another object exists with the same name, determine who created it,
 whether it contains valid data, whether it is in use, and whether it can
 be safely preserved or renamed. Do not blindly drop it.
 
-## 60.39 Safe Name-Conflict Strategy
+## 60.39 Resolve name conflicts
 
-Preserve or safely rename the replacement object → UNDROP original →
-compare → reconcile.
+Preserve the replacement, identify references and coordinate a controlled rename with its owner if needed. Verify the original version before UNDROP. Reconcile both objects and test routing before switching consumers. DDL cannot be undone with a later ROLLBACK.
 
-## 60.40 Accidental DROP SCHEMA
+## 60.40 Recover a dropped schema
 
-``` sql
-UNDROP SCHEMA PROD_DB.EMPI;
+Check the parent context, latest dropped version and dependencies. Inventory contained objects individually after recovery. Do not assume every child is recoverable.
+
+```sql
+SHOW SCHEMAS HISTORY LIKE 'DROP_DEMO' IN DATABASE LAB_DB;
 ```
 
-Validate contained objects and dependencies.
+Proceed only after confirming authority, resolving name conflicts and approving the intended version. Keep consumers paused.
 
-## 60.41 Accidental DROP DATABASE
-
-``` sql
-UNDROP DATABASE PROD_DB;
+```sql
+UNDROP SCHEMA LAB_DB.DROP_DEMO;
 ```
 
-Database recovery requires broader validation.
+## 60.41 Recover a dropped database
+
+Check the parent context, latest dropped version and dependencies. Inventory contained objects individually after recovery. Do not assume every child is recoverable.
+
+```sql
+SHOW DATABASES HISTORY LIKE 'DROP_DEMO_DB';
+```
+
+Proceed only after confirming authority, resolving name conflicts and approving the intended version. Keep consumers paused.
+
+```sql
+UNDROP DATABASE DROP_DEMO_DB;
+```
 
 ## 60.42 Database Recovery Validation
 
@@ -448,45 +389,37 @@ Identify object → capture DROP query → stop conflicting changes → check
 Time Travel → resolve name conflicts safely → UNDROP → validate →
 application test.
 
-# TRUNCATE Recovery
 
-## 60.44 Accidental TRUNCATE
 
-Treat accidental `TRUNCATE TABLE` as urgent production data loss.
+## 60.44 Contain a TRUNCATE incident
 
-## 60.45 Find TRUNCATE Query ID
+Pause writers, COPY jobs and automatic ingestion. TRUNCATE removes rows and the table’s load metadata. Time Travel can recover the rows within retention, but the original load metadata cannot be recovered. Previously loaded files may be accepted again.
 
-``` sql
-SELECT COUNT(*)
-FROM PROD_DB.EMPI.PATIENT
-BEFORE (
-    STATEMENT => '<TRUNCATE_QUERY_ID>'
-);
+## 60.45 Verify the TRUNCATE boundary
+
+Use §§60.10–14 to confirm the statement ID. This independent example assumes an existing lab table named LOAD_DEMO.
+
+```sql
+SELECT COUNT(*) AS prior_rows
+FROM LAB_DB.RECOVERY_LAB.LOAD_DEMO
+BEFORE (STATEMENT => '<TRUNCATE_QUERY_ID>');
 ```
 
-## 60.46 Create TRUNCATE Recovery Clone
+## 60.46 Capture the pre-TRUNCATE data
 
-``` sql
-CREATE TABLE PROD_DB.EMPI.PATIENT_RECOVERY_INC12345
-CLONE PROD_DB.EMPI.PATIENT
-BEFORE (
-    STATEMENT => '<TRUNCATE_QUERY_ID>'
-);
+```sql
+CREATE TABLE LAB_DB.RECOVERY_LAB.LOAD_DEMO_BEFORE_INC60
+CLONE LAB_DB.RECOVERY_LAB.LOAD_DEMO
+BEFORE (STATEMENT => '<TRUNCATE_QUERY_ID>');
 ```
 
-## 60.47 Restore After TRUNCATE
+## 60.47 Reconcile files and rows before restart
 
-If new records were inserted after the TRUNCATE, reconcile current and
-historical state before restoration. Do not assume full rollback is
-safe.
+Preserve post-incident data, reconcile keys and apply the approved missing rows. Compare the upstream file manifest and retained load logs against the recovered batches. Exclude already represented files from the next load. Validate a controlled batch for duplicates and gaps before resuming automatic ingestion.
 
-# Time Travel Expired
+## 60.48 When Time Travel fails
 
-## 60.48 Time Travel Not Available
-
-Determine object type, retention policy, incident time, Time Travel
-expiration, source replay availability, independent copies, and
-Fail-safe eligibility. Do not retry random timestamps.
+Rule out missing privileges, wrong object identity, an invalid statement ID and timestamp errors. If history has expired, check retained native backups and independently protected copies immediately. Restore a verified clean backup under a new name following [Chapter 59](59-snowflake-backup-recovery-strategies.md), then reconcile later events. Evaluate replay and Support escalation in parallel.
 
 ## 60.49 Evaluate Source Replay
 
@@ -496,10 +429,7 @@ are reproducible, and whether replay satisfies RPO/RTO.
 
 ## 60.50 Evaluate Fail-safe
 
-For eligible permanent data outside Time Travel, promptly engage
-Snowflake Support to evaluate Fail-safe recovery. Capture account,
-region, database, schema, table, incident time, query ID, business
-impact, desired recovery point, and actions already taken.
+Eligible permanent table data has a seven-day Fail-safe period after Time Travel. Temporary and transient tables have none. Promptly give Snowflake Support the account, region, object identity, UTC incident time, query ID, impact, requested clean point and steps already taken. Recovery is best effort.
 
 ## 60.51 Fail-safe Escalation Rule
 
@@ -507,7 +437,7 @@ Do not promise Fail-safe recovery. State that Time Travel is unavailable
 and Snowflake is being engaged to determine whether Fail-safe recovery
 is possible.
 
-# Large-Scale Recovery
+
 
 ## 60.52 Large Table Recovery
 
@@ -519,32 +449,21 @@ avoid unnecessary unrestricted comparisons. Narrow by incident evidence.
 If the bad DELETE targeted `SOURCE_SYSTEM = 'ABC'`, focus reconciliation
 on that predicate where appropriate.
 
-## 60.54 Narrow Recovery by Time
+## 60.54 Use a verified time range
 
-``` sql
-WHERE INGESTED_AT >= '<START_TIME>'
-  AND INGESTED_AT <  '<END_TIME>'
+If the incident affected a specific ingest interval, use a half-open range such as `ingested_at >= :start_time AND ingested_at < :end_time` with typed parameters in the calling client. Confirm the time zone and check for late arrivals. A DELETE at noon can affect records ingested years earlier.
+
+## 60.55 Use batch evidence
+
+Join the affected batch manifest to the historical data using the confirmed business key. Check whether the job touched prior batches before excluding them.
+
+## 60.56 Choose recovery compute
+
+Inspect existing approved resources. Check size, auto-resume, cost ownership and budget with the operator before running comparisons.
+
+```sql
+SHOW WAREHOUSES LIKE 'RECOVERY_WH';
 ```
-
-Use evidence-based boundaries.
-
-## 60.55 Narrow Recovery by Batch
-
-``` sql
-WHERE BATCH_ID = '<BAD_BATCH_ID>'
-```
-
-## 60.56 Recovery Warehouse
-
-``` sql
-CREATE WAREHOUSE RECOVERY_WH
-WITH
-    WAREHOUSE_SIZE = 'MEDIUM'
-    AUTO_SUSPEND = 60
-    AUTO_RESUME = TRUE;
-```
-
-Adjust based on workload.
 
 ## 60.57 Why Isolate Recovery Compute
 
@@ -563,21 +482,9 @@ recovery DML.
 Run the equivalent SELECT first wherever practical and confirm exactly
 which records will be affected.
 
-## 60.60 Recovery Transactions
+## 60.60 Transaction boundaries
 
-``` sql
-BEGIN;
-
--- recovery DML
--- validate
-
-COMMIT;
-```
-
-Use `ROLLBACK` when appropriate. Do not assume every large recovery
-operation belongs in one enormous transaction.
-
-# Validation
+Create snapshots and staging tables before BEGIN. DDL implicitly commits an active transaction. A failed DML statement can leave a transaction open. Roll back explicitly on errors. For large repairs, agree on restartable, disjoint batches and record committed keys and counts. A rollback cannot reverse an earlier committed batch.
 
 ## 60.61 Technical Validation
 
@@ -589,18 +496,16 @@ dependencies.
 Validate row counts, business keys, duplicates, nulls,
 missing/unexpected rows, affected columns, and expected ranges.
 
-## 60.63 Duplicate Validation
+## 60.63 Check target key integrity
 
-``` sql
-SELECT
-    PATIENT_ID,
-    COUNT(*)
-FROM PROD_DB.EMPI.PATIENT
-GROUP BY PATIENT_ID
-HAVING COUNT(*) > 1;
+Expect no rows. Apply the same composite key throughout the comparison and repair.
+
+```sql
+SELECT patient_id, source_system, COUNT(*) AS copies
+FROM LAB_DB.RECOVERY_LAB.CH60_PATIENT
+GROUP BY patient_id, source_system
+HAVING patient_id IS NULL OR source_system IS NULL OR COUNT(*) > 1;
 ```
-
-Adapt to the real business key.
 
 ## 60.64 Business Validation
 
@@ -617,21 +522,21 @@ data shares, ML pipelines, and downstream warehouses.
 Recovery validated → pipeline fix validated → resume one workload →
 monitor → resume dependent workloads.
 
-## 60.67 Resume Snowflake Task
+## 60.67 Resume only previously active tasks
 
-``` sql
-ALTER TASK PROD_DB.PIPELINES.LOAD_PATIENT
-RESUME;
+Skip this step in the drill. After approval and testing the corrected code, resume only a task confirmed active before containment. Confirm its next run, downstream lag and row counts. Suspend again on unexpected changes.
+
+```sql
+ALTER TASK LAB_DB.PIPELINES.LOAD_PATIENT RESUME;
+SHOW TASKS LIKE 'LOAD_PATIENT' IN SCHEMA LAB_DB.PIPELINES;
 ```
-
-Monitor subsequent runs.
 
 ## 60.68 Post-Recovery Monitoring
 
 Watch row counts, pipeline/task status, application/query errors,
 data-quality checks, unexpected DML, and downstream lag.
 
-# Prevention
+
 
 ## 60.69 Why the Incident Happened
 
@@ -649,10 +554,9 @@ expected thresholds and stop/alert on abnormal changes.
 Calculate candidate row count → compare with threshold → continue when
 normal or stop/alert when abnormal.
 
-## 60.72 Use Least Privilege
+## 60.72 Use least privilege
 
-Do not grant DELETE, TRUNCATE, or DROP on critical production objects to
-service roles that do not require those capabilities.
+Grant DELETE and TRUNCATE only where required. Restrict table ownership and inherited administrative roles because dropping a table depends on ownership. Separate service identities from recovery operators.
 
 ## 60.73 Separate Administrative Roles
 
@@ -669,83 +573,77 @@ CREATE OR REPLACE, and mass UPDATE against critical data.
 Fast detection keeps incidents inside customer-controlled recovery
 windows. Detection is part of recovery architecture.
 
-## 60.76 Recovery Drill
+## 60.76 Guided drill — create the fixture
 
-Run only in a dedicated non-production schema, after checking that these lab names are unused. Do not run this destructive simulation on business tables.
-
-``` sql
-CREATE TABLE DELETE_RECOVERY_TEST (
-    ID NUMBER,
-    STATUS VARCHAR
-);
-
-INSERT INTO DELETE_RECOVERY_TEST
-VALUES
-    (1, 'ACTIVE'),
-    (2, 'ACTIVE'),
-    (3, 'ACTIVE');
-```
-
-## 60.77 Simulate Accidental DELETE
-
-``` sql
-DELETE FROM DELETE_RECOVERY_TEST
-WHERE ID = 2;
-```
-
-Capture the query ID.
-
-## 60.78 Create Historical Clone
-
-``` sql
-CREATE TABLE DELETE_RECOVERY_TEST_CLONE
-CLONE DELETE_RECOVERY_TEST
-BEFORE (
-    STATEMENT => '<DELETE_QUERY_ID>'
-);
-```
-
-## 60.79 Identify Missing Record
-
-``` sql
-SELECT r.*
-FROM DELETE_RECOVERY_TEST_CLONE r
-LEFT JOIN DELETE_RECOVERY_TEST c
-    ON c.ID = r.ID
-WHERE c.ID IS NULL;
-```
-
-Expected missing record: `ID = 2`.
-
-## 60.80 Restore Test Record
-
-``` sql
-INSERT INTO DELETE_RECOVERY_TEST
-SELECT r.*
-FROM DELETE_RECOVERY_TEST_CLONE r
-WHERE NOT EXISTS (
-    SELECT 1
-    FROM DELETE_RECOVERY_TEST c
-    WHERE c.ID = r.ID
-);
-```
-
-## 60.81 Validate Drill
-
-``` sql
-SELECT *
-FROM DELETE_RECOVERY_TEST
-ORDER BY ID;
-```
-
-Expected IDs: 1, 2, and 3 with `ACTIVE` status.
-
-After capturing evidence and obtaining lab cleanup approval, drop only the two lab-owned objects:
+Use an isolated, permanent nonproduction database and schema with no other writers, an approved warehouse and a role authorized to create and manage these synthetic tables. Start a fresh session with AUTOCOMMIT enabled and no open transaction. Run one step at a time. Stop on errors, unexpected context or existing CH60 objects.
 
 ```sql
-DROP TABLE IF EXISTS DELETE_RECOVERY_TEST_CLONE;
-DROP TABLE IF EXISTS DELETE_RECOVERY_TEST;
+SELECT CURRENT_ACCOUNT(), CURRENT_ROLE(), CURRENT_WAREHOUSE();
+SHOW PARAMETERS LIKE 'AUTOCOMMIT' IN SESSION;
+SHOW TABLES LIKE 'CH60%' IN SCHEMA LAB_DB.RECOVERY_LAB;
 ```
+
+After confirming the checks, create four synthetic rows.
+
+```sql
+CREATE TABLE LAB_DB.RECOVERY_LAB.CH60_PATIENT (
+    patient_id NUMBER NOT NULL,
+    source_system VARCHAR NOT NULL,
+    status VARCHAR NOT NULL
+) DATA_RETENTION_TIME_IN_DAYS = 1;
+
+INSERT INTO LAB_DB.RECOVERY_LAB.CH60_PATIENT (patient_id, source_system, status)
+VALUES (1, 'ABC', 'ACTIVE'), (2, 'ABC', 'ACTIVE'),
+       (2, 'XYZ', 'ACTIVE'), (3, 'ABC', 'ACTIVE');
+```
+
+## 60.77 Simulate the accidental deletion
+
+Start the timer. Run the DELETE and immediately capture its ID in the same session. Verify one affected row and confirm the ID in Query History because clients can issue extra statements.
+
+```sql
+DELETE FROM LAB_DB.RECOVERY_LAB.CH60_PATIENT
+WHERE patient_id = 2 AND source_system = 'ABC';
+SELECT LAST_QUERY_ID() AS delete_query_id;
+```
+
+## 60.78 Add two legitimate changes
+
+Record these as authorized events. They test whether the operator preserves an update in another source and respects a later deletion. Each statement should affect one row.
+
+```sql
+UPDATE LAB_DB.RECOVERY_LAB.CH60_PATIENT SET status = 'INACTIVE'
+WHERE patient_id = 2 AND source_system = 'XYZ';
+
+DELETE FROM LAB_DB.RECOVERY_LAB.CH60_PATIENT
+WHERE patient_id = 3 AND source_system = 'ABC';
+```
+
+## 60.79 Build the drill delta
+
+Follow §§60.15–28 using the **first DELETE ID** from §60.77. Expect two current rows, four historical rows, two missing ABC keys and one approved repair. If the query compares patient ID alone, the XYZ row will hide the missing ABC row.
+
+## 60.80 Rehearse the repair
+
+Follow §§60.29–33 in one session. For a rollback rehearsal, run the checks and deliberately roll back before committing. Confirm that two rows remain. Repeat the repair with the unchanged approved delta and commit only after the checks pass. A repeat after commit should have no eligible rows.
+
+## 60.81 Verify the expected state
+
+Run this check inside the repair transaction, then repeat after commit in another session.
+
+```sql
+SELECT patient_id, source_system, status
+FROM LAB_DB.RECOVERY_LAB.CH60_PATIENT
+ORDER BY patient_id, source_system;
+```
+
+| Patient ID | Source | Status | Reason |
+| --- | --- | --- | --- |
+| 1 | ABC | ACTIVE | Unaffected |
+| 2 | ABC | ACTIVE | Recovered |
+| 2 | XYZ | INACTIVE | Later update preserved |
+
+Key (3, ABC) must remain absent. Do not clean up until evidence review is complete.
 
 ## 60.82 Drill Acceptance Criteria
 
@@ -754,11 +652,11 @@ Travel, create a recovery clone, identify missing records, restore
 selectively, validate, document evidence, clean up, and measure elapsed
 recovery time.
 
-# Incident Documentation
+
 
 ## 60.83 Recovery Evidence Template
 
-``` text
+```text
 Incident ID:
 Severity:
 Detected at:
@@ -791,17 +689,16 @@ Communicate impact, containment, recovery mechanism, remaining
 validation, risk to legitimate post-incident writes, and known/unknown
 status. Avoid speculation.
 
-## 60.85 Cleanup
+## 60.85 Clean up the lab
 
-**Production destructive-operation warning:** the following are illustrative incident-specific names. Confirm each fully qualified object belongs to this recovery, is not under legal/audit hold, has no remaining dependencies, and has written cleanup approval before running any `DROP`.
+Only after the drill, check that these four objects were created by this run, have no dependencies or holds and are approved for removal. Skip cleanup if any ownership is uncertain. Production cleanup requires a separately reviewed inventory.
 
-``` sql
-DROP TABLE PROD_DB.EMPI.PATIENT_RECOVERY_DELTA_INC12345;
-DROP TABLE PROD_DB.EMPI.PATIENT_RECOVERY_INC12345;
-DROP TABLE PROD_DB.EMPI.PATIENT_CURRENT_INC12345;
+```sql
+DROP TABLE LAB_DB.RECOVERY_LAB.CH60_DELTA;
+DROP TABLE LAB_DB.RECOVERY_LAB.CH60_HISTORY;
+DROP TABLE LAB_DB.RECOVERY_LAB.CH60_CURRENT;
+DROP TABLE LAB_DB.RECOVERY_LAB.CH60_PATIENT;
 ```
-
-Only clean up after approval.
 
 ## 60.86 Do Not Clean Up Too Early
 
@@ -818,12 +715,9 @@ legitimate-write preservation, application/downstream validation,
 pipeline fix, workload resume, monitoring, evidence, RCA, and cleanup
 date.
 
-## 60.88 DELETE Decision Tree
+## 60.88 DELETE decision tree
 
-DELETE incident → stop workload → obtain query ID/query history →
-determine Time Travel availability → historical clone when available →
-compare → build delta → selectively restore → validate. If unavailable,
-evaluate source replay and then Fail-safe where eligible.
+If the transaction is still open, assess rollback with its owner. For committed damage, verify history and build a reviewed delta. If history is unavailable, evaluate backups, replay and eligible Fail-safe immediately. Release writers only after validating the repair and correcting the cause.
 
 ## 60.89 DROP Decision Tree
 
@@ -831,71 +725,17 @@ DROP incident → identify object → determine Time Travel availability →
 resolve name conflict safely → UNDROP → validate object and application.
 If unavailable, evaluate alternate recovery/Fail-safe as applicable.
 
-## 60.90 Production Scenario
+## 60.90 Production scenario — large deletion
 
-A production ETL accidentally executes:
+An ETL job removes 120 million records from one source. The application has since recreated 500,000 of those keys and the privacy team has authorized removal of another 20,000. Assume both groups are verified, disjoint subsets of the original incident manifest.
 
-``` sql
-DELETE FROM PROD_DB.EMPI.PATIENT
-WHERE SOURCE_SYSTEM = 'EPIC';
-```
+| Reconciliation step | Keys remaining |
+| --- | ---: |
+| Verified deleted keys | 120,000,000 |
+| Exclude recreated keys | 119,500,000 |
+| Exclude approved removals | 119,480,000 |
 
-Approximately 120 million records are deleted and monitoring detects the
-row-count drop within minutes.
-
-Contain the ETL and capture query evidence.
-
-Preserve current state:
-
-``` sql
-CREATE TABLE PROD_DB.EMPI.PATIENT_CURRENT_INC90001
-CLONE PROD_DB.EMPI.PATIENT;
-```
-
-Create historical recovery state:
-
-``` sql
-CREATE TABLE PROD_DB.EMPI.PATIENT_RECOVERY_INC90001
-CLONE PROD_DB.EMPI.PATIENT
-BEFORE (
-    STATEMENT => '<DELETE_QUERY_ID>'
-);
-```
-
-Build a recovery delta:
-
-``` sql
-CREATE TABLE PROD_DB.EMPI.PATIENT_DELTA_INC90001 AS
-SELECT r.*
-FROM PROD_DB.EMPI.PATIENT_RECOVERY_INC90001 r
-WHERE r.SOURCE_SYSTEM = 'EPIC'
-  AND NOT EXISTS (
-      SELECT 1
-      FROM PROD_DB.EMPI.PATIENT p
-      WHERE p.PATIENT_ID = r.PATIENT_ID
-        AND p.SOURCE_SYSTEM = r.SOURCE_SYSTEM
-  );
-```
-
-Validate delta count, duplicates, representative records, source
-reconciliation, and application-owner expectations.
-
-Restore after approval:
-
-``` sql
-INSERT INTO PROD_DB.EMPI.PATIENT
-SELECT *
-FROM PROD_DB.EMPI.PATIENT_DELTA_INC90001;
-```
-
-Prefer explicit columns in actual production execution.
-
-Validate expected row count, missing EPIC patients, duplicates,
-legitimate post-incident records, and application health. Fix the ETL
-predicate before resuming. RCA should address why the predicate passed
-validation, why the large DELETE was permitted, whether row-count
-thresholds can stop future runs, whether privileges are excessive, and
-whether pre-delete validation can be automated.
+Treat 119,480,000 as a cross-check. Require an exact match to the reviewed key set before writing. Quarantine conflicts for the owner. Use the explicit column mapping and transaction checks in §§60.29–33 with an approved batch plan. Validate downstream change capture and ensure the repaired pipeline cannot repeat the deletion.
 
 ## 60.91 Common Recovery Mistakes
 
@@ -922,20 +762,20 @@ owners/expiration to recovery objects.
 
 ## 60.93 SRE/DBRE Recovery Quick Reference
 
-1.  **STOP** --- Stop the destructive process.
-2.  **IDENTIFY** --- Confirm object, query ID, and timestamp.
-3.  **PRESERVE** --- Clone current state when needed.
-4.  **VERIFY** --- Test Time Travel.
-5.  **CLONE** --- Create historical recovery clone.
-6.  **COMPARE** --- Compare current vs. historical.
-7.  **DELTA** --- Identify exactly what was lost.
-8.  **VALIDATE** --- Validate counts, keys, and duplicates.
-9.  **RESTORE** --- Restore only affected data.
-10. **TEST** --- Validate application and downstream systems.
-11. **RESUME** --- Resume only after root cause is fixed.
-12. **MONITOR** --- Watch production closely.
-13. **RCA** --- Prevent recurrence.
-14. **CLEANUP** --- Remove recovery objects after approval.
+1.  **STOP** — Stop the destructive process.
+2.  **IDENTIFY** — Confirm object, query ID, and timestamp.
+3.  **PRESERVE** — Clone current state when needed.
+4.  **VERIFY** — Test Time Travel.
+5.  **CLONE** — Create historical recovery clone.
+6.  **COMPARE** — Compare current vs. historical.
+7.  **DELTA** — Identify exactly what was lost.
+8.  **VALIDATE** — Validate counts, keys, and duplicates.
+9.  **RESTORE** — Restore only affected data.
+10. **TEST** — Validate application and downstream systems.
+11. **RESUME** — Resume only after root cause is fixed.
+12. **MONITOR** — Watch production closely.
+13. **RCA** — Prevent recurrence.
+14. **CLEANUP** — Remove recovery objects after approval.
 
 ## 60.94 Key Takeaways
 
@@ -969,20 +809,32 @@ owners/expiration to recovery objects.
 24. Perform recovery drills before real incidents.
 25. Major recovery incidents should produce prevention actions.
 
-## 60.95 Chapter Completion Checklist
+## 60.95 Chapter completion checklist
 
-After this chapter you should be able to respond to accidental DELETE,
-TRUNCATE, DROP TABLE, DROP SCHEMA, and DROP DATABASE incidents; stop
-destructive workloads; capture evidence/query IDs; investigate query
-history; verify Time Travel; preserve current state; create historical
-clones; compare historical/current data; validate business keys; build
-recovery deltas; check duplicates; selectively restore records; preserve
-legitimate writes; use UNDROP safely; handle name conflicts; evaluate
-replay and Fail-safe; recover large tables safely; isolate recovery
-compute; validate technical/data/business/application/downstream state;
-resume workloads safely; implement destructive-DML guardrails and least
-privilege; perform drills; retain evidence; clean up recovery objects;
-and execute production DELETE/DROP recovery decision trees.
+- [ ] Distinguish a running task from a suspended schedule and confirm containment.
+- [ ] Verify the query, transaction, object version and retention window.
+- [ ] Demonstrate a composite-key restore that preserves both legitimate changes.
+- [ ] Explain when UNDROP is safe and how to handle a conflicting name.
+- [ ] Prevent duplicate file loads after TRUNCATE.
+- [ ] Record validation, restart approval, recovery time and cleanup ownership.
 
-**Chapter 60 --- Snowflake Accidental DELETE/DROP Recovery Runbook:
-Complete**
+### Snowflake documentation
+
+- [ALTER TASK](https://docs.snowflake.com/en/sql-reference/sql/alter-task)
+- [Query history functions](https://docs.snowflake.com/en/sql-reference/functions/query_history)
+- [Account Usage query history](https://docs.snowflake.com/en/sql-reference/account-usage/query_history)
+- [UNDROP TABLE](https://docs.snowflake.com/en/sql-reference/sql/undrop-table)
+- [UNDROP SCHEMA](https://docs.snowflake.com/en/sql-reference/sql/undrop-schema)
+- [UNDROP DATABASE](https://docs.snowflake.com/en/sql-reference/sql/undrop-database)
+- [TRUNCATE TABLE](https://docs.snowflake.com/en/sql-reference/sql/truncate-table)
+- [AT and BEFORE](https://docs.snowflake.com/en/sql-reference/constructs/at-before)
+- [Transactions](https://docs.snowflake.com/en/sql-reference/transactions)
+- [Cloning](https://docs.snowflake.com/en/sql-reference/sql/create-clone)
+- [LAST_QUERY_ID](https://docs.snowflake.com/en/sql-reference/functions/last_query_id)
+- [SHOW TABLES](https://docs.snowflake.com/en/sql-reference/sql/show-tables)
+- [SHOW SCHEMAS](https://docs.snowflake.com/en/sql-reference/sql/show-schemas)
+- [SHOW DATABASES](https://docs.snowflake.com/en/sql-reference/sql/show-databases)
+- [Backups](https://docs.snowflake.com/en/user-guide/backups)
+- [Fail-safe](https://docs.snowflake.com/en/user-guide/data-failsafe)
+
+Next chapter — [Snowflake Secure Data Sharing](61-snowflake-secure-data-sharing.md)
