@@ -153,10 +153,14 @@ An unknown warehouse is an operational and FinOps risk.
 Snowflake provides warehouse metadata through supported SQL interfaces such as:
 
 ```sql
-SHOW WAREHOUSES;
+SHOW WAREHOUSES
+  ->> SELECT "name", "state", "size", "started_clusters", "running", "queued",
+             "min_cluster_count", "max_cluster_count", "scaling_policy",
+             "auto_suspend", "auto_resume", "resource_monitor"
+      FROM $1;
 ```
 
-Use the current Snowflake documentation to validate available output columns and their semantics.
+The pipe operator passes the SHOW result to SELECT. Quote the lowercase column names exactly. Record the observation time and active role. A warehouse missing from this snapshot may be outside the role’s visibility.
 
 ---
 
@@ -240,6 +244,8 @@ GROUP BY 1, 2
 ORDER BY 1, 2;
 ```
 
+This counts statements by start hour in the session time zone. Use end time for completion throughput. Exclude partial buckets from baseline comparisons. Account Usage query history can lag by 45 minutes, and long-running statements can appear later.
+
 ---
 
 # Part 9 — Throughput Baseline
@@ -293,12 +299,14 @@ Conceptually:
 ```sql
 SELECT
     warehouse_name,
+    COUNT(*) AS successful_queries,
+    APPROX_PERCENTILE(queued_overload_time, 0.95) AS overload_p95_ms,
     APPROX_PERCENTILE(total_elapsed_time, 0.50) AS p50_ms,
     APPROX_PERCENTILE(total_elapsed_time, 0.95) AS p95_ms,
     APPROX_PERCENTILE(total_elapsed_time, 0.99) AS p99_ms
 FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
 WHERE start_time >= DATEADD(hour, -24, CURRENT_TIMESTAMP())
-  AND execution_status = 'SUCCESS'
+  AND LOWER(execution_status) = 'success'
   AND warehouse_name IS NOT NULL
 GROUP BY warehouse_name;
 ```
@@ -419,15 +427,19 @@ SELECT
     COUNT(*) AS query_count,
     SUM(queued_overload_time) AS overload_queue_ms,
     SUM(queued_provisioning_time) AS provisioning_queue_ms,
-    SUM(queued_repair_time) AS repair_queue_ms
+    SUM(queued_repair_time) AS repair_queue_ms,
+    SUM(transaction_blocked_time) AS blocked_ms,
+    ROUND(100 * SUM(queued_overload_time) /
+          NULLIF(SUM(total_elapsed_time), 0), 2) AS overload_pct_elapsed
 FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
-WHERE start_time >= DATEADD(hour, -1, CURRENT_TIMESTAMP())
+WHERE end_time >= DATEADD(hour, -2, CURRENT_TIMESTAMP())
+  AND end_time < DATEADD(hour, -1, CURRENT_TIMESTAMP())
   AND warehouse_name IS NOT NULL
 GROUP BY warehouse_name
 ORDER BY overload_queue_ms DESC;
 ```
 
-Validate current column names and units before operationalizing this query.
+This sample includes statements completed between two hours ago and one hour ago. Each contributes its full duration. The percentage measures the share of summed statement time spent waiting for overload. Concurrent waits overlap, so the total can exceed one hour. Investigate transaction blocking separately with the transaction owner.
 
 ---
 
@@ -481,13 +493,17 @@ The tail indicates user impact.
 
 Snowflake provides warehouse-load telemetry through account usage interfaces.
 
-A key source is conceptually:
+Review five-minute intervals for a historical incident.
 
 ```sql
-SNOWFLAKE.ACCOUNT_USAGE.WAREHOUSE_LOAD_HISTORY
+SELECT start_time, end_time, warehouse_id, warehouse_name,
+       avg_running, avg_queued_load, avg_queued_provisioning, avg_blocked
+FROM SNOWFLAKE.ACCOUNT_USAGE.WAREHOUSE_LOAD_HISTORY
+WHERE start_time >= DATEADD(day, -1, CURRENT_TIMESTAMP())
+ORDER BY warehouse_id, start_time;
 ```
 
-Validate current retention, latency, privileges, and columns against current Snowflake documentation.
+An AVG_RUNNING of 2 means 600 seconds of execution accumulated across queries in 300 seconds. It gives average concurrency, with no direct conversion to CPU utilization. Compare overload with provisioning and lock waits before recommending capacity changes. This view can lag by three hours. For a recent incident use the table function in section 140.
 
 ---
 
@@ -708,7 +724,17 @@ Scaling behavior depends on the configured policy.
 
 Do not diagnose multi-cluster behavior without recording the warehouse's current scaling policy.
 
-Validate current Snowflake policy options and exact behavior against current documentation.
+In auto-scale mode, STANDARD favors responsiveness. ECONOMY can delay adding a cluster until Snowflake estimates six minutes of work for it. Compare the event timeline with the overload intervals for the same warehouse.
+
+```sql
+SELECT timestamp, warehouse_id, warehouse_name, event_name, event_state,
+       event_reason, cluster_number, size, cluster_count
+FROM SNOWFLAKE.ACCOUNT_USAGE.WAREHOUSE_EVENTS_HISTORY
+WHERE timestamp >= DATEADD(day, -1, CURRENT_TIMESTAMP())
+ORDER BY warehouse_id, timestamp;
+```
+
+A STARTED event records initiation. Check WAREHOUSE_CONSISTENT for the resulting size and cluster count. A change logged directly as COMPLETED may have no separate consistency event.
 
 ---
 
@@ -915,13 +941,7 @@ Chapter 40 covers Snowflake caching in detail.
 
 Warehouse metering provides the credit-consumption side of monitoring.
 
-A key historical interface is conceptually:
-
-```sql
-SNOWFLAKE.ACCOUNT_USAGE.WAREHOUSE_METERING_HISTORY
-```
-
-Validate current columns, latency, retention, and privilege requirements.
+WAREHOUSE_METERING_HISTORY reports hourly credits. Compute can lag by three hours. Cloud services and query attribution can lag by six. CREDITS_USED includes cloud services before daily adjustments, so use METERING_DAILY_HISTORY for billed credit reconciliation.
 
 ---
 
@@ -952,19 +972,23 @@ Cost
 
 ## 45. Example
 
-Conceptually:
+Use seven complete calendar days ending at least six hours ago.
 
 ```sql
-SELECT
-    warehouse_name,
-    SUM(credits_used) AS credits_used
+SELECT warehouse_id, warehouse_name,
+       SUM(credits_used) AS credits_used,
+       SUM(credits_used_compute) AS compute_credits,
+       CASE WHEN COUNT(credits_attributed_compute_queries) = COUNT(*)
+            THEN SUM(credits_used_compute) - SUM(credits_attributed_compute_queries)
+       END AS estimated_idle_credits
 FROM SNOWFLAKE.ACCOUNT_USAGE.WAREHOUSE_METERING_HISTORY
-WHERE start_time >= DATEADD(day, -7, CURRENT_TIMESTAMP())
-GROUP BY warehouse_name
+WHERE start_time >= DATEADD(day, -7, DATE_TRUNC('day', DATEADD(hour, -6, CURRENT_TIMESTAMP())))
+  AND start_time < DATE_TRUNC('day', DATEADD(hour, -6, CURRENT_TIMESTAMP()))
+GROUP BY warehouse_id, warehouse_name
 ORDER BY credits_used DESC;
 ```
 
-Validate current fields before production use.
+Query attribution excludes idle compute. The estimate stays NULL if any returned hour lacks attribution, including Adaptive Warehouses. Confirm telemetry completeness before investigating idle time.
 
 ---
 
@@ -978,7 +1002,8 @@ SELECT
     warehouse_name,
     SUM(credits_used) AS credits_used
 FROM SNOWFLAKE.ACCOUNT_USAGE.WAREHOUSE_METERING_HISTORY
-WHERE start_time >= DATEADD(day, -30, CURRENT_TIMESTAMP())
+WHERE start_time >= DATEADD(day, -30, DATE_TRUNC('day', DATEADD(hour, -6, CURRENT_TIMESTAMP())))
+  AND start_time < DATE_TRUNC('day', DATEADD(hour, -6, CURRENT_TIMESTAMP()))
 GROUP BY 1, 2
 ORDER BY 1, 2;
 ```
@@ -1151,7 +1176,27 @@ Failed        = 10,000
 Failure rate = 10%
 ```
 
-This is a serious workload-health signal even if compute utilization appears normal.
+Separate cancellations from failures before paging the workload owner.
+
+```sql
+WITH outcomes AS (
+    SELECT warehouse_name,
+           CASE WHEN error_message ILIKE '%SQL execution canceled%' THEN 'canceled'
+                ELSE LOWER(execution_status) END AS outcome
+    FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
+    WHERE end_time >= DATEADD(hour, -2, CURRENT_TIMESTAMP())
+      AND end_time < DATEADD(hour, -1, CURRENT_TIMESTAMP())
+      AND warehouse_name IS NOT NULL
+)
+SELECT warehouse_name, COUNT(*) AS completed,
+       SUM(IFF(outcome = 'canceled', 1, 0)) AS cancellations,
+       ROUND(100 * SUM(IFF(outcome IN ('fail', 'incident'), 1, 0))
+             / COUNT(*), 2) AS failure_pct
+FROM outcomes
+GROUP BY warehouse_name;
+```
+
+The denominator includes all completed statements, including cancellations. Compare with the same definition and workload mix in the baseline.
 
 ---
 
@@ -1313,7 +1358,7 @@ Notification thresholds
 Suspend actions
 ```
 
-Validate current Snowflake resource-monitor capabilities and applicability.
+Account resource monitors exclude Snowflake-managed serverless compute such as Snowpipe. Suspending a warehouse can still leave cloud services charges. Confirm the affected workloads and recovery owner before enabling suspension.
 
 ---
 
@@ -2414,7 +2459,12 @@ Validate monitoring health.
 
 Build and observe a controlled Snowflake warehouse workload.
 
-Use a non-production environment.
+Use a new, disposable session in an approved sandbox. Choose a unique suffix and apply it consistently to the database and warehouse names, including quoted filters. Run one statement at a time. Stop on any creation error. Record each object you successfully create and clean up only those objects. Never run the chapter as a single script.
+
+```sql
+SELECT CURRENT_ACCOUNT(), CURRENT_ROLE(), CURRENT_WAREHOUSE(),
+       CURRENT_DATABASE(), CURRENT_SCHEMA(), CURRENT_SESSION();
+```
 
 ---
 
@@ -2440,7 +2490,7 @@ Record the current warehouse before switching, then use the dedicated warehouse 
 USE WAREHOUSE warehouse_monitor_lab_wh;
 ```
 
-Warehouse creation, running queries, and resume operations incur credits.
+The warehouse starts suspended. A query that resumes it starts compute billing. Keep the test bounded and confirm auto-suspend is enabled.
 
 ---
 
@@ -2449,7 +2499,7 @@ Warehouse creation, running queries, and resume operations incur credits.
 ## 130. Database
 
 ```sql
-CREATE OR REPLACE DATABASE warehouse_monitor_lab;
+CREATE DATABASE warehouse_monitor_lab;
 ```
 
 ---
@@ -2459,7 +2509,7 @@ CREATE OR REPLACE DATABASE warehouse_monitor_lab;
 ## 131. Schema
 
 ```sql
-CREATE OR REPLACE SCHEMA warehouse_monitor_lab.demo;
+CREATE SCHEMA warehouse_monitor_lab.demo;
 ```
 
 ---
@@ -2469,7 +2519,7 @@ CREATE OR REPLACE SCHEMA warehouse_monitor_lab.demo;
 ## 132. Table
 
 ```sql
-CREATE OR REPLACE TABLE warehouse_monitor_lab.demo.events (
+CREATE TABLE warehouse_monitor_lab.demo.events (
     event_id NUMBER,
     customer_id NUMBER,
     event_date DATE,
@@ -2488,7 +2538,7 @@ CREATE OR REPLACE TABLE warehouse_monitor_lab.demo.events (
 INSERT INTO warehouse_monitor_lab.demo.events
 SELECT
     seq,
-    MOD(seq, 100000),
+    MOD(seq, 10000),
     DATEADD(day, -MOD(seq, 365), DATE '2026-10-01'),
     CASE MOD(seq, 4)
         WHEN 0 THEN 'READ'
@@ -2499,13 +2549,16 @@ SELECT
     MOD(seq, 100000) / 100.0
 FROM (
     SELECT ROW_NUMBER() OVER (ORDER BY SEQ4()) - 1 AS seq
-    FROM TABLE(GENERATOR(ROWCOUNT => 5000000))
+    FROM TABLE(GENERATOR(ROWCOUNT => 100000))
 );
 ```
 
-All data is synthetic.
+Run the insert once. Expect 100,000 rows and 100,000 distinct event IDs. Stop if either count differs. This small sample may produce zero queue time and zero spill.
 
-Reduce the row count if necessary for lab cost control.
+```sql
+SELECT COUNT(*) AS rows_loaded, COUNT(DISTINCT event_id) AS distinct_ids
+FROM warehouse_monitor_lab.demo.events;
+```
 
 ---
 
@@ -2520,7 +2573,7 @@ SHOW PARAMETERS LIKE 'QUERY_TAG' IN SESSION;
 ALTER SESSION SET QUERY_TAG = 'tutorial=chapter48;workload=warehouse-monitoring';
 ```
 
-Restore the original query tag at the end of the lab.
+Close the disposable session during cleanup to discard the lab tag.
 
 Do not place sensitive information in query tags.
 
@@ -2539,9 +2592,7 @@ FROM warehouse_monitor_lab.demo.events
 GROUP BY event_type;
 ```
 
-Run the query several times.
-
-Record query IDs.
+Expect four groups with 25,000 rows each. Record the query ID. The selective query below should return ten rows for customer 5000.
 
 ---
 
@@ -2552,7 +2603,7 @@ Record query IDs.
 ```sql
 SELECT *
 FROM warehouse_monitor_lab.demo.events
-WHERE customer_id = 50000;
+WHERE customer_id = 5000;
 ```
 
 Record:
@@ -2577,10 +2628,11 @@ SELECT
     COUNT(*) AS event_count
 FROM warehouse_monitor_lab.demo.events
 GROUP BY customer_id
-ORDER BY total_amount DESC;
+ORDER BY total_amount DESC, customer_id
+LIMIT 20;
 ```
 
-Record the query ID.
+Expect twenty customers with ten events each. Record the query ID.
 
 ---
 
@@ -2590,17 +2642,20 @@ Record the query ID.
 
 ```sql
 SELECT
+    event_type,
     customer_id,
     event_date,
     amount,
     ROW_NUMBER() OVER (
-        PARTITION BY customer_id
-        ORDER BY event_date DESC
+        PARTITION BY event_type
+        ORDER BY event_date DESC, event_id
     ) AS event_rank
-FROM warehouse_monitor_lab.demo.events;
+FROM warehouse_monitor_lab.demo.events
+QUALIFY event_rank <= 3
+ORDER BY event_type, event_rank;
 ```
 
-Observe execution behavior.
+Expect three rows per event type, twelve in total. The unique event ID breaks ties on the same date.
 
 ---
 
@@ -2608,7 +2663,20 @@ Observe execution behavior.
 
 ## 139. Retrieve
 
-Find the lab queries and capture:
+Use the same session while the lab database is current. Match recorded query IDs because monitoring statements can also carry the tag. The function applies its result limit before filtering.
+
+```sql
+SELECT query_id, warehouse_name, execution_status, total_elapsed_time,
+       execution_time, queued_overload_time, queued_provisioning_time,
+       queued_repair_time, bytes_scanned, percentage_scanned_from_cache,
+       bytes_spilled_to_local_storage, bytes_spilled_to_remote_storage,
+       rows_written_to_result
+FROM TABLE(INFORMATION_SCHEMA.QUERY_HISTORY_BY_SESSION(RESULT_LIMIT => 1000))
+WHERE query_tag = 'tutorial=chapter48;workload=warehouse-monitoring'
+ORDER BY start_time DESC;
+```
+
+Record the following fields for each workload query.
 
 ```text
 Query ID
@@ -2618,7 +2686,7 @@ Execution
 Queue
 Scan
 Spill
-Rows produced
+Rows written to result
 Status
 ```
 
@@ -2628,7 +2696,18 @@ Status
 
 ## 140. Retrieve
 
-Using the current warehouse-load interface, analyze the lab warehouse.
+Wait two minutes after the workload. The most recent minute can be inaccurate. Use a role with MONITOR on the warehouse or its owner role. This short range produces five-second samples.
+
+```sql
+SELECT start_time, end_time, avg_running, avg_queued_load,
+       avg_queued_provisioning, avg_blocked
+FROM TABLE(INFORMATION_SCHEMA.WAREHOUSE_LOAD_HISTORY(
+    DATE_RANGE_START => DATEADD(minute, -32, CURRENT_TIMESTAMP()),
+    DATE_RANGE_END => DATEADD(minute, -2, CURRENT_TIMESTAMP()),
+    WAREHOUSE_NAME => 'WAREHOUSE_MONITOR_LAB_WH'
+))
+ORDER BY start_time;
+```
 
 Capture:
 
@@ -2644,7 +2723,16 @@ Time window
 
 ## 141. Retrieve
 
-Using the current warehouse-metering interface, capture the lab warehouse's credit consumption.
+Record the lab times and warehouse name. From an approved reporting warehouse, check the overlapping hourly buckets after the delay described in section 43. You can clean up first. Extend the range if reviewing later.
+
+```sql
+SELECT start_time, end_time, warehouse_id, credits_used_compute, credits_used
+FROM SNOWFLAKE.ACCOUNT_USAGE.WAREHOUSE_METERING_HISTORY
+WHERE warehouse_name = 'WAREHOUSE_MONITOR_LAB_WH'
+  AND start_time >= DATEADD(day, -1, CURRENT_TIMESTAMP())
+ORDER BY start_time;
+```
+
 
 Remember that telemetry latency may mean data is not immediately visible.
 
@@ -2654,7 +2742,13 @@ Remember that telemetry latency may mean data is not immediately visible.
 
 ## 142. Suspend
 
-After completing the initial workload:
+In the disposable session, disable persisted-result reuse before comparing scans. Run SHOW first. Skip SUSPEND if the lab warehouse already auto-suspended.
+
+```sql
+SHOW PARAMETERS LIKE 'USE_CACHED_RESULT' IN SESSION;
+ALTER SESSION SET USE_CACHED_RESULT = FALSE;
+SHOW WAREHOUSES;
+```
 
 ```sql
 ALTER WAREHOUSE warehouse_monitor_lab_wh SUSPEND;
@@ -2668,7 +2762,7 @@ Confirm the warehouse state using a supported metadata interface.
 
 ## 143. Resume
 
-Run another query with auto-resume enabled.
+Run the section 135 aggregation three times in quick succession with auto-resume enabled. Check the query IDs in section 139. Verify bytes scanned and the fraction scanned from cache before attributing a latency difference to cache warming.
 
 Observe:
 
@@ -2691,8 +2785,8 @@ Record:
 | Execution | State | Elapsed | Execution | Queue |
 |---|---|---:|---:|---:|
 | First after resume | Cold | | | |
-| Second | Warm | | | |
-| Third | Warm | | | |
+| Second | Potentially warm | | | |
+| Third | Potentially warm | | | |
 
 Do not confuse persisted-result reuse with warehouse-cache effects.
 
@@ -2789,6 +2883,8 @@ Evidence:
 
 ## 149. Database
 
+Close the disposable workload session to discard the temporary query tag and cache setting. In a separate sandbox session, confirm the account, role, exact object names, and creation records. Verify no other workload uses either object and inspect the database for unrelated contents. Skip both drops if ownership is uncertain. Dropping a database removes all its schemas and tables.
+
 ```sql
 DROP DATABASE IF EXISTS warehouse_monitor_lab;
 ```
@@ -2801,7 +2897,7 @@ DROP DATABASE IF EXISTS warehouse_monitor_lab;
 DROP WAREHOUSE IF EXISTS warehouse_monitor_lab_wh;
 ```
 
-Switch back to the original warehouse before dropping the lab warehouse. Restore the original `QUERY_TAG` session value; if it was unset, use `ALTER SESSION UNSET QUERY_TAG`. Do not drop a pre-existing or shared warehouse.
+Confirm the lab objects are gone using the creator role. Check deferred metering separately and record missing samples as pending.
 
 ---
 
@@ -2943,7 +3039,7 @@ Workload schedule
 Recent configuration changes
 ```
 
-Validate current Snowflake event/history sources for determining exact cause.
+Use section 32 to correlate the suspension reason with the last query and monitor notifications.
 
 ---
 
@@ -3090,6 +3186,18 @@ Capacity + cost decision
 ```
 
 ---
+
+## Snowflake documentation
+
+- [SHOW WAREHOUSES](https://docs.snowflake.com/en/sql-reference/sql/show-warehouses)
+- [Query history view](https://docs.snowflake.com/en/sql-reference/account-usage/query_history)
+- [Warehouse load history view](https://docs.snowflake.com/en/sql-reference/account-usage/warehouse_load_history)
+- [Warehouse load history function](https://docs.snowflake.com/en/sql-reference/functions/warehouse_load_history)
+- [Warehouse metering history](https://docs.snowflake.com/en/sql-reference/account-usage/warehouse_metering_history)
+- [Warehouse events history](https://docs.snowflake.com/en/sql-reference/account-usage/warehouse_events_history)
+- [Query history functions](https://docs.snowflake.com/en/sql-reference/functions/query_history)
+- [Resource monitors](https://docs.snowflake.com/en/user-guide/resource-monitors)
+- [Multi-cluster scaling](https://docs.snowflake.com/en/user-guide/warehouses-multicluster)
 
 # Acceptance Criteria
 
