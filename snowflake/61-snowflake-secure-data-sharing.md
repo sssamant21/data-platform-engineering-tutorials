@@ -1,26 +1,10 @@
-# Chapter 61 --- Snowflake Secure Data Sharing
+# Chapter 61 — Snowflake Secure Data Sharing
 
 ## 61.1 Overview
 
-Snowflake Secure Data Sharing allows a provider to share selected
-Snowflake data with another Snowflake account without copying the
-underlying data into the consumer account.
+A partner needs the number of active and inactive subscriptions in its own portfolio. The provider retains the subscription records and exposes only two summary columns through a secure view. The consumer imports the share as a read-only database and grants a local analyst role access.
 
-Conceptually:
-
-``` text
-Provider Account
-      |
-      | Secure Share
-      v
-Consumer Account
-      |
-      v
-Imported Database
-```
-
-The provider controls what is shared. The consumer accesses shared data
-through its own Snowflake compute.
+**Lab route.** Use two approved nonproduction accounts in the same Snowflake region. Follow §§61.6–15 once, then run §§61.75–79. Finish with §61.41 to verify revocation. The other sections explain design choices and separate administrative operations. Never run the chapter as one script.
 
 ## 61.2 Why Secure Data Sharing Matters
 
@@ -33,113 +17,161 @@ removes much of this operational pipeline.
 The provider account exposes data. The consumer account receives
 controlled access to the shared data.
 
-## 61.4 No Traditional Data Copy
+## 61.4 Where the data lives
 
-The consumer does not normally receive a separate physical copy through
-Secure Data Sharing. This reduces export pipelines, file transfers,
-duplicate storage, synchronization jobs, and copy delays.
+A direct share exposes provider data in the same region without a separate consumer storage copy. For other regions or clouds, evaluate a listing with cross-cloud auto-fulfillment or a supported replication design. Include transfer, replication cost and refresh lag in that design.
 
-## 61.5 Consumer Compute
+## 61.5 Who pays for compute
 
-The provider shares data while the consumer generally uses its own
-virtual warehouse to query the imported shared database.
+In this lab, a full consumer account pays for its own query warehouse. A provider-managed reader account has a different billing model in which the provider pays for reader compute. Provider transformations and validation queries can also consume credits.
 
-## 61.6 Basic Sharing Architecture
+## 61.6 Prepare the two accounts
 
-A production database exposes selected objects through a secure share,
-and the consumer creates an imported database from that share.
+Use an existing isolated permanent provider database named CH61_LAB with no broad future grants. Reserve unused schemas CH61_PRIVATE and CH61_API and an unused share CH61_SUMMARY. In the consumer account reserve the unused database CH61_INBOUND, an existing dedicated role CH61_ANALYST and an approved warehouse CH61_WH. Confirm that the test user can assume that role and that it has no inherited administrative access.
 
-## 61.7 Create a Share
+| Operator | Required authority |
+| --- | --- |
+| Provider object administrator | Create schemas, table and secure view, read the source and grant the required object privileges |
+| Provider share administrator | Global CREATE SHARE to create the share, then share OWNERSHIP and global MANAGE SHARE TARGET to add or remove accounts |
+| Consumer importer | Global IMPORT SHARE and CREATE DATABASE |
+| Consumer access administrator | Authority to grant imported privileges and warehouse usage |
 
-**Provider-side example only.** Confirm the share name is unused and obtain Data Owner, Security/Compliance, and consumer approval before granting access. The examples in §§61.7–61.11 are alternative steps for the **same** share; do not execute both creation statements in one session.
+Run the identity check separately in each account. Compare the organization, account name, locator and region against the approved request. Stop on a mismatch. Verify names are unused with an administrator who can see the relevant objects. Use separate sessions and stop on any error.
 
-``` sql
-CREATE SHARE CUSTOMER_DATA_SHARE;
+```sql
+SELECT CURRENT_ORGANIZATION_NAME(), CURRENT_ACCOUNT_NAME(),
+       CURRENT_ACCOUNT(), CURRENT_REGION(), CURRENT_ROLE();
+```
 
+The SQL templates use angle-bracket placeholders. Substitute verified values before executing them. Never substitute a production target for the lab.
+
+## 61.7 Provider — create the synthetic source
+
+Use an approved provider warehouse. Partner B has an extra active subscription that must never contribute to Partner A’s totals.
+
+```sql
+CREATE SCHEMA CH61_LAB.CH61_PRIVATE;
+CREATE SCHEMA CH61_LAB.CH61_API;
+
+CREATE TABLE CH61_LAB.CH61_PRIVATE.SUBSCRIPTIONS (
+    subscription_id NUMBER,
+    partner_code VARCHAR,
+    status VARCHAR,
+    internal_note VARCHAR
+);
+
+INSERT INTO CH61_LAB.CH61_PRIVATE.SUBSCRIPTIONS
+    (subscription_id, partner_code, status, internal_note)
+VALUES (1, 'A', 'ACTIVE', 'test-1'),
+       (2, 'A', 'ACTIVE', 'test-2'),
+       (3, 'A', 'INACTIVE', 'test-3'),
+       (4, 'B', 'ACTIVE', 'excluded');
+```
+
+## 61.8 Provider — define the partner contract
+
+Filter before aggregation. This view is dedicated to Partner A. Every account added to this share will see the same summary.
+
+```sql
+CREATE SECURE VIEW CH61_LAB.CH61_API.SUBSCRIPTION_COUNTS_V1 AS
+SELECT status, COUNT(*) AS subscription_count
+FROM CH61_LAB.CH61_PRIVATE.SUBSCRIPTIONS
+WHERE partner_code = 'A'
+GROUP BY status;
+```
+
+## 61.9 Provider — verify the view before sharing
+
+```sql
+SELECT status, subscription_count
+FROM CH61_LAB.CH61_API.SUBSCRIPTION_COUNTS_V1
+ORDER BY status;
+
+DESCRIBE VIEW CH61_LAB.CH61_API.SUBSCRIPTION_COUNTS_V1;
+```
+
+Expect exactly ACTIVE = 2 and INACTIVE = 1. A count of three ACTIVE subscriptions means the other partner is included. Stop if either count or the two-column contract differs.
+
+## 61.10 Provider — create an empty share
+
+```sql
+CREATE SHARE CH61_SUMMARY;
+```
+
+Creation and authorization are separate operations. Leave the share without consumer accounts until the object review passes.
+
+## 61.11 Provider — grant the contract only
+
+```sql
+GRANT USAGE ON DATABASE CH61_LAB TO SHARE CH61_SUMMARY;
+GRANT USAGE ON SCHEMA CH61_LAB.CH61_API TO SHARE CH61_SUMMARY;
+GRANT SELECT ON VIEW CH61_LAB.CH61_API.SUBSCRIPTION_COUNTS_V1
+    TO SHARE CH61_SUMMARY;
+```
+
+## 61.12 Provider — verify both sides of the grant
+
+```sql
+SHOW GRANTS TO SHARE CH61_SUMMARY;
+SHOW GRANTS OF SHARE CH61_SUMMARY;
+```
+
+**TO** lists the granted object privileges. Confirm only the database, API schema and approved view from §61.11. **OF** lists consumer accounts. Expect no recipients yet. Stop if the private schema, source table or an unexpected recipient appears.
+
+## 61.13 Provider — authorize the approved account
+
+Adding a target exposes all directly granted objects in this share to that account. Confirm the approved Partner A identity with a second reviewer. Use the Snowflake SQL form `organization.account` with a dot between the names. Keep account sharing restrictions enabled.
+
+```sql
+ALTER SHARE CH61_SUMMARY
+    ADD ACCOUNTS = <CONSUMER_ORG>.<CONSUMER_ACCOUNT>;
+SHOW GRANTS OF SHARE CH61_SUMMARY;
+```
+
+Verify exactly one intended recipient. If it is wrong, contain the exposure immediately using §61.74.
+
+## 61.14 Consumer — import and delegate access
+
+Switch to the consumer account. Run SHOW SHARES first. Copy the full inbound share identifier, including the provider prefix, exactly as displayed. Replace the entire placeholder in the second block. Do not create a second database if this share is already imported.
+
+```sql
 SHOW SHARES;
 ```
 
-## 61.8 Grant Database Usage
-
-``` sql
-GRANT USAGE
-ON DATABASE PROD_DB
-TO SHARE CUSTOMER_DATA_SHARE;
+```sql
+CREATE DATABASE CH61_INBOUND
+    FROM SHARE <FULL_INBOUND_SHARE_NAME>;
 ```
 
-## 61.9 Grant Schema Usage
+As the imported database owner or an authorized grants administrator, delegate the directly shared privileges. Have the warehouse administrator grant usage if needed.
 
-``` sql
-GRANT USAGE
-ON SCHEMA PROD_DB.CUSTOMER
-TO SHARE CUSTOMER_DATA_SHARE;
+```sql
+GRANT IMPORTED PRIVILEGES ON DATABASE CH61_INBOUND
+    TO ROLE CH61_ANALYST;
+GRANT USAGE ON WAREHOUSE CH61_WH TO ROLE CH61_ANALYST;
 ```
 
-## 61.10 Grant Table Access
+IMPORTED PRIVILEGES exposes the bundle granted directly to the share, including later additions. If a provider instead shares database roles, grant the appropriate imported database role to a local account role. Review both paths when a share mixes them.
 
-``` sql
-GRANT SELECT
-ON TABLE PROD_DB.CUSTOMER.CUSTOMER_PROFILE
-TO SHARE CUSTOMER_DATA_SHARE;
+## 61.15 Consumer — test as the analyst
+
+Use a dedicated analyst session. Disable secondary roles so unrelated grants cannot hide an access problem. Check inherited privileges separately.
+
+```sql
+USE ROLE CH61_ANALYST;
+USE SECONDARY ROLES NONE;
+USE WAREHOUSE CH61_WH;
+
+SELECT status, subscription_count
+FROM CH61_INBOUND.CH61_API.SUBSCRIPTION_COUNTS_V1
+ORDER BY status;
 ```
 
-## 61.11 Complete Basic Provider Example
+Require the same two rows as §61.9. Continue with the independent checks in §§61.75–79 before declaring success.
 
-``` sql
-CREATE SHARE CUSTOMER_DATA_SHARE;
+## 61.16 Read-only access and downstream copies
 
-GRANT USAGE
-ON DATABASE PROD_DB
-TO SHARE CUSTOMER_DATA_SHARE;
-
-GRANT USAGE
-ON SCHEMA PROD_DB.CUSTOMER
-TO SHARE CUSTOMER_DATA_SHARE;
-
-GRANT SELECT
-ON TABLE PROD_DB.CUSTOMER.CUSTOMER_PROFILE
-TO SHARE CUSTOMER_DATA_SHARE;
-```
-
-## 61.12 Inspect Share Grants
-
-``` sql
-SHOW GRANTS TO SHARE CUSTOMER_DATA_SHARE;
-```
-
-Validate exactly what the share exposes.
-
-## 61.13 Add a Consumer Account
-
-``` sql
-ALTER SHARE CUSTOMER_DATA_SHARE
-ADD ACCOUNTS = <CONSUMER_ACCOUNT_IDENTIFIER>;
-```
-
-Use the correct organization/account identifier for the environment. **Adding an account makes all currently granted objects available to that consumer.** Review `SHOW GRANTS TO SHARE` and the consumer contract before executing this command; placeholders in angle brackets must be replaced and are not executable SQL.
-
-## 61.14 Consumer Creates Database
-
-``` sql
-CREATE DATABASE CUSTOMER_SHARED_DB
-FROM SHARE <PROVIDER_ACCOUNT>.CUSTOMER_DATA_SHARE;
-```
-
-Use the exact provider identifier exposed to the consumer. This command runs **in the consumer account**, not the provider account; consumer-side imported privileges and role grants must also be configured and tested.
-
-## 61.15 Query Shared Data
-
-``` sql
-SELECT *
-FROM CUSTOMER_SHARED_DB.CUSTOMER.CUSTOMER_PROFILE
-LIMIT 100;
-```
-
-## 61.16 Shared Data Is Read-Only
-
-Secure Data Sharing is fundamentally controlled read access. The
-consumer should not treat provider-owned shared tables as locally
-writable tables.
+The consumer cannot change the shared source through its imported database. An authorized query can still produce an export or a persistent table in a different writable database. Document permitted uses, retention and disposal. Revocation cannot erase copies already made.
 
 ## 61.17 Provider Controls Data Changes
 
@@ -158,49 +190,18 @@ Apply least privilege. If a consumer needs only a customer summary, do
 not expose unrelated customer addresses, payment information,
 identifiers, or operational data.
 
-## 61.20 Secure Views
+## 61.20 What a secure view protects
 
-**Review before deployment:** secure views are not automatically de-identified. Confirm projected columns, row filters, masking/row-access behavior in the consumer context, and any referenced-object sharing requirements before granting consumer access.
-
-``` sql
-CREATE SECURE VIEW PROD_DB.SHARING.CUSTOMER_SHARED_V AS
-SELECT
-    CUSTOMER_ID,
-    STATUS,
-    STATE
-FROM PROD_DB.CUSTOMER.CUSTOMER_PROFILE;
-```
-
-Expose curated secure views where appropriate instead of raw base
-tables.
+A secure view limits visibility of its definition and restricts optimizations that could expose protected data indirectly. Its SQL determines which rows and columns appear. In §61.8 the WHERE clause enforces the partner scope. The SECURE keyword alone does not filter rows, mask identifiers or guarantee anonymity.
 
 ## 61.21 Why Secure Views Matter
 
 Secure views can control exposed columns, business logic, derived
 values, abstraction, and the consumer-facing schema.
 
-## 61.22 Do Not Use SELECT \* for Consumer Contracts
+## 61.22 Keep the output schema explicit
 
-Avoid:
-
-``` sql
-CREATE SECURE VIEW SHARED_CUSTOMER AS
-SELECT *
-FROM CUSTOMER;
-```
-
-Prefer:
-
-``` sql
-CREATE SECURE VIEW SHARED_CUSTOMER AS
-SELECT
-    CUSTOMER_ID,
-    STATUS,
-    STATE
-FROM CUSTOMER;
-```
-
-Explicit columns reduce accidental future exposure.
+Declare the projection and aliases explicitly. A wildcard can expose fields during a rebuild or break a view when the underlying schema changes. Test column names, types and row semantics after every relevant source change.
 
 ## 61.23 Sharing Sensitive Data
 
@@ -214,60 +215,36 @@ minimum necessary data, masking/filtering requirements,
 legal/compliance/security approval, retention expectations, and
 revocation procedures.
 
-## 61.25 Masking Policies and Sharing
+## 61.25 Masking policies and shared sessions
 
-Validate masking-policy behavior for the actual sharing architecture and
-consumer context. Do not assume internal masking automatically makes
-every share safe.
+Evaluate policies as a real consumer. Provider-side logic that assumes local user and role names can behave differently in a shared session. Verify masked and unmasked expectations using synthetic values. Block release if a restricted value appears or required fields disappear unexpectedly.
 
-## 61.26 Row Access Policies
+## 61.26 Row access and account identity
 
-When different consumers require different subsets, design and test
-row-level controls against the actual consumer context.
+A static Partner A view is safe only for recipients entitled to Partner A’s data. For multiple partners, use separate contracts or an audited entitlement mapping that denies unknown accounts by default. CURRENT_ACCOUNT() returns an account locator. Do not compare it directly with an organization-qualified account name. Test each allowed account and a nonmatching identity.
 
 ## 61.27 Provider Contract Layer
 
 A strong pattern is production data → dedicated sharing schema → secure
 views → secure share → consumer.
 
-## 61.28 Dedicated Sharing Schema
+## 61.28 Private and published schemas
 
-``` sql
-CREATE SCHEMA PROD_DB.SHARING;
-```
+Keep the source and any entitlement mapping in a private schema. Review inherited and future grants before creating objects. The share in §61.11 receives USAGE only on CH61_API within the database.
 
-Use a curated sharing layer rather than exposing operational schemas
-directly where practical.
+## 61.29 Design the smallest useful interface
 
-## 61.29 Consumer-Facing View
+The partner asked for counts by status. A subscription ID would permit individual linkage without improving the answer. Small groups may still reveal information, so evaluate suppression rules and repeated-query risks before sharing real aggregates.
 
-``` sql
-CREATE SECURE VIEW PROD_DB.SHARING.CUSTOMER_SUMMARY AS
-SELECT
-    CUSTOMER_ID,
-    STATUS,
-    STATE,
-    CREATED_DATE
-FROM PROD_DB.CUSTOMER.CUSTOMER_PROFILE;
-```
+## 61.30 Separate navigation from reading data
 
-## 61.30 Grant Sharing Schema
+Database and schema USAGE let consumers resolve the object hierarchy. SELECT on the approved view supplies the read access. Do not grant the base table to fix an error in a view dependency.
 
-``` sql
-GRANT USAGE
-ON SCHEMA PROD_DB.SHARING
-TO SHARE CUSTOMER_DATA_SHARE;
-```
+## 61.31 Cross-database dependencies
 
-## 61.31 Grant Secure View
+The lab needs no extra database grants. If the view references another database, grant REFERENCE_USAGE on each additional database to the share **before** granting SELECT on the view. Keep USAGE on the database containing the view. Check indirect dependencies as well.
 
-``` sql
-GRANT SELECT
-ON VIEW PROD_DB.SHARING.CUSTOMER_SUMMARY
-TO SHARE CUSTOMER_DATA_SHARE;
-```
-
-Validate all required Snowflake sharing privileges for referenced objects. When a shared secure view references objects in a **different database**, grant `REFERENCE_USAGE` on each referenced database to the share as required, and verify supported view/object dependencies. Do not grant underlying raw tables merely to work around a missing secure-view privilege.
+Database roles cannot carry REFERENCE_USAGE for this multi-database sharing pattern. Use direct share grants and validate access from the consumer. Keep the underlying tables outside the published contract.
 
 ## 61.32 Provider Sharing Pattern
 
@@ -279,7 +256,7 @@ consumer.
 A provider can support multiple consumers, but determine whether each
 should receive identical data and controls.
 
-## 61.34 One Share vs. Multiple Shares
+## 61.34 One Share vs. Multiple Shares
 
 Use one share when consumers have the same approved dataset and
 lifecycle. Use separate shares when tables, columns, regions, security
@@ -309,50 +286,63 @@ and review cadence.
 
 ## 61.38 Inspect Existing Shares
 
-``` sql
+```sql
 SHOW SHARES;
 ```
 
 ## 61.39 Inspect Share Contents
 
-``` sql
-SHOW GRANTS TO SHARE CUSTOMER_DATA_SHARE;
+```sql
+SHOW GRANTS TO SHARE CH61_SUMMARY;
 ```
 
 Review for unexpected tables, old schemas, sensitive objects, temporary
 objects, and deprecated views.
 
-## 61.40 Consumer Access Review
+## 61.40 Review consumer access
 
-Periodically confirm that consumers remain active, authorized,
-contractually valid, and limited to required data.
+Run SHOW GRANTS OF SHARE CH61_SUMMARY on the provider and reconcile recipients with the approved inventory. Ask the consumer owner to review local role membership and inherited grants separately. A provider target list alone cannot establish which analysts have access.
 
-## 61.41 Remove Consumer Access
+## 61.41 Revoke one consumer and verify denial
 
-``` sql
-ALTER SHARE CUSTOMER_DATA_SHARE
-REMOVE ACCOUNTS = <CONSUMER_ACCOUNT_IDENTIFIER>;
+For planned lab teardown, finish §§61.75–79 first. Record the successful analyst query and exact target. Run this block as the authorized provider share administrator. Confirm the recipient is absent afterward.
+
+```sql
+ALTER SHARE CH61_SUMMARY
+    REMOVE ACCOUNTS = <CONSUMER_ORG>.<CONSUMER_ACCOUNT>;
+SHOW GRANTS OF SHARE CH61_SUMMARY;
 ```
 
-Validate before and after revocation.
+In a fresh consumer session, repeat the identity and warehouse checks from §61.15 and submit a new query against the imported view.
 
-## 61.42 Revoke an Object
-
-``` sql
-REVOKE SELECT
-ON TABLE PROD_DB.CUSTOMER.CUSTOMER_PROFILE
-FROM SHARE CUSTOMER_DATA_SHARE;
+```sql
+SELECT SUM(subscription_count) AS total_subscriptions
+FROM CH61_INBOUND.CH61_API.SUBSCRIPTION_COUNTS_V1;
 ```
 
-Revoke the applicable view instead when using a consumer-facing view.
+Expect an access or object-resolution error. An empty result or a warehouse failure does not prove revocation. If a result is returned, investigate the database origin, alternate shares and account identity immediately. Record both sides of the test and the UTC time. Coordinate the disposal of downstream copies separately.
 
-## 61.43 Drop a Share
+## 61.42 Revoke an object for every recipient
 
-``` sql
-DROP SHARE CUSTOMER_DATA_SHARE;
+This alternative provider action affects all recipients using this direct grant. Check other access paths and dependencies before proceeding. Skip it during the single-recipient drill.
+
+```sql
+REVOKE SELECT ON VIEW CH61_LAB.CH61_API.SUBSCRIPTION_COUNTS_V1
+    FROM SHARE CH61_SUMMARY;
+SHOW GRANTS TO SHARE CH61_SUMMARY;
 ```
 
-Perform consumer-impact review first.
+Verify denial for the affected view and continued access to any unaffected contracts.
+
+## 61.43 Retire an entire share
+
+DROP SHARE immediately withdraws access for all consumers and cannot be undone. Recreating the same name does not reconnect previous imported databases. Consumers must import the new share again. Use this only for approved retirement after preserving the configuration and checking all dependencies.
+
+```sql
+DROP SHARE CH61_SUMMARY;
+```
+
+For lab cleanup, first complete §61.41. Confirm that the share belongs to this run and has no remaining recipients. Coordinate removal of the unused imported database, lab-specific grants, view, fixture and empty schemas with their owners. Preserve pre-existing roles, warehouse, database and unrelated grants.
 
 ## 61.44 Share Lifecycle
 
@@ -376,11 +366,9 @@ Document object names, columns, data types, business definitions,
 freshness behavior, ownership, support process, change policy, and
 deprecation policy.
 
-## 61.48 Schema Evolution
+## 61.48 Schema evolution
 
-Assess consumer compatibility, downstream pipelines, BI reports,
-applications, and data contracts before changing consumer-facing
-schemas.
+A dropped and recreated object has a new identity. Confirm share privileges after deployment, even when its name is unchanged. Review the new definition before regranting any missing access. Test the contract under the consumer role.
 
 ## 61.49 Version Consumer Interfaces
 
@@ -457,49 +445,54 @@ Investigate provider source data, secure view, share grants, consumer
 authorization, object changes, policies, upstream pipeline, and consumer
 query.
 
-## 61.63 Troubleshooting --- Consumer Cannot See Share
+## 61.63 Troubleshooting — missing inbound share
 
-Check share existence, consumer account identifier, authorization,
-hierarchy/object grants, provider object existence, and consumer
-provider/share identifier.
+Check CURRENT_REGION() on both sides. Confirm the provider’s target list and the consumer’s organization and account. Verify IMPORT SHARE on the inspecting role and use the inbound name shown by SHOW SHARES. If the database already exists, identify its owner before attempting a new import.
 
-## 61.64 Troubleshooting --- Consumer Cannot Query Object
+## 61.64 Troubleshooting — analyst cannot query the view
 
-Check object grant, database/schema usage, SELECT, secure-view
-dependencies, imported database source, and consumer warehouse
-availability.
+First test warehouse availability and active role. Check the imported database origin, IMPORTED PRIVILEGES or imported database roles, then provider-side USAGE, SELECT and any cross-database dependencies. If an administrator succeeds but the analyst fails, inspect local delegation before widening provider access.
 
-## 61.65 Troubleshooting --- Data Missing
+## 61.65 Troubleshooting — Data Missing
 
 Determine whether data is missing from provider base table, secure view,
 share, or consumer query result. Test each layer.
 
-## 61.66 Troubleshooting --- Unexpected Columns
+## 61.66 Troubleshooting — Unexpected Columns
 
 Check base-table changes, `SELECT *`, view-definition changes, and
 whether the wrong shared object is being queried.
 
-## 61.67 Troubleshooting --- Access Suddenly Lost
+## 61.67 Troubleshooting — Access Suddenly Lost
 
 Investigate consumer removal, share drop, privilege revocation, source
 changes, secure-view replacement, policy changes, and account-identifier
 changes.
 
-## 61.68 Troubleshooting --- Query Slow
+## 61.68 Troubleshooting — Query Slow
 
 Check consumer warehouse sizing/queueing, query design, scan size,
 pruning, concurrency, provider data model, and data growth before
 blaming the share.
 
-## 61.69 Sharing Audit
+## 61.69 Sharing audit
 
-``` sql
+Capture provider configuration with the following commands.
+
+```sql
 SHOW SHARES;
-
-SHOW GRANTS TO SHARE CUSTOMER_DATA_SHARE;
+SHOW GRANTS TO SHARE CH61_SUMMARY;
+SHOW GRANTS OF SHARE CH61_SUMMARY;
 ```
 
-Combine SQL review with governance metadata.
+On the consumer side, review direct grants to the analyst and the users or roles receiving that role.
+
+```sql
+SHOW GRANTS TO ROLE CH61_ANALYST;
+SHOW GRANTS OF ROLE CH61_ANALYST;
+```
+
+Review inherited roles separately. Configuration shows who can access the contract. For evidence of actual use, request authorized consumer query records. Keep identifiers, approvals, test outcomes and UTC timestamps in the restricted audit record.
 
 ## 61.70 Monthly Share Review
 
@@ -512,30 +505,17 @@ Review PII, PHI, PCI, secrets, internal identifiers, restricted
 attributes, masking, row filtering, consumer environment, and regulatory
 restrictions.
 
-## 61.72 Share Deployment Runbook
+## 61.72 Share deployment runbook
 
-1.  Receive request.
-2.  Identify consumer.
-3.  Verify account identifier.
-4.  Document business purpose.
-5.  Classify data.
-6.  Obtain approvals.
-7.  Determine minimum required rows/columns.
-8.  Create sharing schema if appropriate.
-9.  Create secure consumer-facing views.
-10. Validate view output.
-11. Create share.
-12. Grant database usage.
-13. Grant schema usage.
-14. Grant required objects.
-15. Add approved consumer.
-16. Review grants.
-17. Consumer creates imported database.
-18. Consumer validates access.
-19. Validate sensitive-data controls.
-20. Record ownership.
-21. Record lifecycle/review date.
-22. Monitor and recertify.
+1. Verify purpose, owners, data classification, recipients, regions and expiration.
+2. Confirm that an available operator can revoke access. Record the exact target and escalation contact.
+3. Build a versioned secure view and test allowed data, excluded data and sensitive columns.
+4. Create an empty share and grant only the approved contract.
+5. Review object privileges and existing recipients **before adding an account**. Stop on unexpected access.
+6. Add the approved account and verify the resulting recipient list.
+7. Import the share in the consumer account and grant the intended local role access and compute.
+8. Verify the positive and negative tests in §§61.75–79. Remove the recipient immediately if an exposure is found.
+9. Record the evidence, monitor the contract and schedule recertification.
 
 ## 61.73 Share Removal Runbook
 
@@ -544,83 +524,74 @@ and current configuration. Then remove the consumer, revoke objects, or
 drop the share. Validate access removal and update
 inventory/documentation/change records.
 
-## 61.74 Emergency Share Revocation
+## 61.74 Emergency share revocation
 
-For a security incident: contain exposure → revoke access → validate
-containment → preserve evidence → investigate.
+Identify the exposure and use the narrowest action that fully contains it. Remove a mistaken recipient under §61.41. If the contract itself leaks data, withdraw the affected object for every impacted consumer and check alternate grants. Preserve timestamps and grants without delaying containment. Verify denial, involve the incident and security leads, and investigate exports or copies. Require renewed authorization before restoring access.
 
-## 61.75 Share Configuration Example
+## 61.75 Provider acceptance test
 
-``` sql
-CREATE SHARE PARTNER_CUSTOMER_SHARE;
+Use the same unmodified fixture as §61.7. Independently calculate expected totals from the private table. Confirm that Partner B has exactly one ACTIVE subscription.
 
-GRANT USAGE
-ON DATABASE PROD_DB
-TO SHARE PARTNER_CUSTOMER_SHARE;
-
-GRANT USAGE
-ON SCHEMA PROD_DB.SHARING
-TO SHARE PARTNER_CUSTOMER_SHARE;
-
-GRANT SELECT
-ON VIEW PROD_DB.SHARING.CUSTOMER_SUMMARY
-TO SHARE PARTNER_CUSTOMER_SHARE;
+```sql
+SELECT partner_code, status, COUNT(*) AS subscription_count
+FROM CH61_LAB.CH61_PRIVATE.SUBSCRIPTIONS
+GROUP BY partner_code, status
+ORDER BY partner_code, status;
 ```
 
-Then authorize the approved consumer using the appropriate Snowflake
-account identifier.
+Compare the published output to the A rows only. Recheck both grant directions in §61.12. The authorized recipient should now be listed.
 
-## 61.76 Consumer Configuration Example
+## 61.76 Consumer acceptance test
 
-``` sql
-CREATE DATABASE PARTNER_CUSTOMER_DB
-FROM SHARE <PROVIDER_ACCOUNT>.PARTNER_CUSTOMER_SHARE;
+Use the analyst session from §61.15. Verify the two-column projection and data types. Confirm the total is three subscriptions across two statuses.
 
-SELECT *
-FROM PARTNER_CUSTOMER_DB.SHARING.CUSTOMER_SUMMARY
-LIMIT 100;
+```sql
+DESCRIBE VIEW CH61_INBOUND.CH61_API.SUBSCRIPTION_COUNTS_V1;
+
+SELECT COUNT(*) AS status_groups, SUM(subscription_count) AS subscriptions
+FROM CH61_INBOUND.CH61_API.SUBSCRIPTION_COUNTS_V1;
 ```
 
-## 61.77 Validate Provider Data
+Repeat the grouped result check in §61.15. Totals alone can conceal a change in which rows were included.
 
-``` sql
-SELECT COUNT(*)
-FROM PROD_DB.SHARING.CUSTOMER_SUMMARY;
+## 61.77 Negative test — private table
+
+In the same working consumer session, run this expected-failure test separately.
+
+```sql
+SELECT COUNT(*) FROM CH61_INBOUND.CH61_PRIVATE.SUBSCRIPTIONS;
 ```
 
-## 61.78 Validate Consumer Data
+The private table must be inaccessible. A successful query, even one returning zero, fails the test. Record the error category and confirm the approved view still works.
 
-``` sql
-SELECT COUNT(*)
-FROM PARTNER_CUSTOMER_DB.SHARING.CUSTOMER_SUMMARY;
+## 61.78 Negative test — private column
+
+Run this separate expected-failure test as the analyst.
+
+```sql
+SELECT internal_note
+FROM CH61_INBOUND.CH61_API.SUBSCRIPTION_COUNTS_V1;
 ```
 
-Validate representative business records as well.
+Expect an invalid column identifier because INTERNAL_NOTE is absent from the view. An unrelated session or permission error is inconclusive. If the query succeeds, contain the exposure under §61.74.
 
-## 61.79 Data Contract Validation
+## 61.79 Record acceptance and close the lab
 
-Validate object name, columns, types, required fields, business keys,
-filters, sensitive-data exclusions, freshness, and consumer query
-behavior.
+| Check | Expected result |
+| --- | --- |
+| Provider target audit | One approved account before teardown |
+| Analyst output | ACTIVE = 2 and INACTIVE = 1 |
+| Private source | Query denied or object unavailable |
+| Internal note | Column unavailable |
+| After target removal | Target absent and new query denied |
 
-## 61.80 Production Scenario
+Record account identities, active role, query IDs, expected and observed results, operator and UTC time. These are expected outcomes until executed. Complete §61.41 and review cleanup in §61.43.
 
-A healthcare partner requires only `PATIENT_ID`, `STATUS`, and `STATE`,
-while the source table also contains names, date of birth, SSN, address,
-phone, and email.
+## 61.80 Production scenario — healthcare reporting
 
-Do not expose the whole table.
+A partner requests patient IDs, statuses and states for a utilization dashboard. Ask whether grouped counts meet the reporting need. If so, restrict the input to the authorized population, review small groups for disclosure risk and provide only approved aggregates.
 
-``` sql
-CREATE SECURE VIEW PROD_DB.SHARING.PARTNER_PATIENT_SUMMARY AS
-SELECT
-    PATIENT_ID,
-    STATUS,
-    STATE
-FROM PROD_DB.EMPI.PATIENT;
-```
-
-Expose only this approved contract through the share.
+If individual follow-up requires a stable key, document why, assess linkage risk and review an approved partner-specific identifier with the data owner and privacy team. Test the actual partner boundary with synthetic records before releasing any sensitive data. A secure view alone cannot establish de-identification.
 
 ## 61.81 Production Change Scenario
 
@@ -665,18 +636,16 @@ share/database/schema/object grants, consumer authorization, grant
 review, imported database, consumer query, business data, contract,
 monitoring, review date, and revocation process.
 
-## 61.86 Operational Quick Reference
+## 61.86 Operational quick reference
 
-Create share → grant database usage → grant schema usage → grant
-approved objects → add approved consumer → verify grants → consumer
-creates database → validate → monitor/review.
+Review the contract and recipient list before authorization. After importing, test the least-privileged role and both denial cases. To offboard, remove the correct target, verify the provider list and require a fresh consumer query to fail. Track downstream copies separately.
 
 ## 61.87 Key Takeaways
 
 1.  Secure Data Sharing provides controlled access without traditional
     export/import copying.
 2.  The provider owns and manages source data.
-3.  Consumers use their own compute.
+3.  Full consumer accounts typically pay for their query compute.
 4.  Apply least privilege.
 5.  Grant only required objects.
 6.  Schema usage does not automatically expose every table.
@@ -705,17 +674,29 @@ creates database → validate → monitor/review.
 29. Maintain emergency revocation procedures.
 30. Govern sharing throughout its lifecycle.
 
-## 61.88 Chapter Completion Checklist
+## 61.88 Chapter completion checklist
 
-After this chapter you should be able to explain provider/consumer roles
-and no-copy sharing; create shares and required grants; authorize
-consumers; create/query imported databases; understand consumer compute;
-design sharing schemas and secure views; avoid unnecessary base-table
-exposure; apply least privilege and sensitive-data controls; manage
-multiple consumers; define naming/ownership/inventory;
-inspect/revoke/retire shares; manage schema evolution/versioned
-contracts; troubleshoot access/data/performance; audit and review
-shares; execute deployment/removal/emergency-revocation runbooks;
-validate provider/consumer data; and apply production sharing standards.
+- [ ] Explain same-region direct sharing, compute billing and downstream copy risk.
+- [ ] Distinguish the privileges for creating a share, managing recipients and importing a database.
+- [ ] Publish only the intended secure view and verify both grant directions.
+- [ ] Verify consumer role access, excluded rows, private table denial and private column exclusion.
+- [ ] Distinguish removal of one recipient from revoking a view or retiring the entire share.
+- [ ] Capture independent evidence of revocation and assign cleanup.
 
-**Chapter 61 --- Snowflake Secure Data Sharing: Complete**
+### Snowflake documentation
+
+- [Secure Data Sharing overview](https://docs.snowflake.com/en/user-guide/data-sharing-intro)
+- [Provider configuration](https://docs.snowflake.com/en/user-guide/data-sharing-provider)
+- [Consume imported data](https://docs.snowflake.com/en/user-guide/data-share-consumers)
+- [ALTER SHARE](https://docs.snowflake.com/en/sql-reference/sql/alter-share)
+- [CREATE DATABASE](https://docs.snowflake.com/en/sql-reference/sql/create-database)
+- [Sharing across multiple databases](https://docs.snowflake.com/en/user-guide/data-sharing-multiple-db)
+- [Secure objects and access control](https://docs.snowflake.com/en/user-guide/data-sharing-secure-views)
+- [SHOW GRANTS](https://docs.snowflake.com/en/sql-reference/sql/show-grants)
+- [CREATE SHARE](https://docs.snowflake.com/en/sql-reference/sql/create-share)
+- [DROP SHARE](https://docs.snowflake.com/en/sql-reference/sql/drop-share)
+- [CURRENT_ACCOUNT](https://docs.snowflake.com/en/sql-reference/functions/current_account)
+- [Row access policies](https://docs.snowflake.com/en/user-guide/security-row-intro)
+- [Delegating share administration](https://docs.snowflake.com/en/user-guide/security-access-privileges-shares)
+
+Next chapter — [Snowflake Provider & Consumer Configuration](62-snowflake-provider-consumer-configuration.md)
