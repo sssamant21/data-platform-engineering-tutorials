@@ -1,313 +1,129 @@
-# Chapter 51 --- Snowflake Credit & Billing Model
+# 51 — Snowflake Credit & Billing Model
 
 ## 51.1 Overview
 
-Snowflake uses a consumption-based pricing model. Instead of permanently
-provisioning compute infrastructure, Snowflake charges for the resources
-consumed by workloads.
+A warehouse dashboard shows a spike. Finance asks how much was billed, while the application team wants to know which job caused it. Each question needs a different measurement.
 
-Understanding the billing model is important for DBAs, DBREs, SREs, data
-engineers, platform engineers, and FinOps teams because poorly
-configured warehouses or uncontrolled serverless workloads can
-significantly increase cost.
+| Question | Source | Unit |
+|---|---|---|
+| Which service drove the increase? | ACCOUNT_USAGE.METERING_DAILY_HISTORY | Metered and billed credits |
+| Which warehouse ran? | ACCOUNT_USAGE.WAREHOUSE_METERING_HISTORY | Hourly metered credits |
+| Which query used compute? | ACCOUNT_USAGE.QUERY_ATTRIBUTION_HISTORY | Attributed credits |
+| What was the monetary charge? | ORGANIZATION_USAGE.USAGE_IN_CURRENCY_DAILY | Reported currency |
 
-Snowflake costs can broadly be divided into:
+**Review status** — Technical, editorial and static SQL review completed. Live Snowflake execution remains deferred.
 
--   Compute
--   Cloud Services
--   Serverless features
--   Storage
--   Data transfer
+Use a dedicated session with an approved reporting warehouse and read access to the relevant views. Section 51.36 requires separate organization billing access. The warehouse and monitor examples in sections 51.6, 51.8 and 51.23 and the cleanup in section 51.44 are optional sandbox DDL. Skip them for a reporting-only review.
 
-This chapter focuses primarily on **credit consumption and compute
-billing**, while also explaining how the other components contribute to
-the overall Snowflake bill.
+Run this setup once before the reporting queries. It chooses an exclusive UTC midnight at least eight hours in the past to accommodate query attribution delay. To reproduce an incident, replace the second statement with a fixed end date such as `SET report_end = '2026-10-06'::DATE;` within available history.
 
-------------------------------------------------------------------------
+```sql
+ALTER SESSION SET TIMEZONE = 'UTC';
+SET report_end = TO_DATE(DATEADD(hour, -8, CURRENT_TIMESTAMP()));
+SELECT $report_end AS exclusive_end_date;
+```
+
+Compare the same account, service scope and dates throughout. Check source freshness and missing days before using the results. Currency reporting can lag by up to 72 hours.
+
+---
 
 ## 51.2 What Is a Snowflake Credit?
 
-A **Snowflake credit** is the unit Snowflake uses to measure consumption
-of compute resources.
+A credit measures consumption. The applicable rate depends on the service, pricing arrangement, region and edition. For a single rate, multiply billed credits by the contracted price per credit. For mixed rates, calculate each line separately and sum only amounts in the same currency.
 
-Credits are consumed by resources such as:
+For example, 120 billed credits at a hypothetical USD 3 per credit give a USD 360 compute estimate. Storage, transfer, contract adjustments and other line items require their own reconciliation. Use section 51.36 to check actual reported charges.
 
--   Virtual warehouses
--   Serverless tasks
--   Snowpipe
--   Automatic clustering
--   Search Optimization Service
--   Materialized view maintenance
--   Query Acceleration Service
--   Snowpark Container Services
--   Other Snowflake-managed compute services
-
-A credit does not have one universal dollar value.
-
-The monetary cost of a credit depends on factors such as:
-
--   Snowflake edition
--   Cloud provider
--   Cloud region
--   Contract
--   Capacity agreement
--   Pricing arrangement
-
-Therefore:
-
-``` text
-Snowflake Cost ≠ Credits Alone
-
-Approximate Compute Cost
-        =
-Credits Consumed
-        ×
-Contracted Credit Price
-```
-
-For operational analysis, it is usually better to start with **credit
-consumption** rather than trying to infer the invoice directly.
-
-------------------------------------------------------------------------
+---
 
 ## 51.3 Major Snowflake Cost Components
 
-A useful mental model is:
+| Component | Examples | Investigation |
+|---|---|---|
+| Warehouse compute | Queries, transformations, bulk COPY | Compare cluster runtime and workload. |
+| Serverless services | Snowpipe, serverless tasks, automatic clustering | Rank daily service usage before investigating individual jobs. |
+| Cloud services | Authentication, metadata, optimization | Apply the daily adjustment once. |
+| Storage | Tables, history, internal stages | Compare daily average bytes and retention. |
+| Transfer | Billable cross-region or cross-cloud movement | Check the origin, destination and transfer type. |
 
-``` text
-                 Snowflake Cost
-                       |
-       +---------------+---------------+
-       |               |               |
-    Compute          Storage       Data Transfer
-       |
-       +-------------------------------+
-       |                               |
-Virtual Warehouses              Serverless Services
-       |
-Cloud Services also contributes to platform consumption
-```
+Warehouse and query attribution describe overlapping consumption. Adding both to account metering counts the same work multiple times.
 
-The major categories are:
-
-  Cost Area            Examples
-  -------------------- ----------------------------------------
-  Warehouse compute    SELECT, INSERT, UPDATE, DELETE, COPY
-  Serverless compute   Tasks, Snowpipe, automatic clustering
-  Cloud Services       Authentication, metadata, optimization
-  Storage              Tables, Time Travel, Fail-safe
-  Data transfer        Cross-region/cloud movement
-
-These components should be analyzed independently when investigating an
-unexpected bill increase.
-
-------------------------------------------------------------------------
+---
 
 ## 51.4 Virtual Warehouse Credit Consumption
 
-Virtual warehouses are one of the most visible sources of Snowflake
-credit consumption.
+For a fixed-size cluster, estimated compute credits equal the hourly rate multiplied by billable seconds divided by 3,600. Sum the contributions of all clusters and size intervals. Include idle time while running and the applicable minimum charges.
 
-A warehouse consumes credits while it is running.
+| Gen1 standard size | Credits per cluster-hour |
+|---|---:|
+| X-Small | 1 |
+| Small | 2 |
+| Medium | 4 |
+| Large | 8 |
+| X-Large | 16 |
+| 2X-Large | 32 |
+| 3X-Large | 64 |
+| 4X-Large | 128 |
 
-Conceptually:
+These examples use Gen1 standard rates. Check the applicable service consumption table for Gen2 and other compute types. Use actual metering when a warehouse resizes during the observation window.
 
-``` text
-Warehouse Cost
-      =
-Warehouse Size
-      ×
-Running Time
-```
-
-Warehouse sizes follow an approximately doubling compute model.
-
-  Warehouse Size     Relative Credit Rate
-  ---------------- ----------------------
-  X-Small                              1×
-  Small                                2×
-  Medium                               4×
-  Large                                8×
-  X-Large                             16×
-  2X-Large                            32×
-  3X-Large                            64×
-  4X-Large                           128×
-
-Exact supported sizes and billing behavior should always be verified
-against the Snowflake documentation for the account's platform and
-region.
-
-The important operational principle is:
-
-``` text
-Larger warehouse
-      =
-Higher credit burn rate
-```
-
-But a larger warehouse does **not automatically mean higher total
-cost**.
-
-For example, if a larger warehouse finishes a workload substantially
-faster, the total credit consumption may be similar.
-
-Therefore warehouse sizing should be evaluated using:
-
-``` text
-Performance
-+
-Runtime
-+
-Credits consumed
-```
-
-rather than warehouse size alone.
-
-------------------------------------------------------------------------
+---
 
 ## 51.5 Warehouse Billing Duration
 
-Snowflake warehouse billing is based on warehouse runtime.
+Standard warehouse billing has a 60-second minimum each time compute starts, followed by per-second billing. Three independent X-Small Gen1 starts lasting 5, 8 and 10 seconds each incur 180 billable seconds, or 0.05 credits. One continuous 75-second run costs about 0.0208 credits at the same rate.
 
-Warehouses have a minimum charge when compute starts, followed by
-per-second billing.
+The example assumes immediate suspension after each stated run. Query duration alone omits idle time before auto-suspend. Long idle gaps can reverse the savings.
 
-This matters because frequent warehouse suspend/resume cycles can create
-unnecessary minimum billing periods.
-
-Consider a warehouse that repeatedly performs:
-
-``` text
-Resume
-Run 5 seconds
-Suspend
-
-Resume
-Run 8 seconds
-Suspend
-
-Resume
-Run 10 seconds
-Suspend
-```
-
-Even though the workload itself is extremely short, repeatedly starting
-compute can increase cost.
-
-This is why `AUTO_SUSPEND` should be configured according to workload
-behavior rather than blindly setting every warehouse to the smallest
-possible value.
-
-------------------------------------------------------------------------
+---
 
 ## 51.6 Auto-Suspend and Auto-Resume
 
-Two important warehouse settings are:
+Optional sandbox example. Use a unique name and an authorized warehouse creator. The warehouse starts suspended. A query using it can resume compute and incur charges.
 
-``` text
-AUTO_SUSPEND
-AUTO_RESUME
-```
+```sql
+CREATE WAREHOUSE CH51_ETL_LAB_WH
+    WAREHOUSE_SIZE = 'MEDIUM'
+    AUTO_SUSPEND = 60
+    AUTO_RESUME = TRUE
+    INITIALLY_SUSPENDED = TRUE;
 
-Example:
-
-``` sql
-CREATE WAREHOUSE ETL_WH
-WAREHOUSE_SIZE = 'MEDIUM'
-AUTO_SUSPEND = 60
-AUTO_RESUME = TRUE;
-```
-
-`AUTO_SUSPEND = 60` means the warehouse suspends after approximately 60
-seconds of inactivity.
-
-Check warehouse configuration:
-
-``` sql
 SHOW WAREHOUSES;
 ```
 
-Important columns include:
+Inspect the warehouse name, size, state, auto_suspend and auto_resume. Snowflake checks inactivity approximately every 30 seconds. The threshold cannot guarantee the exact suspension second.
 
-``` text
-name
-size
-state
-auto_suspend
-auto_resume
-```
-
-------------------------------------------------------------------------
+---
 
 ## 51.7 Choosing Auto-Suspend Correctly
 
-There is no single ideal `AUTO_SUSPEND` value for every workload.
+Compare the distribution of idle gaps with resume latency, cache warming, workload deadlines and measured compute credits. Try one change during a representative test window. Restore the original setting if latency breaches the service objective or credits per completed job rise.
 
-For interactive workloads, `30–60 seconds` may be reasonable.
-
-For continuous ETL workloads, frequent suspension may provide little
-benefit.
-
-For workloads arriving every few seconds, repeatedly suspending and
-resuming the warehouse can actually be inefficient.
-
-Evaluate:
-
-``` text
-Query arrival frequency
-Warehouse startup frequency
-Idle duration
-Credit consumption
-Performance requirements
-```
-
-before choosing the value.
-
-------------------------------------------------------------------------
+---
 
 ## 51.8 Multi-Cluster Warehouse Billing
 
-Multi-cluster warehouses provide concurrency scaling by running multiple
-warehouse clusters.
+Multi-cluster warehouses require Enterprise Edition or higher. This optional sandbox example limits auto-scaling to four clusters.
 
-Example:
-
-``` sql
-CREATE WAREHOUSE ANALYTICS_WH
-WAREHOUSE_SIZE = 'LARGE'
-MIN_CLUSTER_COUNT = 1
-MAX_CLUSTER_COUNT = 4
-SCALING_POLICY = 'STANDARD'
-AUTO_SUSPEND = 60
-AUTO_RESUME = TRUE;
+```sql
+CREATE WAREHOUSE CH51_ANALYTICS_LAB_WH
+    WAREHOUSE_SIZE = 'LARGE'
+    MIN_CLUSTER_COUNT = 1
+    MAX_CLUSTER_COUNT = 4
+    SCALING_POLICY = 'STANDARD'
+    AUTO_SUSPEND = 60
+    AUTO_RESUME = TRUE
+    INITIALLY_SUSPENDED = TRUE;
 ```
 
-Each active cluster consumes compute.
+At the Gen1 Large rate, one cluster running for an hour plus three additional clusters running for 15 minutes each consumes 8 × (1 + 3 × 0.25) = 14 compute credits. Four clusters running the entire hour would consume 32. Confirm actual cluster changes in [Chapter 48](48-warehouse-monitoring.md).
 
-Conceptually:
-
-``` text
-1 Large cluster
-       =
-1 × Large warehouse consumption
-
-4 Large clusters
-       =
-up to 4 × Large warehouse consumption
-```
-
-Therefore `MAX_CLUSTER_COUNT = 4` does not mean Snowflake constantly
-charges for four clusters.
-
-Cost depends on how many clusters are actually running.
-
-------------------------------------------------------------------------
+---
 
 ## 51.9 Scaling Policy
 
 Snowflake multi-cluster warehouses support scaling policies such as:
 
-``` text
+```text
 STANDARD
 ECONOMY
 ```
@@ -319,7 +135,7 @@ running only when enough work exists to justify them.
 
 Selection depends on workload priorities:
 
-``` text
+```text
 Latency-sensitive BI
         ↓
 STANDARD
@@ -331,35 +147,36 @@ Consider ECONOMY
 
 Always validate the impact using real workload measurements.
 
-------------------------------------------------------------------------
+---
 
 ## 51.10 Cloud Services Credits
 
-Snowflake's Cloud Services layer handles operations such as
-authentication, metadata management, query parsing and optimization,
-access control, transaction coordination, and infrastructure management.
+For standard warehouse usage, calculate the allowance once per account per UTC day. The adjustment is the negative of the smaller of actual cloud services credits and 10% of eligible warehouse compute credits. Serverless compute does not increase this allowance.
 
-One important source for reviewing consumption is:
+| Warehouse compute | Cloud services | Adjustment | Billed credits for these components |
+|---:|---:|---:|---:|
+| 100 | 7 | −7 | 100 |
+| 100 | 16 | −10 | 106 |
 
-``` sql
-SNOWFLAKE.ACCOUNT_USAGE.METERING_DAILY_HISTORY
+Unused allowance does not carry forward. The two days total 206 billed credits. Combining the days before applying the allowance would incorrectly produce 203.
+
+```sql
+SELECT usage_date, service_type,
+       SUM(credits_used_compute) AS compute_credits,
+       SUM(credits_used_cloud_services) AS cloud_credits,
+       SUM(credits_used) AS metered_credits,
+       SUM(credits_adjustment_cloud_services) AS signed_adjustment,
+       SUM(credits_billed) AS billed_credits
+FROM SNOWFLAKE.ACCOUNT_USAGE.METERING_DAILY_HISTORY
+WHERE usage_date >= DATEADD(day, -30, $report_end)
+  AND usage_date < $report_end
+GROUP BY usage_date, service_type
+ORDER BY usage_date DESC, billed_credits DESC;
 ```
 
-Example:
+Use the signed adjustment as reported. Adding it to metered credits should reproduce billed credits. Do not subtract a negative adjustment or apply the allowance again per warehouse.
 
-``` sql
-SELECT
-    usage_date,
-    service_type,
-    credits_used,
-    credits_adjustment,
-    credits_billed
-FROM snowflake.account_usage.metering_daily_history
-WHERE usage_date >= DATEADD(day, -30, CURRENT_DATE())
-ORDER BY usage_date DESC, service_type;
-```
-
-------------------------------------------------------------------------
+---
 
 ## 51.11 Serverless Compute
 
@@ -379,7 +196,7 @@ Examples can include:
 
 The major operational difference is:
 
-``` text
+```text
 Warehouse compute
 
 You control:
@@ -399,157 +216,127 @@ execution resources
 Serverless services are convenient, but they must still be monitored for
 cost.
 
-------------------------------------------------------------------------
+---
 
 ## 51.12 Warehouse Metering History
 
-One of the most useful cost-analysis views is:
+Inspect individual hourly records first. Compute can lag by three hours. Cloud services and query-attributed credits can lag by six hours.
 
-``` sql
-SNOWFLAKE.ACCOUNT_USAGE.WAREHOUSE_METERING_HISTORY
+```sql
+SELECT start_time, end_time, warehouse_id, warehouse_name,
+       credits_used_compute, credits_used_cloud_services, credits_used
+FROM SNOWFLAKE.ACCOUNT_USAGE.WAREHOUSE_METERING_HISTORY
+WHERE start_time >= DATEADD(day, -7, $report_end)
+  AND start_time < $report_end
+ORDER BY start_time DESC, warehouse_id;
 ```
 
-Example:
+Each row covers a metering interval. Missing rows require a freshness and activity check. This source excludes the daily cloud services adjustment.
 
-``` sql
-SELECT
-    start_time,
-    end_time,
-    warehouse_name,
-    credits_used,
-    credits_used_compute,
-    credits_used_cloud_services
-FROM snowflake.account_usage.warehouse_metering_history
-WHERE start_time >= DATEADD('day', -7, CURRENT_TIMESTAMP())
-ORDER BY start_time DESC;
-```
-
-------------------------------------------------------------------------
+---
 
 ## 51.13 Credits by Warehouse
 
-``` sql
-SELECT
-    warehouse_name,
-    SUM(credits_used_compute) AS compute_credits,
-    SUM(credits_used_cloud_services) AS cloud_services_credits,
-    SUM(credits_used) AS total_credits
-FROM snowflake.account_usage.warehouse_metering_history
-WHERE start_time >= DATEADD('day', -30, CURRENT_TIMESTAMP())
-GROUP BY warehouse_name
-ORDER BY total_credits DESC;
+```sql
+SELECT warehouse_id, warehouse_name,
+       SUM(credits_used_compute) AS compute_credits,
+       SUM(credits_used_cloud_services) AS cloud_credits,
+       SUM(credits_used) AS metered_credits
+FROM SNOWFLAKE.ACCOUNT_USAGE.WAREHOUSE_METERING_HISTORY
+WHERE start_time >= DATEADD(day, -30, $report_end)
+  AND start_time < $report_end
+GROUP BY warehouse_id, warehouse_name
+ORDER BY metered_credits DESC;
 ```
 
-This identifies the warehouses with the highest **metered** credit usage during the last 30 days. `WAREHOUSE_METERING_HISTORY.CREDITS_USED` is not necessarily the same as billed credits: cloud-services adjustments and other billing considerations are represented in daily metering. Do not treat this warehouse total as the final invoice amount.
+Keep IDs to distinguish recreated warehouses. A rename may split the same ID across multiple labels. Consolidate by ID for comparisons over time.
 
-------------------------------------------------------------------------
+---
 
 ## 51.14 Daily Credit Consumption
 
-``` sql
-SELECT
-    DATE_TRUNC('day', start_time) AS usage_day,
-    SUM(credits_used) AS credits_used
-FROM snowflake.account_usage.warehouse_metering_history
-WHERE start_time >= DATEADD('day', -30, CURRENT_TIMESTAMP())
-GROUP BY usage_day
-ORDER BY usage_day;
+```sql
+SELECT TO_DATE(start_time) AS usage_day,
+       SUM(credits_used_compute) AS compute_credits,
+       SUM(credits_used) AS metered_credits
+FROM SNOWFLAKE.ACCOUNT_USAGE.WAREHOUSE_METERING_HISTORY
+WHERE start_time >= DATEADD(day, -30, $report_end)
+  AND start_time < $report_end
+GROUP BY 1
+ORDER BY 1;
 ```
 
-Example:
+Compare weekdays with comparable weekdays. A movement from 127 to 390 metered credits is an increase of 263 credits, approximately 207%. Check release schedules and planned backfills before escalating.
 
-``` text
-Day          Credits
------------  -------
-Oct 01       120
-Oct 02       125
-Oct 03       118
-Oct 04       127
-Oct 05       390
-```
-
-October 5 clearly requires investigation.
-
-------------------------------------------------------------------------
+---
 
 ## 51.15 Hourly Credit Analysis
 
-``` sql
-SELECT
-    DATE_TRUNC('hour', start_time) AS usage_hour,
-    warehouse_name,
-    SUM(credits_used) AS credits_used
-FROM snowflake.account_usage.warehouse_metering_history
-WHERE start_time >= DATEADD('day', -7, CURRENT_TIMESTAMP())
-GROUP BY usage_hour, warehouse_name
-ORDER BY usage_hour DESC, credits_used DESC;
+```sql
+SELECT DATE_TRUNC('hour', start_time) AS usage_hour, warehouse_id,
+       SUM(credits_used_compute) AS compute_credits
+FROM SNOWFLAKE.ACCOUNT_USAGE.WAREHOUSE_METERING_HISTORY
+WHERE start_time >= DATEADD(day, -7, $report_end)
+  AND start_time < $report_end
+GROUP BY 1, 2
+ORDER BY 1 DESC, compute_credits DESC;
 ```
 
-This is especially useful during incidents.
+Use this to reconstruct an incident after metering arrives. For live symptoms, start with application telemetry and current warehouse activity.
 
-------------------------------------------------------------------------
+---
 
 ## 51.16 Top Credit-Consuming Warehouses
 
-``` sql
-SELECT
-    warehouse_name,
-    ROUND(SUM(credits_used), 2) AS total_credits
-FROM snowflake.account_usage.warehouse_metering_history
-WHERE start_time >= DATEADD('day', -30, CURRENT_TIMESTAMP())
-GROUP BY warehouse_name
-ORDER BY total_credits DESC
+```sql
+SELECT warehouse_id, SUM(credits_used_compute) AS compute_credits
+FROM SNOWFLAKE.ACCOUNT_USAGE.WAREHOUSE_METERING_HISTORY
+WHERE start_time >= DATEADD(day, -30, $report_end)
+  AND start_time < $report_end
+GROUP BY warehouse_id
+ORDER BY compute_credits DESC
 LIMIT 10;
 ```
 
-This should be one of the first queries used during a Snowflake cost
-investigation.
+This ranks compute only. The largest consumer may have steady usage. Use section 51.36 to isolate changes.
 
-------------------------------------------------------------------------
+---
 
 ## 51.17 Query-Level Cost Investigation
 
-Warehouse metering tells us **where** credits were consumed.
+Rank by attributed credits. Join to Query History for elapsed time, overload queueing and scan volume. Avoid exporting SQL text or sensitive literals.
 
-Query history helps explain **why**.
-
-``` sql
-SELECT
-    query_id,
-    user_name,
-    role_name,
-    warehouse_name,
-    query_type,
-    total_elapsed_time,
-    bytes_scanned,
-    rows_produced,
-    query_text
-FROM snowflake.account_usage.query_history
-WHERE start_time >= DATEADD('day', -1, CURRENT_TIMESTAMP())
-ORDER BY total_elapsed_time DESC
+```sql
+SELECT a.query_id, a.warehouse_id, a.warehouse_name, a.start_time,
+       a.credits_attributed_compute AS warehouse_credits,
+       COALESCE(a.credits_used_query_acceleration, 0) AS acceleration_credits,
+       a.credits_attributed_compute
+         + COALESCE(a.credits_used_query_acceleration, 0) AS query_credits,
+       q.total_elapsed_time AS elapsed_ms,
+       q.queued_overload_time AS overload_ms, q.bytes_scanned
+FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_ATTRIBUTION_HISTORY a
+LEFT JOIN SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY q
+  ON q.query_id = a.query_id
+ AND q.start_time >= DATEADD(day, -1, $report_end)
+ AND q.start_time < $report_end
+WHERE a.start_time >= DATEADD(day, -1, $report_end)
+  AND a.start_time < $report_end
+ORDER BY query_credits DESC
 LIMIT 50;
 ```
 
-Look for:
+Attribution can lag by eight hours and excludes idle time. Adaptive Warehouse jobs use QUERY_METERING_HISTORY instead. A query crossing midnight belongs to its start day here, while warehouse metering splits consumption by hour. Compare only the warehouse portion against warehouse compute. Query Acceleration is a separate service.
 
--   Long-running queries
--   Large table scans
--   Repeated queries
--   Large COPY operations
--   Expensive transformations
--   Poorly filtered queries
--   High-concurrency workloads
+---
 
-------------------------------------------------------------------------
-
-## 51.18 Warehouse Utilization vs. Query Workload
+## 51.18 Warehouse Utilization vs. Query Workload
 
 High warehouse credit consumption does not necessarily mean the
 warehouse is incorrectly sized.
 
 Investigate:
 
-``` text
+```text
 Warehouse runtime
        ↓
 Query volume
@@ -566,7 +353,7 @@ Concurrency
 Optimization should focus on **cost per useful workload**, not simply
 the lowest possible credit consumption.
 
-------------------------------------------------------------------------
+---
 
 ## 51.19 Storage Billing
 
@@ -582,13 +369,13 @@ Storage consumption can include:
 
 A warehouse being suspended does not eliminate storage charges.
 
-``` text
+```text
 Warehouse suspended
         ≠
 Zero Snowflake cost
 ```
 
-------------------------------------------------------------------------
+---
 
 ## 51.20 Time Travel and Storage Cost
 
@@ -599,21 +386,21 @@ Higher retention periods can increase storage consumption.
 
 Check table configuration:
 
-``` sql
+```sql
 SHOW TABLES;
 ```
 
 Avoid unnecessarily long retention periods for transient or easily
 reproducible datasets.
 
-------------------------------------------------------------------------
+---
 
 ## 51.21 Transient and Temporary Data
 
 For workloads where long-term recovery capabilities are unnecessary,
 consider appropriate Snowflake object types such as:
 
-``` text
+```text
 TRANSIENT
 TEMPORARY
 ```
@@ -625,7 +412,7 @@ However, they also change recovery characteristics.
 Never change table type or retention policy solely for cost savings
 without understanding the recovery implications.
 
-------------------------------------------------------------------------
+---
 
 ## 51.22 Data Transfer Costs
 
@@ -641,75 +428,53 @@ Examples include:
 When investigating Snowflake cost increases, do not assume the entire
 increase came from warehouses.
 
-------------------------------------------------------------------------
+---
 
 ## 51.23 Resource Monitors
 
-Resource monitors provide controls around warehouse credit consumption.
+Resource monitors track assigned warehouse usage, including supporting cloud services before the daily adjustment. Snowflake-managed serverless services such as Snowpipe fall outside their control. An account monitor and an individual warehouse monitor can both affect the same warehouse.
 
-Example:
+**Optional administrator exercise.** Creation and warehouse assignment require ACCOUNTADMIN. Keep reporting roles read-only. Use only a new, dedicated lab warehouse from section 51.6. Verify its identity and confirm that it has no existing monitor. The sample quota is illustrative. Use a unique monitor name and validate notification recipients first.
 
-``` sql
-CREATE RESOURCE MONITOR ETL_MONITOR
-WITH CREDIT_QUOTA = 1000
-FREQUENCY = MONTHLY
-START_TIMESTAMP = IMMEDIATELY
-TRIGGERS
-    ON 75 PERCENT DO NOTIFY
-    ON 90 PERCENT DO NOTIFY
-    ON 100 PERCENT DO SUSPEND;
+```sql
+CREATE RESOURCE MONITOR CH51_LAB_MONITOR
+  WITH CREDIT_QUOTA = 1000
+       FREQUENCY = MONTHLY
+       START_TIMESTAMP = IMMEDIATELY
+  TRIGGERS
+       ON 75 PERCENT DO NOTIFY
+       ON 90 PERCENT DO NOTIFY;
+
+ALTER WAREHOUSE CH51_ETL_LAB_WH
+  SET RESOURCE_MONITOR = CH51_LAB_MONITOR;
+
+SHOW RESOURCE MONITORS;
+SHOW WAREHOUSES;
 ```
 
-Associate the monitor with a warehouse:
+Confirm the assignment, next reset and thresholds. With an immediate start the reset day depends on the start date. Do not generate spend to test notifications. Use the cleanup guidance in section 51.44.
 
-``` sql
-ALTER WAREHOUSE ETL_WH
-SET RESOURCE_MONITOR = ETL_MONITOR;
-```
-
-------------------------------------------------------------------------
+---
 
 ## 51.24 Resource Monitor Actions
 
-Typical actions include:
+| Action | Effect on a standard warehouse |
+|---|---|
+| NOTIFY | Sends a threshold notification to configured recipients and leaves compute running. |
+| SUSPEND | Lets running statements finish before suspending compute. |
+| SUSPEND_IMMEDIATE | Cancels running statements and suspends compute. |
 
-``` text
-NOTIFY
-SUSPEND
-SUSPEND_IMMEDIATE
-```
+Thresholds can be exceeded before enforcement. A monitor is an operational control with possible overrun. Before enabling suspension, identify dependent jobs, the on-call owner, a safe retry plan and the authorized recovery procedure. A manual resume can remain blocked by an exhausted monitor. Check both account and warehouse quotas before attempting recovery. Adaptive Warehouses use disable semantics for both suspension actions.
 
-`NOTIFY` sends a notification while the warehouse continues running.
-
-`SUSPEND` suspends the warehouse according to the resource-monitor
-action semantics.
-
-`SUSPEND_IMMEDIATE` is the more disruptive control and should be used
-carefully for production workloads.
-
-------------------------------------------------------------------------
+---
 
 ## 51.25 Snowflake Budgets
 
-Snowflake also provides budget capabilities for monitoring supported
-Snowflake spending.
+A budget forecasts monthly compute credits for an account or a supported group of objects, including eligible serverless workloads. Configure the credit limit, recipients and escalation path. The budget limit alone sends alerts and does not stop consumption.
 
-Budgets and resource monitors solve related but different problems.
+The default refresh can take up to 6.5 hours. A one-hour refresh tier is available at additional cost. Pair forecast warnings with a monitored warehouse control where interruption is acceptable. Track storage and transfer charges separately in currency.
 
-``` text
-Resource Monitor
-       ↓
-Warehouse credit guardrail
-
-Budget
-       ↓
-Broader spending visibility and monitoring
-```
-
-Feature coverage can evolve, so current Snowflake documentation should
-be checked before implementing production governance.
-
-------------------------------------------------------------------------
+---
 
 ## 51.26 Cost Allocation Using Tags
 
@@ -728,7 +493,7 @@ Useful allocation dimensions include:
 
 Example:
 
-``` text
+```text
 ENVIRONMENT = PROD
 APPLICATION = PATIENT360
 COST_CENTER = DATA_PLATFORM
@@ -737,7 +502,7 @@ COST_CENTER = DATA_PLATFORM
 Combined with usage and billing information, tags can help build
 chargeback or showback models.
 
-------------------------------------------------------------------------
+---
 
 ## 51.27 Recommended Warehouse Separation
 
@@ -745,7 +510,7 @@ Avoid running unrelated workloads through one giant warehouse.
 
 Consider workload isolation:
 
-``` text
+```text
 ETL_WH
 BI_WH
 ADHOC_WH
@@ -761,39 +526,35 @@ Benefits include:
 -   Independent resource monitors
 -   Simpler troubleshooting
 
-------------------------------------------------------------------------
+---
 
-## 51.28 Detecting Idle Warehouse Waste
+## 51.28 Estimate Idle Compute
 
-Check warehouse configuration:
+Compare compute with the portion attributed to queries over identical metering intervals. A missing attribution value leaves the estimate unknown. Adaptive Warehouses have NULL attribution in this view.
 
-``` sql
-SHOW WAREHOUSES;
+```sql
+SELECT warehouse_id,
+       SUM(credits_used_compute) AS compute_credits,
+       COUNT(*) - COUNT(credits_attributed_compute_queries) AS missing_hours,
+       CASE WHEN COUNT(credits_attributed_compute_queries) = COUNT(*)
+            THEN SUM(credits_used_compute) - SUM(credits_attributed_compute_queries)
+       END AS estimated_idle_credits
+FROM SNOWFLAKE.ACCOUNT_USAGE.WAREHOUSE_METERING_HISTORY
+WHERE start_time >= DATEADD(day, -7, $report_end)
+  AND start_time < $report_end
+GROUP BY warehouse_id
+ORDER BY estimated_idle_credits DESC NULLS LAST;
 ```
 
-Review:
+The count only covers returned rows. Check for missing intervals before acting. If compute was 80 credits and attribution was 62, investigate the 18-credit difference. Check idle gaps, minimum billing periods and the latency cost of a cold start. Some idle capacity may protect an interactive service objective.
 
-``` text
-AUTO_SUSPEND
-AUTO_RESUME
-WAREHOUSE_SIZE
-MIN_CLUSTER_COUNT
-MAX_CLUSTER_COUNT
-SCALING_POLICY
-```
-
-Then compare warehouse metering with query activity.
-
-A warehouse consuming credits with very little query activity deserves
-investigation.
-
-------------------------------------------------------------------------
+---
 
 ## 51.29 Detecting Credit Spikes
 
 A practical operational workflow:
 
-``` text
+```text
 Snowflake bill/credit alert
           ↓
 Check account-level consumption
@@ -816,66 +577,43 @@ Optimize or apply guardrail
 Do not immediately resize or suspend warehouses before identifying the
 workload.
 
-------------------------------------------------------------------------
+---
 
 ## 51.30 Troubleshooting Unexpected Credit Consumption
 
-Start with:
+Compare two adjacent seven-day periods. Summing across service types too early can hide an increase in one category behind a decrease in another.
 
-``` sql
-SELECT
-    usage_date,
-    service_type,
-    credits_used,
-    credits_billed
-FROM snowflake.account_usage.metering_daily_history
-WHERE usage_date >= DATEADD('day', -14, CURRENT_DATE())
-ORDER BY usage_date DESC, credits_used DESC;
+```sql
+WITH daily AS (
+    SELECT usage_date, service_type, SUM(credits_billed) AS billed
+    FROM SNOWFLAKE.ACCOUNT_USAGE.METERING_DAILY_HISTORY
+    WHERE usage_date >= DATEADD(day, -14, $report_end)
+      AND usage_date < $report_end
+    GROUP BY 1, 2
+), periods AS (
+    SELECT service_type,
+           SUM(IFF(usage_date < DATEADD(day, -7, $report_end), billed, 0)) AS prior_7d,
+           SUM(IFF(usage_date >= DATEADD(day, -7, $report_end), billed, 0)) AS recent_7d
+    FROM daily
+    GROUP BY service_type
+)
+SELECT service_type, prior_7d, recent_7d, recent_7d - prior_7d AS change_credits,
+       ROUND(100 * (recent_7d - prior_7d) / NULLIF(prior_7d, 0), 2) AS change_pct
+FROM periods
+ORDER BY change_credits DESC;
 ```
 
-Determine whether the increase came from warehouse metering, Snowpipe,
-automatic clustering, materialized views, Search Optimization,
-serverless tasks, or another service type.
+This assumes a service absent from a complete period had no consumption. Rule out delayed or missing data first. A new service has no meaningful percentage baseline. For warehouse compute, continue with section 51.36. For serverless charges, use the relevant feature history.
 
-Then drill down into the corresponding usage history.
-
-------------------------------------------------------------------------
+---
 
 ## 51.31 Incident Example
 
-Assume normal usage is approximately:
+Daily warehouse compute rises from 150 to 650 credits. ANALYTICS_WH rises from 60 to 520 on the same basis. Its 460-credit increase explains 92% of the 500-credit change. Verify the remaining 40 credits separately.
 
-``` text
-150 credits/day
-```
+Use query attribution to find repeated high-cost work. Correlate the query pattern with dashboard refresh logs and deployment times. Confirm that reducing refresh frequency still meets the reporting freshness requirement.
 
-Suddenly it increases to:
-
-``` text
-650 credits/day
-```
-
-Investigation shows `ANALYTICS_WH` increased from approximately 60
-credits/day to approximately 520 credits/day.
-
-Query history then shows a reporting workload repeatedly running large
-full-table scans.
-
-``` text
-Account spike
-     ↓
-Warehouse spike
-     ↓
-Query spike
-     ↓
-Application/job
-     ↓
-Root cause
-```
-
-This is much more effective than simply downsizing the warehouse.
-
-------------------------------------------------------------------------
+---
 
 ## 51.32 Common Causes of Unexpected Snowflake Cost
 
@@ -895,13 +633,13 @@ This is much more effective than simply downsizing the warehouse.
 14. Cross-region or cross-cloud data movement.
 15. Development workloads running on production-sized warehouses.
 
-------------------------------------------------------------------------
+---
 
 ## 51.33 Cost Optimization Strategy
 
 A good Snowflake optimization strategy should follow:
 
-``` text
+```text
 Measure
    ↓
 Attribute
@@ -921,40 +659,27 @@ increased.
 Smaller warehouses can increase query duration and may not reduce total
 credit consumption.
 
-------------------------------------------------------------------------
+---
 
 ## 51.34 Warehouse Right-Sizing
 
-Compare warehouse size against:
+Compare equivalent runs on Gen1 standard warehouses under the same cache conditions. Assume one cluster, no other workload and immediate suspension at completion.
 
--   Query duration
--   Queueing
--   Concurrency
--   Credit consumption
--   Workload SLA
+| Size | Runtime | Credits per hour | Compute credits |
+|---|---:|---:|---:|
+| Medium | 20 min | 4 | 1.333 |
+| Large | 10 min | 8 | 1.333 |
+| Large | 15 min | 8 | 2.000 |
 
-Example:
+The ten-minute run halves latency at equal compute. The fifteen-minute run costs 50% more than Medium. Repeat with a representative workload and measure actual metering, queue time, spill, throughput and successful outputs before recommending a change.
 
-``` text
-Medium warehouse
-Runtime: 20 minutes
-
-Large warehouse
-Runtime: 10 minutes
-```
-
-Because the larger warehouse consumes credits at a higher rate but
-completes faster, total compute consumption may be similar.
-
-Evaluate **credits per workload**, not credits per hour alone.
-
-------------------------------------------------------------------------
+---
 
 ## 51.35 Separate Production and Ad Hoc Compute
 
 Recommended separation:
 
-``` text
+```text
 PROD_ETL_WH
 PROD_BI_WH
 ADHOC_WH
@@ -971,52 +696,72 @@ Then assign appropriate:
 
 This improves both reliability and cost governance. Warehouse-level credit metrics do not automatically identify individual application or team ownership; maintain an explicit warehouse-to-owner mapping and account for shared workloads.
 
-------------------------------------------------------------------------
+---
 
 ## 51.36 Production Monitoring Queries
 
-### Daily Warehouse Credits
+### Which warehouse changed most?
 
-``` sql
-SELECT
-    DATE_TRUNC('day', start_time) AS usage_day,
-    warehouse_name,
-    ROUND(SUM(credits_used), 2) AS credits
-FROM snowflake.account_usage.warehouse_metering_history
-WHERE start_time >= DATEADD('day', -30, CURRENT_TIMESTAMP())
-GROUP BY usage_day, warehouse_name
-ORDER BY usage_day DESC, credits DESC;
+Compare the last day in the report with the same weekday one week earlier. Use full outer matching to retain newly active and previously active warehouse IDs.
+
+```sql
+WITH daily AS (
+    SELECT TO_DATE(start_time) AS usage_day, warehouse_id,
+           SUM(credits_used_compute) AS compute_credits
+    FROM SNOWFLAKE.ACCOUNT_USAGE.WAREHOUSE_METERING_HISTORY
+    WHERE start_time >= DATEADD(day, -8, $report_end)
+      AND start_time < $report_end
+    GROUP BY 1, 2
+), recent_day AS (
+    SELECT * FROM daily WHERE usage_day = DATEADD(day, -1, $report_end)
+), prior_day AS (
+    SELECT * FROM daily WHERE usage_day = DATEADD(day, -8, $report_end)
+)
+SELECT COALESCE(c.warehouse_id, p.warehouse_id) AS warehouse_id,
+       p.compute_credits AS baseline_credits, c.compute_credits AS recent_credits,
+       COALESCE(c.compute_credits, 0) - COALESCE(p.compute_credits, 0) AS change_credits
+FROM recent_day c FULL OUTER JOIN prior_day p ON c.warehouse_id = p.warehouse_id
+ORDER BY change_credits DESC;
 ```
 
-### Top Warehouses
+Inspect NULL endpoints before treating them as zero. Check warehouse creation, retirement and metering freshness.
 
-``` sql
-SELECT
-    warehouse_name,
-    ROUND(SUM(credits_used), 2) AS credits
-FROM snowflake.account_usage.warehouse_metering_history
-WHERE start_time >= DATEADD('day', -30, CURRENT_TIMESTAMP())
-GROUP BY warehouse_name
-ORDER BY credits DESC;
+### Do the credit totals reconcile?
+
+```sql
+SELECT usage_date,
+       SUM(credits_used) AS metered,
+       SUM(credits_adjustment_cloud_services) AS adjustment,
+       SUM(credits_billed) AS billed,
+       SUM(credits_used) + SUM(credits_adjustment_cloud_services)
+         - SUM(credits_billed) AS difference
+FROM SNOWFLAKE.ACCOUNT_USAGE.METERING_DAILY_HISTORY
+WHERE usage_date >= DATEADD(day, -7, $report_end) AND usage_date < $report_end
+GROUP BY usage_date
+ORDER BY usage_date;
 ```
 
-### Long-Running Queries
+Expect zero difference for complete records. Check missing dates, null inputs, adjustments and source freshness before escalating a discrepancy. This tests the credit arithmetic only.
 
-``` sql
-SELECT
-    query_id,
-    user_name,
-    warehouse_name,
-    total_elapsed_time / 1000 AS elapsed_seconds,
-    bytes_scanned,
-    query_text
-FROM snowflake.account_usage.query_history
-WHERE start_time >= DATEADD('day', -1, CURRENT_TIMESTAMP())
-ORDER BY total_elapsed_time DESC
-LIMIT 50;
+### What was charged in currency?
+
+Use an authorized billing role in an account with access to this organization view. Set the same report end date there. Choose the reviewed account by locator and region. The placeholders below must be replaced. Reseller customers may need a separate billing statement.
+
+```sql
+SELECT usage_date, currency, billing_type, rating_type, service_type,
+       is_adjustment, SUM(usage_in_currency) AS amount
+FROM SNOWFLAKE.ORGANIZATION_USAGE.USAGE_IN_CURRENCY_DAILY
+WHERE account_locator = '<ACCOUNT_LOCATOR>'
+  AND region = '<REGION>'
+  AND usage_date >= DATEADD(day, -30, $report_end)
+  AND usage_date < $report_end
+GROUP BY 1, 2, 3, 4, 5, 6
+ORDER BY usage_date DESC, currency, amount DESC;
 ```
 
-------------------------------------------------------------------------
+Keep currencies separate. Check for month-end credits and adjustments. Figures can change until month close. Reconcile against the billing statement with FinOps before publishing chargeback figures.
+
+---
 
 ## 51.37 Recommended FinOps Dashboard
 
@@ -1039,14 +784,14 @@ A production Snowflake cost dashboard should include at least the following. Lab
 
 Recommended trend windows:
 
-``` text
+```text
 24 hours
 7 days
 30 days
 90 days
 ```
 
-------------------------------------------------------------------------
+---
 
 ## 51.38 Cost Alerting
 
@@ -1065,13 +810,13 @@ Avoid relying only on monthly invoices.
 By the time the invoice arrives, the expensive workload may have been
 running for weeks.
 
-------------------------------------------------------------------------
+---
 
 ## 51.39 SRE/DBRE Investigation Checklist
 
 When Snowflake cost unexpectedly increases:
 
-``` text
+```text
 [ ] Confirm time window
 [ ] Compare current usage with historical baseline
 [ ] Check METERING_DAILY_HISTORY
@@ -1097,7 +842,7 @@ When Snowflake cost unexpectedly increases:
 [ ] Add preventive guardrails
 ```
 
-------------------------------------------------------------------------
+---
 
 ## 51.40 Production Best Practices
 
@@ -1118,138 +863,52 @@ When Snowflake cost unexpectedly increases:
 15. Regularly review unused or unnecessary services.
 16. Include Snowflake cost review in operational capacity planning.
 
-------------------------------------------------------------------------
+---
 
 ## 51.41 Production Scenario
 
-Consider:
+Compare two complete days of warehouse compute.
 
-``` text
-INGESTION_WH
-ETL_WH
-BI_WH
-ADHOC_WH
-```
+| Warehouse | Baseline | Incident | Change |
+|---|---:|---:|---:|
+| INGESTION_WH | 40 | 42 | +2 |
+| ETL_WH | 90 | 95 | +5 |
+| BI_WH | 60 | 310 | +250 |
+| ADHOC_WH | 20 | 22 | +2 |
+| **Total credits** | **210** | **469** | **+259** |
 
-Normal daily consumption:
+BI_WH accounts for 250 / 259, or 96.5% of the increase. Set the exclusive end date to the day after the incident. Group by warehouse ID and query fingerprint to find frequently repeated work without exposing raw SQL.
 
-``` text
-INGESTION_WH    40 credits
-ETL_WH          90 credits
-BI_WH           60 credits
-ADHOC_WH        20 credits
-```
-
-Total:
-
-``` text
-210 credits/day
-```
-
-One day:
-
-``` text
-INGESTION_WH     42
-ETL_WH           95
-BI_WH           310
-ADHOC_WH         22
-```
-
-Total:
-
-``` text
-469 credits/day
-```
-
-The account-level increase points toward `BI_WH`.
-
-Investigation:
-
-``` sql
-SELECT
-    query_id,
-    user_name,
-    role_name,
-    warehouse_name,
-    total_elapsed_time,
-    bytes_scanned,
-    query_text
-FROM snowflake.account_usage.query_history
+```sql
+SELECT warehouse_id, query_parameterized_hash,
+       COUNT(*) AS attributed_executions,
+       SUM(credits_attributed_compute) AS compute_credits,
+       AVG(credits_attributed_compute) AS mean_credits_per_execution
+FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_ATTRIBUTION_HISTORY
 WHERE warehouse_name = 'BI_WH'
-  AND start_time >= DATEADD('day', -1, CURRENT_TIMESTAMP())
-ORDER BY total_elapsed_time DESC;
+  AND start_time >= DATEADD(day, -1, $report_end)
+  AND start_time < $report_end
+GROUP BY 1, 2
+ORDER BY compute_credits DESC
+LIMIT 20;
 ```
 
-Suppose the result identifies a dashboard repeatedly executing a large
-scan.
+Repeat for the baseline day. A rise in executions with stable credits per execution points toward refresh frequency or retries. Higher cost per execution warrants checking pruning, data growth and the query profile. Verify the proposed fix against both dashboard freshness and credits per successful refresh.
 
-Root cause:
-
-``` text
-Dashboard refresh frequency changed
-        +
-Expensive query
-        +
-High concurrency
-```
-
-Corrective actions might include:
-
--   Fix dashboard refresh interval
--   Optimize query
--   Improve pruning
--   Review warehouse sizing
--   Add workload monitoring
--   Add cost alert
-
-The lesson is:
-
-> Cost is often a workload symptom, not simply a warehouse-size problem.
-
-------------------------------------------------------------------------
+---
 
 ## 51.42 Operational Decision Tree
 
-``` text
-Credit consumption increased
-          |
-          v
-Which service increased?
-          |
-     +----+----+
-     |         |
- Warehouse   Serverless
-     |         |
-     v         v
-Which WH?   Which service?
-     |
-     v
-Runtime increased?
-     |
- +---+---+
- |       |
-Yes      No
- |       |
- v       v
-Why?   Size/scaling changed?
- |
- v
-Query workload changed?
- |
- v
-Identify job/user/application
- |
- v
-Optimize workload
- |
- v
-Apply guardrails
- |
- v
-Monitor baseline
-```
+| Finding | Next action |
+|---|---|
+| Monetary cost rose while billed credits stayed flat | Review effective rates, billing adjustments, storage and transfer. |
+| Warehouse compute rose | Compare cluster runtime, size changes and idle credits. |
+| Query attribution rose | Separate execution frequency from credits per execution. |
+| Serverless credits rose | Inspect feature activity, job retries and input volume. |
+| Cloud services rose | Compare actual usage and eligible daily warehouse compute. |
+| Data is incomplete | Mark the report provisional and recheck after the relevant delay. |
 
-------------------------------------------------------------------------
+---
 
 ## 51.43 Key Takeaways
 
@@ -1273,7 +932,7 @@ Monitor baseline
 15. Snowflake cost management should be treated as an ongoing SRE/DBRE
     operational responsibility.
 
-------------------------------------------------------------------------
+---
 
 ## 51.44 Chapter Completion Checklist
 
@@ -1297,4 +956,38 @@ After completing this chapter, you should be able to:
 -   Troubleshoot unexpected credit consumption.
 -   Establish production Snowflake FinOps monitoring.
 
-**Chapter 51 --- Snowflake Credit & Billing Model: Complete**
+### Read-only practice
+
+Use the two days in section 51.10 and the warehouse totals in section 51.41. Calculate the billed credits, identify the largest contributor and explain which source would confirm the monetary charge. Check your work against 206 billed credits, BI_WH at 96.5% of the warehouse increase and USAGE_IN_CURRENCY_DAILY. The examples describe separate datasets.
+
+### Optional sandbox cleanup
+
+In a separate administrator session, confirm the account, object names and creation records. Check that no other workload uses the warehouses and that the monitor has no other assignments. Skip any statement for an object you did not create. If ownership or dependencies are uncertain, leave the object in place for review.
+
+```sql
+ALTER WAREHOUSE CH51_ETL_LAB_WH UNSET RESOURCE_MONITOR;
+DROP RESOURCE MONITOR CH51_LAB_MONITOR;
+DROP WAREHOUSE CH51_ANALYTICS_LAB_WH;
+DROP WAREHOUSE CH51_ETL_LAB_WH;
+```
+
+Only run the first two statements if you completed the monitor exercise. Verify removal with SHOW WAREHOUSES and SHOW RESOURCE MONITORS. Close the reporting session to discard the temporary session settings.
+
+### Snowflake documentation
+
+- [Daily metering and billed credits](https://docs.snowflake.com/en/sql-reference/account-usage/metering_daily_history)
+- [Warehouse metering](https://docs.snowflake.com/en/sql-reference/account-usage/warehouse_metering_history)
+- [Query attribution](https://docs.snowflake.com/en/sql-reference/account-usage/query_attribution_history)
+- [Usage in currency](https://docs.snowflake.com/en/sql-reference/organization-usage/usage_in_currency_daily)
+- [CREATE WAREHOUSE](https://docs.snowflake.com/en/sql-reference/sql/create-warehouse)
+- [Hourly service metering](https://docs.snowflake.com/en/sql-reference/account-usage/metering_history)
+- [Compute costs and cloud services adjustment](https://docs.snowflake.com/en/user-guide/cost-understanding-compute)
+- [Warehouse sizes and billing](https://docs.snowflake.com/en/user-guide/warehouses-overview)
+- [Multi-cluster warehouses](https://docs.snowflake.com/en/user-guide/warehouses-multicluster)
+- [Resource monitor scope](https://docs.snowflake.com/en/user-guide/resource-monitors)
+- [Budgets](https://docs.snowflake.com/en/user-guide/budgets)
+- [Cost attribution](https://docs.snowflake.com/en/user-guide/cost-attributing)
+- [CREATE RESOURCE MONITOR](https://docs.snowflake.com/en/sql-reference/sql/create-resource-monitor)
+- [Query history](https://docs.snowflake.com/en/sql-reference/account-usage/query_history)
+
+Next up is [Chapter 52 — Snowflake Resource Monitors, Budgets & Cost Controls](52-snowflake-resource-monitors-budgets-cost-controls.md).
