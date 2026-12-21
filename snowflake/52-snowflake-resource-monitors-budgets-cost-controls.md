@@ -2,72 +2,27 @@
 
 ## 52.1 Overview
 
-Chapter 51 explained how Snowflake credits are consumed and how compute costs can be investigated.
+[Chapter 51](51-snowflake-credit-billing-model.md) explains how to reconcile usage and billing. This chapter shows how to choose a credit control, verify its scope and respond when it fires. A production pipeline approaching quota may need a forecast and escalation. A disposable development warehouse may tolerate automatic suspension.
 
-The next operational requirement is **cost control**.
+**Review status** — Editorial, technical and static SQL review completed. Live SQL, trigger behavior and notification delivery remain untested.
 
-A production Snowflake environment should not rely solely on engineers noticing that credit consumption has increased.
+**Read-only path.** Inspect existing controls in sections 52.18 and 52.22. Run the reporting queries in sections 52.32–52.36 using a dedicated session, an approved reporting warehouse and a role with access to the relevant views.
 
-Instead, organizations should establish controls that can:
-
-- Monitor consumption
-- Detect abnormal spending
-- Notify responsible teams
-- Enforce warehouse credit limits
-- Attribute cost to workloads
-- Prevent runaway workloads
-- Establish application and team ownership
-- Protect production workloads from inappropriate enforcement actions
-
-Two important Snowflake capabilities are:
-
-```text
-Resource Monitors
-        +
-Snowflake Budgets
-```
-
-They address related cost-governance problems but should not be considered identical.
+**Optional administrator lab.** Sections 52.6–52.7 and 52.19–52.20 create, verify, change and remove isolated sandbox objects. Skip those statements for a read-only review. The lab leaves the test warehouse suspended. Reporting queries can consume credits.
 
 ---
 
 ## 52.2 Cost Governance Model
 
-A practical Snowflake FinOps model looks like:
+| Decision | Suggested owner | Evidence |
+|---|---|---|
+| Define the monthly allocation | FinOps and workload owner | Forecast, commitments and planned work |
+| Decide whether interruption is acceptable | Service owner | User impact, recovery time and replay procedure |
+| Configure and verify controls | Snowflake administrator | Privileges, assignments, thresholds and recipients |
+| Investigate an unexpected increase | DBRE/SRE and workload team | Metering, query patterns, deployment and retry history |
+| Confirm recovery | Service owner and on-call engineer | Successful workload, backlog and credit trend |
 
-```text
-                 Snowflake Account
-                        |
-        +---------------+---------------+
-        |                               |
-   Cost Visibility                 Cost Controls
-        |                               |
- ACCOUNT_USAGE                    Resource Monitors
- Metering Views                         |
- Query Attribution                 Credit Quotas
- Tags                                  |
- Budgets                         Notifications
-        |                               |
-        +---------------+---------------+
-                        |
-                 Operational Response
-```
-
-The goal is not simply:
-
-```text
-Spend less
-```
-
-The real objective is:
-
-```text
-Understand cost
-      +
-Control abnormal consumption
-      +
-Maintain workload reliability
-```
+Agree on owners and response times before enabling enforcement. Record who may authorize a temporary exception and when it expires.
 
 ---
 
@@ -113,111 +68,69 @@ Cost governance should detect these situations before they become large billing 
 
 ## 52.4 Resource Monitors
 
-A Snowflake **resource monitor** monitors credit consumption associated with supported virtual warehouse compute.
+A resource monitor compares the combined usage of its assigned warehouses against a credit quota for a defined interval. It counts supporting cloud services before the daily billing adjustment. As a result, its usage can exceed billed credits for the same period.
 
-A resource monitor can define:
-
-```text
-Credit quota
-Frequency
-Start time
-Trigger thresholds
-Trigger actions
-```
-
-Typical actions include:
-
-```text
-NOTIFY
-SUSPEND
-SUSPEND_IMMEDIATE
-```
-
-Resource monitors are especially useful when organizations want to enforce warehouse credit limits. **Scope limitation:** they do not provide a universal account-wide hard cap on all Snowflake charges. Serverless features, storage, and other consumption categories need separate cost monitoring and budget controls. Trigger evaluation is not instantaneous, so credit quotas are guardrails rather than guaranteed billing ceilings.
+A monitor must be assigned before it tracks usage. It needs triggers to take action. Snowflake-managed serverless compute, storage and data transfer require separate oversight. An action can take effect after additional credits have accrued, and suspending a warehouse cannot stop all cloud services charges.
 
 ---
 
-## 52.5 Resource Monitor Architecture
+## 52.5 Choose thresholds from response time
 
-Conceptually:
+Suppose a team has 10,000 credits per interval, a peak consumption rate of 200 credits per hour and a two-hour response target. A warning at 99% leaves only 100 credits, about 30 minutes at that rate. A warning at 90% leaves 1,000 credits, about five hours. Reserve time for detection, notification, investigation and safe shutdown.
 
-```text
-              RESOURCE MONITOR
-                     |
-               CREDIT_QUOTA
-                     |
-          +----------+----------+
-          |          |          |
-         70%        90%        100%
-          |          |          |
-       NOTIFY     NOTIFY      SUSPEND
-```
-
-For example:
-
-```text
-Monthly quota = 10,000 credits
-
-70%  → warning
-90%  → critical warning
-100% → suspend
-```
-
-This creates an operational guardrail around warehouse consumption.
+The estimate assumes the observed rate continues. Recalculate when cluster count, query concurrency or workload mix changes.
 
 ---
 
-## 52.6 Creating a Resource Monitor
+## 52.6 Create an isolated notification-only monitor
 
-Example:
-
-```sql
-CREATE RESOURCE MONITOR ETL_MONITOR
-WITH
-    CREDIT_QUOTA = 1000
-    FREQUENCY = MONTHLY
-    START_TIMESTAMP = IMMEDIATELY
-TRIGGERS
-    ON 70 PERCENT DO NOTIFY
-    ON 90 PERCENT DO NOTIFY
-    ON 100 PERCENT DO SUSPEND;
-```
-
-This monitor defines:
-
-```text
-Quota      = 1000 credits
-Frequency  = Monthly
-
-70%        = Notify
-90%        = Notify
-100%       = Suspend
-```
-
----
-
-## 52.7 Assigning a Resource Monitor to a Warehouse
-
-After creating the resource monitor:
+Use an approved sandbox with an authorized ACCOUNTADMIN operator for monitor creation and assignment. Keep this privilege separate from reporting access. Confirm the account and role, choose unique names for both lab objects and substitute them consistently. Run statements individually. Stop on any name collision or creation failure. Record the objects actually created.
 
 ```sql
-ALTER WAREHOUSE ETL_WH
-SET RESOURCE_MONITOR = ETL_MONITOR;
-```
-
-The warehouse is now governed by that resource monitor.
-
-Verify warehouse configuration:
-
-```sql
+SELECT CURRENT_ACCOUNT(), CURRENT_ROLE();
+SHOW RESOURCE MONITORS;
 SHOW WAREHOUSES;
 ```
 
-And inspect resource monitors:
+Create a suspended warehouse with automatic resume disabled and a monitor with two notification thresholds. Leave the warehouse suspended throughout the lab.
 
 ```sql
+CREATE WAREHOUSE CH52_LAB_WH
+  WAREHOUSE_SIZE = 'XSMALL'
+  INITIALLY_SUSPENDED = TRUE
+  AUTO_RESUME = FALSE
+  AUTO_SUSPEND = 60;
+
+CREATE RESOURCE MONITOR CH52_LAB_RM
+  WITH CREDIT_QUOTA = 1000
+       FREQUENCY = MONTHLY
+       START_TIMESTAMP = IMMEDIATELY
+  TRIGGERS
+       ON 70 PERCENT DO NOTIFY
+       ON 90 PERCENT DO NOTIFY;
+
 SHOW RESOURCE MONITORS;
 ```
+
+Before assignment, expect a NULL level for the new monitor. The quota and percentages are illustrative. No suspension action is configured.
+
+---
+
+## 52.7 Assign and verify the lab monitor
+
+Confirm the warehouse was created in section 52.6 and has no existing warehouse-level monitor. Changing the assignment on an existing warehouse can remove a working control.
+
+```sql
+ALTER WAREHOUSE CH52_LAB_WH SET RESOURCE_MONITOR = CH52_LAB_RM;
+
+SHOW WAREHOUSES
+  ->> SELECT "name", "state", "resource_monitor", "auto_resume"
+      FROM $1 WHERE "name" = 'CH52_LAB_WH';
+
+SHOW RESOURCE MONITORS;
+```
+
+Expect one suspended warehouse with automatic resume disabled and CH52_LAB_RM assigned. Check the monitor’s warehouse-level scope, 1,000-credit quota and both notification triggers. This verifies configuration only. Continue to sections 52.19–52.20 for the optional change and cleanup.
 
 ---
 
@@ -295,387 +208,174 @@ For critical workloads, dedicated monitors often provide better isolation.
 
 ## 52.10 Resource Monitor Frequencies
 
-Resource monitors can reset according to configured frequency.
+Set FREQUENCY and START_TIMESTAMP together. DAILY, WEEKLY, MONTHLY and YEARLY reset the counter at the configured interval. NEVER accumulates usage without an automatic reset.
 
-Common operational patterns include:
+The start date determines the recurring reset date. Resets occur at midnight UTC. A monthly monitor started immediately on the 12th can reset on the 12th, while a budget follows calendar months. Align reporting dates before comparing the two.
 
-```text
-DAILY
-WEEKLY
-MONTHLY
-YEARLY
-```
-
-The correct frequency depends on the governance requirement.
-
-Examples:
-
-```text
-Development warehouse
-        ↓
-Monthly quota
-
-High-risk batch workload
-        ↓
-Daily monitoring
-
-Department allocation
-        ↓
-Monthly governance
-```
+**END_TIMESTAMP can interrupt service.** At the end time, Snowflake suspends assigned standard warehouses even when the quota is unused. Avoid using this field merely to schedule a review reminder.
 
 ---
 
 ## 52.11 Understanding Trigger Percentages
 
-Assume:
+For the 1,000-credit sandbox monitor, 70% corresponds to 700 credits and 90% to 900 credits. Both thresholds notify. Reaching 1,000 credits does not suspend the warehouse unless a suspension action is explicitly configured.
 
-```text
-CREDIT_QUOTA = 1000
-```
-
-Then:
-
-```text
-50%  = 500 credits
-75%  = 750 credits
-90%  = 900 credits
-100% = 1000 credits
-```
-
-Example:
-
-```sql
-TRIGGERS
-    ON 50 PERCENT DO NOTIFY
-    ON 75 PERCENT DO NOTIFY
-    ON 90 PERCENT DO NOTIFY
-    ON 100 PERCENT DO SUSPEND;
-```
-
-This gives operations teams several opportunities to respond before enforcement occurs.
+A monitor supports up to five NOTIFY triggers. Choose distinct thresholds for investigation and escalation. The recipient team must know which response each requires.
 
 ---
 
 ## 52.12 NOTIFY
 
-The least disruptive action is:
+NOTIFY lets the warehouse continue running. Configure administrator notification preferences before relying on alerts. For warehouse-level monitors, NOTIFY_USERS can name up to five additional non-administrator users with verified email addresses. A subsequent change to an unverified address can silently break delivery. Account-level monitors require NOTIFY_USERS to be unset.
 
-```text
-NOTIFY
-```
-
-Conceptually:
-
-```text
-Quota threshold reached
-        ↓
-Notification generated
-        ↓
-Warehouse continues running
-```
-
-This is appropriate for warning thresholds.
-
-Example:
-
-```sql
-ON 70 PERCENT DO NOTIFY
-```
-
-Use notification thresholds early enough that teams have time to investigate.
+Record the intended recipient, backup contact and last confirmed delivery. Use an approved test route or prior delivery evidence. Do not manufacture spend to cross a threshold.
 
 ---
 
 ## 52.13 SUSPEND
 
-A stronger control is:
-
-```text
-SUSPEND
-```
-
-`SUSPEND` prevents additional queries from starting on affected warehouses, while already-running statements are allowed to finish. Credits can therefore exceed the configured quota. The action is not equivalent to an immediate cancellation of all running work.
-
-Example:
-
-```sql
-ON 100 PERCENT DO SUSPEND
-```
-
-This is useful for environments where exceeding the quota is less acceptable than interrupting additional compute.
-
-Examples:
-
-```text
-DEV
-TEST
-SANDBOX
-TRAINING
-```
-
-Production requires more careful consideration.
+On standard warehouses, SUSPEND allows running statements to finish and blocks new work under the exhausted control. A long-running job can still push the total above quota. Check the next reset, account-level controls and expected job completion before promising a recovery time.
 
 ---
 
 ## 52.14 SUSPEND_IMMEDIATE
 
-The strongest resource-monitor action is:
-
-```text
-SUSPEND_IMMEDIATE
-```
-
-Example:
-
-```sql
-ON 110 PERCENT DO SUSPEND_IMMEDIATE;
-```
-
-This is a disruptive action.
-
-It should be treated similarly to an automated operational kill switch.
-
-Potential impact:
-
-```text
-Running queries interrupted
-ETL processing interrupted
-Dashboard queries fail
-Applications receive errors
-Scheduled workloads fail
-```
-
-Do not use aggressive enforcement thresholds on critical production warehouses without understanding the availability impact.
+SUSPEND_IMMEDIATE cancels running statements on assigned standard warehouses. Check how clients retry, how partial pipeline progress is recorded and whether replay can duplicate records. On Adaptive Warehouses both suspension actions disable the warehouse. Verify the warehouse type before applying a recovery procedure.
 
 ---
 
-## 52.15 Recommended Threshold Model
+## 52.15 Worked threshold example
 
-A practical pattern might be:
+This tabletop exercise describes a separate 500-credit development policy. The notification-only lab remains unchanged.
 
-```text
-50%   Informational
-75%   Warning
-90%   Critical
-100%  Escalation
-110%  Enforcement
-```
+| Threshold | Credits | Action | Expected response |
+|---|---:|---|---|
+| 50% | 250 | NOTIFY | Review consumption against remaining days. |
+| 75% | 375 | NOTIFY | Identify the owner and workload. |
+| 90% | 450 | NOTIFY | Pause optional submissions if approved. |
+| 100% | 500 | SUSPEND | Let running statements finish. |
+| 110% | 550 | SUSPEND_IMMEDIATE | Cancel remaining work if usage continues rising. |
 
-For example:
-
-```sql
-CREATE RESOURCE MONITOR DEV_MONITOR
-WITH
-    CREDIT_QUOTA = 500
-    FREQUENCY = MONTHLY
-    START_TIMESTAMP = IMMEDIATELY
-TRIGGERS
-    ON 50 PERCENT DO NOTIFY
-    ON 75 PERCENT DO NOTIFY
-    ON 90 PERCENT DO NOTIFY
-    ON 100 PERCENT DO SUSPEND
-    ON 110 PERCENT DO SUSPEND_IMMEDIATE;
-```
-
-The exact thresholds should reflect workload criticality. **Important:** after the 100% `SUSPEND` trigger, no new queries can start, but existing queries can continue and may push usage above 110%, causing `SUSPEND_IMMEDIATE` to cancel them. This escalation is intentional and can disrupt in-flight workloads. Verify the operational consequences and obtain approval before assigning this monitor to a warehouse.
+A query still running at 500 credits can consume the final 50 credits and be canceled. Use this policy only where the service owner accepts interruption and the recovery path has been tested.
 
 ---
 
-## 52.16 Production vs. Non-Production Controls
+## 52.16 Production and non-production controls
 
-Do not automatically apply identical controls everywhere.
+For a production ETL warehouse, a team might use NOTIFY at 70%, 85% and 95%, with its incident system escalating the final notification to on-call. Severity and routing belong to the response process. A notification alone does not page a responder automatically.
 
-### Development
-
-Aggressive controls may be appropriate.
-
-```text
-DEV_WH
-
-75%  → NOTIFY
-90%  → NOTIFY
-100% → SUSPEND
-```
-
-### Production
-
-Availability may be more important than a strict quota.
-
-```text
-PROD_ETL_WH
-
-70%  → NOTIFY
-85%  → NOTIFY
-95%  → CRITICAL ALERT
-```
-
-A production organization may intentionally avoid automatic suspension and instead use operational escalation.
-
-The design depends on business requirements.
+For development, consider the policy in section 52.15 after checking shared dependencies. A shared test environment supporting a release may need the same continuity protections as production.
 
 ---
 
 ## 52.17 Account-Level Resource Monitor
 
-Resource monitors can also participate in broader account-level warehouse credit governance.
+A warehouse can have one direct resource monitor and also be subject to the account monitor. Either control can block work. A dedicated monitor with credits remaining cannot override an exhausted account monitor.
 
-Conceptually:
-
-```text
-ACCOUNT
-   |
-ACCOUNT_RESOURCE_MONITOR
-   |
-   +--- ETL_WH
-   +--- BI_WH
-   +--- ADHOC_WH
-   +--- DEV_WH
-```
-
-This provides another layer of warehouse credit governance.
-
-However, broad enforcement actions should be designed carefully because they can affect multiple workloads.
+For example, a warehouse at 40% of its own quota can still be unavailable when the account hits a suspension threshold. Check both levels before attempting a resume. Account-wide enforcement affects unrelated teams, so review the full warehouse inventory and recovery dependencies before enabling it.
 
 ---
 
-## 52.18 Inspecting Resource Monitors
-
-Use:
+## 52.18 Inspect controls without changing them
 
 ```sql
 SHOW RESOURCE MONITORS;
+SHOW WAREHOUSES
+  ->> SELECT "name", "state", "size", "resource_monitor",
+             "auto_suspend", "auto_resume", "max_cluster_count"
+      FROM $1 ORDER BY "name";
 ```
 
-This provides information about configured monitors.
+Use ACCOUNTADMIN or a role with MONITOR or MODIFY on the relevant monitor. SHOW results depend on visibility. A blank warehouse-level assignment does not exclude account-level coverage.
 
-Operationally review:
-
-```text
-Name
-Credit quota
-Frequency
-Used credits
-Remaining quota
-Trigger configuration
-```
-
-This should be part of regular Snowflake platform review.
+Capture the observation time, scope, quota, credits used and remaining, interval, start and end times, trigger actions and recipients. Compare the listed warehouse assignments with the expected inventory. A monitor with NULL level has no assignment.
 
 ---
 
-## 52.19 Modifying a Resource Monitor
+## 52.19 Change and restore a quota
 
-Example:
+Optional sandbox exercise. Confirm the monitor has only the dedicated lab warehouse attached. Check the starting quota is 1,000 credits. Change it, verify the new value, then restore it.
 
 ```sql
-ALTER RESOURCE MONITOR ETL_MONITOR
-SET CREDIT_QUOTA = 2000;
+ALTER RESOURCE MONITOR CH52_LAB_RM SET CREDIT_QUOTA = 1200;
+SHOW RESOURCE MONITORS;
+
+ALTER RESOURCE MONITOR CH52_LAB_RM SET CREDIT_QUOTA = 1000;
+SHOW RESOURCE MONITORS;
 ```
 
-Triggers can also be changed as governance requirements evolve.
+At 1,200 credits the warnings move to 840 and 1,080 credits. Restoring the quota returns them to 700 and 900. Changing a quota can alter enforcement immediately on a busy warehouse.
 
-Always document why quota changes were made.
-
-Avoid:
-
-```text
-Monitor reached quota
-      ↓
-Engineer increases quota
-      ↓
-No investigation
-```
-
-The correct process is:
-
-```text
-Monitor reached quota
-      ↓
-Investigate consumption
-      ↓
-Determine expected vs abnormal
-      ↓
-Optimize if necessary
-      ↓
-Change quota only if justified
-```
+**TRIGGERS replaces the entire trigger list.** Save the original definition and supply every action that must remain. Reapplying a threshold already crossed can resend a notification. Review current consumption before applying or reverting a policy.
 
 ---
 
-## 52.20 Removing a Resource Monitor from a Warehouse
+## 52.20 Detach and clean up the sandbox
 
-If governance requirements change:
+Confirm the account and both creation records. Check that the monitor has no unrelated assignments and the warehouse is still suspended. Skip steps for objects you never created. If ownership or use is uncertain, stop before dropping anything.
 
 ```sql
-ALTER WAREHOUSE ETL_WH
-UNSET RESOURCE_MONITOR;
+ALTER WAREHOUSE CH52_LAB_WH UNSET RESOURCE_MONITOR;
+SHOW WAREHOUSES;
+SHOW RESOURCE MONITORS;
 ```
 
-Before doing this in production, confirm that another cost-control mechanism exists.
+Confirm the direct assignment is empty and the lab monitor level is NULL. Only then remove the isolated objects.
 
-Removing a monitor without replacement can eliminate an important guardrail.
+```sql
+DROP RESOURCE MONITOR CH52_LAB_RM;
+DROP WAREHOUSE CH52_LAB_WH;
+SHOW RESOURCE MONITORS;
+SHOW WAREHOUSES;
+```
+
+Verify both names are absent. Dropping an active enforcing monitor can release a suspension. For a production replacement, record the old assignment, verify the new coverage and retain a rollback plan.
 
 ---
 
 ## 52.21 Snowflake Budgets
 
-Snowflake Budgets provide broader cost-monitoring capabilities.
+A budget tracks compute spending in credits over a calendar month. The account budget covers account credit usage. Custom budgets track supported resources chosen individually or through tags. Track currency charges for storage and transfer separately.
 
-Conceptually:
+When the forecast exceeds the limit, configured recipients can receive a warning. A spending limit alone does not suspend compute. An administrator can separately configure custom actions that call stored procedures, including procedures that suspend warehouses. Review those procedures, their execution privileges and their effect on other teams.
 
-```text
-Resource Monitor
-       |
-Warehouse credit enforcement
-
-Budget
-       |
-Cost monitoring and governance
-across supported Snowflake resources
-```
-
-Budgets are especially useful when organizations need visibility beyond individual warehouse quotas.
+When activating an account budget mid-month, Snowflake backfills usage from the start of the month. For a new custom budget, tag-based additions receive month-to-date backfill while individually added objects do not. Reconcile the first month with metering.
 
 ---
 
-## 52.22 Why Budgets Are Important
+## 52.22 Verify budget coverage and refresh time
 
-Modern Snowflake workloads can consume resources through more than virtual warehouses.
+For an activated account budget, use a role with an appropriate account budget application role. These calls inspect settings without modifying them.
 
-Examples include:
-
-```text
-Virtual warehouses
-Snowpipe
-Automatic clustering
-Serverless tasks
-Search Optimization
-Materialized view maintenance
-Other serverless features
+```sql
+CALL SNOWFLAKE.LOCAL.ACCOUNT_ROOT_BUDGET!GET_SPENDING_LIMIT();
+CALL SNOWFLAKE.LOCAL.ACCOUNT_ROOT_BUDGET!GET_REFRESH_TIER();
 ```
 
-A governance model focused only on warehouse credits can miss significant consumption.
+A spending limit of −1 means no limit is set. TIER_6H allows up to 6.5 hours between refreshes. TIER_1H refreshes hourly and costs more to operate. Neither interval can reliably detect a runaway workload within minutes.
 
-Budgets help provide broader cost visibility for supported resources.
+For an existing custom budget, replace the example identifier with its fully qualified name. Use a budget instance role with USAGE on its database and schema.
+
+```sql
+CALL FINOPS_DB.CONTROLS.ETL_BUDGET!GET_SPENDING_LIMIT();
+CALL FINOPS_DB.CONTROLS.ETL_BUDGET!GET_BUDGET_SCOPE();
+```
+
+Inspect the returned resources, tag values and matching operator. UNION matches any specified tag pair. INTERSECTION requires all pairs. The response lists rules and directly linked objects, so compare tag membership and automatically included resources separately. Check recipients, muted notifications and configured actions in the budget settings.
 
 ---
 
-## 52.23 Resource Monitor vs. Budget
+## 52.23 Resource Monitor and Budget Comparison
 
-| Capability | Resource Monitor | Budget |
+| Decision | Resource monitor | Budget |
 |---|---|---|
-| Warehouse credit monitoring | Yes | Supported cost monitoring |
-| Credit quota | Yes | Budget-based |
-| Notification | Yes | Yes |
-| Automatic warehouse suspension | Yes | No equivalent warehouse kill-switch behavior |
-| Serverless visibility | Limited | Broader supported scope |
-| Primary purpose | Enforcement | Spend monitoring |
-| Best use | Warehouse guardrail | FinOps governance |
+| What is measured? | Assigned warehouse consumption and supporting cloud services | Account or supported custom compute scope |
+| When is action taken? | Configured usage thresholds or end time | Forecast notifications and separately configured actions |
+| Which interval applies? | Configured reset schedule | Calendar month |
+| Can compute be interrupted? | Built-in suspension actions | Only through separately configured automation |
+| Where is serverless activity visible? | Snowflake-managed serverless features excluded | Account budget or supported custom resources |
 
-The two mechanisms complement each other.
-
-A mature Snowflake environment may use both.
+Treat the two as overlapping views of consumption. Adding their totals would double-count shared warehouse activity.
 
 ---
 
@@ -818,30 +518,11 @@ No single control is sufficient.
 
 ---
 
-## 52.29 Preventing Accidental Warehouse Upsizing
+## 52.29 Prevent accidental warehouse upsizing
 
-Warehouse resizing can dramatically change credit burn rate.
+A Gen1 standard Medium warehouse uses 4 credits per cluster-hour. A 4X-Large uses 128. At equal runtime and cluster count that is a 32-fold increase. A size change may also shorten execution, so measure credits per successful job.
 
-Example:
-
-```text
-MEDIUM
-   ↓
-4X-LARGE
-```
-
-A seemingly simple configuration change can substantially increase hourly credit consumption.
-
-Restrict warehouse modification privileges.
-
-Only appropriate administrative roles should be able to execute operations such as:
-
-```sql
-ALTER WAREHOUSE PROD_ETL_WH
-SET WAREHOUSE_SIZE = '4X-LARGE';
-```
-
-RBAC is therefore part of FinOps governance.
+Review which roles have MODIFY or OWNERSHIP. Grant consumers USAGE for query execution when appropriate. Compare the approved size, cluster limit and suspension policy against SHOW WAREHOUSES before changing configuration. Record the prior values and the service-level criteria for rollback.
 
 ---
 
@@ -918,185 +599,131 @@ It means Snowflake manages the compute.
 
 ---
 
-## 52.32 Detecting Cost Anomalies
+## 52.32 Detect cost anomalies by service
 
-Start with account-level consumption.
-
-```sql
-SELECT
-    usage_date,
-    service_type,
-    credits_used,
-    credits_billed
-FROM snowflake.account_usage.metering_daily_history
-WHERE usage_date >= DATEADD('day', -30, CURRENT_DATE())
-ORDER BY usage_date DESC, credits_used DESC;
-```
-
-Look for unexpected changes.
-
-Example:
-
-```text
-Normal:
-AUTOMATIC_CLUSTERING = 15 credits/day
-
-Today:
-AUTOMATIC_CLUSTERING = 180 credits/day
-```
-
-That requires investigation.
-
----
-
-## 52.33 Warehouse Cost Investigation
+Use the same session for sections 52.32–52.36. The end date is an exclusive UTC midnight at least eight hours in the past. This leaves time for delayed query attribution. For an older incident, set the end date to the UTC day after the incident. Check that all expected dates are present before comparing periods.
 
 ```sql
-SELECT
-    warehouse_name,
-    ROUND(SUM(credits_used), 2) AS credits_used
-FROM snowflake.account_usage.warehouse_metering_history
-WHERE start_time >= DATEADD('day', -7, CURRENT_TIMESTAMP())
-GROUP BY warehouse_name
-ORDER BY credits_used DESC;
+ALTER SESSION SET TIMEZONE = 'UTC';
+SET report_end = TO_DATE(DATEADD(hour, -8, CURRENT_TIMESTAMP()));
+
+SELECT usage_date, service_type,
+       SUM(credits_used) AS metered_credits,
+       SUM(credits_adjustment_cloud_services) AS signed_adjustment,
+       SUM(credits_billed) AS billed_credits
+FROM SNOWFLAKE.ACCOUNT_USAGE.METERING_DAILY_HISTORY
+WHERE usage_date >= DATEADD(day, -30, $report_end)
+  AND usage_date < $report_end
+GROUP BY usage_date, service_type
+ORDER BY usage_date DESC, billed_credits DESC;
 ```
 
-Identify the largest consumers first.
-
-Then investigate workload behavior.
+A rise in automatic clustering from 15 to 180 credits per day is a twelvefold increase. Inspect the owning tables and recent ingestion changes. Suspending an unrelated warehouse would leave this serverless activity untouched. Daily metering can lag by three hours. For active incidents, inspect current warehouse state and job telemetry first.
 
 ---
 
-## 52.34 Daily Warehouse Baseline
+## 52.33 Warehouse cost investigation
 
 ```sql
-SELECT
-    DATE_TRUNC('day', start_time) AS usage_day,
-    warehouse_name,
-    ROUND(SUM(credits_used), 2) AS credits
-FROM snowflake.account_usage.warehouse_metering_history
-WHERE start_time >= DATEADD('day', -30, CURRENT_TIMESTAMP())
-GROUP BY usage_day, warehouse_name
-ORDER BY usage_day DESC, credits DESC;
+SELECT warehouse_id, warehouse_name,
+       SUM(credits_used_compute) AS compute_credits,
+       SUM(credits_used_cloud_services) AS cloud_credits,
+       SUM(credits_used) AS metered_credits
+FROM SNOWFLAKE.ACCOUNT_USAGE.WAREHOUSE_METERING_HISTORY
+WHERE start_time >= DATEADD(day, -7, $report_end)
+  AND start_time < $report_end
+GROUP BY warehouse_id, warehouse_name
+ORDER BY metered_credits DESC;
 ```
 
-This allows operators to establish normal consumption.
-
-Example:
-
-```text
-PROD_ETL_WH
-
-Normal:
-80–110 credits/day
-
-Warning:
-130 credits/day
-
-Critical:
-175 credits/day
-```
-
-Thresholds should be workload-specific.
+Compute can lag by three hours and cloud services by six hours. Use warehouse IDs to distinguish recreated objects. Compare the monitor’s actual interval and assigned group with the query period. This seven-day ranking alone cannot verify a monthly counter.
 
 ---
 
-## 52.35 Percentage-Based Anomaly Detection
+## 52.34 Daily warehouse baseline
 
-Absolute thresholds are useful but not always sufficient.
-
-Example:
-
-```text
-Yesterday = 100 credits
-Today     = 180 credits
-
-Increase = 80%
-```
-
-A FinOps monitoring system might alert when:
-
-```text
-Daily consumption
->
-30-day average × 1.5
-```
-
-This catches abnormal growth even when absolute quotas have not yet been reached.
-
----
-
-## 52.36 Query Investigation After Cost Alert
-
-After identifying the warehouse:
+Compare one completed day against the preceding 30 days, excluding that day from the baseline. The following query measures **daily compute** using days with reported metering. It preserves zero values in returned records and leaves missing days unfilled.
 
 ```sql
-SELECT
-    query_id,
-    user_name,
-    role_name,
-    warehouse_name,
-    query_type,
-    total_elapsed_time,
-    bytes_scanned,
-    rows_produced,
-    query_text
-FROM snowflake.account_usage.query_history
-WHERE warehouse_name = 'PROD_ETL_WH'
-  AND start_time >= DATEADD('hour', -24, CURRENT_TIMESTAMP())
-ORDER BY total_elapsed_time DESC
-LIMIT 100;
+WITH daily AS (
+    SELECT warehouse_id, TO_DATE(start_time) AS usage_day,
+           SUM(credits_used_compute) AS compute_credits
+    FROM SNOWFLAKE.ACCOUNT_USAGE.WAREHOUSE_METERING_HISTORY
+    WHERE start_time >= DATEADD(day, -31, $report_end)
+      AND start_time < $report_end
+    GROUP BY 1, 2
+), comparison AS (
+    SELECT warehouse_id,
+           MAX(IFF(usage_day = DATEADD(day, -1, $report_end),
+                   compute_credits, NULL)) AS observed,
+           AVG(IFF(usage_day < DATEADD(day, -1, $report_end),
+                   compute_credits, NULL)) AS baseline,
+           COUNT(IFF(usage_day < DATEADD(day, -1, $report_end),
+                     compute_credits, NULL)) AS baseline_days
+    FROM daily
+    GROUP BY warehouse_id
+)
+SELECT warehouse_id, observed, baseline, baseline_days,
+       observed - baseline AS change_credits,
+       ROUND(100 * (observed - baseline) / NULLIF(baseline, 0), 2) AS change_pct,
+       CASE WHEN observed IS NULL THEN 'CHECK ACTIVITY'
+            WHEN baseline_days < 14 OR baseline = 0 THEN 'REVIEW BASELINE'
+            WHEN observed > 1.5 * baseline AND observed - baseline >= 25
+                THEN 'INVESTIGATE'
+            ELSE 'WITHIN RULE' END AS review_status
+FROM comparison
+ORDER BY change_credits DESC NULLS LAST;
 ```
 
-Investigate:
-
-```text
-Long-running queries
-Large scans
-Retry loops
-Repeated queries
-Unexpected users
-New applications
-Large transformations
-```
+Fourteen prior days and 25 credits are illustrative thresholds. For a weekly batch, compare like weekdays or equivalent runs. A warehouse absent throughout the window needs a separate inventory check.
 
 ---
 
-## 52.37 Resource Monitor Incident
+## 52.35 Test the anomaly rule
 
-Example:
+| Prior days | Baseline | Observed | Expected result |
+|---:|---:|---:|---|
+| 30 | 100 | 180 | INVESTIGATE, up 80% and 80 credits |
+| 30 | 100 | 150 | WITHIN RULE, exactly 1.5 times baseline |
+| 30 | 10 | 20 | WITHIN RULE, only 10 additional credits |
+| 5 | 100 | 180 | REVIEW BASELINE, insufficient history |
+| 30 | 0 | 50 | REVIEW BASELINE, undefined percentage |
+| 30 | 100 | missing | CHECK ACTIVITY, verify source and schedule |
 
-```text
-PROD_ETL_MONITOR
+Route new workloads to their owner even when a percentage cannot be calculated. Check planned backfills before paging.
 
-Monthly quota:
-10,000 credits
+---
 
-Current:
-9,100 credits
+## 52.36 Identify the query patterns driving cost
 
-Usage:
-91%
+Use the warehouse ID from section 52.33. Replace the sample number. This query groups repeated executions without copying raw SQL into operational reports.
+
+```sql
+SET target_wh_id = 12345;
+
+SELECT warehouse_id, query_parameterized_hash,
+       COUNT(*) AS attributed_executions,
+       SUM(credits_attributed_compute) AS warehouse_credits,
+       SUM(COALESCE(credits_used_query_acceleration, 0)) AS acceleration_credits,
+       AVG(credits_attributed_compute) AS mean_compute_per_execution
+FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_ATTRIBUTION_HISTORY
+WHERE warehouse_id = $target_wh_id
+  AND start_time >= DATEADD(day, -1, $report_end)
+  AND start_time < $report_end
+GROUP BY 1, 2
+ORDER BY warehouse_credits DESC
+LIMIT 50;
 ```
 
-A critical alert fires.
+Compare with a matched day. More executions at stable unit cost suggest retries or a schedule change. Higher unit cost warrants a query profile review. Investigate missing fingerprints individually. Attribution excludes idle compute and can lag by eight hours. Query Acceleration is a separate service. For Adaptive Warehouses use QUERY_METERING_HISTORY. See section 51.28 for the idle compute estimate.
 
-Do not immediately increase the quota.
+---
 
-Investigate:
+## 52.37 Resource monitor incident
 
-```text
-When did consumption increase?
-Which warehouse increased?
-Which workload changed?
-Was the increase expected?
-Was a deployment performed?
-Did data volume increase?
-Did concurrency increase?
-Was warehouse size changed?
-```
+A shared monitor shows 9,100 of 10,000 credits used. At 150 credits per hour, the remaining 900 credits represent about six hours to a 100% threshold. If the next reset is ten hours away, another 1,500 credits would be needed at that rate. The projected shortfall is 600 credits.
 
-Only after answering these questions should the quota be reconsidered.
+Verify the actual suspension threshold, active warehouses, next reset and account monitor. If the 100% trigger only notifies, the forecast describes financial exposure. If it suspends, identify jobs at risk and the latest safe intervention time. Recheck the rate after pausing optional submissions.
 
 ---
 
@@ -1150,64 +777,21 @@ Add preventive control
 
 ---
 
-## 52.39 Emergency Containment
+## 52.39 Emergency containment and recovery
 
-Suppose a development workload is consuming credits uncontrollably.
-
-Possible containment action:
-
-```sql
-ALTER WAREHOUSE DEV_WH SUSPEND;
-```
-
-A manual warehouse suspension is an operational action, not a resource-monitor quota reset. Confirm whether queries are still running and follow the approved incident procedure.
-
-Before suspending a production warehouse, determine:
-
-```text
-Business impact
-Running jobs
-Application dependencies
-SLA impact
-Recovery procedure
-```
-
-Cost containment should not accidentally become a production outage.
+1. Confirm the account, scope, affected pipelines, critical deadlines and authorized incident lead. Record the original configuration.
+2. Pause the offending scheduler or retry source first where authorized. A manually suspended warehouse with AUTO_RESUME enabled can restart on the next request.
+3. For a quota block, inspect both account and warehouse monitors, end times and reset dates. A manual resume cannot override an active block. If service cannot wait for reset, obtain the authorized exception and change only the binding control. Record expiry and rollback ownership.
+4. Confirm the warehouse can accept work. Run a small approved service check, then restore submissions gradually. Check for partial writes before replaying failed batches.
+5. Verify backlog, error rate, freshness and credits per successful run. Before removing an exception, compare current usage to the restored threshold to avoid immediately blocking the service again.
 
 ---
 
-## 52.40 Production Guardrail Strategy
+## 52.40 Production guardrail strategy
 
-A mature environment might use:
+For continuous production services, pair budget forecasts and early warehouse warnings with named responders. Use [Chapter 50](50-alerts-notifications-observability.md) to verify detection, delivery and acknowledgment. Review account-level actions even if the direct monitor only notifies.
 
-```text
-                 ACCOUNT
-                    |
-                 BUDGET
-                    |
-         Account-Level Alerts
-                    |
-       +------------+------------+
-       |                         |
-     PROD                      NON-PROD
-       |                         |
-Notifications              Resource Monitors
-       |                         |
-Human escalation           Hard quotas
-       |
-Application-level monitors
-```
-
-Production focuses more heavily on:
-
-```text
-Visibility
-Alerting
-Escalation
-Ownership
-```
-
-Non-production can often tolerate stronger automated enforcement.
+For interruptible development work, define when to stop new submissions and which running queries may be canceled. Keep emergency reporting access independent of the affected warehouse where feasible.
 
 ---
 
@@ -1342,7 +926,7 @@ This turns cost governance into an operational discipline.
 [ ] Production impact reviewed
 [ ] Budgets configured where appropriate
 [ ] Serverless services monitored
-[ ] ACCOUNT_USAGE monitoring enabled
+[ ] ACCOUNT_USAGE access and data freshness verified
 [ ] Cost baselines established
 [ ] Daily anomaly detection implemented
 [ ] Warehouse ownership documented
@@ -1448,4 +1032,23 @@ After completing this chapter, you should be able to:
 - Protect production availability while controlling cost.
 - Build an SRE/DBRE Snowflake FinOps operating model.
 
-**Chapter 52 — Snowflake Resource Monitors, Budgets & Cost Controls: Complete**
+### Snowflake documentation
+
+- [Create a resource monitor](https://docs.snowflake.com/en/sql-reference/sql/create-resource-monitor)
+- [Change monitor settings and triggers](https://docs.snowflake.com/en/sql-reference/sql/alter-resource-monitor)
+- [Inspect monitor assignments](https://docs.snowflake.com/en/sql-reference/sql/show-resource-monitors)
+- [Warehouse privileges and settings](https://docs.snowflake.com/en/sql-reference/sql/alter-warehouse)
+- [Inspect warehouse configuration](https://docs.snowflake.com/en/sql-reference/sql/show-warehouses)
+- [Budget spending limit](https://docs.snowflake.com/en/sql-reference/classes/budget/methods/get_spending_limit)
+- [Custom budget scope](https://docs.snowflake.com/en/sql-reference/classes/budget/methods/get_budget_scope)
+- [Resource monitor administration](https://docs.snowflake.com/en/user-guide/resource-monitors)
+- [Budget forecasts and actions](https://docs.snowflake.com/en/user-guide/budgets)
+- [Daily metering](https://docs.snowflake.com/en/sql-reference/account-usage/metering_daily_history)
+- [Warehouse metering](https://docs.snowflake.com/en/sql-reference/account-usage/warehouse_metering_history)
+- [Query attribution](https://docs.snowflake.com/en/sql-reference/account-usage/query_attribution_history)
+- [Drop a resource monitor](https://docs.snowflake.com/en/sql-reference/sql/drop-resource-monitor)
+- [Create a warehouse](https://docs.snowflake.com/en/sql-reference/sql/create-warehouse)
+- [Drop a warehouse](https://docs.snowflake.com/en/sql-reference/sql/drop-warehouse)
+- [Budget refresh tier](https://docs.snowflake.com/en/sql-reference/classes/budget/methods/get_refresh_tier)
+
+Next up is [Chapter 53 — Snowflake Storage Cost Analysis](53-snowflake-storage-cost-analysis.md).
