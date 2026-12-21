@@ -1,16 +1,12 @@
-# Chapter 73 --- Snowflake Terraform / Infrastructure as Code
+# Chapter 73 — Snowflake Terraform / Infrastructure as Code
 
-## 73.1 Overview
+## 73.1 Manage a development environment with Terraform
 
-Infrastructure as Code (IaC) manages Snowflake infrastructure through
-version-controlled declarative code. A production flow is Terraform Code
-→ Git → Pull Request → validation → `terraform plan` → approval →
-`terraform apply` → Snowflake. Terraform can manage supported databases,
-schemas, warehouses, roles, users/service users, grants, resource
-monitors, integrations, policies, shares, and other provider-supported
-resources.
+Terraform records the relationship between declared resources and Snowflake objects in state. A plan compares configuration, state and observed infrastructure. Review the proposed operations before granting permission to apply them.
 
-The HCL fragments below target provider 2.25.0 as a documented example baseline. They are not one combined configuration: alternative examples reuse resource addresses. Use a disposable DEV account/environment and non-sensitive sample data; do not run production-named examples against production. Check release notes and test your organization's approved version before promotion.
+The exercise models a database, schema, suspended warehouse and unassigned account role. It creates no grants, users, data or cost monitors. Use a dedicated sandbox. The default learning path ends at static validation. A connected plan needs separate authorization and an isolated backend. No apply is needed to complete the review exercise.
+
+Provider 2.25.0 is the fixed teaching baseline. Check current support and migration guidance before adopting it. See §73.8 for the exact file list. Bash examples assume the Terraform root is the working directory.
 
 ## 73.2 Manual Administration
 
@@ -23,15 +19,9 @@ rollback, and human error.
 Terraform provides repeatability, version control, peer review,
 auditability, environment consistency, automation, and drift detection.
 
-## 73.4 Declarative Model
+## 73.4 Distinguish the address from the name
 
-Terraform describes desired state:
-
-``` hcl
-resource "snowflake_database" "prod_db" {
-  name = "PROD_DB"
-}
-```
+`snowflake_database.lab` identifies a resource in the Terraform root. `DEV_CH73_DB` identifies its Snowflake object. Renaming the Terraform label without migrating the address can produce a destroy and create proposal even if the remote name stays unchanged.
 
 ## 73.5 Terraform Lifecycle
 
@@ -44,19 +34,31 @@ identity, appropriate role, secure authentication, and Git.
 
 ## 73.7 Verify Terraform
 
-``` bash
+```bash
 terraform version
 ```
 
-## 73.8 Repository Structure
+## 73.8 Assemble one Terraform root
 
-Start with `versions.tf`, `providers.tf`, `variables.tf`, `outputs.tf`,
-and `main.tf`; split into logical files/modules as complexity grows.
+Start with an empty directory. Copy only the indicated HCL blocks. Terraform reads the root’s configuration files together, regardless of their filenames.
 
-## 73.9 Required Provider
+| File | Sections | Purpose |
+| --- | --- | --- |
+| `versions.tf` | 73.9 | CLI compatibility and provider pin |
+| `providers.tf` | 73.19 | JWT authentication and role |
+| `main.tf` | 73.30, 32, 34, 37 | Four distinct resources |
+| `variables.tf` | 73.48 | Restrict lab names |
+| `locals.tf` | 73.53 | Shared prefix |
+| `outputs.tf` | 73.51 | Warehouse identifier |
 
-``` hcl
+Use §73.100 after assembling the files. The root intentionally omits a backend declaration. Without a configured backend Terraform defaults to local state. Do not use the training root for a connected deployment until the approved backend has been configured and independently verified.
+
+## 73.9 Declare versions in versions.tf
+
+```hcl
 terraform {
+  required_version = ">= 1.5.0, < 2.0.0"
+
   required_providers {
     snowflake = {
       source  = "snowflakedb/snowflake"
@@ -66,28 +68,28 @@ terraform {
 }
 ```
 
+The CLI range is a compatibility constraint. Pin the exact tested CLI build in the runner separately. The optional configuration-driven import example uses Terraform 1.5 or later.
+
 ## 73.10 Why Pin Provider Versions?
 
 Uncontrolled upgrades can introduce behavior/schema/resource changes,
 deprecations, and unexpected plans. Pin an approved Terraform CLI version as well as the provider; commit the dependency lock file. Snowflake officially supports the latest provider release (starting at v2.0.0) for stable resources; preview resources are opt-in and not officially supported. Review support status before production use.
 
-## 73.11 Initialize Terraform
+## 73.11 Initialize for validation
 
-``` bash
-terraform init
+In a clean checkout with trusted code, initialize providers without contacting a state backend. This can download executable plugins and create a lock file. Review the source and checksums.
+
+```bash
+terraform init -backend=false -input=false
 ```
 
-## 73.12 Validate Configuration
+## 73.12 Validate configuration
 
-``` bash
-terraform validate
-```
+Run `terraform validate` after initialization. It checks configuration against installed provider schemas. It cannot confirm credentials, account identity, permissions, quotas, resource existence or the safety of a proposed change.
 
-## 73.13 Format Configuration
+## 73.13 Format consistently
 
-``` bash
-terraform fmt
-```
+Run `terraform fmt -recursive` locally and inspect the diff. In CI use `terraform fmt -check -recursive` to report formatting differences without rewriting files.
 
 ## 73.14 Do Not Hard-Code Credentials
 
@@ -107,7 +109,7 @@ personal administrator account.
 
 ## 73.17 Terraform Role
 
-Use a dedicated `TERRAFORM_ROLE` with only the privileges required for
+Use a dedicated role such as `CH73_DEV_TERRAFORM_ROLE` with only the privileges required for
 Terraform-owned resources.
 
 ## 73.18 Avoid ACCOUNTADMIN
@@ -115,19 +117,18 @@ Terraform-owned resources.
 Do not use `ACCOUNTADMIN` for routine Terraform automation except
 narrowly controlled bootstrap work when genuinely required.
 
-## 73.19 Provider Block
+## 73.19 Configure providers.tf
 
-Keep provider configuration minimal and externalize environment-specific
-authentication. Example for an approved JWT/key-pair configuration:
-
-``` hcl
+```hcl
 provider "snowflake" {
   authenticator = "SNOWFLAKE_JWT"
-  role          = "TERRAFORM_ROLE"
+  role          = "CH73_DEV_TERRAFORM_ROLE"
 }
 ```
 
-Supply `SNOWFLAKE_ORGANIZATION_NAME`, `SNOWFLAKE_ACCOUNT_NAME`, `SNOWFLAKE_USER`, `SNOWFLAKE_PRIVATE_KEY` and, if needed, `SNOWFLAKE_PRIVATE_KEY_PASSPHRASE` via the runner's protected secret/environment configuration. Verify the target account and effective role independently before planning or applying. Never print private keys in CI logs.
+The platform owner must provision this automation role and register the public key for the dedicated service user separately. The role in §73.37 is a different, initially empty application role. Review account-level CREATE DATABASE, CREATE WAREHOUSE and CREATE ROLE privileges and the rights to create schemas in the lab database. Use separate owners for privileged operations where required.
+
+For an authorized connected job, inject `SNOWFLAKE_ORGANIZATION_NAME`, `SNOWFLAKE_ACCOUNT_NAME`, `SNOWFLAKE_USER` and `SNOWFLAKE_PRIVATE_KEY` through the protected runner. The private key requires PEM with real line breaks. Supply `SNOWFLAKE_PRIVATE_KEY_PASSPHRASE` for an encrypted key. Disable shell tracing and prevent credentials from reaching build artifacts. No key is needed for the static exercise.
 
 ## 73.20 Environment Separation
 
@@ -143,9 +144,24 @@ State maps Terraform configuration to managed Snowflake objects.
 State contains infrastructure metadata and can contain sensitive values;
 protect it as infrastructure data.
 
-## 73.23 Do Not Commit State to Git
+## 73.23 Exclude local artifacts from Git
 
-Do not commit state or its backups, `.terraform/`, saved plans, or secret-bearing variable files. Store plans and state only in access-controlled, encrypted storage; commit `.terraform.lock.hcl`, not the state.
+Add these patterns to the project’s `.gitignore`. Keep saved plans under `private-plans/` and use encrypted, access-controlled storage. Git exclusions cannot protect files already tracked or copied to CI logs.
+
+```gitignore
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+private-plans/
+*.tfplan
+crash*.log
+*.pem
+*.p8
+```
+
+Commit `.terraform.lock.hcl`. Scan staged changes for credentials, state backups and plan exports before pushing.
 
 ## 73.24 Remote State
 
@@ -157,39 +173,39 @@ recovery.
 
 Restrict state access to required engineers and automation identities.
 
-## 73.26 Generate Plan
+## 73.26 Prepare a connected plan
 
-``` bash
-terraform plan
+Only in an authorized job, initialize the configured backend in a fresh directory using `terraform init -input=false -lockfile=readonly`. Match the backend key, workspace, organization, account, service user and role to the approved inventory. Stop on a mismatch, a missing lock file, unexpected empty state or an existing object with a lab name. A DEV prefix cannot prevent access to a production account.
+
+## 73.27 Save and inspect the proposed plan
+
+Run only after §73.26. Use a fresh protected runner and a unique artifact directory. This example stops before apply.
+
+```bash
+set -euo pipefail
+umask 077
+mkdir private-plans
+terraform plan -input=false -lock-timeout=5m -out=private-plans/review.tfplan
+terraform show private-plans/review.tfplan
 ```
 
-## 73.27 Saved Plan
+Keep terminal output restricted. A saved plan can contain cleartext secrets. Record its digest, commit, tool versions, backend, target account and approval. In a separate authorized stage, verify that evidence and use `terraform apply -input=false private-plans/review.tfplan` only for that exact artifact. A saved plan skips interactive approval. Discard stale plans and obtain fresh approval after drift or configuration changes.
 
-``` bash
-terraform plan -out=tfplan
-terraform show tfplan
-# Apply only after explicit approval of this exact saved plan.
-terraform apply tfplan
-```
+## 73.28 Read the proposed actions
 
-A saved plan can contain sensitive data in cleartext, even when console output is redacted. Restrict artifact access and retention; do not publish raw plans or JSON to public PRs. Applying a saved plan does not prompt for confirmation. Regenerate and re-approve if the configuration, state or target changes; serialize deployments and verify the same backend, account, identity and commit.
-
-## 73.28 Read the Plan
-
-Understand `+ create`, `~ update`, `- destroy`, and `-/+ replace` before
-approval.
+`+` creates, `~` updates, `-` destroys and `-/+` or `+/-` replaces. A fresh isolated lab with no matching resources should propose four creates, zero changes and zero destroys. Inspect the actual addresses and attributes, including the output. Counts alone cannot prove the target is correct.
 
 ## 73.29 Destructive Plan
 
 Unexpected destroy or replace actions are a deployment stop condition
 until investigated.
 
-## 73.30 Database Resource
+## 73.30 Declare the database in main.tf
 
-``` hcl
-resource "snowflake_database" "prod_db" {
-  name    = "PROD_DB"
-  comment = "Production application database"
+```hcl
+resource "snowflake_database" "lab" {
+  name    = "${local.prefix}_DB"
+  comment = "Chapter 73 development database"
 }
 ```
 
@@ -198,38 +214,32 @@ resource "snowflake_database" "prod_db" {
 Avoid unmanaged manual changes to Terraform-owned attributes; otherwise
 desired and actual state drift.
 
-## 73.32 Schema Resource
+## 73.32 Append the schema to main.tf
 
-Conceptually:
-
-``` hcl
-resource "snowflake_schema" "empi" {
-  database = snowflake_database.prod_db.name
-  name     = "EMPI"
+```hcl
+resource "snowflake_schema" "events" {
+  database = snowflake_database.lab.name
+  name     = "EVENTS"
 }
 ```
 
-Validate syntax against the pinned provider.
+## 73.33 Read the dependency graph
 
-## 73.33 Resource References
+The schema references the database name, so Terraform can order their creation. No explicit dependency on the warehouse or application role is needed. An object reference alone grants no access.
 
-Prefer Terraform references over duplicated literal names where
-practical.
+## 73.34 Append the warehouse to main.tf
 
-## 73.34 Warehouse Resource
-
-Conceptually:
-
-``` hcl
+```hcl
 resource "snowflake_warehouse" "app_wh" {
-  name           = "APP_WH"
-  warehouse_size = "MEDIUM"
-  auto_suspend   = 60
-  auto_resume    = "true"
+  name                = "${local.prefix}_WH"
+  warehouse_size      = "XSMALL"
+  initially_suspended = true
+  auto_suspend        = 60
+  auto_resume         = "false"
 }
 ```
 
-The pinned provider models `auto_resume` as a string, not a Boolean attribute. Size and suspension settings are illustrative; validate cost, latency and workload requirements before use.
+For provider 2.25.0, `initially_suspended` is a Boolean at creation, `auto_suspend` is a number of seconds and `auto_resume` is a string. An authorized operator must resume this lab warehouse before compute use. Inspect actual state separately after creation.
 
 ## 73.35 Warehouse Standards
 
@@ -241,14 +251,12 @@ settings, and resource-monitor standards where supported.
 Warehouse cost controls become visible and reviewable during code and
 plan review.
 
-## 73.37 Role Resource
+## 73.37 Append the application role to main.tf
 
-Conceptually:
-
-``` hcl
+```hcl
 resource "snowflake_account_role" "app_role" {
-  name    = "PATIENT360_APP_ROLE"
-  comment = "Application role for Patient360"
+  name    = "${local.prefix}_APP_ROLE"
+  comment = "Unassigned development role for Chapter 73"
 }
 ```
 
@@ -257,9 +265,9 @@ resource "snowflake_account_role" "app_role" {
 Manage supported role hierarchy and warehouse/database/schema/object
 privileges declaratively.
 
-## 73.39 Role Hierarchy
+## 73.39 Check the inheritance direction
 
-Grant `PATIENT360_APP_ROLE` to `PATIENT360_ADMIN_ROLE`, then grant the admin role to `SYSADMIN` where appropriate. The parent inherits the child role's privileges; do not reverse these grants. Design hierarchy before individual grants.
+Outside the lab, granting an application role to a parent operations role gives the parent the child’s privileges. Reversing the direction could give the application administrative privileges. Review effective access, including inherited and secondary roles, before approving grants.
 
 ## 73.40 Grants Are Critical
 
@@ -296,28 +304,28 @@ processes; choose ownership deliberately.
 Manage resource monitors through IaC where supported so cost controls
 are version-controlled, reviewed, consistent, and auditable. Resource monitors govern supported warehouse credit consumption; they do not impose a universal cap on serverless services or all Snowflake spend.
 
-## 73.47 Production Standard
+## 73.47 Assign cost-control ownership
 
-Critical warehouses should not depend on manual memory for cost
-controls.
+Provider 2.25.0 documents an ACCOUNTADMIN requirement for warehouse resource monitor assignment. Route this through a separately authorized control process. Keep the routine deployment role scoped. Check the monitor assignment and notification destinations independently before production use.
 
-## 73.48 variables.tf
+## 73.48 Restrict the environment in variables.tf
 
-``` hcl
-variable "environment" { type = string }
-variable "warehouse_size" { type = string }
-```
+```hcl
+variable "environment" {
+  type     = string
+  default  = "DEV"
+  nullable = false
 
-## 73.49 Variable Usage
-
-``` hcl
-resource "snowflake_warehouse" "app_wh" {
-  name           = "${upper(var.environment)}_APP_WH"
-  warehouse_size = var.warehouse_size
-  auto_suspend   = 60
-  auto_resume    = "true"
+  validation {
+    condition     = var.environment == "DEV"
+    error_message = "This training configuration only permits DEV."
+  }
 }
 ```
+
+## 73.49 Check a rejected input
+
+In a separately approved sandbox planning job, an override of `environment=PROD` must fail variable validation. The validation controls naming only. Independently verify the target account, credentials and state before every connected operation.
 
 ## 73.50 Sensitive Variables
 
@@ -326,7 +334,7 @@ storage safe.
 
 ## 73.51 outputs.tf
 
-``` hcl
+```hcl
 output "warehouse_name" {
   value = snowflake_warehouse.app_wh.name
 }
@@ -336,18 +344,17 @@ output "warehouse_name" {
 
 Do not output credentials or secret material.
 
-## 73.53 locals
+## 73.53 Build the prefix in locals.tf
 
-``` hcl
+```hcl
 locals {
-  environment = upper(var.environment)
+  prefix = "${var.environment}_CH73"
 }
 ```
 
-## 73.54 Naming Convention
+## 73.54 Check the resulting names
 
-Use a consistent pattern such as `<ENV>_<APPLICATION>_<OBJECT>`:
-`PROD_PATIENT360_WH`, `PROD_PATIENT360_DB`, `PROD_PATIENT360_ROLE`.
+Expect `DEV_CH73_DB`, `DEV_CH73_DB.EVENTS`, `DEV_CH73_WH` and `DEV_CH73_APP_ROLE`. Confirm that none is owned by another state or team before planning creation.
 
 ## 73.55 Naming as Code
 
@@ -398,10 +405,9 @@ Production credentials must not be exposed to development pipelines.
 Use reusable `modules/` plus explicit `environments/dev`,
 `environments/staging`, and `environments/prod` configuration.
 
-## 73.66 Pull Request Workflow
+## 73.66 Separate trusted and untrusted jobs
 
-Feature Branch → Pull Request → `terraform fmt` → `terraform validate` →
-`terraform plan` → Review → Approval → Apply.
+Run static checks on reviewed dependencies in an isolated job without production credentials. Never execute untrusted pull request code with access to protected state or deployment secrets. Plan the reviewed commit in a trusted job.
 
 ## 73.67 Pull Request Plan
 
@@ -425,18 +431,17 @@ cost controls, and production impact.
 
 Unexpected destruction means STOP.
 
-## 73.72 prevent_destroy
+## 73.72 Understand prevent_destroy
 
-For selected critical resources, put the lifecycle block inside the resource declaration (alternative example):
+Optional policy example outside the training root. Place this nested block inside an existing resource selected for protection.
 
-``` hcl
-resource "snowflake_database" "prod_db" {
-  name = "PROD_DB"
-  lifecycle {
-    prevent_destroy = true
-  }
+```hcl
+lifecycle {
+  prevent_destroy = true
 }
 ```
+
+A plan requiring destruction or replacement of that protected resource should fail. Confirm the policy on an isolated fixture before adoption.
 
 ## 73.73 Use Carefully
 
@@ -448,14 +453,30 @@ correct permissions. It only works while the resource configuration retains that
 Drift is a difference between Terraform-managed desired state and actual
 Snowflake configuration.
 
-## 73.75 Drift Example
+## 73.75 Recognize a drift proposal
 
-Terraform says MEDIUM; an engineer manually changes the warehouse to
-XLARGE; the next plan detects it.
+If the configuration requests MEDIUM and an operator changes the warehouse to XLARGE, a normal refreshed plan can propose setting it back to MEDIUM. Verify the role can observe the field and the configuration manages it. A plan can also contain changes from the repository.
 
-## 73.76 Drift Detection
+## 73.76 Handle drift exit codes in CI
 
-Run scheduled normal plans, for example `terraform plan -detailed-exitcode` (0 = no diff, 1 = error, 2 = non-empty diff). Investigate diffs; they can result from config changes as well as drift. Never auto-apply drift plans.
+Use this Bash script only after the protected initialization in §73.26. A conditional captures the detailed exit status even under strict shell settings. The script deliberately exits with 2 for differences. Configure the scheduler to route that result for review.
+
+```bash
+#!/usr/bin/env bash
+set -euo pipefail
+if terraform plan -input=false -lock-timeout=5m -detailed-exitcode; then
+  echo "No proposed changes"
+else
+  code=$?
+  case "$code" in
+    2) echo "Differences require review" ;;
+    *) echo "Plan failed, investigate before proceeding" >&2 ;;
+  esac
+  exit "$code"
+fi
+```
+
+Terraform returns 0 for no differences, 1 for an error and 2 for proposed changes. Treat any other failure as an execution error. Never auto-apply this job’s plan.
 
 ## 73.77 Do Not Automatically Apply Every Drift
 
@@ -467,29 +488,44 @@ which state should become authoritative.
 Production often predates Terraform; do not blindly recreate existing
 objects.
 
-## 73.79 Import Workflow
+## 73.79 Review a warehouse import
 
-Existing object → write matching resource → `terraform import` → plan →
-reconcile differences.
+Separate scenario for an existing unmanaged warehouse. Use a dedicated root with a matching `snowflake_warehouse.app_wh` declaration, an approved backend and no existing binding at that address. Confirm no other state owns the warehouse. Provider 2.25.0 expects double quotes around the warehouse identifier inside the import ID.
+
+```hcl
+import {
+  to = snowflake_warehouse.app_wh
+  id = "\"DEV_CH73_WH\""
+}
+```
+
+Review an import-only plan with one import and zero creates, changes or destroys. Reconcile configuration first if the plan also changes the remote warehouse. Applying a reviewed import records the binding in state. Verify a clean follow-up plan.
 
 ## 73.80 Import Carefully
 
 After import, inspect the plan until there are no unintended changes
 before Terraform becomes authoritative.
 
-## 73.81 Refactoring
+## 73.81 Refactor a Terraform address
 
-Use supported Terraform move/refactoring mechanisms when changing
-resource addresses.
+Separate example for a warehouse already managed at the old address. Rename the resource label to `compute`, update references including outputs and add the following block to the same root.
+
+```hcl
+moved {
+  from = snowflake_warehouse.app_wh
+  to   = snowflake_warehouse.compute
+}
+```
+
+Keep the Snowflake name unchanged. Expect an address move with no remote replacement. Retain the move until all consumers have migrated.
 
 ## 73.82 Never Refactor Blindly
 
 Review the plan after every state/address change.
 
-## 73.83 Terraform Ownership vs Object Deletion
+## 73.83 Distinguish detachment from deletion
 
-Understand removing an object from state versus destroying the Snowflake
-object.
+Removing a managed resource declaration normally proposes remote deletion. Removing only its state binding leaves the object in Snowflake. If the declaration remains, a later plan may propose creating it again. Coordinate configuration and state changes with the receiving owner and verify both plans.
 
 ## 73.84 Break-Glass Changes
 
@@ -511,13 +547,13 @@ operations.
 
 ## 73.88 State Inspection
 
-``` bash
+```bash
 terraform state list
 ```
 
 ## 73.89 Inspect Resource
 
-``` bash
+```bash
 terraform state show snowflake_warehouse.app_wh
 ```
 
@@ -571,16 +607,18 @@ unapproved sizes/ACCOUNTADMIN automation, require tags/comments.
 Detect unsafe infrastructure in the pull request rather than after
 deployment.
 
-## 73.100 Terraform Validation
+## 73.100 Run static checks only
 
-``` bash
+In a clean trusted checkout, run this Bash sequence after assembling §73.8. The first initialization can create the provider lock file. After review and commit, add `-lockfile=readonly` to CI initialization.
+
+```bash
+set -euo pipefail
 terraform fmt -check -recursive
-terraform init -backend=false
+terraform init -backend=false -input=false
 terraform validate
-# In an authorized environment job, initialize its real backend first.
-terraform init
-terraform plan
 ```
+
+Expect all three commands to exit zero. Stop if checks fail. Do not add a connected plan to this job. Static validation leaves authentication, authorization and resource behavior untested.
 
 ## 73.101 Non-Production Testing
 
@@ -596,9 +634,9 @@ validate → DEV → STAGING → PROD.
 
 Commit `.terraform.lock.hcl` for the root configuration, review changes to selected provider versions and checksums, and retain it across CI runs.
 
-## 73.104 Why?
+## 73.104 Understand lock-file scope
 
-The lock file improves provider consistency across engineers and CI.
+The lock file records provider selections and checksums. Independently pin Terraform itself and remote module versions or immutable source revisions. Review the lock-file diff on every upgrade.
 
 ## 73.105 Authentication Failure
 
@@ -637,13 +675,13 @@ authoritative.
 STOP → review version/migration guidance → test non-production → correct
 configuration/state → re-plan.
 
-## 73.113 Terraform Deployment Runbook
+## 73.113 Deployment runbook
 
-Create change → branch → modify → fmt → validate → DEV plan/test →
-STAGING test → PROD plan → verify backend/account/identity → review
-create/update/replace/destroy/RBAC/cost → approve → apply reviewed plan
-→ validate Snowflake/application → monitor → reconcile drift →
-document/close.
+1. Review the configuration, lock file, module sources and intended change. Run §73.100.
+2. Validate in development and staging. Confirm backend, account and effective identity before the production plan.
+3. Generate a protected plan. Check replacements, grants, cost, recovery options and exact artifact identity.
+4. Apply only after explicit authorization. Verify the intended Snowflake properties, service health and a clean follow-up plan.
+5. If apply fails midway, preserve logs and state versions. Reconcile actual objects against state before creating a new plan. Restoring old state alone cannot undo successful remote changes.
 
 ## 73.114 Existing Resource Import Runbook
 
@@ -673,10 +711,9 @@ state → emergency approval → minimum manual change →
 record/validate/stabilize → plan → identify drift → decide permanence →
 update/revert through Terraform → review/apply/validate/document.
 
-## 73.118 Patient360 Infrastructure
+## 73.118 Patient360 warehouse scenario
 
-Example: `PROD_PATIENT360_DB`, `PROD_PATIENT360_WH`,
-`PROD_PATIENT360_APP_ROLE`, `SVC_PATIENT360`.
+This is a review exercise for an existing production warehouse named `PROD_PATIENT360_WH`. Keep it separate from the DEV training root. The desired starting size is MEDIUM.
 
 ## 73.119 Terraform Model
 
@@ -687,11 +724,9 @@ monitor; authentication may use a separate secure identity process.
 
 Application requests warehouse `MEDIUM → LARGE`.
 
-## 73.121 Terraform Change
+## 73.121 Change the managed size
 
-``` hcl
-warehouse_size = "LARGE"
-```
+In the production module’s approved input, change the warehouse size from `MEDIUM` to `LARGE`. Leave the warehouse name, grants, monitor and cluster settings unchanged. Capture the baseline workload, queueing and cost before review.
 
 ## 73.122 Plan
 
@@ -703,29 +738,32 @@ unexpected database deletion, role replacement, or grant changes.
 DBRE reviews performance justification, cost, auto-suspend, resource
 monitor, environment, and expected duration.
 
-## 73.124 Apply
+## 73.124 Apply the authorized artifact
 
-``` bash
-terraform apply tfplan
+Use the protected workflow in §§73.26–27 and 73.69. Reject an expired approval, a mismatched digest, new drift or a different account. Keep deployment serialized through validation.
+
+## 73.125 Validate the change
+
+Using an approved read-only session in the intended account, verify the exact warehouse name and inspect its size, state, auto-suspend, auto-resume and monitor.
+
+```sql
+SHOW WAREHOUSES LIKE 'PROD_PATIENT360_WH';
 ```
 
-## 73.125 Validation
-
-Validate warehouse configuration and application workload.
+Underscores in LIKE are wildcards. Match the returned name exactly and stop if the intended row is missing. Compare p95 latency, queue time and credits per comparable workload against the baseline. If the change misses the approved target, evaluate a reviewed plan restoring MEDIUM.
 
 ## 73.126 Emergency Change
 
 During an incident an engineer temporarily scales LARGE → XLARGE
 manually.
 
-## 73.127 Drift
+## 73.127 Inspect the next refreshed plan
 
-The next plan detects XLARGE → LARGE.
+If the declared size remains LARGE, look for an in-place proposal from XLARGE to LARGE. Preserve the incident timeline and confirm the emergency workload has ended before approving any reduction.
 
-## 73.128 Decision
+## 73.128 Decide whether to retain the change
 
-If temporary, restore LARGE via Terraform; if permanent, update
-Terraform through review before making XLARGE authoritative.
+For temporary capacity, obtain service-owner confirmation and review the plan restoring LARGE. For permanent capacity, approve the cost and change the configuration to XLARGE. Verify a clean plan after reconciliation.
 
 ## 73.129 Terraform Is Not a Backup
 
@@ -774,30 +812,33 @@ operations; separate DR/recovery.
 WRITE → FORMAT → VALIDATE → PLAN → REVIEW → APPROVE → APPLY → VALIDATE
 SNOWFLAKE → MONITOR DRIFT.
 
-## 73.135 Key Takeaways
+## 73.135 Key takeaways
 
-Terraform makes Snowflake infrastructure declarative, repeatable,
-reviewable, and auditable. Pin providers, protect state, isolate
-environments, use least privilege, review every production plan, stop on
-unexpected destroy/replace, reconcile drift/emergency changes, test
-upgrades, and remember Terraform is not a data backup.
+Validate the configuration before granting deployment access. Confirm the target independently of its name. Review the exact plan that will be applied, then verify the observed outcome in Snowflake.
 
-## 73.136 Chapter Completion Checklist
+## 73.136 Chapter completion checklist
 
-You should be able to configure and secure the Snowflake Terraform
-Provider; manage state/plans/resources/RBAC/cost controls; use
-variables/outputs/locals/modules; separate environments; build CI/CD and
-review controls; protect/import/refactor resources; detect/reconcile
-drift; handle state and emergency changes; test provider upgrades;
-troubleshoot deployments; execute production runbooks; and combine IaC
-with Snowflake DR.
+- [ ] Assemble one root with four distinct resource addresses.
+- [ ] Explain why the warehouse starts suspended and cannot automatically resume.
+- [ ] Separate credential-free checks from authenticated planning and apply.
+- [ ] Distinguish a failed plan, a proposed change and a clean result.
+- [ ] Explain how import, address migration and deletion affect state and remote objects.
+- [ ] Record Terraform validation, connected plan and deployment results independently.
 
 ## Official references
 
-- [Snowflake Terraform provider and support policy](https://docs.snowflake.com/en/user-guide/terraform)
-- [Provider 2.25.0 documentation](https://registry.terraform.io/providers/snowflakedb/snowflake/2.25.0/docs)
-- [Warehouse resource schema](https://registry.terraform.io/providers/snowflakedb/snowflake/2.25.0/docs/resources/warehouse)
-- [Terraform plan](https://developer.hashicorp.com/terraform/cli/commands/plan), [validate](https://developer.hashicorp.com/terraform/cli/commands/validate), and [lifecycle](https://developer.hashicorp.com/terraform/language/meta-arguments/lifecycle)
-- [Sensitive data in Terraform](https://developer.hashicorp.com/terraform/language/manage-sensitive-data)
+- [SHOW WAREHOUSES](https://docs.snowflake.com/en/sql-reference/sql/show-warehouses)
+- [Snowflake provider support](https://docs.snowflake.com/en/user-guide/terraform)
+- [Provider 2.25.0](https://registry.terraform.io/providers/snowflakedb/snowflake/2.25.0/docs)
+- [Warehouse schema](https://registry.terraform.io/providers/snowflakedb/snowflake/2.25.0/docs/resources/warehouse)
+- [Planning and exit codes](https://developer.hashicorp.com/terraform/cli/commands/plan)
+- [Configuration validation](https://developer.hashicorp.com/terraform/cli/commands/validate)
+- [Lifecycle rules](https://developer.hashicorp.com/terraform/language/meta-arguments/lifecycle)
+- [Sensitive data](https://developer.hashicorp.com/terraform/language/manage-sensitive-data)
+- [Saved plan application](https://developer.hashicorp.com/terraform/cli/commands/apply)
+- [Import](https://developer.hashicorp.com/terraform/language/import)
+- [Address refactoring](https://developer.hashicorp.com/terraform/language/modules/develop/refactoring)
+- [State locking](https://developer.hashicorp.com/terraform/language/state/locking)
+- [Initialization](https://developer.hashicorp.com/terraform/cli/commands/init)
 
-**Chapter 73 --- Snowflake Terraform / Infrastructure as Code: Complete (documentation review; live Terraform validation and non-production plan/apply pending).**
+[Previous — Python Connector and Snowpark](72-snowflake-python-connector-snowpark.md) · [Next — Snowflake REST APIs and automation](74-snowflake-rest-apis-automation.md)
