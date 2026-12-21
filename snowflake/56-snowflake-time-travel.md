@@ -1,26 +1,14 @@
-# Chapter 56 --- Snowflake Time Travel
+# Chapter 56 — Snowflake Time Travel
 
 ## 56.1 Overview
 
-Snowflake Time Travel provides access to historical data that has been
-changed or deleted within a configured retention period.
+Snowflake Time Travel lets authorized users read earlier versions of data, create historical clones and restore eligible dropped objects. The recovery goal is to reverse the faulty change while preserving legitimate work that followed it.
 
-It is one of Snowflake's most important operational recovery
-capabilities.
+**During an incident**, contain the faulty writer, record the affected object and time in UTC, and verify retention immediately. For a committed data change, start with section 56.20. For a dropped object, use section 56.40. For an isolated exercise, go directly to section 56.66.
 
-Time Travel can help recover from:
+**Review status** — Technical, editorial and static SQL review completed. Live execution and recovery validation remain deferred.
 
--   Accidental `DELETE`
--   Incorrect `UPDATE`
--   Incorrect `MERGE`
--   Accidental table drops
--   Accidental schema drops
--   Accidental database drops
--   Application defects that modify data incorrectly
--   ETL pipelines that overwrite valid data
-
-For SREs and DBREs, Time Travel should be treated as a production
-recovery capability rather than only a historical-query feature.
+The reference examples use a hypothetical permanent table LAB_DB.TT_LAB.CUSTOMER with a unique non-null CUSTOMER_ID and a nullable STATUS. Replace bracketed values with verified IDs or times. Run only the steps relevant to the incident. Clone and UNDROP statements change objects. The self-contained drill uses separate synthetic tables.
 
 ## 56.2 Time Travel Concept
 
@@ -35,69 +23,64 @@ lifecycle. A broader recovery strategy can include Time Travel,
 Fail-safe, Zero-Copy Cloning, replication, disaster recovery, and
 application-level recovery procedures.
 
-## 56.4 Time Travel vs. Fail-safe
+## 56.4 Time Travel and Fail-safe
 
-Time Travel provides user-accessible historical querying and recovery.
-Fail-safe is a separate Snowflake-managed recovery mechanism and is not
-a substitute for normal Time Travel operations.
+Time Travel provides self-service recovery within eligible history. For permanent tables, a separate seven-day Fail-safe period follows Time Travel. Snowflake handles recovery on a best-effort basis during Fail-safe. Escalate promptly when eligible data is beyond self-service recovery. Avoid promising a successful restore or a specific turnaround.
 
-## 56.5 Time Travel Retention Period
+## 56.5 Retention by edition and table type
 
-The relevant parameter is:
+| Standard Snowflake table | Configurable Time Travel | Fail-safe |
+|---|---|---|
+| Permanent, Standard Edition | 0 or 1 day | 7 days |
+| Permanent, Enterprise Edition or higher | 0–90 days | 7 days |
+| Transient | 0 or 1 day | None |
+| Temporary | 0 or 1 day, bounded by session lifetime | None |
 
-`DATA_RETENTION_TIME_IN_DAYS`
+The usual default is one day. An effective zero-day setting disables routine historical access. Do not rely on a delay in physical cleanup to retrieve expired data.
 
-Example:
+## 56.6 Size the recovery window
 
-``` sql
-ALTER TABLE CUSTOMER
-SET DATA_RETENTION_TIME_IN_DAYS = 7;
+Allow for detection, escalation, investigation and time to preserve the needed state. A Friday evening error discovered Monday morning can already be more than 60 hours old. A one-day window cannot cover that scenario. Test the approved recovery objective separately from long-term business retention.
+
+## 56.7 Inspect the affected object
+
+```sql
+SHOW TABLES HISTORY LIKE 'CUSTOMER' IN SCHEMA LAB_DB.TT_LAB;
+SHOW PARAMETERS LIKE 'DATA_RETENTION_TIME_IN_DAYS'
+  IN TABLE LAB_DB.TT_LAB.CUSTOMER;
 ```
 
-The supported retention depends on the Snowflake edition and object type. **Important:** permanent objects can support longer retention on eligible editions, while transient and temporary tables are limited to 0 or 1 day. A 7-day setting is not universally supported. The examples below are policy illustrations, not commands to apply unchanged to production; obtain Data Owner and recovery-policy approval before changing retention.
+Check the exact object name, creation time, kind, retention_time and dropped_on. Run the second command only for a live table. A newly created table with a reused name has a different history.
 
-## 56.6 Retention Is a Recovery Policy
+## 56.8 Retention hierarchy
 
-Select retention based on recovery requirements, incident detection
-time, investigation time, business criticality, and storage
-implications.
+A table inherits the nearest applicable setting unless it has an explicit override. For permanent tables the effective retention is the greater of DATA_RETENTION_TIME_IN_DAYS and the account minimum MIN_DATA_RETENTION_TIME_IN_DAYS. The minimum does not apply to transient or temporary tables.
 
-## 56.7 Check Object Retention
-
-``` sql
-SHOW TABLES LIKE 'CUSTOMER';
+```sql
+SHOW PARAMETERS LIKE 'MIN_DATA_RETENTION_TIME_IN_DAYS' IN ACCOUNT;
 ```
 
-Confirm the object's retention configuration and recovery requirement.
+Verify a historical read at the desired boundary. Current settings alone cannot prove that a specific older version still exists.
 
-## 56.8 Retention Hierarchy
+## 56.9 Inspect the database default
 
-Retention policies can be managed at account, database, schema, and
-table levels. Explicitly document intended retention for critical
-production objects.
-
-## 56.9 Configure Database Retention
-
-**Production change example only:** verify edition eligibility, inherited defaults, object types, and the approved recovery window before running this statement.
-
-``` sql
-ALTER DATABASE PROD_DB
-SET DATA_RETENTION_TIME_IN_DAYS = 7;
+```sql
+SHOW PARAMETERS LIKE 'DATA_RETENTION_TIME_IN_DAYS' IN DATABASE LAB_DB;
 ```
 
-## 56.10 Configure Schema Retention
+Inventory inheriting objects before proposing a database-wide change. A reduction can shorten the recovery window for many unrelated applications.
 
-``` sql
-ALTER SCHEMA PROD_DB.CUSTOMER
-SET DATA_RETENTION_TIME_IN_DAYS = 7;
+## 56.10 Inspect the schema default
+
+```sql
+SHOW PARAMETERS LIKE 'DATA_RETENTION_TIME_IN_DAYS' IN SCHEMA LAB_DB.TT_LAB;
 ```
 
-## 56.11 Configure Table Retention
+Compare the value and level fields with the database and table results. Document which objects override the parent setting.
 
-``` sql
-ALTER TABLE PROD_DB.CUSTOMER.CUSTOMER_PROFILE
-SET DATA_RETENTION_TIME_IN_DAYS = 7;
-```
+## 56.11 Configure retention safely
+
+For a new sandbox table, section 56.66 sets DATA_RETENTION_TIME_IN_DAYS to 1 at creation. For an existing object, record the prior value and inheritance level, verify edition eligibility and obtain the data owner’s recovery decision. Recheck both the setting and a known historical version after an approved change. Increasing retention cannot recreate history already purged.
 
 ## 56.12 Permanent, Transient, and Temporary Objects
 
@@ -106,100 +89,99 @@ transient, and temporary objects do not provide identical recovery
 characteristics. Understand these differences before using transient
 objects as a cost optimization.
 
-## 56.13 Query Historical Data with AT
+## 56.13 Query historical data with AT
 
-``` sql
-SELECT *
-FROM CUSTOMER
-AT (...);
+AT includes changes at the specified boundary. The following example assumes a committed, standalone DELETE. Replace the entire placeholder, retaining the quotes.
+
+```sql
+SELECT COUNT(*) AS rows_at_delete
+FROM LAB_DB.TT_LAB.CUSTOMER
+  AT (STATEMENT => '<DELETE_QUERY_ID>');
 ```
 
-`AT` identifies the historical point to query.
+## 56.14 Use a timestamp with an explicit offset
 
-## 56.14 Query by Timestamp
+Substitute an ISO timestamp including its UTC offset, for example `2026-12-20 14:30:00.000 +00:00`. Choose a point after object creation and inside retained history.
 
-``` sql
-SELECT *
-FROM PROD_DB.CUSTOMER.CUSTOMER_PROFILE
-AT (
-    TIMESTAMP => '2026-10-06 10:00:00'::TIMESTAMP
-);
+```sql
+SELECT COUNT(*) AS historical_rows
+FROM LAB_DB.TT_LAB.CUSTOMER
+  AT (TIMESTAMP => '<VERIFIED_TIMESTAMP_WITH_OFFSET>'::TIMESTAMP_TZ);
 ```
 
-Pay close attention to timestamps and time zones during incidents.
+Record both the original incident time zone and UTC conversion. A bare timestamp can select the wrong historical point.
 
 ## 56.15 Query with BEFORE
 
-``` sql
-SELECT *
-FROM CUSTOMER
-BEFORE (...);
+BEFORE (STATEMENT => ...) selects the state just before the referenced statement completed. If another writer committed during that statement, those changes can be visible. Do not assume this is a snapshot taken at statement start.
+
+## 56.16 Verify the pre-delete state
+
+```sql
+SELECT COUNT(*) AS rows_before_delete
+FROM LAB_DB.TT_LAB.CUSTOMER
+  BEFORE (STATEMENT => '<DELETE_QUERY_ID>');
 ```
 
-`BEFORE` is particularly useful when you need the state immediately
-before a destructive operation.
+The statement ID must be from the last 14 days even if the table retains longer history. For an older event use a verified timestamp within retention. An ID does not extend the table’s recovery window.
 
-## 56.16 Query Before a Statement
+## 56.17 Check transaction boundaries
 
-``` sql
-SELECT *
-FROM PROD_DB.CUSTOMER.CUSTOMER_PROFILE
-BEFORE (
-    STATEMENT => '01b12345-0001-abcd-0000-123456789abc'
-);
+For an explicit multi-statement transaction, identify the transaction ID and confirm whether it committed or rolled back. Validate the committed state on each side of the transaction. Do not assume an individual DML query ID exposes a separately committed intermediate version. If the transaction is still open, coordinate with its owner before any corrective writes.
+
+## 56.18 Use a relative offset for exploration
+
+```sql
+SELECT COUNT(*) AS rows_one_hour_ago
+FROM LAB_DB.TT_LAB.CUSTOMER AT (OFFSET => -3600);
 ```
 
-Statement-based recovery can be safer than estimating an incident
-timestamp.
+The offset is in seconds and moves every time the query runs. Record a fixed recovery point before comparing results or creating a clone.
 
-## 56.17 Why Statement-Based Recovery Is Powerful
+## 56.19 Compare three states
 
-Using the destructive query ID allows the recovery team to target the
-state immediately before that statement and reduces timestamp ambiguity.
+| State | Question |
+|---|---|
+| BEFORE the committed statement | Which keys and values existed? |
+| AT the committed statement | Which keys disappeared or changed at that boundary? |
+| Current | Which keys were later recreated, corrected or legitimately removed? |
 
-## 56.18 Query Using an Offset
+For a DELETE, start from keys present before and absent at the boundary. Subtract current keys and reconcile subsequent events with the authoritative source. A later authorized deletion can leave a key absent today even though it should stay deleted.
 
-``` sql
-SELECT *
-FROM CUSTOMER
-AT (
-    OFFSET => -3600
-);
+## 56.20 Locate the destructive statement
+
+Use a restricted reporting role. Match job logs, role, warehouse and transaction details to the affected object. Narrow the UTC window as evidence improves. This query deliberately omits SQL text, which may contain sensitive literals.
+
+```sql
+ALTER SESSION SET TIMEZONE = 'UTC';
+
+SELECT query_id, transaction_id, warehouse_name, query_type,
+       start_time, end_time, execution_status,
+       rows_inserted, rows_updated, rows_deleted
+FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
+WHERE start_time >= DATEADD(hour, -6, CURRENT_TIMESTAMP())
+ORDER BY start_time DESC
+LIMIT 200;
 ```
 
-For formal production recovery, timestamps or statement IDs are
-generally easier to audit.
+Confirm target object, predicate and commit outcome in an authorized query detail view. Row counts help corroborate the incident but cannot prove which business keys were affected.
 
-## 56.19 AT vs. BEFORE
+## 56.21 Find recent queries during an incident
 
-`AT` accesses the state associated with a specified historical point.
-`BEFORE` accesses the state immediately before the specified point or
-event.
+Account Usage Query History can lag by 45 minutes. With a current database selected, query the Information Schema table function for recent completed statements.
 
-## 56.20 Find the Destructive Query
-
-``` sql
-SELECT
-    query_id,
-    user_name,
-    role_name,
-    warehouse_name,
-    start_time,
-    end_time,
-    query_type,
-    query_text
-FROM snowflake.account_usage.query_history
-WHERE start_time >= DATEADD('hour', -6, CURRENT_TIMESTAMP())
-ORDER BY start_time DESC;
+```sql
+SELECT query_id, query_type, start_time, end_time, execution_status,
+       warehouse_name
+FROM TABLE(INFORMATION_SCHEMA.QUERY_HISTORY(
+    END_TIME_RANGE_START => DATEADD(hour, -1, CURRENT_TIMESTAMP()),
+    END_TIME_RANGE_END => CURRENT_TIMESTAMP(),
+    RESULT_LIMIT => 1000
+))
+ORDER BY end_time DESC;
 ```
 
-Look for unexpected `DELETE`, `UPDATE`, `MERGE`, `TRUNCATE`, `DROP`,
-`CREATE OR REPLACE`, ETL, or user activity.
-
-## 56.21 Query History Latency Consideration
-
-`ACCOUNT_USAGE` views can have reporting latency. During an active
-incident, use more immediate query-history visibility where available.
+The function covers up to seven days. It limits rows before outer filters. Narrow the time range on busy accounts and check visibility for the incident role. Absence from these results cannot prove that a query never ran.
 
 ## 56.22 Accidental DELETE Scenario
 
@@ -207,33 +189,40 @@ After an accidental DELETE, identify the query ID, verify historical
 data, quantify affected records, create a recovery copy, validate it,
 and only then restore.
 
-## 56.23 Validate Historical Data
+## 56.23 Compare row counts at each boundary
 
-``` sql
-SELECT COUNT(*)
-FROM CUSTOMER
-BEFORE (
-    STATEMENT => '<DELETE_QUERY_ID>'
-);
+```sql
+SELECT 'before' AS snapshot_label, COUNT(*) AS row_count
+FROM LAB_DB.TT_LAB.CUSTOMER BEFORE (STATEMENT => '<DELETE_QUERY_ID>')
+UNION ALL
+SELECT 'at', COUNT(*)
+FROM LAB_DB.TT_LAB.CUSTOMER AT (STATEMENT => '<DELETE_QUERY_ID>')
+UNION ALL
+SELECT 'current', COUNT(*) FROM LAB_DB.TT_LAB.CUSTOMER;
 ```
 
-Compare with:
+Use the same ID in both clauses. The first two counts should match the known impact for an isolated delete. Legitimate later changes can bring the current count back to its original value with different keys.
 
-``` sql
-SELECT COUNT(*)
-FROM CUSTOMER;
-```
+## 56.24 Identify candidate keys
 
-## 56.24 Inspect the Missing Rows
-
-``` sql
-SELECT *
-FROM CUSTOMER
-BEFORE (
-    STATEMENT => '<DELETE_QUERY_ID>'
+```sql
+WITH old_keys AS (
+    SELECT customer_id FROM LAB_DB.TT_LAB.CUSTOMER
+      BEFORE (STATEMENT => '<DELETE_QUERY_ID>')
+), post_keys AS (
+    SELECT customer_id FROM LAB_DB.TT_LAB.CUSTOMER
+      AT (STATEMENT => '<DELETE_QUERY_ID>')
 )
-WHERE STATE = 'NC';
+SELECT b.customer_id
+FROM old_keys b
+WHERE b.customer_id IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM post_keys p WHERE p.customer_id = b.customer_id)
+  AND NOT EXISTS (SELECT 1 FROM LAB_DB.TT_LAB.CUSTOMER c
+                  WHERE c.customer_id = b.customer_id)
+ORDER BY b.customer_id;
 ```
+
+Restrict results to authorized responders. Intersect this candidate set with verified incident scope and later deletion records. For tenant-scoped IDs, use the full business key in every comparison.
 
 ## 56.25 Create a Recovery Table First
 
@@ -242,44 +231,32 @@ Prefer the pattern:
 Historical version → Recovery table/clone → Validation → Production
 restoration.
 
-## 56.26 Create Recovery Data from Historical State
+## 56.26 Materialize a restricted historical copy
 
-``` sql
-CREATE TABLE CUSTOMER_RECOVERY AS
-SELECT *
-FROM CUSTOMER
-BEFORE (
-    STATEMENT => '<DELETE_QUERY_ID>'
-);
+Use a new name in an approved isolated schema and a verified statement ID. This optional CTAS example projects only the two columns needed for the investigation. It does not reproduce the original table’s policy and grant configuration.
+
+```sql
+CREATE TABLE LAB_DB.TT_LAB.CUSTOMER_REVIEW AS
+SELECT customer_id, status
+FROM LAB_DB.TT_LAB.CUSTOMER BEFORE (STATEMENT => '<DELETE_QUERY_ID>');
 ```
 
-## 56.27 Validate Recovery Table
+Stop if the target already exists. Set access, retention, owner and cleanup date before exposing any recovery data. Use the clone alternative in section 56.34 when appropriate.
 
-``` sql
-SELECT COUNT(*)
-FROM CUSTOMER_RECOVERY;
+## 56.27 Validate the recovery copy
+
+```sql
+SELECT COUNT(*) AS total_rows,
+       COUNT(*) - COUNT(customer_id) AS null_keys,
+       COUNT(customer_id) - COUNT(DISTINCT customer_id) AS duplicate_excess
+FROM LAB_DB.TT_LAB.CUSTOMER_REVIEW;
 ```
 
-Validate row count, business keys, affected population, null
-distribution, critical columns, duplicate risk, and application
-expectations.
+Expect both key checks to be zero and reconcile total_rows with the BEFORE count. Repeat the key checks on the destination and the approved subset. Stop if a required key is ambiguous.
 
-## 56.28 Restore Deleted Rows
+## 56.28 Restore only reviewed keys
 
-**Do not run this generic INSERT directly in production.** It is illustrative and assumes `CUSTOMER_ID` is a unique, non-null business key and that source/target columns still match. An anti-join alone does not prevent duplicates already present in the recovery set or resolve concurrent writes, updates, deletes, and downstream side effects. First materialize only the affected deleted keys, explicitly map columns, validate uniqueness and counts, coordinate writers, and execute a reviewed transaction with rollback criteria.
-
-``` sql
-INSERT INTO CUSTOMER
-SELECT r.*
-FROM CUSTOMER_RECOVERY r
-WHERE NOT EXISTS (
-    SELECT 1
-    FROM CUSTOMER c
-    WHERE c.CUSTOMER_ID = r.CUSTOMER_ID
-);
-```
-
-Adapt the restoration SQL to the actual table design and business keys.
+Freeze or serialize competing writes to the affected keys. Recheck current state after acquiring that control. Restore only reviewed keys from section 56.24 with explicit column mappings and a final absence check. Verify counts, values, dependencies and downstream replay before committing. If validation fails, roll back the DML transaction. See section 56.66 for the isolated exercise.
 
 ## 56.29 Why Blind INSERT Is Dangerous
 
@@ -292,21 +269,27 @@ overwriting valid changes.
 An UPDATE without the intended WHERE clause can preserve rows while
 corrupting values. Time Travel can expose previous values.
 
-## 56.31 Compare Current and Historical Versions
+## 56.31 Compare changed values, including NULLs
 
-``` sql
-SELECT
-    c.CUSTOMER_ID,
-    c.STATUS AS CURRENT_STATUS,
-    h.STATUS AS PREVIOUS_STATUS
-FROM CUSTOMER c
-JOIN CUSTOMER
-BEFORE (
-    STATEMENT => '<UPDATE_QUERY_ID>'
-) h
-    ON c.CUSTOMER_ID = h.CUSTOMER_ID
-WHERE c.STATUS <> h.STATUS;
+```sql
+WITH pre_change AS (
+    SELECT customer_id, status FROM LAB_DB.TT_LAB.CUSTOMER
+      BEFORE (STATEMENT => '<UPDATE_QUERY_ID>')
+), post_change AS (
+    SELECT customer_id, status FROM LAB_DB.TT_LAB.CUSTOMER
+      AT (STATEMENT => '<UPDATE_QUERY_ID>')
+)
+SELECT b.customer_id, b.status AS prior_status, a.status AS incident_status,
+       c.status AS current_status,
+       CASE WHEN c.customer_id IS NULL THEN 'MISSING NOW'
+            WHEN c.status IS DISTINCT FROM a.status THEN 'LATER CHANGE'
+            ELSE 'REVIEW' END AS disposition
+FROM pre_change b JOIN post_change a ON a.customer_id = b.customer_id
+LEFT JOIN LAB_DB.TT_LAB.CUSTOMER c ON c.customer_id = b.customer_id
+WHERE b.status IS DISTINCT FROM a.status;
 ```
+
+IS DISTINCT FROM catches transitions to and from NULL. A matching current value is only a candidate. Check version history for intervening updates that returned the field to the same value.
 
 ## 56.32 Restore Incorrectly Updated Values
 
@@ -319,15 +302,17 @@ A faulty MERGE can create incorrect updates, unexpected inserts, missing
 matches, or logical duplicates. Understand each mutation category before
 recovery.
 
-## 56.34 Historical Zero-Copy Clone
+## 56.34 Historical zero-copy clone
 
-``` sql
-CREATE TABLE CUSTOMER_RECOVERY
-CLONE CUSTOMER
-BEFORE (
-    STATEMENT => '<QUERY_ID>'
-);
+Choose one of sections 56.34 and 56.37–56.39 based on recovery scope. Use a unique destination and an approved isolated environment. The following table clone preserves the pre-change state for inspection.
+
+```sql
+CREATE TABLE LAB_DB.TT_LAB.CUSTOMER_PRE_CHANGE
+CLONE LAB_DB.TT_LAB.CUSTOMER
+BEFORE (STATEMENT => '<QUERY_ID>');
 ```
+
+Compare key counts with the verified historical read. Check grants, policies and clone dependencies before allowing other users to access the copy.
 
 ## 56.35 Why Historical Cloning Is Valuable
 
@@ -342,66 +327,77 @@ Use clear names such as:
 -   `CUSTOMER_PRE_DELETE_20261006`
 -   `CUSTOMER_RECOVERY_20261006_1030`
 
-## 56.37 Clone at Timestamp
+## 56.37 Clone at a timestamp
 
-``` sql
-CREATE TABLE CUSTOMER_RECOVERY
-CLONE CUSTOMER
-AT (
-    TIMESTAMP => '2026-10-06 10:00:00'::TIMESTAMP
-);
+```sql
+CREATE TABLE LAB_DB.TT_LAB.CUSTOMER_AT_TIME
+CLONE LAB_DB.TT_LAB.CUSTOMER
+AT (TIMESTAMP => '<VERIFIED_TIMESTAMP_WITH_OFFSET>'::TIMESTAMP_TZ);
 ```
 
-## 56.38 Database Historical Clone
+Use the same explicit timestamp as the successful historical read. A moving offset would select a different point on each execution.
 
-``` sql
-CREATE DATABASE PROD_DB_RECOVERY
-CLONE PROD_DB
-AT (...);
+## 56.38 Database historical clone
+
+```sql
+CREATE DATABASE LAB_DB_REVIEW
+CLONE LAB_DB
+AT (TIMESTAMP => '<VERIFIED_TIMESTAMP_WITH_OFFSET>'::TIMESTAMP_TZ);
 ```
 
-Use broader recovery workspaces where the applicable object and
-operation support them.
+A child table with insufficient retention can cause the clone to fail. IGNORE TABLES WITH INSUFFICIENT DATA RETENTION can omit tables. Use it only when partial recovery is explicitly acceptable and document every missing dependency.
 
-## 56.39 Schema Historical Clone
+## 56.39 Schema historical clone
 
-``` sql
-CREATE SCHEMA CUSTOMER_RECOVERY
-CLONE CUSTOMER
-AT (...);
+```sql
+CREATE SCHEMA LAB_DB.TT_LAB_REVIEW
+CLONE LAB_DB.TT_LAB
+AT (TIMESTAMP => '<VERIFIED_TIMESTAMP_WITH_OFFSET>'::TIMESTAMP_TZ);
 ```
 
-A schema-level recovery workspace can help when multiple related tables
-are affected.
+Reconcile the expected object inventory, cross-schema references and security controls at the chosen point. Retain the workspace until recovery sign-off. Remove only verified recovery objects under the approved cleanup policy.
 
-## 56.40 Accidental DROP TABLE
+## 56.40 Accidental DROP
 
-If a dropped object remains within the applicable Time Travel retention
-period, Snowflake provides UNDROP capabilities for supported objects.
+A dropped object must still be eligible for Time Travel. Identify the correct version from history and check for conflicts first. Sections 56.41–56.43 are alternative recovery operations on hypothetical dropped objects. Run only the applicable command after confirming authorization and original parent context.
 
 ## 56.41 UNDROP TABLE
 
-``` sql
-UNDROP TABLE CUSTOMER;
+```sql
+SHOW TABLES HISTORY LIKE 'CUSTOMER' IN SCHEMA LAB_DB.TT_LAB;
+```
+
+Confirm the original schema, drop time and absence of a current name collision. Restore by name only when the most recent dropped version is intended.
+
+```sql
+UNDROP TABLE LAB_DB.TT_LAB.CUSTOMER;
 ```
 
 ## 56.42 UNDROP SCHEMA
 
-``` sql
-UNDROP SCHEMA CUSTOMER_SCHEMA;
+Inspect schema history in the original database. After verifying the correct dropped version and a free destination name, an authorized operator can run the following command.
+
+```sql
+UNDROP SCHEMA LAB_DB.TT_LAB;
 ```
+
+Verify the restored tables, dependent views and access before restarting consumers.
 
 ## 56.43 UNDROP DATABASE
 
-``` sql
-UNDROP DATABASE PROD_DB;
+Confirm account, database history, original name and drop time. Restore only the intended dropped database.
+
+```sql
+UNDROP DATABASE LAB_DB;
 ```
 
-## 56.44 Name Conflicts During UNDROP
+Check the restored inventory, grants, integrations and dependent jobs before reconnecting applications.
 
-If an object with the same name was recreated after the drop, resolve
-the naming conflict carefully. Preserve any valid new object before
-restoring the old one.
+## 56.44 Name conflicts and version selection
+
+When multiple dropped versions share a name, Snowflake supports specifying the numeric object ID with IDENTIFIER, for example `UNDROP TABLE IDENTIFIER(408578)`. The number is illustrative. Verify it against the relevant Account Usage object view and the drop record. This restores the original name and cannot bypass an existing name conflict.
+
+Preserve the live replacement, its grants and all later writes. Agree on a controlled rename and dependency plan with the owner before any restoration. Never drop the replacement merely to free the name.
 
 ## 56.45 DROP Recovery Runbook
 
@@ -423,20 +419,18 @@ restoring the old one.
 Large tables with high UPDATE/DELETE/MERGE activity and longer retention
 can create greater historical storage consumption.
 
-## 56.47 Monitor Historical Storage
+## 56.47 Monitor historical storage
 
-``` sql
-SELECT
-    table_catalog,
-    table_schema,
-    table_name,
-    active_bytes,
-    time_travel_bytes,
-    failsafe_bytes,
-    retained_for_clone_bytes
-FROM snowflake.account_usage.table_storage_metrics
-ORDER BY time_travel_bytes DESC;
+```sql
+SELECT id, table_catalog, table_schema, table_name, deleted,
+       active_bytes, time_travel_bytes, failsafe_bytes, retained_for_clone_bytes
+FROM SNOWFLAKE.ACCOUNT_USAGE.TABLE_STORAGE_METRICS
+WHERE time_travel_bytes > 0
+ORDER BY time_travel_bytes DESC
+LIMIT 100;
 ```
+
+The view can lag by 90 minutes and include dropped versions. A high byte count does not prove that a particular recovery point is available. Use section 56.16 to test the intended boundary.
 
 ## 56.48 High-Churn Tables
 
@@ -444,7 +438,7 @@ Frequently updated customer tables, large MERGE targets, CDC targets,
 high-volume DELETE/INSERT workloads, and frequently refreshed datasets
 can generate significant Time Travel storage.
 
-## 56.49 Retention vs. Storage Tradeoff
+## 56.49 Retention vs. Storage Tradeoff
 
 Longer retention provides a larger recovery window but can increase
 historical storage. Balance recovery objectives, incident detection
@@ -463,11 +457,9 @@ A strong recovery pattern is:
 Production Object → Historical Point → Zero-Copy Recovery Clone →
 Validation → Selective Restoration.
 
-## 56.52 Time Travel and Transactions
+## 56.52 Time Travel and transactions
 
-The recovery objective is usually to recover the damage while preserving
-valid subsequent changes, not simply restore the entire table to the
-past.
+Prepare recovery tables and clones before BEGIN TRANSACTION. Snowflake DDL can implicitly commit an active transaction. Within the corrective transaction, use only the reviewed DML and validation queries. Roll back explicitly on errors or unexpected results. A rollback cannot undo an earlier committed change. Keep an independent recovery plan for issues discovered after commit.
 
 ## 56.53 Stop Writes or Keep Writes Running?
 
@@ -487,11 +479,18 @@ Investigate retention expiration, incorrect timestamps, wrong objects,
 lifecycle changes, object-type limitations, retention configuration, and
 incorrect statement IDs.
 
-## 56.56 Recovery Privileges
+## 56.56 Recovery privileges
 
-Ensure recovery roles can inspect query history, read affected objects,
-create recovery objects, clone where required, restore dropped objects
-where authorized, and perform controlled restoration.
+| Operation | Access to verify |
+|---|---|
+| Historical table query | SELECT on the affected table, parent access and warehouse access |
+| Table clone | SELECT on the source and CREATE TABLE in the destination schema, with parent access |
+| UNDROP TABLE | CREATE TABLE in the original schema and required parent access |
+| UNDROP SCHEMA | CREATE SCHEMA in the original database |
+| UNDROP DATABASE | CREATE DATABASE on the account |
+| Corrective DML | Only the required privileges on the authorized destination |
+
+Separate evidence collection from corrective writes. Check the effective role and policy-filtered visibility before treating a missing row as deleted.
 
 ## 56.57 Time Travel Recovery Role
 
@@ -516,27 +515,15 @@ Verify Time Travel availability → Create historical recovery clone/table
 → Validate recovered state → Determine affected records → Restore
 selectively → Validate production/application → Monitor → Document RCA.
 
-## 56.60 Accidental DELETE Recovery Runbook
+## 56.60 Accidental DELETE recovery runbook
 
-1.  Stop the faulty process.
-2.  Identify and capture the query ID.
-3.  Confirm historical state.
-4.  Create a recovery object.
-5.  Validate current versus historical data.
-6.  Restore only missing records.
-7.  Validate production and downstream applications.
-8.  Monitor.
-9.  Document root cause and preventive actions.
-
-Example:
-
-``` sql
-CREATE TABLE CUSTOMER_RECOVERY
-CLONE CUSTOMER
-BEFORE (
-    STATEMENT => '<QUERY_ID>'
-);
-```
+1. Contain the faulty job and record its commit scope, query ID and affected population.
+2. Verify retention and preserve the BEFORE state in an isolated workspace.
+3. Compare BEFORE and AT keys. Match candidates to independent job or audit evidence.
+4. Exclude re-created keys, later authorized deletions and unresolved conflicts.
+5. Coordinate writers and rehearse the exact repair with rollback. Recheck eligibility immediately before execution.
+6. Restore approved keys only. Validate row-level values, totals, application access and downstream replay.
+7. Record recovery time and preventive actions. Retire recovery copies after sign-off.
 
 ## 56.61 Accidental UPDATE Recovery Runbook
 
@@ -602,60 +589,134 @@ policies, transient object usage, Time Travel storage, high-churn
 tables, recovery privileges, recovery runbooks, recovery testing, and
 incident detection latency.
 
-## 56.66 Recovery Drill
+## 56.66 Recovery drill — protect later changes
 
-``` sql
-CREATE TABLE TT_RECOVERY_TEST (
-    ID NUMBER,
-    STATUS VARCHAR
-);
+**Sandbox only.** Use a fresh session with AUTOCOMMIT enabled, an approved warehouse and an existing, isolated permanent database and schema. Run statements individually. Use unique names throughout. Stop on any creation error or unexpected output. No other writer should access these tables. Compute and retained storage may incur charges.
 
-INSERT INTO TT_RECOVERY_TEST
-VALUES
-    (1, 'ACTIVE'),
-    (2, 'ACTIVE'),
-    (3, 'ACTIVE');
-
-DELETE FROM TT_RECOVERY_TEST
-WHERE ID = 2;
-```
-
-Capture the DELETE query ID, then (run this drill only in a dedicated non-production schema with a unique table name; avoid collisions with existing objects):
-
-``` sql
-SELECT *
-FROM TT_RECOVERY_TEST
-BEFORE (
-    STATEMENT => '<DELETE_QUERY_ID>'
-);
-
-CREATE TABLE TT_RECOVERY_TEST_RESTORE
-CLONE TT_RECOVERY_TEST
-BEFORE (
-    STATEMENT => '<DELETE_QUERY_ID>'
-);
-
-SELECT *
-FROM TT_RECOVERY_TEST_RESTORE
-ORDER BY ID;
-```
-
-After verifying the drill and recording evidence, remove **only these lab-owned objects**:
+### 1. Confirm context and create synthetic records
 
 ```sql
-DROP TABLE IF EXISTS TT_RECOVERY_TEST_RESTORE;
-DROP TABLE IF EXISTS TT_RECOVERY_TEST;
+SELECT CURRENT_ACCOUNT(), CURRENT_ROLE(), CURRENT_DATABASE(),
+       CURRENT_SCHEMA(), CURRENT_WAREHOUSE();
+SHOW PARAMETERS LIKE 'AUTOCOMMIT' IN SESSION;
+
+CREATE TABLE TT56_SOURCE (id NUMBER, status VARCHAR)
+  DATA_RETENTION_TIME_IN_DAYS = 1;
+
+INSERT INTO TT56_SOURCE (id, status)
+VALUES (1, 'ACTIVE'), (2, 'ACTIVE'), (3, 'ACTIVE');
+
+SELECT id, status FROM TT56_SOURCE ORDER BY id;
 ```
 
-Note that dropping permanent lab tables may retain historical bytes during the configured Time Travel and Fail-safe windows.
+Confirm three distinct IDs and start the recovery timer. The next DELETE simulates the incident.
 
-## 56.67 Recovery Drill Acceptance Criteria
+### 2. Capture the incident ID
 
-The drill passes when the destructive query is identified, query ID
-captured, historical data queried, recovery object created, deleted
-record verified, restoration method documented, privileges confirmed,
-recovery time measured, AT versus BEFORE understood, and cleanup
-completed.
+```sql
+DELETE FROM TT56_SOURCE WHERE id = 2;
+SELECT LAST_QUERY_ID() AS delete_query_id;
+```
+
+Run the SELECT immediately after the DELETE in the same session. Copy the DELETE ID from the result and verify it in query history. Intervening statements, including client-generated statements, can change LAST_QUERY_ID(). Substitute that same ID for every `<DELETE_QUERY_ID>` below. Retain the single quotes. Expect one deletion.
+
+### 3. Simulate legitimate activity
+
+```sql
+UPDATE TT56_SOURCE SET status = 'VERIFIED' WHERE id = 1;
+DELETE FROM TT56_SOURCE WHERE id = 3;
+INSERT INTO TT56_SOURCE (id, status) VALUES (4, 'NEW');
+
+SELECT id, status FROM TT56_SOURCE ORDER BY id;
+```
+
+Expect only 1 VERIFIED and 4 NEW. The later deletion of ID 3 is intentional.
+
+### 4. Verify both sides of the incident
+
+```sql
+SELECT id, status FROM TT56_SOURCE
+  BEFORE (STATEMENT => '<DELETE_QUERY_ID>') ORDER BY id;
+
+SELECT id, status FROM TT56_SOURCE
+  AT (STATEMENT => '<DELETE_QUERY_ID>') ORDER BY id;
+
+CREATE TABLE TT56_BEFORE CLONE TT56_SOURCE
+  BEFORE (STATEMENT => '<DELETE_QUERY_ID>');
+
+SELECT id, status FROM TT56_BEFORE ORDER BY id;
+```
+
+Expect IDs 1, 2, 3 before the incident and in the clone. Expect IDs 1, 3 at the incident. Comparing only the clone with the current table would incorrectly suggest recovering both 2 and 3.
+
+### 5. Build and verify the candidate set
+
+```sql
+CREATE TABLE TT56_CANDIDATES AS
+SELECT b.id, b.status
+FROM TT56_BEFORE b
+WHERE NOT EXISTS (
+    SELECT 1 FROM TT56_SOURCE AT (STATEMENT => '<DELETE_QUERY_ID>') a
+    WHERE a.id = b.id
+)
+AND NOT EXISTS (
+    SELECT 1 FROM TT56_SOURCE c WHERE c.id = b.id
+);
+
+SELECT id, status FROM TT56_CANDIDATES ORDER BY id;
+```
+
+Proceed only with exactly one row, 2 ACTIVE. The drill’s known incident key is a second safeguard.
+
+### 6. Rehearse and roll back
+
+```sql
+BEGIN TRANSACTION;
+
+INSERT INTO TT56_SOURCE (id, status)
+SELECT r.id, r.status FROM TT56_CANDIDATES r
+WHERE r.id = 2 AND r.status = 'ACTIVE'
+  AND NOT EXISTS (SELECT 1 FROM TT56_SOURCE c WHERE c.id = r.id);
+
+SELECT id, status FROM TT56_SOURCE ORDER BY id;
+```
+
+Check that exactly one row was inserted. Expect 1 VERIFIED, 2 ACTIVE and 4 NEW. If any transaction step fails, issue ROLLBACK before troubleshooting. End the first rehearsal with the following statements even when the results are correct.
+
+```sql
+ROLLBACK;
+SELECT id, status FROM TT56_SOURCE ORDER BY id;
+```
+
+Expect the original post-incident state of 1 VERIFIED and 4 NEW. To complete the repair, repeat only the BEGIN, INSERT and SELECT block above. After the same three rows pass validation, run `COMMIT;` in that session. On any discrepancy run `ROLLBACK;` instead. Keep all DDL outside this transaction.
+
+### 7. Verify and clean up
+
+```sql
+SELECT id, status FROM TT56_SOURCE ORDER BY id;
+```
+
+Record the committed result and elapsed time. Confirm the three expected records before cleanup. Check the account, database, schema and creation records again. Remove only objects created successfully for this drill. Skip any object of uncertain ownership.
+
+```sql
+DROP TABLE TT56_CANDIDATES;
+DROP TABLE TT56_BEFORE;
+DROP TABLE TT56_SOURCE;
+```
+
+Check the live table inventory. Historical versions can remain during Time Travel and Fail-safe.
+
+## 56.67 Recovery drill acceptance criteria
+
+| Checkpoint | Expected IDs | Evidence |
+|---|---|---|
+| BEFORE and clone | 1, 2, 3 | Verified DELETE ID and matching pre-change data |
+| AT | 1, 3 | ID 2 alone was removed |
+| Current and after rehearsal rollback | 1, 4 | Legitimate later activity remains |
+| Candidate set | 2 | One ACTIVE record |
+| After commit | 1, 2, 4 | VERIFIED, ACTIVE, NEW respectively |
+
+Pass only after confirming no duplicates, no resurrection of ID 3, rollback behavior, committed results and cleanup. Record the actual recovery duration against the recovery objective. Static review cannot establish a passing drill.
 
 ## 56.68 Time Travel Decision Tree
 
@@ -665,33 +726,13 @@ object, validate, and selectively restore. For dropped objects,
 determine whether they remain within retention and use UNDROP where
 supported.
 
-## 56.69 Production Scenario
+## 56.69 Production scenario
 
-Assume an ETL deployment executes:
+A pipeline accidentally removes records from multiple source systems when the approved scope covered one batch. Stop the faulty job and obtain the approved batch manifest. Preserve the historical state in a restricted recovery schema.
 
-``` sql
-DELETE FROM PROD_DB.EMPI.PATIENT
-WHERE SOURCE_SYSTEM IS NOT NULL;
-```
+Compare keys using the full tenant, source and record identifiers. Exclude records whose deletion was authorized, then replay the subsequent change history to find legitimate updates, reinsertions and erasure requests. Route ambiguous keys to the data owner. Keep sensitive records out of tickets and shared query logs.
 
-instead of the intended narrow condition.
-
-Recommended response:
-
-1.  Disable the faulty ETL.
-2.  Capture the DELETE query ID.
-3.  Verify the historical PATIENT table.
-4.  Create a recovery clone.
-5.  Compare current versus historical keys.
-6.  Identify the deleted population.
-7.  Check legitimate writes since the incident.
-8.  Restore only missing records.
-9.  Validate counts and application behavior.
-10. Resume the pipeline and monitor.
-
-Do not immediately replace the entire production table with a historical
-version because valid changes may have occurred after the destructive
-statement.
+Serialize the repair with affected writers, validate per-source totals and sample application reads, then restart the pipeline from a verified checkpoint. Confirm downstream consumers processed each correction exactly once or deduplicated retries.
 
 ## 56.70 Time Travel Production Standards
 
@@ -774,4 +815,23 @@ After completing this chapter, you should be able to:
 -   Perform Time Travel recovery drills.
 -   Validate recovery readiness.
 
-**Chapter 56 --- Snowflake Time Travel: Complete**
+### Snowflake documentation
+
+- [AT and BEFORE](https://docs.snowflake.com/en/sql-reference/constructs/at-before)
+- [Historical cloning](https://docs.snowflake.com/en/sql-reference/sql/create-clone)
+- [UNDROP TABLE](https://docs.snowflake.com/en/sql-reference/sql/undrop-table)
+- [UNDROP SCHEMA](https://docs.snowflake.com/en/sql-reference/sql/undrop-schema)
+- [UNDROP DATABASE](https://docs.snowflake.com/en/sql-reference/sql/undrop-database)
+- [Retention parameters](https://docs.snowflake.com/en/sql-reference/parameters)
+- [Query history functions](https://docs.snowflake.com/en/sql-reference/functions/query_history)
+- [Account Usage query history](https://docs.snowflake.com/en/sql-reference/account-usage/query_history)
+- [LAST_QUERY_ID](https://docs.snowflake.com/en/sql-reference/functions/last_query_id)
+- [Transactions](https://docs.snowflake.com/en/sql-reference/transactions)
+- [SHOW TABLES](https://docs.snowflake.com/en/sql-reference/sql/show-tables)
+- [SHOW PARAMETERS](https://docs.snowflake.com/en/sql-reference/sql/show-parameters)
+- [Table storage metrics](https://docs.snowflake.com/en/sql-reference/account-usage/table_storage_metrics)
+- [Time Travel](https://docs.snowflake.com/en/user-guide/data-time-travel)
+- [Fail-safe](https://docs.snowflake.com/en/user-guide/data-failsafe)
+- [Temporary and transient tables](https://docs.snowflake.com/en/user-guide/tables-temp-transient)
+
+Next up is [Chapter 57 — Snowflake Fail-safe](57-snowflake-fail-safe.md).
