@@ -1,19 +1,18 @@
-# Chapter 58 --- Snowflake Zero-Copy Cloning
+# Chapter 58 — Snowflake Zero-Copy Cloning
 
 ## 58.1 Overview
 
-Snowflake Zero-Copy Cloning allows supported Snowflake objects to be
-cloned quickly without physically copying all underlying data at clone
-creation time. It is useful for development/testing, production
-troubleshooting, data recovery, release validation, ETL testing,
-schema-change testing, incident investigation, and temporary
-production-like environments.
+A Snowflake clone gives you a writable copy of supported objects at a chosen point in time. This chapter focuses on standard Snowflake tables, schemas and databases. You will verify independent writes, inspect privileges and distinguish recovery candidates from valid later changes.
 
-## 58.2 Why It Is Called Zero-Copy
+**Review status** — Technical, editorial and static SQL review completed. Live execution, access tests and recovery validation remain deferred.
 
-Traditional cloning copies every block. Snowflake primarily creates new
-clone metadata that references existing immutable micro-partitions,
-making initial clone creation fast.
+**Synthetic drill.** Follow sections 58.6–58.7, 58.13–58.14, 58.18, 58.21–58.23 and 58.25–58.26. Run the permissions check in 58.56 before cleanup in 58.38. All other examples are separate references. Use [Chapter 56](56-snowflake-time-travel.md) for transaction and recovery prerequisites.
+
+**Production response.** Start with sections 58.57–58.61. Creating a clone can expose the complete source dataset. Check destination access before creation.
+
+## 58.2 Why it is called zero-copy
+
+When a standard table is cloned, Snowflake creates a separate object whose metadata initially references the same immutable micro-partitions. The clone can therefore represent a large table without rewriting every row. Different object types and staged files have separate cloning rules.
 
 ## 58.3 Zero-Copy Does Not Mean Zero Storage Forever
 
@@ -26,49 +25,65 @@ consumption can grow.
 Existing unchanged micro-partitions can remain shared while new source
 or clone modifications create separate micro-partitions.
 
-## 58.5 Clone Independence
+## 58.5 What is independent?
 
-After creation, the clone is logically independent. Changes made to the
-clone do not automatically modify the source, and later source changes
-do not automatically appear in the clone.
+Changes to stored table data on either side do not propagate automatically. Dependencies require separate review. A fully qualified reference in a cloned pipeline can still target the original table. Logical independence of the data alone cannot prevent a test job from writing to a live system.
 
-## 58.6 Basic Table Clone
+## 58.6 Drill — prepare a synthetic source
 
-``` sql
-CREATE TABLE CUSTOMER_DEV
-CLONE CUSTOMER;
+Use a fresh session in a dedicated permanent sandbox schema with AUTOCOMMIT enabled. Replace LAB_DB.CLONE_LAB throughout the drill with your approved sandbox database and schema. Use unique table names and update the quoted filters too. Check existing and future grants before creating anything. Run statements individually and stop on errors or unexpected results.
+
+```sql
+SELECT CURRENT_ACCOUNT(), CURRENT_ROLE(), CURRENT_WAREHOUSE();
+SHOW PARAMETERS LIKE 'AUTOCOMMIT' IN SESSION;
+SHOW FUTURE GRANTS IN SCHEMA LAB_DB.CLONE_LAB;
+SHOW TABLES IN SCHEMA LAB_DB.CLONE_LAB;
 ```
 
-Validate:
+Use a role with access to the parent objects, CREATE TABLE on the destination schema and an approved warehouse. Confirm the source and target names are unused. Record each successful creation for cleanup.
 
-``` sql
-SELECT COUNT(*)
-FROM CUSTOMER_DEV;
+```sql
+CREATE TABLE LAB_DB.CLONE_LAB.C58_SOURCE (
+    id NUMBER NOT NULL,
+    status VARCHAR
+) DATA_RETENTION_TIME_IN_DAYS = 1;
+
+INSERT INTO LAB_DB.CLONE_LAB.C58_SOURCE (id, status)
+VALUES (1, 'ACTIVE'), (2, 'ACTIVE'), (3, 'ACTIVE');
 ```
 
-## 58.7 Fully Qualified Clone
+Expect three inserted rows. Keep other writers out of the sandbox. Complete the drill within the retention window. Compute and retained storage can incur charges.
 
-``` sql
-CREATE TABLE DEV_DB.CUSTOMER.CUSTOMER_DEV
-CLONE PROD_DB.CUSTOMER.CUSTOMER;
+## 58.7 Drill — create a current table clone
+
+```sql
+CREATE TABLE LAB_DB.CLONE_LAB.C58_COPY
+CLONE LAB_DB.CLONE_LAB.C58_SOURCE;
 ```
 
-Use fully qualified names in production operations to reduce context
-mistakes.
+Both objects should now contain IDs 1, 2 and 3. Skip the optional container examples and continue to section 58.13.
 
-## 58.8 Clone a Schema
+## 58.8 Optional schema clone
 
-``` sql
-CREATE SCHEMA DEV_DB.CUSTOMER
-CLONE PROD_DB.CUSTOMER;
+Use only a preapproved synthetic schema and an unused destination. This example is independent of the table drill.
+
+```sql
+CREATE SCHEMA LAB_DB.RELEASE_REVIEW
+CLONE LAB_DB.SYNTHETIC_RELEASE;
 ```
 
-## 58.9 Clone a Database
+Inventory supported child objects and compare with the source. Check external references in views, sequences, pipes and procedures. Keep outbound integrations isolated before testing.
 
-``` sql
-CREATE DATABASE PROD_DB_CLONE
-CLONE PROD_DB;
+## 58.9 Optional database clone
+
+Use this wider scope only when the test needs multiple related schemas. Verify the source is sanitized, the destination is unused and the operator has the required privileges.
+
+```sql
+CREATE DATABASE LAB_RELEASE_REVIEW
+CLONE LAB_SYNTHETIC_SOURCE;
 ```
+
+The database clone can include existing privileges on child objects. Review container access before granting USAGE. Record a separate owner, expiration and cleanup plan for this database.
 
 ## 58.10 Database Clone Use Cases
 
@@ -82,28 +97,43 @@ Use clear names such as `CUSTOMER_DEV_CLONE`,
 `CUSTOMER_RECOVERY_INC12345`, `PROD_DB_RELEASE_20261006`, or
 `CUSTOMER_PRE_MIGRATION`.
 
-## 58.12 Clone Ownership
+## 58.12 Privileges and ownership
 
-A clone is a new Snowflake object. Validate ownership, roles, grants,
-future grants, managed-access behavior, and downstream dependencies.
+For an individual table clone, verify SELECT on the source, CREATE TABLE in the target schema and required parent access. For database cloning, check source USAGE and account CREATE DATABASE. For schema cloning, check source access and CREATE SCHEMA on the destination database. Managed access schemas have additional grant administration rules.
 
-## 58.13 Inspect Clone
+| Creation choice | Access to review |
+|---|---|
+| New table clone without COPY GRANTS | Explicit source table grants are omitted. Applicable future grants in the destination can take effect. |
+| New table clone with COPY GRANTS | Source privileges except OWNERSHIP are copied. The new table does not inherit the schema’s future grants at creation. |
+| Database or schema clone using defaults | The source container’s own grants are omitted. Child objects can retain grants from the source. |
 
-``` sql
-SHOW TABLES LIKE 'CUSTOMER_DEV';
-SHOW SCHEMAS LIKE 'CUSTOMER';
-SHOW DATABASES LIKE 'PROD_DB_CLONE';
+The creating role normally owns a newly cloned table. Avoid replacing existing objects during recovery. Replacement can change which object supplies copied privileges.
+
+## 58.13 Drill — inspect the clone
+
+```sql
+SHOW TABLES IN SCHEMA LAB_DB.CLONE_LAB
+  ->> SELECT "name", "kind", "owner", "retention_time"
+      FROM $1 WHERE "name" IN ('C58_SOURCE', 'C58_COPY');
+
+SHOW GRANTS ON TABLE LAB_DB.CLONE_LAB.C58_COPY;
 ```
 
-## 58.14 Validate Clone Data
+Expect two table names, the intended owner and at least one day of effective retention. Stop if the copy grants access outside the approved sandbox.
 
-``` sql
-SELECT COUNT(*)
-FROM PROD_DB.CUSTOMER.CUSTOMER;
+## 58.14 Drill — demonstrate independent writes
 
-SELECT COUNT(*)
-FROM DEV_DB.CUSTOMER.CUSTOMER_DEV;
+```sql
+UPDATE LAB_DB.CLONE_LAB.C58_COPY
+SET status = NULL WHERE id = 1;
+
+SELECT s.id, s.status AS source_status, c.status AS copy_status
+FROM LAB_DB.CLONE_LAB.C58_SOURCE s
+JOIN LAB_DB.CLONE_LAB.C58_COPY c ON c.id = s.id
+WHERE s.status IS DISTINCT FROM c.status;
 ```
+
+Expect exactly one difference, ID 1 with ACTIVE in the source and NULL in the copy. IS DISTINCT FROM detects the NULL transition that a simple inequality would miss.
 
 ## 58.15 Clone Validation Checklist
 
@@ -117,30 +147,34 @@ Zero-copy cloning becomes especially useful when combined with Time
 Travel because clones can represent historical states within the
 applicable retention window.
 
-## 58.17 Clone at a Timestamp
+## 58.17 Optional historical clone by timestamp
 
-``` sql
-CREATE TABLE CUSTOMER_RECOVERY
-CLONE CUSTOMER
-AT (
-    TIMESTAMP => '2026-10-06 10:00:00'::TIMESTAMP
-);
+Replace the placeholder with a verified timestamp including its UTC offset. Use a point after creation of the source and within its available history. Choose a unique destination.
+
+```sql
+CREATE TABLE LAB_DB.CLONE_LAB.C58_AT_TIME
+CLONE LAB_DB.CLONE_LAB.C58_SOURCE
+AT (TIMESTAMP => '<VERIFIED_TIMESTAMP_WITH_OFFSET>'::TIMESTAMP_TZ);
 ```
 
-## 58.18 Clone Before a Statement
+Record the chosen point and validate it with a historical SELECT before relying on the result. This optional clone is outside the drill cleanup list.
 
-``` sql
-CREATE TABLE CUSTOMER_RECOVERY
-CLONE CUSTOMER
-BEFORE (
-    STATEMENT => '<QUERY_ID>'
-);
+## 58.18 Drill — capture a committed deletion
+
+The following statement removes only synthetic ID 2. In the same session, run the second statement immediately afterward.
+
+```sql
+DELETE FROM LAB_DB.CLONE_LAB.C58_SOURCE WHERE id = 2;
+SELECT LAST_QUERY_ID() AS delete_query_id;
 ```
 
-## 58.19 Why BEFORE STATEMENT Is Valuable
+Verify one deletion and confirm the ID belongs to the DELETE in query history. Other client statements or child statements can change LAST_QUERY_ID(). Substitute the verified ID for every `<DELETE_QUERY_ID>` in the drill, retaining the single quotes.
 
-Using the destructive query ID targets the state immediately before the
-statement and reduces timestamp ambiguity.
+## 58.19 Understand the statement boundary
+
+BEFORE refers to the instant just before the referenced statement completes. Other transactions committed during its execution may already be visible. AT includes changes at the boundary. This drill uses a single autocommitted DELETE. For multi-statement transactions, verify the commit boundary and rollback status independently.
+
+Statement IDs must refer to queries from the last 14 days. An older retained version may still be accessible by a verified timestamp. Neither option extends retention.
 
 ## 58.20 Recovery Clone Pattern
 
@@ -148,122 +182,125 @@ Incident → identify destructive query → create historical clone →
 validate → compare with current production → identify affected records →
 selectively restore.
 
-## 58.21 Accidental DELETE Recovery
+## 58.21 Drill — preserve later valid work
 
-``` sql
-CREATE TABLE PROD_DB.EMPI.PATIENT_RECOVERY_INC12345
-CLONE PROD_DB.EMPI.PATIENT
-BEFORE (
-    STATEMENT => '<DELETE_QUERY_ID>'
-);
+Simulate a later authorized deletion, an update and a new record. Then create a historical clone at the pre-incident boundary.
+
+```sql
+DELETE FROM LAB_DB.CLONE_LAB.C58_SOURCE WHERE id = 3;
+UPDATE LAB_DB.CLONE_LAB.C58_SOURCE SET status = 'VERIFIED' WHERE id = 1;
+INSERT INTO LAB_DB.CLONE_LAB.C58_SOURCE (id, status) VALUES (4, 'NEW');
+
+CREATE TABLE LAB_DB.CLONE_LAB.C58_BEFORE
+CLONE LAB_DB.CLONE_LAB.C58_SOURCE
+BEFORE (STATEMENT => '<DELETE_QUERY_ID>');
 ```
 
-## 58.22 Compare Current and Recovery Data
+The original C58_COPY is unsuitable as a clean recovery source because its ID 1 was modified in section 58.14.
 
-``` sql
-SELECT COUNT(*)
-FROM PROD_DB.EMPI.PATIENT;
+## 58.22 Drill — compare three states
 
-SELECT COUNT(*)
-FROM PROD_DB.EMPI.PATIENT_RECOVERY_INC12345;
+```sql
+SELECT 'BEFORE' AS version_label, id, status FROM LAB_DB.CLONE_LAB.C58_BEFORE
+UNION ALL
+SELECT 'AT', id, status FROM LAB_DB.CLONE_LAB.C58_SOURCE
+  AT (STATEMENT => '<DELETE_QUERY_ID>')
+UNION ALL
+SELECT 'CURRENT', id, status FROM LAB_DB.CLONE_LAB.C58_SOURCE
+ORDER BY 1, 2;
 ```
 
-Identify missing records:
+| State | Expected IDs | Interpretation |
+|---|---|---|
+| BEFORE | 1, 2, 3 | All three were ACTIVE. |
+| AT | 1, 3 | Only ID 2 was deleted by the incident. |
+| CURRENT | 1, 4 | ID 1 is VERIFIED and ID 4 is NEW. |
 
-``` sql
-SELECT r.*
-FROM PROD_DB.EMPI.PATIENT_RECOVERY_INC12345 r
-LEFT JOIN PROD_DB.EMPI.PATIENT p
-    ON p.PATIENT_ID = r.PATIENT_ID
-WHERE p.PATIENT_ID IS NULL;
+Both AT and CURRENT have two rows. Comparing counts alone would miss the change in identity.
+
+## 58.23 Drill — identify candidates without writing to the source
+
+```sql
+WITH after_delete AS (
+    SELECT id FROM LAB_DB.CLONE_LAB.C58_SOURCE
+      AT (STATEMENT => '<DELETE_QUERY_ID>')
+)
+SELECT b.id, b.status
+FROM LAB_DB.CLONE_LAB.C58_BEFORE b
+WHERE NOT EXISTS (SELECT 1 FROM after_delete a WHERE a.id = b.id)
+  AND NOT EXISTS (SELECT 1 FROM LAB_DB.CLONE_LAB.C58_SOURCE c
+                  WHERE c.id = b.id)
+ORDER BY b.id;
 ```
 
-## 58.23 Restore Missing Records
-
-**Illustrative SQL only — not a production-ready recovery command.** Before writing to production, identify the precise incident-affected keys, validate uniqueness and null handling for `PATIENT_ID`, explicitly map the columns, reconcile post-incident changes, coordinate concurrent writers, and obtain the Data Owner/application approval. An anti-join cannot prevent duplicates in the recovery source or handle subsequent legitimate updates. Execute a reviewed, bounded transaction with a rollback plan.
-
-``` sql
-INSERT INTO PROD_DB.EMPI.PATIENT
-SELECT r.*
-FROM PROD_DB.EMPI.PATIENT_RECOVERY_INC12345 r
-WHERE NOT EXISTS (
-    SELECT 1
-    FROM PROD_DB.EMPI.PATIENT p
-    WHERE p.PATIENT_ID = r.PATIENT_ID
-);
-```
-
-Adapt recovery SQL to actual business keys and schema.
+Expect only 2 ACTIVE. Comparing the clone against current rows alone would also return ID 3, a legitimate deletion. Keep this result as a review list. In production, validate unique non-null keys, full tenant scope, the incident manifest and later authorized removals. An absent key can still be ineligible for restoration.
 
 ## 58.24 Do Not Blindly Replace Production
 
 A historical clone should not automatically replace the entire
 production object because valid post-incident writes may exist.
 
-## 58.25 Accidental UPDATE Recovery
+## 58.25 Drill — rehearse the repair on a separate clone
 
-``` sql
-CREATE TABLE CUSTOMER_RECOVERY
-CLONE CUSTOMER
-BEFORE (
-    STATEMENT => '<UPDATE_QUERY_ID>'
-);
+Clone the current state first. Apply the one confirmed synthetic key to the rehearsal object only. Run the insert once and check that exactly one row was inserted.
+
+```sql
+CREATE TABLE LAB_DB.CLONE_LAB.C58_REHEARSAL
+CLONE LAB_DB.CLONE_LAB.C58_SOURCE;
+
+INSERT INTO LAB_DB.CLONE_LAB.C58_REHEARSAL (id, status)
+SELECT b.id, b.status FROM LAB_DB.CLONE_LAB.C58_BEFORE b
+WHERE b.id = 2 AND b.status = 'ACTIVE'
+  AND NOT EXISTS (SELECT 1 FROM LAB_DB.CLONE_LAB.C58_REHEARSAL r
+                  WHERE r.id = b.id);
 ```
 
-## 58.26 Compare Updated Values
+The literal ID is specific to the drill. A live repair needs a reviewed key set, coordinated writers, explicit columns, a rollback plan and owner authorization.
 
-``` sql
-SELECT
-    c.CUSTOMER_ID,
-    c.STATUS AS CURRENT_STATUS,
-    r.STATUS AS PREVIOUS_STATUS
-FROM CUSTOMER c
-JOIN CUSTOMER_RECOVERY r
-    ON c.CUSTOMER_ID = r.CUSTOMER_ID
-WHERE c.STATUS <> r.STATUS;
+## 58.26 Drill — validate the rehearsal
+
+```sql
+SELECT 'REHEARSAL' AS object_label, id, status
+FROM LAB_DB.CLONE_LAB.C58_REHEARSAL
+UNION ALL
+SELECT 'SOURCE', id, status FROM LAB_DB.CLONE_LAB.C58_SOURCE
+ORDER BY 1, 2;
 ```
 
-## 58.27 Clone Before a Deployment
+Expect exactly five rows across the two objects. The rehearsal contains 1 VERIFIED, 2 ACTIVE and 4 NEW. The source still contains 1 VERIFIED and 4 NEW. Neither contains ID 3.
 
-``` sql
-CREATE TABLE CUSTOMER_PRE_MIGRATION
-CLONE CUSTOMER;
-```
+For a faulty UPDATE, compare BEFORE, AT and current values using IS DISTINCT FROM. Preserve newer changes and check intervening audit records even when the current value matches the faulty one. See section 56.31 for a worked comparison.
 
-Use the clone for comparison and recovery validation during risky data
-migrations.
+## 58.27 Pre-deployment comparison
 
-## 58.28 Clone Before Large ETL Changes
+Record the migration version, source object IDs, freeze point, row counts and key-level checks. Create an isolated baseline before the deployment and use a separate writable clone for testing. Protect the baseline from test jobs. A rollback that restores old data must also reconcile writes made after that baseline.
 
-``` sql
-CREATE DATABASE PROD_DB_PRE_ETL_CHANGE
-CLONE PROD_DB;
-```
+## 58.28 ETL dependencies to inspect before testing
 
-Use the clone for row-count, schema, query, data-quality, and recovery
-validation.
+| Component | Clone behavior and test |
+|---|---|
+| Table load history | Previous load history is absent. A file that was already ingested can load again. Use a controlled manifest and verify idempotency. |
+| Table stages | The cloned table stage starts empty. Verify required test inputs independently. |
+| Named internal stages | Inventory separately. Including them in a container clone requires INCLUDE INTERNAL STAGES. |
+| External tables | Database and schema clones omit them. Identify dependent queries. |
+| Tasks and alerts | When cloned with a container they start suspended. Historical schema cloning can omit tasks. Verify inventory before enabling anything. |
+| Pipes | Container clones omit pipes referencing internal stages. Inspect external-stage pipes for original destinations and auto-ingest state. |
+| Clustering | The clustering key can carry over while Automatic Clustering starts suspended. Account for this during performance tests. |
+| Storage lifecycle policies | Verify and apply the intended policy separately. It is not automatically attached to the clone. |
 
-## 58.29 Development Environment from Production
+Before a test run, check every fully qualified table reference and external endpoint. Use a role unable to write to live systems.
 
-**Do not execute a production-to-development clone without explicit Security/Compliance and Data Owner approval.** Prefer a de-identified, approved non-production source:
+## 58.29 Choose a safe development source
 
-``` sql
--- Replace APPROVED_SANITIZED_SOURCE with a real authorized database.
--- Confirm the destination name is unused before executing.
-CREATE DATABASE DEV_APPROVED_CLONE
-CLONE APPROVED_SANITIZED_SOURCE;
-```
+Prefer a synthetic or de-identified source approved for the target environment. A clone of regulated data can expose the original values immediately through existing grants. Obtain data owner and security approval for any production-derived workspace and keep it within the authorized access boundary.
 
-If a production clone is required, create it only inside an approved access boundary, verify role grants and inherited policies, and confirm downstream sharing, tasks, integrations, and data-exposure controls before allowing use.
+Review schema and database future grants before creation. If isolation cannot be verified, stop and use a sanitized source. Do not rely on masking the clone after granting access.
 
-Production data can contain PII, PHI, financial information, secrets,
-and regulated customer data. A zero-copy clone is still real production
-data.
+## 58.30 Validate policy references
 
-## 58.30 Cloning Does Not Mask Data
+A direct table clone can retain masking and row access policy references from the source. When the policy and table are cloned together in the same container, the reference can point to the cloned policy. A reference outside the cloned scope can continue to use the original policy.
 
-Cloning does not automatically mask, tokenize, anonymize, or remove
-sensitive information. Security controls must be reviewed separately.
+Test an allowed role and a restricted role against synthetic fixtures. Verify visible rows and masked values under each role. A successful owner query establishes neither least privilege nor de-identification.
 
 ## 58.31 Production-to-Development Security Rule
 
@@ -281,20 +318,22 @@ into a lower-trust environment, then restrict access appropriately.
 Unchanged source and clone data can remain shared. Additional storage
 grows as either side changes and creates unique micro-partitions.
 
-## 58.34 Clone-Retained Storage
+## 58.34 Inspect storage ownership
 
-``` sql
-SELECT
-    table_catalog,
-    table_schema,
-    table_name,
-    active_bytes,
-    time_travel_bytes,
-    failsafe_bytes,
-    retained_for_clone_bytes
-FROM snowflake.account_usage.table_storage_metrics
-ORDER BY retained_for_clone_bytes DESC;
+Use an authorized reporting role. The following query ranks owners of retained bytes across the account. Keep object IDs because names can be reused after replacement.
+
+```sql
+SELECT id, clone_group_id, table_catalog, table_schema, table_name,
+       deleted, active_bytes, time_travel_bytes, failsafe_bytes,
+       retained_for_clone_bytes,
+       ROUND(retained_for_clone_bytes / POWER(1024, 3), 3) AS retained_gib
+FROM SNOWFLAKE.ACCOUNT_USAGE.TABLE_STORAGE_METRICS
+WHERE retained_for_clone_bytes > 0
+ORDER BY retained_for_clone_bytes DESC
+LIMIT 100;
 ```
+
+CLONE_GROUP_ID identifies the oldest ancestor. RETAINED_FOR_CLONE_BYTES can include deleted data held by clones or write-once, read-many backups. The result cannot identify every dependent object or predict savings from dropping one clone. An empty result does not rule out shared active partitions.
 
 ## 58.35 Why Dropping Source May Not Release Storage
 
@@ -312,22 +351,20 @@ Uncontrolled clone creation creates storage complexity, security
 exposure, governance problems, confusing lineage, and unnecessary object
 sprawl.
 
-## 58.38 Clone Cleanup
+## 58.38 Drill cleanup
 
-**Destructive commands below are examples, not routine instructions.** Verify the exact fully qualified target, its owner, incident/legal hold status, and dependencies. Require an approved change and never reuse a generic clone name that might belong to another team.
+Complete section 58.56 first. Verify the rehearsal results, account, role, exact object names and creation records against section 58.6. Stop if ownership is uncertain or another workload depends on these tables. Remove only the synthetic tables you created. Skip any statement whose creation step failed.
 
-``` sql
-DROP DATABASE DEV_PROD_CLONE;
+```sql
+DROP TABLE LAB_DB.CLONE_LAB.C58_REHEARSAL;
+DROP TABLE LAB_DB.CLONE_LAB.C58_BEFORE;
+DROP TABLE LAB_DB.CLONE_LAB.C58_COPY;
+DROP TABLE LAB_DB.CLONE_LAB.C58_SOURCE;
+
+SHOW TABLES IN SCHEMA LAB_DB.CLONE_LAB;
 ```
 
-or:
-
-``` sql
-DROP TABLE CUSTOMER_RECOVERY_INC12345;
-```
-
-Do not remove recovery clones until incident validation and evidence
-requirements are satisfied.
+Verify that the four live names are absent. Historical storage can remain. Optional timestamp, schema and database examples require separate inventory and approved cleanup. Never drop a whole container to remove a single test table.
 
 ## 58.39 Clone Cleanup Checklist
 
@@ -356,19 +393,13 @@ Performance depends on warehouse size, cache state, concurrency, query
 history, data changes, cluster behavior, and configuration. A clone
 alone does not reproduce the entire production workload.
 
-## 58.44 Clone for Query Optimization
+## 58.44 Query optimization tests
 
-Clone production data, use an isolated warehouse, test SQL changes,
-compare results/runtime, and deploy only validated optimizations.
+Use a representative, approved dataset and an isolated warehouse. Compare output correctness first. Record warehouse size, cache state, concurrent queries, bytes scanned, partition pruning, spill, elapsed time and credits per successful run. Test more than one sample before recommending a production change.
 
-## 58.45 Clone for Schema Migration Testing
+## 58.45 Schema migration testing
 
-``` sql
-CREATE DATABASE PROD_DB_MIGRATION_TEST
-CLONE PROD_DB;
-```
-
-Test schema migrations and backfills against the clone first.
+Use the smallest approved clone scope that contains all dependencies. Apply migrations only to the test target. Verify column types, defaults, constraints, views, policy bindings and application compatibility. Rehearse rollback and a second migration run to expose non-repeatable steps.
 
 ## 58.46 Clone for Release Validation
 
@@ -376,44 +407,29 @@ A release workflow can create a production-like clone, deploy schema
 changes, run integration/validation tests, approve or reject the
 release, then remove the temporary clone.
 
-## 58.47 Clone for Incident Investigation
+## 58.47 Preserve the investigation state
 
-``` sql
-CREATE DATABASE PROD_DB_INC12345
-CLONE PROD_DB;
-```
-
-This can preserve an investigation workspace.
+When an incident affects a single table, capture the current table separately from its pre-incident version. Record each capture time and query ID. If the table is still changing, the current clone reflects only the capture boundary. Preserve later changes through a separate audit trail or replayable source.
 
 ## 58.48 Preserve Incident Evidence
 
 An incident clone can preserve current production state for
 investigation and RCA before remediation changes the environment.
 
-## 58.49 Current Clone vs. Historical Clone
+## 58.49 Choose a current or historical clone
 
-Current:
+| Need | Point to select | Evidence |
+|---|---|---|
+| Test proposed changes | Current approved snapshot | Snapshot time and expected input |
+| Preserve the damaged state | Current snapshot before repair | Capture time and job checkpoints |
+| Recover a committed statement | BEFORE the verified statement | Query ID, commit scope and affected keys |
+| Reconstruct an earlier consistent point | AT an explicit timestamp | UTC boundary and object availability |
 
-``` sql
-CREATE TABLE T_CLONE
-CLONE T;
-```
+Select the required recovery point on the original object when creating the clone. Record that boundary separately from the new clone’s creation time.
 
-Historical:
+## 58.50 Check retention for every required object
 
-``` sql
-CREATE TABLE T_RECOVERY
-CLONE T
-BEFORE (
-    STATEMENT => '<QUERY_ID>'
-);
-```
-
-## 58.50 Clone and Time Travel Retention
-
-Historical cloning requires the desired historical state to remain
-available through Time Travel. Create recovery clones promptly during
-incidents.
+A historical clone must be within the source’s available history and after its creation. A required child table with a shorter retention window can prevent a schema or database clone. IGNORE TABLES WITH INSUFFICIENT DATA RETENTION permits omissions. Use it only for explicitly accepted partial recovery and reconcile the resulting inventory. A successful statement alone cannot establish complete coverage.
 
 ## 58.51 Clone and Fail-safe
 
@@ -442,20 +458,22 @@ failover, account failover, or cross-cloud availability.
 
 `CLONE != MASK`. Security review is mandatory for production clones.
 
-## 58.56 Clone Permissions Review
+## 58.56 Drill — verify grants before cleanup
 
-``` sql
-SHOW GRANTS ON DATABASE DEV_PROD_CLONE;
+```sql
+SHOW GRANTS ON TABLE LAB_DB.CLONE_LAB.C58_COPY;
+SHOW GRANTS ON TABLE LAB_DB.CLONE_LAB.C58_BEFORE;
+SHOW GRANTS ON TABLE LAB_DB.CLONE_LAB.C58_REHEARSAL;
+SHOW FUTURE GRANTS IN SCHEMA LAB_DB.CLONE_LAB;
 ```
 
-Inspect subordinate objects as required and ensure only intended roles
-can access the clone.
+Compare the recorded owner and grantees with the intended role list. Check parent USAGE, inherited roles and effective access, including database-level future grants. For managed access schemas, coordinate changes with the schema owner or authorized grants administrator. Record unexpected permissions before returning to section 58.38.
 
 ## 58.57 Clone Production Runbook
 
 1.  Define clone purpose.
 2.  Identify source object.
-3.  Choose current vs. historical clone.
+3.  Choose current vs. historical clone.
 4.  Validate Time Travel if historical.
 5.  Review sensitive-data classification.
 6.  Determine target environment.
@@ -494,27 +512,26 @@ broad administrative grants as a shortcut.
 
 ## 58.61 Clone Troubleshooting --- Unexpected Data
 
-Verify current vs. historical clone, query ID, timestamp/time zone,
+Verify current vs. historical clone, query ID, timestamp/time zone,
 source object, multi-object impact, and writes surrounding the selected
 recovery point.
 
-## 58.62 Clone Troubleshooting --- Storage Higher Than Expected
+## 58.62 Investigate growth within a clone family
 
-Investigate clone age, source/clone changes, large UPDATE/MERGE
-operations, dropped source objects, retained partitions, and old clones.
+Use the group ID from section 58.34 or a verified source inventory. Replace the sample number. Include dropped versions to avoid losing the original owner from the analysis.
 
-``` sql
-SELECT
-    table_catalog,
-    table_schema,
-    table_name,
-    active_bytes,
-    time_travel_bytes,
-    failsafe_bytes,
-    retained_for_clone_bytes
-FROM snowflake.account_usage.table_storage_metrics
-ORDER BY retained_for_clone_bytes DESC;
+```sql
+SET family_id = 12345;
+
+SELECT id, clone_group_id, table_catalog, table_schema, table_name,
+       deleted, table_created, table_dropped,
+       active_bytes, time_travel_bytes, failsafe_bytes, retained_for_clone_bytes
+FROM SNOWFLAKE.ACCOUNT_USAGE.TABLE_STORAGE_METRICS
+WHERE clone_group_id = $family_id
+ORDER BY table_created, id;
 ```
+
+Compare observations over time. Distinguish newly owned active partitions from retained history. The view can lag by 90 minutes. Match changes with load records, large rewrites, backup retention and clone expiration dates. See [Chapter 53](53-snowflake-storage-cost-analysis.md) for billing reconciliation.
 
 ## 58.63 Clone Inventory Review
 
@@ -545,33 +562,24 @@ Clone creation and cleanup can be automated through CI/CD, Terraform,
 Snowflake CLI, Python, scheduled governance, and incident tooling.
 Automation must include cleanup.
 
-## 58.68 Clone Expiration Policy
+## 58.68 Clone expiration policy
 
-Define expiration by purpose---for example, short-lived
-development/release clones and incident clones retained until
-recovery/RCA evidence is approved.
+Set a review date when a clone is created. For a release clone, use the end of the agreed rollback window. For an incident clone, require recovery validation and evidence release. Automation should report unknown owners, dependencies and holds for manual review. Age alone is insufficient permission to delete.
 
-## 58.69 Production Scenario
+## 58.69 Production scenario — reconcile a faulty MERGE
 
-For a destructive MERGE against `PROD_DB.EMPI.PATIENT`, stop the faulty
-ETL, capture the query ID, create a historical recovery clone before the
-MERGE, optionally preserve current state with another clone, compare
-both versions, identify affected records and legitimate post-incident
-writes, restore selectively, validate the application, collect RCA
-evidence, and remove temporary clones according to policy.
+A deployment touched multiple tenants when the intended scope covered one. Contain the faulty writer and preserve the job manifest, query ID, commit time and subsequent change log. In the approved recovery boundary, capture the pre-change version, the state at the committed change and the current state.
 
-Example:
+| Difference across the incident boundary | Review before applying any fix |
+|---|---|
+| Key existed before and disappeared at the boundary | Confirm it was removed in error and remains eligible after subsequent events. |
+| Key first appeared at the boundary | Verify its origin and downstream use before considering removal. |
+| Same key, different values | Compare each changed field with later writes and business rules. |
+| Duplicate or incomplete key | Isolate the conflict for the owner. |
 
-``` sql
-CREATE TABLE PROD_DB.EMPI.PATIENT_RECOVERY_INC45678
-CLONE PROD_DB.EMPI.PATIENT
-BEFORE (
-    STATEMENT => '<MERGE_QUERY_ID>'
-);
+Use the full tenant and record key. Reconcile valid later activity, including authorized erasure requests. Rehearse on a fresh current-state clone. Compare per-tenant counts, business totals and application reads while keeping sensitive values out of tickets.
 
-CREATE TABLE PROD_DB.EMPI.PATIENT_CURRENT_INC45678
-CLONE PROD_DB.EMPI.PATIENT;
-```
+Coordinate writers, repeat conflict checks and apply an approved bounded repair with rollback criteria. Validate downstream replay and restart from a verified checkpoint. Retain evidence until the incident owner approves cleanup.
 
 ## 58.70 Clone Maturity Model
 
@@ -610,7 +618,7 @@ recovery/application validation, RCA evidence, and cleanup approval.
 ## 58.74 Operational Decision Tree
 
 Determine why a copy is needed. For recovery, decide current
-vs. historical and use `AT`/`BEFORE` as appropriate. For testing, create
+vs. historical and use `AT`/`BEFORE` as appropriate. For testing, create
 a current clone. For development, complete security approval first.
 Validate every clone, set expiration, monitor, and clean up.
 
@@ -659,4 +667,18 @@ troubleshoot historical/permission/storage issues; execute
 clone/recovery runbooks; and explain why cloning is not backup, HA, or
 DR.
 
-**Chapter 58 --- Snowflake Zero-Copy Cloning: Complete**
+### Snowflake documentation
+
+- [Clone syntax and limitations](https://docs.snowflake.com/en/sql-reference/sql/create-clone)
+- [Table creation and COPY GRANTS](https://docs.snowflake.com/en/sql-reference/sql/create-table)
+- [Historical boundaries](https://docs.snowflake.com/en/sql-reference/constructs/at-before)
+- [Table storage metrics](https://docs.snowflake.com/en/sql-reference/account-usage/table_storage_metrics)
+- [Grant inventory](https://docs.snowflake.com/en/sql-reference/sql/show-grants)
+- [Database creation](https://docs.snowflake.com/en/sql-reference/sql/create-database)
+- [Schema creation](https://docs.snowflake.com/en/sql-reference/sql/create-schema)
+- [Last query ID](https://docs.snowflake.com/en/sql-reference/functions/last_query_id)
+- [Cloning considerations](https://docs.snowflake.com/en/user-guide/object-clone)
+- [Time Travel](https://docs.snowflake.com/en/user-guide/data-time-travel)
+- [Storage costs](https://docs.snowflake.com/en/user-guide/cost-understanding-data-storage)
+
+Next up is [Chapter 59 — Snowflake Backup & Recovery Strategies](59-snowflake-backup-recovery-strategies.md).
