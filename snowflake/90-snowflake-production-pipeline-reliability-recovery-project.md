@@ -1,38 +1,12 @@
 # Chapter 90 — Snowflake Production Pipeline Reliability & Recovery Project
 
-## 1. Project Goal
+## 90.1 Recover a customer pipeline without losing a delivery
 
-A production data pipeline is not complete simply because it works when every dependency is healthy.
+A client disconnects just as batch 1 commits. Should the scheduler retry? First check the checkpoint, successful run, event ledger and target together. If they agree on batch 1, skip it. If they agree on batch 0 and the first attempt has stopped, retry the same sealed input. If they disagree, isolate the writer and investigate.
 
-Production pipelines must also behave predictably when:
+This capstone uses synthetic events. Read [Chapter 89](89-snowflake-pipeline-observability-monitoring-project.md) for monitoring context. Run the lab in a new sandbox. Sections 90.5–90.12 and 17 establish the first checkpoint. Sections 90.46–90.51 describe independent failure drills after the ordered fixtures. Live Snowflake execution remains deferred.
 
-- source data arrives late,
-- ingestion fails halfway through,
-- a Snowflake task fails,
-- a warehouse is unavailable or suspended,
-- a CDC consumer stops,
-- a stream approaches staleness,
-- duplicate events are replayed,
-- bad data reaches staging,
-- a deployment introduces a defect,
-- data is accidentally updated or deleted,
-- downstream processing falls behind,
-- or an operator must replay historical data.
-
-This project builds a reliability and recovery framework around the Snowflake pipelines created in the previous chapters.
-
-The objective is to make pipeline recovery:
-
-- observable,
-- repeatable,
-- idempotent,
-- auditable,
-- bounded by RPO/RTO objectives,
-- and safe to execute during an incident.
-
----
-
-## 2. What You Will Build
+## 90.2 What You Will Build
 
 By the end of this chapter, you will have a production-oriented framework containing:
 
@@ -54,101 +28,56 @@ By the end of this chapter, you will have a production-oriented framework contai
 
 Scope: a disposable event-log lab distinct from Chapters 86–89. It implements a single-writer, manifest-batched event pipeline with monotonically increasing **delivery batch number** and independent **source version per customer**. Raw event IDs and versions are immutable; deletes are versioned tombstones. The static lab does not implement a full scheduler, distributed lock, external manifest service, notification delivery or regional failover. Those must be implemented and tested for an actual production service.
 
----
+## 90.3 Follow one delivery through the transaction
 
-## 3. Architecture
+| Boundary | Evidence | Decision |
+|---|---|---|
+| Producer | Sealed batch, immutable IDs and verified contents | Reject a gap or an unsealed delivery. |
+| Prior checkpoint | Exact event ID set through the last committed batch | Stop if an ID is missing, duplicated or recorded too early. |
+| Target | Highest source version per customer, including deletes | Compare all keys and values with retained history. |
+| Commit | Updated ledger, checkpoint, target and successful run | Commit together or roll back. |
 
-The logical recovery flow is:
+Batch 1 contains three events for two customers. The ledger retains all three IDs even though only two rows reach the target. The optional stream in Section 90.18 is a separate diagnostic exercise.
 
-```text
-Source
-  |
-  v
-Landing / Raw
-  |
-  v
-Staging
-  |
-  +----------------------+
-  |                      |
-  v                      v
-CDC Stream          DQ / Validation
-  |                      |
-  +----------+-----------+
-             |
-             v
-      Incremental MERGE
-             |
-             v
-          Target
-             |
-             v
-     Reconciliation
-             |
-             v
-      Commit Watermark
-```
-
-Operational metadata surrounds the entire pipeline:
-
-```text
-PIPELINE_RUN_CONTROL
-PIPELINE_CHECKPOINT
-PIPELINE_RETRY_LOG
-PIPELINE_REPLAY_REQUEST
-PIPELINE_RECONCILIATION
-PIPELINE_RECOVERY_AUDIT
-```
-
-A critical principle is:
-
-> Do not advance the durable checkpoint until the business transaction has been validated successfully.
-
----
-
-## 4. Recovery Principles
+## 90.4 Recovery Principles
 
 - **Idempotency:** replaying identical immutable events must preserve target state, including deletion state. Reduce to one source-version winner per customer, reject conflicting versions or event identities, and use strict newer-version comparison.
 - **Checkpoint safety:** commit target DML, event ledger, reconciliation evidence, successful run and delivery checkpoint in one transaction. A subsequent independent checkpoint commit is unsafe.
 - **Durable replay:** retain immutable source events and manifest/offset history through an approved replay horizon. Streams are not event archives.
 - **Retries:** apply bounded backoff with jitter only to transient failures; fix deterministic SQL, security, schema and data defects before retry. Reconcile ambiguous commits before restarting.
 
-The complete worked MERGE and transaction are in Section 17. Do not run illustrative recovery SQL against production.
+The complete worked MERGE and transaction are in Section 90.17. Do not run illustrative recovery SQL against production.
 
----
+## 90.5 Create an isolated lab
 
-## 5. Create the Project Environment
-
-```sql
-CREATE DATABASE IF NOT EXISTS PIPELINE_RELIABILITY;
-
-CREATE SCHEMA IF NOT EXISTS PIPELINE_RELIABILITY.CONTROL;
-CREATE SCHEMA IF NOT EXISTS PIPELINE_RELIABILITY.RAW;
-CREATE SCHEMA IF NOT EXISTS PIPELINE_RELIABILITY.STAGE;
-CREATE SCHEMA IF NOT EXISTS PIPELINE_RELIABILITY.PROD;
-CREATE SCHEMA IF NOT EXISTS PIPELINE_RELIABILITY.RECOVERY;
-```
-
-Create a warehouse for the lab if required:
+Check the account and role before running any DDL. Use approved unique names throughout. Stop on any creation error, including a name collision. The PROD schema below contains synthetic data only. Use a dedicated lab role and a warehouse with an approved credit budget.
 
 ```sql
-CREATE WAREHOUSE IF NOT EXISTS RELIABILITY_WH
-WAREHOUSE_SIZE = 'XSMALL'
-AUTO_SUSPEND = 60
-AUTO_RESUME = TRUE
-INITIALLY_SUSPENDED = TRUE;
+SELECT CURRENT_ACCOUNT(), CURRENT_REGION(), CURRENT_ROLE(), CURRENT_DATABASE();
 ```
 
 ```sql
-USE WAREHOUSE RELIABILITY_WH;
-USE DATABASE PIPELINE_RELIABILITY;
+CREATE DATABASE CH90_LAB;
+USE DATABASE CH90_LAB;
+CREATE SCHEMA CONTROL;
+CREATE SCHEMA RAW;
+CREATE SCHEMA STAGE;
+CREATE SCHEMA PROD;
+CREATE SCHEMA RECOVERY;
+CREATE WAREHOUSE CH90_LAB_WH
+  WAREHOUSE_SIZE = 'XSMALL' AUTO_SUSPEND = 60
+  AUTO_RESUME = TRUE INITIALLY_SUSPENDED = TRUE;
+USE WAREHOUSE CH90_LAB_WH;
+USE DATABASE CH90_LAB;
+USE SCHEMA CONTROL;
+ALTER SESSION SET TIMEZONE = 'UTC';
+ALTER SESSION SET ERROR_ON_NONDETERMINISTIC_MERGE = TRUE;
+SELECT CURRENT_DATABASE(), CURRENT_SCHEMA(), CURRENT_WAREHOUSE();
 ```
 
-Use a uniquely named approved disposable database and warehouse and consistently substitute explicit PIPELINE_RELIABILITY references. PROD here is a schema inside the sandbox, not actual production, and must not contain real customer data. Verify account, region, role and database before executing any DDL. Separate privileged deployment and runtime roles; use a bounded warehouse cost budget. Never reuse/drop shared objects.
+Confirm CH90_LAB, CONTROL and CH90_LAB_WH. Use a fresh session with autocommit enabled and no open transaction. Validate numeric inputs before conversion to integer columns because rounding can hide fractional source versions.
 
----
-
-## 6. Pipeline Run Control Table
+## 90.6 Pipeline Run Control Table
 
 Create a durable run-control ledger. Each execution attempt has its own RUN_ID; the batch ID is stable across retries.
 
@@ -173,9 +102,7 @@ CREATE TABLE CONTROL.PIPELINE_RUN_CONTROL (
 
 In the worked procedure terminal SUCCEEDED is committed atomically with the target and checkpoint; FAILED is written separately after rollback. A live invocation is observed through scheduler/query history. If a client loses the response, reconcile the durable ledger and checkpoint before retry. The lab does not maintain a separate RUNNING heartbeat, retry attempt number or external scheduler state; add those from the orchestrator for production. Standard table uniqueness is not enforced, so use a durable exclusive claim and prevent competing calls/backfill.
 
----
-
-## 7. Durable Checkpoint Table
+## 90.7 Durable Checkpoint Table
 
 Create and initialize the checkpoint once for a fresh lab:
 
@@ -198,9 +125,7 @@ VALUES ('CUSTOMER_CDC','DELIVERY_BATCH',0);
 
 The delivery batch is a contiguous, producer-confirmed arrival unit, not MAX(EVENT_TS) or MAX(SOURCE_VERSION). A late older event can appear in a later delivery batch and still be accounted for. The checkpoint advances only for the next fully sealed batch with an independently verified manifest; never jump a missing batch. Use a verified source-offset vector for partitioned event logs rather than forcing every real source into this single numeric scheme.
 
----
-
-## 8. Checkpoint Safety Rule
+## 90.8 Checkpoint Safety Rule
 
 Unsafe sequence: updating the checkpoint before target writes, or committing target changes then updating the checkpoint in a separate transaction, permits inconsistent recovery after failure.
 
@@ -219,9 +144,7 @@ COMMIT all together
 
 On any error, ROLLBACK and record the failure afterward. A committed stream-based variant must also include stream consumption in that same transaction. Never issue DDL/CTAS or change AUTOCOMMIT inside the atomic unit; Snowflake DDL implicitly commits. Under default transaction error behavior, a failed statement does not necessarily roll back previous DML. Check exact row counts for state changes.
 
----
-
-## 9. Build the Source and Target Tables
+## 90.9 Build the Source and Target Tables
 
 Create immutable input events and a target with versioned tombstones. Event version is a source-defined ordering token, not delivery time or Snowflake row identifier.
 
@@ -267,11 +190,9 @@ VALUES
  '2026-10-07 12:02:00 +00:00');
 ```
 
-The synthetic manifest for batch 1 contains 3 deliveries. In real ingestion verify exact immutable IDs/content checksums, version ranges, count and completeness before sealing the batch, then prevent additional mutation. This example accepts exact row count from that verified manifest; count alone cannot establish source completeness. A repeated EVENT_ID must match every immutable payload field, excluding delivery batch and ingestion timestamp. Versions are nonnegative, unique per customer and strictly ordered; differing events at the same version are invalid. Standard-table uniqueness must be checked, not merely declared. Retention/tombstone legal and security requirements belong to business/data owners and compliance.
+The synthetic manifest for batch 1 contains 3 deliveries. In real ingestion verify exact immutable IDs/content checksums, version ranges, count and completeness before sealing the batch, then prevent additional mutation. This example accepts exact row count from that verified manifest; count alone cannot establish source completeness. The lab displays timestamps in UTC. A repeated EVENT_ID must match every immutable payload field, excluding delivery batch and ingestion timestamp. Versions are nonnegative, unique per customer and strictly ordered; differing events at the same version are invalid. Standard-table uniqueness must be checked, not merely declared. Retention/tombstone legal and security requirements belong to business/data owners and compliance.
 
----
-
-## 10. Duplicate Event Protection
+## 90.10 Duplicate Event Protection
 
 An event-processing ledger is a separate defense against repeat deliveries.
 
@@ -289,27 +210,21 @@ SELECT DISTINCT DELIVERY_BATCH, EVENT_ID, CUSTOMER_ID, OPERATION,
 FROM RAW.CUSTOMER_EVENTS;
 ```
 
-The view removes identical duplicate deliveries within a batch, excluding ingestion time. It does not choose a winner for conflicting payloads. Section 17 checks event identity and source-version conflicts against retained history and records each distinct accepted EVENT_ID once in the same transaction as output/checkpoint. Keep immutable source history through the ledger's required retention and enforce single-writer access. Do not insert ledger records independently or use the ledger as a substitute for target integrity checks.
+The view removes identical duplicate deliveries within a batch, excluding ingestion time. It does not choose a winner for conflicting payloads. Section 90.17 checks event identity and source-version conflicts against retained history and records each distinct accepted EVENT_ID once in the same transaction as output/checkpoint. Keep immutable source history through the ledger's required retention and enforce single-writer access. Do not insert ledger records independently or use the ledger as a substitute for target integrity checks.
 
----
-
-## 11. Handle Out-of-Order Events
+## 90.11 Handle Out-of-Order Events
 
 For each customer, choose the latest authoritative source version among eligible events. Example: version 2 arriving before version 1 must remain current even when version 1 appears in a later delivery batch. Use strict greater-than comparison on source version; equal version with different immutable content is a contract failure, not a tie to choose arbitrarily. An event timestamp or a Snowflake stream ROW_ID is not a reliable business sequence.
 
-The complete MERGE in Section 17 selects one winner per key; same-version exact replay makes no change, and the ledger still records explicitly accepted deliveries. The procedure validates current target state against retained eligible events, so an unrecorded data modification cannot silently pass reconciliation.
+The complete MERGE in Section 90.17 selects one winner per key; same-version exact replay makes no change, and the ledger still records explicitly accepted deliveries. The procedure validates post-merge target state against retained eligible events, so an unrecorded data modification cannot silently pass reconciliation.
 
----
+## 90.12 Delete Handling
 
-## 12. Delete Handling
+This lab uses tombstones. Retain key, last source version, event ID and timestamp with IS_DELETED = TRUE, while clearing business payload fields. Insert a tombstone even when a DELETE arrives for a target key that does not yet exist; an older insert arriving later must not resurrect it. A newer authorized upsert can reactivate it, if business policy permits.
 
-This lab uses tombstones: retain key, last source version, event ID and timestamp with IS_DELETED = TRUE, while clearing business payload fields. Insert a tombstone even when a DELETE arrives for a target key that does not yet exist; an older insert arriving later must not resurrect it. A newer authorized upsert can reactivate it, if business policy permits.
+Consumers must use the approved ACTIVE_CUSTOMERS view (or equivalent mandatory filtering). Physical removal of tombstones loses the version boundary unless a separate durable version ledger exists. Hard delete or retention expiry requires an approved business/privacy contract and consideration of Time Travel/Fail-safe. The versioned delete logic is part of the same MERGE and transaction in Section 90.17.
 
-Consumers must use the approved ACTIVE_CUSTOMERS view (or equivalent mandatory filtering). Physical removal of tombstones loses the version boundary unless a separate durable version ledger exists. Hard delete or retention expiry requires an approved business/privacy contract and consideration of Time Travel/Fail-safe. The versioned delete logic is part of the same MERGE and transaction in Section 17.
-
----
-
-## 13. Retry Log
+## 90.13 Retry Log
 
 ```sql
 CREATE TABLE CONTROL.PIPELINE_RETRY_LOG (
@@ -342,9 +257,7 @@ CDC_GAP
 UNKNOWN
 ```
 
----
-
-## 14. Retry Policy
+## 90.14 Retry Policy
 
 An example operational policy:
 
@@ -366,9 +279,7 @@ Never create an infinite retry loop.
 
 Resource/contention retries require evidence and a bounded policy, not automatic resize. If a request times out or the connection is lost, determine committed state and any open transaction before retry. Use one active writer and reconcile the same logical batch; do not submit overlapping mutations.
 
----
-
-## 15. Bounded Backoff
+## 90.15 Bounded Backoff
 
 A simple conceptual schedule might be:
 
@@ -386,9 +297,7 @@ Record every attempt so that retries are observable.
 
 Use jitter, a maximum total elapsed retry budget and a durable attempt record. Operator intervention is an escalation state, not an unlimited fifth attempt.
 
----
-
-## 16. Partial-Load Failure Scenario
+## 90.16 Partial-Load Failure Scenario
 
 Assume a pipeline performs:
 
@@ -427,13 +336,11 @@ WHERE PIPELINE_NAME = 'CUSTOMER_CDC';
 
 Recovery should begin from the last successful durable boundary.
 
----
-
-## 17. Transaction Boundaries
+## 90.17 Transaction Boundaries
 
 ### Atomic application procedure
 
-Create this procedure after Sections 5–12. The scheduler must hold an exclusive writer claim and provide the next sealed delivery batch and exact verified delivery count. Protection against duplicate calls is not a distributed lock. Source rows through the batch must remain immutable. This small lab reconciles the entire eligible source history each batch; at scale use affected-key checks, bounded ledgers and approved full reconciliations.
+Create this procedure after Sections 90.5–90.12. The scheduler must hold an exclusive writer claim and provide the next sealed delivery batch and exact verified delivery count. Protection against duplicate calls is not a distributed lock. Source rows through the batch must remain immutable. This small lab reconciles the entire eligible source history each batch; at scale use affected-key checks, bounded ledgers and approved full reconciliations.
 
 ```sql
 CREATE PROCEDURE CONTROL.APPLY_CUSTOMER_BATCH(P_BATCH NUMBER, P_EXPECTED_ROWS NUMBER)
@@ -474,7 +381,7 @@ BEGIN
 
     SELECT COUNT(*) INTO :V_BAD FROM RAW.CUSTOMER_EVENTS
     WHERE DELIVERY_BATCH <= :P_BATCH
-      AND (EVENT_ID IS NULL OR TRIM(EVENT_ID) = '' OR CUSTOMER_ID IS NULL
+      AND (DELIVERY_BATCH < 1 OR EVENT_ID IS NULL OR TRIM(EVENT_ID) = '' OR CUSTOMER_ID IS NULL
            OR OPERATION IS NULL OR OPERATION NOT IN ('INSERT','UPDATE','DELETE')
            OR SOURCE_VERSION IS NULL OR SOURCE_VERSION < 0
            OR SOURCE_VERSION <> TRUNC(SOURCE_VERSION)
@@ -516,6 +423,19 @@ BEGIN
         WHERE PIPELINE_NAME = 'CUSTOMER_CDC'
         GROUP BY EVENT_ID HAVING COUNT(*) > 1
     );
+    IF (V_BAD <> 0) THEN RAISE E_GATE; END IF;
+
+    -- Reject pre-existing ledger drift before deduplication can mask it.
+    SELECT COUNT(*) INTO :V_BAD
+    FROM (
+        SELECT DISTINCT EVENT_ID FROM STAGE.CUSTOMER_DELTA
+        WHERE DELIVERY_BATCH <= :V_LAST
+    ) S
+    FULL OUTER JOIN (
+        SELECT EVENT_ID FROM CONTROL.PROCESSED_EVENT
+        WHERE PIPELINE_NAME='CUSTOMER_CDC'
+    ) P ON P.EVENT_ID = S.EVENT_ID
+    WHERE S.EVENT_ID IS NULL OR P.EVENT_ID IS NULL;
     IF (V_BAD <> 0) THEN RAISE E_GATE; END IF;
 
     MERGE INTO PROD.CUSTOMER T
@@ -578,16 +498,17 @@ BEGIN
           WHERE P.PIPELINE_NAME='CUSTOMER_CDC' AND P.EVENT_ID=S.EVENT_ID
       );
 
-    -- Verify ledger coverage through the proposed checkpoint.
+    -- Require exact membership at the proposed boundary.
     SELECT COUNT(*) INTO :V_BAD
     FROM (
         SELECT DISTINCT EVENT_ID FROM STAGE.CUSTOMER_DELTA
         WHERE DELIVERY_BATCH <= :P_BATCH
     ) S
-    WHERE NOT EXISTS (
-        SELECT 1 FROM CONTROL.PROCESSED_EVENT P
-        WHERE P.PIPELINE_NAME='CUSTOMER_CDC' AND P.EVENT_ID=S.EVENT_ID
-    );
+    FULL OUTER JOIN (
+        SELECT EVENT_ID FROM CONTROL.PROCESSED_EVENT
+        WHERE PIPELINE_NAME='CUSTOMER_CDC'
+    ) P ON P.EVENT_ID = S.EVENT_ID
+    WHERE S.EVENT_ID IS NULL OR P.EVENT_ID IS NULL;
     IF (V_BAD <> 0) THEN RAISE E_GATE; END IF;
 
     SELECT COUNT(*) INTO :V_TARGET FROM PROD.ACTIVE_CUSTOMERS;
@@ -598,7 +519,7 @@ BEGIN
         LAST_SUCCESSFUL_AT=CURRENT_TIMESTAMP(), UPDATED_AT=CURRENT_TIMESTAMP()
     WHERE PIPELINE_NAME='CUSTOMER_CDC' AND CHECKPOINT_TYPE='DELIVERY_BATCH'
       AND CHECKPOINT_VALUE=:V_LAST;
-    IF (SQLROWCOUNT <> 1) THEN RAISE E_GATE; END IF;
+    IF (SQLROWCOUNT IS NULL OR SQLROWCOUNT <> 1) THEN RAISE E_GATE; END IF;
 
     INSERT INTO CONTROL.PIPELINE_RUN_CONTROL (
         RUN_ID, PIPELINE_NAME, BATCH_ID, STARTED_AT, COMPLETED_AT, STATUS,
@@ -643,9 +564,7 @@ Expected: 101 version 2 active, 102 version 1 active, two active customers, thre
 
 Invoke with no caller transaction; no DDL within the processing unit. Failure logging is separate after rollback; if it fails, use task/query history. In an ambiguous commit do not infer failure from a client error: check the checkpoint, run ID, ledger and target. The lab does not validate every business-specific attribute or external manifest, record a scheduler claim, or automatically populate all recovery metadata. Those are production integration requirements.
 
----
-
-## 18. Stream-Based CDC Recovery
+## 90.18 Stream-Based CDC Recovery
 
 Create a stream:
 
@@ -665,7 +584,7 @@ Check whether data exists:
 
 ```sql
 SELECT SYSTEM$STREAM_HAS_DATA(
-    'PIPELINE_RELIABILITY.RAW.CUSTOMER_EVENTS_STREAM'
+    'CH90_LAB.RAW.CUSTOMER_EVENTS_STREAM'
 );
 ```
 
@@ -675,9 +594,7 @@ The recovery architecture should therefore not depend on a stream being the only
 
 Create the optional stream only after coordinating a proven raw/event boundary. Since it is created after the existing fixture, it normally does not expose prior inserts. This lab's APPLY_CUSTOMER_BATCH uses the durable raw ledger/checkpoint, **not** the optional stream. Do not assume calling it consumes stream records. A stream-based implementation must include its INSERT ... SELECT consumption, target and checkpoint in one explicit transaction, as in Chapter 87. For an immutable append-only event log an append-only stream can be appropriate. SELECT alone does not consume a stream.
 
----
-
-## 19. Stream Staleness Risk
+## 90.19 Stream Staleness Risk
 
 A stream can become unusable if it is not consumed within the relevant retention window.
 
@@ -686,7 +603,7 @@ Operational monitoring should therefore track stream health.
 Example:
 
 ```sql
-SHOW STREAMS IN DATABASE PIPELINE_RELIABILITY;
+SHOW STREAMS IN DATABASE CH90_LAB;
 ```
 
 Review fields such as:
@@ -704,9 +621,7 @@ Chapter 89's observability framework should be used to surface this condition be
 
 STALE_AFTER is a predicted limit; SYSTEM$STREAM_HAS_DATA can yield true with no net records. A stale stream must not be recreated blindly because its offset may be lost. Confirm retention and use durable replay history.
 
----
-
-## 20. Recovery When the Stream Is Still Valid
+## 90.20 Recovery When the Stream Is Still Valid
 
 If processing stopped but the stream remains valid:
 
@@ -728,9 +643,7 @@ FROM RAW.CUSTOMER_EVENTS_STREAM;
 
 Do not consume pending changes merely to inspect them through a DML operation.
 
----
-
-## 21. Recovery When a Stream Is Stale
+## 90.21 Recovery When a Stream Is Stale
 
 If a stream can no longer provide the required change set, recovery must come from another retained source.
 
@@ -773,9 +686,7 @@ This is why raw-data retention is part of reliability design.
 
 Pause/fence competing consumers and coordinate upstream writes or use an explicitly aligned retained source position. Re-establish a stream at the exact recovered boundary and ensure arrivals during recovery are captured. Do not reset its offset at current time and inadvertently skip a gap. Separate warehouse capacity does not isolate write conflicts.
 
----
-
-## 22. Replay Request Table
+## 90.22 Replay Request Table
 
 ```sql
 CREATE TABLE RECOVERY.PIPELINE_REPLAY_REQUEST (
@@ -824,9 +735,7 @@ Production replay should be controlled and auditable.
 
 Record approved exact delivery batch IDs/manifest hashes or source partition/offset bounds, not just timestamp range. A late event can fall outside an event-time filter. Track owner, approval, reason, upper/lower range, checkpoint policy, estimated volume, target version, audit and reconciliation. A replay request is not authorization to execute.
 
----
-
-## 23. Build a Replay Dataset
+## 90.23 Build a Replay Dataset
 
 Build a read-only inspection dataset for the authorized delivery boundary. This sample uses batch 1, not a timestamp filter:
 
@@ -841,17 +750,13 @@ FROM RAW.CUSTOMER_EVENTS WHERE DELIVERY_BATCH = 1;
 
 Expected initial: 3 deliveries and 3 event IDs. Compare exact manifest membership/checksum and completeness, not just counts. Any persistent replay work table is created outside the atomic processing transaction under a unique run-scoped name and restricted role.
 
----
+## 90.24 Replay Safely
 
-## 24. Replay Safely
-
-For the next uncommitted sealed batch, rerun the same APPLY_CUSTOMER_BATCH procedure from Section 17 after remediation. Checkpoint and accepted-event ledger remain atomic with the target. A previously committed batch is not re-applied by this procedure; check recorded outcome and skip the duplicate execution. New delivery batches containing duplicate events safely pass through the ledger.
+For the next uncommitted sealed batch, rerun the same APPLY_CUSTOMER_BATCH procedure from Section 90.17 after remediation. Checkpoint and accepted-event ledger remain atomic with the target. A previously committed batch is not re-applied by this procedure; check recorded outcome and skip the duplicate execution. New delivery batches containing duplicate events safely pass through the ledger.
 
 For repairing target data from an already committed window, the ledger's existence check would suppress those events, so do not just call the normal consumer. Instead reconstruct a separate recovery candidate from retained immutable history through the validated committed boundary, include tombstones and source-version ordering, reconcile exact values and keys, then publish/repair under an approved fenced recovery change. Preserve ledger/checkpoint consistency and audit the repair; never rewind or manually advance the live checkpoint as a shortcut. A backfill introducing new historical facts needs an explicit source/version and conflict policy.
 
----
-
-## 25. Backfill vs Replay
+## 90.25 Backfill vs Replay
 
 These operations are related but different.
 
@@ -884,9 +789,7 @@ Both operations should be:
 - resource controlled,
 - reconciled.
 
----
-
-## 26. Prevent Backfills From Hurting Production
+## 90.26 Prevent Backfills From Hurting Production
 
 Large recovery operations can compete with production workloads.
 
@@ -903,7 +806,7 @@ Possible controls:
 Example:
 
 ```sql
-CREATE WAREHOUSE IF NOT EXISTS RECOVERY_WH
+CREATE WAREHOUSE CH90_RECOVERY_WH
 WAREHOUSE_SIZE = 'SMALL'
 AUTO_SUSPEND = 60
 AUTO_RESUME = TRUE
@@ -914,9 +817,7 @@ A separate warehouse isolates compute, although shared data and metadata conside
 
 Create a recovery warehouse only via authorized sandbox deployment and cost controls. Since live and replay writes can contend on the same table, enforce exclusive writer ownership; use a short approved recovery window and a bounded credit/time budget.
 
----
-
-## 27. Reconciliation Table
+## 90.27 Reconciliation Table
 
 ```sql
 CREATE TABLE RECOVERY.PIPELINE_RECONCILIATION (
@@ -938,9 +839,7 @@ Recovery is not complete until correctness has been verified.
 
 The procedure performs an internal exact reconciliation gate but does not populate this optional external recovery report automatically. The recovery orchestrator should record the actual run ID, verified manifest/version boundary, expected/actual counts, missing/extra/attribute mismatches and test evidence. Unknown/failed results cannot be marked PASSED.
 
----
-
-## 28. Count Reconciliation
+## 90.28 Count Reconciliation
 
 Counts distinguish raw deliveries, unique events and active entities. Example for the current committed checkpoint:
 
@@ -956,9 +855,7 @@ SELECT (SELECT COUNT(*) FROM RAW.CUSTOMER_EVENTS R, B WHERE R.DELIVERY_BATCH<=B.
 
 Compare the same frozen boundary; after the initial batch there are 3 deliveries and 2 active keys. Raw event counts and target rows need not be equal.
 
----
-
-## 29. Missing-Key Reconciliation
+## 90.29 Missing-Key Reconciliation
 
 Determine expected final state at the committed boundary, without excluding deletes before choosing the winner:
 
@@ -980,29 +877,35 @@ WHERE S.CUSTOMER_ID IS NULL OR T.CUSTOMER_ID IS NULL;
 
 Expected zero missing/unexpected keys including tombstones. Validate duplicate/null key integrity separately and compare active consumer view against latest non-delete winners. Keep the snapshot and checkpoint consistent.
 
----
+## 90.30 Find value differences at the committed boundary
 
-## 30. Value Reconciliation
-
-Section 17 performs exact NULL-safe reconciliation across all business attributes, event identity, version and deletion state in the atomic batch transaction. Do not filter out DELETE before reducing source versions, as that would resurrect deleted records. Do not compare NULL using NVL(value,'') because it silently equates empty and missing values.
-
-For a committed-boundary diagnostic, compare the same EXPECTED CTE in Section 29 using the following predicate in its FULL OUTER JOIN:
+Check for exactly one checkpoint and unique target keys first. With the writer paused, run this query in the repair transaction before deciding whether to commit. A missing customer, an unexpected key or any different attribute counts as a mismatch.
 
 ```sql
--- Add to the missing/unexpected key predicate:
--- OR T.SOURCE_VERSION IS DISTINCT FROM S.SOURCE_VERSION
--- OR T.SOURCE_EVENT_ID IS DISTINCT FROM S.EVENT_ID
--- OR T.SOURCE_EVENT_TS IS DISTINCT FROM S.EVENT_TS
--- OR T.IS_DELETED IS DISTINCT FROM (S.OPERATION='DELETE')
--- OR T.CUSTOMER_NAME IS DISTINCT FROM IFF(S.OPERATION='DELETE',NULL,S.CUSTOMER_NAME)
--- OR T.EMAIL IS DISTINCT FROM IFF(S.OPERATION='DELETE',NULL,S.EMAIL)
+WITH EXPECTED AS (
+    SELECT S.* FROM STAGE.CUSTOMER_DELTA S
+    JOIN CONTROL.PIPELINE_CHECKPOINT C
+      ON C.PIPELINE_NAME='CUSTOMER_CDC' AND C.CHECKPOINT_TYPE='DELIVERY_BATCH'
+     AND S.DELIVERY_BATCH <= C.CHECKPOINT_VALUE
+    QUALIFY ROW_NUMBER() OVER (
+        PARTITION BY CUSTOMER_ID ORDER BY SOURCE_VERSION DESC, EVENT_ID
+    ) = 1
+)
+SELECT COUNT(*) AS MISMATCHES
+FROM EXPECTED S FULL OUTER JOIN PROD.CUSTOMER T
+  ON S.CUSTOMER_ID = T.CUSTOMER_ID
+WHERE S.CUSTOMER_ID IS NULL OR T.CUSTOMER_ID IS NULL
+   OR T.SOURCE_VERSION IS DISTINCT FROM S.SOURCE_VERSION
+   OR T.SOURCE_EVENT_ID IS DISTINCT FROM S.EVENT_ID
+   OR T.SOURCE_EVENT_TS IS DISTINCT FROM S.EVENT_TS
+   OR T.IS_DELETED IS DISTINCT FROM (S.OPERATION='DELETE')
+   OR T.CUSTOMER_NAME IS DISTINCT FROM IFF(S.OPERATION='DELETE',NULL,S.CUSTOMER_NAME)
+   OR T.EMAIL IS DISTINCT FROM IFF(S.OPERATION='DELETE',NULL,S.EMAIL);
 ```
 
-Expected zero mismatches. For large tables validate changed-key scope plus broader periodic reconciliation. Avoid exporting sensitive identifiers and values; report counts.
+Expect zero. Choosing the winner before filtering deletes preserves tombstones. NULL-safe comparisons distinguish missing values from empty strings. A clean target still requires separate ledger and manifest checks.
 
----
-
-## 31. Hash Reconciliation
+## 90.31 Hash Reconciliation
 
 For wider records, a deterministic hash can simplify comparison.
 
@@ -1024,9 +927,7 @@ Hash comparison does not eliminate the need to understand business semantics.
 
 Snowflake HASH is 64-bit and may collide; it is not a proof of equality or an anonymization mechanism. Include version and delete flag in comparisons and confirm discrepancies with exact NULL-safe values.
 
----
-
-## 32. Recovery Audit Table
+## 90.32 Recovery Audit Table
 
 ```sql
 CREATE TABLE RECOVERY.PIPELINE_RECOVERY_AUDIT (
@@ -1059,17 +960,13 @@ This provides a history for:
 - recurring-failure analysis,
 - audit evidence.
 
----
-
-## 33. RPO
+## 90.33 RPO
 
 **Recovery Point Objective (RPO)** is the maximum acceptable data loss measured as time: the difference between the disruption boundary and latest recoverable durable source point. It is not current processing backlog or time to replay.
 
 Example RPO = 5 minutes. If disruption occurred at 12:00 UTC and the latest independently recoverable committed source boundary is 11:58 UTC, observed potential data-loss window is 2 minutes. If the retained source can reconstruct all committed data, logical loss can be zero even with a 45-minute processing backlog. A source offset/sequence and validated replay completeness are often better evidence than event time alone; if the boundary is unknown, RPO is NOT VERIFIED. Retention must cover the worst outage, detection, repair, replay and reconciliation duration plus margin, not merely the numeric RPO.
 
----
-
-## 34. RTO
+## 90.34 RTO
 
 **Recovery Time Objective (RTO)** defines how quickly service should be restored.
 
@@ -1094,9 +991,7 @@ Observability from Chapter 89 directly affects achievable RTO.
 
 A failure that takes 20 minutes to detect already consumes most of a 30-minute RTO.
 
----
-
-## 35. Measure Actual Recovery Time
+## 90.35 Measure Actual Recovery Time
 
 Measure recovery from disruption, not detection, and report detection separately:
 
@@ -1106,45 +1001,35 @@ SELECT RECOVERY_ID, PIPELINE_NAME,
        DATEDIFF('second', FAILURE_DETECTED_AT, RECOVERY_COMPLETED_AT) AS AFTER_DETECTION_SECONDS,
        DATEDIFF('second', FAILURE_STARTED_AT, RECOVERY_COMPLETED_AT) AS ACTUAL_RTO_SECONDS
 FROM RECOVERY.PIPELINE_RECOVERY_AUDIT
-WHERE VALIDATION_STATUS = 'PASSED';
+WHERE VALIDATION_STATUS = 'PASSED'
+  AND FAILURE_STARTED_AT <= FAILURE_DETECTED_AT
+  AND FAILURE_DETECTED_AT <= RECOVERY_STARTED_AT
+  AND RECOVERY_STARTED_AT <= RECOVERY_COMPLETED_AT;
 ```
 
-Set RECOVERY_COMPLETED_AT only after service/freshness/DQ/reconciliation and downstream availability are restored. Require nonnull correctly ordered timestamps, record uncertainty when failure start is estimated, and report RPO based on the validated latest recoverable state. For a 30-minute RTO, 20-minute detection plus 15-minute repair exceeds the objective.
+Report excluded records as unverified. Set RECOVERY_COMPLETED_AT only after service/freshness/DQ/reconciliation and downstream availability are restored. Require nonnull correctly ordered timestamps, record uncertainty when failure start is estimated, and report RPO based on the validated latest recoverable state. For a 30-minute RTO, 20-minute detection plus 15-minute repair exceeds the objective.
 
----
+## 90.36 Investigate task failures and cancellations
 
-## 36. Task Failure Investigation
-
-Inspect task history:
+The lab creates no scheduled task. Substitute the actual database, schema and unqualified task name for a deployed consumer. Check privileges and shorten the time window if the result reaches the limit.
 
 ```sql
-SELECT *
-FROM TABLE(
-    INFORMATION_SCHEMA.TASK_HISTORY(
-        SCHEDULED_TIME_RANGE_START =>
-            DATEADD('hour', -24, CURRENT_TIMESTAMP())
-    )
-)
+SELECT NAME, STATE, SCHEDULED_TIME, COMPLETED_TIME, QUERY_ID, ERROR_CODE
+FROM TABLE(INFORMATION_SCHEMA.TASK_HISTORY(
+    SCHEDULED_TIME_RANGE_START => DATEADD('hour', -24, CURRENT_TIMESTAMP()),
+    SCHEDULED_TIME_RANGE_END => CURRENT_TIMESTAMP(),
+    RESULT_LIMIT => 1000,
+    TASK_NAME => 'APPLY_CUSTOMER_TASK',
+    DATABASE_NAME => 'CH90_LAB',
+    SCHEMA_NAME => 'CONTROL',
+    ERROR_ONLY => TRUE
+))
 ORDER BY SCHEDULED_TIME DESC;
 ```
 
-Review:
+Repeat with ERROR_ONLY set to FALSE to investigate skips and gaps against the expected schedule. Inspect sensitive error details only in restricted history. Match the query to its run and checkpoint before resuming.
 
-- task name,
-- state,
-- scheduled time,
-- completed time,
-- query ID,
-- error code,
-- error message.
-
-Do not simply resume a failed task before determining whether replay is safe.
-
-Use authorized, bounded recent Information Schema task history with SCHEDULED_TIME_RANGE_END => CURRENT_TIMESTAMP(), task/database/schema filters and appropriate result limit; delays in Account Usage mean historical views are not live. Track skips/cancellations and sanitize error text.
-
----
-
-## 37. Task Recovery Workflow
+## 90.37 Task Recovery Workflow
 
 ```text
 Task failure detected
@@ -1185,9 +1070,7 @@ Resume only after the recovery boundary is understood.
 
 Suspension prevents future schedules; verify whether a run is still executing and determine committed state before recovery. Resume only with authorization after reconciliation, no overlapping consumer and known stream/checkpoint boundary.
 
----
-
-## 38. Time Travel Recovery
+## 90.38 Time Travel Recovery
 
 Snowflake Time Travel can help recover from accidental data modifications while the historical data remains within the applicable retention period.
 
@@ -1205,11 +1088,9 @@ Always verify the desired historical point before restoring data.
 
 Use an actual validated UTC timestamp or query ID when possible. Relative offset changes as time passes and may point before object creation or outside configured retention. Standard native permanent table Time Travel is up to one day on Standard Edition and up to 90 days on Enterprise and higher; temporary/transient tables have shorter limits and no Fail-safe. Fail-safe is a best-effort Snowflake-managed recovery mechanism for eligible permanent data, not a user-operated restore or RTO guarantee.
 
----
+## 90.39 Recover an Accidentally Modified Table
 
-## 39. Recover an Accidentally Modified Table
-
-For the isolated lab, capture the actual bad UPDATE query ID from the driver immediately, and clone before it (provided retention covers the point). Use a uniquely named recovery object.
+For the isolated lab, capture the actual bad UPDATE query ID from the driver immediately, and clone before it (provided retention covers the point). Use a uniquely named recovery object. BEFORE uses the point immediately before statement completion. Concurrent commits during that statement can appear in the clone. Verify the data independently. The query ID must be within 14 days and the historical point within table retention. This lab requests one day.
 
 ```sql
 -- Replace with the actual observed incident statement ID:
@@ -1219,11 +1100,9 @@ For the isolated lab, capture the actual bad UPDATE query ID from the driver imm
 
 Validate the snapshot is known-good, affected-key scope, current versions, duplicate keys and downstream dependencies. A historical clone does not automatically restore the matching stream, checkpoint, event ledger or grants/policies. Use a separate approved recovery change; never overwrite a live object as initial diagnosis.
 
----
+## 90.40 Recover Specific Rows
 
-## 40. Recover Specific Rows
-
-In the test from Section 50, repair only synthetic key 101's erroneous email. Freeze the writer and validate that the current source version/event still matches the known-good snapshot; preserve all unrelated columns and checkpoint state. This template is a controlled repair, not a general historical replay:
+In the test from Section 90.50, repair only synthetic key 101's erroneous email. Freeze the writer and validate that the current source version/event still matches the known-good snapshot; preserve all unrelated columns and checkpoint state. This template is a controlled repair, not a general historical replay:
 
 ```sql
 -- Run only in the isolated lab after creating and validating the clone.
@@ -1234,29 +1113,28 @@ In the test from Section 50, repair only synthetic key 101's erroneous email. Fr
 -- WHERE T.CUSTOMER_ID = 101 AND S.CUSTOMER_ID = 101
 --   AND T.SOURCE_VERSION = S.SOURCE_VERSION
 --   AND T.SOURCE_EVENT_ID = S.SOURCE_EVENT_ID
+--   AND T.EMAIL = 'incorrect@example.com' AND S.EMAIL = 'a2@example.com'
+--   AND S.SOURCE_EVENT_ID = 'EVT-003' AND S.SOURCE_VERSION = 2
 --   AND NOT T.IS_DELETED AND NOT S.IS_DELETED;
 -- Verify exactly one affected row and current-source reconciliation.
--- COMMIT;  -- only if checks pass; otherwise ROLLBACK.
+-- Run Section 90.30 in this session. Roll back on any error or discrepancy.
+-- Choose COMMIT only after confirming one repair and zero mismatches.
 ```
 
 Never regress the stored version or overwrite legitimate newer changes. If a row is missing, deleted, has a newer version or the comparison fails, build a verified current-state repair candidate using the authoritative event log instead of blindly restoring history. A production repair requires separate approval, preserved evidence, a rollback plan and reconciliation of all relevant controls and dependencies.
 
----
-
-## 41. Recover a Dropped Object
+## 90.41 Recover a Dropped Object
 
 Only after verifying retention, role authority, correct schema/object identity and no conflicting current object, use UNDROP on a known dropped **lab-owned** table. For production consult the approved recovery runbook and object-owner/change authority.
 
 ```sql
--- UNDROP TABLE PROD.CUSTOMER;
--- SELECT COUNT(*) FROM PROD.CUSTOMER;
+-- UNDROP TABLE RECOVERY.DROP_TEST_90;
+-- SELECT COUNT(*) FROM RECOVERY.DROP_TEST_90;
 ```
 
 Check schema, permissions, row versions/tombstones, target/checkpoint consistency, dependencies, and stream state. Time Travel retrieval and UNDROP are limited by available retention and object type. UNDROP cannot guarantee complete pipeline, account or regional recovery.
 
----
-
-## 42. Recovery From Bad Deployment
+## 90.42 Recovery From Bad Deployment
 
 Suppose a transformation deployment writes incorrect values.
 
@@ -1277,9 +1155,7 @@ Recovery procedure:
 
 Avoid continuing to process bad data merely to keep the schedule green.
 
----
-
-## 43. Schema-Change Failure
+## 90.43 Schema-Change Failure
 
 Example failure:
 
@@ -1313,9 +1189,7 @@ reprocessing affected range
 reconciliation
 ```
 
----
-
-## 44. Quarantine Invalid Data
+## 90.44 Quarantine Invalid Data
 
 Not every invalid record should stop an entire batch.
 
@@ -1339,9 +1213,7 @@ Do not use quarantine to hide systemic pipeline failures.
 
 The worked procedure fails the whole batch on invalid data, leaving its checkpoint unchanged. The optional quarantine table is not automatically populated. If approved partial continuation is needed, persist each rejected event and its immutable identity/version atomically with checkpoint and target changes, and demonstrate a replay/repair path. Do not log raw payload indiscriminately; restrict access, sanitize errors, retain only required metadata or protected source references.
 
----
-
-## 45. Dead-Letter Pattern
+## 90.45 Dead-Letter Pattern
 
 A dead-letter pattern can isolate records that repeatedly fail deterministic processing.
 
@@ -1364,15 +1236,13 @@ RETRY
 Dead-letter records require:
 
 - reason,
-- original payload,
+- restricted reference to the immutable source,
 - attempt count,
 - source identifier,
 - remediation status,
 - replay capability.
 
----
-
-## 46. Failure Injection Test 1 — Duplicate Event
+## 90.46 Failure Injection Test 1 — Duplicate Event
 
 After batch 1 succeeds, deliver the same immutable event in the next sealed batch:
 
@@ -1387,9 +1257,7 @@ CALL CONTROL.APPLY_CUSTOMER_BATCH(2,1);
 
 Expected checkpoint 2, two active keys, three unique ledger IDs and customer 101 still version 2. Repeated submission of a committed batch number is rejected; verify its committed outcome rather than forcing it. Run these tests once in sequence in a fresh lab.
 
----
-
-## 47. Failure Injection Test 2 — Out-of-Order Event
+## 90.47 Failure Injection Test 2 — Out-of-Order Event
 
 Deliver a distinct older event after the newer version in batch 3:
 
@@ -1417,11 +1285,9 @@ CALL CONTROL.APPLY_CUSTOMER_BATCH(5,1);
 
 Expected checkpoint 5; customer 101 version 2 active, customer 102 version 2 tombstone; one active customer and five distinct event IDs. The old event and repeated insert cannot overwrite newer state or resurrect deleted customer 102.
 
----
+## 90.48 Failure Injection Test 3 — Bad Data
 
-## 48. Failure Injection Test 3 — Bad Data
-
-In the disposable lab add a sealed test batch with missing required key:
+Preserve the checkpoint-5 baseline for Section 90.49 first. In an isolated branch of the disposable lab add a sealed test batch with missing required key:
 
 ```sql
 INSERT INTO RAW.CUSTOMER_EVENTS
@@ -1433,15 +1299,11 @@ CALL CONTROL.APPLY_CUSTOMER_BATCH(6,1);
 
 Expected: explicit gate error, checkpoint remains 5, no new processed ledger ID, target unchanged, failure audit exists if logging succeeds. Also test a missing batch, wrong manifest count, conflicting version and conflicting event ID in independent disposable copies. Do not edit sealed raw history to bypass failures. For later tests return to an isolated copy of the verified checkpoint-5 state, or resolve the bad batch through a formally approved corrected-delivery workflow; this lab does not implement a skip/waiver path.
 
----
-
-## 49. Failure Injection Test 4 — Processing Interruption
+## 90.49 Failure Injection Test 4 — Processing Interruption
 
 Use a separate disposable copy of the verified checkpoint-5 lab *without* the invalid batch 6. Add a valid new sealed batch 6, then make a lab-only copy of the procedure that deliberately raises E_GATE after MERGE and before reconciliation/checkpoint/COMMIT. Expect target, event ledger and checkpoint unchanged and a durable FAILED record. Call the normal procedure for the same sealed batch and verify versioned state, exact reconciliation, unique event IDs and checkpoint 6. Test loss of the response after a successful commit separately: inspect durable committed state before any retry. Do not suspend or interrupt production to simulate failure.
 
----
-
-## 50. Failure Injection Test 5 — Accidental Update
+## 90.50 Failure Injection Test 5 — Accidental Update
 
 Only in the disposable lab after a successful known-good checkpoint, preserve a known clone/snapshot and verify nonzero Time Travel retention. Intentionally update synthetic key 101 and capture the query ID immediately:
 
@@ -1450,11 +1312,9 @@ Only in the disposable lab after a successful known-good checkpoint, preserve a 
 -- UPDATE PROD.CUSTOMER SET EMAIL='incorrect@example.com' WHERE CUSTOMER_ID=101;
 ```
 
-Inspect/clone BEFORE the exact statement (Section 39), then execute the scoped repair in Section 40 after checking target version and expected immutable source payload. Confirm email is restored, checkpoint/ledger remain consistent, and exact reconciliation passes. Log recovery times and the actual affected row count.
+Inspect/clone BEFORE the exact statement (Section 90.39), then execute the scoped repair in Section 90.40 after checking target version and expected immutable source payload. Confirm email is restored, checkpoint/ledger remain consistent, and exact reconciliation passes. Log recovery times and the actual affected row count.
 
----
-
-## 51. Failure Injection Test 6 — Dropped Table
+## 90.51 Failure Injection Test 6 — Dropped Table
 
 Use a separate uniquely named disposable table, not the pipeline target (even in the lab):
 
@@ -1469,9 +1329,7 @@ SELECT COUNT(*) FROM RECOVERY.DROP_TEST_90;
 
 Expected one row if retention and privileges allow. This demonstrates object recovery, not account/region DR. Do not attempt this on a real production object or overwrite a conflicting object name.
 
----
-
-## 52. Recovery Validation Checklist
+## 90.52 Recovery Validation Checklist
 
 After any recovery, verify:
 
@@ -1497,9 +1355,7 @@ After any recovery, verify:
 
 Use the exact committed run/checkpoint/source boundary and verify all attempted changes are recoverable. Record missing test results as NOT VERIFIED, not PASS.
 
----
-
-## 53. Incident Query Pack
+## 90.53 Incident Query Pack
 
 ### Recent failed pipeline runs
 
@@ -1547,9 +1403,7 @@ FROM RECOVERY.PIPELINE_RECOVERY_AUDIT
 ORDER BY FAILURE_STARTED_AT DESC;
 ```
 
----
-
-## 54. Operational Runbook — Pipeline Failed
+## 90.54 Operational Runbook — Pipeline Failed
 
 ### Step 1 — Confirm scope
 
@@ -1626,9 +1480,7 @@ follow-up actions
 
 Identify and fence all writers (task suspension alone is not cancellation); preserve source/target/ledger evidence. If checkpoint, target or event ledger disagree, treat this as a consistency incident and rebuild or repair under approval, not an ordinary retry.
 
----
-
-## 55. Operational Runbook — Missing CDC Window
+## 90.55 Operational Runbook — Missing CDC Window
 
 ```text
 1. Identify last successful CDC checkpoint.
@@ -1639,17 +1491,15 @@ Identify and fence all writers (task suspension alone is not cancellation); pres
 6. Load replay staging dataset.
 7. Deduplicate source events.
 8. Apply ordering rules.
-9. Run idempotent MERGE.
-10. Apply deletes.
+9. Merge versioned upserts and tombstones together.
+10. Check the event ledger and checkpoint in the same transaction.
 11. Reconcile target.
 12. Re-establish normal CDC processing.
 13. Verify stream/task health.
 14. Record recovery.
 ```
 
----
-
-## 56. Operational Runbook — Data Corruption
+## 90.56 Operational Runbook — Data Corruption
 
 ```text
 1. Stop the writer causing corruption.
@@ -1664,9 +1514,7 @@ Identify and fence all writers (task suspension alone is not cancellation); pres
 10. Record the recovery and root cause.
 ```
 
----
-
-## 57. Operational Runbook — Stream Stale
+## 90.57 Operational Runbook — Stream Stale
 
 ```text
 1. Confirm stream state.
@@ -1685,9 +1533,7 @@ The exact stream recreation procedure depends on the pipeline design and the des
 
 Coordinate source arrivals across recovery and stream creation. A new stream at current state can skip an uncovered interval; align to a verified snapshot/offset or pause writes and reconcile before release.
 
----
-
-## 58. Reliability SLOs
+## 90.58 Reliability SLOs
 
 Example SLOs:
 
@@ -1705,9 +1551,7 @@ These are examples only.
 
 Production objectives must be based on business requirements.
 
----
-
-## 59. Reliability Dashboard
+## 90.59 Reliability Dashboard
 
 Chapter 89's monitoring layer can expose:
 
@@ -1731,9 +1575,7 @@ Reconciliation Failures
 
 Reliability should be visible before an incident occurs.
 
----
-
-## 60. Alert Conditions
+## 90.60 Alert Conditions
 
 Useful alert candidates include:
 
@@ -1753,9 +1595,7 @@ task repeatedly failing
 
 Avoid alerts that do not lead to an operator action.
 
----
-
-## 61. Recovery Access Control
+## 90.61 Recovery Access Control
 
 Recovery operations can be destructive.
 
@@ -1783,11 +1623,9 @@ recovery warehouse changes
 
 Use least privilege and auditable role activation.
 
-The runtime owner-rights procedure role needs only parent USAGE, raw/stage SELECT, target SELECT/INSERT/UPDATE, ledger SELECT/INSERT, checkpoint SELECT/UPDATE and run ledger INSERT, with procedure USAGE limited to the controlled orchestrator. Separate operator, recovery and administrator privileges; Time Travel access inherits object visibility and restored/cloned objects must have appropriate grants and policies before consumer access. Private data must remain protected in raw, recovery, telemetry and audit.
+The runtime owner-rights procedure role needs only parent USAGE, raw/stage SELECT, target SELECT/INSERT/UPDATE, ACTIVE_CUSTOMERS view SELECT, ledger SELECT/INSERT, checkpoint SELECT/UPDATE and run ledger INSERT, with procedure USAGE limited to the controlled orchestrator. Separate operator, recovery and administrator privileges; Time Travel access inherits object visibility and restored/cloned objects must have appropriate grants and policies before consumer access. Private data must remain protected in raw, recovery, telemetry and audit.
 
----
-
-## 62. Recovery Change Control
+## 90.62 Recovery Change Control
 
 High-risk recovery actions should capture:
 
@@ -1809,9 +1647,7 @@ The objective is not bureaucracy.
 
 The objective is repeatability under pressure.
 
----
-
-## 63. Avoid These Recovery Anti-Patterns
+## 90.63 Avoid These Recovery Anti-Patterns
 
 ### Anti-pattern 1
 
@@ -1860,9 +1696,7 @@ SQL success does not prove data correctness.
 
 Reconciliation is mandatory.
 
----
-
-## 64. Production Readiness Review
+## 90.64 Production Readiness Review
 
 Before calling a pipeline production-ready, answer:
 
@@ -1916,9 +1750,7 @@ If any answer is "no," the pipeline still has a reliability gap.
 
 Regional/account DR is distinct from logical replay and Time Travel. Verify replication scope/edition (account-object replication and failover/failback require Business Critical or higher), external dependencies, failover/failback and actual recovery points where required. Fail closed for mandatory unverified evidence. Business/data and Security/Compliance owners approve deletion policy and retention, Data Engineering owns replay/data correctness, DBRE/SRE owns operational safety and capacity, and change authority approves restoration.
 
----
-
-## 65. Final Acceptance Test
+## 90.65 Final Acceptance Test
 
 The project passes only when all of the following are demonstrated.
 
@@ -1991,11 +1823,9 @@ The project passes only when all of the following are demonstrated.
 
 All tests are required execution gates, not evidence already obtained. Record actual outputs, query/run IDs, expected versus actual target/ledger/checkpoint, recovery duration, source recoverability and approved sign-off. Cleanup only authorized sandbox objects after all tests and no active work. No production release based only on this tutorial's static review.
 
----
+## 90.66 End-to-End Production Pattern
 
-## 66. End-to-End Production Pattern
-
-The completed architecture now looks like:
+The following integration design includes optional controls that require separate deployment.
 
 ```text
                     +----------------------+
@@ -2025,7 +1855,7 @@ Source -> Raw -> CDC -> Stage -> DQ -> MERGE -> Target
                        Recovery Runbooks
 ```
 
-This gives the Snowflake project series a complete operational path:
+Use this sequence for a recovery exercise.
 
 ```text
 ingest
@@ -2045,9 +1875,7 @@ reconcile
 resume
 ```
 
----
-
-## 67. Key Takeaways
+## 90.67 Key Takeaways
 
 A reliable Snowflake pipeline is designed for failure before failure occurs.
 
@@ -2072,33 +1900,15 @@ The final reliability rule is simple:
 
 > A production pipeline is not reliable because it never fails. It is reliable because failures are detected quickly, data remains recoverable, recovery is safe and repeatable, and correctness can be proven afterward.
 
----
+## 90.68 Completion evidence
 
-## 68. Project Completion
+Record the batch ID, run and query IDs, exact ledger membership, active and deleted keys, mismatch count and recovery duration for each drill. Distinguish expected results from measured outcomes.
 
-You have now built a production-oriented Snowflake reliability and recovery framework covering:
+**Documentation reviewed.** Live Snowflake SQL, rollback, Time Travel, UNDROP, disaster recovery and production acceptance remain unverified.
 
-- pipeline run control,
-- checkpoints,
-- retries,
-- CDC recovery,
-- idempotency,
-- duplicate protection,
-- ordering protection,
-- replay,
-- backfill,
-- quarantine,
-- reconciliation,
-- Time Travel recovery,
-- dropped-object recovery,
-- RPO/RTO,
-- operational runbooks,
-- failure injection,
-- and production acceptance testing.
+[Previous chapter](89-snowflake-pipeline-observability-monitoring-project.md) · [Return to the curriculum](MASTER-LAYOUT.md)
 
-**Chapter 90 status: Documentation validation complete; live SQL, transactional rollback, recovery, DR and production acceptance tests pending. The project is an instructional lab, not a certified deployed system.**
-
-### Official references
+## Official references
 
 - [Snowflake transactions](https://docs.snowflake.com/en/sql-reference/transactions)
 - [MERGE](https://docs.snowflake.com/en/sql-reference/sql/merge)
