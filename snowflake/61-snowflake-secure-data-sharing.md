@@ -113,10 +113,10 @@ GRANT SELECT ON VIEW CH61_LAB.CH61_API.SUBSCRIPTION_COUNTS_V1
 
 ```sql
 SHOW GRANTS TO SHARE CH61_SUMMARY;
-SHOW GRANTS OF SHARE CH61_SUMMARY;
+SHOW SHARES LIKE 'CH61_SUMMARY';
 ```
 
-**TO** lists the granted object privileges. Confirm only the database, API schema and approved view from §61.11. **OF** lists consumer accounts. Expect no recipients yet. Stop if the private schema, source table or an unexpected recipient appears.
+**TO** lists the granted object privileges. Confirm only the database, API schema and approved view from §61.11. Inspect the exact OUTBOUND share’s `to` column for the lab recipient. SHOW GRANTS OF SHARE lists only accounts that have already imported the share. Expect no recipients yet. Stop if the private schema, source table or an unexpected recipient appears.
 
 ## 61.13 Provider — authorize the approved account
 
@@ -125,7 +125,7 @@ Adding a target exposes all directly granted objects in this share to that accou
 ```sql
 ALTER SHARE CH61_SUMMARY
     ADD ACCOUNTS = <CONSUMER_ORG>.<CONSUMER_ACCOUNT>;
-SHOW GRANTS OF SHARE CH61_SUMMARY;
+SHOW SHARES LIKE 'CH61_SUMMARY';
 ```
 
 Verify exactly one intended recipient. If it is wrong, contain the exposure immediately using §61.74.
@@ -301,7 +301,7 @@ objects, and deprecated views.
 
 ## 61.40 Review consumer access
 
-Run SHOW GRANTS OF SHARE CH61_SUMMARY on the provider and reconcile recipients with the approved inventory. Ask the consumer owner to review local role membership and inherited grants separately. A provider target list alone cannot establish which analysts have access.
+SHOW SHARES displays up to three targets. Reconcile the full TARGET_ACCOUNTS field in SNOWFLAKE.ACCOUNT_USAGE.SHARES for the active share (DELETED_ON IS NULL) against the approved inventory. Allow up to three hours for this view to catch up. Ask the consumer owner to review local role membership and inherited grants separately. A provider target list alone cannot establish which analysts have access.
 
 ## 61.41 Revoke one consumer and verify denial
 
@@ -310,7 +310,7 @@ For planned lab teardown, finish §§61.75–79 first. Record the successful ana
 ```sql
 ALTER SHARE CH61_SUMMARY
     REMOVE ACCOUNTS = <CONSUMER_ORG>.<CONSUMER_ACCOUNT>;
-SHOW GRANTS OF SHARE CH61_SUMMARY;
+SHOW SHARES LIKE 'CH61_SUMMARY';
 ```
 
 In a fresh consumer session, repeat the identity and warehouse checks from §61.15 and submit a new query against the imported view.
@@ -480,7 +480,7 @@ blaming the share.
 Capture provider configuration with the following commands.
 
 ```sql
-SHOW SHARES;
+SHOW SHARES LIKE 'CH61_SUMMARY';
 SHOW GRANTS TO SHARE CH61_SUMMARY;
 SHOW GRANTS OF SHARE CH61_SUMMARY;
 ```
@@ -539,7 +539,7 @@ GROUP BY partner_code, status
 ORDER BY partner_code, status;
 ```
 
-Compare the published output to the A rows only. Recheck both grant directions in §61.12. The authorized recipient should now be listed.
+Compare the published output to the A rows only. Recheck §61.12 and run SHOW GRANTS OF SHARE CH61_SUMMARY after import. The consuming account should now be listed.
 
 ## 61.76 Consumer acceptance test
 
@@ -685,6 +685,8 @@ Review the contract and recipient list before authorization. After importing, te
 
 ### Snowflake documentation
 
+- [SHOW SHARES](https://docs.snowflake.com/en/sql-reference/sql/show-shares)
+- [Account Usage share inventory](https://docs.snowflake.com/en/sql-reference/account-usage/shares)
 - [Secure Data Sharing overview](https://docs.snowflake.com/en/user-guide/data-sharing-intro)
 - [Provider configuration](https://docs.snowflake.com/en/user-guide/data-sharing-provider)
 - [Consume imported data](https://docs.snowflake.com/en/user-guide/data-share-consumers)
