@@ -1,82 +1,23 @@
-# Chapter 81 --- Snowflake Locks, Transactions & Concurrency
+# Chapter 81 — Snowflake Locks, Transactions & Concurrency
 
 ## 81.1 Overview
 
-Snowflake is designed for highly concurrent analytical workloads, but
-transactions can still interfere with one another when multiple sessions
-modify overlapping data or objects.
+A slow write can spend most of its lifetime waiting. Start with the affected query ID and compare execution, warehouse queueing and transaction blocking before changing capacity. Then identify the transaction holding the resource and reconcile the business operation before any retry.
 
-Typical production symptoms include:
+For an active incident, start at 81.37 and 81.41. For practice, use the synthetic timing exercise in 81.19 and the isolated two-session drill in 81.92.
 
-``` text
-Query running much longer than normal
-Transaction blocked
-UPDATE appears stuck
-DELETE appears stuck
-MERGE waiting
-Concurrent ingestion slows down
-Application timeout
-Retry storm
-Transaction aborted
-High TRANSACTION_BLOCKED_TIME
-```
+## 81.2 Transaction basics
 
-A common mistake is to interpret these symptoms as insufficient
-warehouse compute.
-
-``` text
-Slow query
-   |
-   +--> Execution?
-   +--> Warehouse queue?
-   +--> Transaction blocked?
-```
-
-**Primary rule: Determine whether the query is executing, queued for
-compute, or waiting on another transaction before changing warehouse
-capacity.**
-
-## 81.2 Transaction Basics
-
-A transaction is a logical unit of work.
-
-``` text
-BEGIN
-   |
-   v
-SQL statements
-   |
-   +--> INSERT
-   +--> UPDATE
-   +--> DELETE
-   +--> MERGE
-   |
-   v
-COMMIT
-```
-
-or:
-
-``` text
-BEGIN
-   |
-   v
-SQL statements
-   |
-   v
-ROLLBACK
-```
+A transaction groups changes into one unit. For example, a batch can update an order and record its processing checkpoint together. Begin the transaction on one connection, execute and validate both writes, then commit. If either write fails, roll back the entire unit in that same session. A checkpoint committed separately could cause a retry to skip an order.
 
 ## 81.3 ACID
 
 Transactions are commonly described using:
 
-``` text
-Atomicity
-Consistency
-Isolation
-Durability
-```
+- Atomicity
+- Consistency
+- Isolation
+- Durability
 
 These properties help protect data correctness when multiple operations
 occur concurrently.
@@ -94,9 +35,9 @@ SHOW PARAMETERS LIKE 'TRANSACTION_ABORT_ON_ERROR' IN SESSION;
 
 Avoid changing AUTOCOMMIT during an open transaction: setting it implicitly commits an active transaction. Set session policies before beginning work.
 
-## 81.5 Explicit Transactions
+## 81.5 Explicit transactions
 
-Use an explicit transaction when multiple DML statements must succeed or fail together. The following is an isolated, synthetic lab; choose an authorized sandbox schema and a fresh session, never a production schema. Use a unique table name if it already exists. Setup DDL is intentionally outside the transaction.
+Use a fresh session in an approved sandbox with AUTOCOMMIT enabled and no active transaction. Choose an unused temporary table name. Run one statement at a time and stop on failure.
 
 ```sql
 CREATE TEMP TABLE CH81_TX_DEMO (ID NUMBER, STATUS VARCHAR);
@@ -105,54 +46,20 @@ INSERT INTO CH81_TX_DEMO (ID, STATUS) VALUES (1, 'NEW');
 BEGIN TRANSACTION;
 UPDATE CH81_TX_DEMO SET STATUS = 'READY' WHERE ID = 1;
 INSERT INTO CH81_TX_DEMO (ID, STATUS) VALUES (2, 'NEW');
--- Commit only after both statements and required checks succeed.
-COMMIT;
-
 SELECT ID, STATUS FROM CH81_TX_DEMO ORDER BY ID;
 ```
 
-Expected: ID 1 is READY and ID 2 is NEW. On any failure, stop execution and explicitly ROLLBACK in the same session, rather than continuing to COMMIT. Application code must enforce that branch; a SQL script alone may continue after an error. A failed DML statement does not necessarily undo earlier successful statements in the transaction (TRANSACTION_ABORT_ON_ERROR defaults to FALSE). Do not put DDL or AUTOCOMMIT changes between BEGIN and COMMIT. In real batch replacements, validate source completeness and use explicit column lists, not SELECT *.
+Expect exactly two rows, 1 READY and 2 NEW. Only if all statements and checks succeed, run `COMMIT;` in this session. On failure or unexpected results, run `ROLLBACK;` for the open transaction instead. Recheck the table after the decision. Rollback should leave only 1 NEW because the setup insert committed independently.
 
-## 81.6 Long Transactions
+A failed statement can leave earlier successful changes pending. Application code must enforce this branch even if the client normally continues after errors. Keep DDL and AUTOCOMMIT changes outside the unit.
 
-Long-running transactions can create operational problems.
+## 81.6 Long transactions
 
-``` text
-Session begins transaction
-        |
-        v
-UPDATE
-        |
-        v
-Application performs other work
-        |
-        v
-Transaction remains open
-        |
-        v
-Another session attempts conflicting operation
-```
+The lock can outlive the statement that acquired it. An application might finish an UPDATE in two seconds and spend another minute waiting for an API response before committing. A query list filtered to running UPDATE statements can miss this idle holder. Inspect open transactions as well.
 
-The second workload may wait.
+## 81.7 Transaction blocking
 
-## 81.7 Transaction Blocking
-
-``` text
-Session A
-UPDATE TABLE_A
-     |
-     v
-Transaction remains open
-     |
-     +-------------------+
-                         |
-                         v
-                    Session B
-                    UPDATE TABLE_A
-                         |
-                         v
-                       WAIT
-```
+Session A updates a standard table and leaves its transaction open. Session B tries to update the same record and can wait until A commits or rolls back.
 
 On standard tables, UPDATE, DELETE and MERGE generally prevent conflicting UPDATE, DELETE and MERGE operations against the same table, even when keys differ. INSERT operations often can proceed concurrently; behavior depends on the operation and resource. Hybrid tables use row-level locks, so row conflicts and timeout settings differ. Do not infer that disjoint keys guarantee concurrent standard-table writes, or that ordinary SELECT statements necessarily wait behind an UPDATE.
 
@@ -160,58 +67,40 @@ On standard tables, UPDATE, DELETE and MERGE generally prevent conflicting UPDAT
 
 Blocked transactions can produce:
 
-``` text
-Application latency
-Pipeline delay
-Timeouts
-Retries
-Connection buildup
-Downstream SLA failure
-```
+- Application latency
+- Pipeline delay
+- Timeouts
+- Retries
+- Connection buildup
+- Downstream SLA failure
 
 The original blocking transaction may itself appear healthy.
 
-## 81.9 Blocking vs Warehouse Queueing
+## 81.9 Blocking and warehouse queues
 
-Warehouse contention:
+| Query history field | What the time measures | First investigation |
+| --- | --- | --- |
+| TRANSACTION_BLOCKED_TIME | Wait for concurrent DML | Inspect locks and transaction ownership |
+| QUEUED_OVERLOAD_TIME | Warehouse overload | Compare concurrent demand with capacity |
+| QUEUED_PROVISIONING_TIME | Compute provisioning | Check resume and resize events |
+| EXECUTION_TIME | Statement execution | Inspect the query profile |
 
-``` text
-Query
-  |
-  v
-Waiting for compute
-```
-
-Transaction blocking:
-
-``` text
-Query
-  |
-  v
-Compute available
-  |
-  v
-Waiting for conflicting transaction
-```
+A single statement can accumulate several kinds of delay. Compilation and other phases can account for remaining elapsed time.
 
 ## 81.10 Critical Metric
 
 In query history, investigate:
 
-``` text
-TRANSACTION_BLOCKED_TIME
-```
+- TRANSACTION_BLOCKED_TIME
 
 when transaction blocking is suspected.
 
 ## 81.11 Example
 
-``` text
-TOTAL_ELAPSED_TIME:         65 sec
-EXECUTION_TIME:              3 sec
-QUEUED_OVERLOAD_TIME:        0 sec
-TRANSACTION_BLOCKED_TIME:   61 sec
-```
+- TOTAL_ELAPSED_TIME:         65 sec
+- EXECUTION_TIME:              3 sec
+- QUEUED_OVERLOAD_TIME:        0 sec
+- TRANSACTION_BLOCKED_TIME:   61 sec
 
 This is not primarily a warehouse-sizing problem.
 
@@ -224,19 +113,17 @@ when nearly all of that time was transaction blocking.
 
 Investigate:
 
-``` text
-Which transaction blocked it?
-Which session owns that transaction?
-What SQL is running?
-How long has the transaction been open?
-Is it expected?
-Can it safely commit/rollback?
-Why was it left open?
-```
+- Which transaction blocked it?
+- Which session owns that transaction?
+- What SQL is running?
+- How long has the transaction been open?
+- Is it expected?
+- Can it safely commit/rollback?
+- Why was it left open?
 
 ## 81.14 Query History
 
-``` sql
+```sql
 SELECT
     QUERY_ID,
     USER_NAME,
@@ -250,8 +137,7 @@ SELECT
     TRANSACTION_BLOCKED_TIME,
     START_TIME,
     END_TIME,
-    ERROR_CODE,
-    ERROR_MESSAGE
+    ERROR_CODE
 FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
 WHERE START_TIME >= DATEADD('hour', -2, CURRENT_TIMESTAMP())
 ORDER BY START_TIME DESC;
@@ -261,7 +147,7 @@ These ACCOUNT_USAGE timings are in milliseconds and may arrive up to 45 minutes 
 
 ## 81.15 Find High Blocking Time
 
-``` sql
+```sql
 SELECT
     QUERY_ID,
     USER_NAME,
@@ -279,7 +165,7 @@ ORDER BY TRANSACTION_BLOCKED_TIME DESC;
 
 ## 81.16 Convert Milliseconds
 
-``` sql
+```sql
 SELECT
     QUERY_ID,
     TOTAL_ELAPSED_TIME / 1000 AS TOTAL_SECONDS,
@@ -296,7 +182,7 @@ Blocking percentage = 100 × transaction blocked time / total elapsed time. Both
 
 ## 81.18 Blocking Percentage SQL
 
-``` sql
+```sql
 SELECT
     QUERY_ID,
     TOTAL_ELAPSED_TIME,
@@ -309,119 +195,103 @@ SELECT
 FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
 WHERE START_TIME >= DATEADD('hour', -4, CURRENT_TIMESTAMP())
   AND TRANSACTION_BLOCKED_TIME > 0
-ORDER BY BLOCKED_PCT DESC;
+ORDER BY BLOCKED_PCT DESC NULLS LAST;
 ```
 
-## 81.19 Blocking Example
+## 81.19 Practice interpreting timing data
 
-``` text
-Query ID:       01abc...
-Total:          120 sec
-Execution:        5 sec
-Blocked:        114 sec
-Blocked %:       95%
+Run this read-only exercise without account history privileges. The 50% threshold is a teaching aid. Treat missing measurements as unknown even when another metric is high.
+
+```sql
+WITH samples AS (
+    SELECT 'A' AS sample_id, 120000 AS elapsed_ms, 114000 AS blocked_ms, 0 AS queued_ms
+    UNION ALL SELECT 'B', 60000, 0, 40000
+    UNION ALL SELECT 'C', 0, 0, 0
+    UNION ALL SELECT 'D', 5000, NULL, 0
+    UNION ALL SELECT 'E', 10000, 3000, 3000
+)
+SELECT sample_id,
+       ROUND(100.0 * blocked_ms / NULLIF(elapsed_ms, 0), 2) AS blocked_pct,
+       CASE
+         WHEN elapsed_ms IS NULL OR elapsed_ms <= 0
+           OR blocked_ms IS NULL OR queued_ms IS NULL THEN 'unknown'
+         WHEN blocked_ms > elapsed_ms * 0.5 THEN 'inspect locks'
+         WHEN queued_ms > elapsed_ms * 0.5 THEN 'inspect queue'
+         ELSE 'review full profile'
+       END AS next_check
+FROM samples
+ORDER BY sample_id;
 ```
 
-Direction: transaction investigation.
+A spent 95% of elapsed time blocked. B spent two-thirds queued for overload. C has no usable denominator and D has missing telemetry. E spent 30% in each wait category, so inspect both alongside execution and compilation.
 
 ## 81.20 Common Blocking Workloads
 
 Typical operations include:
 
-``` text
-UPDATE
-DELETE
-MERGE
-INSERT
-DDL
-Table maintenance
-ETL
-CDC processing
-Application writes
-```
+- UPDATE
+- DELETE
+- MERGE
+- INSERT
+- DDL
+- Table maintenance
+- ETL
+- CDC processing
+- Application writes
 
 The exact concurrency behavior depends on the operations and objects
 involved.
 
-## 81.21 MERGE
+## 81.21 MERGE in a sandbox
 
-``` sql
-MERGE INTO DAP.L2.EMPI T
-USING DAP.L1.EMPI S
-ON T.EMPI_ID = S.EMPI_ID
+Use a fresh, dedicated session in an approved sandbox with AUTOCOMMIT enabled and no open transaction. Choose unused names to avoid shadowing existing tables. Run setup once, then inspect both inputs using 81.57 before running the MERGE.
 
-WHEN MATCHED THEN
-    UPDATE SET
-        T.STATUS = S.STATUS
-
-WHEN NOT MATCHED THEN
-    INSERT (EMPI_ID, STATUS)
-    VALUES (S.EMPI_ID, S.STATUS);
+```sql
+CREATE TEMP TABLE CH81_SOURCE (ID NUMBER, STATUS VARCHAR);
+CREATE TEMP TABLE CH81_TARGET (ID NUMBER, STATUS VARCHAR);
+INSERT INTO CH81_SOURCE VALUES (1, 'READY'), (2, 'NEW');
+INSERT INTO CH81_TARGET VALUES (1, 'NEW');
 ```
 
-Concurrent modifications against overlapping target data can create
-contention.
+Stop on any setup or validation failure. For clean inputs, run the following block twice.
 
-Illustrative production-shaped SQL only: do not execute against real DAP tables as a lab. Verify source and target business-key integrity, non-null keys, deterministic source selection, and the intended matched/unmatched behavior before execution. Duplicate source keys can cause nondeterministic updates or multiple inserts. Standard table primary/unique key declarations generally do not enforce uniqueness.
+```sql
+MERGE INTO CH81_TARGET AS t
+USING CH81_SOURCE AS s
+ON t.ID = s.ID
+WHEN MATCHED THEN UPDATE SET STATUS = s.STATUS
+WHEN NOT MATCHED THEN INSERT (ID, STATUS) VALUES (s.ID, s.STATUS);
 
-## 81.22 CDC Example
-
-``` text
-CDC Pipeline A
-     |
-     v
-MERGE DAP.L2.EMPI
-     |
-     +------------------+
-                        |
-CDC Pipeline B          |
-     |                  |
-     v                  |
-MERGE DAP.L2.EMPI ------+
+SELECT ID, STATUS FROM CH81_TARGET ORDER BY ID;
 ```
 
-If pipelines modify overlapping data concurrently, transaction
-contention may occur.
+Both runs should leave exactly two rows, 1 READY and 2 NEW. The second run can still execute updates. Stable final values alone do not prove that downstream effects happen only once. Close the dedicated session to release the temporary tables.
+
+## 81.22 CDC example
+
+Two change data capture pipelines merge different source feeds into one target. Each source can be unique while the combined feeds contain conflicting updates for one key. Define which version wins, serialize conflicting writes and reject stale events so a late retry cannot overwrite newer data.
 
 ## 81.23 Batch Overlap
 
-``` text
-01:00 ETL Batch A starts
-01:05 ETL Batch B starts
-```
+- 01:00 ETL Batch A starts
+- 01:05 ETL Batch B starts
 
 Both modify the same target table.
 
 The schedule itself becomes a contributing factor.
 
-## 81.24 Application Retry Amplification
+## 81.24 Application retry amplification
 
-``` text
-Transaction blocked
-       |
-       v
-Application timeout
-       |
-       v
-Retry
-       |
-       v
-More concurrent writes
-       |
-       v
-More contention
-```
+If the client times out while Snowflake still waits, an immediate retry can put a second copy of the same request behind the same holder. Track the original query ID and logical request ID separately.
 
 ## 81.25 Retry Principle
 
 Retries should normally use:
 
-``` text
-Bounded attempts
-Backoff
-Jitter
-Idempotency
-```
+- Bounded attempts
+- Backoff
+- Jitter
+- Idempotency
 
 Avoid immediate unlimited retries.
 
@@ -442,40 +312,13 @@ intended transaction outcome.
 
 Verify transaction/query state.
 
-## 81.28 Open Transaction Risk
+## 81.28 Open transaction risk
 
-Application code such as:
+An external API call between UPDATE and COMMIT extends the lock window. It may succeed even if the database work later rolls back. Record a durable intent with the database change when a downstream action must follow a commit.
 
-``` text
-BEGIN
-UPDATE
-external API call
-business logic
-COMMIT
-```
+## 81.29 Keep transactions short
 
-keeps the transaction open while unrelated work occurs.
-
-Minimize the duration of the transaction.
-
-## 81.29 Keep Transactions Short
-
-Preferred:
-
-``` text
-Prepare data
-     |
-     v
-BEGIN
-     |
-     v
-Required DML
-     |
-     v
-COMMIT
-```
-
-Avoid slow external processing inside the transactional window.
+Prepare immutable inputs first. Inside the transaction, recheck any state that could have changed, apply the required writes, verify affected rows and commit promptly. Perform downstream delivery separately with a deduplication key.
 
 ## 81.30 User Think Time
 
@@ -498,16 +341,14 @@ Do this only when the application/data-correctness model allows it.
 
 During an incident, identify:
 
-``` text
-User
-Role
-Application
-Warehouse
-Query
-Pipeline
-Session
-Transaction
-```
+- User
+- Role
+- Application
+- Warehouse
+- Query
+- Pipeline
+- Session
+- Transaction
 
 This is easier when workloads use dedicated service identities and query
 tags.
@@ -530,28 +371,15 @@ If a tag was explicitly set before the exercise, restore that value instead of u
 
 Prefer dedicated identities such as:
 
-``` text
-SVC_PATIENT360_API
-SVC_EMPI_ETL
-SVC_REPORTING
-```
+- SVC_PATIENT360_API
+- SVC_EMPI_ETL
+- SVC_REPORTING
 
 over one shared service account.
 
-## 81.36 Blocking Investigation Flow
+## 81.36 Blocking investigation flow
 
-``` text
-SLOW QUERY
-    |
-    v
-CHECK TIMING
-    |
-    +--> QUEUED_OVERLOAD high --> Warehouse
-    |
-    +--> EXECUTION high --> Query Profile
-    |
-    +--> TRANSACTION_BLOCKED high --> Transaction investigation
-```
+Compare the affected request with a healthy execution of the same operation. If the extra time appears before Snowflake receives the query, inspect connection checkout and client retries. For server-side delay, apply the timing breakdown in 81.9 and capture live locks before they disappear.
 
 ## 81.37 First Five Minutes
 
@@ -571,66 +399,76 @@ CHECK TIMING
 During the incident window, search query history for INSERT, UPDATE,
 DELETE, MERGE, and DDL against the affected workload/object.
 
-## 81.39 Query Text Investigation
+## 81.39 Find recent statements without exposing SQL
 
-``` sql
-SELECT
-    QUERY_ID,
-    USER_NAME,
-    ROLE_NAME,
-    WAREHOUSE_NAME,
-    QUERY_TYPE,
-    QUERY_TEXT,
-    START_TIME,
-    END_TIME,
-    EXECUTION_STATUS,
-    TRANSACTION_BLOCKED_TIME
-FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
-WHERE START_TIME >= DATEADD('hour', -2, CURRENT_TIMESTAMP())
-ORDER BY START_TIME;
+Use a selected database with access to Information Schema. Omit END_TIME_RANGE_END to include ongoing queries. The function applies its result limit before the outer filter. Shorten the window on busy accounts and check monitoring privileges before interpreting missing rows.
+
+```sql
+SELECT query_id, session_id, query_type, execution_status,
+       start_time, end_time, transaction_blocked_time, queued_overload_time
+FROM TABLE(INFORMATION_SCHEMA.QUERY_HISTORY(
+    END_TIME_RANGE_START => DATEADD('minute', -15, CURRENT_TIMESTAMP()),
+    RESULT_LIMIT => 10000
+))
+WHERE query_type IN ('INSERT', 'UPDATE', 'DELETE', 'MERGE')
+ORDER BY start_time DESC;
 ```
 
-Protect sensitive SQL when sharing incident evidence.
+Short-running hybrid-table queries may be absent from query history. Remove the type filter to investigate DDL or other statements. Use the query ID for authorized investigation in Snowsight. Keep SQL literals and raw errors out of shared incident reports.
 
 ## 81.40 Timeline Analysis
 
-``` text
-13:59 MERGE A begins
-14:00 MERGE B begins
-14:00 B starts waiting
-14:03 application timeout
-14:04 retry starts
-14:05 additional waits
-14:08 A commits
-14:08 blocked workload proceeds
-```
+- 13:59 MERGE A begins
+- 14:00 MERGE B begins
+- 14:00 B starts waiting
+- 14:03 application timeout
+- 14:04 retry starts
+- 14:05 additional waits
+- 14:08 A commits
+- 14:08 blocked workload proceeds
 
 This tells the story far better than simply saying Snowflake was slow.
 
-## 81.41 Blocking Query vs Blocked Query
+## 81.41 Identify the waiter and the holder
 
-The blocked query is the victim.
-
-The blocking transaction is the dependency that must be investigated.
-
-Start with read-only live commands using an appropriately authorized role:
+Capture live evidence first. Compare WAITING and HOLDING rows for the resource, then match transaction IDs to open transactions.
 
 ```sql
 SHOW LOCKS;
 SHOW TRANSACTIONS;
 ```
 
-Use DESCRIBE TRANSACTION with the observed transaction ID to inspect a specific transaction. Visibility depends on privileges. For historical evidence:
+Both commands default to the current user across sessions. Role visibility can restrict the results. Account-wide IN ACCOUNT inspection requires ACCOUNTADMIN. Escalate to the designated administrator if the suspected holder is outside your view.
+
+For historical analysis, replace the placeholder with the affected query ID and adjust the window. Account Usage data can arrive late.
 
 ```sql
-SELECT query_id, object_name, transaction_id, requested_at,
-       blocker_queries
-FROM SNOWFLAKE.ACCOUNT_USAGE.LOCK_WAIT_HISTORY
-WHERE requested_at >= DATEADD('hour', -4, CURRENT_TIMESTAMP())
-ORDER BY requested_at DESC;
+SELECT w.query_id AS waiting_query_id,
+       w.transaction_id AS waiting_transaction_id,
+       w.object_name, w.requested_at,
+       b.index AS blocker_position,
+       b.value:query_id::VARCHAR AS blocker_query_id,
+       b.value:transaction_id::VARCHAR AS blocker_transaction_id,
+       b.value:is_snowflake::BOOLEAN AS background_process
+FROM SNOWFLAKE.ACCOUNT_USAGE.LOCK_WAIT_HISTORY AS w,
+     LATERAL FLATTEN(INPUT => w.blocker_queries, OUTER => TRUE) AS b
+WHERE w.requested_at >= DATEADD('hour', -4, CURRENT_TIMESTAMP())
+  AND w.query_id = '<waiting_query_id>'
+ORDER BY w.requested_at, b.index;
 ```
 
-Filter by the affected query ID and inspect the blocker_queries array for the blocker's transaction and query IDs. Investigate earlier statements in that same transaction as well using QUERY_HISTORY.TRANSACTION_ID; the current blocker query is not necessarily the statement that acquired the lock. Historical telemetry may be delayed. A concurrent write in QUERY_HISTORY alone does not establish causality.
+The array contains up to 20 entries. The first query was current in the holding transaction when waiting began. Earlier statements may have acquired the lock. Background work can have empty IDs. For an observed nonempty blocker transaction ID, inspect its history and widen the window if the transaction began earlier.
+
+```sql
+SELECT transaction_id, session_id, query_id, query_type,
+       start_time, end_time, execution_status
+FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
+WHERE transaction_id = TRY_TO_NUMBER('<blocker_transaction_id>')
+  AND start_time >= DATEADD('day', -1, CURRENT_TIMESTAMP())
+ORDER BY start_time, query_id;
+```
+
+Use TRANSACTION_BLOCKED_TIME for the affected statement. Subtracting the holder's acquisition time from the waiter's request time mixes two events and cannot measure the wait. Overlapping timestamps alone cannot establish the blocker.
 
 ## 81.42 Long-Running Does Not Mean Blocking
 
@@ -655,14 +493,12 @@ Verify both query and transaction state after the action. The owner may still ne
 
 Determine:
 
-``` text
-Who owns the query?
-What business process is it?
-Is it blocking production?
-Will cancellation roll back work?
-Can it be safely restarted?
-Could cancellation create partial upstream/downstream state?
-```
+- Who owns the query?
+- What business process is it?
+- Is it blocking production?
+- Will cancellation roll back work?
+- Can it be safely restarted?
+- Could cancellation create partial upstream/downstream state?
 
 ## 81.45 Commit vs Rollback
 
@@ -685,14 +521,12 @@ Schema/object changes can interact with concurrent workloads.
 
 Examples:
 
-``` text
-ALTER TABLE
-DROP
-RENAME
-SWAP
-Schema deployment
-Object replacement
-```
+- ALTER TABLE
+- DROP
+- RENAME
+- SWAP
+- Schema deployment
+- Object replacement
 
 Coordinate production DDL with active data pipelines.
 
@@ -705,32 +539,26 @@ designed and tested for that concurrency.
 
 ## 81.49 ETL Scheduling
 
-Bad:
+Concurrent starts can create contention when workloads share resources.
 
-``` text
-01:00 Customer load
-01:00 EMPI MERGE
-01:00 Claims MERGE
-01:00 Maintenance
-```
+- 01:00 Customer load
+- 01:00 EMPI MERGE
+- 01:00 Claims MERGE
+- 01:00 Maintenance
 
-Better, when business SLAs permit:
+If SLAs permit, sequence competing jobs by completion. Illustrative start times follow.
 
-``` text
-01:00 EMPI
-01:30 Claims
-02:00 Maintenance
-```
+- 01:00 EMPI
+- 01:30 Claims
+- 02:00 Maintenance
 
 ## 81.50 Workload Isolation
 
 Separate warehouses can help compute contention:
 
-``` text
-ETL_WH
-APP_WH
-BI_WH
-```
+- ETL_WH
+- APP_WH
+- BI_WH
 
 but warehouse separation does not automatically eliminate transaction
 conflicts against the same data.
@@ -760,14 +588,12 @@ It does not remove a logical transaction dependency.
 
 Ask:
 
-``` text
-What must be atomic?
-What can be prepared before BEGIN?
-What data can overlap?
-How long is the transaction?
-What happens on retry?
-Is the operation idempotent?
-```
+- What must be atomic?
+- What can be prepared before BEGIN?
+- What data can overlap?
+- How long is the transaction?
+- What happens on retry?
+- Is the operation idempotent?
 
 ## 81.55 Idempotency
 
@@ -780,18 +606,25 @@ A properly designed MERGE can support idempotent ingestion patterns, but
 correctness depends on stable business keys, source uniqueness, matching
 conditions, duplicate-source handling, and update semantics.
 
-## 81.57 Duplicate Source Keys
+## 81.57 Reject ambiguous merge inputs
 
-``` sql
-SELECT
-    EMPI_ID,
-    COUNT(*) AS CNT
-FROM DAP.L1.EMPI
-GROUP BY EMPI_ID
-HAVING COUNT(*) > 1;
+Run after setup in 81.21. A clean result contains zero rows. Stop if either side has a null or repeated key.
+
+```sql
+SELECT 'source' AS input_name, ID, COUNT(*) AS row_count
+FROM CH81_SOURCE
+GROUP BY ID
+HAVING ID IS NULL OR COUNT(*) > 1
+UNION ALL
+SELECT 'target', ID, COUNT(*)
+FROM CH81_TARGET
+GROUP BY ID
+HAVING ID IS NULL OR COUNT(*) > 1;
+
+SHOW PARAMETERS LIKE 'ERROR_ON_NONDETERMINISTIC_MERGE' IN SESSION;
 ```
 
-Also check for NULL keys and duplicate target keys. If the source contains multiple versions per key, use a documented deterministic winner rule with a stable tie-breaker (or reject the batch); arbitrary deduplication can hide data loss. Verify ERROR_ON_NONDETERMINISTIC_MERGE (default TRUE), and keep it enabled unless a justified design explicitly handles ambiguity. Duplicate unmatched source rows can still insert duplicates.
+Keep ERROR_ON_NONDETERMINISTIC_MERGE enabled. It protects against ambiguous updates but duplicate unmatched source rows can still produce multiple inserts. Standard table primary and unique keys generally do not enforce uniqueness. Validate a stable input batch, coordinate target writers and reject ambiguous versions unless a business rule defines a deterministic winner.
 
 ## 81.58 Transaction Failures
 
@@ -824,10 +657,9 @@ Scheduled tasks can create unexpected write overlap.
 Investigate task schedule, duration, previous-run duration, overlapping
 pipelines, and target objects.
 
-## 81.62 Task History
+## 81.62 Task history
 
-Use Snowflake task-history interfaces to correlate scheduled execution
-with blocking incidents.
+In Snowsight, compare the task's scheduled time with its actual query start and completion times. Match the run's query ID to the wait evidence. A skipped run cannot be the active writer. If the task calls a procedure, investigate the DML executed inside it.
 
 ## 81.63 Streams and CDC
 
@@ -845,13 +677,7 @@ Use a separate stream per independent consumer when each must receive the full c
 
 ## 81.65 Application Connection Pools
 
-``` text
-10 application pods
-x
-30 DB connections
-=
-300 potential sessions
-```
+- 10 application pods with 30 connections each can open 300 sessions.
 
 This does not mean all 300 should perform concurrent writes.
 
@@ -863,23 +689,9 @@ Control application-side write concurrency when appropriate.
 
 More concurrent writers do not always mean more throughput.
 
-## 81.67 Retry Storm Example
+## 81.67 Retry storm example
 
-``` text
-50 blocked requests
-       |
-       v
-50 timeouts
-       |
-       v
-50 retries
-       |
-       v
-100 outstanding requests
-       |
-       v
-More contention
-```
+If 50 clients time out and each retries once while every original statement remains active, up to 100 statements can be outstanding for 50 requests. Measure both counts. Stop admitting duplicate attempts while reconciling the original outcomes.
 
 ## 81.68 Backoff
 
@@ -907,17 +719,15 @@ LOCK_TIMEOUT controls standard lock waits; hybrid row locks use HYBRID_TABLE_LOC
 
 Capture:
 
-``` text
-Blocked query count
-Transaction blocked time
-Application latency
-Application timeout count
-Retry count
-Concurrent writes
-Affected tables
-Warehouse queue time
-Execution time
-```
+- Blocked query count
+- Transaction blocked time
+- Application latency
+- Application timeout count
+- Retry count
+- Concurrent writes
+- Affected tables
+- Warehouse queue time
+- Execution time
 
 ## 81.71 Baseline
 
@@ -942,25 +752,20 @@ Alert on sustained or impactful contention.
 
 At 14:00:
 
-``` text
-Patient360 write operations increase from 2 sec to 45 sec.
-```
+- Patient360 write operations increase from 2 sec to 45 sec.
 
 Initial assumption: Snowflake warehouse is overloaded.
 
 ## 81.75 Timing Evidence
 
-``` text
-Total elapsed:             46 sec
-Execution:                  2 sec
-Queued overload:            0 sec
-Transaction blocked:       43 sec
-```
+- Total elapsed:             46 sec
+- Execution:                  2 sec
+- Queued overload:            0 sec
+- Transaction blocked:       43 sec
 
-## 81.76 Finding
+## 81.76 Confirm the dependency
 
-At 13:59 `EMPI_BATCH_MERGE` began modifying the same target used by the
-application write workflow.
+In this synthetic incident, EMPI_BATCH_MERGE began at 13:59. The application's waiting query ID appears in LOCK_WAIT_HISTORY with the batch transaction as the holder. Its transaction history confirms an update to the same target before the wait. This evidence supports attributing the delay to the batch.
 
 ## 81.77 Additional Finding
 
@@ -981,11 +786,9 @@ out.
 
 Depending on business priority and transaction safety:
 
-``` text
-Pause/resequence noncritical batch
-Allow blocking transaction to complete
-Reduce application retry amplification
-```
+- Pause/resequence noncritical batch
+- Allow blocking transaction to complete
+- Reduce application retry amplification
 
 Do not blindly cancel the blocking transaction.
 
@@ -993,16 +796,14 @@ Do not blindly cancel the blocking transaction.
 
 Possible actions:
 
-``` text
-Separate write windows
-Reduce transaction duration
-Improve batch partitioning
-Bound application write concurrency
-Use backoff/jitter
-Improve idempotency
-Add blocking monitoring
-Document workload ownership
-```
+- Separate write windows
+- Reduce transaction duration
+- Improve batch partitioning
+- Bound application write concurrency
+- Use backoff/jitter
+- Improve idempotency
+- Add blocking monitoring
+- Document workload ownership
 
 ## 81.82 Batch Overlap Runbook
 
@@ -1077,19 +878,17 @@ Document workload ownership
 
 Before cancellation:
 
-``` text
-[ ] Query identified
-[ ] Owner identified
-[ ] Business process identified
-[ ] Blocking relationship established
-[ ] Data impact understood
-[ ] Restart/recovery understood
-[ ] Approval obtained
-```
+- [ ] Query identified
+- [ ] Owner identified
+- [ ] Business process identified
+- [ ] Blocking relationship established
+- [ ] Data impact understood
+- [ ] Restart/recovery understood
+- [ ] Approval obtained
 
 If cancellation is appropriate:
 
-``` sql
+```sql
 -- Approved incident action only; replace the placeholder.
 -- SELECT SYSTEM$CANCEL_QUERY('<query_id>');
 ```
@@ -1101,7 +900,7 @@ Run the cancellation statement only with the actual verified query ID and approv
 
 ## 81.88 Transaction RCA Template
 
-``` text
+```text
 Incident:
 Environment:
 Application:
@@ -1138,18 +937,16 @@ Due date:
 
 Production controls should include:
 
-``` text
-Short transactions
-Clear workload ownership
-Controlled write concurrency
-Non-overlapping batch schedules
-Idempotent retries
-Backoff and jitter
-Query tagging
-Dedicated service identities
-Transaction monitoring
-Runbooks
-```
+- Short transactions
+- Clear workload ownership
+- Controlled write concurrency
+- Non-overlapping batch schedules
+- Idempotent retries
+- Backoff and jitter
+- Query tagging
+- Dedicated service identities
+- Transaction monitoring
+- Runbooks
 
 ## 81.90 Change Management
 
@@ -1161,98 +958,118 @@ windows, MERGE strategy, retry policy, business keys, and idempotency.
 
 Test:
 
-``` text
-1 writer
-5 writers
-10 writers
-Expected production concurrency
-Burst concurrency
-Retry behavior
+- 1 writer
+- 5 writers
+- 10 writers
+- Expected production concurrency
+- Burst concurrency
+- Retry behavior
+
+## 81.92 Two-session lock drill
+
+Use two separate, disposable sessions A and B under the same authorized lab user and role, plus an observer session. Select the same isolated sandbox database and schema in each. Verify distinct session IDs, AUTOCOMMIT enabled and no open transactions. Replace CH81_LOCK_DEMO_7F31 throughout with a unique unused name. Use a shared standard table because temporary tables are private to a session.
+
+```sql
+SELECT CURRENT_SESSION(), CURRENT_DATABASE(), CURRENT_SCHEMA(), CURRENT_TRANSACTION();
+SHOW PARAMETERS LIKE 'AUTOCOMMIT' IN SESSION;
 ```
 
-## 81.92 Production Testing
+**A — setup and hold.** Stop on any setup error, including an existing name. Confirm the insert succeeded before beginning.
 
-Test realistic data volume, write overlap, MERGE behavior, timeouts,
-retries, and failure recovery before high-volume production deployment.
+```sql
+CREATE TRANSIENT TABLE CH81_LOCK_DEMO_7F31 (ID NUMBER, VAL NUMBER);
+INSERT INTO CH81_LOCK_DEMO_7F31 VALUES (1, 0);
+BEGIN TRANSACTION;
+UPDATE CH81_LOCK_DEMO_7F31 SET VAL = 1 WHERE ID = 1;
+```
 
-Use nonproduction synthetic data with two independent sessions for concurrency testing (temporary tables are session-specific and cannot be shared for this test). Create a uniquely named shared sandbox table outside the transaction. Have session A update it in an explicit transaction, then session B attempt a conflicting update under a bounded lock timeout. Observe lock/transaction evidence using an authorized monitoring session; roll back both test transactions and drop only the lab table after verifying no active test sessions remain. Test DML failure, timeout, disconnect, retry and duplicate-source cases separately. Do not run this against production data.
+**B — request the same resource.** Verify the committed value is still zero. Set the timeout before beginning. Run the update separately so you can observe it.
+
+```sql
+SELECT VAL FROM CH81_LOCK_DEMO_7F31 WHERE ID = 1;
+ALTER SESSION SET LOCK_TIMEOUT = 30;
+BEGIN TRANSACTION;
+UPDATE CH81_LOCK_DEMO_7F31 SET VAL = 2 WHERE ID = 1;
+```
+
+**Observer — capture the wait.** Immediately run the SHOW commands in 81.41. Look for A holding and B waiting. Record both transaction IDs and B's query ID. B may time out before observation. The lock timeout applies to lock acquisition and other statement limits can fire earlier.
+
+**Release and verify.** In A run `ROLLBACK;` promptly. When B returns, whether successful or timed out, issue `ROLLBACK;` in B if its transaction remains open. Follow the same cleanup on unexpected errors. Verify CURRENT_TRANSACTION() is NULL in both sessions and confirm the test locks have cleared. If a session is lost, resolve its state before cleanup.
+
+**A — verify before removal.** Expect one row with ID 1 and VAL 0. Only after verifying the object belongs to this run and both transactions have ended, execute the commented drop manually. Close the disposable sessions to discard test settings.
+
+```sql
+SELECT ID, VAL FROM CH81_LOCK_DEMO_7F31;
+-- DROP TABLE CH81_LOCK_DEMO_7F31;
+```
 
 ## 81.93 Operational Ownership
 
 Every critical write pipeline should document:
 
-``` text
-Owner
-Schedule
-Target tables
-Warehouse
-Service identity
-Expected duration
-Retry policy
-Recovery procedure
-SLA
-```
+- Owner
+- Schedule
+- Target tables
+- Warehouse
+- Service identity
+- Expected duration
+- Retry policy
+- Recovery procedure
+- SLA
 
 ## 81.94 Query Tag Standard
 
 Example:
 
-``` text
-env=prod
-service=patient360
-pipeline=empi-cdc
-operation=merge
-```
+- env=prod
+- service=patient360
+- pipeline=empi-cdc
+- operation=merge
 
 ## 81.95 Transaction Monitoring Dashboard
 
 Include:
 
-``` text
-Transaction blocked time
-Blocked query count
-Top blocked workloads
-Top writers
-MERGE duration
-UPDATE duration
-DELETE duration
-Application timeouts
-Retries
-Pipeline SLA
-```
+- Transaction blocked time
+- Blocked query count
+- Top blocked workloads
+- Top writers
+- MERGE duration
+- UPDATE duration
+- DELETE duration
+- Application timeouts
+- Retries
+- Pipeline SLA
 
-## 81.96 Blocking Percentage Dashboard
+## 81.96 Blocking percentage dashboard
 
-Track:
+For a workload, divide summed blocked milliseconds by summed elapsed milliseconds over the same measured queries. Include zero-wait writes. Averaging per-query percentages gives a short request as much weight as a long batch. Summed query time can exceed wall-clock time when writes overlap.
 
-``` text
-100 × Blocked time / Total elapsed time
-```
+## 81.97 Rank write workloads
 
-for important write workloads.
+The following report groups measured writes by identity, warehouse and operation. It excludes incomplete timings. Use query tags to separate pipelines that share an identity.
 
-## 81.97 Top Blocked Workloads
-
-``` sql
-SELECT
-    USER_NAME,
-    WAREHOUSE_NAME,
-    QUERY_TYPE,
-    COUNT(*) AS QUERY_COUNT,
-    SUM(TRANSACTION_BLOCKED_TIME) / 1000 AS BLOCKED_SECONDS
+```sql
+SELECT user_name, warehouse_name, query_type,
+       COUNT(*) AS measured_writes,
+       SUM(CASE WHEN transaction_blocked_time > 0 THEN 1 ELSE 0 END) AS blocked_writes,
+       SUM(transaction_blocked_time) / 1000.0 AS blocked_seconds,
+       ROUND(100.0 * SUM(transaction_blocked_time)
+             / NULLIF(SUM(total_elapsed_time), 0), 2) AS blocked_pct
 FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
-WHERE START_TIME >= DATEADD('hour', -4, CURRENT_TIMESTAMP())
-  AND TRANSACTION_BLOCKED_TIME > 0
-GROUP BY
-    USER_NAME,
-    WAREHOUSE_NAME,
-    QUERY_TYPE
-ORDER BY BLOCKED_SECONDS DESC;
+WHERE start_time >= DATEADD('hour', -4, CURRENT_TIMESTAMP())
+  AND query_type IN ('INSERT', 'UPDATE', 'DELETE', 'MERGE')
+  AND total_elapsed_time > 0
+  AND transaction_blocked_time IS NOT NULL
+GROUP BY user_name, warehouse_name, query_type
+ORDER BY blocked_seconds DESC;
 ```
+
+Sections 81.98 and 81.99 count only affected queries across all statement types. Their counts answer a different question.
 
 ## 81.98 Top Blocked Users
 
-``` sql
+```sql
 SELECT
     USER_NAME,
     COUNT(*) AS BLOCKED_QUERIES,
@@ -1266,7 +1083,7 @@ ORDER BY BLOCKED_SECONDS DESC;
 
 ## 81.99 Top Blocked Warehouses
 
-``` sql
+```sql
 SELECT
     WAREHOUSE_NAME,
     COUNT(*) AS BLOCKED_QUERIES,
@@ -1283,17 +1100,7 @@ blocking.
 
 ## 81.100 Incident Communication
 
-``` text
-Current evidence shows the affected writes are spending most of
-their elapsed time waiting on transaction blocking rather than
-warehouse queueing or SQL execution.
-
-We identified an overlapping batch MERGE against the same target
-during the incident window.
-
-The team is validating the safest mitigation while preserving
-transaction and data correctness.
-```
+> Current evidence shows the affected writes are spending most of their elapsed time waiting on transaction blocking rather than warehouse queueing or SQL execution. We identified an overlapping batch MERGE against the same target during the incident window. The team is validating the safest mitigation while preserving transaction and data correctness.
 
 Avoid saying "Snowflake is locked" without evidence.
 
@@ -1301,9 +1108,7 @@ Avoid saying "Snowflake is locked" without evidence.
 
 Prefer:
 
-``` text
-The batch schedule overlapped the application write window.
-```
+> The batch schedule overlapped the application write window.
 
 rather than assigning individual blame.
 
@@ -1313,94 +1118,62 @@ Focus corrective actions on system design and controls.
 
 Avoid:
 
-``` text
-Resizing warehouse for transaction blocking
-Assuming every slow write is compute
-Ignoring TRANSACTION_BLOCKED_TIME
-Canceling long queries without causal evidence
-Killing a transaction without understanding data impact
-Leaving transactions open unnecessarily
-Calling external APIs inside long transaction windows
-Unlimited retries
-Immediate retries without backoff
-Unbounded connection pools
-Too many concurrent writers
-Overlapping heavy MERGE jobs
-Assuming separate warehouses eliminate data conflicts
-Using ACCOUNTADMIN to troubleshoot application behavior
-No query tagging
-Shared service identities
-No workload owner
-No batch schedule documentation
-No blocking alerts
-No data validation after mitigation
-```
+- Resizing warehouse for transaction blocking
+- Assuming every slow write is compute
+- Ignoring TRANSACTION_BLOCKED_TIME
+- Canceling long queries without causal evidence
+- Killing a transaction without understanding data impact
+- Leaving transactions open unnecessarily
+- Calling external APIs inside long transaction windows
+- Unlimited retries
+- Immediate retries without backoff
+- Unbounded connection pools
+- Too many concurrent writers
+- Overlapping heavy MERGE jobs
+- Assuming separate warehouses eliminate data conflicts
+- Using ACCOUNTADMIN to troubleshoot application behavior
+- No query tagging
+- Shared service identities
+- No workload owner
+- No batch schedule documentation
+- No blocking alerts
+- No data validation after mitigation
 
 ## 81.103 SRE/DBRE Checklist
 
--   [ ] Incident scope captured
--   [ ] Affected query IDs captured
--   [ ] User/role/warehouse captured
--   [ ] Target object/query type identified
--   [ ] Total elapsed/execution/queue/transaction blocked time checked
--   [ ] Blocking percentage calculated
--   [ ] Concurrent writes identified
--   [ ] Batch overlap/task schedules checked
--   [ ] Application retries/connection pool checked
--   [ ] Transaction boundary understood
--   [ ] Business priority established
--   [ ] Blocking workload owner identified
--   [ ] Safe mitigation determined
--   [ ] Cancellation impact reviewed
--   [ ] Data correctness validated
--   [ ] Application recovery validated
--   [ ] Retry amplification stopped
--   [ ] Permanent remediation assigned
--   [ ] Monitoring/runbook updated
+- [ ] Incident scope captured
+- [ ] Affected query IDs captured
+- [ ] User/role/warehouse captured
+- [ ] Target object/query type identified
+- [ ] Total elapsed/execution/queue/transaction blocked time checked
+- [ ] Blocking percentage calculated
+- [ ] Concurrent writes identified
+- [ ] Batch overlap/task schedules checked
+- [ ] Application retries/connection pool checked
+- [ ] Transaction boundary understood
+- [ ] Business priority established
+- [ ] Blocking workload owner identified
+- [ ] Safe mitigation determined
+- [ ] Cancellation impact reviewed
+- [ ] Data correctness validated
+- [ ] Application recovery validated
+- [ ] Retry amplification stopped
+- [ ] Permanent remediation assigned
+- [ ] Monitoring/runbook updated
 
-## 81.104 Decision Tree
+## 81.104 Decision guide
 
-``` text
-SLOW WRITE
-    |
-    v
-QUERY HISTORY
-    |
-    v
-WHERE IS TIME?
-    |
-    +--------------------+
-    |                    |
-    v                    v
-QUEUE HIGH?          BLOCKED HIGH?
-    |                    |
-   Yes                  Yes
-    |                    |
-    v                    v
-WAREHOUSE            TRANSACTION
-CONCURRENCY           INVESTIGATION
-                         |
-                         v
-                 CONCURRENT WRITER?
-                         |
-                    +----+----+
-                    |         |
-                   Yes        No
-                    |         |
-                    v         v
-                IDENTIFY    CHECK DDL /
-                BLOCKER     SESSION /
-                    |       TRANSACTION
-                    v
-              SAFE MITIGATION
-                    |
-                    v
-              VALIDATE DATA
-```
+| Evidence | Next action | Recovery check |
+| --- | --- | --- |
+| High blocked time | Match waiter and holder, confirm owner and agree on a safe resolution | Locks clear and writes reconcile |
+| High overload queue time | Inspect concurrent demand and scheduling | Queue time returns to baseline |
+| High execution time | Compare query profiles and input volume | Execution improves on comparable inputs |
+| Several delays | Build a timeline and address each contributor | End-to-end latency and retries recover |
+| Missing telemetry | Check role, time range, history lag and live state | Confirm coverage before attributing cause |
 
 ## 81.105 Quick Reference
 
-``` sql
+```sql
 SELECT
     CURRENT_USER(),
     CURRENT_ROLE(),
@@ -1433,7 +1206,7 @@ SELECT
 FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
 WHERE START_TIME >= DATEADD('hour', -4, CURRENT_TIMESTAMP())
   AND TRANSACTION_BLOCKED_TIME > 0
-ORDER BY BLOCKED_PCT DESC;
+ORDER BY BLOCKED_PCT DESC NULLS LAST;
 
 SHOW LOCKS;
 SHOW TRANSACTIONS;
@@ -1515,9 +1288,7 @@ After completing this chapter, you should be able to:
 -   Produce an evidence-based transaction RCA.
 -   Implement preventive transaction/concurrency controls.
 
-**Chapter 81 --- Documentation validation complete; live Snowflake execution and concurrency tests pending.**
-
-### Official references
+## Official references
 
 - [Transactions and locking](https://docs.snowflake.com/en/sql-reference/transactions)
 - [Session parameters](https://docs.snowflake.com/en/sql-reference/parameters)
@@ -1529,4 +1300,6 @@ After completing this chapter, you should be able to:
 - [Query cancellation](https://docs.snowflake.com/en/sql-reference/functions/system_cancel_query)
 - [Transaction abort](https://docs.snowflake.com/en/sql-reference/functions/system_abort_transaction)
 - [Streams](https://docs.snowflake.com/en/user-guide/streams-intro)
+- [Recent query history](https://docs.snowflake.com/en/sql-reference/functions/query_history)
 
+[Previous — Production incident investigation](80-snowflake-production-incident-investigation-runbook.md) · [Next — Resource contention and queueing](82-snowflake-resource-contention-queueing.md)
