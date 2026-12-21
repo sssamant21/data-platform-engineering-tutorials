@@ -1,66 +1,18 @@
-# Chapter 82 --- Snowflake Resource Contention & Queueing
+# Chapter 82 — Snowflake Resource Contention & Queueing
 
 ## 82.1 Overview
 
-Snowflake performance incidents frequently appear as:
+When a dashboard refresh takes 40 seconds, first find out how long the query spent waiting for compute. Scaling the warehouse can add cost while leaving an application connection bottleneck or a blocked transaction untouched.
 
-``` text
-Queries are slow
-Application requests are timing out
-Dashboard refresh is delayed
-ETL takes longer than normal
-Queries are waiting
-Performance is inconsistent
-Warehouse looks overloaded
-```
+Start with a request ID and its Snowflake query IDs. Compare application latency with server timings, identify the dominant delay and check whether other workloads experienced it too. For a live incident, use the recent query in 82.6 and the runbook in 82.80. For a read-only practice exercise, use 82.11.
 
-The critical question is:
+## 82.2 Resource contention
 
-``` text
-Where is the query spending its time?
-```
-
-A query can be slow because it is:
-
-``` text
-Waiting for warehouse capacity
-Waiting for warehouse provisioning
-Waiting on a transaction
-Actually executing slowly
-Waiting outside Snowflake
-```
-
-**Primary rule: Never treat total query duration as warehouse execution
-time.**
-
-## 82.2 Resource Contention
-
-Resource contention occurs when concurrent workloads compete for
-available compute capacity.
-
-``` text
-                +--> Query A
-                |
-Application --->+--> Query B
-                |
-                +--> Query C
-                |
-                +--> Query D
-                |
-                +--> Query E
-                       |
-                       v
-                   WAREHOUSE
-                       |
-                       v
-                 Limited capacity
-```
-
-When concurrency exceeds available capacity, queries may queue.
+A warehouse can run multiple queries concurrently. If running statements consume the resources needed by the next query, that query may wait for capacity. One large transformation can change how many short requests the warehouse can serve at once, even when incoming request volume stays flat.
 
 ## 82.3 Queueing Is Not Execution
 
-``` text
+```text
 Total elapsed:       40 sec
 Execution:            5 sec
 Queue:               34 sec
@@ -69,47 +21,27 @@ Queue:               34 sec
 The SQL did not require 40 seconds of execution. Most of the delay
 occurred before execution.
 
-## 82.4 Critical Timing Signals
+## 82.4 Critical timing signals
 
-Useful query-history signals include:
+| Query history field | What to investigate |
+| --- | --- |
+| TOTAL_ELAPSED_TIME | Server-side duration for the statement |
+| COMPILATION_TIME | Planning and metadata work |
+| QUEUED_OVERLOAD_TIME | Demand for compute on a busy warehouse |
+| QUEUED_PROVISIONING_TIME | Startup, resume or resize activity |
+| QUEUED_REPAIR_TIME | Compute resources under repair |
+| TRANSACTION_BLOCKED_TIME | Concurrent DML holding a required resource |
+| EXECUTION_TIME | Query profile, scans, joins and spill |
 
-``` text
-TOTAL_ELAPSED_TIME
-EXECUTION_TIME
-QUEUED_OVERLOAD_TIME
-QUEUED_PROVISIONING_TIME
-QUEUED_REPAIR_TIME
-TRANSACTION_BLOCKED_TIME
-```
+These durations are in milliseconds. This chapter covers conventional virtual warehouses. Specialized warehouses, serverless services and hybrid tables can have different telemetry and scaling behavior.
 
-Use the fields available in the relevant Snowflake query-history
-interface.
+## 82.5 Timing model
 
-Also inspect COMPILATION_TIME, query retries, result retrieval and client-side latency where relevant. This chapter primarily covers conventional virtual warehouses; specialized warehouse types, serverless services and hybrid-table workloads have different telemetry and scaling characteristics.
-
-## 82.5 Timing Model
-
-``` text
-TOTAL ELAPSED
-    |
-    +--> Compilation
-    |
-    +--> Queueing
-    |      |
-    |      +--> Overload
-    |      +--> Provisioning
-    |      +--> Repair
-    |
-    +--> Transaction blocking
-    |
-    +--> Execution
-```
-
-Treat this diagram as a diagnostic model, not an exact additive identity for every query. Timing fields can have different semantics and some time is not represented by the displayed metrics; client network, connection-pool and result-fetch delays are separate from server-side execution.
+Compare the fields for one query at a time. They are diagnostic signals and need not sum exactly to total elapsed time. Check retries and other phases before assigning a residual to a cause. Measure application connection checkout, network transit and result consumption separately. For parallel requests, trace the slowest dependency before adding durations that overlap.
 
 ## 82.6 Query History
 
-``` sql
+```sql
 SELECT
     QUERY_ID,
     USER_NAME,
@@ -118,6 +50,7 @@ SELECT
     QUERY_TYPE,
     EXECUTION_STATUS,
     TOTAL_ELAPSED_TIME,
+    COMPILATION_TIME,
     EXECUTION_TIME,
     QUEUED_OVERLOAD_TIME,
     QUEUED_PROVISIONING_TIME,
@@ -148,7 +81,7 @@ Omit END_TIME_RANGE_END when investigating running queries as well as completed 
 
 ## 82.7 Queueing Example
 
-``` text
+```text
 TOTAL_ELAPSED_TIME:        52,000 ms
 EXECUTION_TIME:             6,000 ms
 QUEUED_OVERLOAD_TIME:      45,000 ms
@@ -158,7 +91,7 @@ Primary direction: warehouse concurrency/resource contention.
 
 ## 82.8 Execution Example
 
-``` text
+```text
 TOTAL_ELAPSED_TIME:        52,000 ms
 EXECUTION_TIME:            49,000 ms
 QUEUED_OVERLOAD_TIME:           0 ms
@@ -169,7 +102,7 @@ pruning, or warehouse execution capacity.
 
 ## 82.9 Transaction Example
 
-``` text
+```text
 TOTAL_ELAPSED_TIME:        52,000 ms
 EXECUTION_TIME:             3,000 ms
 QUEUED_OVERLOAD_TIME:           0 ms
@@ -180,7 +113,7 @@ Primary direction: transaction blocking, not compute capacity.
 
 ## 82.10 Provisioning Example
 
-``` text
+```text
 TOTAL_ELAPSED_TIME:        20,000 ms
 EXECUTION_TIME:             4,000 ms
 QUEUED_PROVISIONING_TIME:  15,000 ms
@@ -188,17 +121,30 @@ QUEUED_PROVISIONING_TIME:  15,000 ms
 
 Investigate warehouse startup, resize, or provisioning behavior.
 
-## 82.11 Queue Percentage
+## 82.11 Practice calculating overload wait
 
-``` text
-Overload queue % = 100 × QUEUED_OVERLOAD_TIME / TOTAL_ELAPSED_TIME
+Divide overload milliseconds by elapsed milliseconds and multiply by 100. Keep provisioning, repair and transaction waits separate. Try these synthetic records without reading account history.
+
+```sql
+WITH samples AS (
+    SELECT 'A' AS sample_id, 52000 AS elapsed_ms, 45000 AS overload_ms, 0 AS provisioning_ms
+    UNION ALL SELECT 'B', 20000, 0, 15000
+    UNION ALL SELECT 'C', 0, 0, 0
+    UNION ALL SELECT 'D', 10000, NULL, 0
+    UNION ALL SELECT 'E', 10000, 2000, 3000
+)
+SELECT sample_id,
+       ROUND(100.0 * overload_ms / NULLIF(elapsed_ms, 0), 2) AS overload_pct,
+       ROUND(100.0 * provisioning_ms / NULLIF(elapsed_ms, 0), 2) AS provisioning_pct
+FROM samples
+ORDER BY sample_id;
 ```
 
-The numerator is overload wait only, not provisioning, repair or transaction wait. Exclude unknown or zero elapsed times from this percentage. If reporting all warehouse queue categories, label that separate metric explicitly.
+A spent 86.54% of elapsed time queued for overload. B spent 75% provisioning with zero overload. C has an undefined denominator. D has an unknown overload measurement. E spent 20% waiting for capacity and 30% provisioning. Reporting 50% overload would misdirect the investigation.
 
 ## 82.12 Queue Percentage SQL
 
-``` sql
+```sql
 SELECT
     QUERY_ID,
     WAREHOUSE_NAME,
@@ -211,12 +157,15 @@ SELECT
     ) AS QUEUE_PCT
 FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
 WHERE START_TIME >= DATEADD('hour', -4, CURRENT_TIMESTAMP())
+  AND WAREHOUSE_NAME IS NOT NULL
+  AND TOTAL_ELAPSED_TIME > 0
+  AND QUEUED_OVERLOAD_TIME IS NOT NULL
 ORDER BY QUEUE_PCT DESC;
 ```
 
 ## 82.13 Find Highly Queued Queries
 
-``` sql
+```sql
 SELECT
     QUERY_ID,
     USER_NAME,
@@ -229,12 +178,12 @@ SELECT
 FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
 WHERE START_TIME >= DATEADD('hour', -4, CURRENT_TIMESTAMP())
   AND QUEUED_OVERLOAD_TIME > 0
-ORDER BY QUEUED_OVERLOAD_TIME DESC;
+ORDER BY QUEUED_OVERLOAD_TIME DESC NULLS LAST;
 ```
 
 ## 82.14 Warehouse State
 
-``` sql
+```sql
 SHOW WAREHOUSES;
 ```
 
@@ -247,7 +196,7 @@ SHOW WAREHOUSES reflects current state subject to privileges, not past cluster c
 
 Common causes:
 
-``` text
+```text
 Too many concurrent queries
 Long-running queries
 Heavy ETL overlap
@@ -273,7 +222,7 @@ MAX_CONCURRENCY_LEVEL (default 8 for standard warehouse clusters) controls state
 
 Determine:
 
-``` text
+```text
 How many queries?
 What query types?
 How much data?
@@ -281,40 +230,52 @@ How expensive are they?
 Which workload generated them?
 ```
 
-## 82.18 Workload Attribution
+## 82.18 Workload attribution
 
-Identify application, service, pipeline, user, role, warehouse, and
-query tag.
+Use stable application tags to break down historical wait by workload. Replace LAB_WH with the exact warehouse name and adapt the allowlist to the tags used by the application. This report groups unrecognized tags together to avoid exposing arbitrary tag contents.
 
-## 82.19 Query Tags
-
-``` sql
-ALTER SESSION SET QUERY_TAG =
-'env=lab;service=patient360;workload=api';
+```sql
+WITH observed AS (
+    SELECT CASE query_tag
+             WHEN 'env=lab;service=patient360;workload=api' THEN 'API'
+             WHEN 'env=lab;service=empi;workload=etl' THEN 'ETL'
+             ELSE 'other or untagged'
+           END AS workload,
+           queued_overload_time AS wait_ms
+    FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
+    WHERE warehouse_name = 'LAB_WH'
+      AND start_time >= DATEADD('hour', -4, CURRENT_TIMESTAMP())
+      AND queued_overload_time IS NOT NULL
+)
+SELECT workload, COUNT(*) AS measured_queries,
+       SUM(CASE WHEN wait_ms > 0 THEN 1 ELSE 0 END) AS queued_queries,
+       ROUND(100.0 * SUM(CASE WHEN wait_ms > 0 THEN 1 ELSE 0 END)
+             / NULLIF(COUNT(*), 0), 2) AS pct_queries_queued,
+       SUM(wait_ms) / 1000.0 AS overload_seconds
+FROM observed
+GROUP BY workload
+ORDER BY overload_seconds DESC;
 ```
 
-ETL:
+This percentage measures the share of statements affected. Section 82.11 measures the share of one statement's time. A service with the most wait may be the one suffering from contention. Inspect concurrent running work before identifying a cause.
 
-``` sql
-ALTER SESSION SET QUERY_TAG =
-'env=lab;service=empi;workload=etl';
+## 82.19 Query tags
+
+Use a disposable lab session for each workload. Inspect the existing tag, choose one example and run a representative read-only query. The second SET is commented out so it cannot overwrite the first accidentally.
+
+```sql
+SHOW PARAMETERS LIKE 'QUERY_TAG' IN SESSION;
+ALTER SESSION SET QUERY_TAG = 'env=lab;service=patient360;workload=api';
+-- Alternative for a separate session:
+-- ALTER SESSION SET QUERY_TAG = 'env=lab;service=empi;workload=etl';
+SELECT CURRENT_WAREHOUSE();
 ```
 
-These are illustrative tag formats, not required production changes. Use a dedicated test session, save the existing QUERY_TAG, then restore it (or ALTER SESSION UNSET QUERY_TAG if there was no session override). Never include PHI, secrets or personal identifiers in tags.
+Close the disposable session afterward. For pooled connections, restore the previous override before reuse or unset QUERY_TAG if it was inherited. Never include patient information, credentials or personal identifiers.
 
-## 82.20 Shared Warehouse Risk
+## 82.20 Shared warehouse risk
 
-``` text
-                  SHARED_WH
-                     |
-       +-------------+-------------+
-       |             |             |
-       v             v             v
- Patient360         ETL            BI
-    API             Jobs        Dashboards
-```
-
-A workload spike in one area can affect the others.
+Suppose an API, an ETL pipeline and a dashboard use SHARED_WH. A dashboard refresh can submit many queries together while ETL is running. API requests arriving during that burst may wait even if their execution plans are unchanged.
 
 ## 82.21 Noisy Neighbor
 
@@ -322,21 +283,15 @@ If API queries normally take two seconds but begin queueing when a large
 ETL workload starts, the API SQL may be unchanged. The problem can be
 shared compute contention.
 
-## 82.22 Workload Isolation
+## 82.22 Workload isolation
 
-``` text
-APP_WH
-  |
-  +--> Patient360
+| Warehouse | Workload | Measure of success |
+| --- | --- | --- |
+| APP_WH | Interactive application requests | End-to-end latency and timeout rate |
+| ETL_WH | Ingestion and transformations | Batch completion and data freshness |
+| BI_WH | Reports and dashboards | Refresh duration and peak queue time |
 
-ETL_WH
-  |
-  +--> ETL
-
-BI_WH
-  |
-  +--> BI
-```
+Separate routing can isolate compute demand. Writers on different warehouses can still compete for locks on the same target.
 
 ## 82.23 Why Isolation Matters
 
@@ -353,25 +308,13 @@ and cost attribution.
 
 Resource monitors are for warehouse-related credits, not serverless or AI service costs. Suspension actions can interrupt workloads; coordinate thresholds and escalation with service owners and FinOps. Budgets can monitor broader supported spending.
 
-## 82.25 Scale Up vs Scale Out
+## 82.25 Scale up or scale out
 
-Scale up:
-
-``` text
-Larger warehouse
-      |
-      v
-More compute per cluster
-```
-
-Scale out:
-
-``` text
-Additional clusters
-      |
-      v
-More concurrency capacity
-```
+| Intervention | Candidate symptom | Test |
+| --- | --- | --- |
+| Scale up by increasing cluster size | Execution dominates and the profile shows resource pressure | Compare execution and credits for the same workload |
+| Scale out by adding clusters | Overload wait rises with concurrency while execution stays stable | Compare queue percentiles, throughput and credits under the same arrival pattern |
+| Stagger or isolate work | A predictable batch overlaps interactive demand | Compare both workloads against their service targets |
 
 ## 82.26 When Scale Up Helps
 
@@ -379,7 +322,7 @@ Scale up when execution itself is constrained by available compute.
 
 Example:
 
-``` text
+```text
 Execution time high
 Queue low
 Query benefits from more compute
@@ -395,7 +338,7 @@ multi-cluster scaling is appropriate.
 
 ## 82.28 Wrong Scale-Up Example
 
-``` text
+```text
 Query runtime: 45 sec
 Execution:       4 sec
 Queue:          40 sec
@@ -406,7 +349,7 @@ concurrency problem.
 
 ## 82.29 Wrong Scale-Out Example
 
-``` text
+```text
 One query
 Execution: 300 sec
 Queue:        0 sec
@@ -414,24 +357,15 @@ Queue:        0 sec
 
 Adding clusters does not inherently make that single query faster.
 
-## 82.30 Multi-Cluster Warehouse
+## 82.30 Multi-cluster warehouses
 
-``` text
-             MULTI-CLUSTER WH
-                    |
-       +------------+------------+
-       |            |            |
-       v            v            v
-   Cluster 1    Cluster 2    Cluster 3
-```
-
-Conventional multi-cluster warehouses require Enterprise Edition or higher. Additional clusters normally serve additional concurrent queries, not parallel execution of a single query across those clusters. Verify available warehouse type and account edition before proposing scale-out.
+Conventional multi-cluster warehouses require Enterprise Edition or higher. Additional clusters serve more concurrent requests. A single query normally runs on one cluster. Verify the warehouse type and edition before planning a scale-out test.
 
 ## 82.31 Min and Max Clusters
 
 Example:
 
-``` text
+```text
 MIN_CLUSTER_COUNT = 1
 MAX_CLUSTER_COUNT = 4
 ```
@@ -521,40 +455,27 @@ Load is the sum of query time spent in a given state during the interval divided
 Compare incident window, previous hour, previous day, same weekday, and
 normal peak window.
 
-## 82.42 Baseline Example
+## 82.42 Baseline example
 
-Normal:
+| Same weekday and time window | P95 overload wait | P95 execution | Peak outstanding application requests |
+| --- | ---: | ---: | ---: |
+| Baseline | 0.5 s | 3 s | 20 |
+| Incident | 28 s | 4 s | 85 |
 
-``` text
-P95 queue = 0.5 sec
-P95 execution = 3 sec
-Concurrency = 20
-```
-
-Incident:
-
-``` text
-P95 queue = 28 sec
-P95 execution = 4 sec
-Concurrency = 85
-```
-
-This strongly points toward concurrency pressure.
-
-Define the concurrency measure (for example, average running queries or peak simultaneous outstanding requests) and use the same metric and time window in both samples. Query count in a time bucket measures arrivals, not concurrency.
+The increase in wait warrants investigating concurrency. Outstanding requests include clients waiting for a connection. Compare with AVG_RUNNING and AVG_QUEUED_LOAD before assuming they all reached the warehouse. For example, 600 queued query-seconds within a 300-second bucket produce an average queued load of 2.
 
 ## 82.43 Burst vs Sustained Contention
 
 Burst:
 
-``` text
+```text
 09:00-09:03 high queue
 09:04 normal
 ```
 
 Sustained:
 
-``` text
+```text
 09:00-10:30 high queue
 ```
 
@@ -576,7 +497,7 @@ This may require architecture or capacity changes.
 
 ## 82.46 Top-of-Hour Problem
 
-``` text
+```text
 01:00 ETL
 01:00 Dashboard refresh
 01:00 Data quality
@@ -588,7 +509,7 @@ This may require architecture or capacity changes.
 
 Where business requirements permit:
 
-``` text
+```text
 01:00 ETL
 01:10 Data quality
 01:20 Reporting
@@ -600,23 +521,9 @@ Where business requirements permit:
 Application retries can transform temporary queueing into severe
 queueing.
 
-## 82.49 Retry Amplification
+## 82.49 Retry amplification
 
-``` text
-100 requests
-     |
-     v
-Queue
-     |
-     v
-Timeout
-     |
-     v
-100 retries
-     |
-     v
-200 outstanding
-```
+If 100 requests time out and all retry once while every original statement remains active, there can be 200 outstanding statements for 100 logical requests. Compare distinct request IDs, attempt counts and Snowflake query IDs to measure amplification.
 
 ## 82.50 Retry Controls
 
@@ -635,17 +542,9 @@ SHOW PARAMETERS LIKE 'STATEMENT_TIMEOUT_IN_SECONDS' IN SESSION;
 
 A queued timeout cancels a statement that exceeds its warehouse wait allowance; it does not add capacity. When both applicable session and warehouse queue timeouts are set, the lowest nonzero value applies. Coordinate with client budgets and retry behavior; test changes before rollout.
 
-## 82.51 Application Connection Pools
+## 82.51 Application connection pools
 
-``` text
-20 pods
-x
-25 connections
-=
-500 possible sessions
-```
-
-Application scaling can unintentionally increase Snowflake concurrency.
+Twenty pods with a maximum of 25 connections each can open 500 sessions. Idle sessions do not imply 500 queries are running. Track pool checkout delay, in-flight requests, active Snowflake queries and pending retries separately.
 
 ## 82.52 Kubernetes Autoscaling
 
@@ -665,16 +564,9 @@ maximum possible sessions, and expected concurrent queries.
 BI tools can create dashboard fan-out, auto refresh, multiple widgets,
 multiple users, and repeated queries.
 
-## 82.55 Dashboard Example
+## 82.55 Dashboard example
 
-``` text
-1 dashboard
-15 widgets
-100 users
-```
-
-Potential query volume can become substantial depending on caching and
-BI behavior.
+If 100 users each refresh 15 widgets, one query per widget would generate 1,500 submissions per refresh cycle. Shared caching or bundled requests can reduce this count. Check actual submission timestamps to see whether those requests arrive together.
 
 ## 82.56 ETL Contention
 
@@ -695,7 +587,7 @@ Prefer workload-specific warehouse and role design where appropriate.
 
 Every production warehouse should have:
 
-``` text
+```text
 Owner
 Purpose
 Workloads
@@ -715,24 +607,12 @@ warehouse size, cluster count, query volume, and cost.
 
 After resizing, capture the same measurements.
 
-## 82.60 Controlled Resize Test
+## 82.60 Controlled resize test
 
-``` text
-Baseline
-   |
-   v
-Resize
-   |
-   v
-Observe
-   |
-   v
-Compare
-```
-
-Measure whether the change improved the intended metric.
-
-Use an isolated nonproduction warehouse and synthetic workload with an approved credit cap and short test window. Compare equivalent query mix, cache state, arrival rate, concurrency, data volume, P95/P99 queue and execution, error rate and credits per completed workload. Record original warehouse settings. Apply only one configuration change per experiment, stop if guardrails fail and restore settings when done. Do not run load generation against production.
+1. Use synthetic data and an isolated nonproduction warehouse. Record its settings, a test deadline, a credit budget and stop conditions. Assign someone to monitor the run and restore settings. A resource monitor can react after a threshold is crossed.
+2. Run a baseline with fixed query mix, data volume, arrival rate and concurrency. Record cache state, successful completions, errors and P95/P99 overload and execution times.
+3. Change one setting. Wait for provisioning to finish and repeat under comparable cache conditions. Measure cold starts separately. Stop on unexpected spend, failure or interference with other workloads.
+4. Restore the original settings and verify them. Compare completed work, latency and credits using aligned metering windows. Reject a change that merely shifts delays to another service.
 
 ## 82.61 Temporary Incident Resize
 
@@ -747,23 +627,15 @@ Temporary emergency scaling can quietly become permanent cost.
 
 Track temporary production changes.
 
-## 82.63 Cost vs Performance
+## 82.63 Cost and performance
 
-The objective is:
-
-``` text
-Required SLA
-at
-acceptable cost
-```
-
-not minimum credits or maximum performance in isolation.
+Compare configurations at the same completed workload volume and service target. Include failures, retries and idle compute. A low credit total can be misleading if fewer requests finished or the batch missed its deadline.
 
 ## 82.64 Queue SLA
 
 Example:
 
-``` text
+```text
 Patient360 API:
 P95 queue < 1 sec
 
@@ -773,21 +645,9 @@ P95 queue < 30 sec
 
 The acceptable queue time differs by workload.
 
-## 82.65 Application SLA
+## 82.65 Application latency budget
 
-``` text
-Application SLA
-      |
-      v
-Snowflake budget
-      |
-      +--> Queue
-      +--> Execution
-      +--> Fetch
-```
-
-Do not allow Snowflake alone to consume the entire application latency
-budget.
+For a synthetic three-second request budget, reserve 0.4 seconds for connection checkout and routing, 0.5 for queueing, 1.6 for compilation and execution, and 0.5 for fetching and rendering. Verify the complete request with traces. Adding independently measured P95 values does not yield the P95 of the whole request.
 
 ## 82.66 Warehouse-Level Metrics
 
@@ -804,7 +664,7 @@ WHERE start_time >= DATEADD('day', -7, CURRENT_TIMESTAMP())
 ORDER BY start_time, warehouse_name;
 ```
 
-Hourly metering is delayed, includes warehouse idle compute, and reported cloud-services credits may differ from net billable credits after adjustments. Reconcile to billing data for charged cost; compare equivalent workload volumes and complete metering windows.
+Hourly metering can lag by three hours and cloud-services usage by six hours. It includes warehouse idle compute. Reported cloud-services credits may differ from net billable credits after adjustments. Reconcile to billing data for charged cost; compare equivalent workload volumes and complete metering windows.
 
 ## 82.67 Workload-Level Metrics
 
@@ -817,7 +677,7 @@ Warehouse averages can hide one affected workload.
 
 Do not rely only on averages.
 
-``` text
+```text
 Average = 3 sec
 P95 = 18 sec
 P99 = 45 sec
@@ -825,39 +685,53 @@ P99 = 45 sec
 
 Users may still experience severe latency.
 
-## 82.69 Queue-Time Distribution
+## 82.69 Queue-time distribution
 
-Monitor P50, P95, and P99 queue time.
-
-Historical percentile SQL (includes zero waits so the distribution represents all observed warehouse queries):
+This report groups successful queries by warehouse over a four-hour window ending one hour ago. The delay allows for Account Usage ingestion. Keep failures and cancellations visible in a separate report to avoid overlooking requests that timed out. Compare the same workload and status mix across windows.
 
 ```sql
-SELECT warehouse_name, COUNT(*) AS observed_queries,
-       COUNT_IF(queued_overload_time > 0) AS queued_queries,
-       PERCENTILE_CONT(0.50) WITHIN GROUP (ORDER BY queued_overload_time) / 1000 AS p50_queue_sec,
-       PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY queued_overload_time) / 1000 AS p95_queue_sec,
-       PERCENTILE_CONT(0.99) WITHIN GROUP (ORDER BY queued_overload_time) / 1000 AS p99_queue_sec,
-       PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY execution_time) / 1000 AS p95_execution_sec
+SELECT warehouse_name, COUNT(*) AS measured_queries,
+       SUM(CASE WHEN queued_overload_time > 0 THEN 1 ELSE 0 END) AS queued_queries,
+       PERCENTILE_CONT(0.50) WITHIN GROUP (ORDER BY queued_overload_time) / 1000.0 AS p50_queue_sec,
+       PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY queued_overload_time) / 1000.0 AS p95_queue_sec,
+       PERCENTILE_CONT(0.99) WITHIN GROUP (ORDER BY queued_overload_time) / 1000.0 AS p99_queue_sec,
+       PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY execution_time) / 1000.0 AS p95_execution_sec
 FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
-WHERE start_time >= DATEADD('hour', -4, CURRENT_TIMESTAMP())
+WHERE start_time >= DATEADD('hour', -5, CURRENT_TIMESTAMP())
+  AND start_time < DATEADD('hour', -1, CURRENT_TIMESTAMP())
   AND warehouse_name IS NOT NULL
+  AND execution_status = 'SUCCESS'
   AND queued_overload_time IS NOT NULL
+  AND execution_time IS NOT NULL
 GROUP BY warehouse_name
 ORDER BY p95_queue_sec DESC;
 ```
 
-Choose the SLA cohort using query tags, query type and execution status as appropriate, monitor failures separately, and interpret percentiles with sample counts. Filtering to positive waits changes the metric to a distribution conditional on queueing.
+Zero waits belong in the distribution. Four waits of 0, 0, 0 and 10 seconds yield one queued query and an interpolated P95 of 8.5 seconds. Filtering to positive waits would yield 10 seconds. Four measured zero waits yield zero queued queries. A missing warehouse row means there were no qualifying observations. Check sample size and telemetry coverage before interpreting it.
 
-## 82.70 Execution-Time Distribution
+## 82.70 Execution and failure checks
 
-Track execution separately from queueing to prevent capacity incidents
-from being mistaken for SQL regressions.
+Use the same time bounds to check the population excluded from the latency report. A rise in failures can make successful requests appear faster. Check missing timing counts separately because they may overlap with failures.
+
+```sql
+SELECT warehouse_name, execution_status, COUNT(*) AS observed_queries,
+       SUM(CASE WHEN queued_overload_time IS NULL OR execution_time IS NULL
+                THEN 1 ELSE 0 END) AS missing_timings
+FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
+WHERE start_time >= DATEADD('hour', -5, CURRENT_TIMESTAMP())
+  AND start_time < DATEADD('hour', -1, CURRENT_TIMESTAMP())
+  AND warehouse_name IS NOT NULL
+GROUP BY warehouse_name, execution_status
+ORDER BY warehouse_name, execution_status;
+```
+
+For repeatable incident comparisons, substitute identical fixed start and end timestamps with explicit time zone offsets in both queries. Investigate cancellations using authorized query details and client logs.
 
 ## 82.71 Patient360 Scenario
 
 Normal:
 
-``` text
+```text
 Application latency:       3 sec
 Snowflake execution:       2 sec
 Queue:                    <1 sec
@@ -865,7 +739,7 @@ Queue:                    <1 sec
 
 At 10:00:
 
-``` text
+```text
 Application latency:      38 sec
 Snowflake execution:       3 sec
 Queue:                    33 sec
@@ -878,14 +752,9 @@ normal.
 
 All three use `SHARED_PROD_WH`.
 
-## 82.73 Diagnosis
+## 82.73 Test the contention hypothesis
 
-The primary cause is warehouse resource contention caused by overlapping
-workloads.
-
-The Patient360 SQL itself did not materially regress.
-
-This is a hypothetical scenario. In a real incident, overlap is a hypothesis until supported by load history, query mix, event timeline and response to a controlled mitigation. Check for configuration changes and other simultaneous causes.
+In this synthetic example, overload wait accounts for 33 of the 38 seconds. The ETL and BI schedules identify possible contributors. Check their actual query times, warehouse load, retry volume and cluster events. If queueing falls after rescheduling one workload while API demand and execution remain stable, that supports the contention hypothesis. Record simultaneous changes that could explain the improvement.
 
 ## 82.74 Immediate Mitigation
 
@@ -898,7 +767,7 @@ Validate queue and application latency.
 
 Example:
 
-``` text
+```text
 PATIENT360_APP_WH
 EMPI_ETL_WH
 BI_WH
@@ -906,29 +775,13 @@ BI_WH
 
 plus capacity baselines and queue alerts.
 
-## 82.76 Scenario --- Retry Storm
+## 82.76 Scenario — Retry storm
 
-Initial:
+A request waits eight seconds for capacity and needs another four seconds to execute. The client times out at ten seconds and retries immediately. Queue time then rises to 30 seconds and outstanding attempts triple. Trace attempts by request ID, reduce duplicate submissions and address the initial queue before increasing retry limits.
 
-``` text
-Queue = 8 sec
-Application timeout = 10 sec
-```
+## 82.77 Scenario — Provisioning Delay
 
-The application retries immediately.
-
-Soon:
-
-``` text
-Queue = 30 sec
-Outstanding requests triple
-```
-
-Root issue: initial resource contention plus retry amplification.
-
-## 82.77 Scenario --- Provisioning Delay
-
-``` text
+```text
 Total:          12 sec
 Execution:       2 sec
 Provisioning:    9 sec
@@ -938,9 +791,9 @@ Overload:        0 sec
 Investigate warehouse resume/provisioning behavior rather than
 concurrency overload.
 
-## 82.78 Scenario --- Slow SQL
+## 82.78 Scenario — Slow SQL
 
-``` text
+```text
 Total:          180 sec
 Execution:      176 sec
 Overload:         0 sec
@@ -949,9 +802,9 @@ Overload:         0 sec
 Do not solve this primarily with multi-cluster scale-out. Investigate
 query execution.
 
-## 82.79 Scenario --- Transaction Blocking
+## 82.79 Scenario — Transaction Blocking
 
-``` text
+```text
 Total:           70 sec
 Execution:        2 sec
 Queue:            0 sec
@@ -1018,13 +871,13 @@ Correlate resize/resume and cluster events after historical data becomes availab
 
 ```sql
 SELECT timestamp, warehouse_name, cluster_number,
-       event_name, event_reason, event_state
+       event_name, event_reason, event_state, size, cluster_count
 FROM SNOWFLAKE.ACCOUNT_USAGE.WAREHOUSE_EVENTS_HISTORY
 WHERE timestamp >= DATEADD('hour', -24, CURRENT_TIMESTAMP())
 ORDER BY timestamp DESC;
 ```
 
-Use event state and reason to interpret intermediate events; do not treat every event row as a separate completed resize.
+Use event state and reason to interpret intermediate events. SIZE and CLUSTER_COUNT are populated on WAREHOUSE_CONSISTENT events. A null value on another event does not mean zero clusters.
 
 ## 82.83 Shared Warehouse Runbook
 
@@ -1077,7 +930,7 @@ mitigation, and before/after metrics.
 
 ## 82.87 RCA Template
 
-``` text
+```text
 Incident:
 Environment:
 Application:
@@ -1118,14 +971,14 @@ cost monitoring, and resource monitors.
 
 Useful:
 
-``` text
+```text
 PATIENT360_APP_WH P95 queued overload exceeds
 the agreed production threshold for 10 minutes.
 ```
 
 Weak:
 
-``` text
+```text
 Warehouse slow.
 ```
 
@@ -1157,7 +1010,7 @@ Isolation can improve both operational and FinOps accountability.
 
 Good:
 
-``` text
+```text
 PATIENT360_APP_PROD_WH
 EMPI_ETL_PROD_WH
 FINANCE_BI_PROD_WH
@@ -1165,7 +1018,7 @@ FINANCE_BI_PROD_WH
 
 Less useful:
 
-``` text
+```text
 WH1
 WH2
 NEW_WH
@@ -1181,7 +1034,7 @@ monitor, SLA, expected concurrency, cost center, and runbook.
 
 Recommended dashboard sections:
 
-``` text
+```text
 Warehouse state
 Query volume
 Concurrent queries
@@ -1198,7 +1051,7 @@ Retry rate
 
 ## 82.97 Top Queued Warehouses
 
-``` sql
+```sql
 SELECT
     WAREHOUSE_NAME,
     COUNT(*) AS QUEUED_QUERY_COUNT,
@@ -1213,7 +1066,7 @@ ORDER BY QUEUED_SECONDS DESC;
 
 ## 82.98 Top Queued Users
 
-``` sql
+```sql
 SELECT
     USER_NAME,
     COUNT(*) AS QUEUED_QUERY_COUNT,
@@ -1228,7 +1081,7 @@ ORDER BY QUEUED_SECONDS DESC;
 
 ## 82.99 Top Queued Query Types
 
-``` sql
+```sql
 SELECT
     QUERY_TYPE,
     COUNT(*) AS QUEUED_QUERY_COUNT,
@@ -1243,7 +1096,7 @@ ORDER BY QUEUED_SECONDS DESC;
 
 ## 82.100 Hourly Queue Trend
 
-``` sql
+```sql
 SELECT
     DATE_TRUNC('hour', START_TIME) AS HOUR,
     WAREHOUSE_NAME,
@@ -1251,6 +1104,8 @@ SELECT
     SUM(QUEUED_OVERLOAD_TIME) / 1000 AS QUEUED_SECONDS
 FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
 WHERE START_TIME >= DATEADD('day', -1, CURRENT_TIMESTAMP())
+  AND WAREHOUSE_NAME IS NOT NULL
+  AND QUEUED_OVERLOAD_TIME IS NOT NULL
 GROUP BY
     DATE_TRUNC('hour', START_TIME),
     WAREHOUSE_NAME
@@ -1261,13 +1116,16 @@ Hourly query counts and summed queue seconds are attributed to query start time,
 
 ## 82.101 Queue vs Execution
 
-``` sql
+```sql
 SELECT
     WAREHOUSE_NAME,
     SUM(QUEUED_OVERLOAD_TIME) / 1000 AS QUEUE_SECONDS,
     SUM(EXECUTION_TIME) / 1000 AS EXECUTION_SECONDS
 FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
 WHERE START_TIME >= DATEADD('hour', -4, CURRENT_TIMESTAMP())
+  AND WAREHOUSE_NAME IS NOT NULL
+  AND QUEUED_OVERLOAD_TIME IS NOT NULL
+  AND EXECUTION_TIME IS NOT NULL
 GROUP BY WAREHOUSE_NAME
 ORDER BY QUEUE_SECONDS DESC;
 ```
@@ -1276,23 +1134,11 @@ Use this as one signal, not as a complete performance diagnosis.
 
 Summed query durations can exceed wall-clock duration and are not warehouse utilization, billing time or average concurrency. Track zero-wait queries and latency distributions separately.
 
-## 82.102 Incident Communication
+## 82.102 Incident communication
 
-``` text
-Current evidence shows elevated Patient360 latency is primarily
-associated with warehouse queueing rather than increased SQL
-execution time.
+Example after confirming the mitigation and measuring recovery in the synthetic Patient360 scenario.
 
-P95 execution remains close to baseline, while P95 queued
-overload increased significantly during the incident window.
-
-The queue increase correlates with overlapping ETL and BI
-workloads on the shared warehouse.
-
-The noncritical ETL workload has been moved from the application
-warehouse, and queue/application latency are returning toward
-baseline.
-```
+> Patient360 requests took 38 seconds during the incident, including 33 seconds waiting for warehouse capacity. ETL and dashboard refreshes overlapped on the shared warehouse. We routed new ETL jobs to a separate warehouse and allowed running statements to finish. Queue times and application latency are falling. We’re checking the ETL completion deadline and the cost of the change.
 
 ## 82.103 Common Mistakes
 
@@ -1306,70 +1152,50 @@ attribution, cost validation, or leaving emergency scaling permanently.
 
 ## 82.104 SRE/DBRE Checklist
 
--   [ ] Customer impact captured
--   [ ] Query IDs captured
--   [ ] Warehouse identified
--   [ ] Total elapsed checked
--   [ ] Execution time checked
--   [ ] Queued overload checked
--   [ ] Queued provisioning checked
--   [ ] Repair queue checked where relevant
--   [ ] Transaction blocked time checked
--   [ ] Queue percentage calculated
--   [ ] Warehouse state/size checked
--   [ ] Cluster configuration checked
--   [ ] Concurrent workload identified
--   [ ] Query tags reviewed
--   [ ] ETL/BI overlap reviewed
--   [ ] Application traffic/retries reviewed
--   [ ] Connection pool/autoscaling reviewed
--   [ ] Baseline comparison completed
--   [ ] Scale-up vs scale-out decision evidence based
--   [ ] Temporary changes documented
--   [ ] Application SLA validated
--   [ ] Cost impact validated
--   [ ] Permanent remediation assigned
--   [ ] Monitoring updated
+- [ ] Customer impact captured
+- [ ] Query IDs captured
+- [ ] Warehouse identified
+- [ ] Total elapsed checked
+- [ ] Execution time checked
+- [ ] Queued overload checked
+- [ ] Queued provisioning checked
+- [ ] Repair queue checked where relevant
+- [ ] Transaction blocked time checked
+- [ ] Queue percentage calculated
+- [ ] Warehouse state/size checked
+- [ ] Cluster configuration checked
+- [ ] Concurrent workload identified
+- [ ] Query tags reviewed
+- [ ] ETL/BI overlap reviewed
+- [ ] Application traffic/retries reviewed
+- [ ] Connection pool/autoscaling reviewed
+- [ ] Baseline comparison completed
+- [ ] Scale-up vs scale-out decision evidence based
+- [ ] Temporary changes documented
+- [ ] Application SLA validated
+- [ ] Cost impact validated
+- [ ] Permanent remediation assigned
+- [ ] Monitoring updated
 
-## 82.105 Decision Tree
+## 82.105 Decision guide
 
-``` text
-QUERY SLOW
-    |
-    v
-BREAK DOWN TIME
-    |
-    +----------------+----------------+----------------+
-    |                |                |                |
-    v                v                v                v
-OVERLOAD          PROVISIONING     BLOCKED         EXECUTION
-QUEUE HIGH?       HIGH?            HIGH?           HIGH?
-    |                |                |                |
-   Yes              Yes              Yes              Yes
-    |                |                |                |
-    v                v                v                v
-CONCURRENCY      WAREHOUSE         TRANSACTION      QUERY
-CAPACITY         START/RESIZE      INVESTIGATION    PROFILE
-    |
-    v
-WHO IS USING WH?
-    |
-    +--> Application
-    +--> ETL
-    +--> BI
-    +--> Ad hoc
-    +--> Retries
-    |
-    v
-ISOLATE / SCALE / RESCHEDULE
-    |
-    v
-VALIDATE SLA + COST
-```
+| Dominant signal | First step | What to verify after mitigation |
+| --- | --- | --- |
+| Overload | Identify running workloads, retries and cluster limits | P95 wait, throughput and cost per completed workload |
+| Provisioning | Align the first slow requests with resume and resize events | Cold-start latency and idle credits |
+| Repair | Capture affected query IDs and escalate persistent symptoms | Repair waits and application errors subside |
+| Blocking | Trace the waiting transaction and lock holder using Chapter 81 | Data reconciles and writes recover |
+| Execution | Compare query profiles for similar input sizes | Execution improves without shifting the delay to another workload |
+| Compilation | Review metadata activity and changes in query shape | Compilation time returns to baseline |
+| Client-only delay | Trace pool checkout, retries and result retrieval | End-to-end request latency recovers |
+
+For mixed signals, preserve a timeline and retest after each approved change.
 
 ## 82.106 Quick Reference
 
-``` sql
+Use SHOW for current warehouse state and 82.6 for recent queries. The Account Usage reports below can lag. Rankings in 82.97–82.99 describe who experienced wait and cannot identify which workload consumed the capacity.
+
+```sql
 SHOW WAREHOUSES;
 
 SELECT
@@ -1378,14 +1204,16 @@ SELECT
     WAREHOUSE_NAME,
     QUERY_TYPE,
     TOTAL_ELAPSED_TIME,
+    COMPILATION_TIME,
     EXECUTION_TIME,
     QUEUED_OVERLOAD_TIME,
     QUEUED_PROVISIONING_TIME,
+    QUEUED_REPAIR_TIME,
     TRANSACTION_BLOCKED_TIME,
     START_TIME
 FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
 WHERE START_TIME >= DATEADD('hour', -4, CURRENT_TIMESTAMP())
-ORDER BY QUEUED_OVERLOAD_TIME DESC;
+ORDER BY QUEUED_OVERLOAD_TIME DESC NULLS LAST;
 
 SELECT
     QUERY_ID,
@@ -1397,6 +1225,9 @@ SELECT
     ) AS QUEUE_PCT
 FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
 WHERE START_TIME >= DATEADD('hour', -4, CURRENT_TIMESTAMP())
+  AND WAREHOUSE_NAME IS NOT NULL
+  AND TOTAL_ELAPSED_TIME > 0
+  AND QUEUED_OVERLOAD_TIME IS NOT NULL
 ORDER BY QUEUE_PCT DESC;
 
 SELECT
@@ -1405,6 +1236,8 @@ SELECT
     SUM(QUEUED_OVERLOAD_TIME) / 1000 AS QUEUED_SECONDS
 FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
 WHERE START_TIME >= DATEADD('hour', -4, CURRENT_TIMESTAMP())
+  AND WAREHOUSE_NAME IS NOT NULL
+  AND QUEUED_OVERLOAD_TIME IS NOT NULL
 GROUP BY WAREHOUSE_NAME
 ORDER BY QUEUED_SECONDS DESC;
 ```
@@ -1483,9 +1316,7 @@ After completing this chapter, you should be able to:
 -   Build production warehouse monitoring.
 -   Balance performance, SLA, and Snowflake cost.
 
-**Chapter 82 --- Documentation validation complete; live SQL execution and load testing pending.**
-
-### Official references
+## Official references
 
 - [Query history view](https://docs.snowflake.com/en/sql-reference/account-usage/query_history)
 - [Query history table functions](https://docs.snowflake.com/en/sql-reference/functions/query_history)
@@ -1498,4 +1329,6 @@ After completing this chapter, you should be able to:
 - [Parameters](https://docs.snowflake.com/en/sql-reference/parameters)
 - [Compute costs](https://docs.snowflake.com/en/user-guide/cost-understanding-compute)
 - [Resource monitors](https://docs.snowflake.com/en/user-guide/resource-monitors)
+- [Continuous percentiles](https://docs.snowflake.com/en/sql-reference/functions/percentile_cont)
 
+[Previous — Locks, transactions and concurrency](81-snowflake-locks-transactions-concurrency.md) · [Next — Metadata and cloud services performance](83-snowflake-metadata-cloud-services-performance.md)
