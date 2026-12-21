@@ -1,41 +1,19 @@
-# Chapter 75 --- Snowflake Production Administration Runbook
+# Chapter 75 — Snowflake Production Administration Runbook
 
-## 75.1 Overview
+## 75.1 Start with the affected service
 
-Production Snowflake administration is not simply creating warehouses,
-users, and databases.
+Use this runbook for on-call triage, planned changes and shift handoff. Start with §75.5 in the same session you intend to use. Record UTC timestamps, customer impact and the incident owner.
 
-A production administrator must continuously manage availability,
-performance, security, access, cost, capacity, data protection,
-operational changes, monitoring, incident response, and disaster
-recovery readiness.
+| Symptom | First evidence | Decision |
+| --- | --- | --- |
+| Slow requests | §§75.16, 23 and 82 | Separate queueing, locks and execution before resizing |
+| Connection failures | §§75.47–50 | Check identity and network scope before rotating credentials |
+| Missing data | §§75.52–60 | Find the last complete batch before replay |
+| Unexpected credits | §§75.30–33 | Identify the service and billing window before changing a quota |
+| Accidental data change | §§75.61–65 and 112 | Stop the cause and preserve legitimate writes |
+| Regional outage | §§75.66–68 and 113 | Escalate to the incident commander and use the DR runbook |
 
-``` text
-MONITOR
-   |
-   v
-DETECT
-   |
-   v
-ASSESS
-   |
-   v
-ACT
-   |
-   v
-VALIDATE
-   |
-   v
-DOCUMENT
-   |
-   v
-IMPROVE
-```
-
-This chapter provides a practical production administration runbook for
-Snowflake SRE/DBRE teams.
-
-**Operational safety:** Object names in this chapter are illustrative. Replace them with verified, fully qualified targets. Test mutating commands with synthetic data in an approved non-production environment first. Production execution requires authorized roles, impact assessment and change approval (or documented emergency authorization). Read-only monitoring can also incur compute costs; scope queries and protect sensitive results.
+**Execution boundary.** The examples use illustrative names. Replace angle-bracket placeholders with independently verified identifiers. Use scoped monitoring access and an approved operations warehouse. Read queries can consume credits. Keep incident evidence in restricted storage. Sections 75.17, 20 and 62–64 contain separate state-changing actions. Never run this chapter as a script. Rehearse in an isolated sandbox using synthetic data. Production interventions require impact assessment and authorized change or emergency approval.
 
 ## 75.2 Core Responsibilities
 
@@ -45,19 +23,18 @@ authentication, security, performance, cost management, storage
 management, data loading, monitoring, backup/recovery, replication/DR,
 change management, and incident response.
 
-## 75.3 Administrative Layers
+## 75.3 Assign the decision
 
-``` text
-Snowflake Account
-      |
-      +--> Security / Identity
-      +--> Databases / Schemas
-      +--> Warehouses
-      +--> Data Pipelines
-      +--> Monitoring
-      +--> Cost Controls
-      +--> Recovery / DR
-```
+| Decision | Responsible team | Evidence to retain |
+| --- | --- | --- |
+| Coordinate response and escalation | Incident commander | Impact, decision time and next update |
+| Diagnose queries and warehouse capacity | DBRE/SRE | Query IDs, timing breakdown and baseline |
+| Reconcile missing batches | Data Engineering | Source manifest, offsets and duplicate checks |
+| Confirm business recovery | Application and business owners | Successful workflow and freshness checks |
+| Review privileges or suspicious access | Security and identity owners | Restricted audit record and access decision |
+| Change cost controls | Platform and FinOps owners | Approved budget, expiry and rollback |
+
+Map these example responsibilities to the local on-call roster before an incident.
 
 ## 75.4 First Rule
 
@@ -66,13 +43,14 @@ role, warehouse, database, and schema.
 
 ## 75.5 Context Verification
 
-``` sql
+```sql
 SELECT
     CURRENT_ORGANIZATION_NAME(),
     CURRENT_ACCOUNT_NAME(),
     CURRENT_REGION(),
     CURRENT_USER(),
     CURRENT_ROLE(),
+    CURRENT_SECONDARY_ROLES(),
     CURRENT_WAREHOUSE(),
     CURRENT_DATABASE(),
     CURRENT_SCHEMA();
@@ -84,8 +62,7 @@ If the returned environment is not the expected environment: **STOP**. Verify th
 
 ## 75.7 Built-In Roles
 
-Snowflake provides system-defined roles including ORGADMIN,
-ACCOUNTADMIN, SECURITYADMIN, USERADMIN, SYSADMIN, and PUBLIC. Other
+Snowflake provides system-defined roles including ACCOUNTADMIN, SECURITYADMIN, USERADMIN, SYSADMIN, and PUBLIC. Other
 system roles can exist for specialized administrative capabilities.
 
 ## 75.8 ACCOUNTADMIN
@@ -119,62 +96,53 @@ freshness.
 When a broad issue is suspected, check official Snowflake service
 status at [status.snowflake.com](https://status.snowflake.com/). Check the affected cloud/region and application-side symptoms; absence of a reported outage does not rule out a localized issue.
 
-## 75.13 Internal Health
+## 75.13 Check connectivity and service health
 
-``` sql
-SELECT CURRENT_TIMESTAMP();
+```sql
+SELECT CURRENT_TIMESTAMP() AS observed_at;
 ```
 
-Then validate required application context.
+This only proves the session can return a simple result. Follow with an approved, bounded read through the application identity and normal network path. Check the expected result and response time. Verify the last complete data checkpoint separately.
 
-## 75.14 Query History
+## 75.14 Review historical query activity
 
-``` sql
-SELECT
-    QUERY_ID,
-    USER_NAME,
-    ROLE_NAME,
-    WAREHOUSE_NAME,
-    QUERY_TYPE,
-    EXECUTION_STATUS,
-    TOTAL_ELAPSED_TIME,
-    START_TIME,
-    END_TIME,
-    ERROR_CODE,
-    ERROR_MESSAGE
+```sql
+SELECT query_id, warehouse_name, query_type, execution_status,
+       total_elapsed_time, start_time, end_time, error_code
 FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
-WHERE START_TIME >= DATEADD('hour', -1, CURRENT_TIMESTAMP())
-ORDER BY START_TIME DESC;
+WHERE start_time >= DATEADD('hour', -5, CURRENT_TIMESTAMP())
+  AND end_time < DATEADD('hour', -1, CURRENT_TIMESTAMP())
+ORDER BY start_time DESC
+LIMIT 100;
 ```
 
-`ACCOUNT_USAGE.QUERY_HISTORY` is historical reporting (up to 45 minutes of latency); it is not a real-time running-query list. For immediate triage use Snowsight Query History and the Information Schema QUERY_HISTORY functions (section 75.16). Use a role with approved visibility; absence of rows may reflect role restrictions or latency, not absence of incidents. Durations in these views are milliseconds.
+This sample excludes the most recent hour because Account Usage query history can lag up to 45 minutes. Durations are milliseconds. Investigate current symptoms in Snowsight and §75.16. Missing rows can reflect visibility, delayed ingestion or query sampling. Keep raw SQL and errors out of shared reports.
 
-## 75.15 Failed Queries
+## 75.15 Classify recent failed statements
 
-``` sql
-SELECT
-    QUERY_ID,
-    USER_NAME,
-    ROLE_NAME,
-    WAREHOUSE_NAME,
-    QUERY_TEXT,
-    ERROR_CODE,
-    ERROR_MESSAGE,
-    START_TIME
-FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
-WHERE START_TIME >= DATEADD('hour', -1, CURRENT_TIMESTAMP())
-  AND LOWER(EXECUTION_STATUS) IN ('fail', 'incident')
-ORDER BY START_TIME DESC;
+```sql
+SELECT query_id, warehouse_name, start_time, error_code,
+       CASE WHEN error_message ILIKE '%SQL execution canceled%' THEN 'CANCELED'
+            WHEN LOWER(execution_status) = 'failed_with_incident' THEN 'INCIDENT'
+            ELSE 'ERROR' END AS outcome
+FROM TABLE(OPS_DB.INFORMATION_SCHEMA.QUERY_HISTORY(
+    END_TIME_RANGE_START => DATEADD('hour', -1, CURRENT_TIMESTAMP()),
+    END_TIME_RANGE_END => CURRENT_TIMESTAMP(),
+    RESULT_LIMIT => 10000
+))
+WHERE LOWER(execution_status) IN ('failed_with_error', 'failed_with_incident')
+   OR error_message ILIKE '%SQL execution canceled%'
+ORDER BY start_time DESC
+LIMIT 100;
 ```
 
-Canceled queries are identified using the cancellation error message, not a unique execution status. Classify cancellations separately when reporting errors. Protect sensitive SQL text, error messages and bind values when sharing incident evidence.
+Replace OPS_DB with an authorized database throughout. The Information Schema function uses different failure labels from the Account Usage view, which reports fail or incident. Identify cancellations from the message. Keep them separate when computing error rates and investigate the canceling workflow.
 
-## 75.16 Long-Running Queries
+## 75.16 Separate historical duration from active query age
 
-``` sql
+```sql
 SELECT
     QUERY_ID,
-    USER_NAME,
     WAREHOUSE_NAME,
     QUERY_TYPE,
     TOTAL_ELAPSED_TIME,
@@ -185,10 +153,10 @@ ORDER BY TOTAL_ELAPSED_TIME DESC
 LIMIT 20;
 ```
 
-The above query ranks historical executions, not currently running statements. For immediate triage, use a database you are authorized to access (replace `OPS_DB`):
+The first query ranks historical executions by elapsed time. For immediate triage, use a database you are authorized to access (replace `OPS_DB`):
 
-``` sql
-SELECT QUERY_ID, USER_NAME, WAREHOUSE_NAME, EXECUTION_STATUS,
+```sql
+SELECT QUERY_ID, WAREHOUSE_NAME, EXECUTION_STATUS,
        START_TIME, DATEDIFF('second', START_TIME, CURRENT_TIMESTAMP()) AS AGE_SECONDS
 FROM TABLE(OPS_DB.INFORMATION_SCHEMA.QUERY_HISTORY(
     END_TIME_RANGE_START => DATEADD('hour', -4, CURRENT_TIMESTAMP()),
@@ -200,11 +168,15 @@ ORDER BY AGE_SECONDS DESC;
 
 The function includes active queries when `END_TIME_RANGE_END` is omitted and returns at most 10,000 rows before filtering; narrow high-volume investigations by warehouse/user and confirm visibility in Snowsight. Age includes queue time; it is not execution-only runtime.
 
-## 75.17 Cancel Query
+## 75.17 Cancel one verified query only
 
-``` sql
-SELECT SYSTEM$CANCEL_QUERY('<query_id>');
+**Authorized action.** Complete §75.18 first. Recheck the exact query ID and status immediately before intervention. If the query has already finished, stop.
+
+```sql
+SELECT SYSTEM$CANCEL_QUERY('<verified-query-id>');
 ```
+
+Record the response and confirm terminal status in query history. Check the application retry queue and transaction outcome before allowing a replay.
 
 ## 75.18 Do Not Cancel Blindly
 
@@ -212,23 +184,28 @@ Determine query owner, workload, business impact, transaction/pipeline impact, a
 
 ## 75.19 Warehouse Inventory
 
-``` sql
+```sql
 SHOW WAREHOUSES;
 ```
 
 Review size, state, auto-suspend/resume, cluster configuration, and
 resource monitor.
 
-## 75.20 Warehouse State
+## 75.20 Choose a standard warehouse action
 
-``` sql
--- Separate alternatives for a verified standard warehouse:
-ALTER WAREHOUSE APP_WH RESUME IF SUSPENDED;
--- Only after approved impact assessment and workload coordination:
-ALTER WAREHOUSE APP_WH SUSPEND;
+**Authorized resume.** Check the resource monitor, available budget, workload owner and existing state. For a verified standard warehouse that should be running, use this action alone.
+
+```sql
+ALTER WAREHOUSE <WAREHOUSE_NAME> RESUME IF SUSPENDED;
 ```
 
-Use manual intervention carefully. These are separate alternatives, not a sequence to execute automatically. Standard warehouse suspension allows in-flight work to finish while resources quiesce; it is not equivalent to ABORT ALL QUERIES. Confirm final state and downstream impact. Adaptive Warehouses use different enable/disable controls.
+**Separate suspension procedure.** Coordinate writers and stop new submissions first. Confirm a maintenance window and check auto-resume. A new query can restart an auto-resuming warehouse.
+
+```sql
+ALTER WAREHOUSE <WAREHOUSE_NAME> SUSPEND;
+```
+
+Repeat §75.19 and test the intended service state. In-flight statements can finish as resources quiesce. Suspension does not cancel them. Adaptive warehouses use separate enable and disable controls.
 
 ## 75.21 Auto-Suspend
 
@@ -239,10 +216,25 @@ policy unless the workload explicitly requires otherwise.
 
 Enable auto-resume where workloads require automatic availability.
 
-## 75.23 Queueing Indicators
+## 75.23 Break down query time
 
-Investigate queued overload time, queued provisioning time, execution
-time, warehouse utilization, and concurrency. For completed query analysis compare `QUEUED_OVERLOAD_TIME`, `QUEUED_PROVISIONING_TIME`, `TRANSACTION_BLOCKED_TIME`, `COMPILATION_TIME` and `EXECUTION_TIME` (milliseconds); blocking is not necessarily a capacity issue.
+Use recent completed queries to compare the same workload before and during the incident. Replace the warehouse string with the exact approved name.
+
+```sql
+SELECT query_id, start_time, total_elapsed_time, compilation_time,
+       queued_overload_time, queued_provisioning_time, queued_repair_time,
+       transaction_blocked_time, execution_time, bytes_scanned
+FROM TABLE(OPS_DB.INFORMATION_SCHEMA.QUERY_HISTORY_BY_WAREHOUSE(
+    WAREHOUSE_NAME => '<WAREHOUSE_NAME>',
+    END_TIME_RANGE_START => DATEADD('hour', -1, CURRENT_TIMESTAMP()),
+    END_TIME_RANGE_END => CURRENT_TIMESTAMP(),
+    RESULT_LIMIT => 10000
+))
+ORDER BY total_elapsed_time DESC
+LIMIT 20;
+```
+
+Times are milliseconds. The slowest 20 rows are diagnostic samples. Use §75.95 for distribution metrics. Investigate overload alongside concurrency, provisioning alongside resume or resize events, and transaction blocking alongside competing DML. Inspect scans and spills in the query profile before altering capacity.
 
 ## 75.24 Queueing Does Not Automatically Mean Resize
 
@@ -279,21 +271,22 @@ auto-suspend, business priority, and rollback size.
 Review credit consumption by warehouse, service, application,
 environment, and team.
 
-## 75.30 Warehouse Metering
+## 75.30 Compare seven complete UTC days of warehouse usage
 
-Example historical compute-credit report:
+Use a reporting session already set to UTC. This conservative window leaves the most recent complete day out so late metering records can arrive.
 
-``` sql
-SELECT WAREHOUSE_NAME,
-       SUM(CREDITS_USED_COMPUTE) AS COMPUTE_CREDITS,
-       SUM(CREDITS_USED_CLOUD_SERVICES) AS CLOUD_SERVICES_CREDITS
+```sql
+SELECT TO_DATE(start_time) AS usage_day, warehouse_id, warehouse_name,
+       SUM(credits_used_compute) AS compute_credits,
+       SUM(credits_used_cloud_services) AS cloud_services_credits
 FROM SNOWFLAKE.ACCOUNT_USAGE.WAREHOUSE_METERING_HISTORY
-WHERE START_TIME >= DATEADD('day', -7, CURRENT_TIMESTAMP())
-GROUP BY WAREHOUSE_NAME
-ORDER BY COMPUTE_CREDITS DESC;
+WHERE start_time >= DATEADD('day', -8, CURRENT_DATE())
+  AND start_time < DATEADD('day', -1, CURRENT_DATE())
+GROUP BY TO_DATE(start_time), warehouse_id, warehouse_name
+ORDER BY usage_day DESC, compute_credits DESC;
 ```
 
-Allow up to three hours for metering and six hours for cloud-services credits. These are usage figures, not necessarily billed credits after cloud-services adjustments; reconcile with `METERING_DAILY_HISTORY` and review serverless/AI usage separately.
+Compute usage may lag three hours and cloud services usage six hours. Compare the same days and workload volumes. Reconcile billed credits separately with METERING_DAILY_HISTORY after cloud services adjustments. Review serverless usage separately.
 
 ## 75.31 Cost Spike Investigation
 
@@ -302,7 +295,7 @@ inefficient queries, auto-suspend changes, and multi-cluster expansion.
 
 ## 75.32 Resource Monitor Review
 
-``` sql
+```sql
 SHOW RESOURCE MONITORS;
 ```
 
@@ -312,10 +305,19 @@ Identify monitor → review credits → identify workload → obtain approval
 → adjust/restore service if appropriate → investigate root cause. Do not
 simply increase the limit. Check quota, reset schedule, assigned warehouses and suspend/notify triggers. A suspend-immediate action may interrupt work; obtain authorization before raising a quota or changing a monitor. Resource monitors cover warehouse usage, not all serverless or AI spend; monitor those using budgets/usage views.
 
-## 75.34 Storage Monitoring
+## 75.34 Identify retained table storage
 
-Monitor active data, Time Travel data, Fail-safe data, stages, clones,
-and temporary/transient objects.
+```sql
+SELECT id, table_catalog, table_schema, table_name, table_dropped,
+       active_bytes, time_travel_bytes, failsafe_bytes, retained_for_clone_bytes
+FROM SNOWFLAKE.ACCOUNT_USAGE.TABLE_STORAGE_METRICS
+WHERE table_catalog = '<DATABASE_NAME>'
+ORDER BY COALESCE(active_bytes, 0) + COALESCE(time_travel_bytes, 0)
+       + COALESCE(failsafe_bytes, 0) + COALESCE(retained_for_clone_bytes, 0) DESC
+LIMIT 25;
+```
+
+Allow up to 90 minutes of latency. Use the object ID to distinguish dropped and recreated tables. Retained bytes can reflect clones or WORM backups. Review stage storage separately. A single snapshot ranks objects by footprint. Compare dated snapshots to measure growth.
 
 ## 75.35 Storage Growth
 
@@ -324,14 +326,14 @@ retention, clones, unused tables, staging files, and duplication.
 
 ## 75.36 Show Databases
 
-``` sql
+```sql
 SHOW DATABASES;
 ```
 
-## 75.37 Show Schemas
+## 75.37 Inspect schemas
 
-``` sql
-SHOW SCHEMAS IN DATABASE PROD_DB;
+```sql
+SHOW SCHEMAS IN DATABASE <DATABASE_NAME>;
 ```
 
 ## 75.38 Object Ownership
@@ -341,15 +343,18 @@ unmanaged objects owned by personal roles.
 
 ## 75.39 Role Inventory
 
-``` sql
+```sql
 SHOW ROLES;
 ```
 
-## 75.40 Grants
+## 75.40 Inspect grants in both directions
 
-``` sql
-SHOW GRANTS TO ROLE PATIENT360_APP_ROLE;
+```sql
+SHOW GRANTS TO ROLE <ACCOUNT_ROLE>;
+SHOW GRANTS OF ROLE <ACCOUNT_ROLE>;
 ```
+
+The first command shows grants received by the role. The second identifies recipients of the role. Follow inherited grants and check the application’s active roles before concluding it has effective access.
 
 ## 75.41 Role Review
 
@@ -358,7 +363,7 @@ service-account roles, and hierarchy.
 
 ## 75.42 User Inventory
 
-``` sql
+```sql
 SHOW USERS;
 ```
 
@@ -383,35 +388,36 @@ processes.
 Production applications should not depend on a personal engineer's
 Snowflake account.
 
-## 75.47 Login History
+## 75.47 Investigate login failures
 
-``` sql
-SELECT
-    EVENT_TIMESTAMP,
-    USER_NAME,
-    CLIENT_IP,
-    REPORTED_CLIENT_TYPE,
-    IS_SUCCESS,
-    ERROR_CODE,
-    ERROR_MESSAGE
+The historical view can lag up to two hours. Use it to establish patterns without exporting client IPs or raw authentication messages.
+
+```sql
+SELECT DATE_TRUNC('hour', event_timestamp) AS event_hour,
+       reported_client_type, error_code, COUNT(*) AS failed_attempts
 FROM SNOWFLAKE.ACCOUNT_USAGE.LOGIN_HISTORY
-WHERE EVENT_TIMESTAMP >= DATEADD('hour', -24, CURRENT_TIMESTAMP())
-ORDER BY EVENT_TIMESTAMP DESC;
+WHERE event_timestamp >= DATEADD('hour', -26, CURRENT_TIMESTAMP())
+  AND event_timestamp < DATEADD('hour', -2, CURRENT_TIMESTAMP())
+  AND is_success = 'NO'
+GROUP BY DATE_TRUNC('hour', event_timestamp), reported_client_type, error_code
+ORDER BY event_hour DESC, failed_attempts DESC
+LIMIT 100;
 ```
 
-Historical login data may lag up to two hours. For recent authentication triage use a suitably privileged role, application authentication logs and the Information Schema login history function, for example:
+For immediate triage correlate application logs with recent visible failures.
 
-``` sql
-SELECT EVENT_TIMESTAMP, USER_NAME, IS_SUCCESS, ERROR_CODE, ERROR_MESSAGE
+```sql
+SELECT event_timestamp, reported_client_type, error_code
 FROM TABLE(OPS_DB.INFORMATION_SCHEMA.LOGIN_HISTORY(
     TIME_RANGE_START => DATEADD('hour', -1, CURRENT_TIMESTAMP()),
-    RESULT_LIMIT => 1000
+    RESULT_LIMIT => 10000
 ))
-WHERE IS_SUCCESS = 'NO'
-ORDER BY EVENT_TIMESTAMP DESC;
+WHERE is_success = 'NO'
+ORDER BY event_timestamp DESC
+LIMIT 100;
 ```
 
-Replace `OPS_DB` with an authorized database. Restrict access to client IPs and error details; failed attempts can have an unknown user. The function is bounded and subject to privileges.
+The function limits events before the outer filter. Narrow the window on busy accounts. With approved access, inspect the affected identity in restricted tooling. Unknown users and missing permissions can limit attribution.
 
 ## 75.48 Failed Login Spike
 
@@ -434,46 +440,93 @@ changes can block applications. Preserve an independently tested administrative 
 Monitor COPY failures, rejected records, stage availability, file
 formats, permissions, schema mismatches, and duplicate loading.
 
-## 75.52 COPY History
+## 75.52 Check file load history
 
-Use Snowflake load-history capabilities appropriate to the ingestion
-architecture. For bulk COPY/Snowpipe file history use the appropriate COPY_HISTORY view or Information Schema function, considering retention, access and collection delays. Snowpipe Streaming is a different ingestion path; use its applicable streaming telemetry rather than assuming file-based COPY history covers it.
+For bulk COPY and file-based Snowpipe, inspect the target database’s Information Schema. This function covers up to 14 days. The six-hour sample omits file paths that may contain sensitive identifiers.
 
-## 75.53 Snowpipe Monitoring
+```sql
+SELECT last_load_time, status, row_parsed, row_count, error_count
+FROM TABLE(<DATABASE_NAME>.INFORMATION_SCHEMA.COPY_HISTORY(
+    TABLE_NAME => '<DATABASE_NAME>.<SCHEMA_NAME>.<TABLE_NAME>',
+    START_TIME => DATEADD('hour', -6, CURRENT_TIMESTAMP())
+))
+ORDER BY last_load_time DESC
+LIMIT 100;
+```
 
-Monitor pipe status, pending files, load errors, notification
-integration, stage access, credits, and freshness.
+Reconcile expected files against the source manifest in restricted tooling. Missing history can indicate that a load never began. Check stage notifications and failed COPY statements before replay. For Snowpipe Streaming use channel and offset telemetry instead.
 
-## 75.54 Data Freshness
+## 75.53 Inspect Snowpipe status
 
-Infrastructure health does not guarantee data-pipeline health. Monitor
-source → stage → Snowpipe → target table → application freshness.
+```sql
+WITH pipe_health AS (
+    SELECT PARSE_JSON(SYSTEM$PIPE_STATUS('<DATABASE_NAME>.<SCHEMA_NAME>.<PIPE_NAME>')) AS info
+)
+SELECT info:executionState::STRING AS pipe_state,
+       info:pendingFileCount::NUMBER AS pending_files,
+       info:lastIngestedTimestamp::STRING AS last_ingestion
+FROM pipe_health;
+```
+
+Compare successive samples with expected arrivals. A running pipe with zero pending files can still have missing upstream notifications. A missing field is unknown. Check event delivery and load history before changing pipe state.
+
+## 75.54 Prove batch completeness
+
+For each critical feed record the expected batch ID, scheduled cutoff, source count, distinct keys, target count and last verified application read. Use the last contiguous reconciled batch as the recovery point. A recent maximum timestamp can hide gaps. See §75.125 for a rehearsal.
 
 ## 75.55 Task Inventory
 
-``` sql
+```sql
 SHOW TASKS IN ACCOUNT;
 ```
 
-## 75.56 Task Failure
+## 75.56 Inspect individual task executions
 
-Investigate task state, schedule, predecessor, warehouse, SQL errors,
-privileges, timeout, and data dependencies. SHOW TASKS reports configuration/state, not individual execution outcomes; consult task history and the task graph before restarting or replaying. Verify idempotency and downstream effects.
+Use a simple task name with separate database and schema arguments. The end bound excludes future schedules.
+
+```sql
+SELECT name, scheduled_time, completed_time, state, query_id, error_code
+FROM TABLE(OPS_DB.INFORMATION_SCHEMA.TASK_HISTORY(
+    SCHEDULED_TIME_RANGE_START => DATEADD('hour', -6, CURRENT_TIMESTAMP()),
+    SCHEDULED_TIME_RANGE_END => CURRENT_TIMESTAMP(),
+    DATABASE_NAME => '<DATABASE_NAME>',
+    SCHEMA_NAME => '<SCHEMA_NAME>',
+    TASK_NAME => '<TASK_NAME>',
+    RESULT_LIMIT => 1000
+))
+ORDER BY scheduled_time DESC
+LIMIT 30;
+```
+
+Check missed schedules, skipped conditions, predecessor state and owner-role privileges. For a failed run follow the query ID when available. Before replay identify previous committed outputs and affected downstream tasks.
 
 ## 75.57 Stream Monitoring
 
 Streams used for CDC should be monitored for operational health and
 consumption behavior.
 
-## 75.58 Stale Stream Risk
+## 75.58 Check stream staleness
 
-Do not leave critical streams unconsumed indefinitely. Understand
-retention/staleness behavior.
+```sql
+SHOW STREAMS IN SCHEMA <DATABASE_NAME>.<SCHEMA_NAME>;
+```
 
-## 75.59 Dynamic Table Monitoring
+Inspect STALE and STALE_AFTER alongside the last confirmed consumer commit. A SELECT alone does not advance a stream offset. Escalate before the consumption window closes. If a stream is stale, preserve the last known checkpoint and reconcile the gap with the source owner before rebuilding it. A new stream alone cannot prove historical changes were delivered.
 
-Monitor refresh status/failures, target lag, warehouse, and data
-freshness.
+## 75.59 Check dynamic table refreshes
+
+```sql
+SELECT qualified_name, state, state_code, data_timestamp,
+       refresh_start_time, refresh_end_time, query_id
+FROM TABLE(<DATABASE_NAME>.INFORMATION_SCHEMA.DYNAMIC_TABLE_REFRESH_HISTORY(
+    NAME => '<DATABASE_NAME>.<SCHEMA_NAME>.<DYNAMIC_TABLE_NAME>',
+    RESULT_LIMIT => 100
+))
+ORDER BY refresh_start_time DESC
+LIMIT 20;
+```
+
+Use a monitoring role with appropriate visibility. Inspect upstream failures before retrying downstream tables. Compare DATA_TIMESTAMP for the last successful refresh to the freshness requirement. Verify source completeness separately. A skipped refresh alone does not prove an outage.
 
 ## 75.60 Infrastructure Healthy Does Not Mean Data Healthy
 
@@ -490,32 +543,32 @@ Stop additional writes if necessary, record incident time, identify
 table/query, assess Time Travel, create recovery clone/table, validate,
 and restore safely. If the unwanted DML is in an uncommitted transaction, coordinate rollback in the owning session. For committed DML, use a restricted recovery clone at the correct historical point (standard table example):
 
-``` sql
+```sql
 -- Substitute the verified harmful statement's query ID and unique lab name.
-CREATE TABLE RECOVERY_DB.INCIDENT_SCHEMA.PATIENT_RECOVERY
-  CLONE PROD_DB.EMPI.PATIENT
+CREATE TABLE <RECOVERY_DB>.<INCIDENT_SCHEMA>.<UNIQUE_RECOVERY_TABLE>
+  CLONE <SOURCE_DB>.<SOURCE_SCHEMA>.<SOURCE_TABLE>
   BEFORE (STATEMENT => '<verified-query-id>');
 ```
 
-`BEFORE (STATEMENT => ...)` refers to the point before statement completion, not necessarily its start; concurrent committed changes may be included. For a start-time recovery point use a verified timestamp. Preserve legitimate subsequent changes, reconcile by business key and validate before merging or switching data. Do not overwrite the current production table blindly.
+The query ID must be from the last 14 days and the historical data must still be retained. For older statements within retention use a verified timestamp with explicit time zone. `BEFORE (STATEMENT => ...)` refers to the point before statement completion, not necessarily its start; concurrent committed changes may be included. Preserve legitimate subsequent changes, reconcile by business key and validate before merging or switching data. Do not overwrite the current production table blindly.
 
 ## 75.63 Accidental DROP
 
 Where retention permits:
 
-``` sql
+```sql
 -- Substitute the verified dropped table, after checking SHOW TABLES HISTORY.
-UNDROP TABLE PROD_DB.EMPI.PATIENT;
+UNDROP TABLE <SOURCE_DB>.<SOURCE_SCHEMA>.<SOURCE_TABLE>;
 ```
 
-Validate recoverability, privileges, retention and the exact dropped version before production use. If a replacement table with that name exists, UNDROP by name cannot restore over it. Coordinate an approved rename of the current table (preserve new writes and dependencies), then recover and reconcile. Never DROP the replacement just to make the name available.
+By name, UNDROP restores the most recently dropped version. If multiple versions exist, consult the documented table ID procedure before selecting a version. Validate recoverability, privileges, retention and the exact dropped version before production use. If a replacement table with that name exists, UNDROP by name cannot restore over it. Coordinate an approved rename of the current table (preserve new writes and dependencies), then recover and reconcile. Never DROP the replacement just to make the name available.
 
 ## 75.64 Zero-Copy Clone
 
-``` sql
+```sql
 -- Current-state clone, NOT a pre-incident historical restore.
-CREATE TABLE RECOVERY_DB.INCIDENT_SCHEMA.PATIENT_SNAPSHOT
-  CLONE PROD_DB.EMPI.PATIENT;
+CREATE TABLE <RECOVERY_DB>.<INCIDENT_SCHEMA>.<UNIQUE_SNAPSHOT_TABLE>
+  CLONE <SOURCE_DB>.<SOURCE_SCHEMA>.<SOURCE_TABLE>;
 ```
 
 Use a restricted recovery schema, validate access/grants/policies and maintain an approved expiry. Clones initially share storage but can incur storage charges when data diverges or retained partitions remain referenced. A current-state clone does not recover previously deleted rows.
@@ -525,10 +578,9 @@ Use a restricted recovery schema, validate access/grants/policies and maintain a
 Use Time Travel, cloning, replication, and documented recovery
 procedures appropriately. Fail-safe is a Snowflake-assisted last-resort service for eligible permanent-table data, not self-service backup or a guaranteed operational RTO. Escalate to Snowflake Support when appropriate.
 
-## 75.66 Replication Monitoring
+## 75.66 Verify the recovery point
 
-Monitor replication status, last successful refresh, lag, failures, and
-target availability. Measure data freshness against the actual last successful refresh and the agreed RPO; a healthy refresh schedule alone does not prove recovery readiness. Edition, object coverage and account configuration affect available replication/failover features.
+On the secondary, check refresh history, group membership, failed refreshes and the latest consistent business checkpoint across feeds. Measure exposure from that verified checkpoint to the interruption. Refresh completion time alone cannot establish recoverable data. Mark missing evidence unverified. For suspected corruption, preserve a clean secondary before further synchronization.
 
 ## 75.67 Failover Readiness
 
@@ -564,9 +616,9 @@ Do not begin a high-risk production change before defining rollback.
 Restore warehouse size/parameter/grants, revert Terraform, UNDROP,
 restore via Time Travel, switch logical routing, or fail back depending on the change. These are recovery actions, not universal transactional rollbacks: DDL auto-commits, reverted IaC is a new plan, and failback requires preventing simultaneous writes and reconciling replication.
 
-## 75.74 Terraform-Owned Resources
+## 75.74 Reconcile infrastructure changes
 
-Prefer Terraform for changes to Terraform-managed objects.
+For managed objects follow [Chapter 73](73-snowflake-terraform-infrastructure-as-code.md). After emergency intervention compare the refreshed plan to the intended service configuration. Stop automated apply until incident leadership confirms whether the temporary setting should remain.
 
 ## 75.75 Emergency Manual Change
 
@@ -600,17 +652,25 @@ objectives.
 Use organizational severity definitions; conceptually SEV1 critical
 outage through lower-severity operational issues.
 
-## 75.81 First Five Minutes
+## 75.81 First five minutes
 
-Confirm incident/impact/environment/start time/recent changes, service
-health, query failures, warehouses, authentication, and freshness; open
-communications and assign an incident owner.
+1. Record the earliest confirmed service impact in UTC. Assign an incident commander and a technical lead.
+2. Identify the affected tenant, region, workload and recent changes. Verify context in §75.5 and check the service status page.
+3. Capture a failing request, query ID if available and a comparable healthy request. Identify whether execution began.
+4. Route the incident using §75.1. Pause unsafe retries or destructive jobs under incident authority.
+5. Communicate confirmed impact, unknowns, mitigation owner and next update time. Escalate immediately if the recovery budget is at risk.
 
-## 75.82 Slowness Decision Tree
+## 75.82 Diagnose slowness before changing capacity
 
-Determine whether slowness is in Snowflake or upstream. For Snowflake
-queries, distinguish queueing/capacity from query execution problems
-before remediation.
+| Observation | Next check | Avoid |
+| --- | --- | --- |
+| High client latency with no matching query | Connection pool, DNS, network, authentication and submission logs | Assuming a warehouse bottleneck |
+| High overload time | Concurrent workloads, burst schedules and available clusters | Resizing on one outlier |
+| High provisioning time | Resume, resize and cluster startup history | Treating startup as sustained overload |
+| High blocked time | Identify competing transactions and owners | Canceling a writer without assessing commit state |
+| High execution time | Profile scans, pruning, skew, joins and spill | Comparing cached and uncached runs as equivalent |
+
+Continue with [Chapter 76](76-snowflake-query-slowness-troubleshooting.md) for query-level investigation.
 
 ## 75.83 Query Slowness First Checks
 
@@ -674,10 +734,30 @@ data/ingestion/user/application growth.
 Evaluate Snowflake workload behavior and query performance rather than
 mapping directly to fixed-server CPU sizing.
 
-## 75.95 Establish Baselines
+## 75.95 Build a comparable historical baseline
 
-Track P50/P95/P99 query latency, queueing, daily credits, warehouse
-runtime, data freshness, and load duration. Segment by workload, warehouse, query family and time window; use consistent latency definitions. For hybrid-table latency, use the appropriate aggregate query history and application metrics instead of sampling ordinary query history.
+This example covers successful SELECT statements in a fixed 24-hour window ending one hour ago. Group by query family and hash version so unrelated requests are not mixed.
+
+```sql
+SELECT warehouse_name, query_parameterized_hash_version,
+       query_parameterized_hash, COUNT(*) AS executions,
+       PERCENTILE_CONT(0.50) WITHIN GROUP (ORDER BY total_elapsed_time) AS p50_ms,
+       PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY total_elapsed_time) AS p95_ms,
+       PERCENTILE_CONT(0.99) WITHIN GROUP (ORDER BY total_elapsed_time) AS p99_ms,
+       PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY queued_overload_time) AS p95_queue_ms
+FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
+WHERE warehouse_name = '<WAREHOUSE_NAME>'
+  AND end_time >= DATEADD('hour', -25, CURRENT_TIMESTAMP())
+  AND end_time < DATEADD('hour', -1, CURRENT_TIMESTAMP())
+  AND query_type = 'SELECT'
+  AND LOWER(execution_status) = 'success'
+  AND query_parameterized_hash IS NOT NULL
+GROUP BY warehouse_name, query_parameterized_hash_version, query_parameterized_hash
+ORDER BY executions DESC
+LIMIT 50;
+```
+
+Compare similar traffic windows and sample sizes. Report failures and cancellations separately to avoid hiding timeouts. Do not subtract independent percentiles to infer execution time. Use application telemetry for end-to-end latency and AGGREGATE_QUERY_HISTORY for short hybrid-table workloads.
 
 ## 75.96 Why Baselines Matter
 
@@ -779,11 +859,13 @@ Identify identity/time → inspect login
 history/authentication/credential/network policy/account/client/rotation
 → correct → validate → monitor → document.
 
-## 75.111 Pipeline Failure Runbook
+## 75.111 Recover a failed pipeline
 
-Identify pipeline/last success/freshness → inspect
-stage/source/files/format/history/pipe/permissions/schema/duplicate risk
-→ correct/resume safely → validate counts/freshness → document.
+1. Identify the last complete batch, source manifest, missing keys and committed downstream effects.
+2. Pause competing replay workers and diagnose the failed stage using §§75.52–59.
+3. Agree on an idempotent replay range with Data Engineering. Stop if the prior commit outcome is unresolved.
+4. Replay only the approved range. Reconcile distinct keys, values, totals and freshness through the application.
+5. Resume scheduled processing once, monitor the next batch and record any residual gaps.
 
 ## 75.112 Recovery Runbook
 
@@ -792,11 +874,9 @@ Time Travel/transaction state → create recovery copy/clone → compare
 data → restore affected data → validate counts/application →
 resume/monitor → RCA.
 
-## 75.113 DR Verification Runbook
+## 75.113 Verify DR readiness
 
-Confirm critical databases, replication, secondary, last refresh/lag,
-RPO/RTO, roles/access/network/secrets/routing, failover/failback
-runbooks, last test, and readiness status.
+Use [Chapter 70](70-snowflake-disaster-recovery-runbook-testing.md) for failover and failback. Record approved RPO and RTO, evidence of the secondary checkpoint, access and network tests, fencing status and most recent exercise results. Escalate unknown write authority. Never promote solely because a monitoring probe failed.
 
 ## 75.114 Shift Handoff
 
@@ -884,38 +964,36 @@ reviews.
 -   [ ] Incident runbooks/RCA evidence current
 -   [ ] Ownership/decommissioning controlled
 
-## 75.125 Incident Flow
+## 75.125 Rehearse a misleading batch count
 
-``` text
-ALERT
-  |
-  v
-VERIFY IMPACT
-  |
-  v
-VERIFY ENVIRONMENT
-  |
-  v
-CAPTURE EVIDENCE
-  |
-  v
-CLASSIFY
-  |
-  v
-MITIGATE
-  |
-  v
-VALIDATE
-  |
-  v
-MONITOR
-  |
-  v
-RCA
-  |
-  v
-PREVENT
+The source and target both have three rows. Decide whether the pipeline may resume. This read-only exercise uses synthetic identifiers and needs no application tables.
+
+```sql
+WITH expected AS (
+    SELECT 101 AS event_id, 1250 AS cents
+    UNION ALL SELECT 102, 750
+    UNION ALL SELECT 103, 500
+), observed AS (
+    SELECT 101 AS event_id, 1250 AS cents
+    UNION ALL SELECT 102, 750
+    UNION ALL SELECT 102, 750
+), target_counts AS (
+    SELECT event_id, COUNT(*) AS copies, SUM(cents) AS total_cents
+    FROM observed
+    GROUP BY event_id
+)
+SELECT COALESCE(e.event_id, t.event_id) AS event_id,
+       CASE WHEN e.event_id IS NULL THEN 'UNEXPECTED'
+            WHEN t.event_id IS NULL THEN 'MISSING'
+            WHEN t.copies > 1 THEN 'DUPLICATE'
+            WHEN t.total_cents IS NULL OR t.total_cents <> e.cents THEN 'VALUE_MISMATCH'
+            ELSE 'MATCH' END AS outcome
+FROM expected e
+FULL OUTER JOIN target_counts t ON t.event_id = e.event_id
+ORDER BY 1;
 ```
+
+Expect 101 MATCH, 102 DUPLICATE and 103 MISSING. Hold the replay until the owner confirms the prior writes and corrects both discrepancies. Replace only the last observed row with (103, 500) and repeat. Expect three matches and a target total of 2,500 cents. The fixture assumes unique non-null source keys. In production verify those assumptions and reconcile every required field.
 
 ## 75.126 Daily
 
@@ -961,19 +1039,14 @@ incident trends, and runbook reviews.
 18. Review capacity, security, and FinOps regularly.
 19. Keep operational runbooks current.
 
-## 75.131 Chapter Completion Checklist
+## 75.131 Chapter completion checklist
 
-After completing this chapter, you should be able to operate a
-production Snowflake account; verify context; apply administrative least
-privilege; perform recurring operational reviews; investigate query,
-warehouse, cost, authentication, loading, pipeline, and data-freshness
-issues; administer RBAC/service identities; respond to accidental data
-changes; use Time Travel/clones operationally; monitor replication/DR;
-execute controlled changes and rollback; reconcile Terraform; design
-monitoring/alerts; establish baselines; perform security/FinOps/capacity
-reviews; execute production, emergency, access, resize, cost, query,
-authentication, pipeline, recovery, DR, handoff, and decommission
-runbooks; and produce evidence-based RCA.
+- [ ] Route a slow request using live evidence and delayed history appropriately.
+- [ ] Explain when to investigate blocking, provisioning or overload.
+- [ ] Identify a missing batch despite matching aggregate row counts.
+- [ ] Distinguish a recovery clone from a current snapshot and a regional failover.
+- [ ] Record validation criteria, rollback owner and next handoff action.
+- [ ] Track live checks and recovery drills separately from this reading exercise.
 
 ## Official references
 
@@ -982,5 +1055,15 @@ runbooks; and produce evidence-based RCA.
 - [Warehouse metering](https://docs.snowflake.com/en/sql-reference/account-usage/warehouse_metering_history) and [resource monitors](https://docs.snowflake.com/en/user-guide/resource-monitors)
 - [Login History](https://docs.snowflake.com/en/sql-reference/account-usage/login_history) and [Information Schema login history](https://docs.snowflake.com/en/sql-reference/functions/login_history)
 - [Time Travel AT/BEFORE](https://docs.snowflake.com/en/sql-reference/constructs/at-before), [CREATE CLONE](https://docs.snowflake.com/en/sql-reference/sql/create-clone), [DROP TABLE and recovery](https://docs.snowflake.com/en/sql-reference/sql/drop-table)
+- [COPY history](https://docs.snowflake.com/en/sql-reference/functions/copy_history)
+- [Task history](https://docs.snowflake.com/en/sql-reference/functions/task_history)
+- [Pipe status](https://docs.snowflake.com/en/sql-reference/functions/system_pipe_status)
+- [Dynamic table refresh history](https://docs.snowflake.com/en/sql-reference/functions/dynamic_table_refresh_history)
+- [Stream status](https://docs.snowflake.com/en/sql-reference/sql/show-streams)
+- [UNDROP TABLE](https://docs.snowflake.com/en/sql-reference/sql/undrop-table)
+- [Secondary roles](https://docs.snowflake.com/en/sql-reference/functions/current_secondary_roles)
+- [Table storage metrics](https://docs.snowflake.com/en/sql-reference/account-usage/table_storage_metrics)
+- [Grant inspection](https://docs.snowflake.com/en/sql-reference/sql/show-grants)
+- [Percentiles](https://docs.snowflake.com/en/sql-reference/functions/percentile_cont)
 
-**Chapter 75 --- Snowflake Production Administration Runbook: Complete (documentation review; live operational commands and recovery drills pending).**
+[Previous — REST APIs and automation](74-snowflake-rest-apis-automation.md) · [Next — Query slowness troubleshooting](76-snowflake-query-slowness-troubleshooting.md)
