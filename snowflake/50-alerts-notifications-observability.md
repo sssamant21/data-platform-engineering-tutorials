@@ -1,5 +1,13 @@
 # 50 — Alerts, Notifications & Observability
 
+**Review status** — Editorial, technical and static SQL review completed. Live execution and notification delivery tests remain deferred.
+
+## Learning objectives and prerequisites
+
+Design a detector for a pipeline that stops reporting. Distinguish a failed condition query from a failed action, trace a notification request through retries, and verify recovery without duplicate pages.
+
+Review [warehouse monitoring](48-warehouse-monitoring.md) and [storage trends](49-storage-data-growth-monitoring.md) first. The lab requires a sandbox, an approved warehouse and permission to create lab objects. A SQL-only path is available without native alert privileges. Neither path sends messages.
+
 ## Overview
 
 A production Snowflake platform should not depend on engineers manually checking dashboards to discover problems.
@@ -319,54 +327,32 @@ An alert cannot be more real-time than its underlying telemetry source.
 
 # Part 8 — Detection Delay
 
-## 9. Example
+## 9. Detection and delivery time
 
-Suppose:
+| UTC | Observation | Elapsed from onset |
+|---|---|---:|
+| 10:00 | Pipeline stops | 0 min |
+| 10:05 | Evidence becomes visible | 5 min |
+| 10:10 | Detector identifies the failure | 10 min |
+| 10:11 | On-call channel receives the message | 11 min |
 
-```text
-Problem begins          10:00
-Telemetry visible       10:05
-Monitor runs            10:10
-Notification delivered  10:11
-```
-
-Actual detection time:
-
-```text
-11 minutes
-```
-
-That may be unacceptable for a high-severity operational condition.
+Detection took ten minutes. Delivery added one minute. Record acknowledgment separately. A five-minute notification target is unattainable here unless the source and polling delays change.
 
 ---
 
 # Part 9 — Choose the Right Source
 
-## 10. Source Selection
+## 10. Choose a source by response time
 
-Use the telemetry source that matches the requirement.
+| Question | First source | Limitation |
+|---|---|---|
+| Are customers experiencing timeouts now? | Application request metrics | Include requests that never reached Snowflake. |
+| Did the pipeline stop updating? | Expected pipeline inventory and last committed success | A missing row must produce a signal. |
+| Did an alert run and execute its action? | INFORMATION_SCHEMA.ALERT_HISTORY | Check role visibility, time bounds and result limits. |
+| Did Snowflake send the message? | INFORMATION_SCHEMA.NOTIFICATION_HISTORY | Verify downstream routing independently. |
+| How does this compare with last month? | ACCOUNT_USAGE.QUERY_HISTORY and ALERT_HISTORY | Both views can lag by 45 minutes. |
 
-Conceptually:
-
-```text
-Need historical analysis?
-        |
-        v
-ACCOUNT_USAGE
-
-Need supported near-current operational metadata?
-        |
-        v
-Appropriate INFORMATION_SCHEMA function
-or supported Snowflake telemetry
-
-Need application-level behavior?
-        |
-        v
-Application observability
-```
-
-Do not force every monitoring requirement through one source.
+An empty result may indicate missing access, delayed telemetry or an inactive collector. Check the last successful collection before declaring recovery.
 
 ---
 
@@ -508,12 +494,13 @@ Query tags can make monitoring significantly more useful.
 Example:
 
 ```sql
-ALTER SESSION SET QUERY_TAG = 'app=orders;env=prod;job=daily_load';
+SHOW PARAMETERS LIKE 'QUERY_TAG' IN SESSION;
+ALTER SESSION SET QUERY_TAG = 'app=orders;env=lab;job=daily_load';
 ```
 
 Then telemetry can be attributed to application, environment, pipeline, and job.
 
-Use a consistent organizational tagging convention.
+Use a disposable session or restore the previous tag before returning a connection to a pool. Keep customer identifiers and sensitive literals out of tags.
 
 ---
 
@@ -931,27 +918,11 @@ Do not wait for the monthly bill to discover an abnormal workload.
 
 # Part 39 — Snowflake Alerts
 
-## 40. Native Alerting Concept
+## 40. Choose the alert trigger
 
-Snowflake provides native alerting capabilities that can evaluate conditions and execute actions according to supported current Snowflake syntax and features.
+A **scheduled alert** evaluates its condition periodically, even when the source is silent. Use it for a missed deadline or an aging last-success timestamp. An **alert on new data** evaluates newly inserted rows in a supported source. Use it for incoming error records. It cannot detect a silent pipeline by itself.
 
-Conceptually:
-
-```text
-Schedule
-   |
-   v
-Condition
-   |
- True?
- /   \
-No    Yes
-       |
-       v
-     Action
-```
-
-Always validate current `CREATE ALERT` syntax, privileges, scheduling behavior, and feature availability against current Snowflake documentation.
+For a scheduled alert, IF (EXISTS (...)) fires when the query returns any row. Snowflake executes the action once per matching evaluation. The action must handle all affected objects. New alerts start suspended.
 
 ---
 
@@ -987,17 +958,19 @@ Avoid conditions that produce notifications without a clear operational response
 
 # Part 42 — Simple Condition
 
-## 43. Conceptual Example
+## 43. Test the condition independently
+
+Assume monitoring.failed_jobs holds a row per detected failure. Run the SELECT as the proposed owner in the intended database before placing it inside EXISTS.
 
 ```sql
-EXISTS (
-    SELECT 1
-    FROM monitoring.failed_jobs
-    WHERE detected_at >= DATEADD(minute, -10, CURRENT_TIMESTAMP())
-)
+SELECT 1
+FROM monitoring.failed_jobs
+WHERE detected_at >= DATEADD(minute, -10, CURRENT_TIMESTAMP())
+  AND detected_at < CURRENT_TIMESTAMP()
+LIMIT 1;
 ```
 
-The exact syntax used inside a Snowflake Alert must follow the current supported alert syntax.
+Zero rows means no matching event. A bare SELECT COUNT(*) returns a row even when the count is zero and therefore satisfies EXISTS. For a threshold, add HAVING COUNT(*) >= 3. A rolling lookback can repeat an event or miss late arrivals. Persist the last processed boundary, allow overlap for late data and deduplicate by event ID.
 
 ---
 
@@ -1053,11 +1026,19 @@ It may only create repeated queries against stale information.
 
 # Part 47 — Notification Integrations
 
-## 48. Notification Architecture
+## 48. Verify each delivery step
 
-Depending on current Snowflake support and cloud platform, notifications may integrate with supported destinations such as email, webhook-based endpoints, cloud messaging services, and external incident/notification workflows.
+Use an approved notification integration for email, a supported webhook or cloud messaging. A successful SYSTEM$SEND_SNOWFLAKE_NOTIFICATION call acknowledges enqueueing. Verify the send attempt separately, then check the receiving system for the expected incident ID.
 
-The exact supported notification mechanisms and syntax must be validated against current Snowflake documentation.
+| Evidence | Interpretation | Next check |
+|---|---|---|
+| CONDITION_FALSE | No row matched | Check expected input and freshness. |
+| CONDITION_FAILED | Evaluation failed | Inspect the condition query ID and owner privileges. |
+| ACTION_FAILED | Matched but action failed | Inspect the action query ID and any partial effects before retrying. |
+| TRIGGERED | Action completed | Verify the event row or notification request. |
+| QUEUED or RETRIABLE_FAILURE | Delivery is pending | Track retry attempts under the same request ID. |
+| FAILURE | Snowflake stopped retrying | Use the fallback route and inspect sanitized errors. |
+| SUCCESS | Snowflake reports a successful send | Confirm receipt, routing and acknowledgment. |
 
 ---
 
@@ -1075,7 +1056,7 @@ Capacity reports
 Non-paging notifications
 ```
 
-Email is often insufficient by itself for critical incidents.
+Choose verified email addresses belonging to users in the same account. Restrict the integration with ALLOWED_RECIPIENTS. For critical incidents, use an on-call route with acknowledgment and escalation.
 
 ---
 
@@ -1085,7 +1066,7 @@ Email is often insufficient by itself for critical incidents.
 
 Where supported, webhook-style notification integrations can connect Snowflake alerts to approved external systems.
 
-Use only approved endpoints and securely managed integration configuration.
+Use a Snowflake secret object and the SNOWFLAKE_WEBHOOK_SECRET placeholder for the credential. Keep raw webhook responses out of dashboards because they may contain sensitive values.
 
 ---
 
@@ -1315,7 +1296,9 @@ FIRING
 RECOVERED
 ```
 
-Native Snowflake alert behavior and external monitoring systems may implement state differently.
+Persist incident state outside the alert condition. Key it by account, environment, rule and affected object. Give each new episode a separate ID. A single writer should record each transition and its outbound event together. Use the episode ID and transition as the receiver’s idempotency key.
+
+While FIRING, update last-seen time and impact without opening a second incident. After a fresh healthy evaluation, close the episode once. If the detector itself fails, keep the incident open and signal missing telemetry. A false condition skips the native action, so recovery needs its own evaluation.
 
 ---
 
@@ -1608,7 +1591,7 @@ The correct objective depends on the service.
 
 If an SLO allows a small amount of failure, that permitted amount forms an error budget.
 
-For example, a 99.9% SLO permits approximately 0.1% failure within the defined measurement window and SLI semantics.
+For 720 expected hourly runs in 30 days, a 99.9% target allows 0.72 missed deadlines. One miss yields 719/720, about 99.86%, which breaches the objective. Count expected runs, including those that never started.
 
 ---
 
@@ -1957,14 +1940,14 @@ CREATE TABLE observability.alerts.alert_events (
     severity STRING,
     environment STRING,
     object_name STRING,
-    condition STRING,
+    condition_text STRING,
     observed_value STRING,
     status STRING,
     correlation_id STRING
 );
 ```
 
-This is an organizational monitoring design, not a Snowflake-required schema.
+Run this optional DDL only in an approved database with an existing ALERTS schema. Store sanitized evidence. A correlation ID links events, while a separate state record controls duplicate delivery.
 
 ---
 
@@ -2362,11 +2345,15 @@ budget    configuration/workload
 
 # Part 117 — Hands-On Lab
 
-## 129. Objective
+## 129. Objective and safety checks
 
-Build a small observability environment that demonstrates telemetry, alert condition, alert event, notification design, and recovery.
+Use a disposable sandbox session and an approved small warehouse. Run sections 130–139 one statement at a time. Then choose either the manual insert in section 140 or the native alert in sections 142–143. Both paths finish with recovery in sections 145–148.
 
-Use a non-production Snowflake environment.
+```sql
+SELECT CURRENT_ACCOUNT(), CURRENT_ROLE(), CURRENT_WAREHOUSE(), CURRENT_SESSION();
+```
+
+Confirm the role can create the lab database, schemas, tables and view. Stop on any setup error. Use a unique name in place of observability_lab throughout, including uppercase catalog filters. Record the database creation query ID for cleanup. Compute and retained storage can incur charges.
 
 ---
 
@@ -2387,8 +2374,8 @@ CREATE DATABASE observability_lab;
 ## 131. Schemas
 
 ```sql
-CREATE OR REPLACE SCHEMA observability_lab.app;
-CREATE OR REPLACE SCHEMA observability_lab.monitoring;
+CREATE SCHEMA observability_lab.app;
+CREATE SCHEMA observability_lab.monitoring;
 ```
 
 ---
@@ -2398,7 +2385,7 @@ CREATE OR REPLACE SCHEMA observability_lab.monitoring;
 ## 132. Table
 
 ```sql
-CREATE OR REPLACE TABLE observability_lab.app.pipeline_status (
+CREATE TABLE observability_lab.app.pipeline_status (
     pipeline_name STRING,
     environment STRING,
     last_success_time TIMESTAMP_LTZ,
@@ -2431,7 +2418,7 @@ This is synthetic lab data.
 ## 134. Event Table
 
 ```sql
-CREATE OR REPLACE TABLE observability_lab.monitoring.alert_events (
+CREATE TABLE observability_lab.monitoring.alert_events (
     event_time TIMESTAMP_LTZ,
     alert_name STRING,
     severity STRING,
@@ -2445,29 +2432,47 @@ CREATE OR REPLACE TABLE observability_lab.monitoring.alert_events (
 
 # Part 123 — Build Detection Query
 
-## 135. Failure Detection
+## 135. Build a detector for one expected pipeline
+
+A filter on status alone misses NULL values and disappears entirely if the pipeline stops producing rows. This lab expects one current row for one pipeline. An aggregate without GROUP BY returns one summary row even for an empty input. Use a separate inventory of expected pipelines in production.
 
 ```sql
-SELECT *
+CREATE VIEW observability_lab.monitoring.pipeline_health AS
+SELECT 'synthetic_orders_pipeline' AS pipeline_name,
+       COUNT(*) AS sample_count,
+       MAX(last_success_time) AS last_success_time,
+       CASE
+         WHEN COUNT(*) = 0 THEN 'MISSING'
+         WHEN COUNT(*) > 1 THEN 'DUPLICATE'
+         WHEN MAX(status) IS NULL OR MAX(last_success_time) IS NULL THEN 'UNKNOWN'
+         WHEN MAX(last_success_time) > CURRENT_TIMESTAMP() THEN 'CLOCK_SKEW'
+         WHEN MAX(status) <> 'SUCCESS' THEN 'FAILED'
+         WHEN MAX(last_success_time) < DATEADD(minute, -30, CURRENT_TIMESTAMP()) THEN 'STALE'
+         ELSE 'HEALTHY'
+       END AS health
 FROM observability_lab.app.pipeline_status
-WHERE status <> 'SUCCESS';
+WHERE pipeline_name = 'synthetic_orders_pipeline' AND environment = 'LAB';
+
+SELECT pipeline_name, sample_count, last_success_time, health
+FROM observability_lab.monitoring.pipeline_health;
 ```
 
-Expected result: zero rows.
+Expect one HEALTHY row with sample_count = 1. Stop if the count differs. This synthetic source uses only SUCCESS and FAILED. For a real pipeline, define how running, retrying and skipped runs affect the deadline.
 
 ---
 
 # Part 124 — Build Freshness Detection
 
-## 136. Query
+## 136. Check freshness
 
 ```sql
-SELECT *
-FROM observability_lab.app.pipeline_status
-WHERE last_success_time < DATEADD(minute, -30, CURRENT_TIMESTAMP());
+SELECT pipeline_name, last_success_time
+FROM observability_lab.monitoring.pipeline_health
+WHERE last_success_time IS NULL
+   OR last_success_time < DATEADD(minute, -30, CURRENT_TIMESTAMP());
 ```
 
-Initially this should return no row if the lab was just created.
+Expect zero rows within 30 minutes of the first insert.
 
 ---
 
@@ -2480,55 +2485,52 @@ UPDATE observability_lab.app.pipeline_status
 SET
     status = 'FAILED',
     last_success_time = DATEADD(hour, -2, CURRENT_TIMESTAMP())
-WHERE pipeline_name = 'synthetic_orders_pipeline';
+WHERE pipeline_name = 'synthetic_orders_pipeline' AND environment = 'LAB';
 ```
 
 ---
 
 # Part 126 — Verify Detection
 
-## 138. Failure Query
+## 138. Verify failure detection
 
 ```sql
-SELECT *
-FROM observability_lab.app.pipeline_status
-WHERE status <> 'SUCCESS';
+SELECT pipeline_name, health, last_success_time
+FROM observability_lab.monitoring.pipeline_health
+WHERE health <> 'HEALTHY';
 ```
 
-The synthetic pipeline should now appear.
+Expect exactly one FAILED row. A failure takes precedence over staleness in this view.
 
 ---
 
 # Part 127 — Verify Freshness Violation
 
-## 139. Query
+## 139. Verify the independent freshness signal
 
 ```sql
-SELECT *
-FROM observability_lab.app.pipeline_status
-WHERE last_success_time < DATEADD(minute, -30, CURRENT_TIMESTAMP());
+SELECT pipeline_name, last_success_time
+FROM observability_lab.monitoring.pipeline_health
+WHERE last_success_time IS NULL
+   OR last_success_time < DATEADD(minute, -30, CURRENT_TIMESTAMP());
 ```
 
-The row should now appear.
+The same row should appear because the last success was two hours ago. Treat both symptoms as one incident.
 
 ---
 
 # Part 128 — Record an Alert Event
 
-## 140. Event
+## 140. Manual path only
+
+Skip this insert on the native path. Otherwise run it once, inspect the event in section 141 and continue to section 145.
 
 ```sql
 INSERT INTO observability_lab.monitoring.alert_events
-SELECT
-    CURRENT_TIMESTAMP(),
-    'LAB_PIPELINE_FAILURE',
-    'HIGH',
-    pipeline_name,
-    status,
-    'Synthetic pipeline is failed or stale'
-FROM observability_lab.app.pipeline_status
-WHERE status <> 'SUCCESS'
-   OR last_success_time < DATEADD(minute, -30, CURRENT_TIMESTAMP());
+SELECT CURRENT_TIMESTAMP(), 'LAB_PIPELINE_FAILURE', 'HIGH',
+       pipeline_name, health, 'Synthetic pipeline health check failed'
+FROM observability_lab.monitoring.pipeline_health
+WHERE health <> 'HEALTHY';
 ```
 
 ---
@@ -2543,100 +2545,79 @@ FROM observability_lab.monitoring.alert_events
 ORDER BY event_time DESC;
 ```
 
-Verify alert name, severity, object, status, message, and timestamp.
+After either failure path, expect exactly one HIGH event with observed_status = FAILED. If it is missing, inspect the detector and execution history before retrying.
 
 ---
 
 # Part 130 — Native Alert Exercise
 
-## 142. Validate Current Syntax First
+## 142. Native path privileges
 
-Before creating a native Snowflake Alert, verify current Snowflake documentation for:
+Use the lab owner role. It needs CREATE ALERT on the monitoring schema, EXECUTE ALERT on the account, USAGE on the chosen warehouse, access to both parent schemas and database, SELECT on the health view and INSERT on the event table. The owner’s privileges govern execution even when an operator launches a run. For a serverless alert, the owner also needs EXECUTE MANAGED ALERT on the account.
 
-```text
-CREATE ALERT syntax
-Compute model
-Schedule syntax
-Condition syntax
-Action syntax
-Privileges
-Resume/suspend behavior
-Notification support
-```
-
-Do not copy historical syntax blindly into production.
+If these privileges are unavailable, use section 140. Avoid granting an administrative role to run the lab.
 
 ---
 
 # Part 131 — Native Alert Design
 
-## 143. Executable Lab Alert
+## 143. Run a suspended alert once
 
-With a role authorized to create alerts and use an approved warehouse, create a scheduled alert that logs a synthetic failure. Replace `LAB_WH` with an existing **dedicated, approved non-production warehouse**; do not use a shared production warehouse. Scheduled alerts incur compute charges.
+Replace LAB_WH with an approved non-production warehouse. The schedule defines the interval that would apply if resumed. Leave the new alert suspended. EXECUTE ALERT requests one evaluation and leaves the schedule disabled.
 
 ```sql
 CREATE ALERT observability_lab.monitoring.pipeline_failure_alert
   WAREHOUSE = LAB_WH
   SCHEDULE = '5 MINUTE'
   IF (EXISTS (
-    SELECT 1
-    FROM observability_lab.app.pipeline_status
-    WHERE status <> 'SUCCESS'
-       OR last_success_time < DATEADD(minute, -30, CURRENT_TIMESTAMP())
+    SELECT 1 FROM observability_lab.monitoring.pipeline_health
+    WHERE health <> 'HEALTHY'
   ))
   THEN
     INSERT INTO observability_lab.monitoring.alert_events
     SELECT CURRENT_TIMESTAMP(), 'LAB_PIPELINE_FAILURE', 'HIGH',
-           pipeline_name, status, 'Synthetic pipeline is failed or stale'
-    FROM observability_lab.app.pipeline_status
-    WHERE status <> 'SUCCESS'
-       OR last_success_time < DATEADD(minute, -30, CURRENT_TIMESTAMP());
+           pipeline_name, health, 'Synthetic pipeline health check failed'
+    FROM observability_lab.monitoring.pipeline_health
+    WHERE health <> 'HEALTHY';
 
--- Resume only after checking schedule, ownership, and budget:
-ALTER ALERT observability_lab.monitoring.pipeline_failure_alert RESUME;
+EXECUTE ALERT observability_lab.monitoring.pipeline_failure_alert;
 ```
 
-The alert can write repeated events while the condition remains true. A production design needs deduplication, routing, and suppression controls. Suspend and drop this lab alert before dropping its database:
+Poll the following query as the owner until the requested run finishes. The function takes an unqualified name, so filter the database and schema too. The result limit applies before the outer filters.
 
 ```sql
-ALTER ALERT observability_lab.monitoring.pipeline_failure_alert SUSPEND;
-DROP ALERT IF EXISTS observability_lab.monitoring.pipeline_failure_alert;
+SELECT scheduled_time, completed_time, state, condition_query_id,
+       action_query_id, sql_error_code
+FROM TABLE(observability_lab.information_schema.alert_history(
+    SCHEDULED_TIME_RANGE_START => DATEADD(hour, -1, CURRENT_TIMESTAMP()),
+    ALERT_NAME => 'PIPELINE_FAILURE_ALERT',
+    RESULT_LIMIT => 1000
+))
+WHERE database_name = 'OBSERVABILITY_LAB' AND schema_name = 'MONITORING'
+ORDER BY scheduled_time DESC;
 ```
 
-The intended logic is equivalent to:
-
-```text
-Every N minutes:
-    Check pipeline_status
-
-If:
-    status != SUCCESS
-    OR
-    last_success_time exceeds freshness threshold
-
-Then:
-    Write alert event
-    and/or
-    invoke approved notification mechanism
-```
+Expect TRIGGERED. Check the actual inserted row with section 141 before restoring the pipeline. The condition and action read the view separately, so a state change between them can affect the insert. Do not issue another execution while waiting. A repeated execution can append a duplicate.
 
 ---
 
 # Part 132 — Notification Integration Exercise
 
-## 144. Optional
+## 144. Optional delivery audit
 
-If your non-production environment permits notification integrations:
+The lab writes local events only. To audit a separate approved synthetic notification, substitute its integration name below. Use a role with USAGE or OWNERSHIP on that integration. Skip this step if there is no test request.
 
-1. Create or use an approved notification integration.
-2. Route only synthetic lab alerts.
-3. Do not include credentials or sensitive data.
-4. Trigger the synthetic failure.
-5. Verify delivery.
-6. Restore the healthy state.
-7. Remove the test integration if it was created only for the lab.
+```sql
+SELECT id, attempt, created, processed, integration_name, status
+FROM TABLE(observability_lab.information_schema.notification_history(
+    START_TIME => DATEADD(hour, -1, CURRENT_TIMESTAMP()),
+    INTEGRATION_NAME => 'LAB_NOTIFICATION_INTEGRATION',
+    RESULT_LIMIT => 100
+))
+ORDER BY created DESC, id, attempt DESC;
+```
 
-Use the exact current Snowflake syntax for your cloud and notification type.
+Group attempts by ID. Check the latest attempt against section 48 and confirm the matching test event at the destination. Record delivery as unverified if there is no matching request or receipt. No integration needs to be created, altered or removed for this exercise.
 
 ---
 
@@ -2649,40 +2630,45 @@ UPDATE observability_lab.app.pipeline_status
 SET
     status = 'SUCCESS',
     last_success_time = CURRENT_TIMESTAMP()
-WHERE pipeline_name = 'synthetic_orders_pipeline';
+WHERE pipeline_name = 'synthetic_orders_pipeline' AND environment = 'LAB';
 ```
 
 ---
 
 # Part 134 — Verify Recovery
 
-## 146. Failure Condition
+## 146. Verify recovery
 
 ```sql
-SELECT *
-FROM observability_lab.app.pipeline_status
-WHERE status <> 'SUCCESS'
-   OR last_success_time < DATEADD(minute, -30, CURRENT_TIMESTAMP());
+SELECT pipeline_name, health, last_success_time
+FROM observability_lab.monitoring.pipeline_health
+WHERE health <> 'HEALTHY';
 ```
 
-Expected: zero rows.
+Expect zero rows. Confirm the full view still returns one HEALTHY row with sample_count = 1. On the native path only, repeat just EXECUTE ALERT and the history query from section 143. Expect a new CONDITION_FALSE run and no additional HIGH event. The manual path can proceed directly to section 147.
 
 ---
 
 # Part 135 — Record Recovery
 
-## 147. Event
+## 147. Record one verified recovery
+
+Run after verifying the failure event. This single-session guard checks for an earlier HIGH event and suppresses repeat recovery inserts for this one lab episode.
 
 ```sql
 INSERT INTO observability_lab.monitoring.alert_events
-VALUES (
-    CURRENT_TIMESTAMP(),
-    'LAB_PIPELINE_FAILURE',
-    'INFO',
-    'synthetic_orders_pipeline',
-    'SUCCESS',
-    'Synthetic pipeline recovered'
-);
+SELECT CURRENT_TIMESTAMP(), 'LAB_PIPELINE_FAILURE', 'INFO',
+       pipeline_name, 'SUCCESS', 'Synthetic pipeline recovered'
+FROM observability_lab.monitoring.pipeline_health
+WHERE health = 'HEALTHY'
+  AND EXISTS (
+      SELECT 1 FROM observability_lab.monitoring.alert_events
+      WHERE alert_name = 'LAB_PIPELINE_FAILURE' AND severity = 'HIGH'
+  )
+  AND NOT EXISTS (
+      SELECT 1 FROM observability_lab.monitoring.alert_events
+      WHERE alert_name = 'LAB_PIPELINE_FAILURE' AND severity = 'INFO'
+  );
 ```
 
 ---
@@ -2697,7 +2683,7 @@ FROM observability_lab.monitoring.alert_events
 ORDER BY event_time;
 ```
 
-You should see the failure event and recovery event.
+Expect exactly two events in order, HIGH then INFO. The recovery comes from section 147. A false native condition does not itself write a recovery event.
 
 ---
 
@@ -2716,29 +2702,25 @@ ALTER SESSION SET QUERY_TAG =
     'app=observability_lab;env=lab;component=monitoring';
 ```
 
-Run several lab queries.
-
-Then use an appropriate current Query History interface to locate those tagged queries.
+Repeat the timeline query from section 148 in the same session, then inspect its tag.
 
 ---
 
 # Part 138 — Query History Exercise
 
-## 150. Investigate
+## 150. Find tagged statements
 
-Capture for the lab queries where supported:
-
-```text
-Query ID
-Start time
-End time
-Execution time
-Warehouse
-User
-Role
-Query tag
-Status
+```sql
+SELECT query_id, start_time, end_time, execution_time, warehouse_name,
+       user_name, role_name, query_tag, execution_status
+FROM TABLE(observability_lab.information_schema.query_history_by_session(
+    RESULT_LIMIT => 1000
+))
+WHERE query_tag = 'app=observability_lab;env=lab;component=monitoring'
+ORDER BY start_time DESC;
 ```
+
+Match the query ID to the timeline query. The function limits rows before filtering by tag. Restore the original session setting captured in section 149 before continuing.
 
 ---
 
@@ -2747,7 +2729,7 @@ Status
 ## 151. Record Collection Time
 
 ```sql
-CREATE OR REPLACE TABLE observability_lab.monitoring.heartbeat (
+CREATE TABLE observability_lab.monitoring.heartbeat (
     observed_at TIMESTAMP_LTZ,
     source_name STRING,
     status STRING
@@ -2769,17 +2751,29 @@ VALUES (
 
 # Part 140 — Missing Heartbeat Detection
 
-## 152. Concept
+## 152. Detect missing heartbeats
+
+Assume a heartbeat every minute and allow five minutes for delays. Test both the real lab source and a source that has never reported.
 
 ```sql
-SELECT
-    MAX(observed_at) AS last_heartbeat
-FROM observability_lab.monitoring.heartbeat;
+WITH expected AS (
+    SELECT 'snowflake_monitor' AS source_name
+    UNION ALL SELECT 'missing_test'
+), latest AS (
+    SELECT source_name, MAX(observed_at) AS last_heartbeat
+    FROM observability_lab.monitoring.heartbeat
+    GROUP BY source_name
+)
+SELECT e.source_name, l.last_heartbeat,
+       CASE WHEN l.last_heartbeat IS NULL THEN 'MISSING'
+            WHEN l.last_heartbeat > CURRENT_TIMESTAMP() THEN 'CLOCK_SKEW'
+            WHEN l.last_heartbeat < DATEADD(minute, -5, CURRENT_TIMESTAMP()) THEN 'STALE'
+            ELSE 'FRESH' END AS heartbeat_state
+FROM expected e
+LEFT JOIN latest l ON l.source_name = e.source_name;
 ```
 
-Compare the result with the expected heartbeat interval.
-
-The monitoring system itself must be monitored.
+Expect FRESH for snowflake_monitor during the first five minutes and MISSING for missing_test. A fresh heartbeat confirms the collector reported, even if the reported service status is unhealthy. Use an independent watchdog to detect loss of the checking process itself.
 
 ---
 
@@ -2825,25 +2819,25 @@ Severity should reflect business and security impact.
 
 # Part 143 — Deduplication Exercise
 
-## 155. Scenario
+## 155. Deduplication acceptance test
 
-Suppose the pipeline remains failed for one hour and the detector runs every five minutes.
+For twelve failed checks five minutes apart, expect one opening event and eleven updates to the existing incident. A healthy check closes it once. A second healthy check emits nothing. A later failure creates a new episode. Repeat the test with one missing check during the outage and verify that it never closes the incident.
 
-Without deduplication: 12 notifications.
-
-Design a state model that instead produces one firing event and one recovery event, with ongoing status updates handled appropriately.
+The lab guard in section 147 covers one episode only. For concurrent evaluators, serialize transitions per incident key and make delivery retries idempotent.
 
 ---
 
 # Part 144 — Cleanup
 
-## 156. Remove Lab
+## 156. Remove only the dedicated lab
+
+On the native path, wait for the final evaluation to finish. Confirm the alert belongs to this run and remains suspended. Close the disposable session. Using the creator role, verify the account, database name, creation record and contents before cleanup. Skip the drop if database creation failed, ownership is uncertain or any unrelated objects exist.
 
 ```sql
-DROP DATABASE IF EXISTS observability_lab;
+DROP DATABASE observability_lab;
 ```
 
-If you created notification integrations or other account-level objects specifically for the lab, remove them separately after confirming they are not shared.
+Dropping this database removes every contained schema and object, including the suspended alert. Verify the database is gone using the creator role. Leave shared warehouses and notification integrations unchanged.
 
 ---
 
@@ -3304,6 +3298,20 @@ monitoring        |
 
 ---
 
+## Snowflake documentation
+
+- [CREATE ALERT](https://docs.snowflake.com/en/sql-reference/sql/create-alert)
+- [EXECUTE ALERT](https://docs.snowflake.com/en/sql-reference/sql/execute-alert)
+- [Alert history table function](https://docs.snowflake.com/en/sql-reference/functions/alert_history)
+- [Notification history and retries](https://docs.snowflake.com/en/sql-reference/functions/notification_history)
+- [Send Snowflake notifications](https://docs.snowflake.com/en/sql-reference/stored-procedures/system_send_snowflake_notification)
+- [Account Usage alert history](https://docs.snowflake.com/en/sql-reference/account-usage/alert_history)
+- [Query history functions](https://docs.snowflake.com/en/sql-reference/functions/query_history)
+- [Account Usage query history](https://docs.snowflake.com/en/sql-reference/account-usage/query_history)
+- [Alert setup and privileges](https://docs.snowflake.com/en/user-guide/alerts)
+- [Email notification integrations](https://docs.snowflake.com/en/user-guide/notifications/email-notifications)
+- [Webhook notification integrations](https://docs.snowflake.com/en/user-guide/notifications/webhook-notifications)
+
 # Acceptance Criteria
 
 The chapter is complete when you can:
@@ -3432,7 +3440,7 @@ The chapter is complete when you can:
 - detect freshness violations
 - record alert events
 - design a native Snowflake Alert using current syntax
-- test approved notifications
+- distinguish a successful send from confirmed delivery and document any untested route
 - detect recovery
 - record recovery
 - use query tags in observability
@@ -3600,4 +3608,4 @@ Has the system recovered?
 Did our monitoring work as expected?
 ```
 
-The next chapter is **Chapter 51 — Snowflake Credit & Billing Model**.
+The next chapter is **[Chapter 51 — Snowflake Credit & Billing Model](51-snowflake-credit-billing-model.md)**.
