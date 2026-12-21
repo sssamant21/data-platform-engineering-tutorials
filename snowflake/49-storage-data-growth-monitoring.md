@@ -1,5 +1,13 @@
 # 49 — Storage & Data Growth Monitoring
 
+**Review status** — Editorial, technical and static SQL review completed. Live Snowflake execution remains deferred.
+
+## Learning objectives and prerequisites
+
+Calculate daily account growth, identify the databases and tables driving it, and distinguish retained storage from new ingestion. Use these measurements to forecast cost exposure and decide which owner should investigate.
+
+You need SQL joins, date arithmetic and access to the relevant Snowflake metadata. Sections 5–38 use read-only queries and a session time zone setting. Section 112 creates a monitoring table. Sections 125–144 use a separate sandbox and include destructive cleanup. Run only the examples appropriate to your environment.
+
 ## Overview
 
 Snowflake separates compute from storage, but storage still requires active operational monitoring.
@@ -176,26 +184,16 @@ Always validate current Snowflake documentation before operationalizing storage 
 
 ## 4. Historical Storage Telemetry
 
-The `SNOWFLAKE.ACCOUNT_USAGE` schema provides historical account-level operational telemetry useful for storage analysis.
+Use a dedicated reporting session set to UTC. Choose the source that matches the question. These Account Usage delays can affect the newest observations.
 
-Important storage-related interfaces include, depending on current Snowflake support:
+| View | Measurement | Maximum documented delay |
+|---|---|---:|
+| STORAGE_USAGE | Account daily averages by category | 2 hours |
+| DATABASE_STORAGE_USAGE_HISTORY | Daily averages by database ID | 3 hours |
+| TABLE_STORAGE_METRICS | Current storage ownership, including retained dropped objects | 90 minutes |
+| STAGE_STORAGE_USAGE_HISTORY | Daily average across internal stages | 2 hours |
 
-```text
-STORAGE_USAGE
-DATABASE_STORAGE_USAGE_HISTORY
-TABLE_STORAGE_METRICS
-STAGE_STORAGE_USAGE_HISTORY
-```
-
-Other interfaces may also be relevant.
-
-Do not assume all storage views have identical:
-
-- retention
-- latency
-- granularity
-- privilege requirements
-- storage semantics
+Use an approved role with read access to the required views. Check the latest available date and the collection job before interpreting an empty result. For repeatable daily reports, run after 03:00 UTC and confirm the previous date is present.
 
 ---
 
@@ -227,10 +225,12 @@ SELECT
     row_count,
     bytes
 FROM my_database.information_schema.tables
-ORDER BY bytes DESC;
+WHERE table_schema <> 'INFORMATION_SCHEMA'
+ORDER BY bytes DESC NULLS LAST
+LIMIT 100;
 ```
 
-Validate current columns and metadata freshness before using this for automated monitoring.
+Replace `my_database` with an accessible database. BYTES estimates bytes accessed by a scan. Use TABLE_STORAGE_METRICS to investigate physical storage ownership, especially when clones share data.
 
 ---
 
@@ -238,17 +238,30 @@ Validate current columns and metadata freshness before using this for automated 
 
 ## 6. Account-Level Trend
 
-A historical account-level storage view can be used to establish overall growth.
-
-Conceptually:
+Compare consecutive daily averages. This example measures table bytes including Time Travel, Fail-safe as a separate component, and internal stages. Track hybrid row-store and archive categories separately where applicable. The subtotal below is scoped to three fields and cannot establish the final invoice.
 
 ```sql
-SELECT *
-FROM SNOWFLAKE.ACCOUNT_USAGE.STORAGE_USAGE
-ORDER BY usage_date DESC;
+ALTER SESSION SET TIMEZONE = 'UTC';
+
+WITH daily AS (
+    SELECT usage_date, storage_bytes, failsafe_bytes, stage_bytes,
+           storage_bytes + failsafe_bytes + stage_bytes AS tracked_bytes
+    FROM SNOWFLAKE.ACCOUNT_USAGE.STORAGE_USAGE
+    WHERE usage_date >= DATEADD(day, -31, CURRENT_DATE())
+      AND usage_date < CURRENT_DATE()
+)
+SELECT d.usage_date, d.storage_bytes, d.failsafe_bytes, d.stage_bytes,
+       d.tracked_bytes, p.tracked_bytes AS previous_bytes,
+       d.tracked_bytes - p.tracked_bytes AS growth_bytes,
+       ROUND(100 * (d.tracked_bytes - p.tracked_bytes)
+             / NULLIF(p.tracked_bytes, 0), 2) AS growth_pct
+FROM daily d
+LEFT JOIN daily p ON p.usage_date = DATEADD(day, -1, d.usage_date)
+WHERE d.usage_date >= DATEADD(day, -30, CURRENT_DATE())
+ORDER BY d.usage_date DESC;
 ```
 
-Inspect current Snowflake documentation for exact columns and storage categories.
+The date join leaves growth unknown after a gap. A zero baseline permits an absolute change but leaves percentage growth undefined. Check for missing dates separately because an absent current day produces no row. Adding daily averages across dates would measure byte-days. Never add Time Travel again to STORAGE_BYTES.
 
 ---
 
@@ -348,17 +361,29 @@ Database B deserves greater immediate attention even though it is much smaller.
 
 ## 11. Attribute Growth
 
-A database-level storage history interface can help identify which databases are responsible for account growth.
-
-Conceptually:
+Rank changes in average database bytes, including Time Travel, over seven calendar days. Show Fail-safe separately. Run in the UTC session from section 6.
 
 ```sql
-SELECT *
-FROM SNOWFLAKE.ACCOUNT_USAGE.DATABASE_STORAGE_USAGE_HISTORY
-ORDER BY usage_date DESC;
+WITH observations AS (
+    SELECT usage_date, database_id, database_name, deleted,
+           average_database_bytes, average_failsafe_bytes
+    FROM SNOWFLAKE.ACCOUNT_USAGE.DATABASE_STORAGE_USAGE_HISTORY
+    WHERE usage_date IN (DATEADD(day, -1, CURRENT_DATE()),
+                         DATEADD(day, -8, CURRENT_DATE()))
+)
+SELECT d.database_id, d.database_name, d.deleted, d.usage_date,
+       d.average_database_bytes AS current_bytes,
+       p.average_database_bytes AS prior_bytes,
+       d.average_database_bytes - p.average_database_bytes AS growth_7d_bytes,
+       d.average_failsafe_bytes - p.average_failsafe_bytes AS failsafe_change_bytes
+FROM observations d
+LEFT JOIN observations p ON p.database_id = d.database_id
+    AND p.usage_date = DATEADD(day, -7, d.usage_date)
+WHERE d.usage_date = DATEADD(day, -1, CURRENT_DATE())
+ORDER BY growth_7d_bytes DESC NULLS LAST;
 ```
 
-Validate current fields and units before using it operationally.
+Use IDs so a recreated database cannot inherit the old baseline. Check unmatched current IDs for new databases or missing history. This ranking starts with yesterday’s inventory. Review prior-only IDs separately for dropped databases before reconciling account changes.
 
 ---
 
@@ -449,22 +474,9 @@ Now `DEV_DB` becomes operationally interesting.
 
 ## 16. Find the Actual Objects
 
-Database-level growth should be decomposed into table-level growth.
+Use SNOWFLAKE.ACCOUNT_USAGE.TABLE_STORAGE_METRICS for the current breakdown. ID identifies a table version. CLONE_GROUP_ID identifies its oldest clone ancestor. DELETED distinguishes dropped or replaced versions that can still own storage. Preserve these rows during reconciliation.
 
-A key Snowflake account-usage interface is:
-
-```sql
-SNOWFLAKE.ACCOUNT_USAGE.TABLE_STORAGE_METRICS
-```
-
-Use the current Snowflake documentation to confirm:
-
-- current columns
-- storage semantics
-- dropped-object behavior
-- latency
-- retention
-- privilege requirements
+RETAINED_FOR_CLONE_BYTES can include data referenced by WORM backups. Confirm the dependency before attributing all retained bytes to development clones. Hybrid tables require separate telemetry. For historical comparisons, start collecting snapshots as described in section 112.
 
 ---
 
@@ -498,12 +510,12 @@ SELECT
     table_name,
     active_bytes
 FROM SNOWFLAKE.ACCOUNT_USAGE.TABLE_STORAGE_METRICS
-WHERE active_bytes > 0
+WHERE deleted = FALSE AND active_bytes > 0
 ORDER BY active_bytes DESC
 LIMIT 100;
 ```
 
-Validate exact field names and deleted-object filtering semantics before production use.
+This ranks live objects by active bytes. A large stable table can rank first even when another table accounts for the entire increase.
 
 ---
 
@@ -514,10 +526,10 @@ Validate exact field names and deleted-object filtering semantics before product
 For operational reporting:
 
 ```text
-KB = bytes / 1024
-MB = bytes / 1024^2
-GB = bytes / 1024^3
-TB = bytes / 1024^4
+KiB = bytes / 1024
+MiB = bytes / 1024^2
+GiB = bytes / 1024^3
+TiB = bytes / 1024^4
 ```
 
 Example:
@@ -527,9 +539,11 @@ SELECT
     table_catalog,
     table_schema,
     table_name,
-    active_bytes / POWER(1024, 3) AS active_gb
+    active_bytes / POWER(1024, 3) AS active_gib
 FROM SNOWFLAKE.ACCOUNT_USAGE.TABLE_STORAGE_METRICS
-ORDER BY active_gb DESC;
+WHERE deleted = FALSE
+ORDER BY active_gib DESC NULLS LAST
+LIMIT 100;
 ```
 
 ---
@@ -680,7 +694,7 @@ Fail-safe
 Eventually released
 ```
 
-Exact applicability and duration must be validated against current Snowflake documentation and table type.
+For standard permanent tables, Fail-safe lasts seven days after Time Travel. Snowflake handles recovery on a best-effort basis. Plan routine recovery within the configured Time Travel window. Transient and temporary tables have zero or one day of Time Travel and no Fail-safe. A temporary table’s recovery window also ends when its session closes.
 
 ---
 
@@ -904,15 +918,18 @@ Successful ingestion does not necessarily mean staged files have been removed.
 
 ## 38. Historical Monitoring
 
-Snowflake provides stage-storage telemetry through supported account-usage interfaces.
-
-A relevant historical view is conceptually:
+Measure the account-wide trend for internal stages.
 
 ```sql
-SNOWFLAKE.ACCOUNT_USAGE.STAGE_STORAGE_USAGE_HISTORY
+SELECT usage_date, average_stage_bytes,
+       ROUND(average_stage_bytes / POWER(1024, 3), 2) AS stage_gib
+FROM SNOWFLAKE.ACCOUNT_USAGE.STAGE_STORAGE_USAGE_HISTORY
+WHERE usage_date >= DATEADD(day, -30, CURRENT_DATE())
+  AND usage_date < CURRENT_DATE()
+ORDER BY usage_date DESC;
 ```
 
-Validate exact current interface, columns, latency, and scope.
+This view has no stage identifier. To rank individual stages, collect approved file inventories for specific prefixes over time. Limit access to file paths and store aggregate sizes where possible. Verify successful ingestion, replay requirements and owner approval before removing files. The account query already includes internal stage storage.
 
 ---
 
@@ -1364,7 +1381,7 @@ Then:
 Days remaining ≈ 50
 ```
 
-This helps prioritize action.
+Use zero days when the threshold is already reached. With flat or declining growth below the threshold, report no crossing under this model. Reforecast after a retention change or planned migration.
 
 ---
 
@@ -1451,7 +1468,7 @@ Snowflake stores table data using micro-partitions.
 
 As tables grow, the number and organization of micro-partitions change.
 
-Chapter 38 covers micro-partitions and pruning in depth.
+[Chapter 38](38-micro-partitions-pruning.md) covers micro-partitions and pruning in depth.
 
 For storage monitoring, the important point is:
 
@@ -1475,7 +1492,7 @@ Use evidence from:
 - clustering metrics
 - cost
 
-Chapter 39 covers clustering.
+[Chapter 39](39-clustering-automatic-clustering.md) covers clustering.
 
 ---
 
@@ -1698,7 +1715,7 @@ Different windows reveal different patterns.
 ```text
 Top 10 databases by 7-day growth
 Top 20 tables by 7-day growth
-Top internal stages by growth
+Top internal stages by growth from separate file inventories
 ```
 
 This makes investigation faster.
@@ -1810,7 +1827,7 @@ Storage consumption
 Billing impact
 ```
 
-Detailed storage-cost analysis is covered in Chapter 53.
+Detailed storage-cost analysis is covered in [Chapter 53](53-snowflake-storage-cost-analysis.md).
 
 ---
 
@@ -2320,19 +2337,46 @@ Do this only where necessary and govern the copied metadata.
 
 # Part 112 — Snapshot Table Example
 
-## 112. Conceptual
+## 112. Daily table snapshots
+
+Use an approved monitoring database with an existing MONITORING schema. Run the DDL once. Collect once per UTC day at a consistent hour with one writer. The merge preserves the first observation on a same-day retry. The example tracks active bytes for live tables in one account.
 
 ```sql
 CREATE TABLE monitoring.storage_snapshot (
-    snapshot_time TIMESTAMP_LTZ,
-    database_name STRING,
-    schema_name STRING,
-    table_name STRING,
+    snapshot_date DATE, captured_at TIMESTAMP_LTZ, table_id NUMBER,
+    database_name STRING, schema_name STRING, table_name STRING,
     active_bytes NUMBER
 );
+
+MERGE INTO monitoring.storage_snapshot t
+USING (
+    SELECT CURRENT_DATE() AS snapshot_date, CURRENT_TIMESTAMP() AS captured_at,
+           id AS table_id, table_catalog, table_schema, table_name, active_bytes
+    FROM SNOWFLAKE.ACCOUNT_USAGE.TABLE_STORAGE_METRICS
+    WHERE deleted = FALSE
+) s
+ON t.snapshot_date = s.snapshot_date AND t.table_id = s.table_id
+WHEN NOT MATCHED THEN INSERT
+    (snapshot_date, captured_at, table_id, database_name, schema_name, table_name, active_bytes)
+VALUES
+    (s.snapshot_date, s.captured_at, s.table_id, s.table_catalog, s.table_schema,
+     s.table_name, s.active_bytes);
 ```
 
-The exact design should match the chosen telemetry source.
+After eight daily collections, compare the two endpoints. Confirm both runs succeeded before ranking the results.
+
+```sql
+SELECT d.database_name, d.schema_name, d.table_name, d.table_id,
+       d.active_bytes, d.active_bytes - p.active_bytes AS change_7d_bytes
+FROM monitoring.storage_snapshot d
+LEFT JOIN monitoring.storage_snapshot p
+  ON p.table_id = d.table_id AND p.snapshot_date = DATEADD(day, -7, d.snapshot_date)
+WHERE d.snapshot_date = CURRENT_DATE()
+ORDER BY change_7d_bytes DESC NULLS LAST
+LIMIT 20;
+```
+
+Review missing baselines separately, since new tables can explain most of a spike. Capture dropped versions and retention categories separately for cost investigations. A snapshot records the time of collection and can reflect delayed source data.
 
 ---
 
@@ -2407,7 +2451,7 @@ or:
 
 Do not silently mix them.
 
-If using `POWER(1024,3)`, label the result appropriately according to your reporting convention.
+Label bytes divided by `POWER(1024,3)` as GiB.
 
 ---
 
@@ -2594,7 +2638,11 @@ After migration:
 
 Build a controlled dataset and practice storage monitoring.
 
-Use a non-production Snowflake environment.
+Use a fresh sandbox session with an approved small warehouse and auto-suspend enabled. Compute and retained storage can incur charges. Run statements individually in order. Stop on errors or unexpected row counts. Avoid retrying an insert until you have checked whether it committed.
+
+```sql
+SELECT CURRENT_ACCOUNT(), CURRENT_ROLE(), CURRENT_WAREHOUSE(), CURRENT_DATABASE();
+```
 
 ---
 
@@ -2602,7 +2650,7 @@ Use a non-production Snowflake environment.
 
 ## 126. Database
 
-Use a unique database name that does not already exist. `CREATE OR REPLACE DATABASE` would destroy an existing database and must not be used for this lab. Verify the database name and permissions before running:
+Choose a unique database name and replace every occurrence of storage_monitor_lab, including uppercase string filters. Record the successful creation query ID and owner. `CREATE OR REPLACE DATABASE` would destroy an existing database and must not be used for this lab. Verify the database name and permissions before running:
 
 ```sql
 CREATE DATABASE storage_monitor_lab;
@@ -2615,7 +2663,7 @@ CREATE DATABASE storage_monitor_lab;
 ## 127. Schema
 
 ```sql
-CREATE OR REPLACE SCHEMA storage_monitor_lab.demo;
+CREATE SCHEMA storage_monitor_lab.demo;
 ```
 
 ---
@@ -2625,7 +2673,7 @@ CREATE OR REPLACE SCHEMA storage_monitor_lab.demo;
 ## 128. Table
 
 ```sql
-CREATE OR REPLACE TABLE storage_monitor_lab.demo.events (
+CREATE TABLE storage_monitor_lab.demo.events (
     event_id NUMBER,
     customer_id NUMBER,
     event_date DATE,
@@ -2665,7 +2713,12 @@ FROM (
 
 All data is synthetic.
 
-Reduce row count if necessary for cost control.
+Run this check after each load. Expect 1,000,000 rows initially and 1,500,000 after section 131. Each ID must be unique.
+
+```sql
+SELECT COUNT(*) AS total_rows, COUNT(DISTINCT event_id) AS unique_ids
+FROM storage_monitor_lab.demo.events;
+```
 
 ---
 
@@ -2734,7 +2787,7 @@ Record:
 | Growth bytes | | |
 | Growth % | | |
 
-Remember metadata may not update instantaneously.
+Rows increase by 50%. Record the observed byte change independently because the growth batch has a different payload and compression can vary. Metadata can lag.
 
 ---
 
@@ -2743,7 +2796,7 @@ Remember metadata may not update instantaneously.
 ## 133. Table
 
 ```sql
-CREATE OR REPLACE TRANSIENT TABLE storage_monitor_lab.demo.transient_events
+CREATE TRANSIENT TABLE storage_monitor_lab.demo.transient_events
 AS
 SELECT *
 FROM storage_monitor_lab.demo.events;
@@ -2758,7 +2811,7 @@ Compare its metadata with the permanent table.
 ## 134. Table
 
 ```sql
-CREATE OR REPLACE TEMPORARY TABLE temp_events
+CREATE TEMPORARY TABLE storage_monitor_lab.demo.temp_events
 AS
 SELECT *
 FROM storage_monitor_lab.demo.events
@@ -2774,7 +2827,7 @@ Review the table type and lifecycle.
 ## 135. Clone
 
 ```sql
-CREATE OR REPLACE TABLE storage_monitor_lab.demo.events_clone
+CREATE TABLE storage_monitor_lab.demo.events_clone
 CLONE storage_monitor_lab.demo.events;
 ```
 
@@ -2805,7 +2858,7 @@ FROM (
 );
 ```
 
-Observe how the clone begins to diverge from the source.
+Expect 1,600,000 clone rows and 1,500,000 source rows. The next two statements modify only the permanent source. Verify the account and database name again before proceeding.
 
 ---
 
@@ -2821,7 +2874,7 @@ SET event_type = 'UPDATED'
 WHERE event_id < 100000;
 ```
 
-Observe storage telemetry over time.
+Expect 100,000 updated rows and no change to the total count.
 
 Do not expect immediate historical-storage telemetry changes in every interface.
 
@@ -2835,6 +2888,22 @@ Do not expect immediate historical-storage telemetry changes in every interface.
 DELETE FROM storage_monitor_lab.demo.events
 WHERE event_id < 50000;
 ```
+
+Expect 50,000 deleted rows. Check that only the source lost rows and that the clone preserved its original values.
+
+```sql
+SELECT 'source' AS object_label, COUNT(*) AS total_rows,
+       SUM(IFF(event_type = 'UPDATED', 1, 0)) AS updated_rows
+FROM storage_monitor_lab.demo.events
+UNION ALL
+SELECT 'clone', COUNT(*), SUM(IFF(event_type = 'UPDATED', 1, 0))
+FROM storage_monitor_lab.demo.events_clone;
+```
+
+| Object | Total rows | Updated rows |
+|---|---:|---:|
+| Source | 1,450,000 | 50,000 |
+| Clone | 1,600,000 | 0 |
 
 Compare:
 
@@ -2859,6 +2928,7 @@ SELECT
     table_catalog,
     table_schema,
     table_name,
+    id, clone_group_id, deleted, is_transient,
     active_bytes,
     time_travel_bytes,
     failsafe_bytes,
@@ -2875,10 +2945,10 @@ Capture:
 
 ```text
 Table
-Table type
+Table type from section 130
 Active bytes
-Historical-related bytes
-Deleted/dropped state where exposed
+Time Travel, Fail-safe and retained bytes separately
+Deleted flag and clone group ID
 ```
 
 Account Usage latency may mean you need to wait before the objects appear.
@@ -2889,13 +2959,15 @@ Account Usage latency may mean you need to wait before the objects appear.
 
 ## 140. Inspect
 
-Using the current supported database-storage history interface, inspect:
+Check the UTC daily history after it has populated. A short lab may be hard to see in a daily average. Record missing observations as pending and recheck later without leaving the warehouse running.
 
-```text
-STORAGE_MONITOR_LAB
+```sql
+SELECT usage_date, database_id, deleted, average_database_bytes, average_failsafe_bytes
+FROM SNOWFLAKE.ACCOUNT_USAGE.DATABASE_STORAGE_USAGE_HISTORY
+WHERE database_name = 'STORAGE_MONITOR_LAB'
+  AND usage_date >= DATEADD(day, -7, CURRENT_DATE())
+ORDER BY usage_date DESC, database_id;
 ```
-
-Record the database-level storage footprint.
 
 ---
 
@@ -2946,7 +3018,7 @@ Calculate:
 365-day growth
 ```
 
-Then document why this simple forecast may be inaccurate.
+At a constant rate, the increases are 15 TB, 45 TB and 182.5 TB in decimal units. Explain how lifecycle changes or a one-time backfill could alter that forecast.
 
 ---
 
@@ -2967,6 +3039,8 @@ Do not upload sensitive or production data for this exercise.
 # Part 144 — Cleanup
 
 ## 144. Drop Lab Database
+
+Close the lab session. From a separate sandbox session, verify the account, owner, database name and creation record. Inspect the contents for unrelated objects. Drop only the dedicated database created in section 126. Skip this step if creation failed or ownership is uncertain. The command removes every schema and object in that database.
 
 ```sql
 DROP DATABASE IF EXISTS storage_monitor_lab;
@@ -3333,6 +3407,17 @@ Capacity + cost decision
 
 ---
 
+## Snowflake documentation
+
+- [Account storage usage](https://docs.snowflake.com/en/sql-reference/account-usage/storage_usage)
+- [Database storage history](https://docs.snowflake.com/en/sql-reference/account-usage/database_storage_usage_history)
+- [Table storage metrics](https://docs.snowflake.com/en/sql-reference/account-usage/table_storage_metrics)
+- [Internal stage history](https://docs.snowflake.com/en/sql-reference/account-usage/stage_storage_usage_history)
+- [Information Schema tables](https://docs.snowflake.com/en/sql-reference/info-schema/tables)
+- [Time Travel and Fail-safe storage costs](https://docs.snowflake.com/en/user-guide/data-cdp-storage-costs)
+- [Temporary and transient tables](https://docs.snowflake.com/en/user-guide/tables-temp-transient)
+- [Fail-safe recovery](https://docs.snowflake.com/en/user-guide/data-failsafe)
+
 # Acceptance Criteria
 
 The chapter is complete when you can:
@@ -3604,4 +3689,4 @@ What is the cost implication?
 Who owns the data?
 ```
 
-The next chapter is **Chapter 50 — Alerts, Notifications & Observability**.
+The next chapter is **[Chapter 50](50-alerts-notifications-observability.md) — Alerts, Notifications & Observability**.
