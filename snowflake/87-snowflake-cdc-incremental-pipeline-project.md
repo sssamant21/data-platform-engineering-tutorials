@@ -2,7 +2,7 @@
 
 ## 87.1 Introduction
 
-Chapter 86 built a production batch-ingestion pipeline. This chapter extends that foundation into a production-ready **Change Data Capture (CDC) and incremental processing pipeline** in Snowflake.
+Chapter 86 built a production batch-ingestion pipeline. This chapter extends that foundation into a production-oriented **Change Data Capture (CDC) and incremental processing pipeline** in Snowflake.
 
 The objective is to process only data that has changed since the previous successful pipeline execution instead of repeatedly rebuilding an entire target table.
 
@@ -30,64 +30,23 @@ The reference implementation uses:
 - Data-quality validation
 - Operational monitoring
 
----
 
-## 87.2 Project Objective
+## 87.2 Project objective
 
-Build an incremental pipeline with the following logical flow:
+Keep a current-state EMPI table synchronized with the last consumed source boundary.
 
-```text
-Source / Upstream Feed
-        |
-        v
-+-------------------------+
-| DAP.L1.EMPI_SOURCE      |
-| Current landing state   |
-+------------+------------+
-             |
-             | Snowflake Stream
-             v
-+-------------------------+
-| EMPI_SOURCE_STREAM      |
-| INSERT / UPDATE / DELETE|
-+------------+------------+
-             |
-             | Scheduled Task
-             v
-+-------------------------+
-| CDC Processing          |
-| Validation + MERGE      |
-+------------+------------+
-             |
-             v
-+-------------------------+
-| DAP.L2.EMPI             |
-| Current trusted state   |
-+------------+------------+
-             |
-             v
-+-------------------------+
-| Audit / Monitoring      |
-| Reconciliation          |
-+-------------------------+
-```
+| Component | Responsibility |
+| --- | --- |
+| CH87_LAB.L1.EMPI_SOURCE | Authoritative current state with one non-null global EMPI_ID per row |
+| EMPI_SOURCE_STREAM | Standard stream showing net changes since the last committed consumption |
+| EMPI_CDC_TASK | Schedule a check for pending work |
+| PROCESS_EMPI_CDC | Capture changes, verify prior state, delete or upsert and verify final state |
+| CH87_LAB.L2.EMPI | Current consumer view of accepted records |
+| CDC_PIPELINE_AUDIT | Record run IDs, timing, affected rows and sanitized failures |
 
-### Production requirements
+The source writer must resolve event ordering before committing current state. Use a composite key everywhere if IDs are source-scoped. This lab permits hard deletes. Event replay and complete version history require a separate ordered log and tombstones, covered in 87.16–87.22.
 
-The pipeline should provide:
-
-1. Incremental processing.
-2. Correct insert/update/delete behavior.
-3. Idempotent target state.
-4. Controlled task execution.
-5. Failure visibility.
-6. Recovery procedures.
-7. Reconciliation between source changes and target results.
-8. Operational evidence for incident investigation.
-
-Scope: the runnable example mirrors the authoritative **current state** of one L1 table. Standard Streams expose net changes between offsets, not a durable ordered event log; they do not independently resolve out-of-order external CDC messages. The upstream writer must enforce a global, non-null, unique EMPI_ID in L1 and apply source ordering before committing current state. Hard deletes are allowed only under the approved data contract. If a key is source-scoped, use the composite key consistently throughout. For event-level replay, audit history, SCD2 or out-of-order ingestion, retain an immutable event log with source sequence and delete tombstones (see 87.19–87.22); the reference procedure does not implement that separate model.
-
----
+**Lab order.** Use 87.5–87.13 for setup and the first manual call. Create the task suspended in 87.14. Sections 87.16–87.22 describe alternatives. Run the second manual exercise in 87.41 before the controlled tests in 87.42. Keep scheduled execution disabled outside the approved test window.
 
 ## 87.3 CDC Versus Batch Processing
 
@@ -124,7 +83,6 @@ This can reduce unnecessary scanning, compute consumption, and processing latenc
 
 A standard stream reports net row changes, not necessarily every operation: an insert followed by a delete between offsets can disappear, and multiple updates may collapse into the final row state. An append-only stream is inappropriate for this current-state mirror because it does not capture deletes/updates as required.
 
----
 
 ## 87.4 CDC Design Principles
 
@@ -165,24 +123,34 @@ Operators need to know:
 - Whether tasks failed
 - Whether source and target remain consistent
 
----
 
 ## 87.5 Create the Project Objects
 
-For the lab, substitute a unique, approved nonproduction database for every DAP reference, and a unique lab warehouse for CDC_WH. Never use the Chapter 86 production-shaped DAP.L2.EMPI table: this project has a different schema. Verify account/region/role before running DDL, use synthetic data and a bounded credit budget. Setup statements are intended for a fresh lab namespace only. If objects exist, stop and inspect their definitions; never replace a live source, stream, task or target.
+For the lab, substitute a unique, approved nonproduction database for every CH87_LAB reference, and a unique lab warehouse for CH87_LAB_WH. Chapter 86 uses a different schema and composite key. Keep its objects separate. Verify account/region/role before running DDL, use synthetic data and a bounded credit budget. Setup statements are intended for a fresh lab namespace only. If objects exist, stop and inspect their definitions; never replace a live source, stream, task or target.
+
+Check the connection first. Compare these values with your approved sandbox inventory.
 
 ```sql
-CREATE DATABASE IF NOT EXISTS DAP;
+SELECT CURRENT_ORGANIZATION_NAME(), CURRENT_ACCOUNT_NAME(), CURRENT_REGION(),
+       CURRENT_ROLE(), CURRENT_DATABASE(), CURRENT_WAREHOUSE(), CURRENT_TRANSACTION();
+SHOW PARAMETERS LIKE 'AUTOCOMMIT' IN SESSION;
+SHOW PARAMETERS LIKE 'ERROR_ON_NONDETERMINISTIC_MERGE' IN SESSION;
+```
 
-CREATE SCHEMA IF NOT EXISTS DAP.L1;
-CREATE SCHEMA IF NOT EXISTS DAP.L2;
-CREATE SCHEMA IF NOT EXISTS DAP.CONTROL;
+Only after verifying the account, run the following setup as the authorized deployment role.
+
+```sql
+CREATE DATABASE CH87_LAB;
+
+CREATE SCHEMA CH87_LAB.L1;
+CREATE SCHEMA CH87_LAB.L2;
+CREATE SCHEMA CH87_LAB.CONTROL;
 ```
 
 Create the source table:
 
 ```sql
-CREATE TABLE DAP.L1.EMPI_SOURCE (
+CREATE TABLE CH87_LAB.L1.EMPI_SOURCE (
     EMPI_ID        NUMBER NOT NULL,
     FIRST_NAME     VARCHAR,
     LAST_NAME      VARCHAR,
@@ -195,7 +163,7 @@ CREATE TABLE DAP.L1.EMPI_SOURCE (
 Create the target table:
 
 ```sql
-CREATE TABLE DAP.L2.EMPI (
+CREATE TABLE CH87_LAB.L2.EMPI (
     EMPI_ID          NUMBER NOT NULL,
     FIRST_NAME       VARCHAR,
     LAST_NAME        VARCHAR,
@@ -212,21 +180,20 @@ For this project, `EMPI_ID` is treated as the business key used to match source 
 Standard Snowflake table uniqueness declarations are generally not enforced. Validate source and target uniqueness explicitly and enforce it at the upstream writer. This example assumes a single authoritative writer to L1 and one exclusive CDC consumer/target writer; do not use concurrent manual CALLs or another task for the same stream/target. Allocate a lab warehouse using the authorized deployment role:
 
 ```sql
-CREATE WAREHOUSE IF NOT EXISTS CDC_WH
+CREATE WAREHOUSE CH87_LAB_WH
   WAREHOUSE_SIZE = 'XSMALL'
   AUTO_SUSPEND = 60
   AUTO_RESUME = TRUE
   INITIALLY_SUSPENDED = TRUE;
 ```
 
-Use the actual distinct sandbox warehouse name and select it with USE WAREHOUSE before manual testing. Check its definition if IF NOT EXISTS skips creation.
+Use the actual distinct sandbox warehouse name and select it with USE WAREHOUSE before manual testing. Stop on any creation error. Use a fresh session with no open transaction and AUTOCOMMIT enabled for the lab.
 
----
 
 ## 87.6 Load Initial Source Data
 
 ```sql
-INSERT INTO DAP.L1.EMPI_SOURCE
+INSERT INTO CH87_LAB.L1.EMPI_SOURCE
     (EMPI_ID, FIRST_NAME, LAST_NAME, STATUS, UPDATED_AT, SOURCE_SYSTEM)
 VALUES
     (1001, 'Alice', 'Brown', 'ACTIVE', CURRENT_TIMESTAMP(), 'CRM'),
@@ -238,14 +205,20 @@ Verify:
 
 ```sql
 SELECT *
-FROM DAP.L1.EMPI_SOURCE
+FROM CH87_LAB.L1.EMPI_SOURCE
 ORDER BY EMPI_ID;
 ```
 
-For an initial deployment, bootstrap the target before starting normal incremental processing.
+Pause all other source writes now and keep them paused through 87.7. Require three distinct source keys, three source rows and an empty target before copying. Never repeat the bootstrap INSERT on an existing target.
 
 ```sql
-INSERT INTO DAP.L2.EMPI (
+SELECT COUNT(*) AS source_rows, COUNT(DISTINCT empi_id) AS distinct_keys
+FROM CH87_LAB.L1.EMPI_SOURCE;
+SELECT COUNT(*) AS target_rows FROM CH87_LAB.L2.EMPI;
+```
+
+```sql
+INSERT INTO CH87_LAB.L2.EMPI (
     EMPI_ID,
     FIRST_NAME,
     LAST_NAME,
@@ -260,7 +233,7 @@ SELECT
     STATUS,
     SOURCE_SYSTEM,
     UPDATED_AT
-FROM DAP.L1.EMPI_SOURCE;
+FROM CH87_LAB.L1.EMPI_SOURCE;
 ```
 
 Bootstrap is a coordinated cutover: pause upstream writes, confirm one source row per EMPI_ID, load an empty target, reconcile source/target and create the stream (87.7) while source writes remain paused. Resume writes only after stream creation succeeds. Otherwise changes committed between the bootstrap snapshot and stream creation can be missed.
@@ -269,18 +242,18 @@ Example bootstrap checks (expected zero rows from each duplicate check and zero 
 
 ```sql
 SELECT EMPI_ID, COUNT(*) AS CNT
-FROM DAP.L1.EMPI_SOURCE
+FROM CH87_LAB.L1.EMPI_SOURCE
 GROUP BY EMPI_ID
 HAVING COUNT(*) > 1 OR EMPI_ID IS NULL;
 
 SELECT EMPI_ID, COUNT(*) AS CNT
-FROM DAP.L2.EMPI
+FROM CH87_LAB.L2.EMPI
 GROUP BY EMPI_ID
 HAVING COUNT(*) > 1 OR EMPI_ID IS NULL;
 
 SELECT COUNT(*) AS MISMATCH_COUNT
-FROM DAP.L1.EMPI_SOURCE S
-FULL OUTER JOIN DAP.L2.EMPI T ON S.EMPI_ID = T.EMPI_ID
+FROM CH87_LAB.L1.EMPI_SOURCE S
+FULL OUTER JOIN CH87_LAB.L2.EMPI T ON S.EMPI_ID = T.EMPI_ID
 WHERE S.EMPI_ID IS NULL OR T.EMPI_ID IS NULL
    OR S.FIRST_NAME IS DISTINCT FROM T.FIRST_NAME
    OR S.LAST_NAME IS DISTINCT FROM T.LAST_NAME
@@ -291,7 +264,6 @@ WHERE S.EMPI_ID IS NULL OR T.EMPI_ID IS NULL
 
 Any mismatch blocks bootstrap; do not create the stream and proceed until corrected. For zero-downtime deployment use an explicitly aligned snapshot and historical stream offset within available retention, with a tested catch-up/cutover plan.
 
----
 
 ## 87.7 Create a Snowflake Stream
 
@@ -300,20 +272,20 @@ A Snowflake Stream records change information for a source object between offset
 Create the stream after the initial bootstrap:
 
 ```sql
-CREATE STREAM DAP.L1.EMPI_SOURCE_STREAM
-ON TABLE DAP.L1.EMPI_SOURCE;
+CREATE STREAM CH87_LAB.L1.EMPI_SOURCE_STREAM
+ON TABLE CH87_LAB.L1.EMPI_SOURCE;
 ```
 
 Inspect it:
 
 ```sql
-SHOW STREAMS IN SCHEMA DAP.L1;
+SHOW STREAMS IN SCHEMA CH87_LAB.L1;
 ```
 
 Check whether the stream currently has data:
 
 ```sql
-SELECT SYSTEM$STREAM_HAS_DATA('DAP.L1.EMPI_SOURCE_STREAM');
+SELECT SYSTEM$STREAM_HAS_DATA('CH87_LAB.L1.EMPI_SOURCE_STREAM');
 ```
 
 Expected immediately after creation:
@@ -324,7 +296,6 @@ FALSE
 
 The initial FALSE expectation assumes no source writes since stream creation; SYSTEM$STREAM_HAS_DATA can also return true without net rows. SELECT from a stream is nonconsuming. A stream has its own transactional offset; give independent consumers separate streams. Do not recreate an existing stream to troubleshoot because a new offset may discard unconsumed changes.
 
----
 
 ## 87.8 Understand Stream Metadata
 
@@ -341,7 +312,7 @@ SELECT
     METADATA$ACTION,
     METADATA$ISUPDATE,
     METADATA$ROW_ID
-FROM DAP.L1.EMPI_SOURCE_STREAM;
+FROM CH87_LAB.L1.EMPI_SOURCE_STREAM;
 ```
 
 Important metadata fields include:
@@ -358,14 +329,14 @@ That behavior must be considered when building downstream logic.
 
 ROW_ID identifies a source row; it is not a sequence or event timestamp. When a row inserted after the previous offset is updated before consumption, the net stream may show an INSERT with ISUPDATE = FALSE. Never sort ROW_ID to infer business event order.
 
----
 
 ## 87.9 Generate CDC Events
 
 ### Insert
 
 ```sql
-INSERT INTO DAP.L1.EMPI_SOURCE
+INSERT INTO CH87_LAB.L1.EMPI_SOURCE
+    (EMPI_ID, FIRST_NAME, LAST_NAME, STATUS, UPDATED_AT, SOURCE_SYSTEM)
 VALUES (
     1004,
     'David',
@@ -379,7 +350,7 @@ VALUES (
 ### Update
 
 ```sql
-UPDATE DAP.L1.EMPI_SOURCE
+UPDATE CH87_LAB.L1.EMPI_SOURCE
 SET
     STATUS = 'INACTIVE',
     UPDATED_AT = CURRENT_TIMESTAMP()
@@ -389,7 +360,7 @@ WHERE EMPI_ID = 1001;
 ### Delete
 
 ```sql
-DELETE FROM DAP.L1.EMPI_SOURCE
+DELETE FROM CH87_LAB.L1.EMPI_SOURCE
 WHERE EMPI_ID = 1002;
 ```
 
@@ -402,13 +373,12 @@ SELECT
     METADATA$ACTION,
     METADATA$ISUPDATE,
     METADATA$ROW_ID
-FROM DAP.L1.EMPI_SOURCE_STREAM
+FROM CH87_LAB.L1.EMPI_SOURCE_STREAM
 ORDER BY EMPI_ID, METADATA$ACTION;
 ```
 
 The stream should now contain change records representing the insert, update, and delete operations.
 
----
 
 ## 87.10 CDC Processing Strategy
 
@@ -422,14 +392,13 @@ For each changed business key:
 
 Do not blindly delete all update DELETE sides or blindly ignore all of them when keys can change. The procedure rejects multiple INSERT or DELETE sides per business key instead of arbitrarily sorting by timestamp/ROW_ID. This relies on unique business keys at both source offset boundaries; invalid upstream state must be rejected. An append-only event feed requires different sequence/tombstone logic.
 
----
 
 ## 87.11 Create an Audit Table
 
 Production pipelines need execution evidence.
 
 ```sql
-CREATE TABLE DAP.CONTROL.CDC_PIPELINE_AUDIT (
+CREATE TABLE CH87_LAB.CONTROL.CDC_PIPELINE_AUDIT (
     RUN_ID            VARCHAR,
     PIPELINE_NAME     VARCHAR,
     STARTED_AT        TIMESTAMP_LTZ,
@@ -453,7 +422,6 @@ The audit table provides a durable operational record independent of transient t
 
 SUCCESS is committed atomically with the target and stream offset. A failure is logged in a separate transaction after rollback; a running invocation is monitored via task history. The procedure does not publish a durable RUNNING audit row before commit; do not infer absence of a row means no execution. Store sanitized error codes, not raw source payload. Production evidence should also retain the task/query ID, deployment version and source watermarks where available.
 
----
 
 ## 87.12 Create the CDC Processing Procedure
 
@@ -462,7 +430,7 @@ SUCCESS is committed atomically with the target and stream offset. A failure is 
 Deploy once in the lab. A persistent, run-keyed work table avoids session naming ambiguity and can be cleared by DML. Protect it as sensitive source data, and define an appropriate retention policy; intermediate work is reconstructable from the still-unconsumed stream if a transaction fails.
 
 ```sql
-CREATE TRANSIENT TABLE DAP.CONTROL.EMPI_CDC_WORK (
+CREATE TRANSIENT TABLE CH87_LAB.CONTROL.EMPI_CDC_WORK (
     RUN_ID         VARCHAR NOT NULL,
     EMPI_ID        NUMBER,
     FIRST_NAME     VARCHAR,
@@ -481,7 +449,7 @@ CREATE TRANSIENT TABLE DAP.CONTROL.EMPI_CDC_WORK (
 A critical Snowflake rule: CTAS is DDL, and DDL implicitly commits an active transaction. CTAS from a stream also consumes its changes on commit. Therefore never CREATE OR REPLACE TEMP TABLE AS SELECT from a stream inside the intended atomic target-update transaction. Use INSERT ... SELECT against the pre-created table and only DML inside the transaction. Keep the calling session free of an outer transaction and invoke this owner-rights procedure under the approved exclusive consumer policy.
 
 ```sql
-CREATE PROCEDURE DAP.CONTROL.PROCESS_EMPI_CDC()
+CREATE PROCEDURE CH87_LAB.CONTROL.PROCESS_EMPI_CDC()
 RETURNS VARCHAR
 LANGUAGE SQL
 EXECUTE AS OWNER
@@ -496,19 +464,20 @@ DECLARE
     V_BAD_KEYS NUMBER DEFAULT 0;
     V_ERROR_CODE NUMBER;
     V_TX_OPEN BOOLEAN DEFAULT FALSE;
+    E_BOUNDARY EXCEPTION (-20002, 'CDC target disagrees with expected boundary');
     E_INVALID_KEYS EXCEPTION (-20001, 'Invalid or duplicate CDC business keys');
 BEGIN
     BEGIN TRANSACTION;
     V_TX_OPEN := TRUE;
 
-    INSERT INTO DAP.CONTROL.EMPI_CDC_WORK (
+    INSERT INTO CH87_LAB.CONTROL.EMPI_CDC_WORK (
         RUN_ID, EMPI_ID, FIRST_NAME, LAST_NAME, STATUS, UPDATED_AT,
         SOURCE_SYSTEM, CDC_ACTION, CDC_ISUPDATE, CDC_ROW_ID
     )
     SELECT
         :V_RUN_ID, EMPI_ID, FIRST_NAME, LAST_NAME, STATUS, UPDATED_AT,
         SOURCE_SYSTEM, METADATA$ACTION, METADATA$ISUPDATE, METADATA$ROW_ID
-    FROM DAP.L1.EMPI_SOURCE_STREAM;
+    FROM CH87_LAB.L1.EMPI_SOURCE_STREAM;
 
     V_STREAM_ROWS := SQLROWCOUNT;
 
@@ -516,7 +485,7 @@ BEGIN
     SELECT COUNT(*) INTO :V_BAD_KEYS
     FROM (
         SELECT EMPI_ID
-        FROM DAP.CONTROL.EMPI_CDC_WORK
+        FROM CH87_LAB.CONTROL.EMPI_CDC_WORK
         WHERE RUN_ID = :V_RUN_ID
         GROUP BY EMPI_ID
         HAVING EMPI_ID IS NULL
@@ -532,10 +501,10 @@ BEGIN
     SELECT COUNT(*) INTO :V_BAD_KEYS
     FROM (
         SELECT T.EMPI_ID
-        FROM DAP.L2.EMPI T
+        FROM CH87_LAB.L2.EMPI T
         JOIN (
             SELECT DISTINCT EMPI_ID
-            FROM DAP.CONTROL.EMPI_CDC_WORK
+            FROM CH87_LAB.CONTROL.EMPI_CDC_WORK
             WHERE RUN_ID = :V_RUN_ID
         ) S ON T.EMPI_ID = S.EMPI_ID
         GROUP BY T.EMPI_ID
@@ -546,17 +515,40 @@ BEGIN
         RAISE E_INVALID_KEYS;
     END IF;
 
+    -- Confirm the starting state before touching L2.
+    -- A bare INSERT requires an absent key. A DELETE must match the old row.
+    SELECT COUNT(*) INTO :V_BAD_KEYS
+    FROM CH87_LAB.CONTROL.EMPI_CDC_WORK W
+    LEFT JOIN CH87_LAB.L2.EMPI T ON T.EMPI_ID = W.EMPI_ID
+    LEFT JOIN CH87_LAB.CONTROL.EMPI_CDC_WORK D
+      ON D.RUN_ID = W.RUN_ID AND D.EMPI_ID = W.EMPI_ID
+     AND D.CDC_ACTION = 'DELETE'
+    WHERE W.RUN_ID = :V_RUN_ID AND (
+        (W.CDC_ACTION = 'INSERT' AND D.EMPI_ID IS NULL AND T.EMPI_ID IS NOT NULL)
+        OR (W.CDC_ACTION = 'DELETE' AND (
+               T.EMPI_ID IS NULL
+            OR T.FIRST_NAME IS DISTINCT FROM W.FIRST_NAME
+            OR T.LAST_NAME IS DISTINCT FROM W.LAST_NAME
+            OR T.STATUS IS DISTINCT FROM W.STATUS
+            OR T.SOURCE_SYSTEM IS DISTINCT FROM W.SOURCE_SYSTEM
+            OR T.SOURCE_UPDATED_AT IS DISTINCT FROM W.UPDATED_AT
+        ))
+    );
+    IF (V_BAD_KEYS > 0) THEN
+        RAISE E_BOUNDARY;
+    END IF;
+
     -- A DELETE side without a final INSERT side means the key
     -- is absent at the stream's end boundary.
-    DELETE FROM DAP.L2.EMPI
+    DELETE FROM CH87_LAB.L2.EMPI
     USING (
         SELECT DISTINCT D.EMPI_ID
-        FROM DAP.CONTROL.EMPI_CDC_WORK D
+        FROM CH87_LAB.CONTROL.EMPI_CDC_WORK D
         WHERE D.RUN_ID = :V_RUN_ID
           AND D.CDC_ACTION = 'DELETE'
           AND NOT EXISTS (
               SELECT 1
-              FROM DAP.CONTROL.EMPI_CDC_WORK I
+              FROM CH87_LAB.CONTROL.EMPI_CDC_WORK I
               WHERE I.RUN_ID = :V_RUN_ID
                 AND I.CDC_ACTION = 'INSERT'
                 AND I.EMPI_ID = D.EMPI_ID
@@ -566,11 +558,11 @@ BEGIN
 
     V_DELETE_ROWS := SQLROWCOUNT;
 
-    MERGE INTO DAP.L2.EMPI T
+    MERGE INTO CH87_LAB.L2.EMPI T
     USING (
         SELECT EMPI_ID, FIRST_NAME, LAST_NAME, STATUS,
                UPDATED_AT, SOURCE_SYSTEM
-        FROM DAP.CONTROL.EMPI_CDC_WORK
+        FROM CH87_LAB.CONTROL.EMPI_CDC_WORK
         WHERE RUN_ID = :V_RUN_ID AND CDC_ACTION = 'INSERT'
     ) S
     ON T.EMPI_ID = S.EMPI_ID
@@ -597,7 +589,29 @@ BEGIN
 
     V_UPSERT_ROWS := SQLROWCOUNT;
 
-    INSERT INTO DAP.CONTROL.CDC_PIPELINE_AUDIT (
+    -- Validate the ending state using the captured delta, before audit and commit.
+    SELECT COUNT(*) INTO :V_BAD_KEYS
+    FROM CH87_LAB.CONTROL.EMPI_CDC_WORK W
+    LEFT JOIN CH87_LAB.L2.EMPI T ON T.EMPI_ID = W.EMPI_ID
+    LEFT JOIN CH87_LAB.CONTROL.EMPI_CDC_WORK I
+      ON I.RUN_ID = W.RUN_ID AND I.EMPI_ID = W.EMPI_ID
+     AND I.CDC_ACTION = 'INSERT'
+    WHERE W.RUN_ID = :V_RUN_ID AND (
+        (W.CDC_ACTION = 'DELETE' AND I.EMPI_ID IS NULL AND T.EMPI_ID IS NOT NULL)
+        OR (W.CDC_ACTION = 'INSERT' AND (
+               T.EMPI_ID IS NULL
+            OR T.FIRST_NAME IS DISTINCT FROM W.FIRST_NAME
+            OR T.LAST_NAME IS DISTINCT FROM W.LAST_NAME
+            OR T.STATUS IS DISTINCT FROM W.STATUS
+            OR T.SOURCE_SYSTEM IS DISTINCT FROM W.SOURCE_SYSTEM
+            OR T.SOURCE_UPDATED_AT IS DISTINCT FROM W.UPDATED_AT
+        ))
+    );
+    IF (V_BAD_KEYS > 0) THEN
+        RAISE E_BOUNDARY;
+    END IF;
+
+    INSERT INTO CH87_LAB.CONTROL.CDC_PIPELINE_AUDIT (
         RUN_ID, PIPELINE_NAME, STARTED_AT, COMPLETED_AT, STATUS,
         STREAM_ROWS, INSERT_UPDATE_ROWS, DELETE_ROWS
     ) VALUES (
@@ -605,7 +619,7 @@ BEGIN
         'SUCCESS', :V_STREAM_ROWS, :V_UPSERT_ROWS, :V_DELETE_ROWS
     );
 
-    DELETE FROM DAP.CONTROL.EMPI_CDC_WORK
+    DELETE FROM CH87_LAB.CONTROL.EMPI_CDC_WORK
     WHERE RUN_ID = :V_RUN_ID;
 
     COMMIT;
@@ -624,7 +638,7 @@ EXCEPTION
         -- Failure evidence must be written after rollback, in
         -- a separate scoped transaction. Do not persist raw SQLERRM.
         BEGIN TRANSACTION;
-        INSERT INTO DAP.CONTROL.CDC_PIPELINE_AUDIT (
+        INSERT INTO CH87_LAB.CONTROL.CDC_PIPELINE_AUDIT (
             RUN_ID, PIPELINE_NAME, STARTED_AT, COMPLETED_AT, STATUS,
             STREAM_ROWS, ERROR_MESSAGE
         ) VALUES (
@@ -638,6 +652,12 @@ END;
 $$;
 ```
 
+### What the two target checks protect
+
+An unchanged key can already exist in L2 when a faulty source writer inserts a second row under that key. The delta then contains one INSERT, so grouping the delta alone cannot catch it. The first check rejects the collision and verifies that each DELETE image agrees with the target before mutation. A matching DELETE plus INSERT can represent an update or replacement.
+
+The second check requires the final INSERT image to match all mirrored fields and verifies removal of delete-only keys. Both checks use the captured changes. Reading the live source again could include later commits. Error −20002 requires investigation of source uniqueness, target drift, policy visibility and bootstrap alignment before retry. Periodically reconcile untouched keys using 87.30.
+
 ### Transaction boundaries and correctness
 
 - All stream records are inserted into the work table in one explicit transaction. A committed DML statement referencing a stream advances its offset (even if no rows survive a filter); a standalone SELECT does not.
@@ -645,23 +665,22 @@ $$;
 - DELETE, MERGE, success audit and work-table cleanup commit together with offset advancement; rollback preserves the pending delta and undoes target DML. The code has no DDL inside the transaction.
 - STREAM_ROWS is the count of stream delta records, not the number of upstream events. DELETE_ROWS and INSERT_UPDATE_ROWS are affected target row counts captured immediately after DML (update-before/after pairs need not equal the sum).
 - If the session disconnects or the client sees an ambiguous commit outcome, first reconcile the durable success audit, target state and stream status. A failure handler or task status cannot prove the transaction did not commit. If the audit itself fails, investigate task/query history and reconcile rather than assuming a FAILED row exists.
-- The reference procedure enforces changed-key shape and affected target uniqueness, but depends on validated uniqueness of the upstream current-state table; it cannot repair an invalid source or supply event ordering. Keep ERROR_ON_NONDETERMINISTIC_MERGE enabled. Apply additional business-quality checks before commit for production use.
+- The reference procedure enforces changed-key shape, starting and ending images and affected target uniqueness, but depends on validated uniqueness of the upstream current-state table; it cannot repair an invalid source or supply event ordering. Keep ERROR_ON_NONDETERMINISTIC_MERGE enabled. Apply additional business-quality checks before commit for production use.
 
----
 
 ## 87.13 Test the Procedure Manually
 
 Before automating CDC, execute it manually.
 
 ```sql
-CALL DAP.CONTROL.PROCESS_EMPI_CDC();
+CALL CH87_LAB.CONTROL.PROCESS_EMPI_CDC();
 ```
 
 Verify target state:
 
 ```sql
 SELECT *
-FROM DAP.L2.EMPI
+FROM CH87_LAB.L2.EMPI
 ORDER BY EMPI_ID;
 ```
 
@@ -678,363 +697,145 @@ Verify audit state:
 
 ```sql
 SELECT *
-FROM DAP.CONTROL.CDC_PIPELINE_AUDIT
+FROM CH87_LAB.CONTROL.CDC_PIPELINE_AUDIT
 ORDER BY STARTED_AT DESC;
 ```
 
 Verify stream state:
 
 ```sql
-SELECT SYSTEM$STREAM_HAS_DATA('DAP.L1.EMPI_SOURCE_STREAM');
+SELECT SYSTEM$STREAM_HAS_DATA('CH87_LAB.L1.EMPI_SOURCE_STREAM');
 ```
 
 After successful transactional consumption, it should normally report no pending changes until new source DML occurs.
 
 Run manually before resuming the task; once scheduled automation exists, suspend it and confirm no invocation is still running before a manual call. For the initial lab fixture expect 4 stream records (two for update, one insert, one delete), 2 affected upsert rows, 1 affected delete and 3 final target rows. When no source changes are pending a manual repeat should produce zero affected rows and not change target business state. If SYSTEM$STREAM_HAS_DATA is true but the stream has zero rows, this procedure still commits the DML consumption, avoiding repeated false-positive task runs.
 
----
 
-## 87.14 Automate the Pipeline with a Snowflake Task
+## 87.14 Create a suspended task
 
-Create a task that runs only when the stream contains changes.
+Create the task only in the isolated lab. A one-minute schedule illustrates polling. Choose a production interval from measured latency, duration and cost.
 
 ```sql
-CREATE TASK DAP.CONTROL.EMPI_CDC_TASK
-    WAREHOUSE = CDC_WH
+CREATE TASK CH87_LAB.CONTROL.EMPI_CDC_TASK
+    WAREHOUSE = CH87_LAB_WH
     SCHEDULE = '1 MINUTE'
-    WHEN SYSTEM$STREAM_HAS_DATA('DAP.L1.EMPI_SOURCE_STREAM')
+    WHEN SYSTEM$STREAM_HAS_DATA('CH87_LAB.L1.EMPI_SOURCE_STREAM')
 AS
-    CALL DAP.CONTROL.PROCESS_EMPI_CDC();
+    CALL CH87_LAB.CONTROL.PROCESS_EMPI_CDC();
+
+SHOW TASKS LIKE 'EMPI_CDC_TASK' IN SCHEMA CH87_LAB.CONTROL;
 ```
 
-Enable it:
+Confirm the exact task name and SUSPENDED state. Do not resume it before the manual lab. A true condition can occur with zero net rows. The procedure handles that case by committing the consuming DML.
+
+Verify task and procedure ownership using 87.37. A scheduled task can skip a scheduled start when the prior invocation is still running. That scheduling behavior cannot prevent an independent manual CALL. Restrict invocation to one consumer, review timeout and automatic suspension settings, and monitor skipped runs.
+
+## 87.15 Monitor scheduled execution
+
+Use the task’s unqualified name with explicit database and schema filters. Include skipped and canceled runs as well as errors.
 
 ```sql
-ALTER TASK DAP.CONTROL.EMPI_CDC_TASK RESUME;
+SELECT name, state, scheduled_time, query_start_time, completed_time,
+       query_id, error_code
+FROM TABLE(CH87_LAB.INFORMATION_SCHEMA.TASK_HISTORY(
+    TASK_NAME => 'EMPI_CDC_TASK',
+    DATABASE_NAME => 'CH87_LAB',
+    SCHEMA_NAME => 'CONTROL',
+    SCHEDULED_TIME_RANGE_START => DATEADD('day', -1, CURRENT_TIMESTAMP()),
+    SCHEDULED_TIME_RANGE_END => CURRENT_TIMESTAMP(),
+    RESULT_LIMIT => 10000
+))
+ORDER BY scheduled_time DESC;
 ```
 
-Check task definition:
+For failure triage, add `ERROR_ONLY => TRUE` inside the function or narrow the interval. An outer filter runs after the result limit. Verify permissions and time coverage when rows are absent.
 
 ```sql
-SHOW TASKS LIKE 'EMPI_CDC_TASK' IN SCHEMA DAP.CONTROL;
+SELECT run_id, started_at, completed_at, status, stream_rows,
+       insert_update_rows, delete_rows
+FROM CH87_LAB.CONTROL.CDC_PIPELINE_AUDIT
+WHERE pipeline_name = 'EMPI_CDC_PIPELINE'
+ORDER BY started_at DESC
+LIMIT 50;
 ```
 
-For production, choose the schedule based on actual latency requirements rather than automatically selecting the shortest possible interval.
+Correlate scheduler query IDs with the procedure result and audit run ID when available. The audit table does not record skipped schedules. A task success alone cannot prove target accuracy.
 
-Tasks are created suspended. Resume only after manual and failure testing and privilege verification. The task owner requires EXECUTE TASK at account level, warehouse USAGE, parent database/schema access, privileges for its WHEN expression and USAGE on the owner-rights procedure; the procedure owner requires narrowly scoped data privileges. Configure timeout and failure-suspension policy according to SLA, and monitor skipped schedules. A standalone task normally does not overlap its own scheduled runs; that does not prevent manual CALL or other writers. Restrict manual invocation and use external serialization if multiple entry points exist. Keep task suspended for the manual lab in 87.41, then resume only if approved.
+## 87.16 Alternative pattern using an ordered cursor
 
----
-
-## 87.15 Monitor Task Execution
-
-Query task history:
+This separate example assumes a source log with a single ordered sequence and a confirmed contiguous upper bound. Persist one committed cursor per pipeline and source partition where applicable. The producer must guarantee that no earlier event can arrive after the bound is declared complete.
 
 ```sql
-SELECT
-    NAME,
-    STATE,
-    SCHEDULED_TIME,
-    QUERY_START_TIME,
-    COMPLETED_TIME,
-    ERROR_CODE,
-    ERROR_MESSAGE
-FROM TABLE(
-    INFORMATION_SCHEMA.TASK_HISTORY(
-        TASK_NAME => 'EMPI_CDC_TASK',
-        DATABASE_NAME => 'DAP',
-        SCHEMA_NAME => 'CONTROL',
-        SCHEDULED_TIME_RANGE_START => DATEADD('day', -1, CURRENT_TIMESTAMP()),
-        SCHEDULED_TIME_RANGE_END => CURRENT_TIMESTAMP(),
-        RESULT_LIMIT => 100
-    )
+WITH source_log AS (
+    SELECT 100 AS seq, 'UPDATE' AS operation
+    UNION ALL SELECT 101, 'DELETE'
+    UNION ALL SELECT 102, 'INSERT'
+), bounds AS (
+    SELECT 100 AS committed_seq, 101 AS upper_seq
 )
-ORDER BY SCHEDULED_TIME DESC;
+SELECT seq, operation
+FROM source_log CROSS JOIN bounds
+WHERE seq > committed_seq AND seq <= upper_seq
+ORDER BY seq;
 ```
 
-Investigate failures:
+Only 101 is eligible. Apply its deletion and persist cursor 101 in the same transaction. A rollback must leave the cursor at 100. Sequence 102 waits for a later complete interval. Never infer a gap-free upper bound from the largest observed ID.
+
+## 87.17 Timestamp overlap and late delivery
+
+A timestamp extractor might reread the five minutes before its committed watermark up to a fixed snapshot boundary. A row arriving six minutes late can still be missed. Equal timestamps also create problems when paging across a boundary. A stable secondary key helps with pagination but cannot recover physical deletes.
+
+Use a durable event ID to recognize repeated observations and a source version to decide which value wins. Persist the new bound with the target changes. If lateness is unbounded, retain a replay log or perform periodic snapshot reconciliation.
+
+## 87.18 Idempotency in the mirror
+
+After the first successful call, record the target values and MODIFIED_AT. With no new source changes, call the procedure again. Expect a new audit record, zero target writes and unchanged business timestamps.
+
+The stream offset prevents re-reading a committed delta. If an old delta is manually injected into the work table, the starting-state guard may reject it. Recovery uses the verified offset or a coordinated rebuild. Replaying arbitrary historical rows into this mirror is unsafe.
+
+## 87.19 Duplicate events in an external feed
+
+A connector retry may deliver the same event ID twice. Compare its source, key, operation, sequence and canonical payload with the stored event. An identical repeat is harmless. The same ID carrying different content requires quarantine or rejection.
+
+Record accepted identities in the same transaction as the target and cursor. Serialize writers or use an atomic claim. Standard Snowflake tables generally do not enforce unique keys. Retain deduplication evidence for at least the replay horizon.
+
+## 87.20 Practice ordering updates and tombstones
+
+This read-only exercise is separate from the mirror procedure. Each row is an independent comparison with a stored version. The sample state token represents all business content and the operation, including deletion. Both tokens and sequences are required.
 
 ```sql
-SELECT
-    NAME,
-    STATE,
-    SCHEDULED_TIME,
-    ERROR_CODE,
-    ERROR_MESSAGE
-FROM TABLE(
-    INFORMATION_SCHEMA.TASK_HISTORY(
-        TASK_NAME => 'EMPI_CDC_TASK',
-        DATABASE_NAME => 'DAP',
-        SCHEMA_NAME => 'CONTROL',
-        SCHEDULED_TIME_RANGE_START => DATEADD('day', -1, CURRENT_TIMESTAMP()),
-        SCHEDULED_TIME_RANGE_END => CURRENT_TIMESTAMP(),
-        RESULT_LIMIT => 100
-    )
+WITH cases AS (
+    SELECT 'A' AS sample_id, 101 AS stored_seq, 'INACTIVE' AS stored_state,
+           100 AS incoming_seq, 'ACTIVE' AS incoming_state
+    UNION ALL SELECT 'B', 102, 'DELETED', 101, 'ACTIVE'
+    UNION ALL SELECT 'C', 102, 'DELETED', 102, 'DELETED'
+    UNION ALL SELECT 'D', 102, 'DELETED', 102, 'ACTIVE'
+    UNION ALL SELECT 'E', 101, 'ACTIVE', 102, 'DELETED'
+    UNION ALL SELECT 'F', 102, 'DELETED', NULL, 'ACTIVE'
 )
-WHERE STATE = 'FAILED'
-ORDER BY SCHEDULED_TIME DESC;
+SELECT sample_id,
+       CASE WHEN stored_seq IS NULL OR incoming_seq IS NULL
+              OR stored_state IS NULL OR incoming_state IS NULL THEN 'REJECT'
+            WHEN incoming_seq < stored_seq THEN 'STALE'
+            WHEN incoming_seq > stored_seq THEN 'APPLY'
+            WHEN incoming_state = stored_state THEN 'REPEAT'
+            ELSE 'CONFLICT' END AS decision
+FROM cases
+ORDER BY sample_id;
 ```
 
-Also inspect the pipeline audit table:
+A and B are stale. B cannot resurrect a deleted key because the tombstone retains version 102. C repeats the same deletion. D conflicts at an equal version. E applies a newer deletion. F lacks ordering evidence. Define whether a newer insert can reopen a deleted key under your business rules.
 
-```sql
-SELECT *
-FROM DAP.CONTROL.CDC_PIPELINE_AUDIT
-ORDER BY STARTED_AT DESC;
-```
+## 87.21 Delete policies
 
-Do not rely on only one monitoring source. Task history shows scheduler execution; the audit table shows pipeline-level processing state.
+| Policy | Consumer behavior | Recovery consideration |
+| --- | --- | --- |
+| Hard delete in the lab | The row disappears from current results | Time Travel and Fail-safe can retain storage copies |
+| Soft delete | Filter rows marked deleted from active views | Carry deletion time and source sequence |
+| Versioned history | Close the prior validity interval | Preserve ordering and prevent overlapping versions |
 
-TASK_NAME is unqualified; scope DATABASE_NAME and SCHEMA_NAME to avoid unrelated matches. Information Schema TASK_HISTORY supports recent runs and result limits; ERROR_ONLY or narrower ranges can prevent failures being hidden by busy histories. The Account Usage view is historical and delayed. Retain task Query IDs and sanitized error codes; a task success does not establish data correctness.
-
----
-
-## 87.16 Incremental Watermark Pattern
-
-Streams are not the only incremental pattern.
-
-Some sources provide a reliable timestamp or sequence number instead.
-
-Example control table:
-
-```sql
-CREATE TABLE DAP.CONTROL.PIPELINE_WATERMARK (
-    PIPELINE_NAME       VARCHAR,
-    LAST_WATERMARK_TS   TIMESTAMP_LTZ,
-    LAST_SUCCESS_AT     TIMESTAMP_LTZ
-);
-```
-
-Initialize:
-
-```sql
-INSERT INTO DAP.CONTROL.PIPELINE_WATERMARK
-VALUES (
-    'EMPI_INCREMENTAL',
-    '1970-01-01 00:00:00',
-    NULL
-);
-```
-
-Incremental extraction:
-
-```sql
-SELECT S.*
-FROM DAP.L1.EMPI_SOURCE S
-JOIN DAP.CONTROL.PIPELINE_WATERMARK W
-  ON W.PIPELINE_NAME = 'EMPI_INCREMENTAL'
-WHERE S.UPDATED_AT > W.LAST_WATERMARK_TS;
-```
-
-### Critical warning
-
-A timestamp-only watermark can lose changes when:
-
-- Multiple records share the same timestamp.
-- Events arrive late.
-- Source clocks are inconsistent.
-- The watermark is advanced before target commit.
-
-A stronger design can use a composite cursor such as:
-
-```text
-(UPDATED_AT, EMPI_ID)
-```
-
-or a source-provided monotonically increasing sequence/LSN when available.
-
-The timestamp-only SQL is intentionally a weak example, not a production cursor. Establish a fixed upper bound, use a stable source-provided monotonic cursor where available, and persist the last successfully committed bound with target DML. A composite timestamp/key cursor alone does not solve late or mutable updates, delete discovery, or repeated changes to the same key. A current-state timestamp scan cannot recover rows physically deleted from the source; use tombstones or periodic reconciliation.
-
----
-
-## 87.17 Watermark Safety Window
-
-A common production pattern is to intentionally overlap incremental extraction windows.
-
-Example:
-
-```sql
-WHERE UPDATED_AT >= DATEADD(
-    'minute',
-    -5,
-    :LAST_SUCCESSFUL_WATERMARK
-)
-```
-
-The overlap reduces the chance of missing late-arriving records.
-
-However, overlap introduces duplicates.
-
-Therefore:
-
-```text
-Overlap window
-      +
-Deterministic deduplication
-      +
-Idempotent MERGE
-      =
-Safer incremental processing
-```
-
-Do not add an overlap window without also designing deduplication.
-
-Set a finite upper watermark from a stable source snapshot, only advance it after target commit, and ensure a defined replay horizon longer than realistic late-arrival delays. Reject obsolete versions instead of assuming any overlapping record is fresh. A safety window is mitigation, not proof against arbitrarily late data.
-
----
-
-## 87.18 Idempotency
-
-An idempotent pipeline can safely process the same logical input more than once without creating incorrect target state.
-
-Bad pattern:
-
-```sql
-INSERT INTO target
-SELECT * FROM incremental_source;
-```
-
-Repeated execution can create duplicates.
-
-Better pattern:
-
-```sql
-MERGE INTO target T
-USING source S
-ON T.EMPI_ID = S.EMPI_ID
-WHEN MATCHED THEN UPDATE ...
-WHEN NOT MATCHED THEN INSERT ...;
-```
-
-For a production `MERGE`, ensure the source contains at most one deterministic winner for each target key.
-
-Example:
-
-```sql
-SELECT *
-FROM source_changes
-QUALIFY ROW_NUMBER() OVER (
-    PARTITION BY EMPI_ID
-    ORDER BY UPDATED_AT DESC
-) = 1;
-```
-
-If timestamps can tie, add another deterministic ordering field such as a source sequence number.
-
-The ellipses and generic table names here are illustrative SQL fragments, not runnable statements. In the worked stream mirror, reject duplicates rather than choose a row using a timestamp with no reliable version. An idempotent event-target merge also must not advance business metadata on an identical replay unnecessarily.
-
----
-
-## 87.19 Duplicate Event Handling
-
-CDC systems can receive duplicate events because of:
-
-- Source retries
-- Connector retries
-- Replay
-- Network recovery
-- Overlapping extraction windows
-- At-least-once delivery
-
-Recommended source event metadata:
-
-```text
-EVENT_ID
-SOURCE_SEQUENCE
-SOURCE_UPDATED_AT
-SOURCE_SYSTEM
-BUSINESS_KEY
-```
-
-If a globally unique event ID exists, retain processed event IDs for the required replay horizon.
-
-Example:
-
-```sql
-CREATE TABLE DAP.CONTROL.PROCESSED_CDC_EVENTS (
-    EVENT_ID        VARCHAR,
-    PROCESSED_AT    TIMESTAMP_LTZ,
-    PIPELINE_NAME   VARCHAR
-);
-```
-
-Then reject already-processed events when exact event-level deduplication is required.
-
-A processed-event table alone does not prevent duplicate inserts: standard table uniqueness is generally unenforced. Under a single-writer/atomic claim policy, check event identity and record accepted IDs in the same transaction as target changes. Retain IDs for the replay horizon, reject conflicting payloads for an existing ID, and reconcile uncertainty before retry.
-
----
-
-## 87.20 Out-of-Order Event Handling
-
-Consider two events:
-
-```text
-Event A: EMPI_ID=1001, STATUS=ACTIVE,   source sequence=100
-Event B: EMPI_ID=1001, STATUS=INACTIVE, source sequence=101
-```
-
-If Event B arrives first and Event A arrives later, a naive pipeline could incorrectly restore the older state.
-
-Protect the target with source ordering metadata.
-
-Example:
-
-```sql
-WHEN MATCHED
- AND S.SOURCE_SEQUENCE > T.SOURCE_SEQUENCE
-THEN UPDATE ...
-```
-
-The strongest ordering field should come from the source transaction/change system.
-
-Do not assume ingestion time represents source transaction order.
-
-Store and compare source version for every operation, including deletes. A versioned tombstone (or separate durable per-key version ledger) is necessary if physical deletion would otherwise erase the last version and allow an older replay to resurrect the row. Use source-defined ordering for ties and validate clock/partition semantics. This event design is not implemented by the current-state stream lab; test it separately before integrating external CDC.
-
----
-
-## 87.21 Delete Handling Patterns
-
-Deletes require an explicit business decision.
-
-### Pattern A — Hard delete
-
-```sql
-DELETE FROM target
-WHERE key = deleted_source_key;
-```
-
-Use when the target must mirror current source state and retention rules permit physical deletion.
-
-### Pattern B — Soft delete
-
-Add columns:
-
-```text
-IS_DELETED
-DELETED_AT
-```
-
-Then update:
-
-```sql
-UPDATE target
-SET
-    IS_DELETED = TRUE,
-    DELETED_AT = CURRENT_TIMESTAMP()
-WHERE EMPI_ID = :EMPI_ID;
-```
-
-Soft delete can be preferable when downstream consumers need deletion history or auditability.
-
-### Pattern C — Historical/SCD processing
-
-Maintain version history instead of representing only current state.
-
-That pattern is useful when the business requires point-in-time reconstruction.
-
-Hard delete from a Snowflake table does not immediately erase all storage copies because Time Travel/Fail-safe can apply. Data retention and deletion semantics require data-owner, business and compliance approval. For an out-of-order event model, preserve versioned delete state even when the consumer view hides deleted records.
-
----
+Obtain approval for the chosen retention and deletion semantics. A feed that permits out-of-order events needs durable delete-version evidence even when a serving table physically removes the row.
 
 ## 87.22 CDC and Slowly Changing Dimensions
 
@@ -1071,7 +872,6 @@ CDC and SCD are complementary patterns, not competing concepts.
 
 A standard table stream may collapse intermediate changes. It cannot guarantee every intermediate SCD2 version or a full event audit. Use a durable ordered change log when history of all transitions is required; do not infer an event sequence from stream ROW_ID.
 
----
 
 ## 87.23 Stream Staleness
 
@@ -1082,7 +882,7 @@ Snowflake data retention and stream offset behavior must be considered operation
 Check stream metadata:
 
 ```sql
-SHOW STREAMS IN SCHEMA DAP.L1;
+SHOW STREAMS IN SCHEMA CH87_LAB.L1;
 ```
 
 Monitor attributes such as:
@@ -1104,38 +904,10 @@ Alert when:
 
 STALE_AFTER is a predicted boundary and can change; after staleness the required changes might be unrecoverable from that stream. Table retention and MAX_DATA_EXTENSION_TIME_IN_DAYS influence the effective window. A SYSTEM$STREAM_HAS_DATA call returning FALSE for an empty stream can help prevent staleness; a TRUE result is not a row count and may be false positive. Consume with the intended target transaction, not a dummy discard operation during an incident.
 
----
 
-## 87.24 Failure Scenario — Task Fails Before Processing
+## 87.24 Task fails before processing
 
-Example:
-
-```text
-Source DML
-   |
-Stream has pending changes
-   |
-Task execution fails before transaction consumes stream
-```
-
-The changes remain available for a later successful consumer transaction, subject to retention/staleness constraints.
-
-Operator actions:
-
-1. Identify the task failure.
-2. Correct the underlying problem.
-3. Confirm the stream is not stale.
-4. Confirm pending stream data.
-5. Execute or resume processing.
-6. Reconcile target state.
-
-Useful query:
-
-```sql
-SELECT SYSTEM$STREAM_HAS_DATA('DAP.L1.EMPI_SOURCE_STREAM');
-```
-
----
+A failed task launch leaves the delta available until consumption or staleness. Inspect task history, ownership, warehouse access and stream status. Verify no invocation is active and confirm the intended recovery point before restarting. Afterward reconcile the target and consumer freshness.
 
 ## 87.25 Failure Scenario — Target DML Fails
 
@@ -1171,42 +943,12 @@ After correction, rerun the transaction and verify the stream/target state.
 
 Test a failure after target DML but before COMMIT, not only a compilation failure before processing. Snowflake's default TRANSACTION_ABORT_ON_ERROR behavior does not necessarily invalidate all prior successful statements, which is why the handler explicitly rolls back.
 
----
 
-## 87.26 Failure Scenario — Bad Record
+## 87.26 Bad records and quarantine
 
-A single malformed record should not create an endless production outage.
+The mirror rolls back the whole run on invalid key shape or a target mismatch. Capture a sanitized error code after rollback and alert the data owner. Repeated retries cannot repair a broken source contract. Check the source, the stream delta and the previous target before approving a correction.
 
-Possible design:
-
-```text
-CDC changes
-    |
-Validation
-    +------ valid ------> target
-    |
-    +------ invalid ----> quarantine
-```
-
-Example quarantine table:
-
-```sql
-CREATE TABLE DAP.CONTROL.EMPI_CDC_QUARANTINE (
-    RUN_ID          VARCHAR,
-    EMPI_ID         NUMBER,
-    RAW_PAYLOAD     VARIANT,
-    ERROR_REASON    VARCHAR,
-    QUARANTINED_AT  TIMESTAMP_LTZ DEFAULT CURRENT_TIMESTAMP()
-);
-```
-
-Whether the pipeline continues or fails the entire transaction depends on the data contract and business correctness requirements.
-
-Do not silently discard invalid records.
-
-The worked procedure is fail-closed and does not implement partial quarantine continuation. If continuing after rejects is approved, persist quarantined payloads with original source identity/version in the same transaction that advances the offset, plus a tested reprocessing path and alerts. A filtered DML still consumes the entire stream offset range. If rejecting a whole transaction, record sanitized evidence after rollback; a quarantine insert inside that rolled-back transaction will not persist.
-
----
+A different design can accept valid records while isolating rejects. It must persist every rejected change with identity, version, reason and replay state in the same transaction that consumes the stream. A filtered consuming statement can advance past every excluded record. Protect quarantine data like the source and verify reprocessing before enabling partial acceptance.
 
 ## 87.27 Replay Strategy
 
@@ -1221,21 +963,10 @@ Possible replay sources:
 - Time Travel, where applicable and within retention
 - Upstream system re-extraction
 
-Recommended architecture:
-
-```text
-Source
-  |
-  +----> durable raw/history layer
-  |
-  +----> current CDC processing
-```
-
-If the only copy of an event exists in a transient incremental mechanism, recovery options are limited.
+Keep an immutable recovery source independent of the active stream. Verify its coverage and retention before the first bootstrap.
 
 For staleness recovery, pause the CDC task and coordinate upstream writes, identify the last successful boundary and replay from authoritative retained data or rebuild a verified current-state snapshot. Create a new stream only at a proven consistent boundary; source writes during the gap must be captured or paused. Retain immutable history independently of stream offset, with business-approved retention and security. Do not treat CREATE OR REPLACE STREAM as a repair by itself.
 
----
 
 ## 87.28 Backfill Strategy
 
@@ -1243,20 +974,7 @@ CDC handles forward changes. Backfill repairs or loads historical ranges.
 
 Do not blindly run a large backfill through the normal low-latency task.
 
-Preferred approach:
-
-```text
-Historical source
-      |
-      v
-Dedicated backfill process
-      |
-      v
-Validation / deduplication
-      |
-      v
-MERGE into target
-```
+Stage the requested range separately. Validate its keys and source versions, compare proposed changes with the current target and obtain approval before publishing under an exclusive writer claim.
 
 Backfill should define:
 
@@ -1268,7 +986,6 @@ Backfill should define:
 - Reconciliation
 - Rollback/recovery plan
 
----
 
 ## 87.29 Live CDC and Backfill Concurrency
 
@@ -1299,65 +1016,43 @@ If no trustworthy ordering metadata exists, operationally isolate the backfill o
 
 A dedicated warehouse isolates compute, not locks or logical conflicts. The worked current-state procedure has no version ledger for backfill. Stop competing writes and reconcile a controlled snapshot/cutover, or implement a tested versioned target with tombstones before allowing concurrent historical replay.
 
----
 
-## 87.30 Reconciliation
+## 87.30 Reconcile the complete mirror
 
-A successful task does not automatically prove business correctness.
+For the lab, pause source writes, finish consumption and confirm no other invocation is active. For a live pipeline, use a source snapshot corresponding to the committed offset. Comparing a moving source to an older target can produce false alarms.
 
-Reconciliation should answer:
-
-```text
-Did the expected changes reach the target correctly?
-```
-
-### Current-state count comparison
+The following check reports only counts. It detects duplicate keys, missing rows and differences across all mirrored attributes, including changes to or from SQL NULL.
 
 ```sql
-SELECT COUNT(*) FROM DAP.L1.EMPI_SOURCE;
-SELECT COUNT(*) FROM DAP.L2.EMPI;
+WITH src AS (
+    SELECT empi_id, first_name, last_name, status, source_system, updated_at,
+           COUNT(*) OVER (PARTITION BY empi_id) AS copies
+    FROM CH87_LAB.L1.EMPI_SOURCE
+), tgt AS (
+    SELECT empi_id, first_name, last_name, status, source_system, source_updated_at,
+           COUNT(*) OVER (PARTITION BY empi_id) AS copies
+    FROM CH87_LAB.L2.EMPI
+), checked AS (
+    SELECT COALESCE(s.empi_id, t.empi_id) AS key_id,
+           CASE WHEN s.copies > 1 OR t.copies > 1 THEN 'DUPLICATE'
+                WHEN s.empi_id IS NULL THEN 'TARGET_ONLY'
+                WHEN t.empi_id IS NULL THEN 'SOURCE_ONLY'
+                WHEN s.first_name IS DISTINCT FROM t.first_name
+                  OR s.last_name IS DISTINCT FROM t.last_name
+                  OR s.status IS DISTINCT FROM t.status
+                  OR s.source_system IS DISTINCT FROM t.source_system
+                  OR s.updated_at IS DISTINCT FROM t.source_updated_at
+                  THEN 'DIFFERENT'
+                ELSE 'MATCHED' END AS outcome
+    FROM src s FULL OUTER JOIN tgt t ON s.empi_id = t.empi_id
+)
+SELECT outcome, COUNT(DISTINCT key_id) AS key_count
+FROM checked
+GROUP BY outcome
+ORDER BY outcome;
 ```
 
-Counts alone are insufficient, but large unexpected differences are useful signals.
-
-### Missing target keys
-
-```sql
-SELECT S.EMPI_ID
-FROM DAP.L1.EMPI_SOURCE S
-LEFT JOIN DAP.L2.EMPI T
-    ON S.EMPI_ID = T.EMPI_ID
-WHERE T.EMPI_ID IS NULL;
-```
-
-### Unexpected target keys
-
-```sql
-SELECT T.EMPI_ID
-FROM DAP.L2.EMPI T
-LEFT JOIN DAP.L1.EMPI_SOURCE S
-    ON T.EMPI_ID = S.EMPI_ID
-WHERE S.EMPI_ID IS NULL;
-```
-
-### Attribute mismatch
-
-```sql
-SELECT
-    S.EMPI_ID,
-    S.STATUS AS SOURCE_STATUS,
-    T.STATUS AS TARGET_STATUS
-FROM DAP.L1.EMPI_SOURCE S
-JOIN DAP.L2.EMPI T
-    ON S.EMPI_ID = T.EMPI_ID
-WHERE S.STATUS IS DISTINCT FROM T.STATUS;
-```
-
-For large datasets, reconciliation may use partitions, hashes, sampling, business aggregates, or exception-based checks rather than full row-by-row comparisons on every run.
-
-Reconcile only at a comparable boundary (for the lab, pause source writes and finish consuming pending changes; for production use a consistent source snapshot matching the committed offset). Sequential queries against moving tables can report false mismatches. Check source and target duplicate/null keys and compare all required attributes, not only STATUS. Report aggregate differences without exposing identifiers/payloads. A count-only or sample-only check may miss important correctness issues.
-
----
+Both lab tables enforce non-null identifiers. After 87.13 or 87.41, expect only MATCHED with three keys. Any other category blocks acceptance. An empty result means both visible inputs are empty, which fails this fixture. Check role visibility and masking first. At scale, schedule bounded partitions with documented coverage and retain periodic full reconciliation.
 
 ## 87.31 CDC Lag Monitoring
 
@@ -1373,7 +1068,7 @@ SELECT
         MAX(SOURCE_UPDATED_AT),
         CURRENT_TIMESTAMP()
     ) AS APPROX_PROCESSING_AGE_SECONDS
-FROM DAP.L2.EMPI;
+FROM CH87_LAB.L2.EMPI;
 ```
 
 However, this is only meaningful when source timestamps are reliable and source activity is expected.
@@ -1389,7 +1084,6 @@ A more robust operational dashboard can combine:
 
 The displayed age of the latest applied source update is not true CDC lag: it grows during source inactivity and may be misleading after deletes. For an accurate freshness signal compare committed upstream and applied watermarks/versions, pending age and expected arrivals; treat empty/unknown source data distinctly.
 
----
 
 ## 87.32 Monitoring Dashboard
 
@@ -1408,7 +1102,6 @@ Recommended production dashboard signals:
 | Reconciliation failures | Detect correctness issues |
 | Stream stale/stale-after | Protect recoverability |
 
----
 
 ## 87.33 Alerting Strategy
 
@@ -1435,226 +1128,44 @@ Stream approaching staleness window
 
 Thresholds should be based on business SLAs and observed workload baselines.
 
----
 
-## 87.34 Troubleshooting Runbook
+## 87.34 Troubleshooting runbook
 
-When the CDC pipeline is not updating the target:
-
-### Step 1 — Check whether source changes exist
+Start with read-only checks. Use the source delivery ledger to establish whether work is due. Compare its watermark with the applied watermark if the application provides one.
 
 ```sql
-SELECT *
-FROM DAP.L1.EMPI_SOURCE
-ORDER BY UPDATED_AT DESC
-LIMIT 100;
+SHOW STREAMS IN SCHEMA CH87_LAB.L1;
+SHOW TASKS LIKE 'EMPI_CDC_TASK' IN SCHEMA CH87_LAB.CONTROL;
+SELECT SYSTEM$STREAM_HAS_DATA('CH87_LAB.L1.EMPI_SOURCE_STREAM');
+
+SELECT METADATA$ACTION AS change_action,
+       METADATA$ISUPDATE AS update_side, COUNT(*) AS delta_rows
+FROM CH87_LAB.L1.EMPI_SOURCE_STREAM
+GROUP BY 1, 2;
 ```
 
-### Step 2 — Check stream state
+1. Check STALE and STALE_AFTER before interpreting an empty delta. A stream SELECT leaves the offset in place. Bound the cost of scanning a large backlog.
+2. Compare task history and run audit using 87.15. A skipped schedule may be expected when the source is idle. A missing audit record can also indicate failure before the handler ran.
+3. For error −20001, investigate duplicate keys. For −20002, verify the previous target and the captured change boundary. The work table is rolled back on failure, so preserve evidence from the still-pending stream and historical snapshots under restricted access.
+4. Resolve any in-flight transaction, fix the cause and follow 87.27 for a stale stream. Confirm freshness and run 87.30 before closing the incident.
 
-```sql
-SELECT SYSTEM$STREAM_HAS_DATA('DAP.L1.EMPI_SOURCE_STREAM');
-```
+## 87.35 Common production problems
 
-### Step 3 — Inspect stream metadata
+| Symptom | Evidence to inspect | Recovery |
+| --- | --- | --- |
+| Task suspended | Last run, automatic suspension, active maintenance | Obtain owner approval and verify exclusive access before resuming |
+| Stream stale | Retained source history and last verified boundary | Rebuild and align the new offset using 87.27 |
+| Duplicate target keys | Inconsistent bootstrap or competing writers | Stop writes and restore a verified unique snapshot |
+| Older events overwrite current values | Source version assignment and tombstones | Correct ordering upstream before rebuilding the mirror |
+| Deletes never reach consumers | Stream type, change capture and consumer filters | Verify the approved delete policy end to end |
 
-```sql
-SELECT
-    *,
-    METADATA$ACTION,
-    METADATA$ISUPDATE,
-    METADATA$ROW_ID
-FROM DAP.L1.EMPI_SOURCE_STREAM;
-```
+Do not resume a task during a manual call, backfill or unresolved commit. Recreating the stream at the current time can skip the entire missing interval.
 
-### Step 4 — Check task state
+## 87.36 Schema evolution
 
-```sql
-SHOW TASKS LIKE 'EMPI_CDC_TASK' IN SCHEMA DAP.CONTROL;
-```
+Compare source, work-table and target definitions before release. Test nullable additions, type conversions, timestamp precision, field removal and key changes with an unconsumed delta. A stream can reference historical data that is incompatible with a changed source schema.
 
-### Step 5 — Check task history
-
-```sql
-SELECT *
-FROM TABLE(
-    INFORMATION_SCHEMA.TASK_HISTORY(
-        TASK_NAME => 'EMPI_CDC_TASK',
-        DATABASE_NAME => 'DAP',
-        SCHEMA_NAME => 'CONTROL',
-        SCHEDULED_TIME_RANGE_START => DATEADD('day', -1, CURRENT_TIMESTAMP()),
-        SCHEDULED_TIME_RANGE_END => CURRENT_TIMESTAMP(),
-        RESULT_LIMIT => 50
-    )
-)
-ORDER BY SCHEDULED_TIME DESC;
-```
-
-### Step 6 — Check audit history
-
-```sql
-SELECT *
-FROM DAP.CONTROL.CDC_PIPELINE_AUDIT
-ORDER BY STARTED_AT DESC;
-```
-
-### Step 7 — Check target freshness
-
-```sql
-SELECT
-    MAX(SOURCE_UPDATED_AT),
-    MAX(MODIFIED_AT)
-FROM DAP.L2.EMPI;
-```
-
-### Step 8 — Reconcile source and target
-
-Run missing-key, unexpected-key, and attribute-mismatch checks.
-
-### Step 9 — Correct the root cause
-
-Examples:
-
-- Warehouse unavailable
-- Privilege change
-- Invalid SQL
-- Schema drift
-- Data conversion failure
-- Stale stream
-- Incorrect task state
-
-### Step 10 — Recover and validate
-
-Do not close the incident merely because the task turns green. Confirm target correctness and freshness.
-
-The source and stream SELECT * examples are for synthetic lab investigation only. In production select bounded, necessary diagnostic fields or aggregate counts under a least-privilege monitoring role; sensitive clinical/identity data must not be copied to incident reports. Inspecting a stream with SELECT does not consume it. Do not advance an offset for diagnosis.
-
----
-
-## 87.35 Common Production Problems
-
-### Problem 1 — Task is suspended
-
-Symptom:
-
-```text
-Source changes exist but target is stale.
-```
-
-Check:
-
-```sql
-SHOW TASKS LIKE 'EMPI_CDC_TASK' IN SCHEMA DAP.CONTROL;
-```
-
-Resolution:
-
-```sql
-ALTER TASK DAP.CONTROL.EMPI_CDC_TASK RESUME;
-```
-
-Then validate pending changes and target state.
-
-### Problem 2 — Stream is stale
-
-Symptom:
-
-```text
-Normal stream-based recovery is no longer available.
-```
-
-Resolution:
-
-1. Stop normal processing.
-2. Determine the missing data interval.
-3. Recover from the durable source/raw layer.
-4. Reconcile target state.
-5. Recreate/re-establish the stream as required.
-6. Resume CDC only after correctness is verified.
-
-### Problem 3 — Duplicate target rows
-
-Likely causes:
-
-- Target business key not unique in practice
-- Source contains multiple rows for a key
-- Non-deterministic `MERGE` source
-- Append-only processing used where upsert was required
-
-Resolution:
-
-1. Identify duplicate business keys.
-2. Determine authoritative row ordering.
-3. Deduplicate the target.
-4. Add deterministic source reduction before `MERGE`.
-
-### Problem 4 — Old event overwrites new data
-
-Cause:
-
-```text
-No source version/sequence protection.
-```
-
-Resolution:
-
-Store source ordering metadata in the target and update only when the incoming event is newer.
-
-### Problem 5 — Deletes never reach target
-
-Cause:
-
-```text
-Pipeline processes inserts/updates only.
-```
-
-Resolution:
-
-Implement an explicit hard-delete, soft-delete, or history-retention policy.
-
-RESUME is a controlled operational action, not a read-only diagnostic step. Check why the task was suspended, confirm no active consumer/recovery/backfill, validate stream retention and target state, and obtain workload-owner authorization. For duplicates, do not delete rows arbitrarily; use an approved deterministic repair or rebuild and verify against the source.
-
----
-
-## 87.36 Schema Evolution
-
-CDC pipelines are sensitive to schema changes.
-
-Examples:
-
-```text
-Column added
-Column removed
-VARCHAR -> NUMBER
-Timestamp precision changed
-JSON structure changed
-Business key changed
-```
-
-Production process:
-
-```text
-Schema change detected
-        |
-        v
-Assess compatibility
-        |
-        +--> backward compatible -> deploy target/pipeline change
-        |
-        +--> breaking change -> controlled migration
-```
-
-Never allow a breaking upstream schema change to silently enter a critical CDC pipeline.
-
-Recommended controls:
-
-- Contract/version checks
-- Schema-change alerts
-- Quarantine for incompatible records
-- Backward-compatible deployment sequencing
-- Rollback plan
-
----
+For compatible additions, deploy downstream support first and verify the new field in both comparison checks. For breaking changes, coordinate a final consumption window, pause writers, reconcile the old boundary and plan an aligned migration with rollback. Do not replace the source under an active stream.
 
 ## 87.37 Security and Access Control
 
@@ -1688,7 +1199,6 @@ Sensitive CDC data should inherit the same masking, row-access, governance, and 
 
 For EXECUTE AS OWNER, the procedure owner (not the caller) needs parent USAGE, SELECT on the stream, SELECT/INSERT/DELETE on the work table, SELECT/INSERT/UPDATE/DELETE on L2, and INSERT on the audit table. The task owner needs OWNERSHIP on its task, account EXECUTE TASK, USAGE on the warehouse, parent containers and procedure, and visibility/SELECT needed for the stream WHEN condition. Use separate deployment, runtime and monitor privileges where practical. Do not expose arbitrary dynamic SQL or grant general manual CALL access; restrict and audit entry points, and protect all work/audit/quarantine data under the applicable policy.
 
----
 
 ## 87.38 Warehouse and Cost Design
 
@@ -1720,85 +1230,18 @@ Cost optimization must not compromise correctness or recovery capability.
 
 WHEN predicates can use cloud-services resources even for skipped runs; false positives can start a warehouse. A resume has a minimum compute charge and cached data may be cold. Compare actual credits per successful processed workload and latency rather than assuming every one-minute schedule is free.
 
----
 
-## 87.39 Performance Optimization
+## 87.39 Performance optimization
 
-### Keep CDC transformations incremental
+Profile the stream capture, key checks, target DELETE, MERGE and final verification separately. A small delta can still trigger large target scans. Compare partitions scanned, spill, elapsed time and credits at equivalent load before changing warehouse size or clustering.
 
-Avoid turning an incremental pipeline into a full-table transformation.
+Keep run IDs in every work-table join. The procedure rejects ambiguous current-state rows. Reducing them with ROW_NUMBER could hide a producer defect. Only reduce ordered events after defining how to handle equal versions and conflicting payloads.
 
-Bad pattern:
+## 87.40 Task graph extension
 
-```sql
-MERGE INTO target
-USING (
-    SELECT ... FROM very_large_source_table
-) ...;
-```
+Keep stream consumption, target changes, affected-key verification and the success audit in the same procedure transaction. A dependent task can reconcile a committed run, followed by consumer refresh once validation passes. Give each stage a run identifier, retry policy and owner.
 
-when only a small number of records changed.
-
-Better:
-
-```text
-Stream/change set
-      |
-Transform changed rows only
-      |
-MERGE changed keys only
-```
-
-### Reduce multiple events per key
-
-```sql
-QUALIFY ROW_NUMBER() OVER (
-    PARTITION BY EMPI_ID
-    ORDER BY SOURCE_SEQUENCE DESC
-) = 1
-```
-
-### Monitor target growth
-
-Large target tables may require physical design and query optimization based on actual access patterns. Do not introduce clustering automatically without evidence that it provides benefit.
-
-ROW_NUMBER by SOURCE_SEQUENCE is an illustrative event-log pattern; require a stable source-defined tie-breaker or fail when conflicting versions tie. Do not use it to suppress invalid duplicate current-state rows. The worked procedure reads only stream deltas; target affected-key scans still depend on pruning and workload design.
-
----
-
-## 87.40 Task Graph Extension
-
-A larger pipeline may require multiple dependent stages.
-
-Example:
-
-```text
-ROOT_CDC_TASK
-      |
-      v
-VALIDATE_TASK
-      |
-      v
-L2_MERGE_TASK
-      |
-      +------> RECONCILIATION_TASK
-      |
-      +------> DOWNSTREAM_REFRESH_TASK
-```
-
-Task graphs should make dependencies explicit rather than relying on unrelated schedules that can race each other.
-
-Each stage should define:
-
-- Input contract
-- Success criteria
-- Failure behavior
-- Retry/recovery behavior
-- Monitoring ownership
-
-Tasks in a graph generally run in separate transactions. Do not consume a stream in a staging task and assume subsequent validation/MERGE can roll back its offset. Either keep offset and target DML atomic in a single task/procedure (as here), or commit the consumed changes into a durable, replayable run ledger with independent downstream checkpoints and idempotent target writes. Prevent overlapping graphs from racing the same target.
-
----
+Separate tasks do not share rollback. If a staging task must consume the stream independently, commit the delta into durable replay storage first. Keep downstream checkpoints and idempotent writes. Prevent a failed reconciliation from triggering publication and prevent overlapping writers.
 
 ## 87.41 End-to-End Hands-On Lab
 
@@ -1806,17 +1249,20 @@ Tasks in a graph generally run in separate transactions. Do not consume a stream
 
 Prove that the pipeline correctly handles insert, update, delete, retry-safe processing, and monitoring.
 
+**Before any DML**, finish 87.13, verify the task is suspended, wait for active runs to finish and pause other source writers. Use each change exactly once. Require the three matching keys 1001, 1003 and 1004 before continuing.
+
 ### Step 1 — Confirm clean baseline
 
 ```sql
-SELECT * FROM DAP.L1.EMPI_SOURCE ORDER BY EMPI_ID;
-SELECT * FROM DAP.L2.EMPI ORDER BY EMPI_ID;
+SELECT * FROM CH87_LAB.L1.EMPI_SOURCE ORDER BY EMPI_ID;
+SELECT * FROM CH87_LAB.L2.EMPI ORDER BY EMPI_ID;
 ```
 
 ### Step 2 — Generate an insert
 
 ```sql
-INSERT INTO DAP.L1.EMPI_SOURCE
+INSERT INTO CH87_LAB.L1.EMPI_SOURCE
+    (EMPI_ID, FIRST_NAME, LAST_NAME, STATUS, UPDATED_AT, SOURCE_SYSTEM)
 VALUES (
     2001,
     'Test',
@@ -1830,7 +1276,7 @@ VALUES (
 ### Step 3 — Generate an update
 
 ```sql
-UPDATE DAP.L1.EMPI_SOURCE
+UPDATE CH87_LAB.L1.EMPI_SOURCE
 SET
     STATUS = 'INACTIVE',
     UPDATED_AT = CURRENT_TIMESTAMP()
@@ -1840,14 +1286,14 @@ WHERE EMPI_ID = 1003;
 ### Step 4 — Generate a delete
 
 ```sql
-DELETE FROM DAP.L1.EMPI_SOURCE
+DELETE FROM CH87_LAB.L1.EMPI_SOURCE
 WHERE EMPI_ID = 1004;
 ```
 
 ### Step 5 — Verify pending CDC
 
 ```sql
-SELECT SYSTEM$STREAM_HAS_DATA('DAP.L1.EMPI_SOURCE_STREAM');
+SELECT SYSTEM$STREAM_HAS_DATA('CH87_LAB.L1.EMPI_SOURCE_STREAM');
 ```
 
 Expected:
@@ -1859,14 +1305,14 @@ TRUE
 ### Step 6 — Execute CDC
 
 ```sql
-CALL DAP.CONTROL.PROCESS_EMPI_CDC();
+CALL CH87_LAB.CONTROL.PROCESS_EMPI_CDC();
 ```
 
 ### Step 7 — Validate target
 
 ```sql
 SELECT *
-FROM DAP.L2.EMPI
+FROM CH87_LAB.L2.EMPI
 WHERE EMPI_ID IN (1003, 1004, 2001)
 ORDER BY EMPI_ID;
 ```
@@ -1883,7 +1329,7 @@ Expected:
 
 ```sql
 SELECT *
-FROM DAP.CONTROL.CDC_PIPELINE_AUDIT
+FROM CH87_LAB.CONTROL.CDC_PIPELINE_AUDIT
 ORDER BY STARTED_AT DESC
 LIMIT 10;
 ```
@@ -1891,45 +1337,41 @@ LIMIT 10;
 ### Step 9 — Validate stream consumption
 
 ```sql
-SELECT SYSTEM$STREAM_HAS_DATA('DAP.L1.EMPI_SOURCE_STREAM');
+SELECT SYSTEM$STREAM_HAS_DATA('CH87_LAB.L1.EMPI_SOURCE_STREAM');
 ```
 
 ### Step 10 — Reconcile
 
-```sql
-SELECT S.EMPI_ID
-FROM DAP.L1.EMPI_SOURCE S
-FULL OUTER JOIN DAP.L2.EMPI T
-    ON S.EMPI_ID = T.EMPI_ID
-WHERE S.EMPI_ID IS NULL
-   OR T.EMPI_ID IS NULL;
-```
-
-Expected for a correctly synchronized current-state model:
-
-```text
-0 unexpected differences
-```
-
-Run the manual steps only after the first manual test in 87.13, with the task suspended and no execution in progress, and no other source writes. Expected final target keys: 1001, 1003, 2001; three rows. The last reconciliation SELECT detects missing keys but not attribute or duplicate errors; also run 87.30's full checks. Resume the task only after the manual/failure tests succeed.
-
----
+Run 87.30. Expect three matched keys (1001, 1003 and 2001), four stream records in the successful run, two upserts and one deletion. Confirm the unchanged key 1001 is still INACTIVE. Keep the task suspended until the scheduled catch-up exercise.
 
 ## 87.42 Failure Injection Lab
 
 A production tutorial should test failure behavior, not only the happy path. Use only the isolated synthetic lab, with a bounded warehouse and task paused before manual calls. Record target counts, attributes, pending stream delta, audit and query IDs before/after each test.
 
-### Test 1 — Task suspension and catch-up
+### Test 1 — Rollback after target DML
 
-Suspend the lab task; wait for any in-flight run to finish. Generate a new source change and verify it remains pending using SELECT and SYSTEM$STREAM_HAS_DATA. Resume the task after approval, verify catch-up and reconcile. Suspend again for the manual tests.
+In a **separate disposable lab copy** of the procedure only, insert a deliberate RAISE of a declared test exception after the MERGE and before the success-audit insert / COMMIT. Use a new synthetic change, capture pre-run target state and stream delta, and call the lab failure version with automation paused. Expected: error surfaced, target unchanged, stream records still present, no SUCCESS row, and a FAILED audit row if failure logging succeeds. Call the normal procedure, verify the pending change is applied exactly once and reconcile. Use a separate disposable fixture for duplicate tests. Insert two rows for a previously absent key to exercise −20001. In another fixture, add a single duplicate to a key that already exists at the committed boundary. Expect −20002 and no committed target change. Preserve the original lab baseline.
 
-### Test 2 — Rollback after target DML
-
-In a **separate disposable lab copy** of the procedure only, insert a deliberate RAISE of a declared test exception after the MERGE and before the success-audit insert / COMMIT. Use a new synthetic change, capture pre-run target state and stream delta, and call the lab failure version with automation paused. Expected: error surfaced, target unchanged, stream records still present, no SUCCESS row, and a FAILED audit row if failure logging succeeds. Call the normal procedure, verify the pending change is applied exactly once and reconcile. Also test failure when duplicate CDC business keys are presented; do not leave the source in an invalid state.
-
-### Test 3 — Repeat / false positive / key replacement
+### Test 2 — Repeat / false positive / key replacement
 
 Call the normal procedure again without new source changes; target state remains unchanged. Test an insert followed by delete between offsets (net zero), a delete and reinsert of the same key, and an approved key change. Verify final current-state equality and expected delta metrics.
+
+### Test 3 — Task suspension and catch-up
+
+For the scheduled test, confirm no other writer is active. Change one synthetic row, verify its delta and obtain approval for a bounded scheduled run. Execute each command separately. Always suspend the disposable task at the deadline, including on test failure.
+
+```sql
+-- Execute only during the approved scheduled test.
+ALTER TASK CH87_LAB.CONTROL.EMPI_CDC_TASK RESUME;
+```
+
+Observe the task and audit using 87.15. As soon as the run completes or time expires, stop future starts.
+
+```sql
+ALTER TASK CH87_LAB.CONTROL.EMPI_CDC_TASK SUSPEND;
+```
+
+Wait for any active invocation to finish. Reconcile using 87.30. Leave the task suspended and release lab resources through the approved teardown after all exercises.
 
 ### Test 4 — Out-of-order event
 
@@ -1939,7 +1381,6 @@ This is a separate acceptance test of the upstream/event pipeline with version a
 
 In a disposable lab, exercise the documented recovery procedure from a retained synthetic snapshot/event log with source-write coordination. Reconcile data and stream boundary before allowing the task to consume again. Record measured recovery time and missing-data window; do not force live stream staleness or replace a production stream.
 
----
 
 ## 87.43 Production Acceptance Criteria
 
@@ -1985,7 +1426,6 @@ The CDC pipeline is ready for production only when all required checks pass.
 
 These are execution gates, not assertions that tests have run. Out-of-order event ordering, durable replay, approved deletion policy, role grants and reconciliation must be proven for the actual design, including upstream components. Any required failing or unverified criterion blocks production release.
 
----
 
 ## 87.44 Production Runbook
 
@@ -1995,7 +1435,7 @@ Check:
 
 ```text
 Task healthy
-Last successful run within SLA
+Successful processing within SLA when work is due
 Stream not stale
 CDC lag acceptable
 No unexpected quarantine growth
@@ -2042,70 +1482,14 @@ Reconciliation healthy
 7. Resume automated CDC.
 ```
 
----
 
-## 87.45 Production Case Study
+## 87.45 Recovery capacity example
 
-Assume an EMPI source receives continuous member updates.
+Assume 20 million current records and 100,000 upstream changes per hour, with 95% updates, 4% inserts and 1% deletes. A 45-minute pause accumulates about 75,000 upstream changes. If every change affects a distinct key and every update produces two sides, that is 71,250 update pairs, 3,000 inserts and 750 deletes, or 146,250 stream rows. Repeated edits to one key can reduce this count.
 
-Normal workload:
+Suppose controlled tests show sustainable processing of 250,000 upstream-equivalent changes per hour for that same mix. With arrivals continuing at 100,000 per hour, spare throughput is 150,000 per hour. Clearing 75,000 changes takes about 30 minutes after processing restarts. At or below the incoming rate, the backlog cannot drain under those assumptions.
 
-```text
-20 million current records
-100,000 changes/hour
-95% updates
-4% inserts
-1% deletes
-```
-
-A full-table rebuild every few minutes would repeatedly scan and transform millions of unchanged rows.
-
-Incremental architecture:
-
-```text
-EMPI source table
-      |
-      v
-Snowflake stream
-      |
-      v
-CDC task
-      |
-      v
-Validate changed keys
-      |
-      v
-MERGE / DELETE
-      |
-      v
-DAP.L2.EMPI
-      |
-      +--> reconciliation
-      +--> audit
-      +--> downstream consumers
-```
-
-Incident scenario:
-
-```text
-CDC task fails for 45 minutes.
-```
-
-Correct operational response:
-
-1. Detect the failure through task/audit monitoring.
-2. Confirm the stream remains valid and pending changes exist.
-3. Fix the failure.
-4. Resume CDC processing.
-5. Measure backlog clearance and freshness.
-6. Reconcile the affected interval/current state.
-7. Confirm downstream consumers are current.
-
-The incident is not resolved merely because the task succeeds again. It is resolved when data correctness and freshness are demonstrated.
-
-The quoted event distribution is a hypothetical upstream workload, not measured stream delta records. Capacity-test effective net changes, peak backlog clearing and freshness under a realistic failure window; confirm durable replay/retention is sufficient.
-
----
+Verify stream retention first. Measure the actual delta, provisioning time, reconciliation time and consumer lag. Confirm recovery against the business deadline before closing the incident.
 
 ## 87.46 Anti-Patterns
 
@@ -2169,7 +1553,6 @@ Risk: older data overwrites newer state.
 
 Additional anti-pattern: CTAS or any implicit-commit DDL inside the transaction intended to atomically consume a stream and update the target. Another is splitting stream consumption and target mutation across separate task transactions without durable checkpoints. Both can lose unprocessed changes on failure.
 
----
 
 ## 87.47 Automation Opportunities
 
@@ -2190,7 +1573,6 @@ Schema drift detection
 
 A mature CDC platform should make these controls reusable across pipelines rather than implementing them independently for every dataset.
 
----
 
 ## 87.48 Key Production Principles
 
@@ -2230,60 +1612,16 @@ A pipeline is recoverable only when the required source history remains availabl
 Operational success requires both pipeline execution health and data reconciliation.
 ```
 
----
 
-## 87.49 Final Architecture
+## 87.49 Final architecture
 
-```text
-                   +----------------------+
-                   | Upstream Source      |
-                   +----------+-----------+
-                              |
-                              v
-                   +----------------------+
-                   | DAP.L1.EMPI_SOURCE   |
-                   +----------+-----------+
-                              |
-                              v
-                   +----------------------+
-                   | Snowflake Stream     |
-                   | CDC change set       |
-                   +----------+-----------+
-                              |
-                    SYSTEM$STREAM_HAS_DATA
-                              |
-                              v
-                   +----------------------+
-                   | Snowflake Task       |
-                   +----------+-----------+
-                              |
-                              v
-                   +----------------------+
-                   | CDC Procedure        |
-                   | Transaction          |
-                   | Deduplication        |
-                   | Delete handling      |
-                   | MERGE                |
-                   +----+------------+----+
-                        |            |
-                        v            v
-              +-------------+   +----------------+
-              | DAP.L2.EMPI |   | Audit / Errors |
-              +------+------+   +----------------+
-                     |
-                     v
-              +------------------+
-              | Reconciliation   |
-              | Freshness / Lag  |
-              +--------+---------+
-                       |
-                       v
-              +------------------+
-              | Consumers        |
-              +------------------+
-```
-
----
+| Boundary | What persists | How to verify |
+| --- | --- | --- |
+| Upstream commit | Ordered current state and independent replay history | Unique business keys and authoritative versions |
+| Stream consumption | An offset advances with the committed procedure transaction | Inspect pending net changes and audit together |
+| Target commit | Changed rows, removals, work cleanup and success evidence | Check affected rows and the aligned snapshot |
+| Failed invocation | Pending delta after rollback, plus a separate failure record if logging succeeds | Check task history, target state and retained history |
+| Consumer delivery | Business-visible data | Check the expected watermark and consumer results |
 
 ## 87.50 Chapter Summary
 
@@ -2326,7 +1664,6 @@ The central lesson is:
 
 > A production CDC pipeline is not complete when changed rows merely reach the target. It is complete when change ordering, duplicate handling, deletes, failure recovery, replay, reconciliation, monitoring, security, and operational ownership are all defined and tested.
 
----
 
 ## Chapter 87 Completion Checklist
 
@@ -2356,9 +1693,7 @@ The central lesson is:
 - [ ] Failure-injection tests completed
 - [ ] Production runbook reviewed
 
-**Chapter 87 status: Documentation validation complete; live Snowflake SQL, task execution, rollback and failure-injection tests pending. This tutorial is not a production deployment certification.**
-
-### Official references
+## Official references
 
 - [Introduction to streams](https://docs.snowflake.com/en/user-guide/streams-intro)
 - [Managing streams and staleness](https://docs.snowflake.com/en/user-guide/streams-manage)
@@ -2372,4 +1707,8 @@ The central lesson is:
 - [CREATE TASK](https://docs.snowflake.com/en/sql-reference/sql/create-task)
 - [Task history](https://docs.snowflake.com/en/sql-reference/functions/task_history)
 - [Troubleshooting tasks](https://docs.snowflake.com/en/user-guide/tasks-ts)
+- [Snowflake Scripting row counts](https://docs.snowflake.com/en/developer-guide/snowflake-scripting/dml-status)
+- [Stream data condition](https://docs.snowflake.com/en/sql-reference/functions/system_stream_has_data)
+- [Task suspension and resumption](https://docs.snowflake.com/en/sql-reference/sql/alter-task)
 
+[Previous — Batch ingestion project](86-snowflake-batch-ingestion-production-project.md) · [Next — Data quality validation project](88-snowflake-data-quality-validation-project.md)
