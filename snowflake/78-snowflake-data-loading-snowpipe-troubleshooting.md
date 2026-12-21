@@ -1,74 +1,23 @@
-# Chapter 78 --- Snowflake Data Loading / Snowpipe Troubleshooting
+# Chapter 78 — Snowflake Data Loading / Snowpipe Troubleshooting
 
-## 78.1 Overview
+## 78.1 Locate the first missing handoff
 
-Snowflake ingestion problems can appear as files not loading, files
-loading late, missing rows, duplicate data, COPY INTO failures, Snowpipe
-failures, stage access errors, file-format errors, schema mismatch, high
-ingestion latency, or unexpected ingestion cost.
+Use this runbook for file-based Snowpipe and bulk COPY into ordinary tables. For streaming ingestion see §78.117. Start with the source manifest and follow one batch through storage, stage visibility, load history, target rows and consumer availability.
 
-``` text
-SOURCE
-   |
-   v
-CLOUD STORAGE
-   |
-   v
-STAGE
-   |
-   v
-FILE FORMAT
-   |
-   v
-COPY / SNOWPIPE
-   |
-   v
-TARGET TABLE
-   |
-   v
-DOWNSTREAM CONSUMER
-```
+Verify account and role with [Chapter 75](75-snowflake-production-administration-runbook.md). Replace angle-bracket placeholders with verified values. DAP names are illustrative incident objects. LAB_DB examples require separate synthetic fixtures. Restrict access to filenames, rejected records and error details.
 
-**Primary rule: Find the layer where data stopped before changing the
-pipeline.**
+**Execution boundary.** Start with read-only diagnostics. Section 78.25 loads a disposable lab table. Section 78.40 independently queues a pipe recovery. Do not run these operations against the same files. Production recovery needs an approved manifest, a recovery owner, a rollback plan and confirmation that competing writers cannot duplicate work.
 
-Examples concern file-based Snowpipe and ordinary tables. Use synthetic files, verified non-production objects and restricted roles. Production recovery requires approved scope, exact file manifest, duplicate checks, rollback and source-owner reconciliation. Never test against a live target or watched prefix.
+## 78.2 Choose the next check
 
-## 78.2 Standard Flow
-
-``` text
-DATA MISSING
-    |
-    v
-SOURCE FILE EXISTS?
-    |
- +--+--+
- |     |
-No    Yes
- |     |
- v     v
-SOURCE  FILE IN EXPECTED STORAGE PATH?
-ISSUE          |
-            +--+--+
-            |     |
-           No    Yes
-            |     |
-            v     v
-          PATH   STAGE CAN SEE FILE?
-          ISSUE       |
-                   +--+--+
-                   |     |
-                  No    Yes
-                   |     |
-                   v     v
-                ACCESS  LOAD HISTORY
-                ISSUE       |
-                            v
-                       COPY / PIPE
-                            |
-                            v
-                       TARGET TABLE
-```
+| First missing evidence | Investigate | Hold off on |
+| --- | --- | --- |
+| Expected object absent | Producer completion and upload receipt, §§78.5–8 | Restarting a pipe |
+| Object exists but LIST misses it | Stage URL, relative path and access, §§78.10–17 | Changing parsing options |
+| Visible object, no load attempt | Event delivery, pipe state and history coverage, §§78.35–47 | Assuming the file is safe to replay |
+| Failed or partial load | Error evidence and committed rows, §§78.47–57 | Refreshing a processed file |
+| Target reconciled, consumer stale | Downstream transformations and caches, §§78.68–73 | Reloading the landing table |
+| Uncertain replay outcome | Manifest and key reconciliation, §§78.109–110 | Starting a second recovery job |
 
 ## 78.3 Capture Scope
 
@@ -76,20 +25,9 @@ Record environment, pipeline, source system, storage location, stage,
 pipe, target table, expected file, expected/actual arrival,
 expected/actual rows, incident start, and customer impact.
 
-## 78.4 Example
+## 78.4 Patient360 incident
 
-``` text
-Environment: Production
-Pipeline: EMPI ingestion
-Source: Patient360 export
-Stage: @EMPI_STAGE
-Pipe: EMPI_PIPE
-Target: DAP.L1.EMPI
-Expected file: empi_20261007_1400.csv
-Expected arrival: 14:05 UTC
-Current time: 14:30 UTC
-Status: Missing from target
-```
+A synthetic Patient360 export is due in cloud storage at 14:05 UTC on October 7, 2026. At 14:30 UTC the consumer still lacks the batch in DAP.L2.EMPI. The expected object is `2026/10/07/empi_20261007_1400.csv` relative to the DAP.L1.EMPI_STAGE root. DAP.L1.EMPI_PIPE loads DAP.L1.EMPI. A separate transformation populates L2. See §§78.92–101 for the investigation.
 
 ## 78.5 Do Not Start with Snowpipe
 
@@ -117,17 +55,21 @@ expected ingestion.
 A stage provides Snowflake access to files used for loading. Stages can
 be internal, external, table, or user stages.
 
-## 78.10 LIST
+## 78.10 Locate the expected object
 
-``` sql
-LIST @EMPI_STAGE;
+```sql
+LIST @DAP.L1.EMPI_STAGE/2026/10/07/empi_20261007_1400.csv;
 ```
 
-## 78.11 Prefix Filter
+The path is a prefix. Match the complete returned object name, size and modification time against the manifest. Confirm the storage version or checksum with the producer. An object-store ETag is not always a content checksum.
 
-``` sql
-LIST @EMPI_STAGE/2026/10/07/;
+## 78.11 Inspect adjacent deliveries
+
+```sql
+LIST @DAP.L1.EMPI_STAGE/2026/10/07/;
 ```
+
+Use the narrowest relevant prefix. Check the stage root before appending date folders. If adjacent objects appear but the expected one does not, compare case, zero padding, compression suffix and object version.
 
 ## 78.12 Expected File
 
@@ -135,25 +77,26 @@ If the expected file is not visible, investigate storage path, storage
 integration, credentials/permissions, stage URL, encryption, and
 environment before troubleshooting COPY or Snowpipe.
 
-## 78.13 Stage Configuration
+## 78.13 Review the stage configuration
 
-``` sql
-DESC STAGE EMPI_STAGE;
+```sql
+DESC STAGE DAP.L1.EMPI_STAGE;
 ```
 
-Review configured URL, storage integration, file format, and relevant
-properties.
+Compare the configured URL, storage integration, encryption and file format with the deployment record. Successful listing under the operator role does not establish that the pipe owner can read and decrypt the object.
 
 ## 78.14 Storage Integration
 
 External stages commonly rely on storage integrations. Review the
 configured integration when stage access fails.
 
-## 78.15 Show Integrations
+## 78.15 Inspect the storage integration
 
-``` sql
-SHOW INTEGRATIONS;
+```sql
+DESC STORAGE INTEGRATION <STORAGE_INTEGRATION_NAME>;
 ```
+
+Use an authorized role. Check enabled state and allowed or blocked locations. Keep cloud identity details in restricted evidence.
 
 ## 78.16 Stage Access Failure
 
@@ -171,17 +114,19 @@ configuration, and environment.
 A file can exist and still fail because its contents do not match the
 configured format.
 
-## 78.19 Show File Formats
+## 78.19 List candidate file formats
 
-``` sql
-SHOW FILE FORMATS;
+```sql
+SHOW FILE FORMATS IN SCHEMA DAP.L1;
 ```
 
-## 78.20 Describe File Format
+## 78.20 Verify the effective format
 
-``` sql
-DESC FILE FORMAT EMPI_CSV_FORMAT;
+```sql
+DESC FILE FORMAT DAP.L1.EMPI_CSV_FORMAT;
 ```
+
+Read the actual COPY definition. If it specifies different options, reproduce those settings in the lab. Compare header handling, quoting, delimiters, null markers, encoding and column order with the source contract.
 
 ## 78.21 Common CSV Problems
 
@@ -199,11 +144,20 @@ oversized records, unexpected nesting, and mixed data types.
 Unexpected schema, type changes, corrupt files, producer changes, or
 nested structure changes.
 
-## 78.24 COPY Validation
+## 78.24 Validate a synthetic file without loading rows
 
-Use safe validation before modifying production data where appropriate.
+Prepare an isolated, unwatched stage LAB_DB.L1.EMPI_TEST_STAGE, an empty disposable table LAB_DB.L1.EMPI_TEST with columns EVENT_ID NUMBER(10,0), STATUS VARCHAR and AMOUNT_CENTS NUMBER(12,0), and a named CSV format LAB_DB.L1.EMPI_CSV_FORMAT with comma delimiters and SKIP_HEADER = 1. Use a separate lab warehouse. Stage this uncompressed UTF-8 file as `empi_sample.csv` at the root using an approved upload method.
 
-``` sql
+```csv
+EVENT_ID,STATUS,AMOUNT_CENTS
+101,ACTIVE,1250
+102,ACTIVE,750
+103,VOID,500
+```
+
+```sql
+LIST @LAB_DB.L1.EMPI_TEST_STAGE/empi_sample.csv;
+
 COPY INTO LAB_DB.L1.EMPI_TEST
 FROM @LAB_DB.L1.EMPI_TEST_STAGE
 FILES = ('empi_sample.csv')
@@ -211,12 +165,13 @@ FILE_FORMAT = (FORMAT_NAME = 'LAB_DB.L1.EMPI_CSV_FORMAT')
 VALIDATION_MODE = RETURN_ERRORS;
 ```
 
-Validation mode checks data without loading it. It does not support SELECT transformations, MATCH_BY_COLUMN_NAME or Iceberg tables, and does not evaluate CHECK constraints. Test actual transformations and constraints in the lab. Error details may expose source data.
+Verify the exact file first. Expect no error rows and no target changes. A missing file or an empty source cannot establish correctness. Validation mode excludes SELECT transformations, MATCH_BY_COLUMN_NAME and Iceberg targets. It does not evaluate CHECK constraints. Test those separately on disposable objects. Restrict validation output.
 
-## 78.25 Basic COPY
+## 78.25 Optional lab load and acceptance check
 
-``` sql
--- Use a lab stage not watched by any pipe.
+Only after §78.24 succeeds, verify that the lab table is empty and the file has no earlier load history for this target. Run this write once. Save the COPY query ID and per-file outcome.
+
+```sql
 COPY INTO LAB_DB.L1.EMPI_TEST
 FROM @LAB_DB.L1.EMPI_TEST_STAGE
 FILES = ('empi_sample.csv')
@@ -224,26 +179,38 @@ FILE_FORMAT = (FORMAT_NAME = 'LAB_DB.L1.EMPI_CSV_FORMAT')
 ON_ERROR = ABORT_STATEMENT;
 ```
 
+```sql
+SELECT COUNT(*) AS rows_loaded, COUNT(DISTINCT event_id) AS distinct_events,
+       SUM(amount_cents) AS total_cents,
+       SUM(CASE WHEN status = 'ACTIVE' THEN amount_cents ELSE 0 END) AS active_cents
+FROM LAB_DB.L1.EMPI_TEST;
+```
+
+Expect 3 rows, 3 distinct keys, 2,500 total cents and 2,000 active cents. Compare each record with the fixture as well. On a timeout or skipped file, inspect history before another attempt. Retire the isolated fixture through the lab cleanup process.
+
 ## 78.26 Why Load History Matters
 
 Load history helps determine whether a file loaded successfully,
 partially loaded, failed, was skipped, or was previously loaded.
 
-## 78.27 COPY_HISTORY
+## 78.27 Match an expected object to load history
 
-``` sql
-SELECT FILE_NAME, LAST_LOAD_TIME, STATUS, ROW_PARSED, ROW_COUNT,
-       ERROR_COUNT, FIRST_ERROR_MESSAGE, PIPE_NAME
-FROM TABLE(
-    DAP.INFORMATION_SCHEMA.COPY_HISTORY(
-        TABLE_NAME => 'DAP.L1.EMPI',
-        START_TIME => DATEADD('hour', -4, CURRENT_TIMESTAMP())
-    )
-)
-ORDER BY LAST_LOAD_TIME DESC;
+Use the actual relative FILE_NAME recorded for the target. The example assumes the October 7 incident is being investigated within the function’s 14-day window. Replace the dates when rehearsing with a recent batch.
+
+```sql
+SELECT file_name, pipe_name, pipe_received_time, last_load_time, status,
+       row_parsed, row_count, error_count,
+       DATEDIFF('second', pipe_received_time, last_load_time) AS pipe_seconds
+FROM TABLE(DAP.INFORMATION_SCHEMA.COPY_HISTORY(
+    TABLE_NAME => 'DAP.L1.EMPI',
+    START_TIME => TO_TIMESTAMP_LTZ('2026-10-07 13:45:00 +00:00'),
+    END_TIME => TO_TIMESTAMP_LTZ('2026-10-07 14:30:00 +00:00')
+))
+WHERE file_name = '2026/10/07/empi_20261007_1400.csv'
+ORDER BY last_load_time DESC;
 ```
 
-The Information Schema function covers bulk COPY and Snowpipe within 14 days. Account-level `SNOWFLAKE.ACCOUNT_USAGE.COPY_HISTORY` covers 365 days, typically up to 2 hours delayed (up to 2 days for low-activity tables). Aborted bulk loads may not appear; check the COPY response and Query History. Visibility depends on privileges. Missing history does not prove a file never loaded.
+The receipt time is NULL for bulk COPY. Check path normalization, role visibility and time bounds if no row appears. Aborted bulk statements can be absent. Use their query IDs and COPY responses. Dropping or recreating a pipe or table can remove relevant history from this function. For older evidence, Account Usage COPY_HISTORY covers 365 days and usually lags up to two hours, sometimes up to two days on low-activity tables.
 
 ## 78.28 Important Load Fields
 
@@ -274,74 +241,64 @@ expected partitions, and business totals.
 Snowpipe provides continuous file ingestion as files become available
 for loading.
 
-## 78.34 Typical Snowpipe Flow
+## 78.34 Identify how the file is submitted
 
-``` text
-Producer
-   |
-   v
-Cloud Storage
-   |
-   v
-Cloud Event
-   |
-   v
-Snowpipe
-   |
-   v
-COPY Processing
-   |
-   v
-Target Table
+For cloud auto-ingest, an object event reaches a configured notification channel. Snowpipe matches the path and schedules a load. For REST-based file submission, check the submitting client and file list instead. Both paths require target validation after processing.
+
+## 78.35 Scope the pipe inventory
+
+```sql
+SHOW PIPES IN SCHEMA DAP.L1;
 ```
 
-## 78.35 Pipe Inventory
+## 78.36 Check the exact pipe definition
 
-``` sql
-SHOW PIPES;
+```sql
+DESC PIPE DAP.L1.EMPI_PIPE;
 ```
 
-## 78.36 Pipe Definition
+Verify the target, stage, FROM path, PATTERN, file format and error policy. Compare the notification channel or integration with the configured cloud destination. Confirm the owner role still has the required privileges.
 
-``` sql
-DESC PIPE EMPI_PIPE;
+## 78.37 Read selected pipe status fields
+
+```sql
+WITH health AS (
+    SELECT PARSE_JSON(SYSTEM$PIPE_STATUS('DAP.L1.EMPI_PIPE')) AS info
+)
+SELECT info:executionState::STRING AS pipe_state,
+       info:pendingFileCount::NUMBER AS pending_files,
+       info:oldestFileTimestamp::STRING AS oldest_pending,
+       info:lastReceivedMessageTimestamp::STRING AS last_received,
+       info:lastForwardedMessageTimestamp::STRING AS last_forwarded,
+       info:lastIngestedTimestamp::STRING AS last_ingested
+FROM health;
 ```
 
-Review target table, stage, path, COPY statement, auto-ingest
-configuration, and integration.
+## 78.38 Interpret status conservatively
 
-## 78.37 Pipe Status
+Use a role with MONITOR or OWNERSHIP on the pipe. Compare at least two samples. Rising backlog and an aging oldest file warrant investigation. Recent receipt without forwarding suggests a matching or routing problem. Missing fields may be inapplicable. Aggregate timestamps, RUNNING state and zero pending files cannot establish what happened to one specific object.
 
-``` sql
-SELECT SYSTEM$PIPE_STATUS('DAP.L1.EMPI_PIPE');
+## 78.39 Handle a paused or stale pipe
+
+Find the pause reason and owner before resuming. Notifications can expire during a pause longer than 14 days. For staleness or ownership changes during a pause, use the approved recovery procedure in the pipe management guide. Reconcile the entire gap independently. Recreating the pipe discards its processed-file metadata and can expose previously loaded files to replay.
+
+## 78.40 Recover a missed notification
+
+**Separate authorized action.** REFRESH can queue eligible files staged in the last seven days. It checks both pipe and table load metadata. A file recorded as failed by the pipe counts as processed. Follow §78.50 for that case.
+
+Use a dedicated recovery pipe and target with a controlled source prefix. Verify that every object matching the prefix belongs to the approved manifest. Stop if new arrivals could expand the scope. PREFIX is appended to the pipe’s FROM location. MODIFIED_AFTER narrows eligibility by modification time. Replace both placeholders before execution.
+
+```sql
+ALTER PIPE <LAB_DB>.<LAB_SCHEMA>.<RECOVERY_PIPE> REFRESH
+  PREFIX = '<verified-relative-prefix>/'
+  MODIFIED_AFTER = '<verified-ISO-8601-cutoff-with-offset>';
 ```
 
-This is one of the most useful first checks for Snowpipe incidents.
+For a recently recreated pipe, establish a verified cutoff from the old pipe’s pause or last ingestion and reconcile the boundary files before proceeding. On S3, REFRESH can evaluate PATTERN against the full bucket-relative path. Check both that path and the normal ingestion match. The command queues work asynchronously. Verify history, exact target keys and the next automatic delivery. Never schedule REFRESH as a substitute for event delivery.
 
-## 78.38 Pipe Status Interpretation
+## 78.41 Verify refresh authority
 
-Review execution state, pending files, notification information, last
-received/forwarded activity, and fault information where returned.
-Use an approved MONITOR/OWNERSHIP role. Parse JSON with `PARSE_JSON(SYSTEM$PIPE_STATUS('DAP.L1.EMPI_PIPE'))`; check executionState, pendingFileCount, oldestFileTimestamp when present, and available notification fields. RUNNING or zero pending files does not prove all expected data loaded.
-
-## 78.39 Pipe Paused
-
-If the pipe is not operating as expected, determine whether it is paused
-or otherwise unable to process files. A paused pipe retains queued notifications for up to 14 days; a longer pause makes it stale and requires the documented stale-pipe procedure. Recreating a pipe loses its deduplication metadata and is not a routine restart.
-
-## 78.40 ALTER PIPE REFRESH
-
-``` sql
--- Approved recovery only; path relative to the pipe FROM location.
-ALTER PIPE DAP.L1.EMPI_PIPE REFRESH PREFIX = '2026/10/07/';
-```
-
-Replace the prefix with the verified affected path. REFRESH queues files staged within the last 7 days and checks both pipe and target-table load metadata. MODIFIED_AFTER can further narrow the window. This is short-term recovery, not scheduled polling. For older files use an approved isolated backfill and exact manifest.
-
-## 78.41 Targeted Recovery
-
-Where supported and appropriate, limit recovery to the affected
-path/prefix instead of unnecessarily scanning broad storage locations.
+For a non-owner role verify OPERATE on the pipe, USAGE on an external stage or READ on an internal stage, USAGE on a referenced named file format, INSERT on the target and access to the parent database and schema. Ask the authorized operator to perform recovery if the monitoring role lacks these rights.
 
 ## 78.42 Auto-Ingest Dependency
 
@@ -350,20 +307,9 @@ configuration. If a file exists, the stage sees it, and the pipe is
 configured but the file does not load, investigate notification
 delivery.
 
-## 78.43 Notification Path
+## 78.43 Trace a notification
 
-``` text
-S3 / Azure Blob / GCS
-        |
-        v
-Cloud Event / Notification
-        |
-        v
-Snowflake Integration
-        |
-        v
-Snowpipe
-```
+Match the object version and UTC upload time to the provider event ID. Check subscription filters, delivery outcome and destination against the pipe definition. Compare event, pipe receipt and load timestamps without assuming that the latest notification belongs to this object.
 
 ## 78.44 Event Failure Symptoms
 
@@ -382,19 +328,21 @@ dead-letter behavior, and delivery failures.
 A pipe expecting `prod/empi/` will not necessarily receive the expected
 event when files move to `prod/empi-v2/`.
 
-## 78.47 Snowpipe History
+## 78.47 Inspect recorded Snowpipe errors
 
-Inspect recent attempted-load errors without returning rejected records:
-
-``` sql
-SELECT FILE, LINE, CODE, COLUMN_NAME, ERROR
+```sql
+SELECT category, code, COUNT(*) AS recorded_errors
 FROM TABLE(DAP.INFORMATION_SCHEMA.VALIDATE_PIPE_LOAD(
     PIPE_NAME => 'DAP.L1.EMPI_PIPE',
     START_TIME => DATEADD('hour', -4, CURRENT_TIMESTAMP())
-));
+))
+GROUP BY category, code
+ORDER BY recorded_errors DESC;
 ```
 
-This function reports errors from the pipe's retained history (14 days); it does not validate arbitrary unprocessed files. If error coverage is incomplete, inspect COPY history and reproduce safely in the lab. Restrict error output because it may contain PHI.
+This function reports retained errors from the past 14 days. It cannot test an unprocessed file. It supports CSV transformations, but semi-structured COPY transformations and MATCH_BY_COLUMN_NAME can cause a user error. CHECK constraint violations are omitted. An empty result does not prove completeness.
+
+Use the pipe owner or an authorized role with pipe monitoring rights, required stage access, SELECT and INSERT on the target and parent object access. Do not expand a read-only role simply to run this check. Avoid exposing rejected records, raw messages or filenames.
 
 ## 78.48 Duplicate Data Investigation
 
@@ -402,29 +350,28 @@ Duplicates can originate from duplicate source files, repeated source
 records, pipeline replay, different filenames containing the same data,
 downstream MERGE logic, or manual reload.
 
-## 78.49 File Load Metadata
+## 78.49 Distinguish processed-file metadata from audit history
 
-Snowpipe retains pipe-specific processed path/name metadata for 14 days, even for failed files. Replacing contents under the same name may be ignored; renamed files or replay after expiry can produce duplicates. Bulk COPY has separate target-table load metadata (64 days). Neither method normally prevents loading files processed by the other; REFRESH checks both. Maintain independent file/checksum and business-key manifests.
+| Mechanism | Scope | Replay consequence |
+| --- | --- | --- |
+| File-based Snowpipe | Pipe-specific path and filename records for 14 days, including failures | Replacing contents at the same path can be ignored. A new name can load the same business records twice |
+| Bulk COPY | Target-table load metadata for 64 days | Older files can have uncertain status. Verify the manifest before backfill |
+| ALTER PIPE REFRESH | Checks both sources for eligible files staged within seven days | A failed file already recorded by the pipe remains excluded |
 
-## 78.50 Reloading / FORCE
+Ordinary bulk and pipe ingestion track separate metadata. Truncating a target does not clear the pipe’s history. Keep a durable manifest with immutable object version, checksum, source batch, expected keys and load disposition.
 
-Bulk FORCE = TRUE bypasses normal load checks and is not supported in a pipe definition. For corrected files identify already loaded rows, including partial loads, stage the fix outside all watched prefixes, bulk load exact files into an isolated recovery table, deduplicate/reconcile by source and business keys, and apply validated changes under approval. Standard table UNIQUE/PRIMARY KEY constraints generally do not enforce uniqueness.
+## 78.50 Recover a failed or partially loaded file
+
+Bulk FORCE bypasses normal file checks and is unavailable in a pipe definition. Preserve the source version and identify rows already committed. Stage a corrected immutable version outside watched prefixes. Use an exact FILES list to load an empty recovery table, reconcile business keys and apply only approved missing or corrected records under §78.110. Standard-table primary and unique constraints do not enforce deduplication.
 
 ## 78.51 File Loaded but Rows Missing
 
 Compare rows in source, rows parsed, rows loaded, errors, and target
 rows.
 
-## 78.52 Row Count Validation
+## 78.52 Quantify the discrepancy
 
-``` text
-Source file:    1,000,000
-Rows parsed:    1,000,000
-Rows loaded:      999,940
-Difference:            60
-```
-
-Investigate the missing 60 rows.
+A file has 1,000,000 expected and parsed rows, but only 999,940 loaded. The gap is 60 rows, or 0.006% of the source. Identify the affected keys and error policy before deciding whether recovery is required. Recorded errors may differ from rejected row counts.
 
 ## 78.53 Schema Drift
 
@@ -446,17 +393,30 @@ NULLs, shifted data, and downstream failures.
 If a target expects NUMBER but the source sends `UNKNOWN`, loading may
 fail or require explicit handling.
 
-## 78.57 Defensive Transformation
+## 78.57 Validate a numeric field before conversion
 
-``` sql
-SELECT $1::VARCHAR AS RAW_VALUE, TRY_TO_NUMBER($1::VARCHAR) AS PARSED_NUMBER,
-       METADATA$FILENAME AS SOURCE_FILE, METADATA$FILE_ROW_NUMBER AS SOURCE_ROW
-FROM @LAB_DB.L1.EMPI_TEST_STAGE/empi_sample.csv
-  (FILE_FORMAT => 'LAB_DB.L1.EMPI_CSV_FORMAT')
-LIMIT 100;
+For the §78.24 fixture, inspect column three as integer cents. Count invalid and missing values separately. The digit check rejects decimals before conversion can round them.
+
+```sql
+WITH raw_input AS (
+    SELECT NULLIF(TRIM($3::VARCHAR), '') AS raw_cents
+    FROM @LAB_DB.L1.EMPI_TEST_STAGE/empi_sample.csv
+      (FILE_FORMAT => 'LAB_DB.L1.EMPI_CSV_FORMAT')
+), classified AS (
+    SELECT CASE
+        WHEN raw_cents IS NULL THEN 'MISSING'
+        WHEN NOT REGEXP_LIKE(raw_cents, '^[0-9]+$')
+          OR TRY_TO_NUMBER(raw_cents, 12, 0) IS NULL THEN 'INVALID'
+        ELSE 'VALID'
+    END AS outcome
+    FROM raw_input
+)
+SELECT outcome, COUNT(*) AS records
+FROM classified
+GROUP BY outcome;
 ```
 
-Do not silently convert invalid values to NULL. Distinguish genuine missing values from failed conversions; quarantine and reconcile rejected rows against the data contract.
+Expect three VALID records. Confirm the stage prefix matches exactly one file. For a separate negative test, use empty, UNKNOWN, 12.5 and 1000000000000 values. Expect one missing and three invalid values. Quarantine failures in restricted storage. Use a different contract for signed or decimal amounts.
 
 ## 78.58 Timestamp Problems
 
@@ -470,7 +430,7 @@ operational overhead.
 
 ## 78.60 Tiny File Pattern
 
-``` text
+```text
 1,000,000 files
 Each file: 5 KB
 ```
@@ -497,10 +457,9 @@ Investigate file count/sizes, compression, warehouse size, concurrent
 load, transformation complexity, target design, and cloud-storage
 location.
 
-## 78.65 Warehouse for COPY
+## 78.65 Diagnose bulk COPY compute
 
-Traditional `COPY INTO` uses virtual warehouse compute. Investigate
-warehouse execution and concurrency when bulk loading is slow.
+Bulk COPY runs on a virtual warehouse. Check the query ID and separate overload, provisioning, blocking and execution using [Chapter 77](77-snowflake-warehouse-concurrency-troubleshooting.md). A faster warehouse cannot resolve a missing source object.
 
 ## 78.66 Shared Load Warehouse
 
@@ -516,18 +475,20 @@ Snowpipe uses managed compute, not a user-managed virtual warehouse. Resizing a 
 Measure file creation → upload → notification → Snowpipe receipt → load
 → consumer visibility.
 
-## 78.69 Latency Breakdown
+## 78.69 Locate the largest latency interval
 
-``` text
-File generated:       14:00
-Uploaded:             14:01
-Notification:         14:01
-Snowpipe received:    14:02
-Loaded:               14:03
-Application visible:  14:20
-```
+This independent example uses one batch and a common UTC clock.
 
-Snowpipe is not the primary cause of this end-to-end delay.
+| Milestone | UTC | Minutes since previous milestone |
+| --- | --- | ---: |
+| File generated | 14:00 | 0 |
+| Upload complete | 14:01 | 1 |
+| Notification emitted | 14:01 | 0 |
+| Pipe receipt | 14:02 | 1 |
+| Load complete | 14:03 | 1 |
+| Application visible | 14:20 | 17 |
+
+The full delay is 20 minutes. Pipe receipt to load took one minute. The 17 minutes after load account for 85% of the total. Investigate transformations, publication and application caches first.
 
 ## 78.70 Downstream Processing
 
@@ -539,30 +500,38 @@ jobs, and application caches where applicable.
 If ingestion feeds CDC-style processing, validate stream state and
 consumer processing.
 
-## 78.72 Tasks
+## 78.72 Inspect task execution history
 
-``` sql
-SHOW TASKS;
+SHOW TASKS describes configuration. Use the relevant task’s execution history for the affected interval. Replace the task name and adjust the example window to include the incident.
+
+```sql
+SELECT name, state, scheduled_time, completed_time, query_id, error_code
+FROM TABLE(DAP.INFORMATION_SCHEMA.TASK_HISTORY(
+    DATABASE_NAME => 'DAP',
+    SCHEMA_NAME => 'L2',
+    TASK_NAME => '<TRANSFORM_TASK>',
+    SCHEDULED_TIME_RANGE_START => DATEADD('hour', -4, CURRENT_TIMESTAMP()),
+    SCHEDULED_TIME_RANGE_END => CURRENT_TIMESTAMP(),
+    RESULT_LIMIT => 1000
+))
+ORDER BY scheduled_time DESC
+LIMIT 30;
 ```
 
-Check task history when downstream transformation is delayed.
+For skipped or absent runs check predecessor state, schedule, conditions and visibility. A successful task can process zero rows. Compare its input watermark and output keys with the expected batch before retrying.
 
 ## 78.73 End-to-End Principle
 
 Do not stop at COPY success. The requirement is usually that correct
 source data becomes available to the consumer within SLA.
 
-## 78.74 Manual COPY Test
+## 78.74 Interpret a manual COPY test
 
-If automatic Snowpipe ingestion fails but manual COPY works, storage
-access, stage, file format, and target are likely functioning. Focus on
-pipe/event/notification behavior, while checking the pipe's role, COPY options and transformations may differ from the test. Use a synthetic file in a separate lab stage and target, never the live pipe target or watched prefix.
+A successful isolated COPY demonstrates that the test role could read and parse that synthetic input. Compare the actual pipe owner, paths, credentials, filters, transformations and target privileges. Test notification delivery independently. Never load the live pipe’s files manually into its target as a diagnostic shortcut.
 
-## 78.75 Controlled Test Files
+## 78.75 Keep test paths separate
 
-Use a known small test file in nonproduction or a controlled production
-test path. Do not repeatedly replay real production files during
-diagnosis.
+Use a disposable lab table and an unwatched prefix for manual COPY. A notification test needs a separate dedicated lab pipe, its own watched prefix and a unique synthetic file. Never reuse either lab path for production backfill.
 
 ## 78.76 Metadata Latency
 
@@ -575,7 +544,7 @@ warehouse, runtime, errors, and queueing.
 
 ## 78.78 COPY Queueing Example
 
-``` text
+```text
 COPY total elapsed:      120 sec
 Execution:                20 sec
 Queued overload:          95 sec
@@ -585,7 +554,7 @@ The ingestion issue is largely warehouse contention.
 
 ## 78.79 COPY Execution Example
 
-``` text
+```text
 COPY total elapsed:      120 sec
 Execution:               115 sec
 Queueing:                  0 sec
@@ -608,15 +577,9 @@ loading.
 Examples include expected patient/claims/activity counts, date ranges,
 and distinct EMPI counts.
 
-## 78.83 Pipeline SLA
+## 78.83 Define the service clock
 
-``` text
-Source generation:    5 min
-Storage delivery:     2 min
-Snowflake ingestion:  5 min
-Transformation:       5 min
-End-to-end SLA:      17 min
-```
+Example objective from scheduled generation to consumer visibility is 17 minutes. Budget five minutes for generation, two for delivery, five for ingestion and five for transformation and publication. Record missing timestamps as unknown. Do not compare a file-generation-to-visibility duration with a schedule-to-visibility target unless the scheduled start is also known.
 
 ## 78.84 First 10 Minutes
 
@@ -706,29 +669,9 @@ interval before remediation.
 5.  Measure runtime and credits.
 6.  Select best configuration and document.
 
-## 78.92 Patient360 EMPI Pipeline
+## 78.92 Patient360 EMPI pipeline
 
-``` text
-Patient360
-    |
-    v
-S3
-    |
-    v
-EMPI_STAGE
-    |
-    v
-EMPI_PIPE
-    |
-    v
-DAP.L1.EMPI
-    |
-    v
-Transformation
-    |
-    v
-DAP.L2.EMPI
-```
+The source writes a batch to S3. DAP.L1.EMPI_STAGE exposes that path. DAP.L1.EMPI_PIPE loads the landing table DAP.L1.EMPI. A downstream job applies the source-to-consumer mapping and publishes DAP.L2.EMPI.
 
 ## 78.93 Incident
 
@@ -743,34 +686,25 @@ Do not accept "Snowpipe failed" without evidence.
 Source confirms generation and storage confirms `empi_20261007_1400.csv`
 exists.
 
-## 78.96 Stage Check
+## 78.96 Check the exact path
 
-``` sql
-LIST @EMPI_STAGE;
-```
+The scoped LIST in §78.10 returns the expected object. Match its storage version and size to the manifest before proceeding.
 
-The file is visible.
+## 78.97 Check the pipe
 
-## 78.97 Pipe Check
+In this scenario §78.37 returns RUNNING and zero pending files. This observation describes the pipe at inspection time. Confirm the individual batch separately.
 
-``` sql
-SELECT SYSTEM$PIPE_STATUS('DAP.L1.EMPI_PIPE');
-```
+## 78.98 Match the load record
 
-The pipe appears operational.
+The exact file has a Loaded history row for DAP.L1.EMPI. The pipe name, parsed count and loaded count match the expected delivery. Check the independent batch manifest before accepting the data.
 
-## 78.98 Load History
+## 78.99 Verify both targets
 
-The file shows loaded into `DAP.L1.EMPI`.
+The L1 source keys, versions and totals match the manifest. The corresponding expected records are absent from L2 after allowing for the approved mapping and filters. Confirm the check used the correct tenant, batch, access context and freshness cutoff.
 
-## 78.99 Target Validation
+## 78.100 Limit the conclusion
 
-L1 contains expected records; L2 does not.
-
-## 78.100 Root Cause Direction
-
-The ingestion path is working. The problem exists in the L1 → L2
-transformation, not Snowpipe.
+For this batch, the first observed gap is between L1 and L2. Hold Snowpipe replay. Review the downstream task graph, stream consumption, transformation predicates, commit history and publication watermark. The precise cause remains unconfirmed until supported by execution evidence.
 
 ## 78.101 Lesson
 
@@ -783,59 +717,33 @@ does not automatically load it, investigate cloud notification,
 notification integration, prefix filtering, and auto-ingest
 configuration.
 
-## 78.103 Root Cause Direction
+## 78.103 Check competing explanations
 
-Focus on the notification path rather than file format or target table
-first.
+Compare event delivery with the pipe’s stage path and PATTERN. Also check whether the pipe already processed the filename or lacks access. A successful manual test alone cannot identify the failed layer.
 
 ## 78.104 COPY Slow
 
-``` text
+```text
 Total COPY runtime:     180 sec
 Execution:               25 sec
 Queued overload:        150 sec
 ```
 
-## 78.105 Root Cause Direction
+## 78.105 Interpret queueing
 
-Warehouse contention is primary. Use Chapter 77 warehouse/concurrency
-troubleshooting.
+Overload wait accounts for 150 of 180 seconds, or 83.33% of elapsed time. Identify overlapping workloads and retry volume before assigning responsibility. The five seconds outside the reported queue and execution components require separate evidence.
 
-## 78.106 Data Loading RCA Template
+## 78.106 Capture the incident review
 
-``` text
-Incident:
-Environment:
-Pipeline:
-Source:
-Storage:
-Stage:
-Pipe:
-Target table:
-Expected file:
-Expected arrival:
-Actual arrival:
-Source generated:
-Storage object present:
-Stage visible:
-Notification received:
-Pipe status:
-Load status:
-Rows parsed:
-Rows loaded:
-Errors:
-Target validation:
-Downstream validation:
-Root cause:
-Contributing factors:
-Immediate mitigation:
-Permanent remediation:
-Replay required:
-Duplicate risk:
-Data validation completed:
-Preventive monitoring:
-Owner:
-```
+| Field | Evidence |
+| --- | --- |
+| Impact | Affected consumer, batch, scheduled cutoff and actual visibility |
+| Delivery | Manifest reference, immutable object version, upload and event timestamps |
+| Ingestion | Stage, pipe, load disposition, query ID where applicable and rejection counts |
+| Correctness | Expected and observed keys, versions, totals and downstream watermark |
+| Diagnosis | First failed handoff, confirmed cause and unresolved hypotheses |
+| Recovery | Owner, scope, duplicate safeguards, authorization and rollback |
+| Closure | Reconciliation result, next automatic batch, monitoring change and due date |
 
 ## 78.107 Pipeline Monitoring Layers
 
@@ -854,10 +762,14 @@ downstream task failure.
 Every production pipeline should define whether files can be replayed,
 duplicate behavior, unique event/record keys, and partial-load handling.
 
-## 78.110 Safe Replay Process
+## 78.110 Authorize and verify replay
 
-Identify affected files/current state/duplicate risk/rollback;
-understand file-load metadata and downstream transformations; coordinate competing loads and preserve current state; use an exact file manifest and isolated recovery path; reconcile partial loads and business keys; apply approved idempotent changes; verify source/target counts, keys and totals; resume and monitor.
+1. Freeze competing jobs for the affected keys, agree on the cutoff and preserve the current target state.
+2. Classify each object as missing, pending, failed, partial, complete or unknown. Stop on unknown outcomes and resolve in-flight loads.
+3. For an eligible missed notification use §78.40. For a processed failure, partial load or older file use isolated recovery under §78.50. If landing data is complete, investigate downstream work only.
+4. Verify immutable source versions, duplicate keys and update ordering. Reject ambiguous source versions. Prepare the exact change set and obtain approval.
+5. Apply through one authorized writer. Reconcile the resulting keys, values and totals with the source owner. Stop and follow the recovery plan if checks fail.
+6. Resume normal processing once. Verify the next expected batch arrives automatically and reaches the consumer. Retain the audit evidence.
 
 ## 78.111 Do Not Blindly Reload
 
@@ -876,20 +788,25 @@ Do not expose sensitive records in incident tickets, Slack, logs,
 screenshots, test files, or troubleshooting output. Use safe identifiers
 and masked examples.
 
-## 78.114 Ingestion Cost
+## 78.114 Compare Snowpipe volume and credits
 
-File-based Snowpipe uses fixed credits per billed GB under the current pricing model, not per-file or per-second/core compute charges. CSV/JSON use uncompressed size; binary formats such as Parquet use observed size. Verify the applicable rate against the service consumption table and agreement.
+File-based Snowpipe charges a fixed credit rate per billed GB. Text formats such as CSV and JSON use uncompressed size. Binary formats such as Parquet use observed size. Check the applicable service consumption table and agreement for the rate.
 
-``` sql
-SELECT START_TIME, END_TIME, PIPE_NAME, BYTES_INSERTED, BYTES_BILLED,
-       FILES_INSERTED, CREDITS_USED
-FROM SNOWFLAKE.ACCOUNT_USAGE.PIPE_USAGE_HISTORY
-WHERE PIPE_NAME = 'EMPI_PIPE'
-  AND START_TIME >= DATEADD('day', -7, CURRENT_TIMESTAMP())
-ORDER BY START_TIME;
+```sql
+WITH cutoff AS (
+    SELECT DATE_TRUNC('hour', DATEADD('hour', -3, CURRENT_TIMESTAMP())) AS until_hour
+)
+SELECT p.start_time, p.end_time, p.pipe_id, p.pipe_name,
+       p.bytes_inserted, p.bytes_billed, p.files_inserted, p.credits_used
+FROM SNOWFLAKE.ACCOUNT_USAGE.PIPE_USAGE_HISTORY p
+CROSS JOIN cutoff c
+WHERE p.pipe_id = <VERIFIED_NUMERIC_PIPE_ID>
+  AND p.start_time >= DATEADD('day', -7, c.until_hour)
+  AND p.start_time < c.until_hour
+ORDER BY p.start_time;
 ```
 
-Confirm PIPE_ID if names are reused. Allow reporting latency; measure repeat loads and downstream warehouse credits separately.
+Verify the pipe ID against the inventory, especially after recreation. Use a UTC reporting session. This example excludes the newest three hours for reporting latency. Separate billed bytes from inserted bytes and measure downstream compute independently.
 
 ## 78.115 Tiny Files and Cost
 
@@ -943,101 +860,52 @@ data validation, idempotency, or replay procedures.
 -   [ ] Recovery/data quality validated
 -   [ ] Preventive monitoring added
 
-## 78.121 Troubleshooting Decision Tree
+## 78.121 Rehearse a replay decision
 
-``` text
-DATA MISSING
-    |
-    v
-FILE GENERATED?
-    |
- +--+--+
- |     |
-No    Yes
- |     |
- v     v
-SOURCE  STORAGE OBJECT?
-        |
-     +--+--+
-     |     |
-    No    Yes
-     |     |
-     v     v
- DELIVERY  STAGE LIST?
-            |
-         +--+--+
-         |     |
-        No    Yes
-         |     |
-         v     v
-       ACCESS  LOAD HISTORY?
-               |
-            +--+--+
-            |     |
-          FAILED LOADED
-            |     |
-            v     v
-         FORMAT/ TARGET DATA?
-         SCHEMA      |
-                  +--+--+
-                  |     |
-                 No    Yes
-                  |     |
-                  v     v
-              LOAD     DOWNSTREAM
-              ISSUE    PROCESSING
+This read-only exercise assumes one non-null key per source event within a single batch. The target has three rows totaling 2,500 cents, just like the source. Determine whether it is safe to release.
+
+```sql
+WITH expected AS (
+    SELECT 101 AS event_id, 1250 AS cents
+    UNION ALL SELECT 102, 750
+    UNION ALL SELECT 103, 500
+), observed AS (
+    SELECT 101 AS event_id, 1000 AS cents
+    UNION ALL SELECT 102, 750
+    UNION ALL SELECT 102, 750
+), counts AS (
+    SELECT event_id, COUNT(*) AS copies, SUM(cents) AS actual_cents
+    FROM observed
+    GROUP BY event_id
+)
+SELECT COALESCE(e.event_id, c.event_id) AS event_id,
+       CASE WHEN e.event_id IS NULL THEN 'UNEXPECTED'
+            WHEN c.event_id IS NULL THEN 'MISSING'
+            WHEN c.copies > 1 THEN 'DUPLICATE'
+            WHEN c.actual_cents IS NULL OR c.actual_cents <> e.cents THEN 'VALUE_MISMATCH'
+            ELSE 'MATCH' END AS outcome
+FROM expected e
+FULL OUTER JOIN counts c ON e.event_id = c.event_id
+ORDER BY 1;
 ```
 
-## 78.122 Quick Reference
+Hold publication. Event 101 has the wrong amount, 102 is duplicated and 103 is missing. Correct the observed fixture to match the expected rows and rerun. Expect three matches. Before adapting this exercise, verify source uniqueness and include tenant, source, event version and all required attributes in the comparison.
 
-``` sql
-LIST @EMPI_STAGE;
-DESC STAGE EMPI_STAGE;
-SHOW FILE FORMATS;
-SHOW PIPES;
-DESC PIPE EMPI_PIPE;
-SELECT SYSTEM$PIPE_STATUS('DAP.L1.EMPI_PIPE');
-SHOW TASKS;
-SHOW WAREHOUSES;
-```
+## 78.122 Quick reference
 
-Execute read-only checks first. See section 78.40 for the separately authorized recovery example; do not run it as part of a diagnostic batch.
+For a missing file use §§78.10–17. For an attempted load use §§78.27 and 47. For a stalled pipe use §§78.36–39. For a reconciled target and stale consumer use §§78.69–73. Only consider replay after completing the checks in §78.110.
 
-## 78.123 Data Loading Principles
+## 78.123 Close the incident
 
-1.  Missing data does not automatically mean Snowpipe failed.
-2.  Start at the source and follow the pipeline forward.
-3.  Verify source generation, cloud object, path, and stage visibility.
-4.  Validate stage/integration/file format and load history.
-5.  Compare rows parsed with rows loaded.
-6.  Capture COPY query IDs and separate queueing from execution.
-7.  Traditional COPY uses warehouse compute; Snowpipe uses managed
-    compute.
-8.  Use `SYSTEM$PIPE_STATUS` for Snowpipe investigation.
-9.  Verify cloud event delivery for auto-ingest failures.
-10. Manual COPY success can isolate notification problems.
-11. Do not blindly refresh/replay files.
-12. Understand duplicate risk before recovery.
-13. Schema drift is a common failure mode.
-14. Validate business data after technical success.
-15. Measure end-to-end ingestion latency and downstream processing.
-16. Monitor expected arrival, load completion, counts, and completeness.
-17. Define SLA, idempotency, and safe replay.
-18. Avoid inefficient file patterns.
-19. Protect credentials and sensitive data.
-20. Use evidence to identify the failed layer and add preventive
-    monitoring.
+Close after the data owner confirms batch completeness, the application sees the expected data and a subsequent scheduled batch completes without manual intervention. Track unresolved root causes separately from service restoration.
 
-## 78.124 Chapter Completion Checklist
+## 78.124 Chapter completion checklist
 
-After completing this chapter, you should be able to troubleshoot
-missing data; validate source generation and storage delivery; inspect
-stages/integrations/file formats; validate COPY/load history;
-investigate rejected rows; troubleshoot Snowpipe/auto-ingest
-notifications; diagnose ingestion latency, schema drift, duplicate data,
-and slow COPY; perform safe replay; validate target/downstream
-completeness; build ingestion SLAs/monitoring/alerts; create production
-recovery procedures; and produce an evidence-based ingestion RCA.
+- [ ] Distinguish an unseen file from an attempted failure and a partial load.
+- [ ] Explain the seven-day refresh window and the separate 14-day and 64-day metadata windows.
+- [ ] Detect incorrect keys despite matching counts and totals.
+- [ ] Identify the first failed handoff in the Patient360 case.
+- [ ] Record live COPY, event delivery and recovery tests separately.
 
 ## Official references
 
@@ -1045,5 +913,12 @@ recovery procedures; and produce an evidence-based ingestion RCA.
 - [COPY INTO table](https://docs.snowflake.com/en/sql-reference/sql/copy-into-table), [recent COPY_HISTORY](https://docs.snowflake.com/en/sql-reference/functions/copy_history) and [historical COPY_HISTORY](https://docs.snowflake.com/en/sql-reference/account-usage/copy_history)
 - [SYSTEM$PIPE_STATUS](https://docs.snowflake.com/en/sql-reference/functions/system_pipe_status), [VALIDATE_PIPE_LOAD](https://docs.snowflake.com/en/sql-reference/functions/validate_pipe_load) and [ALTER PIPE](https://docs.snowflake.com/en/sql-reference/sql/alter-pipe)
 - [File sizing](https://docs.snowflake.com/en/user-guide/data-load-considerations-prepare), [Snowpipe costs](https://docs.snowflake.com/en/user-guide/data-load-snowpipe-billing) and [PIPE_USAGE_HISTORY](https://docs.snowflake.com/en/sql-reference/account-usage/pipe_usage_history)
+- [Pipe definition options](https://docs.snowflake.com/en/sql-reference/sql/create-pipe)
+- [Stage listing](https://docs.snowflake.com/en/sql-reference/sql/list)
+- [Task history](https://docs.snowflake.com/en/sql-reference/functions/task_history)
+- [Pipe configuration](https://docs.snowflake.com/en/sql-reference/sql/desc-pipe)
+- [Pipe inventory](https://docs.snowflake.com/en/sql-reference/sql/show-pipes)
+- [Numeric conversion](https://docs.snowflake.com/en/sql-reference/functions/try_to_decimal)
+- [File format options](https://docs.snowflake.com/en/sql-reference/sql/create-file-format)
 
-**Chapter 78 --- Snowflake Data Loading / Snowpipe Troubleshooting: Complete (documentation review; live COPY, Snowpipe notification and recovery testing pending).**
+[Previous — Warehouse concurrency](77-snowflake-warehouse-concurrency-troubleshooting.md) · [Next — Authentication and permissions](79-snowflake-authentication-permission-troubleshooting.md)
