@@ -1,76 +1,26 @@
-# Chapter 55 --- Snowflake FinOps & Cost Optimization
+# Chapter 55 — Snowflake FinOps & Cost Optimization
 
 ## 55.1 Overview
 
-Snowflake FinOps is the operational practice of understanding,
-controlling, and continuously optimizing Snowflake consumption while
-preserving performance, reliability, security, and business
-requirements.
+A team reports a 50% increase in credits. Before recommending a resize, determine which services changed, how much useful work they delivered and whether performance or recovery requirements changed. This chapter takes a DBRE/SRE from that question to an evidence-based optimization decision.
 
-Cost optimization should not mean:
+**Review status** — Technical, editorial and static SQL review completed. Live Snowflake execution remains deferred.
 
-``` text
-Make Snowflake as cheap as possible.
-```
+Use a dedicated session with an approved reporting warehouse and read access to the relevant Account Usage views. Run section 55.5 first. The optional currency query in section 55.10 requires organization billing access. These examples change session settings only. Running reports can consume compute credits.
 
-The production objective is:
+For background, see [credit billing](51-snowflake-credit-billing-model.md), [cost controls](52-snowflake-resource-monitors-budgets-cost-controls.md), [storage charges](53-snowflake-storage-cost-analysis.md) and [incident response](54-snowflake-resource-monitors-cost-controls.md).
 
-``` text
-Business Value
-      +
-Required Performance
-      +
-Required Reliability
-      +
-Required Recovery
-      |
-      v
-Efficient Snowflake Consumption
-```
+## 55.2 Choose the measurement before comparing costs
 
-A practical FinOps lifecycle is:
+| Question | Source | Measure |
+|---|---|---|
+| Which service changed? | METERING_DAILY_HISTORY | Metered and billed credits |
+| Which warehouse changed? | WAREHOUSE_METERING_HISTORY | Compute and cloud services credits |
+| Which statements drove compute? | QUERY_ATTRIBUTION_HISTORY | Attributed warehouse and acceleration credits |
+| How much was charged? | USAGE_IN_CURRENCY_DAILY | Monetary charges and adjustments |
+| Was the work useful? | Application or scheduler records | Successful business outcomes and service levels |
 
-``` text
-Measure
-   ↓
-Attribute
-   ↓
-Baseline
-   ↓
-Detect
-   ↓
-Investigate
-   ↓
-Optimize
-   ↓
-Govern
-   ↓
-Forecast
-   ↓
-Review
-```
-
-------------------------------------------------------------------------
-
-## 55.2 Snowflake Cost Domains
-
-A Snowflake FinOps program should consider more than virtual warehouses.
-
-``` text
-Snowflake Cost
-     |
-     +-- Warehouse compute
-     +-- Serverless services
-     +-- Storage
-     +-- Data transfer
-     +-- Cloud services
-     +-- Replication / DR
-     +-- Feature-specific consumption
-```
-
-Optimizing only warehouse size can miss significant account consumption.
-
-------------------------------------------------------------------------
+These are overlapping views of consumption. Adding warehouse and query credits to account credits would count the same work multiple times. Review storage, transfer, replication and feature-specific charges when the currency trend diverges from compute.
 
 ## 55.3 FinOps Is Not Just Cost Cutting
 
@@ -81,69 +31,70 @@ reliability, and ownership together.
 
 ------------------------------------------------------------------------
 
-## 55.4 The FinOps Operating Model
+## 55.4 The FinOps operating model
 
-  Area             Question
-  ---------------- -----------------------------------------
-  Visibility       Where is money being spent?
-  Accountability   Who owns that consumption?
-  Optimization     Can consumption be reduced safely?
-  Governance       How do we prevent waste from returning?
+| Decision | Evidence | Suggested lead |
+|---|---|---|
+| Identify a change | Matched reporting windows and service totals | DBRE/SRE |
+| Confirm the business reason | Volume, release and schedule changes | Workload owner |
+| Select an intervention | Unit cost, correctness, latency and recovery risk | Engineering |
+| Verify financial impact | Contract rates, currency and adjustments | FinOps |
+| Prevent recurrence | Alert, owner, rollback plan and review date | Platform team |
 
-The objective is a continuous operational process, not a one-time
-cleanup.
+## 55.5 Start with account-level consumption
 
-------------------------------------------------------------------------
+This setup uses an exclusive UTC midnight at least eight hours in the past. Daily metering can lag by three hours and query attribution by eight. Check completeness before reporting. For incident analysis, set report_end to the UTC date after the day being investigated.
 
-## 55.5 Start with Account-Level Consumption
+```sql
+ALTER SESSION SET TIMEZONE = 'UTC';
+SET report_end = TO_DATE(DATEADD(hour, -8, CURRENT_TIMESTAMP()));
 
-``` sql
-SELECT
-    usage_date,
-    service_type,
-    credits_used,
-    credits_billed
-FROM snowflake.account_usage.metering_daily_history
-WHERE usage_date >= DATEADD('day', -30, CURRENT_DATE())
-ORDER BY usage_date DESC, credits_used DESC;
+SELECT usage_date, service_type,
+       SUM(credits_used) AS metered_credits,
+       SUM(credits_adjustment_cloud_services) AS signed_adjustment,
+       SUM(credits_billed) AS billed_credits
+FROM SNOWFLAKE.ACCOUNT_USAGE.METERING_DAILY_HISTORY
+WHERE usage_date >= DATEADD(day, -30, $report_end)
+  AND usage_date < $report_end
+GROUP BY 1, 2
+ORDER BY usage_date DESC, billed_credits DESC;
 ```
 
-The first question is: where is the consumption coming from? `CREDITS_USED` measures metered usage; `CREDITS_BILLED` incorporates applicable adjustments. Neither is a direct currency amount, and these views do not include every storage or contract charge. Reconcile with the organization's billing source before reporting actual spend.
+Add the signed cloud services adjustment to metered credits once to reconcile billed credits. Prices can vary by service. Section 55.10 shows how to verify monetary charges.
 
-------------------------------------------------------------------------
+## 55.6 Monthly credit trend
 
-## 55.6 Monthly Credit Trend
+Use six completed calendar months to avoid a partial current month and the 365-day retention boundary. When using a historical report date, confirm the start of the window is still available.
 
-``` sql
-SELECT
-    DATE_TRUNC('month', usage_date) AS usage_month,
-    service_type,
-    ROUND(SUM(credits_used), 2) AS credits_used
-FROM snowflake.account_usage.metering_daily_history
-WHERE usage_date >= DATEADD('month', -12, CURRENT_DATE())
-GROUP BY usage_month, service_type
-ORDER BY usage_month, credits_used DESC;
+```sql
+SELECT DATE_TRUNC('month', usage_date) AS usage_month, service_type,
+       COUNT(DISTINCT usage_date) AS days_with_records,
+       SUM(credits_used) AS metered_credits,
+       SUM(credits_billed) AS billed_credits
+FROM SNOWFLAKE.ACCOUNT_USAGE.METERING_DAILY_HISTORY
+WHERE usage_date >= DATEADD(month, -6, DATE_TRUNC('month', $report_end))
+  AND usage_date < DATE_TRUNC('month', $report_end)
+GROUP BY 1, 2
+ORDER BY usage_month, billed_credits DESC;
 ```
 
-Use this to detect structural changes in consumption.
+A service can be inactive on some days. Check the account calendar and source freshness before assuming missing rows mean zero usage. Compare daily rates as well as totals when month lengths differ.
 
-------------------------------------------------------------------------
+## 55.7 Warehouse cost attribution
 
-## 55.7 Warehouse Cost Attribution
-
-``` sql
-SELECT
-    warehouse_name,
-    ROUND(SUM(credits_used), 2) AS credits_used
-FROM snowflake.account_usage.warehouse_metering_history
-WHERE start_time >= DATEADD('day', -30, CURRENT_TIMESTAMP())
-GROUP BY warehouse_name
-ORDER BY credits_used DESC;
+```sql
+SELECT warehouse_id, warehouse_name,
+       SUM(credits_used_compute) AS compute_credits,
+       SUM(credits_used_cloud_services) AS cloud_credits,
+       SUM(credits_used) AS metered_credits
+FROM SNOWFLAKE.ACCOUNT_USAGE.WAREHOUSE_METERING_HISTORY
+WHERE start_time >= DATEADD(day, -30, $report_end)
+  AND start_time < $report_end
+GROUP BY 1, 2
+ORDER BY compute_credits DESC;
 ```
 
-This creates a **metered warehouse credit** leaderboard, not a final invoice or precise per-query chargeback. Warehouse cloud-services credits and daily billing adjustments can affect reconciliation; do not sum this result with account-wide daily metering as if they were disjoint costs.
-
-------------------------------------------------------------------------
+Keep the warehouse ID when following renames or recreations. Compute can lag by three hours and cloud services by six. This report includes metered cloud services before the account-level daily adjustment.
 
 ## 55.8 Cost Attribution Requires Ownership
 
@@ -152,7 +103,7 @@ team, owner, workload type, cost center, and criticality metadata.
 
 Example naming:
 
-``` text
+```text
 PROD_ETL_PATIENT360_WH
 PROD_BI_FINANCE_WH
 DEV_DS_EXPERIMENT_WH
@@ -160,138 +111,154 @@ DEV_DS_EXPERIMENT_WH
 
 ------------------------------------------------------------------------
 
-## 55.9 Tags for FinOps
+## 55.9 Object tags and query tags
 
-Recommended dimensions include:
+Use object tags for durable dimensions such as environment, cost center and owner. Use a session QUERY_TAG to identify the application or job using shared compute. Restore the prior value before a pooled connection is reused. Exclude personal information, tokens and sensitive literals.
 
-``` text
-ENVIRONMENT
-APPLICATION
-TEAM
-COST_CENTER
-BUSINESS_UNIT
-OWNER
-WORKLOAD_TYPE
-DATA_CLASSIFICATION
+Keep a dated owner mapping and an explicit unallocated category. A name or tag recorded today may differ from ownership during the billing period.
+
+## 55.10 Showback and chargeback
+
+Showback reports consumption to the responsible teams. Chargeback assigns monetary amounts using an agreed allocation policy. Agree on idle time, shared costs, untagged work and adjustments before issuing charges.
+
+For example, a warehouse consumes 100 compute credits. Team A has 60 attributed credits, Team B has 30 and 10 are idle. If the policy allocates idle time proportionally, A receives 60 + 10 × 60/90 = 66.67 credits and B receives 33.33. If idle cost stays with the platform, the split is 60, 30 and 10. Report the policy with the numbers.
+
+**Optional billing check.** Replace the account locator and region. If switching accounts, repeat the session setup. Keep currencies and adjustment lines separate.
+
+```sql
+SELECT DATE_TRUNC('month', usage_date) AS usage_month,
+       currency, billing_type, rating_type, service_type, is_adjustment,
+       SUM(usage_in_currency) AS amount
+FROM SNOWFLAKE.ORGANIZATION_USAGE.USAGE_IN_CURRENCY_DAILY
+WHERE account_locator = '<ACCOUNT_LOCATOR>'
+  AND region = '<REGION>'
+  AND usage_date >= DATEADD(month, -3, DATE_TRUNC('month', $report_end))
+  AND usage_date < DATE_TRUNC('month', $report_end)
+GROUP BY 1, 2, 3, 4, 5, 6
+ORDER BY 1, 2, 3, 4, 5, 6;
 ```
 
-Tags become increasingly valuable as the Snowflake estate grows.
+The view can lag by 72 hours. Figures can change until month close. Reconcile the reviewed amount to the statement before chargeback. If reseller terms restrict access, use the authorized billing statement.
 
-------------------------------------------------------------------------
+## 55.11 Daily warehouse baseline
 
-## 55.10 Showback vs. Chargeback
+Compare the latest completed day with the four preceding matching weekdays. The query uses warehouse IDs and counts actual baseline observations.
 
-**Showback** makes consumption visible to teams without internal
-billing.
-
-**Chargeback** allocates actual cost to responsible business units or
-cost centers.
-
-Showback is often a useful first step before chargeback.
-
-------------------------------------------------------------------------
-
-## 55.11 Daily Warehouse Baseline
-
-``` sql
-SELECT
-    DATE_TRUNC('day', start_time) AS usage_day,
-    warehouse_name,
-    ROUND(SUM(credits_used), 2) AS credits
-FROM snowflake.account_usage.warehouse_metering_history
-WHERE start_time >= DATEADD('day', -30, CURRENT_TIMESTAMP())
-GROUP BY usage_day, warehouse_name
-ORDER BY usage_day DESC, credits DESC;
+```sql
+WITH daily AS (
+    SELECT warehouse_id, TO_DATE(start_time) AS usage_day,
+           SUM(credits_used_compute) AS compute_credits
+    FROM SNOWFLAKE.ACCOUNT_USAGE.WAREHOUSE_METERING_HISTORY
+    WHERE start_time >= DATEADD(day, -29, $report_end)
+      AND start_time < $report_end
+    GROUP BY 1, 2
+), comparison AS (
+    SELECT warehouse_id,
+           MAX(IFF(usage_day = DATEADD(day, -1, $report_end),
+                   compute_credits, NULL)) AS observed,
+           AVG(IFF(usage_day < DATEADD(day, -1, $report_end),
+                   compute_credits, NULL)) AS baseline,
+           COUNT(IFF(usage_day < DATEADD(day, -1, $report_end),
+                     compute_credits, NULL)) AS baseline_days
+    FROM daily
+    WHERE DAYOFWEEKISO(usage_day) = DAYOFWEEKISO(DATEADD(day, -1, $report_end))
+    GROUP BY warehouse_id
+)
+SELECT warehouse_id, observed, baseline, baseline_days,
+       observed - baseline AS change_credits,
+       ROUND(100 * (observed - baseline) / NULLIF(baseline, 0), 2) AS change_pct,
+       CASE WHEN observed IS NULL THEN 'CHECK ACTIVITY'
+            WHEN baseline_days < 4 OR baseline = 0 THEN 'REVIEW BASELINE'
+            WHEN observed >= baseline * 1.5 AND observed - baseline >= 25
+              THEN 'INVESTIGATE'
+            ELSE 'WITHIN RULE' END AS review_status
+FROM comparison
+ORDER BY change_credits DESC NULLS LAST;
 ```
 
-Baselines distinguish normal high consumption from unexpected high
-consumption.
+## 55.12 Detect warehouse cost spikes
 
-------------------------------------------------------------------------
+Check new or retired warehouses, missing history and planned business events before routing an alert. A warehouse absent throughout the comparison window needs a separate inventory check. Month-end processing and holidays may need a different baseline.
 
-## 55.12 Detect Warehouse Cost Spikes
+## 55.13 Test the anomaly rule
 
-Compare current consumption with workload-specific historical baselines
-rather than evaluating a credit number in isolation.
+The sample requires at least 50% growth and 25 additional credits. Tune both thresholds to the workload.
 
-------------------------------------------------------------------------
+| Prior observations | Baseline | Observed | Expected result |
+|---:|---:|---:|---|
+| 4 | 100 | 150 | INVESTIGATE |
+| 4 | 10 | 20 | WITHIN RULE |
+| 3 | 100 | 180 | REVIEW BASELINE |
+| 4 | 0 | 60 | REVIEW BASELINE |
+| 4 | 100 | Missing | CHECK ACTIVITY |
 
-## 55.13 Percentage-Based Anomaly Detection
+## 55.14 Investigate the queries behind the spike
 
-A practical model compares current consumption with a recent baseline
-and alerts when the percentage difference exceeds a workload-specific
-threshold.
+Substitute the warehouse ID from section 55.11. Rank by attributed compute. The join adds elapsed time and scan volume without disclosing raw SQL.
 
-------------------------------------------------------------------------
+```sql
+SET target_wh_id = 12345;
 
-## 55.14 Investigate the Queries Behind the Spike
-
-``` sql
-SELECT
-    query_id,
-    user_name,
-    role_name,
-    warehouse_name,
-    query_type,
-    start_time,
-    total_elapsed_time,
-    bytes_scanned,
-    rows_produced,
-    query_text
-FROM snowflake.account_usage.query_history
-WHERE warehouse_name = 'PROD_ETL_WH'
-  AND start_time >= DATEADD('hour', -24, CURRENT_TIMESTAMP())
-ORDER BY total_elapsed_time DESC
+SELECT a.query_id, a.query_parameterized_hash,
+       a.credits_attributed_compute AS compute_credits,
+       COALESCE(a.credits_used_query_acceleration, 0) AS acceleration_credits,
+       q.execution_status, q.total_elapsed_time AS elapsed_ms,
+       q.queued_overload_time AS overload_ms, q.bytes_scanned
+FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_ATTRIBUTION_HISTORY a
+LEFT JOIN SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY q
+  ON q.query_id = a.query_id
+ AND q.start_time >= DATEADD(day, -1, $report_end)
+ AND q.start_time < $report_end
+WHERE a.warehouse_id = $target_wh_id
+  AND a.start_time >= DATEADD(day, -1, $report_end)
+  AND a.start_time < $report_end
+ORDER BY compute_credits DESC
 LIMIT 100;
 ```
 
-Look for new workloads, long-running queries, large scans, repeated
-queries, failures/retries, unexpected users, transformations, schedule
-changes, and concurrency changes.
+For frequent small queries, aggregate the full interval by parameterized hash before applying a limit. Compare execution count and credits per execution with a matched day. Confirm duplicate retries using scheduler run IDs.
 
-------------------------------------------------------------------------
+## 55.15 Where attribution differs from billing
 
-## 55.15 Cost Attribution Is Not Query Billing
+Concurrent queries share warehouse resources. Multiplying each elapsed time by the full warehouse rate double-counts overlapping work and can include queue time. Query attribution excludes idle compute. Query Acceleration is tracked separately. Adaptive Warehouse jobs use QUERY_METERING_HISTORY.
 
-Warehouse credits are consumed while compute is running, and multiple
-queries can execute concurrently.
+Query History can lag by 45 minutes. Treat missing joined details as unknown. A statement spanning midnight is selected by start time here, whereas warehouse metering reports hourly intervals. Keep any unexplained difference visible until reconciled.
 
-Do not assume query runtime multiplied by warehouse credit rate is always exact query-level billing. For query-level attribution, assess `SNOWFLAKE.ACCOUNT_USAGE.QUERY_ATTRIBUTION_HISTORY` where available and permitted, and document its coverage, latency, and exclusions. Query attribution and warehouse metering answer different questions; neither should be silently substituted for billed account totals.
+## 55.16 Estimate idle compute
 
-------------------------------------------------------------------------
-
-## 55.16 Idle Warehouse Waste
-
-Unnecessary warehouse runtime is one of the easiest forms of waste to
-identify.
-
-AUTO_SUSPEND is a fundamental control.
-
-------------------------------------------------------------------------
-
-## 55.17 Auto-Suspend
-
-``` sql
-ALTER WAREHOUSE DEV_WH
-SET AUTO_SUSPEND = 60;
+```sql
+WITH usage_by_wh AS (
+    SELECT warehouse_id, SUM(credits_used_compute) AS compute_credits,
+           CASE WHEN COUNT(credits_attributed_compute_queries) = COUNT(*)
+                THEN SUM(credits_used_compute) - SUM(credits_attributed_compute_queries)
+           END AS idle_credits
+    FROM SNOWFLAKE.ACCOUNT_USAGE.WAREHOUSE_METERING_HISTORY
+    WHERE start_time >= DATEADD(day, -7, $report_end)
+      AND start_time < $report_end
+    GROUP BY warehouse_id
+)
+SELECT warehouse_id, compute_credits, idle_credits,
+       ROUND(100 * idle_credits / NULLIF(compute_credits, 0), 2) AS idle_pct
+FROM usage_by_wh
+ORDER BY idle_credits DESC NULLS LAST;
 ```
 
-Choose values based on workload behavior rather than applying one value
-everywhere.
+The estimate remains NULL when a returned hour lacks attribution, including Adaptive Warehouses. Check for missing hours separately. A warm warehouse can protect latency. Prioritize large absolute idle consumption where faster suspension is compatible with service objectives.
 
-------------------------------------------------------------------------
+## 55.17 Inspect auto-suspend
 
-## 55.18 Auto-Resume
-
-``` sql
-ALTER WAREHOUSE DEV_WH
-SET AUTO_RESUME = TRUE;
+```sql
+SHOW WAREHOUSES
+  ->> SELECT "name", "state", "size", "auto_suspend", "auto_resume",
+             "min_cluster_count", "max_cluster_count", "scaling_policy"
+      FROM $1 ORDER BY "name";
 ```
 
-AUTO_RESUME and AUTO_SUSPEND provide a strong baseline control for many
-workloads.
+Compare settings with idle gaps, latency and the schedule. Inventory visibility depends on the current role. Test an approved change on one representative workload and record the prior configuration for rollback.
 
-------------------------------------------------------------------------
+## 55.18 Evaluate auto-resume
+
+Auto-resume allows submitted queries to restart a suspended standard warehouse. Frequent polling can therefore trigger repeated starts. Each standard warehouse start carries a 60-second minimum. Check client retries and health checks before shortening auto-suspend.
 
 ## 55.19 Do Not Optimize Auto-Suspend in Isolation
 
@@ -309,14 +276,17 @@ Evaluate warehouse size together with runtime and SLA.
 
 ------------------------------------------------------------------------
 
-## 55.21 Right-Sizing Test
+## 55.21 Right-sizing test
 
-Benchmark warehouse size, query runtime, credits consumed, queueing,
-concurrency, and SLA.
+Run the same input and concurrency mix under comparable cache conditions. Count successful, reconciled outputs. Include idle time and retries in the measured warehouse window. The example assumes 100 successful batches and a 12-minute P95 objective.
 
-The cheapest successful configuration may not be the smallest warehouse.
+| Candidate | Compute credits | Credits per batch | P95 duration | Decision |
+|---|---:|---:|---:|---|
+| Existing | 120 | 1.20 | 10 min | Baseline |
+| Smaller | 110 | 1.10 | 15 min | Reject on latency |
+| Tuned query | 96 | 0.96 | 9 min | Verify output and retry rate |
 
-------------------------------------------------------------------------
+The tuned query uses 20% fewer compute credits for equal output. Check other service charges before reporting monetary savings. Roll back if correctness, service levels or recovery requirements fail.
 
 ## 55.22 Oversized Warehouses
 
@@ -373,7 +343,7 @@ ownership.
 
 ------------------------------------------------------------------------
 
-## 55.28 Development vs. Production
+## 55.28 Development vs. Production
 
 Development commonly supports stricter cost controls.
 
@@ -394,19 +364,29 @@ Review account metering by service type instead of assuming warehouses represent
 
 ------------------------------------------------------------------------
 
-## 55.30 Find Major Service Consumers
+## 55.30 Find major service consumers
 
-``` sql
-SELECT
-    service_type,
-    ROUND(SUM(credits_used), 2) AS credits_used
-FROM snowflake.account_usage.metering_daily_history
-WHERE usage_date >= DATEADD('day', -30, CURRENT_DATE())
-GROUP BY service_type
-ORDER BY credits_used DESC;
+Compare two equal seven-day windows. The query includes all reported services so the team can separate warehouse from serverless changes.
+
+```sql
+WITH periods AS (
+    SELECT service_type,
+           SUM(IFF(usage_date < DATEADD(day, -7, $report_end),
+                   credits_billed, 0)) AS prior_credits,
+           SUM(IFF(usage_date >= DATEADD(day, -7, $report_end),
+                   credits_billed, 0)) AS recent_credits
+    FROM SNOWFLAKE.ACCOUNT_USAGE.METERING_DAILY_HISTORY
+    WHERE usage_date >= DATEADD(day, -14, $report_end)
+      AND usage_date < $report_end
+    GROUP BY service_type
+)
+SELECT service_type, prior_credits, recent_credits,
+       recent_credits - prior_credits AS change_credits
+FROM periods
+ORDER BY change_credits DESC;
 ```
 
-------------------------------------------------------------------------
+Check for missing dates before interpreting an absent service as zero. Investigate the largest positive changes with the service owner. A large stable service may contribute little to this week’s increase.
 
 ## 55.31 Automatic Clustering Cost
 
@@ -434,24 +414,15 @@ and whether query optimization could address the problem first.
 
 ------------------------------------------------------------------------
 
-## 55.34 Snowpipe Cost Optimization
+## 55.34 Snowpipe cost optimization
 
-Review file size, frequency, file count, latency requirements, pipeline
-architecture, and duplicate/retry behavior.
+For file-based Snowpipe ingestion, calculate credits from billable gigabytes and the applicable rate. CSV, JSON and XML use uncompressed size. Avro, ORC and Parquet use size in storage. For example, 80 GB of compressed CSV expanding to 400 GB plus 50 GB of Parquet represents 450 billable GB.
 
-Cost optimization must be balanced with ingestion latency.
+File count and cadence can affect processing latency. Consolidating files without changing billable volume does not itself reduce the per-GB ingestion charge. Check replayed inputs and separately billed services. Evaluate Snowpipe Streaming under its own pricing rules.
 
-------------------------------------------------------------------------
+## 55.35 Dynamic table FinOps
 
-## 55.35 Dynamic Table FinOps
-
-Review refresh frequency, target lag, change volume, query complexity,
-refresh mode, and dependency graph.
-
-Do not configure freshness significantly beyond actual business
-requirements.
-
-------------------------------------------------------------------------
+Compare refresh warehouse credits, cloud services checks and materialized storage. Review target lag against actual downstream freshness, refresh mode, changed rows and dependency chains. A tighter target can increase scheduling and refresh work even if the business gains no useful freshness. Verify downstream delivery times after changing the refresh policy.
 
 ## 55.36 Storage FinOps
 
@@ -518,7 +489,7 @@ solely around cache behavior.
 
 ## 55.43 Cost Anomaly Investigation Runbook
 
-``` text
+```text
 STEP 1  Confirm the increase
 STEP 2  Determine service type
 STEP 3  Determine time window
@@ -543,18 +514,11 @@ STEP 20 Add preventive control
 
 ------------------------------------------------------------------------
 
-## 55.44 Emergency Cost Containment
+## 55.44 Emergency cost containment
 
-Possible actions depend on business impact.
+Confirm whether the increase is expected, which users depend on the workload and whether the backlog can be replayed. For an accidental retry storm, pause the duplicate submission source through the authorized owner. Auto-resume can undo a manual warehouse suspension when another request arrives.
 
-``` sql
-ALTER WAREHOUSE DEV_WH SUSPEND;
-```
-
-Before production action, determine customer impact, pipeline impact,
-SLA, recovery implications, and dependencies.
-
-------------------------------------------------------------------------
+If interruption is necessary, record approval, running work, replay checkpoints and the rollback owner. Follow Chapter 54 for monitor checks and recovery. Verify successful outputs, backlog clearance and the post-change rate before closing the incident.
 
 ## 55.45 Recent Change Investigation
 
@@ -576,21 +540,29 @@ Thresholds should be workload-specific.
 
 ------------------------------------------------------------------------
 
-## 55.47 Cost per Business Unit
+## 55.47 Define a useful denominator
 
-Where meaningful, track cost per application, customer, pipeline,
-dashboard, TB processed, million records, or business transaction.
+For a pipeline, use the count of distinct business batches delivered correctly by the deadline. Deduplicate retries by batch ID. Include failed attempts and idle time in the cost numerator. Align both measurements to the same workload, interval and account.
 
-------------------------------------------------------------------------
+For a dedicated warehouse, divide its compute credits by successful batches. For a shared warehouse, use the agreed allocation from section 55.10. Report a zero denominator as undefined and investigate the delivery failure.
 
-## 55.48 Unit Economics
+## 55.48 Measure unit economics
 
-FinOps should evaluate both total cost and cost per unit of business
-value.
+The following exercise uses synthetic data. Replace the fixture with reconciled warehouse totals and successful batch counts for a real assessment.
 
-Absolute cost can increase while efficiency improves.
+```sql
+WITH deliveries AS (
+    SELECT column1 AS period_label, column2 AS compute_credits,
+           column3 AS successful_batches
+    FROM VALUES ('baseline', 120, 100), ('current', 144, 150), ('outage', 12, 0)
+)
+SELECT period_label, compute_credits, successful_batches,
+       ROUND(compute_credits / NULLIF(successful_batches, 0), 3) AS credits_per_batch
+FROM deliveries
+ORDER BY period_label;
+```
 
-------------------------------------------------------------------------
+Expect 1.20, 0.96 and NULL. Total compute rises 20% while volume rises 50%. Credits per batch fall 20%. At baseline efficiency, 150 batches would have consumed 180 credits. The 36-credit difference is estimated avoided consumption. Actual consumption increased by 24 credits.
 
 ## 55.49 Forecasting
 
@@ -600,21 +572,17 @@ features, migrations, and DR expansion.
 
 ------------------------------------------------------------------------
 
-## 55.50 Forecast Scenario
+## 55.50 Forecast scenario
 
-If current usage is 20,000 credits/month, expected workload growth is
-20%, and a new project adds 3,000 credits/month:
+Assume a 20,000-credit monthly baseline. A new project adds 3,000 credits independently of growth in existing workloads.
 
-``` text
-20,000 × 1.20 = 24,000
+| Scenario | Existing workload growth | Monthly credits |
+|---|---:|---:|
+| Low | 10% | 25,000 |
+| Expected | 20% | 27,000 |
+| High | 30% | 29,000 |
 
-24,000 + 3,000 = 27,000 credits/month
-```
-
-Add appropriate uncertainty rather than treating the estimate as
-guaranteed consumption.
-
-------------------------------------------------------------------------
+The expected case is 20,000 × 1.20 + 3,000 = 27,000. Check that the new project is absent from the historical baseline. Forecast storage and transfer separately, then apply the correct prices by service. Track actuals against the forecast and explain variance by volume, unit efficiency and rate changes.
 
 ## 55.51 Optimization Backlog
 
@@ -625,21 +593,11 @@ Prioritize high-saving, low-risk, low-effort opportunities first.
 
 ------------------------------------------------------------------------
 
-## 55.52 Optimization Validation
+## 55.52 Validate an optimization
 
-Every optimization should have:
+Record the owner, input volume, service levels, candidate change and rollback threshold before testing. Compare equivalent windows and include all affected services. Verify row counts, reconciliation totals and successful deliveries.
 
-``` text
-Before
-   ↓
-Change
-   ↓
-After
-```
-
-Measure credits, runtime, latency, queueing, failures, storage, and SLA.
-
-------------------------------------------------------------------------
+For example, if warehouse compute falls by 40 credits but acceleration grows by 15 credits, the net change across those two components is a 25-credit reduction. Verify actual charges at the applicable rates before claiming financial savings. Avoid counting the acceleration credits twice.
 
 ## 55.53 Do Not Move Cost Somewhere Else
 
@@ -650,7 +608,7 @@ optimization.
 
 ------------------------------------------------------------------------
 
-## 55.54 Cost vs. Reliability
+## 55.54 Cost vs. Reliability
 
 Replication, recovery protection, workload isolation, production
 capacity, and retention can intentionally purchase reliability.
@@ -659,7 +617,7 @@ Do not automatically classify these costs as waste.
 
 ------------------------------------------------------------------------
 
-## 55.55 Cost vs. Performance
+## 55.55 Cost vs. Performance
 
 The optimization target is the lowest sustainable cost that meets
 required service levels.
@@ -675,7 +633,7 @@ anomalies, savings, and optimization backlog.
 
 ------------------------------------------------------------------------
 
-## 55.57 Executive Dashboard vs. Engineering Dashboard
+## 55.57 Executive Dashboard vs. Engineering Dashboard
 
 Executive dashboards emphasize spend, forecast, budget variance,
 allocation, savings, and anomalies.
@@ -688,7 +646,7 @@ expensive workloads.
 
 ## 55.58 Weekly FinOps Review
 
-``` text
+```text
 [ ] Account credit trend
 [ ] Top warehouse consumers
 [ ] Cost anomalies
@@ -705,7 +663,7 @@ expensive workloads.
 
 ## 55.59 Monthly FinOps Review
 
-``` text
+```text
 [ ] Actual vs. forecast
 [ ] Actual vs. budget
 [ ] Cost by application
@@ -742,7 +700,7 @@ Cost management is shared responsibility.
 
 ## 55.61 Production Governance Standards
 
-``` text
+```text
 Every warehouse has an owner.
 Every production warehouse has auto-suspend reviewed.
 Every workload has an environment classification.
@@ -779,7 +737,7 @@ Optimizations have before/after measurements.
 
 ## 55.63 SRE/DBRE FinOps Checklist
 
-``` text
+```text
 [ ] Account credit baseline established
 [ ] Service-level consumption monitored
 [ ] Warehouse consumption monitored
@@ -806,103 +764,32 @@ Optimizations have before/after measurements.
 
 ------------------------------------------------------------------------
 
-## 55.64 FinOps Decision Tree
+## 55.64 FinOps decision guide
 
-``` text
-Cost Increased
-      |
-      v
-Expected business growth?
-      |
-  +---+---+
-  |       |
- Yes      No
-  |       |
-Check     v
-unit    Which cost domain?
-economics |
-          +----------+----------+----------+
-          |          |          |          |
-       Warehouse  Serverless  Storage   Transfer
-          |          |          |
-          v          v          v
-       Which WH?  Which svc? Which data?
-          |
-          v
-       Who owns it?
-          |
-          v
-       What changed?
-          |
-          v
-       Useful work?
-          |
-      +---+---+
-      |       |
-     Yes      No
-      |       |
-Optimize   Eliminate
-efficiency   waste
-      |
-      v
-Validate SLA
-      |
-      v
-Measure savings
-      |
-      v
-Update baseline
-```
+| Observation | First investigation |
+|---|---|
+| Charges rise while billed credits stay flat | Check price mix, contract adjustments, storage and transfer. |
+| Credits rise but credits per batch fall | Verify business volume and revise the forecast. |
+| Compute rises while executions stay flat | Check idle intervals, resizing, scanned bytes and spill. |
+| Executions rise without new business output | Review retries, schedules and duplicate refreshes. |
+| Serverless credits rise | Identify the service, owner and change in input or refresh volume. |
+| Reported savings coincide with missed deadlines | Revert or redesign the change and remeasure. |
 
-------------------------------------------------------------------------
+## 55.65 Production FinOps scenario
 
-## 55.65 Production FinOps Scenario
+A matched account **metered compute** report rises from 18,000 to 27,000 credits. The development warehouse DEV_ANALYTICS_WH increases from 800 to 4,500 compute credits over the same periods. Exclude cloud services adjustments and currency from this comparison.
 
-Assume monthly Snowflake consumption increases from 18,000 credits to
-27,000 credits, a 50% increase.
+| Scope | Prior | Current | Change |
+|---|---:|---:|---:|
+| Development warehouse | 800 | 4,500 | +3,700 |
+| Remaining compute | 17,200 | 22,500 | +5,300 |
+| Account compute | 18,000 | 27,000 | +9,000 |
 
-Investigation identifies increased warehouse and serverless consumption.
+Account compute grew 50%. The development warehouse explains 41.1% of that increase. Keep the remaining 5,300 credits open for investigation. For this comparison use SUM(credits_used_compute) in the daily metering report and compare with warehouse compute over identical dates.
 
-`DEV_ANALYTICS_WH` increased from approximately 800 to 4,500
-credits/month.
+A release introduced experiments, resized the warehouse from Medium to 2X-Large and disabled auto-suspend. Use section 55.16 to separate idle compute from query growth. Confirm whether the larger size improves successful throughput. Test a suitable idle threshold and an alternative size independently.
 
-Query and configuration review identifies:
-
-``` text
-New experimentation workload
-+
-Warehouse resized from MEDIUM to 2X-LARGE
-+
-AUTO_SUSPEND disabled
-```
-
-The issues are:
-
-``` text
-Oversized warehouse
-+
-Idle runtime
-+
-Uncontrolled development workload
-```
-
-Remediation:
-
-``` text
-Right-size warehouse
-        ↓
-Enable appropriate auto-suspend
-        ↓
-Apply development cost controls
-        ↓
-Assign workload owner
-        ↓
-Create anomaly alert
-        ↓
-Monitor next billing cycle
-```
-
-------------------------------------------------------------------------
+Assign the remaining increase by service and owner. Validate both account totals and unit costs after rollout. Document any approved growth, then revise forecasts and alert thresholds.
 
 ## 55.66 FinOps Maturity Model
 
@@ -930,13 +817,13 @@ attribution, and proactive optimization exist.
 
 The goal is to move from:
 
-``` text
+```text
 Why did our Snowflake bill increase?
 ```
 
 to:
 
-``` text
+```text
 We know where consumption is growing,
 why it is growing,
 who owns it,
@@ -959,7 +846,7 @@ and whether it is delivering value.
 9.  Workload isolation improves operations and attribution.
 10. Serverless services must be included in FinOps.
 11. Storage is part of the FinOps model.
-12. Failed, retried, and duplicate workloads are forms of waste.
+12. Review failed and repeated work for avoidable retries and duplicate outputs.
 13. Query optimization can reduce compute consumption.
 14. Temporary resources require lifecycle governance.
 15. Unit economics can be more meaningful than absolute cost.
@@ -1002,4 +889,18 @@ After completing this chapter, you should be able to:
 -   Define SRE/DBRE FinOps governance.
 -   Respond systematically to Snowflake cost anomalies.
 
-**Chapter 55 --- Snowflake FinOps & Cost Optimization: Complete**
+### Snowflake documentation
+
+- [Daily metering](https://docs.snowflake.com/en/sql-reference/account-usage/metering_daily_history)
+- [Warehouse metering](https://docs.snowflake.com/en/sql-reference/account-usage/warehouse_metering_history)
+- [Query attribution](https://docs.snowflake.com/en/sql-reference/account-usage/query_attribution_history)
+- [Usage in currency](https://docs.snowflake.com/en/sql-reference/organization-usage/usage_in_currency_daily)
+- [Warehouse settings](https://docs.snowflake.com/en/sql-reference/sql/show-warehouses)
+- [Query history](https://docs.snowflake.com/en/sql-reference/account-usage/query_history)
+- [Cost allocation](https://docs.snowflake.com/en/user-guide/cost-attributing)
+- [Warehouse billing](https://docs.snowflake.com/en/user-guide/warehouses-overview)
+- [Snowpipe costs](https://docs.snowflake.com/en/user-guide/data-load-snowpipe-billing)
+- [Dynamic table costs](https://docs.snowflake.com/en/user-guide/dynamic-tables-cost)
+- [Storage costs](https://docs.snowflake.com/en/user-guide/cost-understanding-data-storage)
+
+Next up is [Chapter 56 — Snowflake Time Travel](56-snowflake-time-travel.md).
