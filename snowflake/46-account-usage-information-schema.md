@@ -1,5 +1,16 @@
 # 46 — ACCOUNT_USAGE & INFORMATION_SCHEMA
 
+**Review status:** Technical documentation and SQL reviewed statically; live SQL execution deferred.
+
+## Learning objectives
+
+- Choose a metadata interface based on scope, latency, retention and access.
+- Query performance, compute, storage, pipeline and security metadata using documented columns.
+- Interpret delayed, missing and historical records without treating them as real-time truth.
+- Build least-privilege monitoring and run a bounded metadata experiment.
+
+Prerequisites: Chapters 43–45, an approved monitoring warehouse, and appropriate database roles and object privileges. Examples use synthetic data and illustrative warehouse names. Query text, error messages, usernames, filenames and lineage can be sensitive; restrict collection and exports.
+
 ## Overview
 
 Operating Snowflake in production requires more than running SQL against application tables.
@@ -147,7 +158,18 @@ This is a useful mental model, but exact behavior varies by view or function.
 
 Two interfaces may expose related information while differing in scope, latency, retention, privileges, columns, row limits, function parameters, and deleted-object handling.
 
-Always validate the exact interface being used.
+Use this comparison as a starting point:
+
+| Characteristic | ACCOUNT_USAGE | INFORMATION_SCHEMA |
+|---|---|---|
+| Scope | Account-level historical views | Database object metadata plus functions whose scope varies |
+| Freshness | View-specific ingestion delay | Generally more immediate, function-specific limitations |
+| Historical query history | 365 days | 7 days |
+| Dropped objects | Many object views retain deletion metadata | Current object metadata generally excludes dropped objects |
+| Visibility | Granted SNOWFLAKE database roles or imported privileges | Current role and function-specific authorization |
+| Row limits | SQL filtering and view semantics | Some functions cap returned rows |
+
+Account Usage is account-wide, not an organization-wide billing report. Information Schema object views are database-scoped, but some table functions, such as QUERY_HISTORY, can return account activity subject to privileges. Check each interface.
 
 ---
 
@@ -163,8 +185,10 @@ FROM SNOWFLAKE.ACCOUNT_USAGE.<view>;
 Example:
 
 ```sql
-SELECT *
-FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY;
+SELECT query_id, start_time, warehouse_name, execution_status
+FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
+WHERE start_time >= DATEADD(hour, -1, CURRENT_TIMESTAMP())
+LIMIT 100;
 ```
 
 Use explicit column lists in production tooling rather than relying on `SELECT *`.
@@ -229,15 +253,15 @@ SELECT
     total_elapsed_time,
     execution_time,
     bytes_scanned,
-    rows_produced,
+    rows_written_to_result,
     execution_status,
-    query_text
+    query_tag
 FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
 WHERE start_time >= DATEADD(hour, -1, CURRENT_TIMESTAMP())
 ORDER BY start_time DESC;
 ```
 
-Before standardizing this query, verify current column definitions and telemetry latency.
+QUERY_HISTORY may lag up to 45 minutes and retains one year. TIMESTAMP_LTZ displays times in the session timezone. ROWS_WRITTEN_TO_RESULT describes the result object; for DML use ROWS_INSERTED/UPDATED/DELETED instead of interpreting result rows as affected rows. ROWS_PRODUCED is deprecated. Query tag is preferred over exporting raw query text.
 
 ---
 
@@ -245,7 +269,7 @@ Before standardizing this query, verify current column definitions and telemetry
 
 ## 12. Important Operational Detail
 
-Timing fields may use units such as milliseconds. Always verify units.
+QUERY_HISTORY total_elapsed_time, compilation_time, execution_time, queue times and transaction_blocked_time are milliseconds. Query retry and fault-handling timings may overlap other measured time, so do not sum them blindly.
 
 For human-readable reporting, convert explicitly when the source field is documented in milliseconds:
 
@@ -267,10 +291,10 @@ SELECT
     total_elapsed_time / 1000.0 AS elapsed_seconds,
     execution_time / 1000.0 AS execution_seconds,
     bytes_scanned,
-    query_text
+    query_tag
 FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
 WHERE start_time >= DATEADD(hour, -24, CURRENT_TIMESTAMP())
-  AND execution_status = 'SUCCESS'
+  AND execution_status = 'success'
 ORDER BY total_elapsed_time DESC
 LIMIT 20;
 ```
@@ -292,14 +316,14 @@ SELECT
     start_time,
     error_code,
     error_message,
-    query_text
+    query_tag
 FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
 WHERE start_time >= DATEADD(hour, -24, CURRENT_TIMESTAMP())
-  AND execution_status = 'FAIL'
+  AND execution_status IN ('fail', 'incident')
 ORDER BY start_time DESC;
 ```
 
-Use this to identify repeated failures and common error patterns.
+Account Usage documents success, fail and incident states; Information Schema table functions use different failure status names. Canceled queries are identified using error_message (SQL execution canceled), not a separate Account Usage execution status. Restrict error-text export since messages may include sensitive content.
 
 ---
 
@@ -391,13 +415,13 @@ SELECT
     queued_overload_time,
     queued_provisioning_time,
     queued_repair_time,
-    query_text
+    query_tag
 FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
 WHERE start_time >= DATEADD(hour, -4, CURRENT_TIMESTAMP())
 ORDER BY queued_overload_time DESC;
 ```
 
-Validate exact column names and units against current Snowflake documentation before making this a production runbook query.
+All timing columns above are in milliseconds. Also inspect TRANSACTION_BLOCKED_TIME for concurrent DML and COMPILATION_TIME for planning. Do not treat either as warehouse overload. For acute incidents use Query History in Snowsight or recent Information Schema functions.
 
 ---
 
@@ -411,7 +435,7 @@ SELECT
     warehouse_name,
     bytes_scanned,
     execution_time,
-    query_text
+    query_tag
 FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
 WHERE start_time >= DATEADD(day, -1, CURRENT_TIMESTAMP())
 ORDER BY bytes_scanned DESC
@@ -428,7 +452,7 @@ High bytes scanned can identify expensive workloads, but a legitimate full-table
 
 Query history can expose bytes spilled to local storage and bytes spilled to remote storage.
 
-Remote spill is especially important during performance investigations.
+Substantial remote spill is especially important during performance investigations. QAS can introduce a small remote-storage spill value even if acceleration is not used; corroborate material spill with operator-level evidence.
 
 ---
 
@@ -443,13 +467,13 @@ SELECT
     bytes_spilled_to_local_storage,
     bytes_spilled_to_remote_storage,
     execution_time,
-    query_text
+    query_tag
 FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
 WHERE start_time >= DATEADD(day, -1, CURRENT_TIMESTAMP())
 ORDER BY bytes_spilled_to_remote_storage DESC;
 ```
 
-Validate exact current columns before operational use.
+The displayed spill columns are bytes; execution_time is milliseconds. Compare equivalent query families, cache conditions, warehouse size and QAS configuration.
 
 ---
 
@@ -500,7 +524,13 @@ dashboard=finance-summary
 environment=prod
 ```
 
-Then telemetry can be grouped by workload rather than only by username.
+Then telemetry can be grouped by workload rather than only by username. Example in a disposable session:
+
+```sql
+ALTER SESSION SET QUERY_TAG = 'service=claims-api;environment=test';
+```
+
+Do not store patient identifiers or secrets in tags. Reset the prior parameter setting before connection-pool reuse, or close the disposable session.
 
 ---
 
@@ -555,9 +585,24 @@ ORDER BY 1, 2;
 
 ## 30. Understand the Columns
 
-Warehouse metering may expose multiple credit-related metrics. Do not assume every credit field represents the same component.
+WAREHOUSE_METERING_HISTORY reports hourly usage by warehouse. CREDITS_USED = compute plus cloud-services usage before cloud-services billing adjustments, not necessarily the final billed credits. CREDITS_USED_COMPUTE includes idle compute; CREDITS_ATTRIBUTED_COMPUTE_QUERIES excludes idle time. To calculate idle compute:
 
-Understand compute credits, cloud services credits, and total reported usage according to the current Snowflake view definition.
+```sql
+SELECT warehouse_id, warehouse_name,
+       SUM(credits_used_compute) AS compute_credits,
+       SUM(credits_used_cloud_services) AS cloud_services_credits,
+       CASE WHEN COUNT(credits_attributed_compute_queries) = COUNT(*)
+            THEN SUM(credits_used_compute) -
+                 SUM(credits_attributed_compute_queries)
+       END AS idle_compute_credits
+FROM SNOWFLAKE.ACCOUNT_USAGE.WAREHOUSE_METERING_HISTORY
+WHERE start_time >= DATEADD(day, -7, CURRENT_DATE())
+  AND end_time <= CURRENT_DATE()
+GROUP BY warehouse_id, warehouse_name
+ORDER BY compute_credits DESC;
+```
+
+Compute latency can be three hours, cloud services and query attribution six hours. Adaptive Warehouse query attribution is NULL; missing values are not zero. Use METERING_DAILY_HISTORY for billed credits after adjustments, and separate QAS/serverless histories for feature charges rather than counting them as warehouse compute. Use aligned complete hourly windows and a consistent timezone. Earlier credits_used examples show reported usage, not final billing.
 
 ---
 
@@ -583,7 +628,18 @@ This is especially useful for concurrency analysis.
 
 Look for metrics describing running load, queued load, provisioning, and blocking.
 
-Exact fields and semantics should be validated against current Snowflake documentation.
+For example:
+
+```sql
+SELECT start_time, end_time, warehouse_name, avg_running,
+       avg_queued_load, avg_queued_provisioning, avg_blocked
+FROM SNOWFLAKE.ACCOUNT_USAGE.WAREHOUSE_LOAD_HISTORY
+WHERE start_time >= DATEADD(day, -1, CURRENT_TIMESTAMP())
+  AND warehouse_name = 'BI_WH'
+ORDER BY start_time;
+```
+
+Each five-minute interval is average query occupancy (time-weighted), not CPU utilization or peak simultaneous queries. The view can lag three hours. Compare queue types and query history before changing capacity.
 
 ---
 
@@ -605,7 +661,7 @@ Snowflake exposes storage telemetry through Account Usage views.
 
 Use these to monitor database storage, stage storage, Fail-safe related storage, Time Travel effects, and growth trends.
 
-Exact available views and fields should be checked against current documentation.
+Use STORAGE_USAGE for account-level daily storage; DATABASE_STORAGE_USAGE_HISTORY for database daily averages; TABLE_STORAGE_METRICS for table-level billed storage categories. Different aggregation levels and snapshots are not additive. Include stage and specialized storage categories where applicable; do not assume logical row counts equal compressed, billed bytes.
 
 ---
 
@@ -613,7 +669,19 @@ Exact available views and fields should be checked against current documentation
 
 ## 35. Operational Question
 
-If Snowflake storage increases significantly, investigate database growth, new tables, clones, retention, stages, data loading, and deleted data.
+If Snowflake storage increases significantly, investigate database growth, clones, retention, stages and deleted data. Example for standard database storage daily averages:
+
+```sql
+SELECT usage_date, database_id, database_name,
+       average_database_bytes / POWER(1024, 3) AS database_gib,
+       average_failsafe_bytes / POWER(1024, 3) AS failsafe_gib
+FROM SNOWFLAKE.ACCOUNT_USAGE.DATABASE_STORAGE_USAGE_HISTORY
+WHERE usage_date >= DATEADD(day, -30, CURRENT_DATE())
+  AND usage_date < CURRENT_DATE()
+ORDER BY usage_date DESC, database_gib DESC;
+```
+
+Average database bytes includes Time Travel; Fail-safe is separate. Hybrid table and archive-tier columns may need separate analysis. These are daily averages, not instantaneous sizes, and do not sum them across days to describe current capacity.
 
 ---
 
@@ -623,7 +691,18 @@ If Snowflake storage increases significantly, investigate database growth, new t
 
 Account-level table storage telemetry can help identify large tables and storage growth.
 
-Use current Snowflake storage views rather than estimating only from logical row counts.
+Use table storage categories and stable ID rather than only logical row counts:
+
+```sql
+SELECT id, table_catalog, table_schema, table_name, table_dropped,
+       active_bytes, time_travel_bytes, failsafe_bytes, retained_for_clone_bytes
+FROM SNOWFLAKE.ACCOUNT_USAGE.TABLE_STORAGE_METRICS
+WHERE table_catalog = 'MY_DATABASE'
+ORDER BY active_bytes DESC NULLS LAST
+LIMIT 100;
+```
+
+Replace database name. Dropped tables may still incur storage cost, and table names can be reused; do not filter dropped rows out of cost investigations. Some Fail-safe records no longer retain names, so database-name filters can omit them. For account totals use dedicated storage history. Clone storage ownership and shared micro-partitions mean logical sizes are not additive. The view can lag 90 minutes.
 
 ---
 
@@ -644,7 +723,7 @@ WHERE table_schema <> 'INFORMATION_SCHEMA'
 ORDER BY bytes DESC;
 ```
 
-Validate which columns are available and how current their statistics are before treating them as real-time measurements.
+TABLES shows object metadata visible to the active role. ROW_COUNT and BYTES are metadata measures (BYTES represents bytes accessed by a scan), not complete billable storage including Time Travel, Fail-safe or clones. Use TABLE_STORAGE_METRICS for billed categories. Avoid assuming missing rows mean a table does not exist.
 
 ---
 
@@ -713,7 +792,15 @@ ACCOUNT_USAGE also exposes table-related metadata. This can be useful when broad
 
 Some Account Usage views include metadata about objects that were dropped.
 
-Operational tooling should understand deletion timestamps where applicable. Do not assume every returned object still exists.
+Object views such as ACCOUNT_USAGE.TABLES use DELETED to indicate dropped objects. For inventory:
+
+```sql
+SELECT table_id, table_catalog, table_schema, table_name, table_owner, created
+FROM SNOWFLAKE.ACCOUNT_USAGE.TABLES
+WHERE deleted IS NULL AND table_catalog = 'MY_DATABASE';
+```
+
+Account Usage may lag. Use SHOW/Information Schema for current verification; preserve IDs when tracking recreated objects. TABLE_STORAGE_METRICS uses TABLE_DROPPED, not DELETED.
 
 ---
 
@@ -749,7 +836,16 @@ These are essential for RBAC audits.
 SNOWFLAKE.ACCOUNT_USAGE.GRANTS_TO_ROLES
 ```
 
-Use it to analyze privileges granted to account roles. Exact role models and columns should be validated against current Snowflake behavior.
+Inspect current recorded direct object grants:
+
+```sql
+SELECT grantee_name, privilege, granted_on, name, grant_option
+FROM SNOWFLAKE.ACCOUNT_USAGE.GRANTS_TO_ROLES
+WHERE deleted_on IS NULL AND grantee_name = 'APP_READER'
+ORDER BY granted_on, name, privilege;
+```
+
+Replace role name. This is direct grant evidence, not effective access; investigate inherited roles, database roles, secondary roles, PUBLIC, user-based grants and applicable policies. Verify current state with authorized SHOW GRANTS before making access changes.
 
 ---
 
@@ -761,7 +857,16 @@ Use it to analyze privileges granted to account roles. Exact role models and col
 SNOWFLAKE.ACCOUNT_USAGE.GRANTS_TO_USERS
 ```
 
-This can support user-to-role analysis.
+Example of active recorded account-role assignments:
+
+```sql
+SELECT grantee_name, role, granted_by, expires_on
+FROM SNOWFLAKE.ACCOUNT_USAGE.GRANTS_TO_USERS
+WHERE deleted_on IS NULL
+  AND (expires_on IS NULL OR expires_on > CURRENT_TIMESTAMP());
+```
+
+Revoked grants retain historical records; temporary grants may expire before DELETED_ON is updated. Allow two hours of ingestion delay. This view does not include non-account-role or direct privilege grants to users.
 
 ---
 
@@ -797,9 +902,7 @@ Effective access may be inherited through the hierarchy.
 
 Access History can help answer who accessed an object, which objects a query read or modified, and which columns were referenced.
 
-Availability and detail can depend on Snowflake edition and current feature behavior.
-
-Validate current requirements before building governance tooling around it.
+ACCESS_HISTORY requires Enterprise Edition or higher, retains one year and can lag three hours. It records supported object accesses, not every Query History statement. Missing entries cannot prove absence of access. Direct objects differ from underlying base objects, and modified-object lineage is separate.
 
 ---
 
@@ -809,7 +912,19 @@ Validate current requirements before building governance tooling around it.
 
 For unexpected access to a sensitive table, investigate query ID, user, role, time, source objects, columns, and downstream objects.
 
-Access history can provide stronger lineage evidence than query text alone.
+Access History can provide stronger lineage evidence than query text alone:
+
+```sql
+SELECT h.query_id, h.query_start_time, h.user_name,
+       f.value:objectName::STRING AS base_object
+FROM SNOWFLAKE.ACCOUNT_USAGE.ACCESS_HISTORY h,
+     LATERAL FLATTEN(input => h.base_objects_accessed) f
+WHERE h.query_start_time >= DATEADD(day, -7, CURRENT_TIMESTAMP())
+  AND f.value:objectName::STRING = 'MY_DATABASE.MY_SCHEMA.MY_TABLE'
+ORDER BY h.query_start_time DESC;
+```
+
+Replace object name with the exact recorded qualified identifier (use object ID where appropriate). For direct references inspect DIRECT_OBJECTS_ACCESSED and for writes OBJECTS_MODIFIED. Correlate by QUERY_ID with QUERY_HISTORY for active role. Nested arrays can multiply rows; do not count flattened records as distinct queries. Restrict access to sensitive lineage.
 
 ---
 
@@ -837,7 +952,18 @@ Access metadata can help reconstruct these relationships.
 
 Operational metadata can help determine whether a task ran, failed, how long it ran, what was scheduled, and what query executed.
 
-Task telemetry is important for production pipelines.
+Task telemetry is important for production pipelines:
+
+```sql
+SELECT database_name, schema_name, name, scheduled_time,
+       query_start_time, completed_time, state, query_id, error_code
+FROM SNOWFLAKE.ACCOUNT_USAGE.TASK_HISTORY
+WHERE scheduled_time >= DATEADD(day, -1, CURRENT_TIMESTAMP())
+  AND state IN ('FAILED', 'CANCELLED', 'SKIPPED')
+ORDER BY scheduled_time DESC;
+```
+
+SKIPPED may be expected (e.g. condition false), not necessarily a failure. The historical view excludes SCHEDULED and EXECUTING; use Information Schema TASK_HISTORY for current/scheduled runs. The Account Usage view retains one year and can lag 45 minutes.
 
 ---
 
@@ -863,7 +989,7 @@ Check task history
 
 ## 53. Snowpipe Operations
 
-Pipe-related metadata helps investigate pipe configuration, load activity, errors, and usage.
+Pipe-related metadata helps investigate configuration, load activity, errors and usage. Use PIPES for metadata, COPY_HISTORY for file loads, PIPE_USAGE_HISTORY for consumption, and SYSTEM$PIPE_STATUS on an authorized exact pipe for current status. Do not resume/reload a production pipe without reviewing idempotency and downstream impact.
 
 ---
 
@@ -871,7 +997,18 @@ Pipe-related metadata helps investigate pipe configuration, load activity, error
 
 ## 54. Load Investigation
 
-Copy/load history helps answer whether a file was loaded, when, how many rows were loaded, whether errors occurred, and whether it was already processed.
+COPY_HISTORY records COPY INTO table and Snowpipe activity:
+
+```sql
+SELECT table_catalog_name, table_schema_name, table_name,
+       file_name, last_load_time, status, row_count, error_count, pipe_name
+FROM SNOWFLAKE.ACCOUNT_USAGE.COPY_HISTORY
+WHERE last_load_time >= DATEADD(day, -7, CURRENT_TIMESTAMP())
+  AND table_catalog_name = 'MY_DATABASE'
+ORDER BY last_load_time DESC;
+```
+
+PIPE_NAME is NULL for COPY statement loads. File names may contain sensitive data. Historical COPY_HISTORY retains one year and is typically delayed up to two hours, exceptionally up to two days for low-change tables. Use the Information Schema COPY_HISTORY table function (14 days) for recent table-specific loads. Absence of a load row does not establish a file was never submitted or loaded; reconcile source inventory and ingestion telemetry before retry.
 
 ---
 
@@ -942,7 +1079,19 @@ Validate retention for the exact view or function.
 
 Snowflake services evolve. Retention can differ by view, function, feature, and edition.
 
-Runbooks should reference current documented behavior.
+Runbooks should reference current documented behavior. Examples for Account Usage:
+
+| View | Approximate latency | History |
+|---|---|---|
+| QUERY_HISTORY | 45 minutes | 365 days |
+| WAREHOUSE_METERING_HISTORY | 3h compute; 6h certain attribution and cloud services fields | 365 days |
+| WAREHOUSE_LOAD_HISTORY | 3h | 365 days |
+| TASK_HISTORY | 45 minutes | 365 days |
+| COPY_HISTORY | 2h normally; exception up to 2 days | 365 days |
+| ACCESS_HISTORY | 3h | 365 days (Enterprise+) |
+| TABLE_STORAGE_METRICS | 90 minutes | Object snapshot, not daily history |
+
+Information Schema QUERY_HISTORY functions cover seven days, and the result limit is applied before outer WHERE filters. Visibility and freshness are per interface, not guarantees. A missing delayed record is pending evidence.
 
 ---
 
@@ -962,7 +1111,22 @@ These are very different conclusions.
 
 Create an intentional access model for DBRE, SRE, Security, FinOps, Data Engineering, and auditors.
 
-Do not simply grant broad administrative roles for observability.
+Do not simply grant broad administrative roles for observability. Use Snowflake database roles (verify current per-view grants):
+
+| Database role | Typical scope |
+|---|---|
+| SNOWFLAKE.OBJECT_VIEWER | Object metadata |
+| SNOWFLAKE.USAGE_VIEWER | Historical usage/metering |
+| SNOWFLAKE.GOVERNANCE_VIEWER | Query/access history and governance |
+| SNOWFLAKE.SECURITY_VIEWER | Security metadata |
+
+Example, only by the authorized grant administrator for an existing approved account role:
+
+```sql
+GRANT DATABASE ROLE SNOWFLAKE.USAGE_VIEWER TO ROLE FINOPS_MONITOR;
+```
+
+Do not run this as a lab or grant IMPORTED PRIVILEGES merely for one view: it can expose all shared-database objects, including sensitive logs. Governance metadata grants may reveal query text; isolate audiences through approved restricted interfaces. Warehouse USAGE and Information Schema object visibility are separate. Test with the actual service role.
 
 ---
 
@@ -1069,14 +1233,14 @@ SELECT
     total_elapsed_time,
     execution_time,
     bytes_scanned,
-    query_text
+    query_tag
 FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
 WHERE start_time >= :incident_start
   AND start_time < :incident_end
 ORDER BY start_time;
 ```
 
-Use bound values appropriate for your client/tooling.
+The colon placeholders are illustrative client bind markers, not directly runnable standalone Snowsight SQL. Use the syntax supported by your connector, or replace with explicit UTC timestamp literals. For example, '2026-12-01 13:00:00 +00:00'::TIMESTAMP_TZ. Apply the same approach to period_start/period_end below.
 
 ---
 
@@ -1091,8 +1255,8 @@ SELECT
     total_elapsed_time / 1000.0 AS elapsed_seconds,
     execution_time / 1000.0 AS execution_seconds,
     bytes_scanned,
-    rows_produced,
-    query_text
+    rows_written_to_result,
+    query_tag
 FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
 WHERE start_time >= :incident_start
   AND start_time < :incident_end
@@ -1114,14 +1278,14 @@ SELECT
     queued_overload_time,
     queued_provisioning_time,
     queued_repair_time,
-    query_text
+    query_tag
 FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
 WHERE start_time >= :incident_start
   AND start_time < :incident_end
 ORDER BY queued_overload_time DESC;
 ```
 
-Validate exact current fields and units.
+Timing fields are milliseconds; add TRANSACTION_BLOCKED_TIME to distinguish locking from queueing. Review both success and failure states.
 
 ---
 
@@ -1440,24 +1604,47 @@ Validation:
 
 ## 98. Objective
 
-Use Snowflake metadata interfaces to investigate a controlled workload.
+Use a disposable non-production session and approved role. Set a run limit and credit budget. Check name availability and capture context:
+
+```sql
+SELECT CURRENT_ACCOUNT(), CURRENT_ROLE(), CURRENT_WAREHOUSE(),
+       CURRENT_DATABASE(), CURRENT_SCHEMA();
+SHOW DATABASES LIKE 'METADATA_LAB';
+SHOW WAREHOUSES LIKE 'METADATA_LAB_WH';
+```
+
+Stop if either name exists or availability is uncertain; substitute unique approved names. Do not replace or reuse existing objects. Create dedicated compute before loading:
+
+```sql
+CREATE WAREHOUSE metadata_lab_wh
+    WAREHOUSE_TYPE = STANDARD
+    WAREHOUSE_SIZE = 'XSMALL'
+    AUTO_SUSPEND = 60
+    AUTO_RESUME = TRUE
+    INITIALLY_SUSPENDED = TRUE
+    STATEMENT_TIMEOUT_IN_SECONDS = 180;
+USE WAREHOUSE metadata_lab_wh;
+ALTER SESSION SET QUERY_TAG = 'tutorial=chapter46;environment=lab';
+```
+
+Where QAS is supported, new standard warehouses may default to enabled. For a warehouse-only lab explicitly add ENABLE_QUERY_ACCELERATION = FALSE at creation, or disable on the verified dedicated warehouse before loading. Stop on any setup error. Account Usage access must be approved separately; lack of privilege is not a reason to grant admin.
 
 ## 99. Create Lab Database
 
 ```sql
-CREATE OR REPLACE DATABASE metadata_lab;
+CREATE DATABASE metadata_lab;
 ```
 
 ## 100. Create Schema
 
 ```sql
-CREATE OR REPLACE SCHEMA metadata_lab.demo;
+CREATE SCHEMA metadata_lab.demo;
 ```
 
 ## 101. Create Table
 
 ```sql
-CREATE OR REPLACE TABLE metadata_lab.demo.events (
+CREATE TABLE metadata_lab.demo.events (
     event_id NUMBER,
     event_date DATE,
     event_type STRING,
@@ -1481,7 +1668,7 @@ SELECT
     MOD(seq, 100000) / 100.0
 FROM (
     SELECT ROW_NUMBER() OVER (ORDER BY SEQ4()) - 1 AS seq
-    FROM TABLE(GENERATOR(ROWCOUNT => 1000000))
+    FROM TABLE(GENERATOR(ROWCOUNT => 100000))
 );
 ```
 
@@ -1514,7 +1701,7 @@ GROUP BY event_date
 ORDER BY event_date;
 ```
 
-Record the query IDs.
+Immediately after each target query run SELECT LAST_QUERY_ID() AS target_query_id; and save the ID (not the diagnostic statement ID).
 
 ---
 
@@ -1564,17 +1751,17 @@ SELECT
     total_elapsed_time,
     execution_time,
     bytes_scanned,
-    rows_produced
-FROM TABLE(INFORMATION_SCHEMA.QUERY_HISTORY(
+    rows_written_to_result
+FROM TABLE(metadata_lab.INFORMATION_SCHEMA.QUERY_HISTORY(
     END_TIME_RANGE_START => DATEADD(hour, -1, CURRENT_TIMESTAMP()),
     RESULT_LIMIT => 10000
 ))
 WHERE query_id IN ('<first_query_id>', '<second_query_id>');
 ```
 
-Replace both placeholders with actual recorded query IDs. The `INFORMATION_SCHEMA` query-history table function has a bounded history window and visibility depends on privileges; use `ACCOUNT_USAGE` for longer-term historical analysis, allowing for ingestion latency.
+Replace both placeholders with actual recorded query IDs. The table function covers seven days, with privilege-dependent visibility and a maximum RESULT_LIMIT of 10000 applied before outer filters. If not found, narrow the end-time interval, use the warehouse/session-specific function, or inspect Snowsight. Use ACCOUNT_USAGE for longer history, allowing its 45-minute ingestion delay.
 
-Capture query ID, warehouse, user, role, start time, elapsed time, execution time, bytes scanned, and rows produced.
+Capture query ID, warehouse, user, role, start time, elapsed time, execution time, bytes scanned, and rows written to the result.
 
 If using ACCOUNT_USAGE, account for its documented latency.
 
@@ -1629,11 +1816,10 @@ Capture query ID, status, error code, error message, user, and role.
 
 ## 111. Set a Lab Query Tag
 
-Using current Snowflake-supported syntax, assign a clearly identifiable lab query tag such as:
+In the disposable lab session:
 
-```text
-tutorial=chapter46
-environment=lab
+```sql
+ALTER SESSION SET QUERY_TAG = 'tutorial=chapter46;environment=lab';
 ```
 
 Run several lab queries and then find and group them using metadata.
@@ -1654,11 +1840,14 @@ Compare logical row count with physical/storage telemetry where available.
 
 ## 113. Drop Lab Database
 
+Stop submissions, retain query IDs and verify ownership. Close disposable worker sessions to discard query-tag overrides and switch back to original authorized context if needed. Only if the exact objects were created exclusively by this lab and no other workload uses them:
+
 ```sql
-DROP DATABASE IF EXISTS metadata_lab;
+DROP DATABASE metadata_lab;
+DROP WAREHOUSE metadata_lab_wh;
 ```
 
-Restore any session parameters or query tags changed for the lab.
+If setup failed, delete only objects actually created in this run. Never delete pre-existing resources. Retained lab data and warehouse billing history may remain visible after deletion.
 
 ---
 
@@ -1861,6 +2050,22 @@ Reach conclusion
 ```
 
 ---
+
+# Official Snowflake references
+
+- [Account Usage](https://docs.snowflake.com/en/sql-reference/account-usage)
+- [Information Schema](https://docs.snowflake.com/en/sql-reference/info-schema)
+- [SNOWFLAKE database roles](https://docs.snowflake.com/en/sql-reference/snowflake-db-roles)
+- [QUERY_HISTORY view](https://docs.snowflake.com/en/sql-reference/account-usage/query_history)
+- [QUERY_HISTORY table functions](https://docs.snowflake.com/en/sql-reference/functions/query_history)
+- [WAREHOUSE_METERING_HISTORY](https://docs.snowflake.com/en/sql-reference/account-usage/warehouse_metering_history)
+- [DATABASE_STORAGE_USAGE_HISTORY](https://docs.snowflake.com/en/sql-reference/account-usage/database_storage_usage_history)
+- [TABLE_STORAGE_METRICS](https://docs.snowflake.com/en/sql-reference/account-usage/table_storage_metrics)
+- [GRANTS_TO_ROLES](https://docs.snowflake.com/en/sql-reference/account-usage/grants_to_roles)
+- [GRANTS_TO_USERS](https://docs.snowflake.com/en/sql-reference/account-usage/grants_to_users)
+- [ACCESS_HISTORY](https://docs.snowflake.com/en/sql-reference/account-usage/access_history)
+- [TASK_HISTORY](https://docs.snowflake.com/en/sql-reference/account-usage/task_history)
+- [COPY_HISTORY](https://docs.snowflake.com/en/sql-reference/account-usage/copy_history)
 
 # Acceptance Criteria
 
