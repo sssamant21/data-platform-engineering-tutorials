@@ -1,5 +1,11 @@
 # 45 — Performance Troubleshooting
 
+**Review status:** Technical and static SQL review complete; live execution deferred.
+
+## Learning objectives
+
+Classify incidents, collect evidence from query/warehouse telemetry, select targeted reversible remediation, and verify correctness, SLA and cost. Prerequisites: Chapters 39–44, authorized monitoring access and an approved independent monitoring warehouse. Query text and bind values can contain sensitive data; do not export them into incident tickets or logs without authorization.
+
 ## Overview
 
 Snowflake performance troubleshooting should be evidence-driven.
@@ -168,7 +174,7 @@ First reported:
 Last known good:
 ```
 
-Always use an explicit timezone.
+Always use an explicit timezone, preferably UTC. Use half-open intervals for comparable windows. For statements overlapping the incident, use start_time < incident_end AND end_time > incident_start; a submission-time filter alone misses work already running.
 
 ---
 
@@ -210,7 +216,7 @@ This is often more useful than examining the slow query in isolation.
 | Warehouse size | | |
 | Warehouse state | | |
 
-The exact available metrics depend on the current Snowflake telemetry interface.
+Compare the same query family, role, parameter selectivity, data snapshot, warehouse generation, size, QAS, concurrency and cache state. Prefer ROWS_WRITTEN_TO_RESULT for SELECT and ROWS_INSERTED/UPDATED/DELETED for DML over deprecated ROWS_PRODUCED.
 
 ---
 
@@ -298,7 +304,7 @@ Queue = 50 sec
 Execution = 10 sec
 ```
 
-Focus on concurrency.
+If the 50 seconds are overload queue time, investigate concurrency. Provisioning, repair and transaction blocking are distinct and require different responses.
 
 ## 14. Example B
 
@@ -322,7 +328,7 @@ Query History is one of the primary operational data sources for performance tro
 
 Use it to investigate query ID, user, role, warehouse, warehouse size, start/end time, execution time, queue time, bytes scanned, rows produced, errors, and query text.
 
-Use current Snowflake documentation for exact column names and retention behavior.
+Use the documented SQL in sections 127–129. Account Usage QUERY_HISTORY retains 365 days and can lag 45 minutes; do not use it as the sole source for active incidents.
 
 ---
 
@@ -348,7 +354,21 @@ Chapter 46 covers `ACCOUNT_USAGE` and `INFORMATION_SCHEMA` in depth.
 
 Snowflake also exposes query history through Information Schema functions/interfaces.
 
-Use the appropriate interface based on required latency, retention, privileges, and scope.
+For recent incidents, use Snowsight Query History or Information Schema history table functions (last seven days). Example with an accessible database selected:
+
+```sql
+SELECT query_id, execution_status, start_time, end_time,
+       total_elapsed_time, execution_time,
+       queued_overload_time, queued_provisioning_time
+FROM TABLE(INFORMATION_SCHEMA.QUERY_HISTORY_BY_WAREHOUSE(
+    WAREHOUSE_NAME => 'APP_WH',
+    END_TIME_RANGE_START => DATEADD(minute, -30, CURRENT_TIMESTAMP()),
+    RESULT_LIMIT => 10000
+))
+ORDER BY start_time DESC;
+```
+
+Replace warehouse name. Omitting END_TIME_RANGE_END allows ongoing queries where available. Result limits apply before outer filters; split busy intervals. Visibility depends on privileges; ongoing query metrics may be incomplete.
 
 ---
 
@@ -381,7 +401,18 @@ Do not inspect every operator randomly.
 
 Begin with the most expensive operator, highest bytes, highest rows, largest spill, and largest row expansion.
 
-Then follow the data flow.
+Then follow the data flow. For a completed query from the last 14 days, with MONITOR or OPERATE access to its warehouse:
+
+```sql
+SELECT operator_id, operator_type, parent_operators,
+       operator_statistics:input_rows::NUMBER AS input_rows,
+       operator_statistics:output_rows::NUMBER AS output_rows,
+       execution_time_breakdown:overall_percentage::FLOAT * 100 AS overall_pct
+FROM TABLE(GET_QUERY_OPERATOR_STATS('<query_id>'))
+ORDER BY overall_pct DESC NULLS LAST;
+```
+
+Replace the query ID. Missing operator statistics are not necessarily zero. Operators can execute in parallel; use the profile and data flow rather than adding their percentages as wall time.
 
 ---
 
@@ -406,7 +437,7 @@ Partitions total   = 100,000
 Partitions scanned = 2,000
 ```
 
-Pruning is strong.
+2% scanned, 98% pruned. Assess bytes and per-table operators; a zero partition total makes the ratio undefined.
 
 Now suppose:
 
@@ -415,7 +446,7 @@ Partitions total   = 100,000
 Partitions scanned = 95,000
 ```
 
-Pruning is weak.
+95% scanned, 5% pruned. This is a concern only if intended filters should be selective; a legitimate full-table workload may require all partitions.
 
 This may be the primary performance problem.
 
@@ -474,7 +505,8 @@ Chapter 41 covers this in detail.
 If large tables repeatedly filter on ranges such as:
 
 ```sql
-WHERE event_date BETWEEN :start_date AND :end_date
+WHERE event_date >= DATE '2026-09-01'
+  AND event_date < DATE '2026-10-01'
 ```
 
 and pruning degrades because of data organization, evaluate clustering strategy.
@@ -524,7 +556,7 @@ Potential causes include missing join predicates, incorrect keys, many-to-many r
 
 ## 29. Example
 
-Problem:
+Problem (anti-pattern, do not execute against production):
 
 ```sql
 SELECT *
@@ -558,7 +590,18 @@ B contains 20 rows for key X
 
 The join can produce 200 rows for one key.
 
-Inspect uniqueness assumptions.
+Inspect uniqueness assumptions with a bounded, approved data scope. Example against the synthetic lab dimension:
+
+```sql
+SELECT customer_id, COUNT(*) AS key_count
+FROM performance_lab.demo.customers
+GROUP BY customer_id
+HAVING COUNT(*) > 1
+ORDER BY key_count DESC
+LIMIT 20;
+```
+
+LIMIT does not cap input aggregation. Do not silently deduplicate or change join semantics; validate expected counts and business totals.
 
 ---
 
@@ -661,7 +704,7 @@ It is an important performance signal.
 
 ## 37. Stronger Warning
 
-Remote spill generally indicates more severe memory pressure.
+Substantial remote spill can indicate memory pressure. With QAS enabled a small remote spill can occur even without acceleration, so corroborate material spill with operator evidence.
 
 If a query has substantial remote spill, do not immediately resize.
 
@@ -761,17 +804,14 @@ For performance benchmarking, a result-cache hit can make a query appear dramati
 
 ## 45. Controlled Benchmark
 
+Use a disposable authorized session:
+
 ```sql
+SHOW PARAMETERS LIKE 'USE_CACHED_RESULT' IN SESSION;
 ALTER SESSION SET USE_CACHED_RESULT = FALSE;
 ```
 
-After testing:
-
-```sql
-ALTER SESSION SET USE_CACHED_RESULT = TRUE;
-```
-
-Validate current parameter behavior before using this in production workflows.
+This disables persisted result reuse, not the warehouse-local data cache. Match dataset, SQL, role, generation, QAS, concurrency and cache regime. Close the session afterward, or restore the original explicit setting if reusing it (UNSET the override if it was inherited). Never assume TRUE was the original value. Do not suspend shared production warehouses to force cold-cache tests.
 
 ---
 
@@ -971,7 +1011,7 @@ Use Query Profile rather than generic SQL folklore.
 
 ## 60. Snowflake May Not Be the Bottleneck
 
-Suppose Snowflake reports 500 ms execution but the application reports a 15-second response.
+Suppose Snowflake reports 500 ms execution but the application reports a 15-second response. First compare server total elapsed time, not just execution, against the same request's end-to-end latency.
 
 Investigate connection pools, application processing, network, serialization, result consumption, and downstream services.
 
@@ -985,7 +1025,7 @@ Do not assign all 15 seconds to Snowflake without evidence.
 
 A query returning millions of rows may finish execution reasonably quickly but take substantial time to consume.
 
-Ask how many rows and how much data are returned and whether the application needs all of them.
+For SELECT, inspect ROWS_WRITTEN_TO_RESULT and BYTES_WRITTEN_TO_RESULT. These server-side result metrics are not necessarily bytes transferred or client fetch duration. Measure fetch time and assess whether the consumer needs the entire result.
 
 ---
 
@@ -1011,7 +1051,18 @@ Change correlation is one of the strongest incident signals.
 
 ## 64. Configuration Timeline
 
-During an incident, determine whether warehouse size, cluster count, or scaling policy changed.
+Capture SHOW WAREHOUSES and change history:
+
+```sql
+SELECT timestamp, warehouse_name, cluster_number, event_name,
+       event_reason, event_state, size, cluster_count
+FROM SNOWFLAKE.ACCOUNT_USAGE.WAREHOUSE_EVENTS_HISTORY
+WHERE warehouse_name = 'APP_WH'
+  AND timestamp >= DATEADD(day, -7, CURRENT_TIMESTAMP())
+ORDER BY timestamp DESC;
+```
+
+WAREHOUSE_CONSISTENT indicates the resulting stable state. Several events may describe the same change; history can lag three hours. Correlate actual configuration snapshots and change tickets.
 
 ---
 
@@ -1073,7 +1124,7 @@ dashboard=finance
 environment=prod
 ```
 
-Validate current Snowflake `QUERY_TAG` syntax and behavior before standardizing.
+Example in a disposable test session: `ALTER SESSION SET QUERY_TAG = 'application=claims-api;environment=test';`. Query tags are attribution metadata, not access controls. Restore/clear session overrides before connection-pool reuse; never put credentials or sensitive identifiers into tags.
 
 ---
 
@@ -1105,7 +1156,7 @@ Applications often submit the same logical query with different literal values.
 
 Group similar query patterns when investigating.
 
-This helps identify top slow query families, top credit-consuming query families, and queue-producing workloads.
+Group canonicalized SQL using QUERY_HASH, or supported literal variations using QUERY_PARAMETERIZED_HASH, together with the corresponding hash version and warehouse/query tag. Same hash does not establish identical selectivity, business meaning or results.
 
 ---
 
@@ -1201,7 +1252,7 @@ Optimize SQL
 Enable validated acceleration feature
 ```
 
-Do not use every mitigation at once.
+Coordinate with the incident commander and workload owner, preserve baseline configuration, define an approved time limit and rollback criteria, and validate SLA and cost. Do not cancel transactions or suspend shared warehouses without identifying impact. For broad unexplained faults, check official service status and engage support with query IDs and incident windows.
 
 ---
 
@@ -1235,7 +1286,7 @@ A successful incident mitigation is not automatically the root-cause remediation
 Query/workload slow
         |
         v
-Queue time high?
+Overload queue high?
       /     \
     Yes      No
     |         |
@@ -1357,7 +1408,18 @@ problem          /      \
 
 ## 86. Performance Fix Increased Cost
 
-Check whether the warehouse was resized, clusters increased, QAS enabled, query volume increased, warehouse idle time changed, or auto-suspend changed.
+Review size, cluster count, QAS, query volume, idle time and auto-suspend. Compare captured query IDs:
+
+```sql
+SELECT query_id, warehouse_name, credits_attributed_compute,
+       COALESCE(credits_used_query_acceleration, 0) AS qas_credits,
+       credits_attributed_compute
+         + COALESCE(credits_used_query_acceleration, 0) AS attributed_total
+FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_ATTRIBUTION_HISTORY
+WHERE query_id IN ('<fast_query_id>', '<slow_query_id>');
+```
+
+Wait up to eight hours for attribution. A missing row is not zero cost; very short queries may not be attributed. Warehouse attribution excludes idle time; separately compare total metered compute and QAS charges for matched workload windows, without double counting.
 
 Every performance remediation should include cost validation.
 
@@ -1550,26 +1612,48 @@ This is a troubleshooting framework, not an absolute optimizer rule.
 
 ## 101. Objective
 
-Create several intentionally different performance scenarios and diagnose each one using Snowflake telemetry.
+Use bounded diagnostic scenarios in a disposable non-production session. Approve maximum size, row count, runtime, repetitions and credit budget. Preflight:
 
-Use only a non-production environment.
+```sql
+SELECT CURRENT_ACCOUNT(), CURRENT_ROLE(), CURRENT_WAREHOUSE(),
+       CURRENT_DATABASE(), CURRENT_SCHEMA();
+SHOW DATABASES LIKE 'PERFORMANCE_LAB';
+SHOW WAREHOUSES LIKE 'PERFORMANCE_LAB_WH';
+```
+
+Stop if either name exists or availability is uncertain. Choose unique approved names consistently and stop on setup errors. Create compute before loading data:
+
+```sql
+CREATE WAREHOUSE performance_lab_wh
+    WAREHOUSE_TYPE = STANDARD
+    WAREHOUSE_SIZE = 'XSMALL'
+    AUTO_SUSPEND = 60
+    AUTO_RESUME = TRUE
+    INITIALLY_SUSPENDED = TRUE
+    ENABLE_QUERY_ACCELERATION = FALSE
+    STATEMENT_TIMEOUT_IN_SECONDS = 180
+    STATEMENT_QUEUED_TIMEOUT_IN_SECONDS = 60;
+USE WAREHOUSE performance_lab_wh;
+```
+
+Enterprise-or-higher sandbox example; omit the QAS property if unavailable. Explicitly disable QAS when available, because the 2026_06 behavior change enables it by default for new standard warehouses. Timeouts are not spend caps. Keep size, generation and QAS fixed except during the approved resize.
 
 ## 102. Create Database
 
 ```sql
-CREATE OR REPLACE DATABASE performance_lab;
+CREATE DATABASE performance_lab;
 ```
 
 ## 103. Create Schema
 
 ```sql
-CREATE OR REPLACE SCHEMA performance_lab.demo;
+CREATE SCHEMA performance_lab.demo;
 ```
 
 ## 104. Create Synthetic Table
 
 ```sql
-CREATE OR REPLACE TABLE performance_lab.demo.events (
+CREATE TABLE performance_lab.demo.events (
     event_id NUMBER,
     customer_id NUMBER,
     product_id NUMBER,
@@ -1585,8 +1669,8 @@ CREATE OR REPLACE TABLE performance_lab.demo.events (
 INSERT INTO performance_lab.demo.events
 SELECT
     seq,
-    MOD(seq, 1000000),
     MOD(seq, 100000),
+    MOD(seq, 10000),
     DATEADD(day, -MOD(seq, 730), DATE '2026-10-01'),
     CASE MOD(seq, 5)
         WHEN 0 THEN 'READ'
@@ -1598,13 +1682,13 @@ SELECT
     MOD(seq, 1000000) / 100.0
 FROM (
     SELECT ROW_NUMBER() OVER (ORDER BY SEQ4()) - 1 AS seq
-    FROM TABLE(GENERATOR(ROWCOUNT => 20000000))
+    FROM TABLE(GENERATOR(ROWCOUNT => 2000000))
 );
 ```
 
 All data is synthetic.
 
-Reduce row count if needed for your lab budget.
+Two million rows are a bounded example, with fixed dates and a deterministic row ordinal. Synthetic distributions may not demonstrate spill or queueing; do not increase scale automatically.
 
 ---
 
@@ -1617,9 +1701,10 @@ Record the original setting so the lab does not change an existing session prefe
 ```sql
 SHOW PARAMETERS LIKE 'USE_CACHED_RESULT' IN SESSION;
 ALTER SESSION SET USE_CACHED_RESULT = FALSE;
+ALTER SESSION SET QUERY_TAG = 'PERFORMANCE_LAB';
 ```
 
-This helps prevent persisted result reuse from invalidating controlled execution comparisons.
+Capture each target query ID immediately using SELECT LAST_QUERY_ID(); record cache conditions and result counts. This helps prevent persisted result reuse from invalidating controlled execution comparisons.
 
 ---
 
@@ -1647,7 +1732,7 @@ Capture query ID, runtime, bytes scanned, partitions scanned, and Query Profile.
 ```sql
 SELECT *
 FROM performance_lab.demo.events
-WHERE customer_id = 500000;
+WHERE customer_id = 50000;
 ```
 
 Compare scan behavior with Scenario 1.
@@ -1677,17 +1762,13 @@ Inspect pruning.
 ## 110. Query
 
 ```sql
-SELECT
-    customer_id,
-    product_id,
-    amount
+SELECT customer_id, product_id, amount, event_id
 FROM performance_lab.demo.events
-ORDER BY amount DESC;
+WHERE event_id < 100000
+ORDER BY amount DESC, event_id;
 ```
 
-Inspect sort cost and spill.
-
-**Caution:** This query sorts and returns up to 20 million rows. Run only within an approved lab budget, avoid exporting the result set, and inspect the Query Profile. For a lower-impact alternative, add `LIMIT 100` but note that top-K optimization can change the physical plan, so it is **not** an equivalent full-sort benchmark.
+Inspect sort cost and spill on a bounded subset. Avoid exporting the result. A LIMIT may introduce top-K optimization and is not equivalent to a full sort. Absence of spill is a valid result.
 
 ---
 
@@ -1702,9 +1783,10 @@ SELECT
     amount,
     ROW_NUMBER() OVER (
         PARTITION BY customer_id
-        ORDER BY event_date DESC
+        ORDER BY event_date DESC, event_id DESC
     ) AS row_num
-FROM performance_lab.demo.events;
+FROM performance_lab.demo.events
+WHERE event_id < 100000;
 ```
 
 Inspect sorting, partitioning, row volume, and spill.
@@ -1716,13 +1798,13 @@ Inspect sorting, partitioning, row volume, and spill.
 ## 112. Create Dimension
 
 ```sql
-CREATE OR REPLACE TABLE performance_lab.demo.customers AS
+CREATE TABLE performance_lab.demo.customers AS
 SELECT
     seq AS customer_id,
     'CUSTOMER-' || seq AS customer_name
 FROM (
     SELECT ROW_NUMBER() OVER (ORDER BY SEQ4()) - 1 AS seq
-    FROM TABLE(GENERATOR(ROWCOUNT => 1000000))
+    FROM TABLE(GENERATOR(ROWCOUNT => 100000))
 );
 ```
 
@@ -1739,7 +1821,7 @@ JOIN performance_lab.demo.customers c
 GROUP BY c.customer_name;
 ```
 
-Inspect join input rows, join output rows, spill, and execution time.
+Inspect input/output rows and spill. All fact rows match one unique dimension key; the total grouped event_count should equal the fact count. Verify results rather than forcing a Cartesian product.
 
 ---
 
@@ -1747,7 +1829,7 @@ Inspect join input rows, join output rows, spill, and execution time.
 
 ## 114. Controlled Concurrency
 
-Using a dedicated lab warehouse and a small approved number of sessions, execute representative analytical queries concurrently.
+Use only PERFORMANCE_LAB_WH, up to four approved disposable sessions, one query per session per coordinated round, at most two rounds. Set USE_CACHED_RESULT = FALSE and QUERY_TAG per session. Record failures/timeouts as well as latency. If no overload occurs, report insufficient demand.
 
 Capture queue time, execution time, and total elapsed time.
 
@@ -1759,7 +1841,14 @@ Do not perform uncontrolled load testing.
 
 ## 115. Compare Sizes
 
-Run the same representative query on two approved warehouse sizes.
+If budget permits, after worker sessions finish, resize only the dedicated lab warehouse:
+
+```sql
+ALTER WAREHOUSE performance_lab_wh SET WAREHOUSE_SIZE = 'SMALL';
+SHOW WAREHOUSES LIKE 'PERFORMANCE_LAB_WH';
+```
+
+Wait for provisioning to settle. Compare new executions with identical SQL, results, cache regime, and concurrency; record query IDs and delayed credit attribution.
 
 | Metric | Size A | Size B |
 |---|---:|---:|
@@ -1792,15 +1881,9 @@ This is the most important part of the lab.
 
 # Part 105 — Restore Session
 
-## 117. Restore Persisted Result Setting
+## 117. Restore Session
 
-Restore the **original** `USE_CACHED_RESULT` value captured in step 106. If it was `TRUE`, run:
-
-```sql
-ALTER SESSION SET USE_CACHED_RESULT = TRUE;
-```
-
-If it was `FALSE`, leave it disabled. Do not assume the default was the original session preference.
+Stop submissions and close disposable sessions to discard cache/tag overrides. Switch back to the original authorized warehouse and database/schema context if needed. If retaining the verified dedicated lab warehouse, restore its approved configuration and suspend when no work remains.
 
 ---
 
@@ -1808,11 +1891,14 @@ If it was `FALSE`, leave it disabled. Do not assume the default was the original
 
 ## 118. Drop Lab
 
+Confirm that these exact objects were created exclusively by this run, no other workloads use them and the synthetic data can be discarded:
+
 ```sql
-DROP DATABASE IF EXISTS performance_lab;
+DROP DATABASE performance_lab;
+DROP WAREHOUSE performance_lab_wh;
 ```
 
-Restore any lab warehouse changes.
+If setup was interrupted, drop only objects actually created by this run. Never delete existing/shared resources. Preserve query IDs for later metering review.
 
 ---
 
@@ -1914,48 +2000,79 @@ Restore any lab warehouse changes.
 
 ## 127. Query History
 
-A production investigation commonly needs a query-history query conceptually similar to:
+Replace example UTC incident boundaries and warehouse name. Use an authorized monitoring role and a separate warehouse.
 
 ```sql
-SELECT
-    query_id,
-    user_name,
-    warehouse_name,
-    warehouse_size,
-    start_time,
-    end_time,
-    total_elapsed_time,
-    execution_time,
-    bytes_scanned,
-    rows_produced,
-    query_text
-FROM snowflake.account_usage.query_history
-WHERE start_time >= :incident_start
-  AND start_time < :incident_end
-ORDER BY total_elapsed_time DESC;
+SELECT query_id, user_name, role_name, warehouse_name, warehouse_size,
+       cluster_number, query_tag, start_time, end_time, execution_status,
+       total_elapsed_time/1000 AS elapsed_s,
+       compilation_time/1000 AS compile_s,
+       execution_time/1000 AS execution_s,
+       queued_overload_time/1000 AS overload_s,
+       queued_provisioning_time/1000 AS provisioning_s,
+       queued_repair_time/1000 AS repair_s,
+       transaction_blocked_time/1000 AS blocked_s,
+       query_retry_time/1000 AS retry_s,
+       fault_handling_time/1000 AS fault_handling_s,
+       bytes_scanned, partitions_scanned, partitions_total,
+       ROUND(100.0 * partitions_scanned/NULLIF(partitions_total, 0), 2)
+           AS partitions_scanned_pct,
+       bytes_spilled_to_local_storage, bytes_spilled_to_remote_storage,
+       percentage_scanned_from_cache*100 AS cache_scan_pct,
+       rows_written_to_result, bytes_written_to_result
+FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
+WHERE start_time >= '2026-12-01 13:00:00 +00:00'::TIMESTAMP_TZ
+  AND start_time <  '2026-12-01 14:00:00 +00:00'::TIMESTAMP_TZ
+  AND warehouse_name = 'APP_WH'
+ORDER BY total_elapsed_time DESC
+LIMIT 200;
 ```
 
-Before using this as a canonical production query, validate current Snowflake column names, latency, privileges, and retention.
+For fast/slow comparison, filter by actual query IDs. Timing columns are milliseconds before conversion; retry times may already be reflected in execution, so do not double count. SQL text intentionally omitted to minimize sensitive exposure. Failed queries and cancellations should be tracked independently; cancellations are identified using error message text.
 
 ---
 
 # Part 109 — Queue Investigation Template
 
-## 128. Conceptual Query
+## 128. Queue investigation SQL
 
-Extend Query History analysis with current queue-related columns.
+```sql
+SELECT start_time, end_time, warehouse_name,
+       avg_running, avg_queued_load, avg_queued_provisioning, avg_blocked
+FROM SNOWFLAKE.ACCOUNT_USAGE.WAREHOUSE_LOAD_HISTORY
+WHERE warehouse_name = 'APP_WH'
+  AND start_time >= DATEADD(hour, -24, CURRENT_TIMESTAMP())
+ORDER BY start_time;
+```
 
-Investigate overload, provisioning, and repair queue time separately.
-
-Do not treat them as the same root cause.
+Five-minute intervals contain time-weighted average query occupancy, not CPU utilization or peak concurrency. The view can lag three hours. Use recent Information Schema history and Snowsight during incidents; distinguish overload from provisioning/repair and transaction blocking before applying scale-out.
 
 ---
 
 # Part 110 — Top Workload Template
 
-## 129. Grouping
+## 129. Workload-family ranking
 
-Analyze by warehouse, user, role, query tag, and time bucket to identify the source of demand.
+```sql
+SELECT warehouse_name, query_tag, query_parameterized_hash,
+       query_parameterized_hash_version,
+       COUNT(*) AS successful_queries,
+       APPROX_PERCENTILE(total_elapsed_time, 0.95)/1000 AS elapsed_p95_s,
+       APPROX_PERCENTILE(queued_overload_time, 0.95)/1000 AS overload_p95_s,
+       SUM(queued_overload_time)/1000 AS cumulative_overload_s,
+       SUM(bytes_scanned) AS bytes_scanned,
+       SUM(bytes_spilled_to_remote_storage) AS remote_spill_bytes
+FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
+WHERE start_time >= DATEADD(day, -7, CURRENT_TIMESTAMP())
+  AND execution_status = 'success'
+  AND query_parameterized_hash IS NOT NULL
+GROUP BY warehouse_name, query_tag, query_parameterized_hash,
+         query_parameterized_hash_version
+ORDER BY cumulative_overload_s DESC NULLS LAST
+LIMIT 100;
+```
+
+Cumulative queue time across statements can exceed wall-clock duration. Rank separately by latency, scan, spill, volume and cost. Compare the same workload mix and representative windows, and report failures/cancellations separately to avoid masking regression.
 
 ---
 
@@ -2032,6 +2149,19 @@ Monitor table growth, partition growth, query growth, user growth, and concurren
 Before major production deployments, compare representative queries, review Query Profile, measure P95/P99, and measure credits.
 
 ---
+
+# Official Snowflake references
+
+- [QUERY_HISTORY Account Usage view](https://docs.snowflake.com/en/sql-reference/account-usage/query_history)
+- [Information Schema QUERY_HISTORY functions](https://docs.snowflake.com/en/sql-reference/functions/query_history)
+- [Snowsight Query History and Query Profile](https://docs.snowflake.com/en/user-guide/ui-snowsight-activity)
+- [GET_QUERY_OPERATOR_STATS](https://docs.snowflake.com/en/sql-reference/functions/get_query_operator_stats)
+- [JOIN syntax](https://docs.snowflake.com/en/sql-reference/constructs/join)
+- [Query hashes](https://docs.snowflake.com/en/user-guide/query-hash)
+- [WAREHOUSE_LOAD_HISTORY](https://docs.snowflake.com/en/sql-reference/account-usage/warehouse_load_history)
+- [WAREHOUSE_EVENTS_HISTORY](https://docs.snowflake.com/en/sql-reference/account-usage/warehouse_events_history)
+- [QUERY_ATTRIBUTION_HISTORY](https://docs.snowflake.com/en/sql-reference/account-usage/query_attribution_history)
+- [Query Acceleration Service](https://docs.snowflake.com/en/user-guide/query-acceleration-service)
 
 # Acceptance Criteria
 
