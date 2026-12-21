@@ -1,59 +1,22 @@
-# Chapter 70 --- Snowflake Disaster Recovery Runbook & Testing
+# Chapter 70 — Snowflake Disaster Recovery Runbook & Testing
 
-## 70.1 Overview
+## 70.1 Choose the right recovery procedure
 
-A Snowflake disaster recovery design is not production-ready until the
-organization can execute it through a documented, tested, repeatable
-runbook.
+This runbook assumes account A normally accepts writes and account B is its recovery target. The examples use an existing Snowflake failover group. Run only the steps that match the incident or exercise.
 
-The complete operational lifecycle is:
+| Situation | Start here | Stop condition |
+| --- | --- | --- |
+| Suspected outage | §§70.28–43 and emergency checklist §70.149 | Failure domain or recoverable state is unknown |
+| Bad data or configuration | §§70.109–114 | A refresh may overwrite clean evidence |
+| Non-disruptive rehearsal | §§70.115–139 and synthetic query §70.163 | No authority changes, production writes or routing changes |
+| Authorized transition | §§70.55–89 | Writers are uncontrolled, refresh is active or target integrity is uncertain |
+| Return to A | §§70.95–108 and §70.150 | Unreconciled writes or incomplete synchronization |
 
-``` text
-DESIGN
-  |
-  v
-REPLICATE
-  |
-  v
-MONITOR
-  |
-  v
-TEST
-  |
-  v
-INCIDENT
-  |
-  v
-ASSESS
-  |
-  v
-DECLARE DR
-  |
-  v
-FAILOVER
-  |
-  v
-VALIDATE
-  |
-  v
-OPERATE IN DR
-  |
-  v
-FAILBACK
-  |
-  v
-POST-DR REVIEW
-```
+Replace angle-bracket placeholders with approved local identifiers. Keep separate account sessions. Confirm the role, account and region before each operational change. **Do not execute this chapter as a script.**
 
-This chapter converts the replication and failover concepts from
-Chapters 66--69 into an operational SRE/DBRE runbook.
+## 70.2 Define business recovery
 
-# DR Principles
-
-## 70.2 DR Is a Business-Service Recovery Process
-
-The goal is not simply that Snowflake is available. The goal is that the
-business service is operational.
+For Patient360, recovery requires authenticated application access, an accurate patient summary, functioning ingestion, acceptable latency and business-owner acceptance. If only reporting is available, record degraded service until the agreed recovery criteria are met.
 
 ## 70.3 DR Must Be Executable
 
@@ -64,48 +27,43 @@ repeatable, and measurable.
 
 The first failover should never occur during the first real disaster.
 
-## 70.5 Recovery Must Be Measured
+## 70.5 Record objectives and observations separately
 
-Every exercise should measure actual RPO, actual RTO, replication lag,
-failover duration, application recovery duration, and failback duration.
-
-# Recovery Objectives
+RPO and RTO are approved targets. Record observed recovery-point age, confirmed missing transactions, service interruption duration, technical promotion time and failback duration separately. Mark measurements unavailable when evidence is missing.
 
 ## 70.6 Business RPO
 
-Example: `RPO = 30 minutes`.
+The exercise allows 30 minutes of potential data loss. Use the last contiguous, verified business checkpoint at the recovery site. A later event does not prove earlier events arrived.
 
 ## 70.7 Business RTO
 
-Example: `RTO = 2 hours`.
+The exercise allows 120 minutes from the start of service interruption to business acceptance. Incident declaration is a separate milestone.
 
-## 70.8 Technical RPO
+## 70.8 Technical margin
 
-Technical targets should provide margin. Example: business RPO 30
-minutes; technical target 20 minutes.
+An internal target of 20 minutes for snapshot age leaves ten minutes before the 30-minute business threshold. Check whether refresh retries and incident response can fit that margin.
 
-## 70.9 RPO Warning Threshold
+## 70.9 Warning threshold
 
-Example: warning at 20 minutes.
+At 20 minutes, check active refreshes, failed jobs and source backlog. Assign an owner and record the next check.
 
-## 70.10 RPO Critical Threshold
+## 70.10 Critical threshold
 
-Example: critical at 30 minutes.
+At 30 minutes, page the recovery owner and assess transaction-level exposure. Escalate unknown status independently. An operational alert at the boundary can be appropriate even when the acceptance criterion allows exactly 30 minutes.
 
-## 70.11 RTO Breakdown
+## 70.11 Allocate the recovery window
 
-  Activity                        Target
-  ------------------------ -------------
-  Detection                       10 min
-  Decision                        15 min
-  Snowflake failover              15 min
-  Integration activation          20 min
-  Application routing             20 min
-  Validation                      20 min
-  Buffer                          20 min
-  **Total**                  **120 min**
+| Activity | Budget | Cumulative minutes |
+| --- | ---: | ---: |
+| Detection | 10 | 10 |
+| Assessment and decision | 15 | 25 |
+| Snowflake promotion | 15 | 40 |
+| Integration activation | 20 | 60 |
+| Application routing | 20 | 80 |
+| Validation | 20 | 100 |
+| Contingency | 20 | 120 |
 
-# DR Ownership
+This illustrative sequential budget reserves 75 minutes for promotion through validation and 20 minutes of contingency. For an interruption at 10:00 UTC, decide by 10:25 to preserve both. Measure actual elapsed time from timestamps so parallel work is counted once.
 
 ## 70.12 Required Owners
 
@@ -113,9 +71,9 @@ Define Business Owner, Incident Commander, Snowflake Owner, Application
 Owner, Network Owner, Security Owner, Data Pipeline Owner, and Cloud
 Owner.
 
-## 70.13 Failover Authority
+## 70.13 Failover authority
 
-Document who may authorize failover.
+Record who authorizes the business risk and who executes the technical change. Confirm the operator holds FAILOVER on every secondary group being promoted. Connection promotion requires its own authority. Keep a named alternate and escalation contact.
 
 ## 70.14 Failback Authority
 
@@ -126,8 +84,6 @@ Failback also requires explicit authorization.
 Document primary/secondary on-call, engineering lead, incident
 management, Snowflake Support, cloud-provider support, and business
 leadership as applicable.
-
-# DR Inventory
 
 ## 70.16 Snowflake Inventory
 
@@ -141,19 +97,20 @@ Maintain applications, Kafka, Airflow, Databricks, Kubernetes, cloud
 IAM, external storage, secrets, DNS, private connectivity, and
 monitoring.
 
-## 70.18 Dependency Matrix
+## 70.18 Dependency matrix
 
-  Component   Primary   DR        Owner      Recovery
-  ----------- --------- --------- ---------- ---------------------
-  PROD_DB     us-east   us-west   DBRE       Replication
-  APP_ROLE    Primary   DR        DBRE       Account replication
-  APP_WH      Primary   DR        DBRE       Failover/IaC
-  Kafka       East      West      Data Eng   Connector switch
-  App         East      West      App Team   DR deployment
-  Secrets     East      West      Security   Secret replication
-  Network     East      West      Network    DR routing
+| Component | Owner | Evidence from recovery environment |
+| --- | --- | --- |
+| Databases and groups | DBRE | Local group identity, latest successful source snapshot and matching control rows |
+| Identity and roles | Security | Correct user and role, successful login and denied restricted query |
+| Warehouse | Data platform | Representative query meets latency and queue limits |
+| Ingestion | Data Engineering | Checkpoints reconciled, one copy of the test event |
+| Application | Application Engineering | New connection reaches B and completes the business workflow |
+| Storage and secrets | Cloud operations | Approved control file read and credential retrieval |
+| DNS and private endpoints | Network team | Application route and certificate checks from the recovery runtime |
+| Monitoring | SRE | Test signal received by the designated on-call channel |
 
-# DR Readiness
+Assign actual responders before the drill. Keep raw security and transaction evidence in a restricted location.
 
 ## 70.19 Daily Readiness
 
@@ -175,17 +132,15 @@ warehouses, and integrations where practical and approved.
 Perform controlled DR testing according to criticality and
 organizational requirements.
 
-# Monitoring
-
 ## 70.23 DR Dashboard
 
 Track primary/secondary account and region, replication/failover group,
 last successful refresh, lag, refresh duration, failure count, RPO
 target/status, and last DR/failover/failback tests.
 
-## 70.24 RPO Alert
+## 70.24 Alert on exposure and missing evidence
 
-Example: warning lag \>=20 minutes; critical \>=30 minutes.
+For the illustrative objective, warn at 1,200 seconds of snapshot age and escalate at 1,800 seconds. Alert on failed refreshes and absent telemetry separately. Snapshot age is a monitoring signal. Business completeness requires §70.39.
 
 ## 70.25 Replication Failure Alert
 
@@ -195,8 +150,6 @@ Investigate failures immediately when they threaten DR readiness.
 
 Monitor changes to groups, databases, roles, warehouses, integrations,
 authentication, and network policies.
-
-# Pre-Incident Checklist
 
 ## 70.27 Production DR Readiness Checklist
 
@@ -226,8 +179,6 @@ authentication, and network policies.
 -   [ ] DR test current
 -   [ ] Remediation items tracked
 
-# Incident Detection
-
 ## 70.28 Possible DR Trigger
 
 Examples include Snowflake regional outage, cloud-region outage,
@@ -246,8 +197,6 @@ Determine what failed, what still works, failure domain, duration,
 estimated recovery, whether data is still changing, and whether
 replication is working.
 
-# Incident Command
-
 ## 70.31 Establish Incident Commander
 
 One person coordinates decision making, communication, owners, timeline,
@@ -258,126 +207,143 @@ risk, and failover authorization.
 Assign Snowflake, Application, Pipeline, Network, and Security leads as
 required.
 
-## 70.33 Create Incident Timeline
+## 70.33 Create an incident timeline
 
-Record incident start, detection, replication state, last refresh, DR
-declaration, promotion, application activation, recovery, and failback.
+Use UTC with the full date, including for incidents that cross midnight. Record the earliest confirmed service impact, detection, incident assignment, DR authorization, last completed snapshot, promotion, first validated application transaction, business acceptance and return to normal protection. Keep estimated times clearly marked.
 
-# Primary Assessment
+## 70.34 Identify A if reachable
 
-## 70.34 Verify Primary Context
-
-``` sql
-SELECT
-    CURRENT_ORGANIZATION_NAME(),
-    CURRENT_ACCOUNT_NAME(),
-    CURRENT_REGION(),
-    CURRENT_TIMESTAMP();
+```sql
+SELECT CURRENT_ORGANIZATION_NAME(), CURRENT_ACCOUNT_NAME(),
+       CURRENT_REGION(), CURRENT_ROLE(), CURRENT_WAREHOUSE(),
+       CURRENT_TIMESTAMP() AS observed_at;
 ```
 
-## 70.35 Determine Primary Availability
+Record the time zone or normalize timestamps to UTC. If A is unreachable, preserve the connection error and use independent acknowledgments. Do not record an unavailable query as zero missing data.
 
-Check login, queries, writes, warehouses, network, and integrations.
+## 70.35 Determine primary availability
+
+Compare the application path with a fresh administrative connection. Check a read-only control query, recent write acknowledgments, warehouse health and external dependencies. Avoid introducing a test write on a primary that might already have lost authority.
 
 ## 70.36 Determine Recovery Estimate
 
 Obtain the best estimate from Snowflake, cloud provider, network team,
 and internal platform team.
 
-## 70.37 Compare Recovery With RTO
+## 70.37 Compare the options against the deadline
 
-If expected primary recovery exceeds remaining RTO, failover becomes
-increasingly justified.
+Calculate the deadline from the start of service impact. Subtract the tested remaining activation time and contingency from that deadline to determine the latest decision time. If safe recovery cannot fit, escalate immediately and document the degraded-service option.
 
-# Replication Assessment
+## 70.38 Inspect refresh history in B
 
-## 70.38 Determine Last Successful Replication
+Verify B using §70.44 first. Use a monitoring role with a privilege on the secondary group, approved compute and access to the named operations database. Replace the database identifier and the group name inside the quoted literal.
 
-Record last successful refresh, completion time, last attempted refresh,
-and status.
-
-## 70.39 Determine Secondary Data Point
-
-**Illustrative freshness check only:** `MAX(UPDATED_AT)` measures an application timestamp, not the replication recovery point. It can be unchanged despite successful replication, affected by late-arriving records, or misleading when source clocks differ. Record the last **successfully completed replication refresh**, group/database replication history, and a business transaction or ingestion watermark with a consistent time basis. Do not calculate or certify RPO from `MAX(UPDATED_AT)` alone.
-
-``` sql
-SELECT MAX(UPDATED_AT) AS LAST_UPDATE
-FROM PROD_DB.EMPI.PATIENT;
+```sql
+SELECT job_uuid, phase_name, start_time, end_time,
+       primary_snapshot_timestamp, error
+FROM TABLE(<OPS_DB>.INFORMATION_SCHEMA.REPLICATION_GROUP_REFRESH_HISTORY(
+    '<LOCAL_SECONDARY_GROUP>'
+))
+ORDER BY start_time DESC;
 ```
 
-## 70.40 Determine Last Primary Data Point
+Match phases by JOB_UUID. Use the primary snapshot timestamp of a job with a COMPLETED outcome. Record failed, canceled and active attempts separately. The default window covers 12 hours and retention is 14 days. If no usable history appears, check privileges and range. Treat the recovery point as unknown until confirmed.
 
-If accessible, run the same freshness query against primary.
+## 70.39 Establish the target business boundary
 
-## 70.41 Calculate Potential Data Loss
+Compare a frozen source manifest with the target by feed, partition and business key. Identify the last verified contiguous checkpoint in each required stream. Capture the oldest unresolved gap, duplicate keys and rejected batches. The weakest required stream can limit the service recovery point.
 
-Example: if a **validated source transaction watermark** is 10:29 and the latest **confirmed recoverable** watermark in DR is 10:17, the observed watermark gap is 12 minutes. This is a preliminary estimate, not proof that every transaction in the interval is lost. Verify refresh completion, transaction consistency, time zones, and source event ordering; if primary state is unavailable, report RPO as an estimate with uncertainty.
+A maximum application timestamp can advance despite missing events. Use the reconciliation exercise in [Chapter 69](69-snowflake-cross-region-cross-cloud-disaster-recovery.md) and the control-row check in §70.48.
 
-## 70.42 Compare With RPO
+## 70.40 Determine the last source acknowledgment
 
-Example: estimated exposure 12 minutes versus a 30-minute RPO target suggests the target may be met, **but do not mark RPO as passed** until the recoverable transaction boundary and any gaps are validated.
+If A is reachable, capture its last committed batch at the same cutoff. Otherwise use durable upstream acknowledgments, broker checkpoints or application logs. Distinguish acknowledged events from queued work. State the interval for which no independent evidence exists.
+
+## 70.41 Estimate potential loss
+
+At a 10:30 UTC interruption, a verified checkpoint through 10:17 is 13 minutes old. If the last source acknowledgment was 10:29, the observed difference between those two business checkpoints is 12 minutes. Neither value counts lost rows. Reconcile the missing keys and identify replayable events.
+
+## 70.42 Compare against the approved objective
+
+Use the interruption-to-checkpoint interval for this exercise. Thirteen minutes is within the 30-minute target only if all required feeds are validated through 10:17. Missing evidence makes the assessment unverified. Track residual loss after replay separately.
 
 ## 70.43 Communicate Data-Loss Exposure
 
 Incident leadership should understand expected recovery point before
 failover.
 
-# Secondary Assessment
+## 70.44 Verify B before using target results
 
-## 70.44 Verify Secondary Context
-
-``` sql
-SELECT
-    CURRENT_ORGANIZATION_NAME(),
-    CURRENT_ACCOUNT_NAME(),
-    CURRENT_REGION(),
-    CURRENT_TIMESTAMP();
+```sql
+SELECT CURRENT_ORGANIZATION_NAME(), CURRENT_ACCOUNT_NAME(),
+       CURRENT_REGION(), CURRENT_ROLE(), CURRENT_WAREHOUSE(),
+       CURRENT_TIMESTAMP() AS observed_at;
 ```
 
-## 70.45 Validate Databases
+Match the approved organization, account, region, role and warehouse. Never infer target identity from a shared database name.
 
-``` sql
-SHOW DATABASES;
+## 70.45 Verify the secondary group and database
+
+```sql
+SHOW FAILOVER GROUPS;
+SHOW DATABASES LIKE '<DATABASE_NAME>';
 ```
 
-## 70.46 Validate Critical Schemas
+Match exact object names. Underscores in LIKE act as wildcards. Confirm the expected primary relationship and IS_PRIMARY = FALSE on B before any promotion. A replication group without failover capability cannot be promoted.
 
-``` sql
-SHOW SCHEMAS IN DATABASE PROD_DB;
+## 70.46 Verify the approved control schema
+
+```sql
+SHOW SCHEMAS IN DATABASE <DATABASE_NAME>;
 ```
 
-## 70.47 Validate Critical Tables
+Use a pre-existing, replicated control schema with non-sensitive test data. For an isolated drill the synthetic ledger in [Chapter 68](68-snowflake-failover-groups.md) provides a concrete example.
 
-``` sql
-SHOW TABLES IN DATABASE PROD_DB;
+## 70.47 Inspect the control table
+
+```sql
+DESCRIBE TABLE <DATABASE_NAME>.<CONTROL_SCHEMA>.<CONTROL_TABLE>;
 ```
 
-## 70.48 Validate Data
+The following ledger check expects EVENT_ID, ORIGIN and AMOUNT_CENTS. Adapt it to an approved business manifest before an incident. Skip it if that contract is unavailable and record the missing evidence.
 
-``` sql
-SELECT
-    COUNT(*) AS ROW_COUNT,
-    MAX(UPDATED_AT) AS LAST_UPDATE
-FROM PROD_DB.EMPI.PATIENT;
+## 70.48 Reconcile control rows
+
+For the Chapter 68 fixture, run on B and compare to the frozen expected records. For a real exercise use the identifiers and cutoff captured in the test plan.
+
+```sql
+SELECT event_id, origin, amount_cents, COUNT(*) AS copies
+FROM <DATABASE_NAME>.<CONTROL_SCHEMA>.<CONTROL_TABLE>
+WHERE event_id IN (101, 102, 103)
+GROUP BY event_id, origin, amount_cents
+ORDER BY event_id;
 ```
 
-## 70.49 Validate Roles
+Before the isolated exercise, expect exactly (101, A, 1250, 1) and (102, A, 750, 1). No result for 103 is expected until the authorized write. Missing or extra records, incorrect values and duplicate keys block acceptance. These three keys do not establish full production completeness.
 
-``` sql
-SHOW ROLES;
+## 70.49 Verify role privileges
+
+```sql
+SHOW GRANTS TO ROLE <APP_ROLE>;
 ```
 
-## 70.50 Validate Users
+Check database and schema USAGE, approved object privileges, warehouse access and inherited permissions. Compare with the reviewed access inventory.
 
-``` sql
-SHOW USERS;
+## 70.50 Verify the intended identity
+
+```sql
+SHOW GRANTS TO USER <APP_USER>;
 ```
 
-## 70.51 Validate Warehouses
+Run as an authorized operator. Test the actual application session separately. Record only the required evidence and keep grants out of public incident channels.
 
-``` sql
-SHOW WAREHOUSES;
+## 70.51 Verify compute readiness
+
+```sql
+SHOW WAREHOUSES LIKE '<WAREHOUSE_NAME>';
 ```
+
+Verify the exact warehouse, available quota, auto-resume and owner. A replicated warehouse can arrive suspended. Confirm capacity by executing the approved read under the service identity.
 
 ## 70.52 Validate Authentication
 
@@ -393,25 +359,20 @@ integrations.
 
 Confirm application and operator connectivity.
 
-# Failover Decision
-
 ## 70.55 Decision Inputs
 
 Evaluate business impact, primary recovery estimate, remaining RTO,
 secondary readiness, replication point, potential data loss, security
 readiness, and application readiness.
 
-## 70.56 Failover Decision Record
+## 70.56 Record the decision
 
-Record time, decision, approver, reason, RPO exposure, known risks, and
-secondary status.
+Record UTC time, approver, estimated recovery on A, remaining budget, verified recovery point, potential loss and decision. If evidence is missing or exposure exceeds the agreed tolerance, hold promotion and escalate to the designated risk owner. Set a time for reassessment.
 
 ## 70.57 Do Not Promote Without Knowing Replication State
 
 Promotion without understanding recovery point can cause unexpected data
 loss.
-
-# Fence Primary
 
 ## 70.58 Why Fencing Matters
 
@@ -423,52 +384,74 @@ Depending on architecture, stop ingestion, disable application writes,
 remove credentials, change routing, disable jobs, or restrict network
 access using safe approved mechanisms.
 
-## 70.60 Record Fencing Status
+## 70.60 Require evidence of fencing
 
-Record old primary fenced as YES, NO, or UNKNOWN. Treat unknown as
-explicit split-brain risk.
+Record each writer, owner, stop time, last acknowledged offset and independent confirmation. NO or UNKNOWN blocks promotion and write release in this runbook. An unreachable region alone does not prove that workers stopped.
 
-# Promote DR
+## 70.61 Prepare the transition
 
-## 70.61 Promotion
+Use a preconfigured failover group on Business Critical Edition or higher. Verify FAILOVER privileges for promotion and REPLICATE for manual refresh. Coordinate every dependent group.
 
-Use the current supported Snowflake failover process.
-
-## 70.62 Promotion Command
-
-The exact command must come from the validated production runbook and current Snowflake documentation. Do not rely on memory during an incident. For a **failover-group** topology, the reviewed target-side pattern is:
+**Planned drill only, on A.** After draining writers, the authorized owner or FAILOVER role can quiesce the primary. In-flight writes can fail at commit. Check outstanding transactions and preserve retry evidence.
 
 ```sql
--- TARGET account only; execute only after approved DR declaration,
--- fencing verification, and recovery-point assessment.
-ALTER FAILOVER GROUP PROD_FAILOVER_GROUP_SECONDARY PRIMARY;
+ALTER FAILOVER GROUP <LOCAL_PRIMARY_GROUP> SET READ_ONLY = TRUE;
 ```
 
-A database-replication-only topology has different promotion semantics. Never run this command on the old primary group or as part of a non-disruptive DR test.
+**On B.** For a scheduled group, record its previous state and suspend scheduled refreshes under the authorized role. Check progress even for manual groups.
+
+```sql
+ALTER FAILOVER GROUP <LOCAL_SECONDARY_GROUP> SUSPEND;
+```
+```sql
+SELECT phase_name, start_time, end_time
+FROM TABLE(<OPS_DB>.INFORMATION_SCHEMA.REPLICATION_GROUP_REFRESH_PROGRESS('<LOCAL_SECONDARY_GROUP>'));
+```
+
+Wait for active work to finish and check refresh history. Avoid cancellation during metadata or data downloads. Resolve any inconsistent state before proceeding.
+
+**Planned drill only, on B.** With a healthy, trusted and quiesced A, perform the final refresh and verify success and the frozen manifest. For an inaccessible A, skip source commands and the final refresh. Assess the last verified snapshot.
+
+```sql
+ALTER FAILOVER GROUP <LOCAL_SECONDARY_GROUP> REFRESH;
+```
+
+If a planned drill stops before promotion, confirm A is still the sole primary before clearing READ_ONLY on A and restoring prior schedules and writers. If authority is uncertain, keep both sides fenced.
+
+## 70.62 Promote on B only
+
+After approval, confirmed fencing, completed refresh checks and recovery-point assessment, issue once per approved target group.
+
+```sql
+ALTER FAILOVER GROUP <LOCAL_SECONDARY_GROUP> PRIMARY;
+```
+
+On a timeout or partial promotion, stop. Inspect group roles and query history before any retry. Keep traffic closed until every dependency has the intended authority.
 
 ## 70.63 Record Promotion
 
 Record start/end, operator, result, request/query identifier, and
 errors.
 
-# Post-Promotion Snowflake Validation
+## 70.64 Verify authority and restore protection
 
-## 70.64 Verify New Primary
+Run on B and inspect all affected groups.
 
-Confirm promoted environment is authoritative.
+```sql
+SHOW FAILOVER GROUPS;
+```
+
+Require IS_PRIMARY = TRUE and IS_PRIMARY_READ_ONLY = FALSE on B. Confirm A is secondary when accessible. Promotion suspends scheduled refreshes on secondary groups. For each secondary, follow §§70.97–98 before resuming its schedule. Track any unavailable replica as degraded protection.
 
 ## 70.65 Validate Database
 
-``` sql
+```sql
 SHOW DATABASES;
 ```
 
-## 70.66 Validate Data Freshness
+## 70.66 Validate the recoverable boundary
 
-``` sql
-SELECT MAX(UPDATED_AT)
-FROM PROD_DB.EMPI.PATIENT;
-```
+Repeat §70.48 and compare every critical feed with its independent manifest before replay. Save this baseline separately. A recent update timestamp can hide missing batches.
 
 ## 70.67 Validate Representative Records
 
@@ -478,10 +461,16 @@ Select known records from critical datasets.
 
 Run a safe representative query.
 
-## 70.69 Validate Write
+## 70.69 Prove the new write path in an isolated drill
 
-Where approved, use a designated validation object for a controlled
-write.
+Only in the authorized Chapter 68 lab, with B verified writable, a single test writer and event 103 confirmed absent, use a fresh autocommit session.
+
+```sql
+INSERT INTO <DATABASE_NAME>.<CONTROL_SCHEMA>.<CONTROL_TABLE> (event_id, origin, amount_cents)
+VALUES (103, 'B', 500);
+```
+
+Repeat §70.48 from a second session. Expect the original two rows plus (103, B, 500, 1). After an uncertain response, verify the outcome before considering a retry. In production use the approved service canary and never insert these sample rows.
 
 ## 70.70 Validate RBAC
 
@@ -490,8 +479,6 @@ Test actual production roles.
 ## 70.71 Validate Warehouse
 
 Confirm required warehouses execute queries.
-
-# Activate Capacity
 
 ## 70.72 Scale Warehouses
 
@@ -504,8 +491,6 @@ Confirm concurrency settings where applicable.
 ## 70.74 Validate Resource Controls
 
 Confirm required cost/resource controls.
-
-# Activate Integrations
 
 ## 70.75 Storage Integration
 
@@ -523,17 +508,14 @@ Validate notification destinations.
 
 Validate required outbound connectivity.
 
-# Activate Ingestion
-
 ## 70.79 Kafka
 
 Redirect approved connectors and validate account, authentication, role,
 warehouse, database, and network.
 
-## 70.80 Batch Pipelines
+## 70.80 Restart batch pipelines
 
-Activate required Airflow, Databricks, Glue, ADF, Kubernetes jobs,
-Lambda, and custom ETL.
+Start one approved job from its reconciled checkpoint. Verify file manifests, duplicate handling and downstream counts before releasing the remaining jobs.
 
 ## 70.81 Prevent Duplicate Pipelines
 
@@ -543,11 +525,9 @@ Verify old pipelines are fenced before DR pipelines write.
 
 Confirm new source data reaches DR Snowflake.
 
-# Activate Application
+## 70.83 Route applications to B
 
-## 70.83 Application Configuration
-
-Update application to use DR Snowflake.
+For Client Redirect, the connection owner must separately verify and promote the intended connection as described in Chapter 69. For private connectivity verify private DNS and OCSP routing. For direct endpoints update the approved account configuration. Recycle connection pools and run §70.44 through a fresh application connection before admitting traffic.
 
 ## 70.84 Validate Secret
 
@@ -561,8 +541,6 @@ Application-to-Snowflake authentication must succeed.
 
 Test critical business workflows.
 
-# Smoke Testing
-
 ## 70.87 Minimum Smoke Test
 
 Validate login, critical query, read, write, warehouse, ingestion,
@@ -573,22 +551,18 @@ application, and monitoring.
 Technical success does not equal business recovery. Obtain
 service/business-owner confirmation.
 
-# Declare Service Restored
-
 ## 70.89 Recovery Time
 
 Record incident start, DR declaration, Snowflake promotion, application
 recovery, and business validation.
 
-## 70.90 Calculate Actual RTO
+## 70.90 Measure elapsed recovery time
 
-Example: DR declaration 10:20; business restored 11:32; **declaration-to-restoration duration** 72 minutes. If the business RTO clock starts at service disruption (for example 10:05), the actual outage-to-restoration RTO is **87 minutes**, not 72. Record both timestamps and use the business-approved start event for SLA/RTO pass/fail.
+In §70.139 the interruption starts at 10:00 UTC and business acceptance occurs at 11:00. Compare 60 minutes with the 120-minute objective. Track the separate 52-minute interval from declaration for incident review.
 
-## 70.91 Calculate Actual RPO
+## 70.91 Measure recovery-point age
 
-Example: a verified last primary committed transaction at 10:14 and a confirmed DR recoverable transaction boundary at 10:08 indicate a **6-minute observed recovery-point gap**. Validate the underlying commit/ingestion watermark, timezone, and missing transactions before reporting measured RPO; if primary evidence is unavailable, report a bounded estimate rather than a definitive value.
-
-# Operating in DR
+Compare the interruption with the oldest verified common recovery boundary across required feeds. For Patient360, 10:00 minus 09:54 gives six minutes. The gap to the 09:59 acknowledgment is five minutes. Report missing records and replay outcomes separately.
 
 ## 70.92 DR Is Now Production
 
@@ -604,8 +578,6 @@ application latency, and integration failures.
 Keep logs, query IDs, replication status, timeline, screenshots, error
 messages, and change records according to policy.
 
-# Failback Preparation
-
 ## 70.95 Do Not Rush Failback
 
 Fail back only after the original environment is stable.
@@ -615,20 +587,27 @@ Fail back only after the original environment is stable.
 Validate Snowflake, cloud, network, identity, storage, and application
 infrastructure.
 
-## 70.97 Establish Replication Back
+## 70.97 Protect divergent changes before refreshing A
 
-Synchronize current production toward the recovered environment using
-supported mechanisms.
+Keep A fenced. Confirm B is primary and A secondary. Before any refresh, preserve evidence of A-only commits, reconcile missing events with the source owner and approve replay or disposition. A refresh can overwrite the only remaining copy. Stop if any divergence is unresolved.
 
-## 70.98 Monitor Synchronization
+## 70.98 Restore protection from B
 
-Track lag, refresh status, freshness, and errors.
+After reconciliation, on each verified secondary refresh from B, verify successful history and compare manifests. In the drill, require exactly one matching event 103 on A.
+
+```sql
+ALTER FAILOVER GROUP <LOCAL_SECONDARY_GROUP> REFRESH;
+```
+
+For previously active scheduled secondaries only, restore the schedule locally and observe a successful scheduled cycle. Keep intentionally manual groups manual.
+
+```sql
+ALTER FAILOVER GROUP <LOCAL_SECONDARY_GROUP> RESUME;
+```
 
 ## 70.99 Validate Recovered Environment
 
 Repeat pre-failover validation.
-
-# Failback
 
 ## 70.100 Failback Decision
 
@@ -639,37 +618,34 @@ application readiness, and risk.
 
 Prefer a controlled maintenance/change window where practical.
 
-## 70.102 Fence Current Primary
+## 70.102 Drain B
 
-Prevent writes before authority changes.
+After authorization, stop writers on B, capture offsets and quiesce B using the primary step in §70.61. Keep A closed to clients.
 
-## 70.103 Final Synchronization
+## 70.103 Synchronize A
 
-Complete final supported synchronization.
+Apply the secondary steps in §70.61 on A. Pause schedules, wait for current work, refresh from B and verify the last committed manifest including event 103 in the drill. A mismatch stops failback.
 
-## 70.104 Switch Authority
+## 70.104 Promote A
 
-Promote/switch the recovered environment using the approved Snowflake
-process.
+Apply §§70.62–64 with A as the target. Confirm A writable and B secondary. If the outcome is uncertain, freeze routing and investigate. After promotion any reversal requires another controlled transition.
 
-## 70.105 Redirect Ingestion
+## 70.105 Redirect ingestion
 
-Move pipelines back.
+Resume a single producer against A from the verified checkpoint. Reconcile counts before scaling up.
 
-## 70.106 Redirect Applications
+## 70.106 Redirect applications
 
-Move application traffic back.
+Repeat §70.83 toward A and verify fresh sessions, then increase traffic gradually.
 
 ## 70.107 Validate Service
 
 Repeat authentication, read, write, ingestion, application, and
 monitoring checks.
 
-## 70.108 Restore DR Posture
+## 70.108 Restore DR posture
 
-Re-establish normal primary-to-secondary replication.
-
-# Logical Corruption
+Repeat §§70.97–98 with A as primary and B as secondary. Restore previously active schedules across affected accounts. Verify a new checkpoint on B and test lag alerts before closing the change.
 
 ## 70.109 DR Runbook Is Different for Logical Corruption
 
@@ -688,16 +664,14 @@ Record timestamp, query ID, user, job, and deployment.
 
 Determine whether corruption already replicated.
 
-## 70.113 Preserve Clean Secondary
+## 70.113 Preserve clean evidence
 
-If secondary is clean, do not refresh until recovery is planned.
+Pause scheduled refreshes on affected secondaries with authorization, check for active refreshes and preserve an approved clean copy before further synchronization. A schedule pause alone cannot establish that a snapshot is clean.
 
 ## 70.114 Evaluate Recovery Options
 
 Consider Time Travel, historical clone, UNDROP, selective restore,
 source replay, and preserved secondary.
-
-# DR Testing Program
 
 ## 70.115 Testing Levels
 
@@ -708,33 +682,31 @@ source replay, and preserved secondary.
 5.  Application Failover
 6.  Full Business DR Exercise
 
-## 70.116 Level 1 --- Documentation Review
+## 70.116 Level 1 — Documentation Review
 
 Verify owners, contacts, commands, account identifiers, regions,
 dependencies, runbooks, and escalations.
 
-## 70.117 Level 2 --- Component Validation
+## 70.117 Level 2 — Component Validation
 
 Test authentication, warehouses, network, integrations, and service
 accounts.
 
-## 70.118 Level 3 --- Replication Validation
+## 70.118 Level 3 — Replication Validation
 
 Validate refresh, lag, data, objects, and alerts.
 
-## 70.119 Level 4 --- Technical Failover
+## 70.119 Level 4 — Technical Failover
 
 Promote secondary under controlled testing and validate Snowflake.
 
-## 70.120 Level 5 --- Application Failover
+## 70.120 Level 5 — Application Failover
 
 Redirect ingestion and applications.
 
-## 70.121 Level 6 --- Full Business Exercise
+## 70.121 Level 6 — Full Business Exercise
 
 Test complete service with business validation and controlled failback.
-
-# DR Test Preparation
 
 ## 70.122 Test Change Record
 
@@ -758,16 +730,14 @@ Define start, failover, validation, business test, failback, and end.
 
 Notify affected stakeholders before the exercise.
 
-# DR Test Execution
-
 ## 70.127 Capture Baseline
 
 Record primary/secondary data points, lag, warehouse state, and
 application state.
 
-## 70.128 Simulate Failure
+## 70.128 Simulate failure
 
-Use a safe approved method without uncontrolled production impact.
+For a tabletop, give participants the timeline in §70.139 one event at a time. Use synthetic inputs and leave live schedules, routing and writers unchanged. A planned switch with final synchronization cannot demonstrate recovery from an unavailable primary.
 
 ## 70.129 Execute Runbook Exactly
 
@@ -794,53 +764,50 @@ Compare source and recovered business-data points.
 
 Measure end-to-end recovery.
 
-## 70.135 Execute Failback
+## 70.135 Test the return path
 
-A complete exercise includes controlled failback.
+For an approved full exercise, use §70.150. For a tabletop, describe the decision and mark the actual transition NOT EXERCISED.
 
-# DR Test Acceptance Criteria
+## 70.136 Score each required control
 
-## 70.136 Example Acceptance Criteria
+Record PASS for confirmed evidence within target, FAIL for an observed breach, UNVERIFIED for insufficient evidence and NOT EXERCISED for omitted steps. A required control without a pass prevents full sign-off.
 
--   [ ] Replication healthy before test
--   [ ] Secondary promoted successfully
--   [ ] Actual RPO \<= approved RPO
--   [ ] Actual RTO \<= approved RTO
--   [ ] Authentication works
--   [ ] RBAC works
--   [ ] Warehouses operational
--   [ ] Integrations operational
--   [ ] Ingestion operational
--   [ ] Application operational
--   [ ] Monitoring operational
--   [ ] No uncontrolled dual writes
--   [ ] Failback successful
--   [ ] Normal replication restored
+| Control | Required evidence |
+| --- | --- |
+| Data recovery | All feeds reconciled, checkpoint age at most 1,800 seconds |
+| Service recovery | Business workflow accepted within 7,200 seconds of interruption |
+| Single writer | Fencing log and verified group state before traffic release |
+| Service access | Actual identities, permissions, compute and integrations tested |
+| Processing | Ingestion offsets, duplicate checks, application results and monitoring |
+| Return path | Failback verified and expected refresh cycles observed |
 
 ## 70.137 Failed Test
 
 A failed DR test is valuable if defects are identified and remediated.
 Do not hide failed acceptance criteria.
 
-# DR Test Report
-
 ## 70.138 Test Summary
 
 Document test date, scenario, participants, primary/secondary,
 target/actual RPO, target/actual RTO, and overall result.
 
-## 70.139 Timeline
+## 70.139 Patient360 exercise timeline
 
-  Time    Event
-  ------- --------------------
-  10:00   Test started
-  10:10   DR declared
-  10:20   Secondary promoted
-  10:35   Ingestion active
-  10:45   Application active
-  10:52   Business validated
-  11:30   Failback started
-  12:00   Failback complete
+| UTC | Evidence or decision |
+| --- | --- |
+| 09:54 | Common verified checkpoint on B |
+| 09:59 | Last confirmed acknowledgment on A |
+| 10:00 | Service interrupted |
+| 10:03 | Monitoring alert |
+| 10:08 | DR declared |
+| 10:15 | Failover authorized |
+| 10:20 | B promoted after fencing |
+| 10:30 | Technical checks complete |
+| 10:42 | Ingestion verified |
+| 10:52 | Application connected |
+| 11:00 | Business workflow accepted |
+
+This example ends at service recovery. Failback remains NOT EXERCISED.
 
 ## 70.140 Findings
 
@@ -849,8 +816,6 @@ Classify Critical, High, Medium, Low, or Improvement.
 ## 70.141 Remediation
 
 Every issue should have owner, priority, due date, and status.
-
-# Troubleshooting During DR
 
 ## 70.142 Secondary Not Ready
 
@@ -886,90 +851,25 @@ configuration.
 Check warehouse size, concurrency, queueing, cache warm-up, query
 profile, and external latency.
 
-# Emergency Failover Runbook
+## 70.149 Emergency failover checklist
 
-## 70.149 Emergency Runbook
+1. Assign command, record interruption time and classify the incident. For suspected corruption use §§70.109–114.
+2. Compare A’s recovery estimate with the remaining budget. Check B’s identity, access, capacity, refresh state and reconciled checkpoint.
+3. Record authorization and verify every writer is fenced. Stop on unknown authority or integrity.
+4. Follow §§70.61–64 for the applicable scenario. Confirm all groups before opening traffic.
+5. Verify data, integrations and canary operations. Restart ingestion from verified offsets, then redirect applications and obtain business acceptance.
+6. Record both recovery measures, monitor B and restore secondary protection under §§70.97–98 as soon as safe.
 
-1.  Open incident.
-2.  Assign incident commander.
-3.  Record incident start.
-4.  Identify failure domain.
-5.  Assess primary.
-6.  Estimate primary recovery.
-7.  Check remaining RTO.
-8.  Check replication state.
-9.  Record last successful refresh.
-10. Determine primary data point.
-11. Determine secondary data point.
-12. Calculate data-loss exposure.
-13. Validate secondary.
-14. Validate authentication.
-15. Validate network.
-16. Obtain failover authorization.
-17. Fence old primary where possible.
-18. Record fencing state.
-19. Promote secondary.
-20. Verify new primary.
-21. Validate databases.
-22. Validate critical data.
-23. Scale warehouses.
-24. Validate RBAC.
-25. Validate integrations.
-26. Redirect ingestion.
-27. Validate new ingestion.
-28. Redirect applications.
-29. Execute smoke tests.
-30. Obtain business validation.
-31. Record recovery time.
-32. Calculate actual RPO.
-33. Calculate actual RTO.
-34. Communicate service restoration.
-35. Monitor DR production.
-36. Begin failback planning.
+## 70.150 Controlled failback checklist
 
-# Emergency Failback Runbook
+1. Confirm A is stable, preserve divergent data and verify synchronization from B.
+2. Obtain approval, drain B and refresh A to the frozen checkpoint. Stop on mismatch.
+3. Promote A under §§70.102–104. Verify sole authority before moving ingestion and application traffic.
+4. Reconcile processing, obtain business acceptance and restore protection on all secondaries. Record findings and remediation owners.
 
-## 70.150 Emergency Failback Runbook
+## 70.151 Patient360 tabletop scenario
 
-1.  Confirm original environment stable.
-2.  Restore required infrastructure.
-3.  Establish replication toward recovered environment.
-4.  Synchronize.
-5.  Monitor lag.
-6.  Validate data.
-7.  Validate authentication.
-8.  Validate RBAC.
-9.  Validate warehouses.
-10. Validate integrations.
-11. Validate network.
-12. Validate application readiness.
-13. Obtain failback authorization.
-14. Schedule failback.
-15. Notify stakeholders.
-16. Fence current primary.
-17. Complete final synchronization.
-18. Switch authority.
-19. Redirect ingestion.
-20. Validate ingestion.
-21. Redirect application.
-22. Run smoke tests.
-23. Obtain business validation.
-24. Restore normal replication.
-25. Monitor.
-26. Close DR operation.
-27. Start post-incident review.
-
-# Production Scenario
-
-## 70.151 Patient360 DR Scenario
-
-Primary: Snowflake AWS us-east.
-
-Secondary: Snowflake AWS us-west.
-
-Application: Patient360.
-
-Requirements: RPO = 30 minutes; RTO = 2 hours.
+Assume a regional interruption in AWS US East with an existing recovery account in AWS US West. The business approves a 30-minute RPO and a two-hour RTO. All times are UTC on the same day.
 
 ## 70.152 Incident
 
@@ -979,19 +879,17 @@ At 10:00 the primary region becomes unavailable.
 
 Monitoring alerts at 10:03.
 
-## 70.154 Incident Declaration
+## 70.154 Incident declaration
 
-Incident commander assigned at 10:08.
+At 10:08 the incident commander declares DR and opens the decision log.
 
-## 70.155 Replication Assessment
+## 70.155 Replication assessment
 
-Last successful secondary data: 09:54. Last confirmed primary data:
-09:59. Potential data loss: 5 minutes, within the 30-minute RPO.
+B contains all required batches through 09:54. Independent source evidence confirms acknowledgments through 09:59. Identify the affected keys and replay options before restart.
 
-## 70.156 Recovery Estimate
+## 70.156 Recovery estimate
 
-Expected regional recovery \>3 hours. Business RTO is 2 hours. Failover
-is authorized.
+The regional recovery estimate exceeds three hours. At 10:15 the authorized decision maker approves failover within the §70.11 budget. Operators verify fencing, snapshot integrity and target readiness before promotion.
 
 ## 70.157 Failover
 
@@ -1013,36 +911,52 @@ Patient360 switched to DR by 10:52.
 
 Completed at 11:00.
 
-## 70.162 Actual RTO
+## 70.162 Compare restoration with the RTO
 
-DR declaration 10:08; service restored 11:00; actual RTO 52 minutes.
+The 60-minute interruption uses half of the 120-minute budget. Starting at declaration would omit eight minutes of customer impact.
 
-## 70.163 Actual RPO
+## 70.163 Check the RPO and RTO with synthetic inputs
 
-Last primary 09:59; DR recovery point 09:54; actual RPO 5 minutes.
+This read-only example uses UTC values without timezone offsets at whole-second precision. The two flags represent independent evidence for the checkpoint and business acceptance. Set the relevant flag to FALSE when evidence is missing.
 
-# Production Standards
+```sql
+WITH inputs AS (
+  SELECT TO_TIMESTAMP_NTZ('2026-01-15 09:54:00') AS checkpoint_at,
+         TO_TIMESTAMP_NTZ('2026-01-15 09:59:00') AS acknowledged_at,
+         TO_TIMESTAMP_NTZ('2026-01-15 10:00:00') AS outage_at,
+         TO_TIMESTAMP_NTZ('2026-01-15 10:08:00') AS declared_at,
+         TO_TIMESTAMP_NTZ('2026-01-15 11:00:00') AS restored_at,
+         TRUE AS checkpoint_verified, TRUE AS business_verified
+), elapsed AS (
+  SELECT DATEDIFF('second', checkpoint_at, acknowledged_at) AS gap_s,
+         DATEDIFF('second', checkpoint_at, outage_at) AS age_s,
+         DATEDIFF('second', outage_at, restored_at) AS recovery_s,
+         DATEDIFF('second', declared_at, restored_at) AS response_s,
+         checkpoint_verified, business_verified
+  FROM inputs
+)
+SELECT gap_s, age_s, recovery_s, response_s,
+       CASE WHEN NOT COALESCE(checkpoint_verified, FALSE)
+                  OR gap_s IS NULL OR age_s IS NULL OR gap_s < 0 OR gap_s > age_s
+            THEN 'UNVERIFIED'
+            WHEN age_s <= 1800 THEN 'PASS' ELSE 'FAIL' END AS rpo_result,
+       CASE WHEN NOT COALESCE(business_verified, FALSE)
+                  OR recovery_s IS NULL OR response_s IS NULL
+                  OR response_s < 0 OR response_s > recovery_s
+            THEN 'UNVERIFIED'
+            WHEN recovery_s <= 7200 THEN 'PASS' ELSE 'FAIL' END AS rto_result
+FROM elapsed;
+```
 
-## 70.164 Common Mistakes
+Expect 300 seconds between checkpoints, 360 seconds of recovery-point age, 3,600 seconds of interruption and 3,120 seconds from declaration. Both timing checks pass for these inputs. The full exercise still requires §70.136 evidence.
 
-Avoid untested/outdated runbooks, undefined RPO/RTO, unclear
-failover/failback authority, missing dependency
-matrix/monitoring/alerts/secondary
-validation/authentication/network/integration/ingestion/application
-DR/split-brain protection/data-loss calculation/business
-validation/RPO-RTO measurement/failback testing/remediation tracking.
+## 70.164 Common mistakes
 
-## 70.165 Production Standards
+A successful refresh can contain incomplete inputs. A working administrator login can conceal an application access failure. A successful promotion can leave clients connected to the old account. Test each boundary independently.
 
-Every critical service should have an owned DR runbook;
-business-approved RPO/RTO; documented scenarios and authorities;
-maintained dependency matrix; continuous replication/lag monitoring and
-pre-breach alerts; validated secondary/authentication/service
-accounts/network/capacity/integrations/ingestion/application;
-single-write authority; data-loss calculation before failover;
-timeline/business validation; measured actual RPO/RTO; tested failback;
-remediation ownership; and runbook updates after every exercise or
-incident.
+## 70.165 Production standards
+
+Maintain an owned, versioned runbook with business-approved targets, tested recovery roles, failure scenarios, escalation contacts and an inventory of external dependencies. Review changes after every incident or exercise.
 
 ## 70.166 SRE/DBRE DR Checklist
 
@@ -1085,106 +999,34 @@ incident.
 -   [ ] Remediation tracked
 -   [ ] Runbook updated
 
-## 70.167 Operational Quick Reference
+## 70.167 Operational quick reference
 
-Normal Operation → Monitor Replication → Validate DR Readiness → Test
-Regularly → Incident → Classify Failure → Assess Primary → Check RPO/RTO
-→ Validate Secondary → Authorize DR → Fence Primary → Promote Secondary
-→ Validate Snowflake → Activate Ingestion → Activate Application →
-Business Validation → Measure RPO/RTO → Operate in DR → Synchronize
-Original → Failback → Post-DR Review.
+Use §70.149 for a regional outage, §70.113 for a potentially clean secondary, §70.150 for failback and §70.136 for sign-off.
 
-## 70.168 Key Takeaways
+## 70.168 Key takeaways
 
-1.  DR must be operational, not just architectural.
-2.  DR should recover the business service, not only Snowflake.
-3.  Every critical service needs an owned runbook.
-4.  RPO must be explicitly defined.
-5.  RTO must be explicitly defined.
-6.  Technical targets should provide margin below business limits.
-7.  Failover authority must be documented.
-8.  Failback authority must be documented.
-9.  Maintain a dependency matrix.
-10. Monitor replication continuously.
-11. Alert before RPO breach.
-12. Validate the secondary before an incident.
-13. Test authentication.
-14. Test service accounts.
-15. Test network connectivity.
-16. Test warehouse capacity.
-17. Test integrations.
-18. Test ingestion recovery.
-19. Test application recovery.
-20. Prevent dual writers.
-21. Calculate potential data loss before failover.
-22. Record failover decisions.
-23. Measure actual RPO.
-24. Measure actual RTO.
-25. Treat DR as production after failover.
-26. Do not rush failback.
-27. Synchronize before failback.
-28. Test failback.
-29. Every DR test should produce measurable evidence.
-30. Update the runbook after every test and incident.
+Establish one writer, prove the recoverable data boundary and measure restoration through the business workflow. Verify the return path and replication schedules before declaring the exercise complete.
 
-## 70.169 Chapter Completion Checklist
+## 70.169 Chapter completion checklist
 
-After completing this chapter, you should be able to build a production
-Snowflake DR runbook; define RPO/RTO and operational components; define
-ownership/authority; build inventories/dependency matrix; establish
-readiness checks and monitoring; identify/classify DR triggers;
-establish incident command; assess primary and replication state;
-calculate data-loss exposure; validate secondary; make controlled
-failover decisions; fence primary; promote DR; validate Snowflake;
-activate capacity/integrations/ingestion/applications; perform
-technical/business tests; measure actual RPO/RTO; operate in DR; execute
-failback; distinguish logical corruption; build tiered testing; define
-acceptance criteria/reporting; troubleshoot DR failures; execute
-emergency failover/failback; and apply SRE/DBRE standards.
+- [ ] Explain why the five-minute transaction gap differs from the six-minute checkpoint age.
+- [ ] Identify the evidence needed to authorize promotion and reopen traffic.
+- [ ] Explain how to preserve A-only commits before reverse synchronization.
+- [ ] Score the tabletop separately from a live failover and failback.
 
-**Chapter 70 --- Snowflake Disaster Recovery Runbook & Testing:
-Complete**
+### Snowflake documentation
 
-# Part Completion
+- [Failover and restoring schedules](https://docs.snowflake.com/en/user-guide/account-replication-failover-failback)
+- [Client Redirect and private DNS](https://docs.snowflake.com/en/user-guide/client-redirect)
+- [SHOW FAILOVER GROUPS](https://docs.snowflake.com/en/sql-reference/sql/show-failover-groups)
+- [Refresh history](https://docs.snowflake.com/en/sql-reference/functions/replication_group_refresh_history)
+- [Quiesce a primary failover group](https://docs.snowflake.com/en/user-guide/account-replication-quiesce-primary)
+- [ALTER FAILOVER GROUP](https://docs.snowflake.com/en/sql-reference/sql/alter-failover-group)
+- [Refresh progress](https://docs.snowflake.com/en/sql-reference/functions/replication_group_refresh_progress)
+- [DATEDIFF](https://docs.snowflake.com/en/sql-reference/functions/datediff)
 
-Chapters 66--70 now form the complete Snowflake replication and
-disaster-recovery sequence:
+### Related chapters
 
-``` text
-Chapter 66
-Database Replication
-        |
-        v
-Chapter 67
-Account Replication
-        |
-        v
-Chapter 68
-Failover Groups
-        |
-        v
-Chapter 69
-Cross-Region / Cross-Cloud DR
-        |
-        v
-Chapter 70
-DR Runbook & Testing
-```
+[Database replication](66-snowflake-database-replication.md) · [Account replication](67-snowflake-account-replication.md) · [Failover groups](68-snowflake-failover-groups.md) · [Cross-region and cross-cloud DR](69-snowflake-cross-region-cross-cloud-disaster-recovery.md)
 
-The progression is:
-
-``` text
-REPLICATE DATA
-      |
-      v
-REPLICATE SERVICE STATE
-      |
-      v
-ENABLE FAILOVER
-      |
-      v
-DESIGN REGIONAL/CLOUD DR
-      |
-      v
-OPERATE + TEST DR
-```
+Next chapter — [SnowSQL and Snowflake CLI](71-snowsql-snowflake-cli.md)
