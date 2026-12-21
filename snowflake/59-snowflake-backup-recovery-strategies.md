@@ -1,29 +1,18 @@
-# Chapter 59 --- Snowflake Backup & Recovery Strategies
+# Chapter 59 — Snowflake Backup & Recovery Strategies
 
 ## 59.1 Overview
 
-Snowflake does not use the traditional database backup model of manually
-scheduling full, differential, and transaction-log backups.
+A pipeline removes orders at 10:00 UTC. Another team records a valid shipment at 10:05. Restoring the entire table to 09:59 would undo the shipment. This chapter shows how to recover the missing orders while preserving later work.
 
-Instead, production recovery is built from complementary capabilities:
+Start with the scenario matrix in §59.23. For an isolated restore from an existing backup set, see §§59.30–31. For a self-contained Time Travel drill, use §§59.65–67.
 
--   Time Travel
--   Zero-Copy Cloning
--   Fail-safe
--   Replication / Failover
--   Source-System Replay
--   External exports where required
--   Tested recovery runbooks
+Prerequisites include [Time Travel](56-snowflake-time-travel.md), [Fail-safe](57-snowflake-fail-safe.md) and [zero-copy cloning](58-snowflake-zero-copy-cloning.md).
 
-A production strategy must answer: **How do we recover data, and how do
-we recover service?**
+## 59.2 Native Snowflake Backups
 
-## 59.2 Traditional Backup vs. Snowflake Recovery
+A **backup set** groups recovery points for one supported database, schema or table. A **backup policy** schedules creation and defines expiration. Use a retained backup when the clean point might need to outlive Time Travel. Check object coverage, storage cost and restore compute before choosing the schedule.
 
-Traditional databases commonly use full/incremental backups, transaction
-logs, restore, and point-in-time recovery. Snowflake instead provides
-mechanisms such as Time Travel, historical clones, Fail-safe,
-replication/failover, and independent source or archive copies.
+Native backups are available across editions. Backup contents are immutable, but authorized deletion is possible by default. Retention lock provides write-once, read-many (WORM) protection. Retention lock and legal holds require Business Critical or higher. Review the consequences with compliance and cost owners before locking a policy. A locked set with unexpired backups cannot simply be dropped.
 
 ## 59.3 Backup Is a Recovery Requirement
 
@@ -32,20 +21,18 @@ required data and service within acceptable data-loss and recovery-time
 limits. Define RPO, RTO, criticality, failure scenarios, mechanisms,
 ownership, validation, and testing.
 
-## 59.4 Recovery Point Objective --- RPO
+## 59.4 Recovery Point Objective — RPO
 
 RPO defines how much data loss the business can tolerate. Different
 workloads can have different RPOs.
 
-## 59.5 Recovery Time Objective --- RTO
+## 59.5 Recovery Time Objective — RTO
 
 RTO defines how quickly required service or data must be restored.
 
-## 59.6 RPO and RTO Are Different
+## 59.6 Measure Both Objectives
 
-An RPO of 15 minutes and RTO of four hours means approximately 15
-minutes of acceptable data loss and four hours of acceptable recovery
-time.
+Suppose the service fails at 10:00 UTC. The last verified clean point is 09:40 and service passes application checks at 11:10. Without replay, the data gap is 20 minutes and recovery took 70 minutes. A 15-minute RPO was missed by five minutes even though a four-hour RTO was met. To close the gap, test replay through at least 09:45 or increase the frequency of usable recovery points.
 
 ## 59.7 Data Classification
 
@@ -58,53 +45,56 @@ staging. Recovery design should follow business criticality.
 For every critical table determine whether Snowflake is authoritative or
 whether the data can be rebuilt from another durable source.
 
-## 59.9 Example --- Rebuildable Table
+## 59.9 Example — Rebuildable Table
 
 If `RAW.CLAIMS` is loaded from durable S3 objects, source replay may be
 the most appropriate recovery mechanism.
 
-## 59.10 Example --- Snowflake Is Authoritative
+## 59.10 Example — Snowflake Is Authoritative
 
 If `PROD_DB.CUSTOMER.CUSTOMER_PROFILE` contains changes that exist only
 in Snowflake, stronger recovery protection is required.
 
 ## 59.11 Recovery Layers
 
-Use defense in depth: application safety → change controls → Time Travel
-→ recovery clone → Fail-safe → replication/failover → independent
-source/export where appropriate.
+Choose by failure type. A retained snapshot can recover older data, a replica can restore availability and a versioned deployment can reconstruct missing configuration. Test each path against its own failure scenario.
 
-## 59.12 Layer 1 --- Prevent Data Loss
+## 59.12 Layer 1 — Prevent Data Loss
 
 Use least privilege, change management, deployment validation,
 destructive-DML controls, pipeline validation, data-quality checks,
 row-count checks, auditing, and monitoring.
 
-## 59.13 Layer 2 --- Time Travel
+## 59.13 Layer 2 — Time Travel
 
 Time Travel should normally be the first recovery mechanism for
 accidental DELETE, incorrect UPDATE/MERGE, accidental DROP, bad ETL, and
 incorrect deployments.
 
-## 59.14 Time Travel Recovery Example
+## 59.14 Inspect Historical Data
 
-``` sql
-SELECT *
-FROM PROD_DB.EMPI.PATIENT
-BEFORE (
-    STATEMENT => '<DELETE_QUERY_ID>'
-);
+These examples assume a synthetic orders table in an isolated lab. Replace the placeholder with the verified DELETE query ID. Check both the object’s actual retention and the 14-day statement ID limit. For an older point still retained, use a verified timestamp with an explicit time zone.
+
+```sql
+SELECT order_id, status
+FROM LAB_DB.RECOVERY_LAB.ORDERS
+BEFORE (STATEMENT => '<DELETE_QUERY_ID>')
+WHERE order_id = 2;
 ```
 
-## 59.15 Layer 3 --- Recovery Clone
+BEFORE refers to just before the statement completed. Concurrent commits may be visible. AT includes the statement’s effects. Check transaction boundaries before treating either result as clean.
 
-``` sql
-CREATE TABLE PROD_DB.EMPI.PATIENT_RECOVERY
-CLONE PROD_DB.EMPI.PATIENT
-BEFORE (
-    STATEMENT => '<DELETE_QUERY_ID>'
-);
+## 59.15 Layer 3 — Recovery Clone
+
+Use a restricted schema and a fresh destination name. Verify access policies before sharing results.
+
+```sql
+CREATE TABLE LAB_DB.RECOVERY_LAB.ORDERS_BEFORE_INC59
+CLONE LAB_DB.RECOVERY_LAB.ORDERS
+BEFORE (STATEMENT => '<DELETE_QUERY_ID>');
 ```
+
+A clone initially shares storage with its source. It provides a workspace for comparison and has its own lifecycle. Plan for retained storage and approved cleanup.
 
 ## 59.16 Why Recovery Clones Matter
 
@@ -112,17 +102,15 @@ Clones enable historical validation, current-vs-historical comparison,
 selective restoration, investigation, application testing, and evidence
 preservation without immediately modifying production.
 
-## 59.17 Layer 4 --- Fail-safe
+## 59.17 Layer 4 — Fail-safe
 
-Fail-safe is the last-resort Snowflake-managed recovery layer for
-eligible permanent data after Time Travel. It should not be the normal
-backup strategy.
+After Time Travel, eligible permanent table data enters a seven-day Fail-safe period. Contact Snowflake Support promptly if ordinary recovery paths are exhausted. Recovery is best effort with no guaranteed completion time. Transient and temporary tables have no Fail-safe.
 
-## 59.18 Layer 5 --- Replication
+## 59.18 Layer 5 — Replication
 
 Replication can support region-level, cross-region/cross-cloud, account-level, and business-continuity recovery requirements **for supported objects and configurations**. It is asynchronous, may require eligible Snowflake editions/features, and does not automatically provide a complete account recovery or prevent logical corruption from being replicated. Define and test actual replication lag, failover prerequisites, object coverage, dependencies, and RPO/RTO before claiming disaster-recovery readiness.
 
-## 59.19 Layer 6 --- Source-System Replay
+## 59.19 Layer 6 — Source-System Replay
 
 For rebuildable data, authoritative sources such as S3, Kafka,
 applications, or upstream databases can provide independent
@@ -146,18 +134,14 @@ Know what was exported, when, completeness, encryption, storage location, retent
 
 ## 59.23 Recovery Scenario Matrix
 
-  Failure                     Preferred Recovery
-  --------------------------- -----------------------------------
-  Accidental DELETE           Time Travel + clone
-  Incorrect UPDATE            Time Travel + selective restore
-  Bad MERGE                   Historical clone + reconciliation
-  DROP TABLE                  UNDROP
-  Time Travel expired         Evaluate Fail-safe
-  Bad ETL                     Time Travel / source replay
-  Lost derived table          Rebuild
-  Region failure              Replication/failover
-  Long-term historical need   Archive/export strategy
-  Security compromise         Incident-specific recovery plan
+| Incident | First action | Check before resuming |
+| --- | --- | --- |
+| Invalid DELETE, UPDATE or MERGE | Stop the writer and inspect retained history | Reconcile keys against later valid changes |
+| Dropped table | Inspect history and evaluate UNDROP | Verify object identity, grants and consumers |
+| Clean point outside Time Travel | Inspect retained native backups and replay sources | Measure missing changes since the clean point |
+| Bad transformation | Fix and replay the affected batches in isolation | Verify ordering, deletes and duplicate handling |
+| Region unavailable | Invoke the tested DR plan | Confirm replica freshness, dependencies and single-writer routing |
+| Compromised account | Coordinate containment with security | Recover from a trusted point using clean credentials |
 
 ## 59.24 Logical Corruption
 
@@ -178,10 +162,7 @@ groups, secondary databases, cross-region design, or cross-cloud design.
 
 ## 59.27 Recovery Strategy by Failure Domain
 
-Use Time Travel for row corruption, historical clones for table
-corruption, UNDROP for supported dropped objects, Fail-safe evaluation
-after Time Travel expiration, source replay for reconstructable
-pipelines, and replication/failover for region failures.
+Ask which dependencies remain available. An in-account clone cannot serve traffic during a regional outage. A healthy replica may already contain a bad write. Record the newest independently verified clean point before deciding whether to promote, restore or replay.
 
 ## 59.28 Production Recovery Principle
 
@@ -194,25 +175,27 @@ incident.
 Identify exact damage → create recovery dataset → validate → restore
 only affected records.
 
-## 59.30 Preserve Current State
+## 59.30 Find a Native Backup
 
-``` sql
-CREATE TABLE PATIENT_CURRENT_INC12345
-CLONE PATIENT;
+First preserve the current state in a restricted workspace if accessible. This separate example assumes an existing backup set for a permanent lab table. Check the role’s access to the set and permission to create a table in the destination schema.
+
+```sql
+SHOW BACKUPS IN BACKUP SET LAB_DB.RECOVERY_LAB.ORDERS_BACKUPS;
 ```
 
-Preserving current state can protect valid post-incident changes and
-investigation evidence.
+Inspect `created_on`, `expire_on` and `backup_id`. Choose an available point before the first corrupt write. If no point meets the RPO, identify a verified replay source or escalate the gap.
 
-## 59.31 Historical Recovery State
+## 59.31 Restore Under a New Name
 
-``` sql
-CREATE TABLE PATIENT_RECOVERY_INC12345
-CLONE PATIENT
-BEFORE (
-    STATEMENT => '<QUERY_ID>'
-);
+Replace the placeholder with the selected backup ID. Stop if the destination exists. This operation can incur restore charges.
+
+```sql
+CREATE TABLE LAB_DB.RECOVERY_LAB.ORDERS_RESTORED_INC59
+FROM BACKUP SET LAB_DB.RECOVERY_LAB.ORDERS_BACKUPS
+IDENTIFIER '<BACKUP_ID>';
 ```
+
+Validate data, grants, policies and external dependencies such as sequences. Reconcile changes since the backup. The backup set still tracks the original object. If you promote the restored table, explicitly verify its future backup coverage.
 
 ## 59.32 Recovery Reconciliation
 
@@ -223,13 +206,12 @@ state.
 ## 59.33 Recovery Is Not Always Rollback
 
 Recovery may require historical records plus valid new records and
-updates minus corrupted changes---not simply restoring everything to an
+updates minus corrupted changes, not simply restoring everything to an
 older timestamp.
 
 ## 59.34 Accidental DELETE Strategy
 
-Stop the faulty process → identify DELETE query → create historical
-clone → find missing rows → restore missing rows → validate.
+Stop the faulty process, identify the committed DELETE and isolate the prior state. Intersect missing keys with the confirmed incident scope. Exclude later authorized deletions and obtain owner approval for conflicts. Recheck the target under a controlled write pause before applying the reviewed repair.
 
 ## 59.35 Accidental UPDATE Strategy
 
@@ -243,12 +225,17 @@ logical duplicates separately.
 
 ## 59.37 Accidental DROP Strategy
 
-``` sql
-UNDROP TABLE CUSTOMER;
+Inspect the history first. Confirm the intended version, retention, ownership and absence of a live object with the same name. Stop on ambiguity. Run the second statement only for the approved dropped lab table.
+
+```sql
+SHOW TABLES HISTORY LIKE 'ORDERS' IN SCHEMA LAB_DB.RECOVERY_LAB;
 ```
 
-Use supported UNDROP capabilities while within applicable Time Travel
-retention and validate dependencies/access afterward.
+```sql
+UNDROP TABLE LAB_DB.RECOVERY_LAB.ORDERS;
+```
+
+Verify dependencies and access before reconnecting consumers.
 
 ## 59.38 Bad TRUNCATE Strategy
 
@@ -257,16 +244,14 @@ immediately evaluate Time Travel/historical-clone recovery.
 
 ## 59.39 Bad CREATE OR REPLACE Strategy
 
-Stop further changes, capture query ID/object metadata, evaluate Time
-Travel, check dependencies, create a recovery workspace, and validate
-before restoration.
+Replacement creates a new object identity. Preserve the replacement and inspect dropped-object history for the prior version. A query against the new object cannot reach across its creation boundary. Plan a controlled name change if necessary for UNDROP, then verify grants, streams and backup coverage.
 
 ## 59.40 Pipeline Corruption Strategy
 
 Disable the faulty pipeline before recovery so it cannot immediately
 corrupt restored data again.
 
-## 59.41 Source Replay vs. Time Travel
+## 59.41 Source Replay vs. Time Travel
 
 Use Time Travel for fast historical recovery inside Snowflake. Use
 source replay when data can be reliably reconstructed from an
@@ -286,7 +271,7 @@ datasets, views/applications, and downstream consumers.
 
 Recovery may require databases, schemas, tables, views, stages, file
 formats, sequences, streams, tasks, pipes, policies, roles, grants,
-tags, and integrations---not only rows.
+tags, and integrations, not only rows.
 
 ## 59.45 Infrastructure as Code
 
@@ -311,18 +296,11 @@ objects, perform controlled DML, and inspect grants.
 
 ## 59.49 Recovery Warehouse
 
-**Optional, approval-required example:** create this warehouse only in an authorized environment after checking whether `RECOVERY_WH` already exists, validating privileges, selecting an approved size and resource monitor, and establishing cost ownership. Do not run blindly against production.
+Inspect available compute before requesting capacity. Check sizing, auto-suspend, budget and access with the owner. Native backup restores use Snowflake-managed compute. Budget separately for comparison and reconciliation queries.
 
-``` sql
-CREATE WAREHOUSE RECOVERY_WH
-WITH
-    WAREHOUSE_SIZE = 'MEDIUM'
-    AUTO_SUSPEND = 60
-    AUTO_RESUME = TRUE;
+```sql
+SHOW WAREHOUSES LIKE 'RECOVERY_WH';
 ```
-
-Size according to workload rather than automatically using a very large
-warehouse.
 
 ## 59.50 Why Use a Recovery Warehouse
 
@@ -343,8 +321,14 @@ safely narrow the scope.
 
 ## 59.53 Recovery Query Example
 
-Avoid multi-terabyte unrestricted comparisons when evidence allows a
-narrow incident predicate.
+For the example in §59.31, inspect only the incident key. Expect one row with the owner-confirmed status. A missing or duplicate key needs investigation.
+
+```sql
+SELECT order_id, status, COUNT(*) AS copies
+FROM LAB_DB.RECOVERY_LAB.ORDERS_RESTORED_INC59
+WHERE order_id = 2
+GROUP BY order_id, status;
+```
 
 ## 59.54 Recovery Validation Levels
 
@@ -407,57 +391,85 @@ Capture incident ID, query IDs, timestamps, users, roles, warehouses,
 objects, row counts, commands, validation, Support cases, application
 validation, and final state.
 
-## 59.65 Recovery Drill
+## 59.65 Recovery Drill — Set Up Synthetic Orders
 
-Run this only in a dedicated non-production schema using unique lab object names; confirm they do not already exist. Never reuse a generic table name in production.
-
-``` sql
-CREATE TABLE RECOVERY_TEST (
-    ID NUMBER,
-    STATUS VARCHAR
-);
-
-INSERT INTO RECOVERY_TEST
-VALUES
-    (1, 'ACTIVE'),
-    (2, 'ACTIVE'),
-    (3, 'ACTIVE');
-```
-
-## 59.66 DELETE Recovery Drill
-
-``` sql
-DELETE FROM RECOVERY_TEST
-WHERE ID = 2;
-```
-
-Capture the query ID and create:
-
-``` sql
-CREATE TABLE RECOVERY_TEST_CLONE
-CLONE RECOVERY_TEST
-BEFORE (
-    STATEMENT => '<DELETE_QUERY_ID>'
-);
-
-SELECT *
-FROM RECOVERY_TEST_CLONE
-ORDER BY ID;
-```
-
-After capturing evidence and completing the drill, remove only lab-owned objects with approved cleanup:
+Use a fresh nonproduction session with an approved warehouse, a restricted lab role, AUTOCOMMIT enabled and no open transaction. Confirm the database and schema are permanent, Time Travel is available and the three CH59 names below are unused. Stop on any error or collision. Run each step separately. DDL can commit an open transaction.
 
 ```sql
-DROP TABLE IF EXISTS RECOVERY_TEST_CLONE;
-DROP TABLE IF EXISTS RECOVERY_TEST;
+SELECT CURRENT_ACCOUNT(), CURRENT_ROLE(), CURRENT_WAREHOUSE();
+SHOW PARAMETERS LIKE 'AUTOCOMMIT' IN SESSION;
+SHOW TABLES LIKE 'CH59%' IN SCHEMA LAB_DB.RECOVERY_LAB;
 ```
 
-## 59.67 Recovery Drill Acceptance Criteria
+After checking the results, create the fixture.
 
-The team should detect the incident, identify the query ID, find
-historical state, create a recovery clone, identify missing data,
-restore selectively, validate application logic, document evidence,
-clean up safely, and measure recovery time.
+```sql
+CREATE TABLE LAB_DB.RECOVERY_LAB.CH59_ORDERS (
+    order_id NUMBER, status VARCHAR
+) DATA_RETENTION_TIME_IN_DAYS = 1;
+
+INSERT INTO LAB_DB.RECOVERY_LAB.CH59_ORDERS (order_id, status)
+VALUES (1, 'OPEN'), (2, 'OPEN'), (3, 'OPEN');
+```
+
+## 59.66 Recover One Deleted Order
+
+Start the timer. Delete one synthetic order, then capture the previous statement ID immediately in the same session. Verify the ID in Query History, especially if the client issues additional statements. Confirm exactly one deletion.
+
+```sql
+DELETE FROM LAB_DB.RECOVERY_LAB.CH59_ORDERS WHERE order_id = 2;
+SELECT LAST_QUERY_ID() AS delete_query_id;
+```
+
+Simulate a legitimate shipment after the incident. Substitute the verified query ID below. Create one historical source and one current working copy.
+
+```sql
+UPDATE LAB_DB.RECOVERY_LAB.CH59_ORDERS SET status = 'SHIPPED' WHERE order_id = 1;
+
+CREATE TABLE LAB_DB.RECOVERY_LAB.CH59_HISTORY
+CLONE LAB_DB.RECOVERY_LAB.CH59_ORDERS
+BEFORE (STATEMENT => '<DELETE_QUERY_ID>');
+
+CREATE TABLE LAB_DB.RECOVERY_LAB.CH59_WORK
+CLONE LAB_DB.RECOVERY_LAB.CH59_ORDERS;
+
+SELECT 'history' AS origin, order_id, status FROM LAB_DB.RECOVERY_LAB.CH59_HISTORY
+UNION ALL
+SELECT 'work', order_id, status FROM LAB_DB.RECOVERY_LAB.CH59_WORK
+ORDER BY origin, order_id;
+```
+
+Proceed only if history contains three OPEN orders and the working copy contains exactly 1 SHIPPED and 3 OPEN. Keep other writers out of the drill. Repair only the working copy.
+
+```sql
+INSERT INTO LAB_DB.RECOVERY_LAB.CH59_WORK (order_id, status)
+SELECT h.order_id, h.status
+FROM LAB_DB.RECOVERY_LAB.CH59_HISTORY AS h
+WHERE h.order_id = 2
+  AND NOT EXISTS (
+      SELECT 1 FROM LAB_DB.RECOVERY_LAB.CH59_WORK AS w
+      WHERE w.order_id = h.order_id
+  );
+```
+
+## 59.67 Verify the Repair and Clean Up
+
+```sql
+SELECT 'repaired' AS origin, order_id, status FROM LAB_DB.RECOVERY_LAB.CH59_WORK
+UNION ALL
+SELECT 'source', order_id, status FROM LAB_DB.RECOVERY_LAB.CH59_ORDERS
+ORDER BY origin, order_id;
+```
+
+Expect exactly five rows across both results. The repaired copy must contain 1 SHIPPED, 2 OPEN and 3 OPEN. The source must still contain only 1 SHIPPED and 3 OPEN. A whole-table rollback would have lost the shipment.
+
+Record query IDs, counts, elapsed time and any discrepancy. This measures an isolated repair. A service RTO test also requires application and downstream validation. After evidence review, remove only the three objects you created, with cleanup approval.
+
+```sql
+DROP TABLE LAB_DB.RECOVERY_LAB.CH59_WORK;
+DROP TABLE LAB_DB.RECOVERY_LAB.CH59_HISTORY;
+DROP TABLE LAB_DB.RECOVERY_LAB.CH59_ORDERS;
+```
 
 ## 59.68 RTO Testing
 
@@ -484,7 +496,7 @@ and approval.
 
 ## 59.72 Backup Strategy for Critical Snowflake Data
 
-Critical data may combine Time Travel, recovery cloning, Fail-safe,
+Critical data may combine scheduled native backups, Time Travel, recovery cloning, Fail-safe,
 replication/failover, source replay, external archive where required,
 version-controlled metadata, and tested runbooks.
 
@@ -501,13 +513,13 @@ testing.
 
 ## 59.75 Recovery Monitoring
 
-Monitor failed pipelines, abnormal row-count changes, mass DML,
+Alert on missed backups, unexpected expiration, stale recovery points and failed restores. Monitor failed pipelines, abnormal row-count changes, mass DML,
 DROP/TRUNCATE, unexpected schema changes, replication lag, task
 failures, and data-quality failures.
 
 ## 59.76 Recovery Readiness Dashboard
 
-Track critical objects with approved retention, missing RPO/RTO, last
+Track critical objects with approved retention, missing RPO/RTO, age of the newest usable backup, last
 recovery test, recovery duration, replication health, replay readiness,
 unowned critical objects, expired recovery clones, and open risks.
 
@@ -536,7 +548,7 @@ requirements, ownership, and open RCA actions.
 8.  Evaluate Time Travel.
 9.  Evaluate historical clone.
 10. Evaluate UNDROP.
-11. Evaluate source replay.
+11. Evaluate native backups and source replay.
 12. Evaluate DR copy.
 13. Escalate Fail-safe if necessary.
 14. Preserve current state.
@@ -557,31 +569,17 @@ requirements, ownership, and open RCA actions.
 
 ## 59.80 Recovery Decision Tree
 
-For data/service incidents, first stop ongoing corruption. Use Time
-Travel/historical clones for DML corruption, UNDROP for supported
-dropped objects, source replay where reproducible, Fail-safe evaluation
-when normal historical recovery has expired, and replication/failover
-for service or regional failure.
+1. Is corruption continuing? Contain it and preserve evidence first.
+2. Is service unavailable? Check the DR target for freshness and corruption before promotion.
+3. Is the clean state still in Time Travel? Use a historical clone or evaluate UNDROP.
+4. Otherwise, inspect native backups and replay sources. Escalate immediately to Support if eligible Fail-safe data may be needed.
+5. Can the candidate meet the approved objectives? Document gaps and obtain a business decision before cutover.
 
-## 59.81 Production Scenario
+## 59.81 Production Scenario — Faulty MERGE
 
-For a faulty MERGE against `PROD_DB.EMPI.PATIENT`, disable the pipeline,
-capture the MERGE query ID, preserve current state, create a historical
-recovery clone, compare affected records, distinguish incorrect
-inserts/updates from legitimate writes, restore only corrupted data,
-validate application/downstream behavior, resume ingestion, monitor, and
-complete RCA.
+A batch inserts 20 duplicate orders and resets 12 valid shipments to OPEN. Three affected orders have since been cancelled legitimately. Pause ingestion and preserve the batch manifest, query ID and current state.
 
-``` sql
-CREATE TABLE PATIENT_CURRENT_INC78901
-CLONE PROD_DB.EMPI.PATIENT;
-
-CREATE TABLE PATIENT_RECOVERY_INC78901
-CLONE PROD_DB.EMPI.PATIENT
-BEFORE (
-    STATEMENT => '<MERGE_QUERY_ID>'
-);
-```
+Match the manifest to historical values and later application events. Review duplicate identities separately from status changes. Preserve the three cancellations and verify the other nine shipment states against the authoritative source. Rehearse the approved repair in isolation, reconcile counts and test downstream fulfillment before restarting the corrected pipeline.
 
 ## 59.82 Recovery Maturity Model
 
@@ -650,18 +648,27 @@ cleanup.
 22. Runbooks must be tested.
 23. Validate RPO/RTO through drills.
 24. Detect corruption before recovery windows expire.
-25. Use defense in depth.
+25. Verify backup coverage after replacement or restore.
 
 ## 59.87 Chapter Completion Checklist
 
-After this chapter you should be able to explain Snowflake's
-backup/recovery model; define RPO/RTO; classify data and identify source
-of truth; design layered recovery; use Time Travel, clones, Fail-safe,
-replication, replay, and archives appropriately; recover common logical
-incidents; preserve/reconcile current and historical data; recover
-metadata; design recovery roles/compute; validate recovery at multiple
-levels; maintain inventories/runbooks/ownership/evidence; perform
-drills; measure RPO/RTO; automate safe tasks; monitor readiness; and
-execute a production-grade Snowflake recovery strategy.
+- [ ] Choose a recovery path for a bad write, an expired historical point and a regional outage.
+- [ ] Identify a clean backup and explain how to protect the restored object.
+- [ ] Demonstrate selective recovery without losing a later shipment.
+- [ ] Compare measured data loss and recovery time with both business objectives.
+- [ ] Record evidence, owners, remaining risks and cleanup.
 
-**Chapter 59 --- Snowflake Backup & Recovery Strategies: Complete**
+### Snowflake references
+
+- [Backups and restore](https://docs.snowflake.com/en/user-guide/backups)
+- [CREATE BACKUP SET](https://docs.snowflake.com/en/sql-reference/sql/create-backup-set)
+- [CREATE BACKUP POLICY](https://docs.snowflake.com/en/sql-reference/sql/create-backup-policy)
+- [Fail-safe](https://docs.snowflake.com/en/user-guide/data-failsafe)
+- [Replication and failover](https://docs.snowflake.com/en/user-guide/account-replication-intro)
+- [AT and BEFORE](https://docs.snowflake.com/en/sql-reference/constructs/at-before)
+- [Cloning](https://docs.snowflake.com/en/sql-reference/sql/create-clone)
+- [UNDROP TABLE](https://docs.snowflake.com/en/sql-reference/sql/undrop-table)
+- [LAST_QUERY_ID](https://docs.snowflake.com/en/sql-reference/functions/last_query_id)
+- [Transactions](https://docs.snowflake.com/en/sql-reference/transactions)
+
+Next chapter — [Accidental DELETE and DROP Recovery Runbook](60-snowflake-accidental-delete-drop-recovery-runbook.md)
