@@ -15,10 +15,11 @@ No package installation, sysctl changes, service restarts, permission changes, p
 From the repository root:
 
 ~~~bash
-mkdir -p evidence/chapter003
+umask 077
+mkdir -p evidence && mkdir -m 700 evidence/chapter003
 ~~~
 
-Use Chapter 001's connection parameters and credential handling. Record client host, database endpoint, database host/container identity and UTC time in evidence/chapter003/readiness.md.
+Use a fresh private evidence directory; if it already exists, stop and choose a fresh path, adjusting the report location. Do not overwrite evidence from an earlier run. Use Chapter 001's connection parameters and credential handling. Record client host, database endpoint, database host/container identity and UTC time in evidence/chapter003/readiness.md.
 
 ## 2. Inspect the Linux server
 
@@ -43,38 +44,46 @@ For a container, record configured CPU/memory limits, current usage and OOM/thro
 
 ## 3. Verify the connection path
 
-From the client:
+From the lab client:
+
+For the examples below, use Chapter 001's approved credentials and explicit connection parameters: one known `PGHOST`, `PGPORT`, `PGDATABASE` (a plain database name, not a connection URI), and `PGUSER`. Check whether `PGHOSTADDR` or `PGSERVICE` is set before proceeding: a host address can redirect the actual TCP connection even when a hostname is supplied; a service profile can add other connection parameters. The simple example assumes neither is in use. If your deployment requires one, review its approved effective configuration (including TLS) instead of discarding it or printing the environment. Never weaken TLS or change an application connection configuration for this exercise.
 
 ~~~bash
-pg_isready -h "$PGHOST" -p "$PGPORT" -t 5
-psql -X -v ON_ERROR_STOP=1 \
-  -c "SELECT current_database(), current_user, inet_server_addr(), inet_server_port();"
+pg_isready -h "$PGHOST" -p "$PGPORT" -d "$PGDATABASE" -U "$PGUSER" -t 5
+PGCONNECT_TIMEOUT=5 psql -X -w -v ON_ERROR_STOP=1 \
+  -h "$PGHOST" -p "$PGPORT" -d "$PGDATABASE" -U "$PGUSER" \
+  -c "SET statement_timeout = '5s'; SET lock_timeout = '1s';" \
+  -c "SELECT current_database(), session_user, current_user, inet_server_addr(), inet_server_port(), pg_is_in_recovery();" \
+  -c "SELECT ssl, version, cipher FROM pg_catalog.pg_stat_ssl WHERE pid = pg_backend_pid();"
 ~~~
 
-Expected: readiness succeeds and authenticated identity matches the intended instance. A null server address can represent a Unix socket.
+Expected: readiness returns 0, authenticated SQL returns the intended database, session and effective role, address/port and expected recovery state. A null server address can represent a Unix socket. Record TLS status of this SQL connection and compare with the approved client verification policy, recognizing that server-side TLS evidence does not prove client certificate/hostname verification or protection of every proxy hop.
 
-For TCP, inspect DNS resolution with getent ahosts. On the server host, confirm the expected listener using ss -ltn. For socket connectivity use ss -lx and the configured socket directory.
+For a TCP hostname, inspect name resolution with `timeout 5s getent ahosts "$PGHOST"`; do not use it for a socket directory. On the server host, confirm the expected listener using ss -ltn. For socket connectivity use ss -lx and the configured socket directory.
 
 Record each layer separately: resolution, listener/reachability, authentication and successful SQL.
 
 ## 4. Deliberate client-configuration mismatch
 
-This exercise changes only one client attempt. Confirm no PostgreSQL lab instance is intentionally running on port 1, then run against loopback:
+This optional exercise changes only one client attempt. On the disposable Linux lab client, run `ss -H -ltn 'sport = :1'` first. Proceed only if it succeeds and returns no listeners; otherwise skip this exercise and record why. The subshell removes inherited host-address and service-profile overrides so the deliberate probe stays on loopback. It also avoids supplying a password or password-file credential to the intentionally invalid endpoint. It does not modify the shell's original configuration or any server setting.
 
 ~~~bash
-pg_isready -h 127.0.0.1 -p 1 -t 2
-echo $?
+(
+  unset PGHOSTADDR PGSERVICE PGSERVICEFILE PGPASSWORD
+  PGPASSFILE=/dev/null pg_isready -h 127.0.0.1 -p 1 -d postgres -U chapter003_probe -t 2
+  printf 'Readiness exit code: %s\n' "$?"
+)
 ~~~
 
-Expected on the selected lab client: no response and exit status 2. If something unexpectedly listens there, record that condition and do not classify it as a database failure.
+Expected on the selected lab client: no response and exit status 2. Exit 3 means no attempt was made, not an expected connectivity failure. If a listener appears, stop and record it; do not classify it as a database failure or modify it.
 
 Run the correct endpoint probe again:
 
 ~~~bash
-pg_isready -h "$PGHOST" -p "$PGPORT" -t 5
+pg_isready -h "$PGHOST" -p "$PGPORT" -d "$PGDATABASE" -U "$PGUSER" -t 5
 ~~~
 
-Expected: success. Explain why an incorrect client port can fail while the intended database remains available. Do not edit the server listener or firewall.
+Expected: readiness returns 0. Repeat the authenticated probe from step 3 if needed. Explain why an incorrect client port can fail while the intended database remains available. Do not edit the server listener or firewall.
 
 ## 5. Map paths to storage
 
@@ -85,19 +94,30 @@ SELECT name, setting
 FROM pg_settings
 WHERE name IN ('data_directory','config_file','hba_file')
 ORDER BY name;
+
+SELECT spcname, pg_tablespace_location(oid) AS tablespace_path
+FROM pg_catalog.pg_tablespace
+WHERE spcname NOT IN ('pg_default', 'pg_global')
+ORDER BY spcname;
 ~~~
 
 On the actual self-managed host, substitute the confirmed data path into:
 
 ~~~bash
 PG_LAB_DATA_PATH='/actual/server/data/path'
-findmnt -T "$PG_LAB_DATA_PATH"
-df -hT "$PG_LAB_DATA_PATH"
-df -i "$PG_LAB_DATA_PATH"
-ls -ld "$PG_LAB_DATA_PATH"
+# Resolve on the database host/in the database mount namespace.
+if PG_LAB_DATA_PATH=$(realpath -e -- "$PG_LAB_DATA_PATH") &&
+   [ -d "$PG_LAB_DATA_PATH" ]; then
+  findmnt -T "$PG_LAB_DATA_PATH" -o TARGET,SOURCE,FSTYPE,OPTIONS
+  df -hT -- "$PG_LAB_DATA_PATH"
+  df -i -- "$PG_LAB_DATA_PATH"
+  ls -ld -- "$PG_LAB_DATA_PATH"
+else
+  printf '%s\n' 'Data path missing or inaccessible; stop and escalate.' >&2
+fi
 ~~~
 
-Identify the resolved WAL location and each user tablespace target through the approved topology/configuration record; inspect their mount capacity separately. Avoid reading full configuration files that may contain credentials.
+If the data path is verified, resolve `pg_wal` with `realpath -e -- "$PG_LAB_DATA_PATH/pg_wal"`. Resolve each authorized user tablespace path independently in the database mount namespace. Repeat the mount/capacity/ownership checks for each resolved path and compare the actual mount identity with the approved inventory. Stop and escalate on missing or unexpected mount mappings. Avoid reading full configuration files that may contain credentials.
 
 Expected: actual mounts, byte/inode headroom and directory ownership identified. If intended separate storage maps to the root filesystem, treat this as a readiness gap. Do not mount or move files during inspection.
 
@@ -119,7 +139,7 @@ Record the observed interval and device mapping. An idle interval cannot certify
 | CPU and effective limit | | | |
 | Memory limit, demand and OOM evidence | | | |
 | Process/file descriptor limits | | | |
-| DNS/listener/authenticated SQL | | | |
+| DNS/listener/authenticated SQL/TLS evidence | | | |
 | Data/WAL/tablespace mount mapping | | | |
 | Bytes, inodes and growth monitoring | | | |
 | Storage durability/provider guarantees | | | |
@@ -137,7 +157,7 @@ Pass when:
 - Evidence identifies the correct database host rather than only the client.
 - CPU/memory observations are distinguished from effective service limits.
 - Endpoint checks distinguish readiness from authentication.
-- The deliberate wrong-port failure is explained without changing the server.
+- The deliberate wrong-port failure is explained without changing the server; if safely skipped, record the reason and explain the expected outcome.
 - Storage paths map to actual mounts and include inode/WAL considerations.
 - Unknowns are assigned rather than reported as healthy.
 - No production resources, settings or files were modified.
