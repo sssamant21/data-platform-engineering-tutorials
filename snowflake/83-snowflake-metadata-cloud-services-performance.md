@@ -1,137 +1,35 @@
-# Chapter 83 --- Snowflake Metadata & Cloud Services Performance
+# Chapter 83 — Snowflake Metadata & Cloud Services Performance
 
 ## 83.1 Overview
 
-Not every Snowflake performance problem is caused by a virtual
-warehouse.
+A dashboard slows down after a release. Did the generated SQL take longer to compile, did the warehouse queue the request, or did the client spend time discovering schemas before submitting the query? Capture a request trace and its query IDs before choosing a mitigation.
 
-Snowflake also performs work through its cloud services layer for
-activities such as:
+Start with 83.5 for live triage. Use 83.22 to investigate repeated metadata calls, 83.38 to compare query families and 83.49 to reconcile daily credits.
 
-``` text
-Authentication
-Metadata management
-Query parsing
-Query compilation
-Query optimization
-Access control
-Transaction coordination
-Infrastructure coordination
-```
+## 83.2 Snowflake architecture
 
-This creates an important troubleshooting distinction:
+| Layer | Responsibilities | Evidence to collect |
+| --- | --- | --- |
+| Client and identity provider | Connection pooling, authentication flow and result consumption | Request spans, connection timing and login events |
+| Cloud services | Authentication, access checks, metadata management, optimization and coordination | Compilation time, statement patterns and service health |
+| Virtual warehouse | Compute for query execution | Queue timings, execution time and query profile |
+| Storage | Persisted table data | Scan volume and partition pruning in the profile |
 
-``` text
-QUERY SLOW
-   |
-   +--> Warehouse execution?
-   |
-   +--> Warehouse queueing?
-   |
-   +--> Transaction blocking?
-   |
-   +--> Compilation / metadata / cloud services?
-   |
-   +--> Application / network?
-```
+Cloud services coordinates work across layers. A SHOW command can run without an active warehouse. Querying Information Schema views needs a warehouse. A reusable persisted result may avoid re-execution. Customers can resize a conventional virtual warehouse but cannot directly resize cloud services.
 
-**Primary rule: Do not resize a virtual warehouse until you know the
-warehouse is actually responsible for the delay.**
+## 83.3 Read the timing breakdown
 
-## 83.2 Snowflake Architecture
+A statement takes 30 seconds, including 27 seconds of compilation, two seconds of execution and no overload wait. Compilation accounts for 90% of elapsed time. Compare its query shape and dependencies with a healthy run. Leave the remaining second unattributed until there is evidence for it.
 
-At a high level:
+## 83.4 Query lifecycle
 
-``` text
-CLIENT / APPLICATION
-        |
-        v
-+----------------------+
-|   CLOUD SERVICES     |
-|----------------------|
-| Authentication       |
-| Metadata             |
-| Query optimization   |
-| Access control       |
-| Coordination         |
-+----------------------+
-        |
-        v
-+----------------------+
-| VIRTUAL WAREHOUSE    |
-|----------------------|
-| Query execution      |
-| Compute              |
-+----------------------+
-        |
-        v
-+----------------------+
-| STORAGE              |
-+----------------------+
-```
+Authentication usually happens when a session opens. For a submitted statement, Snowflake resolves object references and access, compiles the plan and, when needed, schedules execution on compute. The client then retrieves results. Persisted result reuse and metadata-only commands can follow shorter paths.
 
-This separation is fundamental to Snowflake troubleshooting.
-
-This is a simplified architecture for conventional virtual warehouses. Some statements (such as SHOW) can be handled without a running warehouse, and persisted result reuse can avoid re-executing a query. Other metadata SELECT statements need warehouse compute. Cloud services coordinates these operations; it is not a warehouse that the customer can resize.
-
-## 83.3 Why This Matters
-
-If a query spends most of its time before warehouse execution begins,
-increasing warehouse size may provide little or no improvement.
-
-Example:
-
-``` text
-Total elapsed:       30 sec
-Compilation:         27 sec
-Execution:            2 sec
-Queue:                0 sec
-```
-
-Direction:
-
-``` text
-Compilation / metadata investigation
-```
-
-not warehouse scaling.
-
-## 83.4 Query Lifecycle
-
-Conceptually:
-
-``` text
-SQL submitted
-     |
-     v
-Authentication / authorization
-     |
-     v
-Parsing
-     |
-     v
-Metadata resolution
-     |
-     v
-Optimization / compilation
-     |
-     v
-Warehouse queue
-     |
-     v
-Execution
-     |
-     v
-Result
-```
-
-A delay can occur at different stages.
-
-This is conceptual, not a strict timing identity. Authentication usually establishes a session rather than occurring anew for every SQL statement; result caching, metadata-only operations and non-warehouse services can follow different paths. Client-side DNS, TLS, driver and result-fetch timing is not measured by COMPILATION_TIME.
+These steps are a guide for investigation. Reported timing fields may leave part of elapsed time unexplained. DNS, TLS negotiation and application fetch time are outside COMPILATION_TIME.
 
 ## 83.5 Start With Query History
 
-``` sql
+```sql
 SELECT
     QUERY_ID,
     USER_NAME,
@@ -144,6 +42,7 @@ SELECT
     EXECUTION_TIME,
     QUEUED_OVERLOAD_TIME,
     QUEUED_PROVISIONING_TIME,
+    QUEUED_REPAIR_TIME,
     TRANSACTION_BLOCKED_TIME,
     START_TIME,
     END_TIME
@@ -155,24 +54,26 @@ ORDER BY START_TIME DESC;
 The timing fields are milliseconds. ACCOUNT_USAGE.QUERY_HISTORY can be delayed by up to 45 minutes; for active incidents use authorized Snowsight Query History or recent Information Schema query-history functions:
 
 ```sql
-SELECT query_id, query_type, warehouse_name, execution_status,
+SELECT query_id, session_id, query_type, is_client_generated_statement,
+       warehouse_name, execution_status,
        start_time, total_elapsed_time, compilation_time, execution_time,
        queued_overload_time, queued_provisioning_time, queued_repair_time,
        transaction_blocked_time
 FROM TABLE(INFORMATION_SCHEMA.QUERY_HISTORY(
     END_TIME_RANGE_START => DATEADD('minute', -30, CURRENT_TIMESTAMP()),
-    RESULT_LIMIT => 1000
+    RESULT_LIMIT => 10000,
+    INCLUDE_CLIENT_GENERATED_STATEMENT => TRUE
 ))
 ORDER BY start_time DESC;
 ```
 
-Use an authorized database context and monitoring role. Filtering and result limits affect coverage; unfinished query timings are provisional. Use warehouse/user-specific functions or narrower windows on busy accounts. Some short hybrid-table queries are not recorded individually; use appropriate aggregate telemetry. See Chapter 82 for warehouse queue diagnosis.
+Use an authorized database context and monitoring role. The function excludes client-generated statements by default. Include them to investigate driver activity. The flag alone does not identify a metadata request. Account Usage includes both kinds of statements. Omit END_TIME_RANGE_END to include ongoing work. Timings can change until completion. The result limit applies before outer filters, so a full 10,000 rows may indicate incomplete coverage. Use warehouse/user-specific functions or narrower windows on busy accounts. Some short hybrid-table queries are not recorded individually; use appropriate aggregate telemetry. See Chapter 82 for warehouse queue diagnosis.
 
 ## 83.6 Compilation Time
 
 A useful signal is:
 
-``` text
+```text
 COMPILATION_TIME
 ```
 
@@ -182,7 +83,7 @@ COMPILATION_TIME is a duration, not a direct cloud-services CPU metric, an authe
 
 ## 83.7 Example
 
-``` text
+```text
 TOTAL_ELAPSED_TIME:      42,000 ms
 COMPILATION_TIME:        35,000 ms
 EXECUTION_TIME:           5,000 ms
@@ -191,15 +92,29 @@ QUEUED_OVERLOAD_TIME:         0 ms
 
 The warehouse is not where most of the time is being spent.
 
-## 83.8 Compilation Percentage
+## 83.8 Practice interpreting compilation percentage
 
-``` text
-Compilation % = 100 × COMPILATION_TIME / TOTAL_ELAPSED_TIME
+Divide compilation time by elapsed time in the same units. Use this read-only exercise to see why a percentage alone can mislead.
+
+```sql
+WITH samples AS (
+    SELECT 'A' AS sample_id, 42000 AS elapsed_ms, 35000 AS compile_ms
+    UNION ALL SELECT 'B', 10, 9
+    UNION ALL SELECT 'C', 0, 0
+    UNION ALL SELECT 'D', 1000, NULL
+    UNION ALL SELECT 'E', 2000, 0
+)
+SELECT sample_id, compile_ms,
+       ROUND(100.0 * compile_ms / NULLIF(elapsed_ms, 0), 2) AS compile_pct
+FROM samples
+ORDER BY sample_id;
 ```
+
+A spends 83.33% compiling and B spends 90%. A contributes 35 seconds per request, while B contributes nine milliseconds. Check statement frequency before prioritizing either. C has no usable denominator, D lacks a measurement and E has a measured zero.
 
 ## 83.9 Compilation Percentage SQL
 
-``` sql
+```sql
 SELECT
     QUERY_ID,
     WAREHOUSE_NAME,
@@ -213,14 +128,14 @@ SELECT
     ) AS COMPILATION_PCT
 FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
 WHERE START_TIME >= DATEADD('hour', -4, CURRENT_TIMESTAMP())
-ORDER BY COMPILATION_PCT DESC;
+ORDER BY COMPILATION_PCT DESC NULLS LAST;
 ```
 
 Use NULLIF to avoid division by zero; report missing times as unknown. A high percentage for a millisecond-scale statement may be harmless. Prioritize absolute delay, affected volume and SLA impact rather than ratio alone.
 
 ## 83.10 Find High Compilation Queries
 
-``` sql
+```sql
 SELECT
     QUERY_ID,
     USER_NAME,
@@ -234,7 +149,7 @@ SELECT
 FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
 WHERE START_TIME >= DATEADD('hour', -4, CURRENT_TIMESTAMP())
   AND COMPILATION_TIME > 0
-ORDER BY COMPILATION_TIME DESC;
+ORDER BY COMPILATION_TIME DESC NULLS LAST;
 ```
 
 ## 83.11 Compilation Is Not Automatically a Platform Incident
@@ -243,7 +158,7 @@ High compilation time for one query can result from query complexity.
 
 Ask:
 
-``` text
+```text
 One query?
 One workload?
 Many unrelated queries?
@@ -257,7 +172,7 @@ Compilation can become more expensive with highly complex SQL.
 
 Examples:
 
-``` text
+```text
 Many joins
 Deeply nested subqueries
 Large UNION trees
@@ -270,41 +185,11 @@ Large numbers of referenced objects
 
 ## 83.13 Generated SQL
 
-Some applications and BI tools generate extremely large SQL statements.
+A BI tool may generate a separate join and repeated predicates for every selected dimension. Compare the number of joins, expressions and referenced objects before and after a release. Reproduce with a sanitized template and change one generator option at a time.
 
-``` text
-BI Tool
-   |
-   v
-Generated query
-   |
-   +--> many CTEs
-   +--> many joins
-   +--> many predicates
-   +--> many columns
-```
+## 83.14 View expansion
 
-Compilation itself can become material.
-
-## 83.14 View Expansion
-
-``` text
-Application
-    |
-    v
-VIEW_A
-    |
-    v
-VIEW_B
-    |
-    v
-VIEW_C
-    |
-    v
-10 base tables
-```
-
-Nested views can increase logical query complexity.
+A short SELECT against a reporting view can depend on several nested views and many base tables. Trace the dependency chain under an authorized role. Check when each definition changed and whether the same expensive branch appears repeatedly. Verify row counts, key uniqueness and security policies before accepting a rewrite.
 
 ## 83.15 Avoid Excessive View Nesting
 
@@ -315,7 +200,7 @@ difficult to compile, understand, troubleshoot, optimize, and govern.
 
 Metadata-heavy operations may include:
 
-``` text
+```text
 SHOW commands
 DESCRIBE commands
 Information Schema queries
@@ -334,7 +219,7 @@ SHOW and DESCRIBE generally retrieve metadata without a running warehouse. SELEC
 
 Common sources:
 
-``` text
+```text
 BI tools
 ETL tools
 Data catalogs
@@ -346,46 +231,13 @@ Custom inventory scripts
 
 Some repeatedly scan Snowflake metadata.
 
-## 83.18 Metadata Storm
+## 83.18 Metadata bursts
 
-``` text
-100 application instances
-        |
-        v
-Each performs metadata discovery
-        |
-        v
-SHOW / DESCRIBE / catalog queries
-        |
-        v
-Large metadata request volume
-```
+If 100 new workers each open five sessions and issue 12 discovery statements per session, startup alone produces 6,000 statements. Compare requests per new session with the baseline. A rising session count and a rising number of discovery calls per session suggest different remedies.
 
-This can create unnecessary cloud-services activity.
+## 83.19 Application startup
 
-## 83.19 Application Startup Pattern
-
-A poorly designed application may do:
-
-``` text
-Connect
-  |
-  v
-SHOW DATABASES
-  |
-  v
-SHOW SCHEMAS
-  |
-  v
-SHOW TABLES
-  |
-  v
-DESCRIBE objects
-```
-
-for every new connection.
-
-At large connection counts, this becomes expensive operational behavior.
+Trace a cold connection and a reused connection separately. A client may enumerate databases, schemas and tables before describing selected columns. Count calls per connection and per request. Repeated discovery on a warm connection warrants checking driver settings and application code.
 
 ## 83.20 Connection Pooling Helps
 
@@ -402,69 +254,83 @@ constraints, and schemas during startup or request handling.
 
 Understand what your client libraries actually execute.
 
-## 83.22 Metadata Query Identification
+## 83.22 Identify metadata activity
 
-Search query history for SHOW, DESCRIBE, Information Schema, and Account
-Usage activity during the incident window.
-
-Use query types and explicit query tags as primary classification signals. A bounded historical example:
+Start with an exact, owner-approved tag. Then classify possible untagged activity using statement type and text. Replace the example tag with the one used by your catalog. This historical report avoids displaying raw SQL and arbitrary tag values.
 
 ```sql
-SELECT date_trunc('hour', start_time) AS hour_start,
-       user_name, query_tag, query_type,
-       COUNT(*) AS statement_count,
-       SUM(compilation_time) / 1000 AS compilation_seconds,
-       SUM(credits_used_cloud_services) AS observed_cs_credits
-FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
-WHERE start_time >= DATEADD('day', -1, CURRENT_TIMESTAMP())
-  AND (query_type IN ('SHOW', 'DESCRIBE')
-       OR query_text ILIKE '%INFORMATION_SCHEMA%'
-       OR query_text ILIKE '%ACCOUNT_USAGE%')
-GROUP BY 1, 2, 3, 4
-ORDER BY hour_start DESC, statement_count DESC;
+WITH candidates AS (
+    SELECT DATE_TRUNC('hour', start_time) AS hour_start,
+           session_id, is_client_generated_statement, compilation_time,
+           CASE
+             WHEN query_tag = 'env=lab;service=metadata-catalog;operation=inventory'
+               THEN 'tagged inventory'
+             WHEN query_type IN ('SHOW', 'DESCRIBE')
+               OR query_text ILIKE 'SHOW %' OR query_text ILIKE 'DESC %'
+               OR query_text ILIKE 'DESCRIBE %' THEN 'discovery candidate'
+             WHEN query_text ILIKE '%INFORMATION_SCHEMA%'
+               OR query_text ILIKE '%ACCOUNT_USAGE%' THEN 'view candidate'
+           END AS activity
+    FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
+    WHERE start_time >= DATEADD('hour', -25, DATE_TRUNC('hour', CURRENT_TIMESTAMP()))
+      AND start_time < DATEADD('hour', -1, DATE_TRUNC('hour', CURRENT_TIMESTAMP()))
+)
+SELECT hour_start, activity, is_client_generated_statement,
+       COUNT(*) AS statements_seen, COUNT(DISTINCT session_id) AS sessions_seen,
+       COUNT(compilation_time) AS measured_statements,
+       SUM(compilation_time) / 1000.0 AS compilation_seconds
+FROM candidates
+WHERE activity IS NOT NULL
+GROUP BY hour_start, activity, is_client_generated_statement
+ORDER BY hour_start DESC, statements_seen DESC;
 ```
 
-This is a heuristic, not a complete classification: text matches can include comments or unrelated strings, while some generated statements are missed. Confirm representative query IDs and owner tags. Limit query-text access and avoid exporting text containing PHI or secrets. The observing query itself can show up in that workload.
+The first matching rule assigns each statement to one group. An inventory tag describes intent and can include setup statements. Text matches can include comments, monitoring queries or this report itself. Leading whitespace and alternative syntax can hide discovery calls. Confirm a sample of query IDs with the owner. If SQL inspection is restricted, remove the text conditions and use authorized tags and types only.
 
 ## 83.23 Query-Type Analysis
 
-``` sql
+Sections 83.23–83.25 use a one-hour period ending one hour ago to allow for delayed ingestion. For an ongoing incident use 83.5.
+
+```sql
 SELECT
     QUERY_TYPE,
     COUNT(*) AS QUERY_COUNT,
     SUM(TOTAL_ELAPSED_TIME) / 1000 AS TOTAL_SECONDS
 FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
-WHERE START_TIME >= DATEADD('hour', -1, CURRENT_TIMESTAMP())
+WHERE START_TIME >= DATEADD('hour', -2, CURRENT_TIMESTAMP())
+  AND START_TIME < DATEADD('hour', -1, CURRENT_TIMESTAMP())
 GROUP BY QUERY_TYPE
 ORDER BY QUERY_COUNT DESC;
 ```
 
 ## 83.24 User-Level Analysis
 
-``` sql
+```sql
 SELECT
     USER_NAME,
     COUNT(*) AS QUERY_COUNT,
     SUM(COMPILATION_TIME) / 1000 AS COMPILATION_SECONDS
 FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
-WHERE START_TIME >= DATEADD('hour', -1, CURRENT_TIMESTAMP())
+WHERE START_TIME >= DATEADD('hour', -2, CURRENT_TIMESTAMP())
+  AND START_TIME < DATEADD('hour', -1, CURRENT_TIMESTAMP())
 GROUP BY USER_NAME
-ORDER BY COMPILATION_SECONDS DESC;
+ORDER BY COMPILATION_SECONDS DESC NULLS LAST;
 ```
 
 Summed per-query compilation seconds describe workload-wide duration accumulated across concurrent statements; they are not wall-clock seconds, cloud-services CPU seconds or credits.
 
 ## 83.25 Role-Level Analysis
 
-``` sql
+```sql
 SELECT
     ROLE_NAME,
     COUNT(*) AS QUERY_COUNT,
     SUM(COMPILATION_TIME) / 1000 AS COMPILATION_SECONDS
 FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
-WHERE START_TIME >= DATEADD('hour', -1, CURRENT_TIMESTAMP())
+WHERE START_TIME >= DATEADD('hour', -2, CURRENT_TIMESTAMP())
+  AND START_TIME < DATEADD('hour', -1, CURRENT_TIMESTAMP())
 GROUP BY ROLE_NAME
-ORDER BY COMPILATION_SECONDS DESC;
+ORDER BY COMPILATION_SECONDS DESC NULLS LAST;
 ```
 
 ## 83.26 Workload Attribution
@@ -485,20 +351,24 @@ ORDER BY new_sessions DESC;
 
 Correlate query history SESSION_ID to session metadata where available. SESSIONS may lag up to three hours and does not include SQL API transient sessions; this measures session creation, not currently connected users or concurrent calls. Combine it with client pool metrics and login telemetry.
 
-## 83.27 Query Tags
+## 83.27 Query tags
 
-``` sql
-ALTER SESSION SET QUERY_TAG =
-'env=lab;service=metadata-catalog;operation=inventory';
+In a fresh disposable sandbox session, inspect the inherited tag and label a single scoped discovery request. Replace LAB_DB and LAB_SCHEMA with authorized identifiers. Run only after checking the scope.
+
+```sql
+SHOW PARAMETERS LIKE 'QUERY_TAG' IN SESSION;
+ALTER SESSION SET QUERY_TAG = 'env=lab;service=metadata-catalog;operation=inventory';
+SHOW TABLES IN SCHEMA LAB_DB.LAB_SCHEMA LIMIT 20;
+ALTER SESSION UNSET QUERY_TAG;
 ```
 
-Use a dedicated lab session; capture the prior QUERY_TAG and restore it or remove the session override afterward. Tag with workload identifiers only, never patient data, secrets or credentials.
+Close the disposable session on any error. In a pooled session, restore any prior explicit tag before returning the connection. Use stable workload labels and keep personal data, credentials and request payloads out of tags.
 
 ## 83.28 Metadata Inventory Jobs
 
 Do not run full-account metadata scans unnecessarily frequently.
 
-``` text
+```text
 Every minute:
 Scan every database
 Scan every schema
@@ -546,46 +416,42 @@ assume every Account Usage view is real-time.
 
 Account Usage generally provides broader historical coverage and includes some dropped objects, but its views have different freshness and privileges. QUERY_HISTORY can lag 45 minutes, SESSIONS up to three hours and LOGIN_HISTORY up to two hours. Use scoped metadata interfaces for immediate verification rather than waiting for historical population.
 
-## 83.32 Incident-Time Data Source
+## 83.32 Choose an incident data source
 
-During an active incident, determine whether you need near-real-time
-state or historical analysis.
+| Question | First source | Limitation |
+| --- | --- | --- |
+| What just ran, including driver statements? | Recent query history in 83.5 | Role visibility and result limits |
+| Can this role see a particular object? | Scoped SHOW or Information Schema | A different role can see a different inventory |
+| Did connection creation increase? | Application pool and driver metrics | Confirm later with SESSIONS |
+| Did a deployment change compilation time? | Query history by workload and query family | Check for a new hash and delayed history |
+| What credits were billed? | Daily metering | Allow for UTC day boundaries and ingestion delay |
 
-Choose the Snowflake interface accordingly.
+## 83.33 Scope SHOW commands
 
-## 83.33 SHOW Commands
+Start with a known prefix in an authorized lab schema. Replace the identifiers before running.
 
-``` sql
-SHOW WAREHOUSES;
-SHOW DATABASES;
-SHOW SCHEMAS;
-SHOW TABLES;
-SHOW USERS;
-SHOW ROLES;
-SHOW PIPES;
-SHOW TASKS;
+```sql
+SHOW TABLES LIKE 'DEMO%' IN SCHEMA LAB_DB.LAB_SCHEMA LIMIT 20;
 ```
 
-Use only the commands needed for the investigation.
+A limited result is a sample. For larger inventories, use supported pagination or selective Information Schema filters. Avoid repeated account-wide scans and protect sensitive user and role inventories.
 
-The commands above illustrate supported options; do not run the entire list every few seconds. Prefer narrow object scope, for example SHOW TABLES IN SCHEMA in an explicitly authorized schema, and use supported pagination or selective Information Schema queries for large inventories. Some SHOW commands cap results at 10,000 rows. Visibility is role-dependent; SHOW USERS and SHOW ROLES are sensitive inventory operations.
+## 83.34 Describe a specific object
 
-## 83.34 DESCRIBE
+Use the qualified name returned by discovery. These examples assume approved sandbox objects exist. Run only the relevant command.
 
-``` sql
-DESC TABLE DAP.L2.EMPI;
-DESC PIPE EMPI_PIPE;
+```sql
+DESC TABLE LAB_DB.LAB_SCHEMA.DEMO_TABLE;
+DESC PIPE LAB_DB.LAB_SCHEMA.DEMO_PIPE;
 ```
 
-Avoid indiscriminate metadata polling.
-
-These are illustrative names. Only describe objects you are authorized to inspect; qualify the pipe with its database and schema in real scripts to avoid dependence on session context. A DESCRIBE statement is read-only.
+Treat column names, defaults and pipe definitions as sensitive metadata. Record only the minimum evidence needed for the incident.
 
 ## 83.35 Compilation Baseline
 
 Establish normal compilation time by workload.
 
-``` text
+```text
 Patient360 API
 P95 compilation: 150 ms
 
@@ -600,7 +466,7 @@ A single universal threshold is rarely appropriate.
 
 ## 83.36 Compilation Regression
 
-``` text
+```text
 Normal P95 compilation:   200 ms
 Incident P95:               8 sec
 Execution unchanged
@@ -613,29 +479,39 @@ This requires a different investigation than warehouse contention.
 Ask whether SQL text, number of joins, views, generated SQL size, object
 count, or predicates changed.
 
-## 83.38 Query Hash
+## 83.38 Compare query families across windows
 
-Where appropriate, query hashes can help group logically equivalent or
-repeated query patterns for historical comparison.
+QUERY_HASH groups canonicalized SQL. QUERY_PARAMETERIZED_HASH also groups certain literal variations. Compare matching hash versions within a stable workload, role, database, schema and warehouse. A hash cannot establish that two plans or results are equivalent.
 
-Use the query-history fields available for the environment.
-
-QUERY_HASH groups canonicalized query text; QUERY_PARAMETERIZED_HASH groups supported literal variations. Neither proves semantic equivalence or identical execution plans. Include the hash version, role/context and workload in comparisons, because hash logic can change between releases.
+This example compares two adjacent one-hour windows, leaving the latest hour out for ingestion. Replace the application tag with an approved value. Use fixed UTC boundaries around a known deployment for a reproducible review.
 
 ```sql
+WITH measured AS (
+    SELECT CASE WHEN start_time < DATEADD('hour', -2, CURRENT_TIMESTAMP())
+                THEN 'before' ELSE 'after' END AS period_label,
+           query_parameterized_hash, query_parameterized_hash_version,
+           role_name, database_name, schema_name, warehouse_name,
+           compilation_time, execution_time
+    FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
+    WHERE start_time >= DATEADD('hour', -3, CURRENT_TIMESTAMP())
+      AND start_time < DATEADD('hour', -1, CURRENT_TIMESTAMP())
+      AND query_tag = 'env=lab;service=patient360;workload=api'
+      AND UPPER(execution_status) = 'SUCCESS'
+      AND query_parameterized_hash IS NOT NULL
+      AND query_parameterized_hash_version IS NOT NULL
+      AND compilation_time IS NOT NULL AND execution_time IS NOT NULL
+)
 SELECT query_parameterized_hash, query_parameterized_hash_version,
-       role_name, query_tag, COUNT(*) AS samples,
-       PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY compilation_time) / 1000 AS p95_compile_sec,
-       PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY execution_time) / 1000 AS p95_execution_sec
-FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
-WHERE start_time >= DATEADD('day', -1, CURRENT_TIMESTAMP())
-  AND query_parameterized_hash IS NOT NULL
-  AND compilation_time IS NOT NULL
-GROUP BY 1, 2, 3, 4
-ORDER BY p95_compile_sec DESC;
+       role_name, database_name, schema_name, warehouse_name, period_label,
+       COUNT(*) AS samples,
+       PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY compilation_time) AS p95_compile_ms,
+       PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY execution_time) AS p95_execution_ms
+FROM measured
+GROUP BY 1, 2, 3, 4, 5, 6, 7
+ORDER BY 1, 2, 3, 4, 5, 6, period_label DESC;
 ```
 
-Compare equivalent time windows and sample counts; confirm query shape and data context before declaring a regression.
+Check sample sizes and failures separately. A rewrite may produce a new hash, leaving a family in only one window. Match old and new templates through the deployment record and service tag. Missing rows cannot establish a zero latency.
 
 ## 83.39 Compare Same Workload
 
@@ -649,7 +525,7 @@ Frequent object creation and deletion can produce large metadata churn.
 
 Examples:
 
-``` text
+```text
 CREATE TABLE
 DROP TABLE
 CREATE VIEW
@@ -663,7 +539,7 @@ DROP TEMP TABLE
 Some pipelines create very large numbers of temporary/transient working
 objects.
 
-``` text
+```text
 JOB_001_TEMP_1
 JOB_001_TEMP_2
 ...
@@ -685,7 +561,7 @@ Drop only verified, job-owned objects after their final use, and close unneeded 
 
 Avoid uncontrolled patterns such as:
 
-``` text
+```text
 One schema per request
 One table per event
 One table per tiny partition
@@ -713,39 +589,35 @@ Cloud services participate in access control.
 If the application fails before query execution due to authorization,
 increasing warehouse size has no value.
 
-## 83.47 Authentication
+## 83.47 Authentication and session creation
 
-Authentication occurs outside normal warehouse query execution.
+Use client and identity-provider traces for urgent login issues. For retrospective analysis, compare authentication outcomes with the session creation trend in 83.26. This report groups events without exposing identities, IP addresses or raw error messages.
 
-Login, OAuth, key-pair, and SSO failures should not be treated as
-warehouse performance incidents.
-
-For historical login failures, group LOGIN_HISTORY by event time, user and IS_SUCCESS using authorized access. It is delayed and does not measure end-to-end authentication latency; use client/identity-provider timing and recent login telemetry for urgent diagnosis. Never log tokens, passwords or private keys.
-
-## 83.48 Cloud Services vs Warehouse
-
-``` text
-Cloud services
-!=
-Virtual warehouse
+```sql
+SELECT DATE_TRUNC('hour', event_timestamp) AS hour_start,
+       event_type, is_success, COUNT(*) AS events_seen
+FROM SNOWFLAKE.ACCOUNT_USAGE.LOGIN_HISTORY
+WHERE event_timestamp >= DATEADD('hour', -27, CURRENT_TIMESTAMP())
+  AND event_timestamp < DATEADD('hour', -3, CURRENT_TIMESTAMP())
+GROUP BY 1, 2, 3
+ORDER BY hour_start DESC, events_seen DESC;
 ```
 
-They are separate architectural layers.
+Event counts do not measure login duration. A successful login can support many statements. Inspect retries, token refresh, pool churn and network timing separately. Never record credentials, tokens or private keys.
 
-## 83.49 Cloud Services Cost
+## 83.48 Separate latency from consumption
 
-Snowflake pricing includes cloud-services usage considerations.
+A slow compilation is a duration measurement. Cloud-services credits are a consumption measurement. A burst of short metadata statements can increase credits while individual requests remain fast. Investigate both dimensions using the same time window.
 
-Operationally, monitor workloads that generate excessive
-metadata/control-plane activity and understand the current Snowflake
-billing model for the account.
+## 83.49 Reconcile daily cloud-services credits
 
-For the usual warehouse cloud-services adjustment, Snowflake offsets daily cloud-services usage up to 10% of that day's warehouse compute usage, subject to the applicable service and pricing rules. This is a daily account-level calculation, not a per-query or hourly free allowance. Use actual billing telemetry instead of applying 10% independently to every query.
+Snowflake calculates the usual cloud-services adjustment daily in UTC. Eligible warehouse compute contributes to the 10% calculation. Serverless compute does not. For example, 100 eligible warehouse credits and 12 gross cloud-services credits give an adjustment of −10 and 2 net cloud-services credits. With only 6 gross credits the adjustment would be −6, leaving zero.
+
+Use the recorded adjustment for reconciliation. In a dedicated reporting session set to UTC, query the prior 30 completed dates. Daily metering can lag by up to three hours, so recheck the latest day after ingestion.
 
 ```sql
 SELECT usage_date, service_type,
-       credits_used_compute,
-       credits_used_cloud_services,
+       credits_used_compute, credits_used_cloud_services,
        credits_adjustment_cloud_services,
        credits_used_cloud_services + credits_adjustment_cloud_services AS net_cs_credits,
        credits_billed
@@ -755,20 +627,22 @@ WHERE usage_date >= DATEADD('day', -30, CURRENT_DATE())
 ORDER BY usage_date DESC, service_type;
 ```
 
-Use completed daily windows and allow for metering latency or adjustments. Credits used before adjustment are not credits billed; credit prices can differ by service and contract. Reconcile currency charges to approved billing records.
+The adjustment is signed. Add it once. CREDITS_BILLED already includes it. Keep service types separate and use approved billing records to reconcile currency charges.
 
-For workload attribution, use gross observed query-level cloud-services consumption:
+For workload investigation, rank gross observed query credits using the same UTC date boundaries. Restrict user-level output to authorized reviewers.
 
 ```sql
-SELECT query_type, user_name, query_tag, COUNT(*) AS statement_count,
+SELECT query_type, user_name, COUNT(*) AS statement_count,
+       COUNT(credits_used_cloud_services) AS measured_statements,
        SUM(credits_used_cloud_services) AS observed_cs_credits
 FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
-WHERE start_time >= DATEADD('day', -7, CURRENT_TIMESTAMP())
-GROUP BY 1, 2, 3
-ORDER BY observed_cs_credits DESC;
+WHERE start_time >= DATEADD('day', -30, CURRENT_DATE())
+  AND start_time < CURRENT_DATE()
+GROUP BY query_type, user_name
+ORDER BY observed_cs_credits DESC NULLS LAST;
 ```
 
-This does not allocate the daily rebate, capture every account-level cloud-services operation, or represent the actual invoice.
+Statements here are grouped by start time and may cross midnight. Query history does not capture every cloud-services operation or allocate the daily adjustment to individual statements.
 
 ## 83.50 Do Not Optimize Only for Billing
 
@@ -783,11 +657,11 @@ behavior, check Snowflake service health for the account/region.
 
 Do not assume every widespread issue is caused by customer SQL.
 
-Check the official Snowflake service status page (https://status.snowflake.com/) for the relevant cloud/region, and use approved support channels if symptoms persist. Absence of a posted incident does not rule out an account-specific issue. Collect timestamped query IDs and minimal sanitized evidence.
+Check the [Snowflake service status page](https://status.snowflake.com/) for the relevant cloud/region, and use approved support channels if symptoms persist. Absence of a posted incident does not rule out an account-specific issue. Collect timestamped query IDs and minimal sanitized evidence.
 
 ## 83.52 Platform-Wide Pattern
 
-``` text
+```text
 Many warehouses affected
 Many unrelated users affected
 Compilation increases simultaneously
@@ -799,7 +673,7 @@ This warrants checking broader Snowflake service conditions.
 
 ## 83.53 Account-Local Pattern
 
-``` text
+```text
 One application affected
 One service identity
 One query pattern
@@ -817,35 +691,13 @@ firewall, TLS, private connectivity, or identity provider dependencies.
 Do not label every pre-execution delay as Snowflake cloud-services
 degradation.
 
-## 83.55 Measure End-to-End
+## 83.55 Measure end-to-end latency
 
-``` text
-Application request
-       |
-       v
-Connection/authentication
-       |
-       v
-Compilation
-       |
-       v
-Queue
-       |
-       v
-Execution
-       |
-       v
-Fetch
-       |
-       v
-Application processing
-```
-
-Measure each layer where possible.
+Record request start, connection checkout, authentication if needed, each statement's submission and completion, fetch completion and response delivery. Match query IDs to spans. A single request may issue discovery statements and retries before the main query. For parallel calls, identify the dependency that delayed the response instead of summing overlapping durations.
 
 ## 83.56 Application Example
 
-``` text
+```text
 Application request:   20 sec
 Snowflake total:        3 sec
 ```
@@ -854,7 +706,7 @@ Direction: application/network/connection/fetch.
 
 ## 83.57 Snowflake Example
 
-``` text
+```text
 Application request:   20 sec
 Snowflake total:       18 sec
 Compilation:           15 sec
@@ -865,7 +717,7 @@ Direction: compilation/query complexity/metadata.
 
 ## 83.58 Warehouse Example
 
-``` text
+```text
 Application request:   20 sec
 Snowflake total:       18 sec
 Compilation:            1 sec
@@ -877,7 +729,7 @@ Direction: warehouse concurrency.
 
 ## 83.59 Execution Example
 
-``` text
+```text
 Application request:   20 sec
 Snowflake total:       18 sec
 Compilation:            1 sec
@@ -948,7 +800,7 @@ Coordinate changes with BI owners.
 
 1.  Identify application version.
 2.  Identify ORM/driver.
-3.  Capture startup SQL.
+3.  Capture sanitized startup query patterns and IDs.
 4.  Identify metadata discovery.
 5.  Determine whether discovery occurs per connection/request.
 6.  Check connection-pool behavior.
@@ -975,7 +827,7 @@ Before dropping objects, verify exact ownership, object type, active dependency 
 ## 83.66 Incident Evidence
 
 Capture query IDs, compilation/execution/queue/blocked time, query
-text/pattern, query hash where useful, user, role, application, client,
+pattern, query hash where useful, user, role, application, client,
 query tag, metadata query volume, object creation/drop activity, recent
 deployments, service health, and application latency.
 
@@ -983,7 +835,7 @@ deployments, service health, and application latency.
 
 Ask:
 
-``` text
+```text
 Is execution time high?
 Is queue time high?
 Is compilation time high?
@@ -997,7 +849,7 @@ primary solution.
 
 Ask:
 
-``` text
+```text
 Is the issue widespread?
 Are unrelated workloads affected?
 Did a deployment occur?
@@ -1024,7 +876,7 @@ volume, and metadata volume before and after mitigation.
 
 Normal:
 
-``` text
+```text
 Total Snowflake time:     2 sec
 Compilation:            150 ms
 Execution:              1.5 sec
@@ -1032,7 +884,7 @@ Execution:              1.5 sec
 
 After deployment:
 
-``` text
+```text
 Total Snowflake time:    12 sec
 Compilation:             10 sec
 Execution:              1.5 sec
@@ -1052,20 +904,15 @@ The warehouse execution baseline remains normal.
 
 Illustrative scenario: this root cause requires confirmation in a real incident by comparable query shapes and a measured before/after test. A deployment correlation alone is not proof.
 
-## 83.74 Wrong Mitigation
+## 83.74 Evaluate the proposed resize
 
-``` text
-Resize warehouse:
-MEDIUM -> 2X-LARGE
-```
-
-without evidence that warehouse execution is the bottleneck.
+The proposed change from Medium to 2X-Large targets warehouse execution. In this example execution remained at 1.5 seconds while compilation rose by 9.85 seconds. Reproduce the SQL change first and keep warehouse size fixed for that test.
 
 ## 83.75 Better Mitigation
 
 Depending on the application:
 
-``` text
+```text
 Rollback SQL generation change
 Simplify generated query
 Reduce unnecessary view nesting
@@ -1078,13 +925,13 @@ Then validate compilation time.
 
 Normal:
 
-``` text
+```text
 Metadata queries: 500/hour
 ```
 
 Incident:
 
-``` text
+```text
 Metadata queries: 50,000/hour
 ```
 
@@ -1099,7 +946,7 @@ Illustrative root cause: confirm using the service account's query counts, confi
 
 ## 83.78 Permanent Remediation
 
-``` text
+```text
 Reduce polling frequency
 Scope discovery
 Use incremental metadata refresh
@@ -1107,21 +954,9 @@ Add query tags
 Monitor metadata query volume
 ```
 
-## 83.79 Application Startup Scenario
+## 83.79 Application startup scenario
 
-A Kubernetes deployment scales:
-
-``` text
-5 pods -> 50 pods
-```
-
-Each new pod performs full metadata discovery during startup.
-
-Result:
-
-``` text
-Large short-duration metadata burst
-```
+A rollout grows from five to 50 pods. If the original five remain active and each new pod makes 40 discovery calls, the 45 new pods add 1,800 calls. Compare this estimate with observed statement and session counts. Rolling restarts and retries can increase the total.
 
 ## 83.80 Prevention
 
@@ -1133,7 +968,7 @@ appropriate.
 
 A pipeline creates:
 
-``` text
+```text
 10,000 temporary tables/day
 ```
 
@@ -1167,7 +1002,7 @@ Use a controlled lab load with bounded concurrent sessions, synthetic schema obj
 
 Monitor:
 
-``` text
+```text
 P50 compilation
 P95 compilation
 P99 compilation
@@ -1183,13 +1018,21 @@ Monitor trends for query count, SHOW/DESCRIBE activity, Information
 Schema activity, service-account query volume, and object creation/drop
 where operationally useful.
 
-## 83.87 Monitoring Object Growth
+## 83.87 Monitor live table inventory
 
-Track growth in databases, schemas, tables, views, stages, pipes, tasks,
-and other governed objects for environments where uncontrolled object
-growth is a risk.
+Replace the database and schema names with your authorized scope. This snapshot counts visible base tables and separates transient status. It excludes views, temporary tables and deleted objects.
 
-For persistent table inventory trends, count live objects from ACCOUNT_USAGE.TABLES where DELETED IS NULL, grouped by catalog/schema, subject to documented view visibility and delay. Use separate type-aware inventories for views, stages, pipes and tasks. Track historical creations/deletions separately from live counts rather than equating DDL statement count with object count.
+```sql
+SELECT table_catalog, table_schema, is_transient, COUNT(*) AS live_base_tables
+FROM SNOWFLAKE.ACCOUNT_USAGE.TABLES
+WHERE table_catalog = 'LAB_DB'
+  AND table_schema = 'LAB_SCHEMA'
+  AND table_type = 'BASE TABLE'
+  AND deleted IS NULL
+GROUP BY table_catalog, table_schema, is_transient;
+```
+
+Compare timestamped snapshots under the same role and scope. Investigate visibility changes and ingestion lag before concluding objects were dropped. Track creation and deletion rates independently. A job can create and drop thousands of tables between snapshots without changing the final inventory.
 
 ## 83.88 Monitoring Application Startup
 
@@ -1201,7 +1044,7 @@ latency.
 
 Example:
 
-``` text
+```text
 Patient360 P95 compilation time exceeds
 the established baseline threshold for
 10 minutes.
@@ -1209,7 +1052,7 @@ the established baseline threshold for
 
 Another:
 
-``` text
+```text
 Metadata service account query volume
 increases 10x above baseline.
 ```
@@ -1232,7 +1075,7 @@ warehouse size.
 
 Consider:
 
-``` text
+```text
 Object count
 Connection count
 Query volume
@@ -1253,7 +1096,7 @@ integrations, monitoring tools, and automation accounts.
 
 Use dedicated service identities.
 
-``` text
+```text
 SVC_DATA_CATALOG
 SVC_MONITORING
 SVC_BI
@@ -1284,7 +1127,7 @@ pricing and account behavior.
 
 ## 83.97 RCA Template
 
-``` text
+```text
 Incident:
 Environment:
 Account:
@@ -1335,39 +1178,15 @@ Owner:
 Due date:
 ```
 
-## 83.98 Incident Communication
+## 83.98 Incident communication
 
-``` text
-Current evidence indicates the latency increase is occurring
-primarily during query compilation rather than warehouse
-execution.
+Example for the synthetic deployment in 83.71.
 
-Execution and queue time remain near baseline.
+> Patient360 query time rose from 2 to 12 seconds after the release. Compilation increased from 150 milliseconds to 10 seconds, while execution stayed at 1.5 seconds. The application team is restoring the previous SQL template. We’ll compare compilation time, response latency and result correctness after rollback.
 
-The increase began immediately after the application deployment,
-which introduced a substantially more complex generated query
-pattern.
+## 83.99 Blameless RCA language
 
-The application team is rolling back the query-generation change
-while we continue monitoring compilation and end-to-end latency.
-```
-
-## 83.99 Blameless RCA Language
-
-Prefer:
-
-``` text
-The deployment introduced a query-generation pattern that
-significantly increased compilation complexity.
-```
-
-rather than:
-
-``` text
-The developer wrote a bad query.
-```
-
-Focus on testing, controls, and architecture.
+After a controlled comparison confirms the cause, describe the change and its effect. For example, the new SQL template expanded several nested views and increased compilation time. Add a release test that compares generated SQL, result correctness and compilation percentiles for representative requests.
 
 ## 83.100 Preventive Controls
 
@@ -1380,7 +1199,7 @@ management, deployment testing, and application startup testing.
 
 Avoid:
 
-``` text
+```text
 Assuming every Snowflake delay is warehouse compute
 Resizing for high compilation time
 Ignoring compilation metrics
@@ -1408,74 +1227,55 @@ No before/after validation
 
 ## 83.102 SRE/DBRE Checklist
 
--   [ ] Customer impact captured
--   [ ] Query IDs captured
--   [ ] Account/region verified
--   [ ] Total elapsed measured
--   [ ] Compilation time measured
--   [ ] Execution time measured
--   [ ] Queue time measured
--   [ ] Transaction blocked time measured
--   [ ] Compilation percentage calculated
--   [ ] Baseline comparison completed
--   [ ] Query pattern identified
--   [ ] Query complexity reviewed
--   [ ] View nesting reviewed
--   [ ] Generated SQL reviewed
--   [ ] Metadata query volume reviewed
--   [ ] SHOW/DESCRIBE activity reviewed
--   [ ] Information Schema activity reviewed
--   [ ] Service account identified
--   [ ] Query tag/client identified
--   [ ] Connection count reviewed
--   [ ] Application startup behavior reviewed
--   [ ] Kubernetes scaling reviewed
--   [ ] BI/catalog/ORM behavior reviewed
--   [ ] Object churn reviewed
--   [ ] Recent deployments reviewed
--   [ ] Service health checked if widespread
--   [ ] Network/auth dependencies reviewed
--   [ ] Minimum safe mitigation applied
--   [ ] Compilation validated
--   [ ] End-to-end latency validated
--   [ ] Monitoring updated
+- [ ] Customer impact captured
+- [ ] Query IDs captured
+- [ ] Account/region verified
+- [ ] Total elapsed measured
+- [ ] Compilation time measured
+- [ ] Execution time measured
+- [ ] Queue time measured
+- [ ] Transaction blocked time measured
+- [ ] Compilation percentage calculated
+- [ ] Baseline comparison completed
+- [ ] Query pattern identified
+- [ ] Query complexity reviewed
+- [ ] View nesting reviewed
+- [ ] Generated SQL reviewed
+- [ ] Metadata query volume reviewed
+- [ ] SHOW/DESCRIBE activity reviewed
+- [ ] Information Schema activity reviewed
+- [ ] Service account identified
+- [ ] Query tag/client identified
+- [ ] Connection count reviewed
+- [ ] Application startup behavior reviewed
+- [ ] Kubernetes scaling reviewed
+- [ ] BI/catalog/ORM behavior reviewed
+- [ ] Object churn reviewed
+- [ ] Recent deployments reviewed
+- [ ] Service health checked if widespread
+- [ ] Network/auth dependencies reviewed
+- [ ] Minimum safe mitigation applied
+- [ ] Compilation validated
+- [ ] End-to-end latency validated
+- [ ] Monitoring updated
 
-## 83.103 Decision Tree
+## 83.103 Decision guide
 
-``` text
-QUERY / APPLICATION SLOW
-          |
-          v
-BREAK DOWN TIME
-          |
-   +------+------+------+------+
-   |      |      |      |      |
-   v      v      v      v      v
-COMPILE QUEUE  BLOCK  EXEC   OUTSIDE
- HIGH?   HIGH?  HIGH? HIGH? SNOWFLAKE?
-   |      |      |      |      |
-  Yes    Yes    Yes    Yes    Yes
-   |      |      |      |      |
-   v      v      v      v      v
-QUERY   WH     TXN    QUERY   APP /
-META   CAPACITY       PROFILE NETWORK
-   |
-   v
-ONE QUERY OR WIDESPREAD?
-   |
- +---+---+
- |       |
-One     Many
- |       |
- v       v
-SQL /   METADATA /
-VIEW    SERVICE /
-CHANGE  PLATFORM
-```
+| Evidence | Investigate first | Confirm recovery |
+| --- | --- | --- |
+| One query family compiles slowly | Generated SQL and view changes | Equivalent results and baseline compilation |
+| Unrelated families compile slowly | Shared clients, metadata bursts and regional service health | Recovery across independent workloads |
+| Discovery calls rise per new session | Driver and catalog configuration | Fewer calls with complete, authorized discovery |
+| Warehouse queue dominates | Overload, provisioning or repair in Chapter 82 | Queue and application latency |
+| Transaction blocking dominates | Holder and waiter in Chapter 81 | Lock release and data reconciliation |
+| Execution dominates | Query profile and scan volume | Comparable execution and results |
+| Client time dominates | Pool, identity provider, network and fetch spans | End-to-end request latency |
 
 ## 83.104 Quick Reference
 
-``` sql
+These historical queries cover the latest four hours for timing and a one-hour window ending one hour ago for volume. Use 83.5 for recent client-generated statements.
+
+```sql
 -- Query timing
 SELECT
     QUERY_ID,
@@ -1486,11 +1286,13 @@ SELECT
     COMPILATION_TIME,
     EXECUTION_TIME,
     QUEUED_OVERLOAD_TIME,
+    QUEUED_PROVISIONING_TIME,
+    QUEUED_REPAIR_TIME,
     TRANSACTION_BLOCKED_TIME,
     START_TIME
 FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
 WHERE START_TIME >= DATEADD('hour', -4, CURRENT_TIMESTAMP())
-ORDER BY COMPILATION_TIME DESC;
+ORDER BY COMPILATION_TIME DESC NULLS LAST;
 
 -- Compilation percentage
 SELECT
@@ -1502,7 +1304,7 @@ SELECT
     ) AS COMPILATION_PCT
 FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
 WHERE START_TIME >= DATEADD('hour', -4, CURRENT_TIMESTAMP())
-ORDER BY COMPILATION_PCT DESC;
+ORDER BY COMPILATION_PCT DESC NULLS LAST;
 
 -- Compilation by user
 SELECT
@@ -1510,16 +1312,18 @@ SELECT
     COUNT(*) AS QUERY_COUNT,
     SUM(COMPILATION_TIME) / 1000 AS COMPILATION_SECONDS
 FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
-WHERE START_TIME >= DATEADD('hour', -1, CURRENT_TIMESTAMP())
+WHERE START_TIME >= DATEADD('hour', -2, CURRENT_TIMESTAMP())
+  AND START_TIME < DATEADD('hour', -1, CURRENT_TIMESTAMP())
 GROUP BY USER_NAME
-ORDER BY COMPILATION_SECONDS DESC;
+ORDER BY COMPILATION_SECONDS DESC NULLS LAST;
 
 -- Query types
 SELECT
     QUERY_TYPE,
     COUNT(*) AS QUERY_COUNT
 FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
-WHERE START_TIME >= DATEADD('hour', -1, CURRENT_TIMESTAMP())
+WHERE START_TIME >= DATEADD('hour', -2, CURRENT_TIMESTAMP())
+  AND START_TIME < DATEADD('hour', -1, CURRENT_TIMESTAMP())
 GROUP BY QUERY_TYPE
 ORDER BY QUERY_COUNT DESC;
 ```
@@ -1599,9 +1403,7 @@ After completing this chapter, you should be able to:
 -   Produce a metadata/cloud-services RCA.
 -   Implement preventive metadata governance and monitoring.
 
-**Chapter 83 --- Documentation validation complete; live SQL execution and performance testing pending.**
-
-### Official references
+## Official references
 
 - [Snowflake architecture](https://docs.snowflake.com/en/user-guide/intro-key-concepts)
 - [Query history](https://docs.snowflake.com/en/sql-reference/account-usage/query_history)
@@ -1615,4 +1417,7 @@ After completing this chapter, you should be able to:
 - [Compute cost](https://docs.snowflake.com/en/user-guide/cost-understanding-compute)
 - [Metering daily history](https://docs.snowflake.com/en/sql-reference/account-usage/metering_daily_history)
 - [Exploring compute usage](https://docs.snowflake.com/en/user-guide/cost-exploring-compute)
+- [Table inventory](https://docs.snowflake.com/en/sql-reference/account-usage/tables)
+- [SHOW TABLES](https://docs.snowflake.com/en/sql-reference/sql/show-tables)
 
+[Previous — Resource contention and queueing](82-snowflake-resource-contention-queueing.md) · [Next — Capacity planning and workload isolation](84-snowflake-capacity-planning-workload-isolation.md)
