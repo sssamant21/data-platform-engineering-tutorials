@@ -1,86 +1,34 @@
-# Chapter 85 --- Snowflake Production Health Check & Readiness Review
+# Chapter 85 — Snowflake Production Health Check & Readiness Review
 
 ## 85.1 Overview
 
-A production Snowflake environment should not be considered healthy
-simply because:
+An application can return fast answers from yesterday’s data. A successful query tells you little about ingestion freshness, access controls or recovery. During a health check, trace a critical service from source arrival to consumer response. During a readiness review, require evidence that the service can also withstand failures.
 
-``` text
-Queries are running
-```
-
-Production readiness requires validation across:
-
-``` text
-Availability
-Performance
-Warehouses
-Concurrency
-Storage
-Data pipelines
-Security
-RBAC
-Monitoring
-Cost
-Backup / recovery
-Disaster recovery
-Operational ownership
-Incident readiness
-```
-
-The objective is:
-
-``` text
-Snowflake Environment
-        |
-        v
-Architecture Review
-        |
-        v
-Performance Review
-        |
-        v
-Security Review
-        |
-        v
-Operational Review
-        |
-        v
-Recovery Review
-        |
-        v
-Cost Review
-        |
-        v
-PRODUCTION READY
-```
-
-**Primary rule: Production readiness must be demonstrated with evidence,
-not assumed from successful deployment.**
+Start with 85.5 to verify the account. Use 85.103 for time-limited triage and 85.95–85.101 for release decisions. All examples are illustrative. This chapter does not certify a production environment.
 
 ## 85.2 Health Check vs Readiness Review
 
 A **health check** evaluates the current environment.
 
-``` text
+```text
 Is the environment healthy now?
 ```
 
 A **readiness review** asks:
 
-``` text
+```text
 Can this environment safely support production?
 ```
 
 Both are necessary.
 
-Use an approved least-privilege read-only diagnostic role and an approved small monitoring warehouse where SELECT is required. Verify account, region and scope before running statements. Examples below with DAP or LAB names are placeholders for explicitly authorized objects. Do not change settings, resume pipelines, consume streams, replay ingestion, drop objects or initiate failover as part of a routine health check. Recovery and security exercises require a separately approved test plan.
+Use an approved least-privilege read-only diagnostic role and an approved small monitoring warehouse where SELECT is required. Verify account, region and scope before running statements. Examples below with DAP, LAB or application names are placeholders for explicitly authorized objects. Do not change settings, resume pipelines, consume streams, replay ingestion, drop objects or initiate failover as part of a routine health check. Recovery and security exercises require a separately approved test plan.
 
 ## 85.3 When to Perform a Health Check
 
 Perform health checks:
 
-``` text
+```text
 Before production launch
 After major architecture changes
 After incidents
@@ -95,7 +43,7 @@ Periodically in production
 
 Use the following domains:
 
-``` text
+```text
 1. Account and environment
 2. Architecture
 3. Warehouses
@@ -122,16 +70,19 @@ Use the following domains:
 
 Start by verifying where you are connected.
 
-``` sql
+```sql
 SELECT
     CURRENT_ORGANIZATION_NAME(),
     CURRENT_ACCOUNT_NAME(),
+    CURRENT_ACCOUNT(),
+    CURRENT_TIMESTAMP(),
     CURRENT_REGION(),
     CURRENT_USER(),
     CURRENT_ROLE(),
     CURRENT_WAREHOUSE(),
     CURRENT_DATABASE(),
     CURRENT_SCHEMA();
+SHOW PARAMETERS LIKE 'TIMEZONE' IN SESSION;
 ```
 
 Never perform a production review without verifying account and
@@ -143,7 +94,7 @@ CURRENT_ACCOUNT_NAME returns the human-readable account name; CURRENT_ACCOUNT re
 
 Capture:
 
-``` text
+```text
 Organization
 Account
 Cloud
@@ -162,7 +113,7 @@ External dependencies
 
 Document:
 
-``` text
+```text
 Business services
 Customer-facing applications
 Critical datasets
@@ -176,42 +127,23 @@ Compliance requirements
 
 Technology readiness must align with business requirements.
 
-## 85.8 Architecture Review
+## 85.8 Architecture review
 
-Document the architecture.
+Trace one representative batch using a non-sensitive batch identifier. Record where each handoff can fail and how the next owner detects it.
 
-Example:
-
-``` text
-Source Systems
-      |
-      v
-Cloud Storage
-      |
-      v
-Snowpipe / COPY
-      |
-      v
-L1 / RAW
-      |
-      v
-L2 / CURATED
-      |
-      v
-L3 / CONSUMPTION
-      |
-      +------> Patient360
-      |
-      +------> BI
-      |
-      +------> Data Sharing
-```
+| Handoff | Evidence | Failure to investigate |
+| --- | --- | --- |
+| Source to cloud storage | Expected delivery manifest and arrival timestamp | Missing or late delivery |
+| Storage to raw data (L1) | File load status and accepted rows | Partial load or rejected file |
+| Raw to curated data (L2) | Committed batch watermark and reconciliation | Failed task or unconsumed changes |
+| Curated to serving data (L3) | Refresh timestamp and quality checks | Stale downstream dependency |
+| Serving layer to API, BI or share | Consumer-visible watermark and latency | Cached results or incorrect routing |
 
 ## 85.9 Architecture Questions
 
 Ask:
 
-``` text
+```text
 Are workloads clearly separated?
 Are ingestion paths documented?
 Are transformation dependencies known?
@@ -222,13 +154,13 @@ Is failure propagation understood?
 
 ## 85.10 Warehouse Inventory
 
-``` sql
+```sql
 SHOW WAREHOUSES;
 ```
 
 Capture for each warehouse:
 
-``` text
+```text
 Name
 Size
 State
@@ -251,7 +183,7 @@ Every production warehouse should have an owner.
 
 Bad:
 
-``` text
+```text
 PROD_WH
 Owner: Unknown
 Purpose: Multiple
@@ -259,7 +191,7 @@ Purpose: Multiple
 
 Better:
 
-``` text
+```text
 PATIENT360_APP_PROD_WH
 Owner: Patient360 / Data Platform
 Purpose: Patient360 application queries
@@ -273,7 +205,7 @@ purpose.
 
 Example:
 
-``` text
+```text
 PATIENT360_APP_PROD_WH
 EMPI_ETL_PROD_WH
 BI_PROD_WH
@@ -285,69 +217,89 @@ Review whether warehouses are undersized, right-sized, or oversized.
 
 Use measured execution time, queueing, concurrency, SLA, and credits.
 
-## 85.14 Warehouse Queueing
+## 85.14 Warehouse queueing
 
-Review:
+Compare overload, provisioning and repair waits separately. For active symptoms, use recent telemetry first. With a selected database and an authorized monitoring role, run this read-only statement. It includes driver-generated activity and ongoing queries.
 
-``` text
-QUEUED_OVERLOAD_TIME
-QUEUED_PROVISIONING_TIME
+```sql
+SELECT query_id, warehouse_name, execution_status, start_time,
+       total_elapsed_time, compilation_time, execution_time,
+       queued_overload_time, queued_provisioning_time,
+       queued_repair_time, transaction_blocked_time
+FROM TABLE(INFORMATION_SCHEMA.QUERY_HISTORY(
+    END_TIME_RANGE_START => DATEADD('minute', -15, CURRENT_TIMESTAMP()),
+    RESULT_LIMIT => 10000,
+    INCLUDE_CLIENT_GENERATED_STATEMENT => TRUE
+))
+ORDER BY start_time DESC;
 ```
 
-High queueing requires investigation.
+Omitting END_TIME_RANGE_END includes running queries. Their timings can change. Narrow the window if the result reaches the limit, which applies before outer filters. Verify role coverage and check application traces. Some short hybrid-table statements lack individual history rows.
 
 ## 85.15 Query Timing Review
 
-``` sql
+```sql
 SELECT
     QUERY_ID,
     USER_NAME,
     ROLE_NAME,
     WAREHOUSE_NAME,
     QUERY_TYPE,
+    EXECUTION_STATUS,
     TOTAL_ELAPSED_TIME,
     COMPILATION_TIME,
     EXECUTION_TIME,
     QUEUED_OVERLOAD_TIME,
     QUEUED_PROVISIONING_TIME,
+    QUEUED_REPAIR_TIME,
     TRANSACTION_BLOCKED_TIME,
     START_TIME
 FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
 WHERE START_TIME >= DATEADD('day', -7, CURRENT_TIMESTAMP())
-ORDER BY TOTAL_ELAPSED_TIME DESC;
+ORDER BY TOTAL_ELAPSED_TIME DESC NULLS LAST
+LIMIT 100;
 ```
 
 Durations are milliseconds. ACCOUNT_USAGE QUERY_HISTORY may be delayed by up to 45 minutes. Use recent Snowsight Query History and Information Schema query-history functions for incident-time evidence, subject to visibility and result limits. Look at repair time if relevant and avoid reading or exporting sensitive SQL unnecessarily.
 
-## 85.16 Performance Baselines
+## 85.16 Performance baselines
 
-Critical workloads should have baselines for P50, P95, and P99 for total
-latency, execution, queue, and compilation.
-
-Example of a historical workload baseline (choose representative windows and a query-tag/SLA cohort):
+Replace the exact example tag with an approved workload tag. The following seven-day window ends one hour ago to allow for historical ingestion. Count every observed status, then calculate percentiles only for successful statements with complete timing fields. This keeps measured zero waits and exposes gaps.
 
 ```sql
-SELECT warehouse_name, query_tag, COUNT(*) AS samples,
-       PERCENTILE_CONT(0.50) WITHIN GROUP (ORDER BY total_elapsed_time) / 1000 AS p50_total_sec,
-       PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY total_elapsed_time) / 1000 AS p95_total_sec,
-       PERCENTILE_CONT(0.99) WITHIN GROUP (ORDER BY total_elapsed_time) / 1000 AS p99_total_sec,
-       PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY execution_time) / 1000 AS p95_exec_sec,
-       PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY queued_overload_time) / 1000 AS p95_queue_sec,
-       PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY compilation_time) / 1000 AS p95_compile_sec
-FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
-WHERE start_time >= DATEADD('day', -7, CURRENT_TIMESTAMP())
-  AND warehouse_name IS NOT NULL
-GROUP BY 1, 2
-ORDER BY p95_total_sec DESC;
+WITH observed AS (
+    SELECT warehouse_name, execution_status, total_elapsed_time,
+           execution_time, queued_overload_time, compilation_time,
+           CASE WHEN UPPER(execution_status) = 'SUCCESS'
+                  AND total_elapsed_time IS NOT NULL
+                  AND execution_time IS NOT NULL
+                  AND queued_overload_time IS NOT NULL
+                  AND compilation_time IS NOT NULL THEN 1 ELSE 0 END AS eligible
+    FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
+    WHERE start_time >= DATEADD('hour', -169, CURRENT_TIMESTAMP())
+      AND start_time < DATEADD('hour', -1, CURRENT_TIMESTAMP())
+      AND query_tag = 'env=lab;service=patient360;workload=api'
+)
+SELECT warehouse_name, execution_status, COUNT(*) AS observed_count,
+       SUM(eligible) AS measured_count,
+       PERCENTILE_CONT(0.50) WITHIN GROUP (ORDER BY CASE WHEN eligible = 1 THEN total_elapsed_time END) AS p50_total_ms,
+       PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY CASE WHEN eligible = 1 THEN total_elapsed_time END) AS p95_total_ms,
+       PERCENTILE_CONT(0.99) WITHIN GROUP (ORDER BY CASE WHEN eligible = 1 THEN total_elapsed_time END) AS p99_total_ms,
+       PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY CASE WHEN eligible = 1 THEN execution_time END) AS p95_exec_ms,
+       PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY CASE WHEN eligible = 1 THEN queued_overload_time END) AS p95_queue_ms,
+       PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY CASE WHEN eligible = 1 THEN compilation_time END) AS p95_compile_ms
+FROM observed
+GROUP BY warehouse_name, execution_status
+ORDER BY warehouse_name, execution_status;
 ```
 
-Include zero-wait queries, monitor failure/timeout rates separately, and correlate with application SLOs. Percentiles without adequate sample sizes are weak evidence.
+The percentile fields are intentionally NULL for failed or unmeasured groups. Check errors, cancellations and client timeouts separately. Compare equivalent peak windows and adequate sample sizes with the agreed service objective. Missing rows require checking tag adoption, role visibility and telemetry freshness.
 
 ## 85.17 Slow Query Review
 
 Identify:
 
-``` text
+```text
 Top slow queries
 High execution queries
 High compilation queries
@@ -360,7 +312,7 @@ Frequently executed expensive queries
 
 For critical or expensive queries review:
 
-``` text
+```text
 Table scans
 Partition pruning
 Join behavior
@@ -375,7 +327,7 @@ Remote spill
 
 Look for:
 
-``` text
+```text
 SELECT *
 Unnecessary scans
 Poor filtering
@@ -390,7 +342,7 @@ Unnecessary sorting
 
 Determine:
 
-``` text
+```text
 Average concurrency
 Peak concurrency
 Burst concurrency
@@ -407,26 +359,15 @@ are appropriately isolated.
 
 Warehouse isolation is compute isolation, not a data access/security boundary or isolation from transaction locks on the same tables. Verify role-based warehouse USAGE and object grants independently.
 
-## 85.22 Shared Warehouse Risk
+## 85.22 Shared warehouse risk
 
-Flag architecture such as:
-
-``` text
-                SHARED_PROD_WH
-                      |
-       +--------------+--------------+
-       |              |              |
-       v              v              v
-      API            ETL             BI
-```
-
-when workloads have different SLAs or create measurable contention.
+For an API sharing compute with BI and ETL, compare matched peak windows with and without batch overlap. If overload wait increases while execution remains stable, test rescheduling or isolation using Chapter 84. Record whether all workloads still meet their deadlines.
 
 ## 85.23 Multi-Cluster Review
 
 For concurrency-heavy workloads review:
 
-``` text
+```text
 MIN_CLUSTER_COUNT
 MAX_CLUSTER_COUNT
 SCALING_POLICY
@@ -457,7 +398,7 @@ behavior and workload requirements.
 
 Review:
 
-``` text
+```text
 Database growth
 Table growth
 Retention
@@ -486,7 +427,7 @@ GROUP BY table_catalog
 ORDER BY active_bytes DESC;
 ```
 
-Include dropped objects still accruing retention costs; some catalog names can be NULL. Capture periodic snapshots or use storage history to establish growth. Storage metrics are delayed and do not independently establish invoice amounts. Data retention is a business/data-owner and compliance decision; platform teams implement and verify it.
+Include dropped objects still accruing retention costs; some catalog names can be NULL. Capture periodic snapshots or use storage history to establish growth. Storage metrics can lag up to 90 minutes and do not independently establish invoice amounts. Data retention is a business/data-owner and compliance decision; platform teams implement and verify it.
 
 ## 85.29 Retention Review
 
@@ -526,7 +467,7 @@ Temporary tables end with their session; transient tables persist until dropped.
 
 For critical tables capture:
 
-``` text
+```text
 Rows
 Logical size
 Growth rate
@@ -539,7 +480,7 @@ Downstream consumers
 
 Document every ingestion path.
 
-``` text
+```text
 COPY INTO
 Snowpipe
 Snowpipe Streaming
@@ -552,7 +493,7 @@ Custom applications
 
 Each production ingestion pipeline should have:
 
-``` text
+```text
 Owner
 Source
 Target
@@ -574,7 +515,7 @@ Verify production file formats are explicitly managed.
 
 Examples:
 
-``` text
+```text
 CSV
 JSON
 Parquet
@@ -584,123 +525,110 @@ ORC
 
 Avoid hidden assumptions in ingestion jobs.
 
-## 85.38 COPY Review
+## 85.38 Review file load history
 
-Review error handling, validation, duplicate protection, replay
-behavior, file sizing, and load history.
-
-Read-only recent load evidence for a known target, using the current authorized database context:
+Replace LAB_DB and the target name together. Check the approved delivery manifest against the following aggregate for the past 24 hours. This example keeps file paths and raw errors out of the report.
 
 ```sql
--- Replace with the approved fully qualified target name.
--- SELECT file_name, last_load_time, status, row_count,
---        row_parsed, error_count
--- FROM TABLE(INFORMATION_SCHEMA.COPY_HISTORY(
---     TABLE_NAME => 'DAP.L1.EMPI',
---     START_TIME => DATEADD('hour', -24, CURRENT_TIMESTAMP())
--- ))
--- ORDER BY last_load_time DESC;
+SELECT status, COUNT(*) AS history_rows,
+       COUNT(row_count) AS rows_with_counts,
+       SUM(row_count) AS loaded_rows,
+       SUM(row_parsed) AS parsed_rows,
+       SUM(error_count) AS reported_errors,
+       MAX(last_load_time) AS latest_load_time
+FROM TABLE(LAB_DB.INFORMATION_SCHEMA.COPY_HISTORY(
+    TABLE_NAME => 'LAB_DB.L1.EMPI',
+    START_TIME => DATEADD('hour', -24, CURRENT_TIMESTAMP())
+))
+GROUP BY status
+ORDER BY status;
 ```
 
-This table function covers recent COPY INTO and Snowpipe file load history (up to 14 days), subject to visibility and history limitations on object recreation or truncate. It is not complete Snowpipe Streaming telemetry. Investigate missing or partial loads and reconcile source arrivals; do not replay or use FORCE during a health check.
+Inspect partial, failed, skipped and in-progress loads individually in the authorized environment. A skipped file may already have loaded. History rows alone cannot prove every expected file arrived exactly once. The function covers up to 14 days of COPY INTO and file-based Snowpipe activity, subject to permissions, truncation and recreation. Use channel telemetry for Snowpipe Streaming. Never replay files or use FORCE during this review.
 
-## 85.39 Snowpipe Review
+## 85.39 Snowpipe review
 
-For Snowpipe validate pipe definition, pipe status, notification path,
-storage integration, load history, failure handling, and monitoring.
-
-For file-based Snowpipe, inspect current status under the pipe owner or authorized MONITOR role:
+For a file-based pipe, replace the fully qualified example with an authorized object. Inspect the returned status locally because it can contain operational details.
 
 ```sql
--- SELECT SYSTEM$PIPE_STATUS('DAP.L1.EMPI_PIPE');
+SELECT SYSTEM$PIPE_STATUS('LAB_DB.L1.EMPI_PIPE');
 ```
 
-Replace the example with the actual fully qualified pipe name. Check JSON execution state, pending files, notification/error evidence and recent successful load history as appropriate to the pipe configuration. A running pipe does not prove fresh data; reconcile source files and target freshness. For Snowpipe Streaming use the corresponding channel/ingestion telemetry rather than assuming a file queue.
+Review the execution state, pending file count, outstanding notifications and recent errors where available. Compare these with the expected delivery manifest, integration health and actual load history. A running pipe with zero pending files can still be missing upstream notifications. For streaming ingestion, verify channel progress and committed offsets using the appropriate connector telemetry.
 
-## 85.40 Pipeline Freshness
+## 85.40 Test pipeline freshness
 
-Every critical dataset should have a freshness expectation.
-
-Example:
-
-``` text
-DAP.L1.EMPI
-Expected freshness: < 5 minutes
-```
-
-Use a pipeline control table, source watermark or approved freshness metric, not an unrestricted full scan of a patient table. Distinguish no expected arrivals from stalled ingestion; track event-time lag and processed watermark against actual source and SLA. Missing history, empty input or unknown watermark is not automatic PASS.
-
-## 85.41 Transformation Review
-
-Document dependencies:
-
-``` text
-L1
- |
- v
-L2
- |
- v
-L3
- |
- v
-Consumer
-```
-
-Do not stop investigation at ingestion when downstream transformations
-may be stale.
-
-## 85.42 Task Review
-
-``` sql
-SHOW TASKS;
-```
-
-Review state, schedule, dependencies, failures, owner, and
-warehouse/serverless configuration.
-
-SHOW TASKS shows configured state, not proof of successful execution. Review recent execution outcomes:
+Define the measurement before grading the pipeline. For this synthetic example, a continuously updated dataset must have a validated target watermark less than five minutes old. Use an approved control record for the last fully reconciled batch. A single recent row can hide a gap in earlier batches.
 
 ```sql
+WITH checks AS (
+    SELECT 'A' AS sample_id, 1 AS delivery_due, 120 AS age_seconds
+    UNION ALL SELECT 'B', 1, 300
+    UNION ALL SELECT 'C', 1, NULL
+    UNION ALL SELECT 'D', 0, 7200
+    UNION ALL SELECT 'E', 1, -30
+    UNION ALL SELECT 'F', NULL, 60
+)
+SELECT sample_id,
+       CASE WHEN delivery_due = 0 THEN 'CHECK SCHEDULE'
+            WHEN delivery_due IS NULL OR delivery_due <> 1
+              OR age_seconds IS NULL OR age_seconds < 0 THEN 'NOT VERIFIED'
+            WHEN age_seconds >= 300 THEN 'FAIL'
+            ELSE 'PASS' END AS freshness_status
+FROM checks
+ORDER BY sample_id;
+```
+
+A meets the freshness target. B reaches the strict five-minute boundary and fails. C lacks a watermark. For D, verify that no delivery was expected and check the previous due batch before assigning a readiness status. E suggests clock or timestamp problems. F has no confirmed schedule. A freshness pass covers this one check only.
+
+## 85.41 Transformation review
+
+Follow the same batch from raw ingestion through each committed transformation to the consumer. Compare the latest expected source watermark with the last complete watermark at each stage. If L1 is current and L2 is stale, inspect dependencies, task execution and stream consumption before considering another ingestion attempt.
+
+## 85.42 Task review
+
+Replace the database, schema and task names with the approved scope. Use an unqualified task name inside TASK_HISTORY and separate database and schema filters.
+
+```sql
+SHOW TASKS IN SCHEMA LAB_DB.L2;
+
 SELECT database_name, schema_name, name, state, scheduled_time,
        completed_time, query_id, error_code
-FROM TABLE(INFORMATION_SCHEMA.TASK_HISTORY(
+FROM TABLE(LAB_DB.INFORMATION_SCHEMA.TASK_HISTORY(
     SCHEDULED_TIME_RANGE_START => DATEADD('hour', -24, CURRENT_TIMESTAMP()),
     SCHEDULED_TIME_RANGE_END => CURRENT_TIMESTAMP(),
-    RESULT_LIMIT => 1000
+    TASK_NAME => 'EMPI_REFRESH',
+    DATABASE_NAME => 'LAB_DB',
+    SCHEMA_NAME => 'L2',
+    RESULT_LIMIT => 10000
 ))
 ORDER BY scheduled_time DESC;
 ```
 
-Review failures, skipped and canceled runs as well as successful runs. Scope by task/database/schema when busy, because result limits can hide evidence; task schedules and triggered tasks require different expectations. Do not expose error messages containing sensitive data.
+Compare scheduled runs with expected triggers, including any skipped, canceled, failed or still-running executions. A skipped run may reflect an unmet condition. Check the entire graph and committed output watermark. Narrow busy windows if the result limit is reached. Do not expose raw error messages.
 
 ## 85.43 Stream Review
 
 For stream-based pipelines validate consumer, consumption frequency,
 failure behavior, recovery process, and staleness risk.
 
-Use SHOW STREAMS in an authorized schema and review STALE and STALE_AFTER alongside the consumer's last successful commit. STALE_AFTER is an estimate, not a recovery guarantee. Do not consume, recreate or advance a stream just to check its health; an offset advances on committed consuming DML. Test recovery separately.
+Use `SHOW STREAMS IN SCHEMA LAB_DB.L2` with the approved schema substituted and review STALE and STALE_AFTER alongside the consumer's last successful commit. STALE_AFTER is an estimate, not a recovery guarantee. Do not consume, recreate or advance a stream just to check its health; an offset advances on committed consuming DML. Test recovery separately.
 
-## 85.44 Dynamic Table Review
+## 85.44 Dynamic table review
 
-Where dynamic tables are used, verify target lag, refresh behavior,
-dependencies, failures, cost, and freshness against the workload
-requirement.
-
-Distinguish configured target lag from observed freshness; refresh cadence, state and source lag can differ. Inspect recent refresh history:
+Target lag is a scheduling objective. Verify delivered freshness for the specific table using its fully qualified name.
 
 ```sql
--- Replace the prefix with the approved database/schema.
--- SELECT name, state, data_timestamp, refresh_start_time,
---        refresh_end_time, query_id
--- FROM TABLE(INFORMATION_SCHEMA.DYNAMIC_TABLE_REFRESH_HISTORY(
---     NAME_PREFIX => 'DAP.L2'
--- ))
--- ORDER BY data_timestamp DESC
--- LIMIT 50;
+SELECT name, state, data_timestamp, refresh_start_time,
+       refresh_end_time, query_id
+FROM TABLE(LAB_DB.INFORMATION_SCHEMA.DYNAMIC_TABLE_REFRESH_HISTORY(
+    NAME => 'LAB_DB.L2.EMPI_DYNAMIC',
+    RESULT_LIMIT => 1000
+))
+ORDER BY data_timestamp DESC NULLS LAST;
 ```
 
-Check last successful data timestamp and upstream dependencies, not merely the last attempt. DOWNSTREAM scheduling has different lag semantics; evaluate against the consuming dataset's actual SLA.
+Inspect the most recent successful DATA_TIMESTAMP and any later failures. That timestamp describes the source snapshot evaluated for a refresh. REFRESH_END_TIME measures when processing finished. A fresh snapshot of a stale upstream table can still violate the business SLA. For DOWNSTREAM scheduling, check the consuming table and its refresh requirements.
 
 ## 85.45 Data Quality
 
@@ -708,7 +636,7 @@ Production readiness requires data validation.
 
 Check:
 
-``` text
+```text
 Row counts
 Null rates
 Duplicates
@@ -720,30 +648,15 @@ Reconciliation
 
 Agree rules, tolerances and ownership with Data Engineering and business/data owners, then record aggregate results without PHI. Standard table primary and unique key constraints are generally informational rather than enforced, so explicit duplicate checks and source-to-target reconciliation remain necessary. Assess the pipeline's handling of quality failures and quarantine/replay.
 
-## 85.46 Source-to-Target Reconciliation
+## 85.46 Source-to-target reconciliation
 
-For critical pipelines:
-
-``` text
-Source count
-      |
-      v
-L1 count
-      |
-      v
-L2 count
-      |
-      v
-Consumer count
-```
-
-Understand expected transformations before interpreting differences.
+Use one closed batch and a common cutoff. Suppose the source delivers 10,000 records, L1 accepts 9,980 and 20 enter quarantine. If L2 removes 80 duplicate records under an approved rule, expect 9,900 curated records. Verify the rejected and duplicate keys in the restricted environment. Matching arithmetic alone cannot establish that the right records arrived. Confirm quarantine tolerance and downstream eligibility with the data owner.
 
 ## 85.47 Schema Drift
 
 Verify detection for:
 
-``` text
+```text
 New columns
 Removed columns
 Type changes
@@ -755,7 +668,7 @@ Required-field changes
 
 Inventory authentication methods:
 
-``` text
+```text
 SSO
 Key pair
 OAuth
@@ -771,7 +684,7 @@ For humans, validate strong authentication and MFA according to Snowflake's curr
 
 Every service account should have:
 
-``` text
+```text
 Owner
 Application
 Authentication method
@@ -810,26 +723,18 @@ rotation, and monitoring.
 Validate identity provider, user mapping, MFA requirements, certificate
 lifecycle, and break-glass access.
 
-## 85.54 RBAC Review
+## 85.54 RBAC review
 
-Start with:
-
-``` sql
-SHOW ROLES;
-SHOW USERS;
-```
-
-Then review role hierarchy and grants.
-
-Inventory role/user visibility with the approved Security/IAM role, then inspect scoped grants (replace example names):
+With an approved security reviewer, replace the example role and object names and inspect the application’s effective access.
 
 ```sql
--- SHOW GRANTS TO ROLE PATIENT360_APP_ROLE;
--- SHOW GRANTS OF ROLE PATIENT360_APP_ROLE;
--- SHOW FUTURE GRANTS IN SCHEMA DAP.L2;
+SHOW GRANTS TO ROLE PATIENT360_APP_ROLE;
+SHOW GRANTS OF ROLE PATIENT360_APP_ROLE;
+SHOW FUTURE GRANTS IN DATABASE LAB_DB;
+SHOW FUTURE GRANTS IN SCHEMA LAB_DB.L2;
 ```
 
-Review direct and inherited grants, active secondary roles, PUBLIC privileges, service-user assignments and grant/ownership authority. Confirm actual intended access with approved positive and negative tests in a safe environment. SHOW results are visibility-dependent; missing rows are not proof absence.
+TO ROLE shows privileges and roles granted to the role. OF ROLE identifies recipients of that role. Trace inherited grants, secondary roles, direct user grants, PUBLIC and ownership separately. Verify coverage before interpreting missing results. In an approved test environment, demonstrate both an allowed read and denial of an out-of-scope read. Do not change grants during the review.
 
 ## 85.55 Least Privilege
 
@@ -837,36 +742,19 @@ Users and services should have only required privileges.
 
 Avoid:
 
-``` text
+```text
 ACCOUNTADMIN for applications
 SECURITYADMIN for ETL
 Broad ownership for convenience
 ```
 
-## 85.56 Privilege Chain
+## 85.56 Privilege chain
 
-For table access validate:
+For a conventional table SELECT, verify warehouse USAGE, database USAGE, schema USAGE and SELECT on the table through the intended access path. Confirm policy behavior with a synthetic fixture, including masking and row filtering where applicable. Record the effective identity and role without exporting protected results.
 
-``` text
-Warehouse USAGE
-Database USAGE
-Schema USAGE
-Object privilege
-```
+## 85.57 Future grants
 
-## 85.57 Future Grants
-
-Verify future grants where automatic access to new objects is required.
-
-A common readiness failure is:
-
-``` text
-Existing tables work
-New table deployed
-Application loses access
-```
-
-For the same object type, schema-level future grants override database-level future grants in that schema. Existing objects are not automatically covered by new future grants. Validate both existing and future object access against the approved model.
+An application may still read existing tables but fail on the next deployment. Compare database and schema future grants for the same object type. Schema-level future grants take precedence in that schema. Review existing grants separately because future grants do not backfill existing objects.
 
 ## 85.58 Managed Access
 
@@ -885,7 +773,7 @@ Avoid orphaned or personal ownership for critical production objects.
 
 Review where applicable:
 
-``` text
+```text
 Network policies
 Private connectivity
 Firewall rules
@@ -901,7 +789,7 @@ Review effective account/user/integration network policies and referenced networ
 
 Snowflake production may depend on:
 
-``` text
+```text
 Cloud storage
 Identity provider
 Secret manager
@@ -917,7 +805,7 @@ These dependencies belong in readiness reviews.
 
 Production monitoring should include:
 
-``` text
+```text
 Query latency
 Query failures
 Warehouse queueing
@@ -937,7 +825,7 @@ Capture source, freshness, owner, threshold, notification route and tested respo
 
 Monitor by workload:
 
-``` text
+```text
 P50
 P95
 P99
@@ -951,7 +839,7 @@ Blocked time
 
 Monitor:
 
-``` text
+```text
 State
 Size
 Cluster count
@@ -965,7 +853,7 @@ Credits
 
 Monitor:
 
-``` text
+```text
 Last successful load
 Rows loaded
 Files loaded
@@ -975,31 +863,31 @@ Freshness
 Retry count
 ```
 
-## 85.66 Security Monitoring
+## 85.66 Security monitoring
 
-Monitor failed logins, unexpected access, privilege changes, role
-changes, and authentication changes according to organizational
-requirements.
-
-Use historical login results for trend evidence:
+Review unexpected access, grant changes and authentication failures. This historical example restricts the population to LOGIN events and reports unknown outcomes separately. Use authorized identity-level details only for follow-up.
 
 ```sql
 SELECT DATE_TRUNC('hour', event_timestamp) AS hour_start,
-       user_name, COUNT(*) AS login_attempts,
-       COUNT_IF(is_success = 'NO') AS failed_attempts
+       COUNT(*) AS login_events,
+       SUM(CASE WHEN is_success = 'NO' THEN 1 ELSE 0 END) AS failed_events,
+       SUM(CASE WHEN is_success = 'YES' THEN 1 ELSE 0 END) AS successful_events,
+       SUM(CASE WHEN is_success IN ('YES', 'NO') THEN 0 ELSE 1 END) AS unknown_events
 FROM SNOWFLAKE.ACCOUNT_USAGE.LOGIN_HISTORY
-WHERE event_timestamp >= DATEADD('day', -1, CURRENT_TIMESTAMP())
-GROUP BY 1, 2
-ORDER BY hour_start DESC, failed_attempts DESC;
+WHERE event_type = 'LOGIN'
+  AND event_timestamp >= DATEADD('hour', -27, DATE_TRUNC('hour', CURRENT_TIMESTAMP()))
+  AND event_timestamp < DATEADD('hour', -3, DATE_TRUNC('hour', CURRENT_TIMESTAMP()))
+GROUP BY 1
+ORDER BY hour_start DESC;
 ```
 
-LOGIN_HISTORY may lag up to two hours. For current incidents use recent authorized login history and identity-provider/application signals. Restrict user/network evidence. Review security audit history and access history where supported by edition and privileges; never export credentials, sensitive SQL or patient identifiers.
+The report covers 24 complete hours with a buffer for the view’s two-hour ingestion delay. An absent hour has no visible observations. An hour with unknown outcomes needs investigation even if the failed count is zero. Use current identity-provider and application signals for urgent incidents.
 
 ## 85.67 Cost Monitoring
 
 Monitor:
 
-``` text
+```text
 Credits/day
 Credits/warehouse
 Credits/workload
@@ -1008,7 +896,7 @@ Cloud services usage
 Budget variance
 ```
 
-Use billed credits and warehouse metering separately. Example daily cost evidence:
+Use a reporting session already set to UTC. Review the last 30 completed dates, allowing up to three hours for metering ingestion.
 
 ```sql
 SELECT usage_date, service_type, credits_used_compute,
@@ -1047,20 +935,23 @@ growth.
 Alert on unexpected deviations from baseline rather than relying only on
 monthly review.
 
-## 85.72 Time Travel Readiness
+## 85.72 Time Travel readiness
 
-Verify critical recovery scenarios have documented Time Travel
-procedures.
+During a routine review, inspect the last recovery exercise and verify retention. The following read-only query belongs to a separate, authorized sandbox drill.
 
-Example:
+1. Use an isolated permanent native table with nonzero retention and synthetic rows. Save the initial key set and counts. Ensure there are no concurrent writers.
+2. In the approved drill, perform one committed autocommit DELETE of a known synthetic row. Record **the DELETE statement’s own query ID** from history. Verify that the current table reflects the deletion.
+3. Replace the placeholder with that exact ID and use the same table. Compare historical counts and keys with the saved baseline.
 
-``` text
-Accidental DELETE
-Accidental UPDATE
-Accidental table DROP
+```sql
+SELECT COUNT(*) AS rows_before_delete
+FROM LAB_DB.RECOVERY.DEMO_TABLE
+BEFORE (STATEMENT => '<delete_query_id>');
 ```
 
-For a nonproduction exercise, create a uniquely named native permanent sandbox table with supported nonzero retention, seed synthetic rows, record a statement ID before a committed change, and inspect historical rows using SELECT ... BEFORE (STATEMENT => '<actual_query_id>') or a timestamp within retention. Validate a separate recovery clone and compare expected rows/keys before considering restoration. Test UNDROP only on a lab-owned table with an available retention window and no naming collision. Never restore over the original production object or DROP an existing object as a routine check.
+BEFORE refers to the instant before the identified statement completed. Other changes committed during its execution can be included. The query ID must be from the last 14 days and the requested state must still be within retention. A preceding SELECT could point to the wrong version.
+
+Demonstrate restoration into an isolated recovery object and validate permissions and downstream reads. Test UNDROP separately on a lab-owned object with no name collision. A historical SELECT alone does not demonstrate service restoration.
 
 ## 85.73 Recovery Testing
 
@@ -1071,15 +962,15 @@ Test recovery safely in nonproduction or controlled scenarios.
 
 Record measured restoration time, recovered watermark, reconciliation counts and validation of permissions/downstream dependencies. Obtain independent sign-off. The test must cover the documented RPO/RTO and distinguish logical corruption recovery from region/account outage. Use a separate approved change for production recovery.
 
-## 85.74 Recovery Objectives
+## 85.74 Recovery objectives
 
-Document RTO and RPO for critical workloads.
+The recovery time objective (RTO) sets the maximum tolerable time to restore service. The recovery point objective (RPO) sets the acceptable loss of recent data measured in time. Agree on the failure timestamp, the watermark representing complete recovered data and the business check that defines restored service.
 
 ## 85.75 DR Architecture
 
 For workloads requiring disaster recovery, document:
 
-``` text
+```text
 Primary account/region
 Secondary account/region
 Replication
@@ -1106,7 +997,7 @@ Use SHOW REPLICATION GROUPS or SHOW FAILOVER GROUPS where configured and authori
 
 Document:
 
-``` text
+```text
 Who can initiate failover?
 When?
 How?
@@ -1123,12 +1014,9 @@ Test DR periodically.
 
 A configuration existing on paper is not enough.
 
-## 85.79 RTO Validation
+## 85.79 Measure recovery time and data loss
 
-Measure actual detection, decision, failover, application cutover, and
-validation time.
-
-Compare with RTO.
+Suppose service failed at 10:00 UTC and the consumer passed validation at 10:42 UTC. The latest complete recovered watermark is 09:52 UTC. The observed interruption is 42 minutes and the recovery gap is eight minutes. Against a 60-minute RTO and five-minute RPO, recovery speed passes and data loss fails. Record both findings. Include detection, approval, cutover, reconnection and validation in the service timeline.
 
 ## 85.80 RPO Validation
 
@@ -1141,7 +1029,7 @@ RPO is maximum acceptable data loss measured in time. Check the latest validated
 
 Inventory automation:
 
-``` text
+```text
 Terraform
 CI/CD
 Snowflake CLI
@@ -1156,7 +1044,7 @@ Critical configuration should be managed consistently where practical.
 
 Examples:
 
-``` text
+```text
 Warehouses
 Roles
 Grants
@@ -1180,7 +1068,7 @@ deployment identity, and auditability.
 
 Production changes should capture:
 
-``` text
+```text
 Change
 Reason
 Owner
@@ -1200,7 +1088,7 @@ Temporary fixes should not silently become permanent architecture.
 
 Verify runbooks exist for:
 
-``` text
+```text
 Query slowness
 Warehouse queueing
 Transaction blocking
@@ -1217,7 +1105,7 @@ Regional outage
 
 Define:
 
-``` text
+```text
 Incident commander
 Snowflake investigator
 Application owner
@@ -1245,7 +1133,7 @@ investigations.
 
 Document:
 
-``` text
+```text
 When break-glass is allowed
 Who approves
 How access is obtained
@@ -1259,15 +1147,17 @@ Required documentation should include architecture, data flow, warehouse
 inventory, RBAC, authentication, pipeline inventory, monitoring,
 recovery, DR, incident runbooks, ownership, and escalation.
 
-## 85.93 Ownership Matrix
+## 85.93 Example ownership matrix
 
-  Component              Owner              Backup Owner
-  ---------------------- ------------------ -------------------
-  Patient360 warehouse   Platform           Patient360
-  EMPI pipeline          Data Engineering   Platform
-  SSO                    IAM                Security
-  Snowpipe               Data Engineering   Platform
-  DR                     Platform           Cloud Engineering
+| Component | Primary owner | Backup owner | Evidence |
+| --- | --- | --- | --- |
+| Patient360 warehouse | Platform | Patient360 team | Capacity baseline and routing |
+| EMPI pipeline | Data Engineering | Platform | Watermarks and reconciliation |
+| SSO | IAM | Security | Authentication and recovery test |
+| Snowpipe | Data Engineering | Platform | File delivery reconciliation |
+| Disaster recovery | Platform | Cloud Engineering | Timed failover and failback exercise |
+
+Replace these illustrative teams with named on-call groups and verify escalation coverage.
 
 ## 85.94 Escalation Matrix
 
@@ -1278,7 +1168,7 @@ network, security, IAM, and vendor support.
 
 Do not mark:
 
-``` text
+```text
 Monitoring: Complete
 ```
 
@@ -1286,7 +1176,7 @@ without evidence.
 
 Better:
 
-``` text
+```text
 Monitoring: PASS
 Evidence: Dashboard + alert test completed 2026-10-01
 Owner: Platform SRE
@@ -1294,24 +1184,23 @@ Owner: Platform SRE
 
 Every check should identify scope, time window, expected result, observed result, data source/freshness, evidence reference, owner and reviewer. Example dates here are illustrative only. An unavailable or unexecuted required test must not be marked PASS.
 
-## 85.96 Readiness Status
+## 85.96 Readiness status
 
-Use:
+| Status | Evidence required | Decision |
+| --- | --- | --- |
+| PASS | Current evidence meets the agreed criterion | Check satisfied |
+| FAIL | A measured result violates the criterion | Block if mandatory, remediate and retest |
+| NOT VERIFIED | Evidence is missing, stale, inaccessible or inconclusive | Block if mandatory and assign verification |
+| PASS WITH RISK | Permitted nonblocking exception with current approval, owner, expiry and compensating controls | Track to closure |
+| NOT APPLICABLE | Approved scope exclusion with rationale | Exclude only from the approved scope |
 
-``` text
-PASS
-PASS WITH RISK
-FAIL
-NOT APPLICABLE
-```
-
-Status semantics: PASS = objective evidence satisfies requirement; PASS WITH RISK = defined nonblocking exception approved by the required authority with expiry; FAIL = required acceptance criterion not met; NOT APPLICABLE = documented and approved exclusion. Add NOT VERIFIED/PENDING for missing evidence or testing. Any mandatory unverified check blocks launch until satisfied or formally reclassified by authorized governance; it is not PASS.
+Use the expected control inventory as the starting point. A missing register row is unverified. Reopen expired exceptions. Never turn a mandatory failure into a pass by averaging scores.
 
 ## 85.97 Risk Severity
 
 Example:
 
-``` text
+```text
 Critical
 High
 Medium
@@ -1321,20 +1210,24 @@ Low
 based on customer impact, likelihood, recovery difficulty, security
 impact, and data risk.
 
-## 85.98 Readiness Register
+## 85.98 Example readiness register
 
-  Domain        Check                Status           Risk     Owner      Due Date
-  ------------- -------------------- ---------------- -------- ---------- ----------
-  Performance   P95 baseline         PASS             Low      SRE        Complete
-  DR            Failover test        FAIL             High     Platform   TBD
-  Security      Key rotation         PASS             Low      IAM        Complete
-  Monitoring    Pipeline freshness   PASS WITH RISK   Medium   DE         TBD
+Illustrative evidence only. Replace the labels with actual restricted evidence references, dates and reviewers.
+
+| Domain | Acceptance criterion | Observed evidence | Status | Owner and next action |
+| --- | --- | --- | --- | --- |
+| Performance | P95 response under 5 s | Peak test measured 3.2 s | PASS | SRE retains test report |
+| DR | RPO at most 5 min | Drill measured 8 min | FAIL | Platform corrects replication and retests before launch |
+| Security | Demonstrated key rotation | Exercise record unavailable | NOT VERIFIED | IAM supplies evidence before launch |
+| Reporting | Optional cost dashboard | Daily manual report verified, exception approved through review day 14 | PASS WITH RISK | FinOps automates by day 10 and retests |
+
+The release remains blocked. The dashboard exception covers only the optional report. Record actual calendar deadlines, approval IDs and evidence expiry in a live register.
 
 ## 85.99 Production Blockers
 
 Examples that may justify blocking production launch:
 
-``` text
+```text
 No critical pipeline monitoring
 No tested recovery path
 Unknown production owner
@@ -1348,13 +1241,13 @@ DR required but untested
 
 Severity depends on business requirements.
 
-Mandatory regulatory, security, data integrity, recovery and contractual requirements cannot be waived by a tutorial or by unilateral SRE sign-off. Treat mandatory untested DR or recovery as FAIL/NOT VERIFIED with launch blocked, unless the governing requirements are formally revised through the appropriate authority. Escalate critical gaps, specify the remediation and retest.
+Mandatory regulatory, security, data integrity, recovery and contractual requirements cannot be waived by a tutorial or by unilateral SRE sign-off. Treat mandatory untested DR or recovery as NOT VERIFIED with launch blocked, unless the governing requirements are formally revised through the appropriate authority. Escalate critical gaps, specify the remediation and retest.
 
 ## 85.100 Exceptions
 
 If a known risk is accepted, document:
 
-``` text
+```text
 Risk
 Impact
 Reason
@@ -1368,65 +1261,13 @@ Risk acceptance should not mean risk disappearance.
 
 For permitted exceptions only, record residual risk tier, reason, scope, compensating control and evidence, business/data owner, Security/Compliance as appropriate, change authority, expiration date and retest trigger. Do not use exceptions to bypass mandatory controls.
 
-## 85.101 Patient360 Readiness Example
+## 85.101 Patient360 readiness example
 
-Architecture:
+The application reads curated EMPI data through a dedicated warehouse. Performance, routing, key rotation and monitoring have current evidence. A required failover exercise has never run. Record DR as NOT VERIFIED and block launch. If the exercise runs and misses the RPO, change DR to FAIL. After remediation, require a successful retest and review the other controls again before requesting release approval.
 
-``` text
-Application
-    |
-    v
-PATIENT360_APP_PROD_WH
-    |
-    v
-DAP.L2.EMPI
-```
+## 85.102 EMPI pipeline readiness example
 
-Review finds:
-
-``` text
-P95 latency: PASS
-Queueing: PASS
-Warehouse isolation: PASS
-Query tagging: PASS
-Monitoring: PASS
-Key rotation: PASS
-Recovery: PASS
-DR test: FAIL
-```
-
-Overall, if DR testing is required:
-
-``` text
-FAIL — PRODUCTION LAUNCH BLOCKED
-```
-
-Complete and pass the required DR exercise before release. If DR is genuinely outside the approved scope, document that decision through the business, Security/Compliance and platform authorities; then reassess the remaining criteria. A missing mandatory test is not a nonblocking exception.
-
-## 85.102 EMPI Pipeline Readiness Example
-
-``` text
-Source
-  |
-  v
-S3
-  |
-  v
-Snowpipe
-  |
-  v
-DAP.L1.EMPI
-  |
-  v
-Transformation
-  |
-  v
-DAP.L2.EMPI
-```
-
-Validate source arrival, stage visibility, pipe status, load history, L1
-freshness, L2 freshness, data quality, retry, replay, monitoring, and
-ownership.
+A source manifest lists four deliveries to S3. Snowpipe reports RUNNING and no pending files, but only three expected deliveries appear in L1. Inspect the missing object’s arrival, notification path and load outcome. Verify the corresponding L2 and consumer watermark. If the delivery deadline passed and the missing batch is confirmed, record FAIL. If permissions prevent checking the manifest, record NOT VERIFIED. Neither result authorizes replay.
 
 ## 85.103 First 30-Minute Health Check
 
@@ -1449,15 +1290,13 @@ For a rapid production review:
 15. Confirm monitoring.
 16. Confirm incident ownership.
 
-This is a rapid check, not a complete readiness certification.
-
-This is triage with read-only checks, not a guarantee that all sixteen checks can finish in 30 minutes. Review official Snowflake regional service status (https://status.snowflake.com/), then use recent telemetry for active symptoms and delayed historical views for follow-up. Record unknown/unauthorized checks explicitly and assign owners.
+Prioritize customer impact and treat 30 minutes as a triage window. Carry incomplete checks forward as NOT VERIFIED. Review [Snowflake regional service status](https://status.snowflake.com/), then use recent telemetry for active symptoms and delayed historical views for follow-up. Record unknown/unauthorized checks explicitly and assign owners.
 
 ## 85.104 Deep Health Check
 
 A deep review should cover:
 
-``` text
+```text
 Architecture
 Performance
 Concurrency
@@ -1511,9 +1350,9 @@ Ownership
 27. Review cost.
 28. Review resource monitors.
 29. Review recovery.
-30. Test recovery.
+30. Verify the approved recovery exercise and schedule any missing test separately.
 31. Review DR.
-32. Test DR where required.
+32. Verify required DR exercise results and schedule missing tests separately.
 33. Review automation.
 34. Review IaC.
 35. Review CI/CD.
@@ -1527,11 +1366,11 @@ Ownership
 43. Obtain approval.
 44. Schedule follow-up.
 
-Release gate: business/service owner confirms SLA and criticality; Data Engineering and data owner confirm reconciliation and freshness; DBRE/SRE confirms operational evidence and recovery/capacity; Security/IAM/Compliance confirms applicable controls; FinOps validates budget; change authority approves launch. A required check that is FAIL or NOT VERIFIED blocks launch. Record evidence and approved nonblocking exceptions; no self-certification by a single engineer.
+The business owner confirms service targets and criticality. Data Engineering and the data owner confirm reconciliation and freshness. DBRE/SRE reviews operational evidence, recovery and capacity. Security, IAM and Compliance verify applicable controls. FinOps validates the budget. The change authority reviews the launch decision. A required check that is FAIL or NOT VERIFIED blocks launch. Record evidence and approved nonblocking exceptions; no self-certification by a single engineer.
 
 ## 85.106 Health Check Report Template
 
-``` text
+```text
 SNOWFLAKE PRODUCTION HEALTH CHECK
 
 Environment:
@@ -1664,7 +1503,7 @@ Next review:
 
 Avoid:
 
-``` text
+```text
 Calling the environment healthy because queries work
 No business SLA
 No RTO/RPO
@@ -1701,198 +1540,172 @@ No follow-up review
 
 ### Environment
 
--   [ ] Account verified
--   [ ] Region verified
--   [ ] Environment verified
--   [ ] Business services documented
--   [ ] SLA/SLO documented
--   [ ] RTO documented
--   [ ] RPO documented
+- [ ] Account verified
+- [ ] Region verified
+- [ ] Environment verified
+- [ ] Business services documented
+- [ ] SLA/SLO documented
+- [ ] RTO documented
+- [ ] RPO documented
 
 ### Architecture
 
--   [ ] Architecture documented
--   [ ] Data flow documented
--   [ ] Dependencies documented
--   [ ] Workloads inventoried
--   [ ] Owners identified
+- [ ] Architecture documented
+- [ ] Data flow documented
+- [ ] Dependencies documented
+- [ ] Workloads inventoried
+- [ ] Owners identified
 
 ### Warehouses
 
--   [ ] Warehouses inventoried
--   [ ] Purpose documented
--   [ ] Owner documented
--   [ ] Size reviewed
--   [ ] Auto-suspend reviewed
--   [ ] Auto-resume reviewed
--   [ ] Multi-cluster configuration reviewed
--   [ ] Resource monitors reviewed
+- [ ] Warehouses inventoried
+- [ ] Purpose documented
+- [ ] Owner documented
+- [ ] Size reviewed
+- [ ] Auto-suspend reviewed
+- [ ] Auto-resume reviewed
+- [ ] Multi-cluster configuration reviewed
+- [ ] Resource monitors reviewed
 
 ### Performance
 
--   [ ] P50 baseline
--   [ ] P95 baseline
--   [ ] P99 baseline
--   [ ] Slow queries reviewed
--   [ ] Compilation reviewed
--   [ ] Execution reviewed
--   [ ] Queueing reviewed
--   [ ] Blocking reviewed
--   [ ] Query profiles reviewed
+- [ ] P50 baseline
+- [ ] P95 baseline
+- [ ] P99 baseline
+- [ ] Slow queries reviewed
+- [ ] Compilation reviewed
+- [ ] Execution reviewed
+- [ ] Queueing reviewed
+- [ ] Blocking reviewed
+- [ ] Query profiles reviewed
 
 ### Capacity
 
--   [ ] Peak concurrency measured
--   [ ] Workload isolation reviewed
--   [ ] Growth forecast created
--   [ ] Headroom defined
--   [ ] Connection pools reviewed
--   [ ] Retry behavior reviewed
+- [ ] Peak concurrency measured
+- [ ] Workload isolation reviewed
+- [ ] Growth forecast created
+- [ ] Headroom defined
+- [ ] Connection pools reviewed
+- [ ] Retry behavior reviewed
 
 ### Data
 
--   [ ] Storage growth reviewed
--   [ ] Retention reviewed
--   [ ] Clones reviewed
--   [ ] Temporary objects reviewed
--   [ ] Data-quality checks implemented
--   [ ] Schema drift handled
+- [ ] Storage growth reviewed
+- [ ] Retention reviewed
+- [ ] Clones reviewed
+- [ ] Temporary objects reviewed
+- [ ] Data-quality checks implemented
+- [ ] Schema drift handled
 
 ### Ingestion
 
--   [ ] Pipelines inventoried
--   [ ] Pipeline owners documented
--   [ ] Snowpipe monitored
--   [ ] Load failures monitored
--   [ ] Freshness monitored
--   [ ] Replay documented
--   [ ] Retry documented
+- [ ] Pipelines inventoried
+- [ ] Pipeline owners documented
+- [ ] Snowpipe monitored
+- [ ] Load failures monitored
+- [ ] Freshness monitored
+- [ ] Replay documented
+- [ ] Retry documented
 
 ### Security
 
--   [ ] Authentication methods reviewed
--   [ ] Service accounts inventoried
--   [ ] Shared accounts reviewed
--   [ ] Key rotation documented
--   [ ] OAuth reviewed
--   [ ] SSO reviewed
--   [ ] Network controls reviewed
+- [ ] Authentication methods reviewed
+- [ ] Service accounts inventoried
+- [ ] Shared accounts reviewed
+- [ ] Key rotation documented
+- [ ] OAuth reviewed
+- [ ] SSO reviewed
+- [ ] Network controls reviewed
 
 ### RBAC
 
--   [ ] Roles reviewed
--   [ ] Least privilege validated
--   [ ] Role hierarchy documented
--   [ ] Ownership reviewed
--   [ ] Future grants reviewed
--   [ ] Managed access reviewed
+- [ ] Roles reviewed
+- [ ] Least privilege validated
+- [ ] Role hierarchy documented
+- [ ] Ownership reviewed
+- [ ] Future grants reviewed
+- [ ] Managed access reviewed
 
 ### Monitoring
 
--   [ ] Query monitoring
--   [ ] Warehouse monitoring
--   [ ] Pipeline monitoring
--   [ ] Authentication monitoring
--   [ ] Cost monitoring
--   [ ] Application monitoring
--   [ ] Alerts tested
+- [ ] Query monitoring
+- [ ] Warehouse monitoring
+- [ ] Pipeline monitoring
+- [ ] Authentication monitoring
+- [ ] Cost monitoring
+- [ ] Application monitoring
+- [ ] Alerts tested
 
 ### Recovery
 
--   [ ] Time Travel procedures documented
--   [ ] Recovery tested
--   [ ] DELETE recovery tested
--   [ ] DROP recovery tested
--   [ ] Recovery owner documented
+- [ ] Time Travel procedures documented
+- [ ] Recovery tested
+- [ ] DELETE recovery tested
+- [ ] DROP recovery tested
+- [ ] Recovery owner documented
 
 ### DR
 
--   [ ] DR architecture documented
--   [ ] Replication reviewed
--   [ ] Failover documented
--   [ ] Failback documented
--   [ ] DR test completed
--   [ ] RTO validated
--   [ ] RPO validated
+- [ ] DR architecture documented
+- [ ] Replication reviewed
+- [ ] Failover documented
+- [ ] Failback documented
+- [ ] DR test completed
+- [ ] RTO validated
+- [ ] RPO validated
 
 ### Operations
 
--   [ ] IaC reviewed
--   [ ] Drift detection reviewed
--   [ ] CI/CD reviewed
--   [ ] Change process documented
--   [ ] Rollback documented
--   [ ] Incident runbooks available
--   [ ] Break-glass documented
--   [ ] Escalation documented
+- [ ] IaC reviewed
+- [ ] Drift detection reviewed
+- [ ] CI/CD reviewed
+- [ ] Change process documented
+- [ ] Rollback documented
+- [ ] Incident runbooks available
+- [ ] Break-glass documented
+- [ ] Escalation documented
 
 ### Governance
 
--   [ ] Risks documented
--   [ ] Owners assigned
--   [ ] Due dates assigned
--   [ ] Exceptions approved
--   [ ] Follow-up review scheduled
+- [ ] Risks documented
+- [ ] Owners assigned
+- [ ] Due dates assigned
+- [ ] Exceptions approved
+- [ ] Follow-up review scheduled
 
-## 85.109 Readiness Decision Tree
+## 85.109 Readiness decision exercise
 
-``` text
-START READINESS REVIEW
-          |
-          v
-BUSINESS REQUIREMENTS DEFINED?
-          |
-      +---+---+
-      |       |
-     No      Yes
-      |       |
-      v       v
-   DEFINE   ARCHITECTURE
-   SLA/RTO      |
-   /RPO         v
-            PERFORMANCE
-                |
-                v
-            CAPACITY
-                |
-                v
-             DATA
-                |
-                v
-            SECURITY
-                |
-                v
-              RBAC
-                |
-                v
-           MONITORING
-                |
-                v
-              COST
-                |
-                v
-            RECOVERY
-                |
-                v
-               DR
-                |
-                v
-          OPERATIONS
-                |
-                v
-        MANDATORY FAILURE OR UNKNOWN?
-             /     \
-           Yes      No
-            |        |
-            v        v
-          FAIL    RISKS?
-                   /   \
-                 Yes    No
-                  |      |
-                  v      v
-             PASS WITH  PASS
-                RISK
+Start with the approved list of mandatory checks and join the latest reviewed result for each. This synthetic example assumes one current result per check. It deliberately leaves out a required DR record. The gate must retain that row.
+
+```sql
+WITH required_checks AS (
+    SELECT 'performance' AS check_id
+    UNION ALL SELECT 'recovery'
+    UNION ALL SELECT 'dr'
+), evidence AS (
+    SELECT 'performance' AS check_id, 'PASS' AS result_code
+    UNION ALL SELECT 'recovery', 'PASS'
+), assessed AS (
+    SELECT r.check_id, e.result_code
+    FROM required_checks AS r
+    LEFT JOIN evidence AS e ON e.check_id = r.check_id
+)
+SELECT COUNT(*) AS required_count,
+       COUNT(CASE WHEN result_code = 'PASS' THEN 1 END) AS passed_count,
+       CASE
+         WHEN COUNT(*) = 0 THEN 'BLOCK: VERIFY SCOPE'
+         WHEN COUNT(CASE WHEN result_code = 'FAIL' THEN 1 END) > 0
+           THEN 'BLOCK: FAILED'
+         WHEN COUNT(CASE WHEN result_code = 'PASS' THEN 1 END) < COUNT(*)
+           THEN 'BLOCK: NOT VERIFIED'
+         ELSE 'REVIEW EXCEPTIONS AND APPROVALS'
+       END AS next_action
+FROM assessed;
 ```
+
+Expect three required checks, two passes and a blocked decision. Add a DR failure and rerun, then replace it with a verified pass. Even a complete set of passes only advances the review to exception and approval checks.
+
+In a real register, reject duplicate or conflicting results, verify evidence age and scope, and review every outstanding exception before sign-off. Keep optional checks and formally approved exclusions separate from the mandatory population. This exercise cannot authorize a deployment.
 
 ## 85.110 Key Principles
 
@@ -1983,9 +1796,7 @@ After completing this chapter, you should be able to:
 -   Document accepted risks.
 -   Produce a complete Snowflake production health-check report.
 
-**Chapter 85 --- Documentation validation complete; live SQL, recovery and DR testing pending. This is not a certification of any production environment.**
-
-### Official references
+## Official references
 
 - [Session context functions](https://docs.snowflake.com/en/sql-reference/functions-context)
 - [Query history](https://docs.snowflake.com/en/sql-reference/account-usage/query_history)
@@ -2006,4 +1817,8 @@ After completing this chapter, you should be able to:
 - [Account replication and failover](https://docs.snowflake.com/en/user-guide/account-replication-intro)
 - [Failover and failback](https://docs.snowflake.com/en/user-guide/account-replication-failover-failback)
 - [Resource monitors](https://docs.snowflake.com/en/user-guide/resource-monitors)
+- [Recent query history](https://docs.snowflake.com/en/sql-reference/functions/query_history)
+- [Dynamic table refresh history](https://docs.snowflake.com/en/sql-reference/functions/dynamic_table_refresh_history)
+- [Time Travel statement boundaries](https://docs.snowflake.com/en/sql-reference/constructs/at-before)
 
+[Previous — Capacity planning and workload isolation](84-snowflake-capacity-planning-workload-isolation.md) · [Next — Batch ingestion production project](86-snowflake-batch-ingestion-production-project.md)
