@@ -2,115 +2,43 @@
 
 ## 53.1 Overview
 
-Snowflake storage cost is different from compute cost.
+A storage invoice rose after a pipeline release. Did the business retain more records, did the pipeline rewrite existing data, or did the billing rate change? Use this chapter to separate those causes and quantify the financial impact.
 
-Compute consumption is primarily driven by workloads running on warehouses or serverless services.
+**Review status** — Technical, editorial and static SQL review completed. Live Snowflake execution remains deferred.
 
-Storage consumption is driven by the amount and lifecycle of data retained in Snowflake.
+Use [Chapter 49](49-storage-data-growth-monitoring.md) for the daily monitoring workflow and [Chapter 51](51-snowflake-credit-billing-model.md) for compute billing. Here the focus is monthly storage cost, ownership and recovery requirements.
 
-A simplified model is:
-
-```text
-Snowflake Storage
-        |
-        +-- Active table data
-        +-- Time Travel data
-        +-- Fail-safe data
-        +-- Clone-retained data
-        +-- Internal stage files
-        +-- Other supported storage types
-```
-
-A production storage investigation should answer:
-
-```text
-How much storage are we using?
-        ↓
-Where is it located?
-        ↓
-Which databases/tables are growing?
-        ↓
-Is growth active data or historical data?
-        ↓
-Is the growth expected?
-        ↓
-Who owns it?
-        ↓
-Can it safely be reduced?
-```
-
-Storage optimization must never be performed solely to reduce cost without understanding data-retention and recovery requirements.
+Run section 53.7 first in a dedicated reporting session with an approved warehouse and access to the required metadata. Section 53.51 also requires authorized organization billing access. The examples inspect metadata and change session settings only. Reporting queries can consume compute credits.
 
 ---
 
-## 53.2 Snowflake Storage Cost Model
+## 53.2 How monthly storage cost is calculated
 
-Snowflake charges for data stored in the platform.
+For standard storage, Snowflake bases monthly charges on the average daily on-disk footprint. Table storage reflects compression. A raw export, the result of a scan and the stored table can all have different sizes.
 
-Storage cost can include:
+To estimate a single rate category, average its daily bytes over the full calendar month, convert using the contract’s billing unit and multiply by the contracted monthly rate. Repeat for each separately priced category. Retain unrounded values until the final display.
 
-- Database table storage
-- Time Travel storage
-- Fail-safe storage
-- Internal stage storage
-- Storage retained because of clones
-- Other applicable storage services
-
-Snowflake table data is automatically compressed, and table storage billing is based on the compressed storage footprint rather than the original uncompressed source-data size.
-
-Therefore:
-
-```text
-Source file size
-≠
-Snowflake physical storage
-≠
-Logical query result size
-```
-
-Storage analysis should use Snowflake's storage accounting views rather than estimates based only on source-system data size.
+**Worked example.** Suppose a 30-day month has 20 days averaging 40 billing TB and 10 days averaging 70 billing TB. The monthly average is (20 × 40 + 10 × 70) / 30 = 50 billing TB. At a hypothetical USD 20 per TB-month the estimate is USD 1,000. Using the last day alone would give USD 1,400, overstating the estimate by 40%. Verify reported monetary charges in section 53.51.
 
 ---
 
-## 53.3 Compute Cost vs. Storage Cost
+## 53.3 Compute and storage decisions
 
-It is important to distinguish these two cost categories.
-
-```text
-COMPUTE                       STORAGE
-
-Queries                       Active data
-ETL                           Historical data
-Warehouses                    Fail-safe
-Serverless processing         Stages
-Concurrency                   Clone retention
-Runtime
-```
-
-A warehouse can be completely suspended while the account continues to incur storage charges.
-
-```sql
-ALTER WAREHOUSE ETL_WH SUSPEND;
-```
-
-does not reduce the storage footprint of tables.
-
-Compute optimization and storage optimization therefore require different investigation methods.
+Suspending a warehouse can stop its ongoing compute use while table history and internal stage files continue to incur storage charges. Investigate warehouse runtime for a compute spike. For storage, first compare the daily average footprint and the monetary line items over the same period. A rewrite can affect both categories.
 
 ---
 
-## 53.4 Major Storage Components
+## 53.4 Choose the right measurement
 
-| Component | Purpose |
-|---|---|
-| Active storage | Current table data |
-| Time Travel | Historical table versions |
-| Fail-safe | Additional Snowflake-managed recovery period for applicable permanent data |
-| Clone-retained storage | Historical data retained because clones still reference it |
-| Stage storage | Files stored in Snowflake internal stages |
-| Hybrid/other storage | Feature-specific storage where applicable |
+| Question | Source | Interpretation |
+|---|---|---|
+| How much storage did the account use? | STORAGE_USAGE | Daily averages by storage category |
+| Which database changed? | DATABASE_STORAGE_USAGE_HISTORY | Daily database and Fail-safe averages by ID |
+| Which objects own the bytes now? | TABLE_STORAGE_METRICS | Current storage ownership, including retained versions |
+| Are internal stages growing? | STAGE_STORAGE_USAGE_HISTORY | Account-wide daily stage average |
+| What was charged? | ORGANIZATION_USAGE.USAGE_IN_CURRENCY_DAILY | Monetary line items and adjustments |
 
-A production storage dashboard should separate these categories whenever possible.
+These sources overlap. Adding a database total to account usage, or adding table Time Travel bytes to STORAGE_BYTES, would double-count storage. Track hybrid row-store and archive tiers separately when present. Review minimum storage duration and retrieval charges for applicable tiers.
 
 ---
 
@@ -172,272 +100,193 @@ Use Snowflake usage views.
 
 ---
 
-## 53.7 Account-Level Storage Usage
+## 53.7 Account-level storage usage
 
-One of the primary account-level views is:
-
-```sql
-SNOWFLAKE.ACCOUNT_USAGE.STORAGE_USAGE
-```
-
-Example:
+Run this setup once. The exclusive end date is UTC midnight at least three hours ago. The account and internal stage views can lag by two hours and database history by three. The lag allowance does not guarantee complete data.
 
 ```sql
-SELECT
-    usage_date,
-    storage_bytes,
-    stage_bytes,
-    failsafe_bytes
-FROM snowflake.account_usage.storage_usage
-WHERE usage_date >= DATEADD('day', -30, CURRENT_DATE())
+ALTER SESSION SET TIMEZONE = 'UTC';
+SET report_end = TO_DATE(DATEADD(hour, -3, CURRENT_TIMESTAMP()));
+
+SELECT usage_date, storage_bytes, stage_bytes, failsafe_bytes,
+       hybrid_table_storage_bytes
+FROM SNOWFLAKE.ACCOUNT_USAGE.STORAGE_USAGE
+WHERE usage_date >= DATEADD(day, -30, $report_end)
+  AND usage_date < $report_end
 ORDER BY usage_date;
 ```
 
-This provides a historical account-level storage trend.
+Check the dates and account before comparing reports. STORAGE_BYTES includes Time Travel. STAGE_BYTES covers named, user and table internal stages. Keep missing observations distinct from zero consumption.
 
 ---
 
-## 53.8 Convert Storage to TB
+## 53.8 Convert bytes to reporting units
+
+Use TiB for bytes divided by 1,024⁴ and GiB for bytes divided by 1,024³. Decimal TB and GB use 1,000⁴ and 1,000³ respectively. Preserve the billing statement’s own unit convention when applying a rate.
 
 ```sql
-SELECT
-    usage_date,
-    ROUND(storage_bytes / POWER(1024, 4), 2) AS table_storage_tb,
-    ROUND(stage_bytes / POWER(1024, 4), 2) AS stage_storage_tb,
-    ROUND(failsafe_bytes / POWER(1024, 4), 2) AS failsafe_storage_tb
-FROM snowflake.account_usage.storage_usage
-WHERE usage_date >= DATEADD('day', -30, CURRENT_DATE())
+SELECT usage_date,
+       ROUND(storage_bytes / POWER(1024, 4), 3) AS table_tib,
+       ROUND(stage_bytes / POWER(1024, 4), 3) AS stage_tib,
+       ROUND(failsafe_bytes / POWER(1024, 4), 3) AS failsafe_tib
+FROM SNOWFLAKE.ACCOUNT_USAGE.STORAGE_USAGE
+WHERE usage_date >= DATEADD(day, -30, $report_end)
+  AND usage_date < $report_end
 ORDER BY usage_date;
 ```
 
-Example trend:
-
-```text
-DATE          TABLE TB     STAGE TB     FAILSAFE TB
-2026-09-01      52.3          4.1           8.7
-2026-09-15      54.8          4.4           9.0
-2026-10-01      61.2          8.9          11.4
-```
-
-This makes accelerated storage growth easier to identify.
-
 ---
 
-## 53.9 Total Storage Trend
+## 53.9 Trend three standard storage components
 
 ```sql
-SELECT
-    usage_date,
-    ROUND(
-        (storage_bytes + stage_bytes + failsafe_bytes)
-        / POWER(1024, 4),
-        2
-    ) AS total_storage_tb
-FROM snowflake.account_usage.storage_usage
-WHERE usage_date >= DATEADD('day', -90, CURRENT_DATE())
+SELECT usage_date,
+       (storage_bytes + stage_bytes + failsafe_bytes) AS tracked_bytes
+FROM SNOWFLAKE.ACCOUNT_USAGE.STORAGE_USAGE
+WHERE usage_date >= DATEADD(day, -90, $report_end)
+  AND usage_date < $report_end
 ORDER BY usage_date;
 ```
 
-This is useful for capacity trends, cost trends, anomaly detection, and monthly forecasting.
-
-Usage views can have latency and should not automatically be treated as identical to final invoice calculations.
+This subtotal covers the three named fields. The remaining examples use that scope consistently. Confirm whether other service categories contributed to the bill before explaining a discrepancy.
 
 ---
 
-## 53.10 Daily Storage Growth
+## 53.10 Daily growth and percentage change
+
+Join on the previous calendar date. A simple LAG across a gap can mislabel several days of growth as a one-day spike.
 
 ```sql
-WITH storage_daily AS (
-    SELECT
-        usage_date,
-        storage_bytes + stage_bytes + failsafe_bytes AS total_bytes
-    FROM snowflake.account_usage.storage_usage
+WITH daily AS (
+    SELECT usage_date, storage_bytes + stage_bytes + failsafe_bytes AS tracked_bytes
+    FROM SNOWFLAKE.ACCOUNT_USAGE.STORAGE_USAGE
+    WHERE usage_date >= DATEADD(day, -31, $report_end)
+      AND usage_date < $report_end
 )
-SELECT
-    usage_date,
-    ROUND(total_bytes / POWER(1024, 4), 2) AS total_tb,
-    ROUND(
-        (total_bytes - LAG(total_bytes) OVER (ORDER BY usage_date))
-        / POWER(1024, 3),
-        2
-    ) AS daily_growth_gb
-FROM storage_daily
-ORDER BY usage_date DESC;
-```
-
-Look for anomalies such as:
-
-```text
-Normal:
-+20 GB/day
-
-Today:
-+2.8 TB
+SELECT d.usage_date, d.tracked_bytes, p.tracked_bytes AS prior_bytes,
+       ROUND((d.tracked_bytes - p.tracked_bytes) / POWER(1024, 3), 2) AS growth_gib,
+       ROUND(100 * (d.tracked_bytes - p.tracked_bytes)
+             / NULLIF(p.tracked_bytes, 0), 2) AS growth_pct
+FROM daily d
+LEFT JOIN daily p ON p.usage_date = DATEADD(day, -1, d.usage_date)
+WHERE d.usage_date >= DATEADD(day, -30, $report_end)
+ORDER BY d.usage_date DESC;
 ```
 
 ---
 
-## 53.11 Percentage Growth
+## 53.11 Validate the growth signal
+
+| Yesterday | Today | Growth | Percentage |
+|---:|---:|---:|---:|
+| 100 GiB | 125 GiB | +25 GiB | +25% |
+| 100 GiB | 90 GiB | −10 GiB | −10% |
+| 0 GiB | 20 GiB | +20 GiB | Undefined |
+| Missing | 20 GiB | Unknown | Unknown |
+
+A missing current date produces no output row. Check the expected reporting calendar separately. Investigate large absolute increases even when a new workload has no percentage baseline.
+
+---
+
+## 53.12 Rank database changes over seven days
+
+Compare daily averages exactly seven calendar days apart. Preserve IDs seen on just one date so new or retired databases remain visible.
 
 ```sql
-WITH storage_daily AS (
-    SELECT
-        usage_date,
-        storage_bytes + stage_bytes + failsafe_bytes AS total_bytes
-    FROM snowflake.account_usage.storage_usage
-),
-growth AS (
-    SELECT
-        usage_date,
-        total_bytes,
-        LAG(total_bytes) OVER (ORDER BY usage_date) AS previous_bytes
-    FROM storage_daily
+WITH daily AS (
+    SELECT usage_date, database_id, database_name, deleted,
+           average_database_bytes, average_failsafe_bytes
+    FROM SNOWFLAKE.ACCOUNT_USAGE.DATABASE_STORAGE_USAGE_HISTORY
+    WHERE usage_date IN (DATEADD(day, -1, $report_end),
+                         DATEADD(day, -8, $report_end))
+), recent AS (
+    SELECT * FROM daily WHERE usage_date = DATEADD(day, -1, $report_end)
+), prior_week AS (
+    SELECT * FROM daily WHERE usage_date = DATEADD(day, -8, $report_end)
 )
-SELECT
-    usage_date,
-    ROUND(total_bytes / POWER(1024, 4), 2) AS total_tb,
-    ROUND(
-        100 * (total_bytes - previous_bytes)
-        / NULLIF(previous_bytes, 0),
-        2
-    ) AS growth_percent
-FROM growth
-ORDER BY usage_date DESC;
+SELECT COALESCE(r.database_id, p.database_id) AS database_id,
+       COALESCE(r.database_name, p.database_name) AS database_name,
+       r.deleted AS dropped_at, p.average_database_bytes AS prior_bytes,
+       r.average_database_bytes AS recent_bytes,
+       r.average_database_bytes - p.average_database_bytes AS table_change_bytes,
+       r.average_failsafe_bytes - p.average_failsafe_bytes AS failsafe_change_bytes
+FROM recent r FULL OUTER JOIN prior_week p ON r.database_id = p.database_id
+ORDER BY table_change_bytes DESC NULLS LAST;
 ```
 
-This can feed storage anomaly alerts.
+Review unmatched endpoints before treating either as zero. Sort by Fail-safe change when that category drives the increase. Database bytes already include Time Travel. Investigate internal stages separately.
 
 ---
 
-## 53.12 Database-Level Storage Analysis
+## 53.13 Rank table versions by owned bytes
 
-After detecting account-level growth, determine which database contributed.
-
-A useful source is:
+TABLE_STORAGE_METRICS can lag by 90 minutes. It includes dropped versions that still own storage. Use table ID to distinguish replacements and retain the deleted flag for investigation.
 
 ```sql
-SNOWFLAKE.ACCOUNT_USAGE.DATABASE_STORAGE_USAGE_HISTORY
-```
-
-Example:
-
-```sql
-SELECT
-    usage_date,
-    database_name,
-    ROUND(average_database_bytes / POWER(1024, 4), 2) AS database_tb,
-    ROUND(average_failsafe_bytes / POWER(1024, 4), 2) AS failsafe_tb
-FROM snowflake.account_usage.database_storage_usage_history
-WHERE usage_date >= DATEADD('day', -30, CURRENT_DATE())
-ORDER BY usage_date DESC, database_tb DESC;
-```
-
-Investigation narrows from account to database, schema, and table.
-
----
-
-## 53.13 Top Storage-Consuming Tables
-
-For table-level investigation, use:
-
-```sql
-SNOWFLAKE.ACCOUNT_USAGE.TABLE_STORAGE_METRICS
-```
-
-Example:
-
-```sql
-SELECT
-    table_catalog,
-    table_schema,
-    table_name,
-    ROUND(active_bytes / POWER(1024, 3), 2) AS active_gb,
-    ROUND(time_travel_bytes / POWER(1024, 3), 2) AS time_travel_gb,
-    ROUND(failsafe_bytes / POWER(1024, 3), 2) AS failsafe_gb,
-    ROUND(retained_for_clone_bytes / POWER(1024, 3), 2) AS clone_retained_gb
-FROM snowflake.account_usage.table_storage_metrics
-ORDER BY
-    COALESCE(active_bytes, 0)
-    + COALESCE(time_travel_bytes, 0)
-    + COALESCE(failsafe_bytes, 0)
-    + COALESCE(retained_for_clone_bytes, 0) DESC
+SELECT id, clone_group_id, table_catalog, table_schema, table_name, deleted,
+       active_bytes, time_travel_bytes, failsafe_bytes, retained_for_clone_bytes,
+       active_bytes + time_travel_bytes + failsafe_bytes
+         + retained_for_clone_bytes AS tracked_bytes
+FROM SNOWFLAKE.ACCOUNT_USAGE.TABLE_STORAGE_METRICS
+ORDER BY tracked_bytes DESC NULLS LAST
 LIMIT 100;
 ```
 
-This is one of the most important storage-investigation queries. **Interpretation:** this view can include dropped tables and historical table versions. Do not treat the top rows as only currently active tables, and do not equate a summed table-level footprint with an invoice without reconciling account-level usage and billing.
+A missing component leaves the subtotal unknown. Check missing fields before excluding affected objects. This view omits hybrid table storage. For Iceberg data on a customer-managed external volume, investigate the external provider’s storage charges.
 
 ---
 
-## 53.14 Understanding TABLE_STORAGE_METRICS
+## 53.14 Interpret the ownership fields
 
-Important columns include:
+| Field | What it tells you |
+|---|---|
+| ACTIVE_BYTES | Active data owned by this version |
+| TIME_TRAVEL_BYTES | Historical data within Time Travel |
+| FAILSAFE_BYTES | Data in Snowflake-managed recovery |
+| RETAINED_FOR_CLONE_BYTES | Deleted data still referenced by clones or write-once, read-many (WORM) backups |
+| CLONE_GROUP_ID | ID of the oldest ancestor in a clone family |
+| TABLE_DROPPED | When this version was dropped, if applicable |
 
-- `ACTIVE_BYTES`
-- `TIME_TRAVEL_BYTES`
-- `FAILSAFE_BYTES`
-- `RETAINED_FOR_CLONE_BYTES`
-
-These categories explain why a table may consume substantially more physical storage than expected from its current active data alone.
+A clone can read shared partitions whose bytes are attributed to a different object. Do not infer the clone’s incremental storage from its logical row count.
 
 ---
 
-## 53.15 Calculate Total Table Footprint
+## 53.15 Separate live and dropped versions
 
 ```sql
-SELECT
-    table_catalog,
-    table_schema,
-    table_name,
-    ROUND(active_bytes / POWER(1024, 3), 2) AS active_gb,
-    ROUND(
-        (
-            active_bytes
-            + time_travel_bytes
-            + failsafe_bytes
-            + retained_for_clone_bytes
-        ) / POWER(1024, 3),
-        2
-    ) AS total_footprint_gb
-FROM snowflake.account_usage.table_storage_metrics
-ORDER BY total_footprint_gb DESC
+SELECT table_catalog_id, deleted, COUNT(*) AS versions,
+       COUNT(active_bytes + time_travel_bytes + failsafe_bytes
+             + retained_for_clone_bytes) AS complete_versions,
+       ROUND(SUM(active_bytes + time_travel_bytes + failsafe_bytes
+             + retained_for_clone_bytes) / POWER(1024, 3), 2) AS tracked_gib
+FROM SNOWFLAKE.ACCOUNT_USAGE.TABLE_STORAGE_METRICS
+GROUP BY table_catalog_id, deleted
+ORDER BY tracked_gib DESC NULLS LAST;
+```
+
+Compare complete_versions with versions. If they differ, the sum excludes incomplete records. Use the catalog ID to distinguish databases with reused names.
+
+---
+
+## 53.16 Historical storage relative to active storage
+
+```sql
+WITH footprint AS (
+    SELECT id, table_catalog, table_schema, table_name, deleted, active_bytes,
+           time_travel_bytes + failsafe_bytes + retained_for_clone_bytes AS retained_bytes
+    FROM SNOWFLAKE.ACCOUNT_USAGE.TABLE_STORAGE_METRICS
+)
+SELECT id, table_catalog, table_schema, table_name, deleted,
+       ROUND(active_bytes / POWER(1024, 3), 2) AS active_gib,
+       ROUND(retained_bytes / POWER(1024, 3), 2) AS retained_gib,
+       ROUND(retained_bytes / NULLIF(active_bytes, 0), 2) AS retained_to_active_ratio
+FROM footprint
+WHERE retained_bytes > 0
+ORDER BY retained_bytes DESC
 LIMIT 100;
 ```
 
-This provides a better picture than active bytes alone.
-
----
-
-## 53.16 Active vs. Historical Storage Ratio
-
-```sql
-SELECT
-    table_catalog,
-    table_schema,
-    table_name,
-    ROUND(active_bytes / POWER(1024, 3), 2) AS active_gb,
-    ROUND(
-        (
-            time_travel_bytes
-            + failsafe_bytes
-            + retained_for_clone_bytes
-        ) / POWER(1024, 3),
-        2
-    ) AS historical_gb,
-    ROUND(
-        (
-            time_travel_bytes
-            + failsafe_bytes
-            + retained_for_clone_bytes
-        ) / NULLIF(active_bytes, 0),
-        2
-    ) AS historical_to_active_ratio
-FROM snowflake.account_usage.table_storage_metrics
-ORDER BY historical_to_active_ratio DESC;
-```
-
-A high ratio can indicate heavy UPDATE, DELETE, MERGE, table replacement, long retention, or clone dependencies.
-
-It is an investigation signal, not automatically a problem.
+A zero active footprint leaves the ratio undefined. Keep these records in the absolute ranking because dropped objects can retain substantial history. Compare against the workload’s normal update rate and recovery policy.
 
 ---
 
@@ -451,97 +300,38 @@ Time Travel provides valuable recovery capability, but historical data consumes 
 
 ---
 
-## 53.18 High-Churn Tables
+## 53.18 High-churn tables
 
-Example:
-
-```text
-Table active size = 500 GB
-
-Every day:
-Large MERGE
-Large UPDATE
-Large DELETE
-```
-
-The table may maintain significant historical micro-partition data.
-
-Example footprint:
-
-```text
-ACTIVE_BYTES          500 GB
-TIME_TRAVEL_BYTES     800 GB
-FAILSAFE_BYTES       2800 GB
-```
-
-The table's current business data may be 500 GB while its storage lifecycle footprint is much larger.
+A table owns 500 GiB of active data, 800 GiB in Time Travel and 2,800 GiB in Fail-safe. With no other retained bytes, the footprint is 4,100 GiB. The retained-to-active ratio is (800 + 2,800) / 500 = 7.2. Investigate repeated rewrites and compare with historical snapshots before changing recovery settings.
 
 ---
 
-## 53.19 Fail-safe Storage
+## 53.19 Fail-safe storage
 
-For applicable permanent table data, historical data progresses beyond Time Travel into Snowflake's Fail-safe recovery period.
-
-```text
-Active
-   ↓
-Changed/deleted
-   ↓
-Time Travel
-   ↓
-Fail-safe
-   ↓
-Purged
-```
-
-Fail-safe should not be treated as a user-controlled backup system.
-
-Its existence also means deleting data does not necessarily cause immediate storage reduction.
+For applicable permanent tables, a non-configurable seven-day Fail-safe period follows Time Travel. Snowflake handles recovery on a best-effort basis. Plan routine restores within Time Travel. Long-running historical queries and shared partitions can delay lifecycle transitions. Avoid promising a precise release date from the original deletion timestamp alone.
 
 ---
 
-## 53.20 Why DELETE Does Not Immediately Reduce Storage
+## 53.20 Why deletion can leave the bill unchanged
 
-```sql
-DELETE FROM PROD.EVENTS
-WHERE EVENT_DATE < '2025-01-01';
-```
+Removing rows changes the current logical result. Older micro-partitions can remain in Time Travel and then Fail-safe. Shared references can retain additional bytes. Even after physical usage falls, the earlier high-usage days still contribute to the monthly average.
 
-The actual lifecycle can be:
-
-```text
-DELETE
-   ↓
-Old micro-partition data retained
-   ↓
-Time Travel
-   ↓
-Fail-safe where applicable
-   ↓
-Eventually purged
-```
-
-Therefore, a successful DELETE does not mean the storage bill immediately decreases.
+Validate an approved deletion with business row counts first. Then follow the active, historical and retained categories across subsequent snapshots. A flat bill alone is insufficient evidence that the deletion failed.
 
 ---
 
-## 53.21 TRUNCATE and DROP Behavior
-
-Similarly:
+## 53.21 Inspect dropped or replaced tables
 
 ```sql
-TRUNCATE TABLE LARGE_TABLE;
+SELECT id, table_catalog, table_schema, table_name, table_dropped,
+       table_entered_failsafe, time_travel_bytes, failsafe_bytes
+FROM SNOWFLAKE.ACCOUNT_USAGE.TABLE_STORAGE_METRICS
+WHERE deleted = TRUE
+ORDER BY failsafe_bytes DESC NULLS LAST
+LIMIT 100;
 ```
 
-or:
-
-```sql
-DROP TABLE LARGE_TABLE;
-```
-
-does not necessarily make all physical storage disappear immediately.
-
-Historical retention rules continue to apply.
+TRUNCATE can retain historical data without creating a dropped object. This query covers dropped versions only. Metadata can become NULL in Fail-safe. Preserve earlier inventory snapshots to identify owners.
 
 ---
 
@@ -555,41 +345,15 @@ That storage should be considered part of the reliability cost of the dataset.
 
 ---
 
-## 53.23 Transient Tables
+## 53.23 Transient tables
 
-Transient tables are useful for data that can be reconstructed.
-
-```sql
-CREATE TRANSIENT TABLE ETL_WORK AS
-SELECT ...
-```
-
-Typical uses:
-
-- ETL intermediate data
-- Rebuildable transformations
-- Scratch processing
-- Short-lived pipeline state
-- Reproducible datasets
-
-Transient tables have limited Time Travel retention and no Fail-safe period.
-
-This can reduce historical-storage overhead, but the tradeoff is reduced recoverability.
+Consider transient tables for intermediate results that can be rebuilt from a reliable source within the recovery objective. They support zero or one day of Time Travel and have no Fail-safe. Measure rebuild time and compute cost, verify source retention and obtain owner acceptance of the reduced recovery window.
 
 ---
 
-## 53.24 Temporary Tables
+## 53.24 Temporary tables
 
-```sql
-CREATE TEMPORARY TABLE TMP_RESULTS AS
-SELECT ...
-```
-
-Temporary tables are useful for session processing, intermediate results, short-lived transformations, and temporary calculations.
-
-They still consume storage while they exist.
-
-Long-running sessions can therefore cause unexpected temporary-table storage accumulation.
+Temporary tables are session-scoped and incur storage while present. Even when configured for one day of Time Travel, the recovery window ends when the session closes. There is no Fail-safe. Connection pools can keep sessions and temporary data alive after a job finishes.
 
 ---
 
@@ -617,55 +381,32 @@ Storage cost should never override recovery requirements without explicit busine
 
 ---
 
-## 53.26 Zero-Copy Cloning
+## 53.26 Zero-copy cloning
 
-```sql
--- Illustrative only: use a small, approved non-production source.
--- Never clone a production database into a less-restricted environment
--- without explicit data-access and security approval.
-CREATE DATABASE DEV_CLONE
-CLONE APPROVED_LAB_SOURCE;
-```
+A standard table clone can initially share micro-partitions with its source. Independent writes to either object can increase physical usage later. Compare the clone group before and after changes, including dropped ancestors. A clone’s logical size cannot establish the incremental cost.
 
-`APPROVED_LAB_SOURCE` is a placeholder for a real, authorized source database. Confirm the target does not already exist and follow data-classification, masking, access-control, and retention requirements before cloning.
-
-Initially, source and clone can share underlying storage.
-
-This is why cloning large databases can be extremely fast.
-
-Clone storage behavior becomes more important as the source and clone diverge.
+Treat clones as access-controlled copies of the data. Verify authorization, masking, retention and environment boundaries before making a production dataset available elsewhere. For a synthetic example, use the sandbox exercise in Chapter 49.
 
 ---
 
-## 53.27 Clone-Retained Storage
+## 53.27 What retained bytes mean
 
-If source data changes or is deleted while a clone still references older data, historical bytes may need to remain available.
-
-`TABLE_STORAGE_METRICS` exposes:
-
-```text
-RETAINED_FOR_CLONE_BYTES
-```
-
-This can explain storage that appears difficult to remove.
+RETAINED_FOR_CLONE_BYTES can include data retained by WORM backups as well as clones. The owner of the bytes can be an older table version. A group ID helps locate relatives but cannot identify every dependency keeping the bytes alive. Check backup retention and clone inventories before recommending removal.
 
 ---
 
-## 53.28 Find Clone-Retained Storage
+## 53.28 Find owners of retained storage
 
 ```sql
-SELECT
-    table_catalog,
-    table_schema,
-    table_name,
-    ROUND(retained_for_clone_bytes / POWER(1024, 3), 2)
-        AS retained_for_clone_gb
-FROM snowflake.account_usage.table_storage_metrics
+SELECT id, clone_group_id, table_catalog, table_schema, table_name, deleted,
+       ROUND(retained_for_clone_bytes / POWER(1024, 3), 2) AS retained_gib
+FROM SNOWFLAKE.ACCOUNT_USAGE.TABLE_STORAGE_METRICS
 WHERE retained_for_clone_bytes > 0
-ORDER BY retained_for_clone_bytes DESC;
+ORDER BY retained_for_clone_bytes DESC
+LIMIT 100;
 ```
 
-Investigate which clone references the data, whether it is still needed, who owns it, and when it should expire.
+Use the oldest ancestor ID to group related objects. Identify downstream owners and any protected backups. Record the earliest approved review date for each dependency.
 
 ---
 
@@ -701,18 +442,17 @@ Stage storage should therefore be monitored independently.
 
 ---
 
-## 53.31 Account-Level Stage Growth
+## 53.31 Account-level stage growth
 
 ```sql
-SELECT
-    usage_date,
-    ROUND(stage_bytes / POWER(1024, 4), 2) AS stage_tb
-FROM snowflake.account_usage.storage_usage
-WHERE usage_date >= DATEADD('day', -90, CURRENT_DATE())
+SELECT usage_date, ROUND(average_stage_bytes / POWER(1024, 4), 3) AS stage_tib
+FROM SNOWFLAKE.ACCOUNT_USAGE.STAGE_STORAGE_USAGE_HISTORY
+WHERE usage_date >= DATEADD(day, -90, $report_end)
+  AND usage_date < $report_end
 ORDER BY usage_date;
 ```
 
-A rapid increase can indicate a stage cleanup or ingestion-lifecycle issue.
+This is the daily average across internal stages. It overlaps STAGE_BYTES and has no stage name. For individual attribution, compare authorized file inventories by stage and prefix across dates. Monitor external stages through the underlying storage provider.
 
 ---
 
@@ -732,18 +472,24 @@ Never remove staged files merely because they are old. Validate replay, recovery
 
 ---
 
-## 53.33 Storage Growth from CREATE OR REPLACE
+## 53.33 Storage growth from table replacement
 
-Repeated operations such as:
+Each replacement creates a new table ID. A pipeline that rebuilds a target several times daily can leave multiple retained generations even when the current row count is stable.
 
 ```sql
-CREATE OR REPLACE TABLE TARGET AS
-SELECT ...
+SELECT table_catalog, table_schema, table_name,
+       COUNT(DISTINCT id) AS retained_or_current_versions,
+       MAX(table_created) AS newest_creation,
+       MAX(table_dropped) AS latest_drop
+FROM SNOWFLAKE.ACCOUNT_USAGE.TABLE_STORAGE_METRICS
+WHERE table_name IS NOT NULL
+GROUP BY 1, 2, 3
+HAVING COUNT(DISTINCT id) > 1
+ORDER BY retained_or_current_versions DESC
+LIMIT 50;
 ```
 
-can create storage lifecycle effects because previous table versions may remain protected according to retention behavior.
-
-Large tables repeatedly replaced can therefore generate significant historical storage.
+Grouping by name here intentionally finds candidates. Check IDs, object history and job logs before assigning cause. Purged versions and renamed tables can make the list incomplete.
 
 ---
 
@@ -791,11 +537,11 @@ Review lifecycle metadata rather than grouping blindly by table name.
 
 ```sql
 SELECT
-    table_catalog,
+    id, deleted, table_catalog,
     table_schema,
     table_name,
-    ROUND(active_bytes / POWER(1024, 3), 2) AS active_gb,
-    ROUND(time_travel_bytes / POWER(1024, 3), 2) AS time_travel_gb,
+    ROUND(active_bytes / POWER(1024, 3), 2) AS active_gib,
+    ROUND(time_travel_bytes / POWER(1024, 3), 2) AS time_travel_gib,
     ROUND(
         time_travel_bytes / NULLIF(active_bytes, 0),
         2
@@ -814,11 +560,11 @@ Prioritize large absolute Time Travel storage combined with high historical-to-a
 
 ```sql
 SELECT
-    table_catalog,
+    id, deleted, table_catalog,
     table_schema,
     table_name,
-    ROUND(active_bytes / POWER(1024, 3), 2) AS active_gb,
-    ROUND(failsafe_bytes / POWER(1024, 3), 2) AS failsafe_gb
+    ROUND(active_bytes / POWER(1024, 3), 2) AS active_gib,
+    ROUND(failsafe_bytes / POWER(1024, 3), 2) AS failsafe_gib
 FROM snowflake.account_usage.table_storage_metrics
 WHERE failsafe_bytes > 0
 ORDER BY failsafe_bytes DESC
@@ -833,10 +579,10 @@ Large Fail-safe usage often reflects prior changes rather than current active ta
 
 ```sql
 SELECT
-    table_catalog,
+    id, deleted, table_catalog,
     table_schema,
     table_name,
-    ROUND(active_bytes / POWER(1024, 3), 2) AS active_gb,
+    ROUND(active_bytes / POWER(1024, 3), 2) AS active_gib,
     ROUND(
         (
             time_travel_bytes
@@ -844,65 +590,26 @@ SELECT
             + retained_for_clone_bytes
         ) / POWER(1024, 3),
         2
-    ) AS historical_gb
+    ) AS historical_gib
 FROM snowflake.account_usage.table_storage_metrics
 WHERE
     time_travel_bytes
     + failsafe_bytes
     + retained_for_clone_bytes
     > active_bytes
-ORDER BY historical_gb DESC;
+ORDER BY historical_gib DESC
+LIMIT 100;
 ```
 
 These tables are strong candidates for lifecycle analysis.
 
 ---
 
-## 53.40 Storage Cost Incident Example
+## 53.40 Storage cost incident example
 
-Assume normal account storage is 65 TB and increases to 82 TB within several days.
+A three-component daily average rises from 65 to 82 TiB, a 17 TiB increase. A current table snapshot shows 3 TiB active, 6 TiB in Time Travel and 9 TiB in Fail-safe across versions of CUSTOMER_FEATURES. That 18 TiB is its current footprint. It does not establish its contribution to the 17 TiB increase.
 
-Investigation:
-
-```text
-STEP 1
-Check STORAGE_USAGE
-Result: +17 TB
-
-STEP 2
-Check database storage
-Result: ANALYTICS_PROD responsible for most growth
-
-STEP 3
-Check TABLE_STORAGE_METRICS
-Result:
-CUSTOMER_FEATURES
-Active      = 3 TB
-Time Travel = 6 TB
-Fail-safe   = 9 TB
-
-STEP 4
-Investigate workload
-Result:
-Pipeline changed from incremental updates
-to repeated full-table replacement
-```
-
-Root cause:
-
-```text
-Pipeline deployment
-       ↓
-Large table rewritten repeatedly
-       ↓
-Historical versions retained
-       ↓
-Time Travel + Fail-safe growth
-       ↓
-Storage cost spike
-```
-
-The pipeline behavior must be corrected rather than simply dropping the table.
+Suppose comparable table snapshots show 8 TiB before the change and 18 TiB after it. The observed table increase is 10 TiB. Compare aligned daily averages before allocating any remaining account growth. Check deployment history for a switch from incremental writes to full replacement. Verify equivalent output and recovery behavior before changing the job.
 
 ---
 
@@ -1054,49 +761,63 @@ Temporary does not mean zero storage.
 
 ---
 
-## 53.50 Storage Forecasting
+## 53.50 Forecast ending size and average usage
 
-Suppose storage grows 500 GB/day and current storage is 60 TB.
+Start at 60 decimal TB and add 500 GB (0.5 TB) each day for 30 days. The ending size is 75 TB. If growth is uniform throughout the month, the average is approximately (60 + 75) / 2 = 67.5 TB. A day-one backfill could produce the same ending size with a much higher average.
 
-Approximate 30-day growth:
-
-```text
-500 GB × 30 ≈ 15 TB
-```
-
-Projected storage:
-
-```text
-≈ 75 TB
-```
-
-Forecast active storage, historical storage, and stage storage separately because they have different growth drivers.
+Forecast active data, retained history and staged files separately. Model releases only when recovery windows and reference dependencies permit them. Apply the appropriate contract units and rates to each scenario.
 
 ---
 
-## 53.51 Monthly Growth Query
+## 53.51 Monthly growth and currency reconciliation
+
+### Compare complete months
+
+This query checks six completed UTC months. It rejects partial months and leaves growth unknown after missing months or zero baselines. The date join requires consecutive calendar months. Verify the calendar separately for months with no rows at all.
 
 ```sql
-SELECT
-    DATE_TRUNC('month', usage_date) AS usage_month,
-    ROUND(
-        AVG(storage_bytes) / POWER(1024, 4),
-        2
-    ) AS avg_table_storage_tb,
-    ROUND(
-        AVG(stage_bytes) / POWER(1024, 4),
-        2
-    ) AS avg_stage_storage_tb,
-    ROUND(
-        AVG(failsafe_bytes) / POWER(1024, 4),
-        2
-    ) AS avg_failsafe_tb
-FROM snowflake.account_usage.storage_usage
-GROUP BY usage_month
-ORDER BY usage_month;
+WITH daily AS (
+    SELECT usage_date, storage_bytes + stage_bytes + failsafe_bytes AS tracked_bytes
+    FROM SNOWFLAKE.ACCOUNT_USAGE.STORAGE_USAGE
+    WHERE usage_date >= DATEADD(month, -6, DATE_TRUNC('month', $report_end))
+      AND usage_date < DATE_TRUNC('month', $report_end)
+), monthly AS (
+    SELECT DATE_TRUNC('month', usage_date) AS month_start,
+           COUNT(DISTINCT usage_date) AS days_seen,
+           CASE WHEN COUNT(*) = DAY(LAST_DAY(MIN(usage_date)))
+                 AND COUNT(DISTINCT usage_date) = COUNT(*)
+                 AND COUNT(tracked_bytes) = COUNT(*)
+                THEN AVG(tracked_bytes) END AS avg_bytes
+    FROM daily
+    GROUP BY 1
+)
+SELECT m.month_start, m.days_seen, DAY(LAST_DAY(m.month_start)) AS expected_days,
+       ROUND(m.avg_bytes / POWER(1024, 4), 3) AS monthly_avg_tib,
+       ROUND(100 * (m.avg_bytes - p.avg_bytes) / NULLIF(p.avg_bytes, 0), 2) AS growth_pct
+FROM monthly m
+LEFT JOIN monthly p ON p.month_start = DATEADD(month, -1, m.month_start)
+ORDER BY m.month_start;
 ```
 
-This is useful for FinOps reporting.
+### Verify the monetary charge
+
+Use a billing role with access to the organization view. Replace the locator and region filters and repeat section 53.7’s session setup if you changed sessions. For a reseller agreement, request the appropriate statement if this view is unavailable.
+
+```sql
+SELECT DATE_TRUNC('month', usage_date) AS month_start, currency,
+       service_type, billing_type, is_adjustment,
+       SUM(usage_in_currency) AS amount
+FROM SNOWFLAKE.ORGANIZATION_USAGE.USAGE_IN_CURRENCY_DAILY
+WHERE account_locator = '<ACCOUNT_LOCATOR>'
+  AND region = '<REGION>'
+  AND LOWER(rating_type) = 'storage'
+  AND usage_date >= DATEADD(month, -6, DATE_TRUNC('month', $report_end))
+  AND usage_date < DATE_TRUNC('month', $report_end)
+GROUP BY 1, 2, 3, 4, 5
+ORDER BY 1, 2, 3, 4, 5;
+```
+
+Keep currencies separate. Compare service scope and signed adjustments with the statement. The organization view can lag by up to 72 hours and values may change until month close. A completed calendar month can still be provisional. Review separately rated retrieval and transfer charges if the wider invoice changed.
 
 ---
 
@@ -1104,8 +825,9 @@ This is useful for FinOps reporting.
 
 A production dashboard should include:
 
-- Total storage TB
-- Daily growth GB
+- Tracked storage subtotal in TiB and separately rated categories
+- Daily growth in GiB
+- Monthly billed amount by currency and adjustment status
 - Monthly growth %
 - Active storage
 - Time Travel storage
@@ -1320,62 +1042,20 @@ Budget       Find workload change
 
 ---
 
-## 53.61 Production Scenario
+## 53.61 Production scenario
 
-Assume account storage last month was 48 TB and is currently 71 TB.
+Two comparable UTC daily averages show the following change.
 
-Growth:
+| Component | Baseline TiB | Current TiB | Change TiB |
+|---|---:|---:|---:|
+| Tables including Time Travel | 40 | 45 | +5 |
+| Internal stages | 3 | 5 | +2 |
+| Fail-safe | 5 | 21 | +16 |
+| **Tracked subtotal** | **48** | **71** | **+23** |
 
-```text
-+23 TB
-```
+Fail-safe explains about 69.6% of the change. Rank databases by Fail-safe growth, then check table versions and prior snapshots. If deployment logs show repeated replacement of CUSTOMER_PROFILE, verify its contribution by object ID and date. Avoid counting Time Travel a second time.
 
-Investigation shows:
-
-```text
-TABLE STORAGE:
-+5 TB
-
-STAGE STORAGE:
-+2 TB
-
-FAILSAFE/HISTORICAL:
-major remaining increase
-```
-
-Table analysis identifies:
-
-```text
-PROD.CUSTOMER.CUSTOMER_PROFILE
-
-Active:      2.5 TB
-Time Travel: 7.2 TB
-Fail-safe:  10.4 TB
-```
-
-Deployment history shows a new pipeline performs `CREATE OR REPLACE TABLE` multiple times per day.
-
-Operational conclusion:
-
-```text
-Storage problem is not primarily business-data growth.
-
-It is table churn producing historical storage.
-```
-
-Remediation:
-
-```text
-Review pipeline design
-        ↓
-Reduce unnecessary full-table replacement
-        ↓
-Preserve recovery requirements
-        ↓
-Allow existing historical data to age out
-        ↓
-Monitor storage trend
-```
+Have Data Engineering test an incremental load against the same inputs. Compare row counts, key-level reconciliation, runtime and recovery behavior. After rollout, watch new historical bytes first, then verify older bytes age out. Review actual monetary impact after the billing period closes.
 
 ---
 
@@ -1449,4 +1129,16 @@ After completing this chapter, you should be able to:
 - Perform an SRE/DBRE storage-cost investigation.
 - Optimize storage without compromising required recoverability.
 
-**Chapter 53 — Snowflake Storage Cost Analysis: Complete**
+### Snowflake documentation
+
+- [Account storage usage](https://docs.snowflake.com/en/sql-reference/account-usage/storage_usage)
+- [Database storage history](https://docs.snowflake.com/en/sql-reference/account-usage/database_storage_usage_history)
+- [Table storage metrics](https://docs.snowflake.com/en/sql-reference/account-usage/table_storage_metrics)
+- [Internal stage usage](https://docs.snowflake.com/en/sql-reference/account-usage/stage_storage_usage_history)
+- [Usage in currency](https://docs.snowflake.com/en/sql-reference/organization-usage/usage_in_currency_daily)
+- [Storage cost model](https://docs.snowflake.com/en/user-guide/cost-understanding-data-storage)
+- [Time Travel and Fail-safe storage costs](https://docs.snowflake.com/en/user-guide/data-cdp-storage-costs)
+- [Temporary and transient tables](https://docs.snowflake.com/en/user-guide/tables-temp-transient)
+- [Fail-safe recovery](https://docs.snowflake.com/en/user-guide/data-failsafe)
+
+Next up is [Chapter 54 — Snowflake Resource Monitor Operations & Incident Response](54-snowflake-resource-monitors-cost-controls.md).
