@@ -4,7 +4,7 @@
 
 ## Objective and prerequisites
 
-Create a primary and two physical streaming standbys on an isolated Linux host. Use Bash, Python 3 and PostgreSQL 18 initdb, pg_ctl, psql and pg_basebackup binaries. Record the exact versions. Run as a non-root lab OS user.
+Create a primary and two physical streaming standbys on an isolated Linux host. Use Bash, Python 3, Linux util-linux/coreutils (`flock`, `realpath`, `stat`, `readlink`) and PostgreSQL 18 postgres, initdb, pg_ctl, psql and pg_basebackup binaries. Record the exact versions. Run as a non-root lab OS user.
 
 The script uses loopback ports 55432–55434 and a unique private directory under /tmp. Existing system PostgreSQL services are not altered. Do not run this script against production or expose its listeners remotely.
 
@@ -14,6 +14,7 @@ From the repository root:
 
 ~~~bash
 id
+postgres --version
 initdb --version
 pg_ctl --version
 psql --version
@@ -47,9 +48,12 @@ If setup fails, do not mark acceptance passed. Keep its root and logs and use th
 
 ## 3. Configure a client session
 
-With the exact lab root exported:
+With the exact lab root exported, use a **dedicated disposable lab shell**, not a production administration terminal. The following removes inherited PostgreSQL connection/session environment overrides in this shell (including host addresses, service profiles, passwords and client options) and preserves the lab root. Close the dedicated shell when finished rather than reusing it for production.
 
 ~~~bash
+while IFS= read -r var; do
+  case "$var" in PG_LAB_ROOT) ;; PG*) unset "$var" ;; esac
+done < <(compgen -e)
 export PGPASSFILE="$PG_LAB_ROOT/credentials.pgpass"
 export PGHOST=127.0.0.1
 export PGPORT=55432
@@ -57,17 +61,19 @@ export PGDATABASE=ops_lab
 export PGUSER=lab_observer
 export PGCONNECT_TIMEOUT=5
 export PGSSLMODE=disable
+export PGGSSENCMODE=disable
+export PGOPTIONS='-c statement_timeout=5s -c lock_timeout=1s'
 export PGAPPNAME=chapter004-observer
 ~~~
 
-These credentials and TLS settings belong only to the private loopback lab. Save prior shell connection values if needed so they can be restored.
+These credentials and disabled TLS/GSS encryption settings belong only to the private loopback lab. Do not carry these settings into a real connection. The controller independently sanitizes inherited PostgreSQL settings.
 
 ~~~bash
 psql -X -w -v ON_ERROR_STOP=1 \
-  -c "SELECT current_user, current_database(), pg_is_in_recovery();"
+  -c "SELECT session_user, current_user, current_database(), inet_server_addr(), inet_server_port(), pg_is_in_recovery();"
 ~~~
 
-Expected: lab_observer, ops_lab, false.
+Expected: both identities are lab_observer, database ops_lab, loopback address/port 55432 and recovery false; stop if anything differs.
 
 ## 4. Verify the topology
 
@@ -90,7 +96,7 @@ psql -X -w -v ON_ERROR_STOP=1 -p 55434 \
   -c "SELECT inet_server_port(), pg_is_in_recovery(), current_setting('transaction_read_only');"
 ~~~
 
-Expected: respective ports, true and on.
+Expected: respective ports, true and on. Before writing the application probe, run the controller's verify action: it checks marked process/path identity and physical system identifiers, requires exactly two distinct asynchronous streaming sender rows and refreshes only its designated id 1 fixture.
 
 As a lab administrator, verify checksums and primary settings:
 
@@ -138,15 +144,22 @@ The observer has monitoring privileges, not application-table SELECT. Use lab_ap
 
 ## 6. Demonstrate a standby write rejection
 
-On a standby, attempt the same bounded write as lab_app:
+On the identity-checked lab, first confirm id 3 is absent on the primary and the intended reader remains in recovery:
 
 ~~~bash
-psql -X -w -v ON_ERROR_STOP=1 -U lab_app -p 55433 \
+psql -X -w -v ON_ERROR_STOP=1 -U lab_app -p 55432 -c "SELECT count(*) FROM public.lab_probe WHERE id=3;"
+psql -X -w -v ON_ERROR_STOP=1 -U lab_app -p 55433 -c "SELECT inet_server_port(), pg_is_in_recovery();"
+~~~
+
+Proceed only with count 0, port 55433 and recovery true. Attempt the write as lab_app in the dedicated shell; PGOPTIONS supplies session timeouts. Verbose errors show the SQLSTATE:
+
+~~~bash
+psql -X -w -v ON_ERROR_STOP=1 -v VERBOSITY=verbose -U lab_app -p 55433 \
   -c "INSERT INTO public.lab_probe VALUES (3,'should-not-commit');"
 echo $?
 ~~~
 
-Expected: read-only error and nonzero exit status. This is an intentional failed lab operation. Do not promote the standby or disable read-only protections.
+Expected: a read-only transaction error (SQLSTATE 25006), not merely any error, and nonzero exit status. Other errors (authentication, timeout, privilege, missing relation) are not proof of standby write rejection. This is an intentional failed lab operation. Do not promote the standby or disable read-only protections.
 
 Verify the primary still serves SQL and that id 3 is absent:
 
@@ -174,6 +187,13 @@ The verifier refreshes id 1 with a new token. It only writes the designated fixt
 Brief shutdown should normally retain required WAL for this small lab, but the retention allowance is finite. A long interruption can require rebuilding a standby.
 
 ## 8. Evidence and diagnostic files
+
+Create a fresh private evidence directory (do not overwrite existing results):
+
+~~~bash
+umask 077
+mkdir -p evidence && mkdir -m 700 evidence/chapter004
+~~~
 
 Record in evidence/chapter004/acceptance.md:
 
@@ -203,9 +223,9 @@ PG_LAB_CONFIRM_DESTROY=yes \
   bash postgresql/scripts/004-operations-lab.sh destroy
 ~~~
 
-The script validates the path/owner/marker, stops instances and rejects nested mounts before deletion. Never replace it with an unreviewed rm command or point PG_LAB_ROOT at existing PostgreSQL data.
+The script validates root ownership, canonical path, mode and marker, rejects symlinked lab nodes and mounted paths, prechecks live PID identity, serializes controller actions, stops only confirmed nodes, and repeats mount checks before deletion. These are single-operator lab safeguards; avoid concurrent manual mutations. If any check fails, stop and investigate without bypassing the guard. Never replace it with an unreviewed rm command or point PG_LAB_ROOT at existing PostgreSQL data.
 
-After destruction, restore prior client variables or unset those introduced only for this exercise. /tmp storage is transient even when you retain it.
+After destruction, close the dedicated lab shell. Start a separate appropriately configured shell for non-lab work. /tmp storage is transient even when you retain it.
 
 ## 10. Acceptance checklist
 
