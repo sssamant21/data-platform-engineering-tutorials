@@ -106,8 +106,10 @@ export PGCONNECT_TIMEOUT=5
 export PGAPPNAME=chapter001-observer
 
 pg_isready -t 5
-psql -X -v ON_ERROR_STOP=1 -c "SELECT current_database(), current_user;"
+psql -X -v ON_ERROR_STOP=1 -c "SELECT current_database(), session_user, current_user;"
 ~~~
+
+`session_user` normally identifies the role that initiated the session; `current_user` is the effective role used for privilege checks and can change after SET ROLE. Record both; neither replaces the approved endpoint and environment inventory.
 
 Replace the role and endpoint. An already provisioned disposable instance is required; these commands do not install a server.
 
@@ -129,11 +131,13 @@ psql -X -v ON_ERROR_STOP=1   -f postgresql/scripts/001-first-response-snapshot.s
 | Client backend count | Current direct client sessions on this instance | Active business users or effective pool demand |
 | wait_event_type = Lock | A backend is waiting on a lock-related event | The owner and business impact without further investigation |
 | Recent server start time | The current instance started recently | Why it restarted or whether a failover happened |
-| Large database size | Allocated database footprint | Filesystem free space or safe storage headroom |
+| Current database size | Disk footprint of the connected database | Instance-wide storage consumption, filesystem free space or safe storage headroom |
 | numbackends | Current sessions for a database | A cumulative session rate |
 | xact_commit / xact_rollback | Cumulative transaction counters | Throughput without two samples and a measurement interval |
 
 Use max_connections as a capacity input, not the complete admission budget. Reserved connections and provider or pool limits can affect usable capacity. Increasing it can increase resource pressure.
+
+The first-response script labels hidden or unknown activity state separately and excludes it from the confirmed non-idle sample. A null field can reflect the observer's visibility rather than an idle session. The size query targets only the connected database: even a single `pg_database_size` call can require filesystem work on a large database. Omit that query if an incident makes it unsafe; use a previously collected storage metric or schedule a targeted inventory separately. A LIMIT on a size-ranked query would cap returned rows, not necessarily the number of databases inspected.
 
 A single activity sample may miss transient problems. Query durations and wait events require context; pg_sleep deliberately generates a timeout wait in this chapter's lab and is not evidence of slow storage.
 
@@ -169,7 +173,7 @@ Use “unknown — owner and due date” where evidence is missing. Do not repor
 
 **Verification:** confirm that the diagnostic connection closes and that persistent configuration was not changed. Validate the service through its actual client path.
 
-This chapter's SQL only reads metadata and changes session-local timeouts. Closing the session restores those session settings; no persistent rollback is required. Production mitigations such as cancellation, role changes, restart or failover require the corresponding later runbook.
+This chapter's SQL only reads metadata and changes session-local diagnostic settings (timeouts and catalog search path). Closing the session restores those session settings; no persistent rollback is required. Production mitigations such as cancellation, role changes, restart or failover require the corresponding later runbook.
 
 ## 10. Monitoring and alert ownership
 
@@ -203,7 +207,7 @@ Complete the [hands-on lab](../labs/001-operational-ownership-and-readiness-lab.
 
 You pass when another engineer can identify the target, interpret the snapshot, explain the controlled probe failure and use your ownership record without guessing.
 
-**Next:** Chapter 002 — Architecture: Processes, Memory, Storage and WAL.
+**Next:** [Chapter 002 — Architecture: Processes, Memory, Storage and WAL](002-architecture-processes-memory-storage-and-wal.md).
 
 ## 13. Official references
 
@@ -212,3 +216,6 @@ You pass when another engineer can identify the target, interpret the snapshot, 
 - [PostgreSQL 18 psql](https://www.postgresql.org/docs/18/app-psql.html)
 - [PostgreSQL 18 pg_isready](https://www.postgresql.org/docs/18/app-pg-isready.html)
 - [PostgreSQL 18 pg_settings](https://www.postgresql.org/docs/18/view-pg-settings.html)
+- [PostgreSQL 18 system information functions](https://www.postgresql.org/docs/18/functions-info.html)
+- [PostgreSQL 18 object-size and administration functions](https://www.postgresql.org/docs/18/functions-admin.html)
+- [PostgreSQL 18 client connection defaults and timeouts](https://www.postgresql.org/docs/18/runtime-config-client.html)

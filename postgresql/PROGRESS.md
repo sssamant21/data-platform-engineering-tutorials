@@ -4,8 +4,8 @@ Status definitions: **Planned** = curriculum entry only; **Authored** = chapter 
 
 | Chapter | Content | Review | Lab execution | Publication |
 |---|---|---|---|---|
-| [001](chapters/001-postgresql-responsibilities-for-dbre-and-sre.md) | Authored | Static links, fences and bounded SQL reviewed | Pending; no PostgreSQL runtime available in authoring environment | Published with this tracker |
-| [002](chapters/002-architecture-processes-memory-storage-and-wal.md) | Authored | Static review | Pending; no PostgreSQL runtime in authoring environment | Published with this tracker |
+| [001](chapters/001-postgresql-responsibilities-for-dbre-and-sre.md) | Authored | Static re-review 2026-12-21: session/effective identity, known activity state, targeted database footprint, private evidence, bounded probe prerequisites and official references checked | Pending; no live PostgreSQL execution | Published with this tracker |
+| [002](chapters/002-architecture-processes-memory-storage-and-wal.md) | Authored | Static re-review 2026-12-21: PostgreSQL 18 WAL/checkpoint counters, commit and memory semantics, lab-only schema, evidence protection, cleanup and official references checked | Pending; no live PostgreSQL execution | Published with this tracker |
 | [003](chapters/003-linux-networking-and-storage-prerequisites.md) | Authored | Bash syntax, fences and cross-links reviewed | Pending; target-host and PostgreSQL lab not executed | Published with this tracker |
 | [004](chapters/004-build-a-reproducible-postgresql-operations-lab.md) | Authored | Bash/Python syntax, help command and cross-links reviewed | Pending; no PostgreSQL runtime available | Published with this tracker |
 | [005](chapters/005-psql-system-catalogs-and-safe-administrative-sql.md) | Authored | Bash syntax, fences, links and metadata SQL reviewed | Pending; no PostgreSQL runtime available | Published with this tracker |

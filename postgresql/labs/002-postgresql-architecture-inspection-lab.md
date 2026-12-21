@@ -15,14 +15,15 @@ The read-only snapshot can be reviewed for production use. The write exercise mu
 Use Chapter 001 connection settings and credential handling. From the repository root:
 
 ~~~bash
-mkdir -p evidence/chapter002
-psql -X -v ON_ERROR_STOP=1 \
+umask 077
+mkdir -p evidence && mkdir -m 700 evidence/chapter002 && \
+  psql -X -v ON_ERROR_STOP=1 \
   -f postgresql/scripts/002-architecture-snapshot.sql \
   > evidence/chapter002/baseline.txt
 echo $?
 ~~~
 
-Expected exit status: 0. Stop on errors. Identify the server version, recovery state, observer PID, process types, shared_buffers, work_mem, fsync and synchronous_commit.
+Create a fresh private evidence directory before collecting; if it exists, choose a fresh path and adjust later paths rather than overwriting evidence. Expected exit status: 0. Stop on errors. Identify the server version, recovery state, observer PID, process types, shared_buffers, work_mem, fsync and synchronous_commit.
 
 Settings may have implicit units: shared_buffers can be in blocks, while work_mem can be in kB. Read the unit column.
 
@@ -34,7 +35,7 @@ In Terminal A, connect to the lab:
 PGAPPNAME=chapter002-client psql -X
 ~~~
 
-Leave the connection idle. In Terminal B:
+Leave the connection idle. In Terminal B, connect to the same lab instance with your authorized observer. Use the same role or approved cross-session monitoring visibility:
 
 ~~~sql
 SELECT pid, backend_type, application_name, state, wait_event_type, wait_event
@@ -44,7 +45,7 @@ WHERE application_name = 'chapter002-client';
 
 Expected: a client backend, normally idle while awaiting another command.
 
-In Terminal A:
+In Terminal A, confirm `track_activities` is enabled and that statement/transaction timeouts allow the 20-second observation (or shorten the exercise within lab policy). Do not relax production timeouts.
 
 ~~~sql
 SELECT pg_sleep(20);
@@ -68,14 +69,17 @@ On a self-managed lab host only, an authorized operator can inspect existing dat
 
 ## 4. Observe a bounded logged write
 
-Connect with your **lab writer** to an empty, approved lab schema. The following example uses public; substitute your approved schema if public creation is restricted. First verify that this dedicated exercise name does not already exist:
+Connect with your **lab writer** to a disposable PostgreSQL 18 database with a dedicated, pre-provisioned schema named `chapter002_lab`, owned by the writer or explicitly authorized for its use. Do not use an application schema or assume CREATE on public. Run the following precheck in the same psql session as the write, and ensure the intended environment, database, endpoint and role match your lab inventory. Verify that the dedicated exercise name does not already exist:
 
 ~~~sql
-SELECT pg_is_in_recovery(), current_setting('transaction_read_only');
-SELECT to_regclass('public.chapter002_wal_demo');
+SELECT current_database(), session_user, current_user,
+       inet_server_addr(), inet_server_port(),
+       pg_is_in_recovery(), current_setting('transaction_read_only');
+SELECT to_regnamespace('chapter002_lab') AS lab_schema,
+       to_regclass('chapter002_lab.chapter002_wal_demo') AS existing_relation;
 ~~~
 
-Proceed only on a disposable primary with read-write access and a null relation result. Do not drop an existing object to make the exercise run.
+Proceed only on the verified disposable primary, with read-write access, an existing approved lab schema, and a null existing_relation result. If any condition fails, stop. Do not drop an existing object to make the exercise run.
 
 Execute these lines in one psql session, using autocommit:
 
@@ -84,22 +88,22 @@ Execute these lines in one psql session, using autocommit:
 SET statement_timeout = '10s';
 SET lock_timeout = '1s';
 SELECT pg_current_wal_insert_lsn() AS before_lsn \gset
-CREATE TABLE public.chapter002_wal_demo (
+CREATE TABLE chapter002_lab.chapter002_wal_demo (
   id integer PRIMARY KEY,
   payload text NOT NULL
 );
-INSERT INTO public.chapter002_wal_demo
+INSERT INTO chapter002_lab.chapter002_wal_demo
 SELECT n, repeat('x',100)
 FROM generate_series(1,1000) AS n;
-SELECT count(*) AS rows_loaded FROM public.chapter002_wal_demo;
+SELECT count(*) AS rows_loaded FROM chapter002_lab.chapter002_wal_demo;
 SELECT pg_current_wal_insert_lsn() AS after_lsn,
        pg_wal_lsn_diff(pg_current_wal_insert_lsn(), :'before_lsn'::pg_lsn)
        AS instance_wal_position_delta_bytes;
-SELECT pg_relation_filepath('public.chapter002_wal_demo'::regclass),
-       pg_size_pretty(pg_total_relation_size('public.chapter002_wal_demo'::regclass));
+SELECT pg_relation_filepath('chapter002_lab.chapter002_wal_demo'::regclass),
+       pg_size_pretty(pg_total_relation_size('chapter002_lab.chapter002_wal_demo'::regclass));
 ~~~
 
-Expected: 1,000 rows and a positive WAL insertion-position delta. The exact delta varies. It measures instance-wide WAL movement between observations, including other sessions and background activity, not just these rows. It is not the on-disk size of retained WAL and does not establish replica replay progress.
+Expected: 1,000 rows and a positive WAL insertion-position delta. If a statement fails, stop; autocommit means an earlier CREATE or INSERT may already have committed. Do not assume a later failure undoes earlier statements. The exact delta varies. It measures instance-wide WAL movement between observations, including other sessions and background activity, not just these rows. It is not the on-disk size of retained WAL and does not establish replica replay progress.
 
 No CHECKPOINT, WAL switch, stats reset or durability-setting changes are needed.
 
@@ -108,10 +112,10 @@ No CHECKPOINT, WAL switch, stats reset or durability-setting changes are needed.
 In the same disposable lab, using the owning writer:
 
 ~~~sql
-DROP TABLE public.chapter002_wal_demo;
+DROP TABLE chapter002_lab.chapter002_wal_demo;
 ~~~
 
-This removes only the named exercise object. If interrupted, confirm the object belongs to this exercise before cleanup. Dropping it generates additional WAL; normal recycling follows PostgreSQL's retention rules.
+This removes only the named exercise object. Confirm the object was created by this run and that the endpoint, database, schema and owning writer still match the lab inventory before cleanup. If creation failed because another object existed, do not drop it. Dropping it generates additional WAL; normal recycling follows PostgreSQL's retention rules.
 
 Close sessions and restore prior shell connection settings. Retain baseline.txt and a short architecture-observations.md report.
 

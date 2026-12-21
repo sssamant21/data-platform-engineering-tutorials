@@ -43,7 +43,7 @@ Use pg_stat_activity.backend_type to identify processes visible through PostgreS
 | Background writer | Writes selected dirty shared buffers | Buffer reuse and write activity |
 | WAL writer | Writes WAL as configured | WAL activity and flush-related waits |
 | Autovacuum launcher/workers | Schedule and perform vacuum/analyze | Maintenance progress, blockers and growing churn |
-| WAL sender/receiver | Send or receive physical replication WAL | Transport and replay evidence, not just process presence |
+| WAL sender/receiver | WAL senders support physical and logical replication; WAL receivers receive streamed physical WAL | Transport and replay evidence, not just process presence |
 | Parallel/background workers | Support parallel queries and other work | Worker pressure, query plans and extensions |
 | Archiver | Invokes configured WAL archival | Failures, archive freshness and WAL retention |
 | Startup process | Performs recovery on a recovering instance | Recovery progress and replay waits |
@@ -63,6 +63,8 @@ An active backend can be waiting. Inspect state together with wait_event_type an
 | maintenance_work_mem | Budget for selected maintenance operations |
 | autovacuum_work_mem | Worker maintenance budget; -1 uses maintenance_work_mem |
 | OS cache and other memory | Additional memory outside the shared buffer setting |
+
+For example, with work_mem = 16 MiB and hash_mem_multiplier = 2, a sort can budget about 16 MiB and a hash operation about 32 MiB. Two simultaneous sorts and one hash operation can therefore budget about 64 MiB in one execution context; ten concurrent equivalent executions could budget about 640 MiB before worker, backend and other overhead. This is an illustrative calculation, not an allocation prediction or total memory cap. Parallel query workers can multiply private-operation demand; parallel hash also has its own shared-memory behavior.
 
 A query can contain several memory-consuming operations. Many concurrent queries and workers can create aggregate demand. Settings generally permit allocations when needed; multiplying work_mem by max_connections is neither a guaranteed allocation nor a complete worst-case bound.
 
@@ -100,9 +102,9 @@ Commit acknowledgement depends on configuration:
 | Checkpoint policy | Balances write work, WAL/recovery considerations and resource pressure |
 | Archiving/slots/standbys | Can require retaining WAL beyond normal recycling needs |
 
-With synchronous_commit=on and no synchronous standby requirement, commit waits for local WAL flush. It does not wait for all changed table pages to reach storage. Asynchronous commit can acknowledge work before its WAL is flushed, allowing recent acknowledged transactions to be lost after a crash.
+With fsync enabled and a storage stack that honors durability requests, synchronous_commit=on and no synchronous standby requirement mean commit waits for local WAL flush. It does not wait for all changed table pages to reach storage. Asynchronous commit can acknowledge work before its WAL is flushed, allowing recent acknowledged transactions to be lost after a crash.
 
-A checkpoint establishes a recovery position and schedules required dirty-page persistence. It is not a backup, a replica freshness guarantee or a flush of application business workflows.
+A checkpoint writes the dirty data required by the checkpoint and records a recovery starting point. WAL insertion, writing and durable flushing are distinct positions; replay is a separate operation on a recovering instance. A checkpoint is not needed for every durable commit. A checkpoint is not a backup, a replica freshness guarantee or a flush of application business workflows.
 
 max_wal_size is a soft limit, not a storage reservation or hard disk ceiling. Retention requirements and other conditions can exceed it. Do not lower it as an emergency substitute for identifying WAL retention.
 
@@ -129,13 +131,13 @@ Run [the architecture snapshot](../scripts/002-architecture-snapshot.sql):
 psql -X -v ON_ERROR_STOP=1   -f postgresql/scripts/002-architecture-snapshot.sql
 ~~~
 
-Use an approved observer with CONNECT and suitable monitoring privileges; pg_monitor is broad monitoring access, not a blanket application-data read grant. Restricted settings can produce an error: record it and have an authorized administrator collect the missing portion.
+Use an approved observer with CONNECT and suitable monitoring privileges; pg_monitor is broad monitoring access, not a blanket application-data read grant. Restricted settings may be omitted or have hidden fields. Record missing information or permission errors, and have an authorized administrator collect the missing portion if required.
 
-Expected output includes instance identity, backend groups, settings with units, current-database counters, WAL counters and checkpoint counters.
+Expected output includes instance identity (session and effective role), backend groups, settings with units, current-database counters, WAL counters and checkpoint counters. For auxiliary processes, activity state can be inapplicable; for other sessions, it may be hidden. Treat the `unknown` group accordingly.
 
-WAL and checkpoint statistics are cumulative. Read them with stats_reset and elapsed time. A high lifetime count is not automatically an incident. Live statistics can lag updates, and observations inside a long transaction can reuse snapshots. Use fresh autocommit queries.
+WAL and checkpoint statistics are cumulative. Read them with stats_reset and elapsed time. A high lifetime count is not automatically an incident. In PostgreSQL 18, `num_timed` and `num_requested` include skipped checkpoints; use `num_done` for completed checkpoints. Inspect `restartpoints_done` separately on a standby. Checkpoint/restartpoint write and sync counters are cumulative time in milliseconds, not per-operation latency. Compare deltas over matching observation windows and verify `stats_reset` has not changed. Live statistics can lag updates, and observations inside a long transaction can reuse snapshots. Use fresh autocommit queries.
 
-PostgreSQL 18 exposes pg_stat_checkpointer separately; older major versions can have different view layouts. Managed services may restrict settings, host access or available extensions. Use the deployed version's documentation when applying this model to production.
+PostgreSQL 18 exposes pg_stat_checkpointer separately; it was introduced in PostgreSQL 17, and the PostgreSQL 18 view includes num_done and slru_written. Older major versions have different view layouts. The included snapshot is specifically for PostgreSQL 18. Managed services may restrict settings, host access or available extensions. Use the deployed version's documentation when applying this model to production.
 
 ## 9. Production procedure and acceptance
 
@@ -147,7 +149,7 @@ Verify that collection ends and leaves no open transaction. Correlate findings w
 
 Pass the linked lab by identifying backend behavior, memory settings and logical storage, demonstrating a small logged write on a disposable primary, and explaining why its WAL delta cannot be attributed exclusively to that session.
 
-**Next:** Chapter 003 — Linux, Networking and Storage Prerequisites.
+**Next:** [Chapter 003 — Linux, Networking and Storage Prerequisites](003-linux-networking-and-storage-prerequisites.md).
 
 ## 10. Official references
 
@@ -158,3 +160,4 @@ Pass the linked lab by identifying backend behavior, memory settings and logical
 - [WAL configuration](https://www.postgresql.org/docs/18/wal-configuration.html)
 - [WAL settings and commit policy](https://www.postgresql.org/docs/18/runtime-config-wal.html)
 - [Monitoring and statistics](https://www.postgresql.org/docs/18/monitoring-stats.html)
+- [PostgreSQL 18 WAL and object-size functions](https://www.postgresql.org/docs/18/functions-admin.html)
