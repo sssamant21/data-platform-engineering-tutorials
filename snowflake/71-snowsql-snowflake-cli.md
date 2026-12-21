@@ -1,27 +1,10 @@
-# Chapter 71 --- SnowSQL & Snowflake CLI
+# Chapter 71 — SnowSQL & Snowflake CLI
 
-## 71.1 Overview
+## 71.1 Run a safe first check
 
-Snowflake provides command-line tooling for administrators, DBRE/SRE
-engineers, developers, automation pipelines, and data engineers.
+Use Snowflake CLI (`snow`) for new workflows. Learn SnowSQL (`snowsql`) to maintain and migrate existing jobs. By the end you will be able to verify a session, run a read-only SQL file and reject an unexpected environment in automation.
 
-The two important command-line clients are:
-
-``` text
-Snowflake CLI
-Command: snow
-
-SnowSQL
-Command: snowsql
-```
-
-For new automation and operational tooling, prefer **Snowflake CLI**.
-
-SnowSQL remains relevant for existing scripts and legacy environments,
-but new operational tooling should generally be designed around
-Snowflake CLI.
-
-# Snowflake CLI vs SnowSQL
+Start with a sandbox account, a limited role, an approved small warehouse and access to a development database. Queries may incur compute charges. The examples assume a profile named `dev`. Save the files from §§71.32 and 71.44 before running examples that reference them. Use Bash unless a block specifies another shell. Keep production credentials off the training workstation.
 
 ## 71.2 Snowflake CLI
 
@@ -29,7 +12,7 @@ Snowflake CLI is the modern Snowflake command-line interface.
 
 Primary command:
 
-``` bash
+```bash
 snow
 ```
 
@@ -43,7 +26,7 @@ SnowSQL is the older Snowflake SQL-oriented command-line client.
 
 Primary command:
 
-``` bash
+```bash
 snowsql
 ```
 
@@ -61,33 +44,31 @@ environments, maintain safely while planning controlled migration.
 Production environments may contain years of existing SnowSQL automation
 while newer tooling uses `snow`. An SRE/DBRE should understand both.
 
-# Snowflake CLI Installation
+## 71.6 Install and verify Snowflake CLI
 
-## 71.6 Verify Installation
+Choose the approved installer for your OS from the [installation guide](https://docs.snowflake.com/en/developer-guide/snowflake-cli/installation/installation). On Windows, open a new PowerShell window after installation. Check the binary path with `Get-Command snow` or, in Bash, `command -v snow`. Record the version and pin the tested build in CI.
 
-``` bash
+```bash
 snow --version
 ```
 
 ## 71.7 Display CLI Information
 
-``` bash
+```bash
 snow --info
 ```
 
 ## 71.8 Display Help
 
-``` bash
+```bash
 snow --help
 ```
 
 ## 71.9 SQL Help
 
-``` bash
+```bash
 snow sql --help
 ```
-
-# Connection Architecture
 
 ## 71.10 Connection Model
 
@@ -99,39 +80,33 @@ authentication, role, warehouse, database, and schema context.
 Use named profiles such as `prod`, `staging`, and `dev` instead of
 repeatedly supplying parameters.
 
-## 71.12 Add a Connection
+## 71.12 Choose one setup method
 
-``` bash
-snow connection add
+Use the interactive wizard in §71.13 or configure the profile manually in §71.18. Check existing names first to avoid overwriting a working profile.
+
+## 71.13 Create the development profile
+
+```bash
+snow connection add --connection-name dev
 ```
 
-## 71.13 Named Connection
-
-``` bash
-snow connection add --connection-name prod
-```
+Supply the organization-account identifier, login and approved context. Use browser SSO for an interactive user where configured. Skip password storage. Confirm the chosen authenticator with your identity team.
 
 ## 71.14 List Connections
 
-``` bash
+```bash
 snow connection list
 ```
 
 ## 71.15 Test Connection
 
-``` bash
-snow connection test -c prod
+```bash
+snow connection test -c dev
 ```
 
-## 71.16 Set Default Connection
+## 71.16 Avoid implicit production selection
 
-``` bash
-snow connection set-default prod
-```
-
-For production engineering, explicitly specifying the connection is often safer than relying on an implicit default. **Do not make `prod` the default connection on a shared workstation or automation runner.** Use separate least-privilege connection profiles and verify the resolved account and role before every change.
-
-# Connection Configuration
+Use explicit `-c dev` in this lab. A default affects later commands that omit the connection name. Never set production as a training or shared runner default.
 
 ## 71.17 Configuration File
 
@@ -139,25 +114,26 @@ Snowflake CLI stores configuration under the user's Snowflake
 configuration location. Inspect the active configuration information
 using:
 
-``` bash
+```bash
 snow --info
 ```
 
-## 71.18 Example Connection Concept
+## 71.18 Resolve the active profile
 
-``` toml
-[connections.prod]
-account = "<account_identifier>"
-user = "<username>"
-role = "PROD_DBA_ROLE"
-warehouse = "ADMIN_WH"
-database = "PROD_DB"
+Find `default_config_file_path` in the information output. For CLI-only configuration in `config.toml`, replace the sample identifiers with your own approved development values.
+
+```toml
+[connections.dev]
+account = "exampleorg-exampledev"
+user = "LAB_READER"
+authenticator = "externalbrowser"
+role = "LAB_READ_ROLE"
+warehouse = "LAB_WH"
+database = "LAB_DB"
 schema = "PUBLIC"
 ```
 
-Authentication depends on the selected method. This TOML example intentionally contains **no password, private key, or token**. Do not commit a populated local connection configuration to Git, print credentials in CI logs, or assume that SnowSQL and Snowflake CLI share the same connection configuration.
-
-# Credential Security
+When `connections.toml` exists alongside the configuration, the CLI reads profiles there and ignores the connection sections in `config.toml`. Use `[dev]` as the header in that file. Restrict file access to the owner (0600 on Unix, equivalent ACL on Windows). Keep both files out of source control. Check environment and command-line overrides if the resolved context differs. Browser SSO requires a human session.
 
 ## 71.19 Do Not Hard-Code Passwords
 
@@ -180,12 +156,10 @@ integration instead of static passwords.
 CLI automation should use the minimum required Snowflake role. Avoid
 `ACCOUNTADMIN` for routine automation.
 
-# Testing Context
-
 ## 71.23 Verify Current Identity
 
-``` bash
-snow sql -c prod -q "
+```bash
+snow sql -c dev -q "
 SELECT
     CURRENT_USER(),
     CURRENT_ROLE(),
@@ -197,8 +171,8 @@ SELECT
 
 ## 71.24 Verify Account
 
-``` bash
-snow sql -c prod -q "
+```bash
+snow sql -c dev -q "
 SELECT
     CURRENT_ORGANIZATION_NAME(),
     CURRENT_ACCOUNT_NAME(),
@@ -208,59 +182,52 @@ SELECT
 
 Perform this before high-risk administrative operations.
 
-# Executing SQL
-
 ## 71.25 Execute a Query
 
-``` bash
-snow sql -c prod -q "SELECT CURRENT_TIMESTAMP();"
+```bash
+snow sql -c dev -q "SELECT CURRENT_TIMESTAMP();"
 ```
 
-## 71.26 Execute Multiple Statements
+## 71.26 Run multiple statements
 
-``` bash
-snow sql -c prod -q "
-USE ROLE PROD_DBA_ROLE;
-USE WAREHOUSE ADMIN_WH;
-SHOW DATABASES;
-"
+```bash
+snow sql -c dev -q "SELECT CURRENT_ROLE(); SHOW WAREHOUSES;"
 ```
 
 ## 71.27 Execute SQL File
 
-``` bash
-snow sql -c prod -f health_check.sql
+```bash
+snow sql -c dev -f precheck.sql
 ```
 
-## 71.28 Multiple SQL Files
+## 71.28 Run two read-only files
 
-``` bash
-snow sql -c prod \
-  -f 01-precheck.sql \
-  -f 02-change.sql \
-  -f 03-validation.sql
+```bash
+snow sql -c dev -f precheck.sql -f snowflake-health-check.sql
 ```
 
-## 71.29 Standard Input
+Repeated file arguments execute in order on one connection. A later statement can inherit session changes. This command does not pause for approval between files. Separate CLI invocations open independent sessions.
 
-Linux/macOS:
+## 71.29 Read standard input
 
-``` bash
-cat health_check.sql | snow sql -c prod -i
+Bash
+
+```bash
+snow sql -c dev -i < precheck.sql
 ```
 
-PowerShell:
+PowerShell
 
-``` powershell
-Get-Content health_check.sql | snow sql -c prod -i
+```powershell
+$sql = Get-Content -LiteralPath .\precheck.sql -Raw -ErrorAction Stop
+$sql | snow sql -c dev -i
+if ($LASTEXITCODE -ne 0) { throw 'SQL input failed' }
 ```
-
-# Interactive SQL
 
 ## 71.30 Interactive Session
 
-``` bash
-snow sql -c prod
+```bash
+snow sql -c dev
 ```
 
 ## 71.31 When Interactive Mode Is Useful
@@ -269,29 +236,28 @@ Use interactive mode for investigation, troubleshooting, exploration,
 and administrative validation. Prefer version-controlled SQL files for
 repeatable production changes.
 
-# SQL File Design
+## 71.32 Create precheck.sql
 
-## 71.32 Production SQL File
+Save this as `precheck.sql`. Compare the returned row with the approved profile. Null context values require investigation when the workflow relies on them.
 
-``` sql
-SELECT
-    CURRENT_TIMESTAMP(),
-    CURRENT_ACCOUNT_NAME(),
-    CURRENT_REGION(),
-    CURRENT_USER(),
-    CURRENT_ROLE(),
-    CURRENT_WAREHOUSE();
+```sql
+SELECT CURRENT_ORGANIZATION_NAME() AS org_name,
+       CURRENT_ACCOUNT_NAME() AS account_name,
+       CURRENT_REGION() AS region_name,
+       CURRENT_USER() AS user_name,
+       CURRENT_ROLE() AS role_name,
+       CURRENT_WAREHOUSE() AS warehouse_name,
+       CURRENT_DATABASE() AS database_name,
+       CURRENT_SCHEMA() AS schema_name;
 ```
 
-Execute:
-
-``` bash
-snow sql -c prod -f precheck.sql
+```bash
+snow sql -c dev -f precheck.sql
 ```
 
 ## 71.33 Change Script Structure
 
-``` text
+```text
 01-precheck.sql
 02-change.sql
 03-validation.sql
@@ -303,94 +269,79 @@ snow sql -c prod -f precheck.sql
 This improves auditability, reviewability, repeatability, rollback
 planning, and execution ordering.
 
-# Output Formats
-
 ## 71.35 Table Output
 
 Human operators commonly use table-formatted output.
 
 ## 71.36 JSON Output
 
-``` bash
-snow sql -c prod \
+```bash
+snow sql -c dev \
   --format JSON \
   -q "SELECT CURRENT_ACCOUNT_NAME();"
 ```
 
-## 71.37 CSV Output
+## 71.37 CSV output
 
-``` bash
-snow sql -c prod \
-  --format CSV \
-  -q "SELECT * FROM PROD_DB.PUBLIC.CONFIG;"
+```bash
+snow sql -c dev --format CSV -q "SELECT 101 AS event_id, 1250 AS amount_cents;"
 ```
+
+Expect one synthetic row. Check headers, quoting, null representation and encoding before connecting an export to another tool.
 
 ## 71.38 Choose Output for Consumer
 
 Use table output for human investigation, JSON for automation, and CSV for exports/downstream tooling where appropriate. **Avoid `SELECT *` exports of production tables containing PHI/PII or secrets.** Export only approved columns, restrict destination permissions, and define retention/deletion for generated files.
-
-# Variables
 
 ## 71.39 Avoid Duplicating Scripts
 
 Parameterize controlled environment differences rather than maintaining
 unnecessary duplicate SQL files.
 
-## 71.40 CLI Variables
+## 71.40 Use a controlled variable
 
-Snowflake CLI supports client-side variable substitution for SQL
-execution. Validate expansion before production-changing SQL.
+```bash
+snow sql -c dev -D x=42 -q 'SELECT <% x %> AS sample_value;'
+```
+
+Expect 42. The CLI substitutes text before submitting SQL. Use an allowlist of approved values. Use driver parameter binding for untrusted data.
 
 ## 71.41 Production Guardrail
 
 Never allow uncontrolled user input to become SQL identifiers or
 fragments.
 
-# Transactions
+## 71.42 Understand transaction boundaries
 
-## 71.42 Transaction Awareness
+With autocommit enabled, a successful DML statement can persist even when the next statement fails. For a tested DML-only unit, use explicit transaction control on a single connection. A separate CLI process cannot roll back a previous session.
 
-Understand DDL behavior, explicit COMMIT/ROLLBACK, and unsupported
-statements before assuming a script is fully atomic.
+## 71.43 Plan for DDL
 
-## 71.43 Do Not Assume Rollback
+Snowflake DDL implicitly commits an open transaction and runs in its own transaction. Even `--single-transaction` cannot undo that boundary. Define a recovery action for each durable step. After a timeout, reconcile query history and object state before retrying.
 
-Validate transaction semantics for every operation rather than assuming
-all changes automatically roll back after failure.
+## 71.44 Create snowflake-health-check.sql
 
-# SRE Health Check
+Save the following as `snowflake-health-check.sql`. The synthetic aggregation should return two events totaling 2,000 cents. Metadata visibility alone cannot establish whether the application can read its tables.
 
-## 71.44 Basic Health Check
-
-``` sql
-SELECT
-    CURRENT_TIMESTAMP(),
-    CURRENT_ACCOUNT_NAME(),
-    CURRENT_REGION(),
-    CURRENT_USER(),
-    CURRENT_ROLE();
-
-SHOW WAREHOUSES;
-
-SHOW DATABASES;
+```sql
+SELECT COUNT(*) AS event_count, SUM(column1) AS total_cents
+FROM VALUES (1250), (750);
 ```
 
-Execute:
-
-``` bash
-snow sql -c prod -f snowflake-health-check.sql
+```bash
+snow sql -c dev -f snowflake-health-check.sql
 ```
 
 ## 71.45 Warehouse Check
 
-``` bash
-snow sql -c prod -q "SHOW WAREHOUSES;"
+```bash
+snow sql -c dev -q "SHOW WAREHOUSES;"
 ```
 
 ## 71.46 Query History Investigation
 
-``` bash
-snow sql -c prod -q "
+```bash
+snow sql -c dev -q "
 SELECT
     QUERY_ID,
     USER_NAME,
@@ -405,78 +356,57 @@ LIMIT 100;
 "
 ```
 
-Consider Account Usage latency and required privileges.
+Use this delayed view for historical investigation. It requires appropriate monitoring access. TOTAL_ELAPSED_TIME is in milliseconds. For active work use §71.47.
 
-## 71.47 Long-Running Queries
+## 71.47 Find visible running queries
 
-``` bash
-snow sql -c prod -q "
-SELECT
-    QUERY_ID,
-    USER_NAME,
-    WAREHOUSE_NAME,
-    TOTAL_ELAPSED_TIME,
-    START_TIME,
-    QUERY_TEXT
-FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
-WHERE START_TIME >= DATEADD('hour', -1, CURRENT_TIMESTAMP())
-ORDER BY TOTAL_ELAPSED_TIME DESC
-LIMIT 20;
-"
+Use the Information Schema table function with a current database. Omit the end bound to include running queries. This example looks for work running at least five minutes.
+
+```bash
+snow sql -c dev -q "
+SELECT query_id, warehouse_name, start_time,
+       DATEDIFF('second', start_time, CURRENT_TIMESTAMP()) AS elapsed_seconds
+FROM TABLE(INFORMATION_SCHEMA.QUERY_HISTORY(RESULT_LIMIT => 10000))
+WHERE UPPER(execution_status) = 'RUNNING'
+  AND start_time <= DATEADD('minute', -5, CURRENT_TIMESTAMP())
+ORDER BY start_time
+LIMIT 20;"
 ```
 
-# Production Change Workflow
+The function limits rows before the outer filter. Permissions and high volume can hide work. An empty result only describes this sample. Check warehouse-specific history and monitoring privileges before concluding the account is idle.
 
 ## 71.48 Recommended Workflow
 
 Git → SQL Files → Peer Review → Change Approval → Precheck → Execute →
 Validate → Record Result.
 
-## 71.49 Precheck
+## 71.49 Approve the baseline
 
-``` bash
-snow sql -c prod -f 01-precheck.sql
-```
+The numbered files in §71.33 describe a change package you supply. Compare the precheck with the approved environment, object definitions and row counts. Record the reviewed commit and stop if anything has drifted.
 
-## 71.50 Change
+## 71.50 Execute the approved change
 
-``` bash
-snow sql -c prod -f 02-change.sql
-```
+Restrict the deployment identity to the intended environment and objects. Recheck the context in the deployment session and enforce the approved conditions before any writes. Execute only the reviewed artifact. Record its query IDs.
 
-## 71.51 Validation
+## 71.51 Validate the outcome
 
-``` bash
-snow sql -c prod -f 03-validation.sql
-```
+Compare actual object definitions, grants, row counts and application results with explicit expected values. A successful SQL exit code can accompany an unexpected result.
 
-## 71.52 Rollback
+## 71.52 Recover deliberately
 
-``` bash
-snow sql -c prod -f 04-rollback.sql
-```
-
-Rollback should be designed and reviewed before the change.
-
-# Environment Separation
+Pause dependent jobs if needed. Determine which statements committed. Apply the approved recovery file only when its preconditions still hold. Revalidate service health and record any remaining discrepancies.
 
 ## 71.53 Separate Connections
 
 Use separate `dev`, `staging`, and `prod` connections.
 
-## 71.54 Explicit Production Connection
+## 71.54 Keep production selection explicit
 
-Prefer:
-
-``` bash
-snow sql -c prod -f change.sql
-```
-
-rather than relying on a default for production.
+Use an explicit `-c prod` only in an approved production job. Restrict who can change its profile and environment variables. A profile name alone cannot establish the connected account.
 
 ## 71.55 Production Guard Query
 
-``` sql
+```sql
 SELECT
     CURRENT_ACCOUNT_NAME(),
     CURRENT_REGION(),
@@ -487,8 +417,6 @@ SELECT
 
 Verify account, region, role, change ticket, and SQL before executing high-risk production work. A `SELECT CURRENT_ACCOUNT_NAME()` statement is **observational, not a fail-closed deployment guard**. In automation, compare returned values against explicit approved account/region/role allowlists, stop on mismatches or query errors, and require change approval before any mutating SQL. Do not proceed merely because the precheck query returned a row.
 
-# Automation
-
 ## 71.57 CLI Automation
 
 Snowflake CLI can integrate with CI/CD, GitHub Actions, Jenkins, GitLab
@@ -498,7 +426,7 @@ CI, Azure DevOps, Kubernetes Jobs, shell scripts, and PowerShell.
 
 Use a dedicated identity such as:
 
-``` text
+```text
 SVC_SNOWFLAKE_DEPLOY
 ```
 
@@ -506,7 +434,7 @@ SVC_SNOWFLAKE_DEPLOY
 
 Example:
 
-``` text
+```text
 SNOWFLAKE_DEPLOY_ROLE
 ```
 
@@ -516,13 +444,11 @@ Grant only required privileges.
 
 Where appropriate:
 
-``` text
+```text
 DEPLOY_WH
 ```
 
 can isolate deployment workload.
-
-# CI/CD Pattern
 
 ## 71.61 Deployment Pattern
 
@@ -544,8 +470,6 @@ application compatibility.
 Capture relevant Snowflake query identifiers where practical for
 troubleshooting and auditability.
 
-# Logging
-
 ## 71.65 Operational Logging
 
 Capture timestamp, environment, account, operator/service identity,
@@ -561,12 +485,10 @@ values.
 Use debug/verbose capabilities carefully because diagnostics can expose
 sensitive operational metadata.
 
-# Connection Troubleshooting
-
 ## 71.68 Connection Test
 
-``` bash
-snow connection test -c prod
+```bash
+snow connection test -c dev
 ```
 
 ## 71.69 Authentication Failure
@@ -576,7 +498,7 @@ OAuth, SSO, MFA, and network.
 
 ## 71.70 Wrong Account
 
-``` sql
+```sql
 SELECT
     CURRENT_ACCOUNT_NAME(),
     CURRENT_REGION();
@@ -586,19 +508,19 @@ Stop immediately if unexpected.
 
 ## 71.71 Wrong Role
 
-``` sql
+```sql
 SELECT CURRENT_ROLE();
 ```
 
 ## 71.72 Wrong Warehouse
 
-``` sql
+```sql
 SELECT CURRENT_WAREHOUSE();
 ```
 
 ## 71.73 Wrong Database
 
-``` sql
+```sql
 SELECT CURRENT_DATABASE();
 ```
 
@@ -607,23 +529,21 @@ SELECT CURRENT_DATABASE();
 Check DNS, firewall, proxy, VPN, private connectivity, and network
 policy.
 
-# CLI Troubleshooting
-
 ## 71.75 CLI Version
 
-``` bash
+```bash
 snow --version
 ```
 
 ## 71.76 CLI Information
 
-``` bash
+```bash
 snow --info
 ```
 
 ## 71.77 Command Help
 
-``` bash
+```bash
 snow sql --help
 ```
 
@@ -632,49 +552,46 @@ release.
 
 ## 71.78 Debug
 
-``` bash
-snow sql -c prod --debug -q "SELECT CURRENT_TIMESTAMP();"
+```bash
+snow sql -c dev --debug -q "SELECT CURRENT_TIMESTAMP();"
 ```
 
 Use debug output according to security policy.
 
-# SnowSQL
-
 ## 71.79 Verify SnowSQL
 
-``` bash
+```bash
 snowsql -v
 ```
 
 ## 71.80 SnowSQL Connection
 
-``` bash
-snowsql -c prod
+```bash
+snowsql -c dev
 ```
 
 ## 71.81 SnowSQL Query
 
-``` bash
-snowsql -c prod \
+```bash
+snowsql -c dev \
   -q "SELECT CURRENT_TIMESTAMP();"
 ```
 
-## 71.82 SnowSQL SQL File
+## 71.82 Run a legacy SQL file
 
-``` bash
-snowsql -c prod \
-  -f health_check.sql
+```bash
+snowsql -c dev -o exit_on_error=true -f precheck.sql
 ```
+
+Create the SnowSQL profile separately. Test a known failing statement in a sandbox and confirm the caller propagates failure.
 
 ## 71.83 SnowSQL Interactive Mode
 
-``` bash
-snowsql -c prod
+```bash
+snowsql -c dev
 ```
 
 This remains useful for legacy operational workflows.
-
-# Migrating SnowSQL to Snowflake CLI
 
 ## 71.84 Migration Strategy
 
@@ -689,117 +606,125 @@ Do not simply replace `snowsql` with `snow sql`. Scripts may depend on
 different options, output formats, configuration, variables, exit codes,
 and interactive commands.
 
-## 71.86 Import Existing SnowSQL Connections
+## 71.86 Review existing connections before import
 
-``` bash
-snow helpers import-snowsql-connections
+Back up the protected configuration and inspect the source for stored credentials. Prefer recreating only the required profile. For an approved migration, inspect local help before running the importer.
+
+```bash
+snow helpers import-snowsql-connections --help
 ```
 
-Review imported configuration before production use.
+The import is a one-time copy. Verify the effective default, named profiles, authentication and file permissions. Recreate needed variables and environment settings separately.
 
 ## 71.87 Migration Validation
 
 Validate authentication, account, role, warehouse, database, SQL
 results, output format, error handling, exit code, and logging.
 
-# Windows Operations
-
 ## 71.88 Windows Command Prompt
 
-``` cmd
-snow sql -c prod -q "SELECT CURRENT_TIMESTAMP();"
+```cmd
+snow sql -c dev -q "SELECT CURRENT_TIMESTAMP();"
 ```
 
 ## 71.89 Windows SQL File
 
-``` cmd
-snow sql -c prod -f health_check.sql
+```cmd
+snow sql -c dev -f precheck.sql
 ```
 
 ## 71.90 PowerShell
 
-``` powershell
-snow sql -c prod -q "SELECT CURRENT_TIMESTAMP();"
+```powershell
+snow sql -c dev -q "SELECT CURRENT_TIMESTAMP();"
 ```
 
 ## 71.91 PowerShell Variable
 
-``` powershell
-$connection = "prod"
+```powershell
+$connection = "dev"
 snow sql -c $connection -q "SELECT CURRENT_ACCOUNT_NAME();"
 ```
 
-## 71.92 PowerShell Error Handling
+## 71.92 Handle native command failures
 
-``` powershell
-snow sql -c prod -f change.sql
-
-if ($LASTEXITCODE -ne 0) {
-    Write-Error "Snowflake change failed."
-    exit $LASTEXITCODE
+```powershell
+$ErrorActionPreference = 'Stop'
+Get-Command snow -ErrorAction Stop | Out-Null
+snow sql -c dev -f precheck.sql
+$code = $LASTEXITCODE
+if ($code -ne 0) {
+    [Console]::Error.WriteLine("Precheck failed with exit code $code")
+    exit $code
 }
 ```
 
-Test actual exit-code behavior for the installed CLI and commands.
+## 71.93 Run a read-only Bash check
 
-# Linux Operations
-
-## 71.93 Shell Script
-
-``` bash
+```bash
 #!/usr/bin/env bash
 set -euo pipefail
-
-CONNECTION="prod"
-
-snow connection test -c "$CONNECTION"
-
-snow sql -c "$CONNECTION" -f precheck.sql
-snow sql -c "$CONNECTION" -f change.sql
-snow sql -c "$CONNECTION" -f validation.sql
+snow connection test -c dev
+snow sql -c dev -f precheck.sql
+snow sql -c dev -f snowflake-health-check.sql
 ```
+
+Run from the directory containing both files. This script stops on command failure. Inspect results against §§71.32 and 71.44 separately. Use §71.95 for an automated comparison.
 
 ## 71.94 Never Put Secrets in Script
 
 Use the organization's approved secret-management approach.
 
-# Production SRE Script
+## 71.95 Reject unexpected context and results
 
-## 71.95 Health Check Script
+Save this example as `verify_dev.py` and run it with Python 3 from PowerShell or Bash. Use a trusted CLI installation with a tested JSON output format. Replace the illustrative values only from an independently approved inventory. Use a noninteractive identity in CI.
 
-``` powershell
-$connection = "prod"
+```python
+import json
+import subprocess
+import sys
 
-Write-Host "Testing Snowflake connection..."
-
-snow connection test -c $connection
-
-if ($LASTEXITCODE -ne 0) {
-    Write-Error "Snowflake connection failed."
-    exit 1
+EXPECTED = {
+    "ORG_NAME": "EXAMPLEORG", "ACCOUNT_NAME": "EXAMPLEDEV",
+    "REGION_NAME": "AWS_US_WEST_2", "USER_NAME": "LAB_READER",
+    "ROLE_NAME": "LAB_READ_ROLE", "WAREHOUSE_NAME": "LAB_WH",
+    "DATABASE_NAME": "LAB_DB", "SCHEMA_NAME": "PUBLIC",
+    "EVENT_COUNT": "2", "TOTAL_CENTS": "2000",
 }
 
-Write-Host "Checking Snowflake context..."
+SQL = """
+SELECT CURRENT_ORGANIZATION_NAME() AS org_name,
+       CURRENT_ACCOUNT_NAME() AS account_name,
+       CURRENT_REGION() AS region_name,
+       CURRENT_USER() AS user_name,
+       CURRENT_ROLE() AS role_name,
+       CURRENT_WAREHOUSE() AS warehouse_name,
+       CURRENT_DATABASE() AS database_name,
+       CURRENT_SCHEMA() AS schema_name,
+       COUNT(*) AS event_count, SUM(column1) AS total_cents
+FROM VALUES (1250), (750);
+"""
 
-snow sql -c $connection -q @"
-SELECT
-    CURRENT_TIMESTAMP(),
-    CURRENT_ACCOUNT_NAME(),
-    CURRENT_REGION(),
-    CURRENT_USER(),
-    CURRENT_ROLE(),
-    CURRENT_WAREHOUSE();
-"@
+def main():
+    try:
+        result = subprocess.run(
+            ["snow", "sql", "-c", "dev", "--format", "JSON", "-q", SQL],
+            capture_output=True, text=True, check=True, timeout=60,
+        )
+        rows = json.loads(result.stdout)
+    except (OSError, subprocess.SubprocessError, ValueError):
+        sys.exit("CLI failed or returned invalid JSON")
+    if not isinstance(rows, list) or len(rows) != 1 or not isinstance(rows[0], dict):
+        sys.exit("Expected exactly one result object")
+    if {k: str(v) for k, v in rows[0].items()} != EXPECTED:
+        sys.exit("Unexpected context or synthetic totals")
+    print("Development session and sample totals verified")
 
-if ($LASTEXITCODE -ne 0) {
-    Write-Error "Snowflake health check failed."
-    exit 1
-}
-
-Write-Host "Snowflake health check completed."
+if __name__ == "__main__":
+    main()
 ```
 
-# Destructive Change Protection
+This check rejects unknown output shapes, missing fields, wrong accounts and incorrect totals. Inspect the actual JSON contract in a sandbox before adoption. The result applies to this read-only session. Keep deployment authorization and in-session safeguards in §71.50.
 
 ## 71.96 High-Risk Commands
 
@@ -808,7 +733,7 @@ GROUP require additional controls.
 
 ## 71.97 Pre-Execution Validation
 
-``` sql
+```sql
 SELECT
     CURRENT_ACCOUNT_NAME(),
     CURRENT_REGION(),
@@ -821,23 +746,20 @@ SELECT
 Before destructive data changes determine Time Travel availability,
 clone strategy, backup/recovery path, and rollback method.
 
-## 71.99 Dry Run Where Possible
+## 71.99 Rehearse the selection predicate
 
-``` sql
-SELECT COUNT(*)
-FROM PROD_DB.EMPI.PATIENT
-WHERE <condition>;
+Use synthetic rows to confirm the expected scope without changing any data.
+
+```sql
+WITH events AS (
+    SELECT column1 AS event_id, column2 AS state
+    FROM VALUES (101, 'KEEP'), (102, 'EXPIRED'), (103, 'KEEP')
+)
+SELECT COUNT(*) AS candidate_count, MIN(event_id) AS candidate_id
+FROM events WHERE state = 'EXPIRED';
 ```
 
-before:
-
-``` sql
-DELETE
-FROM PROD_DB.EMPI.PATIENT
-WHERE <condition>;
-```
-
-# Operational Runbooks
+Expect one candidate, event 102. In a real change, compare the approved key set and count again immediately before execution. Concurrent writes can invalidate earlier counts.
 
 ## 71.100 Snowflake CLI Setup Runbook
 
@@ -925,59 +847,32 @@ WHERE <condition>;
 16. Validate logging.
 17. Test in development.
 18. Test in staging.
-19. Perform production parallel validation.
+19. Compare read-only results in parallel. Keep a single writer for state-changing jobs.
 20. Cut over.
 21. Monitor.
 22. Retire legacy dependency when approved.
 
-# Production Scenario
+## 71.104 Patient360 staging rehearsal
 
-## 71.104 Patient360 Operational Automation
+The team needs to verify a Patient360 deployment runner without exporting patient data. Use an approved staging profile, a read-only service role and synthetic events. Record the expected context before opening a session.
 
-Suppose the DBRE team maintains `prod` and `staging` Snowflake
-connections.
+## 71.105 Check the staging identity
 
-## 71.105 Production Precheck
-
-``` cmd
-snow connection test -c prod
-snow sql -c prod -q "SELECT CURRENT_ACCOUNT_NAME(), CURRENT_REGION(), CURRENT_ROLE();"
+```cmd
+snow connection test -c staging && snow sql -c staging -f precheck.sql
 ```
 
-## 71.106 Production Health Check
+## 71.106 Validate the staging runner
 
-``` cmd
-snow sql -c prod -f snowflake-health-check.sql
-```
+Adapt §71.95 to the approved staging profile and inventory. Expect two events and 2,000 cents. Confirm that a deliberately incorrect expected role produces a nonzero exit. Do not grant additional privileges to make the check pass.
 
-## 71.107 Controlled Change
+## 71.107 Evaluate promotion readiness
 
-Repository:
+Attach the reviewed script version, redacted evidence, query IDs and negative test results. Require independent approval and a separate production identity. The synthetic result verifies the runner only. Validate application access and business behavior separately.
 
-``` text
-snowflake-change/
-|
-+-- 01-precheck.sql
-+-- 02-change.sql
-+-- 03-validation.sql
-+-- 04-rollback.sql
-```
+## 71.108 Handle failure
 
-Execution:
-
-``` cmd
-snow sql -c prod -f 01-precheck.sql
-snow sql -c prod -f 02-change.sql
-snow sql -c prod -f 03-validation.sql
-```
-
-## 71.108 Failure
-
-If validation fails: STOP → ASSESS → use safe rollback if available, or
-approved Time Travel/Clone/recovery if data recovery is required. Do not
-continue blindly.
-
-# Production Standards
+Stop the pipeline on an unexpected account, malformed response or incorrect result. If a change was already attempted, reconcile committed state and follow §71.52 before retrying.
 
 ## 71.109 Common Mistakes
 
@@ -988,16 +883,9 @@ ignored exit codes, missing query IDs/audit trail, interactive-only
 repeatable changes, blind SnowSQL migration, uncontrolled client
 upgrades, and poor environment separation.
 
-## 71.110 Production Standards
+## 71.110 Production standards
 
-Use Snowflake CLI for new automation; retain SnowSQL only where
-required; named environment connections; explicit production selection;
-strong authentication; secrets outside source code; dedicated automation
-identities; least privilege; dedicated warehouses where appropriate;
-version-controlled SQL; peer review; prechecks; account/region/role
-verification; post-change validation; recovery planning before
-destructive work; exit-code handling; relevant query IDs; protected
-logs; tracked CLI versions; methodical SnowSQL migration.
+Pin client versions, keep authentication material outside Git and require scoped identities. For each deployment, retain the approved artifact, target, query identifiers, validation evidence and recovery decision in protected records.
 
 ## 71.111 SRE/DBRE CLI Checklist
 
@@ -1033,53 +921,28 @@ Install CLI → Create Connection → Secure Authentication → Test
 Connection → Verify Account/Region/Role → Execute Precheck → Execute SQL
 → Validate → Capture Result → Monitor.
 
-## 71.113 Key Takeaways
+## 71.113 Key takeaways
 
-1.  Snowflake CLI is the preferred command-line client for new work.
-2.  SnowSQL is a legacy client.
-3.  Existing SnowSQL automation still needs operational support.
-4.  Learn both during the migration period.
-5.  Use named connections.
-6.  Separate dev, staging, and production.
-7.  Explicitly select production connections.
-8.  Never hard-code passwords.
-9.  Protect authentication material.
-10. Prefer stronger automation authentication where appropriate.
-11. Use dedicated service identities.
-12. Apply least privilege.
-13. Avoid ACCOUNTADMIN for routine automation.
-14. Verify account before production changes.
-15. Verify region.
-16. Verify role.
-17. Verify warehouse.
-18. Use version-controlled SQL files.
-19. Separate precheck/change/validation/recovery.
-20. Check command exit status.
-21. Use structured output for automation.
-22. Protect logs from secrets.
-23. Capture query IDs where useful.
-24. Test automation outside production first.
-25. Use CLI health checks for operations.
-26. Protect destructive changes with explicit prechecks.
-27. Verify recovery options before destructive data operations.
-28. Do not blindly convert SnowSQL scripts.
-29. Test migrated automation end to end.
-30. Track CLI versions in production.
+A connection test verifies access. A context comparison verifies the session. A result assertion verifies a specific workload. A production release also needs independent authorization and a recovery path.
 
-## 71.114 Chapter Completion Checklist
+## 71.114 Chapter completion checklist
 
-After completing this chapter, you should be able to explain Snowflake
-CLI and SnowSQL; understand migration direction; install/inspect CLI;
-create/list/test connections; secure credentials; choose authentication;
-apply least privilege; verify session context; execute
-direct/file/multiple/stdin/interactive SQL; design production file
-workflows; use structured output/variables; understand transaction
-considerations; build health checks; investigate query history; build
-controlled changes/environment separation/automation/CI-CD/logging;
-troubleshoot connections and CLI; operate legacy SnowSQL; migrate
-SnowSQL safely; use Windows/PowerShell/Linux; build SRE automation;
-protect destructive changes; execute
-setup/change/troubleshooting/migration runbooks; and apply production
-standards.
+- [ ] Explain which configuration file supplies the effective profile.
+- [ ] Compare read-only results from both clients and document any output differences.
+- [ ] Demonstrate a failed command, a context mismatch and an incorrect total in a sandbox.
+- [ ] Explain why a later CLI process cannot roll back committed DDL.
+- [ ] Distinguish a historical query report from a sample of running statements.
 
-**Chapter 71 --- SnowSQL & Snowflake CLI: Complete**
+### Snowflake references
+
+- [SQL command options](https://docs.snowflake.com/en/developer-guide/snowflake-cli/command-reference/sql-commands/sql)
+- [Connection configuration](https://docs.snowflake.com/en/developer-guide/snowflake-cli/connecting/configure-connections)
+- [SnowSQL migration](https://docs.snowflake.com/en/user-guide/snowsql-migrate)
+- [Information Schema query history](https://docs.snowflake.com/en/sql-reference/functions/query_history)
+- [Installation](https://docs.snowflake.com/en/developer-guide/snowflake-cli/installation/installation)
+- [Transactions](https://docs.snowflake.com/en/sql-reference/transactions)
+- [Adding a connection](https://docs.snowflake.com/en/developer-guide/snowflake-cli/command-reference/connection-commands/add-connection)
+- [Using SnowSQL](https://docs.snowflake.com/en/user-guide/snowsql-use)
+- [Account Usage query history](https://docs.snowflake.com/en/sql-reference/account-usage/query_history)
+
+[Previous — Disaster recovery runbook](70-snowflake-disaster-recovery-runbook-testing.md) · [Next — Python Connector and Snowpark](72-snowflake-python-connector-snowpark.md)
