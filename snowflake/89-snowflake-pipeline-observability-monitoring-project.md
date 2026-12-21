@@ -1,8 +1,8 @@
 # Chapter 89 — Snowflake Pipeline Observability & Monitoring Project
 
-## 1. Project Goal
+## 89.1 Project Goal
 
-Build a production-ready observability framework for Snowflake data pipelines.
+Build a production-oriented observability framework for Snowflake data pipelines.
 
 By the end of this project, you will be able to answer:
 
@@ -20,50 +20,22 @@ By the end of this project, you will be able to answer:
 
 This project builds on the ingestion, CDC, and data-quality pipelines from Chapters 86–88.
 
----
+## 89.2 Architecture and lab scope
 
-## 2. Target Architecture
+This standalone lab uses synthetic telemetry. You can build the views without deploying the pipelines from Chapters 86–88. The task, stream and account history examples are optional diagnostics for authorized environments.
 
-```text
-Source / Landing
-      |
-      v
-Ingestion Pipeline
-      |
-      v
-CDC / Incremental Processing
-      |
-      v
-Curated Tables
-      |
-      +--------------------+
-      |                    |
-      v                    v
-Data Quality          Pipeline Metrics
-      |                    |
-      +---------+----------+
-                |
-                v
-       Observability Schema
-                |
-        +-------+-------+
-        |               |
-        v               v
- Monitoring Views   Alert Queries
-        |               |
-        +-------+-------+
-                |
-                v
-          SRE / DBRE
-```
+| Evidence | Question it answers | Where to look |
+| --- | --- | --- |
+| Registry and scheduler calendar | What should have run? | Expected frequency, eligible slots and deadlines |
+| Attempt history | What started and finished? | Run ID, status, duration and row counters |
+| Source and target observations | Is delivery current? | Collector time and committed watermarks |
+| Data quality (DQ) evidence | Did this candidate pass its required rules? | Pipeline attempt, candidate, rule revision and validation run |
+| Snowflake metadata | What delayed or failed? | Task history, stream status, query IDs and metering |
+| Independent monitoring | Is the monitoring path working? | Collector heartbeat and notification receipts |
 
-We will combine custom telemetry with Snowflake operational metadata.
+Use one session for the setup and sample run. If the sample ages out while you read, use the recovery exercise in section 89.50 to create fresh evidence. The views generate alert candidates. Notification delivery requires a separate integration.
 
-This chapter is a standalone synthetic monitoring lab. It does not create the actual ingestion, CDC or DQ pipelines, nor send external notifications. Integrations are illustrative adapters with explicit prerequisites. For production, use independent scheduler/collector heartbeat, durable telemetry and an alert delivery path that survives pipeline failure.
-
----
-
-## 3. Observability Dimensions
+## 89.3 Observability Dimensions
 
 A production pipeline should be observable across several dimensions.
 
@@ -81,34 +53,36 @@ A production pipeline should be observable across several dimensions.
 
 Observability should describe pipeline behavior rather than only infrastructure state.
 
----
+## 89.4 Create the project environment
 
-## 4. Create the Project Environment
+Use an authorized setup role, synthetic telemetry and unused sandbox names. Replace CH89_LAB and CH89_MONITOR_WH consistently. Verify the account, region and role first. Stop if the context is wrong, any object already exists or a transaction is open.
 
 ```sql
-USE ROLE SYSADMIN;
+SELECT CURRENT_ORGANIZATION_NAME(), CURRENT_ACCOUNT_NAME(), CURRENT_REGION(),
+       CURRENT_ROLE(), CURRENT_TRANSACTION();
+SHOW PARAMETERS LIKE 'AUTOCOMMIT' IN SESSION;
+```
 
-CREATE DATABASE IF NOT EXISTS PIPELINE_LAB;
-CREATE SCHEMA IF NOT EXISTS PIPELINE_LAB.OBSERVABILITY;
+Use a dedicated session with AUTOCOMMIT enabled and a bounded credit budget. Run each setup statement once and stop on failure.
 
-CREATE WAREHOUSE IF NOT EXISTS PIPELINE_MONITOR_WH
+```sql
+CREATE DATABASE CH89_LAB;
+CREATE SCHEMA CH89_LAB.OBSERVABILITY;
+CREATE WAREHOUSE CH89_MONITOR_WH
     WAREHOUSE_SIZE = 'XSMALL'
     AUTO_SUSPEND = 60
     AUTO_RESUME = TRUE
     INITIALLY_SUSPENDED = TRUE;
 
-USE WAREHOUSE PIPELINE_MONITOR_WH;
-USE DATABASE PIPELINE_LAB;
+USE WAREHOUSE CH89_MONITOR_WH;
+USE DATABASE CH89_LAB;
 USE SCHEMA OBSERVABILITY;
+SELECT CURRENT_DATABASE(), CURRENT_SCHEMA(), CURRENT_WAREHOUSE();
 ```
 
-For production, use your organization's role hierarchy rather than routinely operating as `SYSADMIN`.
+The remaining unqualified objects belong to CH89_LAB.OBSERVABILITY. Recheck context after any reconnect. Runtime dashboard readers need access only to approved views. Account Usage and task history require their own visibility checks.
 
-Use a fresh uniquely named authorized sandbox, substitute names consistently, and verify account/region/role. SYSADMIN is a setup example only, not a dashboard runtime identity. Use bounded credits and synthetic telemetry; do not deploy these views over shared production monitoring objects. Account Usage and task history queries require separately authorized visibility.
-
----
-
-## 5. Pipeline Registry
+## 89.5 Pipeline Registry
 
 Create a registry containing the pipelines we want to monitor.
 
@@ -120,7 +94,7 @@ CREATE TABLE PIPELINE_REGISTRY (
     EXPECTED_FREQUENCY_MIN NUMBER,
     FRESHNESS_SLO_MIN      NUMBER,
     MAX_RUNTIME_MIN        NUMBER,
-    ENABLED                BOOLEAN DEFAULT TRUE,
+    ENABLED                BOOLEAN NOT NULL DEFAULT TRUE,
     REQUIRES_FRESHNESS     BOOLEAN NOT NULL DEFAULT TRUE,
     REQUIRES_DQ            BOOLEAN NOT NULL DEFAULT TRUE,
     MAX_TELEMETRY_AGE_MIN  NUMBER NOT NULL DEFAULT 10,
@@ -145,16 +119,15 @@ The registry becomes the operational contract for each pipeline.
 
 For this lab all three sample pipelines are modeled as periodic heartbeat-producing jobs that require freshness and DQ evidence. A stream-triggered task can legitimately skip idle intervals: for that design, monitor scheduler heartbeat separately from business executions and define freshness against expected source arrivals, not a universal interval of successful DML. Maintain one registry row per unique pipeline; Snowflake standard-table PRIMARY KEY is not enforced. Validate nonnull positive thresholds, enablement and ownership under controlled deployment; distinguish onboarding grace periods from missing telemetry.
 
----
-
-## 6. Pipeline Run History
+## 89.6 Pipeline Run History
 
 Create a central table for pipeline executions.
 
 ```sql
 CREATE TABLE PIPELINE_RUN_HISTORY (
-    RUN_ID              VARCHAR,
-    PIPELINE_NAME       VARCHAR,
+    RUN_ID              VARCHAR NOT NULL,
+    CANDIDATE_ID        VARCHAR,
+    PIPELINE_NAME       VARCHAR NOT NULL,
     START_TIME          TIMESTAMP_LTZ,
     END_TIME            TIMESTAMP_LTZ,
     STATUS              VARCHAR,
@@ -185,38 +158,23 @@ Do not depend only on task history. Custom run telemetry provides business-level
 
 NULL row counts represent unknown/not reported, not zero. Capture actual counters, attempt ID, logical batch ID, source-effective watermark, task/query IDs and scheduled slot where appropriate. One run can have multiple query IDs; store a child mapping for production. A standard table does not enforce uniqueness of RUN_ID; allocate once and serialize state transitions. Treat terminal PARTIAL and failed/canceled attempts according to explicit policy.
 
----
+## 89.7 Record a pipeline start
 
-## 7. Record Pipeline Start
-
-Generate a run identifier before processing.
+Create one attempt ID and a separate candidate identity. In production use the immutable version assigned by the producing pipeline. The synthetic candidate label below is local to the exercise.
 
 ```sql
 SET RUN_ID = UUID_STRING();
+SET CANDIDATE_ID = UUID_STRING();
 
-INSERT INTO PIPELINE_RUN_HISTORY (
-    RUN_ID,
-    PIPELINE_NAME,
-    START_TIME,
-    STATUS,
-    WAREHOUSE_NAME
-)
-VALUES (
-    $RUN_ID,
-    'CUSTOMER_CDC',
-    CURRENT_TIMESTAMP(),
-    'RUNNING',
-    CURRENT_WAREHOUSE()
-);
+INSERT INTO PIPELINE_RUN_HISTORY
+    (RUN_ID, CANDIDATE_ID, PIPELINE_NAME, START_TIME, STATUS, WAREHOUSE_NAME)
+VALUES ($RUN_ID, $CANDIDATE_ID, 'CUSTOMER_CDC', CURRENT_TIMESTAMP(),
+        'RUNNING', CURRENT_WAREHOUSE());
 ```
 
-The same `RUN_ID` should follow the pipeline through processing, validation, and incident investigation.
+Retain both IDs through section 89.29. Commit start evidence independently of business writes so operators can see an active attempt. A retry receives a new run ID. Reuse a candidate ID only when evaluating the same immutable version.
 
-This is synthetic telemetry using a dedicated session, with no open pipeline transaction. In production, commit a start/heartbeat record independently so it remains visible during processing, or use an external orchestrator. Do not perform an incidental COMMIT of business DML just to publish telemetry. Hold a durable execution claim and create one run record per attempt.
-
----
-
-## 8. Record Successful Completion
+## 89.8 Record Successful Completion
 
 After processing completes:
 
@@ -228,79 +186,56 @@ SET
     ROWS_READ = 10000,
     ROWS_INSERTED = 500,
     ROWS_UPDATED = 9200,
-    ROWS_DELETED = 300
-WHERE RUN_ID = $RUN_ID
-  AND STATUS = 'RUNNING';
+    ROWS_DELETED = 300,
+    ROWS_REJECTED = 0
+WHERE RUN_ID = $RUN_ID AND PIPELINE_NAME = 'CUSTOMER_CDC'
+  AND STATUS = 'RUNNING' AND END_TIME IS NULL;
 ```
 
 Runtime can be derived from `START_TIME` and `END_TIME` rather than stored independently.
 
-The counters above are fabricated demo values. Update exactly one active run; if zero/multiple records match, fail monitoring validation. In production only write SUCCESS when the durable target commit and applicable reconciliation/DQ gates are known to have passed. Record query IDs and actual affected rows immediately; don't mark ambiguous commit or telemetry failure as success. Preserve retries under fresh attempt IDs.
+The counters above are fabricated demo values. The lab simulates the gate evidence later in section 89.29. Keep the same session open. Update exactly one active run; if zero/multiple records match, fail monitoring validation. In production only write SUCCESS when the durable target commit and applicable reconciliation/DQ gates are known to have passed. Record query IDs and actual affected rows immediately; don't mark ambiguous commit or telemetry failure as success. Preserve retries under fresh attempt IDs.
 
----
+## 89.9 Record a known failure
 
-## 9. Record Pipeline Failure
-
-A failure must be recorded outside a transaction that will be rolled back. For a procedure that controls its own transaction, first roll back its business DML (and stream consumption if applicable), then write failure telemetry in a separate committed scope. For an external orchestrator use its independent telemetry session. Example fragment, not a standalone SQL statement:
+After confirming a rollback, use an independent telemetry session or a separate transaction owned by the procedure. Save the exception code before issuing more SQL. The following example is a template for a different, failed attempt. Do not apply it to the successful sample.
 
 ```sql
--- Within a Snowflake Scripting exception handler, after
--- confirming the procedure owns the active transaction:
--- V_ERROR_CODE := SQLCODE;
--- ROLLBACK;
--- BEGIN TRANSACTION;
+-- Supply the failed attempt ID in the independent telemetry session.
 -- UPDATE PIPELINE_RUN_HISTORY
--- SET END_TIME = CURRENT_TIMESTAMP(), STATUS = 'FAILED',
---     ERROR_CODE = TO_VARCHAR(:V_ERROR_CODE),
---     ERROR_MESSAGE = 'Processing failed; inspect restricted query history'
--- WHERE RUN_ID = :V_RUN_ID AND STATUS = 'RUNNING';
--- COMMIT;
--- RAISE;
+-- SET end_time = CURRENT_TIMESTAMP(), status = 'FAILED',
+--     error_code = 'PROCESSING_FAILURE'
+-- WHERE pipeline_name = 'CUSTOMER_CDC' AND run_id = $failed_run_id
+--   AND status = 'RUNNING' AND end_time IS NULL;
 ```
 
-The start record must already be durable. Capture the exception code before other SQL, check one-row update and rethrow. Never issue an unconditional ROLLBACK of a caller's transaction scope. Do not store raw SQLERRM or PHI in shared telemetry. If commit outcome is unknown, reconcile durable target and audit state before retrying; if failure logging itself fails, alert on missing/stale telemetry. See Chapter 87 for scoped transactional CDC.
+Require exactly one affected row and propagate the original failure. If the commit outcome is uncertain, reconcile the target, audit and offset before assigning a terminal status or retrying. Alert independently when the telemetry write fails. Keep raw exception text and customer data out of shared dashboards.
 
----
+## 89.10 Measure valid runtimes
 
-## 10. Pipeline Runtime View
-
-Create a reusable monitoring view.
+An unfinished attempt should accrue time only while its status is RUNNING. A completed attempt with no end time needs investigation. This view returns NULL for invalid timings and uses milliseconds to preserve short durations.
 
 ```sql
 CREATE VIEW V_PIPELINE_RUNS AS
-SELECT
-    RUN_ID,
-    PIPELINE_NAME,
-    START_TIME,
-    END_TIME,
-    STATUS,
-    DATEDIFF('second', START_TIME, COALESCE(END_TIME, CURRENT_TIMESTAMP()))
-        AS RUNTIME_SECONDS,
-    ROWS_READ,
-    ROWS_INSERTED,
-    ROWS_UPDATED,
-    ROWS_DELETED,
-    ROWS_REJECTED,
-    ERROR_CODE,
-    ERROR_MESSAGE,
-    QUERY_ID,
-    WAREHOUSE_NAME
+SELECT run_id, candidate_id, pipeline_name, start_time, end_time, status,
+       CASE
+         WHEN start_time IS NULL OR start_time > CURRENT_TIMESTAMP() THEN NULL
+         WHEN status = 'RUNNING' AND end_time IS NULL
+           THEN DATEDIFF('millisecond', start_time, CURRENT_TIMESTAMP()) / 1000.0
+         WHEN status IN ('SUCCESS','FAILED','PARTIAL','SKIPPED')
+              AND end_time BETWEEN start_time AND CURRENT_TIMESTAMP()
+           THEN DATEDIFF('millisecond', start_time, end_time) / 1000.0
+       END AS runtime_seconds,
+       rows_read, rows_inserted, rows_updated, rows_deleted, rows_rejected,
+       error_code, query_id, warehouse_name
 FROM PIPELINE_RUN_HISTORY;
+
+SELECT * FROM V_PIPELINE_RUNS ORDER BY start_time DESC NULLS LAST LIMIT 50;
 ```
 
-Query it:
+Runtime covers pipeline wall time. Compare with Snowflake execution and queuing separately. A NULL runtime should remain visible as a telemetry issue.
 
-```sql
-SELECT *
-FROM V_PIPELINE_RUNS
-ORDER BY START_TIME DESC;
-```
-
-Running duration advances with current time, but a finished run must have a valid end time. An invalid terminal row (missing end, end before start, future timestamp) is telemetry corruption, not a healthy run. Runtime as displayed includes wall-clock pipeline work; it is not warehouse execution time or billed duration.
-
----
-
-## 11. Latest Pipeline Status
+## 89.11 Latest Pipeline Status
 
 Operations teams usually care first about the latest execution.
 
@@ -314,7 +249,7 @@ QUALIFY ROW_NUMBER() OVER (
 ) = 1;
 ```
 
-Check all pipelines:
+Check pipelines with observed attempts.
 
 ```sql
 SELECT
@@ -323,16 +258,14 @@ SELECT
     START_TIME,
     END_TIME,
     RUNTIME_SECONDS,
-    ERROR_MESSAGE
+    ERROR_CODE
 FROM V_LATEST_PIPELINE_STATUS
 ORDER BY PIPELINE_NAME;
 ```
 
 RUN_ID is a deterministic tie-breaker, not a chronological sequence; use an authoritative attempt sequence when simultaneous starts are meaningful. The latest-run view only contains pipelines with history; the registry-driven health view includes never-run pipelines. Monitor last successful completion separately from latest attempt.
 
----
-
-## 12. Freshness Monitoring
+## 89.12 Freshness Monitoring
 
 Pipeline success does not guarantee fresh data. Store independent source and applied-source watermark observations, with collection timestamp and a unique sample ID. The synthetic values below are unrelated to any real customer data.
 
@@ -355,9 +288,7 @@ VALUES (
 
 In the production adapter, collect upstream latest expected committed event/version independently from the target's applied source watermark at a comparable observation boundary. Use durable pipeline control metrics for deletes, late events and no-change periods. The lab timestamp values illustrate 2 minutes source age and 4 minutes target age at observation, with a 2-minute timestamp gap. Do not use MAX(UPDATED_AT) from the same target twice; the actual Chapter 88 table has UPDATED_AT, not EVENT_TS. A maximum timestamp alone does not prove all intermediate changes were processed. Timestamp metrics are approximations; prefer authoritative sequence/watermark and expected-arrival checks.
 
----
-
-## 13. Freshness SLO View
+## 89.13 Freshness SLO View
 
 Use registry-driven coverage, explicit unknown states and freshness recalculated relative to current time:
 
@@ -400,9 +331,7 @@ SELECT * FROM V_PIPELINE_FRESHNESS_STATUS;
 
 For the continuously delivered timestamp model, future/inconsistent timestamps or missing observations are not healthy; distinguish a stale collector from an actual stale dataset. Recalculate age instead of using a frozen sample's original lag. If a pipeline legitimately has no new events for longer than SLO, define a different expected-arrival/heartbeat contract rather than suppressing alerts arbitrarily.
 
----
-
-## 14. Detect Missing Pipeline Runs
+## 89.14 Detect Missing Pipeline Runs
 
 A pipeline can fail silently if it simply stops running.
 
@@ -433,9 +362,7 @@ Using `2 × expected frequency` is only a sample policy. Tune it to your schedul
 
 HEALTHY in this view only means a run/heartbeat started within the example grace window. It does not mean the run completed successfully. For event-triggered pipelines, send independent heartbeat/events or compare expected scheduler slots; do not page simply because the stream was legitimately empty. Distinguish disabled pipelines and maintenance windows from missing runs.
 
----
-
-## 15. Long-Running Pipeline Detection
+## 89.15 Long-Running Pipeline Detection
 
 ```sql
 CREATE VIEW V_LONG_RUNNING_PIPELINES AS
@@ -457,9 +384,7 @@ This catches pipelines that started but never completed normally.
 
 A stale RUNNING row may indicate collector failure or a completed job whose status was never updated. Inspect live task/query state before cancellation, rollback or retry. Check all running attempts, not only the newest.
 
----
-
-## 16. Throughput Monitoring
+## 89.16 Throughput Monitoring
 
 Calculate pipeline throughput.
 
@@ -475,35 +400,30 @@ SELECT
     ) AS ROWS_PER_SECOND
 FROM V_PIPELINE_RUNS
 WHERE STATUS = 'SUCCESS'
+  AND ROWS_READ >= 0 AND RUNTIME_SECONDS > 0
 ORDER BY START_TIME DESC;
 ```
 
 A pipeline may remain successful while throughput steadily degrades. That makes throughput a valuable early-warning signal.
 
----
+## 89.17 Build a throughput baseline
 
-## 17. Throughput Baseline
-
-Create a rolling baseline.
+Compare successful attempts of similar size and workload mix. Keep zero processed rows when the measurement is real. Exclude missing counts, negative counts and nonpositive durations.
 
 ```sql
-SELECT
-    PIPELINE_NAME,
-    AVG(ROWS_READ / NULLIF(RUNTIME_SECONDS, 0)) AS AVG_ROWS_PER_SECOND,
-    MEDIAN(ROWS_READ / NULLIF(RUNTIME_SECONDS, 0)) AS MEDIAN_ROWS_PER_SECOND
+SELECT pipeline_name, COUNT(*) AS measured_runs,
+       AVG(rows_read / runtime_seconds) AS mean_run_rate,
+       MEDIAN(rows_read / runtime_seconds) AS median_run_rate,
+       SUM(rows_read) / NULLIF(SUM(runtime_seconds), 0) AS duration_weighted_rate
 FROM V_PIPELINE_RUNS
-WHERE STATUS = 'SUCCESS'
-  AND START_TIME >= DATEADD('day', -7, CURRENT_TIMESTAMP())
-GROUP BY PIPELINE_NAME;
+WHERE status = 'SUCCESS' AND rows_read >= 0 AND runtime_seconds > 0
+  AND start_time >= DATEADD('day', -7, CURRENT_TIMESTAMP())
+GROUP BY pipeline_name;
 ```
 
-Compare current throughput with historical behavior before concluding that a pipeline is slow.
+A 10-second run reading 100 rows and a 90-second run reading 1,800 rows have rates of 10 and 20 rows per second. Their mean is 15. The duration-weighted rate is 19. Overlapping attempts require a separate wall-clock throughput measurement.
 
-Calculate only for successful runs with known counts and positive durations; exclude NULL/invalid durations and compare equivalent data volume, cache state and workload. The average of per-run rates weights each run equally; total rows divided by total run seconds weights by runtime. Record sample counts.
-
----
-
-## 18. Failure Rate
+## 89.18 Failure Rate
 
 Compute reliability on observed terminal execution attempts, excluding RUNNING and separately reporting skipped runs:
 
@@ -523,9 +443,7 @@ GROUP BY PIPELINE_NAME;
 
 COUNT_IF can return NULL for no matches; COALESCE produces zero counts, while a zero denominator returns NULL (not 0% failure). This is an attempt failure rate, not a scheduled-run SLO. Count canceled, timed-out or unknown outcomes according to the declared taxonomy; alert on unexplained missing telemetry. Retried attempts may differ from logical batch outcomes.
 
----
-
-## 19. Snowflake Task Monitoring
+## 89.19 Snowflake Task Monitoring
 
 Snowflake exposes task execution history through metadata functions and Account Usage.
 
@@ -539,7 +457,6 @@ SELECT
     QUERY_START_TIME,
     COMPLETED_TIME,
     ERROR_CODE,
-    ERROR_MESSAGE,
     QUERY_ID
 FROM TABLE(
     INFORMATION_SCHEMA.TASK_HISTORY(
@@ -555,37 +472,23 @@ ORDER BY SCHEDULED_TIME DESC;
 
 The table function includes recent history and may include future scheduled runs if no end range is specified. Limit and task filters apply before outer WHERE, so scope by DATABASE_NAME, SCHEMA_NAME, TASK_NAME (unqualified) or task graph on busy accounts. Track failed, canceled, skipped and running outcomes separately; task WHEN false is often intentional. Visibility depends on privileges. Correlate retries to scheduled slot/graph run rather than counting every history record as a unique logical execution.
 
----
+## 89.20 Investigate failed and canceled tasks
 
-## 20. Failed Tasks
+The table function can select errors before the result limit. Keep the returned state to distinguish failures, automatic suspension and cancellations.
 
 ```sql
-SELECT
-    NAME,
-    STATE,
-    SCHEDULED_TIME,
-    QUERY_ID,
-    ERROR_CODE,
-    ERROR_MESSAGE
-FROM TABLE(
-    INFORMATION_SCHEMA.TASK_HISTORY(
-        SCHEDULED_TIME_RANGE_START => DATEADD('hour', -24, CURRENT_TIMESTAMP()),
-        SCHEDULED_TIME_RANGE_END => CURRENT_TIMESTAMP(),
-        ERROR_ONLY => TRUE,
-        RESULT_LIMIT => 1000
-    )
-)
-WHERE STATE = 'FAILED'
-ORDER BY SCHEDULED_TIME DESC;
+SELECT database_name, schema_name, name, state, scheduled_time, query_id, error_code
+FROM TABLE(INFORMATION_SCHEMA.TASK_HISTORY(
+    SCHEDULED_TIME_RANGE_START => DATEADD('hour', -24, CURRENT_TIMESTAMP()),
+    SCHEDULED_TIME_RANGE_END => CURRENT_TIMESTAMP(),
+    ERROR_ONLY => TRUE, RESULT_LIMIT => 10000
+))
+ORDER BY scheduled_time DESC;
 ```
 
-Capture the `QUERY_ID`; it is one of the most useful identifiers during Snowflake incident analysis.
+Narrow the range or specify the unqualified task name plus database and schema if the limit is reached. Investigate skipped runs separately. Use the query ID for restricted follow-up.
 
-ERROR_ONLY narrows the function results; WHERE STATE = 'FAILED' is still a failed-state view, not a complete view of canceled/skipped/timed-out outcomes. Keep raw ERROR_MESSAGE access restricted and capture sanitized error codes for dashboards.
-
----
-
-## 21. Task Runtime Analysis
+## 89.21 Task Runtime Analysis
 
 ```sql
 SELECT
@@ -611,87 +514,52 @@ Watch for increasing runtime even when tasks still succeed.
 
 For ongoing runs COMPLETED_TIME may be NULL: keep those as unknown completed duration and use a separate live elapsed calculation. Compare queue/start delay separately from task execution duration.
 
----
+## 89.22 Inspect CDC backlog
 
-## 22. Stream Backlog Monitoring
-
-For CDC pipelines, monitor whether a stream contains unconsumed change records.
+These optional examples use the Chapter 87 lab. Confirm the actual authorized stream name before running them. Skip this section if only the monitoring sandbox exists.
 
 ```sql
--- Example only; substitute the actual authorized stream from Chapter 87.
--- SELECT SYSTEM$STREAM_HAS_DATA('DAP.L1.EMPI_SOURCE_STREAM');
+SELECT SYSTEM$STREAM_HAS_DATA('CH87_LAB.L1.EMPI_SOURCE_STREAM');
+SELECT * FROM TABLE(SYSTEM$STREAM_BACKLOG('CH87_LAB.L1.EMPI_SOURCE_STREAM'));
 ```
 
-This returns whether the stream currently contains change data.
-
-It does **not** tell you the exact backlog size.
-
-When operationally safe, a stream can also be queried to inspect pending records:
+The first function can return TRUE when there are zero net rows. The second describes unconsumed table versions. To measure current net delta records when scan cost is acceptable, use a read-only count.
 
 ```sql
--- SELECT COUNT(*) AS PENDING_CHANGE_ROWS
--- FROM DAP.L1.EMPI_SOURCE_STREAM;
+SELECT COUNT(*) AS pending_delta_rows FROM CH87_LAB.L1.EMPI_SOURCE_STREAM;
 ```
 
-Remember that stream semantics and consumption are transaction-dependent. Monitoring queries should be designed so they do not accidentally alter pipeline behavior.
+A standard stream can represent an update with two rows and collapse intervening edits. Pending rows do not measure elapsed lag. SELECT leaves the offset in place. Never issue consuming DML just to inspect a backlog.
 
-The lab does not create this stream. For an authorized existing stream, SYSTEM$STREAM_HAS_DATA is a boolean hint and can return true for zero net rows; SELECT does not advance the stream offset. COUNT can be expensive and returns delta records, not upstream event count or exact processing lag. SYSTEM$STREAM_BACKLOG can provide estimated changes by source table version where supported; do not consume/discard data solely to inspect backlog. See Chapter 87 for correct transactional consumption.
+## 89.23 Stream staleness risk
 
----
-
-## 23. Stream Staleness Risk
-
-Inspect stream metadata.
+Use the same source schema as the previous check.
 
 ```sql
-SHOW STREAMS IN DATABASE PIPELINE_LAB;
+SHOW STREAMS LIKE 'EMPI_SOURCE_STREAM' IN SCHEMA CH87_LAB.L1;
 ```
 
-Then inspect the result if needed:
+Verify the exact name and review STALE and STALE_AFTER. An empty result can reflect permissions. If the stream is stale, stop normal consumption, preserve evidence and follow Chapter 87 to restore an aligned source and target boundary. Recreating a stream immediately can skip outstanding changes.
+
+## 89.24 Trace a pipeline query
+
+Use the query ID recorded by the driver or task. Replace the placeholder with an actual ID. A monitoring warehouse may be entirely separate from the pipeline warehouse.
 
 ```sql
-SELECT *
-FROM TABLE(RESULT_SCAN(LAST_QUERY_ID()));
+SELECT query_id, warehouse_name, start_time, end_time, execution_status,
+       total_elapsed_time, error_code
+FROM TABLE(INFORMATION_SCHEMA.QUERY_HISTORY(
+    END_TIME_RANGE_START => DATEADD('hour', -1, CURRENT_TIMESTAMP()),
+    RESULT_LIMIT => 10000, INCLUDE_CLIENT_GENERATED_STATEMENT => TRUE
+))
+WHERE query_id = '<pipeline_query_id>';
 ```
 
-Pay particular attention to stream staleness metadata such as `stale_after`.
+The function includes ongoing queries when the end bound is omitted. Outer filtering follows the result limit. Adjust the time range and verify visibility before treating an absent row as evidence. Account Usage query history may lag 45 minutes. Keep SQL text and raw error messages restricted.
 
-A stream that is not consumed before its retention window is exceeded can become stale and may require recreation or pipeline recovery.
+## 89.25 Query Performance Signals
 
-STALE_AFTER is a predicted boundary, not guaranteed recoverability. If stale, preserve the old offset/evidence where possible; stop normal processing and recover from a durable source or aligned snapshot before creating a stream at a validated boundary. Never recreate a live stream just to clear the alert. RESULT_SCAN(LAST_QUERY_ID()) must immediately follow SHOW in the same session.
-
----
-
-## 24. Query History for Pipeline Investigation
-
-```sql
-SELECT
-    QUERY_ID,
-    QUERY_TEXT,
-    USER_NAME,
-    ROLE_NAME,
-    WAREHOUSE_NAME,
-    START_TIME,
-    END_TIME,
-    TOTAL_ELAPSED_TIME,
-    EXECUTION_STATUS,
-    ERROR_CODE,
-    ERROR_MESSAGE
-FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
-WHERE START_TIME >= DATEADD('hour', -2, CURRENT_TIMESTAMP())
-  AND WAREHOUSE_NAME = 'PIPELINE_MONITOR_WH'
-ORDER BY START_TIME DESC;
-```
-
-For very recent queries, Information Schema query-history functions can be preferable because Account Usage has latency.
-
-ACCOUNT_USAGE.QUERY_HISTORY can lag up to 45 minutes; use recent Information Schema functions and Snowsight, subject to access/result limits, for current impact. The example warehouse filter is suitable for monitoring workload queries only, not necessarily ingestion or CDC. Correlate actual pipeline query IDs, source task/run and dedicated warehouse or query tags. Do not expose QUERY_TEXT or raw ERROR_MESSAGE in broad dashboards; redact sensitive values.
-
----
-
-## 25. Query Performance Signals
-
-Useful fields from query history include:
+Substitute the exact pipeline warehouse name for the placeholder. Sections 89.26–89.27 measure the monitoring warehouse itself unless you substitute a different warehouse. Review these query-history fields.
 
 ```text
 TOTAL_ELAPSED_TIME
@@ -713,6 +581,10 @@ Example:
 SELECT
     QUERY_ID,
     TOTAL_ELAPSED_TIME,
+    COMPILATION_TIME,
+    QUEUED_PROVISIONING_TIME,
+    QUEUED_REPAIR_TIME,
+    TRANSACTION_BLOCKED_TIME,
     EXECUTION_TIME,
     QUEUED_OVERLOAD_TIME,
     BYTES_SCANNED,
@@ -720,17 +592,16 @@ SELECT
     BYTES_SPILLED_TO_REMOTE_STORAGE
 FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
 WHERE START_TIME >= DATEADD('hour', -6, CURRENT_TIMESTAMP())
-  AND WAREHOUSE_NAME = 'PIPELINE_MONITOR_WH'
-ORDER BY TOTAL_ELAPSED_TIME DESC;
+  AND WAREHOUSE_NAME = '<pipeline_warehouse>'
+ORDER BY TOTAL_ELAPSED_TIME DESC NULLS LAST
+LIMIT 100;
 ```
 
 This helps distinguish execution cost from queuing, scanning, and spill-related symptoms.
 
 Timing values are milliseconds; add compilation, provisioning, repair and TRANSACTION_BLOCKED_TIME where appropriate. Queue, blocking and execution require different remediation. BYTES_SCANNED and partition metrics reflect query behavior, not billed warehouse CPU time.
 
----
-
-## 26. Warehouse Load Monitoring
+## 89.26 Warehouse Load Monitoring
 
 ```sql
 SELECT
@@ -743,7 +614,7 @@ SELECT
     AVG_BLOCKED
 FROM SNOWFLAKE.ACCOUNT_USAGE.WAREHOUSE_LOAD_HISTORY
 WHERE START_TIME >= DATEADD('hour', -6, CURRENT_TIMESTAMP())
-  AND WAREHOUSE_NAME = 'PIPELINE_MONITOR_WH'
+  AND WAREHOUSE_NAME = 'CH89_MONITOR_WH'
 ORDER BY START_TIME DESC;
 ```
 
@@ -751,9 +622,7 @@ Repeated queuing can indicate concurrency pressure or warehouse-sizing issues.
 
 Historical warehouse load may lag up to three hours and has five-minute intervals. AVG_RUNNING and queue fields represent query-state time divided by interval duration (average concurrent activity), not CPU percentage. Use recent authorized warehouse load history and application signals for active incident triage.
 
----
-
-## 27. Warehouse Credit Monitoring
+## 89.27 Warehouse Credit Monitoring
 
 ```sql
 SELECT
@@ -765,7 +634,7 @@ SELECT
     CREDITS_USED_CLOUD_SERVICES
 FROM SNOWFLAKE.ACCOUNT_USAGE.WAREHOUSE_METERING_HISTORY
 WHERE START_TIME >= DATEADD('day', -7, CURRENT_TIMESTAMP())
-  AND WAREHOUSE_NAME = 'PIPELINE_MONITOR_WH'
+  AND WAREHOUSE_NAME = 'CH89_MONITOR_WH'
 ORDER BY START_TIME DESC;
 ```
 
@@ -775,87 +644,89 @@ A faster pipeline is not automatically better if its compute consumption increas
 
 Hourly warehouse metering includes idle compute and is delayed up to three hours, with cloud-services fields up to six hours. CREDITS_USED includes gross cloud services before daily billing adjustments; do not treat it as net invoice cost. Warehouse metering does not include every serverless workload. Use METERING_DAILY_HISTORY and approved service-specific views/contract rates to reconcile billed cost.
 
----
-
-## 28. Daily Credit Trend
+## 89.28 Daily Credit Trend
 
 ```sql
 SELECT
     DATE_TRUNC('day', START_TIME) AS USAGE_DAY,
     WAREHOUSE_NAME,
-    SUM(CREDITS_USED) AS TOTAL_CREDITS
+    SUM(CREDITS_USED_COMPUTE) AS COMPUTE_CREDITS,
+    SUM(CREDITS_USED) AS GROSS_CREDITS
 FROM SNOWFLAKE.ACCOUNT_USAGE.WAREHOUSE_METERING_HISTORY
-WHERE START_TIME >= DATEADD('day', -30, CURRENT_TIMESTAMP())
+WHERE START_TIME >= DATEADD('day', -31, CURRENT_DATE())
+  AND START_TIME < DATEADD('day', -1, CURRENT_DATE())
 GROUP BY 1, 2
 ORDER BY 1 DESC, 2;
 ```
 
-Use trends rather than isolated credit values when investigating cost regressions.
+Use a UTC reporting session. This report covers 30 complete days, leaving yesterday out for ingestion delay. Compare similar workloads and reconcile gross credits against daily billing adjustments.
 
 For pipeline-level cost where warehouses are shared, use query-tag/ID attribution through QUERY_ATTRIBUTION_HISTORY (delayed, excludes unallocated idle time and other service charges), plus an explicit idle allocation policy. Do not count all warehouse credits for every pipeline or add attributed credits on top of metered totals. Use complete reporting windows and comparable workload volumes.
 
----
+## 89.29 Correlate data quality with the candidate
 
-## 29. Data Quality Integration
-
-Chapter 88 actually creates DQ.VALIDATION_RUNS and DQ.VALIDATION_RESULTS, not DATA_QUALITY.DQ_VALIDATION_HISTORY. Use a small local adapter table so the standalone observability lab is executable without the other projects:
+Use Chapter 88’s v1 contract for this exercise. The expected count of nine comes from the approved rule set. A collector must verify the nine distinct rule names and the exact candidate before recording a verified result. The standalone fixture simulates this check.
 
 ```sql
 CREATE TABLE DQ_GATE_HISTORY (
-    PIPELINE_NAME VARCHAR NOT NULL,
-    RUN_ID VARCHAR NOT NULL,
-    DQ_RUN_ID VARCHAR NOT NULL,
-    OBSERVED_AT TIMESTAMP_LTZ NOT NULL,
-    GATE_STATUS VARCHAR NOT NULL,
-    EXPECTED_CHECKS NUMBER NOT NULL,
-    TOTAL_CHECKS NUMBER,
-    PASSED_CHECKS NUMBER,
-    FAILED_CHECKS NUMBER
+    pipeline_name VARCHAR NOT NULL,
+    run_id VARCHAR NOT NULL,
+    candidate_id VARCHAR NOT NULL,
+    dq_run_id VARCHAR NOT NULL,
+    ruleset_version VARCHAR NOT NULL,
+    observed_at TIMESTAMP_LTZ NOT NULL,
+    gate_status VARCHAR NOT NULL,
+    total_checks NUMBER,
+    passed_checks NUMBER,
+    failed_checks NUMBER,
+    coverage_verified BOOLEAN NOT NULL
 );
 
--- Synthetic gate evidence for the run created in Sections 7-8.
 INSERT INTO DQ_GATE_HISTORY
-VALUES ('CUSTOMER_CDC', $RUN_ID, UUID_STRING(), CURRENT_TIMESTAMP(),
-        'PASSED', 9, 9, 9, 0);
+VALUES ('CUSTOMER_CDC', $RUN_ID, $CANDIDATE_ID, UUID_STRING(), 'v1',
+        CURRENT_TIMESTAMP(), 'PASSED', 9, 9, 0, TRUE);
 
 CREATE VIEW V_DQ_FAILURES AS
-SELECT PIPELINE_NAME, RUN_ID, DQ_RUN_ID, OBSERVED_AT, GATE_STATUS,
-       EXPECTED_CHECKS, TOTAL_CHECKS, PASSED_CHECKS, FAILED_CHECKS
+SELECT pipeline_name, run_id, candidate_id, dq_run_id, observed_at,
+       ruleset_version, gate_status, total_checks, passed_checks, failed_checks
 FROM DQ_GATE_HISTORY
-WHERE GATE_STATUS <> 'PASSED'
-   OR EXPECTED_CHECKS <= 0
-   OR TOTAL_CHECKS IS DISTINCT FROM EXPECTED_CHECKS
-   OR PASSED_CHECKS IS DISTINCT FROM EXPECTED_CHECKS
-   OR FAILED_CHECKS IS DISTINCT FROM 0;
+WHERE gate_status <> 'PASSED' OR ruleset_version <> 'v1'
+   OR total_checks IS DISTINCT FROM 9 OR passed_checks IS DISTINCT FROM 9
+   OR failed_checks IS DISTINCT FROM 0 OR NOT coverage_verified
+   OR observed_at > CURRENT_TIMESTAMP();
 ```
 
-Run the synthetic INSERT in the same lab session as Section 7 or substitute the exact recorded synthetic run ID; never invent a correlation. Production adapter: link the logical pipeline RUN_ID and immutable candidate/version to the exact DQ RUN_ID returned by Chapter 88, validate the exact approved rule set and scope, and copy the terminal result plus expected rule count. For Chapter 88 v1 the expected count is nine; other pipelines may differ. Never join on latest global DQ run or substitute unrelated PASS. Read actual rule-level FAIL rows from the authorized Chapter 88 VALIDATION_RESULTS by that exact DQ_RUN_ID; keep ERROR runs visible from VALIDATION_RUNS even if no rule results exist. Emit one immutable terminal gate record per pipeline run; missing/duplicate records are telemetry errors. Restrict access to actual DQ details. This step is evidence ingestion, not a quality publication gate; the pipeline must itself block publication on failed/unknown DQ.
+Use the original session variables from section 89.7. The generated DQ UUID is a synthetic stand-in only. A deployed collector must use the exact UUID returned by Chapter 88, inspect its terminal header and rule results, and retain ERROR even if no rule rows exist. Capture one immutable gate record per pipeline attempt. Validate identifier uniqueness at ingestion and restrict writes to the trusted collector.
 
----
+V_DQ_FAILURES inspects records that exist. The next view also detects missing, duplicated or mismatched evidence. Monitoring cannot prevent publication by itself. The producing pipeline must block release before exposing a failed or unverified candidate.
 
-## 30. Unified Pipeline Health View
+## 89.30 Unified Pipeline Health View
 
-Join all required signals and conservatively classify missing telemetry. In this simplified lab a RUNNING attempt is WARNING if it has a previous success and all required signals remain healthy. The last validated pipeline run must have exactly one passing DQ record if DQ is required.
+Join all required signals and conservatively classify missing telemetry. In this simplified lab a RUNNING attempt is WARNING if it has a previous success and all required signals remain healthy. This lab assumes serialized starts with unique timestamps. DQ_CHECKED_RUN_ID identifies the successful attempt with the latest start, even while a new attempt runs. A required gate must match that attempt and candidate. A fresh DQ observation on another candidate cannot satisfy it.
 
 ```sql
 CREATE VIEW V_PIPELINE_HEALTH AS
 WITH LAST_SUCCESS AS (
-    SELECT PIPELINE_NAME, RUN_ID, END_TIME
-    FROM PIPELINE_RUN_HISTORY
-    WHERE STATUS = 'SUCCESS' AND END_TIME IS NOT NULL
+    SELECT PIPELINE_NAME, RUN_ID, CANDIDATE_ID, START_TIME, END_TIME
+    FROM V_PIPELINE_RUNS
+    WHERE STATUS = 'SUCCESS' AND RUNTIME_SECONDS IS NOT NULL
     QUALIFY ROW_NUMBER() OVER (
-        PARTITION BY PIPELINE_NAME ORDER BY END_TIME DESC, RUN_ID DESC
+        PARTITION BY PIPELINE_NAME ORDER BY START_TIME DESC, RUN_ID DESC
     ) = 1
 ), DQ AS (
-    SELECT PIPELINE_NAME, RUN_ID, COUNT(*) AS GATE_COUNT,
-           COALESCE(COUNT_IF(GATE_STATUS = 'PASSED'
-                  AND EXPECTED_CHECKS > 0
-                  AND TOTAL_CHECKS = EXPECTED_CHECKS
-                  AND PASSED_CHECKS = EXPECTED_CHECKS
-                  AND FAILED_CHECKS = 0
-                  AND OBSERVED_AT <= CURRENT_TIMESTAMP()),0) AS PASS_COUNT
-    FROM DQ_GATE_HISTORY
-    GROUP BY 1,2
+    SELECT S.PIPELINE_NAME, S.RUN_ID, COUNT(G.RUN_ID) AS GATE_COUNT,
+           COUNT(CASE WHEN G.GATE_STATUS = 'PASSED'
+                  AND G.CANDIDATE_ID = S.CANDIDATE_ID
+                  AND NULLIF(TRIM(G.CANDIDATE_ID), '') IS NOT NULL
+                  AND NULLIF(TRIM(G.DQ_RUN_ID), '') IS NOT NULL
+                  AND G.RULESET_VERSION = 'v1' AND G.COVERAGE_VERIFIED
+                  AND G.TOTAL_CHECKS = 9 AND G.PASSED_CHECKS = 9
+                  AND G.FAILED_CHECKS = 0
+                  AND G.OBSERVED_AT BETWEEN S.START_TIME AND CURRENT_TIMESTAMP()
+                 THEN 1 END) AS PASS_COUNT
+    FROM LAST_SUCCESS S LEFT JOIN DQ_GATE_HISTORY G
+      ON G.PIPELINE_NAME = S.PIPELINE_NAME AND G.RUN_ID = S.RUN_ID
+    GROUP BY S.PIPELINE_NAME, S.RUN_ID
 ), OVERDUE AS (
     SELECT DISTINCT PIPELINE_NAME FROM V_LONG_RUNNING_PIPELINES
 ), SIGNALS AS (
@@ -864,22 +735,22 @@ WITH LAST_SUCCESS AS (
            L.RUNTIME_SECONDS, R.MAX_RUNTIME_MIN,
            DATEDIFF('minute', L.START_TIME, CURRENT_TIMESTAMP()) AS MINUTES_SINCE_LAST_RUN,
            R.EXPECTED_FREQUENCY_MIN, S.END_TIME AS LAST_SUCCESS_TIME,
-           F.FRESHNESS_STATUS, F.TARGET_LAG_SECONDS,
+           F.OBSERVED_AT AS FRESHNESS_OBSERVED_AT, F.FRESHNESS_STATUS, F.TARGET_LAG_SECONDS,
+           S.RUN_ID AS DQ_CHECKED_RUN_ID,
            CASE WHEN NOT R.REQUIRES_DQ THEN 'NOT_APPLICABLE'
-                WHEN D.GATE_COUNT IS NULL THEN 'UNKNOWN'
+                WHEN COALESCE(D.GATE_COUNT,0) = 0 THEN 'UNKNOWN'
                 WHEN D.GATE_COUNT <> 1 OR D.PASS_COUNT <> 1 THEN 'FAILED'
                 ELSE 'PASSED' END AS DQ_STATUS,
            CASE
+             WHEN R.EXPECTED_FREQUENCY_MIN IS NULL OR R.EXPECTED_FREQUENCY_MIN <= 0
+                  OR R.MAX_RUNTIME_MIN IS NULL OR R.MAX_RUNTIME_MIN <= 0
+                  OR (R.REQUIRES_FRESHNESS AND (R.MAX_TELEMETRY_AGE_MIN <= 0
+                      OR R.FRESHNESS_SLO_MIN IS NULL OR R.FRESHNESS_SLO_MIN <= 0))
+                  THEN 'INVALID_CONFIG'
              WHEN L.RUN_ID IS NULL THEN 'NEVER_RUN'
+             WHEN L.RUNTIME_SECONDS IS NULL THEN 'INVALID_TELEMETRY'
              WHEN L.STATUS = 'FAILED' OR L.STATUS = 'PARTIAL' THEN 'PIPELINE_FAILURE'
              WHEN O.PIPELINE_NAME IS NOT NULL THEN 'LONG_RUNNING'
-             WHEN L.START_TIME IS NULL OR L.START_TIME > CURRENT_TIMESTAMP()
-                  OR L.STATUS IS NULL OR L.STATUS NOT IN ('SUCCESS','RUNNING','SKIPPED')
-                  OR (L.STATUS <> 'RUNNING' AND
-                     (L.END_TIME IS NULL OR L.END_TIME < L.START_TIME
-                      OR L.END_TIME > CURRENT_TIMESTAMP()))
-                  OR (L.STATUS = 'RUNNING' AND L.END_TIME IS NOT NULL)
-                  THEN 'INVALID_TELEMETRY'
              WHEN M.RUN_STATUS IN ('MISSING_RUN','NEVER_RUN','INVALID_TELEMETRY')
                   THEN 'MISSING_RUN'
              WHEN S.END_TIME IS NULL THEN 'NO_SUCCESS'
@@ -892,7 +763,7 @@ WITH LAST_SUCCESS AS (
                   THEN 'DQ_FAILED_OR_UNKNOWN'
              WHEN L.STATUS = 'RUNNING' THEN 'RUNNING'
              WHEN L.STATUS = 'SKIPPED' THEN 'SKIPPED'
-             WHEN L.RUNTIME_SECONDS > R.MAX_RUNTIME_MIN * 60 THEN 'RUNTIME_SLO_BREACH'
+             WHEN L.END_TIME > DATEADD('minute', R.MAX_RUNTIME_MIN, L.START_TIME) THEN 'RUNTIME_SLO_BREACH'
              ELSE 'OK'
            END AS HEALTH_REASON
     FROM PIPELINE_REGISTRY R
@@ -915,9 +786,7 @@ SELECT * FROM V_PIPELINE_HEALTH ORDER BY PIPELINE_NAME;
 
 The view reports a primary reason, while the freshness, DQ, missing-run and overdue views expose independent components. Never interpret an absent pipeline as healthy; compare registry coverage and freshness of the collector externally. Stream staleness, per-rule failures, actual publication evidence and cost remain separate required signals for a real deployment; add explicit collectors/gates for those rather than claiming the simplified view certifies every condition. For the synthetic CDC sample, the status is HEALTHY only during the configured run/freshness window after both the sample DQ and independent freshness observations exist. Other sample pipelines have no history and therefore appear critical.
 
----
-
-## 31. SLA and SLO Definitions
+## 89.31 SLA and SLO Definitions
 
 Example operational objectives:
 
@@ -933,32 +802,49 @@ Do not choose thresholds simply because they are easy to monitor.
 
 They should reflect business requirements and pipeline design.
 
----
+## 89.32 Measure scheduled delivery compliance
 
-## 32. SLO Compliance Query
-
-Observed terminal attempt success rate (not a scheduled-slot compliance SLO):
+Start with an independent calendar of due, eligible deliveries. Exclude future deadlines and approved maintenance before evaluating the period. Retain the original slot ID through retries. The synthetic example uses minutes after midnight in one reporting day.
 
 ```sql
-WITH DAILY AS (
-    SELECT PIPELINE_NAME, DATE_TRUNC('day', START_TIME) AS RUN_DAY,
-           COALESCE(COUNT_IF(STATUS IN ('SUCCESS','FAILED','PARTIAL')),0) AS TERMINAL_ATTEMPTS,
-           COALESCE(COUNT_IF(STATUS = 'SUCCESS'),0) AS SUCCESSFUL_ATTEMPTS,
-           COALESCE(COUNT_IF(STATUS = 'SKIPPED'),0) AS SKIPPED_ATTEMPTS
-    FROM PIPELINE_RUN_HISTORY
-    WHERE START_TIME >= DATEADD('day', -30, CURRENT_TIMESTAMP())
-    GROUP BY 1,2
+WITH slots AS (
+    SELECT 1 AS slot_id, 10 AS deadline_min
+    UNION ALL SELECT 2, 20
+    UNION ALL SELECT 3, 30
+    UNION ALL SELECT 4, 40
+), attempts AS (
+    SELECT 1 AS slot_id, 'FAILED' AS outcome, 5 AS finished_min
+    UNION ALL SELECT 1, 'SUCCESS', 10
+    UNION ALL SELECT 2, 'SUCCESS', 22
+    UNION ALL SELECT 4, 'FAILED', 39
+), delivery AS (
+    SELECT s.slot_id,
+           CASE WHEN COUNT(a.slot_id) = 0 THEN 'NO_EVIDENCE'
+                WHEN MAX(CASE WHEN a.outcome = 'SUCCESS'
+                               AND a.finished_min <= s.deadline_min
+                              THEN 1 ELSE 0 END) = 1 THEN 'ON_TIME'
+                WHEN MAX(CASE WHEN a.outcome = 'SUCCESS'
+                               AND a.finished_min > s.deadline_min
+                              THEN 1 ELSE 0 END) = 1 THEN 'LATE'
+                ELSE 'NO_CONFIRMED_SUCCESS' END AS slot_status
+    FROM slots s LEFT JOIN attempts a ON s.slot_id = a.slot_id
+    GROUP BY s.slot_id
 )
-SELECT *, ROUND(100.0 * SUCCESSFUL_ATTEMPTS / NULLIF(TERMINAL_ATTEMPTS,0),3)
-          AS OBSERVED_SUCCESS_PERCENT
-FROM DAILY ORDER BY RUN_DAY DESC, PIPELINE_NAME;
+SELECT COUNT(*) AS due_slots,
+       COUNT(CASE WHEN slot_status = 'ON_TIME' THEN 1 END) AS on_time_slots,
+       COUNT(CASE WHEN slot_status = 'LATE' THEN 1 END) AS late_slots,
+       COUNT(CASE WHEN slot_status = 'NO_EVIDENCE' THEN 1 END) AS missing_slots,
+       COUNT(CASE WHEN slot_status = 'NO_CONFIRMED_SUCCESS' THEN 1 END) AS unresolved_slots,
+       ROUND(100.0 * COUNT(CASE WHEN slot_status = 'ON_TIME' THEN 1 END)
+             / NULLIF(COUNT(*), 0), 2) AS on_time_pct
+FROM delivery;
 ```
 
-For an actual schedule SLO, materialize the expected eligible schedule slots (including maintenance/WHEN policy), correlate each to a logical batch/slot with its final outcome and deadline, and left join observed results to count missing/late/failed slots. Count at most one success per slot after retries; missing days must not disappear or become 100%. If no slots are eligible, report NOT_APPLICABLE. Track freshness compliance over actual eligible observation windows including collection gaps; require coverage instead of silently ignoring missing samples.
+Slot 1 succeeds on retry exactly at its deadline. Slot 2 finishes late, slot 3 has no evidence and slot 4 fails. One of four due deliveries met the deadline, giving 25% compliance. The attempt failure rate in section 89.18 answers a different question.
 
----
+Use validated publication timestamps and a unique pipeline plus slot identity in production. Confirm missing evidence against scheduler and collector heartbeats before declaring a missed execution. A verified calendar with zero eligible slots yields a NULL percentage and is not applicable. An unavailable calendar is unknown. Evaluate freshness separately across expected observation windows.
 
-## 33. Alert Candidate View
+## 89.33 Alert Candidate View
 
 Expose actionable conditions from the unified primary health reason:
 
@@ -979,34 +865,13 @@ SELECT * FROM V_PIPELINE_ALERTS;
 
 This catches failed/partial runs, missing or invalid telemetry, expired runs, missing/failed DQ and freshness problems (including stale collection). For additional simultaneous conditions evaluate the independent component views; add authorized stream-staleness and cost detectors for deployment. A candidate view does not send alerts. Stable incident identity should be pipeline + condition (+ run/slot where appropriate), not OBSERVED_AT, which changes on every poll.
 
----
+## 89.34 Alert delivery
 
-## 34. Alerting Design
+Route alert candidates through a separately deployed notifier with approved destinations, deduplication, bounded retries and a queue for failed deliveries. Send recovery notifications after confirming service recovery. Test both delivery and resolution through an isolated route.
 
-Possible alert delivery paths include:
+A collector can fail before the SQL view runs. Have an independent service check its last successful poll and the expected pipeline inventory. Raise a monitoring incident when the poll fails, the result is empty unexpectedly or required pipelines disappear.
 
-```text
-Snowflake monitoring query
-        |
-        v
-Snowflake Alert / Task / Procedure
-        |
-        v
-Notification integration or external monitoring platform
-        |
-        v
-Pager / Slack / Email / Incident platform
-```
-
-The exact integration depends on your organization's security and notification architecture.
-
-Keep detection logic separate from notification delivery whenever possible.
-
-Configure alert scheduling, least-privilege execution, authorized destinations, deduplication, retry/dead-letter, suppression expiry and resolution events as a separate deployment. Use a sandbox notification route for tests. Validate actual receipt and recovery notifications. Monitor the notification/collector system externally so a Snowflake or monitoring warehouse outage cannot silently suppress pages.
-
----
-
-## 35. Avoid Alert Noise
+## 89.35 Avoid Alert Noise
 
 Do not alert on every transient anomaly.
 
@@ -1024,9 +889,7 @@ An alert that nobody can act on is operational noise.
 
 Never suppress mandatory DQ, unknown telemetry or data-loss signals merely to reduce noise. Use maintenance suppressions only with scope, owner, expiry and separate independent monitoring. A dead-man heartbeat should alert even if Snowflake cannot evaluate its own health view.
 
----
-
-## 36. Pipeline Dashboard Dataset
+## 89.36 Pipeline Dashboard Dataset
 
 Create a dashboard-ready view.
 
@@ -1039,6 +902,9 @@ SELECT
     H.HEALTH_STATUS,
     H.HEALTH_REASON,
     H.LAST_SUCCESS_TIME,
+    H.LAST_RUN_ID,
+    H.DQ_CHECKED_RUN_ID,
+    H.FRESHNESS_OBSERVED_AT,
     H.FRESHNESS_STATUS,
     H.TARGET_LAG_SECONDS,
     H.DQ_STATUS,
@@ -1065,9 +931,7 @@ This view can feed Snowsight or an approved external BI/monitoring platform.
 
 Display the most recent telemetry observation timestamp/coverage from the freshness view and keep missing values as unknown. This dashboard is a dataset, not a deployed or tested Snowsight/BI dashboard.
 
----
-
-## 37. Recommended Dashboard Panels
+## 89.37 Recommended Dashboard Panels
 
 A useful pipeline dashboard should include:
 
@@ -1086,9 +950,7 @@ A useful pipeline dashboard should include:
 
 Avoid dashboards with dozens of metrics that do not support an operational decision.
 
----
-
-## 38. Failure Injection Test
+## 89.38 Failure Injection Test
 
 Observability must be tested, not assumed.
 
@@ -1139,11 +1001,9 @@ FROM V_PIPELINE_ALERTS
 WHERE PIPELINE_NAME = 'CUSTOMER_CDC';
 ```
 
-Run these synthetic tests only in the independent monitoring lab. Ensure the failure attempt starts after the original sample run (the example backdates by two minutes; if the earlier sample is newer, use CURRENT_TIMESTAMP() for START_TIME instead). Verify the specific ALERT_TYPE = PIPELINE_FAILURE, not merely any critical alert. No actual pipeline or production notification is changed.
+Run these synthetic tests only in the independent monitoring lab. Ensure the failure attempt starts after the original sample run (verify its start timestamp is strictly later before interpreting the latest row). Verify the specific ALERT_TYPE = PIPELINE_FAILURE, not merely any critical alert. No actual pipeline or production notification is changed.
 
----
-
-## 39. Missing-Run Test
+## 89.39 Missing-Run Test
 
 Insert an intentionally old successful run for a test pipeline.
 
@@ -1197,9 +1057,7 @@ RUN_STATUS = MISSING_RUN
 
 Use a fresh test name on each exercise or reset the synthetic test dataset under approval; never insert duplicate registry keys. The test pipeline is intentionally missing freshness/DQ evidence as well, so check the specific MISSING_RUN signal.
 
----
-
-## 40. Long-Running Test
+## 89.40 Long-Running Test
 
 ```sql
 INSERT INTO PIPELINE_RUN_HISTORY (
@@ -1228,9 +1086,7 @@ The test pipeline should appear because its runtime exceeds the configured five-
 
 Verify LONG_RUNNING as primary health reason and alert type. This is a fabricated RUNNING telemetry row, not an executing Snowflake query; do not attempt to cancel any workload. Also test a fresh success with no/failed DQ evidence, missing freshness observation, stale collector sample, future watermark, and unknown terminal status. None should become HEALTHY.
 
----
-
-## 41. Incident Troubleshooting Workflow
+## 89.41 Incident Troubleshooting Workflow
 
 When a Snowflake pipeline incident occurs, investigate in this order.
 
@@ -1265,7 +1121,7 @@ Look for repeated failures, increasing runtime, and unusual row counts.
 ### Step 3 — Check Task History
 
 ```sql
-SELECT *
+SELECT DATABASE_NAME, SCHEMA_NAME, NAME, STATE, QUERY_ID, ERROR_CODE, SCHEDULED_TIME
 FROM TABLE(
     INFORMATION_SCHEMA.TASK_HISTORY(
         SCHEDULED_TIME_RANGE_START => DATEADD('hour', -4, CURRENT_TIMESTAMP()),
@@ -1324,9 +1180,7 @@ After remediation:
 
 Check official service health and recent telemetry first; delayed metering/Account Usage supports later RCA. Confirm original transaction outcome before retry, particularly when process status is missing or disconnected. Keep evidence sanitized and do not issue destructive recovery actions solely from a monitoring view.
 
----
-
-## 42. Troubleshooting Matrix
+## 89.42 Troubleshooting Matrix
 
 | Symptom | Likely Area | Check |
 |---|---|---|
@@ -1341,9 +1195,7 @@ Check official service health and recent telemetry first; delayed metering/Accou
 | Query queued | Warehouse contention | Warehouse load history |
 | Stream stale | Retention/consumer outage | SHOW STREAMS |
 
----
-
-## 43. Operational Runbook — Pipeline Failure
+## 89.43 Operational Runbook — Pipeline Failure
 
 When a pipeline fails:
 
@@ -1351,7 +1203,7 @@ When a pipeline fails:
 1. Identify pipeline and RUN_ID.
 2. Record incident start time.
 3. Determine last successful execution.
-4. Check ERROR_CODE and ERROR_MESSAGE.
+4. Check the error code and restrict detailed messages to authorized responders.
 5. Capture QUERY_ID.
 6. Review task history.
 7. Review query history.
@@ -1369,9 +1221,7 @@ When a pipeline fails:
 
 Never blindly restart a CDC pipeline without understanding its replay and idempotency behavior.
 
----
-
-## 44. Operational Runbook — Freshness Breach
+## 89.44 Operational Runbook — Freshness Breach
 
 ```text
 1. Confirm the freshness breach.
@@ -1390,9 +1240,7 @@ Never blindly restart a CDC pipeline without understanding its replay and idempo
 
 Freshness monitoring helps identify the affected stage instead of treating the entire pipeline as one black box.
 
----
-
-## 45. Operational Runbook — Cost Spike
+## 89.45 Operational Runbook — Cost Spike
 
 ```text
 1. Identify the warehouse with increased credits.
@@ -1412,9 +1260,7 @@ Do not resize a warehouse based only on credit usage. First identify the workloa
 
 Use the actual warehouse, cluster event history, and query-level attribution where available. Separate billed credits from gross usage and include serverless costs. Coordinate any scaling or suspension with owners; verify cost after complete metering windows.
 
----
-
-## 46. Observability Retention
+## 89.46 Observability Retention
 
 Custom telemetry should have an explicit retention policy.
 
@@ -1441,9 +1287,7 @@ Retention should reflect operational, compliance, and cost requirements.
 
 Never purge pending RUNNING/unknown attempts simply because they started long ago; investigate and reconcile them first. Preserve linked DQ evidence and scheduled SLA aggregates, honor legal holds, and test deletion scope in a lab. Coordinate data retention with policy owners.
 
----
-
-## 47. Security and RBAC
+## 89.47 Security and RBAC
 
 Monitoring data can expose:
 
@@ -1469,9 +1313,7 @@ Do not grant broad account-level metadata access merely to support a dashboard.
 
 Grant runtime telemetry writers only required INSERT/UPDATE on scoped tables, monitoring roles SELECT on sanitized views and necessary metadata privileges, and cost observers appropriate cost view access. Restrict raw error text, user names, query text and source identifiers. Separate installation/change authority from runtime. Avoid granting ACCOUNTADMIN or unrestricted imported privileges merely for routine dashboard access.
 
----
-
-## 48. Production Design Principles
+## 89.48 Production Design Principles
 
 ### Principle 1 — Monitor outcomes
 
@@ -1515,9 +1357,7 @@ runbook
 recovery path
 ```
 
----
-
-## 49. Production Acceptance Test
+## 89.49 Production Acceptance Test
 
 The project is complete only when all of the following are validated.
 
@@ -1583,79 +1423,61 @@ The project is complete only when all of the following are validated.
 
 Acceptance requires actual observed outcomes: healthy baseline, pipeline failure, missing and overdue run, missing/failed DQ, stale/missing/future timestamp, skipped/no-change behavior, cost data delay, alert delivery and dead-man heartbeat. Restore healthy telemetry with a new successful attempt and correlated PASS plus fresh sample; do not delete failure evidence to turn the dashboard green. Live task/stream monitoring and alert delivery are separate from the synthetic views.
 
----
+## 89.50 Verify recovery without erasing history
 
-## 50. Final Project Validation
-
-Run the primary operational checks.
+After the failure in section 89.38, create a later synthetic success for CUSTOMER_CDC. Keep the original failure row. Confirm the current database and schema first. Run this in the isolated sandbox with no open transaction. Use fresh IDs on each exercise.
 
 ```sql
-SELECT * FROM V_PIPELINE_HEALTH;
+SET RECOVERY_RUN = UUID_STRING();
+SET RECOVERY_CANDIDATE = UUID_STRING();
+SET RECOVERY_TS = CURRENT_TIMESTAMP();
+
+SELECT COUNT(*) AS conflicting_starts
+FROM PIPELINE_RUN_HISTORY
+WHERE pipeline_name = 'CUSTOMER_CDC' AND start_time >= $RECOVERY_TS;
 ```
 
-```sql
-SELECT * FROM V_PIPELINE_ALERTS;
-```
+Require zero conflicting starts. Execute the following inserts in the same session, stopping on any failure. The synthetic timestamps represent a short, successful heartbeat with no measured processing duration.
 
 ```sql
-SELECT * FROM V_PIPELINE_FRESHNESS_STATUS;
+BEGIN TRANSACTION;
+
+INSERT INTO PIPELINE_RUN_HISTORY
+    (run_id, candidate_id, pipeline_name, start_time, end_time, status)
+VALUES ($RECOVERY_RUN, $RECOVERY_CANDIDATE, 'CUSTOMER_CDC',
+        $RECOVERY_TS, $RECOVERY_TS, 'SUCCESS');
+
+INSERT INTO DQ_GATE_HISTORY
+VALUES ('CUSTOMER_CDC', $RECOVERY_RUN, $RECOVERY_CANDIDATE, UUID_STRING(),
+        'v1', $RECOVERY_TS, 'PASSED', 9, 9, 0, TRUE);
+
+INSERT INTO PIPELINE_FRESHNESS
+VALUES (UUID_STRING(), 'CUSTOMER_CDC', $RECOVERY_TS,
+        DATEADD('minute', -1, $RECOVERY_TS), DATEADD('minute', -2, $RECOVERY_TS));
+
+SELECT pipeline_name, last_run_id, health_status, health_reason,
+       freshness_status, dq_status
+FROM V_PIPELINE_HEALTH WHERE pipeline_name = 'CUSTOMER_CDC';
 ```
 
-```sql
-SELECT * FROM V_LONG_RUNNING_PIPELINES;
-```
+Require one row with the recovery attempt ID, HEALTHY, OK, HEALTHY and PASSED in the respective fields. On failure or mismatch, issue `ROLLBACK;` in this session. If all three inserts affected one row each and the check passed, issue `COMMIT;` and verify the committed result again.
 
 ```sql
+SELECT * FROM V_PIPELINE_DASHBOARD ORDER BY pipeline_name;
+SELECT * FROM V_PIPELINE_ALERTS ORDER BY pipeline_name;
 SELECT * FROM V_MISSING_PIPELINE_RUNS;
+SELECT * FROM V_LONG_RUNNING_PIPELINES;
+SELECT run_id, status, start_time FROM V_PIPELINE_RUNS
+WHERE pipeline_name = 'CUSTOMER_CDC' ORDER BY start_time DESC LIMIT 10;
 ```
 
-```sql
-SELECT *
-FROM V_PIPELINE_RUNS
-ORDER BY START_TIME DESC
-LIMIT 50;
-```
+Expect the CDC alert to clear while the earlier failed run stays visible. CUSTOMER_INGESTION and CUSTOMER_DQ remain critical without telemetry. The fabricated overdue attempt for OBSERVABILITY_TEST also remains visible if you ran section 89.40. Never cancel a real query to clear a synthetic row. Save evidence and clean up only verified lab resources after testing.
 
-The observability project is successful when an operator can determine pipeline health, impact, probable failure domain, and recovery status without manually reconstructing the entire execution history.
+## 89.51 What the lab demonstrates
 
-For the lab, other registry entries remain critical until their own valid evidence is collected or they are explicitly disabled with authorization. Do not declare acceptance from one healthy sample. Cleanup only lab-owned objects and warehouse after verifying no active work; retain test evidence as needed. In production require owner sign-off, actual notified alerts and demonstrated recovery.
+You built a registry, attempt history, freshness and quality checks, alert candidates and a dashboard dataset. These demonstrate how missing evidence can change a health decision. Connecting actual pipelines, testing notification delivery and verifying the independent heartbeat remain deployment work. The sample does not certify a production service.
 
----
-
-## 51. What You Built
-
-You now have a reusable Snowflake pipeline observability framework containing:
-
-```text
-Pipeline registry
-Pipeline run telemetry
-Failure logging
-Latest-status monitoring
-Runtime monitoring
-Freshness monitoring
-Missing-run detection
-Long-running detection
-Throughput metrics
-Failure-rate metrics
-Task monitoring
-CDC stream monitoring
-Query-history investigation
-Warehouse-load analysis
-Credit monitoring
-Data-quality integration
-SLA/SLO reporting
-Alert candidate views
-Dashboard-ready datasets
-Failure-injection tests
-Incident runbooks
-Production acceptance criteria
-```
-
-This turns the pipelines created in earlier chapters into operationally supportable production workloads.
-
----
-
-## 52. Key Takeaways
+## 89.52 Key Takeaways
 
 1. Pipeline observability must measure **data outcomes**, not only compute availability.
 2. A successful task does not guarantee fresh or correct data.
@@ -1668,11 +1490,7 @@ This turns the pipelines created in earlier chapters into operationally supporta
 9. Observability must be validated through controlled failure injection.
 10. Recovery is complete only after pipeline health, freshness, backlog, and data quality return to expected levels.
 
----
-
-**Chapter 89 status: Documentation validation complete; live SQL execution, actual pipeline integration, alert delivery and monitoring failure tests pending.**
-
-### Official references
+## Official references
 
 - [TASK_HISTORY](https://docs.snowflake.com/en/sql-reference/functions/task_history)
 - [Query history](https://docs.snowflake.com/en/sql-reference/account-usage/query_history)
@@ -1685,9 +1503,8 @@ This turns the pipelines created in earlier chapters into operationally supporta
 - [SYSTEM$STREAM_BACKLOG](https://docs.snowflake.com/en/sql-reference/functions/system_stream_backlog)
 - [Transactions](https://docs.snowflake.com/en/sql-reference/transactions)
 - [COUNT_IF](https://docs.snowflake.com/en/sql-reference/functions/count_if)
+- [Recent query history](https://docs.snowflake.com/en/sql-reference/functions/query_history)
 
----
+## Chapter navigation
 
-## Next Chapter
-
-**Chapter 90 — Snowflake Production Pipeline Reliability & Recovery Project**
+[Previous — Data quality and validation](88-snowflake-data-quality-validation-project.md) · [Next — Production pipeline reliability and recovery](90-snowflake-production-pipeline-reliability-recovery-project.md)
