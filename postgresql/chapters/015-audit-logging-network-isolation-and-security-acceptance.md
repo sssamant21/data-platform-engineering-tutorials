@@ -1,11 +1,11 @@
-# Chapter 015 — Audit Logging, Network Isolation and Security Acceptance
+# 015 — Audit Logging, Network Isolation and Security Acceptance
 
 **Audience:** DBRE and SRE teams only. **Baseline:** PostgreSQL 18 on Linux.
 **Duration:** 90–120 minutes; optional pgAudit track adds 45–60 minutes.
 **Prerequisites:** Chapters 004 and 011–014.
 **Status:** Authored and statically reviewed; PostgreSQL/network acceptance execution pending.
 
-[Master plan](../MASTER-PLAN.md) · [Previous chapter](014-secrets-rotation-and-service-account-lifecycle.md) · [Hands-on lab](../labs/015-audit-network-isolation-security-acceptance-lab.md) · [Inspection SQL](../scripts/015-security-acceptance-inspection.sql) · [Acceptance report template](../projects/015-security-acceptance-report.md)
+[Master plan](../MASTER-PLAN.md) · [Previous chapter](014-secrets-rotation-and-service-account-lifecycle.md) · [Hands-on lab](../labs/015-audit-network-isolation-security-acceptance-lab.md) · [Core audit helper](../scripts/015-security-lab.py) · [Inspection SQL](../scripts/015-security-acceptance-inspection.sql) · [Acceptance report template](../projects/015-security-acceptance-report.md)
 
 ## 1. Operational problem and objectives
 
@@ -13,7 +13,7 @@ A database is reachable only through a private endpoint, but an overly broad fir
 
 Security acceptance needs observed behavior and retained evidence. This chapter joins least privilege, authentication, TLS and credential lifecycle with logging and network controls. You will define audit requirements, distinguish logging from durable transaction evidence, assess exposure on the actual client path and produce a reviewable Module 03 acceptance report.
 
-The lab demonstrates bounded core logging, a denied application operation, HBA rejection and optional pgAudit records. It does not claim a loopback-only environment validates production firewalls, centralized retention or every security control.
+The lab demonstrates bounded session-local core logging, a classified application permission denial, HBA rejection and an optional separately provisioned pgAudit exercise. It does not claim a loopback-only environment validates production firewalls, centralized retention or every security control.
 
 ## 2. Define the audit contract
 
@@ -35,7 +35,7 @@ application_name is useful correlation metadata, but the client can supply it. P
 
 Core PostgreSQL logs support connection, disconnection, error and statement evidence. They are valuable operational signals, but statement logging is not a complete audit system.
 
-PostgreSQL 18 log_connections is a string accepting selected aspects or all. Older production versions commonly expose a boolean. Use the version-specific definition. Failed authentication is logged independently of enabling successful connection messages.
+PostgreSQL 18 log_connections is a string accepting selected aspects or all. Older production versions commonly expose a boolean. Use the version-specific definition: PostgreSQL 18 accepts receipt, authentication, authorization and setup_durations (or all); legacy true/on maps to the first three. Connection and disconnection settings cannot be changed inside an existing session. Authentication failures are independently logged according to server logging thresholds.
 
 A useful text prefix can include time, PID, session ID, role/database, client address, application name and SQLSTATE. Structured CSV/JSON logs reduce parsing ambiguity when supported and configured. Both csvlog and jsonlog need the logging collector; enabling the collector requires startup. The manual Chapter 004 lab instead redirects stderr to its known log file.
 
@@ -51,7 +51,7 @@ pgAudit provides audit-oriented event records through PostgreSQL's logging facil
 
 It requires shared_preload_libraries, which involves a restart. Preserve existing preload libraries rather than replacing their list blindly. Install/create the extension before enabling its audit setting so DDL event-trigger metadata is available.
 
-Session classes include READ, WRITE, DDL, ROLE, FUNCTION and MISC_SET. Object auditing can target particular relation access but is not a replacement for all administrative-event coverage. Choose scope against requirements and validate representative permitted/denied operations.
+Session classes include READ, WRITE, DDL, ROLE, FUNCTION, MISC and MISC_SET. Object auditing can target particular relation access but is not a replacement for all administrative-event coverage. Choose scope against requirements and validate representative permitted/denied operations.
 
 pgAudit settings are not inherited through ordinary role membership, and SET ROLE does not load another role's configured defaults. Verify settings for actual login paths rather than assuming a group policy automatically applies.
 
@@ -59,7 +59,7 @@ Keep parameter logging off unless the approved evidence contract requires it. St
 
 pgAudit is best-effort, not transactional durability. An entry can exist for work later rolled back; a committed transaction can lose its audit record under failure. It also cannot make evidence tamper-proof against an administrator who controls the host/logging path. Use separation of duties and protected external collection for those requirements.
 
-The optional lab uses synthetic data and session-scoped audit settings. It does not establish global audit coverage for every login or install an external immutable log store.
+The optional lab requires a compatible, already provisioned pgAudit instance and uses synthetic data and transaction-scoped audit settings. It does not establish global audit coverage for every login or install an external immutable log store.
 
 ## 5. Network isolation has multiple layers
 
@@ -97,7 +97,7 @@ Stop for unknown exposure, a broken administration path, secret leakage, missing
 
 Rollback logging settings to the recorded source/value and verify new sessions. Preload changes need the lifecycle procedure and a restart; disabling an extension setting does not remove its loaded library. Restore network rules through their source of truth and re-test allowed/forbidden sources before ending the change.
 
-The lab resets only overrides it proved absent before the exercise and removes only its synthetic schema. It does not install firewalls or alter cloud/Kubernetes rules.
+The core lab changes only transaction-local settings and rolls back a temporary table; it does not edit cluster-wide logging configuration, install extensions, restart servers or alter network controls. The separate connection-logging and optional pgAudit exercises require an approved deployment procedure and independent rollback evidence.
 
 ## 8. Diagnose security evidence gaps
 
@@ -120,6 +120,11 @@ Mark every gate Pass, Fail, Pending or Not applicable with a reason and reviewer
 
 ## 10. Official references
 
+- [PostgreSQL 18 psql](https://www.postgresql.org/docs/18/app-psql.html)
+- [PostgreSQL 18 settings inspection](https://www.postgresql.org/docs/18/view-pg-settings.html)
+- [PostgreSQL 18 HBA rule inspection](https://www.postgresql.org/docs/18/view-pg-hba-file-rules.html)
+- [PostgreSQL 18 libpq connection parameters](https://www.postgresql.org/docs/18/libpq-connect.html)
+
 - [PostgreSQL 18 logging](https://www.postgresql.org/docs/18/runtime-config-logging.html)
 - [Connection/listener settings](https://www.postgresql.org/docs/18/runtime-config-connection.html)
 - [HBA](https://www.postgresql.org/docs/18/auth-pg-hba-conf.html)
@@ -127,4 +132,4 @@ Mark every gate Pass, Fail, Pending or Not applicable with a reason and reviewer
 - [TLS](https://www.postgresql.org/docs/18/ssl-tcp.html)
 - [Monitoring statistics](https://www.postgresql.org/docs/18/monitoring-stats.html)
 
-**Next:** Chapter 016 — MVCC, Snapshots and Tuple Visibility.
+**Next:** [Chapter 016 — MVCC, Snapshots and Tuple Visibility](016-mvcc-snapshots-and-tuple-visibility.md).
