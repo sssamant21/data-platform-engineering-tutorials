@@ -1,253 +1,333 @@
 # Lab 012 — HBA, Authentication and Connection Diagnosis
 
-**Audience:** DBRE/SRE. **Baseline:** Chapter 004 PostgreSQL 18 Linux lab.
-**Duration:** 75–100 minutes. **Runtime verification:** pending.
+**Audience:** DBRE/SRE. **Baseline:** Chapter 004 PostgreSQL 18 Linux/WSL2 lab.
+**Duration:** 75–100 minutes. **Runtime verification:** pending; no live PostgreSQL execution.
 
-[Chapter](../chapters/012-pg-hba-conf-authentication-and-connection-diagnosis.md) · [Lab setup](004-reproducible-postgresql-operations-lab.md) · [HBA staging helper](../scripts/012-hba-lab.py) · [Inspection SQL](../scripts/012-authentication-inspection.sql)
+[Chapter](../chapters/012-pg-hba-conf-authentication-and-connection-diagnosis.md) · [Lab setup](004-reproducible-postgresql-operations-lab.md) · [Lab controller](../scripts/004-operations-lab.sh) · [Guarded HBA and connection helper](../scripts/012-hba-lab.py) · [Inspection SQL](../scripts/012-authentication-inspection.sql)
 
-Use two terminals under the non-root lab OS account. This lab stages a narrow app rejection and a malformed HBA file on the disposable primary. It never sets trust, changes passwords, opens remote listening addresses or promotes standbys. The helper modifies disk only; SQL/pg_ctl reloads are separate explicit steps.
+## Objective and boundaries
 
-## 1. Guard and prepare in Terminal B
+Use the Chapter 004 isolated primary and both standbys; never run these experiments against production. We will briefly reject only lab_app's unencrypted TCP connections to ops_lab, then deliberately reload one malformed file. No trust rule, remote listener, TLS configuration, password rotation or promotion is involved. Do not restart while the HBA is malformed.
 
-Export the existing PG_LAB_ROOT and run from the repository's postgresql directory. Recreate Chapter 004 if the transient lab disappeared.
+Use three terminals under the same non-root lab OS account: A holds an authenticated app connection, B performs the exercise, and C holds a verified administrator connection and OS recovery access. Use the repository root in each terminal and export the existing PG_LAB_ROOT established by Chapter 004. Do not allow concurrent configuration or lifecycle changes. The staging helper is not a lock shared with configuration management or PostgreSQL.
+
+## 1. Prepare and verify baseline (Terminal B)
 
 ~~~bash
-: "${PG_LAB_ROOT:?Export the disposable Chapter 004 lab root}"
-[[ "$(id -u)" != 0 ]] || exit 2
-[[ "$PG_LAB_ROOT" =~ ^/tmp/postgresql-dbre-lab\.[A-Za-z0-9]+$ ]] || exit 2
-[[ -d "$PG_LAB_ROOT" && ! -L "$PG_LAB_ROOT" && -O "$PG_LAB_ROOT" ]] || exit 2
-[[ "$(cat "$PG_LAB_ROOT/LAB_MARKER")" == postgresql18-dbre-sre-disposable ]] || exit 2
-[[ "$(psql --version)" =~ PostgreSQL\)\ 18\. ]] || exit 2
-unset PGOPTIONS PGSERVICE PGSERVICEFILE PGPASSWORD PGHOSTADDR PGDATABASE PGTARGETSESSIONATTRS
-export PGPASSFILE="$PG_LAB_ROOT/credentials.pgpass"
-export PGCONNECT_TIMEOUT=5 PGSSLMODE=disable PGAPPNAME=chapter012-lab
-export PGGSSENCMODE=disable
+set -Eeuo pipefail
 umask 077
-lab_sql() {
-  psql -X -w -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 55432 -U lab_admin -d ops_lab "$@"
-}
-app_sql() {
-  psql -X -w -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 55432 -U lab_app -d ops_lab "$@"
-}
-bash scripts/004-operations-lab.sh verify
-[[ "$(lab_sql -Atc 'SHOW data_directory')" == "$PG_LAB_ROOT/primary" ]] || exit 2
-[[ "$(lab_sql -Atc 'SHOW hba_file')" == "$PG_LAB_ROOT/primary/pg_hba.conf" ]] || exit 2
-[[ "$(lab_sql -Atc 'SELECT pg_is_in_recovery()')" == f ]] || exit 2
-python3 scripts/012-hba-lab.py prepare
+: "${PG_LAB_ROOT:?Export the existing Chapter 004 lab root}"
+[[ -d postgresql/scripts && -f postgresql/scripts/012-hba-lab.py ]]
+bash postgresql/scripts/004-operations-lab.sh verify
+hba012() { python3 postgresql/scripts/012-hba-lab.py "$@"; }
+hba012 prepare
 ~~~
 
-Prepare requires the exact three-rule Chapter 004 HBA baseline and a fresh evidence-012 directory. It refuses unexplained changes. It saves the original HBA and creates private empty/wrong/socket password files without printing credentials.
+Prepare requires the exact Chapter 004 HBA baseline, a canonical owned root and primary, private files, the PostgreSQL 18 client and an authenticated administrator on the actual writable primary with the expected hba_file. It creates a new, mode-700 evidence-012 directory beneath the disposable root, a private original backup and empty/wrong/socket password probes. It refuses an occupied directory; do not delete or overwrite evidence to rerun. If provisioning is partial, reconcile manually. The password probes contain no production credentials.
 
-No other configuration writer may operate during this exercise. The helper detects unknown file contents and checks for an intervening edit, but it is not a lock shared by PostgreSQL/configuration management. Keep exclusive ownership of this lab session.
+All successful SQL uses an isolated libpq environment with required SCRAM, explicit port/database/role and disabled TLS/GSS **only for the disposable loopback/socket lab**. The admin guard checks data_directory and hba_file. The restricted app guard compares the primary start identity from an authenticated admin connection and checks session/current user and actual TCP/socket addresses. The -c guard precedes -f - in the same psql session. Do not call \connect or supply alternate connection arguments.
 
-Record baseline inspection:
+Capture private evidence without overwriting files. Keep this function in Terminal B:
 
 ~~~bash
-lab_sql -f scripts/012-authentication-inspection.sql \
-  > "$PG_LAB_ROOT/evidence-012/baseline.txt"
-app_sql -c 'SELECT current_user,current_database(),inet_client_addr(),inet_server_port();'
+capture012() (
+  set -Eeuo pipefail
+  name=$1; shift
+  [[ "$name" =~ ^[a-z0-9-]+\.txt$ ]] || exit 125
+  [[ "$PG_LAB_ROOT" =~ ^/tmp/postgresql-dbre-lab\.[A-Za-z0-9]+$ &&
+     -d "$PG_LAB_ROOT" && ! -L "$PG_LAB_ROOT" && -O "$PG_LAB_ROOT" &&
+     "$(realpath -e -- "$PG_LAB_ROOT")" == "$PG_LAB_ROOT" &&
+     "$(stat -c %a -- "$PG_LAB_ROOT")" == 700 ]] || exit 125
+  dir="$PG_LAB_ROOT/evidence-012"
+  [[ -d "$dir" && ! -L "$dir" && -O "$dir" &&
+     "$(stat -c %a -- "$dir")" == 700 ]] || exit 125
+  for p in "$dir/$name" "$dir/$name.stderr" "$dir/$name.status"; do
+    [[ ! -e "$p" && ! -L "$p" ]] || exit 125
+  done
+  umask 077
+  set -o noclobber
+  exec 3>"$dir/$name" 4>"$dir/$name.stderr" 5>"$dir/$name.status" || exit 125
+  if "$@" >&3 2>&4; then rc=0; else rc=$?; fi
+  printf '%s\n' "$rc" >&5
+  exit "$rc"
+)
+capture012 baseline.txt hba012 admin <<'SQL'
+\i postgresql/scripts/012-authentication-inspection.sql
+SELECT 'BASELINE',1 / CASE WHEN count(*)=3 AND count(error)=0 THEN 1 ELSE 0 END
+FROM pg_hba_file_rules;
+SQL
+capture012 tcp.txt hba012 app <<'SQL'
+SELECT session_user,current_user,current_database(),inet_client_addr(),inet_server_addr(),
+       inet_server_port(),pg_postmaster_start_time();
+SELECT ssl FROM pg_stat_ssl WHERE pid=pg_backend_pid();
+SELECT encrypted FROM pg_stat_gssapi WHERE pid=pg_backend_pid();
+SQL
+cat "$PG_LAB_ROOT/evidence-012/baseline.txt" "$PG_LAB_ROOT/evidence-012/tcp.txt"
 ~~~
 
-Expected lab_app, ops_lab, client 127.0.0.1 and port 55432. Require no HBA parse errors.
+Review both status files (0 required) and stderr. The first output line from a successful SQL session is its guard receipt (1). Baseline requires exactly three HBA rows, zero errors, expected file path and non-recovery. Actual TCP session is lab_app twice, ops_lab, 127.0.0.1 at both network endpoints, 55432, SSL false and GSS encryption false.
 
-In Terminal A, repeat the connection environment setup, then open and keep a successful app session:
+In Terminal A, open and keep the app session. In Terminal C, separately open the administrator session. Use the same exported PG_LAB_ROOT and repository root; type SQL directly into the open psql input (no Readline/prompt is guaranteed with -f -).
 
 ~~~bash
-psql -X -w -h 127.0.0.1 -p 55432 -U lab_app -d ops_lab
+# Terminal A only
+python3 postgresql/scripts/012-hba-lab.py app
 ~~~
 
-Also keep a verified administrator session available if desired. Retain OS access to the lab root in case fresh SQL access fails.
-
-## 2. Compare TCP and Unix socket paths
-
-Terminal B:
+~~~sql
+SELECT 'APP_BEFORE',pg_backend_pid(),pg_postmaster_start_time(),session_user,current_user;
+~~~
 
 ~~~bash
-PGPASSFILE="$PG_LAB_ROOT/evidence-012/socket.pgpass" \
-  psql -X -w -v ON_ERROR_STOP=1 -h "$PG_LAB_ROOT/socket" -p 55432 \
-  -U lab_app -d ops_lab \
-  -c 'SELECT current_user,inet_client_addr(),inet_server_addr();'
+# Terminal C only
+python3 postgresql/scripts/012-hba-lab.py admin
 ~~~
 
-Expected successful lab_app authentication, with NULL network addresses for the Unix socket. The first local rule applies; the TCP host rule does not. The helper supplied a password-file entry for this explicit nondefault socket directory because the original IPv4 entry is not the socket lookup match.
+~~~sql
+SELECT 'ADMIN_BEFORE',pg_backend_pid(),session_user,current_user,current_setting('hba_file');
+~~~
 
-The baseline deliberately uses SCRAM for both transports. Do not change local authentication to peer during this exercise.
+Keep both connections open without beginning a transaction. Record the app backend PID/start identity privately for comparison. Terminal C is a recovery path, not permission to bypass the disposable target.
 
-## 3. Missing credential and wrong credential are different failures
-
-Run these in Terminal B; expected failure branches keep the exercise progressing without accepting any arbitrary error as success:
+## 2. Compare TCP and Unix socket authentication (Terminal B)
 
 ~~~bash
-if PGPASSFILE="$PG_LAB_ROOT/evidence-012/empty.pgpass" app_sql \
-  -c 'SELECT 1;' > "$PG_LAB_ROOT/evidence-012/no-password.txt" 2>&1; then
-  echo 'Unexpected success: stop and investigate the credential/method source.'
-else
-  echo 'Connection failed; inspect no-password.txt for the missing-password cause.'
-fi
-if PGPASSFILE="$PG_LAB_ROOT/evidence-012/wrong.pgpass" app_sql \
-  -c 'SELECT 1;' > "$PG_LAB_ROOT/evidence-012/wrong-password.txt" 2>&1; then
-  echo 'Unexpected success: stop and investigate.'
-else
-  echo 'Connection failed; inspect wrong-password.txt for password authentication failure.'
-fi
-app_sql -c 'SELECT 1;'
+capture012 socket.txt hba012 socket <<'SQL'
+SELECT session_user,current_user,current_database(),
+       inet_client_addr() IS NULL AS client_is_socket,
+       inet_server_addr() IS NULL AS server_is_socket,
+       inet_server_port() IS NULL AS no_tcp_port,pg_postmaster_start_time();
+SQL
+cat "$PG_LAB_ROOT/evidence-012/socket.txt"
 ~~~
 
-Expected: the first failure indicates no supplied password under -w; the second indicates password authentication failed; the original passfile succeeds. Compare timestamps with the protected primary log. A generic nonzero exit, refused port, wrong database or syntax error does not satisfy these checks.
+Expect lab_app/ops_lab, three true socket checks and the same primary start identity. The local rule applies. The socket-specific protected passfile entry is needed because password-file matching follows the specified custom socket path, not the 127.0.0.1 TCP entry. Both connections require a completed SCRAM exchange; neither proves production transport security.
 
-No real credential was rotated. Do not paste the password files into evidence or enable shell tracing around secrets.
-
-## 4. First-match rejection and existing-session behavior
-
-Stage a rule before the original broad host allow:
+## 3. Classify missing and incorrect credentials
 
 ~~~bash
-python3 scripts/012-hba-lab.py reject
-lab_sql -f scripts/012-authentication-inspection.sql \
-  > "$PG_LAB_ROOT/evidence-012/reject-on-disk.txt"
-lab_sql -c 'SELECT pg_reload_conf();'
+capture012 missing.txt hba012 empty
+capture012 wrong.txt hba012 wrong
+capture012 after-credential-probes.txt hba012 wait-allow
+cat "$PG_LAB_ROOT/evidence-012/missing.txt" "$PG_LAB_ROOT/evidence-012/missing.txt.stderr"
+cat "$PG_LAB_ROOT/evidence-012/wrong.txt" "$PG_LAB_ROOT/evidence-012/wrong.txt.stderr"
 ~~~
 
-Expected staged first rule:
+The helper returns 0 only when each intended psql result is observed: exit 2 with no password supplied (client failure), exit 2 with password authentication failed for lab_app (server failure), then fresh correct SCRAM authentication and target check. Every negative attempt is bracketed by authenticated admin probes confirming the same primary start identity. A refused port, timeout, wrong database, unexpected successful login or unknown diagnostic stops the procedure. The diagnostic classifier is intentionally scoped to the C-locale PG18 lab; do not generalize its English strings to all drivers and locales.
+
+Neither command rotates a real credential. Review protected logs without copying passfiles or enabling shell tracing. On unexpected results, restore/verify the original file before proceeding.
+
+## 4. First matching rule and existing-session behavior
+
+Stage the narrow rule *before* the broad allow and inspect the file:
+
+~~~bash
+capture012 stage-reject.txt hba012 reject
+capture012 reject-on-disk.txt hba012 admin <<'SQL'
+\i postgresql/scripts/012-authentication-inspection.sql
+SELECT 'REJECT_STAGED',1 / CASE WHEN count(*)=4 AND count(error)=0
+  AND count(*) FILTER (WHERE rule_number=1 AND type='hostnossl'
+    AND database=ARRAY['ops_lab'] AND user_name=ARRAY['lab_app']
+    AND address='127.0.0.1' AND netmask='255.255.255.255' AND auth_method='reject')=1
+  THEN 1 ELSE 0 END
+FROM pg_hba_file_rules;
+SQL
+cat "$PG_LAB_ROOT/evidence-012/reject-on-disk.txt"
+~~~
+
+Expected first rule:
 
 ~~~text
 hostnossl ops_lab lab_app 127.0.0.1/32 reject
 ~~~
 
-Require no file parse error. Within a bounded ten-second observation window, attempt fresh app connections:
+Require four rows and zero parse errors. Inspect the unchanged subsequent local/TCP/replication allows. The file is on disk, not yet loaded. The explicit reload action signals the verified primary and requires a fresh administrator connection with an advanced configuration-load timestamp. This is signal/processing evidence, not proof that the HBA was accepted.
 
 ~~~bash
-if app_sql -c 'SELECT 1;' > "$PG_LAB_ROOT/evidence-012/rejected.txt" 2>&1; then
-  echo 'Not yet rejected: check reload/logs and retry within the observation window.'
-else
-  echo 'Inspect rejected.txt: require an explicit HBA rejection for this connection tuple.'
-fi
-pg_isready -h 127.0.0.1 -p 55432 -U lab_app -d ops_lab -t 5
-lab_sql -c 'SELECT 1;'
+capture012 reject-reload.txt hba012 reload
+capture012 rejected.txt hba012 wait-reject
+capture012 readiness.txt hba012 readiness
+capture012 admin-after-reject.txt hba012 admin <<'SQL'
+SELECT session_user,current_user,current_database(),pg_postmaster_start_time();
+SQL
+capture012 socket-after-reject.txt hba012 socket <<'SQL'
+SELECT session_user,current_user,inet_server_addr() IS NULL;
+SQL
+cat "$PG_LAB_ROOT/evidence-012/rejected.txt" "$PG_LAB_ROOT/evidence-012/rejected.txt.stderr"
+cat "$PG_LAB_ROOT/evidence-012/readiness.txt"
 ~~~
 
-Expected fresh app rejection even though the later original host rule allows SCRAM. No fallthrough occurs. pg_isready can still report accepting connections; the admin connection succeeds because the reject targets only lab_app/ops_lab.
+Within a bounded 15-second window, require an explicit HBA rejection for the exact host/user/database/no-encryption tuple. Only a still-accepted app connection may be retried while waiting for rejection; unrelated errors stop. Readiness can still succeed; fresh administrator and socket app sessions must also work. The later TCP SCRAM rule is not a fallback.
 
-In Terminal A's already connected app session:
+In Terminal A's retained app session:
 
 ~~~sql
-SELECT current_user,1 AS existing_session_still_usable;
+SELECT 'APP_AFTER_REJECT',pg_backend_pid(),pg_postmaster_start_time(),session_user,current_user;
+SELECT 1 AS existing_session_still_usable;
 ~~~
 
-Expected success. HBA reload did not disconnect it. This is why a retained pool connection cannot prove that new connections work.
+Require the same PID and primary start identity as APP_BEFORE, lab_app and 1. Record the outputs privately. A retained pool session is not proof of new admission. Terminal C remains available.
 
-Restore and prove fresh app admission:
-
-~~~bash
-python3 scripts/012-hba-lab.py restore
-lab_sql -c 'SELECT pg_reload_conf();'
-app_sql -c 'SELECT current_user;'
-~~~
-
-Allow a bounded reload observation window. Require successful fresh admission before moving on.
-
-## 5. Malformed disk rules and a failed reload
-
-This step intentionally reloads an invalid file **only in this guarded disposable lab**. In production, stop at the parse error and restore valid contents.
+Restore the original bytes and verify fresh TCP admission:
 
 ~~~bash
-python3 scripts/012-hba-lab.py malformed
-lab_sql -f scripts/012-authentication-inspection.sql \
-  > "$PG_LAB_ROOT/evidence-012/malformed-on-disk.txt"
-lab_sql -c 'SELECT count(*) AS parse_errors FROM pg_hba_file_rules WHERE error IS NOT NULL;'
-~~~
-
-Expected at least one parse error for not_an_auth_method. Record its file/line/error. No valid policy should be approved from this file.
-
-Now deliberately demonstrate signal versus acceptance:
-
-~~~bash
-lab_sql -c 'SELECT pg_reload_conf();'
-tail -n 60 "$PG_LAB_ROOT/logs/primary.log"
-app_sql -c 'SELECT current_user,1;'
-~~~
-
-Expected: reload signal delivery, a server log error/failure loading HBA, and successful app authentication using the prior valid loaded policy. Wait up to ten seconds for the log evidence. If the log has not shown the failed reload, a successful connection alone does not prove retention.
-
-Do not restart while the file is malformed. Restore immediately:
-
-~~~bash
-python3 scripts/012-hba-lab.py restore
-lab_sql -c 'SELECT pg_reload_conf();'
-lab_sql -c 'SELECT count(*) AS parse_errors FROM pg_hba_file_rules WHERE error IS NOT NULL;'
-app_sql -c 'SELECT 1;'
-python3 scripts/012-hba-lab.py status
-~~~
-
-Expected zero parse errors, successful fresh app connection and disk state original. Verify reload completion in logs; a disk hash does not prove loaded-policy restoration.
-
-## 6. Classify authorization separately
-
-The original lab_app can read public.lab_probe but does not have DELETE. Test through its real login:
-
-~~~bash
-app_sql <<'SQL'
-DO $check$
-BEGIN
-  BEGIN
-    EXECUTE 'DELETE FROM public.lab_probe WHERE false';
-  EXCEPTION WHEN insufficient_privilege THEN
-    RAISE NOTICE 'PASS: authenticated, but DELETE denied (42501)'; RETURN;
-  END;
-  RAISE EXCEPTION 'FAIL: DELETE unexpectedly allowed';
-END
-$check$;
+capture012 restore-after-reject.txt hba012 restore
+capture012 restore-reload.txt hba012 reload
+capture012 allowed-again.txt hba012 wait-allow
+capture012 original-again.txt hba012 admin <<'SQL'
+SELECT 'ORIGINAL',1 / CASE WHEN count(*)=3 AND count(error)=0 THEN 1 ELSE 0 END
+FROM pg_hba_file_rules;
 SQL
+cat "$PG_LAB_ROOT/evidence-012/allowed-again.txt"
 ~~~
 
-Expected 42501 after successful authentication. Do not change HBA or passwords to repair an object privilege. The WHERE false probe deletes no rows even if access is unexpectedly broader; the script then fails.
+Require original disk contents, advancing load timestamp, fresh SCRAM acceptance and clean baseline counts. Only the previously expected explicit rejection can be retried within the wait-allow window.
 
-## 7. Restoration, replication reconnect and evidence
+## 5. Invalid disk rules versus last loaded policy
 
-Close Terminal A's app session with \q. Confirm the original HBA is restored and loaded before reconnecting the entire disposable topology:
+The next section intentionally requests an invalid reload **only inside this disposable lab**. In production stop at the disk parse error and restore the reviewed file without reloading invalid contents.
 
 ~~~bash
-python3 scripts/012-hba-lab.py status
-lab_sql -f scripts/012-authentication-inspection.sql \
-  > "$PG_LAB_ROOT/evidence-012/final.txt"
-bash scripts/004-operations-lab.sh stop
-bash scripts/004-operations-lab.sh start
-app_sql -c 'SELECT current_user,current_database();'
+capture012 stage-malformed.txt hba012 malformed
+capture012 malformed-on-disk.txt hba012 admin <<'SQL'
+\i postgresql/scripts/012-authentication-inspection.sql
+SELECT 'MALFORMED',1 / CASE WHEN count(*) FILTER (WHERE error IS NOT NULL)=1
+    AND count(*) FILTER (WHERE error LIKE '%not_an_auth_method%')=1
+    AND count(*) FILTER (WHERE error IS NULL)=3 THEN 1 ELSE 0 END
+FROM pg_hba_file_rules;
+SQL
+cat "$PG_LAB_ROOT/evidence-012/malformed-on-disk.txt"
 ~~~
 
-Use the Chapter 009 timeout procedure if any lifecycle command fails. The stop/start sequence intentionally interrupts this disposable lab; it verifies new standby replication connections rather than merely observing old streaming sessions. The start helper verifies the primary, two recovering standbys and a replicated probe.
-
-Acceptance report:
-
-| Evidence | Required observation |
-|---|---|
-| Baseline | Correct primary/HBA path; no parse errors |
-| TCP/socket | Both SCRAM logins work through distinct transport rules |
-| Empty passfile | Missing-password failure |
-| Wrong passfile | Password-authentication failure |
-| Rejection | First matching reject wins over later allow |
-| Readiness | pg_isready distinguished from authenticated success |
-| Existing session | Remains usable across HBA policy reload |
-| Malformed reload | Disk parse error, server reload failure, old valid policy retained |
-| Authorization | Authenticated login; forbidden DELETE yields 42501 |
-| Restoration | Original disk file, successful reload and fresh SQL |
-| Reconnect | Primary and two standbys return; replication probe passes |
-
-Finally remove copied/probe credential files:
+Require exactly one expected invalid-method row and three valid baseline rows. The server is deliberately not restarted. Record the primary log cursor **after** the disk inspection because reading pg_hba_file_rules itself can cause parse diagnostics. Then signal the verified running primary and wait for newly appended matching log evidence.
 
 ~~~bash
-python3 scripts/012-hba-lab.py clean-secrets
+capture012 log-cursor.txt hba012 mark-log
+capture012 malformed-reload.txt hba012 reload
+capture012 failed-reload-log.txt hba012 wait-malformed
+capture012 prior-policy.txt hba012 wait-allow
+cat "$PG_LAB_ROOT/evidence-012/failed-reload-log.txt"
+cat "$PG_LAB_ROOT/evidence-012/prior-policy.txt"
 ~~~
 
-Retain sanitized error outputs and configuration evidence, not password files. Keep the lab for Chapter 013 or use Chapter 004's guarded stop/destroy procedure.
+Require new log lines containing the specific invalid method and this primary's HBA reload failure; the helper refuses a rotated, truncated or excessively growing log and verifies the same primary start identity. A successful app login by itself, a stale log line, or a true pg_reload_conf() alone is not evidence. Together, the invalid disk view, fresh failed-reload log and subsequent proven fresh app login show the previous valid HBA remains active. The helper observes only up to ten seconds of newly appended log data; if evidence is missing, do not claim a pass.
+
+Restore immediately, even after a failed check (use section 8 if interrupted):
+
+~~~bash
+capture012 restore-after-malformed.txt hba012 restore
+capture012 final-reload.txt hba012 reload
+capture012 final-allow.txt hba012 wait-allow
+capture012 final-inspection.txt hba012 admin <<'SQL'
+\i postgresql/scripts/012-authentication-inspection.sql
+SELECT 'RESTORED',1 / CASE WHEN count(*)=3 AND count(error)=0 THEN 1 ELSE 0 END
+FROM pg_hba_file_rules;
+SQL
+capture012 final-disk.txt hba012 status
+cat "$PG_LAB_ROOT/evidence-012/final-inspection.txt" "$PG_LAB_ROOT/evidence-012/final-disk.txt"
+~~~
+
+Require exact original SHA256/disk state, advanced load time, no parse errors, fresh SCRAM and no new reload failure in protected logs. Check logs using the controller's bounded primary-log action; a positive load timestamp alone does not certify HBA. Do not start or stop the topology if the file is not restored and admitted.
+
+## 6. Authorization after successful authentication
+
+~~~bash
+capture012 authorization.txt hba012 app <<'SQL'
+\set ON_ERROR_ROLLBACK off
+BEGIN;
+SELECT 'READ',1 / CASE WHEN EXISTS (SELECT FROM public.lab_probe WHERE id=1) THEN 1 ELSE 0 END;
+SAVEPOINT forbidden;
+\set ON_ERROR_STOP off
+DELETE FROM public.lab_probe WHERE false;
+\set observed_state :SQLSTATE
+\set ON_ERROR_STOP on
+ROLLBACK TO SAVEPOINT forbidden;
+RELEASE SAVEPOINT forbidden;
+SELECT 'DELETE', :'observed_state',1 / CASE WHEN :'observed_state'='42501' THEN 1 ELSE 0 END;
+ROLLBACK;
+SQL
+cat "$PG_LAB_ROOT/evidence-012/authorization.txt" "$PG_LAB_ROOT/evidence-012/authorization.txt.stderr"
+~~~
+
+Expected READ|1 and DELETE|42501|1 (insufficient privilege). The direct statement's SQLSTATE is recorded before rollback, so successful or unrelated failures do not pass. The WHERE false predicate and rollback avoid deleting even if privileges are unexpectedly broader. The actual login succeeded, therefore changing HBA or passwords would not fix this authorization error.
+
+## 7. Restoration and physical replication reconnect
+
+Close Terminal A and C using \q. Require reviewed, original disk state, valid rows, functioning fresh admin/app/socket logins, and successful loaded-policy evidence before intentionally interrupting the disposable topology.
+
+~~~bash
+capture012 before-reconnect.txt hba012 status
+capture012 before-reconnect-allow.txt hba012 wait-allow
+capture012 stop.txt bash postgresql/scripts/004-operations-lab.sh stop
+capture012 start.txt bash postgresql/scripts/004-operations-lab.sh start
+capture012 reconnect-admin.txt hba012 admin <<'SQL'
+SELECT session_user,current_user,pg_postmaster_start_time();
+SELECT 'SENDERS',1 / CASE WHEN count(*)=2 AND count(*) FILTER (WHERE state='streaming')=2
+  THEN 1 ELSE 0 END FROM pg_stat_replication;
+SQL
+capture012 reconnect-app.txt hba012 wait-allow
+capture012 reconnect-socket.txt hba012 socket <<'SQL'
+SELECT session_user,current_user,inet_server_addr() IS NULL;
+SQL
+cat "$PG_LAB_ROOT/evidence-012/start.txt" "$PG_LAB_ROOT/evidence-012/reconnect-admin.txt"
+~~~
+
+The controller's start action verifies both recovering standbys, their exact streaming senders and a replicated probe. New primary start identity and fresh app/socket authentication are required; SENDERS|1 confirms two streaming senders. A previously streaming connection alone does not establish reconnect eligibility. If a lifecycle command fails, follow Chapter 009's timeout procedure without blind retries. This does not demonstrate unchanged application-specific logical replication or production pool reconnection.
+
+Acceptance checklist:
+
+- [ ] All captures have exit status 0; expected negative errors are explicitly classified.
+- [ ] Baseline and final exact disk states, file path and actual authenticated identities.
+- [ ] TCP/socket distinct SCRAM paths, exact missing/wrong credential outcomes.
+- [ ] First-match rejection and still-usable existing session, admin and socket.
+- [ ] Readiness distinguished from real admission; restoration of fresh TCP.
+- [ ] One expected disk error, newly emitted failed-reload evidence, retained prior policy and final clean restoration.
+- [ ] Actual authorization failure returns 42501; positive read works.
+- [ ] Full guarded reconnect of primary and both standbys, probe and new app/socket connections.
+- [ ] Probe credential files removed.
+
+Only after restoration and review:
+
+~~~bash
+capture012 cleanup.txt hba012 clean-secrets
+~~~
+
+Keep sanitized evidence, not the copied secret or wrong-password files. Do not upload raw logs/credentials. Keep the Chapter 004 lab for Chapter 013, or use its guarded stop/destroy process.
 
 ## 8. If interrupted mid-exercise
 
-Use the known backup and helper to restore disk, then reload through the OS owner if SQL is unavailable:
+Do not restart with malformed disk contents. In Terminal B, with the original root exported and the repository root selected, restore the exact known backup via the helper. If a helper refuses unknown contents or identity, stop; do not bypass guard checks.
 
 ~~~bash
-python3 scripts/012-hba-lab.py restore
+set -Eeuo pipefail
+umask 077
+python3 postgresql/scripts/012-hba-lab.py restore
+python3 postgresql/scripts/012-hba-lab.py status
+python3 postgresql/scripts/012-hba-lab.py reload
+python3 postgresql/scripts/012-hba-lab.py wait-allow
+~~~
+
+If fresh SQL administrator access is unavailable, use the retained verified Terminal C session to signal reload (SELECT pg_reload_conf(); requires true), then verify fresh connections. If that is unavailable, use the pre-established OS owner recovery path: the controller verifies the actual primary PID, executable, directory and port; then explicitly issue an OS-owner reload. Require the RUNNING status, never implicitly start.
+
+~~~bash
+set -Eeuo pipefail
+status=$(bash postgresql/scripts/004-operations-lab.sh primary-status)
+printf '%s\n' "$status"
+grep -Fxq 'RUNNING: verified local primary process (readiness not established)' <<<"$status"
+[[ "$(pg_ctl --version)" =~ \(PostgreSQL\)[[:space:]]18(\.|[[:space:]]|$) ]]
 pg_ctl -D "$PG_LAB_ROOT/primary" reload
 ~~~
 
-Execute this only with the guarded lab identity and data directory. If the helper refuses unknown contents, inspect the unexpected edit; do not override its guard or blindly overwrite another writer's work. Reload while the server is running, verify logs/fresh connections, and only then proceed to lifecycle operations.
+Only after restoration, inspect new log evidence and verify clean parsed rules plus fresh successful admin/app/socket sessions before lifecycle operations. A reload signal is not an acceptance receipt. If the guard or recovery step fails, stop and reconcile with the lab owner; never edit unknown HBA contents or add trust.
+
+## Diagnostic text provenance
+
+The helper's strict C-locale error patterns were reviewed against the PostgreSQL 18 stable source; these are implementation diagnostics, not a portable driver API. Live confirmation is still required.
+
+- [Authentication error messages](https://github.com/postgres/postgres/blob/REL_18_STABLE/src/backend/libpq/auth.c)
+- [HBA parser diagnostics](https://github.com/postgres/postgres/blob/REL_18_STABLE/src/backend/libpq/hba.c)
+- [Postmaster reload diagnostics](https://github.com/postgres/postgres/blob/REL_18_STABLE/src/backend/postmaster/postmaster.c)
+- [Libpq missing-password diagnostic](https://github.com/postgres/postgres/blob/REL_18_STABLE/src/interfaces/libpq/libpq-fe.h)
+- [Libpq connection diagnostics](https://github.com/postgres/postgres/blob/REL_18_STABLE/src/interfaces/libpq/fe-connect.c)
+
+**Next:** [Chapter 013 — TLS Certificates, Verification and Rotation](../chapters/013-tls-certificates-verification-and-rotation.md).
