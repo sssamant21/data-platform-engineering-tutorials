@@ -1,260 +1,293 @@
 # Lab 014 — Credential Rotation and Service Account Lifecycle
 
-**Audience:** DBRE/SRE. **Environment:** disposable Chapter 004 PostgreSQL 18 Linux lab.
+**Audience:** DBRE/SRE. **Environment:** disposable Chapter 004 PostgreSQL 18 Linux/WSL2 lab.
 **Duration:** 90–120 minutes. **PostgreSQL execution:** pending.
 
-[Chapter](../chapters/014-secrets-rotation-and-service-account-lifecycle.md) · [Setup](004-reproducible-postgresql-operations-lab.md) · [Provisioning SQL](../scripts/014-provision-lab.sql) · [Access checks](../scripts/014-service-access-check.sql) · [Lifecycle inventory](../scripts/014-account-lifecycle-inspection.sql)
+[Chapter](../chapters/014-secrets-rotation-and-service-account-lifecycle.md) · [Setup](004-reproducible-postgresql-operations-lab.md) · [Lab controller](../scripts/004-operations-lab.sh) · [Guarded lifecycle helper](../scripts/014-account-lab.py) · [Provisioning](../scripts/014-provision-lab.sql) · [Object setup](../scripts/014-provision-objects.sql) · [Access checks](../scripts/014-service-access-check.sql) · [Inventory](../scripts/014-account-lifecycle-inspection.sql)
 
-Use two interactive terminals. This creates only c014_db and five c014_* roles. It changes no original lab_app/admin/replication passwords or HBA rules. The isolated fixture is read-only to all three service identities.
+## Objective and safety boundary
 
-The lab uses the original loopback SCRAM/no-TLS baseline after Chapter 013 cleanup. Production credential administration requires the verified protected transport from Chapter 013.
+Use the original isolated Chapter 004 loopback SCRAM/no-TLS baseline after Chapter 013 restoration. Never execute against shared or production infrastructure. Create one database and five chapter-specific roles; do not change lab_admin, lab_app, replication passwords or HBA rules. The three service logins inherit only the read-only fixture contract.
 
-## 1. Guard and provision
+Use two terminals under the same non-root lab OS account, at repository root with the original PG_LAB_ROOT exported. A holds real service sessions; B provisions and exercises the lifecycle. Keep the verified administrative and out-of-band OS recovery paths available. No concurrent changes, restarts or other provisioning/role exercises are permitted while the receipt is active. Production secret rotation requires protected verified transport, an approved secret store and consumer rollout; none is simulated as a completed production test here.
 
-Run from the repository's postgresql directory under the non-root lab OS account:
-
-~~~bash
-: "${PG_LAB_ROOT:?Export the Chapter 004 disposable lab root}"
-[[ "$(id -u)" != 0 ]] || exit 2
-[[ "$PG_LAB_ROOT" =~ ^/tmp/postgresql-dbre-lab\.[A-Za-z0-9]+$ ]] || exit 2
-[[ -d "$PG_LAB_ROOT" && ! -L "$PG_LAB_ROOT" && -O "$PG_LAB_ROOT" ]] || exit 2
-[[ "$(cat "$PG_LAB_ROOT/LAB_MARKER")" == postgresql18-dbre-sre-disposable ]] || exit 2
-[[ "$(psql --version)" =~ PostgreSQL\)\ 18\. ]] || exit 2
-unset PGOPTIONS PGSERVICE PGSERVICEFILE PGPASSWORD PGHOSTADDR PGDATABASE PGTARGETSESSIONATTRS
-export PGPASSFILE="$PG_LAB_ROOT/credentials.pgpass"
-export PGCONNECT_TIMEOUT=5 PGSSLMODE=disable PGGSSENCMODE=disable PGAPPNAME=chapter014-lab
-lab_sql() {
-  psql -X -w -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 55432 -U lab_admin -d ops_lab "$@"
-}
-c014_admin() {
-  psql -X -w -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 55432 -U lab_admin -d c014_db "$@"
-}
-c014_login() {
-  local role="$1"; shift
-  case "$role" in c014_single|c014_blue|c014_green) ;; *) return 2;; esac
-  psql -X -W -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 55432 -U "$role" -d c014_db "$@"
-}
-bash scripts/004-operations-lab.sh verify
-[[ "$(lab_sql -Atc 'SHOW data_directory')" == "$PG_LAB_ROOT/primary" ]] || exit 2
-[[ "$(lab_sql -Atc 'SELECT pg_is_in_recovery()')" == f ]] || exit 2
-lab_sql -f scripts/014-provision-lab.sql
-~~~
-
-Provisioning rejects occupied names. c014_owner owns the new database/schema/table; c014_reader grants schema USAGE and table SELECT. single/blue/green inherit reader with SET/ADMIN false, own no objects and have no powerful role attributes.
-
-Set initial passwords interactively:
+## 1. Provision isolated identities (Terminal B)
 
 ~~~bash
-lab_sql
+set -Eeuo pipefail
+umask 077
+: "${PG_LAB_ROOT:?Export existing Chapter 004 disposable root}"
+[[ -f postgresql/scripts/014-account-lab.py ]]
+acct014() { python3 postgresql/scripts/014-account-lab.py "$@"; }
+bash postgresql/scripts/004-operations-lab.sh verify
+acct014 provision
+acct014 objects
 ~~~
 
-At psql:
+The helper reuses Chapter 012's exact root, ownership, mode, original HBA, PostgreSQL 18 client, required SCRAM and authenticated primary/HBA-path guards. It creates a new private evidence-014 directory, refuses occupied role/database names, and records the database, five roles and current primary start identity in identities.json. Role creation and database creation cannot be one transaction. Partial failure is a stop/reconciliation condition, never an invitation to rerun provisioning over occupied names.
 
-~~~text
-SET password_encryption = 'scram-sha-256';
-\password c014_single
-\password c014_blue
-\password c014_green
-\q
-~~~
+The separate object setup session verifies the exact six OIDs. The access contract:
 
-Use separate private disposable values. Refer to the initial single password as P1 and its replacement as P2 in your notes; do not write either value into the evidence. -W prompts through the terminal, including when SQL is supplied through a heredoc. Do not run this lab noninteractively.
+| Role | Purpose |
+|---|---|
+| c014_owner | NOLOGIN; owns database, schema and fixture |
+| c014_reader | NOLOGIN; schema USAGE and SELECT only |
+| c014_single | LOGIN; same-role credential exercise |
+| c014_blue | LOGIN; old staged-cutover identity |
+| c014_green | LOGIN; replacement staged-cutover identity |
 
-## 2. Baseline real-login evidence
+Each login has exactly one reader edge (INHERIT true, SET false, ADMIN false), no powerful attributes and owns no durable objects. Only c014_db's PUBLIC admission/schema grants are removed; existing database grants are unchanged.
+
+Use a private no-overwrite capture function in Terminal B. Do **not** invoke it around password-setting actions.
 
 ~~~bash
-c014_login c014_single -f scripts/014-service-access-check.sql
-c014_login c014_blue -f scripts/014-service-access-check.sql
-c014_login c014_green -f scripts/014-service-access-check.sql
-c014_admin -f scripts/014-account-lifecycle-inspection.sql
+capture014() (
+  set -Eeuo pipefail
+  name=$1; shift
+  [[ "$name" =~ ^[a-z0-9-]+\.txt$ ]] || exit 125
+  [[ "$PG_LAB_ROOT" =~ ^/tmp/postgresql-dbre-lab\.[A-Za-z0-9]+$ &&
+     -d "$PG_LAB_ROOT" && ! -L "$PG_LAB_ROOT" && -O "$PG_LAB_ROOT" &&
+     "$(realpath -e -- "$PG_LAB_ROOT")" == "$PG_LAB_ROOT" &&
+     "$(stat -c %a -- "$PG_LAB_ROOT")" == 700 ]] || exit 125
+  dir="$PG_LAB_ROOT/evidence-014"
+  [[ -d "$dir" && ! -L "$dir" && -O "$dir" && "$(stat -c %a -- "$dir")" == 700 ]] || exit 125
+  for p in "$dir/$name" "$dir/$name.stderr" "$dir/$name.status"; do
+    [[ ! -e "$p" && ! -L "$p" ]] || exit 125
+  done
+  umask 077
+  set -o noclobber
+  exec 3>"$dir/$name" 4>"$dir/$name.stderr" 5>"$dir/$name.status" || exit 125
+  if "$@" >&3 2>&4; then rc=0; else rc=$?; fi
+  printf '%s\n' "$rc" >&5
+  exit "$rc"
+)
+capture014 initial-inventory.txt acct014 inventory
+cat "$PG_LAB_ROOT/evidence-014/initial-inventory.txt"
 ~~~
 
-Expected: each login reads fixture ID 1, cannot INSERT (42501), cannot assume the owner (42501), and has the same reviewed access contract. Other failures do not count as a passing denial.
+Require five expected roles, exactly three original membership edges (bootstrap grantor lab_admin), expected database/schema/fixture access, no unauthorized membership, roles or objects. Review total counts, not only bounded samples. The inventory does not read password verifiers or session SQL text.
 
-In Terminal A repeat only the environment/functions from step 1, open c014_single with P1, and leave it connected:
+## 2. Set distinct passwords interactively and verify actual logins
 
 ~~~bash
-c014_login c014_single
+acct014 password-single
+acct014 password-blue
+acct014 password-green
 ~~~
 
-At its prompt:
+On a real controlling terminal, use distinct private disposable values for each login. The helper sets SCRAM password_encryption and calls psql's interactive password command after confirming the active unexpired role and basic server statement-logging baseline. It does not save secret-bearing SQL or raw password-change diagnostics. Each action must report PASSWORD_PRECHECK|1 and PASSWORD_CHANGED. No new password files are created. If a prompt fails, stop and inspect protected logs with appropriate secret handling. Do not enable shell tracing.
+
+Refer to the initial single password as P1 and its replacement as P2; keep values only in your private approved temporary handling process, not this repo, evidence, CLI or shell environment. The human operator must enter the intended distinct value when prompted; the helper cannot prove which version was typed or certify the secret manager.
+
+~~~bash
+# Enter the respective current password at each prompt.
+capture014 single-before.txt acct014 access-single
+capture014 blue-before.txt acct014 access-blue
+capture014 green-before.txt acct014 access-green
+capture014 baseline.txt acct014 inventory
+cat "$PG_LAB_ROOT/evidence-014/single-before.txt"
+~~~
+
+Every accepted SQL connection uses the actual respective login, fixed loopback TCP, validated primary start/OID receipt and required SCRAM exchange. The helper clears ambient libpq settings, uses PGPASSFILE=/dev/null for service prompts, and does not substitute admin SET ROLE. Require READ|1 and IDENTITY|1 plus ten exact 42501 denial receipts: INSERT, UPDATE, DELETE, TRUNCATE, CREATE_TABLE, CREATE_SCHEMA, CREATE_TEMP, SET_OWNER, SET_READER and GRANT_READER. The script uses direct statements with savepoints and captures SQLSTATE before rollback; unexpected success is rolled back and fails. An authentication failure is never a permission-test pass.
+
+In Terminal A, at repo root with PG_LAB_ROOT exported:
+
+~~~bash
+python3 postgresql/scripts/014-account-lab.py hold-single
+~~~
+
+Enter P1. Record identity privately (type SQL into the open session, no Readline prompt is guaranteed):
 
 ~~~sql
-SELECT session_user,current_user,pg_backend_pid();
-SELECT * FROM c014_data.probe;
+SELECT 'SINGLE_BEFORE',session_user,current_user,pg_backend_pid(),
+       extract(epoch FROM backend_start)::text,pg_postmaster_start_time()
+FROM pg_stat_activity WHERE pid=pg_backend_pid();
+SELECT id,payload FROM c014_data.probe WHERE id=1;
 ~~~
 
-## 3. Same-role replacement and rollback
+Keep the connection idle outside any transaction.
 
-Terminal B opens lab_sql interactively. Set SCRAM and use the password command to change c014_single to P2:
+## 3. Same-role replacement and controlled rollback
 
-~~~text
-SET password_encryption = 'scram-sha-256';
-\password c014_single
-\q
-~~~
-
-Attempt a **fresh** connection with c014_login c014_single and enter P1. Expected password-authentication failure. Repeat with P2 and the access script; expected success.
-
-In Terminal A's already connected P1 session, SELECT * FROM c014_data.probe; still succeeds. Its connection does not prove P1 can authenticate again.
-
-Rehearse rollback in this disposable lab: through lab_sql and the password command, restore P1. A fresh P1 login succeeds; a fresh P2 login fails. Retained sessions remain connected throughout.
-
-This rollback is permitted only because the lab's P1 is known and uncompromised. Never restore a suspected compromised production credential. No secret-manager publication or application pool refresh is being executed here.
-
-## 4. Password expiry does not end the existing session
-
-Terminal B:
+Terminal B: change the single role password to a distinct P2:
 
 ~~~bash
-c014_admin -c "ALTER ROLE c014_single VALID UNTIL '2000-01-01 00:00:00+00';"
-c014_admin -c "SELECT rolname,rolcanlogin,rolvaliduntil FROM pg_roles WHERE rolname='c014_single';"
+acct014 password-single
+# Enter old P1 (the expected stale version) at the first prompt.
+capture014 old-p1-denied.txt acct014 expect-stale-single
+# Enter P2 at this prompt.
+capture014 new-p2-access.txt acct014 access-single
+cat "$PG_LAB_ROOT/evidence-014/old-p1-denied.txt" "$PG_LAB_ROOT/evidence-014/old-p1-denied.txt.stderr"
 ~~~
 
-Fresh c014_single login with P1 must fail. Confirm the past expiry and correlate protected server logs; the client may show a generic password-authentication error.
+Require old P1 fails the exact expected password-authentication diagnostic (psql exit 2 and precise loopback/user error), with the single role confirmed LOGIN and unexpired before/after, and new P2 completes SCRAM and all access checks. A refused port, timeout, wrong role, SQL error, missing credential or unexpected success stops the exercise. The helper brackets the failure with verified admin/OID state, not just text matching; English diagnostic patterns are deliberately scoped to this C-locale PG18 lab.
 
-Terminal A's existing single connection still reads the fixture. Restore expiry and verify a new login:
+Terminal A:
+
+~~~sql
+SELECT 'SINGLE_AFTER_ROTATE',session_user,current_user,pg_backend_pid(),pg_postmaster_start_time();
+SELECT id,payload FROM c014_data.probe WHERE id=1;
+~~~
+
+Require the same PID/primary start and successful query. This retained session proves nothing about P1 on a new connection.
+
+Rehearse rollback only because the disposable P1 is known and uncompromised:
 
 ~~~bash
-c014_admin -c "ALTER ROLE c014_single VALID UNTIL 'infinity';"
-c014_login c014_single -f scripts/014-service-access-check.sql
+# At the new-password prompts restore P1.
+acct014 password-single
+# Enter P1: positive current credential.
+capture014 p1-restored.txt acct014 access-single
+# Enter P2: stale replacement.
+capture014 p2-denied.txt acct014 expect-stale-single
 ~~~
 
-Close Terminal A's single session with \q.
+Require the current P1 succeeds and P2 is explicitly rejected. Do not restore a suspected compromised production credential; there is no live external secret-manager or consumer rollout here.
+
+## 4. Expiry versus established sessions
+
+With P1 currently verified, expire the password on the same role:
+
+~~~bash
+capture014 expire.txt acct014 expire-single
+# Enter the proven current P1.
+capture014 expiry-denied.txt acct014 expect-expired-single
+capture014 expired-inventory.txt acct014 inventory
+cat "$PG_LAB_ROOT/evidence-014/expiry-denied.txt"
+~~~
+
+Require admin state t|expired both before/after the attempt and exact password-authentication failure. Password expiration and a wrong password can produce the same client diagnostic; the confirmed past role expiry and a known-good P1 before/after restoration distinguish the lab scenario. If any evidence is missing, do not claim expiry validation.
+
+Terminal A:
+
+~~~sql
+SELECT 'SINGLE_AFTER_EXPIRY',session_user,pg_backend_pid(),pg_postmaster_start_time();
+SELECT id,payload FROM c014_data.probe WHERE id=1;
+~~~
+
+Require same session and successful read. Restore password validity:
+
+~~~bash
+capture014 expiry-restored.txt acct014 restore-expiry
+# Enter P1.
+capture014 restored-expiry-access.txt acct014 access-single
+~~~
+
+Require t|valid and all fresh access tests. Close Terminal A's retained single session using \q.
 
 ## 5. Staged blue/green cutover
 
-Both blue and green are valid during this bounded exercise overlap. Recheck their access probes and inventory; record the overlap start.
-
-Terminal A opens the old identity with a dedicated application label:
+In Terminal A open the old blue service session; use the actual blue password.
 
 ~~~bash
-PGAPPNAME=chapter014-blue-held c014_login c014_blue
+python3 postgresql/scripts/014-account-lab.py hold-blue
 ~~~
 
-Record pg_backend_pid() and leave the session idle outside a transaction. Terminal B verifies the replacement through a fresh login:
+~~~sql
+SELECT session_user,current_user,pg_backend_pid() AS held_pid,
+       extract(epoch FROM backend_start)::text AS held_backend_start,
+       application_name,pg_postmaster_start_time()
+FROM pg_stat_activity WHERE pid=pg_backend_pid();
+~~~
+
+Record exact PID and full decimal backend-start epoch, chapter014-blue-held label, primary start, role and database. Keep the session idle outside a transaction. Record overlap time.
+
+Terminal B verifies the replacement before disabling blue:
 
 ~~~bash
-c014_login c014_green -f scripts/014-service-access-check.sql
-c014_admin -f scripts/014-account-lifecycle-inspection.sql
+# Enter the green password.
+capture014 green-canary.txt acct014 canary-green
+capture014 overlap.txt acct014 inventory
+capture014 disable-blue.txt acct014 disable-blue
+# Enter the correct old blue password, not a deliberately wrong value.
+capture014 blue-nologin.txt acct014 expect-nologin-blue
+capture014 green-after-disable.txt acct014 access-green
+cat "$PG_LAB_ROOT/evidence-014/blue-nologin.txt" "$PG_LAB_ROOT/evidence-014/blue-nologin.txt.stderr"
 ~~~
 
-Treat green as the selected consumer identity for the exercise. Production needs actual secret/config publication and every consumer class's reconnect evidence before this gate.
+Require GREEN_CANARY|1 (fresh green access receipt valid for 15 minutes before disabling blue), verified blue f|valid (NOLOGIN), and exact role-is-not-permitted-to-log-in diagnostic. Password-authentication failure does **not** satisfy the NOLOGIN acceptance check. Confirm green remains permitted. This is a measured conceptual cutover; production needs actual version publication and consumer/pool reconnection evidence before disabling old admission.
 
-Disable blue admission without terminating its retained session:
+Terminal A:
+
+~~~sql
+SELECT 'BLUE_AFTER_NOLOGIN',session_user,pg_backend_pid(),pg_postmaster_start_time();
+SELECT id,payload FROM c014_data.probe WHERE id=1;
+~~~
+
+Require same blue PID/start and successful read despite disabled direct admission. NOLOGIN does not terminate sessions or prohibit another authorized role from assuming blue; role assumption paths must be reviewed separately.
+
+## 6. Retire the precisely identified old backend
+
+Ordinarily drain voluntarily. For the targeted exercise, ensure the blue session is still idle with no transaction, no reconnect loop and no other blue sessions anywhere. Review the scoped inventory and verify the exact PID and backend-start epoch from Terminal A.
 
 ~~~bash
-c014_admin -c 'ALTER ROLE c014_blue NOLOGIN;'
+capture014 pre-terminate.txt acct014 inventory
+cat "$PG_LAB_ROOT/evidence-014/pre-terminate.txt"
+read -r -p 'Confirmed idle blue PID: ' BLUE_PID </dev/tty
+read -r -p 'Exact held blue backend-start epoch: ' BLUE_START </dev/tty
+capture014 terminate-blue.txt acct014 terminate-blue --pid "$BLUE_PID" --backend-start "$BLUE_START"
+cat "$PG_LAB_ROOT/evidence-014/terminate-blue.txt"
 ~~~
 
-A fresh blue login must fail for disabled login; inspect role state and server details, not merely the exit code. Terminal A's retained blue session still reads the fixture. This proves NOLOGIN is not session revocation.
+The helper requires NOLOGIN, exactly one blue session, exact database and role OIDs, PID, backend-start, expected label/client address, client backend type and idle state without active transaction. In the same statement it selects only the matching backend, invokes pg_terminate_backend with a positive wait, and asserts precisely one true termination result. A separate fresh statement requires no blue sessions. Zero matches, false/timeout, additional unexplained sessions or identity changes are failures. This is an operator-coordinated idle-session exercise; even a narrowly matched signal has a small PID/state race and does not justify broad production session termination. Termination aborts active transactions, so drain whenever possible.
 
-Green's fresh access probe must continue passing.
-
-## 6. Drain or terminate the identified old session
-
-Normally close/drain old sessions deliberately. This lab demonstrates a targeted termination after replacement validation.
-
-In Terminal B, enter the exact held blue PID recorded in Terminal A:
+Terminal A's next SQL command must fail; close the session. Do not reconnect blue. Verify green fresh again.
 
 ~~~bash
-read -r -p 'Held Chapter 014 blue PID: ' HELD_BLUE_PID
-[[ "$HELD_BLUE_PID" =~ ^[1-9][0-9]*$ ]] || exit 2
-c014_admin -v held_pid="$HELD_BLUE_PID" <<'SQL'
-SELECT pid,usename,datname,application_name,backend_start,state,xact_start
-FROM pg_stat_activity
-WHERE pid=:'held_pid'::integer AND usename='c014_blue'
-  AND datname='c014_db' AND application_name='chapter014-blue-held'
-  AND backend_type='client backend';
-SQL
+capture014 green-after-termination.txt acct014 access-green
 ~~~
 
-Require exactly the intended idle session with no active transaction. Record backend start and stop if the identity differs. The next command signals only that scoped idle backend:
+## 7. Retire blue's credentials, grants and role
 
 ~~~bash
-c014_admin -v held_pid="$HELD_BLUE_PID" <<'SQL'
-SET statement_timeout='10s';
-SELECT pg_terminate_backend(pid,5000) AS terminated
-FROM pg_stat_activity
-WHERE pid=:'held_pid'::integer AND usename='c014_blue'
-  AND datname='c014_db' AND application_name='chapter014-blue-held'
-  AND backend_type='client backend' AND state='idle' AND xact_start IS NULL;
-SQL
-c014_admin -c "SELECT pid FROM pg_stat_activity WHERE usename='c014_blue';"
+capture014 pre-retire.txt acct014 inventory
+cat "$PG_LAB_ROOT/evidence-014/pre-retire.txt"
+capture014 retire-blue.txt acct014 retire-blue
+capture014 after-retire.txt acct014 inventory
+capture014 green-after-retire.txt acct014 access-green
+bash postgresql/scripts/004-operations-lab.sh verify
 ~~~
 
-Expected one true termination result and no blue sessions. Zero matching rows is not a successful termination claim; reconcile whether the session already closed or no longer matches. A positive timeout result means termination completed within the wait, not just signal delivery.
+Before proceeding require no blue sessions, exactly the original reader membership (including grantor/options), and no role dependencies except the known c014_db ACL. Unknown shared/catalog/cross-database dependencies or extra membership/assumption paths are a stop; identify objects in their own database, preserve necessary data, never force via DROP OWNED or CASCADE.
 
-Terminal A's old connection fails on its next command. Close it with \q. Do not let a client reconnect loop obscure retirement; blue NOLOGIN prevents its direct new login.
+The guarded retirement runs in one transaction: clear blue password, revoke its exact reader member and CONNECT, assert no remaining role dependencies or membership edges, drop blue, and verify absence. Only then it saves a private blue-retired receipt tied to the original blue OID. All remaining connections require the other original OIDs and verify blue was not recreated. No reactivation by LOGIN alone can restore a removed role/password; this is a new rollback boundary.
 
-## 7. Revoke dependencies and retire blue
+## 8. Scoped destructive cleanup (only dedicated fixture)
+
+Close all c014_db/service sessions including held sessions. Review the final inventory and verify all evidence. The helper guards the original OIDs and blue retirement, rejects sessions anywhere under original roles or in the fixture database, rejects foreign dependencies outside c014_db and shared entries other than the dedicated database, and checks the exact two remaining membership edges before dropping anything. Read and confirm the database OID from its private receipt; no FORCE, CASCADE or broad drop.
 
 ~~~bash
-c014_admin -c 'ALTER ROLE c014_blue PASSWORD NULL;'
-c014_admin -c 'REVOKE c014_reader FROM c014_blue;'
-c014_admin -c 'REVOKE CONNECT ON DATABASE c014_db FROM c014_blue;'
-c014_admin -f scripts/014-account-lifecycle-inspection.sql
+receipt_db=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["db"])' \
+  "$PG_LAB_ROOT/evidence-014/identities.json")
+printf 'Dedicated fixture: c014_db OID %s\n' "$receipt_db"
+read -r -p "Type DROP c014_db $receipt_db to approve fixture deletion: " confirmation </dev/tty
+capture014 cleanup.txt acct014 cleanup --confirm "$confirmation"
+cat "$PG_LAB_ROOT/evidence-014/cleanup.txt"
+bash postgresql/scripts/004-operations-lab.sh verify
 ~~~
 
-Confirm blue owns no objects and has no remaining shared dependency rows. The dependency inventory reports database/catalog/OIDs; resolve other-database objects in their own database. Unknown references are a stop condition.
+Require CLEANUP_GUARD|1 and CLEANUP|1, all dedicated names absent and the original topology/probe healthy. DROP DATABASE and the following transactional DROP ROLE cannot be one atomic transaction. On partial failure after database deletion, do not rerun against missing/recreated identities or bypass the guards; inspect exact remaining original OIDs with the lab owner. Dispose of private lab-password retention material through its original approved process. Keep only sanitized role/version/time/receipt/error evidence.
 
-~~~bash
-c014_admin -c 'DROP ROLE c014_blue;'
-c014_login c014_green -f scripts/014-service-access-check.sql
-bash scripts/004-operations-lab.sh verify
-~~~
+## Acceptance checklist
 
-Expected role drop, green access and original topology/probe success. A dependency error must be investigated; do not use DROP OWNED or CASCADE to force retirement.
+- [ ] Original target, exact database/role receipts and least-privilege matrix verified.
+- [ ] Both credential versions tested in fresh same-role sessions; exact stale-password diagnostics, retained connection and rollback.
+- [ ] Past expiry, actual current password rejection, retained session and restored fresh access.
+- [ ] Green verified before blue disabled; exact NOLOGIN failure and same retained blue session.
+- [ ] Precisely identified idle backend retired; no remaining blue sessions.
+- [ ] Known membership/admission/credential dependencies removed; blue dropped and green reverified.
+- [ ] Explicit cleanup approval, original dedicated objects and roles removed; original topology healthy.
+- [ ] No passwords/verifiers or raw password-change diagnostics captured; status and expected error evidence reviewed.
 
-The point after clearing/destroying the old credential is a new rollback boundary. Re-enabling LOGIN alone would not recreate blue's password.
+Production secret-manager publication, application/pool adoption, credential compromise containment, external token/cert rotation and live PostgreSQL execution remain separate verification gates.
 
-## 8. Acceptance and scoped cleanup
+## Diagnostic text provenance
 
-| Evidence | Required observation |
-|---|---|
-| Access contract | All service identities restricted to fixture reads |
-| Same-role rotation | Old fresh password fails; replacement succeeds |
-| Retained session | Continues after password change |
-| Rollback | P1 restored consistently; P2 fresh auth fails |
-| Expiry | Fresh auth fails while retained session works; expiry restored |
-| Staged cutover | Green verified before blue disabled |
-| NOLOGIN | New blue login denied; retained blue still works |
-| Session retirement | Exact idle PID terminated or intentionally drained; none remain |
-| Dependencies | Removed deliberately; blue role dropped |
-| Original lab | Primary/two standbys and replication probe healthy |
+The strict expected login diagnostics were reviewed against PostgreSQL 18 stable source. They are not a general error parser for arbitrary clients or locales.
 
-Retain version, timestamps, role state, sanitized errors and observed outputs, without secret values/verifiers or session query text. Production secret-manager/pool adoption is outside this lab and remains a separate gate.
+- [Password authentication error](https://github.com/postgres/postgres/blob/REL_18_STABLE/src/backend/libpq/auth.c)
+- [NOLOGIN admission diagnostic](https://github.com/postgres/postgres/blob/REL_18_STABLE/src/backend/utils/init/miscinit.c)
+- [Password expiry handling](https://github.com/postgres/postgres/blob/REL_18_STABLE/src/backend/libpq/crypt.c)
+- [Role membership and dependency removal](https://github.com/postgres/postgres/blob/REL_18_STABLE/src/backend/commands/user.c)
 
-Close all c014_db sessions. Cleanup destroys only the exercise database and remaining dedicated roles:
-
-~~~bash
-lab_sql <<'SQL'
-DO $guard$
-BEGIN
-  IF current_user <> 'lab_admin' OR current_database() <> 'ops_lab'
-     OR pg_is_in_recovery() THEN
-    RAISE EXCEPTION 'Wrong cleanup connection';
-  END IF;
-  IF NOT EXISTS (SELECT FROM pg_database d JOIN pg_roles r ON r.oid=d.datdba
-                 WHERE d.datname='c014_db' AND r.rolname='c014_owner') THEN
-    RAISE EXCEPTION 'Unexpected/missing exercise database owner';
-  END IF;
-  IF EXISTS (SELECT FROM pg_stat_activity WHERE datname='c014_db') THEN
-    RAISE EXCEPTION 'Close exercise database sessions before cleanup';
-  END IF;
-END
-$guard$;
-DROP DATABASE c014_db;
-DROP ROLE IF EXISTS c014_blue;
-DROP ROLE c014_single;
-DROP ROLE c014_green;
-DROP ROLE c014_reader;
-DROP ROLE c014_owner;
-SELECT rolname FROM pg_roles WHERE rolname IN
- ('c014_owner','c014_reader','c014_single','c014_blue','c014_green');
-SELECT datname FROM pg_database WHERE datname='c014_db';
-SQL
-bash scripts/004-operations-lab.sh verify
-~~~
-
-Expected no dedicated names and original probe success. No FORCE drop or broad account termination is used. Partial setup/cleanup failures need inspected name-specific recovery; do not rerun provisioning over occupied names. Dispose of private lab password notes through the method used to retain them.
+**Next:** [Chapter 015 — Audit Logging, Network Isolation and Security Acceptance](../chapters/015-audit-logging-network-isolation-and-security-acceptance.md).
