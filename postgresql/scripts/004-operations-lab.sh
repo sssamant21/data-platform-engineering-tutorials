@@ -4,12 +4,13 @@ set -Eeuo pipefail
 umask 077
 action="${1:-help}"
 if [[ "$action" == help ]]; then
-  printf '%s\n' "Usage: bash 004-operations-lab.sh setup|verify|start|stop|restart-primary|destroy" \
+  printf '%s\n' "Usage: bash 004-operations-lab.sh setup|verify|start|stop|restart-primary|primary-status|primary-log|start-primary|stop-primary-smart|stop-primary-fast|stop-primary-immediate|destroy" \
     "setup prints PG_LAB_ROOT; export it before later commands." \
-    "destroy requires PG_LAB_CONFIRM_DESTROY=yes."
+    "destroy requires PG_LAB_CONFIRM_DESTROY=yes." \
+    "stop-primary-immediate requires PG_LAB_CONFIRM_IMMEDIATE=yes (disposable crash lab only)."
   exit 0
 fi
-case "$action" in setup|verify|start|stop|restart-primary|destroy) ;; *) echo "Unknown action" >&2; exit 2;; esac
+case "$action" in setup|verify|start|stop|restart-primary|primary-status|primary-log|start-primary|stop-primary-smart|stop-primary-fast|stop-primary-immediate|destroy) ;; *) echo "Unknown action" >&2; exit 2;; esac
 [[ "$(id -u)" != 0 ]] || { echo "Run as an unprivileged lab OS user, not root." >&2; exit 2; }
 for cmd in postgres initdb pg_ctl psql pg_basebackup python3 flock realpath stat readlink; do
   command -v "$cmd" >/dev/null || { echo "Missing tool: $cmd" >&2; exit 2; }
@@ -21,7 +22,7 @@ done
 # A disposable loopback lab must never inherit an external libpq endpoint or
 # credential profile. The control script is a child process; its caller is unchanged.
 while IFS= read -r var; do
-  case "$var" in PG_LAB_ROOT|PG_LAB_CONFIRM_DESTROY) ;; PG*) unset "$var" ;; esac
+  case "$var" in PG_LAB_ROOT|PG_LAB_CONFIRM_DESTROY|PG_LAB_CONFIRM_IMMEDIATE) ;; PG*) unset "$var" ;; esac
 done < <(compgen -e)
 export PGCONNECT_TIMEOUT=5 PGSSLMODE=disable PGGSSENCMODE=disable PGAPPNAME=chapter004-control
 postgres_bin="$(realpath -e -- "$(command -v postgres)")"
@@ -208,6 +209,76 @@ restart_primary() {
   verify || return 1
   printf 'Primary restart verified: before=%s after=%s\n' "$before" "$after"
 }
+primary_status() {
+  local path="$PG_LAB_ROOT/primary"
+  node_dir primary || return 1
+  owned_file "$path/PG_VERSION" || return 1
+  if [[ -e "$path/postmaster.pid" || -L "$path/postmaster.pid" ]]; then
+    # Smart shutdown may reject SQL connections while its process is alive.
+    # This is process status, not authenticated readiness.
+    live_pid primary || return 1
+    printf 'RUNNING: verified local primary process (readiness not established)\n'
+    pg_ctl -D "$path" status || return 1
+  else
+    no_untracked_postgres primary || return 1
+    printf 'STOPPED: no PID entry or tracked PostgreSQL process for this lab path\n'
+    [[ "$(pg_controldata --version)" =~ PostgreSQL\)\ 18\. ]] ||
+      { fail "Use PostgreSQL 18 pg_controldata."; return 1; }
+    LC_ALL=C pg_controldata "$path" || return 1
+  fi
+}
+primary_log() {
+  owned_dir "$PG_LAB_ROOT/logs" || return 1
+  owned_file "$PG_LAB_ROOT/logs/primary.log" || return 1
+  tail -n 100 -- "$PG_LAB_ROOT/logs/primary.log"
+}
+stop_primary() {
+  local mode="$1" path="$PG_LAB_ROOT/primary" wait_seconds=30
+  case "$mode" in
+    smart) wait_seconds=5 ;;
+    fast) ;;
+    immediate)
+      [[ "${PG_LAB_CONFIRM_IMMEDIATE:-}" == yes ]] ||
+        { fail "Set PG_LAB_CONFIRM_IMMEDIATE=yes only for the disposable crash experiment."; return 1; } ;;
+    *) fail "Unexpected shutdown mode."; return 1 ;;
+  esac
+  node_dir primary || return 1
+  owned_file "$path/PG_VERSION" || return 1
+  live_pid primary || return 1
+  identity primary || return 1
+  [[ "$(sql 55432 -Atc 'SELECT pg_is_in_recovery()')" == f ]] ||
+    { fail "Expected a writable lab primary before shutdown."; return 1; }
+  live_pid primary || return 1
+  printf 'Requesting %s shutdown of the verified primary; caller wait=%ss\n' "$mode" "$wait_seconds"
+  if ! pg_ctl -D "$path" -m "$mode" -w -t "$wait_seconds" stop; then
+    fail "Stop did not report completion. The shutdown request may still be active; inspect primary-status and logs."
+    return 1
+  fi
+  [[ ! -e "$path/postmaster.pid" && ! -L "$path/postmaster.pid" ]] ||
+    { fail "Unresolved PID entry after stop."; return 1; }
+  no_untracked_postgres primary || return 1
+  printf 'Primary shutdown completed: %s\n' "$mode"
+}
+start_primary() {
+  local path="$PG_LAB_ROOT/primary"
+  node_dir primary || return 1
+  owned_file "$path/PG_VERSION" || return 1
+  [[ ! -e "$path/postmaster.pid" && ! -L "$path/postmaster.pid" ]] ||
+    { fail "Primary PID entry exists; inspect status, do not start again."; return 1; }
+  no_untracked_postgres primary || return 1
+  # Do not start/rebuild/promote standbys as part of this experiment.
+  local node port
+  for node in standby1 standby2; do
+    node_dir "$node" || return 1
+    live_pid "$node" || return 1
+    identity "$node" || return 1
+    port="$(port_for "$node")" || return 1
+    [[ "$(sql "$port" -Atc 'SELECT pg_is_in_recovery()')" == t ]] ||
+      { fail "Expected recovering standby: $node"; return 1; }
+  done
+  start_node primary || return 1
+  verify || return 1
+}
 stop_nodes() {
   local node path
   # Preflight all known nodes before stopping any; allow an incomplete setup
@@ -376,6 +447,12 @@ case "$action" in
   verify) credentials; verify ;;
   start) credentials; for node in primary standby1 standby2; do start_node "$node"; done; verify ;;
   restart-primary) credentials; restart_primary ;;
+  primary-status) primary_status ;;
+  primary-log) primary_log ;;
+  start-primary) credentials; start_primary ;;
+  stop-primary-smart) credentials; stop_primary smart ;;
+  stop-primary-fast) credentials; stop_primary fast ;;
+  stop-primary-immediate) credentials; stop_primary immediate ;;
   stop) stop_nodes ;;
   destroy)
     [[ "${PG_LAB_CONFIRM_DESTROY:-}" == yes ]] ||

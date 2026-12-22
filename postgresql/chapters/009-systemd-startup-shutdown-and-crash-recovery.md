@@ -1,11 +1,11 @@
-# Chapter 009 — systemd, Startup, Shutdown and Crash Recovery
+# 009 — systemd, Startup, Shutdown and Crash Recovery
 
 **Audience:** DBRE and SRE teams only. **Baseline:** PostgreSQL 18 on Linux.
 **Time:** 60–90 minutes plus evidence review.
 **Prerequisites:** Chapters 004, 006, 007 and 008.
 **Status:** Authored and statically reviewed; lab execution pending.
 
-[Master plan](../MASTER-PLAN.md) · [Previous chapter](008-configuration-precedence-reloads-and-restarts.md) · [Hands-on lab](../labs/009-service-lifecycle-and-crash-recovery-lab.md) · [Inspection SQL](../scripts/009-lifecycle-inspection.sql)
+[Master plan](../MASTER-PLAN.md) · [Previous chapter](008-configuration-precedence-reloads-and-restarts.md) · [Hands-on lab](../labs/009-service-lifecycle-and-crash-recovery-lab.md) · [Inspection SQL](../scripts/009-lifecycle-inspection.sql) · [Guarded lifecycle controller](../scripts/004-operations-lab.sh)
 
 ## 1. Operational problem and objectives
 
@@ -17,7 +17,7 @@ The chapter covers self-managed Linux services. For managed databases, the provi
 
 ## 2. Establish one lifecycle owner
 
-Use the package service manager for a packaged deployment, the cluster manager for an HA deployment, and the Chapter 004 script for its disposable instances. Record the control path in the runbook. Mixing control paths can produce restart races and incorrect supervisor state.
+Use the package service manager for a packaged deployment, the cluster manager for an HA deployment, and the Chapter 004 script for its disposable instances. In HA, a cluster manager may itself delegate to systemd; the operator must use the designated top-level control path, including maintenance mode and fencing where applicable. Record the control path in the runbook. Mixing control paths can produce restart races and incorrect supervisor state.
 
 The PostgreSQL server runs under its dedicated unprivileged operating-system identity. Root may administer systemd, but must not launch the database server as root. Verify the binary version, data directory, configuration path and process identity together; a port number alone is insufficient identification.
 
@@ -30,7 +30,7 @@ The PostgreSQL server runs under its dedicated unprivileged operating-system ide
 | Workload | Bounded representative transaction | Whether users can perform the required operation |
 | Replication | Sender state and standby probe visibility | Whether downstream operation resumed |
 
-A distribution may supply an umbrella unit whose active state does not describe an individual database instance. A unit enabled for boot may be stopped now; a running unit may be disabled for boot. Record both properties, then test the database.
+A distribution may supply an umbrella unit whose active state does not describe an individual database instance. A unit enabled for boot may be stopped now; a running unit may be disabled for boot. For example, the Debian-family umbrella `postgresql.service` may show active/exited while the actual instance is represented by a separate version/cluster unit. Other packages use different service names. Record both properties, then test the database.
 
 ## 3. Inspect systemd without changing the service
 
@@ -47,9 +47,11 @@ Set the exact instance unit discovered on your host. The following name is an ex
 ~~~bash
 PG_UNIT='postgresql@18-main.service'
 systemctl show "$PG_UNIT" \
-  -p Id -p LoadState -p ActiveState -p SubState -p MainPID \
-  -p User -p ExecStart -p ExecStop -p Restart -p Result \
-  -p TimeoutStartUSec -p TimeoutStopUSec -p KillMode
+  -p Id -p LoadState -p UnitFileState -p FragmentPath -p DropInPaths \
+  -p ActiveState -p SubState -p MainPID -p Type -p User \
+  -p ExecStart -p ExecStop -p ExecReload -p Restart -p Result \
+  -p TimeoutStartUSec -p TimeoutStopUSec -p KillMode -p KillSignal \
+  -p SendSIGKILL -p RestartUSec -p StartLimitBurst -p StartLimitIntervalUSec
 systemctl cat "$PG_UNIT"
 journalctl -u "$PG_UNIT" --since '30 minutes ago' \
   --no-pager -n 100 -o short-iso
@@ -61,10 +63,10 @@ Check the installed host manuals because properties and package integration depe
 
 Important distinctions:
 
-- PostgreSQL configuration reload and systemd daemon reload affect different configuration layers. Editing a service drop-in requires the service manager to reread its unit definition; this does not apply PostgreSQL settings.
+- PostgreSQL configuration reload and systemd daemon reload affect different configuration layers. `systemctl daemon-reload` rereads systemd unit definitions and dependencies; `systemctl reload UNIT` requests the unit's supported service-specific reload behavior, typically a PostgreSQL configuration reload when properly configured. Editing a service drop-in requires the service manager to reread its unit definition; this does not apply PostgreSQL settings.
 - A service restart includes a stop and a start. Determine the effective stop mode from the unit or wrapper, rather than assuming it is fast.
 - Type=notify requires PostgreSQL built with systemd support. A copied unit can wait for a readiness notification that an incompatible binary never sends.
-- Startup and stop timeouts, restart policy and kill behavior must accommodate the deployment. A recovery operation can exceed an ordinary startup duration. Evaluate measured recovery time and escalation needs before changing timeouts.
+- Startup and stop timeouts, restart policy and kill behavior must accommodate the deployment. `TimeoutStartSec` and `TimeoutStopSec` govern supervisor waits; on failure systemd may terminate the service, including an eventual SIGKILL depending on its configured kill policy. `KillSignal`, `KillMode`, `SendSIGKILL`, `Restart` and start-rate limits must be reviewed together. Do not copy an upstream example's unlimited timeout or a distribution default without an operational decision. A recovery operation can exceed an ordinary startup duration. Evaluate measured recovery time and escalation needs before changing timeouts.
 - Automatic restart is useful only with bounded retry and actionable alerting. Repeated recovery interruption can prolong an outage.
 
 This chapter does not install a second supervisor around the Chapter 004 instances.
@@ -73,22 +75,23 @@ This chapter does not install a second supervisor around the Chapter 004 instanc
 
 Before starting an instance, verify storage mounts, ownership, free space, configuration validity, expected binary and absence of a conflicting server. Reconcile an existing PID file with the actual process and its start time. PostgreSQL uses the PID file to protect its data directory; removing it is not a first-line repair.
 
-Capture server output. In the manual lab, the established control command is:
+Capture server output. In the manual lab, use the marked-root, lock- and process-checked Chapter 004 controller. From the repository root, after the linked lab has established identity and authorized the experiment:
 
 ~~~bash
-pg_ctl -D "$PG_LAB_ROOT/primary" \
-  -l "$PG_LAB_ROOT/logs/primary.log" -w -t 30 start
+bash postgresql/scripts/004-operations-lab.sh primary-status
+# Only after verified STOPPED state and appropriate shutdown evidence:
+bash postgresql/scripts/004-operations-lab.sh start-primary
 ~~~
 
-Execute this only after the lab guard described in the exercise, and only when the server is confirmed stopped. A wait timeout reports that the caller did not observe completion within its budget. It does not prove that the server has exited. Inspect status and logs before issuing another start.
+The controller rejects an existing PID entry, checks for untracked PostgreSQL processes and prospective startup paths, uses the matching server binary, and requires both existing standbys and the replicated probe to pass after startup. It never creates a new primary or starts/promotes a standby in this action. A wait timeout reports that the caller did not observe completion within its budget. It does not prove that the server has exited. Inspect status and logs before issuing another start.
 
 The readiness chain is: process exists, PostgreSQL completes startup or recovery, a client authenticates to the intended endpoint, and a representative operation succeeds. A standby can be ready for permitted reads while still reporting recovery. For this lab, the primary must report pg_is_in_recovery() = false, and both standbys must report true.
 
-pg_isready helps distinguish accepting, rejecting and unreachable endpoints. It is not an authenticated workload test, a durability test or proof that the endpoint is the expected primary.
+`pg_isready` helps distinguish accepting (exit 0), rejecting (1), no response (2), and no attempt/invalid parameters (3). It does not require successful authentication to report the listener status. Use explicit endpoint options in a clean libpq environment. It is not an authenticated workload test, a durability test or proof that the endpoint is the expected primary.
 
 ## 5. Shutdown modes and transaction consequences
 
-Choose the mode according to the maintenance objective and client impact. PostgreSQL implements these signals at the supervisor process; do not reproduce them by killing arbitrary backend processes.
+Choose the mode according to the maintenance objective and client impact. PostgreSQL handles these signals at the main server process (postmaster); systemd is a separate supervisor. Do not reproduce the modes by killing arbitrary backend processes. Use the controlling service/cluster manager's supported operation. The lab controller exposes explicit primary-only modes, requiring an additional confirmation variable for immediate shutdown.
 
 | Mode | pg_ctl option | Server signal | Operational behavior | Next start |
 |---|---|---|---|---|
@@ -98,7 +101,7 @@ Choose the mode according to the maintenance objective and client impact. Postgr
 
 Fast is normally appropriate for a coordinated maintenance interruption when clients can reconnect and retry safely. Smart can be held open by an idle connection pool, so drain pools and bound the operator's wait. A timeout from pg_ctl does not withdraw a smart shutdown request: new connections remain rejected while existing sessions finish.
 
-Immediate is deliberate failure injection in this disposable lab. It is not a routine method to speed up maintenance. SIGKILL bypasses orderly PostgreSQL signal handling; do not use it as the default response to a slow stop. If a production process cannot stop, escalate with process, storage and supervisor evidence before taking exceptional action.
+Immediate is deliberate failure injection in this disposable lab. PostgreSQL requests abrupt child-process termination and performs no normal database shutdown; pg_ctl returning success is confirmation of process stop, not a clean checkpoint. Normal startup must replay WAL as required. It is not a routine method to speed up maintenance. SIGKILL bypasses orderly PostgreSQL signal handling; do not use it as the default response to a slow stop. If a production process cannot stop, escalate with process, storage and supervisor evidence before taking exceptional action.
 
 After any disconnect, clients need new sessions. An application that loses its connection around COMMIT may not know whether the transaction committed. Safe retries require application-specific idempotency or reconciliation; blindly resubmitting a payment or job is unsafe.
 
@@ -106,11 +109,11 @@ After any disconnect, clients need new sessions. An application that loses its c
 
 PostgreSQL uses WAL to bring persistent database state to a consistent condition after an unclean shutdown. Recovery processes WAL as needed and resolves transaction visibility. A transaction that never committed must not become visible merely because some of its changes reached disk.
 
-In the lab, commit one identifiable row with synchronous_commit on, leave a second insert uncommitted, interrupt the primary, then check both rows after startup. With the baseline durability settings and functioning storage, the acknowledged committed row should remain visible and the unfinished row should be absent.
+In the lab, commit one identifiable row with `synchronous_commit=on`, leave a second insert uncommitted, interrupt the primary, then check both rows after startup. Verify `fsync`, `full_page_writes` and asynchronous replication baseline; require a COMMIT acknowledgment before interruption and evidence of the separate open transaction (backend identity, transaction state and assigned transaction ID, plus its inserted row not visible to another session). Use a private per-run token to distinguish the exact test payloads. With the baseline durability settings and functioning storage, the acknowledged committed row should remain visible and the unfinished row should be absent. Recovery uses WAL records from the appropriate checkpoint redo position; row visibility is determined by transaction status rather than undoing every physical write. WAL replay can restore changes from an incomplete transaction physically without making those rows visible.
 
-This is a process-crash experiment. It does not simulate power loss, damaged storage, lost WAL, point-in-time restore or host loss. It does not prove remote durability: the two lab standbys replicate asynchronously. Do not infer an HA RPO from recovery of the same primary.
+This is a process-crash experiment. It does not simulate power loss, damaged storage, lost WAL, point-in-time restore or host loss. On this asynchronous topology, `synchronous_commit=on` waits for the local flush under the durability settings; it does not prove that either standby has durably received that commit. It does not prove remote durability: the two lab standbys replicate asynchronously. Do not infer an HA RPO from recovery of the same primary.
 
-Keep fsync and full_page_writes enabled. Disabling durability settings changes what the test can establish. Recovery duration depends on WAL work, checkpoint history and storage performance; the tiny lab is not a production RTO estimate.
+Keep fsync and full_page_writes enabled. Disabling durability settings changes what the test can establish. Recovery duration depends on WAL work, checkpoint history and storage performance; the tiny lab is not a production RTO estimate. Separate stop request, actual stop, start request, accepting connections, authenticated workload and replication-probe timestamps. An elapsed interval encompassing all of these is an interruption/readiness measurement, not redo duration.
 
 Log messages may include interrupted shutdown, recovery/redo work and readiness. Exact wording varies. A very small experiment may show little redo work. Record the messages actually observed rather than inventing expected log lines.
 
@@ -142,7 +145,7 @@ Log messages may include interrupted shutdown, recovery/redo work and readiness.
 
 Alert on failed authenticated probes, unexpected role changes, restart frequency, recovery duration beyond the deployment's agreed budget and replication disruption. Correlate these with service-manager failures, kernel OOM events and storage errors. A green service state should never suppress a failing user-facing availability signal.
 
-Use the accompanying read-only SQL snapshot before and after the exercise. Retain its timestamp, PostgreSQL start time and role together; uptime alone is not service availability.
+Use the accompanying bounded, read-only SQL snapshot before and after the exercise. `pg_stat_replication` sender state describes connections on the sending node, not full application recovery; WAL receiver metadata on a standby provides complementary evidence. Last replay timestamp can be old when no transactions occur, so do not label it replication lag without workload context. The controller verifies the exact expected streaming senders and designation of the replicated probe. Retain its timestamp, PostgreSQL start time and role together; uptime alone is not service availability.
 
 ## 9. Acceptance and official references
 
@@ -153,7 +156,15 @@ The chapter's lab passes only when evidence shows bounded smart shutdown, fast s
 - [PostgreSQL 18: pg_ctl](https://www.postgresql.org/docs/18/app-pg-ctl.html)
 - [PostgreSQL 18: WAL introduction](https://www.postgresql.org/docs/18/wal-intro.html)
 - [PostgreSQL 18: asynchronous commit](https://www.postgresql.org/docs/18/wal-async-commit.html)
-- [systemd upstream systemctl manual source](https://github.com/systemd/systemd/blob/main/man/systemctl.xml)
-- [systemd upstream service manual source](https://github.com/systemd/systemd/blob/main/man/systemd.service.xml)
+- [systemd: systemctl](https://www.freedesktop.org/software/systemd/man/latest/systemctl.html)
+- [systemd: systemd.service](https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html)
+- [systemd: systemd.kill](https://www.freedesktop.org/software/systemd/man/latest/systemd.kill.html)
+- [systemd: journalctl](https://www.freedesktop.org/software/systemd/man/latest/journalctl.html)
+- [PostgreSQL 18: pg_isready](https://www.postgresql.org/docs/18/app-pg-isready.html)
+- [PostgreSQL 18: pg_controldata](https://www.postgresql.org/docs/18/app-pgcontroldata.html)
+- [PostgreSQL 18: cumulative statistics](https://www.postgresql.org/docs/18/monitoring-stats.html)
+- [PostgreSQL 18: WAL configuration](https://www.postgresql.org/docs/18/runtime-config-wal.html)
+- [PostgreSQL 18: administrative functions](https://www.postgresql.org/docs/18/functions-admin.html)
+- [PostgreSQL 18: system and transaction information functions](https://www.postgresql.org/docs/18/functions-info.html)
 
-**Next:** Chapter 010 — Configuration Drift and Baseline Acceptance.
+**Next:** [Chapter 010 — Configuration Drift and Baseline Acceptance](010-configuration-drift-and-baseline-acceptance.md).

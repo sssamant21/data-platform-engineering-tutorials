@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# Chapter 008 disposable-only SQL wrapper. stdin is a psql script. For an
+# Chapters 008/009 disposable-only SQL wrapper. stdin is a psql script. For an
 # interactive exercise, type SQL followed by Ctrl-D; no psql prompt is shown.
 set -Eeuo pipefail
 role="${1:-}"
 if [[ "$role" == help || -z "$role" ]]; then
-  echo "Usage: bash 008-config-session.sh admin|app < exercise.sql"
+  echo "Usage: bash 008-config-session.sh admin|app|observer < exercise.sql"
   exit 0
 fi
 [[ $# == 1 ]] || exit 2
-case "$role" in admin) login=lab_admin ;; app) login=lab_app ;; *) exit 2 ;; esac
+case "$role" in admin) login=lab_admin ;; app) login=lab_app ;; observer) login=lab_observer ;; *) exit 2 ;; esac
 root="${PG_LAB_ROOT:-}"
 [[ "$(id -u)" != 0 && "$root" =~ ^/tmp/postgresql-dbre-lab\.[A-Za-z0-9]+$ &&
    -d "$root" && ! -L "$root" && -O "$root" &&
@@ -28,7 +28,7 @@ expected_start=0
 if [[ "$role" == app ]]; then
   # lab_app cannot inspect data_directory. Bind the session to the start
   # identity observed on a separately authenticated, path-checked admin
-  # connection; application exercises change only their own session.
+  # connection; application exercises use only owned lab fixtures.
   expected_start=$(bash "$0" admin <<'SQL'
 SELECT extract(epoch FROM pg_postmaster_start_time())::text;
 SQL
@@ -37,7 +37,7 @@ SQL
     { echo "STOP: invalid primary start identity" >&2; exit 1; }
 fi
 options='-c search_path=pg_catalog'
-if [[ "$role" == admin ]]; then
+if [[ "$role" != app ]]; then
   options+=' -c statement_timeout=10s -c lock_timeout=2s'
 fi
 {
@@ -49,7 +49,7 @@ SELECT 1 / CASE WHEN current_database() = 'ops_lab'
   AND current_setting('server_version_num')::int / 10000 = 18
   THEN 1 ELSE 0 END AS target_guard \gset
 GUARD
-  if [[ "$role" == admin ]]; then
+  if [[ "$role" != app ]]; then
     cat <<'GUARD'
 SELECT 1 / CASE WHEN current_setting('data_directory') = :'expected_data'
   THEN 1 ELSE 0 END AS data_guard \gset
