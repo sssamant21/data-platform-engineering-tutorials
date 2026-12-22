@@ -1,11 +1,11 @@
-# Chapter 016 — MVCC, Snapshots and Tuple Visibility
+# 016 — MVCC, Snapshots and Tuple Visibility
 
 **Audience:** DBRE and SRE teams only. **Baseline:** PostgreSQL 18.
 **Duration:** 75–100 minutes with three lab terminals.
 **Prerequisites:** Chapters 002, 004, 005 and 011.
 **Status:** Authored and statically reviewed; PostgreSQL execution pending.
 
-[Master plan](../MASTER-PLAN.md) · [Previous chapter](015-audit-logging-network-isolation-and-security-acceptance.md) · [Hands-on lab](../labs/016-mvcc-snapshots-and-tuple-visibility-lab.md) · [Provisioning SQL](../scripts/016-provision-mvcc-lab.sql) · [Inspection SQL](../scripts/016-mvcc-inspection.sql)
+[Master plan](../MASTER-PLAN.md) · [Previous chapter](015-audit-logging-network-isolation-and-security-acceptance.md) · [Hands-on lab](../labs/016-mvcc-snapshots-and-tuple-visibility-lab.md) · [Guarded lab helper](../scripts/016-mvcc-lab.py) · [Provisioning SQL](../scripts/016-provision-mvcc-lab.sql) · [Inspection SQL](../scripts/016-mvcc-inspection.sql)
 
 ## 1. Operational problem and objectives
 
@@ -44,7 +44,7 @@ Sequences have special behavior: advancing a sequence is not rolled back like an
 | Serializable | Adds protection against serialization anomalies; retries may be required |
 | Read Uncommitted in PostgreSQL | Behaves as Read Committed |
 
-BEGIN alone does not imply that a data snapshot has been pinned. Repeatable Read establishes its snapshot when a statement needs one, commonly the first SELECT. It can still see its own subsequent writes.
+BEGIN alone does not pin a data snapshot. Repeatable Read and Serializable normally establish the transaction snapshot at the first non-transaction-control statement; not necessarily the first application table read. A diagnostic SELECT can establish it. It can still see its own subsequent writes.
 
 An older snapshot is not replication lag. If one primary session sees a new value and another sees the old value, check transaction isolation and snapshot age before attributing the difference to replicas or caches.
 
@@ -67,16 +67,16 @@ Useful visible-row fields:
 | Field | Meaning | Limit |
 |---|---|---|
 | xmin | Transaction ID that inserted this row version | Not a globally ordered commit timestamp |
-| xmax | Deletion/update or locking metadata | Nonzero does not prove the visible row is deleted |
+| xmax | Deletion/update or locking metadata | Can encode lockers or a MultiXact; nonzero does not prove deletion |
 | ctid | Physical location of this row version | Changes with updates/rewrites; not a business key |
 
 Keep an application key such as id when comparing versions. Record actual metadata rather than assuming fixed tuple locations or IDs. An UPDATE can change ctid even when it qualifies for HOT; HOT eligibility and observed counters are not visibility guarantees.
 
 Tuple XIDs are 32-bit transaction identifiers. Modern snapshot functions use epoch-aware 64-bit identifiers. Do not compare them through naive casts or sort tuple xmin numerically to reconstruct chronology across wraparound.
 
-pg_current_snapshot exposes xmin:xmax:in-progress IDs. This snapshot xmax is an upper transaction-ID boundary; it is different from a tuple's xmax. Transaction IDs within its bounds still need status/membership interpretation.
+`pg_current_snapshot()` returns the snapshot's lower bound (xmin), upper bound (xmax) and in-progress top-level transaction IDs (xip). Snapshot xmax is an exclusive upper boundary, not a tuple's xmax. For example, a conceptual snapshot `100:105:100,103` regards 100 and 103 as in progress, and transactions 105 or greater as not yet visible to that snapshot. Transactions below xmin or between bounds but absent from xip are not automatically committed: abort status, subtransactions and own-transaction visibility still matter. This example is illustrative, not a fixed output for the lab.
 
-The helper uses pg_current_xact_id_if_assigned so observation does not deliberately allocate an XID. Read-only sessions can have a visibility horizon even without an assigned writer XID.
+The inspector uses `pg_current_xact_id_if_assigned()` rather than `pg_current_xact_id()`, which can assign an XID. An observer's snapshot is its own, not another backend's exact snapshot. A Repeatable Read session that takes its first snapshot with a diagnostic SELECT can pin the horizon even before its first table read. Read-only sessions can have a visibility horizon even without an assigned writer XID.
 
 ## 6. Old snapshots and VACUUM
 
@@ -86,9 +86,9 @@ A vacuum that leaves such versions has not necessarily failed. Raising worker co
 
 Ordinary VACUUM usually makes space available for reuse; it does not normally return all freed space to the OS. VACUUM FULL rewrites data and requires stronger locks; it is not an automatic response to a long snapshot.
 
-n_dead_tup and n_live_tup are estimates. Statistics publication, pruning and background maintenance affect what is observed. Use visible-data results and VACUUM output together, and do not require a tiny fixture to produce one universal counter value.
+`n_dead_tup` and `n_live_tup` are estimates, not counts of physically reclaimable tuples. Statistics may be cached within a transaction; use a fresh short observer transaction for each sample. Statistics publication, pruning and background maintenance affect what is observed. Use visible-data results and VACUUM output together, and do not require a tiny fixture to produce one universal counter value.
 
-Long transactions are not the only relevant horizon. Review prepared transactions, replication-slot xmin/catalog_xmin and standby feedback where appropriate. A null backend_xmin at one observation does not prove the session is harmless: it may still hold locks or contain an uncommitted write.
+Long transactions are not the only relevant horizon. A slot's xmin can retain heap versions, while catalog_xmin retains catalog versions; retained WAL (restart_lsn) is a different resource from tuple retention. Review prepared transactions, replication-slot xmin/catalog_xmin and standby feedback where appropriate. A null backend_xmin at one observation does not prove the session is harmless: it may still hold locks or contain an uncommitted write.
 
 ## 7. Production diagnosis and mitigation
 
@@ -104,6 +104,26 @@ Collect endpoint/role, isolation, transaction age, state, backend_xid/backend_xm
 | Idle transaction grows old | Owner, transaction scope and timeout policy | Repair pool/application transaction handling |
 | Read-only session pins horizon | Retained snapshot and report duration | Bound reporting transactions or use an approved reporting design |
 
+For a bounded production investigation, use an authorized monitoring role and a short read-only transaction. The following query samples the current database without query text; it is not a command to terminate sessions:
+
+~~~sql
+BEGIN READ ONLY;
+SET LOCAL statement_timeout = '5s';
+SELECT pid, usename, application_name, state,
+       clock_timestamp() - xact_start AS transaction_age,
+       backend_xid, backend_xmin, age(backend_xmin) AS xmin_age_xids,
+       wait_event_type, wait_event
+FROM pg_stat_activity
+WHERE datname = current_database()
+  AND pid <> pg_backend_pid()
+  AND (backend_xmin IS NOT NULL OR backend_xid IS NOT NULL)
+ORDER BY age(backend_xmin) DESC NULLS LAST, xact_start NULLS LAST
+LIMIT 20;
+COMMIT;
+~~~
+
+Transaction age measures elapsed time; xmin age measures distance in transaction IDs, not time. Permissions may hide details; this sample does not enumerate every horizon in the cluster. Review other databases, slots, prepared transactions and standby feedback separately. A read-only session with a pinned xmin may show no lock waits.
+
 Prefer asking the owner to finish or roll back the identified transaction. Canceling an idle session's query is not transaction cleanup. Inspect resulting state and arrange explicit rollback or narrowly authorized termination when required.
 
 Termination can abort work and trigger application retries. Record blast radius, client behavior and reconciliation needs. Do not terminate all old transactions from a generic age threshold without an agreed runbook.
@@ -118,7 +138,7 @@ Stop if the instance role changes unexpectedly, writes target another relation, 
 
 Rollback of an uncommitted transaction removes its logical changes; physical cleanup can occur later. Ending a read transaction releases its snapshot but does not revert changes another transaction already committed. These are different recovery boundaries.
 
-For the disposable lab, close all experiment transactions and drop only its isolated schema/table. Production data does not have that cleanup boundary.
+For the disposable lab, close all experiment sessions and use the guarded helper to drop only the owner- and run-token-verified schema/table. Its second-writer probe is rollback-only even when the expected conflict is absent. Production data does not have that cleanup boundary.
 
 ## 9. Acceptance and official references
 
@@ -134,5 +154,7 @@ Preserve timestamps, row values, tuple metadata, observed backend horizon and VA
 - [Routine vacuuming](https://www.postgresql.org/docs/18/routine-vacuuming.html)
 - [VACUUM](https://www.postgresql.org/docs/18/sql-vacuum.html)
 - [Replication-slot horizons](https://www.postgresql.org/docs/18/view-pg-replication-slots.html)
+- [psql command sequencing and error behavior](https://www.postgresql.org/docs/18/app-psql.html)
+- [Client timeouts](https://www.postgresql.org/docs/18/runtime-config-client.html)
 
-**Next:** Chapter 017 — Isolation Levels and Application Failure Patterns.
+**Next:** [Chapter 017 — Isolation Levels and Application Failure Patterns](017-isolation-levels-and-application-failure-patterns.md).
