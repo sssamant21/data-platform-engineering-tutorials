@@ -1,9 +1,10 @@
 # Chapter 13 --- Cache Updates, Invalidation & Consistency
 
-**Status:** Canonical\
+**Status:** Documentation reviewed — live acceptance pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
 **Part:** Part 2 --- Caching & Application Engineering\
 **Level:** Intermediate → Production Cache Engineering\
+**Prerequisites:** [Chapter 02 — secure connections](02-connecting-to-redis-enterprise-clients-endpoints-tls-connection-management.md), [Chapter 11 — TTL and freshness](11-ttl-expiration-cache-freshness-engineering.md), [Chapter 12 — cache-aside](12-cache-aside-pattern.md).\
 **Audience:** Developers, SREs, DBREs, Platform Engineers, Redis
 Administrators\
 **Lab type:** Invalidation ordering, concurrent reads/writes,
@@ -64,32 +65,9 @@ By the end, you should be able to:
 
 # 2. Source of Truth
 
-For classic cache-aside:
+The authoritative store (PostgreSQL, MongoDB, or another durable system) owns committed entity state, including tenant identity, version and deletion/recreation history. Redis holds a derived representation. A source commit and Redis mutation are separate operations; successful Redis access is not evidence of successful source commit, delivery or freshness. For strict-current reads (for example access/consent decisions), use authoritative reads or a proven stronger protocol; do not rely on cache TTL.
 
-``` text
-Authoritative Store
-       |
-       v
-Application
-       |
-       v
-Redis Cache
-```
-
-The authoritative store might be:
-
-``` text
-PostgreSQL
-MongoDB
-MySQL
-API/service
-document store
-another durable system
-```
-
-Redis is the performance layer.
-
-The cache must eventually reflect authoritative state.
+**Scope:** standard Redis Software database on a verified write endpoint; standalone or proprietary sharded proxy. The teaching fence uses one Redis string key, Redis engine 7.0+ (SET XX KEEPTTL; Lua effects replication), approved Python 3.10+ and redis-py 5.2+ APIs. Verify actual compatibility and TLS/ACL. Active-Active conflicts, replica reads, failover/restore and OSS Cluster API client routing require separate validated designs. The model is not integrated into Chapter 12’s cache-aside code and is not a fleet-wide or cross-system transaction. All command fragments outside the disposable lab are explanatory, not production instructions.
 
 ------------------------------------------------------------------------
 
@@ -137,27 +115,7 @@ The consistency design determines how long the mismatch can exist.
 
 ## 4. Source Update Then Delete
 
-Common cache-aside pattern:
-
-``` text
-1. Update source.
-2. Commit succeeds.
-3. Delete/invalidate cache key.
-4. Next read misses.
-5. Next read reloads source.
-```
-
-Conceptually:
-
-``` text
-Application
-    |
-    +----> Source UPDATE
-    |         |
-    |       success
-    |
-    +----> Redis UNLINK/DEL
-```
+The standard baseline is source UPDATE and successful commit, then cache invalidation of all affected representations. DEL synchronously removes the key; UNLINK removes it from the keyspace and may reclaim memory asynchronously. Zero means it was absent at execution, not that a stale reader cannot refill it. Persist the invalidation intent in the same source transaction (outbox) or use committed-change CDC; confirm event processing before acknowledging it. In a version-fenced design, **advance the floor** instead of deleting the fence state. Source-first ordering reduces the uncommitted-cache failure but does not ensure fresh reads.
 
 ------------------------------------------------------------------------
 
@@ -205,21 +163,7 @@ synchronized across separate systems.
 
 ## 7. Dual-Write Failure
 
-Timeline:
-
-``` text
-T1 source update succeeds
-T2 Redis update fails
-```
-
-Result:
-
-``` text
-source = new
-cache  = old
-```
-
-TTL may eventually repair it, but consistency is temporarily broken.
+If source commit succeeds but the cache update fails or its response is lost, the authoritative state is new while the cached state may be old, absent, or already updated. Do not report the source commit as failed solely because Redis failed. Reconcile uncertain outcomes via durable commit/event IDs, bounded dispatch/replay and observed source versions. A hard source-observation deadline limits the allowed service window but does not automatically repair a cache.
 
 ------------------------------------------------------------------------
 
@@ -248,31 +192,15 @@ For cache-aside, source-first ordering is the safer baseline.
 
 ## 9. Delete vs Update
 
-  -----------------------------------------------------------------------
-  Strategy                Advantage               Risk
-  ----------------------- ----------------------- -----------------------
-  Source then delete      Simple correctness      Next read misses
-  cache                   model                   
+| Strategy | Advantage | Failure/consistency risk |
+|---|---|---|
+| Commit then exact invalidation | Simpler derived read path | Miss burst; delayed reader can reinsert old state |
+| Commit then cache refresh | Avoids some subsequent misses | Reordered writes, partial failure, stale snapshots |
+| Cache then source | Appears low-latency | Uncommitted value may be served; avoid for cache-aside |
+| Source-observation expiry alone | Simple safety net | Stale state until hard deadline; cache may be absent |
+| Version-fenced invalidation | Rejects older fills after applied event | Event delivery gap, fence loss/rollback, version and rebuild complexity |
 
-  Source then update      Avoids next miss        Dual-write consistency
-  cache                                           
-
-  Cache then source       Fast cache change       Cache may represent
-                                                  failed source write
-
-  TTL only                Very simple             Staleness lasts until
-                                                  expiration
-  -----------------------------------------------------------------------
-
-A production design may combine:
-
-``` text
-source update
-+
-cache invalidation
-+
-TTL safety net
-```
+Use the source-approved consistency and failure policy; neither delete nor refresh alone provides a strong cross-system consistency guarantee.
 
 ------------------------------------------------------------------------
 
@@ -297,16 +225,19 @@ You must understand the window rather than pretending it does not exist.
 
 ## 11. Recommended Baseline
 
-For cache-aside:
+The committed-change workflow:
 
-``` text
+```text
 BEGIN source transaction
-UPDATE source
-COMMIT source transaction
-INVALIDATE cache
+UPDATE authoritative row and monotonic version
+INSERT durable outbox event for that same committed version
+COMMIT
+Dispatch event (optional synchronous best-effort fast path)
+Apply approved cache invalidation / advance fence
+On recognized successful result, checkpoint delivery
 ```
 
-Only invalidate after the authoritative commit succeeds.
+Use CDC over committed changes if a source outbox is not appropriate. Do not independently publish an event before commit or rely on a process-memory queue after commit. If commit outcome is uncertain, resolve it from the authoritative system. Keep failed delivery pending; no broker/Redis acknowledgement implies a source rollback.
 
 ------------------------------------------------------------------------
 
@@ -314,43 +245,13 @@ Only invalidate after the authoritative commit succeeds.
 
 ## 12. Failure Window
 
-Timeline:
-
-``` text
-T1 source update commits V2
-T2 Redis invalidation fails
-```
-
-State:
-
-``` text
-source = V2
-cache  = V1
-```
-
-The TTL becomes the fallback repair mechanism.
+A source commit can become visible before Redis invalidation is applied (broker outage, crash, network, ACL failure or consumer lag). A client timeout is ambiguous; the operation might already have executed. Track outstanding committed events in a durable system. Apply only bounded retries or replay; protect the source from a refill storm. The hard serve deadline comes from actual source observation, not from a later Redis write. Expiration removes an eligible copy eventually, not necessarily immediately or with guaranteed memory reclamation; no invalidation guarantee follows from TTL alone.
 
 ------------------------------------------------------------------------
 
 ## 13. Operational Requirements
 
-Measure:
-
-``` text
-cache_invalidation_total
-cache_invalidation_error_total
-```
-
-Alert based on:
-
-``` text
-freshness criticality
-failure rate
-duration
-affected namespace
-```
-
-Do not silently ignore invalidation failures.
+Measure attempted/applied/duplicate/stale/failed/ambiguous delivery separately; record pending and oldest unacknowledged event age, source commit-to-applied time, and actual version/age violations. Redis uptime is not evidence of correctness. Define owner, SLO, thresholds, deadline, circuit breaker/bypass capacity and alert on gaps, poison events or failed checkpoint. An event acknowledged before an applied/recognized no-op result can be lost.
 
 ------------------------------------------------------------------------
 
@@ -384,21 +285,7 @@ The invalidation happened correctly, but stale data returned afterward.
 
 ## 15. Safety Bound
 
-If stale V1 is accidentally repopulated:
-
-``` text
-TTL = 5 minutes
-```
-
-then the stale entry eventually disappears.
-
-Without TTL:
-
-``` text
-stale value may persist indefinitely
-```
-
-TTL is not a complete consistency mechanism, but it limits damage.
+If a source snapshot V1 was observed at time T and the hard freshness budget is 120 seconds, its cache deadline must be at or before T + 120 seconds (minus upstream lag/clock/delivery reserve), even if the fill executes late. A fresh relative TTL starting from a delayed fill can extend staleness. Do not renew a cached value on read. When a source observation has expired, reject reuse and use an approved authoritative path or fail closed. The version fence below prevents some stale reinsertion, but cannot prove that all committed versions have been observed.
 
 ------------------------------------------------------------------------
 
@@ -406,28 +293,7 @@ TTL is not a complete consistency mechanism, but it limits damage.
 
 ## 16. Concept
 
-A mitigation sometimes used for read/write races:
-
-``` text
-1. Update source.
-2. Invalidate cache.
-3. Wait longer than expected in-flight stale read.
-4. Invalidate same cache key again.
-```
-
-Conceptually:
-
-``` text
-source update
-    |
-invalidate
-    |
-short controlled delay
-    |
-invalidate again
-```
-
-This is often called delayed double deletion.
+Delayed double deletion is a heuristic: commit, invalidate, and schedule a second scoped invalidation after an estimated in-flight old-reader window. Do not sleep in a user transaction or spawn an untracked process-memory timer. If selected, persist the second event, bound the delay/retries and source refill capacity, and attach the committed entity/version. It can delete a fresh value, miss slower readers and fail independently. Do not use it as an authorization or strict consistency mechanism.
 
 ------------------------------------------------------------------------
 
@@ -444,21 +310,7 @@ second invalidation removes it
 
 ## 18. Limitations
 
-It is not a mathematical consistency guarantee.
-
-Problems:
-
-``` text
-how long should delay be?
-source read latency varies
-network pauses vary
-worker scheduling varies
-second delete can fail
-more Redis traffic
-more application complexity
-```
-
-Use only after analyzing the actual race and correctness requirement.
+A second delete can run before a slow/paused stale reader writes, or after a new reader has populated valid data. It may be lost, duplicated or reordered; a slow replica may still return old state. No finite arbitrary delay guarantees that stale writes are excluded. Prefer an atomic version/generation design if the stale-fill race is unacceptable, and test delivery gap, failover and source snapshots. Reject strict-current requirements without an appropriate authoritative strategy.
 
 ------------------------------------------------------------------------
 
@@ -466,59 +318,13 @@ Use only after analyzing the actual race and correctness requirement.
 
 ## 19. Version the Source Record
 
-Example authoritative records:
-
-``` json
-{
-  "id": "1001",
-  "status": "active",
-  "version": 41
-}
-```
-
-After update:
-
-``` json
-{
-  "id": "1001",
-  "status": "inactive",
-  "version": 42
-}
-```
-
-Now cache freshness can be reasoned about using:
-
-``` text
-version
-```
-
-rather than only timing.
+Use an authoritative monotonically increasing version per tenant/entity/representation dependency scope, assigned in the same transaction as the change. Equal versions must represent identical logical content for the selected representation. Version all changes, including logical deletes and recreation; never reset/reuse after deletion. A timestamp alone may collide or move backward; a broker offset or database LSN is not automatically a total entity-version order across partitions/topics/timeline changes. The lab uses zero-padded 20-digit decimal strings so comparison is exact in Lua without floating-point conversion. Source version allocation and tombstones must be durable.
 
 ------------------------------------------------------------------------
 
 ## 20. Cache Version
 
-Cached object:
-
-``` json
-{
-  "id": "1001",
-  "status": "inactive",
-  "version": 42
-}
-```
-
-A stale reader holding:
-
-``` text
-version 41
-```
-
-should not overwrite cached:
-
-``` text
-version 42
-```
+A version stored only in the cached payload is insufficient: invalidating or expiring the payload erases the old-version comparison. A reader holding V41 may then fill an empty key after V42 was committed and invalidated. Retain a high-water mark (floor) independently of payload eligibility; advance it for applied committed events and newer validated source observations. Keep the floor and optional payload in one state value to avoid separate-key expiry and partial updates. Missing or invalid floor must disable cache serving/publishing until controlled reconstruction. Do not initialize it from an arbitrary in-flight fill or replayed event.
 
 ------------------------------------------------------------------------
 
@@ -526,46 +332,130 @@ version 42
 
 ## 21. Need for Atomicity
 
-This is unsafe:
-
-``` text
-GET current cache
-compare version in application
-SET older/newer value
-```
-
-because another writer can change Redis between GET and SET.
-
-Use an atomic mechanism such as:
-
-``` text
-Lua script
-transaction pattern where appropriate
-supported server-side conditional mechanism
-```
+A read/compare/write sequence in application code can race. Lua executes atomically with respect to competing Redis commands, not as a cross-system commit or rollback mechanism. A script can retain earlier writes if a later operation errors. Use one bounded state key and one final mutation in the example; validate input/state and all read operations before changing it. WATCH/MULTI/EXEC or engine-specific conditional commands can support alternative protocols, but verify retries, errors and slot placement. All keys accessed by multi-key Lua scripts must be explicitly declared and colocated where clustering requires it. Never use a global hash tag that concentrates every entity on one shard.
 
 ------------------------------------------------------------------------
 
 ## 22. Conceptual Lua
 
-For a simplified numeric-version side key:
+**Single-key fence example: retain the version floor after invalidation.** This intentionally conservative teaching protocol applies within one approved cache generation/epoch. One Redis string represents one scoped entity and representation. Fields are separated by pipes; the last field consumes the remainder (payload can contain pipes and newlines).
 
-``` lua
-local current = redis.call("GET", KEYS[1])
-
-if current and tonumber(current) >= tonumber(ARGV[1]) then
-    return 0
-end
-
-redis.call("SET", KEYS[1], ARGV[1], "EX", ARGV[3])
-redis.call("SET", KEYS[2], ARGV[2], "EX", ARGV[3])
-
-return 1
+```text
+epoch | floor | payload_version | observed_ms | deadline_ms | payload
 ```
 
-A production implementation must ensure the version and value update
-form a correct atomic model and that multi-key placement is compatible
-with the deployment architecture.
+- Epoch: a unique 32-character lowercase hex token provided by an external control plane. All read, fill and event operations carry it. A new epoch is required after controlled reconstruction.
+- Floor/version: canonical 20-digit decimal strings; comparisons are exact even beyond 2^53. Floor is the greatest committed event or trusted authoritative observation applied in this epoch; payload version equals floor when present.
+- Empty payload fields represent an invalidated/missing value, **not an authoritative not-found response**. This example does not implement negative caching or a version allocator. Deletion events still advance the floor; recreation must allocate a higher version.
+- Observed/deadline: illustrative UTC Unix millisecond strings of 13 digits, safe to convert to Lua numbers. Deadline must not exceed observed time + 119 seconds (120-second budget less illustrative one-second reserve). Upstream lag, clock skew, response transit and policy must fit that reserve or be budgeted more conservatively. Validate payload and tenant/representation externally and check eligibility again at return; this opaque payload primitive is not an authorization/schema layer.
+- The **state key** has a separate finite retention deadline (600 seconds in the disposable lab). The logical cached payload becomes ineligible at its hard deadline even while the state persists. Expired payload bytes can remain physically until the state TTL or a subsequent mutation. Do not use this pattern for sensitive content requiring physical deletion at the logical deadline without a separate approved retention mechanism. Model fence overhead and retention/rebuild explicitly.
+
+Only an approved bootstrap/rebuild procedure creates the key (SET NX EX) from an authoritative snapshot/version while the cache path is blocked and relevant in-flight work/event gaps are reconciled. Ordinary operations never create a missing key. No automatic renewal; when the state expires or is lost, route to the approved source or fail closed, then rebuild under a fresh epoch. Rebuild is a control-plane operation, not a source lookup on an ordinary miss. It must stop/exclude old generation writers, verify current committed version including deletes/recreates, replay/catch up required events and distribute the new epoch before resuming. The example does not implement that distributed control plane.
+
+Save the following as `fence.lua` (standard engine 7+). Operations: read epoch; event epoch version; fill epoch version observed_ms deadline_ms payload. All write outcomes are checked. No unconditional state deletion, no separate version TTL reset and no numeric conversion of source versions.
+
+```lua
+-- Standard Redis 7+ teaching model. One state key per entity/representation.
+-- ARGV: read epoch | event epoch version | fill epoch version observed_ms deadline_ms payload
+local function ver(s)
+    return type(s) == "string" and #s == 20 and s:match("^%d+$")
+end
+local function epoch_ok(s)
+    return type(s) == "string" and #s == 32 and s:match("^[0-9a-f]+$")
+end
+local function ms(s)
+    return type(s) == "string" and #s == 13 and s:match("^%d+$")
+end
+local function pack(e, floor, v, obs, deadline, payload)
+    return table.concat({e, floor, v, obs, deadline, payload}, "|")
+end
+
+if #KEYS ~= 1 then return {"BAD_ARGUMENT"} end
+local op, expected = ARGV[1], ARGV[2]
+if not epoch_ok(expected) then return {"BAD_ARGUMENT"} end
+if op == "read" then
+    if #ARGV ~= 2 then return {"BAD_ARGUMENT"} end
+elseif op == "event" then
+    if #ARGV ~= 3 or not ver(ARGV[3]) then return {"BAD_ARGUMENT"} end
+elseif op == "fill" then
+    if #ARGV ~= 6 or not ver(ARGV[3]) or not ms(ARGV[4])
+       or not ms(ARGV[5]) or #ARGV[6] == 0 or #ARGV[6] > 8192 then
+        return {"BAD_ARGUMENT"}
+    end
+else
+    return {"BAD_ARGUMENT"}
+end
+
+local key = KEYS[1]
+local raw = redis.call("GET", key)
+if not raw then return {"MISSING_FENCE"} end
+local ttl = redis.call("PTTL", key)
+if ttl == -2 then return {"MISSING_FENCE"} end
+if ttl <= 0 or #raw > 8400 then return {"BAD_STATE"} end
+
+local e, floor, v, obs, deadline, payload =
+    raw:match("^([^|]*)|([^|]*)|([^|]*)|([^|]*)|([^|]*)|(.*)$")
+if not epoch_ok(e) or not ver(floor) then return {"BAD_STATE"} end
+if v == "" then
+    if obs ~= "" or deadline ~= "" or payload ~= "" then return {"BAD_STATE"} end
+elseif not ver(v) or v ~= floor or not ms(obs) or not ms(deadline)
+       or #payload == 0 or #payload > 8192
+       or tonumber(deadline) <= tonumber(obs)
+       or tonumber(deadline) > tonumber(obs) + 119000 then
+    return {"BAD_STATE"}
+end
+if e ~= expected then return {"EPOCH_MISMATCH"} end
+
+local t = redis.call("TIME")
+local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
+local eligible = v ~= "" and tonumber(obs) <= now and now < tonumber(deadline)
+
+-- The only mutation: update the whole state while preserving its finite TTL.
+-- Never recreate a missing fence and never silently reset its expiration.
+local function save(state, success)
+    if not redis.call("SET", key, state, "XX", "KEEPTTL") then
+        return {"MISSING_FENCE"}
+    end
+    return {success}
+end
+
+if op == "read" then
+    if eligible then return {"HIT", v, obs, deadline, payload} end
+    return {"MISS", floor}
+end
+
+local incoming = ARGV[3]
+-- Fixed-width lexical ordering avoids Lua's lossy double conversion of versions.
+if incoming < floor then
+    return {op == "event" and "STALE_EVENT" or "STALE_FILL", floor}
+end
+
+if op == "event" then
+    -- Same version is already represented by the floor, even if no payload.
+    if incoming == floor then return {"DUPLICATE", floor} end
+    return save(pack(e, incoming, "", "", "", ""), "ADVANCED")
+end
+
+local observed, expires = tonumber(ARGV[4]), tonumber(ARGV[5])
+if observed > now or expires <= now or expires <= observed
+   or expires > observed + 119000 then
+    return {"STALE_OBSERVATION"}
+end
+if incoming == floor and eligible then return {"ALREADY_PRESENT", floor} end
+return save(pack(e, incoming, incoming, ARGV[4], ARGV[5], ARGV[6]), "FILLED")
+```
+
+| Reply | Meaning / action |
+|---|---|
+| HIT / MISS | Eligible payload / no eligible payload; MISS includes retained floor |
+| FILLED / ALREADY_PRESENT | New eligible snapshot accepted / same-version eligible value already present |
+| ADVANCED | New committed version advanced floor and invalidated older payload |
+| DUPLICATE / STALE_EVENT | Same or lower event version; no mutation (ack only under verified epoch and durable event protocol) |
+| STALE_FILL / STALE_OBSERVATION | Reject older version or elapsed/invalid freshness budget; do not return the rejected snapshot as a fresh result |
+| MISSING_FENCE / EPOCH_MISMATCH / BAD_STATE / BAD_ARGUMENT | Block cache path; investigate/reconcile. Do not acknowledge event or bootstrap from its payload |
+| Transport/command error | Unknown or failed operation; reconcile/replay within approved policy, fail closed on unsafe state |
+
+**Guarantee and limit:** after V2 event or trusted V2 fill advances a healthy fence, a delayed V1 fill cannot publish under that same intact epoch. A V1 read already returned before event processing can still be stale. Source commit-to-event lag remains. Redis eviction, expiry, restore, failover/replication rollback and stale routing can lose or regress the fence; a missing key blocks, but a rolled-back key with the same epoch is not automatically detected by this script. Block cache access on suspected rollback, reconcile with the authoritative version/event checkpoint, and reconstruct using a new epoch. No strong consistency, read-your-writes, exactly-once delivery, or automatic HA safety is claimed. Authoritative reads or a separately proven protocol are required for strict-current use cases.
 
 ------------------------------------------------------------------------
 
@@ -573,31 +463,7 @@ with the deployment architecture.
 
 ## 23. Alternative Design
 
-Instead of:
-
-``` text
-cache:profile:1001
-```
-
-use:
-
-``` text
-cache:profile:1001:v42
-```
-
-Then newer versions do not overwrite older keys.
-
-But the application must know which version is current.
-
-This can require:
-
-``` text
-metadata key
-source version lookup
-event-driven version pointer
-```
-
-It trades overwrite races for key lifecycle complexity.
+Embedding source version in a cache key avoids overwriting a different version's key, but the current-version lookup becomes part of the consistency protocol. A stale pointer/manifest can still select an old key; version metadata that expires or rolls back is not reliable authority. Distinguish schema version (serialization), source version (entity mutation) and cache generation (namespace/rebuild). Do not use v42 merely because the key exists; source or validated current-version protocol determines eligibility. Retired versions consume memory until their separately bounded expiry.
 
 ------------------------------------------------------------------------
 
@@ -605,31 +471,7 @@ It trades overwrite races for key lifecycle complexity.
 
 ## 24. Timestamp
 
-A source may expose:
-
-``` text
-updated_at
-```
-
-Example:
-
-``` text
-2026-10-07T12:30:45Z
-```
-
-The cache can store it and reject older updates.
-
-But timestamps require care:
-
-``` text
-clock consistency
-timestamp precision
-multiple writes at same timestamp
-source semantics
-```
-
-A monotonic source version is often easier to reason about when
-available.
+Source timestamps are useful freshness observations, but are not automatically a monotonic unique version. Clock skew, clock corrections, timestamp precision, multiple commits at the same instant and snapshot semantics can reorder/equalize them. Prefer a transactionally assigned source version or explicitly defined composite ordering with a deterministic tie-break. Use timestamps for observation age and event lag, with clock synchronization and uncertainty; never cast large versions/LSNs into Lua floating-point numbers.
 
 ------------------------------------------------------------------------
 
@@ -637,33 +479,7 @@ available.
 
 ## 25. Architecture
 
-Instead of the request path directly deleting Redis:
-
-``` text
-Source update
-     |
-     v
-Event
-     |
-     v
-Message Broker
-     |
-     v
-Cache Invalidation Consumer
-     |
-     v
-Redis
-```
-
-Possible event infrastructure:
-
-``` text
-Kafka
-Amazon MSK
-event bus
-queue
-CDC platform
-```
+Committed source transaction → durable outbox or committed-change CDC → broker → scoped invalidation consumer → version fence/Redis → checkpoint. Partition by a stable tenant/entity aggregate identity to preserve per-partition order (not global order). Consumer acknowledgement follows successful or recognized idempotent application for the correct epoch. A crash between Redis application and checkpoint can replay events; the handler must be safe to replay. Source and Redis are still independent systems. Do not substitute ephemeral Redis Pub/Sub or keyspace notifications for a durable source-change stream.
 
 ------------------------------------------------------------------------
 
@@ -681,18 +497,7 @@ can scale independently
 
 ## 27. Risks
 
-``` text
-event delay
-duplicate events
-out-of-order events
-consumer outage
-poison events
-broker outage
-schema changes
-replay behavior
-```
-
-Event-driven invalidation introduces distributed-system complexity.
+Plan for connector/broker/consumer outage, duplicate/out-of-order delivery, missing events, offsets/checkpoints, snapshot and schema transitions, poison messages, tenant/representation mapping failures, retained-history limits and replay storms. Capture oldest pending commit age and source/broker/consumer position. A dead-letter queue alone is not successful application: unresolved events require accountable remediation and an approved fallback/freshness policy. Coordinate cache epoch with replay and bootstrap; on fence loss, block event acknowledgement until authoritative reconciliation.
 
 ------------------------------------------------------------------------
 
@@ -700,24 +505,21 @@ Event-driven invalidation introduces distributed-system complexity.
 
 ## 28. Example
 
-``` json
+A minimal synthetic event envelope:
+
+```json
 {
-  "event_type": "profile.updated",
-  "profile_id": "1001",
-  "version": 42,
-  "occurred_at": "2026-10-07T12:30:45Z"
+  "schema": 1,
+  "event_id": "evt-synthetic-0042",
+  "type": "profile.updated",
+  "tenant": "tenant01",
+  "entity_id": "opaque01",
+  "version": "00000000000000000042",
+  "committed_at": "2026-10-07T12:30:45Z"
 }
 ```
 
-The invalidation consumer can derive:
-
-``` text
-cache:profile:1001:v1
-```
-
-and invalidate it.
-
-Avoid putting unnecessary sensitive data into invalidation events.
+Use a trusted commit timestamp/position (connector event time may differ), stable immutable event ID and canonical per-entity version. Define create/update/delete and schema handling; derive only allowlisted tenant-scoped active representations. Validate event shape, identity, version encoding and mapping before acting; partition by scoped aggregate identity. Store delivery/checkpoint metadata separately. Epoch is local cache control-plane state, not blindly taken from an event. Do not put raw customer/PHI, session secrets or arbitrary Redis keys in event payloads or logs.
 
 ------------------------------------------------------------------------
 
@@ -725,20 +527,7 @@ Avoid putting unnecessary sensitive data into invalidation events.
 
 ## 29. Duplicate Events
 
-Suppose the same event arrives twice.
-
-Consumer performs:
-
-``` redis
-UNLINK cache:profile:1001:v1
-```
-
-twice.
-
-The second delete simply finds the key absent.
-
-This makes deletion naturally convenient for idempotent event
-processing.
+UNLINK or DEL repeated against an unchanged absent key is a no-op. But replaying an unconditional delete after a fresh refill can remove newer data and amplify source load: deletion is not automatically idempotent with respect to the rest of the system. Under the single-key fence, a duplicate event with the same floor returns DUPLICATE without clearing an eligible same-version payload. A lower version returns STALE_EVENT. Apply only in the correct healthy epoch, then acknowledge; a failed/ambiguous/missing fence outcome remains unresolved.
 
 ------------------------------------------------------------------------
 
@@ -746,28 +535,7 @@ processing.
 
 ## 30. Example
 
-Events arrive:
-
-``` text
-version 42
-then
-version 41
-```
-
-If both only delete:
-
-``` text
-deleting an already absent key is generally harmless
-```
-
-If events rewrite cache contents:
-
-``` text
-version 41 could overwrite version 42
-```
-
-This is another reason invalidation is often simpler than event-driven
-cache updating.
+Events V42 then V41: blindly updating can overwrite V42; blindly deleting V41 later can remove a valid V42 cache and force extra load. A version-fenced consumer advances the floor only on a greater committed version (V42) and treats V41 as stale. Equal events do not refresh TTL or disturb a same-version immutable representation. This assumes authoritative version order, validated mapping and intact state. Ordering per broker partition reduces reordering but does not replace version handling (replays, concurrent consumers and multiple sources still matter).
 
 ------------------------------------------------------------------------
 
@@ -775,27 +543,7 @@ cache updating.
 
 ## 31. Change Data Capture
 
-CDC observes authoritative data changes and emits change records.
-
-Conceptually:
-
-``` text
-Database
-   |
-   v
-CDC
-   |
-   v
-Kafka / Event Stream
-   |
-   v
-Invalidation Consumer
-   |
-   v
-Redis
-```
-
-This can remove cache invalidation logic from individual writers.
+CDC captures committed database changes from a durable log (for example PostgreSQL WAL through logical decoding), row changes or an outbox. Event content/ordering depend on connector and source. For PostgreSQL/Debezium, verify replication slot/WAL retention, snapshot behavior, required privileges, offsets and recovery procedures; for other sources follow their connector documentation. Capture all relevant writers and logical deletes. Map changes to durable logical versions/dependency scopes instead of assuming database log position equals a universal entity version. Backfill/snapshot/replay requires a controlled cache generation and source cutover.
 
 ------------------------------------------------------------------------
 
@@ -812,17 +560,7 @@ less application coupling
 
 ## 33. CDC Risks
 
-``` text
-CDC lag
-connector outage
-consumer lag
-schema changes
-duplicate events
-replay storms
-incorrect key mapping
-```
-
-Monitor end-to-end invalidation lag.
+Monitor end-to-end committed-change lag, source replication/log retention and connector offset, broker partition lag, oldest unprocessed event, handler failures, mapping/schema drift, event version gaps and replay rate. Do not advance offsets over failed records unless they are durably retained and managed under an approved recovery contract. Exactly-once connector settings do not atomically include an external Redis write. A crash between Redis apply and offset commit is expected to replay; use an idempotent handler plus reconciliation. Use controlled source-protected recovery rather than unlimited replay.
 
 ------------------------------------------------------------------------
 
@@ -830,26 +568,7 @@ Monitor end-to-end invalidation lag.
 
 ## 34. Definition
 
-Conceptually:
-
-``` text
-invalidation lag =
-cache invalidation time - source commit time
-```
-
-If business tolerance is:
-
-``` text
-30 seconds
-```
-
-and CDC lag becomes:
-
-``` text
-10 minutes
-```
-
-the cache consistency SLO is violated even if Redis is healthy.
+Measure applied lag = applied-invalidation timestamp minus trusted source commit timestamp; track oldest pending/unresolved commit age, not merely successful events. Handle clock skew and connector capture time distinct from commit time. A 10-minute pending age violates a 30-second delivery SLO, whether or not Redis is healthy. Actual stale-serving risk depends on cached source observation, hard deadline and version exposure. Use separate SLOs for event delivery and actual served-data freshness.
 
 ------------------------------------------------------------------------
 
@@ -880,24 +599,7 @@ process memory.
 
 ## 36. Multi-Level Invalidation
 
-Conceptually:
-
-``` text
-Source change
-    |
-    v
-Invalidation event
-    |
-    +----> Redis invalidation
-    |
-    +----> App instance A local cache
-    |
-    +----> App instance B local cache
-    |
-    +----> App instance C local cache
-```
-
-This requires coordinated invalidation or deliberately short local TTLs.
+L1 process caches must not outlive an upstream hard deadline or return values after their own invalidation contract breaks. Redis CLIENT TRACKING can assist with Redis-key invalidation (not source commits). Redis keyspace notifications/Pub/Sub are not durable catch-up streams; disconnections can lose invalidation messages. On tracking/subscription disconnect or uncertainty clear/bypass L1, reconcile generation and resume only under approved policy. Local TTL alone is not fresh-source guarantee, and L1 may hold a stale copy after the Redis fence advances.
 
 ------------------------------------------------------------------------
 
@@ -905,35 +607,7 @@ This requires coordinated invalidation or deliberately short local TTLs.
 
 ## 37. Cached Aggregate
 
-Suppose cache contains:
-
-``` json
-{
-  "id": "1001",
-  "name": "Alice",
-  "address": "A",
-  "status": "active"
-}
-```
-
-Source update changes only:
-
-``` text
-address
-```
-
-Should Redis patch only the address?
-
-Possible, but now cache logic must reproduce source update semantics
-correctly.
-
-Simpler:
-
-``` text
-invalidate whole cached aggregate
-```
-
-when the next read can cheaply reconstruct it.
+Patching a cached aggregate requires reproducing authoritative merge semantics and complete dependency/version ordering. Missing fields, deletes, concurrent changes and replay can be wrong. Prefer rebuilding a validated whole representation after scoped invalidation when cost permits. Partial updates must be atomic within the cache, conditional on the correct prior version, and preserve the original hard deadline unless a fresh authoritative snapshot justifies a new deadline.
 
 ------------------------------------------------------------------------
 
@@ -956,22 +630,15 @@ Invalidation becomes dependency management.
 
 ## 39. Dependency Registry
 
-For complex caching, document:
+Example dependency registry (illustrative, not a wildcard delete plan):
 
-``` text
-source entity
-affected cache namespaces
-invalidation trigger
-owner
-TTL fallback
-```
+| Dependency | Exact derivation or invalidation unit | Version source | Example hard budget |
+|---|---|---|---|
+| Profile record | Tenant + schema + opaque profile id | Transactional entity version | 5 min |
+| Profile summary | Tenant + summary representation + profile id | Version covering all inputs | 2 min |
+| Region search result | Tenant + query/filter generation | Durable aggregate generation | Owner-approved |
 
-Example:
-
-  Source Entity   Cache Namespace     Trigger           TTL
-  --------------- ------------------- ----------------- -------
-  Profile         `cache:profile:*`   profile.updated   5 min
-  Profile         `cache:summary:*`   profile.updated   2 min
+Record owners, source mutation/delete/recreate triggers, active schema versions, generation and fan-out strategy, precise key derivation, event mapping, replay checkpoints, L1 participation, retention and source capacity. A per-record version alone may not version a many-source aggregate. Coalesce related invalidations only when the contract preserves correctness.
 
 ------------------------------------------------------------------------
 
@@ -1001,43 +668,13 @@ Prefer precise key derivation.
 
 ## 41. Generation Pattern
 
-Instead of deleting millions of keys, applications can sometimes use a
-generation:
-
-``` text
-cache:catalog:g17:item:1001
-```
-
-A new generation:
-
-``` text
-g18
-```
-
-causes applications to stop reading old-generation keys.
-
-Old keys expire naturally.
+Namespace generation switches reads to a new set of keys (for example cache:catalog:g18:item), leaving older keys to expire. The current generation/pointer must be durable, monotonic or unique, and distributed under a controlled transition; never reset or reuse a generation after loss. Old in-flight clients must stop serving/publishing to the active namespace. Use an authoritative generation owner, readiness/cutover gate and explicit behavior on pointer loss or rollback. A generation switch invalidates logically; it does not delete old bytes.
 
 ------------------------------------------------------------------------
 
 ## 42. Tradeoff
 
-Benefits:
-
-``` text
-fast logical invalidation
-avoids mass delete
-```
-
-Costs:
-
-``` text
-temporary duplicate memory
-generation coordination
-old-key cleanup via TTL
-```
-
-Useful for large cache sets when designed carefully.
+Model duplicate working sets, cold-fill bursts, old-generation retention, deployment rollback and source traffic when switching generations. A rollback to an old namespace may re-expose stale content and is not simply a configuration reversal. Use bounded warm-up/coalescing, source admission and monitored staged cutover. Keep a hard retention policy for retired namespaces; do not sweep wildcards or share an unbounded global generation key without capacity/consistency review.
 
 ------------------------------------------------------------------------
 
@@ -1045,48 +682,19 @@ Useful for large cache sets when designed carefully.
 
 ## 43. Strong Consistency
 
-Every read sees the latest committed write.
-
-Classic cache-aside generally does not provide this automatically across
-independent source and cache systems.
-
-If strict strong consistency is mandatory, caching strategy must be
-designed accordingly.
+A strict latest-committed-state requirement implies a read must not return an earlier state if the relevant write completed before that read began (define semantics for concurrent operations). Ordinary cache-aside, source-first deletion, TTL, local locks, durable events and the teaching fence do not establish that cross-system guarantee. Use an authoritative read with the required source consistency level, or a formally specified and tested protocol that includes source commit, cache read/write and failure semantics. In particular, consent/authorization/current clinical decisions may require fail-closed authoritative validation.
 
 ------------------------------------------------------------------------
 
 ## 44. Eventual Consistency
 
-Cache may temporarily differ from source but converges through:
-
-``` text
-invalidation
-TTL
-refresh
-event processing
-```
-
-Many cache-aside systems operate here.
+Eventual consistency means in the absence of further updates, and given working delivery/reconciliation and a sufficiently current source, cached observations converge or become ineligible and refilled. TTL alone removes copies, not necessarily guarantees successful refresh; persistent source failure or stale replicas can prevent convergence. Document delivery assumptions, source availability, expiration, and serving behavior during gaps.
 
 ------------------------------------------------------------------------
 
 ## 45. Bounded Staleness
 
-A useful cache requirement:
-
-``` text
-cached data may be at most N minutes stale
-```
-
-TTL plus invalidation monitoring can support this model.
-
-Example:
-
-``` text
-maximum tolerated stale window = 5 minutes
-```
-
-Now TTL and invalidation SLOs have a business basis.
+Bounded staleness is a business contract on what may be returned, measured from a trustworthy source observation/version with upstream lag, clock uncertainty and response time included. Use hard serve deadlines checked on every layer including L1; do not extend a copied observation by retry/read/sliding TTL. If cannot obtain an eligible value within budget, fail closed or use an approved authoritative path. Delivery lag and hard age are separate metrics; a source-version floor does not prove latest committed version. See Chapter 11.
 
 ------------------------------------------------------------------------
 
@@ -1094,30 +702,7 @@ Now TTL and invalidation SLOs have a business basis.
 
 ## 46. Requirement
 
-A user updates a record and immediately reads it.
-
-They expect:
-
-``` text
-new value
-```
-
-But if cache invalidation is delayed:
-
-``` text
-old value may be returned
-```
-
-Possible solutions depend on architecture:
-
-``` text
-invalidate synchronously after commit
-bypass cache for immediate follow-up read
-session-local version knowledge
-version-aware cache
-```
-
-Define whether read-your-writes is required.
+For read-your-writes, return a committed per-entity version token to the writer/session. On follow-up authorized read, only accept an eligible cached version >= that token for the same tenant/representation and validated source semantics, otherwise use an authoritative read at the required consistency level or controlled failure. A synchronous UNLINK alone is insufficient because of delayed stale fills or source replica lag. Do not trust a caller-supplied token for authorization or implicitly guarantee all other readers see the latest committed write.
 
 ------------------------------------------------------------------------
 
@@ -1154,13 +739,7 @@ Each stage adds potential delay.
 
 ## 49. TTL-Only
 
-Window:
-
-``` text
-up to remaining TTL
-```
-
-Simple but often much larger.
+TTL-only invalidation leaves data eligible until its original source-observation deadline. If delayed fills reset relative TTL or L1 ignores the original deadline, the window can grow indefinitely. If no eligible value is available, source fallback must use bounded admission or fail according to policy. TTL expiration and eviction are not acknowledgements that source changes were correctly delivered.
 
 ------------------------------------------------------------------------
 
@@ -1168,20 +747,7 @@ Simple but often much larger.
 
 ## 50. Required Metrics
 
-Capture:
-
-``` text
-cache_invalidation_total
-cache_invalidation_success_total
-cache_invalidation_error_total
-cache_invalidation_latency
-cache_stale_detected_total
-cache_version_reject_total
-invalidation_event_total
-invalidation_event_error_total
-invalidation_consumer_lag
-invalidation_age
-```
+Measure request-level eligible-hit/miss/invalid/error plus: applied/duplicate/stale-event/failure/ambiguous delivery, version-rejected fills, missing/invalid fence and epoch mismatches, pending-event age, lag percentiles and max, replay backlog/rate, source observation age and hard deadline violation, L1 invalidation/catch-up health, and source QPS/concurrency/rejections. Counters should be reset-aware and distinguish attempts from acknowledgements. Track floor rollback/rebuild evidence separately. Use low-cardinality service/operation/result labels, never raw entity ID or cache key.
 
 ------------------------------------------------------------------------
 
@@ -1203,19 +769,13 @@ consumer restarts
 
 ## 52. Useful Structured Fields
 
-Example:
+Use aggregate structured logs such as:
 
-``` json
-{
-  "event": "cache_invalidation",
-  "namespace": "profile",
-  "entity_id": "1001",
-  "source_version": 42,
-  "result": "success"
-}
+```json
+{"event":"cache_invalidation","namespace":"profile","result":"applied","lag_ms":120}
 ```
 
-Do not log sensitive payloads unnecessarily.
+For restricted incident records, correlate approved opaque event ID, version, timestamp and tenant/representation only as permitted by policy. Do not log raw customer IDs, keys, payloads, cookies/tokens, credentials, or unredacted errors. Exclude high-cardinality identifiers from metrics. Track unresolved event and control-plane correlation securely.
 
 ------------------------------------------------------------------------
 
@@ -1223,65 +783,184 @@ Do not log sensitive payloads unnecessarily.
 
 ## 53. Lab Namespace
 
-Use:
-
-``` text
-tutorial:chapter13:
-```
-
-Use a simulated authoritative store.
+**Offline model first.** Save the Section 22 Lua script as fence.lua. Save Section 54 Python as fence_lab.py and run `python fence_lab.py` using Python 3.10+. This state-machine model is an executable teaching simulation with a virtual clock and synthetic source. It reproduces the race and the bounded intact-fence behavior; it does not execute Redis, Lua, CDC, authentication or a real source transaction. The optional sequential live lab in Section 56 is separate and deferred.
 
 ------------------------------------------------------------------------
 
 ## 54. Source Store
 
-``` python
-SOURCE = {
-    "1001": {
-        "id": "1001",
-        "status": "active",
-        "version": 1,
-    }
-}
+```python
+"""Deterministic offline state-machine model. Not Redis or a broker."""
+from dataclasses import dataclass
+import re
+
+MAX_AGE_MS = 119_000
+EPOCH = "a" * 32
+
+def version(n):
+    if type(n) is not int or not 0 <= n < 10**20:
+        raise ValueError("version outside teaching format")
+    return f"{n:020d}"
+
+@dataclass
+class Model:
+    epoch: str
+    floor: str
+    fence_deadline: int
+    value: tuple | None = None  # (version, observed, deadline, payload)
+
+    def apply(self, now, op, epoch, v=None, observed=None, deadline=None, payload=None):
+        if now >= self.fence_deadline:
+            return ("MISSING_FENCE",)
+        if epoch != self.epoch:
+            return ("EPOCH_MISMATCH",)
+        active = self.value is not None and self.value[1] <= now < self.value[2]
+        if op == "read":
+            return ("HIT", *self.value) if active else ("MISS", self.floor)
+        if not isinstance(v, str) or not re.fullmatch(r"[0-9]{20}", v):
+            raise ValueError("invalid version")
+        if v < self.floor:
+            return ("STALE_EVENT" if op == "event" else "STALE_FILL", self.floor)
+        if op == "event":
+            if v == self.floor:
+                return ("DUPLICATE", self.floor)
+            self.floor, self.value = v, None
+            return ("ADVANCED",)
+        if op != "fill":
+            raise ValueError("unknown operation")
+        if not (observed <= now < deadline <= observed + MAX_AGE_MS
+                and observed < deadline):
+            return ("STALE_OBSERVATION",)
+        if v == self.floor and active:
+            return ("ALREADY_PRESENT", self.floor)
+        self.floor, self.value = v, (v, observed, deadline, payload)
+        return ("FILLED",)
+
+def require(ok, label):
+    if not ok:
+        raise RuntimeError("lab expectation failed: " + label)
+
+def offline_demo():
+    now = 1_800_000_000_000  # virtual clock
+    v1, v2, v3 = map(version, (1, 2, 3))
+    source = {"version": v1, "status": "active"}
+    captured = source.copy()  # read begins at V1
+    source = {"version": v2, "status": "inactive"}  # commit V2
+    naive_cache = None  # successful deletion
+    naive_cache = captured  # delayed V1 refill
+    require(naive_cache["version"] < source["version"], "naive race reproduced")
+
+    fence = Model(EPOCH, v1, now+600_000)
+    require(fence.apply(now, "fill", EPOCH, v1, now, now+10000, "active")[0] == "FILLED", "initial fill")
+    require(fence.apply(now, "read", EPOCH)[0] == "HIT", "initial hit")
+    # Source changes but event has not arrived: bounded stale read remains possible.
+    require(fence.apply(now+1, "read", EPOCH)[1] == v1, "delivery gap")
+    require(fence.apply(now+2, "event", EPOCH, v2)[0] == "ADVANCED", "advance floor")
+    require(fence.apply(now+3, "fill", EPOCH, v1, now, now+10000, "active")[0] == "STALE_FILL", "reject delayed V1")
+    require(fence.apply(now+3, "read", EPOCH) == ("MISS", v2), "state remains fenced")
+    require(fence.apply(now+4, "fill", EPOCH, v2, now+4, now+10000, "inactive")[0] == "FILLED", "fresh refill")
+    require(fence.apply(now+5, "event", EPOCH, v2)[0] == "DUPLICATE", "duplicate event")
+    require(fence.apply(now+6, "event", EPOCH, v1)[0] == "STALE_EVENT", "reordered event")
+    require(fence.apply(now+6, "read", EPOCH)[1] == v2, "newer data preserved")
+    require(fence.apply(now+10000, "read", EPOCH) == ("MISS", v2), "payload expires, fence retained")
+    require(fence.apply(now+10001, "fill", EPOCH, v1, now+10001, now+20000, "old")[0] == "STALE_FILL", "floor survives payload expiry")
+    require(fence.apply(now+10002, "event", EPOCH, v3)[0] == "ADVANCED", "deletion version retained")
+    require(fence.apply(now+10003, "fill", EPOCH, v2, now+10003, now+20000, "old")[0] == "STALE_FILL", "pre-delete fill rejected")
+    require(fence.apply(now+600000, "read", EPOCH)[0] == "MISSING_FENCE", "expired fence blocks cache")
+    rebuilt = Model("b"*32, v3, now+1200000)
+    require(rebuilt.apply(now+600001, "fill", EPOCH, v3, now+600001, now+610000, "old epoch")[0] == "EPOCH_MISMATCH", "old epoch rejected")
+    print("Offline consistency model: naive stale refill reproduced; fenced states passed.")
+
+if __name__ == "__main__":
+    offline_demo()
 ```
+
+The model uses explicit monotonically ordered versions and a virtual clock, so stale-repopulation and expiry scenarios do not depend on timing sleeps or scheduling. The actual Lua primitive is separately tested against a mocked Redis API during documentation validation; this is not live Redis engine behavior.
 
 ------------------------------------------------------------------------
 
 ## 55. Cache Key
 
-``` python
-def cache_key(profile_id):
-    return f"tutorial:chapter13:profile:{profile_id}"
-```
+In the optional live lab, a distinct random run ID creates exactly one synthetic state key under tutorial:chapter13:. The state epoch is another unique token. Initial state is created by SET NX EX in an exclusive disposable database, never by deleting a shared key. No customer, clinical or session payloads, no wildcard scan or delete. The source is simulated; no external database is needed.
 
 ------------------------------------------------------------------------
 
 ## 56. Read Function
 
-``` python
-import json
+**Optional live sequential lab (deferred).** Copy fence.lua and fence_lab.py, and use the Chapter 11 ttl_connection.py helper (verified TLS, hostname, named authentication, explicit endpoint confirmation and no retry). Use only an approved **exclusive disposable** standard Redis Software database with no customer data or other writers; confirm DB UID, engine 7.0+, command support and lab ACL for SET, GET, PTTL, TIME, EVAL (script's nested commands too), UNLINK, EXISTS and necessary connection commands. The helper's operator confirmation is not proof of isolation. Never use real application credentials.
 
-def get_profile(r, profile_id):
-    key = cache_key(profile_id)
+Save as `live_fence_lab.py` beside the other files:
 
-    cached = r.get(key)
+```python
+"""Optional sequential disposable Redis lab. Never point at production."""
+from pathlib import Path
+import uuid
+from fence_lab import version, require
+from ttl_connection import connect_approved
 
-    if cached is not None:
-        return json.loads(cached)
+def run(client, script):
+    epoch = uuid.uuid4().hex
+    key = "tutorial:chapter13:" + uuid.uuid4().hex + ":synthetic:profile:v1"
+    v1, v2 = version(1), version(2)
+    confirmed = False
+    ambiguous = True
 
-    value = SOURCE.get(profile_id)
+    def apply(*args):
+        reply = client.eval(script, 1, key, *args)
+        if not isinstance(reply, list) or not reply or not isinstance(reply[0], bytes):
+            raise RuntimeError("unexpected fence reply")
+        return reply
 
-    if value is None:
-        return None
+    def clock():
+        sec, micro = client.time()
+        return sec*1000 + micro//1000
 
-    r.set(
-        key,
-        json.dumps(value),
-        ex=120,
-    )
+    try:
+        # Bootstrap only in this isolated database with a known synthetic V1.
+        initial = "|".join((epoch, v1, "", "", "", ""))
+        reply = client.set(key, initial, nx=True, ex=600)
+        if reply is None or reply is False:
+            ambiguous = False
+            raise RuntimeError("lab key already exists; stop")
+        require(reply is True, "bootstrap confirmation")
+        confirmed, ambiguous = True, False
 
-    return value
+        obs = clock()
+        ttl0 = client.pttl(key)
+        require(0 < ttl0 <= 600_000, "finite fence TTL")
+        require(apply("fill", epoch, v1, str(obs), str(obs+60000), "active") == [b"FILLED"], "fill V1")
+        require(apply("read", epoch)[:2] == [b"HIT", v1.encode()], "read V1")
+        require(apply("event", epoch, v2) == [b"ADVANCED"], "advance V2")
+        require(apply("fill", epoch, v1, str(obs), str(obs+60000), "active")[0] == b"STALE_FILL", "reject late V1")
+        require(apply("read", epoch) == [b"MISS", v2.encode()], "fenced miss")
+        obs2 = clock()
+        require(apply("fill", epoch, v2, str(obs2), str(obs2+60000), "inactive") == [b"FILLED"], "fill V2")
+        require(apply("event", epoch, v2)[0] == b"DUPLICATE", "duplicate")
+        require(apply("event", epoch, v1)[0] == b"STALE_EVENT", "out of order")
+        require(apply("read", epoch)[:2] == [b"HIT", v2.encode()], "preserve V2")
+        require(apply("read", uuid.uuid4().hex) == [b"EPOCH_MISMATCH"], "wrong epoch")
+        require(0 < client.pttl(key) <= ttl0, "fence TTL not extended")
+        print("Live sequential fence observations passed")
+    finally:
+        if ambiguous:
+            raise RuntimeError("bootstrap outcome uncertain; isolate disposable DB")
+        if confirmed:
+            try:
+                if client.unlink(key) not in (0, 1) or client.exists(key) != 0:
+                    raise RuntimeError("cleanup not confirmed")
+            except Exception:
+                raise RuntimeError("cleanup uncertain; isolate disposable DB") from None
+
+if __name__ == "__main__":
+    script = Path(__file__).with_name("fence.lua").read_text(encoding="utf-8")
+    client = connect_approved("DISPOSABLE CACHE FENCE LAB")
+    try:
+        run(client, script)
+    finally:
+        client.close()
 ```
+
+When live prerequisites are met, run `python live_fence_lab.py`. It uses the server clock solely as a synthetic observation clock. The simulated source version is not a real CDC event. No explicit failover or concurrent load against Redis. An unexpected reply, timeout, failure, or cleanup uncertainty blocks acceptance. Record actual DB UID, engine/client version, permitted scope, observed outcomes and cleanup separately; do not log sensitive values.
 
 ------------------------------------------------------------------------
 
@@ -1289,51 +968,19 @@ def get_profile(r, profile_id):
 
 ## 57. Populate
 
-``` python
-print(get_profile(r, "1001"))
-```
-
-Verify:
-
-``` redis
-GET tutorial:chapter13:profile:1001
-TTL tutorial:chapter13:profile:1001
-```
+The offline model first creates an initial V1 floor and fills an eligible V1 observation; a read yields HIT. The optional live script verifies finite fence PTTL and reads V1 using the Lua primitive. No broad namespace mutation.
 
 ------------------------------------------------------------------------
 
 ## 58. Update Source
 
-``` python
-SOURCE["1001"] = {
-    "id": "1001",
-    "status": "inactive",
-    "version": 2,
-}
-```
-
-Redis still contains old data.
+Simulate V2 commit before event arrives. The V1 cache may still be eligible and returned during delivery gap. Observe the difference between source commit and applied cache fence; the teaching model is not read-your-writes.
 
 ------------------------------------------------------------------------
 
 ## 59. Invalidate
 
-``` redis
-UNLINK tutorial:chapter13:profile:1001
-```
-
-Read again:
-
-``` python
-print(get_profile(r, "1001"))
-```
-
-Expected:
-
-``` text
-version 2
-status inactive
-```
+Apply committed V2 invalidation: the intact fence advances and optional V1 payload is cleared, leaving MISS with floor V2. A fresh V2 observation can fill. Do not delete the state key: that would erase the high-water mark. Duplicate and reordered events subsequently preserve V2.
 
 ------------------------------------------------------------------------
 
@@ -1341,23 +988,7 @@ status inactive
 
 ## 60. Simulate Failure
 
-Conceptually:
-
-``` text
-source update succeeds
-Redis temporarily unavailable
-invalidation fails
-```
-
-Record:
-
-``` text
-source version
-cached version
-TTL remaining
-```
-
-Observe the stale-data window.
+The offline state model demonstrates the delivery gap by leaving V1 eligible before the V2 event is applied. Real timeout/ack failure remains ambiguous and needs durable replay. Measure hard observation deadline and pending-event age; do not interrupt a shared Redis endpoint to inject failures. The Lua and live-wrapper mocks verify blocked outcomes; real broker/source/TLS outages are deferred.
 
 ------------------------------------------------------------------------
 
@@ -1365,33 +996,7 @@ Observe the stale-data window.
 
 ## 61. Simulated Slow Read
 
-``` python
-import copy
-import time
-
-def slow_source_read(profile_id):
-    value = copy.deepcopy(SOURCE[profile_id])
-    time.sleep(2)
-    return value
-```
-
-Sequence:
-
-``` text
-1. Remove cache.
-2. Start slow read that captures version 1.
-3. Update source to version 2.
-4. Invalidate cache.
-5. Allow slow reader to cache version 1.
-```
-
-Expected:
-
-``` text
-cache can become stale after invalidation
-```
-
-This is the critical race to understand.
+The deterministic offline sequence captures a V1 source snapshot, commits V2, deletes the naive cache, and then writes captured V1. The naive stale refill succeeds. In the fenced sequence, applying V2 advances the retained floor before V1 attempts to fill, and the same stale attempt returns STALE_FILL. This specifically verifies the post-applied-event race, not the pre-event commit window.
 
 ------------------------------------------------------------------------
 
@@ -1399,24 +1004,7 @@ This is the critical race to understand.
 
 ## 62. Read Cached Version
 
-Cached JSON includes:
-
-``` json
-{
-  "version": 2
-}
-```
-
-Before replacing it with source data, compare versions.
-
-Conceptually:
-
-``` python
-if incoming_version < cached_version:
-    reject_cache_write()
-```
-
-But production comparison-and-write must be atomic.
+The primitive compares 20-character decimal version strings atomically, rejects versions below floor, preserves the original fence TTL, and clears only older payloads. The offline model shows payload expiry does not remove the floor. Once the **state** expires, operations return MISSING_FENCE rather than re-creating stale state. The optional live exercise checks TTL preservation and old-epoch rejection; full expiry/rebuild/rollback handling remains a separate acceptance gate.
 
 ------------------------------------------------------------------------
 
@@ -1424,29 +1012,7 @@ But production comparison-and-write must be atomic.
 
 ## 63. Simulated Event
 
-``` python
-event = {
-    "event_type": "profile.updated",
-    "profile_id": "1001",
-    "version": 3,
-}
-```
-
-Consumer:
-
-``` python
-def handle_event(r, event):
-    if event["event_type"] == "profile.updated":
-        r.unlink(cache_key(event["profile_id"]))
-```
-
-Run twice.
-
-Expected:
-
-``` text
-duplicate processing is harmless
-```
+Apply V2 event twice. The second event returns DUPLICATE, does not clear a valid same-version payload, and does not extend fence TTL. This is idempotence within a validated entity/epoch using immutable version semantics. The event dispatcher must not acknowledge a MISSING_FENCE, EPOCH_MISMATCH, BAD_STATE or unknown/failed result.
 
 ------------------------------------------------------------------------
 
@@ -1454,24 +1020,7 @@ duplicate processing is harmless
 
 ## 64. Events
 
-``` python
-events = [
-    {"profile_id": "1001", "version": 4},
-    {"profile_id": "1001", "version": 3},
-]
-```
-
-If handler only invalidates:
-
-``` text
-both are safe to process repeatedly
-```
-
-If handler writes cached data:
-
-``` text
-version ordering must be enforced
-```
+Deliver V2 then V1. The lower event returns STALE_EVENT and does not delete or rewrite V2. When a deletion event advances to V3, late V2 fills are rejected. A recreating source record must use a higher version; the example performs no negative caching. Do not reset versions or assume a broker offset is the source record version.
 
 ------------------------------------------------------------------------
 
@@ -1479,21 +1028,7 @@ version ordering must be enforced
 
 ## 65. Failure 1 --- Source Succeeds, Invalidation Fails
 
-State:
-
-``` text
-source new
-cache old
-```
-
-Mitigation:
-
-``` text
-TTL
-retry if safe
-alert
-repair exact key
-```
+Offline observation: source V2 exists while V1 remains eligible before event application. Do not treat invalidation failure as source rollback. Retain event pending, enforce original hard serve deadline, alert on lag and route through approved capacity-limited authoritative fallback or fail closed. Exact repair must advance/reset the fence through the approved protocol, not blindly delete it.
 
 ------------------------------------------------------------------------
 
@@ -1530,58 +1065,19 @@ Investigate concurrent source reads.
 
 ## 68. Failure 4 --- Duplicate Event
 
-Same invalidation event processed twice.
-
-Expected with delete-based invalidation:
-
-``` text
-idempotent behavior
-```
+The offline model checks DUPLICATE on a same-version event. Repeated unconditional deletion is not safe for intervening fresh fills; it can amplify source load. Do not redefine duplicate as success when the state/epoch is missing or unverified.
 
 ------------------------------------------------------------------------
 
 ## 69. Failure 5 --- Out-of-Order Cache Update Events
 
-Events:
-
-``` text
-V42
-V41
-```
-
-If consumer writes values blindly:
-
-``` text
-V41 may overwrite V42
-```
-
-Use version fencing or invalidate instead.
+The offline state model and mock Lua checks process reordered V2/V1 and verify no mutation for the older event. They also demonstrate exact comparisons above Lua's integer precision. A source version is fixed-width decimal, not a float. Live broker ordering/replay is unverified.
 
 ------------------------------------------------------------------------
 
 ## 70. Failure 6 --- Consumer Lag
 
-Source:
-
-``` text
-V50
-```
-
-Redis:
-
-``` text
-V45
-```
-
-Invalidation consumer:
-
-``` text
-10 minutes behind
-```
-
-Redis may be perfectly healthy.
-
-The consistency system is not.
+If V50 commits while V45 remains in cache during backlog, the delivery SLO may be violated. Even when the cache is healthy, fail closed or route eligible authoritative reads once the hard freshness contract is at risk. Reconcile source versions and event gaps before replay; cap source/Redis replay demand.
 
 ------------------------------------------------------------------------
 
@@ -1619,21 +1115,7 @@ Use staged/generational strategies where appropriate.
 
 ## 73. Failure 9 --- TTL Too Long for Failure Window
 
-Invalidation fails.
-
-TTL:
-
-``` text
-24 hours
-```
-
-Freshness requirement:
-
-``` text
-5 minutes
-```
-
-TTL safety net does not satisfy the business requirement.
+A 24-hour TTL cannot support a five-minute hard freshness requirement during invalidation failure. Use a source-observation-derived deadline (including upstream lag and reserves), enforce on every cache layer, and measure delivery SLO separately. Do not extend stale entries by read or retry. For regulated data, separately verify physical retention/deletion requirements.
 
 ------------------------------------------------------------------------
 
@@ -1667,18 +1149,7 @@ Maintain dependency mapping.
 
 ## 75. User Reports Old Data
 
-Start:
-
-``` text
-exact entity
-source current value
-cache current value
-source version
-cache version
-TTL
-```
-
-Then build the timeline.
+Identify approved scope, source committed version and observation time, cache epoch/floor/version, logical serve deadline, state TTL and delivery checkpoint using restricted/redacted evidence. Check authorization/representation and L1. Do not dump raw healthcare records. Reconstruct commit → event capture → delivery → cache application → read/fill timeline and compare actual served freshness, not just remaining TTL.
 
 ------------------------------------------------------------------------
 
@@ -1747,99 +1218,50 @@ High latency increases race windows.
 
 ## 80. Runbook --- Stale Cache Incident
 
-``` text
-1. Identify exact entity/key.
-2. Read authoritative value.
-3. Read cached value.
-4. Capture source version/timestamp.
-5. Capture cache version/timestamp.
-6. Capture TTL.
-7. Review source commit time.
-8. Review invalidation log/event.
-9. Review invalidation result.
-10. Review consumer lag.
-11. Review concurrent cache population.
-12. Review local cache layers.
-13. Invalidate exact stale key safely.
-14. Validate next read.
-15. Identify race/failure mechanism.
-16. Implement permanent correction.
-```
+1. Confirm data/application owner, affected service, tenant/representation and required fresh-read contract. Use restricted, redacted evidence.
+2. Capture authoritative committed version/timestamp, cache epoch/floor/payload version and hard deadline, state TTL, event position/pending age and L1 state.
+3. If safety/freshness at risk, block stale path and use pre-approved capacity-limited authoritative reads or fail closed.
+4. Determine event gap, delayed read, version/reset/epoch mismatch, source lag, deployment or failover rollback. Do not blindly delete fence state.
+5. Reconcile committed events/versions and repair exact affected scope under owner-approved protocol. Rebuild missing/lost/rolled-back fence through a blocked generation cutover, then resume.
+6. Verify fresh eligible reads, replay checkpoint, source headroom and stale-fill/duplicate/rollback regression. Document permanent fix.
 
 ------------------------------------------------------------------------
 
 ## 81. Runbook --- Invalidation Error Spike
 
-``` text
-1. Confirm affected namespace.
-2. Measure failure rate.
-3. Check Redis connectivity.
-4. Check authentication/authorization.
-5. Check application deployment.
-6. Check key construction.
-7. Check source update rate.
-8. Estimate stale-data exposure.
-9. Apply bounded retry if safe.
-10. Repair exact affected keys.
-11. Monitor recovery.
-12. Review TTL safety bound.
-```
+1. Confirm failure scope and source commit success separately; inspect Redis proxy/ACL, client timeout and event checkpoint.
+2. Distinguish recognized no-op, fatal error and ambiguous response. Unresolved events remain pending; do not skip them.
+3. Check stale-serving exposure and hard deadline; protect source, route authoritative/fail closed per policy.
+4. Replay only with bounded rate, correct epoch/version and verified mapping. On missing/bad state, block and reconcile; no unreviewed fence deletion or TTL renewal.
+5. Validate delivery/freshness SLOs and source capacity; record outstanding risk.
 
 ------------------------------------------------------------------------
 
 ## 82. Runbook --- Event Consumer Lag
 
-``` text
-1. Measure current lag.
-2. Determine oldest unprocessed event.
-3. Check consumer health.
-4. Check broker health.
-5. Check processing errors.
-6. Check poison events.
-7. Check Redis latency/errors.
-8. Scale/recover consumer safely.
-9. Avoid uncontrolled replay storm.
-10. Monitor source and Redis load.
-11. Confirm lag returns to target.
-12. Validate cache freshness.
-```
+1. Measure oldest pending commit age, source log/slot retention, connector offset, broker partition lag and handler/checkpoint errors.
+2. Validate poisoned events, schema/version mapping and affected scopes. Quarantine durably with owner and remediation; don't acknowledge unresolved data as applied.
+3. Protect source and Redis; recover consumer/connector with bounded replay, avoid offset resets without source reconciliation. Ensure current epoch and source version checkpoints.
+4. Monitor event application/duplicate/stale results, lag, source QPS/concurrency and served freshness; preserve unresolved events and verify catch-up before resuming stale-sensitive paths.
 
 ------------------------------------------------------------------------
 
 ## 83. Runbook --- Out-of-Order Update
 
-``` text
-1. Capture source current version.
-2. Capture cached version.
-3. Capture event versions/order.
-4. Identify writer/consumer.
-5. Stop blind cache updates if necessary.
-6. Invalidate affected key.
-7. Repopulate from source.
-8. Add version fencing.
-9. Test duplicate/out-of-order delivery.
-10. Monitor version-reject metrics.
-```
+1. Capture source version history (including delete/recreate), event IDs/positions and cache epoch/floor/payload version.
+2. Block blind writes/serving if consistency compromised; confirm monotonic source version and immutable same-version representation.
+3. Apply version-aware replay or controlled authoritative rebuild; do not erase the fence to force a refill.
+4. Test stale fill after applied event, duplicate/reordered events, state/payload expiry, epoch mismatch and rollback. Verify generation and freshness before restoring traffic.
 
 ------------------------------------------------------------------------
 
 ## 84. Runbook --- Broad Cache Invalidation
 
-``` text
-1. Identify required cache scope.
-2. Estimate key count.
-3. Estimate Redis deletion load.
-4. Estimate source miss load.
-5. Determine whether precise invalidation is possible.
-6. Consider namespace generation.
-7. Add TTL/jitter where appropriate.
-8. Stage rollout.
-9. Protect source.
-10. Monitor Redis.
-11. Monitor source QPS/latency.
-12. Stop/slow invalidation if downstream risk rises.
-13. Validate cache rebuild.
-```
+1. Confirm scope and owner-approved invalidation objective. Estimate workload, duplicate memory, source refill demand and retention effect.
+2. Prefer exact dependency derivation or validated namespace generation; do not wildcard-delete or FLUSH.
+3. For generation switch, distribute durable new epoch, block/drain old writers and reconcile source/event checkpoints. Keep retired generations bounded and inaccessible.
+4. Stage rollout with source admission/coalescing and stop thresholds (freshness, latency/error, memory, source headroom); observe and stop/slow if breached.
+5. Do not roll back to an old stale namespace; reconcile an approved new generation. Verify fresh eligible results and actual lifecycle/cleanup.
 
 ------------------------------------------------------------------------
 
@@ -1881,29 +1303,18 @@ Runbook:
 
 ## 86. Example
 
-  -----------------------------------------------------------------------
-  Requirement                         Possible Design Direction
-  ----------------------------------- -----------------------------------
-  Minutes of staleness acceptable     Cache-aside + TTL
+| Requirement | Possible design direction |
+|---|---|
+| Minutes of staleness allowed | Source-observation deadline + source-first invalidation |
+| Fast freshness | Durable outbox/CDC with monitored commit-to-apply lag |
+| Duplicate/reordered delivery | Immutable source versions, monotonic fence and verified acknowledgement |
+| Stale fills after applied event unacceptable | Atomic intact-state version floor, controlled recovery |
+| Many related cache keys | Dependency-aware version/generation, scoped staged cutover |
+| L1 and Redis | Disconnection-safe local invalidation and same hard deadline |
+| Read-your-writes | Committed session version token plus eligible hit or authoritative read |
+| Strict-current requirement | Authoritative read or separately proven stronger protocol |
 
-  Fast freshness after writes         Source-first + invalidation
-
-  Multiple writers                    CDC/event-driven invalidation
-
-  Duplicate events expected           Idempotent delete
-
-  Out-of-order value updates          Version fencing
-
-  Millions of related keys            Generational invalidation
-
-  L1 + Redis caches                   Multi-layer invalidation
-
-  Read-your-writes required           Synchronous
-                                      invalidation/bypass/version-aware
-                                      design
-  -----------------------------------------------------------------------
-
-This is an engineering guide, not a universal prescription.
+This is a design decision matrix, not a guarantee; document source consistency, delivered-version assumptions, TTL/retention, failover and recovery costs.
 
 ------------------------------------------------------------------------
 
@@ -1914,15 +1325,16 @@ This is an engineering guide, not a universal prescription.
 -   [ ] Source of truth documented.
 -   [ ] Cache ownership documented.
 -   [ ] Freshness requirement documented.
--   [ ] TTL satisfies stale-data safety bound.
+-   [ ] Source-observation hard deadline and physical retention independently verified.
 -   [ ] Source-first write ordering reviewed.
 -   [ ] Delete-vs-update strategy documented.
 -   [ ] Invalidation failure behavior documented.
 -   [ ] Stale-repopulation race reviewed.
 -   [ ] Version field available where required.
--   [ ] Version fencing implemented where required.
+-   [ ] Atomic version floor, durable monotonic version including delete/recreate, and controlled epoch recovery verified where required.
+-   [ ] Fence expiry/eviction, lost/rolled-back state and delivery gap have explicit fail-closed or approved source fallback.
 -   [ ] Delayed second invalidation justified if used.
--   [ ] Event invalidation is idempotent.
+-   [ ] Event invalidation is replay-safe for the approved version/epoch and checkpoint protocol.
 -   [ ] Duplicate events tested.
 -   [ ] Out-of-order events tested.
 -   [ ] Consumer lag monitored.
@@ -1961,7 +1373,7 @@ You should be able to answer:
 11. What are the tradeoffs of versioned cache keys?
 12. Why can timestamps be harder than monotonic versions?
 13. What is event-driven invalidation?
-14. Why is deletion naturally idempotent?
+14. Why can a duplicate unconditional delete remove an intervening fresh fill?
 15. Why are out-of-order events more dangerous when they update values?
 16. What is CDC-driven invalidation?
 17. What is invalidation lag?
@@ -1986,11 +1398,11 @@ You should be able to answer:
 -   [ ] Invalidated exact key.
 -   [ ] Verified fresh repopulation.
 -   [ ] Simulated invalidation failure.
--   [ ] Measured TTL safety window.
+-   [ ] Tested logical payload expiry separately from state-fence lifetime in the offline model.
 -   [ ] Simulated stale-repopulation race.
 -   [ ] Reviewed delayed second invalidation.
 -   [ ] Added source versions.
--   [ ] Reviewed atomic version fencing.
+-   [ ] Tested atomic fence outcomes in offline/mock scope; live engine and rebuild pending.
 -   [ ] Processed duplicate invalidation event.
 -   [ ] Reviewed out-of-order event handling.
 -   [ ] Reviewed CDC invalidation architecture.
@@ -1999,31 +1411,15 @@ You should be able to answer:
 -   [ ] Reviewed derived cache dependencies.
 -   [ ] Reviewed broad invalidation.
 -   [ ] Reviewed generational invalidation.
--   [ ] Completed all ten failure scenarios.
+-   [ ] Reviewed all ten failure scenarios; offline/model and live evidence distinguished.
+-   [ ] Live endpoint/engine/TLS and exact-key cleanup independently verified (pending).
 -   [ ] Reviewed all production runbooks.
 
 ------------------------------------------------------------------------
 
 # 90. Lab Cleanup
 
-Find chapter keys:
-
-``` redis
-SCAN 0 MATCH 'tutorial:chapter13:*' COUNT 100
-```
-
-Delete only exact lab keys:
-
-``` redis
-UNLINK <exact-key>
-```
-
-Do not use:
-
-``` redis
-FLUSHDB
-FLUSHALL
-```
+The offline model and Lua-mock tests do not contact a cluster. The optional live lab cleans only its exact confirmed SET NX-created key using UNLINK and verifies EXISTS = 0. If bootstrap reply is ambiguous, do not guess ownership; stop and isolate the disposable database for verification. Already-expired confirmed keys count as absent. Do not SCAN for deletion, use wildcard keys, FLUSHDB or FLUSHALL. No production state-key deletion is authorized by the lab; retiring a real fence requires controlled generation reconciliation. A killed lab process leaves bounded state TTL, but the owner must verify isolation and retire the disposable database normally.
 
 ------------------------------------------------------------------------
 
@@ -2036,16 +1432,15 @@ FLUSHALL
 3.  Deleting cache entries is often easier to reason about than
     dual-writing values.
 4.  Every source/cache ordering has a failure window.
-5.  TTL is the fallback stale-data bound when invalidation fails.
+5.  Source-observation-based hard deadlines limit eligible data age; delivery and physical retention are separate.
 6.  Concurrent readers can repopulate stale data after a correct
     invalidation.
 7.  Delayed second invalidation can reduce a specific race but does not
     guarantee strong consistency.
-8.  Monotonic source versions can prevent older data from replacing
-    newer cache state.
+8.  An intact atomic version floor rejects older fills after the event or newer observation is applied; missing/rolled-back state requires controlled recovery.
 9.  Event-driven invalidation must handle duplicates, ordering, lag, and
     replay.
-10. Delete-based invalidation is naturally easier to make idempotent.
+10. Version-aware no-op handling preserves newer values; unconditional replayed deletion may remove fresh fills.
 11. CDC can centralize invalidation across multiple source writers.
 12. Consumer/CDC lag is a cache-freshness metric.
 13. Local L1 caches and derived caches must be included in the
@@ -2058,35 +1453,36 @@ FLUSHALL
 
 # 92. References
 
-Validate all Redis command behavior, scripting behavior,
-cluster/multi-key restrictions, client semantics, and Redis Enterprise
-compatibility against the exact versions deployed.
+**Official references** (consult the actual engine/client/source/connector versions):
 
-Recommended official documentation areas:
+- [Redis cache-aside](https://redis.io/docs/latest/develop/use-cases/cache-aside/)
+- [SET (NX/XX/KEEPTTL)](https://redis.io/docs/latest/commands/set/)
+- [GET](https://redis.io/docs/latest/commands/get/)
+- [UNLINK](https://redis.io/docs/latest/commands/unlink/)
+- [PTTL](https://redis.io/docs/latest/commands/pttl/)
+- [TIME](https://redis.io/docs/latest/commands/time/)
+- [EVAL](https://redis.io/docs/latest/commands/eval/)
+- [Lua scripting atomicity](https://redis.io/docs/latest/develop/programmability/eval-intro/)
+- [Redis Lua API](https://redis.io/docs/latest/develop/programmability/lua-api/)
+- [Multi-key and script routing](https://redis.io/docs/latest/develop/using-commands/multi-key-operations/)
+- [Redis transactions](https://redis.io/docs/latest/develop/using-commands/transactions/)
+- [Client-side caching and invalidation](https://redis.io/docs/latest/develop/reference/client-side-caching/)
+- [Keyspace notifications and Pub/Sub limits](https://redis.io/docs/latest/develop/pubsub/keyspace-notifications/)
+- [Redis eviction](https://redis.io/docs/latest/develop/reference/eviction/)
+- [Redis replication and failover](https://redis.io/docs/latest/operate/oss_and_stack/management/replication/)
+- [Redis Software command compatibility](https://redis.io/docs/latest/operate/rs/references/compatibility/commands/)
+- [redis-py production retry configuration](https://redis.io/docs/latest/develop/clients/redis-py/produsage/)
+- [Debezium outbox event router](https://debezium.io/documentation/reference/transformations/outbox-event-router.html)
+- [Debezium PostgreSQL connector](https://debezium.io/documentation/reference/3.5/connectors/postgresql.html)
+- [Debezium delivery guarantees and exactly-once configuration](https://debezium.io/documentation/reference/stable/configuration/eos.html)
 
--   Redis caching patterns
--   cache-aside
--   `SET`
--   `GET`
--   `DEL`
--   `UNLINK`
--   `EXPIRE`
--   `TTL`
--   Lua scripting
--   transactions
--   Redis keyspace notifications where relevant
--   Redis Streams where used for event processing
--   Redis Enterprise client and database behavior
-
-Event-driven and CDC invalidation are architectural patterns whose exact
-implementation depends on the source database, broker, CDC platform,
-client framework, and consistency requirements.
+**Validation boundary:** static/documentation review, executable offline Python model, Lua 5.4 mock Redis API tests and mock live-wrapper tests. No live Redis Software engine/redis-py/TLS/ACL execution, CDC/broker, real authoritative transaction, failover/restore, control-plane generation rebuild or production-scale load test. The fenced primitive demonstrates only monotonic applied-version protection in an intact epoch; it is not a deployable cross-system consistency solution. Live acceptance remains pending.
 
 ------------------------------------------------------------------------
 
 # Next Chapter
 
-**Chapter 14 --- Write-Through, Write-Behind & Read-Through Patterns**
+**[Chapter 14 --- Write-Through, Write-Behind & Read-Through Patterns](14-write-through-write-behind-read-through-patterns.md)**
 
 Chapter 14 will compare caching models and cover:
 
