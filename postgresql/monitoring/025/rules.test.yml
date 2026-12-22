@@ -6,11 +6,19 @@ tests:
     interval: 15s
     input_series:
       - series: 'up{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004"}'
-        values: '1x12'
+        values: '1x24'
       - series: 'pg_up{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004"}'
-        values: '1x12'
+        values: '1x24'
       - series: 'pg_exporter_last_scrape_error{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004"}'
-        values: '0x12'
+        values: '0x24'
+      - series: 'pg_scrape_collector_success{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004",collector="stat_database"}'
+        values: '1x24'
+      - series: 'pg_stat_database_numbackends{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004",datname="ops_lab",datid="16384"}'
+        values: '3x24'
+      - series: 'pg_stat_database_xact_commit{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004",datname="ops_lab",datid="16384"}'
+        values: '10+1x24'
+      - series: 'pg_stat_database_xact_rollback{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004",datname="ops_lab",datid="16384"}'
+        values: '0x24'
     alert_rule_test:
       - eval_time: 1m
         alertname: PgExporterScrapeFailed
@@ -31,11 +39,19 @@ tests:
     interval: 15s
     input_series:
       - series: 'up{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004"}'
-        values: '0x4 1x8'
+        values: '0x4 1x16'
       - series: 'pg_up{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004"}'
-        values: '0x4 1x8'
+        values: 'stale _ _ _ _ 1x16'
       - series: 'pg_exporter_last_scrape_error{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004"}'
-        values: '1x4 0x8'
+        values: 'stale _ _ _ _ 0x16'
+      - series: 'pg_scrape_collector_success{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004",collector="stat_database"}'
+        values: 'stale _ _ _ _ 1x16'
+      - series: 'pg_stat_database_numbackends{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004",datname="ops_lab",datid="16384"}'
+        values: 'stale _ _ _ _ 3x16'
+      - series: 'pg_stat_database_xact_commit{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004",datname="ops_lab",datid="16384"}'
+        values: 'stale _ _ _ _ 10+1x16'
+      - series: 'pg_stat_database_xact_rollback{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004",datname="ops_lab",datid="16384"}'
+        values: 'stale _ _ _ _ 0x16'
     alert_rule_test:
       - eval_time: 45s
         alertname: PgExporterScrapeFailed
@@ -64,7 +80,7 @@ tests:
               cluster: "chapter004"
             exp_annotations:
               summary: "Exporter HTTP scrape failed; inspect the collection path."
-              runbook_url: "https://github.com/sssamant21/datastores-tutorials/blob/main/postgresql/chapters/025-prometheus-grafana-and-actionable-alert-acceptance.md#triage"
+              runbook_url: "https://github.com/sssamant21/data-platform-engineering-tutorials/blob/main/postgresql/chapters/025-prometheus-grafana-and-actionable-alert-acceptance.md#triage"
       - eval_time: 1m
         alertname: PgDatabaseProbeFailed
         exp_alerts: []
@@ -96,11 +112,19 @@ tests:
     interval: 15s
     input_series:
       - series: 'up{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004"}'
-        values: '1 0 1x10'
+        values: '1 0 1x22'
       - series: 'pg_up{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004"}'
-        values: '1x12'
+        values: '1x24'
       - series: 'pg_exporter_last_scrape_error{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004"}'
-        values: '0x12'
+        values: '0x24'
+      - series: 'pg_scrape_collector_success{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004",collector="stat_database"}'
+        values: '1x24'
+      - series: 'pg_stat_database_numbackends{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004",datname="ops_lab",datid="16384"}'
+        values: '3x24'
+      - series: 'pg_stat_database_xact_commit{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004",datname="ops_lab",datid="16384"}'
+        values: '10+1x24'
+      - series: 'pg_stat_database_xact_rollback{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004",datname="ops_lab",datid="16384"}'
+        values: '0x24'
     alert_rule_test:
       - eval_time: 1m
         alertname: PgExporterScrapeFailed
@@ -121,11 +145,11 @@ tests:
     interval: 15s
     input_series:
       - series: 'up{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004"}'
-        values: '1x12'
+        values: '1x24'
       - series: 'pg_up{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004"}'
-        values: '0x12'
+        values: '0x8 1x16'
       - series: 'pg_exporter_last_scrape_error{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004"}'
-        values: '1x12'
+        values: '1x8 0x16'
     alert_rule_test:
       - eval_time: 1m
         alertname: PgExporterScrapeFailed
@@ -142,7 +166,7 @@ tests:
               cluster: "chapter004"
             exp_annotations:
               summary: "Exporter is reachable but its database connection failed."
-              runbook_url: "https://github.com/sssamant21/datastores-tutorials/blob/main/postgresql/chapters/025-prometheus-grafana-and-actionable-alert-acceptance.md#triage"
+              runbook_url: "https://github.com/sssamant21/data-platform-engineering-tutorials/blob/main/postgresql/chapters/025-prometheus-grafana-and-actionable-alert-acceptance.md#triage"
       - eval_time: 1m
         alertname: PgCollectionError
         exp_alerts: []
@@ -152,24 +176,29 @@ tests:
       - eval_time: 1m
         alertname: PgTargetMissing
         exp_alerts: []
-  - name: partial-collection-error
+  - name: database-authentication-recovery
     interval: 15s
     input_series:
       - series: 'up{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004"}'
-        values: '1x12'
+        values: '1x24'
       - series: 'pg_up{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004"}'
-        values: '1x12'
+        values: '0x4 1x20'
       - series: 'pg_exporter_last_scrape_error{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004"}'
-        values: '1x12'
+        values: '1x4 0x20'
+      - series: 'pg_scrape_collector_success{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004",collector="stat_database"}'
+        values: '_ _ _ _ _ 1x20'
+      - series: 'pg_stat_database_numbackends{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004",datname="ops_lab",datid="16384"}'
+        values: '_ _ _ _ _ 3x20'
+      - series: 'pg_stat_database_xact_commit{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004",datname="ops_lab",datid="16384"}'
+        values: '_ _ _ _ _ 10+1x20'
+      - series: 'pg_stat_database_xact_rollback{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004",datname="ops_lab",datid="16384"}'
+        values: '_ _ _ _ _ 0x20'
     alert_rule_test:
       - eval_time: 1m
         alertname: PgExporterScrapeFailed
         exp_alerts: []
       - eval_time: 1m
         alertname: PgDatabaseProbeFailed
-        exp_alerts: []
-      - eval_time: 1m
-        alertname: PgCollectionError
         exp_alerts:
           - exp_labels:
               job: "postgres-lab"
@@ -179,21 +208,170 @@ tests:
               environment: "lab"
               cluster: "chapter004"
             exp_annotations:
-              summary: "Database connection succeeded but metric collection reported an error."
-              runbook_url: "https://github.com/sssamant21/datastores-tutorials/blob/main/postgresql/chapters/025-prometheus-grafana-and-actionable-alert-acceptance.md#triage"
+              summary: "Exporter is reachable but its database connection failed."
+              runbook_url: "https://github.com/sssamant21/data-platform-engineering-tutorials/blob/main/postgresql/chapters/025-prometheus-grafana-and-actionable-alert-acceptance.md#triage"
+      - eval_time: 1m
+        alertname: PgCollectionError
+        exp_alerts: []
       - eval_time: 1m
         alertname: PgMetricMissing
         exp_alerts: []
       - eval_time: 1m
         alertname: PgTargetMissing
         exp_alerts: []
-  - name: required-metric-missing
+      - eval_time: 2m
+        alertname: PgExporterScrapeFailed
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: PgDatabaseProbeFailed
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: PgCollectionError
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: PgMetricMissing
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: PgTargetMissing
+        exp_alerts: []
+  - name: legacy-collection-error
     interval: 15s
     input_series:
       - series: 'up{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004"}'
-        values: '1x12'
+        values: '1x24'
+      - series: 'pg_up{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004"}'
+        values: '1x24'
       - series: 'pg_exporter_last_scrape_error{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004"}'
-        values: '0x12'
+        values: '1x24'
+      - series: 'pg_scrape_collector_success{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004",collector="stat_database"}'
+        values: '1x24'
+      - series: 'pg_stat_database_numbackends{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004",datname="ops_lab",datid="16384"}'
+        values: '3x24'
+      - series: 'pg_stat_database_xact_commit{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004",datname="ops_lab",datid="16384"}'
+        values: '10+1x24'
+      - series: 'pg_stat_database_xact_rollback{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004",datname="ops_lab",datid="16384"}'
+        values: '0x24'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: PgExporterScrapeFailed
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: PgDatabaseProbeFailed
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: PgCollectionError
+        exp_alerts:
+          - exp_labels:
+              job: "postgres-lab"
+              instance: "127.0.0.1:9187"
+              severity: "warning"
+              owner: "dbre"
+              environment: "lab"
+              cluster: "chapter004"
+            exp_annotations:
+              summary: "Database connection succeeded but a required collection path reported an error."
+              runbook_url: "https://github.com/sssamant21/data-platform-engineering-tutorials/blob/main/postgresql/chapters/025-prometheus-grafana-and-actionable-alert-acceptance.md#triage"
+      - eval_time: 1m
+        alertname: PgMetricMissing
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: PgTargetMissing
+        exp_alerts: []
+  - name: new-stat-database-collector-error
+    interval: 15s
+    input_series:
+      - series: 'up{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004"}'
+        values: '1x24'
+      - series: 'pg_up{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004"}'
+        values: '1x24'
+      - series: 'pg_exporter_last_scrape_error{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004"}'
+        values: '0x24'
+      - series: 'pg_scrape_collector_success{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004",collector="stat_database"}'
+        values: '0x24'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: PgExporterScrapeFailed
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: PgDatabaseProbeFailed
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: PgCollectionError
+        exp_alerts:
+          - exp_labels:
+              job: "postgres-lab"
+              instance: "127.0.0.1:9187"
+              severity: "warning"
+              owner: "dbre"
+              environment: "lab"
+              cluster: "chapter004"
+            exp_annotations:
+              summary: "Database connection succeeded but a required collection path reported an error."
+              runbook_url: "https://github.com/sssamant21/data-platform-engineering-tutorials/blob/main/postgresql/chapters/025-prometheus-grafana-and-actionable-alert-acceptance.md#triage"
+      - eval_time: 1m
+        alertname: PgMetricMissing
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: PgTargetMissing
+        exp_alerts: []
+  - name: both-collection-errors-one-stable-alert
+    interval: 15s
+    input_series:
+      - series: 'up{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004"}'
+        values: '1x24'
+      - series: 'pg_up{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004"}'
+        values: '1x24'
+      - series: 'pg_exporter_last_scrape_error{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004"}'
+        values: '1x24'
+      - series: 'pg_scrape_collector_success{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004",collector="stat_database"}'
+        values: '0x24'
+      - series: 'pg_stat_database_numbackends{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004",datname="ops_lab",datid="16384"}'
+        values: '3x24'
+      - series: 'pg_stat_database_xact_commit{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004",datname="ops_lab",datid="16384"}'
+        values: '10+1x24'
+      - series: 'pg_stat_database_xact_rollback{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004",datname="ops_lab",datid="16384"}'
+        values: '0x24'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: PgExporterScrapeFailed
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: PgDatabaseProbeFailed
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: PgCollectionError
+        exp_alerts:
+          - exp_labels:
+              job: "postgres-lab"
+              instance: "127.0.0.1:9187"
+              severity: "warning"
+              owner: "dbre"
+              environment: "lab"
+              cluster: "chapter004"
+            exp_annotations:
+              summary: "Database connection succeeded but a required collection path reported an error."
+              runbook_url: "https://github.com/sssamant21/data-platform-engineering-tutorials/blob/main/postgresql/chapters/025-prometheus-grafana-and-actionable-alert-acceptance.md#triage"
+      - eval_time: 1m
+        alertname: PgMetricMissing
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: PgTargetMissing
+        exp_alerts: []
+  - name: connection-metric-missing
+    interval: 15s
+    input_series:
+      - series: 'up{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004"}'
+        values: '1x24'
+      - series: 'pg_exporter_last_scrape_error{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004"}'
+        values: '0x24'
+      - series: 'pg_scrape_collector_success{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004",collector="stat_database"}'
+        values: '1x24'
+      - series: 'pg_stat_database_numbackends{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004",datname="ops_lab",datid="16384"}'
+        values: '3x24'
+      - series: 'pg_stat_database_xact_commit{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004",datname="ops_lab",datid="16384"}'
+        values: '10+1x24'
+      - series: 'pg_stat_database_xact_rollback{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004",datname="ops_lab",datid="16384"}'
+        values: '0x24'
     alert_rule_test:
       - eval_time: 1m
         alertname: PgExporterScrapeFailed
@@ -215,15 +393,236 @@ tests:
               environment: "lab"
               cluster: "chapter004"
             exp_annotations:
-              summary: "Successful HTTP scrape lacks the required database connection metric."
-              runbook_url: "https://github.com/sssamant21/datastores-tutorials/blob/main/postgresql/chapters/025-prometheus-grafana-and-actionable-alert-acceptance.md#triage"
+              summary: "Successful scrape lacks valid required connection, collector-status or ops_lab metrics."
+              runbook_url: "https://github.com/sssamant21/data-platform-engineering-tutorials/blob/main/postgresql/chapters/025-prometheus-grafana-and-actionable-alert-acceptance.md#triage"
       - eval_time: 1m
+        alertname: PgTargetMissing
+        exp_alerts: []
+  - name: legacy-health-missing
+    interval: 15s
+    input_series:
+      - series: 'up{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004"}'
+        values: '1x24'
+      - series: 'pg_up{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004"}'
+        values: '1x24'
+      - series: 'pg_scrape_collector_success{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004",collector="stat_database"}'
+        values: '1x24'
+      - series: 'pg_stat_database_numbackends{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004",datname="ops_lab",datid="16384"}'
+        values: '3x24'
+      - series: 'pg_stat_database_xact_commit{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004",datname="ops_lab",datid="16384"}'
+        values: '10+1x24'
+      - series: 'pg_stat_database_xact_rollback{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004",datname="ops_lab",datid="16384"}'
+        values: '0x24'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: PgExporterScrapeFailed
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: PgDatabaseProbeFailed
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: PgCollectionError
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: PgMetricMissing
+        exp_alerts:
+          - exp_labels:
+              job: "postgres-lab"
+              instance: "127.0.0.1:9187"
+              severity: "warning"
+              owner: "dbre"
+              environment: "lab"
+              cluster: "chapter004"
+            exp_annotations:
+              summary: "Successful scrape lacks valid required connection, collector-status or ops_lab metrics."
+              runbook_url: "https://github.com/sssamant21/data-platform-engineering-tutorials/blob/main/postgresql/chapters/025-prometheus-grafana-and-actionable-alert-acceptance.md#triage"
+      - eval_time: 1m
+        alertname: PgTargetMissing
+        exp_alerts: []
+  - name: collector-health-missing
+    interval: 15s
+    input_series:
+      - series: 'up{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004"}'
+        values: '1x24'
+      - series: 'pg_up{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004"}'
+        values: '1x24'
+      - series: 'pg_exporter_last_scrape_error{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004"}'
+        values: '0x24'
+      - series: 'pg_stat_database_numbackends{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004",datname="ops_lab",datid="16384"}'
+        values: '3x24'
+      - series: 'pg_stat_database_xact_commit{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004",datname="ops_lab",datid="16384"}'
+        values: '10+1x24'
+      - series: 'pg_stat_database_xact_rollback{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004",datname="ops_lab",datid="16384"}'
+        values: '0x24'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: PgExporterScrapeFailed
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: PgDatabaseProbeFailed
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: PgCollectionError
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: PgMetricMissing
+        exp_alerts:
+          - exp_labels:
+              job: "postgres-lab"
+              instance: "127.0.0.1:9187"
+              severity: "warning"
+              owner: "dbre"
+              environment: "lab"
+              cluster: "chapter004"
+            exp_annotations:
+              summary: "Successful scrape lacks valid required connection, collector-status or ops_lab metrics."
+              runbook_url: "https://github.com/sssamant21/data-platform-engineering-tutorials/blob/main/postgresql/chapters/025-prometheus-grafana-and-actionable-alert-acceptance.md#triage"
+      - eval_time: 1m
+        alertname: PgTargetMissing
+        exp_alerts: []
+  - name: required-ops-lab-data-missing
+    interval: 15s
+    input_series:
+      - series: 'up{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004"}'
+        values: '1x24'
+      - series: 'pg_up{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004"}'
+        values: '1x24'
+      - series: 'pg_exporter_last_scrape_error{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004"}'
+        values: '0x24'
+      - series: 'pg_scrape_collector_success{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004",collector="stat_database"}'
+        values: '1x24'
+      - series: 'pg_stat_database_numbackends{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004",datname="ops_lab",datid="16384"}'
+        values: '3x24'
+      - series: 'pg_stat_database_xact_rollback{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004",datname="ops_lab",datid="16384"}'
+        values: '0x24'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: PgExporterScrapeFailed
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: PgDatabaseProbeFailed
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: PgCollectionError
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: PgMetricMissing
+        exp_alerts:
+          - exp_labels:
+              job: "postgres-lab"
+              instance: "127.0.0.1:9187"
+              severity: "warning"
+              owner: "dbre"
+              environment: "lab"
+              cluster: "chapter004"
+            exp_annotations:
+              summary: "Successful scrape lacks valid required connection, collector-status or ops_lab metrics."
+              runbook_url: "https://github.com/sssamant21/data-platform-engineering-tutorials/blob/main/postgresql/chapters/025-prometheus-grafana-and-actionable-alert-acceptance.md#triage"
+      - eval_time: 1m
+        alertname: PgTargetMissing
+        exp_alerts: []
+  - name: required-data-missing-then-restores
+    interval: 15s
+    input_series:
+      - series: 'up{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004"}'
+        values: '1x24'
+      - series: 'pg_up{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004"}'
+        values: '1x24'
+      - series: 'pg_exporter_last_scrape_error{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004"}'
+        values: '0x24'
+      - series: 'pg_scrape_collector_success{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004",collector="stat_database"}'
+        values: '1x24'
+      - series: 'pg_stat_database_numbackends{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004",datname="ops_lab",datid="16384"}'
+        values: '_ _ _ _ _ 3x20'
+      - series: 'pg_stat_database_xact_commit{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004",datname="ops_lab",datid="16384"}'
+        values: '10+1x24'
+      - series: 'pg_stat_database_xact_rollback{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004",datname="ops_lab",datid="16384"}'
+        values: '0x24'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: PgExporterScrapeFailed
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: PgDatabaseProbeFailed
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: PgCollectionError
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: PgMetricMissing
+        exp_alerts:
+          - exp_labels:
+              job: "postgres-lab"
+              instance: "127.0.0.1:9187"
+              severity: "warning"
+              owner: "dbre"
+              environment: "lab"
+              cluster: "chapter004"
+            exp_annotations:
+              summary: "Successful scrape lacks valid required connection, collector-status or ops_lab metrics."
+              runbook_url: "https://github.com/sssamant21/data-platform-engineering-tutorials/blob/main/postgresql/chapters/025-prometheus-grafana-and-actionable-alert-acceptance.md#triage"
+      - eval_time: 1m
+        alertname: PgTargetMissing
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: PgExporterScrapeFailed
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: PgDatabaseProbeFailed
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: PgCollectionError
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: PgMetricMissing
+        exp_alerts: []
+      - eval_time: 2m
         alertname: PgTargetMissing
         exp_alerts: []
   - name: target-never-discovered
     interval: 15s
     input_series: []
     alert_rule_test:
+      - eval_time: 45s
+        alertname: PgExporterScrapeFailed
+        exp_alerts: []
+      - eval_time: 45s
+        alertname: PgDatabaseProbeFailed
+        exp_alerts: []
+      - eval_time: 45s
+        alertname: PgCollectionError
+        exp_alerts: []
+      - eval_time: 45s
+        alertname: PgMetricMissing
+        exp_alerts: []
+      - eval_time: 45s
+        alertname: PgTargetMissing
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: PgExporterScrapeFailed
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: PgDatabaseProbeFailed
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: PgCollectionError
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: PgMetricMissing
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: PgTargetMissing
+        exp_alerts:
+          - exp_labels:
+              job: "postgres-lab"
+              instance: "127.0.0.1:9187"
+              severity: "warning"
+              owner: "dbre"
+              environment: "lab"
+              cluster: "chapter004"
+            exp_annotations:
+              summary: "The expected static lab target has no scrape samples."
+              runbook_url: "https://github.com/sssamant21/data-platform-engineering-tutorials/blob/main/postgresql/chapters/025-prometheus-grafana-and-actionable-alert-acceptance.md#triage"
       - eval_time: 3m
         alertname: PgExporterScrapeFailed
         exp_alerts: []
@@ -248,4 +647,205 @@ tests:
               cluster: "chapter004"
             exp_annotations:
               summary: "The expected static lab target has no scrape samples."
-              runbook_url: "https://github.com/sssamant21/datastores-tutorials/blob/main/postgresql/chapters/025-prometheus-grafana-and-actionable-alert-acceptance.md#triage"
+              runbook_url: "https://github.com/sssamant21/data-platform-engineering-tutorials/blob/main/postgresql/chapters/025-prometheus-grafana-and-actionable-alert-acceptance.md#triage"
+  - name: one-target-disappears-other-remains
+    interval: 15s
+    input_series:
+      - series: 'up{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004"}'
+        values: '1x4 stale'
+      - series: 'pg_up{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004"}'
+        values: '1x4 stale'
+      - series: 'pg_exporter_last_scrape_error{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004"}'
+        values: '0x4 stale'
+      - series: 'pg_scrape_collector_success{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004",collector="stat_database"}'
+        values: '1x4 stale'
+      - series: 'pg_stat_database_numbackends{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004",datname="ops_lab",datid="16384"}'
+        values: '1x4 stale'
+      - series: 'pg_stat_database_xact_commit{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004",datname="ops_lab",datid="16384"}'
+        values: '1x4 stale'
+      - series: 'pg_stat_database_xact_rollback{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004",datname="ops_lab",datid="16384"}'
+        values: '0x4 stale'
+      - series: 'up{job="postgres-lab",instance="127.0.0.1:9188",environment="lab",cluster="chapter004"}'
+        values: '1x24'
+      - series: 'pg_up{job="postgres-lab",instance="127.0.0.1:9188",environment="lab",cluster="chapter004"}'
+        values: '1x24'
+      - series: 'pg_exporter_last_scrape_error{job="postgres-lab",instance="127.0.0.1:9188",environment="lab",cluster="chapter004"}'
+        values: '0x24'
+      - series: 'pg_scrape_collector_success{job="postgres-lab",instance="127.0.0.1:9188",environment="lab",cluster="chapter004",collector="stat_database"}'
+        values: '1x24'
+      - series: 'pg_stat_database_numbackends{job="postgres-lab",instance="127.0.0.1:9188",environment="lab",cluster="chapter004",datname="ops_lab",datid="16384"}'
+        values: '3x24'
+      - series: 'pg_stat_database_xact_commit{job="postgres-lab",instance="127.0.0.1:9188",environment="lab",cluster="chapter004",datname="ops_lab",datid="16384"}'
+        values: '10+1x24'
+      - series: 'pg_stat_database_xact_rollback{job="postgres-lab",instance="127.0.0.1:9188",environment="lab",cluster="chapter004",datname="ops_lab",datid="16384"}'
+        values: '0x24'
+    alert_rule_test:
+      - eval_time: 3m45s
+        alertname: PgExporterScrapeFailed
+        exp_alerts: []
+      - eval_time: 3m45s
+        alertname: PgDatabaseProbeFailed
+        exp_alerts: []
+      - eval_time: 3m45s
+        alertname: PgCollectionError
+        exp_alerts: []
+      - eval_time: 3m45s
+        alertname: PgMetricMissing
+        exp_alerts: []
+      - eval_time: 3m45s
+        alertname: PgTargetMissing
+        exp_alerts: []
+      - eval_time: 4m15s
+        alertname: PgExporterScrapeFailed
+        exp_alerts: []
+      - eval_time: 4m15s
+        alertname: PgDatabaseProbeFailed
+        exp_alerts: []
+      - eval_time: 4m15s
+        alertname: PgCollectionError
+        exp_alerts: []
+      - eval_time: 4m15s
+        alertname: PgMetricMissing
+        exp_alerts: []
+      - eval_time: 4m15s
+        alertname: PgTargetMissing
+        exp_alerts:
+          - exp_labels:
+              job: "postgres-lab"
+              instance: "127.0.0.1:9187"
+              severity: "warning"
+              owner: "dbre"
+              environment: "lab"
+              cluster: "chapter004"
+            exp_annotations:
+              summary: "The expected static lab target has no scrape samples."
+              runbook_url: "https://github.com/sssamant21/data-platform-engineering-tutorials/blob/main/postgresql/chapters/025-prometheus-grafana-and-actionable-alert-acceptance.md#triage"
+  - name: invalid-connection-status
+    interval: 15s
+    input_series:
+      - series: 'up{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004"}'
+        values: '1x24'
+      - series: 'pg_up{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004"}'
+        values: '2x24'
+      - series: 'pg_exporter_last_scrape_error{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004"}'
+        values: '0x24'
+      - series: 'pg_scrape_collector_success{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004",collector="stat_database"}'
+        values: '1x24'
+      - series: 'pg_stat_database_numbackends{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004",datname="ops_lab",datid="16384"}'
+        values: '3x24'
+      - series: 'pg_stat_database_xact_commit{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004",datname="ops_lab",datid="16384"}'
+        values: '10+1x24'
+      - series: 'pg_stat_database_xact_rollback{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004",datname="ops_lab",datid="16384"}'
+        values: '0x24'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: PgExporterScrapeFailed
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: PgDatabaseProbeFailed
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: PgCollectionError
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: PgMetricMissing
+        exp_alerts:
+          - exp_labels:
+              job: "postgres-lab"
+              instance: "127.0.0.1:9187"
+              severity: "warning"
+              owner: "dbre"
+              environment: "lab"
+              cluster: "chapter004"
+            exp_annotations:
+              summary: "Successful scrape lacks valid required connection, collector-status or ops_lab metrics."
+              runbook_url: "https://github.com/sssamant21/data-platform-engineering-tutorials/blob/main/postgresql/chapters/025-prometheus-grafana-and-actionable-alert-acceptance.md#triage"
+      - eval_time: 1m
+        alertname: PgTargetMissing
+        exp_alerts: []
+  - name: invalid-legacy-status
+    interval: 15s
+    input_series:
+      - series: 'up{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004"}'
+        values: '1x24'
+      - series: 'pg_up{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004"}'
+        values: '1x24'
+      - series: 'pg_exporter_last_scrape_error{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004"}'
+        values: '2x24'
+      - series: 'pg_scrape_collector_success{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004",collector="stat_database"}'
+        values: '1x24'
+      - series: 'pg_stat_database_numbackends{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004",datname="ops_lab",datid="16384"}'
+        values: '3x24'
+      - series: 'pg_stat_database_xact_commit{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004",datname="ops_lab",datid="16384"}'
+        values: '10+1x24'
+      - series: 'pg_stat_database_xact_rollback{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004",datname="ops_lab",datid="16384"}'
+        values: '0x24'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: PgExporterScrapeFailed
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: PgDatabaseProbeFailed
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: PgCollectionError
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: PgMetricMissing
+        exp_alerts:
+          - exp_labels:
+              job: "postgres-lab"
+              instance: "127.0.0.1:9187"
+              severity: "warning"
+              owner: "dbre"
+              environment: "lab"
+              cluster: "chapter004"
+            exp_annotations:
+              summary: "Successful scrape lacks valid required connection, collector-status or ops_lab metrics."
+              runbook_url: "https://github.com/sssamant21/data-platform-engineering-tutorials/blob/main/postgresql/chapters/025-prometheus-grafana-and-actionable-alert-acceptance.md#triage"
+      - eval_time: 1m
+        alertname: PgTargetMissing
+        exp_alerts: []
+  - name: invalid-collector-status
+    interval: 15s
+    input_series:
+      - series: 'up{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004"}'
+        values: '1x24'
+      - series: 'pg_up{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004"}'
+        values: '1x24'
+      - series: 'pg_exporter_last_scrape_error{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004"}'
+        values: '0x24'
+      - series: 'pg_scrape_collector_success{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004",collector="stat_database"}'
+        values: '2x24'
+      - series: 'pg_stat_database_numbackends{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004",datname="ops_lab",datid="16384"}'
+        values: '3x24'
+      - series: 'pg_stat_database_xact_commit{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004",datname="ops_lab",datid="16384"}'
+        values: '10+1x24'
+      - series: 'pg_stat_database_xact_rollback{job="postgres-lab",instance="127.0.0.1:9187",environment="lab",cluster="chapter004",datname="ops_lab",datid="16384"}'
+        values: '0x24'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: PgExporterScrapeFailed
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: PgDatabaseProbeFailed
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: PgCollectionError
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: PgMetricMissing
+        exp_alerts:
+          - exp_labels:
+              job: "postgres-lab"
+              instance: "127.0.0.1:9187"
+              severity: "warning"
+              owner: "dbre"
+              environment: "lab"
+              cluster: "chapter004"
+            exp_annotations:
+              summary: "Successful scrape lacks valid required connection, collector-status or ops_lab metrics."
+              runbook_url: "https://github.com/sssamant21/data-platform-engineering-tutorials/blob/main/postgresql/chapters/025-prometheus-grafana-and-actionable-alert-acceptance.md#triage"
+      - eval_time: 1m
+        alertname: PgTargetMissing
+        exp_alerts: []
