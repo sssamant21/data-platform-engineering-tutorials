@@ -1,6 +1,6 @@
 # Chapter 04 --- Redis Commands, Command Semantics & Safe Operations
 
-**Status:** Canonical\
+**Status:** Documentation reviewed — live acceptance pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
 **Level:** Foundation → Production Operations\
 **Audience:** Developers, SREs, DBREs, Platform Engineers, Redis
@@ -25,6 +25,8 @@ impact.
 
 This chapter teaches command behavior from an application and SRE
 perspective.
+
+**Validation scope (2026-12-22):** Documentation review against official Redis and Redis Software references. Confirm the deployed engine version, database topology, permissions and client capabilities. Conceptual command snippets are illustrative, not commands to execute on existing data. Run only the guarded lab in Sections 43–63 and its cleanup in Section 76, in a disposable test database. No live deployment was used during review.
 
 By the end, you should be able to:
 
@@ -75,7 +77,7 @@ A command that expects one type cannot normally operate on another.
 
 Example:
 
-``` redis
+``` text
 HSET tutorial:chapter04:user name Alice
 GET tutorial:chapter04:user
 ```
@@ -169,7 +171,7 @@ or permitted in Redis Enterprise.
 
 Consider:
 
-``` redis
+``` text
 SET cache:key new-value
 ```
 
@@ -192,29 +194,14 @@ Production correctness comes from these details.
 
 ## 5. Basic `SET`
 
-Create:
-
-``` redis
-SET tutorial:chapter04:greeting "hello"
-```
-
-Expected:
+A string write such as:
 
 ``` text
-OK
-```
-
-Read:
-
-``` redis
+SET tutorial:chapter04:greeting "hello"
 GET tutorial:chapter04:greeting
 ```
 
-Expected:
-
-``` text
-hello
-```
+returns OK and hello in this illustrative example. A successful SET replaces the entire previous value, even if it was a different type, and normally clears its existing expiration. It is therefore an unchecked upsert, not a safe create-if-absent primitive. Use NX when creating a previously absent cache entry, and deliberately choose expiration behavior.
 
 ------------------------------------------------------------------------
 
@@ -222,19 +209,19 @@ hello
 
 Create a key that expires in 300 seconds:
 
-``` redis
+``` text
 SET tutorial:chapter04:session "active" EX 300
 ```
 
 Verify:
 
-``` redis
+``` text
 TTL tutorial:chapter04:session
 ```
 
 This is preferable to:
 
-``` redis
+``` text
 SET key value
 EXPIRE key 300
 ```
@@ -245,19 +232,22 @@ established as one operation.
 The two-command version creates an intermediate state where the key
 exists without the intended expiration.
 
+
+Choose a positive EX or PX duration; a failed write does not establish the TTL. A relative expiration starts from server execution, not from the time the client first attempted to send the request.
+
 ------------------------------------------------------------------------
 
 ## 7. Millisecond Expiration
 
 Use:
 
-``` redis
+``` text
 SET tutorial:chapter04:short-lived "value" PX 5000
 ```
 
 Check:
 
-``` redis
+``` text
 PTTL tutorial:chapter04:short-lived
 ```
 
@@ -266,6 +256,9 @@ PTTL tutorial:chapter04:short-lived
 `EX` specifies seconds.
 
 Choose based on application semantics rather than convenience.
+
+
+Absolute forms EXAT and PXAT (Redis 6.2+) take Unix timestamps in seconds/milliseconds respectively; verify clock synchronization and deployed-version support. Choose an absolute deadline when a retry must not extend the freshness window.
 
 ------------------------------------------------------------------------
 
@@ -281,7 +274,7 @@ set only if the key does not exist
 
 Example:
 
-``` redis
+``` text
 SET tutorial:chapter04:lock owner-a NX EX 30
 ```
 
@@ -293,7 +286,7 @@ OK
 
 A second attempt:
 
-``` redis
+``` text
 SET tutorial:chapter04:lock owner-b NX EX 30
 ```
 
@@ -304,6 +297,9 @@ This is useful for conditional creation patterns.
 Distributed locking itself requires deeper design than simply copying
 one command; ownership, expiration, failure modes, and safe release must
 all be considered.
+
+
+With NX and no GET option, a rejected condition returns a null reply, not an error. Use a unique unpredictable token per lock acquisition and compare-and-delete ownership atomically on release; a lease may expire while the holder is still executing. Do not treat this example as a distributed lock correctness guarantee. Replication/failover, pauses and fencing requirements need separate design.
 
 ------------------------------------------------------------------------
 
@@ -317,7 +313,7 @@ set only if the key already exists
 
 Example:
 
-``` redis
+``` text
 SET tutorial:chapter04:profile:v1 "old" EX 300
 SET tutorial:chapter04:profile:v1 "new" XX EX 300
 GET tutorial:chapter04:profile:v1
@@ -331,11 +327,14 @@ new
 
 Against a missing key:
 
-``` redis
+``` text
 SET tutorial:chapter04:missing "value" XX
 ```
 
 the value is not created.
+
+
+XX checks existence, not the current value or data type. It can replace a non-string key and refresh or remove TTL depending on options. A failed condition returns null without changing the key. For compare-and-set, use version-supported conditional operations or an optimistic WATCH/transaction or bounded script with the proper topology constraints.
 
 ------------------------------------------------------------------------
 
@@ -353,7 +352,7 @@ contains a race window between commands.
 
 When Redis provides the needed condition directly:
 
-``` redis
+``` text
 SET key value NX
 ```
 
@@ -370,25 +369,13 @@ General principle:
 
 ## 11. Single Redis Commands
 
-Individual Redis commands execute atomically with respect to other
-commands.
+For ordinary non-blocking single-shard commands, execution is indivisible with respect to other commands on that shard. For example:
 
-Example:
-
-``` redis
+``` text
 INCR tutorial:chapter04:counter
 ```
 
-Multiple clients can increment the same counter without implementing a
-client-side:
-
-``` text
-GET
-+1
-SET
-```
-
-sequence.
+Concurrent increments avoid a client-side read/add/write race. INCR uses a signed 64-bit integer, starts at zero when absent, and rejects invalid integer values or overflow. It retains an existing key TTL, but a newly created key is persistent unless expiration is established separately. Atomicity is not durability: asynchronous replication and failover can still lose acknowledged writes, and a client timeout may leave the outcome unknown. Cross-shard and Active-Active semantics require separate verification.
 
 ------------------------------------------------------------------------
 
@@ -398,7 +385,7 @@ Consider two clients.
 
 Both execute:
 
-``` redis
+``` text
 GET counter
 ```
 
@@ -416,7 +403,7 @@ Both calculate:
 
 Both execute:
 
-``` redis
+``` text
 SET counter 11
 ```
 
@@ -424,7 +411,7 @@ One increment is lost.
 
 Use:
 
-``` redis
+``` text
 INCR counter
 ```
 
@@ -436,7 +423,7 @@ when the desired operation matches Redis semantics.
 
 Increment a hash field:
 
-``` redis
+``` text
 HSET tutorial:chapter04:metrics requests 0
 HINCRBY tutorial:chapter04:metrics requests 1
 ```
@@ -451,25 +438,21 @@ HSET
 
 for simple counters.
 
+
+HINCRBY creates a missing field from zero (and may create the hash). Its signed 64-bit arithmetic can reject invalid input or overflow. In-place changes preserve the key-level TTL; a newly created hash does not inherit a TTL from a missing key. When field-level expiry is supported, consult its separate command semantics.
+
 ------------------------------------------------------------------------
 
 ## 14. Transactions and Scripts
 
-Redis also supports mechanisms such as:
+Redis provides several tools for composite operations:
 
-``` text
-MULTI / EXEC
-WATCH
-Lua/server-side programmability
-```
+- MULTI/EXEC executes queued commands without interleaving on the applicable shard. A queueing error can abort EXEC; a runtime error in an individual executed command does not roll back other executed commands.
+- WATCH provides optimistic concurrency: a conflicting modification of a watched key can abort EXEC; the client must handle that result, and a disconnected client cannot assume EXEC did not run.
+- Lua scripts and server-side functions can express bounded atomic checks and writes on a shard, but can occupy its execution path and do not imply rollback for writes completed before a runtime error.
+- Pipelining reduces round trips; a non-transactional pipeline is not an atomic transaction.
 
-These are covered in a later dedicated chapter.
-
-Do not use a transaction simply because several commands appear next to
-each other in application code.
-
-First ask whether Redis already provides one command that expresses the
-operation.
+In a sharded Redis Software database, transaction and script keys must share a hash slot as documented for the target configuration. Do not extrapolate cross-shard atomicity from proxy routing. Prefer a single native command when it expresses the operation. Later chapters cover transaction and script implementation.
 
 ------------------------------------------------------------------------
 
@@ -479,20 +462,20 @@ operation.
 
 Seconds:
 
-``` redis
+``` text
 TTL key
 ```
 
 Milliseconds:
 
-``` redis
+``` text
 PTTL key
 ```
 
 Typical results:
 
 ``` text
-positive value -> expiration remaining
+non-negative   -> remaining time (0 means very little time remains)
 -1             -> key exists without expiration
 -2             -> key does not exist
 ```
@@ -501,13 +484,13 @@ positive value -> expiration remaining
 
 ## 16. Apply Expiration
 
-``` redis
+``` text
 EXPIRE tutorial:chapter04:cache 300
 ```
 
 Milliseconds:
 
-``` redis
+``` text
 PEXPIRE tutorial:chapter04:cache 300000
 ```
 
@@ -515,17 +498,20 @@ Absolute expiration commands also exist.
 
 Use the semantic form that makes application intent clear.
 
+
+EXPIRE/PEXPIRE return 1 when applied and 0 when the key is absent or a condition fails. Redis 7.0+ supports NX (no existing TTL), XX (existing TTL), GT (extend), and LT (shorten); check option compatibility and remember that a persistent key is treated as having an infinite expiry for GT/LT comparisons. A non-positive relative duration or an absolute deadline in the past can delete the key immediately. Verify intended ownership and lifecycle before using expiry as a write.
+
 ------------------------------------------------------------------------
 
 ## 17. Remove Expiration
 
-``` redis
+``` text
 PERSIST tutorial:chapter04:cache
 ```
 
 After:
 
-``` redis
+``` text
 TTL tutorial:chapter04:cache
 ```
 
@@ -539,31 +525,34 @@ This is useful when intentional.
 
 It is dangerous when accidental.
 
+
+PERSIST returns 1 only when an existing expiration was removed, 0 if no expiration was removed. Other clients can change or remove the key between PERSIST and TTL. Persistent in this sense means no key-level expiration; it is not a claim about disk persistence, replication, or survival under an eviction policy.
+
 ------------------------------------------------------------------------
 
 ## 18. Replacement and TTL
 
 Create:
 
-``` redis
+``` text
 SET tutorial:chapter04:ttl-test "v1" EX 300
 ```
 
 Verify:
 
-``` redis
+``` text
 TTL tutorial:chapter04:ttl-test
 ```
 
 Then replace:
 
-``` redis
+``` text
 SET tutorial:chapter04:ttl-test "v2"
 ```
 
 Check again:
 
-``` redis
+``` text
 TTL tutorial:chapter04:ttl-test
 ```
 
@@ -575,13 +564,16 @@ This is a common cache bug.
 Applications should intentionally define expiration behavior when
 replacing cached values.
 
+
+Expected TTL after successful ordinary SET is -1 if the key still exists. Updates that mutate a value in place (e.g., INCR, LPUSH, HSET) normally retain the existing **key-level** TTL. This does not guarantee preservation of hash-field expirations; those use their own rules.
+
 ------------------------------------------------------------------------
 
 ## 19. Preserve TTL When Appropriate
 
 Redis versions supporting the option can use:
 
-``` redis
+``` text
 SET tutorial:chapter04:ttl-test "v3" KEEPTTL
 ```
 
@@ -589,13 +581,16 @@ Do not assume every client library exposes every option identically.
 
 Validate against the deployed Redis version and client library.
 
+
+KEEPTTL is available from Redis 6.0. It preserves an existing expiry, not a fixed duration from now. On an absent key it creates a persistent key unless creation is prevented; on a persistent key it remains persistent. Choose XX KEEPTTL when update-only preservation matches the desired contract, and validate the existing TTL if persistence is not acceptable.
+
 ------------------------------------------------------------------------
 
 # Part 6 --- Existence and Inspection
 
 ## 20. `EXISTS`
 
-``` redis
+``` text
 EXISTS tutorial:chapter04:greeting
 ```
 
@@ -607,7 +602,7 @@ Result:
 
 Missing:
 
-``` redis
+``` text
 EXISTS tutorial:chapter04:does-not-exist
 ```
 
@@ -619,13 +614,16 @@ Result:
 
 For multiple keys, the result represents how many supplied keys exist.
 
+
+If the same existing key occurs twice in the arguments, Redis counts both occurrences. The result is not a lock or a guarantee that any key remains present for a later command.
+
 ------------------------------------------------------------------------
 
 ## 21. `TYPE`
 
 Before troubleshooting or performing a type-specific operation:
 
-``` redis
+``` text
 TYPE <key>
 ```
 
@@ -637,7 +635,7 @@ This is one of the safest and most useful diagnostic commands.
 
 Before deleting or investigating a suspicious key:
 
-``` redis
+``` text
 MEMORY USAGE <key>
 ```
 
@@ -651,6 +649,9 @@ type-specific cardinality
 
 to understand the object.
 
+
+MEMORY USAGE estimates allocation attributable to that key and its value; on nested types the default sample can estimate rather than enumerate all members. Avoid SAMPLES 0 (full sampling) on an unbounded collection during an incident. A missing key returns null. This measurement is not total database memory, replica memory, or process RSS.
+
 ------------------------------------------------------------------------
 
 # Part 7 --- Delete Semantics
@@ -659,11 +660,11 @@ to understand the object.
 
 Delete:
 
-``` redis
+``` text
 DEL tutorial:chapter04:temporary
 ```
 
-`DEL` removes keys synchronously.
+DEL removes keys from the keyspace and returns the number removed. Reclamation typically happens synchronously by default; server lazy-free settings and object characteristics may change reclamation behavior.
 
 For small keys this is normally straightforward.
 
@@ -679,7 +680,7 @@ to occur asynchronously.
 
 Example:
 
-``` redis
+``` text
 UNLINK tutorial:chapter04:large-test-key
 ```
 
@@ -702,6 +703,9 @@ operational objective
 Redis version/platform behavior
 ```
 
+
+UNLINK was introduced in Redis 4.0. The key becomes logically absent immediately if removed, but reclaimed bytes may lag; background reclamation still requires CPU and memory resources. Verify the integer removal count, key state, lazy-free backlog and memory trend. Do not assume a missing key or successful unlink means memory has already returned to the OS.
+
 ------------------------------------------------------------------------
 
 ## 25. Safe Production Deletion Workflow
@@ -723,11 +727,14 @@ Before deleting an unfamiliar production key:
 
 Never make:
 
-``` redis
+``` text
 DEL <unknown-production-key>
 ```
 
 your first troubleshooting step.
+
+
+Use written approval, a bounded exact-key allowlist and a recoverable source or backup appropriate to the nature of the data. Confirm whether deletion triggers a cache-miss storm or removes coordination state. Rate-limit any batch, re-check state immediately before the operation, and stop on unexpected responses or SLO degradation. Inspection and deletion are not atomic; coordinate with concurrent writers or use an approved atomic version/ownership check. Restoring a cache from its source is not the same as recovering authoritative data.
 
 ------------------------------------------------------------------------
 
@@ -737,7 +744,7 @@ your first troubleshooting step.
 
 Example:
 
-``` redis
+``` text
 MGET key1 key2 key3
 ```
 
@@ -755,48 +762,35 @@ latency
 
 Batch intentionally.
 
+
+Replies correspond to requested key order; missing keys and non-string values both return null entries. That differs from GET on a wrong-type key. An empty string is not a protocol null; use a structured client for production parsing. Bound both key count and response-byte budget, and do not assume cross-shard reads are a coherent snapshot.
+
 ------------------------------------------------------------------------
 
 ## 27. `MSET`
 
-Example:
-
-``` redis
-MSET \
-  tutorial:chapter04:a 1 \
-  tutorial:chapter04:b 2 \
-  tutorial:chapter04:c 3
-```
-
-Useful for multiple string writes.
-
-But note:
+For example, on a single slot:
 
 ``` text
-MSET does not express per-key TTLs in the same command
+MSET {example}:a 1 {example}:b 2 {example}:c 3
 ```
 
-If TTL is required, design the workflow carefully.
+MSET replaces each old value regardless of its existing type, clears any previous key TTL, and has no TTL parameter. The atomic all-keys guarantee applies within the relevant single execution scope; do not assume global atomicity for a proxy-routed cross-shard operation. Use MSETNX for an all-absent condition only where supported in the required slot. Prefer separate SET NX EX operations when independent cache entries need individual TTLs; this does not create a transaction across keys. Newer Redis 8.4+ offers MSETEX with a shared expiration option, subject to product/version/slot support; do not depend on it in older versions.
 
 ------------------------------------------------------------------------
 
 ## 28. Multi-Key Operations and Clustered Data
 
-In distributed/sharded Redis environments, multi-key command behavior
-can depend on key placement, command capabilities, and product
-implementation.
+Command routing depends on database topology:
 
-Do not design a critical application workflow around an assumed
-cross-shard behavior without validating it against:
+| Configuration | MGET / MSET behavior |
+|---|---|
+| Single shard, clustering disabled | Multi-key commands operate within that instance. |
+| OSS Cluster API / OSS Cluster | Keys generally must share a hash slot for native MGET/MSET; a cluster-aware client may split read requests, changing semantics. |
+| Standard Redis Software, sharded, OSS Cluster API disabled | Proxy can route MGET and MSET across slots; do not assume cross-shard atomicity or snapshot consistency. |
+| Active-Active | Additional restrictions apply (e.g., MSET is single-slot); cross-region conflict semantics differ. |
 
-``` text
-your Redis Enterprise version
-your database configuration
-your client
-the exact command
-```
-
-Later chapters cover hash slots and sharding in depth.
+Other commands, including MSETNX, multi-key blocking commands, transactions and scripts, can require a single slot even on a standard proxy. Check the command compatibility matrix and the live database configuration. Group a small related set of keys with a deliberately chosen hash tag when an operation requires collocation, not an entire tenant or service (hot-shard risk). CROSSSLOT calls for a key-placement/design correction, not a blind retry.
 
 ------------------------------------------------------------------------
 
@@ -821,6 +815,9 @@ The lesson is:
 
 > Command cost can grow with key size, collection cardinality, number of
 > requested elements, or number of supplied keys.
+
+
+For example, GET is O(1) for lookup, MGET scales with the number of keys, HGETALL scales with hash cardinality, LRANGE scales with traversal distance and result size, and ZRANGE scales with lookup and result size. Compare documented complexity, bounds, payload distribution and deployed-version behavior under representative load; Big-O alone does not predict p99 latency.
 
 ------------------------------------------------------------------------
 
@@ -854,7 +851,7 @@ unlimited payload is safe
 
 Consider:
 
-``` redis
+``` text
 LRANGE mylist 0 -1
 ```
 
@@ -891,7 +888,7 @@ streams
 
 Potentially dangerous at large cardinality:
 
-``` redis
+``` text
 HGETALL huge-hash
 SMEMBERS huge-set
 LRANGE huge-list 0 -1
@@ -911,33 +908,33 @@ Use bounded queries or incremental iteration when appropriate.
 
 Keyspace:
 
-``` redis
-SCAN
+``` text
+SCAN 0
 ```
 
 Hash:
 
-``` redis
-HSCAN
+``` text
+HSCAN key 0
 ```
 
 Set:
 
-``` redis
-SSCAN
+``` text
+SSCAN key 0
 ```
 
 Sorted set:
 
-``` redis
-ZSCAN
+``` text
+ZSCAN key 0
 ```
 
 These support incremental iteration.
 
 Example:
 
-``` redis
+``` text
 HSCAN application:large-hash 0 COUNT 100
 ```
 
@@ -949,6 +946,9 @@ COUNT is a hint
 
 not a strict page-size guarantee.
 
+
+Start with cursor 0 (e.g., SCAN 0, HSCAN key 0). Use the returned cursor until it is 0. An empty page with a nonzero cursor is not completion; iteration can repeat elements and compact encodings may return the whole collection in one call. Use command-specific range pagination for lists and streams; these are not covered by SCAN-family collection cursor commands.
+
 ------------------------------------------------------------------------
 
 # Part 11 --- `KEYS` and Production Safety
@@ -957,7 +957,7 @@ not a strict page-size guarantee.
 
 Example:
 
-``` redis
+``` text
 KEYS 'tutorial:*'
 ```
 
@@ -968,11 +968,14 @@ keyspaces.
 
 Prefer:
 
-``` redis
+``` text
 SCAN 0 MATCH 'tutorial:*' COUNT 100
 ```
 
 and iterate cursors.
+
+
+MATCH is a filter, not an index. A scoped pattern does not necessarily make a full traversal cheap. Never run KEYS * or MONITOR for routine production troubleshooting.
 
 ------------------------------------------------------------------------
 
@@ -993,6 +996,9 @@ COUNT as a hint
 ```
 
 Use it as an iteration primitive, not as a transactional snapshot.
+
+
+A complete iteration still costs work roughly proportional to the scanned keyspace. Rate-limit, cap pages/time, observe resource budgets and report partial results honestly. In a standard proxy with OSS Cluster API disabled, Redis Software can traverse all shards; with OSS Cluster API enabled, use a supported per-primary cluster-aware traversal and account for topology changes. Never turn scan results into an automatic deletion list.
 
 ------------------------------------------------------------------------
 
@@ -1021,6 +1027,9 @@ retry behavior
 A connection waiting in a blocking operation is not freely available to
 unrelated application work.
 
+
+Examples include BLPOP, BRPOP and XREAD BLOCK. Their wait consumes a client connection, not a global server execution lock. A server-side blocking timeout of 0 (where supported) can wait indefinitely. Choose finite server wait, client socket timeout with margin, and application deadline; verify units for each command (e.g., XREAD BLOCK milliseconds, BLPOP seconds). A popped item or consumer-group delivery can have occurred even when its reply is lost.
+
 ------------------------------------------------------------------------
 
 ## 37. Separate Workloads When Appropriate
@@ -1037,6 +1046,9 @@ Using one tiny connection pool for both can cause pool starvation.
 
 Design connection pools based on workload semantics.
 
+
+Reserve and bound separate connections for long-lived consumers, with backpressure, cancellation/shutdown behavior, pool wait budgets, and monitoring of blocked clients. Do not solve starvation only by increasing pool size; measure concurrency, service limits and connection cost.
+
 ------------------------------------------------------------------------
 
 # Part 13 --- Retries and Idempotency
@@ -1045,7 +1057,7 @@ Design connection pools based on workload semantics.
 
 Suppose an application sends:
 
-``` redis
+``` text
 INCR payment:attempts
 ```
 
@@ -1061,24 +1073,17 @@ This is an ambiguous outcome.
 
 ## 39. Retry Safety Depends on the Operation
 
-Often naturally idempotent:
+Retry safety is contextual:
 
-``` redis
-SET key exact-value
-```
+| Operation | Concern |
+|---|---|
+| GET / bounded read | Usually safe to repeat, but a later read can observe a different value. |
+| SET key exact-value | Repeating can restore the same value in an isolated model, but can overwrite a concurrent newer value, remove a TTL or reset a relative expiry. |
+| SET NX / XX | A retry may return a different condition result after a successful but unacknowledged attempt. |
+| INCR, LPUSH, XADD * | A repeated execution can create duplicate effects. |
+| DEL / UNLINK | Repeating against an unrecreated key often returns 0, but can delete a replacement from a concurrent writer. |
 
-Potentially non-idempotent:
-
-``` redis
-INCR key
-LPUSH key value
-XADD key '*' ...
-```
-
-This does not mean never retry them.
-
-It means retry behavior must account for operation semantics and
-application correctness.
+Set explicit client timeouts, retry/backoff and retry limits; distinguish retries before a request is sent from ambiguous write outcomes. Disable automatic retries for non-idempotent commands unless the application has a verified deduplication/ownership mechanism. Use stable operation identifiers, atomic deduplication where required (within a compatible execution scope), and retention long enough for the retry/reconciliation window. A Redis timeout alone does not tell whether the first attempt executed. Never retry business-critical writes solely on the basis of a network exception.
 
 ------------------------------------------------------------------------
 
@@ -1128,6 +1133,9 @@ do not use FLUSHALL
 
 Delete only isolated lab keys.
 
+
+In Redis Software, administrative settings are managed using supported Cluster Manager UI, API or CLI; command restrictions vary by product, database mode and privileges. Do not bypass controls using direct shard connections. Keep commands/keys least-privilege, and verify command availability against the deployed version.
+
 ------------------------------------------------------------------------
 
 ## 42. Production Command Approval
@@ -1147,405 +1155,371 @@ maintenance window when required
 
 A technically valid command can still be operationally unsafe.
 
+
+Stop when observed state differs from prerequisites, a write outcome becomes ambiguous, or latency/error/memory guardrails are breached. A rollback plan must be practical; deleting authoritative data is not automatically reversible.
+
 ------------------------------------------------------------------------
 
 # Hands-On Lab
 
 ## 43. Lab Safety
 
-Use:
+Use a dedicated disposable **standard proxied Redis Software test database** (OSS Cluster API disabled, not Active-Active). Do not run this lab on production or a shared staging dependency. Use Bash/WSL and the TLS-verified redis_cli and verify_tls helpers from [Chapter 02, Section 38](02-connecting-to-redis-enterprise-clients-endpoints-tls-connection-management.md#38-lab-variables), with scoped credentials and an approved client supporting -e and --raw. Confirm exact endpoint, database identity, engine, topology and authorized command scope. Verify first:
 
-``` text
-development
-test
-staging
-training database
+``` bash
+verify_tls && redis_cli PING
 ```
 
-All keys use:
+Only after successful verification and explicit authorization, initialize a fresh run. Keep the original Bash session until cleanup. The local approval flag and randomized namespace are safeguards, not substitutes for access control. One small group of test keys uses a unique shared hash tag to ensure a common slot for MSET and MGET; do not extrapolate this to tagging all production keys.
 
-``` text
-tutorial:chapter04:
+
+``` bash
+export LAB_WRITES_APPROVED=yes
+RUN_ID="$(openssl rand -hex 16)"
+[[ "$RUN_ID" =~ ^[0-9a-f]{32}$ ]] || { echo "Invalid run ID"; exit 1; }
+LAB_PREFIX="tutorial:chapter04:$RUN_ID:{$RUN_ID}"
+LAB_KEYS=()
+printf 'Run namespace: %s\n' "$LAB_PREFIX"
+
+lab_scope() {
+  [[ "$LAB_WRITES_APPROVED" == yes &&
+     "$RUN_ID" =~ ^[0-9a-f]{32}$ &&
+     "$LAB_PREFIX" == "tutorial:chapter04:$RUN_ID:{$RUN_ID}" &&
+     "$1" == "$LAB_PREFIX:"* ]] ||
+    { echo "Unapproved or out-of-scope key" >&2; return 1; }
+}
+lab_expect() {
+  local expected="$1" result
+  shift
+  result="$(redis_cli "$@")" || return 1
+  if [[ "$result" != "$expected" ]]; then
+    echo "Unexpected reply; stop and reconcile" >&2
+    return 1
+  fi
+  printf '%s\n' "$result"
+}
+lab_owned() {
+  local requested="$1" key
+  lab_scope "$requested" || return 1
+  for key in "${LAB_KEYS[@]}"; do
+    [[ "$key" == "$requested" ]] && return 0
+  done
+  echo "Key not confirmed owned by this run" >&2
+  return 1
+}
+lab_new() {
+  local expected="$1"
+  shift
+  local command="$1" key="$2"
+  lab_scope "$key" || return 1
+  case "$command" in
+    SET)
+      [[ "$#" == 6 && "$4" == NX && "$5" == EX && "$6" =~ ^[1-9][0-9]*$ ]] ||
+        { echo "SET creation requires NX EX positive-seconds" >&2; return 1; }
+      ;;
+    HSET|RPUSH) ;;
+    *) return 1 ;;
+  esac
+  lab_expect 0 EXISTS "$key" || return 1
+  lab_expect "$expected" "$@" || return 1
+  LAB_KEYS+=("$key")
+  if [[ "$command" != SET ]]; then
+    lab_expect 1 EXPIRE "$key" 1800 || return 1
+  fi
+}
+lab_change() {
+  local expected="$1"
+  shift
+  local command="$1" key="$2"
+  case "$command" in SET|INCR|INCRBY|PERSIST|EXPIRE|DEL|UNLINK) ;; *) return 1 ;; esac
+  lab_owned "$key" || return 1
+  lab_expect 1 EXISTS "$key" || return 1
+  lab_expect "$expected" "$@"
+}
+lab_mset() {
+  local a="$LAB_PREFIX:m1" b="$LAB_PREFIX:m2" c="$LAB_PREFIX:m3" key
+  for key in "$a" "$b" "$c"; do
+    lab_owned "$key" && lab_expect 1 EXISTS "$key" || return 1
+  done
+  lab_expect OK MSET "$a" one "$b" two "$c" three
+}
+lab_scan() {
+  local kind="$1" key="${2:-}" cursor=0 page reply next complete=no
+  lab_scope "$LAB_PREFIX:scan-guard" || return 1
+  if [[ "$kind" == HSCAN ]]; then
+    lab_owned "$key" && lab_expect hash TYPE "$key" || return 1
+  elif [[ "$kind" != SCAN ]]; then
+    return 1
+  fi
+  for ((page=1; page<=20; page++)); do
+    if [[ "$kind" == SCAN ]]; then
+      reply="$(redis_cli SCAN "$cursor" MATCH "$LAB_PREFIX:*" COUNT 10)" || break
+    else
+      reply="$(redis_cli HSCAN "$key" "$cursor" COUNT 2)" || break
+    fi
+    next="$(printf '%s\n' "$reply" | head -n 1)"
+    [[ "$next" =~ ^[0-9]+$ ]] || { echo "Unexpected cursor" >&2; break; }
+    cursor="$next"
+    printf '%s\n' "$reply" | tail -n +2
+    if [[ "$cursor" == 0 ]]; then complete=yes; break; fi
+    sleep 0.1
+  done
+  printf 'Scan complete: %s; cursor: %s\n' "$complete" "$cursor"
+  [[ "$complete" == yes ]]
+}
 ```
 
-Do not run destructive database-wide commands.
+Run each block only when prerequisites succeeded. SET creations below include NX and a positive EX duration (typically 1800 seconds); non-string creation and expiry are separate operations, and confirmed created keys are recorded before EXPIRE. Existence checks are not atomic ownership controls; the lab depends on an exclusive randomized namespace. Expiry can race subsequent checks. Stop on errors or unexpected responses, including timeouts; do not blindly retry a write whose outcome is unclear. Reconcile the exact run key with the test owner. Do not reuse the namespace or recreate an expired key. No benchmarking, failover or real network disruption is performed.
 
 ------------------------------------------------------------------------
 
 ## 44. Lab 1 --- Basic Commands
 
-``` redis
-SET tutorial:chapter04:basic "hello"
-GET tutorial:chapter04:basic
-EXISTS tutorial:chapter04:basic
-TYPE tutorial:chapter04:basic
+Create and inspect a fresh string.
+
+``` bash
+lab_new OK SET "$LAB_PREFIX:basic" hello NX EX 1800 &&
+lab_expect hello GET "$LAB_PREFIX:basic" &&
+lab_expect 1 EXISTS "$LAB_PREFIX:basic" &&
+lab_expect string TYPE "$LAB_PREFIX:basic"
 ```
 
-Expected:
-
-``` text
-OK
-hello
-1
-string
-```
+Expected: value hello, existence 1, type string.
 
 ------------------------------------------------------------------------
 
 ## 45. Lab 2 --- Atomic TTL Creation
 
-``` redis
-SET tutorial:chapter04:cache "payload" EX 300
-TTL tutorial:chapter04:cache
+Set value and expiration in one command.
+
+``` bash
+lab_new OK SET "$LAB_PREFIX:cache" payload NX EX 300 &&
+redis_cli TTL "$LAB_PREFIX:cache"
 ```
 
-Expected TTL:
-
-``` text
-> 0
-```
+Expect a positive TTL no greater than 300 seconds when checked promptly.
 
 ------------------------------------------------------------------------
 
 ## 46. Lab 3 --- Conditional Create
 
-``` redis
-DEL tutorial:chapter04:nx-test
-SET tutorial:chapter04:nx-test "first" NX EX 300
-SET tutorial:chapter04:nx-test "second" NX EX 300
-GET tutorial:chapter04:nx-test
+A successful NX write conditions creation on absence. Follow it with an expected conditional no-op. With this raw CLI and these nonempty values, the null reply is represented by empty captured output; check success status and value as well.
+
+``` bash
+lab_new OK SET "$LAB_PREFIX:nx-test" first NX EX 1800 &&
+lab_change "" SET "$LAB_PREFIX:nx-test" second NX EX 1800 &&
+lab_expect first GET "$LAB_PREFIX:nx-test"
 ```
 
-Expected final value:
-
-``` text
-first
-```
+A rejected NX condition does not change the value or TTL. No preemptive DEL is needed.
 
 ------------------------------------------------------------------------
 
 ## 47. Lab 4 --- Conditional Update
 
-``` redis
-SET tutorial:chapter04:xx-test "v1" EX 300
-SET tutorial:chapter04:xx-test "v2" XX EX 300
-GET tutorial:chapter04:xx-test
+Update an existing key with XX, then demonstrate a condition failing on an absent key within the run namespace.
+
+``` bash
+lab_new OK SET "$LAB_PREFIX:xx-test" v1 NX EX 1800 &&
+lab_change OK SET "$LAB_PREFIX:xx-test" v2 XX EX 1800 &&
+lab_expect v2 GET "$LAB_PREFIX:xx-test" &&
+lab_scope "$LAB_PREFIX:missing-xx" &&
+lab_expect 0 EXISTS "$LAB_PREFIX:missing-xx" &&
+lab_expect "" SET "$LAB_PREFIX:missing-xx" value XX EX 1800 &&
+lab_expect 0 EXISTS "$LAB_PREFIX:missing-xx"
 ```
 
-Expected:
-
-``` text
-v2
-```
-
-Then:
-
-``` redis
-SET tutorial:chapter04:missing-xx "value" XX
-EXISTS tutorial:chapter04:missing-xx
-```
-
-Expected:
-
-``` text
-0
-```
+The missing key must remain absent. If a condition result differs, stop; don't register the unexpected key as owned.
 
 ------------------------------------------------------------------------
 
 ## 48. Lab 5 --- Atomic Counter
 
-``` redis
-SET tutorial:chapter04:counter 0 EX 300
-INCR tutorial:chapter04:counter
-INCR tutorial:chapter04:counter
-INCRBY tutorial:chapter04:counter 8
-GET tutorial:chapter04:counter
+Apply bounded native increments. Do not retry any ambiguous increment.
+
+``` bash
+lab_new OK SET "$LAB_PREFIX:counter" 0 NX EX 1800 &&
+lab_change 1 INCR "$LAB_PREFIX:counter" &&
+lab_change 2 INCR "$LAB_PREFIX:counter" &&
+lab_change 10 INCRBY "$LAB_PREFIX:counter" 8 &&
+lab_expect 10 GET "$LAB_PREFIX:counter" &&
+redis_cli TTL "$LAB_PREFIX:counter"
 ```
 
-Expected:
-
-``` text
-10
-```
+Expected 10 and a remaining key-level expiration.
 
 ------------------------------------------------------------------------
 
 ## 49. Lab 6 --- TTL Replacement Behavior
 
-``` redis
-SET tutorial:chapter04:ttl-replace "v1" EX 300
-TTL tutorial:chapter04:ttl-replace
+Create an expiring key, replace it with XX but without an expiry, confirm lost TTL, restore it immediately and test KEEPTTL if supported (Redis 6.0+).
+
+``` bash
+lab_new OK SET "$LAB_PREFIX:ttl-replace" v1 NX EX 1800 &&
+redis_cli TTL "$LAB_PREFIX:ttl-replace" &&
+lab_change OK SET "$LAB_PREFIX:ttl-replace" v2 XX &&
+lab_expect -1 TTL "$LAB_PREFIX:ttl-replace" &&
+lab_change 1 EXPIRE "$LAB_PREFIX:ttl-replace" 300 &&
+redis_cli TTL "$LAB_PREFIX:ttl-replace"
 ```
 
-Now:
+Expected: positive, then -1, then positive. On supported versions, verify an update preserving the newly set expiry:
 
-``` redis
-SET tutorial:chapter04:ttl-replace "v2"
-TTL tutorial:chapter04:ttl-replace
+``` bash
+lab_change OK SET "$LAB_PREFIX:ttl-replace" v3 XX KEEPTTL &&
+lab_expect v3 GET "$LAB_PREFIX:ttl-replace" &&
+redis_cli TTL "$LAB_PREFIX:ttl-replace"
 ```
 
-Observe the TTL result.
-
-This lab demonstrates why application cache updates must define TTL
-behavior explicitly.
-
-Restore expiration:
-
-``` redis
-EXPIRE tutorial:chapter04:ttl-replace 300
-```
+Expect a remaining positive TTL when checked promptly, not a reset to the original duration. If unsupported, record the KEEPTTL test as skipped. If the key has expired, stop rather than recreate it.
 
 ------------------------------------------------------------------------
 
 ## 50. Lab 7 --- `PERSIST`
 
-``` redis
-SET tutorial:chapter04:persist-test "value" EX 300
-TTL tutorial:chapter04:persist-test
-PERSIST tutorial:chapter04:persist-test
-TTL tutorial:chapter04:persist-test
+Remove a key-level expiry deliberately, verify the effect, and immediately restore it.
+
+``` bash
+lab_new OK SET "$LAB_PREFIX:persist-test" value NX EX 1800 &&
+redis_cli TTL "$LAB_PREFIX:persist-test" &&
+lab_change 1 PERSIST "$LAB_PREFIX:persist-test" &&
+lab_expect -1 TTL "$LAB_PREFIX:persist-test" &&
+lab_change 1 EXPIRE "$LAB_PREFIX:persist-test" 1800 &&
+redis_cli TTL "$LAB_PREFIX:persist-test"
 ```
 
-Expected final TTL:
-
-``` text
--1
-```
-
-Restore:
-
-``` redis
-EXPIRE tutorial:chapter04:persist-test 300
-```
+Expected -1 after PERSIST and a positive TTL after restoration.
 
 ------------------------------------------------------------------------
 
 ## 51. Lab 8 --- Multi-Key Read
 
-``` redis
-MSET \
-  tutorial:chapter04:m1 one \
-  tutorial:chapter04:m2 two \
-  tutorial:chapter04:m3 three
+Create three independent, expiring keys with NX first. All three share this run's hash tag. MSET updates only these three confirmed test keys; MSET has no TTL option.
+
+``` bash
+lab_new OK SET "$LAB_PREFIX:m1" before1 NX EX 1800 &&
+lab_new OK SET "$LAB_PREFIX:m2" before2 NX EX 1800 &&
+lab_new OK SET "$LAB_PREFIX:m3" before3 NX EX 1800 &&
+lab_mset &&
+lab_expect -1 TTL "$LAB_PREFIX:m1" &&
+lab_expect -1 TTL "$LAB_PREFIX:m2" &&
+lab_expect -1 TTL "$LAB_PREFIX:m3" &&
+lab_change 1 EXPIRE "$LAB_PREFIX:m1" 1800 &&
+lab_change 1 EXPIRE "$LAB_PREFIX:m2" 1800 &&
+lab_change 1 EXPIRE "$LAB_PREFIX:m3" 1800 &&
+redis_cli MGET "$LAB_PREFIX:m1" "$LAB_PREFIX:m2" "$LAB_PREFIX:m3"
 ```
 
-Read:
-
-``` redis
-MGET \
-  tutorial:chapter04:m1 \
-  tutorial:chapter04:m2 \
-  tutorial:chapter04:m3
-```
-
-Expected:
-
-``` text
-one
-two
-three
-```
-
-Apply lab TTLs:
-
-``` redis
-EXPIRE tutorial:chapter04:m1 300
-EXPIRE tutorial:chapter04:m2 300
-EXPIRE tutorial:chapter04:m3 300
-```
-
-Notice that `MSET` itself did not establish these per-key TTLs.
+Expected ordered values one, two, three. Verify TTL on all three after restoration. MSET is demonstrated within one slot, not as a cross-shard transaction. The temporary persistent state is deliberate and test-only.
 
 ------------------------------------------------------------------------
 
 ## 52. Lab 9 --- Type Failure
 
-``` redis
-HSET tutorial:chapter04:user name Alice status active
-GET tutorial:chapter04:user
+Create a hash and inspect its actual type.
+
+``` bash
+lab_new 2 HSET "$LAB_PREFIX:user" name Alice status active &&
+lab_expect hash TYPE "$LAB_PREFIX:user"
 ```
 
-Expected:
+After confirming hash type, issue this deliberately invalid read in the isolated test:
 
-``` text
-WRONGTYPE
+``` bash
+redis_cli GET "$LAB_PREFIX:user"
 ```
 
-Diagnose:
+Expect WRONGTYPE and nonzero status from the -e CLI; this is an expected negative test, not an instruction to repeat on production. Diagnose safely:
 
-``` redis
-TYPE tutorial:chapter04:user
-HGETALL tutorial:chapter04:user
+``` bash
+lab_expect hash TYPE "$LAB_PREFIX:user" &&
+redis_cli HGETALL "$LAB_PREFIX:user"
 ```
 
-Apply:
-
-``` redis
-EXPIRE tutorial:chapter04:user 300
-```
+The hash remains intact. This example is bounded to two fields.
 
 ------------------------------------------------------------------------
 
 ## 53. Lab 10 --- Safe Key Inspection
 
-``` redis
-TYPE tutorial:chapter04:user
-TTL tutorial:chapter04:user
-MEMORY USAGE tutorial:chapter04:user
-HLEN tutorial:chapter04:user
+Inspect exactly the hash created in Lab 9.
+
+``` bash
+lab_owned "$LAB_PREFIX:user" &&
+lab_expect hash TYPE "$LAB_PREFIX:user" &&
+redis_cli TTL "$LAB_PREFIX:user" &&
+redis_cli MEMORY USAGE "$LAB_PREFIX:user" &&
+lab_expect 2 HLEN "$LAB_PREFIX:user"
 ```
 
-Record:
-
-``` text
-Type:
-TTL:
-Memory:
-Fields:
-```
+Record TTL, reported bytes, hash type and field count. If MEMORY USAGE is unauthorized, document it as skipped; avoid raising privileges solely to finish a lab.
 
 ------------------------------------------------------------------------
 
 ## 54. Lab 11 --- `DEL`
 
-Create:
+Create and synchronously request deletion of a small test string.
 
-``` redis
-SET tutorial:chapter04:delete-me "small-value"
+``` bash
+lab_new OK SET "$LAB_PREFIX:delete-me" small-value NX EX 1800 &&
+lab_change 1 DEL "$LAB_PREFIX:delete-me" &&
+lab_expect 0 EXISTS "$LAB_PREFIX:delete-me"
 ```
 
-Delete:
-
-``` redis
-DEL tutorial:chapter04:delete-me
-```
-
-Verify:
-
-``` redis
-EXISTS tutorial:chapter04:delete-me
-```
-
-Expected:
-
-``` text
-0
-```
+Expected removal count 1 and key absence. Confirmed creation remains recorded for cleanup verification.
 
 ------------------------------------------------------------------------
 
 ## 55. Lab 12 --- `UNLINK`
 
-Create:
+Use UNLINK on one small test key on an engine supporting the command (Redis 4.0+).
 
-``` redis
-SET tutorial:chapter04:unlink-me "small-training-value"
+``` bash
+lab_new OK SET "$LAB_PREFIX:unlink-me" small-training-value NX EX 1800 &&
+lab_change 1 UNLINK "$LAB_PREFIX:unlink-me" &&
+lab_expect 0 EXISTS "$LAB_PREFIX:unlink-me"
 ```
 
-Run:
-
-``` redis
-UNLINK tutorial:chapter04:unlink-me
-```
-
-Verify:
-
-``` redis
-EXISTS tutorial:chapter04:unlink-me
-```
-
-Expected:
-
-``` text
-0
-```
-
-This tiny key does not demonstrate performance improvement.
-
-The lab demonstrates command semantics safely.
+Expected removal count 1 and absence. This is not a performance comparison; memory reclamation may lag. If unsupported, skip and document.
 
 ------------------------------------------------------------------------
 
 ## 56. Lab 13 --- Bounded Collection Retrieval
 
-Create:
+Create a bounded list; retrieve five elements instead of requesting the entire collection.
 
-``` redis
-RPUSH tutorial:chapter04:list a b c d e f g h i j
-EXPIRE tutorial:chapter04:list 300
+``` bash
+lab_new 10 RPUSH "$LAB_PREFIX:list" a b c d e f g h i j &&
+redis_cli LRANGE "$LAB_PREFIX:list" 0 4 &&
+lab_expect 10 LLEN "$LAB_PREFIX:list"
 ```
 
-Instead of:
-
-``` redis
-LRANGE tutorial:chapter04:list 0 -1
-```
-
-pretend the collection is huge and retrieve a bounded range:
-
-``` redis
-LRANGE tutorial:chapter04:list 0 4
-```
-
-Then:
-
-``` redis
-LLEN tutorial:chapter04:list
-```
-
-Operational lesson:
-
-> The requested result size matters.
+Expected a, b, c, d, e and length 10.
 
 ------------------------------------------------------------------------
 
 ## 57. Lab 14 --- Incremental Keyspace Scan
 
-``` redis
-SCAN 0 MATCH 'tutorial:chapter04:*' COUNT 10
+Run a rate-limited scan of only this run's namespace, at most 20 pages.
+
+``` bash
+lab_scan SCAN
 ```
 
-If returned cursor is not zero:
-
-``` redis
-SCAN <cursor> MATCH 'tutorial:chapter04:*' COUNT 10
-```
-
-Continue until:
-
-``` text
-cursor = 0
-```
+A complete iteration returns cursor 0 after a successful response. If the page cap or an error stops it early, record partial results, not a complete inventory. MATCH does not constrain server scan work to the namespace; COUNT is a hint. Do not use results for deletion.
 
 ------------------------------------------------------------------------
 
 ## 58. Lab 15 --- Hash Scan
 
-Create:
+Create a small hash, then perform bounded cursor iteration.
 
-``` redis
-HSET tutorial:chapter04:inventory \
-  product:1001 10 \
-  product:1002 20 \
-  product:1003 30 \
-  product:1004 40 \
-  product:1005 50
+``` bash
+lab_new 5 HSET "$LAB_PREFIX:inventory" product:1001 10 product:1002 20 product:1003 30 product:1004 40 product:1005 50 &&
+lab_scan HSCAN "$LAB_PREFIX:inventory"
 ```
 
-Then:
-
-``` redis
-HSCAN tutorial:chapter04:inventory 0 COUNT 2
-```
-
-Continue using returned cursors.
-
-Apply:
-
-``` redis
-EXPIRE tutorial:chapter04:inventory 300
-```
+Expected field/value pairs, not guaranteed order or page size. Compact hashes may return all entries at once. Duplicates may occur; do not use raw newline parsing for arbitrary binary values in production.
 
 ------------------------------------------------------------------------
 
@@ -1553,99 +1527,45 @@ EXPIRE tutorial:chapter04:inventory 300
 
 ## 59. Failure 1 --- `WRONGTYPE`
 
-Already created:
+Review the expected WRONGTYPE from Section 52. Confirm the key remains a hash and read a known field:
 
-``` redis
-GET tutorial:chapter04:user
+``` bash
+lab_owned "$LAB_PREFIX:user" &&
+lab_expect hash TYPE "$LAB_PREFIX:user" &&
+lab_expect Alice HGET "$LAB_PREFIX:user" name
 ```
 
-Expected:
-
-``` text
-WRONGTYPE
-```
-
-Diagnosis:
-
-``` redis
-TYPE tutorial:chapter04:user
-```
-
-Lesson:
-
-``` text
-command validity != data-type compatibility
-```
+No writes or deletions are required to diagnose the mismatch.
 
 ------------------------------------------------------------------------
 
 ## 60. Failure 2 --- Lost TTL
 
-Create:
+Repeat the lost-TTL failure in one fresh isolated key; restore expiration immediately.
 
-``` redis
-SET tutorial:chapter04:lost-ttl "v1" EX 300
+``` bash
+lab_new OK SET "$LAB_PREFIX:lost-ttl" v1 NX EX 1800 &&
+lab_change OK SET "$LAB_PREFIX:lost-ttl" v2 XX &&
+lab_expect -1 TTL "$LAB_PREFIX:lost-ttl" &&
+lab_change 1 EXPIRE "$LAB_PREFIX:lost-ttl" 1800 &&
+redis_cli TTL "$LAB_PREFIX:lost-ttl"
 ```
 
-Verify:
-
-``` redis
-TTL tutorial:chapter04:lost-ttl
-```
-
-Replace:
-
-``` redis
-SET tutorial:chapter04:lost-ttl "v2"
-```
-
-Verify:
-
-``` redis
-TTL tutorial:chapter04:lost-ttl
-```
-
-Correct:
-
-``` redis
-EXPIRE tutorial:chapter04:lost-ttl 300
-```
-
-Lesson:
-
-> Cache-update code must test expiration behavior.
+Expected -1 after the replacing write, then a positive TTL. Update the application contract, not merely the symptom.
 
 ------------------------------------------------------------------------
 
 ## 61. Failure 3 --- Conditional Write Rejected
 
-``` redis
-SET tutorial:chapter04:condition "existing" EX 300
-SET tutorial:chapter04:condition "replacement" NX EX 300
-GET tutorial:chapter04:condition
+Demonstrate failed conditional creation without replacing an existing value.
+
+``` bash
+lab_new OK SET "$LAB_PREFIX:condition" existing NX EX 1800 &&
+lab_change "" SET "$LAB_PREFIX:condition" replacement NX EX 1800 &&
+lab_expect existing GET "$LAB_PREFIX:condition"
 ```
 
-Expected:
-
-``` text
-existing
-```
-
-This is not a Redis failure.
-
-The condition was not satisfied.
-
-Application code must distinguish:
-
-``` text
-command error
-```
-
-from:
-
-``` text
-conditional no-op
-```
+Expected null/no-op on the second SET, not an error. In a typed client distinguish a protocol null reply from an empty string or exception.
 
 ------------------------------------------------------------------------
 
@@ -1655,7 +1575,7 @@ Do not create a million-element list.
 
 Review this proposed command:
 
-``` redis
+``` text
 LRANGE production:events 0 -1
 ```
 
@@ -1682,9 +1602,9 @@ Safe failure injection can be analytical rather than destructive.
 
 Conceptual exercise:
 
-Client sends:
+Hypothetically, a client sends (do not execute; no key is created in the lab):
 
-``` redis
+``` text
 INCR tutorial:chapter04:billing-attempts
 ```
 
@@ -1710,7 +1630,7 @@ network-error types.
 
 Check:
 
-``` redis
+``` text
 TYPE <key>
 ```
 
@@ -1733,9 +1653,9 @@ Do not blindly delete the key.
 
 Check:
 
-``` redis
+``` text
 EXISTS <key>
-GET <key>
+TYPE <key>
 TTL <key>
 ```
 
@@ -1745,7 +1665,7 @@ Potential explanation:
 key already exists
 ```
 
-For lock-like patterns, also investigate:
+Do not print sensitive values to logs or tickets. Read the actual value only when authorized and necessary to establish ownership. For lock-like patterns, also investigate:
 
 ``` text
 owner
@@ -1760,7 +1680,7 @@ client failure
 
 Check:
 
-``` redis
+``` text
 TTL <key>
 ```
 
@@ -1949,6 +1869,8 @@ operational controls.
 16. Validate latency after remediation.
 ```
 
+When allowed, inspect a bounded `SLOWLOG GET 10` sample. Slowlog measures server command execution time, not network, pool waiting or complete client latency; protect command arguments in evidence. Compare per-shard and endpoint metrics with client p95/p99 and request budgets. Pause or limit workload only under the incident/change procedure.
+
 ------------------------------------------------------------------------
 
 ## 73. Runbook --- Accidental Persistent Cache Key
@@ -1961,9 +1883,9 @@ operational controls.
 5. Determine expected TTL.
 6. Check whether SET replacement removed TTL.
 7. Check recent deployment.
-8. Apply expiration only after confirming intended lifecycle.
+8. Obtain approval; coordinate with writers and apply the intended expiration only to the confirmed key.
 9. Fix application write semantics.
-10. Search safely for similar affected namespace keys.
+10. Inspect similar namespace keys with a rate-limited bounded traversal; do not expire all matches automatically.
 11. Monitor memory trend.
 ```
 
@@ -1983,11 +1905,11 @@ operational controls.
 9. Confirm whether key is cache or source-of-truth data.
 10. Confirm application recreation behavior.
 11. Determine DEL vs UNLINK.
-12. Obtain required change/incident approval.
-13. Execute exact-key operation.
+12. Obtain required change/incident approval; confirm recovery and stop criteria.
+13. Recheck identity and execute the approved exact-key operation at bounded rate.
 14. Verify key state.
-15. Observe application.
-16. Observe Redis latency/CPU/memory.
+15. Observe application errors, cache misses, and source-of-truth load.
+16. Observe Redis latency/CPU/memory; stop on agreed thresholds.
 17. Record operation in incident/change notes.
 ```
 
@@ -2004,7 +1926,7 @@ operational controls.
 6. Check application/business identifier.
 7. Check for duplicate counter/event/list/stream effects.
 8. Stop uncontrolled retries if causing amplification.
-9. Correct application idempotency strategy.
+9. Reconcile using stable business identifiers; correct application idempotency strategy.
 10. Validate under injected network failure in non-production.
 ```
 
@@ -2014,41 +1936,26 @@ operational controls.
 
 ## 76. Delete Only Tutorial Keys
 
-Known lab keys include:
+Clean up only keys whose creation was confirmed by this run. Verify the exact original test target and run prefix first. A dedicated disposable database and exclusive namespace are prerequisites. Never use scan output as the deletion list. Use single-key UNLINK for engines supporting it; for this tiny test dataset only, choose DEL if UNLINK is explicitly unsupported and DEL is authorized.
 
-``` redis
-UNLINK tutorial:chapter04:basic
-UNLINK tutorial:chapter04:cache
-UNLINK tutorial:chapter04:nx-test
-UNLINK tutorial:chapter04:xx-test
-UNLINK tutorial:chapter04:counter
-UNLINK tutorial:chapter04:ttl-replace
-UNLINK tutorial:chapter04:persist-test
-UNLINK tutorial:chapter04:m1
-UNLINK tutorial:chapter04:m2
-UNLINK tutorial:chapter04:m3
-UNLINK tutorial:chapter04:user
-UNLINK tutorial:chapter04:list
-UNLINK tutorial:chapter04:inventory
-UNLINK tutorial:chapter04:lost-ttl
-UNLINK tutorial:chapter04:condition
-UNLINK tutorial:chapter04:billing-attempts
+
+``` bash
+printf 'Cleanup: %s on %s:%s\n' "$LAB_PREFIX" "$REDIS_HOST" "$REDIS_PORT"
+cleanup_ok=yes
+for key in "${LAB_KEYS[@]}"; do
+  lab_owned "$key" || { cleanup_ok=no; break; }
+  result="$(redis_cli UNLINK "$key")" || { cleanup_ok=no; break; }
+  [[ "$result" == 0 || "$result" == 1 ]] || { cleanup_ok=no; break; }
+done
+for key in "${LAB_KEYS[@]}"; do
+  lab_expect 0 EXISTS "$key" || { cleanup_ok=no; break; }
+done
+printf 'All confirmed keys absent: %s\n' "$cleanup_ok"
+unset REDISCLI_AUTH REDIS_PASSWORD LAB_WRITES_APPROVED
+unset -f lab_scope lab_expect lab_owned lab_new lab_change lab_mset lab_scan redis_cli verify_tls
 ```
 
-Verify:
-
-``` redis
-SCAN 0 MATCH 'tutorial:chapter04:*' COUNT 100
-```
-
-Never use:
-
-``` redis
-FLUSHDB
-FLUSHALL
-```
-
-for tutorial cleanup.
+If cleanup_ok is no, retain the exact prefix and confirmed key list. Re-establish the original approved TLS connection for reconciliation; do not blindly retry ambiguous writes or assume keys found by broad scan are owned. If shell state is lost, reconcile with the test owner using exact run evidence. Do not delete credentials or shared certificates. Never use FLUSHDB, FLUSHALL, wildcard deletion or an unbounded scan for cleanup.
 
 ------------------------------------------------------------------------
 
@@ -2080,8 +1987,7 @@ You should be able to answer:
 16. Is `COUNT` an exact page size for `SCAN`?
 17. Why can blocking commands exhaust a connection pool?
 18. Why can a Redis timeout create an ambiguous write outcome?
-19. Which operations are naturally more retry-safe: exact-value `SET` or
-    `INCR`?
+19. Under what conditions can an exact-value `SET` be retried safely, and why is an ambiguous `INCR` unsafe to retry without deduplication?
 20. Why should administrative commands have change controls?
 21. What information should be captured before production deletion?
 22. Why can application command design matter more than adding Redis
@@ -2091,6 +1997,8 @@ You should be able to answer:
 
 ## 78. Hands-On Acceptance Checklist
 
+Record test date, engine/Redis Software versions, topology, test endpoint identifier, permissions, observed replies and cleanup evidence. Mark items only after execution. Document unsupported/skipped steps. Static review does not establish live acceptance.
+
 -   [ ] Executed basic `SET` and `GET`.
 -   [ ] Used `EXISTS`.
 -   [ ] Used `TYPE`.
@@ -2099,6 +2007,7 @@ You should be able to answer:
 -   [ ] Used `SET XX`.
 -   [ ] Used atomic `INCR`.
 -   [ ] Demonstrated TTL loss on replacement.
+-   [ ] Verified KEEPTTL if supported; otherwise recorded as skipped.
 -   [ ] Restored expiration intentionally.
 -   [ ] Used `PERSIST`.
 -   [ ] Used `MSET`.
@@ -2109,7 +2018,7 @@ You should be able to answer:
 -   [ ] Used `DEL`.
 -   [ ] Used `UNLINK`.
 -   [ ] Retrieved a bounded List range.
--   [ ] Iterated with `SCAN`.
+-   [ ] Iterated with `SCAN` and recorded complete/partial result.
 -   [ ] Iterated a Hash with `HSCAN`.
 -   [ ] Analyzed retry ambiguity.
 -   [ ] Cleaned up only tutorial keys.
@@ -2132,8 +2041,7 @@ Before approving application Redis commands:
 -   [ ] Atomic native operations used where appropriate.
 -   [ ] Retry behavior documented.
 -   [ ] Non-idempotent retry risks reviewed.
--   [ ] Multi-key behavior tested against target Redis Enterprise
-    deployment.
+-   [ ] Multi-key slot placement, routing, and atomicity tested against target Redis Software deployment.
 -   [ ] Large deletion strategy reviewed.
 -   [ ] Blocking command connection usage reviewed.
 -   [ ] Broad keyspace operations avoided.
@@ -2143,7 +2051,7 @@ Before approving application Redis commands:
 
 ------------------------------------------------------------------------
 
-# 80. Key Takeaways
+## 80. Key Takeaways
 
 1.  A Redis command can be syntactically valid and still be
     operationally unsafe.
@@ -2173,25 +2081,39 @@ Before approving application Redis commands:
 Validate production behavior against documentation for the Redis version
 and Redis Enterprise / Redis Software release you operate.
 
-Key documentation areas:
-
--   Redis command reference
--   `SET`
--   expiration commands
--   `INCR`
--   `DEL`
--   `UNLINK`
--   `SCAN`
--   data-type command references
--   command time complexity
--   Redis Enterprise supported/restricted command behavior
--   client retry and connection guidance
+-   [Command reference](https://redis.io/docs/latest/commands/)
+-   [SET](https://redis.io/docs/latest/commands/set/)
+-   [EXPIRE](https://redis.io/docs/latest/commands/expire/)
+-   [TTL](https://redis.io/docs/latest/commands/ttl/)
+-   [PTTL](https://redis.io/docs/latest/commands/pttl/)
+-   [PERSIST](https://redis.io/docs/latest/commands/persist/)
+-   [INCR](https://redis.io/docs/latest/commands/incr/)
+-   [HINCRBY](https://redis.io/docs/latest/commands/hincrby/)
+-   [EXISTS](https://redis.io/docs/latest/commands/exists/)
+-   [MEMORY USAGE](https://redis.io/docs/latest/commands/memory-usage/)
+-   [DEL](https://redis.io/docs/latest/commands/del/)
+-   [UNLINK](https://redis.io/docs/latest/commands/unlink/)
+-   [MGET](https://redis.io/docs/latest/commands/mget/)
+-   [MSET](https://redis.io/docs/latest/commands/mset/)
+-   [MSETEX](https://redis.io/docs/latest/commands/msetex/)
+-   [SCAN, HSCAN, SSCAN and ZSCAN](https://redis.io/docs/latest/commands/scan/)
+-   [LRANGE](https://redis.io/docs/latest/commands/lrange/)
+-   [BLPOP](https://redis.io/docs/latest/commands/blpop/)
+-   [XREAD](https://redis.io/docs/latest/commands/xread/)
+-   [Transactions](https://redis.io/docs/latest/develop/using-commands/transactions/)
+-   [Pipelining](https://redis.io/docs/latest/develop/using-commands/pipelining/)
+-   [Multi-key operation compatibility](https://redis.io/docs/latest/develop/using-commands/multi-key-operations/)
+-   [Keyspace and expiration](https://redis.io/docs/latest/develop/using-commands/keyspace/)
+-   [redis-py production usage](https://redis.io/docs/latest/develop/clients/redis-py/produsage/)
+-   [SLOWLOG GET](https://redis.io/docs/latest/commands/slowlog-get/)
+-   [Redis Software clustering](https://redis.io/docs/latest/operate/rs/databases/durability-ha/clustering/)
+-   [Redis Software command compatibility](https://redis.io/docs/latest/operate/rs/references/compatibility/commands/)
 
 ------------------------------------------------------------------------
 
 # Next Chapter
 
-**Chapter 05 --- Redis Enterprise Databases, Endpoints & Configuration**
+[Chapter 05 --- Redis Enterprise Databases, Endpoints & Configuration](05-redis-enterprise-databases-endpoints-configuration.md)
 
 Chapter 05 will cover:
 
