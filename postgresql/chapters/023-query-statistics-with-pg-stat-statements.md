@@ -1,7 +1,8 @@
 # 023 — Query Statistics with pg_stat_statements
 
 Audience: DBRE and SRE only. PostgreSQL 18 baseline.
-Status: authored/static reviewed; PostgreSQL execution pending.
+Status: detailed technical and implementation review complete; live PostgreSQL execution pending.
+Estimated duration: 60 minutes.
 
 [Previous: Statistics Windows](022-statistics-views-resets-and-measurement-windows.md) · [Hands-on lab](../labs/023-query-statistics-with-pg-stat-statements-lab.md) · [Master plan](../MASTER-PLAN.md)
 
@@ -21,7 +22,7 @@ Collection spans databases on that server even when the SQL interface exists in 
 
 In production, inventory the existing preload list and preserve its libraries. Confirm matching server-major extension packages, parameter-group mechanisms for managed services, restart ownership, maintenance impact and rollback. A missing or incompatible library can prevent startup. Do not overwrite an existing list with a one-library example.
 
-The lab uses temporary command-line startup settings on the disposable primary, with a precondition that its original preload list is empty. It preserves configuration files, pauses the original standbys and restores normal Chapter 004 startup after cleanup. This is a lab-specific procedure, not a systemd or managed-service runbook.
+The lab uses temporary command-line startup settings on the disposable primary, with a precondition that its original preload list is empty. It preserves configuration files and uses the Chapter 004 controller's fixed, explicitly confirmed primary-restart modes under the existing lifecycle lock. The two standbys remain running; the controller checks replication before and after. The temporary mode sets save=off to avoid importing or persisting previous statement statistics. Restore the normal startup after cleanup. This is a lab-specific procedure, not a systemd or managed-service runbook.
 
 ## Understand entry identity and normalization
 
@@ -33,7 +34,7 @@ Do not treat a queryid as a permanent application operation ID. Its stability ha
 
 Parameter normalization is not a security sanitizer. Representative text can contain literals or identifying information, especially for utility commands and entry churn. Restricted users cannot see other users' text/query identifiers; pg_read_all_stats and superuser access expose more. Store text only through an approved restricted workflow.
 
-The supplied [collector](../scripts/023-query-statistics-snapshot.sql) calls pg_stat_statements(false), omitting query text at retrieval. The function is still asked to enumerate entries; the filter controls exported rows, not server-wide collection.
+The supplied [collector](../scripts/023-query-statistics-snapshot.sql) calls pg_stat_statements(false), omitting query text at retrieval. The function is still asked to enumerate entries; the filter controls exported rows, not server-wide collection. The observer requires visibility of the other role's query IDs (pg_monitor via pg_read_all_stats, or an approved narrower design). Null/hidden query IDs are a collection failure, not a zero identity. The collector schema v2 brackets enumeration with separate info reads before and after, records capture bounds and treats changed dealloc/global_reset or truncation as incompatible. This is a conservative check, not an atomic snapshot of concurrently changing per-entry counters.
 
 ## Know what the fields measure
 
@@ -41,7 +42,7 @@ The supplied [collector](../scripts/023-query-statistics-snapshot.sql) calls pg_
 |---|---|---|
 | calls and rows | How often did execution complete, and how much output/work was counted? | Not logical requests or committed business outcomes |
 | total_exec_time and mean_exec_time | Where is aggregate elapsed execution time spent? | Not CPU time or client end-to-end latency |
-| min/max/stddev execution time | Is the observed distribution broad? | No p95/p99; extrema have their own reset epoch |
+| min/max/stddev execution time | Is the observed distribution broad? | No p95/p99; min/max have a separate reset epoch, while standard deviation is not an interval counter |
 | plans and planning time | How much planning completed? | Requires track_planning; cached plans make plans differ from calls |
 | shared/local block counters | Which families access or modify buffers? | PostgreSQL misses can be OS cache hits |
 | temp blocks | Which families generate temporary I/O? | Investigate sort/hash plans and concurrency before tuning memory |
@@ -58,7 +59,7 @@ pg_stat_statements.track defaults to top. all includes nested statements, while 
 
 pg_stat_statements.max bounds distinct entries and requires server start for changes. pg_stat_statements_info.dealloc records entry deallocation activity. If it increases during an incident window, some query history may have been lost. Larger capacity consumes more shared memory; assess retention and resources together.
 
-save controls saving statistics across clean shutdown. It does not justify comparing across a node restart without validation. I/O timing fields require the relevant timing configuration; zero with timing disabled is not evidence that I/O was fast.
+save controls saving and loading statistics across restarts. The lab's temporary mode disables both; production changes are a separate decision. It does not justify comparing across a node restart without validation. I/O timing fields require the relevant timing configuration; zero with timing disabled is not evidence that I/O was fast.
 
 SHOW in the observer exposes that connection's policy, not every actor's overrides. Check effective workload settings where an application or privileged session can change them.
 
@@ -86,17 +87,17 @@ Do not subtract cumulative means to obtain an interval mean. A zero call delta h
 
 Normalize by actual elapsed window where needed. Compare rows per call and data distribution before declaring a plan regression. A high average does not establish a tail-latency objective failure, and a low average can conceal rare severe waits.
 
-The [offline ranking helper](../scripts/023-query-window-rank.py) rejects incompatible samples and changing global retention/reset markers. It checks per-entry stats_since and counter monotonicity, excludes new entries until they have a baseline, and reports disappeared entries. It ranks only the exported role/database cohort; it does not claim complete server coverage.
+The [offline ranking helper](../scripts/023-query-window-rank.py) rejects incompatible schema-v2 samples, overlapping or stale captures and changing global retention/reset markers, both within each capture and between samples. It preserves canonical signed query IDs as strings, validates integer counter bounds and parses JSON execution duration directly as Decimal (the server's double precision value is still approximate). It rejects duplicate JSON keys and extra fields, including unexpected query text. It checks per-entry stats_since and counter monotonicity, excludes new entries until they have a baseline, and reports disappeared entries. An execution-counter change without a completed call is inconsistent and excluded. Use --rank-by execution, calls, mean, shared_reads or temp_written; --min-calls applies to mean rankings, with lower-volume entries reported separately. For example, 20 completed calls and a 500 ms execution delta over ten seconds means 2 calls/s and a 25 ms interval mean, not the difference of prior and later means. It ranks only the exported role/database cohort; it does not claim complete server coverage.
 
 ## Respect the reset boundary
 
 pg_stat_statements_reset can target userid/dbid/queryid; omitted or zero selectors broaden scope. Calling it without selectors resets all collected statements across databases, even when invoked through a database-local interface.
 
-A selective reset may not change the global full-reset timestamp. Compare entry stats_since as well. PostgreSQL 18's minmax_only option has separate extrema semantics; minmax_stats_since changes without making cumulative counter subtraction invalid. Do not use a min/max reset as an interval-counter reset.
+A selective reset need not change the global full-reset timestamp; if all retained statistics are discarded the info view also resets. A changed global reset marker invalidates the entire envelope, while a changed entry epoch invalidates that entry. Compare entry stats_since as well. PostgreSQL 18's minmax_only option has separate extrema semantics; minmax_stats_since changes without making cumulative counter subtraction invalid. Do not use a min/max reset as an interval-counter reset.
 
 A capacity eviction and later reinsertion can also create a new entry epoch. Missing/new rows need explicit classification. The same database reset discussed in Chapter 022 is not interchangeable with the extension's reset domain.
 
-Capture useful evidence before any approved reset. Production incident collection should ordinarily avoid resets. The lab deliberately uses a fully specified, database-and-role-scoped reset only after keeping measurements; it performs no unqualified global reset.
+Capture useful evidence before any approved reset. Production incident collection should ordinarily avoid resets. The [guarded lab helper](../scripts/023-query-statistics-lab.py) deliberately uses a fully specified database-and-role-scoped reset only after capturing the reviewed cohort. Exact database/role/extension OIDs, owner/run tag, primary epoch, current entry keys/epochs/calls, global marker and sample age are checked before the single-use confirmed call. Query ID zero intentionally matches all identifiers only within the nonzero role/database selectors. A non-atomic race with concurrent activity remains; use a trusted isolated lab with no other target sessions. No unqualified global reset is performed.
 
 ## Move from ranking to diagnosis
 
@@ -116,4 +117,11 @@ Complete the linked lab: activate preloading, demonstrate literal normalization,
 - [pg_ctl startup and restart options](https://www.postgresql.org/docs/18/app-pg-ctl.html)
 - [EXPLAIN execution semantics](https://www.postgresql.org/docs/18/sql-explain.html)
 
-Next: Chapter 024 — Logs, Slow Statements and Correlation with Application Traces.
+- [Statistics runtime configuration](https://www.postgresql.org/docs/18/runtime-config-statistics.html)
+- [CREATE EXTENSION](https://www.postgresql.org/docs/18/sql-createextension.html)
+- [Resource configuration and shared memory](https://www.postgresql.org/docs/18/runtime-config-resource.html)
+- [libpq environment settings](https://www.postgresql.org/docs/18/libpq-envars.html)
+- [DROP DATABASE](https://www.postgresql.org/docs/18/sql-dropdatabase.html)
+- [PostgreSQL 18 psql command-mode exit handling (source)](https://github.com/postgres/postgres/blob/REL_18_STABLE/src/bin/psql/startup.c)
+
+Next: [Chapter 024 — Logs, Slow Statements and Correlation with Application Traces](024-logs-slow-statements-and-correlation-with-application-traces.md).

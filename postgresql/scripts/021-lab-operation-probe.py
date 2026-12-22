@@ -143,7 +143,8 @@ def one_sample(root, start, token, mode, expected):
     lines = rows_of(proc)
     if proc.returncode == 0 and not proc.stderr.strip() and lines == ["1", "100"]:
         outcome = "success"
-    elif (proc.returncode == 3 and lines == ["1"] and LOCK_REASON.search(proc.stderr)
+    # psql -c SQL errors use EXIT_FAILURE (1); -f script errors use EXIT_USER (3).
+    elif (proc.returncode == 1 and lines == ["1"] and LOCK_REASON.search(proc.stderr)
           and len(re.findall(r"(?m)^ERROR:", proc.stderr)) == 1):
         outcome = "lock-timeout"
     else:

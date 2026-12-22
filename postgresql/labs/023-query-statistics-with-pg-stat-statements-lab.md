@@ -1,232 +1,172 @@
 # Lab 023 — Query Families and Interval Rankings
 
-PostgreSQL 18; DBRE/SRE only. Runtime verification pending.
-[Chapter](../chapters/023-query-statistics-with-pg-stat-statements.md) · [Collector](../scripts/023-query-statistics-snapshot.sql) · [Ranking helper](../scripts/023-query-window-rank.py)
+PostgreSQL 18; DBRE/SRE only. Detailed review complete; runtime verification pending.
+Estimated duration: 60 minutes.
+
+[Chapter](../chapters/023-query-statistics-with-pg-stat-statements.md) · [Guarded helper](../scripts/023-query-statistics-lab.py) · [Collector](../scripts/023-query-statistics-snapshot.sql) · [Ranking helper](../scripts/023-query-window-rank.py)
 
 ## Scope
 
-Use the Chapter 004 disposable cluster, not a supervised production server. This lab briefly stops all three lab nodes, starts only the primary with temporary preload options, creates database c023_queries, then restores normal startup. Close earlier actors first.
+Use only Chapter 004's disposable, loopback primary and two recovering standbys. The experiment temporarily restarts the primary with fixed preload options, creates a uniquely tagged database c023_queries, and restores normal startup after cleanup. Standbys remain running; the controller verifies two streaming senders and replicated probe before and after each restart.
 
-No configuration file is edited. pg_ctl restart can reuse previous command-line options, so restoration uses an explicit stop followed by normal Chapter 004 start, not an unqualified restart.
+No configuration file is edited, no global statistics reset is performed, and no arbitrary startup options are accepted. Use a trusted exclusive operator; close all earlier lab clients and finish earlier fixtures. Never run these commands against a supervised production server.
 
-## 1. Preflight and guard
+## 1. Preflight and activate temporary collection
 
-From repository root, as the non-root Chapter 004 owner:
+From the repository's postgresql directory as the non-root Chapter 004 owner, with PG_LAB_ROOT set:
 
 ~~~bash
-set -euo pipefail
-test -n "$PG_LAB_ROOT"
-[[ "$(id -u)" != 0 ]] || exit 2
-[[ "$PG_LAB_ROOT" =~ ^/tmp/postgresql-dbre-lab\.[A-Za-z0-9]+$ ]] || exit 2
-[[ -d "$PG_LAB_ROOT" && ! -L "$PG_LAB_ROOT" && -O "$PG_LAB_ROOT" ]] || exit 2
-[[ "$(cat "$PG_LAB_ROOT/LAB_MARKER")" == postgresql18-dbre-sre-disposable ]] || exit 2
-[[ "$(psql --version)" =~ PostgreSQL\)\ 18\. ]] || exit 2
-[[ "$(pg_ctl --version)" =~ PostgreSQL\)\ 18\. ]] || exit 2
-unset PGOPTIONS PGSERVICE PGSERVICEFILE PGPASSWORD PGHOSTADDR PGDATABASE PGTARGETSESSIONATTRS
-export PGPASSFILE="$PG_LAB_ROOT/credentials.pgpass"
-export PGCONNECT_TIMEOUT=5 PGSSLMODE=disable PGGSSENCMODE=disable
-admin() {
-  PGAPPNAME=c023_control PGOPTIONS='-c statement_timeout=5s -c lock_timeout=1s' \
-    psql -X -w -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 55432 -U lab_admin -d ops_lab "$@"
-}
-admin23() {
-  PGAPPNAME=c023_control PGOPTIONS='-c statement_timeout=5s -c lock_timeout=1s' \
-    psql -X -w -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 55432 -U lab_admin -d c023_queries "$@"
-}
-app23() {
-  PGAPPNAME=c023_workload PGOPTIONS='-c statement_timeout=3s -c lock_timeout=1s -c transaction_timeout=10s' \
-    psql -X -w -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 55432 -U lab_app -d c023_queries "$@"
-}
-[[ "$(admin -Atc 'SHOW data_directory')" == "$PG_LAB_ROOT/primary" ]] || exit 2
-[[ "$(admin -Atc 'SELECT pg_is_in_recovery()')" == f ]] || exit 2
-[[ "$(admin -Atc "SELECT current_setting('server_version_num')::int BETWEEN 180000 AND 189999")" == t ]] || exit 2
-[[ "$(admin -Atc 'SHOW shared_preload_libraries')" == "" ]] || exit 2
-[[ "$(admin -Atc 'SHOW compute_query_id')" == auto ]] || exit 2
-[[ "$(admin -Atc "SELECT count(*) FROM pg_available_extensions WHERE name='pg_stat_statements'")" == 1 ]] || exit 2
+bash scripts/004-operations-lab.sh verify
+PG_LAB_CONFIRM_PGSS=yes bash scripts/004-operations-lab.sh restart-primary-pgss
 ~~~
 
-The empty preload/auto-query-ID baseline is a deliberate precondition. If it fails, investigate rather than overwrite settings. Install the matching PostgreSQL 18 extension package on the lab host if the extension is unavailable; package names depend on its distribution.
+This explicitly confirmed controller action checks owned paths and process identity, loopback server identity, original empty preload list and auto query ID configuration on disk and at runtime, extension availability, no existing c023_queries database or other client sessions, and replication health. It uses its existing root lock and fixed pg_ctl options:
 
-Do not expose the passfile. Adjust repository script paths only if your working directory differs.
+- shared_preload_libraries = pg_stat_statements
+- compute_query_id = on
+- pg_stat_statements.track = top
+- pg_stat_statements.track_utility = off
+- pg_stat_statements.track_planning = off
+- pg_stat_statements.save = off
 
-## 2. Start with temporary preload options
+The last setting prevents loading/saving prior module statistics for this isolated exercise. The special start is neither a generic configuration override nor a managed-service runbook.
 
-Close all interactive clients. Then:
+If any precondition fails, investigate rather than overwrite. A matching PostgreSQL 18 extension package is required; package names vary by distribution. A control file's availability cannot guarantee the library will load. If startup fails, inspect the guarded controller's status and log. A timeout does not prove the primary stopped.
 
 ~~~bash
-bash postgresql/scripts/004-operations-lab.sh stop
-pg_ctl -D "$PG_LAB_ROOT/primary" -l "$PG_LAB_ROOT/logs/primary.log" -w -t 30 \
-  -o "-c shared_preload_libraries=pg_stat_statements -c compute_query_id=on -c pg_stat_statements.track=top -c pg_stat_statements.track_utility=off -c pg_stat_statements.track_planning=off" start
-admin -c 'SHOW shared_preload_libraries;'
-admin -c 'SHOW compute_query_id;'
+bash scripts/004-operations-lab.sh primary-status
+bash scripts/004-operations-lab.sh primary-log
 ~~~
 
-Expected: pg_stat_statements and on. Standbys stay stopped during measurements; they catch up after restoration.
+If verified stopped with both original standbys running, use the controller's normal start-primary (no temporary flags). If the temporary primary is running, close clients and use restore-primary-pgss only after the isolated database is absent. Do not delete PID files, issue unmanaged pg_ctl commands, or blindly retry.
 
-If startup fails or times out, inspect pg_ctl status and the primary log. A timeout does not prove the server is stopped. If it is running, stop it cleanly, then use normal Chapter 004 start without these options. Fix the missing/incompatible library before attempting the lab again. Do not leave the lab cluster unavailable.
+## 2. Install the interface and seed query families
 
-## 3. Install the interface and seed query families
-
-In the running primary:
+In the temporary active primary:
 
 ~~~bash
-admin -c 'CREATE DATABASE c023_queries OWNER lab_admin;'
-admin23 <<'SQL'
-CREATE EXTENSION pg_stat_statements WITH SCHEMA public;
-BEGIN;
-CREATE SCHEMA c023_queries AUTHORIZATION lab_admin;
-CREATE TABLE c023_queries.items (id integer PRIMARY KEY, grp integer, payload text);
-INSERT INTO c023_queries.items
-SELECT i, i%100, repeat('x',512) FROM generate_series(1,5000) AS g(i);
-GRANT USAGE ON SCHEMA c023_queries TO lab_app, lab_observer;
-GRANT SELECT ON c023_queries.items TO lab_app;
-COMMIT;
-ANALYZE c023_queries.items;
-SELECT extversion FROM pg_extension WHERE extname='pg_stat_statements';
-SELECT * FROM public.pg_stat_statements_info;
-SQL
-app23 <<'SQL'
-SHOW compute_query_id;
-SHOW pg_stat_statements.track;
-SHOW pg_stat_statements.track_planning;
-SELECT payload FROM c023_queries.items WHERE id=1;
-SELECT sum(length(payload)) FROM c023_queries.items WHERE grp=0;
-SELECT pg_sleep(0.05);
-SQL
+python3 scripts/023-query-statistics-lab.py provision
+python3 scripts/023-query-statistics-lab.py seed
 ~~~
 
-Expect on/top/off. Existing database or extension is a precondition failure; investigate prior work.
+The helper uses original Chapter 012 HBA/SCRAM guards, primary start identity, same-session endpoint/database/role checks and exact temporary collection policy. It creates an isolated template0 database owned by lab_admin, tags it, restricts CONNECT, installs the extension in public, and creates a tagged synthetic table with 5,000 rows. Private receipts retain the database, role and extension OIDs. Existing or incompletely provisioned state is a refusal, not permission to remove it.
 
-These three completed statements seed entries before the baseline. The payload lookup, group scan and sleep have different structures. Constants in later variants should normalize into their existing families. No nested DO-loop workload is used because track=top would record the outer command rather than every nested statement.
+The helper executes exactly three ordinary top-level statements under lab_app: one lookup of payload length, one group scan of lengths, and one 50 ms sleep. Lookup returns 512; scan returns 25,600. It obtains each query identifier via guarded EXPLAIN (VERBOSE, FORMAT JSON) without ANALYZE, discards the plans and stores the three signed identifiers in families.json. Require three distinct identifiers and verify they exist as completed entries in the baseline. EXPLAIN itself does not execute these statements; verify the matching identities rather than assuming.
 
-## 4. Capture text-free samples and generate work
+No raw query text or payload appears in the saved statistics. Safety guards themselves issue queries; their entries can also appear in the same cohort and must not be mistaken for the fixture families.
 
-Define in the same guarded shell:
+## 3. Capture text-free samples and run the interval
+
+In O:
 
 ~~~bash
-umask 077
 evidence="$PG_LAB_ROOT/c023-evidence"
-[[ ! -L "$evidence" ]] || exit 2
-mkdir -p -m 700 "$evidence"
-[[ -d "$evidence" && -O "$evidence" ]] || exit 2
-capture23() {
-  local name="$1"
-  [[ "$name" =~ ^[A-Za-z0-9_-]+\.json$ ]] || return 2
-  (
-    set -o noclobber
-    PGAPPNAME=c023_collector PGOPTIONS='-c statement_timeout=5s -c lock_timeout=1s' \
-      psql -X -w -qAt -v ON_ERROR_STOP=1 -v source_id=chapter004-primary-55432 \
-      -h 127.0.0.1 -p 55432 -U lab_observer -d c023_queries \
-      -f postgresql/scripts/023-query-statistics-snapshot.sql > "$evidence/$name"
-  )
-}
-capture23 before.json
+python3 scripts/023-query-statistics-lab.py capture before.json
+python3 -m json.tool "$evidence/families.json"
 python3 -m json.tool "$evidence/before.json"
+python3 scripts/023-query-statistics-lab.py workload
+python3 scripts/023-query-statistics-lab.py capture after.json
+python3 scripts/023-query-window-rank.py "$evidence/before.json" "$evidence/after.json"
 ~~~
 
-Expected: queryid strings and no query text; metadata includes global_reset, dealloc, per-entry stats_since and effective collector policy. Existing filenames are refused; failed samples may be partial and must not be interpreted as zero work.
+The collector invokes pg_stat_statements(false) for the exact connected database and lab_app role, without retrieving query text. It records a schema-v2 sample, exact OIDs and collection policy, before/after global reset and deallocation markers, capture times, and entry epochs. More than 200 entries, missing visibility, changed retention or invalid output are refused; only a complete validated JSON document is written privately under a new filename.
 
-Generate bounded SQL locally and execute it as ordinary top-level client statements:
+The bounded workload runs 40 lookups, 10 scans and three sleeps as individual top-level commands. Require matching query IDs with call deltas 40, 10 and 3 respectively; other helper/guard entries may be observed. Do not interpret a valid envelope with exclusions as full acceptance.
+
+Compare intervals under different ranking criteria:
 
 ~~~bash
-python3 - "$evidence/workload.sql" <<'PY'
-from pathlib import Path
-import sys
-lines = [f"SELECT payload FROM c023_queries.items WHERE id={i};" for i in range(1,41)]
-lines += [f"SELECT sum(length(payload)) FROM c023_queries.items WHERE grp={i};" for i in range(10)]
-lines += ["SELECT pg_sleep(0.05);" for _ in range(3)]
-with Path(sys.argv[1]).open("x", encoding="utf-8") as output:
-    output.write("\n".join(lines) + "\n")
-PY
-app23 -f "$evidence/workload.sql" > "$evidence/workload-results.txt"
-capture23 after.json
-python3 postgresql/scripts/023-query-window-rank.py "$evidence/before.json" "$evidence/after.json"
+python3 scripts/023-query-window-rank.py "$evidence/before.json" "$evidence/after.json" --rank-by calls
+python3 scripts/023-query-window-rank.py "$evidence/before.json" "$evidence/after.json" --rank-by mean --min-calls 3
+python3 scripts/023-query-window-rank.py "$evidence/before.json" "$evidence/after.json" --rank-by shared_reads
 ~~~
 
-Expected family call deltas: 40 lookups, 10 scans and three sleeps. No entry should need a new baseline for these already seeded families. Other statements may exist; identify the three fixture queryids through controlled client query IDs or a restricted text inspection in this fully synthetic lab.
+Sleep often dominates elapsed time; lookup dominates call volume among the three families. Actual execution timing, plan and buffer behavior depend on the host. An average is not a percentile; elapsed backend time is not CPU. Guard queries contribute separately.
 
-For this lab only, admin23 may query representative text filtered to c023_queries/lab_app to map its synthetic families. Keep text out of production exports; do not assume normalization always removes sensitive values.
+## 4. Show that execution failures are not successful calls
 
-The helper ranks by execution-time delta. Sleep often dominates elapsed time, while lookups dominate call count; actual ordering depends on host conditions. Compare aggregate contribution with interval mean and buffer deltas. Never subtract cumulative means or claim a p99 from this output.
-
-## 5. Show that execution failures are not successful calls
-
-Capture a new baseline and run a deliberate statement timeout:
+Capture a fresh baseline, then run a controlled timeout:
 
 ~~~bash
-capture23 before-error.json
-if app23 <<'SQL'
-SET statement_timeout='100ms';
-SELECT pg_sleep(2);
-SQL
-then
-  echo "Unexpected completion"; exit 2
-else
-  echo "Expected timeout; retain the original client error"
-fi
-capture23 after-error.json
-python3 postgresql/scripts/023-query-window-rank.py \
-  "$evidence/before-error.json" "$evidence/after-error.json"
+python3 scripts/023-query-statistics-lab.py capture before-error.json
+python3 scripts/023-query-statistics-lab.py failure
+python3 scripts/023-query-statistics-lab.py capture after-error.json
+python3 scripts/023-query-window-rank.py "$evidence/before-error.json" "$evidence/after-error.json"
 ~~~
 
-The sleep family should not gain one completed execution call from its failed execution. The client received a failure despite a zero successful-call delta. Planning statistics were disabled; enabling them would introduce separate successful-planning accounting.
+The helper uses a same-session verified connection and requires psql -c command error exit 1 with exact SQLSTATE 57014 and statement-timeout reason from a 100 ms statement budget on the two-second sleep. It retains a private sanitized receipt. An arbitrary connection error, cancellation or guard failure is not counted as a successful experiment. The same sleep family should have zero successful execution-call delta and null interval mean; planning collection is off. The application still received a failure.
 
-This is why pg_stat_statements cannot supply application availability denominators. Check effective settings and normalized identity if observed counts differ. No connection pool behavior or end-to-end deadline is measured here.
+Verify the exact family ID in families.json and the ranked output; a missing, excluded or newly created sleep family is inconclusive. Statement statistics cannot replace application SLIs.
 
-## 6. Demonstrate a scoped reset boundary
+## 5. Demonstrate a scoped reset boundary
 
-Keep the previous evidence. Reset only this disposable database and the lab_app cohort with all selectors explicit:
+Close all target database clients. Capture and inspect the exact cohort:
 
 ~~~bash
-capture23 pre-reset.json
-admin23 <<'SQL'
-SELECT public.pg_stat_statements_reset(
-  userid => r.oid, dbid => d.oid, queryid => 0, minmax_only => false)
-FROM pg_roles r CROSS JOIN pg_database d
-WHERE r.rolname='lab_app' AND d.datname='c023_queries'
-  AND d.oid <> 0 AND r.oid <> 0
-  AND current_database()='c023_queries';
-SQL
-capture23 post-reset.json
-python3 postgresql/scripts/023-query-window-rank.py \
-  "$evidence/pre-reset.json" "$evidence/post-reset.json"
+python3 scripts/023-query-statistics-lab.py inspect
+python3 scripts/023-query-statistics-lab.py capture pre-reset.json
+python3 -m json.tool "$evidence/pre-reset.json"
 ~~~
 
-This resets all query IDs only for the specified role/database. Omitted/zero role and database selectors would broaden scope; do not run an unqualified reset.
-
-Expected: changed entry epochs are excluded, or removed entries are reported disappeared. The global full-reset marker need not change for this selective reset. A valid envelope with excluded/disappeared entries does not mean those entry intervals were valid.
-
-Seed the three statements again, capture a fresh baseline, execute a small fresh workload and compare it. Do not bridge the selective reset by clamping negative deltas. minmax_only is not exercised: its extrema epoch differs from the cumulative-counter epoch.
-
-## 7. Offline cases and operational interpretation
-
-Use labeled synthetic copies outside the live evidence set. Verify rejection when source, server restart, extension version, policy, global_reset or dealloc changes. Set truncated true and verify refusal. Add a new query entry and verify it is excluded pending a baseline. Remove an entry and verify disappeared reporting.
-
-Change stats_since while increasing counters: the entry must be excluded. Keep its epoch but decrease a counter: also excluded. A zero-call interval must have null interval_mean_exec_ms. Duplicate entry keys, invalid bigint query IDs, malformed counters and stale/gapped timestamps must fail.
-
-Choose one measured candidate and write a short incident note: identity, interval, call growth, aggregate/mean execution time, resource evidence, next diagnostic action and missing application evidence. State why the statistics do not prove CPU saturation, committed row outcomes or latency percentiles.
-
-## 8. Cleanup and restore all three nodes
-
-Close every client connected to c023_queries. From ops_lab:
+Require zero sessions, and review the database/role/extension OIDs, physical source, entry keys/epochs/calls, global markers and current collection time. Proceed only on the isolated target. The helper consumes one attempt marker and rechecks these selectors, current cohort keys/epochs/calls, marker and age (maximum five minutes), and absence of other target sessions before calling the scoped reset. Nonzero userid/dbid are mandatory; queryid zero deliberately selects all query IDs within those two OIDs; minmax_only is false.
 
 ~~~bash
-admin -c "SELECT pid,backend_start,application_name,state FROM pg_stat_activity WHERE datname='c023_queries';"
-admin -c 'DROP DATABASE c023_queries;'
+python3 scripts/023-query-statistics-lab.py reset pre-reset.json --confirm yes
+python3 scripts/023-query-statistics-lab.py capture post-reset.json
 ~~~
 
-Require zero sessions before DROP; no FORCE option is used. Resolve owners if cleanup fails. Database-local extension interfaces are removed with the database; the preloaded module remains active until the next stop.
-
-Restore startup without temporary command-line settings:
+The reset returns its server timestamp; the helper saves it with the exact role/database receipt. Acknowledgement is not proof of a usable interval. If refusal, timeout or unknown outcome occurs, inspect evidence, never replay. The global full-reset marker may be unchanged; if it changes, reject the envelope. Otherwise prior entries are disappeared or changed-epoch and must not be ranked as continuous. Inspect the result, not just the CLI exit code:
 
 ~~~bash
-pg_ctl -D "$PG_LAB_ROOT/primary" -m fast -w -t 30 stop
-bash postgresql/scripts/004-operations-lab.sh start
-[[ "$(admin -Atc 'SHOW shared_preload_libraries')" == "" ]] || exit 2
-[[ "$(admin -Atc 'SHOW compute_query_id')" == auto ]] || exit 2
-admin -c "SELECT NOT EXISTS (SELECT 1 FROM pg_database WHERE datname='c023_queries') AS fixture_database_removed;"
+python3 scripts/023-query-window-rank.py "$evidence/pre-reset.json" "$evidence/post-reset.json"
 ~~~
 
-Chapter 004 start verifies the original primary/two-standby topology and its own probe. Normal startup rewrites postmaster.opts; future restarts must not reuse this lab's temporary settings. No manual deletion of internal extension statistics files is needed.
+The expected outcome is an invalid global envelope or an envelope with excluded/disappeared prior entries. If the helper refuses, verify the reason is an actual reset marker change, not a missing/corrupt sample. If no prior entries disappear or change epoch, the demonstration has not passed.
 
-Acceptance: full activation evidence; normalized family deltas; text-free snapshots; timeout/client failure with no completed-call increment; scoped-reset exclusion; new-baseline recovery; fixture removed; original preload/query-ID settings and replication topology restored. Static/offline checks alone do not verify these PostgreSQL behaviors.
+Seed the same families again and capture a fresh baseline. The helper refuses changed family mappings instead of overwriting evidence.
+
+~~~bash
+python3 scripts/023-query-statistics-lab.py seed
+python3 scripts/023-query-statistics-lab.py capture new-before.json
+python3 scripts/023-query-statistics-lab.py workload
+python3 scripts/023-query-statistics-lab.py capture new-after.json
+python3 scripts/023-query-window-rank.py "$evidence/new-before.json" "$evidence/new-after.json"
+~~~
+
+Require a valid same-epoch comparison with the three expected call deltas. Never bridge a reset by clamping negative differences. minmax_only is distinct and is not exercised here.
+
+## 6. Offline cases and operational interpretation
+
+Run the repository's [offline regression tests](../validation/test_ch023_query_windows.py) from the postgresql directory:
+
+~~~bash
+python3 -m unittest discover -s validation -p test_ch023_query_windows.py
+~~~
+
+The tests use synthetic JSON and mocked helper/lifecycle operations; no PostgreSQL connections or server restarts occur. They cover interval means and rates, different rankings, zero calls, after-only and missing entries, changed entry epoch even with increasing counters, decreased counters, global reset/deallocation within and between captures, duplicate keys, invalid signed bigint identifiers, malformed metadata, truncation and expired/overlapping capture boundaries.
+
+The schema-v2 helper deliberately refuses old v1 captures. Retain older evidence but take a new pair before comparing. Its two info reads are not an atomic guarantee against all concurrent per-entry changes. Observer policy is not proof that every actor used the same settings. Do not infer absent traffic, CPU saturation or latency percentiles from a bounded retained cohort.
+
+Write a short incident note: measured query identity, interval, call growth, aggregate/mean execution time, resource evidence, next diagnostic action and what application evidence is missing.
+
+## 7. Cleanup and restore normal startup
+
+Close target sessions and verify exact database identity:
+
+~~~bash
+python3 scripts/023-query-statistics-lab.py inspect
+python3 scripts/023-query-statistics-lab.py cleanup --confirm yes
+~~~
+
+Require zero sessions. The helper uses a same-session verified connection to ops_lab, checks tagged database OID/name/owner, role identity and absence of clients, then issues standalone DROP DATABASE without FORCE and verifies removal. DROP cannot be combined atomically with its precheck; trusted exclusive lab ownership is required. Resolve unexpected state through the lab operator instead of forcing cleanup.
+
+Restore normal startup using the same guarded controller, not pg_ctl restart (which could reuse temporary options):
+
+~~~bash
+PG_LAB_CONFIRM_PGSS=yes bash scripts/004-operations-lab.sh restore-primary-pgss
+bash scripts/004-operations-lab.sh verify
+~~~
+
+The controller requires c023_queries absent, verifies temporary runtime and original on-disk settings, then restarts the primary without temporary options. It verifies empty preload, compute_query_id auto, the two streaming standbys and replicated probe. No manual deletion of internal stats files is needed. Other lab clients must remain closed during restoration.
+
+Acceptance requires actual activation and restoration evidence, normalized family call deltas, text-free completed snapshots, exact timeout with no sleep call increment, scoped reset boundary and new-baseline recovery, database removal and replication health. Offline tests and source review do not establish runtime behavior.

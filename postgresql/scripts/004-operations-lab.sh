@@ -4,13 +4,14 @@ set -Eeuo pipefail
 umask 077
 action="${1:-help}"
 if [[ "$action" == help ]]; then
-  printf '%s\n' "Usage: bash 004-operations-lab.sh setup|verify|start|stop|restart-primary|primary-status|primary-log|start-primary|stop-primary-smart|stop-primary-fast|stop-primary-immediate|destroy" \
+  printf '%s\n' "Usage: bash 004-operations-lab.sh setup|verify|start|stop|restart-primary|restart-primary-pgss|restore-primary-pgss|primary-status|primary-log|start-primary|stop-primary-smart|stop-primary-fast|stop-primary-immediate|destroy" \
     "setup prints PG_LAB_ROOT; export it before later commands." \
     "destroy requires PG_LAB_CONFIRM_DESTROY=yes." \
-    "stop-primary-immediate requires PG_LAB_CONFIRM_IMMEDIATE=yes (disposable crash lab only)."
+    "stop-primary-immediate requires PG_LAB_CONFIRM_IMMEDIATE=yes (disposable crash lab only)." \
+    "restart-primary-pgss and restore-primary-pgss require PG_LAB_CONFIRM_PGSS=yes (Chapter 023 only)."
   exit 0
 fi
-case "$action" in setup|verify|start|stop|restart-primary|primary-status|primary-log|start-primary|stop-primary-smart|stop-primary-fast|stop-primary-immediate|destroy) ;; *) echo "Unknown action" >&2; exit 2;; esac
+case "$action" in setup|verify|start|stop|restart-primary|restart-primary-pgss|restore-primary-pgss|primary-status|primary-log|start-primary|stop-primary-smart|stop-primary-fast|stop-primary-immediate|destroy) ;; *) echo "Unknown action" >&2; exit 2;; esac
 [[ "$(id -u)" != 0 ]] || { echo "Run as an unprivileged lab OS user, not root." >&2; exit 2; }
 for cmd in postgres initdb pg_ctl psql pg_basebackup python3 flock realpath stat readlink; do
   command -v "$cmd" >/dev/null || { echo "Missing tool: $cmd" >&2; exit 2; }
@@ -22,7 +23,7 @@ done
 # A disposable loopback lab must never inherit an external libpq endpoint or
 # credential profile. The control script is a child process; its caller is unchanged.
 while IFS= read -r var; do
-  case "$var" in PG_LAB_ROOT|PG_LAB_CONFIRM_DESTROY|PG_LAB_CONFIRM_IMMEDIATE) ;; PG*) unset "$var" ;; esac
+  case "$var" in PG_LAB_ROOT|PG_LAB_CONFIRM_DESTROY|PG_LAB_CONFIRM_IMMEDIATE|PG_LAB_CONFIRM_PGSS) ;; PG*) unset "$var" ;; esac
 done < <(compgen -e)
 export PGCONNECT_TIMEOUT=5 PGSSLMODE=disable PGGSSENCMODE=disable PGAPPNAME=chapter004-control
 postgres_bin="$(realpath -e -- "$(command -v postgres)")"
@@ -169,20 +170,33 @@ preflight_start_node() {
   if [[ -e "$log" || -L "$log" ]]; then owned_file "$log" || return 1; fi
 }
 start_node() {
-  local node="$1" path="$PG_LAB_ROOT/$1" log="$PG_LAB_ROOT/logs/$1.log"
+  local node="$1" path="$PG_LAB_ROOT/$1" log="$PG_LAB_ROOT/logs/$1.log" mode="${2:-normal}"
+  local -a startup_options=()
+  case "$mode" in
+    normal) ;;
+    pgss)
+      [[ "$node" == primary && "${PG_LAB_CONFIRM_PGSS:-}" == yes ]] || return 1
+      startup_options=(-o "-c shared_preload_libraries=pg_stat_statements -c compute_query_id=on -c pg_stat_statements.track=top -c pg_stat_statements.track_utility=off -c pg_stat_statements.track_planning=off -c pg_stat_statements.save=off") ;;
+    *) fail "Unknown fixed startup mode."; return 1 ;;
+  esac
   preflight_start_node "$node" || return 1
   if [[ -e "$path/postmaster.pid" || -L "$path/postmaster.pid" ]]; then
+    [[ "$mode" == normal ]] || { fail "Temporary pgss startup requires stopped primary."; return 1; }
     live_pid "$node" || return 1
   else
     no_untracked_postgres "$node" || return 1
     # Close the lock FD for the newly launched postmaster.
-    pg_ctl -D "$path" -p "$postgres_bin" -l "$log" -w -t 30 start 9>&- || return 1
+    pg_ctl -D "$path" -p "$postgres_bin" -l "$log" -w -t 30 "${startup_options[@]}" start 9>&- || return 1
     live_pid "$node" || return 1
   fi
   identity "$node"
 }
 restart_primary() {
-  local path="$PG_LAB_ROOT/primary" before after
+  local path="$PG_LAB_ROOT/primary" before after mode="${1:-normal}" configured_preload configured_query_id
+  case "$mode" in normal|pgss|restore-pgss) ;; *) return 1 ;; esac
+  if [[ "$mode" != normal ]]; then
+    [[ "${PG_LAB_CONFIRM_PGSS:-}" == yes ]] || { fail "Explicit Chapter 023 confirmation required."; return 1; }
+  fi
   # The caller holds the same root lock as setup/start/stop/destroy. No
   # unmanaged pg_ctl restart or automatic takeover of a stale PID file.
   node_dir primary || return 1
@@ -194,6 +208,22 @@ restart_primary() {
   # reading the candidate shared_buffers. This is not a memory-budget test.
   preflight_start_node primary || return 1
   "$postgres_bin" -D "$path" -C shared_buffers || return 1
+  if [[ "$mode" != normal ]]; then
+    # Never overwrite a configured preload list or unload an unrelated instance.
+    configured_preload="$("$postgres_bin" -D "$path" -C shared_preload_libraries)" || return 1
+    configured_query_id="$("$postgres_bin" -D "$path" -C compute_query_id)" || return 1
+    [[ "$configured_preload" == "" && "$configured_query_id" == auto ]] ||
+      { fail "Chapter 023 requires empty configured preload and auto query ID baseline."; return 1; }
+    if [[ "$mode" == pgss ]]; then
+      [[ "$(sql 55432 -Atc "SELECT current_setting('shared_preload_libraries')='' AND current_setting('compute_query_id')='auto' AND EXISTS (SELECT 1 FROM pg_available_extensions WHERE name='pg_stat_statements')")" == t ]] ||
+        { fail "Original runtime or matching extension package not established."; return 1; }
+    else
+      [[ "$(sql 55432 -Atc "SELECT current_setting('shared_preload_libraries')='pg_stat_statements' AND current_setting('compute_query_id')='on' AND current_setting('pg_stat_statements.save',true)='off'")" == t ]] ||
+        { fail "Expected Chapter 023 temporary runtime."; return 1; }
+    fi
+    [[ "$(sql 55432 -Atc "SELECT NOT EXISTS (SELECT 1 FROM pg_database WHERE datname='c023_queries') AND NOT EXISTS (SELECT 1 FROM pg_stat_activity WHERE backend_type='client backend' AND pid<>pg_backend_pid())")" == t ]] ||
+      { fail "Close all lab clients and require c023_queries absent before lifecycle change."; return 1; }
+  fi
   verify || return 1
   before="$(sql 55432 -Atc 'SELECT pg_postmaster_start_time()')" || return 1
   live_pid primary || return 1
@@ -202,11 +232,16 @@ restart_primary() {
   [[ ! -e "$path/postmaster.pid" && ! -L "$path/postmaster.pid" ]] ||
     { fail "Unresolved PID file after stopping primary."; return 1; }
   no_untracked_postgres primary || return 1
-  start_node primary || return 1
+  if [[ "$mode" == pgss ]]; then start_node primary pgss || return 1; else start_node primary || return 1; fi
   after="$(sql 55432 -Atc 'SELECT pg_postmaster_start_time()')" || return 1
   [[ -n "$before" && -n "$after" && "$after" != "$before" ]] ||
     { fail "Primary start time did not change."; return 1; }
   verify || return 1
+  if [[ "$mode" == pgss ]]; then
+    [[ "$(sql 55432 -Atc "SELECT current_setting('shared_preload_libraries')='pg_stat_statements' AND current_setting('compute_query_id')='on' AND current_setting('pg_stat_statements.track',true)='top' AND current_setting('pg_stat_statements.track_utility',true)='off' AND current_setting('pg_stat_statements.track_planning',true)='off' AND current_setting('pg_stat_statements.save',true)='off'")" == t ]] || return 1
+  elif [[ "$mode" == restore-pgss ]]; then
+    [[ "$(sql 55432 -Atc "SELECT current_setting('shared_preload_libraries')='' AND current_setting('compute_query_id')='auto'")" == t ]] || return 1
+  fi
   printf 'Primary restart verified: before=%s after=%s\n' "$before" "$after"
 }
 primary_status() {
@@ -447,6 +482,8 @@ case "$action" in
   verify) credentials; verify ;;
   start) credentials; for node in primary standby1 standby2; do start_node "$node"; done; verify ;;
   restart-primary) credentials; restart_primary ;;
+  restart-primary-pgss) credentials; restart_primary pgss ;;
+  restore-primary-pgss) credentials; restart_primary restore-pgss ;;
   primary-status) primary_status ;;
   primary-log) primary_log ;;
   start-primary) credentials; start_primary ;;
