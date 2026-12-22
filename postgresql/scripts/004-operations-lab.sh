@@ -4,12 +4,12 @@ set -Eeuo pipefail
 umask 077
 action="${1:-help}"
 if [[ "$action" == help ]]; then
-  printf '%s\n' "Usage: bash 004-operations-lab.sh setup|verify|start|stop|destroy" \
+  printf '%s\n' "Usage: bash 004-operations-lab.sh setup|verify|start|stop|restart-primary|destroy" \
     "setup prints PG_LAB_ROOT; export it before later commands." \
     "destroy requires PG_LAB_CONFIRM_DESTROY=yes."
   exit 0
 fi
-case "$action" in setup|verify|start|stop|destroy) ;; *) echo "Unknown action" >&2; exit 2;; esac
+case "$action" in setup|verify|start|stop|restart-primary|destroy) ;; *) echo "Unknown action" >&2; exit 2;; esac
 [[ "$(id -u)" != 0 ]] || { echo "Run as an unprivileged lab OS user, not root." >&2; exit 2; }
 for cmd in postgres initdb pg_ctl psql pg_basebackup python3 flock realpath stat readlink; do
   command -v "$cmd" >/dev/null || { echo "Missing tool: $cmd" >&2; exit 2; }
@@ -142,7 +142,7 @@ identity() {
     "SELECT current_setting('data_directory'), host(inet_server_addr()), inet_server_port()")" || return 1
   [[ "$actual" == "$expected" ]] || { fail "SQL target identity mismatch for $node."; return 1; }
 }
-start_node() {
+preflight_start_node() {
   local node="$1" path="$PG_LAB_ROOT/$1" port log actual file setting expected
   port="$(port_for "$node")" || return 1
   node_dir "$node" || return 1
@@ -166,6 +166,10 @@ start_node() {
   [[ "$actual" == "$PG_LAB_ROOT/socket" ]] || { fail "Unexpected socket directory for $node."; return 1; }
   log="$PG_LAB_ROOT/logs/$node.log"
   if [[ -e "$log" || -L "$log" ]]; then owned_file "$log" || return 1; fi
+}
+start_node() {
+  local node="$1" path="$PG_LAB_ROOT/$1" log="$PG_LAB_ROOT/logs/$1.log"
+  preflight_start_node "$node" || return 1
   if [[ -e "$path/postmaster.pid" || -L "$path/postmaster.pid" ]]; then
     live_pid "$node" || return 1
   else
@@ -175,6 +179,34 @@ start_node() {
     live_pid "$node" || return 1
   fi
   identity "$node"
+}
+restart_primary() {
+  local path="$PG_LAB_ROOT/primary" before after
+  # The caller holds the same root lock as setup/start/stop/destroy. No
+  # unmanaged pg_ctl restart or automatic takeover of a stale PID file.
+  node_dir primary || return 1
+  live_pid primary || return 1
+  identity primary || return 1
+  [[ "$(sql 55432 -Atc 'SELECT pg_is_in_recovery()')" == f ]] ||
+    { fail "Expected a running primary before restart."; return 1; }
+  # Validate startup-path configuration before any shutdown, including
+  # reading the candidate shared_buffers. This is not a memory-budget test.
+  preflight_start_node primary || return 1
+  "$postgres_bin" -D "$path" -C shared_buffers || return 1
+  verify || return 1
+  before="$(sql 55432 -Atc 'SELECT pg_postmaster_start_time()')" || return 1
+  live_pid primary || return 1
+  identity primary || return 1
+  pg_ctl -D "$path" -m fast -w -t 30 stop || return 1
+  [[ ! -e "$path/postmaster.pid" && ! -L "$path/postmaster.pid" ]] ||
+    { fail "Unresolved PID file after stopping primary."; return 1; }
+  no_untracked_postgres primary || return 1
+  start_node primary || return 1
+  after="$(sql 55432 -Atc 'SELECT pg_postmaster_start_time()')" || return 1
+  [[ -n "$before" && -n "$after" && "$after" != "$before" ]] ||
+    { fail "Primary start time did not change."; return 1; }
+  verify || return 1
+  printf 'Primary restart verified: before=%s after=%s\n' "$before" "$after"
 }
 stop_nodes() {
   local node path
@@ -343,6 +375,7 @@ guard
 case "$action" in
   verify) credentials; verify ;;
   start) credentials; for node in primary standby1 standby2; do start_node "$node"; done; verify ;;
+  restart-primary) credentials; restart_primary ;;
   stop) stop_nodes ;;
   destroy)
     [[ "${PG_LAB_CONFIRM_DESTROY:-}" == yes ]] ||
