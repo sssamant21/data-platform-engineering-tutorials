@@ -12,12 +12,22 @@ After this chapter you should be able to inspect catalogs, distinguish psql comm
 
 ## 2. Connect deliberately
 
-Use the Chapter 004 primary and its protected password file:
+Use the dedicated Chapter 004 lab shell. Follow the [lab's read-only target guard](../labs/005-psql-catalogs-and-safe-sql-lab.md) before connecting and again after any endpoint/lifecycle change. Do not use a production shell: libpq allows inherited settings such as PGHOSTADDR or PGSERVICE to alter the effective connection. The following clears inherited PostgreSQL settings only in the dedicated lab shell, without changing another session or server:
 
 ~~~bash
-export PGPASSFILE="$PG_LAB_ROOT/credentials.pgpass"
-export PGCONNECT_TIMEOUT=5
+# Dedicated Chapter 004 lab shell only; retain the exact exported lab root.
+while IFS= read -r var; do
+  case "$var" in PG_LAB_ROOT) ;; PG*) unset "$var" ;; esac
+done < <(compgen -e)
+export PGPASSFILE="${PG_LAB_ROOT:?Use the exact Chapter 004 lab root}/credentials.pgpass"
+export PGCONNECT_TIMEOUT=5 PGSSLMODE=disable PGGSSENCMODE=disable
 export PGAPPNAME=chapter005-observer
+export PGOPTIONS='-c statement_timeout=5s -c lock_timeout=1s -c idle_in_transaction_session_timeout=60s -c transaction_timeout=120s'
+~~~
+
+After running the lab's read-only guard and receiving PASS, connect:
+
+~~~bash
 psql -X -w -v ON_ERROR_STOP=1 \
   -h 127.0.0.1 -p 55432 -U lab_observer -d ops_lab
 ~~~
@@ -28,13 +38,14 @@ Inside psql, verify the target:
 
 ~~~sql
 \conninfo
-SELECT current_database(), current_user, inet_server_addr(), inet_server_port(),
+SELECT current_database(), session_user, current_user,
+       inet_server_addr(), inet_server_port(),
        pg_is_in_recovery(), current_setting('server_version');
 ~~~
 
-Database identity alone is insufficient when many environments use the same names. Match endpoint, port, role, version and deployment record before every change.
+Database identity alone is insufficient when many environments use the same names. `session_user` normally identifies the connection role; `current_user` identifies the effective role whose permissions are used. Record both. Match endpoint, port, role, version and deployment record before every change.
 
-Local lab loopback settings are not a production TLS policy. Use your approved authenticated and verified connection path in production.
+The disabled TLS/GSS encryption settings above are specific to the disposable loopback lab. They are not a production TLS policy. Use your approved authenticated and verified connection path in production.
 
 ## 3. psql commands versus SQL
 
@@ -52,7 +63,7 @@ Local lab loopback settings are not a production TLS policy. Use your approved a
 
 Meta-commands are not server SQL. Use a script file or stdin for combined SQL and meta-commands; do not paste a mixed block into a single -c SQL string.
 
-Review included script files before execution. Generated SQL execution is a change mechanism, not harmless output inspection.
+`\i` reads a path relative to the client's working directory; `\ir` resolves relative to the current script file when invoked from a script. Review included files and meta-commands that run shell commands or move files before execution. `\gexec` sends non-null query result fields as SQL commands; it is a change mechanism, not harmless output inspection. Review generated text without executing it first.
 
 Useful interactive commands:
 
@@ -85,7 +96,7 @@ Many catalogs are scoped to the current database. Roles and the database catalog
 
 Catalog layout can change across major versions. Prefer documented views/functions and version-specific references. Never update catalogs directly to “fix” an object or privilege.
 
-The information schema offers SQL-standard metadata with privilege-based visibility. A monitoring role can see catalog entries without owning or being able to query the corresponding application table. A missing information_schema row does not automatically prove an object is absent.
+The information schema offers SQL-standard metadata with privilege-based visibility. A monitoring role can see catalog entries without owning or being able to query the corresponding application table. A missing information_schema row does not automatically prove an object is absent. `information_schema.tables` reports tables/views of covered types visible to the current role through ownership or privileges. It is not an inventory of indexes, sequences or materialized views, so compare like object types before diagnosing a visibility difference. `pg_roles` shows role attributes, not every inherited membership or effective object privilege.
 
 Inspect relations explicitly:
 
@@ -98,11 +109,11 @@ WHERE n.nspname='public'
 ORDER BY c.relname LIMIT 30;
 ~~~
 
-relkind distinguishes tables, partitioned tables, views, indexes and other relation types. Do not assume every pg_class row is an ordinary table.
+relkind distinguishes ordinary tables (`r`), partitioned tables (`p`), views (`v`), materialized views (`m`), foreign tables (`f`), sequences (`S`), indexes (`i`) and partitioned indexes (`I`). Do not assume every pg_class row is an ordinary table. The companion script deliberately includes these kinds and limits returned rows; a requested schema can exist with no matching rows.
 
 ## 5. Schema qualification and safe interpolation
 
-Unqualified names depend on search_path. Qualify important objects and use trusted schemas for administrative routines. The companion script uses pg_catalog for built-in objects and explicitly qualifies information_schema.
+Unqualified names depend on search_path. Qualify important objects and use trusted schemas for administrative routines. A temporary schema can otherwise take precedence for relation/type names when it is not explicitly positioned. The companion script uses `SET LOCAL search_path = pg_catalog, pg_temp` and explicitly qualifies the catalog and information schema relations, rather than trusting name lookup alone.
 
 psql provides different quoting forms:
 
@@ -122,7 +133,7 @@ SELECT count(*) FROM :"schema_name".lab_probe;
 
 Run the table read as lab_app, not the metadata-only observer. These quoting forms do not validate that the chosen target is authorized. A correctly quoted identifier can still name the wrong object.
 
-Use bound parameters in application clients. Do not assemble credentials or untrusted SQL through shell interpolation.
+Use bound parameters in application clients. Identifiers usually cannot be passed as ordinary bind values; choose from an approved allowlist and use your driver's identifier-quoting API. Do not assemble credentials or untrusted SQL through shell interpolation.
 
 ## 6. Bound the session and transaction
 
@@ -138,7 +149,7 @@ ROLLBACK;
 
 SET LOCAL applies only within the transaction. ROLLBACK ends this inspection transaction and restores local settings.
 
-statement_timeout limits each statement; lock_timeout limits time spent waiting to acquire locks. Make the lock timeout shorter when that distinction is useful. Choose production values based on the operation; these are lab examples.
+statement_timeout limits each statement; lock_timeout applies separately to each lock acquisition attempt. Choose a shorter lock timeout where early lock-wait failure is useful. `idle_in_transaction_session_timeout` terminates a session left idle in an open transaction; PostgreSQL 18 `transaction_timeout` limits total transaction duration and can disconnect the session. Choose production values based on the operation and policy; these are lab examples. The companion script caps existing effective timeouts, enabling them if previously disabled and preserving any already tighter positive limits. Its total and idle time budgets are 30 seconds and 15 seconds respectively.
 
 READ ONLY blocks normal changes to persistent tables, but is not a sandbox for arbitrary SQL, functions, external side effects or psql shell commands. Privilege review and script inspection remain necessary.
 
@@ -148,11 +159,12 @@ Keep diagnostic transactions short. If an interactive statement errors inside a 
 
 ## 7. Reliable script execution and output
 
-Run the bounded inventory script:
+Run the bounded inventory script in a fresh private evidence directory; do not overwrite an earlier run. The script checks whether the requested schema exists, reports selected catalog rows, and labels effective session settings after applying its temporary caps separately from `reset_val` (the value RESET would restore for this session, not necessarily the server's configured global default).
 
 ~~~bash
-mkdir -p evidence/chapter005
-psql -X -w -v ON_ERROR_STOP=1 \
+umask 077
+mkdir -p evidence && mkdir -m 700 evidence/chapter005 && \
+  psql -X -w -v ON_ERROR_STOP=1 \
   -h 127.0.0.1 -p 55432 -U lab_observer -d ops_lab \
   -v schema_name=public \
   -f postgresql/scripts/005-safe-catalog-inspection.sql \
@@ -162,7 +174,7 @@ psql -X -w -v ON_ERROR_STOP=1 \
 
 Check the exit status immediately. A created output file can be partial and is not proof of success.
 
-psql distinguishes normal completion, client/fatal errors, lost connection in noninteractive mode and script errors with ON_ERROR_STOP. Treat any nonzero status as failure; retain stderr and the target identity.
+psql's exit statuses distinguish normal completion (0), client/fatal errors (1), a bad connection in noninteractive mode (2), and a script error when ON_ERROR_STOP is enabled (3). Treat any nonzero status as failure. Retain stderr, target identity and SQLSTATE when present. A deliberately expected SQL error must match its intended SQLSTATE, not just any nonzero status.
 
 ON_ERROR_STOP does not undo commands committed earlier in a script. Use an explicit transaction for a reviewed set of compatible changes when atomicity is required. Some operations cannot run inside a transaction block; do not add --single-transaction blindly.
 
@@ -202,7 +214,7 @@ For an incident, start with metadata evidence and business impact. Cancelling or
 
 Complete the lab: inventory the target, demonstrate quoting, read-only rejection, rollback and script failure handling. Verification remains separate from authorship.
 
-**Next:** Chapter 006 — Installation, Packages and Directory Layout.
+**Next:** [Chapter 006 — Installation, Packages and Directory Layout](006-installation-packages-and-directory-layout.md).
 
 ## 10. Official references
 
@@ -214,3 +226,12 @@ Complete the lab: inventory the target, demonstrate quoting, read-only rejection
 - [SET and SET LOCAL](https://www.postgresql.org/docs/18/sql-set.html)
 - [Timeouts and client defaults](https://www.postgresql.org/docs/18/runtime-config-client.html)
 - [Administrative functions](https://www.postgresql.org/docs/18/functions-admin.html)
+- [PostgreSQL 18 libpq environment variables](https://www.postgresql.org/docs/18/libpq-envars.html)
+- [PostgreSQL 18 connection parameters](https://www.postgresql.org/docs/18/libpq-connect.html)
+- [PostgreSQL 18 predefined roles](https://www.postgresql.org/docs/18/predefined-roles.html)
+- [PostgreSQL 18 information_schema.tables](https://www.postgresql.org/docs/18/infoschema-tables.html)
+- [PostgreSQL 18 schemas and search path](https://www.postgresql.org/docs/18/ddl-schemas.html)
+- [PostgreSQL 18 transaction modes](https://www.postgresql.org/docs/18/sql-set-transaction.html)
+- [PostgreSQL 18 SQLSTATE codes](https://www.postgresql.org/docs/18/errcodes-appendix.html)
+- [PostgreSQL 18 information and privilege-inquiry functions](https://www.postgresql.org/docs/18/functions-info.html)
+- [PostgreSQL 18 pg_settings](https://www.postgresql.org/docs/18/view-pg-settings.html)
