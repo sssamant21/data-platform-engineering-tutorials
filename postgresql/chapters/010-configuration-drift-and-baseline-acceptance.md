@@ -1,11 +1,11 @@
-# Chapter 010 — Configuration Drift and Baseline Acceptance
+# 010 — Configuration Drift and Baseline Acceptance
 
 **Audience:** DBRE and SRE teams only. **Baseline:** PostgreSQL 18, Linux.
 **Time:** 90–120 minutes including the Module 02 acceptance exercise.
 **Prerequisites:** Chapters 004 and 006–009.
 **Status:** Authored and statically reviewed; actual lab execution pending.
 
-[Master plan](../MASTER-PLAN.md) · [Previous chapter](009-systemd-startup-shutdown-and-crash-recovery.md) · [Hands-on lab](../labs/010-configuration-drift-and-baseline-acceptance-lab.md) · [CSV capture](../scripts/010-capture-baseline.sql) · [Comparison helper](../scripts/010-compare-baseline.py) · [Diagnostic SQL](../scripts/010-drift-inspection.sql)
+[Master plan](../MASTER-PLAN.md) · [Previous chapter](009-systemd-startup-shutdown-and-crash-recovery.md) · [Hands-on lab](../labs/010-configuration-drift-and-baseline-acceptance-lab.md) · [CSV capture](../scripts/010-capture-baseline.sql) · [Comparison helper](../scripts/010-compare-baseline.py) · [Diagnostic SQL](../scripts/010-drift-inspection.sql) · [Offline regression tests](../scripts/010-test-compare-baseline.py)
 
 ## 1. Operational problem and learning objectives
 
@@ -45,11 +45,11 @@ Keep four questions separate:
 
 The Chapter 008 precedence rules explain why these can disagree. Start diagnosis with a fresh authenticated connection using a known client environment. Record the database, login role, endpoint and collection time separately.
 
-Use pg_settings for effective values and provenance. Its unit column tells you how to interpret normalized numeric settings: shared_buffers expressed in 8kB units is not a number of megabytes. sourcefile visibility requires suitable privileges; missing visibility must not be treated as proof that no file contributed the value.
+Use `pg_settings` for effective values and provenance. An unprivileged role may not see certain rows at all. In this lab the observer inherits pg_read_all_settings through pg_monitor, while lab_app does not receive this privilege. Do not grant extra privileges simply to produce identical CSVs. Its unit column tells you how to interpret normalized numeric settings: shared_buffers expressed in 8kB units is not a number of megabytes. sourcefile visibility requires suitable privileges; missing visibility must not be treated as proof that no file contributed the value.
 
-A pending_restart value identifies a startup-only setting changed in the file but not yet activated. It deserves a separate acceptance gate even when the active value still matches the baseline.
+A `pending_restart` value identifies a startup-only setting changed in the file but not yet activated. An invisible setting is unknown, not `false`. The privileged all-settings pending-restart gate is required even when an application comparison passes. It deserves a separate acceptance gate even when the active value still matches the baseline.
 
-Use pg_file_settings to inspect the current file contents and ordering. Its applied field does not certify that the running server has adopted a value: it describes whether that entry can contribute when the files are processed. Overridden entries and invalid entries require different interpretations. Check the error column, order, logs and active value together.
+Use pg_file_settings to inspect the current file contents and ordering. Its applied field does not certify that the running server has adopted a value: it describes whether that entry can contribute when the files are processed. Overridden entries, invalid entries and valid restart-only proposals that cannot yet be applied require different interpretations. An error for a planned startup-only change must be reconciled with the exact candidate, active value, context and logs; never suppress every error because a restart is pending. Check the error column, order, logs and active value together.
 
 Role/database defaults are catalog state, not ordinary file entries. pg_db_role_setting exposes their scopes. A role-in-database exception can affect only one application path while an observer session appears normal. Inspect new application sessions as well as the administrative observer.
 
@@ -62,30 +62,35 @@ The accompanying capture SQL exports a deliberately small PostgreSQL 18 settings
 - Durability/replication: fsync, full_page_writes, synchronous_commit, wal_level and synchronous_standby_names.
 - Logging: log_min_duration_statement.
 
-The CSV includes the setting, unit, context, source, source file, pending-restart flag, major version and recovery role. It omits timestamps and process start time because these change normally; retain them in the evidence report. It deliberately omits connection strings, passwords and broad dumps of every setting.
+The CSV contains exactly 12 requested rows via a left join, including a visibility flag, normalized setting/unit, context, source, source-file status, pending-restart flag and repeated connection identity (major, recovery role, login and effective roles, database, TCP endpoint). A hidden `data_directory` row in the application profile contains no fabricated setting or pending-restart value; source paths may be unavailable for otherwise visible settings. The observer profile must expose every requested setting and file-backed provenance. This preserves least privilege while detecting unexpected changes or missing evidence. Each approved profile is compared only to fresh observations of that profile; retain the server build, verified data path, timestamp and start time separately. The CSV alone cannot establish that a process at a reused endpoint is the original cluster. It deliberately omits connection strings, passwords and broad dumps of every setting.
 
-Run capture in a fresh session, with quiet psql output and errors kept separate from CSV:
+Run the capture through the linked lab's verified SQL session helper. The lab defines a private, no-overwrite capture function; after its preflight and explicit baseline approval:
 
 ~~~bash
-psql -X -q -w -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 55432 \
-  -U lab_observer -d ops_lab -f scripts/010-capture-baseline.sql \
-  > "$PG_LAB_ROOT/evidence-010/observed.csv"
-python3 scripts/010-compare-baseline.py \
-  "$PG_LAB_ROOT/evidence-010/approved-observer.csv" \
-  "$PG_LAB_ROOT/evidence-010/observed.csv"
+capture_010 observer observed.csv
+python3 postgresql/scripts/010-compare-baseline.py \
+  "$EVIDENCE_010/approved-observer.csv" "$EVIDENCE_010/observed.csv"
 ~~~
 
-Run this after the lab guard and evidence-directory preparation. Capture failure makes the snapshot invalid: do not approve a partial file.
+Capture failure, stderr errors or inconsistent identity invalidate the snapshot; preserve the original failure artifacts. Capture failure makes the snapshot invalid: do not approve a partial file.
 
-The helper rejects malformed, empty, duplicate or incomplete input. It requires every allowlisted setting, PostgreSQL major 18 and consistent instance metadata. A baseline with a pending restart is rejected rather than silently accepted. It then compares fields exactly and fails if the current snapshot has any pending restart.
+The helper rejects malformed CSV, empty/duplicate or incomplete input, unsupported profiles/major version, inconsistent repeated session metadata and invalid normalized fields. It requires every allowlisted row; the application profile may have an explicitly hidden data-directory setting, not missing rows. A visible pending restart in the approved baseline invalidates it. The helper compares visibility, setting, unit, source, file status and identity exactly; it fails if the observed snapshot has any selected visible pending restart. The local reader limits file size and rejects symlinks/non-regular input, but is not a hostile-file race sandbox.
 
 | Exit code | Meaning | Operator action |
 |---|---|---|
-| 0 | Selected fields match and no selected pending restart | Continue other acceptance gates |
+| 0 | Selected visible fields, visibility and identity match; no selected visible pending restart | Continue privileged/all-settings and workload gates |
 | 1 | Drift or pending restart detected | Diagnose and classify |
 | 2 | Bad input or unapproved baseline structure | Fix collection or baseline review |
 
-The helper reads two local files and cannot change PostgreSQL. It is not a general configuration parser. It does not check every setting, persistent-but-inactive reloadable changes, invalid file entries, HBA behavior, credentials, role defaults outside the sampled login, minor versions, extensions or host state. Those remain explicit report items.
+The helper reads two local files and cannot change PostgreSQL. The examples specialize to the known Chapter 004 login profiles and do not auto-approve a desired state. A matching unprivileged profile cannot certify inaccessible values; cross-check its identity with the privileged observer. It is not a general configuration parser. It does not check every setting, persistent-but-inactive reloadable changes, invalid file entries, HBA behavior, credentials, role defaults outside the sampled login, minor versions, extensions or host state. Those remain explicit report items.
+
+Run the synthetic comparator regression suite without a database from the repository root:
+
+~~~bash
+python3 -B postgresql/scripts/010-test-compare-baseline.py
+~~~
+
+The tests cover both visibility profiles, drift and restart flags, mismatched session identity, provenance, invalid CSV and input boundaries. They establish local comparator behavior, not that a live server emitted a particular snapshot.
 
 Do not generate an “approved” file from an incident node simply because it is reachable. First reconcile it with the desired deployment contract and review its provenance. Updating the baseline is a controlled change, not a way to suppress a failing comparison.
 
@@ -93,7 +98,7 @@ Do not generate an “approved” file from an incident node simply because it i
 
 Run the diagnostic SQL as the lab administrative role, or an approved read-only monitoring role with sufficient access. It contains bounded metadata reads and no corrective SQL. File inspection views may require elevated privileges.
 
-The report includes all pending-restart parameters, file errors/overrides for the selected settings, role/database defaults and authentication-file parse errors. The all-settings pending-restart check complements the comparison helper's smaller scope.
+The report includes unrestricted counts of pending restarts, configuration/HBA file errors, and matching rows, together with bounded detail samples (50–100 rows) and selected role/database defaults relevant to the lab. A limited sample is not proof of zero errors; inspect the counts. `pg_hba_file_rules` describes the file as it exists now, not the currently loaded authentication rules. Verify authentication with representative fresh connections; a clean parse is not an authentication test. The all-settings pending-restart check complements the comparison helper's smaller scope.
 
 | Difference | Likely explanation | Verification |
 |---|---|---|
@@ -121,7 +126,7 @@ After correction, collect new snapshots, inspect file errors and all pending-res
 
 ## 7. Module 02 baseline acceptance
 
-The lab introduces three independent drift cases and restores each: a reloadable logging override, a client-session memory override, and a restart-only proposal. It then rehearses a failed start caused by a deliberately invalid setting in the guarded disposable primary and restores the saved configuration.
+The lab introduces three independent drift cases and restores each: a reloadable logging override, a session-only memory override, and a restart-only proposal that is reverted without restart. It then checks an intentionally invalid command-line startup candidate using `postgres -C` without launching a postmaster or editing live configuration. A guarded clean primary restart and exact main-file checksum comparison demonstrate restoration of the original operational baseline. Candidate rejection is not evidence of a failed live startup or recovery from one; that failure-injection exercise remains deferred.
 
 The final acceptance report brings together Chapters 006–010:
 
@@ -130,7 +135,7 @@ The final acceptance report brings together Chapters 006–010:
 | Installation/layout | Binary/version, package track, paths and service owner | Matches approved deployment contract |
 | Initialization | Checksum state, locale, encoding and ownership | Matches the selected instance contract |
 | Configuration | Desired definition, snapshots, diagnostic output | Explained provenance; no file errors or unresolved pending restart |
-| Lifecycle | Clean stop/start and failed-start recovery evidence | Correct instance returns without competing supervisors |
+| Lifecycle | Invalid candidate preflight, original config hash and guarded clean restart evidence | Bad candidate rejected; correct instance returns without competing supervisors; actual failed-start recovery separately pending |
 | Connectivity | Fresh observer and application logins | Correct endpoint, roles and bounded probe results |
 | Replication | Two senders and probe replay in Chapter 004 lab | Expected primary/standby roles and replicated probe |
 | Change hygiene | Exception register and restored baseline | Test changes removed; production exceptions owned |
@@ -150,7 +155,7 @@ Baseline revisions need the reason, owner, scope, version compatibility, rollbac
 
 ## 9. Official references and next chapter
 
-This chapter uses the latest stable documentation baseline currently published as PostgreSQL 18. Check version-specific fields and privileges for older versions and provider restrictions.
+This curriculum intentionally targets PostgreSQL 18; verify minor builds and provider restrictions against your actual deployment. Check version-specific fields and privileges for older versions and provider restrictions.
 
 - [Setting parameters and configuration layers](https://www.postgresql.org/docs/18/config-setting.html)
 - [pg_settings](https://www.postgresql.org/docs/18/view-pg-settings.html)
@@ -159,5 +164,12 @@ This chapter uses the latest stable documentation baseline currently published a
 - [ALTER SYSTEM](https://www.postgresql.org/docs/18/sql-altersystem.html)
 - [Authentication files](https://www.postgresql.org/docs/18/auth-pg-hba-conf.html)
 - [pg_ctl](https://www.postgresql.org/docs/18/app-pg-ctl.html)
+- [pg_hba_file_rules](https://www.postgresql.org/docs/18/view-pg-hba-file-rules.html)
+- [Predefined monitoring roles](https://www.postgresql.org/docs/18/predefined-roles.html)
+- [COPY](https://www.postgresql.org/docs/18/sql-copy.html)
+- [psql](https://www.postgresql.org/docs/18/app-psql.html)
+- [postgres — candidate configuration check](https://www.postgresql.org/docs/18/app-postgres.html)
+- [SET session configuration](https://www.postgresql.org/docs/18/sql-set.html)
+- [System information functions](https://www.postgresql.org/docs/18/functions-info.html)
 
-**Next:** Chapter 011 — Roles, Ownership, Membership and Least Privilege.
+**Next:** [Chapter 011 — Roles, Ownership, Membership and Least Privilege](011-roles-ownership-membership-and-least-privilege.md).
