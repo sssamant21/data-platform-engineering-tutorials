@@ -1,7 +1,7 @@
 # 026 — Performance Triage and Evidence Collection
 
 Audience: DBRE and SRE only. PostgreSQL 18 baseline.
-Status: authored/static reviewed; PostgreSQL incident-lab execution pending.
+Status: detailed static re-review 2026-12-22; actual PostgreSQL incident-lab execution pending.
 
 [Previous: Monitoring Acceptance](025-prometheus-grafana-and-actionable-alert-acceptance.md) · [Hands-on triage lab](../labs/026-performance-triage-and-evidence-collection-lab.md) · [Master plan](../MASTER-PLAN.md)
 
@@ -21,13 +21,13 @@ Verify the physical PostgreSQL node and its role. A reader endpoint, proxy or fa
 
 ## Collect before changing
 
-The [metadata snapshot](../scripts/026-triage-snapshot.sql) records source identity, selected effective settings, database counters/reset marker, session state/clocks/waits and direct blockers. Query text, parameters, client addresses and application-table reads are excluded.
+The [metadata snapshot](../scripts/026-triage-snapshot.sql) records source identity, selected effective settings, database counters/reset marker, session state/clocks/waits and budgeted direct blocker observations. Version 2 stores exact bigint counters as decimal strings, timestamps with timezone, millisecond ages and explicit unprobed/empty/clipped status. Query text, parameters, client addresses and application-table reads are excluded.
 
-The [lab bundle wrapper](../scripts/026-collect-lab-triage.sh) connects only to the guarded Chapter 004 primary. It uses short read-only SQL, external process deadlines, private directories and explicit collection status. Optional host observations have separate exit records. Missing commands or failed SQL become incomplete evidence, not invented zero values.
+The [lab bundle wrapper](../scripts/026-collect-lab-triage.sh) connects only to the guarded Chapter 004 primary. It delegates to the guarded Python helper, verifies the exact PG18 node/data/HBA path by SCRAM, checks the database OID, version and postmaster epoch in the same read-only observer connection before SQL, and requires effective pg_read_all_stats and pg_read_all_settings privileges. It uses bounded statement/lock/transaction and process deadlines, private directories, file digests and distinct execution/validation status. Optional host observations have separate exit records. Missing commands or failed SQL become incomplete evidence, not invented zero values. A failed or truncated response retains private raw output, but never creates a validated database.json. The observer SQL does not read the fixture or any application relation; it can still wait on catalog or lock-manager activity.
 
 This wrapper is deliberately lab-scoped. Production adaptation requires approved source/role/secret handling and reviewed deployment paths; do not relax its guard to point it at production.
 
-Collect a few snapshots tied to meaningful phases. Repeated high-frequency inspection can compete with the workload. A snapshot is not an atomic photograph of activity, lock state, cumulative counters and host metrics.
+Collect a few snapshots tied to meaningful phases. Repeated high-frequency inspection can compete with the workload. A snapshot is not an atomic photograph of activity, lock state, cumulative counters and host metrics. PostgreSQL snapshot-mode cumulative statistics have a snapshot timestamp that is distinct from the activity observation, blocker calls and host command windows. Clock or source changes invalidate comparisons.
 
 ## Read state before interpreting age
 
@@ -43,7 +43,7 @@ Collect a few snapshots tied to meaningful phases. Repeated high-frequency inspe
 
 query_start is the current or last statement start. Its age is not a running duration when the session is idle. Use state_change for idle age and xact_start for transaction age. backend_start helps distinguish a replacement backend from a reused PID.
 
-When inspecting blockers, walk upstream. A queued strong lock can block later requests; not every direct blocker is a holder of a granted lock. Prepared transactions can appear as PID zero. A limited actor list can omit an upstream node; report that boundary and investigate instead of selecting an unreviewed target.
+When inspecting blockers, walk upstream only with new bounded targeted evidence. pg_blocking_pids can report both hard blockers and queued soft blockers, duplicate client-visible PIDs for parallel queries, the waiting session's own visible PID in some parallel extension-lock cases, or PID zero for a prepared transaction. It briefly requires exclusive access to shared lock-manager state; repeated broad use has overhead. A queued strong lock can block later requests; not every direct blocker is a holder of a granted lock. Prepared transactions can appear as PID zero. A limited actor list or a budgeted lookup can omit an upstream node; report that boundary and investigate instead of selecting an unreviewed target. A list of PIDs is not an authenticated causal graph: the lock and session observations can change between reads, and a PID may be reused. Correlate PID and backend_start and reverify the current graph before any intervention.
 
 ## Build a hypothesis with independent evidence
 
@@ -63,13 +63,13 @@ Host commands run from the lab host's namespace. Container data can reflect a cg
 
 ## Preserve measurement validity
 
-Use Chapter 022's before/after identity and reset checks for cumulative statistics. Use Chapter 023's retained-entry epochs for query rankings. Do not subtract across restart, source changes, selective reset or retention loss.
+Use Chapter 022's before/after identity and reset checks for cumulative statistics. The v2 evidence bundle uses a distinct schema; do not feed it directly into Chapter 022's schema-specific delta tool. Capture through the dedicated collector for that comparison. Use Chapter 023's retained-entry epochs for query rankings. Do not subtract across restart, source changes, selective reset or retention loss.
 
 Collector activity itself contributes to database counters. Background processes and other clients contribute too. Do not infer exact successful application request counts from xact_commit, nor exact bad requests from xact_rollback.
 
-Record missing visibility, truncation and failed collection. The supplied snapshot caps sessions at 50 and blocker IDs per session at 20. It explicitly marks a clipped session cohort; its bounded blocker arrays can require a separate targeted follow-up. A long collection interval can miss a short burst.
+Record missing visibility, truncation and failed collection. The supplied snapshot prioritizes observed active lock waiters, then older transactions, caps the session cohort at 50 and performs at most ten blocker lookups (only observed active Lock waiters). Each lookup retains up to 20 distinct IDs, the distinct count and clipping flag. This caps the exported list, not the amount of locking work or number of raw IDs returned by the underlying function. Null blocker arrays mean not probed (including budget skips); an empty array means the lookup reported no blockers at that moment, which may reflect a changing wait. PID zero is retained rather than discarded. A clipped or unprobed cohort is not a complete blocking graph. A long collection interval can miss a short burst.
 
-Settings shown in an observer are that session's effective values; privileged actors can override some tracking/timing settings. Record workload policies when evaluating a disputed zero or missing series.
+Age fields are derived from a single activity-cohort clock, expressed in milliseconds, and absent when the relevant clock/state is not available or lies after the observation. The validator checks timestamp/age consistency and all collection bounds. Settings shown in an observer are that session's effective values; privileged actors can override some tracking/timing settings. Record workload policies when evaluating a disputed zero or missing series.
 
 ## Decide the next action
 
@@ -81,7 +81,7 @@ Keep one change and one verification question together. Record what was altered,
 
 ## Escalate query-plan analysis safely
 
-A query ranking identifies candidates, not a diagnosis. Review parameters, data skew, row counts, waits and the application operation before inspecting a plan.
+A query ranking identifies candidates, not a diagnosis. Preserve query IDs as signed bigint strings where available; they may be null if computation or visibility is absent. They are not per-invocation or cross-version stable identifiers. Review parameters, data skew, row counts, waits and the application operation before inspecting a plan.
 
 Plain EXPLAIN reports an estimated plan; EXPLAIN ANALYZE executes the statement and has overhead and side effects. Even a read-only transaction is not a universal sandbox for every callable function or external side effect. Chapter 027 supplies the execution safeguards.
 
@@ -101,7 +101,7 @@ Use a short narrative: impact/window, verified source, observations, hypothesis,
 
 Include collection timestamps, timezone, version, node/database identity and any reset/start boundary. Include the relevant sanitized trace/error evidence and host/cgroup/storage scope. Retain SQL text only through a separately approved restricted workflow.
 
-The linked lab produces baseline, held-transaction, blocked-request, active-sleep and recovered bundles. It asks for a defensible lock hypothesis and explicitly rejects “active means CPU saturated.” All mutations are isolated fixture updates followed by rollback.
+The linked lab produces baseline, held-transaction, blocked-request, active-sleep and recovered bundles. It asks for a defensible lock hypothesis and explicitly rejects “active means CPU saturated.” Provisioning/cleanup intentionally creates/drops one tagged fixture; all experimental updates and strong relation locks use owner rollback. The lab_app role already holds UPDATE on the exact fixture, so PostgreSQL 18 permits its ACCESS EXCLUSIVE lock without opening a privileged admin actor.
 
 ## Acceptance and references
 
@@ -109,7 +109,11 @@ Acceptance requires bounded collection status, interpretable partial evidence, a
 
 - [PostgreSQL activity and cumulative statistics](https://www.postgresql.org/docs/18/monitoring-stats.html)
 - [Monitoring activity](https://www.postgresql.org/docs/18/monitoring.html)
+- [Connection/session identity and pg_blocking_pids](https://www.postgresql.org/docs/18/functions-info.html)
+- [Predefined monitoring roles](https://www.postgresql.org/docs/18/predefined-roles.html)
 - [Explicit locks](https://www.postgresql.org/docs/18/explicit-locking.html)
+- [LOCK privileges and transaction behavior](https://www.postgresql.org/docs/18/sql-lock.html)
+- [Client startup and command/exit behavior](https://www.postgresql.org/docs/18/app-psql.html)
 - [Using EXPLAIN](https://www.postgresql.org/docs/18/using-explain.html)
 - [EXPLAIN execution behavior](https://www.postgresql.org/docs/18/sql-explain.html)
 
