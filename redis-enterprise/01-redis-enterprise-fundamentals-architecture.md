@@ -2186,7 +2186,7 @@ Use the version selector in the official documentation to match the installed Re
 - [OSS Cluster API](https://redis.io/docs/latest/operate/rs/clusters/optimize/oss-cluster-api/)
 - [Active-Active databases](https://redis.io/docs/latest/operate/rs/databases/active-active/)
 - [Active-Active application failover](https://redis.io/docs/latest/operate/rs/databases/active-active/develop/app-failover-active-active/)
-- [Redis CLI](https://redis.io/docs/latest/manual/cli/)
+- [Redis CLI](https://redis.io/docs/latest/develop/tools/cli/)
 - [rladmin status](https://redis.io/docs/latest/operate/rs/references/cli-utilities/rladmin/status/)
 - [rladmin info](https://redis.io/docs/latest/operate/rs/references/cli-utilities/rladmin/info/)
 - [Redis Software REST API](https://redis.io/docs/latest/operate/rs/references/rest-api/)
