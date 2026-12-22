@@ -53,43 +53,23 @@ Redis memory pressure
 Memory policy must be engineered together with cache semantics, TTL
 strategy, source capacity, warming, and stampede protection.
 
+**Scope and prerequisites:** [Chapter 02](02-connecting-to-redis-enterprise-clients-endpoints-tls-connection-management.md) for verified TLS, [Chapter 05](05-redis-enterprise-databases-endpoints-configuration.md) for approved administration, [Chapter 11](11-ttl-expiration-cache-freshness-engineering.md) for TTL and the connection helper, [Chapter 15](15-cache-stampede-thundering-herd-source-protection.md) for source protection, and [Chapter 16](16-cache-warming-refresh-ahead-cold-start-engineering.md) for warming. Distinguish self-managed Redis engine memory from Redis Software cluster/database/shard memory limits. The offline model is Python 3.10+ and uses synthetic weights only. Optional live read-only and small disposable-key samples require approved endpoint/role, Redis engine 7+ and redis-py 5.2+ compatible with Chapter 11, verified TLS and supported commands. No shared or production pressure experiments, configuration changes, real source faults, or failover. Active-Active, Flash/Auto Tiering/Flex and newer features have distinct version/topology constraints; do not apply the standard RAM-only model to them.
+
 ------------------------------------------------------------------------
 
 # Part 1 --- Memory Boundary
 
 ## 3. `maxmemory`
 
-Inspect:
+On a self-managed Redis engine, maxmemory is the configured limit used for eviction/admission; maxmemory=0 on a typical 64-bit self-managed engine means no explicit engine maxmemory limit, not zero capacity or unlimited physical RAM. Eviction can run when a command requires memory and large operations can temporarily overshoot; not a hard RSS/container cap. Some buffers (see mem_not_counted_for_evict) are excluded from eviction accounting. With a replication/failover topology the primary handles eviction decisions and resulting deletions propagate, not independent global eviction across all copies.
 
-``` redis
-CONFIG GET maxmemory
-CONFIG GET maxmemory-policy
-INFO memory
-```
-
-In Redis Enterprise, use the supported database configuration and
-administration controls for the deployed version. Do not change
-production memory settings merely to perform this lab.
+For Redis Software, use the Cluster Manager UI or approved GET-only management helper from Chapter 05 to verify the database UID, configured memory size and policy, then correlate per-shard limits/usage. The database memory limit covers primary AND replica shards. Each shard independently reaches its own memory limit and can evict while the aggregate appears healthy. Engine INFO or CONFIG GET, if supported and permitted, are diagnostic observations, not substitutes for management configuration; Redis Software exposes only a subset of CONFIG settings and different INFO fields. Do not change CONFIG SET or configuration at the data plane, use arbitrary CONFIG GET *, or grant admin privilege to app accounts.
 
 ------------------------------------------------------------------------
 
 ## 4. Operational Headroom
 
-Do not plan steady-state operation exactly at the memory boundary.
-
-Headroom absorbs:
-
-``` text
-traffic growth
-larger values
-warming
-temporary duplication
-recovery activity
-application changes
-allocator/process overhead
-```
-
-The correct amount is workload-specific.
+Measure working-set footprint and headroom under normal traffic, bursts, namespace overlap, warm/recovery, persistence fork/copy-on-write, replication buffers, allocator/process overhead, large operations, maintenance and failure-domain relocation. Use independent thresholds for per-shard eviction accounting, database quota and cluster/node/container RAM; no single universal target. Example four primaries with equal illustrative 1,000 MiB per-shard limits and 700/990/300/300 MiB usage have mean utilization 57.25% yet one shard at 99%, before considering replicas or node pressure. Use actual shard limits and node placement, not average key count; measured source capacity must tolerate miss scenarios.
 
 ------------------------------------------------------------------------
 
@@ -97,11 +77,7 @@ The correct amount is workload-specific.
 
 ## 5. Expiration
 
-Expiration is TTL-driven:
-
-``` redis
-SET tutorial:chapter17:ttl:key value EX 60
-```
+Expiration is driven by a key's expiration deadline, including active and passive expiration; physical removal can lag, but an expired key is ineligible for normal reads. PTTL reports remaining milliseconds, -1 persistent, -2 missing. Expiration is not a guarantee of source freshness, which must be measured from authoritative observation (Chapter 11). A successful SET with EX/PX or absolute deadline sets expiration; replacement SET without expiry normally clears existing TTL unless KEEPTTL is used. Commands modifying a value in place may retain TTL. Inspect only approved known synthetic keys, never create training keys in production.
 
 ------------------------------------------------------------------------
 
@@ -113,24 +89,28 @@ An eligible cache key can disappear before its TTL expires.
 
 TTL therefore does not guarantee residency until expiration.
 
+Eviction is removal under the configured capacity policy; both expiration and eviction can create misses, but their counters/reasons differ. Neither TTL nor an eviction policy guarantees availability, strict freshness, or durability.
+
 ------------------------------------------------------------------------
 
 # Part 3 --- Policy Families
 
 ## 7. Common Policies
 
-``` text
-noeviction
-allkeys-lru
-allkeys-lfu
-allkeys-random
-volatile-lru
-volatile-lfu
-volatile-random
-volatile-ttl
-```
+Baseline policies (Redis engine/version compatibility must be verified):
 
-Validate exact behavior against the deployed Redis version.
+| Policy | Candidate population | Selection signal |
+|---|---|---|
+| noeviction | None | Reject eligible memory-growing/allocating commands under pressure |
+| allkeys-lru | All eligible keys | Approximate least recently used |
+| allkeys-lfu | All eligible keys | Approximate least frequently used |
+| allkeys-random | All eligible keys | Random |
+| volatile-lru | Expiring eligible keys | Approximate least recently used |
+| volatile-lfu | Expiring eligible keys | Approximate least frequently used |
+| volatile-random | Expiring eligible keys | Random |
+| volatile-ttl | Expiring eligible keys | Sampled preference for shortest remaining TTL |
+
+Newer engine documentation adds allkeys-lrm and volatile-lrm starting with Redis 8.6 (least recently modified, not read recency). Verify the actual Redis Software release/database engine and supported policies; do not assume availability from the latest generic docs. The model includes both LRM variants for conceptual comparison only. Newer Redis Open Source 8.12 documentation also describes BLESS SET NO-EVICT/related commands for per-key protection (which alters candidate eligibility and allows version-specific overshoot tolerance); these are NOT assumed in the baseline or exercised in this tutorial. Confirm product/mode support and approval before any use. Protected keys still are not durable or immune to expiry/explicit deletion/failure. Redis Software documentation describes volatile-lru as the default for most databases and noeviction for Active-Active; check actual configuration instead of relying on defaults.
 
 ------------------------------------------------------------------------
 
@@ -138,29 +118,13 @@ Validate exact behavior against the deployed Redis version.
 
 ## 8. Behavior
 
-`noeviction` does not remove existing keys simply to make room for a
-memory-growing operation.
-
-When allocation cannot proceed within the configured memory policy,
-memory-growing commands can fail.
+noeviction does not evict existing keys to free room for a command. When the engine is over its applicable memory limit, commands flagged as potentially allocating memory (including some logically small or non-growing updates) may return an OOM error. Reads and many non-allocating operations can still work, but behavior depends on command, topology and platform pressure; do not infer success from a value's small size. Expiration, explicit deletion and failure can still remove keys. This is not data durability, a reservation, or a hard process memory cap.
 
 ------------------------------------------------------------------------
 
 ## 9. Production Consequence
 
-The failure mode becomes:
-
-``` text
-cache population/write fails
-```
-
-instead of:
-
-``` text
-eligible cached data is evicted
-```
-
-The application must handle this explicitly.
+Handle OOM/error responses distinctly from successful writes and from timeouts/unknown replies. Cache population failure after a successful source read is not a source write rollback; return only a still-valid authorized source result if permitted, with the failure recorded. Avoid automatic retry or repeated loads from all callers. For durable/coordination state, fail explicitly and use a separately engineered durable source/queue/fence; noeviction does not make Redis lossless.
 
 ------------------------------------------------------------------------
 
@@ -168,10 +132,7 @@ The application must handle this explicitly.
 
 ## 10. Candidate Population
 
-`allkeys-*` policies can consider keys broadly for eviction.
-
-For a database used purely as a disposable cache, this can align with
-the fact that all cached objects are replaceable.
+allkeys policies admit any eligible key in the policy domain regardless of TTL, except version-specific supported protection mechanisms if configured. Scope is the executing shard, not a perfect global ranking. They are appropriate candidates for a fully disposable cache with explicit source protection. Keys that implement locks, durable receipts, version floors, sessions or queues cannot automatically be treated as disposable simply because they live in Redis; isolate different semantics and budget failure.
 
 ------------------------------------------------------------------------
 
@@ -179,25 +140,13 @@ the fact that all cached objects are replaceable.
 
 ## 11. Candidate Population
 
-`volatile-*` policies select candidates from keys with expiration
-configured.
-
-If many keys lack TTLs, the candidate population differs substantially
-from `allkeys-*`.
+volatile policies consider only eligible keys with a key-level expiration; do not equate hash-field expiration with a whole-key TTL. Non-expiring keys are excluded from that policy's candidate set, but can still be lost for other reasons. If no eligible expiring keys remain, volatile policies behave like noeviction for lack of candidates; when candidates are insufficient a write can still fail after evictions. An overwrite that drops TTL changes candidate coverage, so measure by shard.
 
 ------------------------------------------------------------------------
 
 ## 12. TTL Coverage Risk
 
-Example:
-
-``` text
-80% keys without TTL
-20% keys with TTL
-policy = volatile-lru
-```
-
-Do not select a volatile policy without measuring TTL coverage.
+Example 80% non-expiring keys and 20% TTL keys under volatile-lru: the latter is only 20% by key count, not necessarily 20% by allocated bytes. Track TTL coverage by count AND sampled bytes, by shard and workload, intended vs accidental persistence, and whether remaining evictable bytes suffice for admitted writes. Never fix coverage by blindly adding TTL to stateful keys: obtain the data owner's retention/consistency decision and repair the application or isolate the workload.
 
 ------------------------------------------------------------------------
 
@@ -205,15 +154,7 @@ Do not select a volatile policy without measuring TTL coverage.
 
 ## 13. Concept
 
-LRU approximately favors recently used objects:
-
-``` text
-recent/hot -> stronger survival
-old/cold   -> weaker survival
-```
-
-Redis uses an approximation rather than maintaining a perfect global
-ordering.
+LRU uses approximate last-access recency. The Redis algorithm samples candidates (with a candidate pool in supported versions) rather than maintaining an exact global queue. `maxmemory-samples`, when available for the deployment, affects the approximation/CPU trade-off; do not tune through unsupported data-plane CONFIG. Recent use is not synonymous with high long-term frequency, and reads/diagnostics can affect heat. `OBJECT IDLETIME` is available only for non-LFU policy, subject to product/version; it is not a precise popularity measure. Newer LRM policy distinguishes modification from access (Section 15).
 
 ------------------------------------------------------------------------
 
@@ -221,30 +162,19 @@ ordering.
 
 ## 14. Concept
 
-LFU uses access frequency as a usefulness signal.
-
-``` text
-frequently used -> stronger survival
-rarely used     -> weaker survival
-```
+LFU uses a compact probabilistic logarithmic counter (not total access count) plus decay, and samples candidates similarly to LRU. The documented `lfu-log-factor` and `lfu-decay-time` affect the estimate; default/availability can vary; 0 decay time in the generic engine means no decay. `OBJECT FREQ` returns the logarithmic counter only when an LFU policy is active, nil if missing; it is not raw QPS. Decay adapts to workload changes, but a newly hot key or a burst may not dominate instantly. The lab uses exact synthetic hit counts with a sampled ranking; it is not the Redis logarithmic/decaying algorithm.
 
 ------------------------------------------------------------------------
 
 ## 15. LRU vs. LFU
 
-LRU asks approximately:
+| Policy signal | Useful when | Caution |
+|---|---|---|
+| LRU | Recent access predicts future use | Scans or recency bursts can displace frequently used entries |
+| LFU | Repeated accesses predict useful long-lived demand | Frequency adaptation/decay and approximation affect survival |
+| LRM (Redis 8.6+ when supported) | Modification recency, rather than reads, indicates desired retention | Frequent reads alone do not protect an old modified value |
 
-``` text
-How recently was this used?
-```
-
-LFU asks approximately:
-
-``` text
-How frequently has this been used?
-```
-
-Choose based on workload behavior, not preference.
+Test representative trace, sizes, TTL, source regeneration cost and topology. Hot-key survival is probabilistic for approximate policies; none guarantees a critical key's presence. In an LRM trace with read-heavy hot objects inserted earlier and never updated, hot survival can be worse than LRU; validate workload semantics before choosing.
 
 ------------------------------------------------------------------------
 
@@ -257,14 +187,13 @@ Random eviction does not intentionally preserve hot data.
 It may fit some workloads, but usefulness is not part of candidate
 ranking.
 
+Random chooses candidates without using access frequency or recency; volatile random is restricted to expiring keys. Compare with the same trace, value sizes and seed repetitions instead of one sample. It does not enforce equal byte cost or tenant fairness.
+
 ------------------------------------------------------------------------
 
 ## 17. `volatile-ttl`
 
-TTL-oriented eviction uses remaining expiration information among
-eligible keys.
-
-Do not confuse TTL proximity with application popularity.
+volatile-ttl biases eviction toward shorter remaining TTL among eligible expiring keys; Redis's selection is not a global deterministic earliest-deadline heap. A short TTL may reflect a strict freshness contract rather than low business value, so do not prioritize shorter TTL merely for eviction if that would violate semantics. A missing or persistent key is not an expiring candidate.
 
 ------------------------------------------------------------------------
 
@@ -283,17 +212,15 @@ How expensive is source regeneration?
 What happens if a hot key disappears?
 ```
 
+Also verify Redis Software engine/policy support, mode, replica/copy and per-shard capacity, measured hit benefit/bytes and tenant isolation, critical source-age contracts, fallback/queue budgets and OOM behavior. Choose policy by workload and failure semantics, not a global default.
+
 ------------------------------------------------------------------------
 
 # Part 11 --- Mixed Workloads
 
 ## 19. Avoid Conflicting Semantics
 
-Avoid casually mixing disposable cache entries with state that must
-never be evicted in the same memory-policy domain.
-
-Where practical, separate workloads with different durability and
-eviction requirements.
+Isolate disposable cache from queues, Streams data that is not replayable, write-behind buffers, source receipts, leases, authorization/session state, invalidation/version floors and other non-disposable state with appropriate capacity, durability and failure contracts. A volatile policy is not a hard partition, fairness or a durable guarantee for persistent keys. Even if TTL excludes a key, platform OOM, expiry, deletion, state rollback or failover can lose/regress it; Chapter 13 fences and Chapter 15 leases assume that risk must be handled. Newer per-key eviction protection, if supported, similarly does not replace independent isolation or recovery.
 
 ------------------------------------------------------------------------
 
@@ -312,16 +239,13 @@ latency
 eviction pressure
 ```
 
+A single large insertion may need multiple victims and generate latency/eviction spikes while reducing useful hit ratio. Use payload-size/collection cardinality guardrails and source-cost/benefit allocation before caching. Compression/decomposition must preserve data contracts and account for CPU/network costs; measure bytes rather than counting keys.
+
 ------------------------------------------------------------------------
 
 ## 21. Inspect a Known Key
 
-``` redis
-MEMORY USAGE tutorial:chapter17:sample
-```
-
-Do not perform broad expensive keyspace analysis in production without
-planning.
+For a known approved key only, use MEMORY USAGE with bounded sampling (default 5 nested values; SAMPLES 0 visits all nested values and may be expensive). The reported RAM includes key/value administrative overhead and allocations under the engine's encoding; it is not total database/node overhead or replicated size. Nil means missing, not zero usage. Active-Active may include CRDB overhead. Use representative distribution, not single samples. Optional Section 39 uses two synthetic values in an exclusive disposable database; don't expose real key names, values or tenant identifiers.
 
 ------------------------------------------------------------------------
 
@@ -341,25 +265,15 @@ repeat
 Symptoms include high evictions, high misses, high cache writes, and
 poor hit ratio.
 
+Track repeated regeneration of same authorized logical cohort, cache writes/evictions, useful hit rate and source cost. High evictions without harmful miss/source effects may be expected for a bounded cache; do not declare incident solely on a lifetime counter.
+
 ------------------------------------------------------------------------
 
 # Part 14 --- Thrashing
 
 ## 23. Working Set Exceeds Capacity
 
-When the active working set is larger than effective cache capacity,
-useful objects can continuously displace one another.
-
-Potential responses include:
-
-``` text
-increase appropriate capacity
-reduce value size
-cache fewer low-value objects
-improve TTL strategy
-review eviction policy
-split workloads
-```
+Compare effective capacity in bytes by shard (after realistic overhead and replicas) with the active workload over an observation horizon, including size skew and namespace overlap. Example 300,000 representative entries × 2 KiB ≈ 585.94 MiB primary footprint estimate; one replica per primary ≈ 1,171.88 MiB of two copies before additional overhead/headroom. Consider hot/shard skew, modules, replication and node capacity. Optimize candidate usefulness, avoid low-value population, reduce oversized values, redesign keys/shards or right-size after measured validation; changing policy alone cannot make an oversized working set fit. See Section 48 for the bounded synthetic cycling case.
 
 ------------------------------------------------------------------------
 
@@ -378,25 +292,15 @@ memory pressure
 
 This is an application/source incident as well as a Redis incident.
 
+Model feedback with actual source attempts (foreground, retry, warm, refresh), end-to-end errors/latency and admitted concurrency; stop low-value background load, preserve source reserve and investigate per-shard pressure.
+
 ------------------------------------------------------------------------
 
 # Part 16 --- Source Protection
 
 ## 25. Hot-Key Eviction
 
-A hot key disappearing through eviction can create the same regeneration
-stampede described in Chapter 15.
-
-Use where appropriate:
-
-``` text
-single-flight
-source concurrency limits
-rate limiting
-backoff/jitter
-circuit breaking
-bounded stale behavior
-```
+Treat evicted keys as ordinary misses, not a reason to bypass source controls. Coalesce requests as in Chapter 15, enforce independent fleet rate/concurrency and deadlines, bound retries and use stale only under an approved hard-age contract. Leases/fences can themselves be evicted or rolled back, so lost/ambiguous ownership and missing version state must be handled conservatively; no guarantee of one source load under faults. Avoid caching strict-current clinical or authorization decisions without validated authority.
 
 ------------------------------------------------------------------------
 
@@ -419,61 +323,27 @@ Redis latency
 
 Pause warming if it merely creates churn.
 
+Use Chapter 16's bounded candidate batches, observed health and abort/reset conditions; do not generate unconditional writes/TTL extensions merely to suppress eviction. Keep refresh/warm traffic inside total source budget and pause on shard-level risk.
+
 ------------------------------------------------------------------------
 
 # Part 18 --- Observability
 
 ## 27. `INFO memory`
 
-``` redis
-INFO memory
-```
-
-Useful fields may include:
-
-``` text
-used_memory
-used_memory_human
-used_memory_rss
-used_memory_peak
-maxmemory
-maxmemory_policy
-mem_fragmentation_ratio
-```
-
-Interpret them against the deployed version and allocator.
+**Engine diagnostic commands** (only approved, scoped endpoints with supported fields): INFO memory, INFO stats and optionally MEMORY STATS. Useful engine metrics: used_memory (allocator-reported), used_memory_rss (OS resident), used_memory_peak, maxmemory, maxmemory_policy, mem_not_counted_for_evict, allocator_allocated/active/resident, allocator_frag_ratio/bytes and lazyfree_pending_objects. For a positive self-managed engine maxmemory, an illustrative eviction-accounted fraction is (used_memory − mem_not_counted_for_evict) / maxmemory when both fields are coherent. This is not a database-quota percentage, a memory-cap proof or host utilization. maxmemory=0/unknown and absent/inconsistent metrics mean the fraction is unavailable. Redis Software INFO fields/multiplexing differ; prefer database/shard/host monitoring and approved management configuration. Never dump all INFO sections or raw config into shared tickets.
 
 ------------------------------------------------------------------------
 
 ## 28. `INFO stats`
 
-``` redis
-INFO stats
-```
-
-Important signals:
-
-``` text
-evicted_keys
-expired_keys
-keyspace_hits
-keyspace_misses
-```
-
-Use rates over time, not only lifetime counters.
+Counters evicted_keys, expired_keys, keyspace_hits and keyspace_misses are useful engine signals. Establish exact scope and primary/shard identity, version and reset handling. Redis Software Cluster Manager and Prometheus metrics have database/shard/node/role scope and version-specific names; use the documented collector queries, not invented metric names. Do not sum primary and replica processes indiscriminately or mix incompatible aggregation and reset boundaries. Pair with errors (including OOM), write attempts vs confirmed population and request outcomes.
 
 ------------------------------------------------------------------------
 
 ## 29. Hit Ratio
 
-Conceptually:
-
-``` text
-hit ratio = hits / (hits + misses)
-```
-
-Application-level cache metrics are also important because Redis
-counters may represent multiple behaviors.
+For a comparable engine interval, hit ratio = Δhits / (Δhits + Δmisses) when denominator > 0. A zero denominator is unavailable, not 100% or 0%. Aggregate sums of comparable counter deltas before calculating ratios; never average percentages without weights. Engine keyspace counters include operations other than application cache lookups, e.g. missing EXISTS; distinct application outcomes include eligible fresh/approved stale/negative hit, miss, invalid/expired, cache error and admission reject. Track source attempts/cost and freshness separately; no raw key/tenant labels. Hit ratio alone may hide rejected work or expensive misses.
 
 ------------------------------------------------------------------------
 
@@ -481,16 +351,7 @@ counters may represent multiple behaviors.
 
 ## 30. Convert Counters to Rates
 
-A lifetime `evicted_keys` value does not tell you whether pressure is
-active now.
-
-Measure:
-
-``` text
-delta(evicted_keys) / time
-```
-
-Correlate with misses, source QPS, memory, and latency.
+Compute rates as nonnegative counter delta / actual elapsed seconds for the same scope/identity. Example 300 additional evictions in 60 seconds = 5/sec. If restart/reset/failover, decreasing counters, missing telemetry or changed scope/config invalidates an interval, discard it or use the documented reset-aware time-series method on stable labels; an unnoticed reset can be hidden by later increases. Never take absolute differences or report missing counters as zero. Correlate per-shard eviction rate and source QPS/latency with expiration, retries, load, write errors and hit ratio.
 
 ------------------------------------------------------------------------
 
@@ -498,21 +359,7 @@ Correlate with misses, source QPS, memory, and latency.
 
 ## 31. Different Concepts
 
-Logical Redis allocation and process RSS are not identical.
-
-Review:
-
-``` text
-used memory
-RSS
-allocator metrics
-fragmentation
-recent peak
-recent deletes/evictions
-platform memory limit
-```
-
-Do not diagnose fragmentation from one ratio alone.
+Process RSS includes allocator resident pages and non-allocator overhead; `mem_fragmentation_ratio` is RSS/used_memory, not pure allocator fragmentation. For allocator context compare active vs allocated and their byte difference, resident vs active, RSS overhead, peak and recent deletes, persistence/COW, container/host memory and swapping. A high ratio on a small dataset is not automatically problematic. UNLINK removes names quickly but reclaim can be asynchronous; inspect pending lazy frees and RSS trends. Do not run MEMORY PURGE, active-defrag toggles, process restarts, host changes, or large deletes as blanket fixes without incident-specific approval.
 
 ------------------------------------------------------------------------
 
@@ -520,19 +367,7 @@ Do not diagnose fragmentation from one ratio alone.
 
 ## 32. Redis Is Not the Only Boundary
 
-Consider:
-
-``` text
-database memory limit
-process overhead
-container limit
-host memory
-OS requirements
-replication/persistence overhead
-agents
-```
-
-Platform OOM behavior is different from normal Redis eviction.
+Separate engine eviction limit, Redis Software database quota (replica inclusive), per-shard allocation, physical node/container limits and overall cluster/failure-domain capacity. Redis Software UI used memory includes replicas and flash where enabled; documented exclusions include fragmentation, some replication buffers, Lua and COW overhead; some metrics missing during migration. Check node free RAM, replication buffer, persistence fork, agents, maintenance/relocation and actual OOM events. Platform pressure can cause rejection, migration, replica/process termination and availability risk independent of normal eviction. Active-Active has additional CRDT/backlog overhead: current Redis Software docs describe eviction starting around 80% of a shard limit with heuristics that may defer it until limit, and propagation/reclamation issues under partition; not a universal alarm threshold or guaranteed trigger. Active-Active with Auto Tiering does not support data eviction policies per current docs. Review exact version/mode; the lab models standard single-primary RAM behavior only.
 
 ------------------------------------------------------------------------
 
@@ -540,43 +375,13 @@ Platform OOM behavior is different from normal Redis eviction.
 
 ## 33. Safety
 
-Perform pressure experiments only on an isolated disposable Redis
-instance or dedicated training database.
-
-Do not change `maxmemory` or eviction policy on a shared production
-database for this lab.
+Three distinct scopes: (1) the default executable offline pressure simulation, with no real memory pressure, network or Redis; (2) optional read-only engine diagnostic on an explicitly approved, supported stable endpoint and (3) optional small size comparison only on an exclusive disposable database with measured headroom and administrator approval. No live pressure script is supplied. Live pressure/eviction acceptance requires a separate isolated instance or dedicated training cluster with no shared resource exposure, a reviewed bounded workload and abort/cleanup plan. Never reduce a production limit or change eviction policy to reproduce the incident. No real failover, Redis source calls, shared key enumeration or credentials in scripts.
 
 ------------------------------------------------------------------------
 
 ## 34. Prerequisites
 
-``` bash
-python -m pip install redis
-```
-
-Windows CMD:
-
-``` cmd
-set REDIS_HOST=localhost
-set REDIS_PORT=6379
-set REDIS_PASSWORD=
-```
-
-PowerShell:
-
-``` powershell
-$env:REDIS_HOST="localhost"
-$env:REDIS_PORT="6379"
-$env:REDIS_PASSWORD=""
-```
-
-Linux/macOS:
-
-``` bash
-export REDIS_HOST=localhost
-export REDIS_PORT=6379
-export REDIS_PASSWORD=''
-```
+Offline: Python 3.10+ standard library; save `eviction_lab.py` in a temporary local directory. No dependencies or Redis connection. The optional live examples use `ttl_connection.py` from [Chapter 11](11-ttl-expiration-cache-freshness-engineering.md): an approved redis-py 5.2+ version, interactive credential prompt, CA and hostname validation, finite connect/socket timeouts and no retries. Use an explicitly approved read-only diagnostic account and a separate least-privilege disposable write account (only exact approved lab namespace, SET, MEMORY USAGE, PTTL, UNLINK, EXISTS and PING as applicable). Independently verify database UID, endpoint, mode, version and scope; PING alone is not identity. No default localhost/password exposure or disabled TLS. If INFO fields/commands are unsupported, stop the optional example and use version-appropriate authorized management metrics; do not grant broad administrative access. No actual live verification was performed.
 
 ------------------------------------------------------------------------
 
@@ -584,121 +389,236 @@ export REDIS_PASSWORD=''
 
 ## 35. Inspect
 
-``` redis
-CONFIG GET maxmemory
-CONFIG GET maxmemory-policy
-INFO memory
-INFO stats
-```
-
-If `CONFIG` is restricted, use the approved Redis Enterprise
-administration interface.
+For Redis Software record exact database identity/mode/engine, configured quota/policy via Cluster Manager or Chapter 05 approved projected GET-only management helper; capture per-shard limit/usage and placement, primary/replica roles, host/node RAM, source headroom, baseline Redis/app/source latency/errors and telemetry window. Do not infer quota or configuration from proxy INFO. On a stable self-managed/single-engine-compatible diagnostic endpoint, optional Section 41 samples compatible INFO server, memory and stats; if the endpoint cannot prove stable single-process metric scope or fields are unavailable, use approved platform monitoring. All diagnostics are read-only; no CONFIG SET or RESETSTAT.
 
 ------------------------------------------------------------------------
 
 # Part 24 --- Create Hot and Cold Data
 
-## 36. `chapter17_memory_lab.py`
+## 36. Create `eviction_lab.py`
+
+The dependency-free model uses bounded virtual bytes and time, no payload allocation, 128-item catalog, seeded random candidate sampling, simplified raw hit counts for LFU (no probabilistic log counter/decay), and modification time for version-gated LRM comparison. A fixed catalog bound is a separate teaching limit. Expiration removes eligible logical entries before modeled writes, and byte preflight rejects attempts with insufficient eligible bytes without partial eviction (real Redis may evict before a failing operation and can overshoot). Writes use synthetic weights rather than encoding/allocation, not actual Redis MEMORY USAGE. TTL uses virtual ticks, not real seconds or source timestamps. No server policy config, protected-key feature, actual replicas/shards, asynchronous reclamation, hardware or source are simulated. Use this to reason about policy families and pressure, not to predict exact engine outcomes.
 
 ``` python
-import os
+"""Offline teaching model of policy trade-offs, not the Redis engine."""
+from dataclasses import dataclass
+from collections import Counter
 import random
-import redis
+import re
 
-HOST = os.getenv("REDIS_HOST", "localhost")
-PORT = int(os.getenv("REDIS_PORT", "6379"))
-PASSWORD = os.getenv("REDIS_PASSWORD") or None
-
-r = redis.Redis(
-    host=HOST,
-    port=PORT,
-    password=PASSWORD,
-    decode_responses=True,
+POLICIES = (
+    "noeviction", "allkeys-lru", "allkeys-lfu", "allkeys-random",
+    "volatile-lru", "volatile-lfu", "volatile-random", "volatile-ttl",
+    "allkeys-lrm", "volatile-lrm",
 )
 
-PREFIX = "tutorial:chapter17:"
-HOT = PREFIX + "hot:"
-COLD = PREFIX + "cold:"
-LARGE = PREFIX + "large:"
+def require(ok, label):
+    if not ok:
+        raise RuntimeError(label)
 
+@dataclass
+class Item:
+    weight: int
+    deadline: int | None
+    access: int
+    modified: int
+    hits: int = 0
 
-def populate():
-    payload = "x" * 4096
+class Cache:
+    """Virtual time; exact integer weights, sampled rank, simplified LFU."""
+    def __init__(self, budget, policy, seed=0, samples=5):
+        if (type(budget) is not int or not 1 <= budget <= 1_048_576
+                or policy not in POLICIES or type(samples) is not int
+                or not 1 <= samples <= 128):
+            raise ValueError("invalid bounded model parameters")
+        self.budget, self.policy, self.samples = budget, policy, samples
+        self.rng = random.Random(seed)
+        self.time = 0
+        self.items = {}
+        self.used = 0
+        self.stats = Counter()
 
-    for i in range(1, 101):
-        r.set(
-            f"{HOT}{i}",
-            payload,
-            ex=600 + random.randint(0, 120),
-        )
+    @staticmethod
+    def key_ok(key):
+        if not isinstance(key, str) or not re.fullmatch(r"[a-z0-9_-]{1,32}",key):
+            raise ValueError("synthetic key required")
 
-    for i in range(1, 1001):
-        r.set(
-            f"{COLD}{i}",
-            payload,
-            ex=600 + random.randint(0, 120),
-        )
+    def advance(self, ticks=1):
+        if type(ticks) is not int or not 0 <= ticks <= 1_000_000:
+            raise ValueError("invalid virtual time increment")
+        self.time += ticks
+        self.expire()
 
+    def remove(self, key, reason):
+        self.used -= self.items.pop(key).weight
+        self.stats[reason] += 1
 
-def make_hot():
-    for _ in range(100):
-        for i in range(1, 101):
-            r.get(f"{HOT}{i}")
+    def expire(self):
+        for key in list(self.items):
+            deadline = self.items[key].deadline
+            if deadline is not None and deadline <= self.time:
+                self.remove(key, "expired")
 
+    def get(self, key):
+        self.key_ok(key)
+        self.advance()
+        if key not in self.items:
+            self.stats["misses"] += 1
+            return False
+        item = self.items[key]
+        item.access = self.time
+        item.hits += 1
+        self.stats["hits"] += 1
+        return True
 
-def create_large_values():
-    payload = "L" * (1024 * 1024)
+    def contains(self, key):
+        # Observational probe for the synthetic model; no access update.
+        self.key_ok(key)
+        self.expire()
+        return key in self.items
 
-    for i in range(1, 6):
-        r.set(f"{LARGE}{i}", payload, ex=600)
+    def eligible(self, key, protected_key):
+        return (key != protected_key and self.policy != "noeviction"
+                and (not self.policy.startswith("volatile-")
+                     or self.items[key].deadline is not None))
 
+    def choose(self, candidates):
+        if self.policy.endswith("-random"):
+            return self.rng.choice(candidates)
+        sample = self.rng.sample(candidates, min(self.samples,len(candidates)))
+        if self.policy.endswith("-lru"):
+            score = lambda k: (self.items[k].access,k)
+        elif self.policy.endswith("-lrm"):
+            score = lambda k: (self.items[k].modified,k)
+        elif self.policy.endswith("-lfu"):
+            score = lambda k: (self.items[k].hits,self.items[k].access,k)
+        elif self.policy == "volatile-ttl":
+            score = lambda k: (self.items[k].deadline,k)
+        else:
+            raise RuntimeError("no eligible eviction policy")
+        return min(sample,key=score)
 
-def report():
-    mem = r.info("memory")
-    stats = r.info("stats")
+    def put(self, key, weight, ttl=None):
+        """Replace entry, or admit new weight; return explicit modeled result."""
+        self.key_ok(key)
+        if (type(weight) is not int or not 1 <= weight <= 1_048_576
+                or (ttl is not None and
+                    (type(ttl) is not int or not 1 <= ttl <= 1_000_000))):
+            raise ValueError("invalid weight/TTL")
+        self.advance()
+        old = self.items.get(key)
+        need = max(0,self.used-(old.weight if old else 0)+weight-self.budget)
+        self.stats["write_attempts"] += 1
+        if weight > self.budget or (old is None and len(self.items) >= 128):
+            self.stats["rejected"] += 1
+            return "rejected"
+        candidates = [k for k in self.items if self.eligible(k,key)]
+        # Deliberate teaching simplification: preflight available bytes to
+        # avoid partial eviction on rejected writes. Real Redis can evict
+        # keys even when a subsequent allocation/write fails.
+        if need > sum(self.items[k].weight for k in candidates):
+            self.stats["rejected"] += 1
+            return "rejected"
+        while need > 0:
+            victim = self.choose(candidates)
+            candidates.remove(victim)
+            need -= self.items[victim].weight
+            self.remove(victim,"evicted")
+        if old is not None:
+            self.used -= old.weight
+        deadline = None if ttl is None else self.time+ttl
+        self.items[key] = Item(weight,deadline,self.time,self.time,
+                               old.hits if old else 0)
+        self.used += weight
+        self.stats["published"] += 1
+        require(0 <= self.used <= self.budget,"weight accounting")
+        return "published"
 
-    print("used_memory_human:", mem.get("used_memory_human"))
-    print("maxmemory        :", mem.get("maxmemory"))
-    print("policy           :", mem.get("maxmemory_policy"))
-    print("evicted_keys     :", stats.get("evicted_keys"))
-    print("expired_keys     :", stats.get("expired_keys"))
-    print("keyspace_hits    :", stats.get("keyspace_hits"))
-    print("keyspace_misses  :", stats.get("keyspace_misses"))
+    def invariant(self):
+        return (0 <= self.used <= self.budget
+                and self.used == sum(x.weight for x in self.items.values())
+                and len(self.items) <= 128)
 
+def trial(policy,seed):
+    # 10 hot + 30 cold + 20 new keys, equal byte weights.
+    # No expiration within trial. Identical trace, seeded victim selection.
+    cache = Cache(40*1024,policy,seed)
+    hot = [f"hot{i}" for i in range(10)]
+    cold = [f"cold{i}" for i in range(30)]
+    for k in hot+cold:
+        require(cache.put(k,1024,10000)=="published","initial fill")
+    for _ in range(5):
+        for k in hot:
+            require(cache.get(k),"warm hot")
+    for i in range(20):
+        cache.put(f"new{i}",1024,10000)
+    hot_survive = sum(cache.contains(k) for k in hot)
+    cold_survive = sum(cache.contains(k) for k in cold)
+    return hot_survive,cold_survive,cache.stats["evicted"],cache.stats["rejected"]
+
+def churn(budget):
+    # Repeated cycle, deliberately exact ranking by sampling whole population.
+    c = Cache(budget,"allkeys-lru",samples=128)
+    source = 0
+    for _ in range(3):
+        for i in range(12):
+            key = f"k{i}"
+            if not c.get(key):
+                source += 1  # synthetic source attempt, no real source
+                c.put(key,1024,10000)
+    return source,c.stats["evicted"],c.stats["hits"]
+
+def demo():
+    print("Policy                 hot/10  cold/30  evict  reject")
+    # Repeat to show expected population trends, not per-key guarantees.
+    for policy in POLICIES:
+        trials = [trial(policy,seed) for seed in range(20)]
+        means = [sum(row[i] for row in trials)/len(trials) for i in range(4)]
+        print(f"{policy:22} {means[0]:6.2f} {means[1]:8.2f} {means[2]:6.1f} {means[3]:7.1f}")
+    c = Cache(2048,"volatile-lru",samples=128)
+    require(c.put("persistent",1024)=="published","persistent fill")
+    require(c.put("ttl",1024,100)=="published","TTL fill")
+    require(c.put("new",1024)=="published","evict only TTL candidate")
+    require(c.contains("persistent") and not c.contains("ttl"),"candidate scope")
+    require(c.put("blocked",1024,100)=="rejected","candidate exhaustion")
+    require(c.invariant(),"volatile invariant")
+    c = Cache(1024,"noeviction")
+    require(c.put("ttl",1024,2)=="published","expiring fill")
+    require(c.put("other",1024,20)=="rejected","full cache")
+    c.advance(1)
+    require(c.stats["expired"]==1 and c.stats["evicted"]==0,"expiration distinct")
+    require(c.put("other",1024,20)=="published","expired space available")
+    tight,roomy = churn(8*1024),churn(12*1024)
+    require(tight==(36,28,0) and roomy==(12,0,24),"working set model")
+    print("Volatile exhaustion, expiration and noeviction checks passed")
+    print(f"12-key cycle: tight source/evict/hit={tight}; fitting={roomy}")
 
 if __name__ == "__main__":
-    print("PING:", r.ping())
-    populate()
-    make_hot()
-    report()
-
-    sample = f"{HOT}1"
-    print("Sample memory:", r.memory_usage(sample))
-    print("Sample TTL   :", r.ttl(sample))
+    demo()
 ```
 
 ------------------------------------------------------------------------
 
 ## 37. Run
 
+Run the offline simulation:
+
 ``` bash
-python chapter17_memory_lab.py
+python eviction_lab.py
 ```
 
-Expected pattern:
+It prints population survival averaged over 20 seeded trials per policy (10 hot, 30 cold, 20 new), modeled evictions and rejected writes. Representative verified results from the supplied run:
 
-``` text
-PING: True
-used_memory_human: ...
-maxmemory        : ...
-policy           : ...
-evicted_keys     : ...
-expired_keys     : ...
-keyspace_hits    : ...
-keyspace_misses  : ...
-Sample memory: ...
-Sample TTL   : ...
-```
+| Modeled policy | Hot survivors / 10 | Cold survivors / 30 | Evicted | Rejected |
+|---|---:|---:|---:|---:|
+| noeviction | 10.00 | 30.00 | 0 | 20 |
+| allkeys-lru | 9.05 | 11.05 | 20 | 0 |
+| allkeys-lfu | 10.00 | 11.05 | 20 | 0 |
+| allkeys-random | 6.05 | 17.70 | 20 | 0 |
+| volatile-ttl | 1.30 | 18.80 | 20 | 0 |
+| allkeys-lrm | 1.30 | 18.80 | 20 | 0 |
+
+All seed entries have TTL during this comparison, so allkeys and corresponding volatile results coincide in the model. Earlier-inserted hot objects are read repeatedly but not modified; shorter remaining TTL and old modification time are poor proxies for hotness in this trace. These are **synthetic model means**, not engine statistics or a recommended policy ranking. Python random implementation/version may affect exact results; do not treat equality to the rounded table as a real engine acceptance criterion. The model separately asserts volatile exhaustion, expiration/noeviction and the cycling workload: 36 source attempts, 28 evictions, 0 hits with capacity for 8 versus 12 attempts, 0 evictions, 24 hits with capacity for 12 equal-size objects.
 
 ------------------------------------------------------------------------
 
@@ -706,11 +626,7 @@ Sample TTL   : ...
 
 ## 38. Use `SCAN`
 
-``` bash
-redis-cli --scan --pattern 'tutorial:chapter17:*'
-```
-
-Avoid `KEYS *` on large production keyspaces.
+Offline inspection uses Cache.contains, an explicit non-touching synthetic helper, not a Redis command. Real Redis SCAN is not a consistent snapshot, COUNT is a hint, duplicates may occur, and multi-shard/proxy scope must be verified; never infer missing keys or exact cardinality from a partial scan. For any approved read-only production audit use the bounded aggregate-only Chapter 11 approach, not unscoped SCAN/KEYS or raw identifier logging. The optional live demo uses known exact run-owned keys only and does not scan.
 
 ------------------------------------------------------------------------
 
@@ -718,14 +634,7 @@ Avoid `KEYS *` on large production keyspaces.
 
 ## 39. Create Large Samples
 
-Call `create_large_values()` in the isolated lab and compare:
-
-``` redis
-MEMORY USAGE tutorial:chapter17:large:1
-MEMORY USAGE tutorial:chapter17:hot:1
-```
-
-This demonstrates why key count alone is not a memory-capacity metric.
+For the optional size-only experiment, use the separate Section 41 script `--size-demo` mode. It attempts at most two NX EX creations in a fresh run namespace: 1 KiB and 16 KiB payload (17 KiB total payload, not total physical overhead), measures their MEMORY USAGE with SAMPLES 5 and PTTL, and only cleans up confirmed keys. No pressure or policy changes. Compare measured allocations, not a predefined 16× memory ratio; encoding and overhead can differ. Requires exclusive disposable DB, approved headroom and write scope. The reviewer executed only a mock client; actual memory measurements pending.
 
 ------------------------------------------------------------------------
 
@@ -733,60 +642,162 @@ This demonstrates why key count alone is not a memory-capacity metric.
 
 ## 40. Dedicated Configuration
 
-Conceptual disposable configuration:
-
-``` text
-maxmemory 64mb
-maxmemory-policy allkeys-lru
-```
-
-Do not apply these values to an existing environment.
+No live pressure configuration is included. A later acceptance exercise requires a separate approved disposable training environment with explicit isolation and independently verified physical headroom; administrator creates the dedicated database/engine using supported product controls and preselects one policy/limit. Record exact quota, per-shard limits, replica overhead, memory baseline, total permitted payload/bytes/operations/duration, maximum value size, worker count, rate, timeout, stage-specific stop/abort thresholds and cleanup procedure. Verify no customers, real source, shared state or concurrent writers. Start with low traffic, one bounded page of unique synthetic entries; never size the pressure workload from a guessed small limit such as 64 MiB. Stop on unexpected OOM/eviction scope, errors, host risk, unconfirmed writes or missing telemetry. Re-provision fresh isolated cohort for each policy; no in-place changes to production or shared DB. If the approved finite budget cannot reach the boundary, report inconclusive; do not keep increasing it.
 
 ------------------------------------------------------------------------
 
 # Part 28 --- Pressure Generator
 
-## 41. `chapter17_pressure.py`
+## 41. Optional `live_memory_lab.py` — Read-only inspection and tiny size sample
+
+Save the following optional script alongside the Chapter 11 `ttl_connection.py` helper. The default invocation requires an explicit mode. The read-only mode makes two bounded samples of server, memory and stats with a one-second pause. It refuses missing/invalid required fields, unknown policy, unstable run identity, counter decrease or changed limits; missing optional fields/zero denominators remain null. It uses stable engine scope, not arbitrary Redis Software proxy aggregation. A run_id check cannot itself prove that a proxy's fields came from the same engine; verify topology and metric provenance first. Counters may reset and then exceed prior values, so checks are not exhaustive. INFO fields vary with version/mode. Do not use this script to set alerts from a one-second sample; use version-aware platform telemetry on labeled stable series. No raw identity or configuration payload is logged.
+
+The separate size-demo mode requires a different disposable-purpose confirmation and independently approved spare capacity; it makes at most 2 writes with NX and 120-second TTL, checks positive allocations/remaining TTL, and cleans confirmed exact keys only. It is not a pressure generator. Unknown write/cleanup outcomes require isolation and administrator reconciliation; no retry, delete-by-pattern, or global flush.
 
 ``` python
-import os
-import redis
+"""Optional read-only INFO sample or tiny exclusive-disposable size demo."""
+import math
+import re
+import sys
+import time
+import uuid
 
-HOST = os.getenv("REDIS_HOST", "localhost")
-PORT = int(os.getenv("REDIS_PORT", "6379"))
-PASSWORD = os.getenv("REDIS_PASSWORD") or None
+from ttl_connection import connect_approved
 
-r = redis.Redis(
-    host=HOST,
-    port=PORT,
-    password=PASSWORD,
-    decode_responses=False,
-)
+MEMORY = ("used_memory","used_memory_rss","used_memory_peak","maxmemory")
+OPTIONAL = ("mem_not_counted_for_evict","allocator_allocated",
+            "allocator_active","allocator_resident","lazyfree_pending_objects")
+COUNTERS = ("evicted_keys","expired_keys","keyspace_hits","keyspace_misses")
+POLICIES = ("noeviction","allkeys-lru","allkeys-lfu","allkeys-random",
+            "volatile-lru","volatile-lfu","volatile-random","volatile-ttl",
+            "allkeys-lrm","volatile-lrm")
 
-PREFIX = b"tutorial:chapter17:pressure:"
-VALUE = b"x" * (64 * 1024)
+def integer(value, label):
+    if type(value) is not int or value < 0:
+        raise RuntimeError("missing or invalid numeric field: "+label)
+    return value
 
-for i in range(100000):
-    key = PREFIX + str(i).encode()
+def identity(server):
+    value = server.get("run_id")
+    if (not isinstance(value,str) or not re.fullmatch(r"[0-9a-f]{40}",value)):
+        raise RuntimeError("unsupported or missing INFO server identity")
+    return value,integer(server.get("uptime_in_seconds"),"uptime_in_seconds")
 
+def project(client, clock=time.monotonic):
+    start = clock()
+    first = identity(client.info("server"))
+    mem,stats = client.info("memory"),client.info("stats")
+    second = identity(client.info("server"))
+    end = clock()
+    if first[0] != second[0] or second[1] < first[1] or not 0 <= end-start <= 3:
+        raise RuntimeError("identity changed or sample exceeded 3-second window")
+    values = {k:integer(mem.get(k),k) for k in MEMORY}
+    for k in OPTIONAL:
+        values[k] = integer(mem[k],k) if k in mem else None
+    policy = mem.get("maxmemory_policy")
+    if policy not in POLICIES:
+        raise RuntimeError("missing or unrecognized policy")
+    values["maxmemory_policy"] = policy
+    counts = {k:integer(stats.get(k),k) for k in COUNTERS}
+    return second,end,values,counts
+
+def compare(before,after):
+    ident0,t0,mem0,c0 = before
+    ident1,t1,mem1,c1 = after
+    dt = t1-t0
+    if (ident0[0] != ident1[0] or ident1[1] < ident0[1]
+            or not math.isfinite(dt) or not 0 < dt <= 30):
+        raise RuntimeError("identity/time discontinuity; discard interval")
+    if any(mem0[k] != mem1[k] for k in ("maxmemory","maxmemory_policy")):
+        raise RuntimeError("memory configuration changed; discard interval")
+    if any(c1[k] < c0[k] for k in COUNTERS):
+        raise RuntimeError("counter decreased; discard interval")
+    delta = {k:c1[k]-c0[k] for k in COUNTERS}
+    total = delta["keyspace_hits"]+delta["keyspace_misses"]
+    result = {"interval_seconds":dt,
+              "hit_ratio":delta["keyspace_hits"]/total if total else None,
+              "rates_per_second":{k:delta[k]/dt for k in COUNTERS},
+              "memory_bytes_and_policy":mem1}
+    # Illustrative standalone engine eviction accounting, not Enterprise
+    # database quota or physical memory. Do not infer from missing fields.
+    excluded = mem1["mem_not_counted_for_evict"]
+    limit = mem1["maxmemory"]
+    result["engine_eviction_accounted_fraction"] = (
+        (mem1["used_memory"]-excluded)/limit
+        if limit>0 and excluded is not None and excluded <= mem1["used_memory"]
+        else None)
+    return result
+
+def read_only(client):
+    before = project(client)
+    time.sleep(1)
+    after = project(client)
+    import json
+    print(json.dumps(compare(before,after),indent=2,allow_nan=False))
+    # A zero denominator or unavailable field remains null, not zero.
+
+def size_demo(client):
+    # No pressure generation: 2 SET attempts, <=17 KiB payload in total.
+    # Exclusive disposable DB and approved headroom are prerequisites.
+    run_id = uuid.uuid4().hex
+    base = "tutorial:chapter17:"+run_id+":"
+    created = []
+    uncertain = False
     try:
-        r.set(key, VALUE, ex=900)
-    except redis.RedisError as exc:
-        print("Write failed at", i, repr(exc))
-        break
+        for label,n in (("small",1024),("large",16384)):
+            key = base+label
+            uncertain = True
+            reply = client.set(key,b"x"*n,nx=True,ex=120)
+            if reply is None or reply is False:
+                uncertain = False
+                raise RuntimeError("unexpected key collision; stop")
+            if reply is not True:
+                raise RuntimeError("unexpected creation reply; stop")
+            created.append(key)
+            uncertain = False
+            size = integer(client.memory_usage(key,samples=5),"MEMORY USAGE")
+            ttl = client.pttl(key)
+            if size <= 0 or type(ttl) is not int or not 0 < ttl <= 120_000:
+                raise RuntimeError("sample missing, invalid TTL or size; stop")
+            print(label,"payload_bytes",n,"sample_memory_bytes",size)
+    finally:
+        failed = uncertain
+        for key in created:
+            try:
+                if client.unlink(key) not in (0,1) or client.exists(key) != 0:
+                    failed = True
+            except Exception:
+                failed = True
+        if failed:
+            raise RuntimeError("creation/cleanup uncertain; isolate disposable database")
 
-    if i % 100 == 0:
-        stats = r.info("stats")
-        mem = r.info("memory")
-
-        print(
-            i,
-            mem.get("used_memory_human"),
-            stats.get("evicted_keys"),
-        )
+if __name__ == "__main__":
+    if sys.argv[1:] == ["--size-demo"]:
+        purpose,action = "DISPOSABLE SIZE LAB",size_demo
+    elif sys.argv[1:] == ["--read-only"]:
+        purpose,action = "READ ONLY MEMORY LAB",read_only
+    else:
+        raise SystemExit("use --read-only or --size-demo (separate approval)")
+    client = connect_approved(purpose)
+    try:
+        action(client)
+    finally:
+        client.close()
 ```
 
-Run only against the isolated pressure-test instance.
+Run only in the approved environment:
+
+``` bash
+python live_memory_lab.py --read-only
+```
+
+Separately, only for the exclusive disposable database:
+
+``` bash
+python live_memory_lab.py --size-demo
+```
+
+The reviewer used mock INFO replies and a mock key/value client, not redis-py or real Redis. The sample script neither changes policy nor deliberately approaches limits; the pressure proof is offline and live pressure acceptance remains deferred.
 
 ------------------------------------------------------------------------
 
@@ -794,19 +805,7 @@ Run only against the isolated pressure-test instance.
 
 ## 42. Expected Behavior
 
-On a disposable `noeviction` instance, continue memory-growing writes.
-
-Capture:
-
-``` text
-client error
-used memory
-evicted_keys
-write failure point
-```
-
-The application must handle the error without an uncontrolled retry
-storm.
+Offline: noeviction seeded with 40 entries and 20 additional equal-size writes retains the initial 40 and rejects all 20 in the simplified model. The separate TTL case shows a rejected write followed by successful admission after expiration; expiry count increases but eviction count doesn't. This is a modeled OOM-like refusal, not actual Redis error behavior. Approved live staging must capture exact response type (OOM vs timeout, ACL/network, other), policy, scope, latency, rejected/unknown writes and source fallback; stop at planned rejection threshold. No live pressure performed.
 
 ------------------------------------------------------------------------
 
@@ -814,22 +813,7 @@ storm.
 
 ## 43. Expected Behavior
 
-With an eviction policy:
-
-``` text
-memory approaches boundary
-evicted_keys increases
-writes may continue
-```
-
-Now ask:
-
-``` text
-which keys disappeared?
-did hot keys survive better?
-did hit ratio decline?
-did source traffic increase?
-```
+Offline: all eviction-policy trials accept the 20 new equal-size modeled entries by displacing 20; population survival varies by policy. For actual staged acceptance verify confirmed write, eviction counter delta, exact eligible cohort survival, source-cost/latency and per-shard memory. A successful write may have evicted other keys; a rejected write may still have evicted some. Never treat a flat memory curve or successful command as proof of good cache utility. Live deferred.
 
 ------------------------------------------------------------------------
 
@@ -837,12 +821,7 @@ did source traffic increase?
 
 ## 44. Experiment
 
-Generate repeated access to 100 hot keys and little/no access to 1000
-cold keys before applying pressure.
-
-For recency/frequency-aware policies, evaluate survival statistically.
-
-Do not expect deterministic survival for every individual key.
+The model fills 10 hot and 30 cold entries, reads hot entries five times, then inserts 20 more. Across 20 seeds compare distinct surviving hot/cold proportions (use denominator 10 or 30, not total keys). Cache.contains in the model does not modify heat; actual diagnostic GET/readback can influence ranking and must use consistent controlled measurement. Source-weighted hit ratio under an identical later access trace is different from residency. Live staged comparison is deferred.
 
 ------------------------------------------------------------------------
 
@@ -850,16 +829,7 @@ Do not expect deterministic survival for every individual key.
 
 ## 45. Frequency Difference
 
-On an isolated LFU-policy instance:
-
-``` text
-access population A repeatedly
-access population B rarely
-apply pressure
-measure survival
-```
-
-Use a population, not a single pair of keys, to evaluate behavior.
+The simplified LFU score is raw modeled hit count with recency tie-break; it does not implement Redis 8-bit probabilistic frequency counter, decay or eviction pool. In a separately approved live experiment use repeated controlled population accesses, repeat multiple cohorts and measure subsequent demand and OBJECT FREQ if supported under LFU, not exact QPS. Compare time-shifting hot populations to test decay. The script does not change policy; only administrator-provisioned separate environments. Live deferred.
 
 ------------------------------------------------------------------------
 
@@ -867,15 +837,7 @@ Use a population, not a single pair of keys, to evaluate behavior.
 
 ## 46. TTL Coverage
 
-Create:
-
-``` text
-population A = TTL keys
-population B = non-TTL keys
-```
-
-On an isolated volatile-policy instance, observe the impact of the
-eligible candidate set.
+In the offline volatile-lru case, a 2 KiB model contains one persistent and one expiring 1 KiB object. A new persistent entry evicts the TTL object; another insertion is rejected because no TTL candidates remain. Tests exercise every modeled volatile variant. Real candidate selection can evict entries and still refuse a write; measure count and estimated bytes per shard, not just percentage TTL. Do not convert production keys to persistent/expiring for testing. Live deferred.
 
 ------------------------------------------------------------------------
 
@@ -883,117 +845,61 @@ eligible candidate set.
 
 ## 47. Failure 1 --- Memory Boundary
 
-Drive the disposable cache to its configured memory boundary.
-
-Expected behavior depends on policy:
-
-``` text
-eviction
-or
-memory-growing write rejection
-```
+Offline fill model and noeviction/volatile/allkeys outcomes exercised with fixed byte budget. For live acceptance follow the separately approved staged procedure in Section 40; no actual boundary test has been performed.
 
 ------------------------------------------------------------------------
 
 ## 48. Failure 2 --- Eviction Storm
 
-Use a working set larger than effective capacity while repeatedly
-requesting displaced objects.
-
-Observe:
-
-``` text
-evictions/sec
-misses/sec
-cache writes/sec
-source simulation QPS
-```
+The synthetic 12-object cyclic trace uses exact LRU ranking in the model by sampling the entire small candidate population. Three cycles: with capacity for 8, every read misses (36 simulated source attempts and 28 evictions); with capacity for 12, first cycle misses and later cycles hit (12 attempts, zero evictions, 24 hits). This counts source attempts, not QPS, with one synthetic call per miss and no retries/coalescing. It illustrates potential thrash and is not a recommended production workload or real engine eviction prediction. Live trace deferred.
 
 ------------------------------------------------------------------------
 
 ## 49. Failure 3 --- Oversized Values
 
-Insert several large values and measure:
-
-``` text
-memory delta
-eviction rate
-latency
-```
+Observe a modeled large weight displacing multiple smaller entries; tests also reject a single weight larger than the budget. The tiny size-only optional example compares actual allocated bytes for 1/16 KiB sample payloads if executed; no deliberate large production writes or actual pressure. For live staging independently approve max object size and finite write/byte/rate caps, stop on latency or memory threshold. Deferred.
 
 ------------------------------------------------------------------------
 
 ## 50. Failure 4 --- Hot-Key Eviction
 
-Allow a hot object to disappear under lab pressure and issue concurrent
-requests.
-
-Apply Chapter 15 single-flight protection to prevent duplicate source
-regeneration.
+A hot key can be evicted even with LRU/LFU. Use Chapter 15 offline same-key single-flight and independent source gate to reason about regeneration, and verify version/lease loss/ambiguity in a separate staging test. A lease reduces duplicate work but eviction/failover can allow duplicates; do not claim guaranteed prevention. Concurrent eviction/load test deferred.
 
 ------------------------------------------------------------------------
 
 ## 51. Failure 5 --- Warming During Pressure
 
-Run Chapter 16-style warming while the cache is already evicting.
-
-Determine whether warming improves hit ratio or merely increases churn.
+Tabletop: compare effective capacity and warm candidate utility; pause Chapter 16 warm/refill background work when it creates churn or source pressure, protect foreground budget and admit only high-value candidates after safe headroom. The cycling model demonstrates poor fit, not actual concurrent warmer behavior. Live deferred.
 
 ------------------------------------------------------------------------
 
 ## 52. Failure 6 --- Volatile Policy With Poor TTL Coverage
 
-Create many non-TTL keys and a smaller TTL population.
-
-Observe why the candidate set matters.
+The model's persistent/TTL case demonstrates exhausted candidate population. In a separate isolated staging profile vary only synthetic TTL coverage, compare count AND bytes and capture eviction/rejection. No production TTL churn or mutation. Live deferred.
 
 ------------------------------------------------------------------------
 
 ## 53. Failure 7 --- Slow Source During Eviction
 
-Increase simulated source latency while misses rise.
-
-Expected:
-
-``` text
-longer regeneration window
-higher miss concurrency
-greater stampede risk
-```
+Tabletop: if source service time rises while admission stays constant, mean in-flight increases (Little's Law for stable comparable workload), and slower fills can increase repeated misses. Protect both rate and actual in-flight, enforce real driver timeouts/cancellation and finite wait budgets. Chapter 15 contains a synthetic source slowdown model; no live source slowdown tested here.
 
 ------------------------------------------------------------------------
 
 ## 54. Failure 8 --- Retry Amplification
 
-Simulate immediate retries after failed cache population or repeated
-misses.
-
-Compare with bounded retries, exponential backoff, and jitter.
+Tabletop: three retries after each of 1,000 failed initial attempts can create 4,000 total attempts; multiple retry tiers multiply. Chapter 15's policy bounds each attempt and total deadline with jitter, gate and explicit ambiguous mutation reconciliation. The eviction model intentionally does not retry; real retry-capable client behavior deferred.
 
 ------------------------------------------------------------------------
 
 ## 55. Failure 9 --- Headroom Exhaustion
 
-Run near the normal memory boundary, then add a burst.
-
-This demonstrates why steady-state operation at the edge is fragile.
+Use Section 4 headroom and per-shard example. Offline bounded weight tests vary requested sizes and reject impossible allocations. Live burst exercise requires pre-agreed physical and logical thresholds, isolation and stage-specific kill switch; never deliberately exhaust platform RAM. Deferred.
 
 ------------------------------------------------------------------------
 
 ## 56. Failure 10 --- Recovery
 
-Reduce pressure.
-
-Observe:
-
-``` text
-eviction rate
-hit ratio
-source QPS
-repopulation rate
-```
-
-Avoid turning recovery into a warming storm.
+Offline cycling comparison shows improvement with a sufficient fitting budget; not an actual recovery-ramp experiment. After a real incident preserve independent source admission, shed expired backlog, restore validated capacity/epoch and gradually warm approved critical objects, verify source and app headroom before scaling. Live recovery deferred.
 
 ------------------------------------------------------------------------
 
@@ -1015,6 +921,8 @@ TTL changes
 warming jobs
 ```
 
+Compare per-shard quotas/occupancy and primary metrics, recent maintenance/redistribution/replication and node pressure, TTL coverage/byte distribution, source and app outcomes. Avoid unscoped scans or abrupt policy changes.
+
 ------------------------------------------------------------------------
 
 ## 58. Hit Ratio Falling
@@ -1030,6 +938,8 @@ namespace changes
 policy
 hot-key survival
 ```
+
+Check semantic misses (expired observation, source version/epoch), unauthorized/stale outcomes, admission rejects, cache connectivity and request mix; compare weighted cohorts rather than averaging ratios. No guarantee of hot-key retention under any policy.
 
 ------------------------------------------------------------------------
 
@@ -1047,6 +957,8 @@ platform memory
 Redis health
 ```
 
+Distinguish recognized OOM from key collision, ACL, timeout/ambiguous replies, application validation or platform health. Stop repeated writes, preserve source budget and reconcile unknown outcomes. Do not blindly retry or disable eviction/noeviction policy.
+
 ------------------------------------------------------------------------
 
 ## 60. Evictions High but Memory Flat
@@ -1060,6 +972,8 @@ memory remains near boundary
 ```
 
 The important question is whether the retained cache remains useful.
+
+Also investigate churn across shard/tenant, write amplification and source cost; flat total memory can mask a shard at its limit and host RAM pressure. Evaluate whether writes evicted high-value state.
 
 ------------------------------------------------------------------------
 
@@ -1077,6 +991,8 @@ warming
 hot-key churn
 ```
 
+Apply independent source protection immediately; cap attempts including retries and warm/refresh, enforce driver deadlines, shed noncritical work and ensure no mandatory state/fence lost under pressure.
+
 ------------------------------------------------------------------------
 
 ## 62. RSS Appears High
@@ -1086,6 +1002,8 @@ delete/eviction history, persistence activity where applicable, and
 container/host memory.
 
 Do not equate RSS with dataset size.
+
+Correlate bytes and trends, allocator active/allocated/resident, COW, swapping, node/container/cgroup limits and lazyfree backlog. Escalate platform OOM separately from normal eviction; never assume RSS decreases immediately after UNLINK.
 
 ------------------------------------------------------------------------
 
@@ -1108,6 +1026,8 @@ Do not equate RSS with dataset size.
 12. Validate hit ratio after remediation.
 ```
 
+Record owner/ticket, approved quotas and measured per-shard/source thresholds, stop condition and rollback. Pause warm/refresh and protect source before remedial bulk work. Any capacity, policy, topology or TTL change needs isolated evidence, explicit approval and scoped rollout; no forced flush or broad deletion. Validate mandatory freshness/version state and per-shard/source/app health, not just lower eviction counter.
+
 ------------------------------------------------------------------------
 
 ## 64. Runbook --- Cache Write Rejection
@@ -1124,6 +1044,8 @@ Do not equate RSS with dataset size.
 9. Restore safe headroom.
 10. Validate population succeeds.
 ```
+
+Reject or shed unsafe cache population, do not auto-retry OOM or treat ambiguous timeout as known failed. Validate app outcome and source eligibility; never make an unapproved policy change to turn hard errors into loss of durable/coordination state. Monitor host OOM risk separately.
 
 ------------------------------------------------------------------------
 
@@ -1144,6 +1066,8 @@ Do not equate RSS with dataset size.
 12. Confirm recovery.
 ```
 
+Stop nonessential background admission, protect actual source in-flight even on Redis failure, investigate shard skew and eviction of locks/fences. Missing/rolled-back epoch/floor must be reconciled with authority before serving strict data. Gradual restart within measured source headroom.
+
 ------------------------------------------------------------------------
 
 ## 66. Runbook --- Memory Pressure After Deployment
@@ -1161,6 +1085,8 @@ Do not equate RSS with dataset size.
 10. Validate memory/source recovery.
 ```
 
+Check temporary blue/green overlap (including replica copies), changed value-size/TTL and hot shard, traffic/rollback compatibility and source invalidation continuity. Route back only to validated data/epoch; do not delete an old namespace blindly.
+
 ------------------------------------------------------------------------
 
 ## 67. Runbook --- Oversized Values
@@ -1176,6 +1102,8 @@ Do not equate RSS with dataset size.
 8. Monitor memory and latency.
 9. Add value-size guardrails.
 ```
+
+Use bounded representative sampling and metrics (no unbounded full-size scans), measure encoding/compression CPU/latency trade-offs and source-cost/benefit. Enforce app-side byte/cardinality guards; require data/owner approval for semantics-changing decomposition or TTL. Retire only exact approved state, not pattern deletes.
 
 ------------------------------------------------------------------------
 
@@ -1212,6 +1140,8 @@ Stampede protection:
 Owner:
 ```
 
+Add: engine/Redis Software version/mode, database UID, primary/replica count, per-shard limits/observations, node/cluster/free RAM and failure-domain headroom, memory-accounting field definitions/exclusions, byte-weighted TTL coverage, p50/p95/p99/max footprint, source allocation including warm/refresh/retries/surge, scope and reset-aware telemetry, OOM and ambiguous-result policy, numerical stop/rollback gates and owners. Mark unknown measurements unknown; no universal thresholds.
+
 ------------------------------------------------------------------------
 
 # Part 38 --- Policy Decision Template
@@ -1235,6 +1165,8 @@ Test performed:
 Rollback plan:
 Owner:
 ```
+
+Include supported policy/feature version, all eligible key types and protections, why any non-disposable state is isolated, TTL/source-age/version/epoch behavior, per-shard skew, source budget/error handling, representative trace and cohort denominator, acceptance evidence/unknowns, preapproved change/rollback owner and expected effect of candidate/capacity changes on existing keys. Do not choose policy by synthetic score alone.
 
 ------------------------------------------------------------------------
 
@@ -1261,6 +1193,11 @@ Owner:
 -   [ ] Platform memory boundary understood.
 -   [ ] Recovery runbook validated.
 
+- [ ] Replica-inclusive database quota, per-shard memory/eviction and physical node headroom verified, including failover, COW, allocator and migration metrics.
+- [ ] TTL coverage by count and estimated bytes, scoped authorization/version-fence loss and exact error/unknown-result handling verified.
+- [ ] Source fleet attempts/rate/burst/inflight/timeout and warming abort independent of Redis verified; hard freshness gates retained.
+- [ ] Actual pressure/restore and rollback approved and demonstrated in isolation; offline evidence does not close live gates.
+
 ------------------------------------------------------------------------
 
 ## 71. Policy Validation
@@ -1274,6 +1211,10 @@ Owner:
 -   [ ] Source-load effect measured.
 -   [ ] Application error handling validated.
 -   [ ] Rollback procedure documented.
+
+- [ ] Compare policy on identical representative workload and time horizon with multiple repetitions; record statistical variability, byte/shard skew and source outcomes, not just hot count.
+- [ ] Version-gated LRM/protection, Active-Active/Auto Tiering constraints and compatibility documented if applicable.
+- [ ] Mandatory data semantics, actual Redis/client behavior, source budgets and operational stop gates independently signed off.
 
 ------------------------------------------------------------------------
 
@@ -1320,54 +1261,19 @@ You should be able to answer:
 
 ## 73. Lab Completion
 
--   [ ] Inspected memory configuration.
--   [ ] Inspected policy.
--   [ ] Inspected `INFO memory`.
--   [ ] Inspected `INFO stats`.
--   [ ] Created hot/cold keys.
--   [ ] Generated hot-key access.
--   [ ] Measured `MEMORY USAGE`.
--   [ ] Verified TTL distribution.
--   [ ] Created oversized samples.
--   [ ] Used dedicated pressure-test instance.
--   [ ] Recorded baseline counters.
--   [ ] Generated controlled pressure.
--   [ ] Observed `noeviction` behavior.
--   [ ] Observed eviction behavior.
--   [ ] Compared hot/cold survival.
--   [ ] Reviewed LFU.
--   [ ] Reviewed volatile TTL dependency.
--   [ ] Completed ten failure scenarios.
--   [ ] Completed troubleshooting.
--   [ ] Reviewed runbooks.
--   [ ] Completed capacity review.
--   [ ] Completed policy decision record.
--   [ ] Completed production acceptance.
+**Content-review evidence:** executable synthetic comparisons across ten policy variants (including two version-gated LRM variants), 20 seeds each; modeled volatile exhaustion, noeviction/expiration and cyclic working-set checks passed. 2,869 additional offline and mock-client assertions passed (including 2,500 randomized model invariants). Optional INFO and tiny size example were mock-tested only; no real Redis engine, redis-py, TLS or ACL, actual eviction, memory size or source load was measured.
+
+- [ ] Verify deployed mode/version/commands and management quota/per-shard/physical telemetry scope.
+- [ ] Real approved read-only sample and isolated tiny size comparison, exact confirmed cleanup.
+- [ ] Separate approved live pressure/eviction, volatile/noeviction, hot/cold and memory-headroom tests with actual telemetry and scoped data.
+- [ ] Real source admission, slow source/retry, failover and recovery under representative load; validate hard freshness/version semantics and ownership.
+- [ ] Signed production acceptance and operational runbook. No live gate closed by offline results.
 
 ------------------------------------------------------------------------
 
 # 74. Lab Cleanup
 
-Discover:
-
-``` bash
-redis-cli --scan --pattern 'tutorial:chapter17:*'
-```
-
-Delete only confirmed chapter keys in bounded batches with `UNLINK`.
-
-Do not use:
-
-``` redis
-FLUSHDB
-FLUSHALL
-```
-
-against a shared or production database.
-
-If a disposable Redis instance was created solely for pressure testing,
-decommission it using the normal environment process rather than reusing
-unsafe lab settings.
+Offline model creates no Redis keys; remove only local files you created in the temporary lab directory if desired. The optional read-only mode creates no keys. The separately approved size-demo records confirmed NX creations under its unique random scope, UNLINKs only those exact names and verifies absence (logical deletion, not synchronous RSS recovery). Unknown creation or cleanup outcomes require stopping and isolating the disposable database for administrator reconciliation/retirement; do not guess ownership or delete by prefix. Never use CONFIG SET, KEYS *, SCAN-and-delete, FLUSHDB or FLUSHALL on a shared/production database. Decommission an approved pressure-test environment only through normal scoped lifecycle procedures.
 
 ------------------------------------------------------------------------
 
@@ -1395,38 +1301,50 @@ unsafe lab settings.
 20. Production readiness requires policy, capacity, observability,
     failure testing, and runbooks.
 
+21. Redis Software quota includes replicas; shard-local eviction and host memory pressure can occur before aggregate utilization indicates a problem.
+22. Latest generic policies/features are version-gated; verify supported Software engine/mode, and never treat policy protection as durability or source consistency.
+23. A safe pressure lab has finite admission/byte/time caps; synthetic simulation and mocked diagnostic results are not live Redis acceptance.
+
 ------------------------------------------------------------------------
 
 # 76. References
 
-Validate exact behavior against the Redis and Redis Enterprise versions
-deployed.
+Validate exact deployed Redis Software release, engine, database mode, client, metric scope and configuration against official documentation. Generic Redis documentation may describe newer capabilities not present in a deployed Software mode/version.
 
-Recommended official documentation areas:
+- [Redis — Key eviction (policy versions, algorithms and eviction accounting)](https://redis.io/docs/latest/develop/reference/eviction/)
+- [Redis Software — Eviction policy](https://redis.io/docs/latest/operate/rs/databases/memory-performance/eviction-policy/)
+- [Redis Software — Database memory limits](https://redis.io/docs/latest/operate/rs/databases/memory-performance/memory-limit/)
+- [Redis — INFO](https://redis.io/docs/latest/commands/info/)
+- [Redis — MEMORY USAGE](https://redis.io/docs/latest/commands/memory-usage/)
+- [Redis — MEMORY STATS](https://redis.io/docs/latest/commands/memory-stats/)
+- [Redis — CONFIG GET and compatibility](https://redis.io/docs/latest/commands/config-get/)
+- [Redis Software — Command compatibility](https://redis.io/docs/latest/operate/rs/references/compatibility/commands/)
+- [Redis — EXPIRE](https://redis.io/docs/latest/commands/expire/)
+- [Redis — PTTL](https://redis.io/docs/latest/commands/pttl/)
+- [Redis — SET](https://redis.io/docs/latest/commands/set/)
+- [Redis — GET](https://redis.io/docs/latest/commands/get/)
+- [Redis — SCAN](https://redis.io/docs/latest/commands/scan/)
+- [Redis — UNLINK](https://redis.io/docs/latest/commands/unlink/)
+- [Redis Software — Observability](https://redis.io/docs/latest/operate/rs/monitoring/observability/)
+- [Redis Software — Resource usage metrics](https://redis.io/docs/latest/operate/rs/references/metrics/resource-usage/)
+- [Redis Software — Real-time metrics](https://redis.io/docs/latest/operate/rs/references/metrics/)
+- [Redis Software — Memory and performance](https://redis.io/docs/latest/operate/rs/databases/memory-performance/)
+- [Redis — redis-py production usage](https://redis.io/docs/latest/develop/clients/redis-py/produsage/)
+- [Redis — Cache-aside](https://redis.io/docs/latest/develop/use-cases/cache-aside/)
+- [Redis — Memory optimization](https://redis.io/docs/latest/operate/oss_and_stack/management/optimization/memory-optimization/)
+- [Redis — Replication](https://redis.io/docs/latest/operate/oss_and_stack/management/replication/)
+- [Redis — OBJECT FREQ](https://redis.io/docs/latest/commands/object-freq/)
+- [Redis — OBJECT IDLETIME](https://redis.io/docs/latest/commands/object-idletime/)
+- [Redis — BLESS SET (newer engine, version-specific)](https://redis.io/docs/latest/commands/bless-set/)
+- [Redis — BLESS GET (newer engine, version-specific)](https://redis.io/docs/latest/commands/bless-get/)
 
--   Redis key eviction
--   `maxmemory`
--   `maxmemory-policy`
--   `INFO memory`
--   `INFO stats`
--   `MEMORY USAGE`
--   `TTL`
--   `EXPIRE`
--   `SCAN`
--   `UNLINK`
--   LRU and LFU eviction
--   Redis memory optimization
--   Redis Enterprise database memory configuration and monitoring
-
-Eviction-policy selection depends on cache semantics, TTL coverage,
-value-size distribution, working-set size, source capacity, and
-application failure behavior.
+Model/mocked-client checks are evidence of the supplied synthetic exercises only. Real product memory pressure, actual eviction behavior, replicated/Active-Active and tiered memory, source load and recovery remain deferred.
 
 ------------------------------------------------------------------------
 
 # Next Chapter
 
-**Chapter 18 --- Redis Hot Keys, Big Keys & Workload Skew Engineering**
+**[Chapter 18 --- Redis Hot Keys, Big Keys & Workload Skew Engineering](18-redis-hot-keys-big-keys-workload-skew-engineering.md)**
 
 Chapter 18 will go deeply into:
 
