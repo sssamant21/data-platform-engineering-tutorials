@@ -1,11 +1,11 @@
-# Chapter 017 — Isolation Levels and Application Failure Patterns
+# 017 — Isolation Levels and Application Failure Patterns
 
 **Audience:** DBRE and SRE teams only. **Baseline:** PostgreSQL 18.
 **Duration:** 90–120 minutes with concurrent lab sessions.
 **Prerequisites:** Chapters 004, 005 and 016.
 **Status:** Authored and statically reviewed; PostgreSQL concurrency execution pending.
 
-[Master plan](../MASTER-PLAN.md) · [Previous chapter](016-mvcc-snapshots-and-tuple-visibility.md) · [Hands-on lab](../labs/017-isolation-levels-and-failure-patterns-lab.md) · [Provisioning](../scripts/017-provision-isolation-lab.sql) · [Reset](../scripts/017-reset-isolation-lab.sql) · [Inspection](../scripts/017-isolation-inspection.sql) · [Retry helper](../scripts/017-transaction-retry-pattern.py)
+[Master plan](../MASTER-PLAN.md) · [Previous chapter](016-mvcc-snapshots-and-tuple-visibility.md) · [Hands-on lab](../labs/017-isolation-levels-and-failure-patterns-lab.md) · [Guarded lab helper](../scripts/017-isolation-lab.py) · [Provisioning](../scripts/017-provision-isolation-lab.sql) · [Reset](../scripts/017-reset-isolation-lab.sql) · [Inspection](../scripts/017-isolation-inspection.sql) · [Retry helper](../scripts/017-transaction-retry-pattern.py) · [Retry tests](../scripts/017-test-transaction-retry-pattern.py)
 
 ## 1. Operational problem and objectives
 
@@ -22,7 +22,7 @@ An invariant is a rule that committed state must satisfy: capacity cannot be ove
 | Read Uncommitted | Behaves as Read Committed | Does not permit dirty reads in PostgreSQL |
 | Read Committed | Statement snapshots | Separate reads/decisions can become stale |
 | Repeatable Read | Stable transaction snapshot | Cross-row serialization anomalies remain possible |
-| Serializable | Successful participating transactions behave like serial execution | Conflicting work can abort and must be retried |
+| Serializable | Successfully committed Serializable transactions behave like some serial execution | Conflicting work can abort and must be retried |
 
 Repeatable Read in PostgreSQL also prevents phantom reads within its transaction snapshot. A stable snapshot is still insufficient for every multi-row invariant.
 
@@ -43,13 +43,13 @@ WHERE id=1 AND units>=20
 RETURNING units;
 ~~~
 
-The predicate and affected-row count form part of the business outcome. Zero rows can mean insufficient capacity; it is not automatically a retryable database error. A CHECK constraint is useful defense, but does not by itself prevent lost absolute-value updates.
+In Read Committed, an UPDATE encountering a concurrently changed row waits as needed, then rechecks its predicate on the updated version if the concurrent updater commits. This is why a relative calculation plus the appropriate predicate is useful for this simple single-row rule. The predicate and affected-row count form part of the business outcome. Zero rows can mean insufficient capacity; it is not automatically a retryable database error. A CHECK constraint is useful defense, but does not by itself prevent lost absolute-value updates.
 
 Explicit locks and optimistic version checks are other designs. They require all affected writers to follow the protocol; inspect behavior under concurrency rather than choosing a technique by name alone.
 
 ## 4. Repeatable Read detects some conflicts
 
-A Repeatable Read transaction that tries to update a row changed by another committed transaction after its snapshot can receive SQLSTATE 40001. Its stable snapshot cannot simply adopt the newer row and continue that decision.
+A Repeatable Read transaction trying to update a target row changed by another transaction after its snapshot can wait for that transaction to finish; if the other modification commits, PostgreSQL rejects the conflicting update with SQLSTATE 40001. If the other transaction rolls back, the original transaction may proceed. Its stable snapshot cannot simply adopt the newer row and continue that decision.
 
 Rollback and start the transaction again, rereading the input and recomputing the change. Replaying only the UPDATE with an old calculated value is not a correct retry.
 
@@ -61,7 +61,7 @@ The lab begins with two on-call rows. Each transaction sees two active workers a
 
 Serializable Snapshot Isolation tracks dependencies between reads and writes. Predicate-read metadata can appear as SIReadLock in pg_locks. These are not ordinary blocking row locks; pg_blocking_pids can be empty while a serialization conflict is developing.
 
-A dangerous dependency structure can cause one transaction to abort with 40001, sometimes during a statement and sometimes at COMMIT. Do not depend on which participant is rejected or on exact human-readable error wording.
+A dangerous read/write dependency structure can cause one transaction to abort with 40001, sometimes during a statement and sometimes at COMMIT. Do not depend on which participant is rejected or on exact human-readable error wording.
 
 After the other transaction finishes, retry the rejected business operation from a fresh snapshot. It now sees only one active worker and should decline to remove that last worker. A correct retry may produce a different business result than the first attempt.
 
@@ -87,15 +87,35 @@ Connection loss around COMMIT is different from a known transaction abort. The w
 
 ## 7. A safe retry boundary
 
-The supplied dependency-free teaching helper expects a fresh Psycopg 3-compatible non-autocommit connection per attempt. It sets Serializable before decision reads, performs only the callback's database work, commits, and returns success only after COMMIT.
+The supplied dependency-free teaching helper expects a fresh, exclusively owned Psycopg 3-compatible non-autocommit connection in IDLE transaction state per attempt. It sets Serializable before decision reads, performs only the callback's database work, commits, and returns success only after COMMIT.
 
-It retries only 40001/40P01, rolls back failures, closes before backoff and bounds total attempts with jitter. The callback must reread/recompute every attempt. It must not commit itself or send email, charge a payment, write a file or call an external API.
+It retries only known 40001/40P01 aborts after successful rollback and connection close, and bounds total attempts with jitter. It checks for a healthy open transaction before COMMIT so a suppressed statement failure cannot be mistaken for success. The callback contract forbids transaction control; status checks cannot detect every violation (for example, a callback that commits and starts a new transaction). The callback must reread/recompute every attempt. It must not commit itself or send email, charge a payment, write a file or call an external API.
 
 The helper does not install a driver, discover credentials or execute the lab automatically. Its statement/lock budgets are illustrative; total business-operation deadlines and production pool policies need separate design. A series of individually bounded statements can still exceed an end-to-end deadline.
 
+A non-retryable COMMIT exception is conservatively surfaced as CommitOutcomeUnknown; even if some specific server errors are definitive aborts, this teaching helper does not classify them. A close failure after an acknowledged COMMIT raises TransactionCleanupError with outcome='committed'. Neither path permits automatic replay. A rollback failure also stops retry. Reconcile ambiguous outcomes against a durable operation ID before resubmitting.
+
+For example, a trusted callback for the isolated roster fixture can implement the entire decision (the caller supplies a verified fresh connection factory and invokes the helper; do not point this fixture at a production database):
+
+~~~python
+def request_off_call(cursor, worker_id):
+    cursor.execute('SELECT count(*) FROM c017_iso.roster WHERE on_call')
+    if cursor.fetchone()[0] <= 1:
+        return False
+    cursor.execute(
+        'UPDATE c017_iso.roster SET on_call=false WHERE id=%s AND on_call',
+        (worker_id,),
+    )
+    return cursor.rowcount == 1
+
+# run_serializable(connect, lambda cur: request_off_call(cur, 1))
+~~~
+
+Return a materialized business result, not a cursor or lazy stream that depends on the closed connection. The False result is a business decline/no-op, not an exception or retry. The same invariant must be enforced by every competing writer.
+
 External effects need an appropriate idempotency or outbox/reconciliation design. Publishing success before commit or sending an external effect inside a retry callback can duplicate work.
 
-Return a clean connection to a pool after failures. Do not hand the next borrower a 25P02 transaction. Also avoid hiding retries from metrics: retain total attempts, SQLSTATE, elapsed time, final outcome and exhaustion.
+The helper owns and closes each physical connection. A production pool adapter needs a separate tested lifecycle contract; do not pass a context-managed pooled connection into this factory unchanged. Return a clean connection to a pool after failures. Do not hand the next borrower a 25P02 transaction. Also avoid hiding retries from metrics: retain total attempts, SQLSTATE, elapsed time, final outcome and exhaustion.
 
 ## 8. Production change and diagnosis
 
@@ -121,6 +141,8 @@ Rollback of a transaction removes its uncommitted work, not another transaction'
 
 Track 40001/40P01 rates, attempts per completed operation, retry exhaustion, commit latency, aborted-pool reuse and invariant violations. Report final business outcome separately from transient errors.
 
+A bounded production diagnosis should sample actual isolation defaults and application transaction declarations, tagged session state and outcomes with SQLSTATE. Server statistics alone do not provide a complete per-operation serialization-retry count; collect driver/application metrics. Avoid enabling broad SQL text logging to obtain these metrics.
+
 The lab passes when Read Committed cached overwrite is reproduced, the atomic counter pattern preserves both decrements, Repeatable Read raises 40001 for the same-row conflict, its write skew is observed, and Serializable rejects an incompatible outcome while a fresh retry preserves the roster invariant.
 
 Helper fixture tests validate orchestration, not PostgreSQL SSI. Real concurrency execution remains pending until the lab runs.
@@ -133,5 +155,9 @@ Helper fixture tests validate orchestration, not PostgreSQL SSI. Real concurrenc
 - [Psycopg transaction management](https://www.psycopg.org/psycopg3/docs/basic/transactions.html)
 - [Psycopg SQLSTATE exceptions](https://www.psycopg.org/psycopg3/docs/api/errors.html)
 - [Monitoring statistics](https://www.postgresql.org/docs/18/monitoring-stats.html)
+- [psql command sequencing and SQLSTATE variables](https://www.postgresql.org/docs/18/app-psql.html)
+- [Explicit locking and predicate locks](https://www.postgresql.org/docs/18/explicit-locking.html)
+- [Psycopg libpq transaction status](https://www.psycopg.org/psycopg3/docs/api/pq.html)
+- [Psycopg connection API](https://www.psycopg.org/psycopg3/docs/api/connections.html)
 
-**Next:** Chapter 018 — Locks, Blocking Chains and Deadlocks.
+**Next:** [Chapter 018 — Locks, Blocking Chains and Deadlocks](018-locks-blocking-chains-and-deadlocks.md).
