@@ -1,113 +1,192 @@
 #!/usr/bin/env python3
-"""Three bounded lab operations with trace-shaped records; not an OTel exporter."""
+"""Fixed, read-only Chapter 024 workload and private logging evidence."""
 import argparse
 from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
 import re
-import stat
+import runpy
 import subprocess
 import time
 import uuid
 
+H = runpy.run_path(str(Path(__file__).with_name("012-hba-lab.py")))
+SOURCE = "chapter004-primary-55432"
+POLICY = dict(logging_collector="on", log_destination="jsonlog",
+              log_directory="c024-logs", log_filename="c024.log",
+              log_rotation_age="0", log_rotation_size="0", log_file_mode="0600",
+              log_min_duration_statement="100", log_min_duration_sample="-1",
+              log_transaction_sample_rate="0", log_statement="none",
+              log_duration="off", log_parameter_max_length="0",
+              log_parameter_max_length_on_error="0", log_min_error_statement="error",
+              log_min_messages="warning", compute_query_id="on", log_timezone="UTC",
+              lc_messages="C", shared_preload_libraries="")
+BASELINE = dict(logging_collector="off", log_destination="stderr",
+                compute_query_id="auto", shared_preload_libraries="")
+LOG = "c024-logs/c024.json"
+MAX_RAW = 16 * 1024 * 1024
+OPERATIONS = dict(fast=["SELECT 1;"], slow=["SELECT pg_sleep(0.25);"],
+                  timeout=["SET statement_timeout='100ms';", "SELECT pg_sleep(2);"])
 
-def connect(role, sql, env):
-    return subprocess.run(
-        ["psql", "-X", "-w", "-qAt", "-v", "ON_ERROR_STOP=1", "-v", "VERBOSITY=verbose",
-         "-h", "127.0.0.1", "-p", "55432", "-U", role, "-d", "c024_logs"],
-        input=sql, env=env, capture_output=True, text=True, timeout=8)
+
+def invoke(root, epoch, role, commands, app="c024_control", require_json=False):
+    pred = H["predicate"](root, role, start=epoch)
+    pred += f" AND extract(epoch FROM pg_postmaster_start_time())::text='{epoch}'"
+    if require_json:
+        # The low-privilege session cannot inspect every protected setting.
+        # Verify the full policy in a fresh admin session before each workload.
+        pred += " AND current_setting('compute_query_id')='on'"
+    args = H["args_for"](root, role)
+    args += ["-c", "SELECT 1 / CASE WHEN (" + pred + ") THEN 1 ELSE 0 END;"]
+    for sql in commands:
+        args += ["-c", sql]
+    env = H["env_for"](root / "credentials.pgpass")
+    env["PGAPPNAME"] = app
+    env["PGOPTIONS"] += (
+        " -c default_transaction_read_only=on -c transaction_timeout=4s"
+        " -c idle_in_transaction_session_timeout=4s -c statement_timeout=2s")
+    return subprocess.run(args, env=env, capture_output=True, text=True, timeout=8)
 
 
-def guard():
-    raw = os.environ.get("PG_LAB_ROOT", "")
-    if os.getuid() == 0 or not re.fullmatch(r"/tmp/postgresql-dbre-lab\.[A-Za-z0-9]+", raw):
-        raise ValueError("non-root Chapter 004 owner and PG_LAB_ROOT required")
-    root = Path(raw)
-    if root.is_symlink() or not root.is_dir() or root.stat().st_uid != os.getuid():
-        raise ValueError("real owned lab directory required")
-    marker = root / "LAB_MARKER"
-    if marker.is_symlink() or marker.read_text().strip() != "postgresql18-dbre-sre-disposable":
-        raise ValueError("invalid lab marker")
-    passfile = root / "credentials.pgpass"
-    mode = passfile.stat().st_mode
-    if (passfile.is_symlink() or not stat.S_ISREG(mode)
-            or passfile.stat().st_uid != os.getuid() or stat.S_IMODE(mode) != 0o600):
-        raise ValueError("private owned passfile required")
-    env = {k: v for k, v in os.environ.items() if not k.startswith("PG")}
-    env.update(PGPASSFILE=str(passfile), PGCONNECT_TIMEOUT="3", PGSSLMODE="disable",
-               PGGSSENCMODE="disable", PGAPPNAME="c024_control",
-               PGOPTIONS="-c statement_timeout=2s -c lock_timeout=500ms "
-                         "-c transaction_timeout=5s -c idle_in_transaction_session_timeout=5s")
-    client = subprocess.run(["psql", "--version"], env=env, capture_output=True, text=True, timeout=5)
-    if client.returncode or not re.search(r"PostgreSQL\) 18\.", client.stdout):
-        raise ValueError("PostgreSQL 18 client required")
-    check = connect("lab_admin", "SELECT current_setting('data_directory'), pg_is_in_recovery(), "
-                    "current_setting('server_version_num'), current_setting('logging_collector'), "
-                    "current_setting('log_destination'), current_setting('compute_query_id');\n", env)
-    fields = check.stdout.strip().split("|")
-    if (check.returncode or len(fields) != 6 or fields[0] != str(root / "primary")
-            or fields[1] != "f" or not 180000 <= int(fields[2]) < 190000
-            or fields[3:] != ["on", "jsonlog", "on"]):
-        raise ValueError("expected PG18 lab primary and temporary JSON logging settings")
-    return root, env
+def admin(root, epoch, query):
+    result = invoke(root, epoch, "lab_admin", [query])
+    lines = result.stdout.splitlines()
+    if result.returncode or result.stderr.strip() or len(lines) != 2 or lines[0] != "1":
+        raise ValueError("Authenticated settings capture failed")
+    return json.loads(lines[1])
+
+
+def snapshot(root, epoch):
+    names = ",".join("'" + name + "'" for name in POLICY)
+    sql = ("SELECT json_build_object('settings',jsonb_object_agg(name, "
+           "jsonb_build_object('setting',setting,'unit',unit,'source',source)),"
+           "'current_log',pg_current_logfile('jsonlog')) FROM pg_settings "
+           f"WHERE name IN ({names});")
+    result = admin(root, epoch, sql)
+    if set(result["settings"]) != set(POLICY):
+        raise ValueError("Incomplete settings inventory")
+    return result
+
+
+def check_policy(snap, expected, logfile):
+    if (snap["current_log"] != logfile or
+            any(snap["settings"][k]["setting"] != v for k, v in expected.items())):
+        raise ValueError("Unexpected logging configuration or current destination")
+
+
+def write_json(path, value):
+    H["private_write"](path, (json.dumps(value, indent=2, allow_nan=False) + "\n").encode())
+
+
+def read_json(path):
+    return json.loads(H["read_owned"](path))
+
+
+def make_record(root, epoch, name):
+    trace_id = uuid.uuid4().hex
+    span_id = uuid.uuid4().hex[:16]
+    app = "c024_" + trace_id
+    header = ("SELECT pg_backend_pid(), "
+              "to_hex(trunc(extract(epoch FROM backend_start))::bigint)||'.'||to_hex(pid) "
+              "FROM pg_stat_activity WHERE pid=pg_backend_pid();")
+    start = datetime.now(timezone.utc)
+    tick = time.monotonic()
+    pid = session = state = returncode = None
+    outcome = "client_timeout"
+    timeout_confirmed = False
+    try:
+        result = invoke(root, epoch, "lab_app", [header] + OPERATIONS[name], app, True)
+        returncode = result.returncode
+        lines = result.stdout.splitlines()
+        if len(lines) >= 2 and lines[0] == "1":
+            match = re.fullmatch(r"([1-9][0-9]*)\|([0-9a-f]+\.[0-9a-f]+)", lines[1])
+            if match and int(match[2].split(".")[1], 16) == int(match[1]):
+                pid, session = int(match[1]), match[2]
+        error = re.search(r"(?m)^(?:ERROR|FATAL|PANIC):\s+([0-9A-Z]{5}):", result.stderr)
+        if error:
+            state = error[1]
+        timeout_confirmed = (name == "timeout" and pid is not None and returncode == 1
+                             and state == "57014" and bool(re.search(
+                                 r"(?m)^ERROR:\s+57014: canceling statement due to statement timeout$",
+                                 result.stderr)))
+        outcome = "success" if returncode == 0 and pid is not None and not result.stderr.strip() else "error"
+        if returncode == 0 and outcome != "success":
+            raise ValueError("Successful client exit without valid session identity")
+    except subprocess.TimeoutExpired:
+        # psql was killed by the client deadline; server outcome is not proved.
+        pass
+    end = datetime.now(timezone.utc)
+    return dict(source_id=SOURCE, trace_id=trace_id, span_id=span_id, operation=name,
+                application_name=app, database="ops_lab", pid=pid, session_id=session,
+                postmaster_start_epoch=epoch, start=start.isoformat(), end=end.isoformat(),
+                duration_ms=round((time.monotonic() - tick) * 1000, 3),
+                outcome=outcome, state_code=state, client_exit_code=returncode,
+                statement_timeout_confirmed=timeout_confirmed)
+
+
+def run(root, action):
+    H["guard"](root)
+    H["check_client"](root)
+    epoch = H["admin_start"](root)
+    evidence = root / "c024-evidence"
+    if action == "baseline":
+        snap = snapshot(root, epoch)
+        check_policy(snap, BASELINE, None)
+        evidence.mkdir(mode=0o700)  # No reuse of a previous run.
+        write_json(evidence / "baseline.json", dict(epoch=epoch, snapshot=snap))
+        print("Private baseline recorded.")
+        return
+    H["owned"](evidence, directory=True, mode=0o700)
+    baseline = read_json(evidence / "baseline.json")
+    check_policy(baseline["snapshot"], BASELINE, None)
+    if epoch == baseline["epoch"]:
+        raise ValueError("Expected a new authenticated primary epoch")
+    if action == "run":
+        snap = snapshot(root, epoch)
+        check_policy(snap, POLICY, LOG)
+        H["owned"](root / "primary" / "c024-logs", directory=True, mode=0o700)
+        H["owned"](root / "primary" / LOG, mode=0o600)
+        write_json(evidence / "temporary.json", dict(epoch=epoch, snapshot=snap))
+        # Reserve the output before dispatch, so a rerun cannot append or replace it.
+        H["private_write"](evidence / "workload-attempted", b"one bounded workload\n")
+        records = []
+        for name in OPERATIONS:
+            check_policy(snapshot(root, epoch), POLICY, LOG)
+            records.append(make_record(root, epoch, name))
+        H["private_write"](evidence / "traces.jsonl",
+                           "".join(json.dumps(r, allow_nan=False) + "\n" for r in records).encode())
+        print("Three educational client records captured; inspect outcomes after restoration.")
+    elif action == "collect":
+        restored = snapshot(root, epoch)
+        check_policy(restored, BASELINE, None)
+        if restored != baseline["snapshot"]:
+            raise ValueError("Logging settings or setting sources differ from baseline")
+        temporary = read_json(evidence / "temporary.json")
+        if epoch == temporary["epoch"]:
+            raise ValueError("Temporary primary epoch has not changed")
+        check_policy(temporary["snapshot"], POLICY, LOG)
+        directory = root / "primary" / "c024-logs"
+        H["owned"](directory, directory=True, mode=0o700)
+        if {p.name for p in directory.iterdir()} - {"c024.json", "c024.log"}:
+            raise ValueError("Unexpected collector files; preserve sources and investigate")
+        raw = H["read_owned"](root / "primary" / LOG, limit=MAX_RAW)
+        if not raw or not raw.endswith(b"\n"):
+            raise ValueError("Empty or partial collector file")
+        H["private_write"](evidence / "raw.jsonl", raw)
+        write_json(evidence / "restored.json", dict(epoch=epoch, snapshot=restored))
+        print("Private raw evidence copied after verified normal restart.")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output", default="traces.jsonl", help="new private evidence basename")
+    parser.add_argument("action", choices=("baseline", "run", "collect"))
     args = parser.parse_args()
-    if not re.fullmatch(r"[A-Za-z0-9_-]+\.jsonl", args.output):
-        parser.error("simple .jsonl basename required")
     os.umask(0o077)
     try:
-        root, base_env = guard()
-        directory = root / "c024-evidence"
-        directory.mkdir(mode=0o700, exist_ok=True)
-        if directory.is_symlink() or directory.stat().st_uid != os.getuid() or stat.S_IMODE(directory.stat().st_mode) != 0o700:
-            raise ValueError("real owned private evidence directory required")
-        header = ("SELECT pg_backend_pid(), "
-                  "to_hex(trunc(extract(epoch FROM backend_start))::integer)||'.'||to_hex(pid) "
-                  "FROM pg_stat_activity WHERE pid=pg_backend_pid();\n")
-        operations = [("fast", "SELECT 1;\n"),
-                      ("slow", "SELECT pg_sleep(0.25);\n"),
-                      ("timeout", "SET statement_timeout='100ms';\nSELECT pg_sleep(2);\n")]
-        path = directory / args.output
-        with path.open("x", encoding="utf-8") as output:
-            for name, sql in operations:
-                trace_id = uuid.uuid4().hex
-                app = "c024_" + trace_id
-                env = dict(base_env, PGAPPNAME=app)
-                started = datetime.now(timezone.utc)
-                tick = time.monotonic()
-                pid = session = state_code = None
-                outcome = "client_timeout"
-                try:
-                    result = connect("lab_app", header + sql, env)
-                    outcome = "success" if result.returncode == 0 else "error"
-                    first = result.stdout.splitlines()[0] if result.stdout.splitlines() else ""
-                    match = re.fullmatch(r"([0-9]+)\|([0-9a-f]+\.[0-9a-f]+)", first)
-                    if match:
-                        pid, session = int(match[1]), match[2]
-                    error = re.search(r"(?:ERROR|FATAL):\s+([0-9A-Z]{5}):", result.stderr)
-                    if error:
-                        state_code = error[1]
-                except subprocess.TimeoutExpired:
-                    pass
-                duration = (time.monotonic() - tick) * 1000
-                record = dict(source_id="chapter004-primary-55432", trace_id=trace_id,
-                              span_id=uuid.uuid4().hex[:16], operation=name,
-                              application_name=app, database="c024_logs", pid=pid,
-                              session_id=session, start=started.isoformat(),
-                              end=datetime.now(timezone.utc).isoformat(),
-                              duration_ms=round(duration, 3), outcome=outcome,
-                              state_code=state_code)
-                output.write(json.dumps(record) + "\n")
-                output.flush()
-        print(path)
-        print("Educational client records only; no SQL or raw error text exported.")
-    except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
-        parser.exit(2, f"Lab runner refused/failed: {exc}\n")
+        run(Path(os.environ.get("PG_LAB_ROOT", "")), args.action)
+    except (OSError, ValueError, TypeError, KeyError, subprocess.TimeoutExpired):
+        parser.exit(2, "Lab action refused/failed; preserve evidence and inspect guarded Chapter 004 status.\n")
 
 
 if __name__ == "__main__":

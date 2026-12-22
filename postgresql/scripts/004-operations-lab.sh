@@ -4,14 +4,15 @@ set -Eeuo pipefail
 umask 077
 action="${1:-help}"
 if [[ "$action" == help ]]; then
-  printf '%s\n' "Usage: bash 004-operations-lab.sh setup|verify|start|stop|restart-primary|restart-primary-pgss|restore-primary-pgss|primary-status|primary-log|start-primary|stop-primary-smart|stop-primary-fast|stop-primary-immediate|destroy" \
+  printf '%s\n' "Usage: bash 004-operations-lab.sh setup|verify|start|stop|restart-primary|restart-primary-pgss|restore-primary-pgss|restart-primary-jsonlog|restore-primary-jsonlog|primary-status|primary-log|start-primary|stop-primary-smart|stop-primary-fast|stop-primary-immediate|destroy" \
     "setup prints PG_LAB_ROOT; export it before later commands." \
     "destroy requires PG_LAB_CONFIRM_DESTROY=yes." \
     "stop-primary-immediate requires PG_LAB_CONFIRM_IMMEDIATE=yes (disposable crash lab only)." \
-    "restart-primary-pgss and restore-primary-pgss require PG_LAB_CONFIRM_PGSS=yes (Chapter 023 only)."
+    "restart-primary-pgss and restore-primary-pgss require PG_LAB_CONFIRM_PGSS=yes (Chapter 023 only)." \
+    "restart-primary-jsonlog and restore-primary-jsonlog require PG_LAB_CONFIRM_JSONLOG=yes (Chapter 024 only)."
   exit 0
 fi
-case "$action" in setup|verify|start|stop|restart-primary|restart-primary-pgss|restore-primary-pgss|primary-status|primary-log|start-primary|stop-primary-smart|stop-primary-fast|stop-primary-immediate|destroy) ;; *) echo "Unknown action" >&2; exit 2;; esac
+case "$action" in setup|verify|start|stop|restart-primary|restart-primary-pgss|restore-primary-pgss|restart-primary-jsonlog|restore-primary-jsonlog|primary-status|primary-log|start-primary|stop-primary-smart|stop-primary-fast|stop-primary-immediate|destroy) ;; *) echo "Unknown action" >&2; exit 2;; esac
 [[ "$(id -u)" != 0 ]] || { echo "Run as an unprivileged lab OS user, not root." >&2; exit 2; }
 for cmd in postgres initdb pg_ctl psql pg_basebackup python3 flock realpath stat readlink; do
   command -v "$cmd" >/dev/null || { echo "Missing tool: $cmd" >&2; exit 2; }
@@ -23,9 +24,9 @@ done
 # A disposable loopback lab must never inherit an external libpq endpoint or
 # credential profile. The control script is a child process; its caller is unchanged.
 while IFS= read -r var; do
-  case "$var" in PG_LAB_ROOT|PG_LAB_CONFIRM_DESTROY|PG_LAB_CONFIRM_IMMEDIATE|PG_LAB_CONFIRM_PGSS) ;; PG*) unset "$var" ;; esac
+  case "$var" in PG_LAB_ROOT|PG_LAB_CONFIRM_DESTROY|PG_LAB_CONFIRM_IMMEDIATE|PG_LAB_CONFIRM_PGSS|PG_LAB_CONFIRM_JSONLOG) ;; PG*) unset "$var" ;; esac
 done < <(compgen -e)
-export PGCONNECT_TIMEOUT=5 PGSSLMODE=disable PGGSSENCMODE=disable PGAPPNAME=chapter004-control
+export PGCONNECT_TIMEOUT=5 PGREQUIREAUTH=scram-sha-256 PGSSLMODE=disable PGGSSENCMODE=disable PGAPPNAME=chapter004-control
 postgres_bin="$(realpath -e -- "$(command -v postgres)")"
 fail() { printf '%s\n' "$*" >&2; return 1; }
 port_for() {
@@ -177,11 +178,17 @@ start_node() {
     pgss)
       [[ "$node" == primary && "${PG_LAB_CONFIRM_PGSS:-}" == yes ]] || return 1
       startup_options=(-o "-c shared_preload_libraries=pg_stat_statements -c compute_query_id=on -c pg_stat_statements.track=top -c pg_stat_statements.track_utility=off -c pg_stat_statements.track_planning=off -c pg_stat_statements.save=off") ;;
+    jsonlog)
+      [[ "$node" == primary && "${PG_LAB_CONFIRM_JSONLOG:-}" == yes ]] || return 1
+      owned_dir "$path/c024-logs" || return 1
+      [[ "$(stat -c %a -- "$path/c024-logs")" == 700 && -z "$(ls -A -- "$path/c024-logs")" ]] ||
+        { fail "Chapter 024 requires an empty private log directory."; return 1; }
+      startup_options=(-o "-c logging_collector=on -c log_destination=jsonlog -c log_directory=c024-logs -c log_filename=c024.log -c log_rotation_age=0 -c log_rotation_size=0 -c log_file_mode=0600 -c log_min_duration_statement=100ms -c log_min_duration_sample=-1 -c log_transaction_sample_rate=0 -c log_statement=none -c log_duration=off -c log_parameter_max_length=0 -c log_parameter_max_length_on_error=0 -c log_min_error_statement=error -c log_min_messages=warning -c compute_query_id=on -c log_timezone=UTC -c lc_messages=C") ;;
     *) fail "Unknown fixed startup mode."; return 1 ;;
   esac
   preflight_start_node "$node" || return 1
   if [[ -e "$path/postmaster.pid" || -L "$path/postmaster.pid" ]]; then
-    [[ "$mode" == normal ]] || { fail "Temporary pgss startup requires stopped primary."; return 1; }
+    [[ "$mode" == normal ]] || { fail "Temporary startup requires stopped primary."; return 1; }
     live_pid "$node" || return 1
   else
     no_untracked_postgres "$node" || return 1
@@ -193,9 +200,12 @@ start_node() {
 }
 restart_primary() {
   local path="$PG_LAB_ROOT/primary" before after mode="${1:-normal}" configured_preload configured_query_id
-  case "$mode" in normal|pgss|restore-pgss) ;; *) return 1 ;; esac
-  if [[ "$mode" != normal ]]; then
+  case "$mode" in normal|pgss|restore-pgss|jsonlog|restore-jsonlog) ;; *) return 1 ;; esac
+  if [[ "$mode" == pgss || "$mode" == restore-pgss ]]; then
     [[ "${PG_LAB_CONFIRM_PGSS:-}" == yes ]] || { fail "Explicit Chapter 023 confirmation required."; return 1; }
+  fi
+  if [[ "$mode" == jsonlog || "$mode" == restore-jsonlog ]]; then
+    [[ "${PG_LAB_CONFIRM_JSONLOG:-}" == yes ]] || { fail "Explicit Chapter 024 confirmation required."; return 1; }
   fi
   # The caller holds the same root lock as setup/start/stop/destroy. No
   # unmanaged pg_ctl restart or automatic takeover of a stale PID file.
@@ -208,7 +218,7 @@ restart_primary() {
   # reading the candidate shared_buffers. This is not a memory-budget test.
   preflight_start_node primary || return 1
   "$postgres_bin" -D "$path" -C shared_buffers || return 1
-  if [[ "$mode" != normal ]]; then
+  if [[ "$mode" == pgss || "$mode" == restore-pgss ]]; then
     # Never overwrite a configured preload list or unload an unrelated instance.
     configured_preload="$("$postgres_bin" -D "$path" -C shared_preload_libraries)" || return 1
     configured_query_id="$("$postgres_bin" -D "$path" -C compute_query_id)" || return 1
@@ -224,7 +234,28 @@ restart_primary() {
     [[ "$(sql 55432 -Atc "SELECT NOT EXISTS (SELECT 1 FROM pg_database WHERE datname='c023_queries') AND NOT EXISTS (SELECT 1 FROM pg_stat_activity WHERE backend_type='client backend' AND pid<>pg_backend_pid())")" == t ]] ||
       { fail "Close all lab clients and require c023_queries absent before lifecycle change."; return 1; }
   fi
+  if [[ "$mode" == jsonlog || "$mode" == restore-jsonlog ]]; then
+    # The named experiment must not replace an existing collector or preload.
+    configured_preload="$("$postgres_bin" -D "$path" -C shared_preload_libraries)" || return 1
+    [[ "$("$postgres_bin" -D "$path" -C logging_collector)" == off &&
+       "$("$postgres_bin" -D "$path" -C log_destination)" == stderr &&
+       "$("$postgres_bin" -D "$path" -C compute_query_id)" == auto &&
+       -z "$configured_preload" ]] ||
+      { fail "Expected original configured logging and query-ID baseline."; return 1; }
+    [[ "$(sql 55432 -Atc "SELECT NOT EXISTS (SELECT 1 FROM pg_stat_activity WHERE backend_type='client backend' AND pid<>pg_backend_pid())")" == t ]] ||
+      { fail "Close other lab clients before the logging restart."; return 1; }
+    if [[ "$mode" == jsonlog ]]; then
+      [[ "$(sql 55432 -Atc "SELECT current_setting('logging_collector')='off' AND current_setting('log_destination')='stderr' AND current_setting('compute_query_id')='auto' AND current_setting('shared_preload_libraries')=''")" == t ]] || return 1
+      [[ ! -e "$path/c024-logs" && ! -L "$path/c024-logs" ]] ||
+        { fail "Existing Chapter 024 log directory; preserve it and use a fresh disposable lab."; return 1; }
+    else
+      [[ "$(sql 55432 -Atc "SELECT current_setting('logging_collector')='on' AND current_setting('log_destination')='jsonlog' AND current_setting('log_directory')='c024-logs' AND current_setting('log_filename')='c024.log' AND current_setting('compute_query_id')='on' AND current_setting('shared_preload_libraries')='' AND pg_current_logfile('jsonlog')='c024-logs/c024.json'")" == t ]] || return 1
+      owned_dir "$path/c024-logs" || return 1
+      [[ "$(stat -c %a -- "$path/c024-logs")" == 700 ]] || return 1
+    fi
+  fi
   verify || return 1
+  if [[ "$mode" == jsonlog ]]; then mkdir -m 700 -- "$path/c024-logs" || return 1; fi
   before="$(sql 55432 -Atc 'SELECT pg_postmaster_start_time()')" || return 1
   live_pid primary || return 1
   identity primary || return 1
@@ -232,7 +263,7 @@ restart_primary() {
   [[ ! -e "$path/postmaster.pid" && ! -L "$path/postmaster.pid" ]] ||
     { fail "Unresolved PID file after stopping primary."; return 1; }
   no_untracked_postgres primary || return 1
-  if [[ "$mode" == pgss ]]; then start_node primary pgss || return 1; else start_node primary || return 1; fi
+  if [[ "$mode" == pgss || "$mode" == jsonlog ]]; then start_node primary "$mode" || return 1; else start_node primary || return 1; fi
   after="$(sql 55432 -Atc 'SELECT pg_postmaster_start_time()')" || return 1
   [[ -n "$before" && -n "$after" && "$after" != "$before" ]] ||
     { fail "Primary start time did not change."; return 1; }
@@ -241,6 +272,11 @@ restart_primary() {
     [[ "$(sql 55432 -Atc "SELECT current_setting('shared_preload_libraries')='pg_stat_statements' AND current_setting('compute_query_id')='on' AND current_setting('pg_stat_statements.track',true)='top' AND current_setting('pg_stat_statements.track_utility',true)='off' AND current_setting('pg_stat_statements.track_planning',true)='off' AND current_setting('pg_stat_statements.save',true)='off'")" == t ]] || return 1
   elif [[ "$mode" == restore-pgss ]]; then
     [[ "$(sql 55432 -Atc "SELECT current_setting('shared_preload_libraries')='' AND current_setting('compute_query_id')='auto'")" == t ]] || return 1
+  fi
+  if [[ "$mode" == jsonlog ]]; then
+    [[ "$(sql 55432 -Atc "SELECT current_setting('logging_collector')='on' AND current_setting('log_destination')='jsonlog' AND current_setting('log_directory')='c024-logs' AND current_setting('log_filename')='c024.log' AND current_setting('compute_query_id')='on' AND current_setting('shared_preload_libraries')='' AND pg_current_logfile('jsonlog')='c024-logs/c024.json'")" == t ]] || return 1
+  elif [[ "$mode" == restore-jsonlog ]]; then
+    [[ "$(sql 55432 -Atc "SELECT current_setting('logging_collector')='off' AND current_setting('log_destination')='stderr' AND current_setting('compute_query_id')='auto' AND current_setting('shared_preload_libraries')=''")" == t ]] || return 1
   fi
   printf 'Primary restart verified: before=%s after=%s\n' "$before" "$after"
 }
@@ -484,6 +520,8 @@ case "$action" in
   restart-primary) credentials; restart_primary ;;
   restart-primary-pgss) credentials; restart_primary pgss ;;
   restore-primary-pgss) credentials; restart_primary restore-pgss ;;
+  restart-primary-jsonlog) credentials; restart_primary jsonlog ;;
+  restore-primary-jsonlog) credentials; restart_primary restore-jsonlog ;;
   primary-status) primary_status ;;
   primary-log) primary_log ;;
   start-primary) credentials; start_primary ;;
