@@ -96,6 +96,8 @@ fastest safe warming rate
 
 that preserves source and application SLOs.
 
+**Scope:** Study [Chapter 02](02-connecting-to-redis-enterprise-clients-endpoints-tls-connection-management.md), [Chapter 11](11-ttl-expiration-cache-freshness-engineering.md), [Chapter 12](12-cache-aside-pattern.md), [Chapter 13](13-cache-updates-invalidation-consistency.md) and [Chapter 15](15-cache-stampede-thundering-herd-source-protection.md) first. The lab uses a bounded Python 3.10+ offline synthetic model; the optional separately approved live exercise uses Redis engine 7+, supported commands in a standard single-primary proxied Redis Software database, and the Chapter 11 TLS helper with approved redis-py 5.2+. It is not an Active-Active or production load/failover test. Data remains authoritative at the source; warming is not a backup or migration of record. Choose explicit business freshness, tenant/representation, version and authorization contracts before warming.
+
 ------------------------------------------------------------------------
 
 # Part 1 --- Cold Cache Fundamentals
@@ -121,6 +123,8 @@ A completely empty Redis database is one example.
 
 A cache can also be operationally cold when Redis contains many keys but
 the high-demand working set is missing.
+
+Measure usable, authorized, contract-valid hits under representative traffic; an existing expired-in-policy or wrong-version key is not a warm hit.
 
 ------------------------------------------------------------------------
 
@@ -181,6 +185,8 @@ Redis may still contain the entire v1 cache, yet v2 starts cold.
 
 Logical cache availability matters more than raw key count.
 
+Include schema, tenant and representation in key identity. A namespace is not by itself an invalidation fence: changes must reach both versions while both are readable, and rollback must not silently resume stale data.
+
 ------------------------------------------------------------------------
 
 # Part 3 --- Why Cold Starts Are Dangerous
@@ -211,6 +217,8 @@ may reach the source.
 If source sustainable capacity is 3,000 reads/sec, uncontrolled cold
 start is unsafe.
 
+These are potential miss requests/sec (25,000 × 2% = 500; × 80% = 20,000), equaling source attempts only if one call per miss with no coalescing, retries, direct traffic or refresh. Bound actually admitted attempts and account for cost by operation. The 3,000 QPS capacity is illustrative and must be measured under the intended degraded workload.
+
 ------------------------------------------------------------------------
 
 ## 8. Cascading Failure
@@ -234,6 +242,8 @@ retries increase
 ```
 
 Cold-start engineering must break this loop.
+
+Apply independent source admission, bounded deadlines/queues, coalescing, retry limits, and load shedding before a cold start; avoid unlimited source fallback even if Redis is unavailable.
 
 ------------------------------------------------------------------------
 
@@ -271,6 +281,8 @@ high-volume customer records
 critical application metadata
 ```
 
+Choose the authorized scoped logical object and representation; do not indiscriminately preload healthcare records or sensitive customer data. Respect tenant isolation, retention, data minimization, source access rules and audit requirements.
+
 ------------------------------------------------------------------------
 
 ## 11. Discovery Inputs
@@ -291,37 +303,21 @@ historical cache telemetry
 
 Avoid using Redis `KEYS *` in production as a discovery mechanism.
 
+Aggregate/retain only approved telemetry. Do not export raw patient/customer identifiers, cache values, tokens or unrestricted logs. Use bounded candidate pages from an approved source or access-derived manifest with deduplication, version and timestamp. Redis SCAN is incremental but not a consistent inventory or an access-frequency measurement; do not use it to discover all business objects.
+
 ------------------------------------------------------------------------
 
 # Part 5 --- Warming Priority
 
 ## 12. Priority Tiers
 
-Example:
-
-``` text
-Tier 0 -> required for application startup
-Tier 1 -> hottest / business-critical
-Tier 2 -> frequently used
-Tier 3 -> long-tail
-```
-
-Warm the highest-value data first.
+Example: Tier 0 = mandatory non-sensitive startup dependencies; Tier 1 = high-demand or business-critical objects; Tier 2 = frequently used; Tier 3 = long tail (often demand-only). Define a measurable ready condition by tier, freshness at traffic cutover and representative hit SLO. Complete critical gates before promoting traffic; a best-effort lower tier cannot substitute for a failed mandatory dependency.
 
 ------------------------------------------------------------------------
 
 ## 13. Value-Based Ordering
 
-A useful conceptual score is:
-
-``` text
-warming priority =
-expected request frequency
-× source cost
-× business criticality
-```
-
-The exact scoring method should reflect the workload.
+A conceptual benefit score is expected future cache hits within usable lifetime × measured avoided source cost × business priority. Divide by estimated bytes or warm cost if memory or source work is the limiting resource; prioritize mandatory Tier 0 separately. Use the same observation horizon, normalized units/weights and tenant quotas; avoid repeatedly preloading large or expiring-unused items. The lab ranks by tier, descending synthetic demand and deterministic key tie-break, not a claim of optimal ranking.
 
 ------------------------------------------------------------------------
 
@@ -344,6 +340,8 @@ Advantages:
 Risk:
 
 -   cold-start traffic directly reaches the source.
+
+Demand misses must use the same fleet source-admission budget and per-object coalescing. A rejected, expired, or cache error request is not automatically permitted to reach the source.
 
 ------------------------------------------------------------------------
 
@@ -370,6 +368,8 @@ Risk:
 
 -   warming itself can overload the source.
 
+Use a bounded candidate manifest, verify identity and current eligible cache value, rate-limit actual source attempts, recheck at publication, and retain explicit success, skipped, deferred and unknown outcomes. No mass overwrite or cache flush.
+
 ------------------------------------------------------------------------
 
 ## 16. Hybrid Warming
@@ -383,6 +383,8 @@ allow demand-driven warming for the long tail
 ```
 
 This balances recovery speed and source load.
+
+Separate demand capacity reservation from a lower-priority warm/refresh allocation, both inside the aggregate source cap. Do not starve foreground demand; use per-tenant and operation quotas and controlled staged traffic.
 
 ------------------------------------------------------------------------
 
@@ -401,26 +403,13 @@ source p95/p99 latency
 maximum safe connections
 ```
 
+Include worst-case concurrent replicas and worker surge, demand misses, refresh/replay/retries, actual source driver cancellation and backend in-flight, source cost by operation, memory and network bottlenecks, burst limits, timeouts and owner-approved stop conditions. Sustainable normal source throughput is not necessarily sustainable during regional recovery.
+
 ------------------------------------------------------------------------
 
 ## 18. Example Budget
 
-Suppose:
-
-``` text
-source sustainable = 4,000 QPS
-normal direct load = 1,500 QPS
-reserved headroom = 1,000 QPS
-```
-
-Available warming budget:
-
-``` text
-4,000 - 1,500 - 1,000 = 1,500 QPS
-```
-
-Do not configure warming at 5,000 QPS simply because Redis can accept
-it.
+Example measured source limit 4,000 attempts/sec minus 1,500 normal direct attempts/sec minus 1,000 reserved headroom = at most 1,500 attempts/sec for all cache-driven work. If demand misses reserve 800 and refresh reserves 200, warming gets at most 500 attempts/sec including its retries; subtract any replay/other work. For 10 maximum simultaneous warmer processes, an equal allocation is at most 50 attempts/sec each, before separately budgeting burst and concurrency. Recalculate dynamically as demand rises; use an independent aggregate admission controller or conservative allocations across maximum surge. Never rely on Redis throughput alone.
 
 ------------------------------------------------------------------------
 
@@ -428,30 +417,13 @@ it.
 
 ## 19. Bound Workers
 
-Example:
-
-``` text
-candidate objects = 1,000,000
-warming workers = 20
-```
-
-Workers should be bounded by source capacity, not by candidate count.
+Bound active workers, outstanding tasks, queue size/age, candidate page size, connection pools and actual backend in-flight. At 500 source attempts/sec and 0.05 sec mean service time, steady-state in-flight is roughly 25 by Little's Law (same cohort/stationary regime); measure a safe cap independently. A p99 is not a guarantee. Submit bounded batches/pages, not millions of futures to an unbounded executor queue; cancellation does not necessarily stop a running source operation.
 
 ------------------------------------------------------------------------
 
 ## 20. Dynamic Control
 
-A more mature warmer can reduce concurrency when:
-
-``` text
-source p95 latency rises
-source errors rise
-connection utilization rises
-Redis latency rises
-application latency rises
-```
-
-and increase gradually when health is stable.
+Reduce rate/concurrency or latch an abort on source/connection/Redis/application SLO breaches, missing/stale health telemetry, invalid candidate identity, ambiguous publication or capacity limits. Use healthy observation windows, conservative staged increases, hysteresis and separate hard stop thresholds. Keep owner-approved abort/reset and an independent kill switch. An in-flight call may finish after stop; do not admit more work intentionally, reject late/unsafe publication and measure actual backend drain.
 
 ------------------------------------------------------------------------
 
@@ -473,6 +445,8 @@ how many warm operations may begin per second?
 
 Production designs may need both.
 
+Count every source attempt, including failures, retries, refresh and demand; a token bucket allows its configured initial burst and subsequent refill. A separate concurrency cap bounds active work. Per-instance pacing multiplied by fleet size is not an aggregate limit. Chapter 15's process-local Gate is a teaching primitive, not a shared distributed quota.
+
 ------------------------------------------------------------------------
 
 # Part 10 --- TTL Distribution During Warming
@@ -493,19 +467,7 @@ A successful warm can therefore schedule the next incident.
 
 ## 23. Apply Jitter
 
-``` text
-effective TTL =
-base TTL + random jitter
-```
-
-Example:
-
-``` text
-base = 3600 sec
-jitter = 0..600 sec
-```
-
-This spreads future expiration.
+If the approved maximum age from source observation is 3,600 seconds, subtract a random 0–600 seconds: hard deadline = observation + 3,000–3,600 seconds, not 3,600–4,200. Subtract elapsed age and clock/transport margin at insertion; reject if no budget remains. If 100,000 entries had independently uniform deadlines across a 600-second interval from a common observation, the expected average expiry rate is roughly 167/sec, not a peak bound. For fixed business deadlines, jitter an earlier refresh schedule only; never extend the hard cutoff. Eviction and new fills alter the observed distribution.
 
 ------------------------------------------------------------------------
 
@@ -513,39 +475,13 @@ This spreads future expiration.
 
 ## 24. Goal
 
-Refresh hot data before it becomes unavailable.
-
-``` text
-fresh value
-    |
-refresh threshold
-    |
-one controlled refresh
-    |
-new fresh value
-```
-
-Requests continue reading the existing value during refresh where
-application semantics permit.
+Refresh hot data proactively before its existing hard deadline. Readers may use the still-eligible observation while refresh proceeds separately; the refresh must acquire shared admission and coalesce, validate source identity/version and current generation, then conditionally publish the new observation. A successful fetch of unchanged version can establish a new observation only if the source actually reconfirmed it and the version is immutable. Never extend an old observation's deadline.
 
 ------------------------------------------------------------------------
 
 ## 25. Refresh Threshold
 
-Example:
-
-``` text
-hard TTL = 600 sec
-refresh-ahead threshold = 120 sec remaining
-```
-
-When:
-
-``` text
-TTL <= 120
-```
-
-an eligible worker may initiate refresh.
+Example: a maximum source-observation age of 600 seconds and lead 120 seconds means schedule refresh by hard deadline minus 120 seconds, after accounting for subtractive jitter and source/queue/clock margin. Redis TTL or PTTL is remaining key lifetime, not necessarily remaining data freshness. PTTL -2 means key missing, -1 persistent; neither should be treated as a valid low-TTL refresh signal. Validate the envelope and use a bounded miss path for missing data. A refresh threshold is not permission to return stale values past hard expiry.
 
 ------------------------------------------------------------------------
 
@@ -564,19 +500,13 @@ keys with stable demand
 
 Refreshing cold keys wastes resources.
 
+Revalidate candidates against current demand over a bounded recent window and estimated time-to-next-use. A success requires observed useful hits, not simply a repeated refresh.
+
 ------------------------------------------------------------------------
 
 ## 27. Demand-Aware Refresh
 
-A key might qualify only when:
-
-``` text
-recent request count >= threshold
-AND
-TTL <= refresh threshold
-```
-
-This combines popularity with freshness.
+Eligibility requires recent authorized demand above threshold, valid current observation, enough remaining time/source capacity, appropriate tenant quota and refresh schedule due. Skip cold candidates and missing keys (normal miss path). Bound popularity cardinality and window; the lab supplies a fixed synthetic demand score rather than a telemetry collector.
 
 ------------------------------------------------------------------------
 
@@ -584,18 +514,7 @@ This combines popularity with freshness.
 
 ## 28. One Refresher
 
-Refresh-ahead still needs coordination.
-
-Without it:
-
-``` text
-50 application instances
-all observe low TTL
-all refresh source
-```
-
-Use the Chapter 15 single-flight pattern so one worker refreshes the
-object.
+Reuse Chapter 15 request coalescing on both missing and refresh paths; local locks coordinate one process, Redis leases on asynchronous replication are best-effort. Confirm SET NX PX acquisition, recheck state and eligibility after ownership, use bounded waits, compare the token at publication/release atomically, and keep source admission independent of Redis. Expired/evicted leases, failover and ambiguous replies may permit duplicate work. For refresh overwrites, Chapter 15's NX fill only handles missing values; use an appropriate conditional refresh with version/generation fencing. Section 52 illustrates a same-slot CAS for an existing synthetic envelope; Chapter 13 describes a persistent floor/epoch protocol (not interchangeable). Its baseline deliberately returns ALREADY_PRESENT for a still-valid same version, so a production renewal extension must be separately designed and verified: same version must have identical immutable payload, a strictly newer trusted observation, current epoch/floor and lease validation. Never bypass the fence by direct SET.
 
 ------------------------------------------------------------------------
 
@@ -616,21 +535,15 @@ scheduler jitter
 
 where appropriate.
 
+Budget refresh lead jitter so all deadlines remain contract-valid and the available time is sufficient for source work. Randomness spreads work; the gate still limits peak starts and concurrency. Defer/drop refreshes when no budget is available; do not schedule unlimited retry timers.
+
 ------------------------------------------------------------------------
 
 # Part 15 --- Stale-While-Refresh
 
 ## 30. Serving During Refresh
 
-Where permitted:
-
-``` text
-request -> existing cached value
-               |
-               +-> one background refresh
-```
-
-This prevents user requests from waiting for the source.
+Serving an existing observation before its approved hard cutoff can avoid blocking on refresh. If the application distinguishes soft expiry from hard expiry, serving after soft expiry is an explicit stale-while-revalidate policy: default off, authorized use only, never at or after hard expiry, revalidate at return. The local lab has a proactive refresh time, not a soft staleness interval; it treats the observation as eligible until hard age. Authorization, strict-current financial/clinical state and other safety-critical paths require the authority or a separately proven current-read protocol.
 
 ------------------------------------------------------------------------
 
@@ -648,6 +561,8 @@ What source budget is available?
 Can old cache remain readable?
 What is rollback behavior?
 ```
+
+Include old/new generation compatibility, source event continuity, key retirement/expiry policy, scoped rollback and maximum replica surge. Avoid bulk credential, authorization or patient cache priming unless explicitly approved.
 
 ------------------------------------------------------------------------
 
@@ -669,6 +584,8 @@ validate source health
 shift traffic gradually
 ```
 
+Require validated Tier 0 readiness, source/Redis headroom, freshness horizon at cutover and representative read-path success; the missing lower tier must not create uncontrolled demand. Ramp traffic with stop/rollback gates; old/new warmers share the aggregate budget.
+
 ------------------------------------------------------------------------
 
 # Part 17 --- Blue/Green Cache Strategy
@@ -685,6 +602,8 @@ traffic moves after acceptance
 
 This can reduce cold-start risk but increases temporary memory
 requirements.
+
+Estimate overlapping datasets, replica copies and per-shard capacity, not just new logical keys. Handle invalidations in both readable namespaces. Rollback changes routing only after old namespace and authoritative version compatibility are verified; never treat an old namespace as inherently safe. Retire exact scoped generations under approved retention after rollback window.
 
 ------------------------------------------------------------------------
 
@@ -703,6 +622,8 @@ insufficient working set
 Failover plans must include cache readiness, not only database
 availability.
 
+Differentiate Redis availability from source recovery and cache currency. Recover source and event/checkpoint state, establish approved region/epoch and reconcile lost/regressed metadata before using recovered cache; cannot assume a replica or Active-Active target is current. Do not blindly restore stale cache from backup. Separate service, cache-readiness and protection recovery milestones.
+
 ------------------------------------------------------------------------
 
 ## 35. Recovery Priority
@@ -718,6 +639,8 @@ long tail
 ```
 
 Exact ordering depends on application semantics.
+
+Warm only required authorized, non-sensitive startup/reference dependencies; authentication and clinical safety data require authoritative validation. Confirm permission for regional data residency and traffic.
 
 ------------------------------------------------------------------------
 
@@ -738,26 +661,15 @@ source + Redis receive burst
 
 Restore traffic gradually.
 
+Expire/drop obsolete backlog and use controlled half-open probes, capped retry/warm budgets, per-tenant priority and staged ramp. Keep limits independent of Redis availability. Do not replay all failed work on recovery.
+
 ------------------------------------------------------------------------
 
 # Part 20 --- Memory Capacity
 
 ## 37. Warming Must Fit
 
-Before preloading:
-
-``` text
-candidate count
-average value size
-key overhead
-metadata overhead
-replication/topology requirements
-existing data
-memory headroom
-```
-
-A warmer that fills Redis to eviction pressure can reduce cache
-effectiveness.
+Measure representative MEMORY USAGE samples where supported (per-key estimate, not all process overhead), payload/key/metadata and allocator overhead, module/replication/connection/persistence overhead, existing dataset, temporary old/new overlap and headroom. Redis Software database memory limits account for primary and replica shards; one replica per primary roughly doubles dataset copies before other overhead. Example: 100,000 representative 2 KiB entries ≈ 195.3 MiB primary estimate, ≈ 390.6 MiB two copies, plus other overhead/headroom. Redis Software shard-local limits can cause eviction despite lower database aggregate usage. Use measured per-shard occupancy/skew and node/cluster capacity, not raw payload bytes or a universal utilization threshold.
 
 ------------------------------------------------------------------------
 
@@ -773,6 +685,8 @@ preloading everything is impossible.
 
 Prioritize by value and allow natural replacement according to the
 approved cache policy.
+
+Estimate readiness by weighted hit benefit within time/age constraints. Cap cardinality and bytes separately, limit large values, and stop on memory/eviction thresholds; do not change maxmemory/eviction policy as an ad-hoc warm workaround.
 
 ------------------------------------------------------------------------
 
@@ -792,39 +706,15 @@ same objects repeatedly reloaded
 This can indicate that the useful working set does not fit or warming
 selection is poor.
 
+Track per-shard evictions, memory, source calls, useful warm hits and the existing working set displaced. Noeviction can return write errors instead; treat them as failed population, not successful warm. Analyze capacity and selection before scaling or changing policy.
+
 ------------------------------------------------------------------------
 
 # Part 22 --- Warming Duration Model
 
 ## 40. Basic Estimate
 
-Conceptually:
-
-``` text
-warming duration =
-candidate count / effective warm rate
-```
-
-Example:
-
-``` text
-600,000 keys / 1,000 keys/sec
-= 600 sec
-= 10 min
-```
-
-Real duration also depends on:
-
-``` text
-source latency
-parallelism
-errors
-retries
-serialization
-network
-Redis writes
-rate limiting
-```
+600,000 successful eligible publications at a sustained effective rate of 1,000 useful publications/sec takes 600 sec = 10 min. If measured source allocation is 500 attempts/sec, average 1.25 attempts per successful publication, and one source attempt per item per try, then even without other bottlenecks the effective rate is at most 400 successful publications/sec (25 min for 600,000). Actual duration includes skips, rate rejection, pauses, network/serialization/Redis writes, failure, retries and critical-tier checks. Count distinct eligible publications, not submitted tasks. Early-warmed objects may expire before the last page completes; plan readiness horizon, smaller critical tier or admitted refresh; never extend source age to make the plan work.
 
 ------------------------------------------------------------------------
 
@@ -832,18 +722,7 @@ rate limiting
 
 ## 41. A Warmer Must Be Stoppable
 
-Abort or reduce warming when defined thresholds are exceeded.
-
-Examples:
-
-``` text
-source p99 > threshold
-source error rate > threshold
-application latency > threshold
-Redis latency > threshold
-Redis memory > threshold
-eviction rate > threshold
-```
+Define numerical thresholds and sampling windows with the application, source and DBRE/SRE owners: maximum aggregate source QPS/burst/in-flight and P99, errors/timeouts/connection utilization, Redis latency/per-shard memory/evictions, app latency, allowed data age, and degraded-mode acceptance. Missing health telemetry, inconsistent data or ambiguous ownership are stop conditions. A kill switch stops new background admission, records partial completion and waits/observes bounded in-flight drain; resume only after review with fresh candidate/scope checks and lower staged rates.
 
 ------------------------------------------------------------------------
 
@@ -851,19 +730,7 @@ eviction rate > threshold
 
 ## 42. Safe Re-Execution
 
-A warming job may restart.
-
-It should safely handle:
-
-``` text
-already-warm key
-partially completed batch
-worker restart
-duplicate candidate
-retry
-```
-
-Avoid designs where rerunning the warmer corrupts cache state.
+Use scoped immutable candidate identity, deduplicate bounded pages, check usable cache state again after coordination, respect source versions and invalidation floor, and require a confirmed write outcome. Re-running is safe only with those preconditions: a lost reply is unknown, not successful and not permission to overwrite. Persist an appropriately scoped progress manifest/checkpoint where required, never mark unconfirmed candidates complete; revalidate current eligibility on resume. No global flush or delete-before-rewarm.
 
 ------------------------------------------------------------------------
 
@@ -871,14 +738,7 @@ Avoid designs where rerunning the warmer corrupts cache state.
 
 ## 43. Avoid Unnecessary Source Work
 
-Before querying the source:
-
-``` text
-check Redis
-```
-
-If the value already exists and satisfies the warming freshness
-contract, skip it.
+Check validated source-age envelope, identity, version/epoch contract and minimum remaining readiness horizon, not mere EXISTS/TTL. If eligible, skip. A missing, expired or corrupt entry enters controlled admission (corrupt data follows explicit repair policy; no blind deletion). Recheck after coalescing; conditional publication against state/version avoids an older observation overriding newer state. For strict reads use authority. The lab skips still eligible entries; production may require a longer cutover horizon.
 
 ------------------------------------------------------------------------
 
@@ -886,268 +746,328 @@ contract, skip it.
 
 ## 44. Lab Objective
 
-You will:
-
-1.  create a simulated source;
-2.  build a cold-cache workload;
-3.  measure demand-driven cold start;
-4.  build a controlled warmer;
-5.  rank candidates;
-6.  apply TTL jitter;
-7.  limit warming concurrency;
-8.  measure warm duration;
-9.  implement refresh-ahead;
-10. inject source slowdown;
-11. test abort behavior;
-12. validate cleanup.
+The offline exercise compares demand-only cold start, bounded ordered warming, post-warm hits and repeat-run skips. It tests subtractive TTL, shared local source gate, stop/restart, refresh eligibility, version/invalidation guards and errors. Optional separate sequential live CAS demonstrates guarded refresh of a single disposable synthetic value. Neither is a live benchmark or cluster/failover experiment.
 
 ------------------------------------------------------------------------
 
 ## 45. Prerequisites
 
-Required:
-
-``` text
-Redis / Redis Enterprise endpoint
-Python 3.9+
-redis-py
-redis-cli
-```
-
-Install:
-
-``` bash
-python -m pip install redis
-```
-
-Linux/macOS:
-
-``` bash
-export REDIS_HOST=localhost
-export REDIS_PORT=6379
-export REDIS_PASSWORD=''
-```
-
-Windows Command Prompt:
-
-``` cmd
-set REDIS_HOST=localhost
-set REDIS_PORT=6379
-set REDIS_PASSWORD=
-```
-
-Windows PowerShell:
-
-``` powershell
-$env:REDIS_HOST="localhost"
-$env:REDIS_PORT="6379"
-$env:REDIS_PASSWORD=""
-```
-
-Do not commit production credentials.
+Offline requires Python 3.10+ and a temporary local directory. Copy `stampede_lab.py` (Gate, Rejected, SourceFailure and require) from [Chapter 15](15-cache-stampede-thundering-herd-source-protection.md), Section 52, beside `warming_lab.py`. No redis-py, Redis endpoint or credentials are needed offline. Optional live exercise (Sections 52–53) requires exclusive disposable standard proxied Redis Software database, Redis engine 7+, approved redis-py 5.2+, the Chapter 11 `ttl_connection.py` verified TLS helper, and `release.lua` exactly as in Chapter 15 Section 16. Confirm database/endpoint identity, supported same-slot operations and scoped ACLs with the administrator. No production or shared database, private data, unverified TLS, password in shell history, or automatic retry. Use no real source in the live example.
 
 ------------------------------------------------------------------------
 
 ## 46. Verify Connectivity
 
-``` bash
-redis-cli -h localhost -p 6379 PING
-```
-
-Expected:
-
-``` text
-PONG
-```
-
-Authenticated environments should use the approved authentication/TLS
-options.
+Offline has no connection. For optional live exercise, Chapter 11 helper requires operator confirmation of ticket/DB identity/scope, interactive credential prompt, verified TLS and PING, finite socket deadlines and no retry. PING is connectivity, not identity; independently verify the expected database and scoped command privileges before writing. Stop on uncertain or unexpected replies.
 
 ------------------------------------------------------------------------
 
 # Part 27 --- Cold-Start Lab
 
-## 47. Create `chapter16_warming_lab.py`
+## 47. Create `warming_lab.py`
+
+Save as `warming_lab.py`. It reuses the Chapter 15 process-local source gate, one worker pool with bounded submission (at most workers futures per batch), fixed 128-item synthetic catalog, strict priority tiers, de-duplication, shared striped coalescing, and a local cache version floor/generation retained after invalidation/expiry. The health callback must return True or the background stop latch trips; source/cache faults latch stop conservatively in this example. The gate has no retries; rate rejection is returned/deferred, not busy-loop retried. The source honors only modeled timeout; no real driver cancellation, fleet quotas, production priority reservations, source event transport or distributed consensus are implemented. The local floor/generation is not durable or distributed. Cache publication and invalidation are local atomic operations, not a source transaction; authority changes not yet reflected in the floor can still cause stale reads. For real readiness check a minimum remaining horizon, whereas this model skips any currently eligible entry.
 
 ``` python
-import json
-import os
+"""Offline, synthetic cache warming; no Redis or external source."""
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 import random
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor, as_completed
 
-import redis
+from stampede_lab import Gate, Rejected, SourceFailure, require
 
-HOST = os.getenv("REDIS_HOST", "localhost")
-PORT = int(os.getenv("REDIS_PORT", "6379"))
-PASSWORD = os.getenv("REDIS_PASSWORD") or None
+@dataclass(frozen=True)
+class Candidate:
+    key: int
+    tier: int
+    demand: int
 
-r = redis.Redis(
-    host=HOST,
-    port=PORT,
-    password=PASSWORD,
-    decode_responses=True,
-)
+@dataclass(frozen=True)
+class Observation:
+    key: int
+    version: int
+    value: str
+    seen: float
 
-PREFIX = "tutorial:chapter16:item:"
-BASE_TTL = 60
-TTL_JITTER = 30
-SOURCE_LATENCY = 0.05
-MAX_WARM_WORKERS = 10
+@dataclass(frozen=True)
+class Entry:
+    observation: Observation
+    refresh_at: float
+    hard: float
 
-source_calls = 0
-source_counter_lock = threading.Lock()
+def rank(candidates):
+    # Input is a deliberately bounded, preselected synthetic list/tuple.
+    if not isinstance(candidates, (list, tuple)) or len(candidates) > 128:
+        raise ValueError("use a bounded candidate page")
+    unique = {}
+    for c in candidates:
+        if (not isinstance(c, Candidate) or type(c.key) is not int
+                or not 1 <= c.key <= 128 or type(c.tier) is not int
+                or not 0 <= c.tier <= 3 or type(c.demand) is not int
+                or not 0 <= c.demand <= 1_000_000):
+            raise ValueError("invalid synthetic candidate")
+        if c.key in unique and unique[c.key] != c:
+            raise ValueError("conflicting candidate metadata")
+        unique[c.key] = c
+    return sorted(unique.values(), key=lambda c: (c.tier, -c.demand, c.key))
 
+class Source:
+    def __init__(self, clock=time.monotonic, delay=0.002):
+        self.clock, self.delay = clock, delay
+        self.lock = threading.Lock()
+        self.versions = {k: 1 for k in range(1,129)}
+        self.calls = self.inflight = self.peak = 0
+        self.fail = False
 
-def source_lookup(item_id):
-    global source_calls
+    def update(self, key):
+        with self.lock:
+            self.versions[key] += 1
+            return self.versions[key]
 
-    with source_counter_lock:
-        source_calls += 1
+    def __call__(self, key, *, timeout):
+        with self.lock:
+            self.calls += 1
+            self.inflight += 1
+            self.peak = max(self.peak, self.inflight)
+            version, seen, fail = self.versions[key], self.clock(), self.fail
+        try:
+            if fail or self.delay >= timeout:
+                raise SourceFailure("simulated source failure/timeout")
+            time.sleep(self.delay)
+            return Observation(key, version, f"synthetic-{key}-v{version}", seen)
+        finally:
+            with self.lock:
+                self.inflight -= 1
 
-    time.sleep(SOURCE_LATENCY)
+class Cache:
+    """Fixed catalog, local version floor and generation; no Redis semantics."""
+    def __init__(self, clock=time.monotonic, capacity=128):
+        if type(capacity) is not int or not 1 <= capacity <= 128:
+            raise ValueError("capacity outside synthetic catalog")
+        self.clock, self.capacity = clock, capacity
+        self.lock = threading.Lock()
+        self.entries = {}
+        self.floor = {k: 0 for k in range(1,129)}
+        self.gen = dict(self.floor)
+        self.down = False
 
-    return {
-        "id": item_id,
-        "value": f"value-{item_id}",
-        "generated_at": time.time(),
-    }
+    def inspect(self, key):
+        with self.lock:
+            if self.down:
+                raise RuntimeError("simulated cache unavailable")
+            entry = self.entries.get(key)
+            if entry and self.clock() >= entry.hard:
+                self.entries.pop(key)
+                self.gen[key] += 1
+                entry = None
+            return self.gen[key], entry
 
+    def invalidate(self, key, version):
+        with self.lock:
+            if type(version) is not int or version < 1:
+                raise ValueError("invalid version")
+            if version > self.floor[key]:
+                self.floor[key] = version
+                self.gen[key] += 1
+                self.entries.pop(key, None)
 
-def cache_key(item_id):
-    return f"{PREFIX}{item_id}"
+    def publish(self, key, expected_gen, entry, deadline):
+        with self.lock:
+            if self.down:
+                raise RuntimeError("simulated population unavailable")
+            obs = entry.observation
+            now = self.clock()
+            if (obs.key != key or type(obs.version) is not int or
+                    obs.version < 1 or not isinstance(obs.value, str) or
+                    len(obs.value) > 128 or
+                    not obs.seen <= now < min(entry.hard, deadline) or
+                    not obs.seen < entry.refresh_at < entry.hard):
+                return "invalid"
+            if self.gen[key] != expected_gen or obs.version < self.floor[key]:
+                return "superseded"
+            previous = self.entries.get(key)
+            if previous and (obs.version < previous.observation.version or
+                    obs.seen < previous.observation.seen or
+                    (obs.version == previous.observation.version and
+                     obs.value != previous.observation.value)):
+                return "superseded"
+            if key not in self.entries and len(self.entries) >= self.capacity:
+                return "full"
+            self.entries[key] = entry
+            self.floor[key] = max(self.floor[key], obs.version)
+            self.gen[key] += 1
+            return "published"
 
+class Warmer:
+    """One process: shared source admission, limited background batch, no retries."""
+    def __init__(self, cache, source, gate, *, workers=3, hard=60,
+                 jitter=10, lead=12, hot_threshold=5, clock=time.monotonic,
+                 healthy=lambda: True):
+        if (type(workers) is not int or not 1 <= workers <= 8 or
+                not 0 < lead < hard-jitter <= hard <= 300 or
+                not 0 <= jitter < hard or type(hot_threshold) is not int or
+                not 1 <= hot_threshold <= 1_000_000):
+            raise ValueError("invalid warming policy")
+        self.cache, self.source, self.gate = cache, source, gate
+        self.workers, self.hard, self.jitter, self.lead = workers, hard, jitter, lead
+        self.hot_threshold, self.clock, self.healthy = hot_threshold, clock, healthy
+        self.stop = threading.Event()
+        self.stripes = [threading.Lock() for _ in range(32)]
+        self.job = threading.Lock()
+        self.stats, self.stats_lock = Counter(), threading.Lock()
 
-def write_cache(item_id, data):
-    ttl = BASE_TTL + random.randint(0, TTL_JITTER)
+    def count(self, result):
+        with self.stats_lock:
+            self.stats[result] += 1
+        return result
 
-    r.set(
-        cache_key(item_id),
-        json.dumps(data),
-        ex=ttl,
-    )
+    def check_background(self):
+        if self.stop.is_set():
+            return False
+        try:
+            ok = self.healthy() is True
+        except Exception:
+            ok = False
+        if not ok:
+            self.stop.set()
+        return ok and not self.stop.is_set()
 
-    return ttl
+    def item(self, candidate, mode="warm", budget=0.5):
+        rank([candidate])
+        if mode not in ("warm", "refresh", "demand") or not 0 < budget <= 2:
+            raise ValueError("invalid mode/deadline")
+        background = mode != "demand"
+        end = self.clock()+budget
+        if background and not self.check_background():
+            return self.count("stopped")
+        key = candidate.key
+        lock = self.stripes[key % len(self.stripes)]
+        if not lock.acquire(timeout=min(0.1, max(0, end-self.clock()))):
+            return self.count("contended")
+        try:
+            generation, old = self.cache.inspect(key)
+            now = self.clock()
+            if now >= end:
+                return self.count("deadline")
+            if old and now < old.hard:
+                if mode != "refresh":
+                    return self.count("skipped")
+                if candidate.demand < self.hot_threshold or now < old.refresh_at:
+                    return self.count("not_due")
+            if mode == "refresh" and old is None:
+                # Missing keys use the normal miss path, not a refresh storm.
+                return self.count("not_due")
+            if background and not self.check_background():
+                return self.count("stopped")
+            obs = self.gate.call(self.source, key, end-self.clock())
+            if not isinstance(obs, Observation) or obs.key != key:
+                raise SourceFailure("invalid source observation")
+            hard = obs.seen+self.hard-random.uniform(0,self.jitter)
+            entry = Entry(obs, hard-self.lead, hard)
+            if background and not self.check_background():
+                return self.count("stopped_after_source")
+            result = self.cache.publish(key, generation, entry, end)
+            if result in ("full", "invalid"):
+                self.stop.set()
+            return self.count(result)
+        except Rejected:
+            return self.count("admission_rejected")
+        except Exception:
+            # Conservative teaching policy: stop background on first unexpected
+            # source/cache error. No retry or false successful population.
+            self.stop.set()
+            return self.count("failed")
+        finally:
+            lock.release()
 
+    def run(self, candidates, mode="warm"):
+        if mode not in ("warm","refresh"):
+            raise ValueError("background mode required")
+        ordered = rank(candidates)
+        if not self.job.acquire(blocking=False):
+            raise Rejected("background job already active")
+        results = []
+        try:
+            with ThreadPoolExecutor(max_workers=self.workers) as pool:
+                for tier in range(4):
+                    batch = [c for c in ordered if c.tier == tier]
+                    for i in range(0,len(batch),self.workers):
+                        if not self.check_background():
+                            return results
+                        # At most workers futures outstanding; no huge queue.
+                        group = batch[i:i+self.workers]
+                        futures = [(c,pool.submit(self.item,c,mode)) for c in group]
+                        for candidate,future in futures:
+                            results.append((candidate.key,future.result()))
+                        # Do not progress to lower priority if a requested item
+                        # could not be completed. Operator reviews before retry.
+                        if any(result not in ("published","skipped","not_due")
+                               for _,result in results[-len(group):]):
+                            return results
+            return results
+        finally:
+            self.job.release()
 
-def read_through(item_id):
-    raw = r.get(cache_key(item_id))
+    def read(self, candidate):
+        rank([candidate])
+        _, entry = self.cache.inspect(candidate.key)
+        if entry and self.clock() < entry.hard:
+            return entry.observation.value, "hit"
+        result = self.item(candidate, "demand")
+        if result not in ("published","skipped"):
+            raise Rejected("controlled demand failure: "+result)
+        _, entry = self.cache.inspect(candidate.key)
+        if entry and self.clock() < entry.hard:
+            return entry.observation.value, "miss"
+        raise Rejected("no valid observation at return")
 
-    if raw is not None:
-        return json.loads(raw), "hit"
-
-    data = source_lookup(item_id)
-    write_cache(item_id, data)
-
-    return data, "miss"
-
-
-def warm_one(item_id):
-    key = cache_key(item_id)
-
-    if r.exists(key):
-        return item_id, "already-warm", r.ttl(key)
-
-    data = source_lookup(item_id)
-    ttl = write_cache(item_id, data)
-
-    return item_id, "warmed", ttl
-
-
-def warm_candidates(item_ids):
-    start = time.perf_counter()
-    results = []
-
-    with ThreadPoolExecutor(max_workers=MAX_WARM_WORKERS) as pool:
-        futures = [
-            pool.submit(warm_one, item_id)
-            for item_id in item_ids
-        ]
-
-        for future in as_completed(futures):
-            results.append(future.result())
-
-    elapsed = time.perf_counter() - start
-
-    return results, elapsed
-
-
-def cleanup(item_ids):
-    keys = [cache_key(item_id) for item_id in item_ids]
-
-    if keys:
-        r.unlink(*keys)
-
+def demo():
+    # A fixed synthetic catalog, one process and a deliberately generous
+    # demonstration token burst. These numbers are not production settings.
+    items = [Candidate(k,0 if k <= 10 else 1 if k <= 50 else 2,101-k)
+             for k in range(1,101)]
+    source = Source()
+    cold = Warmer(Cache(),source,Gate(3,100,128))
+    misses = sum(cold.read(c)[1]=="miss" for c in items)
+    require(misses==100 and source.calls==100,"cold demand comparison")
+    print("Cold demand: 100 misses, 100 source calls")
+    source = Source()
+    app = Warmer(Cache(),source,Gate(3,100,128))
+    result = app.run(items)
+    require(len(result)==100 and all(r=="published" for _,r in result),"warm")
+    require(source.calls==100 and source.peak<=3,"source and concurrency")
+    require(all(app.read(c)[1]=="hit" for c in items),"post-warm hits")
+    require(source.calls==100,"zero additional source calls")
+    require(all(r=="skipped" for _,r in app.run(items)),"restart skip")
+    print("Warm: 100 publications; 100 post-warm hits; 0 additional calls")
+    print("Repeated run: 100 skips; bounded in-flight work")
 
 if __name__ == "__main__":
-    candidates = list(range(1, 101))
-
-    print("Redis ping:", r.ping())
-
-    cleanup(candidates)
-
-    source_calls = 0
-
-    print()
-    print("=== CONTROLLED WARM ===")
-
-    results, elapsed = warm_candidates(candidates)
-
-    print("Candidates       :", len(candidates))
-    print("Source calls     :", source_calls)
-    print("Elapsed seconds  :", round(elapsed, 3))
-
-    ttls = [ttl for _, _, ttl in results if ttl >= 0]
-
-    print("Minimum TTL      :", min(ttls))
-    print("Maximum TTL      :", max(ttls))
-
-    source_calls = 0
-
-    print()
-    print("=== POST-WARM READS ===")
-
-    hits = 0
-    misses = 0
-
-    for item_id in candidates:
-        _, state = read_through(item_id)
-
-        if state == "hit":
-            hits += 1
-        else:
-            misses += 1
-
-    print("Hits             :", hits)
-    print("Misses           :", misses)
-    print("Source calls     :", source_calls)
+    demo()
 ```
 
 ------------------------------------------------------------------------
 
 ## 48. Run
 
+Run from the directory containing both modules:
+
 ``` bash
-python chapter16_warming_lab.py
+python warming_lab.py
 ```
 
-Expected pattern:
+Expected successful output:
 
 ``` text
-=== CONTROLLED WARM ===
-Candidates       : 100
-Source calls     : 100
-Minimum TTL      : ~60
-Maximum TTL      : ~90
-
-=== POST-WARM READS ===
-Hits             : 100
-Misses           : 0
-Source calls     : 0
+Cold demand: 100 misses, 100 source calls
+Warm: 100 publications; 100 post-warm hits; 0 additional calls
+Repeated run: 100 skips; bounded in-flight work
 ```
 
-Exact TTLs and duration vary.
+The reviewer reproduced these offline. A separate new synthetic cache is used for the demand-only versus proactive workload. Warming spends 100 calls before demand; it does not save 100 total source calls for this once-read cohort, but shifts work earlier and avoids demand-path source work. The 128-token demonstration burst is intentionally generous and not a production rate setting. Results are neither Redis throughput evidence nor a production SLO.
 
 ------------------------------------------------------------------------
 
@@ -1155,21 +1075,7 @@ Exact TTLs and duration vary.
 
 ## 49. Inspect Keys
 
-Use `SCAN` for the isolated lab namespace:
-
-``` bash
-redis-cli --scan --pattern 'tutorial:chapter16:item:*'
-```
-
-Inspect selected TTLs:
-
-``` bash
-redis-cli TTL tutorial:chapter16:item:1
-redis-cli TTL tutorial:chapter16:item:2
-redis-cli TTL tutorial:chapter16:item:3
-```
-
-The values should not all have identical expiration.
+Inspect synthetic Cache.inspect entries, their observation, refresh_at and hard fields. For maximum 60 seconds and subtractive jitter 10, deadline − observation lies in [50,60]. Compare those ages rather than raw wall-clock insertion TTLs. With jitter zero and near-simultaneous observations, deadlines cluster; with jitter>0 their distribution varies. The optional live wrapper checks PTTL of its one uniquely scoped key; no keyspace enumeration or production inspection.
 
 ------------------------------------------------------------------------
 
@@ -1177,27 +1083,7 @@ The values should not all have identical expiration.
 
 ## 50. Define Tiers
 
-Add:
-
-``` python
-tier0 = list(range(1, 11))
-tier1 = list(range(11, 51))
-tier2 = list(range(51, 101))
-```
-
-Warm in order:
-
-``` python
-for name, tier in [
-    ("tier0", tier0),
-    ("tier1", tier1),
-    ("tier2", tier2),
-]:
-    results, elapsed = warm_candidates(tier)
-    print(name, len(results), round(elapsed, 3))
-```
-
-Production systems should evaluate source health between tiers.
+The demo uses Tier 0 keys 1–10, Tier 1 keys 11–50, Tier 2 keys 51–100, sorted by descending synthetic demand within tier. rank rejects duplicate conflicting metadata and oversize input, deduplicates identical candidates. Warmer.run only submits one bounded batch, waits for results and checks health before the next batch/tier. A non-success/deferred result stops tier progression; returned results are attempted candidates only, not a complete manifest. For real warming track all page outcomes and critical validity separately before traffic.
 
 ------------------------------------------------------------------------
 
@@ -1205,166 +1091,159 @@ Production systems should evaluate source health between tiers.
 
 ## 51. Simple Pacing
 
-Concurrency alone may still produce too high a request rate when source
-latency is low.
-
-A simple lab pacing function:
-
-``` python
-def paced_warm(item_ids, max_per_second=20):
-    interval = 1.0 / max_per_second
-
-    for item_id in item_ids:
-        started = time.perf_counter()
-        warm_one(item_id)
-
-        elapsed = time.perf_counter() - started
-        remaining = interval - elapsed
-
-        if remaining > 0:
-            time.sleep(remaining)
-```
-
-For production, use a well-tested rate-limiting implementation
-appropriate to the application.
+Source admission is shared by foreground demand, warmer and refresh via the Chapter 15 Gate: token bucket controls actual starts and burst; bounded semaphore controls in-flight; circuit blocks unhealthy paths. No automatic retry; a rejected batch stops progression for operator/scheduler review. Demonstration tests use virtual clock to check rejection, refill and resumed run. A real scheduler can resubmit an approved bounded page at a later admitted time, after revalidating demand and scope. Source reservation for foreground, multi-process fleet control and observed actual backend concurrency are required separately.
 
 ------------------------------------------------------------------------
 
 # Part 31 --- Refresh-Ahead Lab
 
-## 52. Create `chapter16_refresh_ahead.py`
+## 52. Refresh-Ahead Implementation and Optional Redis CAS
+
+**Offline:** `Warmer.item(candidate, "refresh")` checks hot demand and refresh threshold, rechecks under the same local stripe lock as demand and warm work, and calls the shared source gate only when eligible. A new authoritative observation must have a valid deadline and local generation/version floor; a late response after invalidation is rejected. The review used a virtual clock and eight concurrent workers to verify one local same-key refresh and seven rechecks/not-due outcomes. This is not fleet coordination. The caller schedules bounded refresh batches independently of the foreground; no perpetual scheduler or real source is included.
+
+**Optional isolated Redis primitive:** Save `refresh.lua`. This demonstrates a compare-and-set on one *existing*, eligible synthetic envelope with a confirmed same-slot lease token. It does not create missing values, implement the scheduler, retain a source version floor after deletion/expiry, or add an epoch/replay protocol. Use Chapter 13's retained floor/epoch design for invalidation safety; do not replace it with this demonstration. The following simple standalone wire format is incompatible with Chapter 13's protocol:
+
+``` text
+version(20 decimal digits)|observed_ms(13 digits)|hard_ms(13 digits)|payload
+```
+
+The version must be a positive monotonically allocated source version; equal versions imply an immutable payload. Compare canonical decimal strings exactly. The maximum 119-second interval represents illustrative 120 seconds minus a 1-second reserve. Source clock uncertainty, replica lag, and transit need an approved larger margin if appropriate. Require a newer independently confirmed observation with current eligibility and expected envelope, identical payload for the same version, a live token and exact same-slot keys. The server clock validates the illustrative deadlines. The script issues a single conditional SET XX PXAT mutation; on missing/changed/expired state, lost lease, invalid payload or stale observation, never blindly overwrite or serve the rejected snapshot. Validate identity, authorization, schema/version and deadline on every production read. Lease and CAS are only local primary guarantees; they cannot prove no source change since observation, prevent an ABA after state recreation, or detect failover rollback. Do not apply this synthetic script to real patient, customer or other production keys.
+
+``` lua
+-- Optional synthetic CAS refresh, Redis engine 7+, standard same-slot keys.
+-- KEYS: lease, data. ARGV: token, expected entire envelope, replacement envelope.
+-- Envelope: fixed 20-digit version|13-digit seen|13-digit hard|opaque payload.
+local function parse(raw)
+    if type(raw) ~= "string" or #raw > 8300 then return nil end
+    local v,s,h,p = raw:match("^([^|]*)|([^|]*)|([^|]*)|(.*)$")
+    if not v or #v ~= 20 or not v:match("^%d+$") or v == string.rep("0",20)
+       or #s ~= 13 or not s:match("^%d+$") or #h ~= 13 or not h:match("^%d+$")
+       or #p == 0 or #p > 8192 then return nil end
+    local raw_h = h
+    s,h = tonumber(s),tonumber(h)
+    if h <= s or h > s+119000 then return nil end
+    return {v=v, s=s, h=h, raw_h=raw_h, p=p}
+end
+if #KEYS ~= 2 or KEYS[1] == KEYS[2] or #ARGV ~= 3
+   or #ARGV[1] ~= 32 or not ARGV[1]:match("^[0-9a-f]+$") then
+    return "BAD_ARGUMENT"
+end
+local before, after = parse(ARGV[2]), parse(ARGV[3])
+if not before or not after then return "BAD_ARGUMENT" end
+if redis.call("GET",KEYS[1]) ~= ARGV[1] or redis.call("PTTL",KEYS[1]) <= 0 then
+    return "LOST_LEASE"
+end
+local current = redis.call("GET",KEYS[2])
+if not current or current ~= ARGV[2] or redis.call("PTTL",KEYS[2]) <= 0 then
+    return "CHANGED_OR_MISSING"
+end
+local t = redis.call("TIME")
+local now = tonumber(t[1])*1000 + math.floor(tonumber(t[2])/1000)
+if before.s > now or before.h <= now then return "OLD_INELIGIBLE" end
+if after.s > now or after.h <= now or after.s <= before.s then
+    return "STALE_OBSERVATION"
+end
+if after.v < before.v or (after.v == before.v and after.p ~= before.p) then
+    return "VERSION_CONFLICT"
+end
+if redis.call("SET",KEYS[2],ARGV[3],"XX","PXAT",after.raw_h) then
+    return "REFRESHED"
+end
+return "CHANGED_OR_MISSING"
+```
+
+**Optional live wrapper:** Copy the Chapter 15 `release.lua` exactly; save as `live_refresh_lab.py` below. It uses Chapter 11 `ttl_connection.py` and Chapter 15 `stampede_lab.py`. Scope approval, sample data and confirmed ownership are mandatory. Only one disposable lease and one data key, with a fresh hash tag per run; no unbounded collection, real source, concurrent distributed load, or failover.
 
 ``` python
-import json
-import os
-import random
-import time
+"""Optional sequential synthetic refresh CAS; exclusive disposable database."""
 import uuid
+from pathlib import Path
+from ttl_connection import connect_approved
+from stampede_lab import require
 
-import redis
+def run(client, refresh, release):
+    run_id = uuid.uuid4().hex
+    base = "tutorial:chapter16:{"+run_id+"}:"
+    lock, data = base+"lease", base+"data"
+    token = uuid.uuid4().hex
+    owned_lock = owned_data = uncertain = False
 
-HOST = os.getenv("REDIS_HOST", "localhost")
-PORT = int(os.getenv("REDIS_PORT", "6379"))
-PASSWORD = os.getenv("REDIS_PASSWORD") or None
+    def now_ms():
+        seconds, micros = client.time()
+        return seconds*1000+micros//1000
 
-r = redis.Redis(
-    host=HOST,
-    port=PORT,
-    password=PASSWORD,
-    decode_responses=True,
-)
+    def envelope(version, observed):
+        return f"{version:020d}|{observed:013d}|{observed+60000:013d}|synthetic"
 
-KEY = "tutorial:chapter16:refresh:item:1001"
-LOCK = "tutorial:chapter16:refresh:lock:item:1001"
-
-BASE_TTL = 30
-TTL_JITTER = 5
-REFRESH_THRESHOLD = 10
-LOCK_TTL = 5
-
-RELEASE_LOCK = """
-if redis.call("GET", KEYS[1]) == ARGV[1] then
-    return redis.call("DEL", KEYS[1])
-else
-    return 0
-end
-"""
-
-
-def source_lookup():
-    time.sleep(0.3)
-
-    return {
-        "id": 1001,
-        "generated_at": time.time(),
-    }
-
-
-def populate():
-    data = source_lookup()
-    ttl = BASE_TTL + random.randint(0, TTL_JITTER)
-
-    r.set(
-        KEY,
-        json.dumps(data),
-        ex=ttl,
-    )
-
-    return ttl
-
-
-def refresh_if_needed():
-    ttl = r.ttl(KEY)
-
-    if ttl == -2:
-        print("Key missing; populating")
-        print("New TTL:", populate())
-        return
-
-    if ttl > REFRESH_THRESHOLD:
-        print("No refresh needed. TTL:", ttl)
-        return
-
-    token = str(uuid.uuid4())
-
-    acquired = r.set(
-        LOCK,
-        token,
-        nx=True,
-        ex=LOCK_TTL,
-    )
-
-    if not acquired:
-        print("Another worker owns refresh lock")
-        return
+    def confirmed_set(key, value, **options):
+        result = client.set(key, value, nx=True, **options)
+        require(result is True, "unique key confirmed")
+        return True
 
     try:
-        # Re-check after acquiring the lock.
-        ttl = r.ttl(KEY)
+        observed = now_ms()-2000
+        old = envelope(1,observed)
+        uncertain = True
+        owned_data = confirmed_set(data,old,pxat=observed+60000)
+        uncertain = False
+        uncertain = True
+        owned_lock = confirmed_set(lock,token,px=5000)
+        uncertain = False
 
-        if ttl > REFRESH_THRESHOLD:
-            print("Another worker already refreshed. TTL:", ttl)
-            return
-
-        print("Refreshing. Previous TTL:", ttl)
-        new_ttl = populate()
-        print("New TTL:", new_ttl)
-
+        fresh_seen = now_ms()
+        new = envelope(1,fresh_seen)
+        uncertain = True
+        reply = client.eval(refresh,2,lock,data,token,old,new)
+        require(reply == b"REFRESHED","successful conditional refresh")
+        uncertain = False
+        require(client.get(data) == new.encode(),"confirmed refreshed envelope")
+        require(0 < client.pttl(data) <= 60000,"absolute freshness deadline")
+        require(client.eval(refresh,2,lock,data,token,old,new) == b"CHANGED_OR_MISSING",
+                "outdated expected envelope rejected")
+        require(client.eval(refresh,2,lock,data,uuid.uuid4().hex,new,
+                            envelope(2,fresh_seen)) == b"LOST_LEASE",
+                "unowned refresh rejected")
+        require(client.get(data) == new.encode(),"value preserved after rejection")
+        print("Sequential refresh CAS observations passed")
     finally:
-        r.eval(RELEASE_LOCK, 1, LOCK, token)
-
+        failed = uncertain
+        if owned_lock:
+            try:
+                if client.eval(release,1,lock,token) not in (0,1) or client.exists(lock):
+                    failed = True
+            except Exception:
+                failed = True
+        if owned_data:
+            try:
+                if client.unlink(data) not in (0,1) or client.exists(data):
+                    failed = True
+            except Exception:
+                failed = True
+        if failed:
+            raise RuntimeError("uncertain result or cleanup; isolate disposable database")
 
 if __name__ == "__main__":
-    refresh_if_needed()
+    root = Path(__file__).resolve().parent
+    client = connect_approved("DISPOSABLE REFRESH LAB")
+    try:
+        run(client,(root/"refresh.lua").read_text(),(root/"release.lua").read_text())
+    finally:
+        client.close()
 ```
+
+A lost transport reply is ambiguous; the wrapper stops and cleans up only confirmed exclusive-run keys. If outcome or cleanup is uncertain, isolate the disposable database and escalate. A confirmed sequential reply does not establish production source consistency.
 
 ------------------------------------------------------------------------
 
 ## 53. Run the Refresh Lab
 
+Offline: run the Chapter 15 prerequisite and the Chapter 16 simulation. Virtual-clock refresh tests (performed by the reviewer) demonstrate: non-due and cold candidates skipped; due hot entry refreshed on new source observation; repeated same-time attempts skip; old observed version rejected after local invalidation. Optional real Redis, only after exact disposable scope authorization:
+
 ``` bash
-python chapter16_refresh_ahead.py
+python live_refresh_lab.py
 ```
 
-First run:
-
-``` text
-Key missing; populating
-New TTL: ...
-```
-
-Run again while TTL is high:
-
-``` text
-No refresh needed. TTL: ...
-```
-
-Wait until TTL is 10 seconds or less and run again:
-
-``` text
-Refreshing. Previous TTL: ...
-New TTL: ...
-```
+Expected output on a successful sequential run: `Sequential refresh CAS observations passed`. The wrapper checks a valid same-version new observation, unchanged result on outdated expected envelope and wrong lease, absolute deadline and exact cleanup. Reviewer ran only a mock client and Lua with mocked API; real Redis execution pending.
 
 ------------------------------------------------------------------------
 
@@ -1372,16 +1251,7 @@ New TTL: ...
 
 ## 54. Goal
 
-Run multiple copies near the refresh threshold.
-
-Expected:
-
-``` text
-one worker acquires refresh lock
-other workers do not duplicate source refresh
-```
-
-This reuses the Chapter 15 single-flight principle.
+The offline test synchronizes eight callers when a single synthetic entry is due. Exactly one refresh publishes; seven serialized rechecks report not-due. This proves only process-local modeled behavior. In live isolated acceptance, exercise distributed coordination, lease loss/expiry and ambiguous results with measured source caps. Do not start unbounded parallel refreshers; duplicate source work can still happen under Redis eviction or failover. Live concurrent acceptance deferred.
 
 ------------------------------------------------------------------------
 
@@ -1389,17 +1259,7 @@ This reuses the Chapter 15 single-flight principle.
 
 ## 55. Production Pattern
 
-Do not refresh merely because TTL is low.
-
-Conceptually:
-
-``` text
-if recent_request_rate >= HOT_THRESHOLD
-and ttl <= REFRESH_THRESHOLD:
-    attempt_single_flight_refresh()
-```
-
-This avoids continuously refreshing cold objects.
+Refresh candidates qualify only by current demand, validated observation, due schedule, remaining deadline, authorization, current generation/representation, and admitted source work; no eligibility based on TTL alone. The local demo uses a supplied bounded demand score and virtual time; production must measure demand in a defined recent window, avoid high-cardinality telemetry, and reschedule/defer without unlimited backlog.
 
 ------------------------------------------------------------------------
 
@@ -1407,29 +1267,7 @@ This avoids continuously refreshing cold objects.
 
 ## 56. Simulate New Namespace
 
-Old:
-
-``` text
-tutorial:chapter16:v1:item:*
-```
-
-New:
-
-``` text
-tutorial:chapter16:v2:item:*
-```
-
-Warm selected v2 objects before moving traffic.
-
-Validate:
-
-``` text
-candidate count
-source calls
-v2 key count
-TTL distribution
-source latency
-```
+Simulate old and new namespaces using two independent bounded synthetic Cache objects with the same source Gate, not a shared real namespace wipe. Warm a selected new tier, validate usable reads plus freshness horizon and source headroom, then stage traffic conceptually. Track combined memory, source budget, old/new schema and event compatibility, rollback and retirement. Actual blue/green deployment/DR is a tabletop plan and deferred live acceptance.
 
 ------------------------------------------------------------------------
 
@@ -1437,184 +1275,61 @@ source latency
 
 ## 57. Failure 1 --- Source Slowdown
 
-Change:
-
-``` python
-SOURCE_LATENCY = 0.05
-```
-
-to:
-
-``` python
-SOURCE_LATENCY = 0.5
-```
-
-Observe warming duration and source concurrency.
-
-Expected lesson:
-
-``` text
-fixed high concurrency becomes more expensive as source latency rises
-```
+The offline source accepts a timeout budget; a simulated delay above it raises a SourceFailure, which latches the warmer stop. The post-call budget in Gate is not enforcement of a real blocking driver timeout. Measure actual source latency, backend cancellation/ongoing work, queue and connection utilization in a separate staging test. Never raise concurrency to compensate automatically; live test deferred.
 
 ------------------------------------------------------------------------
 
 ## 58. Failure 2 --- Excessive Concurrency
 
-Increase:
-
-``` python
-MAX_WARM_WORKERS = 100
-```
-
-in an isolated lab.
-
-Compare:
-
-``` text
-elapsed time
-source inflight
-source latency
-errors
-```
-
-Do not assume faster completion means safer operation.
+Do not increase test concurrency arbitrarily. The offline implementation allows 1–8 workers and rejects invalid values; independent Gate caps active attempts within that. Test exhausted source slots and rate tokens with a mock, and observe rejection without starting extra calls. Any higher-concurrency live experiment needs source-owner-approved workload and abort thresholds. Deferred.
 
 ------------------------------------------------------------------------
 
 ## 59. Failure 3 --- No TTL Jitter
 
-Set:
-
-``` python
-TTL_JITTER = 0
-```
-
-Warm all candidates.
-
-Inspect TTLs.
-
-Expected:
-
-``` text
-future expiration becomes synchronized
-```
-
-Restore jitter.
+Compare synthetic observation deadlines when jitter=0 versus positive subtractive jitter; never extend a hard age. Keep source budgets while expiration distributions are tested. Do not create a synchronized TTL wave on real shared Redis. Exact distribution and live expiration storm testing remain deferred.
 
 ------------------------------------------------------------------------
 
 ## 60. Failure 4 --- Partial Warmer Crash
 
-Stop the warming process midway.
-
-Restart it.
-
-Expected:
-
-``` text
-existing valid keys are skipped
-missing keys continue warming
-```
-
-This validates idempotent restart behavior.
+Offline: stop between bounded pages, preserve the same local cache and start a new approved run with the same validated candidate identity; confirmed valid entries skip. The demo's full repeat run skips 100 entries; partial restart and floor-retention cases are checked separately. This is not durability across a real process crash; restart using a durable progress manifest and retained authoritative version/event state where required. Live crash/restart testing deferred.
 
 ------------------------------------------------------------------------
 
 ## 61. Failure 5 --- Redis Write Failure
 
-In an isolated environment, simulate a Redis connectivity/write error.
-
-Expected production behavior:
-
-``` text
-do not report key as successfully warmed
-record failure
-bound retry
-protect source
-```
+The local test makes cache population unavailable after the source returns. The warmer records failed, latches stop, and no entry is reported as successfully published. Real transport loss can be indeterminate: do not retry or overwrite blindly; reconcile by scope/ownership/observation or retire exclusive disposable lab. Live Redis write/connectivity failure pending.
 
 ------------------------------------------------------------------------
 
 ## 62. Failure 6 --- Source Errors
 
-Modify the mock source to fail a percentage of requests.
-
-Expected:
-
-``` text
-bounded retry
-error metrics
-no infinite loop
-no invalid cache entry
-```
+Simulated source fault or timeout latches background stop, returns failure and does not populate; no automatic retries. The Gate applies rate/concurrency/circuit budget; real retry policy must be bounded by attempts and total deadline and admit each retry. Do not cache failures as absence. Live source fault pending.
 
 ------------------------------------------------------------------------
 
 ## 63. Failure 7 --- Memory Pressure
 
-Use a safe test environment to observe behavior when warming approaches
-the configured cache memory limit.
-
-Watch:
-
-``` text
-memory
-evictions
-hit ratio
-latency
-```
-
-Do not deliberately create memory pressure in production.
+The local cache has a bounded entry count (not byte-accurate memory); a full cache refuses a new publication and stops the background job. Live memory headroom, per-shard eviction, noeviction errors and module/replica costs require separate isolated capacity tests. Do not deliberately saturate production.
 
 ------------------------------------------------------------------------
 
 ## 64. Failure 8 --- Recovery Storm
 
-Simulate many workers beginning warming simultaneously.
-
-Expected unprotected behavior:
-
-``` text
-source burst
-```
-
-Then add:
-
-``` text
-central coordination
-rate limiting
-jittered startup
-bounded concurrency
-```
+Offline bounded batch and shared Gate tests verify local admission/rejection and refill; multi-process coordination, backlog and recovery ramp remain deferred. A recovery controller must reserve foreground/source capacity, expire old work and release only bounded pages with jittered restart and stop gates.
 
 ------------------------------------------------------------------------
 
 ## 65. Failure 9 --- Refresh Herd
 
-Run many refresh-ahead workers at the same low-TTL point.
-
-Expected:
-
-``` text
-single-flight lock prevents duplicate refresh
-```
+The offline eight-caller single-flight test verifies one process only. The optional live sequential CAS guards an old expected value and wrong owner; no real parallel refresh or Redis fault was tested. A Redis lease may expire or fail over during source call; use atomic owner checks plus version/epoch policy, while preserving independent source limits even if duplicates occur.
 
 ------------------------------------------------------------------------
 
 ## 66. Failure 10 --- Bad Candidate List
 
-Include many objects that receive no subsequent traffic.
-
-Measure:
-
-``` text
-warming source cost
-Redis memory consumed
-actual later hits
-```
-
-This demonstrates why working-set quality matters.
+Measure the proportion of distinct successful warm publications subsequently used before expiration/eviction, versus candidate source work and bytes displaced. Include a fixed synthetic cold list if needed; do not use real sensitive identifiers. Actual benefit and bad-candidate load profile remain deferred.
 
 ------------------------------------------------------------------------
 
@@ -1622,18 +1337,7 @@ This demonstrates why working-set quality matters.
 
 ## 67. Warmer Metrics
 
-Track:
-
-``` text
-warming_candidates_total
-warming_attempt_total
-warming_success_total
-warming_failure_total
-warming_skipped_total
-warming_duration_seconds
-warming_inflight
-warming_rate
-```
+Record per-run/tier/cohort (bounded labels) candidate offered, attempted, admitted, confirmed published, eligible skipped, not due, rate/concurrency/circuit rejected, stopped, unknown and failed, superseded, incomplete/deferred counts, durations, active work and queue age. `Warmer.stats` is a local teaching counter and returned list can be partial, not a production telemetry exporter. Do not label raw keys or identities.
 
 ------------------------------------------------------------------------
 
@@ -1648,6 +1352,8 @@ refresh_ahead_failure_total
 refresh_lock_contention_total
 refresh_duration_seconds
 ```
+
+Report due/eligible candidates, source attempts/admissions, observation-age distribution, expiry/lease loss, contention, version/epoch conflicts, same-version revalidation, rejected/unknown publication and end-to-end latency. Separate successful refresh from mere source fetch. No raw payload, lease token, customer/patient labels.
 
 ------------------------------------------------------------------------
 
@@ -1665,6 +1371,8 @@ Redis latency
 operations/sec
 ```
 
+Distinguish fresh/approved stale/negative hits, misses, invalid/expired values, cache connection errors and rejection. Report per-shard memory/eviction, source cost and post-warm usable hit ratio; aggregate-only memory can hide shard pressure.
+
 ------------------------------------------------------------------------
 
 ## 70. Source Metrics
@@ -1680,33 +1388,19 @@ source timeouts
 source connection utilization
 ```
 
+Include direct, demand, warm, refresh, retry/replay and all other source callers, actual backend in-flight (including timed-out requests), per-operation cost, burst/admission rejections, circuit state and owner thresholds. Monitor separately even if Redis is unavailable.
+
 ------------------------------------------------------------------------
 
 # Part 37 --- Warming Effectiveness
 
 ## 71. Useful Measures
 
-### Post-Warm Hit Ratio
+**Post-warm usable hit ratio:** contract-valid eligible hits / all eligible lookup requests (explicitly classify misses, errors, rejects and approved stale); compare matching cohorts and windows, not just key counts.
 
-``` text
-hits after warm / reads after warm
-```
+**Warm utility:** distinct confirmed warmed objects subsequently requested while still eligible / distinct confirmed warmed objects, over a stated window. Unrequested or expired-before-use objects contribute to the denominator; report unknown/incomplete estimates.
 
-### Warm Utility
-
-Conceptually:
-
-``` text
-warmed keys subsequently used / total warmed keys
-```
-
-### Source Cost per Useful Warm
-
-``` text
-source work / useful warmed objects
-```
-
-A huge key count is not itself evidence of successful warming.
+**Source cost per useful warm:** total warming source attempts or measured weighted cost / distinct useful warmed objects; include failed attempts and retries, do not divide by zero. Add demand-path latency, source headroom and displaced working-set impact, cost differences and readiness by mandatory tier. Offline 100 upfront calls replace 100 demand-path calls for one once-read cohort; total calls are unchanged.
 
 ------------------------------------------------------------------------
 
@@ -1726,6 +1420,8 @@ warm completion stalls
 post-warm hit ratio below target
 refresh failures increase
 ```
+
+Set threshold and observation window, separate warning from hard stop, latch on missing health evidence and hard budget breach, and document responsible source/application/DBRE owner. Avoid alerting based only on warmed key count or Redis CPU.
 
 ------------------------------------------------------------------------
 
@@ -1748,6 +1444,8 @@ candidate count
 
 Do not immediately raise concurrency.
 
+Check rate and admission rejection, page progress and deadline/observation validity, not just worker count. If duration exceeds freshness horizon, reduce candidate scope or redesign refresh/cutover; never extend age arbitrarily.
+
 ------------------------------------------------------------------------
 
 ## 74. Source Becomes Slow
@@ -1760,6 +1458,8 @@ check connection usage
 check query latency
 resume gradually
 ```
+
+Stop background first, retain independent foreground admission and observe actual backend drain. Resume only on verified health after reviewing partial/ambiguous results.
 
 ------------------------------------------------------------------------
 
@@ -1778,6 +1478,8 @@ working-set estimate
 
 Reduce warming scope before simply adding more data.
 
+Inspect per-shard skew, overlapping old/new generations, replica cost and memory overhead, not just logical payload. On full/noeviction error record failed write and abort; do not change eviction policy without planned approval.
+
 ------------------------------------------------------------------------
 
 ## 76. Hit Ratio Does Not Improve
@@ -1793,6 +1495,8 @@ keys expire too soon
 evictions remove warmed keys
 application bypasses expected cache path
 ```
+
+Also check stale/invalid observation/epoch, source version mismatches and tenant/representation identity; probe only scoped approved keys, and validate representative read paths before routing traffic.
 
 ------------------------------------------------------------------------
 
@@ -1810,6 +1514,8 @@ Correct:
 apply appropriate TTL jitter
 ```
 
+Use subtractive jitter derived from source observation, not arbitrary TTL extension, and shared source admission; jitter does not solve one hot key or an overloaded warm rate.
+
 ------------------------------------------------------------------------
 
 ## 78. Refresh-Ahead Generates High Source Load
@@ -1825,6 +1531,8 @@ scheduler synchronization
 source budget absent
 ```
 
+Check duplicate refresh after expiry/eviction/failover, old owner publication, foreground reserve, actual source attempts, expired backlog and read-path freshness. Scale down refresh eligibility before increasing source load.
+
 ------------------------------------------------------------------------
 
 ## 79. Warmer Restart Repeats Work
@@ -1832,6 +1540,8 @@ source budget absent
 Check whether it verifies cache state before loading the source.
 
 A restart-safe warmer should avoid unnecessary reload of valid objects.
+
+Check confirmed progress evidence, scope/epoch, source version floor and minimum remaining freshness. A cache key's existence alone is not readiness, and uncertain prior writes cannot be counted as successes.
 
 ------------------------------------------------------------------------
 
@@ -1855,6 +1565,8 @@ A restart-safe warmer should avoid unnecessary reload of valid objects.
 13. Record completion metrics.
 ```
 
+Source/app/DBRE owners approve numeric budgets and stop/rollback criteria first. Check mandatory tier validity through cutover, per-shard/headroom and bounded admission with representative traffic; pause on any hard gate and reconcile unknown outcomes.
+
 ------------------------------------------------------------------------
 
 ## 81. Runbook --- New Deployment Namespace
@@ -1873,6 +1585,8 @@ A restart-safe warmer should avoid unnecessary reload of valid objects.
 11. Preserve rollback path.
 12. Retire old namespace only under approved cleanup policy.
 ```
+
+Keep both readable namespace generations invalidated consistently; verify rollback route/currency before shifting back. No unapproved bulk deletion, TTL extension or reuse of an old unvalidated epoch.
 
 ------------------------------------------------------------------------
 
@@ -1893,6 +1607,8 @@ A restart-safe warmer should avoid unnecessary reload of valid objects.
 12. Declare cache readiness only after acceptance thresholds pass.
 ```
 
+Source authority, data residency and event/floor/epoch recovery must be verified before serving restored cache. Quarantine uncertain or regressed cache state; use approved authoritative fallback or reject within independent budgets; no assumption that failover preserved lease/version state.
+
 ------------------------------------------------------------------------
 
 ## 83. Runbook --- Source Degradation During Warm
@@ -1910,6 +1626,8 @@ A restart-safe warmer should avoid unnecessary reload of valid objects.
 10. document safe rate discovered.
 ```
 
+Drop deadline-expired work, latch stop and wait for bounded admitted work to drain (actual backend may outlive local timeout). Review unknown outcomes and revalidate candidates; only resume with owner approval and measured headroom.
+
 ------------------------------------------------------------------------
 
 ## 84. Runbook --- Recovery Storm
@@ -1926,6 +1644,8 @@ A restart-safe warmer should avoid unnecessary reload of valid objects.
 9. Confirm stable hit-ratio recovery.
 10. Correct startup coordination.
 ```
+
+Use independently enforced fleet budget and foreground reserve; no synchronized retry or unlimited warm/replay backlog. Document staged rollback and stop if errors/freshness/saturation return.
 
 ------------------------------------------------------------------------
 
@@ -1961,6 +1681,8 @@ DR warm plan:
 Owner:
 ```
 
+Add: source capacity by operation under degraded load, maximum instances/rolling surge, foreground/refresh/retry/replay allocations and burst; per-shard memory/replica/overlap and value-size distribution; candidate provenance/authorization, minimum ready horizon and hard deadline/clock uncertainty; checkpoint/epoch/unknown-result policy, tier gates, abort/reset owners and live acceptance evidence. Mark unavailable measurements as unknown, not defaults.
+
 ------------------------------------------------------------------------
 
 # Part 42 --- Production Acceptance Checklist
@@ -1987,6 +1709,11 @@ Owner:
 -   [ ] DR warming tested.
 -   [ ] Recovery-storm controls tested.
 
+- [ ] Fleet-wide attempts, burst, in-flight, queue depth and age verified including foreground, refresh, retries, rollout surge and source outage.
+- [ ] Hard source-observation deadline and freshness horizon at cutover verified; policy for strict-authority reads and scoped identity documented.
+- [ ] Mandatory Tier 0 gates, stop/reset ownership, unknown outcomes and source event/epoch reconciliation verified.
+- [ ] Per-shard memory, replica/old-new overlap, useful-hit ratio and rollback tested; no offline result closes live acceptance.
+
 ------------------------------------------------------------------------
 
 ## 87. Refresh-Ahead Design
@@ -2000,6 +1727,11 @@ Owner:
 -   [ ] Existing value remains usable only where business semantics
     allow.
 -   [ ] Refresh metrics and alerts exist.
+
+- [ ] Same-key source load is bounded even on lease expiry, failover or eviction; owner and expected envelope checks are atomic, version/floor/epoch safeguards are separately proved.
+- [ ] Same-version renewal requires a newer trusted observation and immutable payload; cold/missing keys use admitted miss path.
+- [ ] Hard-deadline read/return, source cancellation, refresh rejection/ambiguous write and distributed recovery are validated with real engine/client.
+- [ ] No direct SET bypass of the approved consistency protocol.
 
 ------------------------------------------------------------------------
 
@@ -2046,31 +1778,13 @@ You should be able to answer:
 
 ## 89. Lab Checklist
 
--   [ ] Connected to isolated Redis lab.
--   [ ] Created cold-cache workload.
--   [ ] Built controlled warmer.
--   [ ] Warmed 100 candidate objects.
--   [ ] Verified post-warm cache hits.
--   [ ] Verified source calls dropped after warming.
--   [ ] Verified TTL distribution.
--   [ ] Built priority tiers.
--   [ ] Tested bounded concurrency.
--   [ ] Reviewed rate-limited warming.
--   [ ] Implemented refresh-ahead.
--   [ ] Verified refresh threshold.
--   [ ] Verified refresh single-flight behavior.
--   [ ] Simulated source slowdown.
--   [ ] Tested excessive-concurrency scenario.
--   [ ] Tested no-jitter scenario.
--   [ ] Tested partial warmer restart.
--   [ ] Reviewed Redis write failure behavior.
--   [ ] Reviewed source error behavior.
--   [ ] Reviewed memory-pressure behavior.
--   [ ] Reviewed recovery storm.
--   [ ] Reviewed bad candidate list.
--   [ ] Completed troubleshooting.
--   [ ] Completed production runbooks.
--   [ ] Completed production acceptance checklist.
+**Offline content-review evidence:** model compiled and executed (100 cold misses, 100 confirmed local publications, 100 post-warm hits with zero extra calls, 100 repeat-run skips), 84 additional Python offline/mock assertions and 77 Lua 5.4 mock Redis API assertions passed. No live engine, redis-py, TLS/ACL or real source connections were exercised. Lua mock execution is not Redis scripting runtime acceptance.
+
+- [ ] Verify real approved disposable endpoint TLS/ACL and exact deployed engine/client compatibility.
+- [ ] Complete optional sequential lease/CAS/cleanup exercise on exclusive database.
+- [ ] Test actual shared source admission, distributed concurrent refresh, error/cancellation, memory and invalidation/failover/restore behavior in staging.
+- [ ] Verify cold-start/blue-green/DR with measured capacity, critical readiness, stale policy and rollback.
+- [ ] Complete production acceptance gates with source/app/DBRE ownership. Live gates remain open.
 
 ------------------------------------------------------------------------
 
@@ -2078,34 +1792,13 @@ You should be able to answer:
 
 ## 90. Discover Only Chapter Keys
 
-``` bash
-redis-cli --scan --pattern 'tutorial:chapter16:*'
-```
-
-Review the result before deleting anything.
+Offline: no Redis keys were created; stop worker pool (context manager joins admitted calls), remove only the local example files you created if no longer needed. Optional live wrapper uniquely identifies its two keys with a new run hash tag; it does not discover or enumerate by prefix. Inspect only those exact keys in the exclusive approved database; do not expose values or tokens.
 
 ------------------------------------------------------------------------
 
 ## 91. Delete Exact Lab Keys
 
-Examples:
-
-``` bash
-redis-cli UNLINK tutorial:chapter16:refresh:item:1001
-redis-cli UNLINK tutorial:chapter16:refresh:lock:item:1001
-```
-
-For the generated `tutorial:chapter16:item:*` population, enumerate only
-the chapter namespace and delete those confirmed training keys.
-
-Do not use:
-
-``` text
-FLUSHDB
-FLUSHALL
-```
-
-in a shared or production database.
+The wrapper uses compare-token release for its confirmed lease and exact UNLINK for the confirmed created data key, then verifies absence. If a response or cleanup is uncertain, isolate the exclusive disposable database, retain evidence and request administrator reconciliation or retirement. Never infer ownership from a prefix or delete unconfirmed keys. No SCAN-and-delete, KEYS *, FLUSHDB, FLUSHALL, or unscoped cleanup.
 
 ------------------------------------------------------------------------
 
@@ -2138,37 +1831,44 @@ in a shared or production database.
 20. The fastest safe warming rate is more important than the maximum
     possible warming rate.
 
+21. A refresh lease and compare-and-set do not prove source currency or survive rollback: preserve version/epoch policy, hard deadline at return and independent source admission. Offline exercises establish modeled behavior only; production readiness requires separate measured live acceptance.
+
 ------------------------------------------------------------------------
 
 # 93. References
 
-Validate behavior against the Redis/Redis Enterprise and client versions
-deployed.
+Check the exact deployed Redis Software version, engine, database mode, client and command permissions. The listed architecture patterns are design starting points, not production acceptance. Official documentation:
 
-Recommended official Redis documentation areas:
+- [Redis — Cache-aside](https://redis.io/docs/latest/develop/use-cases/cache-aside/)
+- [Redis — Cache-aside with redis-py](https://redis.io/docs/latest/develop/use-cases/cache-aside/redis-py/)
+- [Redis — Distributed locks](https://redis.io/docs/latest/develop/clients/patterns/distributed-locks/)
+- [Redis — SET (NX, XX, PXAT)](https://redis.io/docs/latest/commands/set/)
+- [Redis — GET](https://redis.io/docs/latest/commands/get/)
+- [Redis — PTTL](https://redis.io/docs/latest/commands/pttl/)
+- [Redis — TIME](https://redis.io/docs/latest/commands/time/)
+- [Redis — Lua scripting](https://redis.io/docs/latest/develop/programmability/eval-intro/)
+- [Redis — Multi-key operations](https://redis.io/docs/latest/develop/using-commands/multi-key-operations/)
+- [Redis — Key eviction](https://redis.io/docs/latest/develop/reference/eviction/)
+- [Redis — MEMORY USAGE](https://redis.io/docs/latest/commands/memory-usage/)
+- [Redis Software — Database memory limits](https://redis.io/docs/latest/operate/rs/databases/memory-performance/memory-limit/)
+- [Redis Software — Observability](https://redis.io/docs/latest/operate/rs/monitoring/observability/)
+- [Redis — redis-py production usage](https://redis.io/docs/latest/develop/clients/redis-py/produsage/)
+- [Redis — Replication](https://redis.io/docs/latest/operate/oss_and_stack/management/replication/)
+- [Redis — Rate limiting](https://redis.io/docs/latest/develop/use-cases/rate-limiter/)
+- [Python — concurrent.futures](https://docs.python.org/3.12/library/concurrent.futures.html)
+- [Python — threading](https://docs.python.org/3.12/library/threading.html)
+- [Redis — UNLINK](https://redis.io/docs/latest/commands/unlink/)
+- [Microsoft Azure Architecture Center — Cache-aside pattern](https://learn.microsoft.com/en-us/azure/architecture/patterns/cache-aside)
+- [Microsoft Azure Architecture Center — Circuit Breaker](https://learn.microsoft.com/en-us/azure/architecture/patterns/circuit-breaker)
+- [Redis Software — Eviction policy](https://redis.io/docs/latest/operate/rs/databases/memory-performance/eviction-policy/)
 
--   `SET`
--   `GET`
--   `EXPIRE`
--   `TTL` / `PTTL`
--   `SCAN`
--   `UNLINK`
--   key expiration
--   Redis as a cache
--   Redis client behavior
--   Redis Enterprise observability and database operations
-
-Cache warming, working-set ranking, refresh-ahead, source rate limiting,
-and deployment/DR warming are application and platform architecture
-patterns. Their exact implementation depends on workload semantics,
-source capacity, client framework, topology, and recovery requirements.
+Offline tests and Lua mock results are not verification of the real Redis engine, distributed source/lease behavior, availability, capacity or recovery. Live acceptance remains pending.
 
 ------------------------------------------------------------------------
 
 # Next Chapter
 
-**Chapter 17 --- Redis Eviction Policies, Memory Pressure & Cache
-Survival Engineering**
+**[Chapter 17 --- Redis Eviction Policies, Memory Pressure & Cache Survival Engineering](17-redis-eviction-policies-memory-pressure-cache-survival-engineering.md)**
 
 Chapter 17 will cover:
 
