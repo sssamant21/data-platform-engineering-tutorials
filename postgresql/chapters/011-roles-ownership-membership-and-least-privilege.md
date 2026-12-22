@@ -1,10 +1,10 @@
-# Chapter 011 — Roles, Ownership, Membership and Least Privilege
+# 011 — Roles, Ownership, Membership and Least Privilege
 
 **Audience:** DBRE and SRE teams only. **Baseline:** PostgreSQL 18.
 **Duration:** 90–120 minutes with the lab. **Prerequisites:** Chapters 004, 005 and 010.
 **Status:** Authored and reviewed statically; PostgreSQL execution pending.
 
-[Master plan](../MASTER-PLAN.md) · [Previous chapter](010-configuration-drift-and-baseline-acceptance.md) · [Hands-on lab](../labs/011-roles-ownership-membership-least-privilege-lab.md) · [Read-only inventory](../scripts/011-role-access-inspection.sql) · [Runtime checks](../scripts/011-runtime-acceptance.sql)
+[Master plan](../MASTER-PLAN.md) · [Previous chapter](010-configuration-drift-and-baseline-acceptance.md) · [Hands-on lab](../labs/011-roles-ownership-membership-least-privilege-lab.md) · [Read-only inventory](../scripts/011-role-access-inspection.sql) · [Runtime checks](../scripts/011-runtime-acceptance.sql) · [Guarded session helper](../scripts/011-role-session.sh)
 
 ## 1. Operational problem and objectives
 
@@ -59,9 +59,9 @@ The runtime role automatically gets the reader/writer privileges. It cannot assu
 
 For nested membership, examine every edge. An inheritance path stops at an edge with INHERIT FALSE; a permitted role switch needs a suitable SET path from the original login. Role-level INHERIT supplies defaults for newly granted memberships; inspect the actual membership options instead of inferring them from one attribute.
 
-After SET ROLE, current_user changes and determines permission checking and new-object ownership. session_user normally identifies the original login. RESET ROLE returns to that original authority. SET ROLE does not automatically apply the target role's ALTER ROLE login defaults; establish required migration session settings explicitly.
+After SET ROLE, current_user changes and determines permission checking and new-object ownership. session_user normally identifies the original login. SET ROLE NONE returns to the session identity. RESET ROLE restores the connection-time role setting (which is the login identity in this lab). SET ROLE does not automatically apply the target role's ALTER ROLE login defaults; establish required migration session settings explicitly.
 
-Use pg_auth_members to identify member, granted role, grantor and the three options. Use pg_has_role with MEMBER, USAGE and SET to distinguish membership existence, immediately usable privileges and role-switch capability. Actual operations remain necessary acceptance evidence.
+Review role ownership even for NOLOGIN grant groups. The runtime contract forbids all three group role switches (including nested reader membership). Use pg_auth_members to identify member, granted role, grantor and the three options. Use pg_has_role with MEMBER, USAGE and SET to distinguish membership existence, immediately usable privileges and role-switch capability. Actual operations remain necessary acceptance evidence.
 
 ## 4. Ownership is stronger than runtime privileges
 
@@ -90,7 +90,7 @@ A realistic UPDATE may require SELECT on referenced columns as well as UPDATE. I
 
 PUBLIC includes every role. PostgreSQL grants some privileges to PUBLIC by default, including database CONNECT/TEMPORARY and routine EXECUTE. Null ACL fields represent defaults, not an absence of rights. Examine PUBLIC and inherited paths when a revoke appears ineffective.
 
-The lab revokes PUBLIC privileges only in its newly created database and schema. Do not copy a broad PUBLIC revoke into a shared production database without inventorying affected services. PostgreSQL's public-schema defaults also differ between newly created modern databases and upgraded databases; inspect the actual ACL.
+The lab revokes PUBLIC privileges only on its dedicated database and its own schemas (including that database's public schema). CONNECT is checked at connection time; TEMPORARY and CREATE are distinct privileges tested separately. Do not copy a broad PUBLIC revoke into a shared production database without inventorying affected services. PostgreSQL's public-schema defaults also differ between newly created modern databases and upgraded databases; inspect the actual ACL.
 
 Schema CREATE and search_path need care because object lookup can trust code created by another role. Use schema-qualified application references and review writable search-path schemas. SECURITY DEFINER functions, RLS and privileged operational APIs need separate security review; table grants alone cannot certify them.
 
@@ -109,7 +109,7 @@ ALTER DEFAULT PRIVILEGES FOR ROLE c011_owner IN SCHEMA c011_data
   GRANT USAGE ON SEQUENCES TO c011_writer;
 ~~~
 
-If c011_deploy creates a table before SET ROLE, its own creator defaults apply. Changing ownership afterward does not replay c011_owner's default grants. Repair existing ACLs explicitly, then correct the creation process.
+If a deployment creates a table as a different role permitted to create objects, that creator's defaults apply. In this lab c011_deploy must SET ROLE to create objects; the drift demonstration deliberately uses lab_admin as the wrong creator. Changing ownership afterward does not replay c011_owner's default grants. Repair existing ACLs explicitly, then correct the creation process.
 
 Schema-specific default grants add to global defaults; a schema-specific revoke cannot undo a globally granted default. Audit pg_default_acl with the creator and schema scope. The lab establishes defaults before creating fixtures and tests a second table created through the migration login.
 
@@ -128,7 +128,7 @@ Begin with the actual application login and database. Collect session_user/curre
 | Revoked privilege still available | Direct, PUBLIC, nested or column grants; current role | Remove the actual contributing path after impact review |
 | Reader sees more rows than intended | RLS policies, role attributes and ownership | Investigate policy/owner behavior; object ACL alone is insufficient |
 
-SQLSTATE 42501 denotes insufficient privilege. An authentication error, missing relation or read-only-transaction error is not evidence of correct least privilege. The lab's negative tests accept only 42501 and fail if the forbidden operation unexpectedly succeeds.
+SQLSTATE 42501 denotes insufficient privilege. An authentication error, missing relation or read-only-transaction error is not evidence of correct least privilege. The lab uses direct statements and savepoints, recording psql's SQLSTATE before rollback. Negative tests accept only 42501; a successful statement (00000), unrelated error or assertion failure is not a pass. Even an unexpectedly permitted test is rolled back before stopping.
 
 ## 8. Provisioning, revocation and retirement in production
 
@@ -148,13 +148,13 @@ The isolated lab drops its dedicated database before dropping its dedicated role
 
 Track unexpected membership options, changes to powerful attributes, runtime ownership, object grants to PUBLIC, and missing future-object grants. Alert on application authorization failures separately from authentication failures. Retain grantor/change references and review emergency exceptions on a defined schedule.
 
-The lab passes when real runtime connections can read/insert/update, cannot delete/truncate/create/alter/assume ownership/delegate membership, and can access a future table created by the authorized owner. It also demonstrates lost access after membership revocation, restoration through the original explicit grant, and complete cleanup.
+The lab passes when real runtime connections can read/insert/update, cannot delete, truncate, create tables/schemas/temporary tables, alter owner tables, assume any of the three groups or delegate membership, and can access a future table created by the authorized owner. It also demonstrates lost access after membership revocation, restoration through the original explicit grant, and complete cleanup.
 
 A pass does not establish RLS correctness, function safety, every database's access model or security of client credentials. Those require their own tests.
 
 ## 10. Official references
 
-The latest stable documentation currently identifies PostgreSQL 18; examples use version-pinned links.
+This curriculum uses PostgreSQL 18; references are version-pinned rather than following the latest release.
 
 - [Role attributes](https://www.postgresql.org/docs/18/role-attributes.html)
 - [Role membership](https://www.postgresql.org/docs/18/role-membership.html)
@@ -169,4 +169,17 @@ The latest stable documentation currently identifies PostgreSQL 18; examples use
 - [REASSIGN OWNED](https://www.postgresql.org/docs/18/sql-reassign-owned.html)
 - [DROP OWNED](https://www.postgresql.org/docs/18/sql-drop-owned.html)
 
-**Next:** Chapter 012 — pg_hba.conf, Authentication and Connection Diagnosis.
+- [psql and SQLSTATE](https://www.postgresql.org/docs/18/app-psql.html)
+- [CREATE DATABASE](https://www.postgresql.org/docs/18/sql-createdatabase.html)
+- [ALTER DATABASE](https://www.postgresql.org/docs/18/sql-alterdatabase.html)
+- [DROP DATABASE](https://www.postgresql.org/docs/18/sql-dropdatabase.html)
+- [SAVEPOINT](https://www.postgresql.org/docs/18/sql-savepoint.html)
+- [ROLLBACK TO SAVEPOINT](https://www.postgresql.org/docs/18/sql-rollback-to.html)
+- [SQLSTATE codes](https://www.postgresql.org/docs/18/errcodes-appendix.html)
+- [REVOKE](https://www.postgresql.org/docs/18/sql-revoke.html)
+- [Schemas](https://www.postgresql.org/docs/18/ddl-schemas.html)
+- [libpq connection parameters and required authentication](https://www.postgresql.org/docs/18/libpq-connect.html)
+- [libpq environment variables](https://www.postgresql.org/docs/18/libpq-envars.html)
+- [Shared dependencies](https://www.postgresql.org/docs/18/catalog-pg-shdepend.html)
+
+**Next:** [Chapter 012 — pg_hba.conf, Authentication and Connection Diagnosis](012-pg-hba-conf-authentication-and-connection-diagnosis.md).

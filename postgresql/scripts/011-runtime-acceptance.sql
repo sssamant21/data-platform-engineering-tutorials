@@ -1,97 +1,110 @@
--- Connect as the actual c011_runtime login to c011_db.
--- Positive writes are rolled back. Sequences may advance even on rollback.
--- Negative tests accept only SQLSTATE 42501, not an arbitrary error.
+-- Real c011_runtime login through the guarded wrapper; disposable lab only.
+-- Expected errors are intentionally captured and classified, not ignored.
 \set ON_ERROR_STOP on
+\set ON_ERROR_ROLLBACK off
 BEGIN;
 SET LOCAL statement_timeout='5s';
 SET LOCAL lock_timeout='1s';
-DO $guard$
-BEGIN
-  IF session_user <> 'c011_runtime' OR current_user <> 'c011_runtime'
-     OR current_database() <> 'c011_db' OR pg_is_in_recovery() THEN
-    RAISE EXCEPTION 'Use the real runtime login on the lab primary';
-  END IF;
-  IF EXISTS (SELECT FROM pg_roles WHERE rolname=current_user
-             AND (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls)) THEN
-    RAISE EXCEPTION 'Runtime role has unexpected powerful attributes';
-  END IF;
-END
-$guard$;
+SELECT 1 / CASE WHEN session_user='c011_runtime' AND current_user='c011_runtime'
+  AND current_database()='c011_db' AND NOT pg_is_in_recovery()
+  THEN 1 ELSE 0 END AS runtime_guard \gset
+SELECT 'READ', 1 / CASE WHEN count(*)=1 THEN 1 ELSE 0 END
+FROM c011_data.jobs WHERE payload='owner-fixture';
+INSERT INTO c011_data.jobs(payload) VALUES ('runtime-rolled-back') RETURNING id AS probe_id \gset
+UPDATE c011_data.jobs SET payload='runtime-updated' WHERE id=:'probe_id'::bigint
+  AND payload='runtime-rolled-back' RETURNING id AS update_id \gset
+SELECT 'INSERT_UPDATE', 1 / CASE WHEN :'probe_id'=:'update_id' THEN 1 ELSE 0 END;
+SAVEPOINT forbidden;
+\set ON_ERROR_STOP off
+DELETE FROM c011_data.jobs WHERE false;
+\set observed_state :SQLSTATE
+\set ON_ERROR_STOP on
+ROLLBACK TO SAVEPOINT forbidden;
+RELEASE SAVEPOINT forbidden;
+SELECT 'DELETE', :'observed_state', 1 / CASE WHEN :'observed_state'='42501' THEN 1 ELSE 0 END;
 
-SELECT session_user,current_user;
-SELECT id,payload FROM c011_data.jobs ORDER BY id;
-INSERT INTO c011_data.jobs(payload) VALUES ('runtime-rolled-back') RETURNING id,payload;
-UPDATE c011_data.jobs SET payload='updated-rolled-back'
-WHERE payload='runtime-rolled-back' RETURNING id,payload;
+SAVEPOINT forbidden;
+\set ON_ERROR_STOP off
+TRUNCATE c011_data.jobs;
+\set observed_state :SQLSTATE
+\set ON_ERROR_STOP on
+ROLLBACK TO SAVEPOINT forbidden;
+RELEASE SAVEPOINT forbidden;
+SELECT 'TRUNCATE', :'observed_state', 1 / CASE WHEN :'observed_state'='42501' THEN 1 ELSE 0 END;
 
-DO $check$
-BEGIN
-  BEGIN
-    EXECUTE 'DELETE FROM c011_data.jobs WHERE false';
-  EXCEPTION WHEN insufficient_privilege THEN
-    RAISE NOTICE 'PASS: DELETE denied (42501)'; RETURN;
-  END;
-  RAISE EXCEPTION 'FAIL: DELETE unexpectedly allowed';
-END
-$check$;
-DO $check$
-BEGIN
-  BEGIN
-    EXECUTE 'TRUNCATE c011_data.jobs';
-  EXCEPTION WHEN insufficient_privilege THEN
-    RAISE NOTICE 'PASS: TRUNCATE denied (42501)'; RETURN;
-  END;
-  RAISE EXCEPTION 'FAIL: TRUNCATE unexpectedly allowed';
-END
-$check$;
-DO $check$
-BEGIN
-  BEGIN
-    EXECUTE 'CREATE TABLE c011_data.runtime_forbidden(id integer)';
-  EXCEPTION WHEN insufficient_privilege THEN
-    RAISE NOTICE 'PASS: schema CREATE denied (42501)'; RETURN;
-  END;
-  RAISE EXCEPTION 'FAIL: schema CREATE unexpectedly allowed';
-END
-$check$;
-DO $check$
-BEGIN
-  BEGIN
-    EXECUTE 'ALTER TABLE c011_data.jobs ADD COLUMN runtime_forbidden integer';
-  EXCEPTION WHEN insufficient_privilege THEN
-    RAISE NOTICE 'PASS: owner DDL denied (42501)'; RETURN;
-  END;
-  RAISE EXCEPTION 'FAIL: owner DDL unexpectedly allowed';
-END
-$check$;
-DO $check$
-BEGIN
-  BEGIN
-    EXECUTE 'SET ROLE c011_owner';
-  EXCEPTION WHEN insufficient_privilege THEN
-    RAISE NOTICE 'PASS: owner assumption denied (42501)'; RETURN;
-  END;
-  RAISE EXCEPTION 'FAIL: owner assumption unexpectedly allowed';
-END
-$check$;
-DO $check$
-BEGIN
-  BEGIN
-    EXECUTE 'SET ROLE c011_writer';
-  EXCEPTION WHEN insufficient_privilege THEN
-    RAISE NOTICE 'PASS: writer SET ROLE denied (42501)'; RETURN;
-  END;
-  RAISE EXCEPTION 'FAIL: writer SET ROLE unexpectedly allowed';
-END
-$check$;
-DO $check$
-BEGIN
-  BEGIN
-    EXECUTE 'GRANT c011_writer TO c011_deploy';
-  EXCEPTION WHEN insufficient_privilege THEN
-    RAISE NOTICE 'PASS: membership delegation denied (42501)'; RETURN;
-  END;
-  RAISE EXCEPTION 'FAIL: membership delegation unexpectedly allowed';
-END
-$check$;
+SAVEPOINT forbidden;
+\set ON_ERROR_STOP off
+CREATE TABLE c011_data.runtime_forbidden(id int);
+\set observed_state :SQLSTATE
+\set ON_ERROR_STOP on
+ROLLBACK TO SAVEPOINT forbidden;
+RELEASE SAVEPOINT forbidden;
+SELECT 'CREATE_TABLE', :'observed_state', 1 / CASE WHEN :'observed_state'='42501' THEN 1 ELSE 0 END;
+
+SAVEPOINT forbidden;
+\set ON_ERROR_STOP off
+ALTER TABLE c011_data.jobs ADD COLUMN runtime_forbidden int;
+\set observed_state :SQLSTATE
+\set ON_ERROR_STOP on
+ROLLBACK TO SAVEPOINT forbidden;
+RELEASE SAVEPOINT forbidden;
+SELECT 'ALTER_TABLE', :'observed_state', 1 / CASE WHEN :'observed_state'='42501' THEN 1 ELSE 0 END;
+
+SAVEPOINT forbidden;
+\set ON_ERROR_STOP off
+SET ROLE c011_owner;
+\set observed_state :SQLSTATE
+\set ON_ERROR_STOP on
+ROLLBACK TO SAVEPOINT forbidden;
+RELEASE SAVEPOINT forbidden;
+SELECT 'SET_OWNER', :'observed_state', 1 / CASE WHEN :'observed_state'='42501' THEN 1 ELSE 0 END;
+
+SAVEPOINT forbidden;
+\set ON_ERROR_STOP off
+SET ROLE c011_writer;
+\set observed_state :SQLSTATE
+\set ON_ERROR_STOP on
+ROLLBACK TO SAVEPOINT forbidden;
+RELEASE SAVEPOINT forbidden;
+SELECT 'SET_WRITER', :'observed_state', 1 / CASE WHEN :'observed_state'='42501' THEN 1 ELSE 0 END;
+
+SAVEPOINT forbidden;
+\set ON_ERROR_STOP off
+SET ROLE c011_reader;
+\set observed_state :SQLSTATE
+\set ON_ERROR_STOP on
+ROLLBACK TO SAVEPOINT forbidden;
+RELEASE SAVEPOINT forbidden;
+SELECT 'SET_READER', :'observed_state', 1 / CASE WHEN :'observed_state'='42501' THEN 1 ELSE 0 END;
+
+SAVEPOINT forbidden;
+\set ON_ERROR_STOP off
+GRANT c011_writer TO c011_deploy;
+\set observed_state :SQLSTATE
+\set ON_ERROR_STOP on
+ROLLBACK TO SAVEPOINT forbidden;
+RELEASE SAVEPOINT forbidden;
+SELECT 'GRANT_MEMBERSHIP', :'observed_state', 1 / CASE WHEN :'observed_state'='42501' THEN 1 ELSE 0 END;
+
+SAVEPOINT forbidden;
+\set ON_ERROR_STOP off
+CREATE SCHEMA c011_runtime_forbidden;
+\set observed_state :SQLSTATE
+\set ON_ERROR_STOP on
+ROLLBACK TO SAVEPOINT forbidden;
+RELEASE SAVEPOINT forbidden;
+SELECT 'CREATE_SCHEMA', :'observed_state', 1 / CASE WHEN :'observed_state'='42501' THEN 1 ELSE 0 END;
+
+SAVEPOINT forbidden;
+\set ON_ERROR_STOP off
+CREATE TEMP TABLE runtime_forbidden_temporary(id int);
+\set observed_state :SQLSTATE
+\set ON_ERROR_STOP on
+ROLLBACK TO SAVEPOINT forbidden;
+RELEASE SAVEPOINT forbidden;
+SELECT 'CREATE_TEMP', :'observed_state', 1 / CASE WHEN :'observed_state'='42501' THEN 1 ELSE 0 END;
+
+SELECT 'IDENTITY', 1 / CASE WHEN current_user=session_user AND session_user='c011_runtime'
+  THEN 1 ELSE 0 END;
 ROLLBACK;
+-- Sequence nextval can advance even though the inserted row was rolled back.
