@@ -107,7 +107,7 @@ In O, review the candidate. This does not send a signal.
 python3 scripts/020-incident-lab.py preview cancel b
 ~~~
 
-Inspect the JSON (action, target label and PID/start/query/xact/state-change times, state, wait event, blockers) against the observed graph. Confirm only after deciding B is the intended waiter. The review ID is single-use and expires after 30 seconds; these commands intentionally require the actual displayed ID and are not an automatic pipeline.
+Inspect the JSON (action, target label and PID/start/query/xact/state-change times, state, wait event, blockers, full actor_graph) against the observed graph. Compare every actor's PID and backend_start with the original terminal receipts. Confirm only after deciding B is the intended waiter. The review ID is single-use and expires after 30 seconds, enforced again by server-side SQL before actuation; these commands intentionally require the actual displayed ID and are not an automatic pipeline.
 
 ~~~bash
 read -r -p 'Enter the freshly reviewed B ID: ' REVIEW_B
@@ -256,7 +256,7 @@ Acceptance requires:
 
 - Three unique actors and the exact initial C → B → A wait graph.
 - B's confirmed cancellation with 57014 and correct reason, followed by 25P02 and explicit recovery; original A remains.
-- A stale review is rejected in read-only recheck; expired/consumed IDs cannot dispatch again.
+- A stale review is rejected in read-only recheck; expired/consumed IDs cannot dispatch again. The final SQL refuses any changed full-graph receipt or server-clock expiry, including a delay opening the signaling connection.
 - Idle cancellation acknowledgement leaves A's original transaction alive.
 - A termination correlates original PID/start disappearance with the fresh FATAL; B progresses and rolls back.
 - Final balances, graph and scoped cleanup verified; unexpected timeout/reconnect/signal outcomes are not counted as pass.

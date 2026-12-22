@@ -105,6 +105,17 @@ def validate_target(t,token,action,actor):
         raise ValueError("Target state or wait type changed")
     if not isinstance(t.get("wait_event"),str) or not re.fullmatch(r"[A-Za-z0-9_]+",t["wait_event"]):
         raise ValueError("Missing exact wait event")
+    if not isinstance(t.get("observed_epoch"),str) or not re.fullmatch(r"[0-9]+(?:\.[0-9]+)?",t["observed_epoch"]):
+        raise ValueError("Missing server review timestamp")
+    graph=t.get("actor_graph")
+    if (not isinstance(graph,list) or len(graph)!=3
+            or any(not isinstance(g,dict) or type(g.get("pid")) is not int
+                   or g["pid"]<=0 for g in graph)
+            or len({g["pid"] for g in graph})!=3
+            or sorted(str(g.get("application_name")) for g in graph)
+               != [f"{token}-{a}" for a in "abc"]
+            or not any(g.get("pid")==t["pid"] and g.get("application_name")==t["app"] for g in graph)):
+        raise ValueError("Missing exact three-actor graph receipt")
 
 
 def review_query(root,start,token,mode,action,actor,target=None):
@@ -119,6 +130,8 @@ def review_query(root,start,token,mode,action,actor,target=None):
             "lab_root":str(root),"primary_start":start,
             "confirm":"yes" if mode=="signal" else "no"}
     values.update({v:str(target[k]) if target else "0" for k,v in FIELDS.items()})
+    values["reviewed_graph"]=json.dumps(target["actor_graph"],separators=(",",":")) if target else "[]"
+    values["reviewed_epoch"]=target["observed_epoch"] if target else "0"
     for key,value in values.items():
         args+=["-v",f"{key}={value}"]
     proc=subprocess.run(args+["-f",str(HERE/"020-reviewed-session-signal.sql")],env=env,
@@ -134,7 +147,8 @@ def review_query(root,start,token,mode,action,actor,target=None):
     validate_target(result,token,action,actor)
     if result.get("action")!=action or result.get("mode")!=mode:
         raise ValueError("Unexpected query mode/action")
-    if mode!="preview" and any(result[k]!=target[k] for k in FIELDS):
+    if mode!="preview" and (any(result[k]!=target[k] for k in FIELDS)
+                            or result["actor_graph"]!=target["actor_graph"]):
         raise ValueError("Reviewed fields did not match; inspect before proceeding")
     if mode!="signal" and (result.get("signal_result") is not None or proc.stderr.strip()):
         raise ValueError("Unexpected result from non-signaling query")
@@ -220,7 +234,8 @@ def verify(root,evidence,start,token,ident):
     receipt=json.loads(H["read_owned"](evidence/f"receipt-{ident}.json"))
     if (receipt.get("signal_result") is not True or receipt.get("administrative_warning")
             or receipt.get("mode")!="signal" or receipt.get("action")!=action
-            or any(receipt.get(k)!=t[k] for k in FIELDS)):
+            or any(receipt.get(k)!=t[k] for k in FIELDS)
+            or receipt.get("actor_graph")!=t["actor_graph"]):
         raise ValueError("No unambiguous acknowledgement; inspect separately")
     original=f"pid={t['pid']} AND extract(epoch FROM backend_start)::text='{t['start']}'"
     same=original+f" AND application_name='{t['app']}' AND usename='lab_app' AND datname='ops_lab'"
