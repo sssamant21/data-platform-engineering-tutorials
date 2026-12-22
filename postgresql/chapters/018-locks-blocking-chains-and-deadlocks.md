@@ -1,11 +1,11 @@
-# Chapter 018 — Locks, Blocking Chains and Deadlocks
+# 018 — Locks, Blocking Chains and Deadlocks
 
 **Audience:** DBRE and SRE teams only. **Baseline:** PostgreSQL 18.
 **Duration:** 90–120 minutes; four lab terminals.
 **Prerequisites:** Chapters 004, 005, 016 and 017.
 **Status:** Authored and statically reviewed; PostgreSQL lock/deadlock execution pending.
 
-[Master plan](../MASTER-PLAN.md) · [Previous chapter](017-isolation-levels-and-application-failure-patterns.md) · [Hands-on lab](../labs/018-locks-blocking-chains-and-deadlocks-lab.md) · [Provisioning](../scripts/018-provision-lock-lab.sql) · [Reset](../scripts/018-reset-lock-lab.sql) · [Inspection](../scripts/018-lock-chain-inspection.sql)
+[Master plan](../MASTER-PLAN.md) · [Previous chapter](017-isolation-levels-and-application-failure-patterns.md) · [Hands-on lab](../labs/018-locks-blocking-chains-and-deadlocks-lab.md) · [Guarded lab helper](../scripts/018-lock-lab.py) · [Provisioning](../scripts/018-provision-lock-lab.sql) · [Reset](../scripts/018-reset-lock-lab.sql) · [Inspection](../scripts/018-lock-chain-inspection.sql)
 
 ## 1. Operational problem and objectives
 
@@ -26,7 +26,7 @@ The operational task is to identify the dependency chain, the resource, the owne
 
 A wait_event_type of Lock is different from LWLock or I/O waits. Identify the class before applying the lock-chain procedure. Locks do not by themselves establish CPU saturation, storage latency or a visibility-horizon problem.
 
-Normal table/row locks generally last through the transaction; locks acquired after a savepoint can be released by rollback to that savepoint. Advisory locks have their own lifetime: session-level advisory locks require explicit release or session end; transaction-level ones end with their transaction.
+Ordinary heavyweight table/row locks generally last through the transaction; locks acquired after a savepoint can be released by rollback to that savepoint. Advisory locks have their own lifetime: session-level advisory locks require explicit release or session end; transaction-level ones end with their transaction.
 
 ## 3. Table modes and row modes are separate
 
@@ -39,7 +39,7 @@ Normal table/row locks generally last through the transaction; locks acquired af
 
 DDL lock requirements vary by command/subcommand. Inspect the exact operation and current lock request rather than assuming all migrations behave alike.
 
-Row modes include FOR UPDATE, FOR NO KEY UPDATE, FOR SHARE and FOR KEY SHARE. The weaker key-share/no-key-update relationship matters for foreign keys and non-key updates. A plain snapshot SELECT is different from SELECT FOR UPDATE.
+Row modes include FOR UPDATE, FOR NO KEY UPDATE, FOR SHARE and FOR KEY SHARE. FOR KEY SHARE conflicts with FOR UPDATE but is compatible with FOR NO KEY UPDATE; the weaker relationship matters for foreign-key references and non-key-changing updates. An UPDATE normally takes FOR NO KEY UPDATE strength unless it changes columns covered by a qualifying unique index usable for a foreign key. These row lock modes are distinct from table ROW SHARE/ROW EXCLUSIVE. A plain snapshot SELECT is different from SELECT FOR UPDATE.
 
 pg_locks reports held/awaited lock objects and modes, but row ownership is largely recorded in tuple metadata. A writer waiting for a row may show an ungranted transaction-ID ShareLock. Do not search only for locktype tuple and conclude there is no row conflict.
 
@@ -51,9 +51,9 @@ The lab's first chain is C waits for B, while B waits for A. A is the root candi
 
 The second chain uses a queued AccessExclusive request. A already holds a reader lock; B waits for the strong lock; a later reader C queues behind B. This can create a convoy even though A and C would otherwise hold compatible read locks.
 
-The provided SQL samples three named actors, deduplicates immediate blocker PIDs, follows paths to depth eight and marks cycles, prepared PID zero and out-of-scope endpoints. It omits query text, does not read the locked fixture, and performs no actuation. A root candidate is limited to the sampled graph; an external node requires further investigation.
+The provided SQL samples three tagged actor sessions with the expected login, refuses duplicate actor labels, deduplicates immediate blocker PIDs, follows paths to depth eight and marks cycles, prepared PID zero and out-of-scope endpoints. It omits query text, does not read the locked fixture, and performs no actuation. A root candidate is limited to the sampled graph; an external node requires further investigation.
 
-Parallel queries can produce duplicate client-visible PIDs. Prepared transactions can be represented by PID zero, which is not a backend you can cancel. Inspect prepared-transaction ownership through its approved recovery procedure.
+Parallel queries can produce duplicate client-visible PIDs; a parallel relation-extension wait can even return its own leader PID. A repeated PID is therefore a sampled cycle or parallel self-edge, not standalone proof of a real deadlock. Prepared transactions can be represented by PID zero, which is not a backend you can cancel. Inspect prepared-transaction ownership through its approved recovery procedure.
 
 ## 5. Read live evidence with limits
 
@@ -63,7 +63,7 @@ The helper's current_or_last_statement_age measures age since query_start. For a
 
 Timeout settings returned by the inspector belong to its own session; retain the actor's explicit SET/SHOW evidence for its budgets.
 
-Lock views change while you inspect them. A read-only transaction does not freeze the lock manager. The graph and raw views are complementary observations, not an atomic reconstruction of all activity.
+`pg_locks.waitstart` is the beginning of the current lock wait (and may briefly be NULL even while granted=false). Do not substitute query age for lock wait duration. Lock views change while you inspect them. A read-only transaction does not freeze the lock manager. The graph and raw views are complementary observations, not an atomic reconstruction of all activity.
 
 Relation OIDs are database-scoped. Do not resolve another database's relation lock through the current database's pg_class without checking scope. Prepared, parallel and advisory cases also need their appropriate metadata.
 
@@ -81,15 +81,15 @@ Avoid tight unbounded polling of pg_blocking_pids/pg_locks; collection itself ha
 
 deadlock_timeout controls when PostgreSQL checks a wait for a deadlock; it is not a general lock-wait deadline. It also matters to log_lock_waits reporting. Do not tune it as a substitute for fixing transaction order.
 
-max_locks_per_transaction sizes the shared lock-table budget; it is not a limit on the number of row locks and does not remove contention.
+`max_locks_per_transaction` sizes the shared lock-table budget for distinct lockable objects on average per server process/prepared transaction; it is not a hard per-transaction cap or a row-lock limit. It requires server startup to change and does not remove contention.
 
-SKIP LOCKED can be useful for a reviewed work-queue pattern, but returns an incomplete view. Do not use it to silently make a correctness-sensitive report “stop blocking.” NOWAIT and SKIP LOCKED also do not eliminate every table-level lock requirement.
+SKIP LOCKED can be useful for a reviewed work-queue pattern, but returns an incomplete view. Do not use it to silently make a correctness-sensitive report “stop blocking.” FOR UPDATE NOWAIT and SKIP LOCKED apply to row-lock acquisition; the required table-level ROW SHARE can still wait. To fail immediately on a required table lock, use an explicitly reviewed LOCK ... NOWAIT protocol where appropriate.
 
 ## 7. Deadlocks and ordered acquisition
 
 A holds row 1 and needs row 2; B holds row 2 and needs row 1. Neither can complete without intervention. PostgreSQL detects the cycle and aborts a participant; do not assume which participant loses.
 
-A deadlock can resolve before an observer captures a live cycle. The client SQLSTATE and protected server detail are important evidence. The database's cumulative deadlock counter is supporting evidence, not proof that one specific operation caused its delta.
+A deadlock can resolve before an observer captures a live cycle. The client SQLSTATE and correlated new server error are important evidence. The lab keeps only one matched synthetic error from a fresh validated byte window, not raw logs; the selected line alone does not prove a transaction's result. The database's cumulative deadlock counter is supporting evidence, not proof that one specific operation caused its delta.
 
 After 40P01, discard the failed transaction's decisions and retry the whole operation according to Chapter 017. An error during a statement can leave the connection in an aborted block until rollback. Do not repeatedly retry the last UPDATE inside it.
 
@@ -101,10 +101,10 @@ A consistent resource order prevents the lab's opposite-row cycle. Real designs 
 2. Capture dependency edges and candidate ownership, including backend start and transaction state.
 3. Identify the resource and expected transaction/migration lifetime.
 4. Ask the owner to finish or roll back when feasible.
-5. If approved, cancel a waiting operation or terminate an identified session according to its retry/rollback contract.
+5. If approved, use the separate guarded actuation procedure in Chapter 020 to cancel a waiting operation or terminate the precisely identified session according to its retry/rollback contract. Do not convert a blocker PID list directly into signal commands.
 6. Verify both lock release and application recovery, including new attempts.
 
-Canceling a waiting migration can remove a queue convoy without ending a legitimate reader. Canceling an idle holder's current query does not by itself end its transaction. Termination can abort work, create retries and affect correctness; Chapter 020 develops actuation procedures.
+Canceling a waiting migration can remove a queue convoy without ending a legitimate reader, but if the migration is in an explicit transaction it may still hold earlier locks until rollback. A successful signal request is not proof that the target has stopped or released locks. Canceling an idle holder's current query does not by itself end its transaction. Termination can abort work, create retries and affect correctness; Chapter 020 develops actuation procedures.
 
 Stop if root ownership is uncertain, the graph exits the scope, a prepared transaction is involved, an active critical transaction's rollback cost is unknown or a proposed intervention broadens to unrelated clients. Preserve evidence and escalate.
 
@@ -122,6 +122,29 @@ Do not reboot PostgreSQL or disable transaction safeguards as a first response t
 | PID zero blocker | Prepared transaction inventory | Resolve through the owning coordinator |
 | Empty blocker list with SSI abort | Isolation/dependency evidence | Follow serialization diagnosis |
 
+For a short, read-only production sample in the current database, select at most 20 heavyweight-lock waiters before calling pg_blocking_pids; this reports immediate edges, not a complete cluster-wide graph. Use an authorized monitoring role and a fresh short transaction:
+
+~~~sql
+BEGIN READ ONLY;
+SET LOCAL statement_timeout='5s';
+WITH waiters AS MATERIALIZED (
+  SELECT pid, backend_start, usename, application_name, xact_start
+  FROM pg_stat_activity
+  WHERE datname=current_database() AND wait_event_type='Lock'
+    AND pid<>pg_backend_pid()
+  ORDER BY xact_start NULLS LAST LIMIT 20
+)
+SELECT w.pid AS waiter_pid, w.backend_start, w.usename,
+       w.application_name, b.blockers
+FROM waiters w
+CROSS JOIN LATERAL (
+  SELECT ARRAY(SELECT DISTINCT p FROM unnest(pg_blocking_pids(w.pid)) AS t(p)) AS blockers
+) b;
+COMMIT;
+~~~
+
+Collect identity and relevant lock objects separately before intervention. A prepared-transaction PID zero or out-of-scope blocker requires investigation, not automatic cancellation.
+
 Monitor blocked-session count, duration, root transaction age, lock timeout/deadlock rates and user-facing latency. Set workload-specific thresholds and distinguish background maintenance from application critical paths.
 
 ## 10. Acceptance and references
@@ -135,5 +158,8 @@ Pass requires C→B→A observed, root release followed by intermediate release,
 - [Client timeout settings](https://www.postgresql.org/docs/18/runtime-config-client.html)
 - [LOCK permissions and semantics](https://www.postgresql.org/docs/18/sql-lock.html)
 - [NOWAIT/SKIP LOCKED](https://www.postgresql.org/docs/18/sql-select.html)
+- [Monitoring statistics](https://www.postgresql.org/docs/18/monitoring-stats.html)
+- [psql SQLSTATE and expected error handling](https://www.postgresql.org/docs/18/app-psql.html)
+- [Administrative signaling functions](https://www.postgresql.org/docs/18/functions-admin.html)
 
-**Next:** Chapter 019 — Long Transactions, Idle Sessions and Transaction Timeouts.
+**Next:** [Chapter 019 — Long Transactions, Idle Sessions and Transaction Timeouts](019-long-transactions-idle-sessions-and-transaction-timeouts.md).
