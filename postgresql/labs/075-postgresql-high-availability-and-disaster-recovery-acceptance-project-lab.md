@@ -1,60 +1,54 @@
 # Chapter 075 — High Availability and Disaster Recovery Acceptance Lab
 
-**PostgreSQL 18 · Full HA/DR capstone · Runtime pending**
+**PostgreSQL 18 · Runtime and signoff pending**
 
-## 1. Lab safety
+## 1. Prepare the exercise
 
-Use isolated PostgreSQL 18 nodes across a **simulated or genuine** three-AZ region, a separate DR environment, tested HA manager/DCS quorum, independent fencing, writer endpoint and isolated backup restore target. Do not inject failures, change DNS, or run destructive operations against production. Have an independent incident observer and a STOP/rollback owner.
+Use dedicated disposable infrastructure, three zones, a separate DR environment, one coordinated HA controller per regional cluster, independent fencing, an external observer, a lab-only application route and an isolated restore target. Keep the test away from production DNS, DCS, data and alert receivers. Record access references without copying credentials. Establish the approved loss, interruption, latency, disk and WAL budgets before testing.
 
-## 2. Preparation
+Copy the [scorecard](acceptance/075-ha-dr-acceptance-scorecard.csv) to assessment.csv and the [evidence record](acceptance/075-ha-dr-evidence-template.md) to a private run folder. Preserve the repository templates. Use one assessment ID and distinct attempt IDs. Agree on the start event, success window, probe frequency and clock uncertainty. For each fault require authorization, a recovery channel outside the affected domain, timed fault reversal and an observer with stop authority.
 
-Record service RPO/RTO, lab boundaries, infrastructure and backup inventory, credentials/keys, fencing design, quorum, replication mode, WAN connectivity, recovery capacity and rollback procedure. Prepare an application transaction ledger with unique request IDs and confirmed outcomes.
+## 2. Instrument before injecting failures
 
-Run [075 inspection SQL](../labs/sql/075-ha-dr-acceptance-inspect.sql) on every node; label each result with node, role and UTC time. Collect HA manager leader/term, DCS quorum, fencing, proxy writer backend, backup and WAL archive status separately.
+From the postgresql directory run [inspection SQL](sql/075-ha-dr-acceptance-inspect.sql) using a direct TLS monitoring profile per node with access to control functions and statistics.
 
-## 3. Test matrix
+~~~bash
+psql -X "service=${NODE_SERVICE:?}" -f labs/sql/075-ha-dr-acceptance-inspect.sql
+~~~
 
-| Phase | Injection | Evidence |
+Match addresses and system identifiers to inventory. Checkpoint timeline can lag promotion. Verify ancestry from history and controller records. Collect the actual writer's transaction settings separately from the monitoring session. Treat missing telemetry as unknown.
+
+Use [Chapter 070](070-postgresql-planned-switchover-failover-and-split-brain-prevention-lab.md)'s fresh lab070 fixture, UUID probe and external ledger through the writer endpoint. Use a fresh database for independent runs. Record attempted keys before submission and keep raw acknowledgments, warnings and uncertain outcomes. Reconcile every ID against an export from the authorized recovered writer. Reuse the original key when resolving a retry. Protect the evidence outside both regions.
+
+## 3. Run the matrix
+
+Start each independent case from verified health. Capture before and after observations. Preserve continuity from regional transfer through the associated failback. Repeat for both regional paths in separate environments. Retain all attempts and report the worst observed interruption and exposure for the applicable scenario.
+
+| Gate | Exercise | Evidence required |
 |---|---|---|
-| A | No failure | Baseline app write success, latency, role, LSN and backups |
-| B | Standby unavailable | SyncRep waits, WAL retention, write impact and restoration |
-| C | Planned switchover | Write drain, old leader fenced, new leader and app success |
-| D | Primary crash | Fencing, leader election, RPO/RTO and transaction reconciliation |
-| E | AZ / DCS voter loss | Quorum, eligibility, zone resilience |
-| E2 | DCS quorum loss / partition | Fail-closed behavior; no dual writer |
-| F | Region A outage | Independently fenced source and Region B cutover |
-| G | Controlled failback | Rebuild/rewind former leader and approved switchover |
-| H | Backup/PITR restore | Independent restore with transaction marker verification |
+| CAP01 A | [Chapter 067](067-postgresql-streaming-replication-and-high-availability-architecture-lab.md) and [Chapter 072](072-postgresql-high-availability-observability-and-failure-recovery-lab.md) baseline | Direct stream identity, alert delivery, application latency and fresh reads |
+| CAP02 B | [Chapter 068](068-postgresql-replication-slots-wal-retention-and-lag-management-lab.md) and [Chapter 069](069-postgresql-synchronous-replication-and-commit-durability-lab.md) standby interruption | Slot headroom, effective commit policy, IPC/SyncRep when expected and safe recovery |
+| CAP03 C | [Chapter 070](070-postgresql-planned-switchover-failover-and-split-brain-prevention-lab.md) planned transition | Write freeze, final barrier, exclusion before promotion and route verification |
+| CAP04 D | Controlled primary loss | Eligible replacement, fencing chronology and ledger reconciliation. A local restart leaves this gate unverified |
+| CAP05 E and CAP15 E1 | [Chapter 073](073-postgresql-multi-zone-high-availability-and-disaster-recovery-design-lab.md) primary and standby zone loss separately | Actual placement, surviving capacity, quorum, commit behavior and service recovery |
+| CAP16 E3 | [Chapter 071](071-postgresql-ha-automation-leader-election-and-failover-orchestration-lab.md) one voter unavailable | Remaining majority can coordinate and no competing authority emerges |
+| CAP06 E2 and CAP17 E4 | Separate majority loss and network partition drills | Effective failsafe policy, peer responses, independent isolation and no overlapping writers |
+| CAP07 F | [Chapter 074](074-postgresql-cross-region-replication-dr-cutover-and-failback-lab.md) sudden regional loss | Exclusion of every old writer, last trusted evidence, authorized risk decision and sustained recovery |
+| CAP18 F1 | Separate planned regional move | Verified final marker and flush barrier on the remote branch |
+| CAP08 G | Managed failback | Rejoin as follower, fresh reverse barrier, exclusion of B, restored routing and B-era transactions |
+| CAP09 H | [Chapter 066](066-postgresql-backup-and-disaster-recovery-acceptance-lab.md) independent restore | Backup copy, keys, history, complete WAL chain and a verified post-promotion marker |
+| CAP10–14 ALL | Review across every phase | Single-writer safety, complete reconciliation, objectives, alert clearance, restored backups and redundancy |
 
-Only perform partition/DR promotion exercises when independent fencing is implemented and verified. Otherwise use tabletop analysis and record NOT VERIFIED.
+Stop on uncertain fencing, competing authority, unsafe resource pressure or unexplained divergence. Freeze traffic and escalate. On a promotion timeout inspect the original request before taking further action. Do not reverse DNS to a former writer. Restore the baseline through controlled rejoin and verify all injected faults are removed.
 
-## 4. Transaction probe
+## 4. Score and review
 
-Create a lab-only table with a unique transaction ID primary key and UTC timestamps. Write through the **application writer endpoint**, not directly to an arbitrary node. Record acknowledgment result, request ID and read-back status. When a COMMIT times out, query the authoritative writer before retrying.
+Keep the gate definitions unchanged. Fill run_id, execution, result, owner, evidence and approval_ref. Use LIVE for a genuinely exercised claim, SIMULATED for a model or tabletop and NOT RUN otherwise. A simulated zone cannot establish physical isolation. Record PASS, FAIL, PENDING, BLOCKED or NOT VERIFIED per gate.
 
-Example fixture (lab-only database):
+For C, D, E, E1, F, F1 and G enter both approved limits and measured values in nonnegative decimal seconds. Keep local and regional budgets separate. If a measurement is unknown, leave it blank and withhold PASS. Other phases may omit irrelevant numeric pairs. Attach the detailed evidence, including the gap analysis and approval record. Use FAIL for a breach even if the system eventually recovered.
 
-```sql
-CREATE TABLE IF NOT EXISTS public.ch075_probe (
-  request_id text PRIMARY KEY,
-  created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
-  note text NOT NULL
-);
-INSERT INTO public.ch075_probe(request_id,note)
-VALUES ('baseline-001','before failover')
-ON CONFLICT DO NOTHING;
-```
+~~~bash
+python3 scripts/check_075.py assessment.csv
+~~~
 
-## 5. Execution discipline
-
-For each phase: capture preflight; obtain approval; start UTC timer; inject only the named lab failure; capture leader/fencing/DCS evidence; validate application writes; measure RPO/RTO; restore replicas and backup/archive health; record PASS/FAIL/NOT VERIFIED. Do not proceed if a mandatory safety gate fails.
-
-## 6. Failback and cleanup
-
-Keep former primary fenced until timeline-safe rewind/rebuild. Restore it as standby, verify replay catch-up, then perform approved controlled switchover. Return test DNS/proxy to baseline and confirm only one writer. Remove lab fixtures only after evidence is preserved.
-
-## 7. Acceptance and signoff
-
-Complete [scorecard](../labs/acceptance/075-ha-dr-acceptance-scorecard.csv) and [evidence template](../labs/acceptance/075-ha-dr-evidence-template.md). A simulated zone or region does not establish real failure-domain tolerance. Attach raw logs and timestamps, and record owner signoff only after execution.
-
-**Runtime:** pending.
+The [checker](../scripts/check_075.py) returns nonzero for incomplete, invalid or failed assessments. READY FOR HUMAN REVIEW means the supplied fields passed structural and numerical checks. Reviewers still verify the raw timestamps, ledger, signed limits, authentic approvals and independence of the tested environment. No command awards acceptance.

@@ -62,27 +62,27 @@ Record PostgreSQL role and WAL LSNs on every node, DCS quorum and leader, fencin
 
 ### Phase B — Durability and standby failure
 
-Test `synchronous_commit` policy and standby eligibility. Simulate a standby failure in the disposable lab. Observe write latency, `SyncRep` waits, fallback policy, WAL retained and recovery time. Verify that no durability policy silently changes.
+Test `synchronous_commit` policy and standby eligibility. Simulate a standby failure in the disposable lab. Observe write latency, `IPC/SyncRep` remote confirmation waits, fallback policy, WAL retained and recovery time. Verify that no durability policy silently changes.
 
 ### Phase C — Planned switchover
 
-Freeze writes; verify standby catch-up to the recorded recovery point; perform an orchestrator-controlled switchover. Prove the former primary is fenced/demoted before new writes. Verify new timeline, one writable leader, writer routing, application marker and safe rejoin.
+Freeze writers, resolve pending transactions and commit a unique final marker. Verify the candidate replays through the post-commit flush position on the correct branch and exposes that marker in a fresh snapshot. Require independent exclusion of the former writer before replacement promotion. Verify new timeline, one writable leader, writer routing, application marker and safe rejoin.
 
 ### Phase D — Unplanned primary failure
 
-Induce an isolated primary failure. Capture detection, DCS quorum, fencing, candidate eligibility, promotion, routing, first successful application write and restoration of standby redundancy. Quantify achieved RPO/RTO and reconcile uncertain COMMITs.
+Induce an isolated primary failure. Capture detection, DCS quorum, fencing, candidate eligibility, promotion, routing, first successful application write and restoration of standby redundancy. A local restart may retain the same leader. It cannot satisfy the replacement gate. Measure interruption and reconcile uncertain commits.
 
 ### Phase E — AZ and coordination failures
 
-Simulate loss of a standby AZ, primary AZ and one DCS voter. Verify surviving quorum, correct promotion policy and no dual writer. Separately simulate DCS quorum loss and a partition **only if independently verifiable fencing is available**. Safe behavior may be write unavailability.
+Simulate loss of a standby AZ, primary AZ and one DCS voter. Verify surviving quorum, correct promotion policy and no dual writer. Separately simulate DCS quorum loss and a partition **only if independently verifiable fencing is available**. Loss of majority prevents a new etcd-backed election. Under Patroni failsafe mode an existing leader may continue for eligible DCS failures if all required peers acknowledge it. Verify the effective policy and actual exclusion evidence. Zero writers can preserve safety while missing the availability objective.
 
 ### Phase F — Regional DR cutover
 
-Demonstrate that Region A cannot accept writes before Region B promotion. Record last durable/replayed WAL and accepted potential data loss. Promote exactly one DR writer, change endpoint, reconcile transactions, verify application SLOs, backup/archive continuity and regional recovery time.
+Demonstrate that Region A cannot accept writes before Region B promotion. Separate planned transfer from sudden loss. Record durable and replayed positions, their branch, observation age and accepted exposure. A final source sample may be unavailable. Keep unknown loss unverified. Promote exactly one DR writer, change endpoint, reconcile transactions, verify application SLOs, backup/archive continuity and regional recovery time.
 
 ### Phase G — Controlled failback
 
-Keep former Region A primary fenced. Rebuild/rewind it from the Region B leader only after validating timeline and `pg_rewind` prerequisites. Catch up Region A as standby; perform a separate approved switchover with write drain and fencing. Restore original routing, replica redundancy and backup/WAL protection.
+Keep former Region A primary fenced. Rebuild/rewind it from the Region B leader only after validating timeline and `pg_rewind` prerequisites. Catch up Region A as a standby. Freeze B, commit a fresh marker and verify its new flush barrier on A. Fence B before the separate approved promotion of A. Restore original routing, replica redundancy and backup/WAL protection.
 
 ### Phase H — Independent PITR and closure
 
@@ -91,10 +91,16 @@ Restore a **copy** of a verified backup with WAL into an isolated target. Valida
 ## 6. RPO/RTO and evidence method
 
 - **RTO:** measure from agreed incident start until the application can reliably complete a verified write/read through the authorized endpoint. Record promotion time and endpoint update time separately.
-- **RPO:** compare last acknowledged application transaction ID/time before failure with the last transaction verified after recovery. Account for asynchronous replication, unknown commit outcomes and reconciliation.
+- **RPO:** establish the last continuous recovery point from comparable UTC evidence and an independent request ledger. Check every acknowledged key through the incident boundary, including gaps before the newest surviving key. Record unknown outcomes separately. A byte gap or a single timestamp cannot prove compliance.
 - **Data correctness:** reconcile missing, duplicate and uncertain transaction IDs using an immutable lab transaction ledger; do not equate WAL byte lag with lost transactions.
 - **Durability:** record which acknowledgments were local, remote_write, remote flush or remote apply.
 - **Safety:** capture independent fencing evidence, DCS leader/term, role and proxy backend at every transition.
+
+### Worked decision
+
+Suppose writes fail at 14:00:00 UTC, promotion finishes at 14:00:30, and sustained read/write service resumes at 14:01:20. The observed interruption is 80 seconds. A 60-second RTO is missed even though promotion took 30 seconds. Record time to restored redundancy independently.
+
+For a time-based RPO, subtract the proven continuous recovery point from the incident boundary. If complete evidence establishes recovery through 13:59:45 only, the exposure window is 15 seconds. Record the affected IDs separately. Use zero only with proof of complete coverage. If requests 101 and 103 survive but acknowledged request 102 is absent, investigate the gap and withhold acceptance even if 103 is recent. Distinguish approved, explained loss from an unexplained discrepancy.
 
 Use [075 scorecard](../labs/acceptance/075-ha-dr-acceptance-scorecard.csv) and [075 evidence template](../labs/acceptance/075-ha-dr-evidence-template.md). A passing RTO without single-writer safety is a **FAIL**.
 
@@ -106,7 +112,7 @@ Immediately halt promotion/cutover when: old-primary fencing is unproven; two no
 
 | Gate | Required result |
 |---|---|
-| Single writer | Exactly one authoritative writable primary in all tested phases |
+| Single writer | At most one authorized writer throughout and exactly one after service recovery |
 | Quorum and fencing | Independent proof of safe leader election and old-writer isolation |
 | HA switchover/failover | Orchestrated cutover with correct application routing |
 | Zone resilience | Survives one AZ failure where topology claims tolerance |
@@ -117,7 +123,9 @@ Immediately halt promotion/cutover when: old-primary fencing is unproven; two no
 | Observability | Critical alerts fired, routed and cleared |
 | Operational recovery | Replica redundancy, slots, archive and backups healthy |
 
-**PASS** only when all mandatory gates have measured evidence and responsible owner signoff. **FAIL** for any safety violation. **NOT VERIFIED** for unexecuted, simulated-only or unsupported controls. This chapter is **authored and published, not runtime accepted**.
+**FAIL** takes precedence for a safety breach, a missed approved objective or an observed failed gate. Use **BLOCKED** when prerequisites prevent execution and **NOT VERIFIED** for missing proof or a simulation used to support a physical claim. **PENDING** is an initial state. Only reviewers may award **PASS** after checking all mandatory gates, original evidence and owner approvals. Retain failed attempts and issue a new run ID for a retest.
+
+The [offline scorecard checker](../scripts/check_075.py) detects incomplete records and objective overruns. It cannot authenticate evidence, grant approval or establish runtime safety.
 
 ## 9. Deliverables
 
@@ -131,7 +139,11 @@ Immediately halt promotion/cutover when: old-primary fencing is unproven; two no
 - https://www.postgresql.org/docs/18/warm-standby-failover.html
 - https://www.postgresql.org/docs/18/continuous-archiving.html
 - https://www.postgresql.org/docs/18/app-pgrewind.html
-- https://patroni.readthedocs.io/
-- https://etcd.io/docs/
+- https://www.postgresql.org/docs/18/functions-admin.html
+- https://www.postgresql.org/docs/18/monitoring-stats.html
+- https://www.postgresql.org/docs/18/runtime-config-wal.html
+- https://patroni.readthedocs.io/en/latest/dcs_failsafe_mode.html
+- https://etcd.io/docs/v3.6/op-guide/failures/
 
 **Next:** Chapter 076 — PostgreSQL Security Architecture, Roles and Privileges.
+
