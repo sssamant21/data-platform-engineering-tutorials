@@ -13,7 +13,7 @@ Design and operate automated PostgreSQL HA using a tested orchestrator, quorum-b
                                      |
                          Writer routing / HAProxy
                                      |
-                         Patroni REST leader check
+                         Patroni GET /primary
                                      |
            +-------------------------+-------------------------+
            |                         |                         |
@@ -27,7 +27,7 @@ Design and operate automated PostgreSQL HA using a tested orchestrator, quorum-b
                         Monitoring + backup/PITR + fencing
 ```
 
-**Patroni is an illustrative orchestrator, not built into PostgreSQL.** Its DCS (etcd/Consul/Kubernetes, as supported by the installed Patroni version) coordinates leadership. A DCS majority is needed to safely maintain or acquire leadership. Deploy DCS voters across failure domains; two voters do not tolerate one voter failure. Avoid co-locating all voters on the same host or AZ. HAProxy or another proxy can use an authenticated/restricted leader health endpoint; routing alone is not fencing.
+**Patroni is an illustrative orchestrator, not built into PostgreSQL.** Its DCS (etcd/Consul/Kubernetes, as supported by the installed Patroni version) coordinates leadership. In this etcd design, a majority is required to commit a new leadership decision. Patroni can retain an existing primary under specific DCS failsafe conditions described below. Deploy DCS voters across failure domains; two voters do not tolerate one voter failure. Avoid co-locating all voters on the same host or AZ. HAProxy or another proxy can use an authenticated/restricted leader health endpoint; routing alone is not fencing.
 
 ## 3. Core concepts
 
@@ -44,6 +44,8 @@ Design and operate automated PostgreSQL HA using a tested orchestrator, quorum-b
 
 Do not treat DCS quorum as proof that an isolated former leader has already stopped writing. Validate actual watchdog/fencing guarantees, lease enforcement and fail-closed routing. In a DCS partition, the safe outcome may be **temporary write unavailability**, not promotion.
 
+For N voting members the majority is floor(N/2) + 1. Three voters tolerate one failure and five tolerate two. Learners do not vote. The etcd Raft leader coordinates the key-value store. The Patroni leader lock identifies the database leader. PostgreSQL synchronous acknowledgments concern WAL durability. These three decisions can involve different nodes. For example, two healthy etcd voters out of three can update the lock even if no PostgreSQL replica has the latest commit.
+
 ## 4. Control plane and data plane
 
 Patroni agents coordinate leader state via DCS and manage PostgreSQL start, stop, promotion and follow behavior. PostgreSQL streams WAL to replicas. A proxy queries leader state and routes writes only to the elected primary. The application must handle connection failures and ambiguous COMMIT outcomes with idempotency keys and reconciliation.
@@ -56,9 +58,21 @@ Define RPO, RTO, failover eligibility, maximum lag, synchronous mode, DCS availa
 
 A strict synchronous policy can block writes when no eligible synchronous replica exists. A non-strict policy may favor availability with data-loss exposure. Document this tradeoff with application owners.
 
+### Lease timing and candidate eligibility
+
+For the documented Patroni configuration, use seconds and check `loop_wait + 2 × retry_timeout ≤ ttl`. With 10, 10 and 30 seconds the full budget is consumed. Reducing ttl alone to 20 violates the relationship. Inspect the effective dynamic settings. Detection, local restart attempts controlled by primary_start_timeout, election, replay, promotion, proxy polling and client reconnection all affect the observed interruption.
+
+In asynchronous mode, maximum_lag_on_failover is a byte threshold against a sampled position. For planning, add WAL generated during the last ttl interval. At 4 MiB/s for 30 seconds plus a 16 MiB threshold, exposure can reach roughly 136 MiB under those assumptions. A burst changes the estimate. Validate the actual acknowledged IDs separately. Review candidate health, nofailover tags, check_timeline, branch ancestry and synchronous eligibility. A higher LSN alone cannot establish ancestry. Session overrides such as synchronous_commit=local can bypass remote waits even under a strict policy.
+
+### Coordination failure and enforcement
+
+With failsafe_mode disabled, failure to renew the lock beyond the retry budget normally causes the primary to demote. A stalled agent may be unable to stop PostgreSQL. In watchdog required mode a candidate that cannot activate its watchdog must refuse leadership. Verify actual reset timing and restart isolation independently. A configured device alone proves neither.
+
+With failsafe_mode enabled, a qualifying DCS communication failure can allow the **existing** primary to continue only if all other members recorded in the failsafe topology acknowledge it through Patroni REST. A conflicting lock value or version cannot be overridden this way. A missing acknowledgment requires demotion. This exception grants no authority to elect a replacement without the DCS. Distinguish a primary isolated from etcd but still connected to its peers from one isolated from both.
+
 ## 6. Health checks and routing
 
-A proxy should use the HA manager's leader/readiness endpoint and reject a node that is not the current writable leader. Validate on **every** cutover: DCS leader identity, Patroni role, `pg_is_in_recovery()`, proxy backend selection, stale connections, write success and transaction reconciliation. Health endpoints must not expose administrative operations publicly.
+For a normal Patroni primary cluster, configure the writer check to require HTTP 200 from `GET /primary` or `GET /read-write` on the matching node. These checks require the primary role and leader lock. `/leader` can also identify a standby leader, `/readiness` may admit a healthy replica and `/health` checks PostgreSQL availability. A TCP connection alone establishes no role. Withdraw failed backends and explicitly drain existing sessions. Health polling affects new connections and may leave old ones open. Validate on **every** cutover: DCS leader identity, Patroni role, `pg_is_in_recovery()`, proxy backend selection, stale connections, write success and transaction reconciliation. Health endpoints must not expose administrative operations publicly.
 
 Example read-only PostgreSQL verification:
 
@@ -72,28 +86,13 @@ Use [071 HA inspection SQL](../labs/sql/071-ha-automation-inspect.sql) to collec
 
 ## 7. Failover state machine
 
-```text
-Healthy leader
-    |
-    v
-Failure detected -> confirm leader lease / quorum / failure scope
-    |
-    +-- no safe authority or fencing -> FAIL CLOSED; page operator
-    |
-    +-- old leader fenced and candidate eligible
-                    |
-                    v
-             acquire leader lock
-                    |
-                    v
-              promote candidate
-                    |
-                    v
-          update writer routing + verify
-                    |
-                    v
-          reconcile commits + restore replicas
-```
+Use these as safety conditions when interpreting the controller's logs. The internal ordering of candidacy and lock operations depends on the controller.
+
+1. Identify the failed component. A local PostgreSQL restart may restore the same leader without election.
+2. Determine whether the existing leader retains authority, including any verified failsafe acknowledgments. If it does, exclude replacement promotion.
+3. Require eligible ancestry, exclusive new authority and independent proof the former writer cannot serve before promotion. Keep routing closed if evidence conflicts.
+4. Verify the new timeline, primary role, lock owner and writer backend before admitting traffic. Reconcile commits and restore replicas.
+5. If the outcome is uncertain, preserve isolation and query the original operation. A timeout cannot justify a second promotion.
 
 Never promote solely because one monitoring agent cannot reach the leader. The old leader may be healthy in another partition. If fencing is uncertain, halt promotion.
 
@@ -101,12 +100,12 @@ Never promote solely because one monitoring agent cannot reach the leader. The o
 
 | Test | Expected safe outcome |
 |---|---|
-| Primary PostgreSQL process crash | Eligible replica promoted if leader loss and fencing are proven |
-| Primary host loss | Single new leader, bounded RTO and documented RPO |
+| Primary PostgreSQL process crash | Local restart may recover service. Require all promotion gates if replacing the leader |
+| Primary host loss | Replacement only with authority, fencing and an eligible replica. Measure recovery |
 | DCS single voter loss | Majority remains, stable leadership |
-| DCS quorum loss | Fail closed; no competing leader |
-| Primary-to-DCS partition | Old leader demotes/fences when lease cannot be renewed |
-| Replica network partition | Replica excluded until caught up |
+| DCS quorum loss | No new election. Check existing leader against failsafe policy |
+| Primary-to-DCS partition | Demotion or isolation unless the documented failsafe conditions hold |
+| Replica network partition | Exclude ineligible candidates and verify recovery against policy |
 | Proxy stale connection | Old writer disconnected; clients reconnect to leader |
 | Former primary returns | Rewind/rebuild as replica, never independent writer |
 | All replicas lag beyond policy | No unsafe automatic promotion; alert |
@@ -121,8 +120,8 @@ Monitor leader changes, DCS health/quorum, lease renewal failures, watchdog/fenc
 
 ## 10. Acceptance gates
 
-- Exactly one writable primary throughout every tested scenario.
-- Quorum and lease state observable and consistent with leader identity.
+- At most one writable primary at every instant. Zero is safe during uncertainty. Restored service requires exactly one verified writer.
+- Record quorum, lock ownership and any failsafe decisions, including periods without a usable DCS.
 - Fencing verified independently; partition test cannot create two writers.
 - Only eligible replica promoted within signed data-loss policy.
 - Application writer endpoint follows elected leader; stale sessions handled.
@@ -136,7 +135,15 @@ Use the [Chapter 071 lab](../labs/071-postgresql-ha-automation-leader-election-a
 
 - https://www.postgresql.org/docs/18/warm-standby-failover.html
 - https://www.postgresql.org/docs/18/app-pgrewind.html
-- https://patroni.readthedocs.io/
-- https://etcd.io/docs/
+- https://patroni.readthedocs.io/en/latest/rest_api.html
+- https://patroni.readthedocs.io/en/latest/dcs_failsafe_mode.html
+- https://patroni.readthedocs.io/en/latest/replication_modes.html
+- https://patroni.readthedocs.io/en/latest/dynamic_configuration.html
+- https://patroni.readthedocs.io/en/latest/watchdog.html
+- https://patroni.readthedocs.io/en/latest/patronictl.html
+- https://etcd.io/docs/v3.6/op-guide/failures/
+- https://etcd.io/docs/v3.6/tasks/operator/how-to-check-cluster-status/
+- https://www.postgresql.org/docs/18/monitoring-stats.html
 
 **Next:** Chapter 072 — PostgreSQL High Availability Observability and Failure Recovery.
+

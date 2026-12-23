@@ -1,49 +1,69 @@
 # Chapter 071 — HA Automation, Leader Election and Failover Orchestration Lab
 
-**PostgreSQL 18 · Patroni-style isolated lab · Runtime pending**
+**PostgreSQL 18 · Isolated Patroni and etcd lab · Runtime pending**
 
-## 1. Topology and isolation
+## 1. Decide whether to inject failures
 
-Provision three disposable PostgreSQL 18 nodes managed by one compatible Patroni version, three etcd voting members across separate failure domains, and a lab-only HAProxy writer endpoint. Provide independent watchdog/fencing and a backup/PITR baseline. Use a dedicated lab network; do not attach production storage, DCS or DNS. Review installed Patroni/etcd documentation for exact CLI/config syntax.
+Use three disposable PostgreSQL nodes, three etcd voters across failure domains, one Patroni control plane and an isolated HAProxy writer address. Keep storage, credentials, DNS and member discovery separate from production. Require a verified backup, independent observation and recovery channels, tested fencing and automatic restoration of injected faults with a deadline. Record the owner, interruption limit, acceptable loss and stop conditions.
 
-## 2. Preflight
+Without these controls use a tabletop exercise and record NOT VERIFIED. If two writers appear, block application traffic, preserve both histories and escalate. Stop further injections on uncertain fencing, unexpected membership, growing WAL pressure or loss of the recovery path. Never bypass Patroni to force a new primary.
 
-Record cluster ID, PostgreSQL system ID, Patroni version, etcd member health/quorum, leader identity, TTL/loop_wait/retry_timeout, synchronous mode, failover lag policy, fencing/watchdog configuration, backup/WAL archive state and proxy backend mapping.
+## 2. Capture a healthy baseline
 
-Run on every PostgreSQL node, labeling outputs:
+From the postgresql tutorial directory use the installed clients with protected TLS profiles. Set CONFIG and SCOPE to the verified Patroni lab configuration and scope, ENDPOINTS to all three verified etcd URLs and NODE_SERVICE to a direct monitoring service. Repeat the last two commands per database node, setting PRIMARY_CHECK to its HTTPS /primary URL. Use curl's protected client configuration if mutual TLS is required.
 
-```bash
-psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres -f postgresql/labs/sql/071-ha-automation-inspect.sql
-```
+~~~bash
+patronictl -c "${CONFIG:?}" list "${SCOPE:?}"
+patronictl -c "$CONFIG" show-config "$SCOPE"
+etcdctl --endpoints="${ENDPOINTS:?}" --write-out=table endpoint status
+etcdctl --endpoints="$ENDPOINTS" endpoint health
+psql -X "service=${NODE_SERVICE:?}" -f labs/sql/071-ha-automation-inspect.sql
+curl --silent --show-error --max-time 3 --output /dev/null --write-out '%{http_code}\n' "${PRIMARY_CHECK:?}"
+~~~
 
-Collect DCS status using the installed etcdctl with configured TLS/auth and Patroni status using the installed patronictl or authenticated REST API. Do not publish credentials.
+Record versions, member IDs, etcd cluster ID, voter and learner roles, successful quorum operations, Patroni leader and lock revision, timeline ancestry, synchronous mode, maximum lag, check_timeline, nofailover, primary_start_timeout, failsafe_mode, peer membership and watchdog activation on every candidate. Keep credentials and raw configuration private. An endpoint status response alone does not prove a majority can commit. An etcd Raft term is separate from a Patroni lock revision.
 
-## 3. Application probe
+Use the [inspection SQL](sql/071-ha-automation-inspect.sql) with access to statistics and control functions. The checkpoint timeline may trail a promotion. Match the actual server IP and port to inventory. Require one /primary HTTP 200 on the verified writer, two healthy replicas in recovery and the expected proxy backend. Investigate connection errors separately from role-based rejection. Verify archive, slot and disk health.
 
-Create a lab-only database/table on the current writer and generate unique transaction IDs via the **proxy writer endpoint**. Verify writes succeed only on the elected primary and replicas are read-only. Record baseline latency, commit outcome and writer identity.
+## 3. Record application outcomes
 
-## 4. Controlled leader crash
+Use the [Chapter 070 marker workflow](070-postgresql-planned-switchover-failover-and-split-brain-prevention-lab.md) with a fresh fixture and external ledger for each run. Bind its lab070_writer service to this lab proxy and verify the actual backend inside the probe. Keep an existing application connection open across the transition and compare it with a fresh connection. Log unique request IDs, observed backend, client acknowledgment and timestamps. A rejected identity check is a stopped probe, not evidence of fencing.
 
-Use the HA manager's supported lab-only failure injection to stop the leader process/host. Capture leader lease expiry, fencing proof, new leader election, promotion, timeline, endpoint update and client recovery. Do not manually call pg_promote while old primary can accept writes.
+## 4. Run one scenario at a time
 
-## 5. DCS quorum test
+Use the installed lab harness with a recovery observer outside the fault domain. Save the effective configuration and return to the verified baseline between cases. Do not stack faults except for the explicitly modeled partition. Observe beyond the configured retry and lease intervals within the approved deadline.
 
-Stop **one** etcd voter; confirm two voters retain quorum and the leader remains stable. Restore it. In a separately isolated test, simulate quorum loss and verify no second writable primary appears. **If the fencing/watchdog guarantee is not independently validated, mark the partition test NOT VERIFIED and do not assert split-brain safety.**
+| Scenario | Evidence and decision |
+|---|---|
+| Primary database process crash | Distinguish recovery under the same lock from promotion. Record restart attempts and the configured grace period. |
+| Primary host loss | Verify independent exclusion of the old host and prevention of a writable restart. Require an eligible replacement, exclusive authority and timeline continuity. |
+| One etcd voter unavailable | Verify two voters still commit coordination updates. The etcd leader may change while the database leader stays put. |
+| Majority of voters unavailable | Require no new database election. With failsafe disabled verify loss of write authority after renewal fails. With failsafe enabled check peer evidence below. |
+| Primary cut off from etcd only | Under failsafe mode verify acknowledgments from every other member in the failsafe topology before accepting continued leadership. Confirm no competing promotion. |
+| Primary loses etcd access and one required peer acknowledgment | Verify demotion or independent isolation before replacement. A reachable majority elsewhere alone cannot prove safety. |
+| All replicas outside election policy | Verify alerting and no automatic promotion while candidates are ineligible. A period without a writer is an acceptable safety outcome. |
+| Stale proxy session | Verify the old session is closed or cannot commit, then verify a new connection reaches the elected primary. A health-check transition alone is insufficient. |
 
-## 6. Network partition test
+Treat alternate failsafe configurations as separate isolated profiles. Never alter the live policy mid-fault. Record unexercised branches as NOT VERIFIED. Keep direct write probes away from isolated nodes. Verify exclusion through independent fencing records, server state, controller history and the client ledger.
 
-Only with a verified lab fencing mechanism, isolate the old leader from the DCS while leaving a separate observer able to test write acceptance. Prove the old leader stops accepting writes before a new leader starts. Verify there is never more than one writable node. Stop immediately if dual writes are observed.
+## 5. Check replacement ordering
 
-## 7. Stale routing and transaction outcome
+For a replacement only, export a CSV with the following synthetic example format. Use stable instance IDs and a single run ID. Normalize evidence to milliseconds from the same origin. Include clock error, sampling gaps and reporting uncertainty in each interval. Record effective exclusion of the former writer, acquisition of exclusive authority, actual promotion and admission of writer traffic. Never substitute a submitted fence request for completed exclusion.
 
-Force a lab-only proxy backend transition. Verify stale client connections fail closed and reconnect to the elected leader. For a client timeout during COMMIT, query transaction ID on the authoritative leader before retrying; document idempotent reconciliation.
+~~~csv
+run,event,node,earliest_ms,latest_ms
+example,excluded,A,1010,1100
+example,authority,B,1050,1120
+example,promoted,B,1200,1250
+example,routed,B,1400,1500
+~~~
 
-## 8. Former leader rejoin
+Run `python3 scripts/chronology_071.py events.csv` with the [offline ordering check](../scripts/chronology_071.py). ORDERED requires both prerequisites strictly before promotion and promotion strictly before routing. REVERSED indicates a contradictory sequence. Touching or overlapping required intervals are INCONCLUSIVE. Missing or inconsistent records are rejected. Investigate all nonzero exits. This check cannot authenticate events, establish continuous exclusion or detect omitted leaders. Review all member histories independently.
 
-Keep old leader fenced until it is safely rewound or rebuilt as a replica under the HA manager. Verify PostgreSQL system ID/timeline compatibility, replication, slots, WAL archive and backup continuity.
+## 6. Restore and assess
 
-## 9. Acceptance
+Remove the injected fault using the recovery channel. Restore original etcd membership and confirm quorum. During an uncertain promotion outcome keep traffic gated and check the original operation. Never repeat the request or redirect to the former leader on timeout. Preserve divergent data before managed rewind or rebuild. Verify the returning node follows the new leader in recovery, with working slots, archive retrieval and backup continuity.
 
-Complete [071 HA automation scorecard](../labs/acceptance/071-ha-automation-scorecard.csv). Record timestamps, DCS/quorum evidence, fencing logs, primary/replica state, proxy routing, RPO/RTO, client outcomes and rollback evidence.
+Confirm one authorized writer and two healthy followers. Reconcile the ledger against the recovered database. Measure interruption from the first failed application request to sustained successful service and record time to restored redundancy separately. Compare missing acknowledged writes and unresolved outcomes with the approved recovery objectives. Unknown exposure remains unverified.
 
-**Runtime:** pending. Never mark an unexecuted quorum/fencing test PASS.
+Complete the [scorecard](acceptance/071-ha-automation-scorecard.csv) with run IDs, evidence references, owners and decisions. Record separate evidence for each tested profile. All runtime gates begin pending.
