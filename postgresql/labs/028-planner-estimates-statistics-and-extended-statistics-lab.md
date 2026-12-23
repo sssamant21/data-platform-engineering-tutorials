@@ -1,177 +1,91 @@
 # Chapter 028 Lab — Planner Estimates, Statistics and Extended Statistics
 
-**Scope:** Chapter 004 disposable PostgreSQL 18 primary, database ops_lab. Run as its non-root OS owner from the repository root. No production targets. No server restart, global settings, activity-statistics resets or application-table changes.
+**Scope:** Chapter 004 disposable PostgreSQL 18 primary, database ops_lab. Run as its non-root OS owner from the repository root. No production targets, global settings, restarts, activity-statistics resets or application-table changes.
 
-**Prerequisites:** Chapters 004, 026 and 027; psql 18, Python 3 and a running primary. Use a fresh shell. All fixture DDL and maintenance uses lab_admin; fixed bounded plans use lab_app. Runtime verification is pending in the authoring environment.
+**Prerequisites:** Chapters 004, 026 and 027; psql 18, Python 3 and a running primary. Use the original PG_LAB_ROOT in a fresh shell. Exclusive operator control of the disposable fixture is required: no concurrent fixture changes, DDL, role or server changes. Live execution remains pending.
 
-## 1. Verify target and create a private evidence directory
+[Controller](../scripts/028-statistics-lab.py) · [Setup](../scripts/028-statistics-setup.sql) · [Fixed read plans](../scripts/028-statistics-plan.sql) · [Inventory](../scripts/028-statistics-inventory.sql) · [Regression tests](../validation/test_ch028_statistics_lab.py)
 
-~~~bash
-set -euo pipefail
-test -n "$PG_LAB_ROOT"
-[[ "$(id -u)" != 0 ]] || { echo 'Run as the lab OS owner'; exit 2; }
-[[ "$PG_LAB_ROOT" =~ ^/tmp/postgresql-dbre-lab\.[A-Za-z0-9]+$ ]] || exit 2
-[[ -d "$PG_LAB_ROOT" && ! -L "$PG_LAB_ROOT" && -O "$PG_LAB_ROOT" ]] || exit 2
-[[ "$(cat "$PG_LAB_ROOT/LAB_MARKER")" == postgresql18-dbre-sre-disposable ]] || exit 2
-[[ "$(psql --version)" =~ PostgreSQL\)\ 18\. ]] || exit 2
-unset PGOPTIONS PGSERVICE PGSERVICEFILE PGPASSWORD PGHOSTADDR PGDATABASE PGTARGETSESSIONATTRS
-export PGPASSFILE="$PG_LAB_ROOT/credentials.pgpass"
-export PGCONNECT_TIMEOUT=3 PGSSLMODE=disable PGGSSENCMODE=disable
-admin() {
-  PGAPPNAME=c028_control PGOPTIONS='-c statement_timeout=10s -c lock_timeout=1s' \
-  psql -X -w -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 55432 -U lab_admin -d ops_lab "$@"
-}
-app() {
-  PGAPPNAME=c028_app PGOPTIONS='-c statement_timeout=3s -c lock_timeout=500ms -c transaction_timeout=5s' \
-  psql -X -w -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 55432 -U lab_app -d ops_lab "$@"
-}
-[[ "$(admin -Atc 'SHOW data_directory')" == "$PG_LAB_ROOT/primary" ]] || exit 2
-[[ "$(admin -Atc 'SELECT pg_is_in_recovery()')" == f ]] || exit 2
-[[ "$(admin -Atc "SELECT current_setting('server_version_num')::int BETWEEN 180000 AND 189999")" == t ]] || exit 2
-[[ "$(admin -Atc "SELECT to_regnamespace('c028_stats') IS NULL")" == t ]] || {
-  echo 'Existing fixture: investigate ownership and prior run; do not overwrite it'; exit 2;
-}
-umask 077
-evidence="$(mktemp -d "$PG_LAB_ROOT/c028-evidence.XXXXXXXX")"
-admin -Atc "SELECT clock_timestamp(),current_setting('server_version'),current_database(),current_user,current_setting('default_statistics_target')" \
-  > "$evidence/environment.txt"
-admin -f postgresql/scripts/028-statistics-setup.sql > "$evidence/setup.txt" 2>&1
-~~~
-
-Setup creates 20,000 rows, with a=b and exactly 100 distinct pairs. The primary key only indexes id. No predicate index is introduced, so this exercise tests estimates rather than index design. CREATE SCHEMA fails if the namespace already exists; setup DDL/data commits atomically, followed by explicit ANALYZE. If that maintenance fails, stop and inspect the fixture before resuming.
-
-## 2. Prove fixture truth and collect baseline plans
+## 1. Provision and capture baseline
 
 ~~~bash
-admin -Atc "SELECT count(*),count(DISTINCT (a,b)),count(*) FILTER (WHERE a=7 AND b=7),count(*) FILTER (WHERE a=7 AND b=8) FROM c028_stats.correlated" \
-  > "$evidence/truth.txt"
-[[ "$(cat "$evidence/truth.txt")" == '20000|100|200|0' ]] || exit 2
-
-capture() {
-  [[ "$#" == 2 ]] || return 2
-  [[ "$1" =~ ^[a-z][a-z0-9_-]*$ ]] || return 2
-  [[ "$2" == compatible || "$2" == incompatible || "$2" == groups ]] || return 2
-  (
-    set -o noclobber
-    app -qAt -v shape="$2" -f postgresql/scripts/028-statistics-plan.sql \
-      > "$evidence/$1.json" 2> "$evidence/$1.stderr"
-    python3 postgresql/scripts/027-plan-summary.py "$evidence/$1.json" \
-      > "$evidence/$1.summary.json"
-  )
-}
-capture baseline-compatible compatible
-capture baseline-incompatible incompatible
-capture baseline-groups groups
-admin -f postgresql/scripts/028-statistics-inventory.sql > "$evidence/baseline-inventory.txt"
+python3 postgresql/scripts/028-statistics-lab.py baseline
 ~~~
 
-If capture fails, treat its files as incomplete evidence. Use a new label after correcting the cause; never relabel a partial JSON file as success. The plan script permits only three fixed synthetic SELECT shapes and executes them in a read-only transaction with local budgets. It uses literal parameters and disables parallel plans locally to simplify per-loop comparison.
+The controller verifies the Chapter 004 canonical root and marker, PostgreSQL 18 client, SCRAM-authenticated primary, same-session database OID, exact server version, start identity and expected role. It creates a new private evidence-028 directory (0700) exclusively. Each action saves private 0600 attempt and result receipts, stdout/stderr, and verified evidence with exclusive creation. No passwords are printed; do not invoke the internal SQL files directly or bypass the controller.
 
-For compatible predicates, independence suggests roughly 2 estimated rows against 200 actual. The incompatible case has 0 actual rows. For grouping, look at the aggregate's estimated groups versus 100 actual groups, not merely its input scan. Plan node types and precise estimates are observations, not hard-coded pass conditions.
+Setup creates a tagged schema and ordinary heap table with 20,000 synthetic rows: a=b=(id-1)%100 and exactly 100 distinct pairs. Only the id primary key is indexed. Setup and explicit ANALYZE run in one bounded transaction. The controller saves exact schema/table/index OIDs, tags, ownership, catalog definition and statistics configuration. Every later session verifies the recorded catalog identity. These checks are not a sandbox against concurrent privileged administrators.
 
-## 3. Raise only single-column targets
+The controller proves all rows follow the fixed pattern (including the primary-key ID range), with 200 compatible rows, 0 incompatible rows and 100 groups. It verifies owner-visible single-column statistics for id, a, b, no extended statistics and NULL configured targets (PostgreSQL 18 inherited default). The session default is 100 for analysis and comparison. It does not change a server-, role- or database-level setting.
+
+Each phase captures only fixed read-only plans as lab_app, using statement/lock/transaction deadlines, literal predicates, TIMING OFF, BUFFERS, SETTINGS, and parallel planning disabled locally. It independently checks root actual rows/loops and execution observations, then writes the raw plan, numeric summary and per-shape comparisons. A phase receipt is verified only after maintenance, truth, statistics inventory, all expected plans and a final catalog comparison succeed. Merely exiting psql successfully is insufficient.
+
+For compatible predicates, independence gives 20,000 × 0.01 × 0.01 = 2 versus 200 actual (an illustrative q-error 100). The incompatible predicate returns zero; estimate zero is not required. Grouping produces 100 actual groups; the naive product of single-column distinct counts is 10,000 before planner bounds. Inspect the aggregate/root's estimate of groups, not only the scan input. Plan node types and exact estimate magnitudes are observations, not acceptance constants.
+
+## 2. Raise only single-column targets, then restore
 
 ~~~bash
-admin > "$evidence/higher-target-maintenance.txt" 2>&1 <<'SQL'
-ALTER TABLE c028_stats.correlated ALTER COLUMN a SET STATISTICS 250;
-ALTER TABLE c028_stats.correlated ALTER COLUMN b SET STATISTICS 250;
-ANALYZE c028_stats.correlated;
-SQL
-capture higher-target-compatible compatible
-admin -f postgresql/scripts/028-statistics-inventory.sql > "$evidence/higher-target-inventory.txt"
-admin > "$evidence/restore-target-maintenance.txt" 2>&1 <<'SQL'
-ALTER TABLE c028_stats.correlated ALTER COLUMN a SET STATISTICS -1;
-ALTER TABLE c028_stats.correlated ALTER COLUMN b SET STATISTICS -1;
-ANALYZE c028_stats.correlated;
-SQL
+python3 postgresql/scripts/028-statistics-lab.py higher-target
+python3 postgresql/scripts/028-statistics-lab.py restore-target
 ~~~
 
-The new fixture's original targets were -1 (inherit default). Confirm this in baseline inventory. Raising a and b targets can improve individual distributions but does not describe their relationship. Explain why a compatibility estimate can remain wrong despite fresh, detailed individual statistics. Restore targets before testing extended kinds.
+This sets a and b to 250, runs ANALYZE and verifies explicit target values. Raising per-column resolution does not model their relationship. Then SET STATISTICS DEFAULT restores inheritance (catalog NULL, not -1) and ANALYZE regenerates the summaries. The restored baseline is recaptured for comparison; all later phases require the restored targets. A non-default original target on a real table must instead be restored to its recorded numeric value.
 
-## 4. Dependencies: compatible predicates and a counterexample
+## 3. Dependencies: compatibility and contradiction
 
 ~~~bash
-admin > "$evidence/dependencies-maintenance.txt" 2>&1 <<'SQL'
-CREATE STATISTICS c028_stats.ab_dependencies (dependencies)
-ON a,b FROM c028_stats.correlated;
-ANALYZE c028_stats.correlated;
-SQL
-capture dependencies-compatible compatible
-capture dependencies-incompatible incompatible
-admin -f postgresql/scripts/028-statistics-inventory.sql > "$evidence/dependencies-inventory.txt"
-admin -c 'DROP STATISTICS c028_stats.ab_dependencies;' > "$evidence/dependencies-drop.txt"
+python3 postgresql/scripts/028-statistics-lab.py dependencies
 ~~~
 
-Expect the compatible estimate to move toward 200. The incompatible estimate may also remain positive: dependencies recognize redundancy but do not enforce a=b or evaluate every allowed pair. The inventory shows the dependency summary; no raw MCV values are exported. Explain why this object alone is insufficient for a workload dominated by contradictory combinations.
+The action creates and tags one dependencies object on columns a,b, analyzes the table, and checks the exact object identity, kind, columns, inherited target and the presence of dependency data. The compatible estimate is expected to move toward 200. An incompatible combination can still be estimated as positive because the dependency model assumes compatible restrictions. It does not enforce a=b.
 
-## 5. MCV: joint combinations
+## 4. MCV: joint frequencies
 
 ~~~bash
-admin > "$evidence/mcv-maintenance.txt" 2>&1 <<'SQL'
-CREATE STATISTICS c028_stats.ab_mcv (mcv)
-ON a,b FROM c028_stats.correlated;
-ALTER STATISTICS c028_stats.ab_mcv SET STATISTICS 100;
-ANALYZE c028_stats.correlated;
-SQL
-capture mcv-compatible compatible
-capture mcv-incompatible incompatible
-admin -f postgresql/scripts/028-statistics-inventory.sql > "$evidence/mcv-inventory.txt"
-admin -c 'DROP STATISTICS c028_stats.ab_mcv;' > "$evidence/mcv-drop.txt"
+python3 postgresql/scripts/028-statistics-lab.py mcv
 ~~~
 
-The 100 frequent pairs can be represented by the MCV list. Compare compatible and incompatible estimates with baseline and dependencies. A positive estimate of one for an impossible pair can reflect row-estimate clamping; actual zero remains the truth. Record mcv_entries and sample behavior rather than assuming every real-world combination will be captured.
+The prior tagged dependencies object is removed and one MCV object introduced in the same bounded maintenance transaction. Its explicit target is 100. Verify that the MCV data was collected and record its entry count (up to 100), not its actual values. A 100-entry target is a maximum, not proof that every pair was retained. Compare both estimates with the restored baseline and dependencies phase. The impossible pair still has zero actual rows; the planner may estimate at least one.
 
-## 6. Multi-column distinct counts
+## 5. Multi-column distinct counts
 
 ~~~bash
-admin > "$evidence/ndistinct-maintenance.txt" 2>&1 <<'SQL'
-CREATE STATISTICS c028_stats.ab_ndistinct (ndistinct)
-ON a,b FROM c028_stats.correlated;
-ANALYZE c028_stats.correlated;
-SQL
-capture ndistinct-groups groups
-capture ndistinct-compatible compatible
-admin -f postgresql/scripts/028-statistics-inventory.sql > "$evidence/ndistinct-inventory.txt"
+python3 postgresql/scripts/028-statistics-lab.py ndistinct
 ~~~
 
-Expect the group estimate to move toward 100. Compare the compatible WHERE estimate too: ndistinct is not a replacement for dependency or MCV predicate estimates. Each preceding object was dropped so improvements can be attributed to one kind at a time.
+The MCV object is replaced with a tagged ndistinct object, with fresh ANALYZE and verified data. The group estimate should move toward 100. Also compare the compatible WHERE estimate; ndistinct alone does not correct pair-predicate selectivity. Each phase has exactly the intended statistics kind, which avoids conflating their effects.
 
-## 7. Acceptance report
+## 6. Evaluate the evidence
 
-Fill this table from actual evidence; leave runtime-dependent cells pending until executed.
+Look in PG_LAB_ROOT/evidence-028 for each phase's verified JSON receipt, inventory, truth, raw plans, summaries and SHA-256 result receipts. Inventory excludes MCV/histogram values. Raw plans and even distribution summaries can be sensitive.
 
-| Phase | Compatible estimated / actual rows | Incompatible estimated / actual rows | Estimated / actual groups | Explanation |
-|---|---|---|---|---|
-| Baseline | Pending / 200 expected | Pending / 0 expected | Pending / 100 expected | Independent summaries |
-| Higher column targets | Pending / 200 expected | Not captured | Not captured | More detail, same relationship gap |
-| Dependencies | Pending / 200 expected | Pending / 0 expected | Not captured | Redundancy; contradiction limitation |
-| MCV | Pending / 200 expected | Pending / 0 expected | Not captured | Joint frequencies |
-| ndistinct | Pending / 200 expected | Not captured | Pending / 100 expected | Group counts |
+| Phase | Compatible actual | Incompatible actual | Actual groups | Expected lesson |
+|---|---:|---:|---:|---|
+| Baseline | 200 | 0 | 100 | Independent marginal distributions |
+| Higher targets | 200 | — | — | Resolution, not dependency |
+| Restored baseline | 200 | 0 | 100 | Original configured targets restored |
+| Dependencies | 200 | 0 | — | Redundancy, contradiction limitation |
+| MCV | 200 | 0 | — | Joint frequencies |
+| ndistinct | 200 | — | 100 | Group count |
 
-Add per-node q-error where both values are positive; report zero-actual cases separately. Record maintenance success/warnings, actual targets, statistics kinds, plan shape, execution time and buffers. Do not claim tiny fixture timings predict production gains. Explain why extended statistics will not directly solve a cross-table join-selectivity error in PostgreSQL 18.
+These are fixture expectations, not measured results. Fill estimates, q-error for positive counts only, and execution time/buffers from actual verified receipts. Explain mismatches, including estimate floors and repeated loops. Record the collected data, maintenance warnings and any plan changes. The activity timestamp/counters are contextual and may lag; the populated statistics view is the separate evidence of collection. Do not infer a production latency gain from this tiny fixture.
 
-## 8. Cleanup and verify
-
-Only after confirming this session created the guarded fixture:
+## 7. Scoped cleanup
 
 ~~~bash
-admin > "$evidence/cleanup.txt" 2>&1 <<'SQL'
-BEGIN;
-SET LOCAL lock_timeout='1s';
-SET LOCAL statement_timeout='5s';
-DROP STATISTICS c028_stats.ab_ndistinct;
-DROP TABLE c028_stats.correlated;
-DROP SCHEMA c028_stats;
-COMMIT;
-SQL
-[[ "$(admin -Atc "SELECT to_regnamespace('c028_stats') IS NULL")" == t ]] || exit 2
-admin -Atc "SELECT clock_timestamp(),to_regnamespace('c028_stats') IS NULL" \
-  > "$evidence/cleanup-verification.txt"
-printf 'Evidence: %s\n' "$evidence"
+python3 postgresql/scripts/028-statistics-lab.py cleanup
 ~~~
 
-A failed cleanup transaction rolls back its drops. For an interrupted earlier phase, inspect the schema and statistics ownership with admin before removing exactly the known object(s) that remain. Do not apply the final block blindly when ab_ndistinct was never created, and do not use CASCADE. Retain private evidence according to team policy.
+Only after the preceding verified phase: the controller verifies exact fixture metadata, obtains a NOWAIT exclusive table lock, checks identity again, removes the known ndistinct object, table and schema without CASCADE, then verifies namespace absence. Prior phase metadata is immutable evidence. An existing evidence directory or action attempt, changed primary identity, mismatched fixture, lock conflict, warning, client timeout or uncertain acknowledgement is a stop condition. Do not delete attempts or replay a phase. Inspect the evidence and arrange owner-led recovery of the known objects; a complete fresh run requires a fresh disposable lab.
 
-**Completion:** all fixture truth and plan captures succeeded, the table is filled with observed estimates, limitations are explained, targets restored before extended-statistics tests, and the namespace is absent after cleanup.
+No production objects or global settings are changed. Retain private evidence according to team policy.
+
+## 8. Offline regression tests
+
+~~~bash
+python3 -m unittest discover -s postgresql/validation -p 'test_ch028_statistics_lab.py' -v
+~~~
+
+The offline tests use synthetic plans and mocked captures; they do not execute SQL. Live acceptance requires all verified phase receipts, observed estimate comparisons, explanation of limitations and cleanup confirmation. PostgreSQL 18 does not use extended statistics directly for cross-table join selectivity; an improved base-table estimate can still change downstream join choices.
 
 [Return to chapter](../chapters/028-planner-estimates-statistics-and-extended-statistics.md)
