@@ -1,48 +1,54 @@
 # Chapter 079 — Secret and Key Rotation Evidence
 
-**Status:** NOT EXECUTED / NOT VERIFIED
+**Initial status — NOT VERIFIED**
 
-## Environment
-- PostgreSQL version:
-- Lab host / client:
-- Secret store (name only):
-- TLS CA identifier (not private key):
-- Storage/backup key identifier (not key material):
-- Approved change and owner:
-- UTC execution window:
+Record only redacted references. Exclude passwords, verifier strings, tokens, private keys, sensitive data, raw configuration dumps and connection strings.
 
-## Credential rotation
-- Old credential version ID (redacted):
-- New credential version ID (redacted):
-- New connection succeeds:
-- Old credential rejected:
-- Pool reconnection observed:
-- Rollback verified:
-- Evidence:
+| Assessment | Record |
+|---|---|
+| Run ID, UTC window, approval, owner and observer | |
+| Service, PostgreSQL and client versions, regions and test scope | |
+| Independent administration and rollback procedure | |
+| Visibility limits and simulated controls | |
 
-## TLS certificate rotation
-- Previous certificate serial / expiry:
-- New certificate serial / expiry:
-- SAN matches hostname:
-- Trusted CA and verify-full:
-- Wrong-hostname test rejected:
-- Untrusted CA test rejected:
-- Replica/proxy connection health:
-- Evidence:
+## Credential transition
 
-## Encryption and recovery
-- Data/WAL volume encryption evidence:
-- Backup encryption evidence:
-- Independent key recovery:
-- Isolated restore completed:
-- WAL/transaction marker verified:
-- Evidence:
+| Evidence | Record |
+|---|---|
+| Method, identity aliases and affected consumers | |
+| Previous and replacement secret version references | |
+| Authentication method and confirmed replacement login | |
+| Retired credential rejection reason on same path | |
+| Old and new pool session identifiers and drain evidence | |
+| Effective permissions, tenant access and client health | |
+| Recovery exercise and exceptions | |
 
-## Security and signoff
-- Exceptions / residual risks:
-- SQL audit review:
-- External KMS/OS verification:
-- Owner signoff:
-- Final status: NOT VERIFIED
+## TLS transition
 
-Never attach passwords, private keys, tokens, or plaintext sensitive data.
+Repeat per application, proxy and replication hop.
+
+| Evidence | Record |
+|---|---|
+| Endpoint alias, observer, UTC, protocol and cipher | |
+| Previous and served replacement fingerprints and expiry | |
+| Verified hostname and trust bundle versions | |
+| Wrong hostname and unrelated CA rejection diagnostics | |
+| Trust overlap, retirement and rollback observations | |
+| Fresh session and server reload evidence references | |
+
+## Storage and recovery
+
+Repeat per resource and retained backup generation.
+
+| Resource or generation | Encryption evidence | Key reference | Authorized recovery identity and region | Result |
+|---|---|---|---|---|
+| Primary, tablespaces, WAL and temporary storage | | | | |
+| Replicas, snapshots and exported data | | | | |
+| Backup and archived WAL before transition | | | | |
+| Backup and archived WAL after transition | | | | |
+
+Record independent restore evidence including manifest verification where applicable, timeline, expected and observed marker, retrieval time, recovery duration and retained key dependencies.
+
+## Signoff
+
+Record SQL and host review findings, unresolved controls, remediation owner, retest date, reviewer and decision timestamp. Keep the overall decision NOT VERIFIED until all mandatory controls have supporting evidence.
