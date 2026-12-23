@@ -1,6 +1,6 @@
 # Chapter 43 --- Redis Enterprise Automation, APIs, CLI & Infrastructure-as-Code Engineering
 
-**Status:** Canonical\
+**Status:** Documentation reviewed — live automation validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
 **Part:** Part 6 --- Observability, Reliability & Production Operations\
 **Level:** Advanced → Production Automation & Platform Engineering\
@@ -16,58 +16,9 @@ and production acceptance
 
 # 1. Objective
 
-Production Redis automation should convert repeatable operational
-procedures into controlled, observable, auditable workflows.
+This chapter follows one request to increase the memory limit of an existing lab database. The workflow identifies the target, reads its current configuration, checks the desired state and produces a review decision. A separate example checks whether the application can write and read a temporary marker.
 
-The goal is not:
-
-``` text
-automate every command
-```
-
-The goal is:
-
-``` text
-desired state
-    |
-    v
-validate
-    |
-    v
-plan
-    |
-    v
-approve
-    |
-    v
-apply
-    |
-    v
-verify
-    |
-    v
-record evidence
-```
-
-By the end, you should be able to:
-
--   decide what should and should not be automated;
--   discover Redis Enterprise APIs safely;
--   use CLI workflows without embedding credentials;
--   design idempotent automation;
--   automate database lifecycle operations;
--   automate configuration validation;
--   automate RBAC workflows carefully;
--   automate backup verification;
--   integrate monitoring;
--   design Terraform/IaC workflows;
--   automate Redis Enterprise on Kubernetes;
--   protect secrets;
--   detect configuration drift;
--   build CI/CD safety gates;
--   handle partial failures;
--   troubleshoot automation;
--   create production automation runbooks.
+By the end, you should be able to choose an administrative interface, compare a documented response with a local policy, identify destructive plans, handle uncertain requests and resume partially completed work. The examples perform no management-plane mutations. Provisioning, deletion and recovery are operator-reviewed procedures.
 
 ------------------------------------------------------------------------
 
@@ -153,10 +104,17 @@ Automation can collect evidence and stop for approval.
 
 ## 6. Version Matters
 
-Redis Enterprise API endpoints, schemas, authentication methods, and
-capabilities can vary by product/version.
+Identify the platform before selecting an interface.
 
-Always use the API documentation for the exact deployed version.
+| Interface | Scope | Evidence to verify |
+| --- | --- | --- |
+| Redis Software REST API | Cluster and database administration | Installed release, endpoint, management identity, versioned path and response contract |
+| rladmin | Redis Software cluster administration | Authorized execution host, CLI version and command status |
+| Redis client or redis-cli | Application data and permitted commands | Database endpoint, TLS, data identity and ACL |
+| Redis Enterprise for Kubernetes | Operator-managed resources | Kubernetes context, namespace, custom resource and controller status |
+| Terraform | Resources supported by the selected provider | Provider source, version, product coverage and state ownership |
+
+Redis Cloud and self-managed Redis Software have different administrative interfaces. Verify provider coverage before adopting a Cloud example for a self-managed cluster.
 
 ------------------------------------------------------------------------
 
@@ -164,17 +122,17 @@ Always use the API documentation for the exact deployed version.
 
 ## 7. Pattern
 
-A generic conceptual API call is:
+For the Redis Software management API, the documented default is HTTPS on port 9443. The quick start uses HTTP Basic authentication with a cluster username (email) and password. Check the authentication method and certificate for your deployment. Basic credentials require verified TLS.
 
-``` bash
-curl --fail-with-body \
-  --silent \
-  --show-error \
-  --request GET \
-  "https://${REDIS_ENTERPRISE_HOST}:${API_PORT}/<supported-endpoint>"
+The following request reads selected fields of database UID 43 in a synthetic lab. The HTTP client supplies the authorization header at runtime.
+
+```http
+GET /v1/bdbs/43?fields=uid,name,memory_size,replication HTTP/1.1
+Host: redis-lab.example.org:9443
+Accept: application/json
 ```
 
-Add only the authentication method documented for your deployed version.
+This operation requires database information access. Confirm the narrowest suitable management role. A database-only role with management access set to None is for application traffic. Keep it separate from the inventory identity.
 
 ------------------------------------------------------------------------
 
@@ -182,19 +140,7 @@ Add only the authentication method documented for your deployed version.
 
 ## 8. Avoid
 
-``` bash
-curl -u admin:MyPassword ...
-```
-
-inside:
-
-``` text
-Git
-shell history
-CI logs
-tickets
-documentation
-```
+Keep passwords and authorization headers out of shell arguments, repository files, test fixtures, job logs and tickets. Base64 encoding in a Basic header is reversible. Treat the entire header as a secret. Prefer an approved short-lived identity where supported.
 
 ------------------------------------------------------------------------
 
@@ -202,12 +148,7 @@ documentation
 
 ## 9. Better Lab Pattern
 
-``` bash
-export REDIS_ENTERPRISE_HOST="redis.example.internal"
-export REDIS_ENTERPRISE_USER="automation-user"
-```
-
-Retrieve secrets from an approved secret manager at runtime.
+Use environment variables for nonsecret routing metadata such as the approved lab name and CA bundle path. For interactive exercises prompt without echo in a protected terminal. For unattended jobs use the platform's secret delivery system and a dedicated identity. Never grant untrusted pull request code access to production credentials.
 
 ------------------------------------------------------------------------
 
@@ -215,13 +156,7 @@ Retrieve secrets from an approved secret manager at runtime.
 
 ## 10. Never Normalize Insecure TLS
 
-Do not make this the production standard:
-
-``` bash
-curl -k ...
-```
-
-Use trusted CA material and validate the endpoint identity.
+Require chain and hostname validation against the management certificate. The database proxy may serve a different certificate. Check each endpoint separately. Reject unexpected redirects and verify the approved host before sending credentials. Never bypass certificate verification to make a job pass.
 
 ------------------------------------------------------------------------
 
@@ -229,15 +164,9 @@ Use trusted CA material and validate the endpoint identity.
 
 ## 11. Check More Than HTTP 200
 
-Automation should detect:
+The single-database GET in section 7 expects HTTP 200 and a JSON object. Check the UID, exact name and field types before computing a diff. A 404 on this read means the requested UID was not found. It cannot authorize creation. A permission failure, an incomplete inventory or a failed collection is also insufficient evidence that a resource is absent.
 
-``` text
-HTTP status
-response body
-schema
-operation status
-asynchronous task state
-```
+An accepted update may still be running. Use the endpoint's documented action identifier and terminal state, then reread the resource and check application health.
 
 ------------------------------------------------------------------------
 
@@ -245,16 +174,7 @@ asynchronous task state
 
 ## 12. Bound Calls
 
-Example:
-
-``` bash
-curl \
-  --connect-timeout 5 \
-  --max-time 30 \
-  ...
-```
-
-Choose timeouts appropriate to the endpoint.
+Set finite connection and read timeouts. A per-socket timeout limits individual blocking operations. DNS, repeated reads and retries can extend elapsed time. Enforce a separate wall-clock job deadline with the workflow runner and cap the response size. A client deadline does not cancel server-side work.
 
 ------------------------------------------------------------------------
 
@@ -262,18 +182,9 @@ Choose timeouts appropriate to the endpoint.
 
 ## 13. Safe Retries
 
-Retry only when semantics are understood.
+For an idempotent inventory GET, an optional retry policy can allow at most three total attempts within a shared deadline. Retry only explicitly transient failures. Honor Retry-After where supplied if it fits the remaining budget. Use jitter and stop on authorization, certificate or contract errors. Section 87 deliberately performs one request.
 
-Use:
-
-``` text
-bounded attempts
-backoff
-jitter
-idempotency
-```
-
-Do not blindly retry destructive requests.
+A timed-out create or update may already have committed. Record UNKNOWN, check the action and target state, and reconcile before another submission. A correlation ID helps trace work but does not guarantee deduplication.
 
 ------------------------------------------------------------------------
 
@@ -298,27 +209,11 @@ verify
 
 ## 15. Pattern
 
-Do not blindly:
-
-``` text
-CREATE database
-```
-
-on every run.
-
-Use:
-
-``` text
-does database exist?
-    |
-    +-- no --> create
-    |
-    +-- yes --> compare configuration
-                    |
-                    +-- same --> no-op
-                    |
-                    +-- different --> approved update
-```
+1. Verify the environment, cluster identity and intended owner against a protected inventory. Acquire the appropriate workflow lock.
+2. For an existing resource, read by UID and require its expected name. Hold on any mismatch or failed read.
+3. For an explicitly approved new resource, confirm the intended name is available in a complete authorized inventory. Resolve duplicates and ambiguous previous submissions before proceeding.
+4. Compare only fields owned by this workflow. Produce a no-op for equal state and a proposed diff otherwise. Treat reductions in resilience or capacity as higher risk.
+5. Immediately before an approved mutation, reread the object and invalidate the plan if the baseline changed. Verify the result and release the lock safely.
 
 ------------------------------------------------------------------------
 
@@ -326,12 +221,7 @@ does database exist?
 
 ## 16. Prefer IDs
 
-Names can change.
-
-Where APIs expose stable identifiers, persist and use them
-appropriately.
-
-Never invent object IDs.
+A Redis Software database UID identifies a database within one cluster. Record the environment, verified cluster identity, database UID and expected name together. The same UID can occur on another cluster. A name can change or be reused. Block unexpected identity changes and require an explicit inventory reconciliation.
 
 ------------------------------------------------------------------------
 
@@ -339,16 +229,20 @@ Never invent object IDs.
 
 ## 17. Example
 
-``` yaml
+The following YAML belongs to the tutorial's local policy. It is not a Redis API request body.
+
+```yaml
+environment: lab
+cluster_host: redis-lab.example.org
 database:
-  name: application-cache
-  memory: 20GB
+  uid: 43
+  name: chapter43-lab
+  memory_size: 2147483648
   replication: true
-  persistence: disabled
-  owner: application-team
+owner: application-team
 ```
 
-The exact schema belongs to your automation layer, not Redis itself.
+The BDB object represents memory_size in bytes. Here 2 GiB equals 2,147,483,648 bytes. The API defines zero as unlimited, which the bounded lab policy rejects. Redis Software counts both primary and replica allocations in the database limit. Use Chapter 41 to assess placement and failure headroom.
 
 ------------------------------------------------------------------------
 
@@ -372,14 +266,7 @@ change authorization
 
 ## 19. Human-Readable Diff
 
-Before production mutation, produce:
-
-``` text
-current:
-desired:
-difference:
-impact:
-```
+Example plan for the lab. The current limit is 1,073,741,824 bytes and the requested limit is 2,147,483,648 bytes. Replication remains enabled. The proposed increase is 1 GiB. Mark it REVIEW_INCREASE until capacity, cost and ownership checks pass. If the current limit is already 2 GiB, the result is NO_CHANGE. A larger current limit or disabled replication produces HOLD under this deliberately narrow policy.
 
 ------------------------------------------------------------------------
 
@@ -423,14 +310,7 @@ unless the change requires it.
 
 ## 22. Mandatory
 
-After mutation:
-
-``` text
-read object again
-confirm desired state
-confirm health
-run application smoke test where relevant
-```
+Verify the action completed successfully, the expected resource still has the same identity, the managed fields match and the required replicas and endpoints are healthy. Check latency and errors with representative traffic. A successful GET of configuration alone cannot establish application readiness. Record any unverified outcome separately.
 
 ------------------------------------------------------------------------
 
@@ -457,16 +337,15 @@ Never log secrets.
 
 ## 24. Use Cases
 
-CLI tools can be useful for:
+For an authorized self-managed Redis Software operator, these inspection commands identify nodes, shards and detailed status.
 
-``` text
-operator workflows
-diagnostics
-CI jobs
-local administration
+```text
+rladmin status nodes
+rladmin status shards
+rladmin status extra all
 ```
 
-but scripts should still validate versions and output.
+Check node identity, shard placement and health in the intended cluster. Treat output as restricted. Use versioned JSON fields from the REST API for automated comparisons instead of relying on column offsets or color. A successful CLI invocation may still report an unhealthy component.
 
 ------------------------------------------------------------------------
 
@@ -474,15 +353,7 @@ but scripts should still validate versions and output.
 
 ## 25. Required
 
-Automation must fail on command failure.
-
-Shell example:
-
-``` bash
-set -euo pipefail
-```
-
-Understand its behavior before using it in complex scripts.
+Check both the process exit status and the operation result. Bash strict mode can help, but some tools reserve a nonzero code for a valid result. For instance, Terraform plan with detailed exit codes uses 2 for a successful plan containing changes. Handle that branch explicitly before deciding whether a review can proceed.
 
 ------------------------------------------------------------------------
 
@@ -539,16 +410,7 @@ explicit confirmation
 
 ## 29. Example
 
-Require both:
-
-``` text
-database ID
-expected database name
-```
-
-to match before deletion.
-
-This reduces wrong-target risk.
+Require a protected environment and cluster match, the recorded database UID and expected name, current owner approval, dependency clearance, retention review and a valid recovery decision. Recheck under the lock immediately before execution. A mismatch or an expired approval blocks the action. Matching two fields is only an identity check. It cannot confer authority to delete.
 
 ------------------------------------------------------------------------
 
@@ -638,16 +500,7 @@ Do not rotate certificates without client trust validation.
 
 ## 35. More Than Triggering
 
-A backup automation should verify:
-
-``` text
-job started
-job completed
-artifact exists
-age acceptable
-size plausible
-retention applied
-```
+Check completion and error status in the correct API version. Match all expected shard artifacts to one backup run and verify object versions, retrieval permissions, integrity, retention and remote availability. Calculate age from the oldest required usable capture. Alert separately for missing evidence. Test a restore in isolation using Chapter 36.
 
 ------------------------------------------------------------------------
 
@@ -764,18 +617,7 @@ remediate
 
 ## 43. Principle
 
-IaC provides:
-
-``` text
-review
-version control
-repeatability
-plan
-state
-```
-
-Use the supported Redis provider/API integration appropriate to the
-deployed platform.
+Start by identifying the supported provider for your platform and release. Confirm the resource schema, import identifiers, lifecycle behavior and fields the provider manages. Keep exactly one authoritative writer for each setting. For example, when the Kubernetes operator owns a database, manage its reviewed custom resource through the chosen deployment path. Direct API writes to the same fields can be reverted by reconciliation.
 
 ------------------------------------------------------------------------
 
@@ -783,17 +625,7 @@ deployed platform.
 
 ## 44. Sensitive
 
-Terraform state can contain sensitive configuration.
-
-Protect:
-
-``` text
-backend
-encryption
-access
-locking
-retention
-```
+Both state and saved plans can contain plaintext sensitive values. Marking an output sensitive can suppress routine display while leaving its value in stored artifacts. Use an encrypted backend with restricted access, audit logs, supported locking and retention controls. Protect saved plans, JSON exports and crash logs to the same standard. Never publish a full plan as a public build artifact.
 
 ------------------------------------------------------------------------
 
@@ -801,17 +633,23 @@ retention
 
 ## 45. Production Pattern
 
-``` text
-terraform fmt/check
-validate
-plan
-review
-approve
-apply saved plan
-verify
+In an initialized, isolated Terraform workspace with approved dependencies and a unique protected artifact directory, run these checks. The plan can contact real providers and read state. Confirm workspace, backend and credentials first.
+
+```bash
+set -euo pipefail
+umask 077
+terraform fmt -check -recursive
+terraform validate
+status=0
+terraform plan -input=false -detailed-exitcode -out=review.tfplan || status=$?
+case "$status" in
+  0) printf '%s\n' 'No changes' ;;
+  2) printf '%s\n' 'Changes require review' ;;
+  *) exit "$status" ;;
+esac
 ```
 
-Exact commands depend on implementation.
+End the planning job here. Neither successful branch authorizes an apply. Protect the artifact, bind approval to that exact file and commit, and discard it if target state, configuration or dependencies change. The approved execution job must consume the reviewed plan. Terraform treats a saved plan supplied to apply as approval, so enforce the gate before invoking it.
 
 ------------------------------------------------------------------------
 
@@ -819,15 +657,7 @@ Exact commands depend on implementation.
 
 ## 46. Block
 
-CI should flag or block unexpected:
-
-``` text
-destroy
-replace
-recreate
-```
-
-for production Redis resources.
+Inspect both replacement orders in the structured plan. An actions list containing delete followed by create destroys the old resource first. Create followed by delete also includes destruction. Hold unrecognized actions, unreviewed state removal and unknown critical attributes. A nominal update can still disable replication or reduce memory. Compare the before and after values separately.
 
 ------------------------------------------------------------------------
 
@@ -835,8 +665,7 @@ for production Redis resources.
 
 ## 47. Use Carefully
 
-IaC lifecycle protection can help prevent accidental deletion, but
-should not replace approvals and backups.
+Terraform's prevent_destroy can reject destructive changes while the lifecycle rule remains in configuration. Removing the resource block can also remove this protection. Require an independent policy gate for deletion and replacement. A lifecycle flag cannot replace recovery evidence.
 
 ------------------------------------------------------------------------
 
@@ -969,10 +798,9 @@ data classification
 
 ## 55. GitOps
 
-For Redis Enterprise on Kubernetes, desired state may be stored as
-manifests/CRs.
+A RedisEnterpriseDatabase (REDB) custom resource expresses database intent. Its controller validates the specification, applies defaults and reconciles the database. Deleting the REDB can delete the underlying database and services. Treat removal from Git with automatic pruning enabled as a potentially destructive change.
 
-Validate exact operator and CRD versions.
+Review the cluster context, namespace, owner, operator version and resource schema. Validate the controller's observed status, service connectivity and database health after reconciliation. An accepted manifest alone does not show that provisioning completed.
 
 ------------------------------------------------------------------------
 
@@ -1023,10 +851,7 @@ labels
 
 ## 59. Understand Controller Behavior
 
-A controller may automatically revert manual changes.
-
-During incidents, know whether reconciliation must be paused through the
-approved mechanism.
+If emergency work conflicts with a controller, identify which system owns the field. Follow the supported procedure to pause the relevant reconciliation only when necessary. Record the reason, time limit and owner. Reconcile the approved source, resume the controller and prove that subsequent cycles are stable.
 
 ------------------------------------------------------------------------
 
@@ -1063,19 +888,9 @@ Do not poll aggressively.
 
 ## 62. Wait Correctly
 
-Some operations may return before completion.
+For a Redis Software database update that returns an action_uid, inspect `GET /v1/actions/{uid}` as documented. The v1 action states include pending, active, completed and failed. The v1 action view excludes import, export and backup operations. For those, use the supported v2 actions interface, including `GET /v2/actions/{uid}` where available. The documented v2 states include queued, running, completed and failed.
 
-Automation must:
-
-``` text
-capture task/object
-poll boundedly
-check terminal status
-timeout
-report failure
-```
-
-according to documented API behavior.
+Persist the identifier before polling. Cap attempts and elapsed time, use intervals with jitter and check the response schema for the selected version. Treat failed as terminal. For missing identifiers, unknown states, disappearing records or elapsed deadlines, hold further changes and reconcile. Even after completed, reread configuration and check downstream health.
 
 ------------------------------------------------------------------------
 
@@ -1083,18 +898,7 @@ according to documented API behavior.
 
 ## 63. Example
 
-``` text
-database created
-monitoring creation failed
-```
-
-The workflow should report:
-
-``` text
-PARTIAL
-```
-
-not success.
+If the database exists and monitoring registration fails, record PARTIAL with the database UID, verified configuration, failed integration and owner. Return a non-success pipeline result. On resumption, confirm the existing database still matches and retry only the missing registration. Record SUCCESS only after the end-to-end checks pass.
 
 ------------------------------------------------------------------------
 
@@ -1130,10 +934,7 @@ so recovery does not repeat unsafe operations.
 
 ## 66. Prevent Concurrent Changes
 
-Two automation runs should not race to modify the same production
-resource.
-
-Use an appropriate locking/concurrency mechanism.
+Use a lock scoped to environment, cluster and database UID, or the reserved name before creation. Require all participating automation to respect that lock. Terraform backend locking protects the relevant state where supported. It does not serialize unrelated workflows or direct administrative writes. If lease ownership is lost, stop new mutations and reconcile in-flight work before resuming.
 
 ------------------------------------------------------------------------
 
@@ -1303,18 +1104,7 @@ Fail clearly when schema is unexpected.
 
 ## 79. After Provisioning
 
-Example:
-
-``` text
-connect
-authenticate
-SET test key
-GET test key
-TTL
-delete test key
-```
-
-Use isolated keys.
+Use an isolated, uniquely named temporary marker on a disposable standard database with a short expiration. Require a confirmed conditional write, exact value and positive bounded TTL. Let the key expire so the identity requires no deletion permission. A data-plane smoke test cannot verify backup readiness, redundancy or management permissions.
 
 ------------------------------------------------------------------------
 
@@ -1385,9 +1175,7 @@ certificate expiry
 
 ## 84. Safety
 
-Use a disposable Redis Enterprise or approved nonproduction environment.
-
-Do not run destructive automation against production while learning.
+Begin with synthetic fixtures. For the optional live exercises, use an approved, isolated standard Redis Software database. Independently confirm the management FQDN, cluster identity, database UID and data endpoint. Keep the inventory and smoke-test credentials separate. Use a restricted terminal without shell tracing or HTTP debugging. Stop on unexpected identity, incomplete telemetry or an uncertain mutation.
 
 ------------------------------------------------------------------------
 
@@ -1395,13 +1183,15 @@ Do not run destructive automation against production while learning.
 
 ## 85. Environment
 
-``` bash
-export REDIS_ENTERPRISE_HOST="lab.example.internal"
-export REDIS_ENTERPRISE_USER="chapter43-lab"
-export REDIS_ENTERPRISE_ENV="lab"
+Use reviewed, nonsecret values for the lab. The FQDN and UID in section 87 are examples and must match the independently verified inventory. Keep that configuration outside untrusted job inputs.
+
+```bash
+export REDIS_ENTERPRISE_ENV=lab
+export REDIS_ENTERPRISE_USER=inventory@example.org
+export REDIS_ENTERPRISE_CA=/etc/redis-lab/management-ca.pem
 ```
 
-Retrieve the secret from the lab secret manager.
+Supply the management password through the interactive prompt only. The smoke test in section 98 uses a separate database identity and trust configuration.
 
 ------------------------------------------------------------------------
 
@@ -1409,16 +1199,13 @@ Retrieve the secret from the lab secret manager.
 
 ## 86. Goal
 
-Using the exact documented endpoint for your deployed version:
+Read only the database in section 7. For offline work, the following synthetic response models a 1 GiB database with replication enabled.
 
-``` text
-authenticate
-list cluster/database inventory
-parse structured response
-handle non-2xx status
+```json
+{"uid":43,"name":"chapter43-lab","memory_size":1073741824,"replication":true}
 ```
 
-Do not copy an endpoint from another product version without validation.
+Verify that the exact release supports the requested projection. Compare only the four requested fields. The exercise deliberately stops on unexpected fields. Never persist an unfiltered database object in a public log.
 
 ------------------------------------------------------------------------
 
@@ -1426,32 +1213,86 @@ Do not copy an endpoint from another product version without validation.
 
 ## 87. Pattern
 
-``` python
+Save this Python 3 example as `inventory43.py`. It uses the standard library and performs one GET with certificate and hostname verification. It accepts no redirects and prints no response bodies. The code checks the approved host through TLS and asks for a human target confirmation. It does not independently discover the environment or cluster identity. Verify both through trusted inventory before connecting.
+
+```python
+import base64
+import getpass
+import http.client
+import json
 import os
-import requests
+import ssl
+import sys
+import warnings
 
-base = os.environ["REDIS_ENTERPRISE_API_BASE"]
-token = os.environ["REDIS_ENTERPRISE_API_TOKEN"]
+# Replace these synthetic values together in a reviewed lab configuration.
+HOST = "redis-lab.example.org"
+UID = 43
+NAME = "chapter43-lab"
+TARGET_BYTES = 2 * 1024**3
+FIELDS = "uid,name,memory_size,replication"
 
-session = requests.Session()
-session.headers.update({
-    "Authorization": f"Bearer {token}",
-    "Accept": "application/json",
-})
 
-response = session.get(
-    f"{base}/<documented-read-only-endpoint>",
-    timeout=(5, 30),
-)
+def plan(obj):
+    if type(obj) is not dict or set(obj) != set(FIELDS.split(",")):
+        raise ValueError("schema")
+    if type(obj["uid"]) is not int or obj["uid"] != UID or obj["name"] != NAME:
+        raise ValueError("identity")
+    size = obj["memory_size"]
+    if type(size) is not int or size <= 0 or type(obj["replication"]) is not bool:
+        raise ValueError("unsupported policy or type")
+    if not obj["replication"] or size > TARGET_BYTES:
+        return "HOLD"
+    return "NO_CHANGE" if size == TARGET_BYTES else "REVIEW_INCREASE"
 
-response.raise_for_status()
-data = response.json()
 
-print(type(data).__name__)
+def inspect(conn, user, password):
+    if not user or ":" in user or not password:
+        raise ValueError("credential input")
+    encoded = base64.b64encode(f"{user}:{password}".encode()).decode("ascii")
+    conn.request("GET", f"/v1/bdbs/{UID}?fields={FIELDS}",
+                 headers={"Accept": "application/json",
+                          "Authorization": "Basic " + encoded})
+    response = conn.getresponse()
+    if response.status != 200:
+        raise ValueError("HTTP status")
+    if response.headers.get_content_type() != "application/json":
+        raise ValueError("content type")
+    body = response.read(65537)
+    if len(body) > 65536:
+        raise ValueError("oversized response")
+    return plan(json.loads(body))
+
+
+def main():
+    if os.environ.get("REDIS_ENTERPRISE_ENV") != "lab":
+        raise ValueError("environment")
+    if not sys.stdin.isatty() or not sys.stderr.isatty():
+        raise ValueError("interactive terminal required")
+    expected = f"lab {HOST}:9443 {UID} {NAME}"
+    if input(f"Confirm approved target by typing {expected}: ") != expected:
+        raise ValueError("target")
+    context = ssl.create_default_context(cafile=os.environ["REDIS_ENTERPRISE_CA"])
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", getpass.GetPassWarning)
+        password = getpass.getpass("Lab management password: ")
+    conn = http.client.HTTPSConnection(HOST, 9443, context=context, timeout=5)
+    try:
+        return inspect(conn, os.environ["REDIS_ENTERPRISE_USER"], password)
+    finally:
+        conn.close()
+
+
+if __name__ == "__main__":
+    try:
+        result = main()
+    except Exception:
+        sys.exit("STOP: inventory check failed")
+    print("DRY RUN", result)
+    sys.exit(0 if result == "NO_CHANGE" else 2)
 ```
 
-The authentication header is illustrative only. Use the authentication
-mechanism documented for the deployed Redis Enterprise version.
+The five-second socket timeout is separate from the outer job deadline. The 64 KiB cap applies to the projected response. Exit 0 means the narrow policy matched, 2 means review or hold, and 1 means the check failed. Do not map a nonzero result to an automatic apply. For production, retain only sanitized diagnostics such as the failure phase, HTTP status and approved correlation ID.
 
 ------------------------------------------------------------------------
 
@@ -1459,24 +1300,20 @@ mechanism documented for the deployed Redis Enterprise version.
 
 ## 88. Desired State
 
-Create a lab specification:
+Run this offline beside `inventory43.py`. It simulates a new observation after an approved resize by changing an in-memory fixture. No network request or configuration change occurs.
 
-``` yaml
-name: chapter43-lab
-environment: lab
-memory: <lab-value>
-replication: <lab-setting>
+```python
+from inventory43 import plan, TARGET_BYTES
+
+current = dict(uid=43, name="chapter43-lab",
+               memory_size=1024**3, replication=True)
+print(plan(current))
+after = dict(current, memory_size=TARGET_BYTES)
+print(plan(after))
+print(plan(after))
 ```
 
-Write automation that:
-
-``` text
-reads current
-compares
-prints plan
-changes only differences
-verifies
-```
+Expect REVIEW_INCREASE followed by NO_CHANGE twice. Repeating the comparison demonstrates stable planning for an unchanged observation. Production idempotency also requires concurrency controls and recovery from an uncertain submission.
 
 ------------------------------------------------------------------------
 
@@ -1484,16 +1321,7 @@ verifies
 
 ## 89. Output
 
-Expected:
-
-``` text
-DRY RUN
-Resource: chapter43-lab
-Current: ...
-Desired: ...
-Actions: ...
-No changes applied.
-```
+For the section 86 fixture, the live wrapper would print `DRY RUN REVIEW_INCREASE` and exit 2. Compare the numeric limits in the protected review record. No management change is submitted. Do not mark the requested size as applied until an authorized workflow has independently verified it.
 
 ------------------------------------------------------------------------
 
@@ -1501,14 +1329,7 @@ No changes applied.
 
 ## 90. Inject
 
-Set:
-
-``` text
-expected = lab
-actual = production
-```
-
-The automation must exit before mutation.
+In an offline unit test, set REDIS_ENTERPRISE_ENV to production and replace the connection constructor with a test double. Require main to stop before opening a connection. Separately change the UID and the name in the fixture. Each mismatch must raise a validation error. A caller-controlled environment label alone is insufficient protection.
 
 ------------------------------------------------------------------------
 
@@ -1516,13 +1337,7 @@ The automation must exit before mutation.
 
 ## 91. Require
 
-``` text
-expected database name
-expected database ID
-explicit destructive approval
-```
-
-Inject a mismatch and verify deletion is blocked.
+Use a simulated deletion request with one mismatched identity field, then a matching request with an expired approval. Both must stop before the mutation adapter. Confirm its call count remains zero. The read-only inventory script has no deletion path. Test any real deletion controller separately in isolation.
 
 ------------------------------------------------------------------------
 
@@ -1548,18 +1363,7 @@ exception
 
 ## 93. Temporary Failure
 
-Inject transient HTTP failures.
-
-Verify:
-
-``` text
-bounded retries
-backoff
-jitter
-terminal failure
-```
-
-No infinite loop.
+Use a mock transport to simulate a timeout, temporary server failure and exhausted budget. The section 87 inventory reader should issue only one request. If implementing the optional retry wrapper in section 13, test attempt count, shared deadline, jitter and terminal failures separately. Model a timed-out mutation as UNKNOWN and verify no duplicate submission.
 
 ------------------------------------------------------------------------
 
@@ -1588,19 +1392,7 @@ follow-up action identified
 
 ## 95. Scenario
 
-Change one lab property outside the desired-state workflow.
-
-Run drift detection.
-
-Expected:
-
-``` text
-resource
-property
-expected
-actual
-severity
-```
+Change only memory_size in the synthetic fixture to 3 GiB. The desired 2 GiB would reduce capacity, so the policy returns HOLD. Reset memory to 2 GiB and change replication to false. HOLD is still required. Investigate the source of drift and the current workload before proposing remediation.
 
 ------------------------------------------------------------------------
 
@@ -1608,9 +1400,31 @@ severity
 
 ## 96. Policy
 
-Create a test plan containing a destructive production change.
+Use this deliberately restrictive offline classifier on small synthetic Terraform JSON fragments. It supports only format version 1.0 and managed resources. Both replacement orders, deletes, unexpected actions and missing change lists are blocked.
 
-Verify CI blocks it before apply.
+```python
+def classify(document):
+    if type(document) is not dict:
+        return "BLOCK"
+    if document.get("format_version") != "1.0":
+        return "BLOCK"
+    changes = document.get("resource_changes")
+    if type(changes) is not list or not changes:
+        return "BLOCK"
+    for item in changes:
+        if type(item) is not dict or item.get("mode") != "managed":
+            return "BLOCK"
+        change = item.get("change")
+        if type(change) is not dict:
+            return "BLOCK"
+        if change.get("actions") not in (["no-op"], ["create"], ["update"]):
+            return "BLOCK"
+    return "REVIEW"
+```
+
+For a test input, use `{"format_version":"1.0","resource_changes":[{"mode":"managed","change":{"actions":["create","delete"]}}]}`. Expect BLOCK. Reverse the action order and expect BLOCK again. A single update returns REVIEW. Neither result grants permission to apply.
+
+This teaching function screens action lists only. It cannot validate resource identity, sensitive values, provider-specific effects, unknown values, deferred changes or approval. A real gate must also verify the exact artifact, full schema, intended scope and before/after policy. Reject partial or failed plans.
 
 ------------------------------------------------------------------------
 
@@ -1618,15 +1432,7 @@ Verify CI blocks it before apply.
 
 ## 97. Validate
 
-Using supported lab APIs/workflows, verify:
-
-``` text
-last backup status
-backup age
-artifact existence
-```
-
-Do not expose storage credentials.
+Compare the recorded backup run and verified capture age with the RPO. Reconcile the expected shard inventory and protected object versions. Simulate a missing file or failed retrieval and require the workflow to stop before claiming recoverability. Keep storage credentials and signed URLs out of evidence.
 
 ------------------------------------------------------------------------
 
@@ -1634,31 +1440,35 @@ Do not expose storage credentials.
 
 ## 98. Python
 
-``` python
-import os
-import redis
-import uuid
+Use the [Chapter 11 helper](./11-ttl-expiration-cache-freshness-engineering.md) as `ttl_connection.py` with the documented redis-py environment. Set REDIS_HOST, REDIS_PORT, REDIS_CA and REDIS_USER for the verified **data** endpoint. Permit PING and scope GET, SET and TTL to the disposable prefix. This test writes one expiring marker and does not grant or require UNLINK.
 
-r = redis.Redis(
-    host=os.environ["REDIS_HOST"],
-    port=int(os.getenv("REDIS_PORT", "6379")),
-    username=os.getenv("REDIS_USERNAME"),
-    password=os.getenv("REDIS_PASSWORD"),
-    ssl=os.getenv("REDIS_SSL", "false").lower() == "true",
-    decode_responses=True,
-)
+```python
+from secrets import token_hex
 
-key = f"tutorial:chapter43:smoke:{uuid.uuid4().hex}"
 
-r.set(key, "ok", ex=120)
+def smoke(client):
+    key = "tutorial:chapter43:smoke:" + token_hex(16)
+    marker = token_hex(16).encode()
+    if client.set(key, marker, nx=True, ex=120) is not True:
+        raise RuntimeError("unconfirmed marker")
+    if client.get(key) != marker:
+        raise RuntimeError("marker mismatch")
+    ttl = client.ttl(key)
+    if type(ttl) is not int or not 0 < ttl <= 120:
+        raise RuntimeError("unexpected expiry")
 
-assert r.get(key) == "ok"
-assert r.ttl(key) > 0
 
-r.unlink(key)
-
-print("PASS: Chapter 43 Redis smoke validation")
+if __name__ == "__main__":
+    from ttl_connection import connect_approved
+    client = connect_approved("DISPOSABLE CH43 SMOKE LAB")
+    try:
+        smoke(client)
+    finally:
+        client.close()
+    print("Marker and expiry verified")
 ```
+
+The checks remain active when Python runs with optimization. A timeout can leave a marker until expiry. Stop and reconcile the trial without replaying the timed-out command. Confirm expiry separately if cleanup evidence is required.
 
 ------------------------------------------------------------------------
 
@@ -1687,7 +1497,7 @@ Verify contract validation stops safely.
 
 ## 104. Failure 6 --- Concurrent Change
 
-Run two lab mutations and verify locking/concurrency protection.
+Use two simulated workers with the same resource identity and an exclusive lock. Confirm only one reaches the mutation adapter. Expire its lease while a request is outstanding. Require reconciliation of the request before a second worker can submit another change.
 
 ## 105. Failure 7 --- Partial Workflow
 
@@ -1745,17 +1555,7 @@ Do not solve by permanently disabling TLS validation.
 
 ## 111. HTTP 4xx
 
-Likely areas:
-
-``` text
-bad request
-permission
-wrong endpoint
-unsupported operation
-version mismatch
-```
-
-Read the documented error schema.
+Distinguish malformed requests, authentication failures, authorization denials and missing objects. Check endpoint version, target identity and the documented response contract. For a rate-limited read, respect the server's retry guidance within the remaining budget. Avoid repeating an unchanged request after a permissions or validation failure.
 
 ------------------------------------------------------------------------
 
@@ -1829,9 +1629,7 @@ incorrect desired state
 
 ## 117. CI Says Success but Resource Is Unhealthy
 
-The pipeline lacks post-apply health validation.
-
-Add verification gates.
+Inspect the pipeline's definition of success. A process can exit successfully before asynchronous work completes, a check can target the wrong resource, or the database can degrade after a valid check. Correlate the action ID, configuration reread, health evidence and observation time before deciding whether the pipeline or service failed.
 
 ------------------------------------------------------------------------
 
@@ -1974,25 +1772,7 @@ Rollback/recovery:
 
 ## 127. Example
 
-``` yaml
-resource:
-  type: redis-database
-  name: example
-  environment: staging
-  owner: team-a
-
-desired:
-  memory: <approved-value>
-  replication: true
-  persistence: <approved-policy>
-
-controls:
-  destructive_change: false
-  approval_required: true
-  smoke_test: true
-```
-
-Adapt to the actual automation framework.
+Use the section 17 YAML as the example local desired-state document. Record the policy version, environment allowlist, cluster identity, assigned owner and reviewed field set separately. A comparison must distinguish absent values from explicit false or zero. Serialize only fields supported by the selected product and method.
 
 ------------------------------------------------------------------------
 
@@ -2000,9 +1780,13 @@ Adapt to the actual automation framework.
 
 ## 128. Template
 
-  Resource   Property   Desired   Actual   Severity   Action
-  ---------- ---------- --------- -------- ---------- --------
-                                                      
+| Resource | Field | Desired | Observed | Decision | Follow-up |
+| --- | --- | --- | --- | --- | --- |
+| Lab UID 43 | memory_size | 2 GiB | 1 GiB | REVIEW_INCREASE | Check capacity and cost |
+| Lab UID 43 | memory_size | 2 GiB | 3 GiB | HOLD | Review reduction risk |
+| Lab UID 43 | replication | Enabled | Disabled | HOLD | Investigate loss of protection |
+
+These rows are independent examples. Attach the cluster identity, observation time, owner and final disposition for actual findings.
 
 ------------------------------------------------------------------------
 
@@ -2109,6 +1893,8 @@ Adapt to the actual automation framework.
 
 ## 132. Lab Completion
 
+Separate offline fixtures from live execution. Attach evidence to completed checks and keep unexecuted items open.
+
 -   [ ] Configured lab environment safely.
 -   [ ] Performed read-only API discovery.
 -   [ ] Parsed structured response.
@@ -2141,44 +1927,7 @@ Adapt to the actual automation framework.
 
 # 133. Lab Cleanup
 
-Discover any Redis keys created by the Chapter 43 smoke tests:
-
-``` bash
-redis-cli --scan --pattern 'tutorial:chapter43:*'
-```
-
-Review matches and delete only confirmed lab keys:
-
-``` redis
-UNLINK <confirmed-key>
-```
-
-Remove only disposable lab:
-
-``` text
-automation identities
-API credentials/tokens
-test databases
-test backups
-CI jobs
-temporary policies
-Terraform state/resources
-Kubernetes test resources
-```
-
-according to lab and retention policy.
-
-Do not delete shared resources.
-
-Do not use:
-
-``` redis
-KEYS tutorial:chapter43:*
-FLUSHDB
-FLUSHALL
-```
-
-against a shared or production database.
+Close clients, confirm the smoke marker expires and review the disposable resource inventory. Retire only approved lab identities, temporary policies, jobs and fixtures. Preserve required state and backup artifacts under their retention rules. Removing a Terraform resource or pruning an operator-managed database can destroy data. Check the plan and ownership before cleanup. Never use a prefix-wide deletion as a substitute for inventory.
 
 ------------------------------------------------------------------------
 
@@ -2222,54 +1971,28 @@ against a shared or production database.
 
 # 135. References
 
-Validate all commands, API endpoints, schemas, authentication methods,
-Terraform resources, and Kubernetes objects against the exact Redis
-Enterprise product and version deployed.
+Check these references against the installed product, API and tool versions.
 
-Recommended official documentation areas:
-
--   Redis Enterprise REST API
--   Redis Enterprise Software administration
--   Redis Enterprise command-line tooling
--   Redis Enterprise database lifecycle
--   Redis Enterprise access control
--   Redis Enterprise security and TLS
--   Redis Enterprise backup and restore
--   Redis Enterprise monitoring
--   Redis Enterprise Active-Active
--   Redis Enterprise Kubernetes operator and CRDs
--   Supported Terraform/provider documentation for the deployed Redis
-    platform
--   Redis client documentation
--   Organization CI/CD, secret-management, IaC, and change-management
-    standards
+- [Redis Software REST API authentication and port](https://redis.io/docs/latest/operate/rs/references/rest-api/quick-start/)
+- [Database requests and field projection](https://redis.io/docs/latest/operate/rs/references/rest-api/requests/bdbs/)
+- [Database object fields and units](https://redis.io/docs/latest/operate/rs/references/rest-api/objects/bdb/)
+- [Asynchronous action APIs](https://redis.io/docs/latest/operate/rs/references/rest-api/requests/actions/)
+- [rladmin status](https://redis.io/docs/latest/operate/rs/references/cli-utilities/rladmin/status/)
+- [Redis Enterprise database controller on Kubernetes](https://redis.io/docs/latest/operate/kubernetes/re-databases/db-controller/)
+- [Database-only roles](https://redis.io/docs/latest/operate/rs/security/access-control/create-db-roles/)
+- [Redis Software backups](https://redis.io/docs/latest/operate/rs/databases/import-export/schedule-backups/)
+- [Terraform plan and exit codes](https://developer.hashicorp.com/terraform/cli/commands/plan)
+- [Applying a saved plan](https://developer.hashicorp.com/terraform/cli/commands/apply)
+- [Terraform sensitive data](https://developer.hashicorp.com/terraform/language/manage-sensitive-data)
+- [Terraform lifecycle protections](https://developer.hashicorp.com/terraform/language/meta-arguments/lifecycle)
+- [Terraform JSON format](https://developer.hashicorp.com/terraform/internals/json-format)
+- [Terraform state locking](https://developer.hashicorp.com/terraform/language/state/locking)
+- [Python HTTPS connections](https://docs.python.org/3/library/http.client.html)
+- [Redis SET conditions and expiration](https://redis.io/docs/latest/commands/set/)
+- [Python TLS contexts](https://docs.python.org/3/library/ssl.html)
 
 ------------------------------------------------------------------------
 
 # Next Chapter
 
-**Chapter 44 --- Redis Enterprise Security, Authentication,
-Authorization & TLS Engineering**
-
-Chapter 44 will cover:
-
--   security architecture
--   authentication
--   authorization
--   RBAC
--   least privilege
--   service identities
--   ACL concepts
--   TLS
--   certificates
--   trust chains
--   secret management
--   credential rotation
--   network exposure
--   audit evidence
--   security monitoring
--   break-glass access
--   failure injection
--   troubleshooting
--   security runbooks
--   production acceptance validation
+[Chapter 44 — Redis Enterprise Governance, Standards & Operational Readiness Engineering](./44-redis-enterprise-governance-standards-operational-readiness-engineering.md)
