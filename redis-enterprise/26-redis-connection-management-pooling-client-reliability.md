@@ -1,6 +1,6 @@
 # Chapter 26 --- Redis Connection Management, Pooling & Client Reliability
 
-**Status:** Canonical\
+**Status:** Documentation reviewed — live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
 **Part:** Part 2 --- Caching & Application Engineering\
 **Level:** Intermediate → Production Redis Client Reliability
@@ -109,19 +109,7 @@ Creating this path for every request wastes resources.
 
 ## 4. Preferred Model
 
-Applications normally reuse connections through a pool.
-
-Concept:
-
-``` text
-application workers
-      |
-connection pool
-      |
-persistent Redis connections
-      |
-Redis endpoint
-```
+Create one long-lived pooled client per process and workload class where practical. A synchronous worker checks out a connection for the exchange and returns it after consuming the reply. The next operation may reuse that socket. Creating a client for each request usually creates a separate pool, defeating reuse.
 
 ------------------------------------------------------------------------
 
@@ -190,27 +178,11 @@ Redis capacity
 
 ## 8. Little's-Law Intuition
 
-A rough estimate:
+In a stable interval, estimate **mean occupied connections** as completed checkouts per second multiplied by mean seconds held per checkout. Measure from slot acquisition until release, excluding time waiting for a slot. Include connection setup while the slot is occupied.
 
-``` text
-concurrent Redis operations
-≈
-Redis operations/sec × average operation duration
-```
+At 5,000 checkouts/s and 2 ms mean hold time, expect 10 busy connections on average. If each checkout carries ten pipelined commands, 5,000 commands/s means only 500 checkouts/s. Recalculate using the measured batch hold time.
 
-Example:
-
-``` text
-5,000 ops/sec
-×
-0.002 sec
-=
-~10 concurrent operations
-```
-
-This is only a starting point.
-
-Use percentile latency and burst behavior for production sizing.
+An average cannot set the cap by itself. Test bursts, tail hold times, queue delay and rejection rates against the service objective. Multiplying throughput by p99 latency does not yield p99 concurrency.
 
 ------------------------------------------------------------------------
 
@@ -274,13 +246,9 @@ causing connections to remain busy longer.
 
 ## 12. Mechanism
 
-``` text
-all connections busy
-new request needs Redis
-request waits for connection
-```
+In synchronous redis-py 8.2.1, a bounded ConnectionPool raises MaxConnectionsError when no slot is available. BlockingConnectionPool can wait for a returned slot. Its finite wait expiring raises redis.exceptions.ConnectionError. A timeout of None permits indefinite waiting.
 
-If wait is unbounded, application threads/tasks can accumulate.
+The same broad exception class can describe other failures. Correlate the checkout phase with saturation before diagnosing a network outage. Bound the number of waiting requests separately.
 
 ------------------------------------------------------------------------
 
@@ -288,18 +256,7 @@ If wait is unbounded, application threads/tasks can accumulate.
 
 ## 13. Requirement
 
-A client should not wait forever for a pool connection.
-
-Use a bounded acquisition/wait timeout where the library supports it.
-
-Then define:
-
-``` text
-fail
-degrade
-fallback
-shed load
-```
+Use a small finite pool wait that leaves room for the operation and fallback. If no slot is available, shed work or return an approved degraded response. Immediately retrying against the same saturated pool adds contention. A caller that never obtained a connection has not sent that command through it.
 
 ------------------------------------------------------------------------
 
@@ -344,19 +301,7 @@ Exact names depend on the client library.
 
 ## 16. Purpose
 
-Limits how long a client waits to establish connectivity.
-
-Too long:
-
-``` text
-requests hang during endpoint/network failure
-```
-
-Too short:
-
-``` text
-transient network/TLS conditions may fail unnecessarily
-```
+In the synchronous client, socket_connect_timeout limits a socket connection attempt. DNS resolution may block before that timer applies. Multiple resolved addresses, TLS negotiation, authentication and session setup can add elapsed time. Measure cold connections separately and test resolver failure in the deployed runtime.
 
 ------------------------------------------------------------------------
 
@@ -364,16 +309,7 @@ transient network/TLS conditions may fail unnecessarily
 
 ## 17. Purpose
 
-Limits how long the client waits for a Redis operation response.
-
-It should align with:
-
-``` text
-Redis latency objective
-command type
-network behavior
-application deadline
-```
+socket_timeout governs socket I/O. A command or batch can involve several sends and reads. A sequence of successful reads can run longer than one socket timeout. Distinguish the Redis-side blocking interval of a command from the client's I/O timeout. Neither enforces the total application deadline.
 
 ------------------------------------------------------------------------
 
@@ -381,23 +317,9 @@ application deadline
 
 ## 18. End-to-End Budget
 
-Redis is usually one dependency inside a larger request.
+Start a monotonic deadline when work enters the service. For a 200 ms request, reserve 50 ms for other work and fallback. Two attempts at 65 ms each plus up to 20 ms of backoff consume the remaining 150 ms. Each attempt must cover queueing, checkout, setup, command and response.
 
-Example:
-
-``` text
-API deadline = 2s
-```
-
-Redis retries and timeouts must fit inside that total budget.
-
-Do not configure:
-
-``` text
-3 Redis attempts × 2s timeout
-```
-
-inside a 2-second application deadline.
+Recalculate the remaining time after every wait. Skip an attempt that cannot fit. A synchronous socket call can outlive this accounting. Enforce cancellation or isolation at the caller boundary and bound outstanding workers. Abandoning a result does not undo a command.
 
 ------------------------------------------------------------------------
 
@@ -405,18 +327,16 @@ inside a 2-second application deadline.
 
 ## 19. Retry Only Deliberately
 
-Retries can help with transient failures, but can also multiply load.
+Assign retry ownership to one layer. Inspect effective settings in the pool, library, application and gateway. Count the initial attempt separately from retries. For the lab the external pool supplies Retry(NoBackoff(), 0), so the configured retry helper performs no extra attempts.
 
-Define:
+| Condition | Response |
+|---|---|
+| Confirmed saturation | Shed load or use a bounded fallback |
+| Certificate, authentication or ACL failure | Stop and correct configuration |
+| Classified transient failure on a replay-safe read | Retry only within the remaining time and attempt cap |
+| Write sent with no confirmed reply | Record an unknown outcome and reconcile |
 
-``` text
-which errors
-maximum attempts
-deadline
-backoff
-jitter
-idempotency
-```
+Avoid treating every ConnectionError as transient. Recheck exception hierarchies and defaults whenever the client changes.
 
 ------------------------------------------------------------------------
 
@@ -424,17 +344,7 @@ idempotency
 
 ## 20. Example
 
-If:
-
-``` text
-10,000 requests
-×
-3 Redis attempts
-=
-up to 30,000 Redis operations
-```
-
-during a failure, retries can worsen the incident.
+At 10,000 requests, three attempts per request can generate 30,000 attempts. If a second layer also makes three attempts per outer attempt, the upper bound becomes 90,000 for one logical command per request. Some attempts fail before reaching Redis. Track logical requests, client attempts and server executions separately.
 
 ------------------------------------------------------------------------
 
@@ -460,23 +370,7 @@ without variation.
 
 ## 22. Retry Safety
 
-A read such as:
-
-``` redis
-GET key
-```
-
-is usually simpler to retry than an operation whose duplicate execution
-changes state.
-
-Before retrying writes, understand whether the operation is:
-
-``` text
-idempotent
-conditionally atomic
-transactional
-duplicate-sensitive
-```
+GET is often safe to repeat when the caller accepts a newer value. A cache miss is a completed read. Replaying INCR can double-count. Repeating SET with a relative expiry can extend freshness or overwrite another writer. Even an atomic transaction can execute twice if the first reply is lost.
 
 ------------------------------------------------------------------------
 
@@ -484,19 +378,7 @@ duplicate-sensitive
 
 ## 23. Important Failure
 
-A client may:
-
-``` text
-send write
-server applies write
-connection breaks before response
-```
-
-The client may not know whether the operation succeeded.
-
-Blind retry can duplicate effects.
-
-Design write semantics accordingly.
+If Redis applies a debit and the response disappears, mark the operation unknown. Reconcile through an authoritative operation ID and stored result before resubmission. A fresh connection or successful PING tells you nothing about the earlier debit. See [Chapter 25 on ambiguous limiter decisions](25-redis-rate-limiting-quotas-traffic-protection.md).
 
 ------------------------------------------------------------------------
 
@@ -504,19 +386,7 @@ Design write semantics accordingly.
 
 ## 24. Connection Efficiency
 
-Pipelining can reduce network round trips by sending multiple commands
-before waiting for all responses.
-
-It can improve throughput, but large pipelines can increase:
-
-``` text
-response buffering
-latency for individual work
-memory
-failure blast radius
-```
-
-Keep pipeline size bounded.
+A pipeline groups commands before reading replies. Bound command count and expected bytes in both directions. With ordinary redis-py Redis clients, pipeline() uses a transaction by default. Select transaction=False explicitly for batching alone. A disconnect can leave an unknown executed prefix of a nontransactional batch. Never replay an entire write batch simply because no replies arrived.
 
 ------------------------------------------------------------------------
 
@@ -524,17 +394,7 @@ Keep pipeline size bounded.
 
 ## 25. Dedicated Behavior
 
-Long-lived blocking operations should not accidentally consume ordinary
-request-pool capacity.
-
-If an application uses blocking Redis operations, review whether they
-require:
-
-``` text
-separate connections
-separate pool
-different timeout policy
-```
+A blocking consumer can occupy a slot for its whole wait. Reserve a separate bounded pool for consumers. Prefer finite server waits with room for network delay in the socket budget, plus a shutdown path. Count these slots in the fleet total.
 
 ------------------------------------------------------------------------
 
@@ -542,13 +402,7 @@ different timeout policy
 
 ## 26. Dedicated Connection Semantics
 
-Pub/Sub-style connections have different lifecycle/use patterns from
-ordinary command traffic.
-
-Do not assume one connection can serve all workload types
-interchangeably.
-
-Validate exact client behavior.
+A synchronous redis-py PubSub object holds a connection while subscribed. Give consumers dedicated capacity, close them on shutdown and test resubscription. Messages published during a disconnection may be lost. Recovering connectivity cannot recover those messages.
 
 ------------------------------------------------------------------------
 
@@ -602,11 +456,7 @@ is intended to move.
 
 ## 30. Client Contract
 
-Applications should use the supported Redis Enterprise database endpoint
-and topology model for their deployment.
-
-Avoid application assumptions about internal nodes unless vendor
-architecture explicitly requires them.
+Use the advertised Redis Software database hostname, port and TLS identity. The lab assumes a single database endpoint with proxy routing. If the OSS Cluster API is enabled and the application handles redirects, validate a cluster-aware client, node discovery, TLS identities and per-node pool limits separately. Avoid connecting directly to internal shards.
 
 ------------------------------------------------------------------------
 
@@ -614,16 +464,7 @@ architecture explicitly requires them.
 
 ## 31. Existing Connections
 
-During failover, clients may observe:
-
-``` text
-connection reset
-timeout
-temporary errors
-reconnect
-```
-
-The application must recover within its availability objective.
+Existing sockets can fail even if DNS now points to a healthy endpoint. Measure time to the first successful operation and time to stable throughput. Track ambiguous writes separately. A reconnect cannot establish that acknowledged data survived promotion. Validate recovery against the deployment's replication and failover configuration.
 
 ------------------------------------------------------------------------
 
@@ -669,16 +510,9 @@ jitter
 
 ## 34. Use Carefully
 
-A health check should answer a useful availability question without
-becoming significant load.
+With a positive redis-py health_check_interval, a connection due for a check can issue PING before the next command. This adds work to that request after an idle period. It is not a continuously running readiness monitor. The lab disables interval checks so explicit PINGs are easier to count.
 
-Avoid overly frequent:
-
-``` text
-PING from every worker/thread
-```
-
-when one process-level check is sufficient.
+Use a bounded readiness policy and avoid making every worker repeatedly probe Redis. A transient dependency failure should not trigger synchronized process restarts.
 
 ------------------------------------------------------------------------
 
@@ -686,17 +520,9 @@ when one process-level check is sufficient.
 
 ## 35. Symptom
 
-Connections are borrowed but not returned correctly.
+A high open socket count can reflect normal idle reuse. Suspect a leak when borrowed slots stay occupied after traffic drains. Check unclosed PubSub objects, pipelines holding WATCH connections and manual checkouts missing release on exception paths.
 
-Results:
-
-``` text
-pool exhaustion
-increasing wait
-timeouts
-```
-
-Use client abstractions correctly and monitor pool usage.
+At shutdown stop intake, drain borrowers, close clients, then disconnect an externally owned pool once. With Redis(connection_pool=pool), the caller owns the pool. If multiple clients share it, disconnecting it early can disrupt active requests.
 
 ------------------------------------------------------------------------
 
@@ -704,16 +530,7 @@ Use client abstractions correctly and monitor pool usage.
 
 ## 36. Client Model
 
-Understand whether the selected client object/pool is safe for:
-
-``` text
-threads
-async tasks
-process forks
-```
-
-Do not assume one client instance can be shared across all execution
-models.
+A standard synchronous pooled Redis client can be shared across threads for ordinary commands. Keep Pipeline, PubSub and single-connection clients local to their owner. Use redis.asyncio for async request paths. Keep its pool within one event loop, await client.aclose() and explicitly close an externally owned async pool after borrowers finish.
 
 ------------------------------------------------------------------------
 
@@ -769,18 +586,7 @@ Count actual pools, not only pods.
 
 ## 40. Protect Pool
 
-A semaphore or bounded worker queue can prevent application concurrency
-from overwhelming the Redis pool.
-
-Concept:
-
-``` text
-incoming work
-   |
-bounded concurrency
-   |
-Redis pool
-```
+Bound active workers and pending admissions before checkout. A semaphore caps concurrent holders while its waiter count can still grow. Pair it with a small queue or immediate rejection. Release permits in a finally block. Record rejected work separately from Redis errors.
 
 ------------------------------------------------------------------------
 
@@ -788,21 +594,7 @@ Redis pool
 
 ## 41. Latency Decomposition
 
-Application Redis latency can include:
-
-``` text
-pool wait
-+
-connect/reconnect
-+
-network
-+
-Redis execution
-+
-response transfer
-```
-
-Server latency alone does not explain the whole request.
+Trace queue delay, wait for a pool slot, connection setup, command exchange, parsing and any backoff. Time spent inside get_connection() may include connecting and checking the socket after a slot becomes available. Label it checkout duration unless queue wait is instrumented separately. Avoid adding overlapping spans twice.
 
 ------------------------------------------------------------------------
 
@@ -886,26 +678,9 @@ Exact Redis Enterprise metrics depend on version and deployment.
 
 ## 46. Fleet Connections
 
-Calculate:
+For each service and workload class, multiply peak overlapping instances by processes per instance, pools per process and slots per pool. Sum these contributions per endpoint. For per-node pools include every contacted node, respecting any client-wide cap. Add dedicated listeners, monitoring, administrators and other clients exactly once. Keep reserve capacity for incident response.
 
-``` text
-maximum_connections
-=
-application_instances
-×
-processes_per_instance
-×
-max_pool_size
-```
-
-Then add:
-
-``` text
-administration
-monitoring
-background workers
-other services
-```
+Compare the total with the database connection allowance, proxy distribution and file descriptor limits on each side. Lazy creation means the configured maximum may exceed the observed open count.
 
 ------------------------------------------------------------------------
 
@@ -913,23 +688,9 @@ other services
 
 ## 47. Workload
 
-Suppose:
+Twenty pods with four processes and 25 ordinary slots each can open 2,000 connections. Allow five extra pods during rollout and two dedicated consumer slots per process. Peak application demand becomes 25 × 4 × (25 + 2) = 2,700. Add 100 other clients and reserve 200 slots. The endpoint needs a budget of at least 3,000 for this scenario.
 
-``` text
-20 pods
-4 worker processes/pod
-25 max connections/process
-```
-
-Potential:
-
-``` text
-20 × 4 × 25
-=
-2,000 connections
-```
-
-Review whether the workload actually needs that concurrency.
+Verify the actual maximum overlap, including terminating replicas and autoscaling. Load-test the smallest pool that meets latency and throughput targets.
 
 ------------------------------------------------------------------------
 
@@ -937,52 +698,15 @@ Review whether the workload actually needs that concurrency.
 
 ## 48. Objectives
 
-You will:
-
-1.  create a pooled client;
-2.  inspect reuse;
-3.  compare pooled vs. connection-per-operation behavior;
-4.  configure timeouts;
-5.  reproduce pool exhaustion;
-6.  implement bounded pool wait;
-7.  test bounded retries;
-8.  test backoff/jitter;
-9.  simulate connection failure;
-10. simulate reconnect pressure;
-11. measure client latency;
-12. clean up safely.
+Run the offline deadline exercise first. The optional live lab measures pooled PING calls, executes a four-command pipeline, holds both slots, observes a failed third checkout and checks recovery. It makes no key changes. Keep stress and network failure scenarios in a simulator unless separately approved for an isolated test.
 
 ------------------------------------------------------------------------
 
 ## 49. Prerequisites
 
-``` bash
-python -m pip install redis
-```
+Use Python 3 with assertions enabled for §55. The live example targets the synchronous redis-py 8.2.1 API. Use an approved pinned environment and verify compatibility with the deployed client. Confirm the disposable database endpoint, two available connection slots and permission for connection setup and PING. The endpoint must support password authentication over server-verified TLS. Skip this example if mutual TLS or another identity provider is required until the connection setup is adapted.
 
-Windows CMD:
-
-``` cmd
-set REDIS_HOST=localhost
-set REDIS_PORT=6379
-set REDIS_PASSWORD=
-```
-
-PowerShell:
-
-``` powershell
-$env:REDIS_HOST="localhost"
-$env:REDIS_PORT="6379"
-$env:REDIS_PASSWORD=""
-```
-
-Linux/macOS:
-
-``` bash
-export REDIS_HOST=localhost
-export REDIS_PORT=6379
-export REDIS_PASSWORD=''
-```
+Provide REDIS_HOST as the certificate-matching DNS name, REDIS_PORT as the database port, REDIS_CA as the trusted CA file and REDIS_USER as the scoped username. Supply the password only at the secure prompt. Do not print credentials, connection URLs or raw exceptions. The short lab timeouts are illustrative.
 
 ------------------------------------------------------------------------
 
@@ -990,89 +714,92 @@ export REDIS_PASSWORD=''
 
 ## 50. Create `chapter26_pool_lab.py`
 
-``` python
+With an explicit pool, configure TLS, timeouts and retries on the pool. The context managers drain workers and release each successful checkout even when the next one fails.
+
+```python
 import os
-import random
-import threading
-import time
-
-import redis
-
-HOST = os.getenv("REDIS_HOST", "localhost")
-PORT = int(os.getenv("REDIS_PORT", "6379"))
-PASSWORD = os.getenv("REDIS_PASSWORD") or None
-
-pool = redis.BlockingConnectionPool(
-    host=HOST,
-    port=PORT,
-    password=PASSWORD,
-    decode_responses=True,
-    max_connections=4,
-    timeout=1,
-    socket_connect_timeout=1,
-    socket_timeout=1,
-)
-
-r = redis.Redis(
-    connection_pool=pool,
-)
-
-KEY = "tutorial:chapter26:counter"
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
+from getpass import GetPassWarning, getpass
+from time import monotonic
+from warnings import catch_warnings, simplefilter
 
 
-def operation(worker_id):
-    start = time.perf_counter()
+def exercise(client, pool, pool_error):
+    def ping(_):
+        start = monotonic()
+        if client.ping() is not True:
+            raise RuntimeError("Unexpected PING")
+        return round(1000 * (monotonic() - start), 2)
 
+    print("First PING ms", ping(0))
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        print("Four pooled PINGs ms", list(workers.map(ping, range(4))))
+    with client.pipeline(transaction=False) as batch:
+        for _ in range(4):
+            batch.ping()
+        if batch.execute() != [True] * 4:
+            raise RuntimeError("Unexpected batch")
+
+    with ExitStack() as held:
+        for _ in range(2):
+            conn = pool.get_connection()
+            held.callback(pool.release, conn)
+        start = monotonic()
+        try:
+            extra = pool.get_connection()
+        except pool_error:
+            elapsed = monotonic() - start
+            if elapsed < 0.24:
+                raise RuntimeError("Early checkout failure")
+            print("Third checkout failed after ms", round(elapsed * 1000, 2))
+        else:
+            pool.release(extra)
+            raise RuntimeError("Unexpected extra slot")
+    print("Recovery PING ms", ping(0))
+
+
+def main():
+    import redis
+    from redis.backoff import NoBackoff
+    from redis.connection import SSLConnection
+    from redis.retry import Retry
+
+    host, port = os.environ["REDIS_HOST"], int(os.environ["REDIS_PORT"])
+    user, ca = os.environ["REDIS_USER"], os.environ["REDIS_CA"]
+    if not (host and user and ca and 1 <= port <= 65535):
+        raise ValueError("Invalid configuration")
+    if not sys.stdin.isatty() or not sys.stderr.isatty():
+        raise RuntimeError("Secure terminal required")
+    target = f"DISPOSABLE POOL LAB {host}:{port}"
+    if input(f"Verify ticket and database, then type {target}: ") != target:
+        raise RuntimeError("Target not confirmed")
+    with catch_warnings():
+        simplefilter("error", category=GetPassWarning)
+        password = getpass("Redis password: ")
+    if not password:
+        raise ValueError("Missing credential")
+    pool = redis.BlockingConnectionPool(
+        connection_class=SSLConnection, host=host, port=port,
+        username=user, password=password, ssl_ca_certs=ca,
+        ssl_cert_reqs="required", ssl_check_hostname=True,
+        max_connections=2, timeout=0.25,
+        socket_connect_timeout=1, socket_timeout=1,
+        retry=Retry(NoBackoff(), 0), health_check_interval=0,
+    )
     try:
-        value = r.incr(KEY)
-
-        elapsed = (
-            time.perf_counter()
-            - start
-        )
-
-        print(
-            worker_id,
-            "OK",
-            value,
-            f"{elapsed:.4f}s",
-        )
-
-    except redis.RedisError as exc:
-        elapsed = (
-            time.perf_counter()
-            - start
-        )
-
-        print(
-            worker_id,
-            "ERROR",
-            type(exc).__name__,
-            f"{elapsed:.4f}s",
-        )
+        with redis.Redis(connection_pool=pool) as client:
+            exercise(client, pool, redis.exceptions.ConnectionError)
+    finally:
+        pool.disconnect()
 
 
 if __name__ == "__main__":
-    print("PING:", r.ping())
-
-    threads = []
-
-    for i in range(20):
-        t = threading.Thread(
-            target=operation,
-            args=(i,),
-        )
-
-        threads.append(t)
-        t.start()
-
-    for t in threads:
-        t.join()
-
-    print(
-        "Final:",
-        r.get(KEY),
-    )
+    try:
+        main()
+    except Exception as error:
+        raise SystemExit(f"Inconclusive: {type(error).__name__}") from None
 ```
 
 ------------------------------------------------------------------------
@@ -1081,22 +808,9 @@ if __name__ == "__main__":
 
 ## 51. Execute
 
-``` bash
-python chapter26_pool_lab.py
-```
+On the approved target run `python chapter26_pool_lab.py`. Expect a first PING measurement, four worker timings, a third checkout failure around 250 ms and a successful recovery PING. Four additional pipeline replies are checked internally. Unexpected output or a failure before recovery makes the run inconclusive.
 
-Observe:
-
-``` text
-connection reuse
-bounded pool
-operation latency
-```
-
-With fast local Redis, the pool may not visibly exhaust because
-operations complete quickly.
-
-The next lab intentionally holds connections.
+Correlate with connection creation counters on the isolated endpoint. Compare ten explicit PING commands with up to two simultaneously occupied slots. The slot cap cannot prevent socket replacement after disconnects. Timing alone cannot prove reuse.
 
 ------------------------------------------------------------------------
 
@@ -1104,51 +818,7 @@ The next lab intentionally holds connections.
 
 ## 52. Hold Connections
 
-Use a disposable test script:
-
-``` python
-def hold_connection(worker_id):
-    conn = None
-
-    try:
-        conn = pool.get_connection()
-
-        print(
-            worker_id,
-            "acquired",
-        )
-
-        time.sleep(3)
-
-    except Exception as exc:
-        print(
-            worker_id,
-            "failed",
-            type(exc).__name__,
-            str(exc),
-        )
-
-    finally:
-        if conn is not None:
-            pool.release(conn)
-```
-
-Start more workers than:
-
-``` text
-max_connections
-```
-
-Expected:
-
-``` text
-some acquire
-others wait
-some may hit bounded pool timeout
-```
-
-Use the client-library API appropriate to your deployed redis-py
-version; connection-pool internals can change between versions.
+Both checkouts complete before the third begins. No worker can release either held slot during the timed attempt. The 250 ms timeout applies to the slot queue. The 240 ms lower check allows measurement tolerance. Record excessive delays and investigate scheduling or other blocking. The caught exception alone cannot identify saturation outside this controlled setup.
 
 ------------------------------------------------------------------------
 
@@ -1179,24 +849,7 @@ Measure pool wait separately.
 
 ## 54. Comparison
 
-In a disposable environment, compare:
-
-``` text
-reuse one pooled Redis client
-```
-
-against repeatedly constructing/closing new connections.
-
-Measure:
-
-``` text
-total time
-connections created
-CPU
-latency
-```
-
-Do not use connection-per-request as a production benchmark pattern.
+Model ten sequential operations on healthy sockets. A single reused connection needs one initial handshake. A fresh connection for each operation needs ten. For a measured comparison use approved isolated telemetry and separate DNS, TCP, TLS and authentication costs. Do not infer TLS cost by disabling certificate checks.
 
 ------------------------------------------------------------------------
 
@@ -1204,49 +857,57 @@ Do not use connection-per-request as a production benchmark pattern.
 
 ## 55. Bounded Retry
 
-``` python
-def redis_get_with_retry(
-    client,
-    key,
-    max_attempts=3,
-    base_delay=0.05,
-):
-    last_error = None
+Save as `retry26.py` and run `python retry26.py`. This offline example accepts only an explicitly classified read failure. Its injected clock and maximum jitter make the test deterministic. The 20 ms reserve is a teaching assumption.
 
-    for attempt in range(
-        1,
-        max_attempts + 1,
-    ):
+```python
+from random import uniform
+from time import monotonic, sleep
+
+
+class TransientRead(Exception):
+    """Only for a classified, replay-safe read failure."""
+
+
+def read_with_budget(read, deadline, *, clock=monotonic, pause=sleep, jitter=uniform):
+    reserve = 0.020
+    for attempt in range(3):
+        remaining = deadline - clock()
+        if remaining < reserve:
+            raise TimeoutError("Insufficient budget")
         try:
-            return client.get(key)
+            value = read(remaining)
+        except TransientRead:
+            if attempt == 2:
+                raise
+            delay = jitter(0, 0.010 * 2**attempt)
+            if deadline - clock() < delay + reserve:
+                raise TimeoutError("No retry budget") from None
+            pause(delay)
+        else:
+            if clock() >= deadline:
+                raise TimeoutError("Late read")
+            return value
 
-        except (
-            redis.ConnectionError,
-            redis.TimeoutError,
-        ) as exc:
-            last_error = exc
 
-            if attempt == max_attempts:
-                break
+if __name__ == "__main__":
+    now = [0.0]
+    budgets = []
 
-            cap = min(
-                base_delay
-                * (2 ** (attempt - 1)),
-                0.5,
-            )
+    def advance(seconds):
+        now[0] += seconds
 
-            time.sleep(
-                random.uniform(
-                    cap / 2,
-                    cap,
-                )
-            )
+    def fake_read(remaining):
+        budgets.append(round(remaining, 3))
+        advance(0.005)
+        if len(budgets) < 3:
+            raise TransientRead()
+        return b"ok"
 
-    raise last_error
+    result = read_with_budget(fake_read, 0.100, clock=lambda: now[0],
+                              pause=advance, jitter=lambda low, high: high)
+    assert budgets == [0.100, 0.085, 0.060] and result == b"ok"
+    print("Read succeeded after three attempts", budgets)
 ```
-
-Only retry errors and operations that are safe for your application
-semantics.
 
 ------------------------------------------------------------------------
 
@@ -1254,22 +915,9 @@ semantics.
 
 ## 56. Better Pattern
 
-A retry loop should stop when the overall operation deadline is
-exhausted.
+Expect remaining budgets of 100, 85 and 60 ms. The three reads each take 5 ms and the two sleeps take 10 and 20 ms. Total elapsed time is 45 ms. The helper rejects a late result and rechecks time after sleeping.
 
-Concept:
-
-``` text
-deadline = now + request_budget
-
-before each attempt:
-    remaining = deadline - now
-
-if remaining <= 0:
-    stop
-```
-
-Do not allow retry policy to exceed the caller's deadline.
+A real adapter must honor the remaining time and map only known transient, replay-safe failures to TransientRead. Passing a number to the adapter cannot interrupt synchronous redis-py I/O. Avoid changing shared pool timeouts per request.
 
 ------------------------------------------------------------------------
 
@@ -1277,25 +925,7 @@ Do not allow retry policy to exceed the caller's deadline.
 
 ## 57. Compare Round Trips
 
-``` python
-pipe = r.pipeline(
-    transaction=False
-)
-
-for i in range(100):
-    pipe.set(
-        f"tutorial:chapter26:pipeline:{i}",
-        i,
-    )
-
-results = pipe.execute()
-
-print(
-    len(results),
-)
-```
-
-Keep batch size bounded.
+The live exercise sends four PINGs in a nontransactional pipeline. Compare their four ordered replies with four individual calls. The worker timings include concurrent scheduling, so use a separate sequential baseline for a latency comparison. Do not assume one TCP packet or a fourfold speedup.
 
 ------------------------------------------------------------------------
 
@@ -1303,24 +933,7 @@ Keep batch size bounded.
 
 ## 58. Simple Check
 
-``` python
-start = time.perf_counter()
-
-ok = r.ping()
-
-elapsed = (
-    time.perf_counter()
-    - start
-)
-
-print(
-    ok,
-    elapsed,
-)
-```
-
-Do not interpret one successful `PING` as proof that every application
-workload is healthy.
+Compare the first and recovery PING. Success confirms one permitted exchange. It cannot demonstrate write privileges, durability, healthy shards or the latency of a real workload.
 
 ------------------------------------------------------------------------
 
@@ -1328,26 +941,7 @@ workload is healthy.
 
 ## 59. Disposable Environment Only
 
-Create many client objects concurrently and force them to connect.
-
-Observe:
-
-``` text
-connection creation rate
-Redis connected clients
-CPU
-latency
-```
-
-Then repeat with:
-
-``` text
-shared/reused pools
-staggered startup
-bounded connection creation
-```
-
-Do not intentionally generate connection storms against production.
+Model 100 pods with four processes each opening two connections. Simultaneous startup could initiate 800 connections in one wave. Ten equal batches cap each modeled wave at 80 if batches do not overlap. Include reconnects, apply jitter and cap concurrent dials. Confirm rates with deployment telemetry.
 
 ------------------------------------------------------------------------
 
@@ -1355,131 +949,61 @@ Do not intentionally generate connection storms against production.
 
 ## 60. Failure 1 --- Pool Too Small
 
-Use:
-
-``` text
-max_connections = 1
-```
-
-with concurrent work.
-
-Observe:
-
-``` text
-pool wait
-timeouts
-```
+For §§60–69 use a fake transport and virtual time. Model one slot held for 300 ms with a 250 ms queue timeout. A simultaneous second borrower must time out before release. Confirm that a later borrower can acquire.
 
 ------------------------------------------------------------------------
 
 ## 61. Failure 2 --- Pool Too Large
 
-In an isolated environment, configure many clients each with a large
-pool and force connections open.
-
-Observe total connection count.
-
-This demonstrates fleet multiplication.
+Recalculate §47 with 50 ordinary slots. Application capacity rises to 5,200 before other clients and reserve. Flag the excess over the previous budget without opening sockets.
 
 ------------------------------------------------------------------------
 
 ## 62. Failure 3 --- Unbounded Wait
 
-Compare a bounded blocking pool with a design that can wait excessively.
-
-Observe application thread/task accumulation.
+Model ten arrivals per second and zero releases for five seconds. An unbounded queue accumulates 50 waiters. With a queue cap of five and no timeouts, 45 arrivals are rejected. Add finite waits and count expirations separately.
 
 ------------------------------------------------------------------------
 
 ## 63. Failure 4 --- Redis Unavailable
 
-Stop or isolate Redis in a disposable environment.
-
-Observe:
-
-``` text
-connect timeout
-operation timeout
-retry count
-total request duration
-```
+Inject a connection failure before command dispatch and a response timeout after dispatch. Record the phase, elapsed budget and retry count. Only the latter case may have applied that command.
 
 ------------------------------------------------------------------------
 
 ## 64. Failure 5 --- Retry Storm
 
-Run many clients with immediate repeated retry.
-
-Observe request amplification.
-
-Then add:
-
-``` text
-retry cap
-backoff
-jitter
-```
+Model 100 callers with three attempts each. Immediate retries can concentrate 300 attempts. Backoff and jitter spread attempts. A retry budget or shedding reduces their count.
 
 ------------------------------------------------------------------------
 
 ## 65. Failure 6 --- Connection Storm
 
-Start many application workers simultaneously.
-
-Observe connection creation spike.
-
-Then stagger startup.
+Repeat §59 with half the processes starting simultaneously. Expect up to 400 initial dials in that wave. Compare with the staggered schedule.
 
 ------------------------------------------------------------------------
 
 ## 66. Failure 7 --- Slow Redis Response
 
-Use a safe lab method to introduce network/server delay.
-
-Observe:
-
-``` text
-connections remain busy longer
-pool occupancy rises
-pool wait rises
-```
-
-This demonstrates why server latency can become pool exhaustion.
+Keep throughput at 500 checkouts/s and increase mean hold time from 2 to 20 ms. Mean demand rises from one to ten slots. With a cap of four, this rate cannot be sustained at the longer hold time. Record shedding or queue growth.
 
 ------------------------------------------------------------------------
 
 ## 67. Failure 8 --- Ambiguous Write
 
-In a controlled test, reason through a connection loss after a write may
-have reached Redis but before the response is observed.
-
-Verify the application does not blindly retry a duplicate-sensitive
-operation.
+Have a fake server apply one increment and drop the reply. Require one dispatch and an unknown result. Reconcile the operation ID before any replay. Never pass writes into the read helper.
 
 ------------------------------------------------------------------------
 
 ## 68. Failure 9 --- DNS / Endpoint Failure
 
-In a disposable environment, point the client at an invalid endpoint or
-temporarily break name resolution.
-
-Observe:
-
-``` text
-resolution/connect failure
-retry behavior
-deadline
-```
+Inject a resolver delay longer than the request deadline. Verify no further attempts start once the delay completes. Record overshoot separately from socket timeouts.
 
 ------------------------------------------------------------------------
 
 ## 69. Failure 10 --- Recovery Reconnect Wave
 
-Restore Redis/network after many clients have been failing.
-
-Observe whether all clients reconnect/retry simultaneously.
-
-Use jitter and bounded recovery behavior.
+Restore the simulated endpoint after all clients fail. Compare peak dial attempts per second and time to steady throughput with synchronized and staggered retries. Include a cap on concurrent connection creation.
 
 ------------------------------------------------------------------------
 
@@ -1725,6 +1249,8 @@ Sync or async:
 Pods/instances:
 Processes per pod:
 Threads/tasks:
+Deployment overlap and per-node caps:
+Pool ownership and shutdown order:
 Pools per process:
 Max pool size:
 Pool wait timeout:
@@ -1752,29 +1278,17 @@ Owner:
 
 ## 84. Worksheet
 
-``` text
-Pods:
-Processes/pod:
-Pools/process:
-Max connections/pool:
-Application maximum:
-Monitoring connections:
-Admin connections:
-Other-service connections:
-Redis connection capacity:
-Reserved headroom:
-```
+Use one row per independent pool group. Record peak overlap, processes, pool count, slots, endpoint and any node multiplier.
 
-Calculate:
+| Group | Calculation | Slots |
+|---|---|---:|
+| Ordinary | 25 × 4 × 25 | 2,500 |
+| Consumers | 25 × 4 × 2 | 200 |
+| Other connections | Inventory | 100 |
+| Reserved capacity | Incident allowance | 200 |
+| Required budget | Sum | 3,000 |
 
-``` text
-fleet maximum
-=
-pods
-× processes
-× pools
-× max pool size
-```
+Subtract the required budget from verified endpoint capacity. A negative result requires a revised deployment or capacity plan.
 
 ------------------------------------------------------------------------
 
@@ -1869,6 +1383,7 @@ deadline permits it
 -   [ ] HPA connection multiplication reviewed.
 -   [ ] Client metrics available.
 -   [ ] Redis-side connected-client capacity reviewed.
+-   [ ] Shutdown and partial checkout cleanup verified.
 -   [ ] Production runbooks validated.
 
 ------------------------------------------------------------------------
@@ -1951,42 +1466,7 @@ You should be able to answer:
 
 # 92. Lab Cleanup
 
-Discover:
-
-``` bash
-redis-cli --scan --pattern 'tutorial:chapter26:*'
-```
-
-Delete only confirmed Chapter 26 training keys in bounded batches with
-`UNLINK`.
-
-Examples:
-
-``` redis
-UNLINK tutorial:chapter26:counter
-```
-
-For pipeline-generated keys, discover them first:
-
-``` bash
-redis-cli --scan --pattern 'tutorial:chapter26:pipeline:*'
-```
-
-Then remove only confirmed training keys in bounded batches.
-
-Do not use:
-
-``` redis
-KEYS tutorial:chapter26:*
-FLUSHDB
-FLUSHALL
-```
-
-against a shared or production database.
-
-Close/disconnect disposable lab clients after testing. Do not
-intentionally generate connection storms against shared or production
-Redis.
+No keys are created. The executor drains work, the pipeline context releases resources and ExitStack returns borrowed connections. The client exits before the owner disconnects the pool. Verify the isolated connection count returns to baseline, account for monitoring traffic and remove temporary credentials according to the lab procedure. No key scan or deletion is required.
 
 ------------------------------------------------------------------------
 
@@ -2025,31 +1505,22 @@ Redis.
 
 # 94. References
 
-Validate exact connection-pool, timeout, retry, TLS, DNS, and failover
-behavior against the Redis, Redis Enterprise, and client-library
-versions deployed.
+- [redis-py connection options](https://redis.readthedocs.io/en/stable/connections.html)
+- [Pool and SSLConnection implementation](https://redis.readthedocs.io/en/stable/_modules/redis/connection.html)
+- [Redis client ownership and shutdown](https://redis.readthedocs.io/en/stable/_modules/redis/client.html)
+- [Retry helpers](https://redis.readthedocs.io/en/stable/retry.html)
+- [Production client configuration](https://redis.io/docs/latest/develop/clients/redis-py/produsage/)
+- [Pipelines and transactions](https://redis.io/docs/latest/develop/clients/redis-py/transpipe/)
+- [Redis Software database endpoints](https://redis.io/docs/latest/operate/rs/databases/connect/)
+- [redis-py connection and TLS examples](https://redis.io/docs/latest/develop/clients/redis-py/connect/)
+- [Thread safety and advanced features](https://redis.readthedocs.io/en/stable/advanced_features.html)
+- [Async client lifecycle](https://redis.readthedocs.io/en/stable/examples/asyncio_examples.html)
+- [PING](https://redis.io/docs/latest/commands/ping/)
+- [Python socket behavior](https://docs.python.org/3/library/socket.html)
+- [Python monotonic clocks](https://docs.python.org/3/library/time.html)
+- [Redis pipelining](https://redis.io/docs/latest/develop/using-commands/pipelining/)
 
-Recommended official documentation areas:
-
--   Redis client connections
--   Redis pipelining
--   Redis Pub/Sub
--   Redis blocking commands
--   Redis latency monitoring
--   Redis Enterprise database endpoints
--   Redis Enterprise TLS
--   Redis Enterprise high availability/failover
--   Redis Enterprise monitoring
--   redis-py connection pools
--   redis-py `BlockingConnectionPool`
--   redis-py timeouts
--   redis-py retries
--   redis-py pipelines
-
-Connection management should be tested as part of production capacity
-engineering. A healthy Redis deployment can still fail application SLOs
-when pool sizing, timeouts, retries, connection creation, or recovery
-behavior are poorly bounded.
+Continue to [Chapter 27 — Redis Pipelining, Batching & High-Throughput Command Engineering](27-redis-pipelining-batching-high-throughput-command-engineering.md).
 
 ------------------------------------------------------------------------
 
