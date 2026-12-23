@@ -1,12 +1,12 @@
 # Chapter 062 — PostgreSQL Logical Backups with pg_dump, pg_restore and pg_dumpall
 
-**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status:** Authored; runtime validation pending
+**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status:** Static review complete · Live execution pending
 
 ## 1. Mission and scope
 
 Design, execute, inspect and validate logical backups with `pg_dump`, `pg_restore` and `pg_dumpall`. Recover databases, schemas and tables without confusing logical exports with physical backups or point-in-time recovery. Follows [Chapter 061 — Backup Strategy, RPO and RTO](061-postgresql-backup-strategy-rpo-and-rto-fundamentals.md).
 
-A logical dump captures a consistent snapshot of database objects and data according to selected options. It does **not** include the entire PostgreSQL cluster's physical files or provide continuous WAL replay. `pg_dump` covers **one database**, not cluster-wide roles or tablespaces; capture globals separately.
+A pg_dump export represents a consistent snapshot of the selected database data. It cannot replay WAL to a later instant. pg_dumpall invokes pg_dump for individual databases, so their snapshots can differ. If an operation spans databases, quiesce writes or reconcile across those snapshots. Sequence changes can also advance independently of transaction rollback.
 
 ## 2. Tool comparison
 
@@ -17,7 +17,7 @@ A logical dump captures a consistent snapshot of database objects and data accor
 | `pg_dumpall` | All databases or cluster globals | Plain SQL | `psql` |
 | `pg_basebackup` | Physical cluster files | Physical backup | Physical recovery procedure, not `pg_restore` |
 
-**Version rule:** use a `pg_dump` client at least as new as the source server's major version, and confirm target-server compatibility. Dumps are generally intended for newer PostgreSQL targets, not guaranteed backward compatibility. Extensions, collations, ownership and privileges need separate checks.
+Use PostgreSQL 18 tools throughout this PostgreSQL 18 lab. pg_dump refuses newer server majors and has a finite range of supported older versions. Test the exact source, dump client, restore client and target combination. Loading into an older server can fail. Inventory extension packages, collation providers, roles, tablespaces and database settings separately.
 
 ## 3. Archive formats
 
@@ -28,64 +28,77 @@ A logical dump captures a consistent snapshot of database objects and data accor
 | Directory | `-Fd` | Parallel dump (`-j`), flexible restore | Directory of multiple files; protect whole set |
 | Tar | `-Ft` | Single archive, portable | No parallel restore; less flexible than custom/directory |
 
-**Parallelism:** `pg_dump -j` is supported with directory format; `pg_restore -j` supports custom and directory archives. Parallel workers open additional database connections and consume CPU/I/O; size against the connection budget.
+**Parallelism:** `pg_dump -j` is supported with directory format; `pg_restore -j` supports custom and directory archives. A directory dump with four workers opens five source connections. Reserve slots and I/O capacity accordingly. Parallel restore needs a regular archive file or directory and cannot run in a single transaction. A partial failure can leave committed objects. Discard the disposable target after preserving evidence and start again with a fresh database.
 
-## 4. Production-safe backup commands
+## 4. Choosing a backup format
 
-PowerShell examples assume PostgreSQL binaries are on PATH and authentication is configured securely (service file, protected password file, or interactive prompt; never commit passwords).
+The following PowerShell examples illustrate a separate application export. For the synthetic drill use the runner in Section 10. Configure protected libpq services with verified TLS, private password files and fixed endpoints. Use a new empty private directory for each run. Review stderr even when the exit code is zero.
 
-```powershell
-# Single database custom-format archive
-pg_dump -h localhost -p 5432 -U backup_user -d appdb -Fc -f .\backups\appdb.dump
+~~~powershell
+$ErrorActionPreference = 'Stop'
+function Invoke-Ch062Tool {
+    param([string]$Tool, [string[]]$Arguments)
+    & $Tool @Arguments
+    if ($LASTEXITCODE -ne 0) { throw "$Tool failed with exit code $LASTEXITCODE" }
+}
+if (-not $env:PRIVATE_DIR) { throw 'Set PRIVATE_DIR to a protected existing directory' }
+$run = Join-Path $env:PRIVATE_DIR ([guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $run | Out-Null
+$archive = Join-Path $run 'appdb.dump'
+$directory = Join-Path $run 'appdb.dir'
+$plain = Join-Path $run 'appdb.sql'
+$source = 'service=appdb_backup'
+Invoke-Ch062Tool 'pg_dump' @('-w','-d',$source,'-Fc','-f',$archive)
+Invoke-Ch062Tool 'pg_dump' @('-w','-d',$source,'-Fd','-j','4','-f',$directory)
+Invoke-Ch062Tool 'pg_dump' @('-w','-d',$source,'-Fp','-f',$plain)
+~~~
 
-# Directory archive, four parallel dump workers
-pg_dump -h localhost -U backup_user -d appdb -Fd -j 4 -f .\backups\appdb.dir
+These are independent backups with separate snapshot times. Select the format needed. Directory format creates its own output directory. Avoid concurrent schema changes during export. Each parallel worker needs access to the same objects.
 
-# Plain SQL (restore with psql, not pg_restore)
-pg_dump -h localhost -U backup_user -d appdb -Fp -f .\backups\appdb.sql
-
-# Cluster globals: roles and tablespace definitions
-pg_dumpall -h localhost -U postgres --globals-only -f .\backups\globals.sql
-```
-
-Backup accounts need privileges to read all intended objects. Row-level security can affect dumping; `pg_dump` normally attempts to bypass RLS and may fail if the role lacks privileges. Validate roles and RLS expectations before backup. For globals, use an appropriately authorized account and restrict access to the output because it may contain sensitive role metadata.
+By default pg_dump sets row_security to off. That setting causes an error if a policy would filter the dump and the role cannot bypass RLS. It does not grant access. Using --enable-row-security can intentionally export only visible rows. Label such a copy as partial and test restore privileges and policies separately.
 
 ## 5. Inspect before restoring
 
-```powershell
-pg_restore -l .\backups\appdb.dump
-pg_restore --schema-only -f .\backups\schema-preview.sql .\backups\appdb.dump
-```
+~~~powershell
+Invoke-Ch062Tool 'pg_restore' @('--list',$archive)
+Invoke-Ch062Tool 'pg_restore' @('--schema-only','--file',(Join-Path $run 'schema.sql'),$archive)
+Get-FileHash -LiteralPath $archive -Algorithm SHA256
+~~~
 
-The archive table of contents (TOC) supports selective restore with `-L`. Review dependencies before excluding objects. `--schema-only` is not a substitute for data verification.
+A readable table of contents (TOC) confirms the index can be read. Check extensions, schema objects, table data, sequence values, constraints, owners and ACL entries. A schema preview omits data. A complete SQL review can use pg_restore with --file and no database connection. Treat every dump as executable input. Partial restores can still execute code selected by the source administrator. Never restore an untrusted archive into a privileged or network-connected environment.
 
 ## 6. Restore patterns
 
-```powershell
-# Restore to an existing EMPTY test database
-createdb -h localhost -U postgres appdb_restore
-pg_restore -h localhost -U postgres -d appdb_restore --exit-on-error --verbose .\backups\appdb.dump
+Prepare separate empty databases from template0 for each destination service. Confirm their identities and provision reviewed roles, extension packages and tablespace paths first. Use the PowerShell helper and variables from Section 4.
 
-# Parallel restore from custom archive; test CPU/I/O and connection impact
-pg_restore -h localhost -U postgres -d appdb_restore -j 4 --exit-on-error .\backups\appdb.dump
+~~~powershell
+Invoke-Ch062Tool 'pg_restore' @('-w','-d','service=restore_custom','--exit-on-error','--single-transaction',$archive)
+Invoke-Ch062Tool 'pg_restore' @('-w','-d','service=restore_parallel','--exit-on-error','-j','4',$directory)
+Invoke-Ch062Tool 'psql' @('-X','-w','-v','ON_ERROR_STOP=1','-d','service=restore_plain','-f',$plain)
+~~~
 
-# Restore a plain SQL dump to an empty database
-psql -X -v ON_ERROR_STOP=1 -h localhost -U postgres -d appdb_restore -f .\backups\appdb.sql
-```
+The first restore is atomic for compatible commands. A single transaction can consume substantial lock resources. The other examples can leave partial state. Avoid --clean on existing databases. With --create, pg_restore uses the initial database for setup and restores into the name recorded in the archive. Confirm the actual destination before connecting.
 
-Run each restore example against a **fresh empty database**; do not execute the three examples consecutively against the same populated target. `--clean` and `--create` change/drop objects and must never be used against a live database without explicit approval. `--single-transaction` can make compatible nonparallel restores atomic but may increase lock duration and cannot be combined with parallel jobs.
+### Selective recovery
 
-For a selective table restore:
+pg_dump accepts schema-qualified table patterns. pg_restore expects an unqualified table name and a separate schema filter. Generate a review file first.
 
-```powershell
-pg_restore -h localhost -U postgres -d isolated_restore --table=public.orders --exit-on-error .\backups\appdb.dump
-```
+~~~powershell
+Invoke-Ch062Tool 'pg_restore' @('--schema=public','--table=orders','--file',(Join-Path $run 'orders-review.sql'),$archive)
+~~~
 
-Selective table restores do not automatically guarantee restoration of all dependent schema, extensions, sequences, roles or related data. Prefer restoring the full database into isolation, validating dependencies and then copying only the required data back under a reviewed change.
+Inspect the file and TOC for matching objects. The table filter can omit indexes, constraints, sequence state and other dependencies. A list edited for --use-list also requires dependency review. For an accidental deletion, restore the full database in isolation, validate related data and reconcile the selected rows through a reviewed application change.
 
 ## 7. Roles, ownership and security
 
-- Restore `pg_dumpall --globals-only` output **before** databases when ownership/role fidelity matters; review role names, passwords, privileges and tablespace paths first.
+Use a separately authorized globals service. pg_dumpall ignores a database name in the connection string when choosing its initial database. Specify it with -l.
+
+~~~powershell
+Invoke-Ch062Tool 'pg_dumpall' @('-w','-d','service=globals_inventory','-l','postgres','--globals-only','--no-role-passwords','-f',(Join-Path $run 'globals.sql'))
+~~~
+
+Review and provision required roles, memberships and tablespaces before restoring dependent objects. Never replay the entire globals file blindly. Existing bootstrap roles can collide and tablespace locations may need remapping. With --no-role-passwords, newly restored roles have no password. Plan credential provisioning through an authorized secret workflow and test real logins. Protect the file even without password verifiers.
+
 - `pg_restore --no-owner --no-acl` can simplify isolated migration tests but intentionally changes ownership/grant semantics; it is **not** a production-equivalent restore.
 - Dumps can contain sensitive data. Encrypt in transit and at rest, limit retention, protect keys and audit access.
 - A dump may contain SQL or extension definitions. Treat restores from untrusted sources as executable code; restore into an isolated environment first.
@@ -100,16 +113,10 @@ Validate more than file existence:
 3. Isolated restore without unreviewed errors.
 4. Database schemas, tables, row counts, key business queries and constraints.
 5. Extensions, roles, ownership, grants, sequences, functions and application connectivity.
-6. Timed recovery duration versus RTO and dump age versus RPO.
+6. Verify the recovered snapshot against acknowledged writes and time the entire service recovery through validation and cutover.
 7. Offsite copy and restore credentials independently recoverable.
 
-For a portable artifact checksum on Windows:
-
-```powershell
-Get-FileHash .\backups\appdb.dump -Algorithm SHA256
-```
-
-A checksum only verifies that the artifact matches a recorded digest; it does not prove logical correctness or completeness.
+For directory archives compare a complete manifest of relative paths and file digests. Store the trusted manifest separately. A checksum only verifies that the artifact matches a recorded digest; it does not prove logical correctness or completeness.
 
 ## 9. Operational pitfalls and troubleshooting
 
@@ -126,12 +133,15 @@ A checksum only verifies that the artifact matches a recorded digest; it does no
 
 ## 10. Lab
 
-The [Chapter 062 lab](../labs/062-postgresql-logical-backups-with-pg-dump-pg-restore-and-pg-dumpall-lab.md) provisions a disposable source database, creates custom and directory backups, inspects archives, restores to an isolated target and verifies schema, row counts, constraints and sequence state. The [SQL fixture](../labs/sql/062-fixture.sql) and [verification SQL](../labs/sql/062-verify.sql) are scoped to lab databases.
+The [Chapter 062 lab](../labs/062-postgresql-logical-backups-with-pg-dump-pg-restore-and-pg-dumpall-lab.md) populates a dedicated source schema, creates custom and directory backups, inspects archives, restores into two independent empty target databases and verifies schema, row counts, constraints and sequence state. The [SQL fixture](../labs/sql/062-fixture.sql) and [verification SQL](../labs/sql/062-verify.sql) are scoped to lab databases.
 
 **Acceptance:** valid archive, error-free isolated restore, matching expected data, validated ownership/grants and measured restore duration. **Runtime:** pending.
 
 ## References
 
+- [Sequence functions](https://www.postgresql.org/docs/18/functions-sequence.html)
+- [Privilege checks](https://www.postgresql.org/docs/18/functions-info.html)
+- [psql](https://www.postgresql.org/docs/18/app-psql.html)
 - [PostgreSQL SQL dump](https://www.postgresql.org/docs/18/backup-dump.html)
 - [pg_dump](https://www.postgresql.org/docs/18/app-pgdump.html)
 - [pg_restore](https://www.postgresql.org/docs/18/app-pgrestore.html)
