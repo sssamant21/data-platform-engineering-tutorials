@@ -1,6 +1,6 @@
 # Chapter 25 --- Redis Rate Limiting, Quotas & Traffic Protection
 
-**Status:** Canonical\
+**Status:** Documentation reviewed — live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
 **Part:** Part 2 --- Caching & Application Engineering\
 **Level:** Intermediate → Production Traffic Protection Engineering\
@@ -59,28 +59,9 @@ By the end, you should be able to:
 
 # 2. Core Production Principle
 
-A rate limiter is not just:
+Start with a measurable constraint. If the database can serve 2,000 queries/s, existing traffic consumes 1,100 and recovery needs 300, the new service has 600 queries/s. With three queries per request that leaves 200 requests/s before retries. At 400 ms mean request duration, steady traffic at that rate averages 80 in flight. Set a separate concurrency ceiling and test slow responses and bursts.
 
-``` text
-counter < limit
-```
-
-A production limiter needs:
-
-``` text
-identity
-rate
-window or refill model
-burst policy
-atomic decision
-TTL/state cleanup
-failure behavior
-observability
-capacity
-```
-
-The limit must correspond to the capacity or policy you are actually
-trying to protect.
+Specify who shares the budget, whether attempts or admissions consume it, the reset rule, the allowed burst and the response to uncertain decisions. All three examples charge admissions. Use a separate attempt policy where rejected traffic itself needs limiting.
 
 ------------------------------------------------------------------------
 
@@ -144,21 +125,9 @@ Quota semantics may differ from short-term traffic shaping.
 
 ## 6. Choose the Dimension
 
-Possible dimensions:
+Derive the tenant and user from authenticated context. Normalize the route to a bounded identifier. Trust forwarded IP data only from configured proxies. Never put credentials or raw personal data in keys. Use stable opaque identifiers and encode delimiters so two identities cannot collide or inject a hash tag.
 
-``` text
-user
-tenant
-API key
-IP
-endpoint
-resource
-operation type
-service
-```
-
-Do not create a limiter whose identity can be trivially bypassed or
-whose key cardinality becomes uncontrolled.
+Include policy version, dimension and algorithm in the key. Keep that mapping identical across workers. A version change can grant a fresh budget. Plan migration and rollback before switching.
 
 ------------------------------------------------------------------------
 
@@ -166,23 +135,7 @@ whose key cardinality becomes uncontrolled.
 
 ## 7. Concept
 
-For:
-
-``` text
-limit = 100/minute
-```
-
-create a counter for each minute window.
-
-Conceptual key:
-
-``` text
-ratelimit:user:1001:20261008T2205
-```
-
-Increment each request.
-
-Reject after 100.
+For a limit of 100 admissions per minute, map each timestamp to a UTC interval starting at an exact minute and ending just before the next. Admit the first 100 and reject further requests in that interval. A new interval starts with a fresh budget regardless of when the first request arrived.
 
 ------------------------------------------------------------------------
 
@@ -209,17 +162,7 @@ This may be unacceptable for downstream protection.
 
 ## 9. Cleanup
 
-Rate-limit state should normally expire.
-
-Example:
-
-``` text
-INCR counter
-EXPIRE counter
-```
-
-But performing these as unrelated client commands can create
-race/failure problems.
+Expiry reclaims idle state. If the key itself defines the active period, resetting its TTL on every request can extend the block indefinitely. In the fixed-window lab, the stored interval start determines the reset and TTL only removes old state.
 
 ------------------------------------------------------------------------
 
@@ -245,35 +188,7 @@ Use an atomic pattern for counter initialization and expiration.
 
 ## 11. Lua Pattern
 
-``` lua
-local current = redis.call("INCR", KEYS[1])
-
-if current == 1 then
-    redis.call("PEXPIRE", KEYS[1], ARGV[1])
-end
-
-if current > tonumber(ARGV[2]) then
-    return {0, current}
-end
-
-return {1, current}
-```
-
-Inputs:
-
-``` text
-ARGV[1] = window TTL ms
-ARGV[2] = limit
-```
-
-Return:
-
-``` text
-1 -> allowed
-0 -> rejected
-```
-
-plus current count.
+Section 51 stores the aligned window start and admitted count together. One SET with PX writes both state and expiry. Lua serializes the read, decision and update on the serving primary. A script error can leave earlier writes in place. Validate inputs before mutation and treat errors as unknown decisions.
 
 ------------------------------------------------------------------------
 
@@ -281,19 +196,7 @@ plus current count.
 
 ## 12. Time Bucket
 
-The application can derive the bucket:
-
-``` text
-floor(timestamp / window_size)
-```
-
-and construct:
-
-``` text
-rate:{tenant}:endpoint:bucket
-```
-
-Time-source consistency matters.
+Compute `start_ms = now_ms - (now_ms % window_ms)`. With a 10,000 ms period, 19,999 belongs to the interval starting at 10,000 and 20,000 starts the next. Storing the start in a stable key lets the script choose the interval from Redis TIME without constructing undeclared keys.
 
 ------------------------------------------------------------------------
 
@@ -301,12 +204,7 @@ Time-source consistency matters.
 
 ## 13. Clock Consideration
 
-Distributed application instances may have clock skew.
-
-For algorithms that depend strongly on time, define the trusted time
-source and validate its behavior.
-
-Do not casually mix inconsistent clocks.
+Use a single writable authority for each budget. Redis TIME gives seconds and microseconds. Convert to integer milliseconds inside the script. This removes client clock disagreement. Server time can still jump or change on promotion. The lab rejects detectable regressions against stored timestamps. It cannot detect every clock change, especially after expiry. Monitor clock offsets and test recovery.
 
 ------------------------------------------------------------------------
 
@@ -331,26 +229,7 @@ This reduces boundary-burst behavior.
 
 ## 15. Sorted-Set Concept
 
-Use a sorted set:
-
-``` text
-score = request timestamp
-member = unique request ID
-```
-
-For each request:
-
-``` text
-remove entries older than window
-count current entries
-if below limit:
-    add request
-    allow
-else:
-    reject
-```
-
-These steps should be atomic.
+For a window W at time t, retain accepted events in `(t − W, t]`. Remove scores up to and including the cutoff with ZREMRANGEBYSCORE. Count survivors, then insert one distinct member only when below the cap. Score ties are valid. Five requests can still arrive together under a five-per-window policy.
 
 ------------------------------------------------------------------------
 
@@ -392,17 +271,7 @@ events.
 
 ## 18. Atomic Flow
 
-A bounded script can:
-
-``` text
-remove expired entries
-count active entries
-conditionally add current request
-set TTL
-return decision
-```
-
-Keep window size and cardinality bounded by policy.
+Check cardinality before pruning to bound work on unexpected data. Removing M events from N entries costs O(log N + M). A time limit alone cannot cap M. The lab caps each log at five short members, uses ZADD NX to detect collisions and refreshes expiry only on admission. A collision is never a second admission. A new random ID on retry cannot deduplicate an earlier charge.
 
 ------------------------------------------------------------------------
 
@@ -432,23 +301,9 @@ controlled burst
 
 ## 20. Fields
 
-``` text
-refill rate
-bucket capacity
-request cost
-current tokens
-last refill time
-```
+For capacity B, refill rate r per second and positive cost c, compute `available = min(B, previous + r × elapsed_seconds)`. Admit if available covers c and deduct c. A full bucket can admit up to B units immediately and at most B + r × T units over T seconds.
 
-Example:
-
-``` text
-refill = 10 tokens/sec
-capacity = 50
-cost = 1/request
-```
-
-A quiet client can accumulate up to 50 tokens and then burst.
+The lab uses 1,000 units per token, two units per millisecond and capacity 5,000 units. An empty bucket needs 2,500 ms to fill. A 5,000 ms idle expiry therefore cannot grant an early refill under stable time. Rejections leave the previous timestamp and balance intact so fractional credit accumulates correctly.
 
 ------------------------------------------------------------------------
 
@@ -476,17 +331,7 @@ Set capacity based on downstream tolerance.
 
 ## 22. Request Cost
 
-Not all operations cost the same.
-
-Example:
-
-``` text
-simple lookup = 1 token
-expensive report = 10 tokens
-large export = 25 tokens
-```
-
-Weighted limiting can better represent downstream cost.
+Map trusted operation types to positive costs. A five-token report consumes the entire lab bucket. Reject invalid costs and operations that exceed capacity as configuration errors. Waiting can never make a six-token request fit a five-token bucket.
 
 ------------------------------------------------------------------------
 
@@ -512,12 +357,7 @@ rejection limiter for some use cases.
 
 ## 24. Example
 
-``` text
-user 1001 -> 20 requests/sec
-user 1002 -> 20 requests/sec
-```
-
-This prevents one user from consuming all shared capacity.
+A 20 requests/s limit per user bounds an individual share. Fifty active users can still offer 1,000 requests/s in aggregate. Add a tenant or dependency budget where the combined load matters.
 
 ------------------------------------------------------------------------
 
@@ -542,17 +382,7 @@ Both can apply.
 
 ## 26. Layers
 
-A request may need to satisfy:
-
-``` text
-user limit
-tenant limit
-service/global limit
-dependency limit
-```
-
-Be careful: multiple limiter checks increase Redis work and can require
-atomic design if all limits must be consumed consistently.
+If a user check spends a token and a later tenant check rejects, the first charge remains. Decide whether this is an intentional attempt charge. For all-or-nothing admission, read and validate every budget before charging. Prefer one bounded state update or an authoritative transaction with rollback where partial debits are unacceptable. A script that writes multiple keys can fail after its first mutation.
 
 ------------------------------------------------------------------------
 
@@ -610,17 +440,7 @@ Avoid creating unnecessary hot slots.
 
 ## 30. Response
 
-A rejected request should have defined behavior.
-
-Possible application response:
-
-``` text
-HTTP 429
-retry-after guidance
-clear error code
-```
-
-Do not let clients retry immediately without bounds.
+For an explicit policy denial, return HTTP 429 with an explanation and optional Retry-After. A 429 response must not be cached. A temporary inability to check the policy can warrant HTTP 503. Track unavailable, denied and degraded outcomes separately.
 
 ------------------------------------------------------------------------
 
@@ -628,11 +448,7 @@ Do not let clients retry immediately without bounds.
 
 ## 31. Useful Signal
 
-Where possible, provide an estimate of when capacity becomes available.
-
-This reduces blind retry behavior.
-
-The calculation depends on the limiter algorithm.
+Use delay seconds rounded up. For fixed windows use the time to the next aligned boundary. For a full sliding log use the oldest retained score plus the window minus now. For a bucket use the positive token deficit divided by the refill rate. A 1,200 ms wait becomes `Retry-After: 2`. This estimate reserves no capacity. Calculate it inside the decision if needed. The lab returns remaining units only.
 
 ------------------------------------------------------------------------
 
@@ -699,17 +515,9 @@ traffic.
 
 ## 35. Must Be Explicit
 
-Document per limiter:
+A lost reply can follow a committed charge. Disable automatic replay of mutating decisions. Apply an end-to-end deadline, bounded socket timeouts and a defined response to an unknown result. If exact billing matters, record a unique operation ID and the debit atomically in an authoritative ledger. Redis state alone cannot settle disputed charges.
 
-``` text
-Redis timeout:
-Redis connection failure:
-script error:
-unknown state:
-```
-
-Do not allow accidental client-library behavior to choose the business
-policy.
+Separate transient transport faults from ACL, TLS, policy, corrupt state and script errors. Escalate configuration faults. Never turn every client exception into permission to proceed.
 
 ------------------------------------------------------------------------
 
@@ -717,19 +525,7 @@ policy.
 
 ## 36. Degraded Mode
 
-Some systems use a conservative process-local fallback during Redis
-failure.
-
-Tradeoffs:
-
-``` text
-not globally coordinated
-may preserve partial protection
-requires separate capacity assumptions
-```
-
-Treat it as a deliberate degraded mode, not equivalent to the
-distributed limiter.
+Ten processes each permitting 20 requests/s can admit 200 requests/s in fallback. Autoscaling can increase that total. Bound aggregate exposure using the maximum fleet size, reserve downstream capacity and expire the emergency policy. Where excess admissions are unacceptable, stop instead.
 
 ------------------------------------------------------------------------
 
@@ -843,17 +639,7 @@ Benchmark representative cardinality.
 
 ## 42. Limiter State Must Be Protected
 
-If rate-limit keys are evicted under memory pressure:
-
-``` text
-counter disappears
-client receives fresh budget
-```
-
-That can weaken enforcement.
-
-Review Chapter 17 memory policy and isolate critical limiter state
-appropriately.
+Eviction, restore or a failover that loses an acknowledged debit can grant a fresh budget. Isolate critical state from evictable cache data. With noeviction, plan for write errors when memory is exhausted. Test the deployed replication and routing model. Independent writable regions can each admit against local state. For a hard global budget use one authority or explicitly allocate bounded regional shares.
 
 ------------------------------------------------------------------------
 
@@ -952,52 +738,15 @@ incident.
 
 ## 49. Objectives
 
-You will:
-
-1.  implement fixed-window limiting;
-2.  make counter + TTL atomic;
-3.  reproduce boundary bursts;
-4.  implement sliding-window limiting;
-5.  implement token bucket;
-6.  test burst capacity;
-7.  test weighted requests;
-8.  test per-user/per-tenant limits;
-9.  simulate Redis errors;
-10. test fail-open/fail-closed;
-11. inject hot-key pressure;
-12. clean up safely.
+Run the offline client checks first. The optional Redis exercise uses three isolated keys and 21 decisions. Sections 54–72 describe additional tests. Record the evidence for each as simulated, observed live or pending.
 
 ------------------------------------------------------------------------
 
 ## 50. Prerequisites
 
-``` bash
-python -m pip install redis
-```
+Save the next three files together. The offline checks require Python 3 with assertions enabled. The live exercise requires an approved disposable single-writer endpoint supporting Redis 7+ script effects replication and TIME inside write scripts. Verify compatibility with your Redis Software version.
 
-Windows CMD:
-
-``` cmd
-set REDIS_HOST=localhost
-set REDIS_PORT=6379
-set REDIS_PASSWORD=
-```
-
-PowerShell:
-
-``` powershell
-$env:REDIS_HOST="localhost"
-$env:REDIS_PORT="6379"
-$env:REDIS_PASSWORD=""
-```
-
-Linux/macOS:
-
-``` bash
-export REDIS_HOST=localhost
-export REDIS_PORT=6379
-export REDIS_PASSWORD=''
-```
+Use the [Chapter 11 connection helper](11-ttl-expiration-cache-freshness-engineering.md) as `ttl_connection.py`. Confirm the database, approved redis-py version, CA and hostname verification, bounded timeouts and disabled retries. Scope the lab user to `tutorial:chapter25:*` and the required commands including helper checks, EVAL, TIME, PTTL, STRLEN, GET, SET, ZCARD, ZRANGE, ZREMRANGEBYSCORE, ZADD and PEXPIRE. Check command permissions before running to avoid partial writes.
 
 ------------------------------------------------------------------------
 
@@ -1005,21 +754,62 @@ export REDIS_PASSWORD=''
 
 ## 51. Lua Script
 
-``` lua
-local current = redis.call("INCR", KEYS[1])
+Save as `limiter25.lua`. Pass one key, a mode and an argument. Use a dedicated namespace per mode with trusted writers. The fixed and log policies admit five per ten seconds. Bucket capacity is five tokens with two tokens/s refill. The result contains a 0 or 1 decision followed by remaining requests or thousandths of a token.
 
-if current == 1 then
-    redis.call("PEXPIRE", KEYS[1], ARGV[1])
+```lua
+-- One dedicated key per algorithm and identity. Redis 7+ lab.
+local function invalid() return redis.error_reply("ERR invalid limiter state or input") end
+if #KEYS ~= 1 or #ARGV ~= 2 then return invalid() end
+local key, mode, arg = KEYS[1], ARGV[1], ARGV[2]
+local t = redis.call("TIME")
+local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
+local ttl = redis.call("PTTL", key)
+if ttl == -1 or ttl == 0 then return invalid() end
+
+if mode == "log" then
+    if #arg ~= 32 or not string.match(arg, "^[a-f0-9]+$") then return invalid() end
+    if ttl > 10000 or redis.call("ZCARD", key) > 5 then return invalid() end
+    local newest = redis.call("ZRANGE", key, -1, -1, "WITHSCORES")
+    if #newest > 0 and tonumber(newest[2]) > now then return invalid() end
+    redis.call("ZREMRANGEBYSCORE", key, "-inf", now - 10000)
+    local n = redis.call("ZCARD", key)
+    if n >= 5 then return {0, 0} end
+    if redis.call("ZADD", key, "NX", now, arg) ~= 1 then return invalid() end
+    if redis.call("PEXPIRE", key, 10000) ~= 1 then return invalid() end
+    return {1, 5 - n - 1}
 end
 
-local limit = tonumber(ARGV[2])
-
-if current > limit then
-    return {0, current}
+local function save(stamp, units, life)
+    redis.call("SET", key, string.format("%.0f:%d", stamp, units), "PX", life)
 end
-
-return {1, current}
+local stamp, units
+if ttl ~= -2 then
+    if redis.call("STRLEN", key) > 20 then return invalid() end
+    local s, u = string.match(redis.call("GET", key), "^(%d+):(%d+)$")
+    if not s or #s > 13 or #u > 4 then return invalid() end
+    stamp, units = tonumber(s), tonumber(u)
+    if stamp > now then return invalid() end
+end
+if mode == "fixed" and arg == "1" then
+    local start = now - now % 10000
+    if stamp and (stamp % 10000 ~= 0 or units > 5 or ttl > 20000) then
+        return invalid()
+    end
+    if stamp ~= start then units = 0 end
+    if units == 5 then return {0, 0} end
+    save(start, units + 1, 20000)
+    return {1, 4 - units}
+end
+if mode ~= "bucket" or not string.match(arg, "^[1-5]$") then return invalid() end
+if stamp and (units > 5000 or ttl > 5000) then return invalid() end
+local cost = tonumber(arg) * 1000
+local balance = math.min(5000, (units or 5000) + 2 * (now - (stamp or now)))
+if balance < cost then return {0, balance} end
+save(now, balance - cost, 5000)
+return {1, balance - cost}
 ```
+
+The fixed state lives for 20 seconds so it spans the interval boundary. A missing key initializes fresh state. A persistent key or zero remaining milliseconds triggers a conservative error, including at the expiry edge. The log uses several writes. If insertion succeeds and expiry fails, investigate the exact key before resuming. Do not infer rollback from an error.
 
 ------------------------------------------------------------------------
 
@@ -1027,290 +817,52 @@ return {1, current}
 
 ## 52. Create `chapter25_rate_limit_lab.py`
 
-``` python
-import math
-import os
-import time
-import uuid
+The driver creates a synthetic run prefix. Always unpack the result and test the decision field. Python considers both `[0, 500]` and `(False, 500)` truthy.
 
-import redis
+```python
+from pathlib import Path
+from secrets import token_hex
 
-HOST = os.getenv("REDIS_HOST", "localhost")
-PORT = int(os.getenv("REDIS_PORT", "6379"))
-PASSWORD = os.getenv("REDIS_PASSWORD") or None
-
-r = redis.Redis(
-    host=HOST,
-    port=PORT,
-    password=PASSWORD,
-    decode_responses=True,
-)
-
-FIXED_SCRIPT = """
-local current = redis.call("INCR", KEYS[1])
-
-if current == 1 then
-    redis.call("PEXPIRE", KEYS[1], ARGV[1])
-end
-
-local limit = tonumber(ARGV[2])
-
-if current > limit then
-    return {0, current}
-end
-
-return {1, current}
-"""
-
-SLIDING_SCRIPT = """
-local key = KEYS[1]
-local now = tonumber(ARGV[1])
-local window = tonumber(ARGV[2])
-local limit = tonumber(ARGV[3])
-local member = ARGV[4]
-
-local cutoff = now - window
-
-redis.call(
-    "ZREMRANGEBYSCORE",
-    key,
-    "-inf",
-    cutoff
-)
-
-local count = redis.call(
-    "ZCARD",
-    key
-)
-
-if count >= limit then
-    redis.call(
-        "PEXPIRE",
-        key,
-        window
-    )
-
-    return {0, count}
-end
-
-redis.call(
-    "ZADD",
-    key,
-    now,
-    member
-)
-
-redis.call(
-    "PEXPIRE",
-    key,
-    window
-)
-
-return {1, count + 1}
-"""
-
-TOKEN_BUCKET_SCRIPT = """
-local key = KEYS[1]
-
-local now_ms = tonumber(ARGV[1])
-local refill_per_sec = tonumber(ARGV[2])
-local capacity = tonumber(ARGV[3])
-local cost = tonumber(ARGV[4])
-local ttl_ms = tonumber(ARGV[5])
-
-local values = redis.call(
-    "HMGET",
-    key,
-    "tokens",
-    "last_ms"
-)
-
-local tokens = tonumber(values[1])
-local last_ms = tonumber(values[2])
-
-if not tokens then
-    tokens = capacity
-end
-
-if not last_ms then
-    last_ms = now_ms
-end
-
-local elapsed_ms = math.max(
-    0,
-    now_ms - last_ms
-)
-
-local refill = (
-    elapsed_ms / 1000.0
-) * refill_per_sec
-
-tokens = math.min(
-    capacity,
-    tokens + refill
-)
-
-local allowed = 0
-
-if tokens >= cost then
-    tokens = tokens - cost
-    allowed = 1
-end
-
-redis.call(
-    "HSET",
-    key,
-    "tokens",
-    tokens,
-    "last_ms",
-    now_ms
-)
-
-redis.call(
-    "PEXPIRE",
-    key,
-    ttl_ms
-)
-
-return {
-    allowed,
-    tostring(tokens)
-}
-"""
+SCRIPT = Path(__file__).with_name("limiter25.lua").read_text(encoding="utf-8")
 
 
-def fixed_window(
-    identity,
-    limit=5,
-    window_ms=10000,
-):
-    bucket = int(
-        time.time() * 1000
-    ) // window_ms
-
-    key = (
-        f"tutorial:chapter25:fixed:"
-        f"{identity}:{bucket}"
-    )
-
-    return r.eval(
-        FIXED_SCRIPT,
-        1,
-        key,
-        window_ms + 1000,
-        limit,
-    )
+def decide(client, prefix, mode, cost=1):
+    if mode not in ("fixed", "log", "bucket"):
+        raise ValueError("unknown algorithm")
+    maximum = 5 if mode == "bucket" else 1
+    if type(cost) is not int or not 1 <= cost <= maximum:
+        raise ValueError("invalid cost")
+    arg = token_hex(16) if mode == "log" else str(cost)
+    result = client.eval(SCRIPT, 1, prefix + mode, mode, arg)
+    if (type(result) is not list or len(result) != 2
+            or any(type(x) is not int for x in result)
+            or result[0] not in (0, 1)
+            or not 0 <= result[1] <= (5000 if mode == "bucket" else 5)):
+        raise RuntimeError("invalid decision")
+    return result[0] == 1, result[1]
 
 
-def sliding_window(
-    identity,
-    limit=5,
-    window_ms=10000,
-):
-    now_ms = int(
-        time.time() * 1000
-    )
-
-    key = (
-        f"tutorial:chapter25:sliding:"
-        f"{identity}"
-    )
-
-    member = (
-        f"{now_ms}:{uuid.uuid4()}"
-    )
-
-    return r.eval(
-        SLIDING_SCRIPT,
-        1,
-        key,
-        now_ms,
-        window_ms,
-        limit,
-        member,
-    )
-
-
-def token_bucket(
-    identity,
-    refill_per_sec=2,
-    capacity=5,
-    cost=1,
-):
-    now_ms = int(
-        time.time() * 1000
-    )
-
-    key = (
-        f"tutorial:chapter25:bucket:"
-        f"{identity}"
-    )
-
-    ttl_ms = int(
-        max(
-            60000,
-            (
-                capacity
-                / refill_per_sec
-            )
-            * 2000,
-        )
-    )
-
-    return r.eval(
-        TOKEN_BUCKET_SCRIPT,
-        1,
-        key,
-        now_ms,
-        refill_per_sec,
-        capacity,
-        cost,
-        ttl_ms,
-    )
+def run(client):
+    prefix = "tutorial:chapter25:" + token_hex(16) + ":"
+    print("Synthetic run prefix", prefix)
+    for mode in ("fixed", "log", "bucket"):
+        for _ in range(7):
+            allowed, remaining = decide(client, prefix, mode)
+            print(mode, "allow" if allowed else "deny", remaining)
+        if mode == "log":
+            print("Retained scores", [score for _, score in
+                  client.zrange(prefix + mode, 0, 4, withscores=True)])
 
 
 if __name__ == "__main__":
-    print("PING:", r.ping())
-
-    print()
-    print("FIXED WINDOW")
-
-    for i in range(1, 8):
-        print(
-            i,
-            fixed_window(
-                "user-1001",
-                limit=5,
-                window_ms=10000,
-            ),
-        )
-
-    print()
-    print("SLIDING WINDOW")
-
-    for i in range(1, 8):
-        print(
-            i,
-            sliding_window(
-                "user-2001",
-                limit=5,
-                window_ms=10000,
-            ),
-        )
-
-    print()
-    print("TOKEN BUCKET")
-
-    for i in range(1, 8):
-        print(
-            i,
-            token_bucket(
-                "user-3001",
-                refill_per_sec=2,
-                capacity=5,
-                cost=1,
-            ),
-        )
+    from ttl_connection import connect_approved
+    client = connect_approved("DISPOSABLE LIMITER LAB")
+    try:
+        run(client)
+    except Exception:
+        raise SystemExit("Stop. Decision unknown. Do not replay.") from None
+    finally:
+        client.close()
 ```
 
 ------------------------------------------------------------------------
@@ -1319,18 +871,47 @@ if __name__ == "__main__":
 
 ## 53. Execute
 
-``` bash
-python chapter25_rate_limit_lab.py
+Save the offline checks as `check25.py` and run `python check25.py`. Expect “Decision and fallback checks passed”. These checks simulate replies and do not execute Lua.
+
+```python
+from chapter25_rate_limit_lab import decide
+
+
+class Fake:
+    def __init__(self, reply):
+        self.reply = reply
+        self.calls = 0
+
+    def eval(self, *args):
+        self.calls += 1
+        if isinstance(self.reply, Exception):
+            raise self.reply
+        return self.reply
+
+
+def route(client, *, emergency_slot=False):
+    try:
+        allowed, _ = decide(client, "demo:", "bucket")
+    except TimeoutError:  # Injected transport fault in this offline model only.
+        return "degraded" if emergency_slot else "unavailable"
+    return "admit" if allowed else "limited"
+
+
+assert route(Fake([1, 0])) == "admit"
+assert route(Fake([0, 500]), emergency_slot=True) == "limited"
+lost = Fake(TimeoutError())
+assert route(lost) == "unavailable" and lost.calls == 1
+assert route(Fake(TimeoutError()), emergency_slot=True) == "degraded"
+for bad in (None, [], [1], [2, 0], [1, -1], [1, 5001], ["0", 0]):
+    try:
+        route(Fake(bad), emergency_slot=True)
+    except RuntimeError:
+        continue
+    raise AssertionError("malformed reply accepted")
+print("Decision and fallback checks passed")
 ```
 
-Expected pattern:
-
-``` text
-first requests -> allowed
-later requests -> rejected
-```
-
-Exact token values and timing vary.
+Only on the approved lab endpoint run `python chapter25_rate_limit_lab.py`. Expect five admissions then two denials for each mode if the calls stay in one aligned interval, no log event ages out and the bucket earns less than one token during its seven calls. Record actual timing before interpreting a different result.
 
 ------------------------------------------------------------------------
 
@@ -1338,19 +919,7 @@ Exact token values and timing vary.
 
 ## 54. Test
 
-Use a small window such as:
-
-``` text
-5 seconds
-```
-
-Send requests near the end of one window and immediately at the
-beginning of the next.
-
-Observe the boundary burst.
-
-This demonstrates why fixed-window limiting may be insufficient for
-strict smoothing.
+In a simulated Redis clock, issue six fixed requests at 9,999 ms and six at 10,000 ms to the same key. Expect five admissions in each group and ten across the boundary. The remaining TTL is unrelated to the reset.
 
 ------------------------------------------------------------------------
 
@@ -1358,11 +927,7 @@ strict smoothing.
 
 ## 55. Inspect State
 
-``` redis
-ZRANGE tutorial:chapter25:sliding:user-2001 0 -1 WITHSCORES
-```
-
-Observe request timestamps retained inside the active window.
+Check the bounded score list printed by §52. Five distinct members may share a timestamp. With one event at 0 ms and four at 1 ms, an arrival at 10,000 ms removes only the first event and can enter. Cardinality stays at five. Reusing an active member with room available should fail the NX check.
 
 ------------------------------------------------------------------------
 
@@ -1370,23 +935,7 @@ Observe request timestamps retained inside the active window.
 
 ## 56. Capacity
 
-Configure:
-
-``` text
-refill = 2/sec
-capacity = 5
-```
-
-After the bucket is full, send five requests rapidly.
-
-Expected:
-
-``` text
-five may be allowed
-additional immediate requests rejected
-```
-
-Wait and observe refill.
+At the same simulated time spend all five tokens. A cost-one attempt at +499 ms is denied with 998 units. At +500 ms it succeeds with zero remaining. After another 2,500 ms of inactivity the bucket is full.
 
 ------------------------------------------------------------------------
 
@@ -1394,18 +943,7 @@ Wait and observe refill.
 
 ## 57. Cost
 
-Call:
-
-``` python
-token_bucket(
-    "tenant-1001",
-    refill_per_sec=10,
-    capacity=20,
-    cost=5,
-)
-```
-
-A cost-5 operation consumes more budget than a cost-1 request.
+On a fresh synthetic bucket call `decide(client, prefix, "bucket", cost=5)`. Expect `(True, 0)`. A cost of six must fail before network access. Use a separate approved run prefix and the same cleanup rules for extra live checks.
 
 ------------------------------------------------------------------------
 
@@ -1413,29 +951,7 @@ A cost-5 operation consumes more budget than a cost-1 request.
 
 ## 58. Two Layers
 
-Concept:
-
-``` python
-user_ok = token_bucket(
-    "user:2001",
-    refill_per_sec=5,
-    capacity=10,
-    cost=1,
-)
-
-tenant_ok = token_bucket(
-    "tenant:1001",
-    refill_per_sec=50,
-    capacity=100,
-    cost=1,
-)
-```
-
-For strict all-or-nothing consumption across multiple limiter keys,
-separate sequential checks may be insufficient.
-
-Design atomic hierarchical consumption carefully and account for cluster
-key placement.
+Model a user with one token and a tenant with none. Sequentially charging the user before checking the tenant wastes the user token. For admission-only accounting, expect denial with both balances unchanged. Then give the tenant one token and repeat. Expect one admission and both balances at zero. The single-key lab does not implement distributed transactions.
 
 ------------------------------------------------------------------------
 
@@ -1443,17 +959,7 @@ key placement.
 
 ## 59. Wrapper
 
-Concept:
-
-``` python
-def allow_fail_open(check):
-    try:
-        return check()
-    except redis.RedisError:
-        return [1, "fail-open"]
-```
-
-Use only where policy explicitly permits bypass during Redis failure.
+In §53 the injected timeout with an emergency slot yields degraded service. This models a preapproved fallback for low-risk traffic. A real emergency slot must already have been reserved under a separate capacity cap. A confirmed denial stays denied.
 
 ------------------------------------------------------------------------
 
@@ -1461,16 +967,7 @@ Use only where policy explicitly permits bypass during Redis failure.
 
 ## 60. Wrapper
 
-``` python
-def allow_fail_closed(check):
-    try:
-        return check()
-    except redis.RedisError:
-        return [0, "fail-closed"]
-```
-
-Again, this is a business/reliability policy, not merely a coding
-preference.
+With no slot the same fault yields unavailable after one call. Malformed replies propagate as errors. Map actual redis-py exceptions explicitly in the service boundary. The built-in TimeoutError in the fake is only a test signal.
 
 ------------------------------------------------------------------------
 
@@ -1478,18 +975,7 @@ preference.
 
 ## 61. Distributed Clients
 
-Run multiple processes against the same identity.
-
-Validate:
-
-``` text
-total allowed requests
-```
-
-not merely each process's local result.
-
-The purpose of Redis is shared limiter state across application
-instances.
+For an approved concurrency test, coordinate two clients using the same synthetic run prefix and log key. Have each submit four distinct events within ten seconds to a fresh key. Require five admissions and three denials in aggregate with no errors or expiry. Independent runs of §52 generate different prefixes and cannot prove this property.
 
 ------------------------------------------------------------------------
 
@@ -1497,19 +983,7 @@ instances.
 
 ## 62. Global Key
 
-In a disposable environment, direct many workers at one limiter
-identity.
-
-Measure:
-
-``` text
-ops/sec
-Redis CPU
-latency
-rejections
-```
-
-Compare with traffic distributed across many identities.
+Simulate four workers making five checks each. Compare 20 calls on one key with five calls on each of four keys. The latter increases aggregate budget unless explicitly partitioned. Measure server CPU and latency separately under an approved load plan.
 
 ------------------------------------------------------------------------
 
@@ -1517,97 +991,61 @@ Compare with traffic distributed across many identities.
 
 ## 63. Failure 1 --- Counter Without TTL
 
-Demonstrate why separate non-atomic initialization can leave state
-without expiration.
-
-Then use the atomic script.
+Use a local simulator for all ten failures. Keep live fault injection separate. Model a counter created without expiry. PTTL returns -1. Verify the script refuses this state and a fresh key receives a positive TTL.
 
 ------------------------------------------------------------------------
 
 ## 64. Failure 2 --- Boundary Burst
 
-Send maximum traffic at the end and start of adjacent fixed windows.
-
-Observe short-term burst above the nominal sustained rate.
+Repeat §54. Compare ten fixed-window admissions with five log admissions across the same timestamps.
 
 ------------------------------------------------------------------------
 
 ## 65. Failure 3 --- Sliding-Window Cardinality
 
-Increase limit/window traffic in a disposable environment.
-
-Observe sorted-set cardinality and memory.
+Offer ten distinct events at the same time. Verify that five remain. Seed six members separately and expect an error before pruning.
 
 ------------------------------------------------------------------------
 
 ## 66. Failure 4 --- Token-Bucket Burst Too Large
 
-Configure excessive capacity.
-
-Observe downstream burst.
-
-Reduce capacity to match dependency tolerance.
+Compare two simulated buckets with capacities five and fifty and identical refill rates. From full, a simultaneous burst of fifty unit requests can admit five versus fifty.
 
 ------------------------------------------------------------------------
 
 ## 67. Failure 5 --- Retry Storm
 
-Have rejected clients retry immediately.
-
-Observe offered traffic.
-
-Then add client backoff and jitter.
+Model five rejected callers with three immediate retries each. Count 20 attempts. Compare a single delayed retry per caller with jitter and an overall deadline. Expect at most ten attempts.
 
 ------------------------------------------------------------------------
 
 ## 68. Failure 6 --- Redis Unavailable / Fail-Open
 
-Interrupt Redis in a disposable environment.
-
-Verify requests follow the documented fail-open policy.
-
-Measure the downstream impact.
+Use the injected timeout in §53. Confirm only a separately reserved emergency slot permits degraded work. Record the maximum aggregate fallback load.
 
 ------------------------------------------------------------------------
 
 ## 69. Failure 7 --- Redis Unavailable / Fail-Closed
 
-Repeat with fail-closed policy.
-
-Verify controlled rejection.
+Repeat without a slot and expect unavailable. Confirm zero downstream calls and no automatic retry.
 
 ------------------------------------------------------------------------
 
 ## 70. Failure 8 --- Hot Global Limiter
 
-Drive high concurrency through one global key.
-
-Observe concentration.
-
-Review whether a hierarchical/distributed design is needed.
+Use the comparison in §62. Explain why four independent counters with the original global allowance could permit four times the intended volume.
 
 ------------------------------------------------------------------------
 
 ## 71. Failure 9 --- Limiter State Eviction
 
-In an isolated constrained environment, create memory pressure that can
-evict limiter state.
-
-Observe whether a client receives a reset budget.
-
-Critical limiter state should not silently depend on an unsafe eviction
-configuration.
+Discard a depleted bucket in the simulator. The next request sees full capacity. Record the extra admissions possible and the isolation or durable enforcement needed.
 
 ------------------------------------------------------------------------
 
 ## 72. Failure 10 --- Clock Skew
 
-Simulate clients passing inconsistent timestamps to a time-sensitive
-algorithm.
-
-Observe incorrect refill/window behavior.
-
-Define and enforce a trusted time strategy.
+Spend five tokens, advance 500 ms and spend one. Move the simulated server clock back 100 ms. Expect an error. At the original spend time retry a fresh request. It must have zero available units. Separately test forward jumps that can reset state early.
 
 ------------------------------------------------------------------------
 
@@ -1846,6 +1284,7 @@ Expected calls/sec:
 Expected Redis ops/sec:
 Fail-open or fail-closed:
 Retry-after behavior:
+Unknown decision and replay policy:
 Client backoff:
 Eviction protection:
 Cluster placement:
@@ -1874,7 +1313,7 @@ Redis CPU headroom:
 Network headroom:
 ```
 
-A limiter should be derived from capacity, not arbitrary round numbers.
+Document the capacity measurements and headroom behind the limit.
 
 ------------------------------------------------------------------------
 
@@ -1943,6 +1382,7 @@ are natural policy requirements.
 -   [ ] Memory capacity reviewed.
 -   [ ] Rejection metrics available.
 -   [ ] Limiter errors observable.
+-   [ ] Lost replies, clock jumps and failover tested.
 -   [ ] Production runbooks validated.
 
 ------------------------------------------------------------------------
@@ -2003,8 +1443,8 @@ You should be able to answer:
 -   [ ] Reviewed per-user limiting.
 -   [ ] Reviewed per-tenant limiting.
 -   [ ] Reviewed hierarchical atomicity.
--   [ ] Implemented fail-open wrapper.
--   [ ] Implemented fail-closed wrapper.
+-   [ ] Simulated controlled degraded admission.
+-   [ ] Simulated fail-closed behavior.
 -   [ ] Tested distributed clients.
 -   [ ] Tested hot-key pressure.
 -   [ ] Completed ten failure scenarios.
@@ -2019,34 +1459,7 @@ You should be able to answer:
 
 # 94. Lab Cleanup
 
-Discover:
-
-``` bash
-redis-cli --scan --pattern 'tutorial:chapter25:*'
-```
-
-Delete only confirmed Chapter 25 training keys in bounded batches with
-`UNLINK`.
-
-Examples:
-
-``` text
-tutorial:chapter25:fixed:*
-tutorial:chapter25:sliding:*
-tutorial:chapter25:bucket:*
-```
-
-Use `SCAN` to discover exact keys before deleting them.
-
-Do not use:
-
-``` redis
-KEYS tutorial:chapter25:*
-FLUSHDB
-FLUSHALL
-```
-
-against a shared or production database.
+Offline checks create no Redis keys. After live calls stop, retain only the synthetic prefix and sanitized outcomes. Once the last possible write has finished, allow more than 20 seconds for expiration. Check PTTL on exactly the three run keys ending in `fixed`, `log` and `bucket`. Expect -2 for each. Investigate a persistent key (-1) or unexpected renewal with the lab owner. Isolate and dispose of the approved environment if ownership is uncertain. Never sweep a shared namespace.
 
 ------------------------------------------------------------------------
 
@@ -2090,34 +1503,24 @@ against a shared or production database.
 
 # 96. References
 
-Validate exact command, scripting, topology, and client behavior against
-the Redis, Redis Enterprise, and client-library versions deployed.
+- [SET](https://redis.io/docs/latest/commands/set/)
+- [TIME](https://redis.io/docs/latest/commands/time/)
+- [PTTL](https://redis.io/docs/latest/commands/pttl/)
+- [ZADD](https://redis.io/docs/latest/commands/zadd/)
+- [ZREMRANGEBYSCORE](https://redis.io/docs/latest/commands/zremrangebyscore/)
+- [ZCARD](https://redis.io/docs/latest/commands/zcard/)
+- [PEXPIRE](https://redis.io/docs/latest/commands/pexpire/)
+- [Redis Lua scripting and replication](https://redis.io/docs/latest/develop/programmability/eval-intro/)
+- [Redis Cluster key placement](https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/)
+- [Key eviction](https://redis.io/docs/latest/develop/reference/eviction/)
+- [Redis Software database replication](https://redis.io/docs/latest/operate/rs/databases/durability-ha/replication/)
+- [RFC 6585 §4 — HTTP 429](https://www.rfc-editor.org/rfc/rfc6585.html)
+- [RFC 9110 §10.2.3 — Retry-After](https://www.rfc-editor.org/rfc/rfc9110.html)
+- [ZRANGE](https://redis.io/docs/latest/commands/zrange/)
+- [STRLEN](https://redis.io/docs/latest/commands/strlen/)
+- [GET](https://redis.io/docs/latest/commands/get/)
 
-Recommended official Redis documentation areas:
-
--   `INCR`
--   `EXPIRE`
--   `PEXPIRE`
--   `TTL`
--   `PTTL`
--   `ZADD`
--   `ZCARD`
--   `ZREMRANGEBYSCORE`
--   `HSET`
--   `HMGET`
--   Redis programmability / Lua
--   Redis Cluster
--   Redis Cluster hash tags
--   Redis latency monitoring
--   Redis memory management
--   Redis eviction policies
--   Redis Enterprise monitoring
-
-Rate limiting is a traffic-control and capacity-protection problem, not
-only a Redis scripting exercise. Production policies should be derived
-from business requirements and downstream capacity, then tested under
-concurrency, burst traffic, Redis failures, retries, and memory
-pressure.
+Continue to [Chapter 26 — Redis Connection Management, Pooling & Client Reliability](26-redis-connection-management-pooling-client-reliability.md).
 
 ------------------------------------------------------------------------
 
