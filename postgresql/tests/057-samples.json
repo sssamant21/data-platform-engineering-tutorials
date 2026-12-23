@@ -1,0 +1,6 @@
+[
+  {"instance":"lab1","generation":"boot1","database":"appdb","time_ms":1000,
+   "total_xact_count":3,"total_xact_time":200,"total_server_assignment_count":2,"total_wait_time":100},
+  {"instance":"lab1","generation":"boot1","database":"appdb","time_ms":11000,
+   "total_xact_count":1003,"total_xact_time":20000200,"total_server_assignment_count":502,"total_wait_time":1500100}
+]
