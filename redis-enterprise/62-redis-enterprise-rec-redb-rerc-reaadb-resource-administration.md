@@ -1,8 +1,8 @@
-# Chapter 62 --- Redis Enterprise REC, REDB, RERC & REAADB Resource Administration
+# Chapter 62 — Redis Enterprise REC, REDB, RERC & REAADB Resource Administration
 
-**Status:** Canonical\
+**Status:** Draft for content review, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 11 --- Advanced Kubernetes, Active-Active & Platform
+**Part:** Part 11 — Advanced Kubernetes, Active-Active & Platform
 Engineering\
 **Level:** Advanced → Production Kubernetes Resource Administration\
 **Audience:** SREs, DBREs, Platform Engineers, Kubernetes
@@ -12,63 +12,45 @@ manifests, lifecycle, scaling, persistence, security, status/conditions,
 GitOps, deletion safety, failure injection, troubleshooting, runbooks,
 and production acceptance
 
-------------------------------------------------------------------------
+---
 
 # 1. Objective
 
-Chapter 61 established the Redis Enterprise Kubernetes Operator model:
+[Chapter 61](61-redis-enterprise-kubernetes-operator-architecture-reconciliation.md)
+explains reconciliation. Here we follow a database from a reviewed manifest
+to a verified client connection.
 
-``` text
-desired state
-   |
-custom resource
-   |
-Operator reconciliation
-   |
-Redis Enterprise + Kubernetes resources
-```
+| Resource | What it describes | Evidence to collect |
+| — | — | — |
+| REC | Redis cluster and its nodes | Cluster membership and placement |
+| REDB | A database on a REC | Effective settings and authenticated read |
+| RERC | One participating REC, local or remote | Identity, trust and connectivity |
+| REAADB | A distributed database referencing RERC names | Regional availability and replication links |
 
-This chapter moves into administration of the Redis Enterprise
-custom-resource layer.
-
-Conceptually:
-
-``` text
-RedisEnterpriseCluster (REC)
-        |
-        +-- RedisEnterpriseDatabase (REDB)
-        |
-        +-- supporting Kubernetes resources
-
-Remote/Active-Active architecture
-        |
-        +-- RedisEnterpriseRemoteCluster (RERC)
-        |
-        +-- RedisEnterpriseActiveActiveDatabase (REAADB)
-```
+These relationships describe configuration. Check Kubernetes owner references separately.
 
 Exact API groups, versions, fields, capabilities, and lifecycle rules
 depend on the installed Redis Enterprise Kubernetes Operator version.
 
 By the end of this chapter, you should be able to:
 
--   discover installed REC, REDB, RERC, and REAADB APIs;
--   inspect resource schemas;
--   understand resource relationships;
--   create safe nonproduction manifests;
--   inspect status and conditions;
--   administer database resources through supported specs;
--   plan cluster/database scaling;
--   understand persistence and storage configuration boundaries;
--   manage security references safely;
--   understand remote-cluster relationships;
--   understand Active-Active database declarations;
--   use GitOps safely;
--   plan deletion and cleanup;
--   troubleshoot failed reconciliation;
+-   discover installed REC, REDB, RERC, and REAADB APIs.
+-   inspect resource schemas.
+-   understand resource relationships.
+-   create safe nonproduction manifests.
+-   inspect status and conditions.
+-   administer database resources through supported specs.
+-   plan cluster/database scaling.
+-   understand persistence and storage configuration boundaries.
+-   manage security references safely.
+-   understand remote-cluster relationships.
+-   understand Active-Active database declarations.
+-   use GitOps safely.
+-   plan deletion and cleanup.
+-   troubleshoot failed reconciliation.
 -   execute production runbooks and acceptance gates.
 
-------------------------------------------------------------------------
+---
 
 # 2. Core Production Principle
 
@@ -90,20 +72,40 @@ valid.
 
 Always discover the installed schema.
 
-------------------------------------------------------------------------
+---
 
-# Part 1 --- Resource Discovery
+# Part 1 — Resource Discovery
 
 ## 3. Discover Redis APIs
 
-``` bash
-kubectl api-resources | grep -i redis
+Verify the kubeconfig context, API server and namespace identities against
+the lab inventory before running anything. Set CTX, REC_NS and DB_NS in
+one Bash session. Set REC_NAME and DB_NAME after listing the resources.
+The REDB exercise assumes an existing lab-rec in redis-lab. Use that
+namespace for both variables. If the lab has no database yet, define
+inspect_db in section 23 and defer its invocation until section 27.
+For the negative control, run section 63 between sections 26 and 27.
+Use read-only access for discovery. CRD reads are cluster-scoped. Ask a
+platform administrator for schema evidence if access is restricted.
+Stop on any unexpected error. Keep diagnostic output private and redact
+sensitive values before attaching evidence.
+
+```bash
+# Use a single Bash session with an approved, isolated lab context.
+: "${CTX:?lab context}" "${REC_NS:?REC namespace}" "${DB_NS:?database namespace}"
+k() { kubectl --context="${CTX:?}" --request-timeout=20s "$@"; }
+group=app.redislabs.com
+rec=redisenterpriseclusters
+redb=redisenterprisedatabases
+rerc=redisenterpriseremoteclusters
+aa=redisenterpriseactiveactivedatabases
+k api-resources --api-group="$group"
 ```
 
 Then:
 
-``` bash
-kubectl get crd | grep -i redis
+```bash
+k get crd "$rec.$group" "$redb.$group" -o 'custom-columns=NAME:.metadata.name,SCOPE:.spec.scope,VERSIONS:.spec.versions[*].name'
 ```
 
 Record:
@@ -117,9 +119,9 @@ kind
 CRD version
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 2 --- Verify Resource Names
+# Part 2 — Verify Resource Names
 
 ## 4. Do Not Guess
 
@@ -128,40 +130,44 @@ names or full resource names.
 
 Use:
 
-``` bash
-kubectl api-resources
+```bash
+k api-resources --api-group="$group" -o wide
 ```
 
 as the source of truth for the cluster.
 
-------------------------------------------------------------------------
+---
 
-# Part 3 --- Schema Discovery
+# Part 3 — Schema Discovery
 
 ## 5. kubectl explain
 
+The examples use REC `v1` and REDB, RERC and REAADB `v1alpha1`. Check served versions first. Repeat discovery in each participating context. Skip absent optional APIs and record the limitation.
+
 For each installed resource:
 
-``` bash
-kubectl explain <resource>
-kubectl explain <resource>.spec
-kubectl explain <resource>.status
+```bash
+k explain "$rec.spec" --api-version="$group/v1"
+k explain "$redb.spec" --api-version="$group/v1alpha1"
+k explain "$redb.status" --api-version="$group/v1alpha1"
 ```
 
 Where needed:
 
-``` bash
-kubectl explain <resource>.spec.<field>
+```bash
+k explain "$redb.spec.persistence" --api-version="$group/v1alpha1"
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 4 --- Export CRD Schema
+# Part 4 — Export CRD Schema
 
 ## 6. Deep Inspection
 
-``` bash
-kubectl get crd <crd-name> -o yaml
+This projection shows which versions accept requests and which version stores new writes. For deeper review, inspect the selected version’s `schema.openAPIV3Schema` and `subresources` in the installed CRD.
+
+```bash
+k get crd "$redb.$group" -o 'jsonpath={range .spec.versions[*]}{.name}{" served="}{.served}{" storage="}{.storage}{"\n"}{end}'
 ```
 
 Review:
@@ -177,25 +183,20 @@ subresources
 
 Do not modify the CRD manually.
 
-------------------------------------------------------------------------
+---
 
-# Part 5 --- API Version
+# Part 5 — API Version
 
 ## 7. Manifest Contract
 
-Every manifest includes:
-
-``` yaml
-apiVersion: <installed-api-group/version>
-kind: <installed-kind>
-```
+`apiVersion` and `kind` identify the API contract. Set `metadata.name` and `metadata.namespace` explicitly for namespaced resources in Git.
 
 Never hard-code an API version from a tutorial without verifying the
 installed Operator.
 
-------------------------------------------------------------------------
+---
 
-# Part 6 --- REC Purpose
+# Part 6 — REC Purpose
 
 ## 8. RedisEnterpriseCluster
 
@@ -214,27 +215,28 @@ security/integration settings
 
 Exact supported fields are version-specific.
 
-------------------------------------------------------------------------
+---
 
-# Part 7 --- REC Inventory
+# Part 7 — REC Inventory
 
 ## 9. List
 
 After discovering the actual resource name:
 
-``` bash
-kubectl get <rec-resource> -A
+```bash
+k get "$rec.$group" -n "$REC_NS"
 ```
 
 Inspect:
 
-``` bash
-kubectl get <rec-resource> <name> -n <namespace> -o yaml
+```bash
+k get "$rec.$group" "${REC_NAME:?REC name}" -n "$REC_NS" -o 'custom-columns=UID:.metadata.uid,NODES:.spec.nodes,STATE:.status.state,SPEC:.status.specStatus'
+k get pods,pvc -n "$REC_NS"
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 8 --- REC Baseline
+# Part 8 — REC Baseline
 
 ## 10. Record
 
@@ -256,9 +258,9 @@ security configuration
 status
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 9 --- REC Spec vs Runtime
+# Part 9 — REC Spec vs Runtime
 
 ## 11. Avoid Confusion
 
@@ -270,11 +272,13 @@ Redis Enterprise itself has internal cluster state.
 
 Troubleshooting may require all three layers.
 
-------------------------------------------------------------------------
+---
 
-# Part 10 --- REC Status
+# Part 10 — REC Status
 
 ## 12. Inspect
+
+Check `status.state` and `status.specStatus` against the installed API. A missing conditions array is inconclusive. Correlate events with UID and timestamps so an older object with the same name cannot mislead triage.
 
 Record:
 
@@ -288,11 +292,13 @@ generation-related fields
 
 Do not use only pod status to declare REC healthy.
 
-------------------------------------------------------------------------
+---
 
-# Part 11 --- REC Node Count
+# Part 11 — REC Node Count
 
 ## 13. Scaling
+
+Use the REC `spec.nodes` field for supported expansion. Leave the generated StatefulSet under Operator control. After new pods become ready, verify Redis membership, shard distribution and replica placement separately.
 
 A node-count change is not merely a Kubernetes replica-count change.
 
@@ -300,9 +306,9 @@ It can trigger Redis Enterprise topology/data placement operations.
 
 Use supported REC scaling procedures.
 
-------------------------------------------------------------------------
+---
 
-# Part 12 --- REC Scale-Out Preconditions
+# Part 12 — REC Scale-Out Preconditions
 
 ## 14. Before Change
 
@@ -318,9 +324,9 @@ cluster health
 backup/recovery
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 13 --- REC Scale-Out Observation
+# Part 13 — REC Scale-Out Observation
 
 ## 15. Monitor
 
@@ -338,11 +344,13 @@ network
 application P99
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 14 --- REC Scale-In
+# Part 14 — REC Scale-In
 
 ## 16. Higher Risk
+
+Treat this section as a capacity exercise only. Do not lower `spec.nodes` or remove a pod to shrink a REC. Require a documented procedure for the exact release and platform. If none exists, plan a supported migration to a smaller REC with a tested cutover and recovery path.
 
 Removing cluster capacity can require data movement.
 
@@ -359,9 +367,9 @@ failure-domain resilience
 
 Never reduce nodes merely because Kubernetes nodes look underutilized.
 
-------------------------------------------------------------------------
+---
 
-# Part 15 --- REC Resource Sizing
+# Part 15 — REC Resource Sizing
 
 ## 17. CPU and Memory
 
@@ -376,9 +384,9 @@ QoS behavior
 Redis Enterprise sizing must also satisfy database workload and failure
 headroom.
 
-------------------------------------------------------------------------
+---
 
-# Part 16 --- REC Storage
+# Part 16 — REC Storage
 
 ## 18. Persistent Storage
 
@@ -395,11 +403,13 @@ performance
 
 Use only supported storage changes.
 
-------------------------------------------------------------------------
+---
 
-# Part 17 --- Storage Expansion
+# Part 17 — Storage Expansion
 
-## 19. Not Just YAML
+## 19. Expansion prerequisites
+
+Check `allowVolumeExpansion` and the driver’s online expansion support. Verify the new claim capacity and usable filesystem space on each affected node. Plan recovery without relying on shrinking PVCs.
 
 Before changing storage capacity:
 
@@ -411,9 +421,9 @@ verify filesystem/device behavior
 verify rollback limitations
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 18 --- REC Scheduling
+# Part 18 — REC Scheduling
 
 ## 20. Placement
 
@@ -430,9 +440,9 @@ topology
 Do not create placement rules that prevent quorum/resilience or
 scheduling.
 
-------------------------------------------------------------------------
+---
 
-# Part 19 --- REC Upgrade
+# Part 19 — REC Upgrade
 
 ## 21. Controlled Lifecycle
 
@@ -448,9 +458,9 @@ change window
 post-change validation
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 20 --- REDB Purpose
+# Part 20 — REDB Purpose
 
 ## 22. RedisEnterpriseDatabase
 
@@ -463,25 +473,30 @@ REC = platform/cluster
 REDB = database/service
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 21 --- REDB Inventory
+# Part 21 — REDB Inventory
 
 ## 23. List
 
-``` bash
-kubectl get <redb-resource> -A
+For databases in a separate namespace, confirm watch scope and permissions for the Operator and REC, then check `spec.redisEnterpriseCluster.name`. The example below reads the cluster association reported by the controller.
+
+```bash
+k get "$redb.$group" -n "$DB_NS"
 ```
 
 Inspect:
 
-``` bash
-kubectl get <redb-resource> <name> -n <namespace> -o yaml
+```bash
+inspect_db() {
+  k get "$redb.$group" "${DB_NAME:?REDB name}" -n "${DB_NS:?}" -o 'custom-columns=UID:.metadata.uid,REC:.status.redisEnterpriseCluster,GEN:.metadata.generation,SEEN:.status.observedGeneration,SPEC:.status.specStatus,ACTION:.status.lastActionStatus,STATE:.status.status'
+}
+inspect_db
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 22 --- REDB Baseline
+# Part 22 — REDB Baseline
 
 ## 24. Record
 
@@ -505,64 +520,78 @@ owners
 
 Only record fields relevant to the installed version.
 
-------------------------------------------------------------------------
+---
 
-# Part 23 --- Minimal Manifest Pattern
+# Part 23 — Minimal Manifest Pattern
 
-## 25. Safe Skeleton
+## 25. Isolated REDB example
 
-Use schema discovery first.
+Save this example as `redb.yaml` in a private lab directory. Confirm that
+ch62-orders is unused, the REC supports TLS and persistence, and the
+database password Secret is managed through the approved lab process.
+The memory limit is illustrative. Replication requires additional capacity.
 
-Conceptually:
-
-``` yaml
-apiVersion: <installed-api-version>
-kind: <installed-redb-kind>
+```yaml
+apiVersion: app.redislabs.com/v1alpha1
+kind: RedisEnterpriseDatabase
 metadata:
-  name: tutorial-db
-  namespace: <lab-namespace>
+  name: ch62-orders
+  namespace: redis-lab
 spec:
-  # fields verified with kubectl explain
+  redisEnterpriseCluster:
+    name: lab-rec
+  memorySize: 200MB
+  replication: true
+  persistence: aofEverySecond
+  tlsMode: enabled
+  databaseSecretName: ch62-orders-auth
 ```
 
-Never paste guessed production values.
+---
 
-------------------------------------------------------------------------
-
-# Part 24 --- Manifest Validation
+# Part 24 — Manifest Validation
 
 ## 26. Before Apply
+
+The helper below performs a create-only dry-run with no persistent write. Use only the reviewed single-object files in this exercise. Kubernetes still requires create permission. Stop if the name is taken or a webhook cannot handle dry-run. Success cannot prove quota, Redis placement, endpoint availability or convergence.
 
 Use available Kubernetes validation and organizational CI.
 
 Example:
 
-``` bash
-kubectl apply --dry-run=server -f redb.yaml
+```bash
+check_lab_manifest() {
+  [[ ${DB_NS:?} == redis-lab && ${REC_NS:?} == redis-lab && ${REC_NAME:?} == lab-rec ]] || return 2
+  k create --dry-run=server --validate=strict -n redis-lab -f "$1" -o name
+}
+check_lab_manifest redb.yaml
 ```
 
 Server-side dry run can detect schema/admission issues without
 persisting the object.
 
-------------------------------------------------------------------------
+---
 
-# Part 25 --- REDB Creation
+# Part 25 — REDB Creation
 
 ## 27. Observe
 
+For live practice, have the approved lab workflow create the exact reviewed manifest once. Skip this step during an offline review. A dry-run creates nothing to observe. Run section 23 to define the inspection function first.
+
 After an approved nonproduction creation:
 
-``` bash
-kubectl apply -f redb.yaml
-kubectl get <redb-resource> <name> -n <namespace> -o yaml
-kubectl describe <redb-resource> <name> -n <namespace>
+```bash
+DB_NAME=ch62-orders
+inspect_db
+k get services -n "$DB_NS"
+k get events -n "$DB_NS" --sort-by=.metadata.creationTimestamp
 ```
 
-Observe until reconciliation reaches the expected state.
+Compare `metadata.generation` with `status.observedGeneration` for the same UID. If generation is 4 and observed generation is 3, `active` can describe the previous configuration. Even when they match, verify the last action, effective Redis settings and a TLS-authenticated read. At the agreed deadline, stop and collect events and Operator logs before retrying.
 
-------------------------------------------------------------------------
+---
 
-# Part 26 --- REDB Endpoint
+# Part 26 — REDB Endpoint
 
 ## 28. Application Contract
 
@@ -582,11 +611,13 @@ client connectivity
 Do not scrape generated internals when a supported database endpoint is
 provided.
 
-------------------------------------------------------------------------
+---
 
-# Part 27 --- REDB Capacity
+# Part 27 — REDB Capacity
 
 ## 29. Change
+
+For a simplified replicated in-memory database with 200 MB of primary data capacity, allow another 200 MB for one replica before overhead. Then account for allocator overhead, buffers, persistence and failure headroom. Verify placement on separate eligible nodes.
 
 Increasing database capacity may require:
 
@@ -598,9 +629,9 @@ shard changes
 
 Check REC headroom before changing REDB capacity.
 
-------------------------------------------------------------------------
+---
 
-# Part 28 --- REDB Replication
+# Part 28 — REDB Replication
 
 ## 30. HA
 
@@ -613,11 +644,13 @@ failover tested
 remaining capacity sufficient
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 29 --- REDB Persistence
+# Part 29 — REDB Persistence
 
 ## 31. Durability
+
+`aofEverySecond` requests periodic AOF synchronization. Measure the actual recovery point under failure. Replication can propagate accidental writes and deletes, so keep independent backups and test recovery.
 
 Persistence configuration is a database-level reliability decision.
 
@@ -632,11 +665,13 @@ backup relationship
 
 Use only supported values for the installed version.
 
-------------------------------------------------------------------------
+---
 
-# Part 30 --- REDB Eviction
+# Part 30 — REDB Eviction
 
 ## 32. Data Semantics
+
+An eviction policy can silently discard application data. With `noeviction`, writes requiring more memory can fail instead. Test application handling of the selected behavior.
 
 Eviction configuration must match the application.
 
@@ -650,9 +685,9 @@ durable state
 
 before selecting eviction behavior.
 
-------------------------------------------------------------------------
+---
 
-# Part 31 --- REDB TLS
+# Part 31 — REDB TLS
 
 ## 33. Security
 
@@ -667,20 +702,22 @@ rotation process
 
 Do not disable TLS merely to simplify troubleshooting.
 
-------------------------------------------------------------------------
+---
 
-# Part 32 --- REDB Credentials
+# Part 32 — REDB Credentials
 
 ## 34. Secrets
+
+For the documented default-user flow, `databaseSecretName` references an Opaque Secret with a `password` key. The Operator can create a missing Secret. Verify its ownership and rotation policy without displaying its value. Check the installed API before disabling the default user.
 
 Credential configuration can involve Kubernetes secrets and Redis
 Enterprise security configuration.
 
 Never embed plaintext production credentials in Git.
 
-------------------------------------------------------------------------
+---
 
-# Part 33 --- REDB Capabilities
+# Part 33 — REDB Capabilities
 
 ## 35. JSON/Search/Vector
 
@@ -696,16 +733,16 @@ verify upgrade path
 
 Chapter 59's compatibility process applies.
 
-------------------------------------------------------------------------
+---
 
-# Part 34 --- REDB Safe Update
+# Part 34 — REDB Safe Update
 
 ## 36. Workflow
 
 Before changing a database spec:
 
 ``` text
-1. capture current YAML/status.
+1. record redacted settings, UID, generation and status.
 2. identify exact field.
 3. read installed schema.
 4. review data/availability impact.
@@ -715,11 +752,13 @@ Before changing a database spec:
 8. validate application.
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 35 --- Immutable / Restricted Fields
+# Part 35 — Immutable / Restricted Fields
 
 ## 37. Important
+
+Schema validation alone cannot establish whether an existing database supports a transition. For a restricted change, document a replacement, data synchronization, validation, client cutover and recovery plan.
 
 Some fields may not be safely mutable after creation.
 
@@ -727,14 +766,13 @@ Do not assume Kubernetes accepts every in-place database change.
 
 Use schema and product documentation.
 
-------------------------------------------------------------------------
+---
 
-# Part 36 --- REDB Deletion
+# Part 36 — REDB Deletion
 
 ## 38. Destructive Boundary
 
-Deleting a database custom resource may delete or decommission the
-underlying database depending on product semantics.
+Deleting a managed REDB deletes its backing database and data. GitOps pruning can trigger this too. Protect against accidental removal, including during renames. Recreating the YAML does not restore data.
 
 Before deletion:
 
@@ -747,16 +785,16 @@ confirm application disconnected
 confirm retention requirement
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 37 --- Finalizer Behavior
+# Part 37 — Finalizer Behavior
 
 ## 39. Observe
 
 If deletion is pending:
 
-``` bash
-kubectl get <redb-resource> <name> -n <namespace> -o yaml
+```bash
+k get "$redb.$group" "${DB_NAME:?}" -n "$DB_NS" -o 'custom-columns=UID:.metadata.uid,DELETION:.metadata.deletionTimestamp,FINALIZERS:.metadata.finalizers'
 ```
 
 Inspect:
@@ -770,41 +808,56 @@ Operator logs
 
 Never remove finalizers blindly.
 
-------------------------------------------------------------------------
+---
 
-# Part 38 --- RERC Purpose
+# Part 38 — RERC Purpose
 
 ## 40. Remote Cluster Relationship
 
-Where supported, a RedisEnterpriseRemoteCluster resource represents
-information/relationship needed to reference another Redis Enterprise
-Kubernetes cluster for capabilities such as Active-Active.
+A RedisEnterpriseRemoteCluster (RERC) describes one participating REC, including the local REC. Its name is the reference used by the Active-Active database. It does not provision a Redis cluster.
 
-Exact semantics and fields are version-specific.
+---
 
-------------------------------------------------------------------------
-
-# Part 39 --- RERC Discovery
+# Part 39 — RERC Discovery
 
 ## 41. Commands
 
-``` bash
-kubectl api-resources | grep -i remote
-kubectl get crd | grep -i remote
+```bash
+k get crd "$rerc.$group"
+k get "$rerc.$group" -n "$REC_NS" -o 'custom-columns=NAME:.metadata.name,REC:.spec.recName,NS:.spec.recNamespace,LOCAL:.status.local,SPEC:.status.specStatus,STATE:.status.status'
 ```
 
 Then inspect:
 
-``` bash
-kubectl explain <rerc-resource>
-kubectl explain <rerc-resource>.spec
+```bash
+k explain "$rerc.spec" --api-version="$group/v1alpha1"
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 40 --- RERC Security
+# Part 40 — RERC Security
 
 ## 42. Trust Boundary
+
+Prepare a Secret named `redis-enterprise-<rerc-name>` per participant.
+Securely provision the required set at every participating REC. Restrict
+access to these privileged credentials and rehearse rotation. Each REC
+name and namespace pair must be unique. This illustrative RERC uses
+reserved domains. Gateway API routing also requires the replication port.
+
+```yaml
+apiVersion: app.redislabs.com/v1alpha1
+kind: RedisEnterpriseRemoteCluster
+metadata:
+  name: rerc-east
+  namespace: redis-lab
+spec:
+  recName: lab-rec
+  recNamespace: redis-lab
+  apiFqdnUrl: api.east.example.com
+  dbFqdnSuffix: .db.east.example.com
+  secretName: redis-enterprise-rerc-east
+```
 
 Remote-cluster configuration may involve:
 
@@ -818,11 +871,13 @@ network connectivity
 
 Treat it as cross-cluster security configuration.
 
-------------------------------------------------------------------------
+---
 
-# Part 41 --- RERC Network
+# Part 41 — RERC Network
 
 ## 43. Validate
+
+Test management API and replication paths independently from both sites. Successful API authentication alone cannot confirm replication.
 
 Before creating the relationship:
 
@@ -838,11 +893,13 @@ latency
 
 must meet product requirements.
 
-------------------------------------------------------------------------
+---
 
-# Part 42 --- RERC Failure
+# Part 42 — RERC Failure
 
 ## 44. Troubleshoot
+
+The documented healthy RERC reports `Active` and `Valid`. Compare `status.local` to the expected site. Check the REC name and namespace before changing credentials.
 
 If remote relationship fails:
 
@@ -856,9 +913,9 @@ validate credentials
 validate remote cluster health
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 43 --- REAADB Purpose
+# Part 43 — REAADB Purpose
 
 ## 45. Active-Active Database
 
@@ -866,17 +923,11 @@ Where supported, RedisEnterpriseActiveActiveDatabase represents desired
 state for an Active-Active database spanning participating Redis
 Enterprise clusters.
 
-Conceptually:
+Each site can serve local operations. The replication path carries changes between participants while the application chooses its regional endpoint.
 
-``` text
-Cluster A <----> Cluster B
-     \            /
-      \-- Active-Active DB
-```
+---
 
-------------------------------------------------------------------------
-
-# Part 44 --- Active-Active Is Not Simple Replication
+# Part 44 — Active-Active Is Not Simple Replication
 
 ## 46. Semantics
 
@@ -892,29 +943,55 @@ regional recovery
 
 Chapter 65 will cover these semantics in depth.
 
-------------------------------------------------------------------------
+---
 
-# Part 45 --- REAADB Discovery
+# Part 45 — REAADB Discovery
 
 ## 47. Commands
 
-``` bash
-kubectl api-resources | grep -i active
-kubectl get crd | grep -i active
+Set AA_NS to the REAADB namespace. An `active` database can have an unhealthy replication link. Check `status.replicationStatus` independently and inspect each participant. The documented healthy example reports `active`, `Valid` and `up`.
+
+```bash
+k get crd "$aa.$group"
+k get "$aa.$group" -n "${AA_NS:?REAADB namespace}" -o 'custom-columns=NAME:.metadata.name,SITES:.spec.participatingClusters[*].name,SPEC:.status.specStatus,DB:.status.status,LINK:.status.replicationStatus'
 ```
 
 Then:
 
-``` bash
-kubectl explain <reaadb-resource>
-kubectl explain <reaadb-resource>.spec
+```bash
+k explain "$aa.spec" --api-version="$group/v1alpha1"
+k explain "$aa.status" --api-version="$group/v1alpha1"
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 46 --- Participating Clusters
+# Part 46 — Participating Clusters
 
 ## 48. Inventory
+
+Prepare rerc-east and rerc-west first, including the local participant.
+Use a database name unique across all sites. This example illustrates
+references only. Review authentication, TLS, routing, quota and per-site
+settings before provisioning.
+
+```yaml
+apiVersion: app.redislabs.com/v1alpha1
+kind: RedisEnterpriseActiveActiveDatabase
+metadata:
+  name: ch62-global
+  namespace: redis-lab
+spec:
+  globalConfigurations:
+    memorySize: 200MB
+    shardCount: 3
+  participatingClusters:
+    - name: rerc-east
+    - name: rerc-west
+```
+
+Participant names reference RERC objects. The documented creation
+workflow disables sharding at a shard count of one and does not allow
+enabling it later. Verify license quota independently of admission.
 
 Document:
 
@@ -929,9 +1006,9 @@ Redis versions
 Operator versions
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 47 --- Version Compatibility
+# Part 47 — Version Compatibility
 
 ## 49. Gate
 
@@ -940,9 +1017,9 @@ matrix across participating clusters.
 
 Do not assume independently supported versions are supported together.
 
-------------------------------------------------------------------------
+---
 
-# Part 48 --- REAADB Capacity
+# Part 48 — REAADB Capacity
 
 ## 50. Multi-Region
 
@@ -959,9 +1036,9 @@ failure headroom
 regional traffic shift
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 49 --- Regional Traffic
+# Part 49 — Regional Traffic
 
 ## 51. Application Layer
 
@@ -977,11 +1054,13 @@ regional failover
 client retry
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 50 --- GitOps Layout
+# Part 50 — GitOps Layout
 
 ## 52. Example
+
+Wait for REC readiness and credential provisioning, then validate RERCs before submitting the REAADB. Establish one authoritative workflow for distributed changes and guard against pruning at every site.
 
 ``` text
 redis/
@@ -998,9 +1077,9 @@ redis/
 
 Adapt to organizational repository standards.
 
-------------------------------------------------------------------------
+---
 
-# Part 51 --- Environment Overlays
+# Part 51 — Environment Overlays
 
 ## 53. Avoid Copy/Paste Drift
 
@@ -1017,9 +1096,9 @@ region
 
 Do not copy production secrets into staging manifests.
 
-------------------------------------------------------------------------
+---
 
-# Part 52 --- Policy as Code
+# Part 52 — Policy as Code
 
 ## 54. Validate
 
@@ -1034,9 +1113,9 @@ required TLS
 change ownership
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 53 --- Labels and Annotations
+# Part 53 — Labels and Annotations
 
 ## 55. Governance
 
@@ -1053,9 +1132,9 @@ change ticket
 
 Do not place secrets in labels/annotations.
 
-------------------------------------------------------------------------
+---
 
-# Part 54 --- Backup Before High-Risk Change
+# Part 54 — Backup Before High-Risk Change
 
 ## 56. Rule
 
@@ -1068,9 +1147,9 @@ RPO acceptable
 recovery environment available
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 55 --- Change Evidence
+# Part 55 — Change Evidence
 
 ## 57. Capture
 
@@ -1087,9 +1166,9 @@ reconciliation evidence
 application validation
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 56 --- Drift
+# Part 56 — Drift
 
 ## 58. Detect
 
@@ -1104,9 +1183,9 @@ Redis Enterprise runtime
 Not every runtime difference is configuration drift, but every
 unexplained spec difference should be investigated.
 
-------------------------------------------------------------------------
+---
 
-# Part 57 --- Resource Ownership
+# Part 57 — Resource Ownership
 
 ## 59. Define
 
@@ -1120,9 +1199,9 @@ who owns data?
 who owns recovery?
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 58 --- Quotas
+# Part 58 — Quotas
 
 ## 60. Guardrail
 
@@ -1138,9 +1217,9 @@ approved storage
 approved capabilities
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 59 --- Admission Policy
+# Part 59 — Admission Policy
 
 ## 61. Guardrail
 
@@ -1158,9 +1237,9 @@ excessive capacity
 
 Do not create policy that conflicts with required Operator behavior.
 
-------------------------------------------------------------------------
+---
 
-# Part 60 --- Production Readiness Before Apply
+# Part 60 — Production Readiness Before Apply
 
 ## 62. Ask
 
@@ -1174,29 +1253,27 @@ Will GitOps accept it?
 What does the Operator do next?
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 61 --- Failure Scenario 1: Invalid REDB Field
+# Part 61 — Failure Scenario 1: Invalid REDB Field
 
 ## 63. Test
 
-In a disposable lab manifest, use an invalid field/value.
+Use isolated environments for all drills. Set a recovery owner, stop conditions and deadline. Record tabletop results separately from live tests. Restore baseline between drills. Run this negative check after section 26 and before section 27.
+
+Copy redb.yaml to invalid-redb.yaml and replace `replication: true` with `replication: "invalid"`. Keep all other fields unchanged.
 
 Run:
 
-``` bash
-kubectl apply --dry-run=server -f invalid-redb.yaml
+```bash
+check_lab_manifest invalid-redb.yaml
 ```
 
-Expected:
+Expect a type error for `spec.replication`. A context mismatch, denied permission, existing name or unavailable webhook is inconclusive. Investigate unexpected success. Never persist the invalid manifest.
 
-``` text
-validation/admission failure
-```
+---
 
-------------------------------------------------------------------------
-
-# Part 62 --- Failure Scenario 2: REDB Capacity \> Cluster Headroom
+# Part 62 — Failure Scenario 2: REDB Capacity \> Cluster Headroom
 
 ## 64. Tabletop / Lab
 
@@ -1210,9 +1287,9 @@ alert/status is understandable
 no production overcommit
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 63 --- Failure Scenario 3: Unsupported Spec Change
+# Part 63 — Failure Scenario 3: Unsupported Spec Change
 
 ## 65. Test
 
@@ -1221,14 +1298,13 @@ Use documentation/schema to identify a restricted/immutable change.
 Verify the change process rejects or redirects it to the supported
 migration workflow.
 
-------------------------------------------------------------------------
+---
 
-# Part 64 --- Failure Scenario 4: Missing Secret
+# Part 64 — Failure Scenario 4: Missing Secret
 
 ## 66. Lab
 
-Use an isolated resource that references a nonexistent lab secret where
-the installed API supports such a reference.
+Model a missing RERC credential Secret in an isolated lab. An automatically generated REDB password Secret is an unreliable negative control.
 
 Observe:
 
@@ -1240,9 +1316,9 @@ Operator logs
 
 Restore immediately.
 
-------------------------------------------------------------------------
+---
 
-# Part 65 --- Failure Scenario 5: Remote Endpoint Unreachable
+# Part 65 — Failure Scenario 5: Remote Endpoint Unreachable
 
 ## 67. Lab/Tabletop
 
@@ -1253,9 +1329,9 @@ Observe RERC/REAADB status and alerts.
 
 Do not disrupt production regions.
 
-------------------------------------------------------------------------
+---
 
-# Part 66 --- Failure Scenario 6: TLS Trust Failure
+# Part 66 — Failure Scenario 6: TLS Trust Failure
 
 ## 68. Lab
 
@@ -1268,19 +1344,17 @@ clear TLS failure
 no silent downgrade
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 67 --- Failure Scenario 7: GitOps Reversion
+# Part 67 — Failure Scenario 7: GitOps Reversion
 
 ## 69. Test
 
-Manually modify a harmless Git-managed CR field in nonproduction.
+Change a declared annotation on a disposable Git-managed ConfigMap. With self-healing enabled, verify restoration. Otherwise record drift and run the approved sync.
 
-Observe GitOps restoring source-controlled desired state.
+---
 
-------------------------------------------------------------------------
-
-# Part 68 --- Failure Scenario 8: Database Deletion Tabletop
+# Part 68 — Failure Scenario 8: Database Deletion Tabletop
 
 ## 70. Review
 
@@ -1297,11 +1371,13 @@ retention
 
 Use only disposable lab data for deletion testing.
 
-------------------------------------------------------------------------
+---
 
-# Part 69 --- Failure Scenario 9: REC Scale-In Safety
+# Part 69 — Failure Scenario 9: REC Scale-In Safety
 
 ## 71. Tabletop
+
+Five nodes with 40 GiB usable each after reserves leave 160 GiB after removing one. Losing one more leaves 120 GiB. A 130 GiB requirement including replicas fails by 10 GiB even before placement constraints. This calculation cannot authorize a topology change.
 
 Model removal of one node.
 
@@ -1317,9 +1393,9 @@ N-1 after change
 
 Reject unsafe scale-in.
 
-------------------------------------------------------------------------
+---
 
-# Part 70 --- Failure Scenario 10: Active-Active Region Loss
+# Part 70 — Failure Scenario 10: Active-Active Region Loss
 
 ## 72. Lab/Tabletop
 
@@ -1336,28 +1412,28 @@ rejoin plan
 
 Detailed regional recovery comes later in Part 11.
 
-------------------------------------------------------------------------
+---
 
-# Part 71 --- Troubleshooting Matrix
+# Part 71 — Troubleshooting Matrix
 
 ## 73. Common Problems
 
-  Symptom                              Investigate
-  ------------------------------------ ------------------------------------------------
-  REC not Ready                        status, conditions, pods, storage, Operator
-  REC scale stalls                     node capacity, PVC, placement, Redis health
-  REDB not created                     schema, REC capacity, status, Operator
-  REDB endpoint unavailable            service, DNS, TLS, NetworkPolicy
-  REDB update rejected                 immutable/restricted field, schema
-  REDB stuck deleting                  finalizer, Operator, underlying database
-  RERC unhealthy                       remote endpoint, TLS, auth, network
-  REAADB degraded                      participating clusters, remote links, capacity
-  Git value keeps reverting            GitOps ownership
-  manifest works in one cluster only   API/operator/version drift
+| Symptom | Investigate |
+| --- | --- |
+| REC not Ready | status, conditions, pods, storage, Operator |
+| REC scale stalls | node capacity, PVC, placement, Redis health |
+| REDB not created | schema, REC capacity, status, Operator |
+| REDB endpoint unavailable | service, DNS, TLS, NetworkPolicy |
+| REDB update rejected | immutable/restricted field, schema |
+| REDB stuck deleting | finalizer, Operator, underlying database |
+| RERC unhealthy | remote endpoint, TLS, auth, network |
+| REAADB degraded | participating clusters, remote links, capacity |
+| Git value keeps reverting | GitOps ownership |
+| manifest works in one cluster only | API/operator/version drift |
 
-------------------------------------------------------------------------
+---
 
-# Part 72 --- Runbook 1: REC Health
+# Part 72 — Runbook 1: REC Health
 
 ## 74. Procedure
 
@@ -1372,9 +1448,9 @@ Detailed regional recovery comes later in Part 11.
 8. remediate supported root cause.
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 73 --- Runbook 2: REC Scale-Out
+# Part 73 — Runbook 2: REC Scale-Out
 
 ## 75. Procedure
 
@@ -1389,9 +1465,9 @@ Detailed regional recovery comes later in Part 11.
 8. update capacity documentation.
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 74 --- Runbook 3: REDB Provisioning
+# Part 74 — Runbook 3: REDB Provisioning
 
 ## 76. Procedure
 
@@ -1406,14 +1482,14 @@ Detailed regional recovery comes later in Part 11.
 8. record ownership/runbook.
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 75 --- Runbook 4: REDB Change
+# Part 75 — Runbook 4: REDB Change
 
 ## 77. Procedure
 
 ``` text
-1. capture current spec/status.
+1. record redacted settings, UID, generation and status.
 2. verify field mutability/support.
 3. assess data/availability impact.
 4. validate capacity.
@@ -1423,9 +1499,9 @@ Detailed regional recovery comes later in Part 11.
 8. validate application and update baseline.
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 76 --- Runbook 5: REDB Deletion
+# Part 76 — Runbook 5: REDB Deletion
 
 ## 78. Procedure
 
@@ -1440,9 +1516,9 @@ Detailed regional recovery comes later in Part 11.
 8. retain evidence.
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 77 --- Runbook 6: RERC Failure
+# Part 77 — Runbook 6: RERC Failure
 
 ## 79. Procedure
 
@@ -1457,11 +1533,13 @@ Detailed regional recovery comes later in Part 11.
 8. validate dependent Active-Active database.
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 78 --- Runbook 7: REAADB Degraded
+# Part 78 — Runbook 7: REAADB Degraded
 
 ## 80. Procedure
+
+If replication is down, identify which regions can accept writes. Escalate before changing membership. Verify link recovery and convergence with approved test records from both regions.
 
 ``` text
 1. identify affected participating cluster.
@@ -1474,15 +1552,15 @@ Detailed regional recovery comes later in Part 11.
 8. validate convergence.
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 79 --- Runbook 8: GitOps CR Drift
+# Part 79 — Runbook 8: GitOps CR Drift
 
 ## 81. Procedure
 
 ``` text
 1. identify Git revision.
-2. capture live CR spec.
+2. record redacted live CR settings.
 3. compare desired/live.
 4. identify owning controller.
 5. classify emergency/manual change.
@@ -1491,9 +1569,9 @@ Detailed regional recovery comes later in Part 11.
 8. validate Redis runtime.
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 80 --- REC Inventory Template
+# Part 80 — REC Inventory Template
 
 ## 82. Record
 
@@ -1514,9 +1592,9 @@ Status:
 Owner:
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 81 --- REDB Inventory Template
+# Part 81 — REDB Inventory Template
 
 ## 83. Record
 
@@ -1538,9 +1616,9 @@ RPO/RTO:
 Status:
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 82 --- Active-Active Inventory Template
+# Part 82 — Active-Active Inventory Template
 
 ## 84. Record
 
@@ -1563,9 +1641,9 @@ Traffic routing:
 Recovery plan:
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 83 --- Change Template
+# Part 83 — Change Template
 
 ## 85. Record
 
@@ -1574,7 +1652,7 @@ Resource kind:
 Resource name:
 Namespace:
 Current generation:
-Current spec:
+Current spec (redacted):
 Target change:
 Schema/support evidence:
 Capacity impact:
@@ -1588,65 +1666,65 @@ Approval:
 Validation:
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 84 --- Production Acceptance
+# Part 84 — Production Acceptance
 
 ## 86. API / Governance
 
--   [ ] installed CRDs inventoried;
--   [ ] API versions documented;
--   [ ] schemas inspected;
--   [ ] owners assigned;
--   [ ] GitOps ownership defined;
--   [ ] policy/admission rules reviewed;
+-   [ ] installed CRDs inventoried.
+-   [ ] API versions documented.
+-   [ ] schemas inspected.
+-   [ ] owners assigned.
+-   [ ] GitOps ownership defined.
+-   [ ] policy/admission rules reviewed.
 -   [ ] resource labels/metadata standardized.
 
 ## 87. REC
 
--   [ ] REC baseline documented;
--   [ ] node capacity validated;
--   [ ] storage validated;
--   [ ] placement/failure domains validated;
--   [ ] scale-out procedure tested;
--   [ ] scale-in safety reviewed;
--   [ ] upgrade procedure documented;
+-   [ ] REC baseline documented.
+-   [ ] node capacity validated.
+-   [ ] storage validated.
+-   [ ] placement/failure domains validated.
+-   [ ] scale-out procedure tested.
+-   [ ] scale-in safety reviewed.
+-   [ ] upgrade procedure documented.
 -   [ ] status/conditions monitored.
 
 ## 88. REDB
 
--   [ ] database baseline documented;
--   [ ] capacity validated;
--   [ ] replication validated;
--   [ ] persistence aligned with RPO;
--   [ ] eviction aligned with data semantics;
--   [ ] TLS/auth validated;
--   [ ] endpoint/client validated;
--   [ ] backup/restore validated;
--   [ ] safe-update process tested;
+-   [ ] database baseline documented.
+-   [ ] capacity validated.
+-   [ ] replication validated.
+-   [ ] persistence aligned with RPO.
+-   [ ] eviction aligned with data semantics.
+-   [ ] TLS/auth validated.
+-   [ ] endpoint/client validated.
+-   [ ] backup/restore validated.
+-   [ ] safe-update process tested.
 -   [ ] deletion safeguards documented.
 
 ## 89. Active-Active Resources
 
--   [ ] RERC APIs/fields validated;
--   [ ] remote connectivity validated;
--   [ ] TLS/auth validated;
--   [ ] REAADB APIs/fields validated;
--   [ ] participating-cluster compatibility validated;
--   [ ] per-site capacity validated;
--   [ ] application traffic routing documented;
+-   [ ] RERC APIs/fields validated.
+-   [ ] remote connectivity validated.
+-   [ ] TLS/auth validated.
+-   [ ] REAADB APIs/fields validated.
+-   [ ] participating-cluster compatibility validated.
+-   [ ] per-site capacity validated.
+-   [ ] application traffic routing documented.
 -   [ ] regional recovery/rejoin procedure documented.
 
 ## 90. Operational Acceptance
 
--   [ ] server-side dry-run included in workflow;
--   [ ] before/after evidence retained;
--   [ ] drift detection configured;
--   [ ] ten failure scenarios completed;
--   [ ] eight runbooks reviewed;
+-   [ ] server-side dry-run included in workflow.
+-   [ ] before/after evidence retained.
+-   [ ] drift detection configured.
+-   [ ] ten failure scenarios completed.
+-   [ ] eight runbooks reviewed.
 -   [ ] production acceptance completed.
 
-------------------------------------------------------------------------
+---
 
 # 91. Knowledge Validation
 
@@ -1686,7 +1764,7 @@ Validation:
 30. What must pass before custom-resource administration is
     production-ready?
 
-------------------------------------------------------------------------
+---
 
 # 92. Hands-On Acceptance Checklist
 
@@ -1720,9 +1798,11 @@ Validation:
 -   [ ] Completed eight runbooks.
 -   [ ] Completed production acceptance.
 
-------------------------------------------------------------------------
+---
 
 # 93. Cleanup
+
+Discovery and dry-run require no cleanup. Check the recorded UID, context and namespace before any approved removal. REAADB deletion initiated at one participant can affect the entire database. Verify all sites. RERC deletion is blocked while a REAADB references it. Review membership changes separately through the supported procedure. REC deletion leaves PVCs in the documented workflow. Review retained storage separately. Never delete namespaces or shared CRDs as a shortcut.
 
 Remove only Chapter 62 disposable lab resources.
 
@@ -1741,10 +1821,10 @@ GitOps source
 
 Then confirm:
 
-``` bash
-kubectl get <redis-resources> -A
-kubectl get pods -A
-kubectl get pvc -A
+```bash
+k get "$redb.$group" -n "$DB_NS"
+k get "$rec.$group" -n "$REC_NS"
+k get pods,pvc -n "$REC_NS"
 ```
 
 Ensure:
@@ -1760,7 +1840,7 @@ production resources unchanged
 
 Never use production REC/REDB deletion as a tutorial cleanup mechanism.
 
-------------------------------------------------------------------------
+---
 
 # 94. Key Takeaways
 
@@ -1801,7 +1881,7 @@ Never use production REC/REDB deletion as a tutorial cleanup mechanism.
 25. Production readiness requires API governance, capacity, durability,
     security, recovery, reconciliation, and runbook evidence together.
 
-------------------------------------------------------------------------
+---
 
 # 95. References
 
@@ -1811,30 +1891,25 @@ behavior, deletion semantics, and upgrade requirements against the exact
 deployed Redis Enterprise Kubernetes Operator version and current
 official Redis documentation.
 
-Recommended documentation areas:
+- [REC API](https://redis.io/docs/latest/operate/kubernetes/reference/api/redis_enterprise_cluster_api/)
+- [REDB API](https://redis.io/docs/latest/operate/kubernetes/reference/api/redis_enterprise_database_api/)
+- [RERC API](https://redis.io/docs/latest/operate/kubernetes/reference/api/redis_enterprise_remote_cluster_api/)
+- [REAADB API](https://redis.io/docs/latest/operate/kubernetes/reference/api/redis_enterprise_active_active_database_api/)
+- [Database controller](https://redis.io/docs/latest/operate/kubernetes/re-databases/db-controller/)
+- [Multiple namespaces](https://redis.io/docs/latest/operate/kubernetes/re-clusters/multi-namespace/)
+- [Upgrades](https://redis.io/docs/latest/operate/kubernetes/upgrade/)
+- [Active-Active architecture and limitations](https://redis.io/docs/latest/operate/kubernetes/active-active/)
+- [Prepare participating clusters](https://redis.io/docs/latest/operate/kubernetes/active-active/prepare-clusters/)
+- [Create an Active-Active database](https://redis.io/docs/latest/operate/kubernetes/active-active/create-reaadb/)
+- [Delete custom resources](https://redis.io/docs/latest/operate/kubernetes/re-clusters/delete-custom-resources/)
+- [Kubernetes API and dry-run](https://kubernetes.io/docs/reference/using-api/api-concepts/)
+- [Kubernetes finalizers](https://kubernetes.io/docs/concepts/overview/working-with-objects/finalizers/)
 
--   Redis Enterprise for Kubernetes
--   Redis Enterprise Kubernetes Operator
--   RedisEnterpriseCluster
--   RedisEnterpriseDatabase
--   RedisEnterpriseRemoteCluster
--   RedisEnterpriseActiveActiveDatabase
--   Redis Enterprise Active-Active on Kubernetes
--   Redis Enterprise Kubernetes persistence
--   Redis Enterprise Kubernetes security
--   Redis Enterprise Kubernetes scaling
--   Redis Enterprise Kubernetes upgrades
--   Kubernetes CustomResourceDefinitions
--   Kubernetes server-side dry run
--   Kubernetes finalizers
--   Kubernetes GitOps operational practices
-
-------------------------------------------------------------------------
+---
 
 # Next Chapter
 
-**Chapter 63 --- Redis Enterprise Kubernetes Storage, Networking &
-Failure Engineering**
+[Chapter 63 — Redis Enterprise Kubernetes Storage, Networking & Failure Engineering](63-redis-enterprise-kubernetes-storage-networking-failure-engineering.md)
 
 Chapter 63 will go deeper into the infrastructure beneath the Operator:
 StorageClass and CSI behavior, persistent-volume topology,
