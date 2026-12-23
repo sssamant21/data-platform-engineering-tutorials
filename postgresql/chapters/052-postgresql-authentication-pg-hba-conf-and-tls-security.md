@@ -1,6 +1,6 @@
 # Chapter 052 — PostgreSQL Authentication, pg_hba.conf and TLS Security
 
-**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status:** Authored; runtime validation pending
+**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status:** Static review complete · Live validation pending
 
 ## 1. Mission
 
@@ -8,24 +8,16 @@ Secure PostgreSQL client connections with explicit host-based authentication, SC
 
 ## 2. Authentication architecture
 
-```text
-Client / application
-    |
-    | TCP / Unix-domain socket / Windows local connection
-    v
-Network boundary -> TLS handshake (if negotiated)
-    |
-    v
-pg_hba.conf FIRST matching rule
-    |
-    +--> reject
-    +--> scram-sha-256 / certificate / peer / other supported method
-    |
-    v
-Role LOGIN + database CONNECT + object authorization
-```
+A TCP client first reaches a listening endpoint. When TLS is required, the client negotiates encryption and verifies the server certificate before password authentication. PostgreSQL selects a host-based authentication (HBA) rule for the connection and authenticates the requested identity. Role LOGIN, database CONNECT and object permissions remain distinct checks.
 
-**Authentication is not authorization.** Successful SCRAM or certificate authentication does not imply SELECT, DDL or schema access. Network firewalls, PostgreSQL `listen_addresses`, `pg_hba.conf`, database CONNECT and role permissions are separate controls.
+| Question | Evidence | Limitation |
+|---|---|---|
+| Did the client verify the server? | Trusted CA, expected DNS name and enforced verify-full on a fresh client | A server-side TLS flag cannot reveal the client’s verification policy |
+| Is the session encrypted? | Current backend row in pg_stat_ssl | A connection pool can terminate TLS on a different hop |
+| Which method authenticated the session? | Required libpq method and the method portion of system_user | A password storage default does not prove authentication |
+| What may the role do? | Role membership, effective grants and allowed and denied operations | A successful login alone establishes no table grant |
+
+With a pooler, validate application-to-pooler and pooler-to-database connections separately. The server sees its immediate peer. Use a direct endpoint when testing PostgreSQL HBA behavior.
 
 ## 3. pg_hba.conf matching rules
 
@@ -41,28 +33,30 @@ PostgreSQL processes HBA records **in order**, using the first record matching c
 
 Windows installations generally use TCP for local client connections. A `hostssl` entry requires PostgreSQL server TLS enabled; otherwise it cannot match TLS connections.
 
-**Example policy (illustrative; adapt actual CIDRs and roles):**
+**First-match example.** A broad host rule for all users placed before a narrow hostssl rule can accept the same client without TLS. An earlier reject can block the intended TLS client. Check every earlier matching rule, including those in included files. The following fragment applies only to two example identities and assumes the intended policy is TLS-only for appdb.
 
 ```conf
 # TYPE     DATABASE    USER          ADDRESS           METHOD
 hostssl    appdb       app_runtime   10.20.0.0/16      scram-sha-256
 hostssl    appdb       app_readonly  10.30.0.0/16      scram-sha-256
-host       all         all           0.0.0.0/0         reject
-host       all         all           ::/0              reject
+host       appdb       app_runtime,app_readonly  0.0.0.0/0  reject
+host       appdb       app_runtime,app_readonly  ::/0       reject
 ```
 
-Do not copy these CIDRs or reject-all entries blindly: a misordered rule can lock out administration, monitoring and replication. Keep a validated break-glass route before changing rules. Include explicit replication connection rules if physical replication uses a separate identity.
+The final two rules reject other IPv4 and IPv6 TCP attempts for those roles in appdb. They leave other databases, users and local socket access to separate policy. The example allows only the listed IPv4 source ranges. The database keyword replication matches physical replication, while logical replication connects to a named database. Review both paths and preserve independent administrator access.
 
 ## 4. SCRAM-SHA-256 and password lifecycle
 
-Prefer `scram-sha-256` over MD5 for password authentication. Set `password_encryption = 'scram-sha-256'` **before setting/rotating passwords** so new stored verifiers use SCRAM. Merely changing the setting does not convert existing MD5 verifiers; affected roles must rotate their passwords. Avoid `trust`, plaintext `password`, and broad access rules for production.
+PostgreSQL 18 deprecates MD5 password support. Check all drivers, poolers, maintenance clients and replication consumers for SCRAM compatibility before rotating passwords. An HBA entry specifying md5 automatically negotiates SCRAM when the role has a SCRAM verifier. An old client can therefore fail immediately after password rotation, before the HBA method changes.
+
+Use `scram-sha-256` for password authentication. Set `password_encryption = 'scram-sha-256'` **before setting/rotating passwords** so new stored verifiers use SCRAM. Merely changing the setting does not convert existing MD5 verifiers; affected roles must rotate their passwords. Avoid `trust`, plaintext `password`, and broad access rules for production.
 
 ```sql
 SHOW password_encryption;
 SELECT rolname,rolcanlogin,rolvaliduntil FROM pg_roles WHERE rolcanlogin ORDER BY rolname;
 ```
 
-Use managed secret storage and rotation. Never commit database passwords, place secrets directly in command histories or expose `pg_authid.rolpassword` to logs. Password rotation should be tested with connection pools and rolling application restarts.
+The role validity timestamp limits password authentication. The account can still have other authentication paths. Use managed secret storage and rotation. Never commit database passwords, place secrets directly in command histories or expose `pg_authid.rolpassword` to logs. Password rotation should be tested with connection pools and rolling application restarts.
 
 ## 5. TLS server identity and client options
 
@@ -73,36 +67,45 @@ SHOW ssl_cert_file;
 SHOW ssl_key_file;
 ```
 
-For `libpq`, prefer **`sslmode=verify-full`** with a trusted CA (`sslrootcert`) and a hostname matching the certificate SAN/CN. `verify-ca` validates certificate chain but not hostname; `require` encrypts transport but does not provide the same explicit hostname-verification guarantee. Avoid `disable`, `allow` and `prefer` for security-sensitive applications where TLS is mandatory.
+For a direct TCP connection, specify a trusted CA bundle and require `sslmode=verify-full`. Use a DNS name present in the certificate’s dNSName subject alternative names. For DNS names, libpq falls back to the common name only when no dNSName SAN is present. Prefer explicit SANs. Supplying host and hostaddr together lets a lab connect to a fixed address while verifying the intended name.
 
-```powershell
-# Configure environment-specific certificate path and identity via secure secret handling.
-psql "host=db.example.internal port=5432 dbname=appdb user=app_runtime sslmode=verify-full sslrootcert=C:/secure/certs/ca.pem" -c "SELECT current_user, inet_client_addr();"
-```
+| libpq mode | What the client requires |
+|---|---|
+| verify-full | TLS, a trusted certificate chain and matching server identity |
+| verify-ca | TLS and a trusted chain, with no hostname check |
+| require | TLS. A root CA file can also trigger chain verification for compatibility, but hostname checking is absent |
+| prefer or allow | An unencrypted connection can be accepted |
 
-The hostname must match the certificate. For managed services, use the provider's CA bundle and TLS policy; do not disable verification to work around trust-chain errors. Mutual TLS uses `clientcert=verify-full` on applicable HBA records plus suitable authentication mapping; client certificates and SCRAM can be combined when required.
+When TLS specifically is required, use `gssencmode=disable` to prevent GSS encryption taking precedence. SSL mode does not govern Unix sockets. The lab requires `require_auth=scram-sha-256` and `channel_binding=require` so a successful fresh session must negotiate channel-bound SCRAM over TLS. Check client and server compatibility before requiring this in an application.
+
+**Client certificates.** The client’s sslrootcert authenticates the server. For mutual TLS the server also needs a trusted client CA. On hostssl rules, clientcert=verify-ca checks the client chain, while clientcert=verify-full also checks the client identity against the database role or mapping. Either can be paired with SCRAM. The separate cert authentication method uses a client certificate for authentication. The lab deliberately disables client certificates to isolate the SCRAM test.
 
 ## 6. Observability and diagnostics
 
 ```sql
-SELECT ssl,version,cipher,bits,client_dn
+SELECT session_user, current_user, split_part(system_user, ':', 1) AS auth_method,
+       ssl, version, cipher, bits
 FROM pg_stat_ssl WHERE pid=pg_backend_pid();
 
-SELECT line_number,type,database,user_name,address,auth_method,error
-FROM pg_hba_file_rules ORDER BY line_number;
+-- Administrator inspection only. Avoid exporting options or raw error text.
+SELECT rule_number, file_name, line_number, type, database, user_name,
+       address, netmask, auth_method, error IS NOT NULL AS parse_error
+FROM pg_hba_file_rules
+ORDER BY rule_number NULLS LAST, file_name, line_number;
 ```
 
-`pg_hba_file_rules` parses the **current file contents**, which may differ from the last successfully loaded configuration. Review parse errors, then use an approved `SELECT pg_reload_conf();` or service reload and verify connection behavior. Inspect PostgreSQL logs for rejected authentication, HBA mismatches, expired certificates and TLS handshake failures. Restrict log access because connection details may be sensitive.
+Rule numbers record evaluation order across included files. Line numbers restart in each file. Invalid rows can have null rule numbers. Inspect the flagged file privately and resolve every parse error. Treat full paths, role lists and network information as sensitive.
+
+The view reads files currently on disk. A clean parse cannot establish what the server last loaded or which rule a session matched. Confirm the intended rule with a fresh connection, the observed source address and protected server authentication logs where available. A successful reload request only confirms that a signal was sent.
 
 ## 7. Controlled change procedure
 
-1. Inventory application identities, CIDRs, replicas, poolers, break-glass accounts and active HBA rules.
-2. Record current `SHOW hba_file`, TLS settings, certificate validity and HBA parse results.
-3. Stage a **backed-up** candidate HBA file; review first-match ordering and syntax, including included files.
-4. Test from the actual source networks with valid credentials and `sslmode=verify-full`. Confirm non-TLS and unauthorized sources are denied.
-5. Apply approved configuration, reload if appropriate, and check server logs and `pg_hba_file_rules` errors.
-6. Verify new sessions (existing sessions are not necessarily reauthenticated), replication, monitoring, applications and connection pools.
-7. Roll back from the known-good file if critical clients fail, reload and repeat validation.
+1. Inventory active client paths, poolers, both replication types, administrators, include files and independent recovery access. Preserve known-good files with ownership and permissions.
+2. Rehearse the complete candidate configuration on a disposable instance. Test permitted and denied connections from representative networks before deployment. Record the expected differences from baseline.
+3. Under an approved change, install the reviewed files. On Unix-like systems inspect the current files for parse errors before reloading. **On Windows, new connections immediately use changed HBA files.** Complete validation before installation there.
+4. On Unix-like systems request an approved reload and inspect the logs. Verify the TLS and server settings separately. Some changes such as listen_addresses require restart.
+5. Test fresh sessions for administration, replication, monitoring, applications and poolers. Existing connections do not repeat authentication when HBA changes.
+6. If required access fails or an unintended path succeeds, restore the complete known-good set through independent access. Reload where required, review logs and repeat both positive and negative controls. File rollback does not reverse a password rotation.
 
 **Abort conditions:** administrative lockout, unknown HBA parse error, certificate mismatch, replication connection failure, widespread authentication errors or unapproved CIDR expansion.
 
@@ -111,7 +114,7 @@ FROM pg_hba_file_rules ORDER BY line_number;
 | Symptom | Possible cause | Investigation |
 |---|---|---|
 | `no pg_hba.conf entry` | Missing/misordered source, DB or user rule | Check client IP, HBA first match and TLS mode |
-| `password authentication failed` | Incorrect secret, verifier mismatch, expired account | Verify role and SCRAM rotation path |
+| `password authentication failed` | Incorrect secret, verifier mismatch, expired password | Verify role and SCRAM rotation path |
 | `certificate verify failed` | CA trust or hostname mismatch | Verify chain, SAN and sslrootcert |
 | TLS expected but disabled | Server `ssl=off` or client sslmode | Check server and session `pg_stat_ssl` |
 | Replication breaks after change | Replication HBA rule omitted | Inspect walreceiver logs and replication identity |
@@ -120,7 +123,7 @@ FROM pg_hba_file_rules ORDER BY line_number;
 
 ## 9. Lab and acceptance
 
-[Chapter 052 lab](../labs/052-postgresql-authentication-pg-hba-conf-and-tls-security-lab.md) includes read-only SQL diagnostics, PowerShell connection probes and an HBA/TLS change acceptance checklist. HBA edits and certificate creation remain controlled, manual exercises in a disposable PostgreSQL 18 environment.
+[Chapter 052 lab](../labs/052-postgresql-authentication-pg-hba-conf-and-tls-security-lab.md) includes read-only SQL diagnostics, a fixed loopback client probe with PowerShell and Bash examples and an HBA/TLS change acceptance checklist. HBA edits and certificate creation remain controlled, manual exercises in a disposable PostgreSQL 18 environment.
 
 **Acceptance:** verified TLS hostname, SCRAM identity, expected HBA match, unauthorized connection rejection, and successful rollback test. **Runtime:** pending.
 
@@ -128,6 +131,12 @@ FROM pg_hba_file_rules ORDER BY line_number;
 
 - [Client authentication](https://www.postgresql.org/docs/18/client-authentication.html)
 - [pg_hba.conf](https://www.postgresql.org/docs/18/auth-pg-hba-conf.html)
+- [HBA rule inspection](https://www.postgresql.org/docs/18/view-pg-hba-file-rules.html)
+- [Password authentication](https://www.postgresql.org/docs/18/auth-password.html)
+- [Connection options](https://www.postgresql.org/docs/18/libpq-connect.html)
+- [Password file matching](https://www.postgresql.org/docs/18/libpq-pgpass.html)
+- [Session identity](https://www.postgresql.org/docs/18/functions-info.html)
+- [TLS session statistics](https://www.postgresql.org/docs/18/monitoring-stats.html)
 - [SCRAM](https://www.postgresql.org/docs/18/sasl-authentication.html)
 - [SSL support](https://www.postgresql.org/docs/18/ssl-tcp.html)
 - [libpq SSL](https://www.postgresql.org/docs/18/libpq-ssl.html)
