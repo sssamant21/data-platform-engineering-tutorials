@@ -2,43 +2,55 @@
 
 **PostgreSQL 18 · Isolated regional simulation · Runtime pending**
 
-## 1. Environment and safety
+## 1. Decide which drill is safe
 
-Use two **disposable** PostgreSQL 18 environments labeled Region A and Region B, each with independent storage, credentials and routing. Region A starts as writer; Region B is a physical standby or a verified backup/PITR recovery target. Have an independently controlled fencing mechanism and a lab-only application writer endpoint. Two containers on one laptop are a logical simulation, **not proof of regional fault tolerance**.
+Use two disposable regions with independent storage, access, routing, recovery channels and a lab-only writer service. A begins as the sole writer. B is a direct physical streaming standby for the planned exercise. Use fresh environments for each scenario. Label shared infrastructure as simulated. A backup-only recovery target belongs in the isolated restore exercise.
 
-Never promote a DR standby if Region A may still accept writes. Do not run this lab against production.
+Assign the controller, incident commander and data-loss decision owner. Record the accepted loss, interruption, free-space reserve and restoration deadlines. Require tested exclusion of every old-region writer, including automatic replacements and restart paths. Without independent fencing use tabletop and isolated restore only. Stop on uncertain authority, unexpected topology or threatened storage. Never inject production faults.
 
-## 2. Baseline and inventory
+## 2. Baseline and bounded interruption
 
-Run [074-cross-region-dr-inspect.sql](../labs/sql/074-cross-region-dr-inspect.sql) against both nodes, capturing node identity and UTC time. Record current leader, WAN path, replication slot owner, WAL receive/flush/replay LSN, backup age, archive health, writer endpoint and RPO/RTO targets.
+From the postgresql directory use direct, TLS-verified monitoring profiles. Run [the inspection](sql/074-cross-region-dr-inspect.sql) on each member with control-function and statistics visibility.
 
-## 3. Seed a DR marker
+~~~bash
+psql -X "service=${NODE_SERVICE:?}" -f labs/sql/074-cross-region-dr-inspect.sql
+~~~
 
-Create a disposable database/table on Region A, insert uniquely identified rows and commit. Wait until Region B has replayed the corresponding WAL; verify marker visibility on Region B. Measure delay with application timestamps and LSN evidence, not only last replay timestamp.
+Record membership, system identifier, source and target addresses, current timeline history, direct upstream, slot owner, archive destination, keys, proxy routing and actual application commit settings. The checkpoint timeline may lag promotion. Verify the current source timeline with independent controller and WAL history evidence. Check the roles of both regional controllers.
 
-## 4. Bounded network degradation
+Use the [Chapter 070 fixture and ledger](070-postgresql-planned-switchover-failover-and-split-brain-prevention-lab.md) in lab070. Point its writer service only at this drill's proxy. Record unique UUIDs externally before each attempt. Reconcile any warning or timeout before proceeding.
 
-In the isolated lab, interrupt only the replication path briefly. Observe Region B receive/replay progress, Region A retained WAL, slot status, archive continuity and time-to-exhaustion. Restore connectivity before disk pressure. Confirm catch-up.
+For a separate degradation test interrupt only the simulated replication link with automatic restoration and independent observation. Monitor slot status, archive retrieval, free space and receive versus replay. Archive recovery may continue during a stream outage. Restore the link before either safety budget expires, then verify the expected stream and catch-up.
 
-## 5. DR cutover rehearsal
+## 3. Planned A to B transfer
 
-1. Freeze application writes and record final Region A commit marker and flush LSN.
-2. Independently **fence Region A** so it cannot accept writes. If fencing cannot be proven, stop the exercise and mark NOT VERIFIED.
-3. Confirm Region B has received/replayed the agreed recovery point; document any gap and obtain test approval.
-4. Promote Region B through the HA manager's supported procedure, record timeline and role.
-5. Route the lab writer endpoint to Region B, drain stale connections and verify a unique post-cutover transaction.
-6. Confirm Region A remains fenced and that only Region B accepts writes.
+Freeze all application and background writers except the designated marker session. Resolve remaining transactions through their owners. Commit a fresh marker through the proxy using the Chapter 070 probe. Capture its returned UUID and post-commit flush position as EVENT_ID and BARRIER. Record CLUSTER_ID and the active source timeline as decimal SOURCE_TLI. Use the verified direct B profile, IP and port. Set UPSTREAM to the literal source hostname or IP configured in the receiver and UPSTREAM_PORT to its port.
 
-## 6. Failback rehearsal
+~~~bash
+psql -X "service=${TARGET_SERVICE:?}" -v cluster_id="${CLUSTER_ID:?}" \
+  -v target_ip="${TARGET_IP:?}" -v target_port="${TARGET_PORT:?}" \
+  -v upstream="${UPSTREAM:?}" -v upstream_port="${UPSTREAM_PORT:?}" \
+  -v source_tli="${SOURCE_TLI:?}" -v barrier="${BARRIER:?}" \
+  -v event_id="${EVENT_ID:?}" -f labs/sql/074-check-barrier.sql
+~~~
 
-Keep Region A stopped/fenced. Verify pg_rewind prerequisites or rebuild it from a verified Region B backup. Start Region A as a standby of Region B and confirm WAL catch-up. Schedule a separate planned switchover: drain writes, verify LSN convergence, fence Region B as old leader, promote Region A through the HA manager, switch routing and validate transaction IDs. Reestablish standby and backup/archiving protection.
+Require a zero exit and the same UUID from the [standby check](sql/074-check-barrier.sql). Run it before isolating the upstream. It compares supplied evidence and cannot prove that the marker was final or that the source is fenced. Keep the freeze enforced. Invalidate the check on any intervening business write, upstream change, timeline change or incomplete evidence. A planned move requires full convergence through the agreed barrier.
 
-## 7. Regional DR recoverability
+## 4. Sudden source loss
 
-Restore a **copy** of a Region B backup in an isolated target. Verify backup manifest/restore, archived WAL continuity, application marker and key/credential access. Do not confuse streaming catch-up with backup recoverability.
+Start from a separate healthy baseline and use the approved isolated failure harness. Record the first failed application request and preserve the external ledger. A final source sample may be impossible. Record the last trusted source observation, its age, candidate replay and recoverable archive history. Do not invent a final barrier or require a live receiver after disconnection. Document missing and uncertain transactions. Escalate unknown or out-of-policy exposure. Without a documented decision authorizing the assessed risk, keep routing closed.
 
-## 8. Acceptance
+## 5. Transfer controls for both scenarios
 
-Complete [074 DR scorecard](../labs/acceptance/074-cross-region-dr-scorecard.csv). Record incident start, fencing, promotion, routing, first successful app write, redundancy restoration and achieved RPO/RTO. Mark simulated or unexecuted gates NOT VERIFIED rather than PASS.
+1. Verify independent exclusion of A and its local promotion paths. Record the effective fence time and target identities. A failed health check or DNS change is insufficient.
+2. Require one authorized operation on B. On timeout preserve isolation and investigate the original request. Never submit a second promotion on an uncertain result.
+3. Confirm authoritative leadership, expected timeline ancestry, recovery ended, usable synchronous policy and a viable archive destination. Recheck the planned marker where applicable.
+4. Redirect the gated writer endpoint, recycle pools and verify a fresh UUID through a new application connection. Compare all recovered IDs with the ledger using Chapter 070. Record the first sustained service recovery and separately the time to restore redundancy. Reconcile downstream effects before restarting jobs.
 
-**Runtime:** pending.
+## 6. Failback and restore evidence
+
+Keep A isolated from application traffic. Preserve divergent evidence before managed rewind or rebuild from B. Verify A follows B in recovery and sees the B-only canary. Schedule a new planned operation. Reverse the roles in section 3, generate a new UUID and barrier on B, supply B's current timeline and upstream identity, and check A directly. Never reuse the original A barrier. Repeat section 5 with B fenced before A promotion. Verify both pre-cutover and B-era transactions after return.
+
+Independently restore a pre-cutover backup copy into a fresh isolated target with no external jobs or live archive writes. Retrieve timeline history and required WAL through the known post-promotion marker. Verify that row and application consistency. Record the backup ID, recovery target, timeline, restored marker and elapsed time. Restore duration alone cannot establish application RTO.
+
+Complete the [scorecard](acceptance/074-cross-region-dr-scorecard.csv) per scenario. Preserve timestamps, approvals and evidence references. Mark physical separation and unexecuted recovery gates NOT VERIFIED.

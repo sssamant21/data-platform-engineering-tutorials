@@ -29,7 +29,7 @@ Cross-region asynchronous replication usually avoids WAN commit latency, but rec
 |---|---|---|
 | Single instance failure | In-region HA failover | Depends on local replication |
 | Single AZ failure | In-region HA if quorum survives | Depends on eligible standby |
-| Regional outage | Invoke DR cutover | Async WAL not yet durable in DR |
+| Regional outage | Assess recovery options and authorize DR only after fencing | Async WAL not yet durable in DR |
 | Regional network partition | **Do not assume original region is dead** | Split-brain if both accept writes |
 | Corruption / accidental delete | Isolated PITR or backup restore | Replication propagates bad writes |
 | Archive or DR standby lag | Repair replication/archive | DR RPO may be out of policy |
@@ -52,6 +52,10 @@ wal_keep_size = '256MB'
 
 A physical replication slot can protect required WAL but may exhaust the source disk when DR is unreachable. `max_slot_wal_keep_size` bounds retention at checkpoints but can invalidate a lagging slot, forcing reseeding. Archive completed WAL independently and verify restore continuity.
 
+Use a new empty target on separate storage. Inspect the standby.signal and connection settings produced by -R before startup. If using a Patroni standby cluster, its local leader can hold the regional lock while PostgreSQL remains in recovery. This lock does not transfer global write authority. Arrange the named upstream slot on the source cluster and verify it follows local primary changes.
+
+Check the archive path in **both** directions. With archive_mode=on, a standby does not archive received segments during recovery. If the standby must archive replayed or streamed WAL itself, review archive_mode=always and a separate destination. Prevent overwriting different content under the same name. Verify the old timeline, history files and new WAL are independently retrievable after promotion.
+
 ## 5. Inspect RPO exposure
 
 On Region A primary:
@@ -59,7 +63,7 @@ On Region A primary:
 ```sql
 SELECT application_name,state,sync_state,
        sent_lsn,write_lsn,flush_lsn,replay_lsn,
-       pg_wal_lsn_diff(pg_current_wal_lsn(),flush_lsn) AS remote_flush_gap_bytes
+       pg_wal_lsn_diff(pg_current_wal_flush_lsn(),flush_lsn) AS remote_flush_gap_bytes
 FROM pg_stat_replication;
 ```
 
@@ -72,19 +76,31 @@ SELECT pg_is_in_recovery(),pg_last_wal_receive_lsn(),
 
 Compare LSNs only for the same WAL history/timeline and understand each node's role. Byte lag is **not** a direct number of lost transactions or seconds of RPO. `pg_last_xact_replay_timestamp()` can look stale when idle. Track commit markers, generation rate, WAN delay, archive freshness and last durable/replayed WAL. See [074 inspection SQL](../labs/sql/074-cross-region-dr-inspect.sql).
 
+Match the sender to the expected direct peer. A cascading link requires inspection at every hop. Sender feedback can be stale. A missing row means the gap cannot be calculated from that view. Check the receiver identity and timeline. Streaming receive position tracks WAL synced to disk by streaming. Replay may also consume archived WAL, so it can advance without fresh streaming evidence.
+
+For example, on a common branch the source flush is 0/5000000, remote flush is 0/4800000 and remote replay is 0/4400000. The measured remote flush gap is 8 MiB. Another 4 MiB is already flushed remotely but awaits replay. Counting all 12 MiB as lost would overstate the evidence. Reconcile request IDs after recovery.
+
 ## 6. DR cutover decision and authorization
+
+### Planned move
+
+Freeze writers, drain in-flight work and resolve prepared transactions through their owners. Commit a unique final marker and then sample the source flush LSN. On the direct streaming candidate verify common ancestry, receipt and replay through that barrier and visibility of the exact marker. Keep the freeze in place. Another business write invalidates the check. A gap blocks the planned move. Complete the exclusion and promotion checks below.
+
+### Sudden regional loss
 
 1. Declare regional incident, identify incident commander and freeze conflicting automation.
 2. Verify whether Region A is actually unavailable or merely unreachable from Region B.
-3. **Prove Region A writer is fenced** through independent control-plane evidence; if not provable, fail closed and escalate.
-4. Check DR candidate health, last received/flushed/replayed LSN, timeline, slot status, backups and actual RPO estimate.
-5. Obtain approval for potential data loss, RTO and application cutover.
+3. **Fence Region A** through an independent authority. Cover every possible writer, local promotion automation, restart paths and direct clients. If exclusion cannot be proved, keep routes closed and escalate.
+4. Record the last trusted source evidence and its age. Verify candidate ancestry, durable WAL, replay, archives and consistent recovery. The original final flush may be unknowable. Record unknown exposure explicitly.
+5. Compare potential loss with the agreed recovery point objective. Escalate unknown or excessive exposure to the designated decision owner. Require a documented decision under the loss policy before proceeding.
 6. Promote **exactly one** DR candidate through the supported orchestrator; record timeline and promotion time.
-7. Change writer endpoint and invalidate stale pools/sessions. Verify old routing cannot send writes to Region A.
+7. Verify the new timeline, leader authorization, effective synchronous policy and available acknowledgers. Change the writer endpoint and invalidate stale pools/sessions. Verify old routing cannot send writes to Region A.
 8. Reconcile ambiguous COMMIT outcomes using idempotency keys; validate critical tables and application transactions.
 9. Restore DR-region redundancy, archive continuity, backups and monitoring. Measure achieved RPO/RTO.
 
 **Never promote Region B merely because a health check cannot reach Region A.** Network partitions can leave Region A writable.
+
+If promotion times out, track the original operation to a definitive outcome. Maintain isolation, avoid a second request and keep traffic gated. Abort back to A only if the controller proves no pending transfer and A remains the sole authorized writer. After B is promoted, recover forward on B.
 
 ## 7. Data reconciliation
 
@@ -98,11 +114,11 @@ Failback is **not** a reverse DNS change. Once Region B accepts writes, its time
 2. Decide whether `pg_rewind` is safe (required WAL, checksums or wal_log_hints, full_page_writes, compatible system ID/timeline) or rebuild Region A from a new base backup from Region B.
 3. Start Region A as a **standby of Region B**, not as an independent primary.
 4. Verify WAL receive/replay catch-up, backup/archive configuration, replication slots and capacity.
-5. Plan a maintenance switchover with a write drain, verified LSN convergence, old-leader fencing and authoritative promotion.
+5. Repeat the planned move with the roles reversed. Freeze B and generate a new marker on B's current timeline. Require A to replay through this new barrier and show the row. Retire B's write authority and independently verify fencing before promoting A.
 6. Update routing and credentials; reconcile transactions and verify application health.
 7. Restore standby redundancy and backups in both regions, and capture final evidence.
 
-If rewind prerequisites or source WAL are missing, rebuild from a verified new backup rather than forcing divergence.
+Preserve divergent data before overwriting A. B is the rewind source and the stopped former writer A is the target. Checksums or wal_log_hints must cover the relevant history. Check target WAL back to the checkpoint before divergence and source WAL for recovery. Review copied configuration, upstream connection, standby.signal and slots before managed startup. If prerequisites fail or rewind is interrupted, keep A isolated and rebuild from a verified B backup.
 
 ## 9. Observability and alerts
 
@@ -114,7 +130,7 @@ Monitor regional leader/fencing status, WAN connectivity, receive/flush/replay L
 |---|---|---|
 | DR standby disconnected | Increasing potential data loss | Restore WAN/receiver, check WAL availability |
 | Replication slot retains excessive WAL | Source disk exhaustion | Repair consumer, add headroom; do not blindly drop slot |
-| Slot `wal_status=lost` | DR cannot resume from required WAL | Reinitialize standby from verified source |
+| Slot `wal_status=lost` | Slot unusable | Verify retained or archived WAL and arrange a replacement slot. Rebuild if continuity cannot be recovered |
 | Region A status uncertain | Dual-writer risk | No DR promotion until fencing is proven |
 | DR promoted but app fails | RTO not achieved | Inspect routing, secrets, pools, dependencies |
 | Region A returns as old primary | Timeline divergence | Keep fenced; rewind or rebuild |
@@ -134,6 +150,11 @@ Use [Chapter 074 lab](../labs/074-postgresql-cross-region-replication-dr-cutover
 - https://www.postgresql.org/docs/18/warm-standby-failover.html
 - https://www.postgresql.org/docs/18/continuous-archiving.html
 - https://www.postgresql.org/docs/18/app-pgrewind.html
-- https://patroni.readthedocs.io/
+- https://www.postgresql.org/docs/18/functions-admin.html
+- https://www.postgresql.org/docs/18/monitoring-stats.html
+- https://www.postgresql.org/docs/18/view-pg-replication-slots.html
+- https://www.postgresql.org/docs/18/app-pgbasebackup.html
+- https://patroni.readthedocs.io/en/latest/standby_cluster.html
 
 **Next:** Chapter 075 — PostgreSQL High Availability and Disaster Recovery Acceptance Project.
+
