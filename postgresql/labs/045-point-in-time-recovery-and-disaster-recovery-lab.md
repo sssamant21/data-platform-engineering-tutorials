@@ -1,65 +1,104 @@
-# Chapter 045 — PITR and Disaster Recovery Hands-on Lab
+# Chapter 045 — PITR and disaster recovery hands-on lab
 
-**PostgreSQL 18 · Dedicated disposable cluster only · Runtime validation pending.**
+**PostgreSQL 18 · Reserved disposable primary and separate recovery host · Live execution pending**
 
-## Safety requirements
+## 1. Reserve the source and inspect the archive
 
-This drill deliberately changes test rows. Never run the fixture or incident SQL on production, a shared database, or a system containing valuable data. Use a separately provisioned recovery instance and an empty restore data directory. Do not overwrite a live PGDATA.
+Use the non-root Chapter 004 lab owner on Linux, Python 3.11 or later and PostgreSQL 18 tools. This drill deliberately updates synthetic data in ops_lab. Never run it on a shared instance. Provision and test independent WAL archiving first using [Chapter 044](044-wal-archiving-restore-commands-and-pitr-foundations-lab.md). The stock primary alone is insufficient. Reserve it against other writers, restarts and timeline changes.
 
-## Phase 1 — Preflight
+Run from the repository root in one Bash session. The [preflight](sql/045-preflight.sql) reuses Chapter 044 diagnostics and reports source identity.
 
-```bash
-psql -X -v ON_ERROR_STOP=1 -d postgres -f postgresql/labs/sql/045-preflight.sql
-```
+~~~bash
+set -euo pipefail
+umask 077
+root=${PG_LAB_ROOT:?select the reserved Chapter 004 lab}
+[[ $root =~ ^/tmp/postgresql-dbre-lab\.[A-Za-z0-9]+$ ]]
+[[ $(realpath "$root") == "$root" && -O $root && ! -L $root/credentials.pgpass ]]
+[[ $(cat "$root/LAB_MARKER") == postgresql18-dbre-sre-disposable ]]
+[[ $(stat -c %a "$root/credentials.pgpass") == 600 && -O $root/credentials.pgpass ]]
+evidence=$(mktemp -d "$root/evidence-045-XXXXXXXX")
+printf '%s\n' "$evidence"
+primary=(env -i "PATH=$PATH" "HOME=$HOME" "PGPASSFILE=$root/credentials.pgpass"
+  PGREQUIREAUTH=scram-sha-256 PGSSLMODE=disable PGGSSENCMODE=disable PGCONNECT_TIMEOUT=5
+  psql -X -w -h 127.0.0.1 -p 55432 -U lab_admin -d ops_lab -v ON_ERROR_STOP=1)
+"${primary[@]}" -f postgresql/labs/sql/045-preflight.sql > "$evidence/preflight.txt"
+cat "$evidence/preflight.txt"
+~~~
 
-Confirm physical backup permissions, working WAL archive, restore storage, compatible PostgreSQL 18 binaries, and an independent recovery host.
+Confirm the reserved path, server start, system identifier, primary state and unused schema. Stop on a mismatch, pending restart, archive errors or insufficient disk space. Verify that a completed segment can be fetched with the recovery credentials.
 
-## Phase 2 — Fixture and verified base backup
+## 2. Back up before creating any orders
 
-```bash
-psql -X -v ON_ERROR_STOP=1 -d postgres -f postgresql/labs/sql/045-fixture.sql
-pg_basebackup -h 127.0.0.1 -p 5432 -U backup_user -D /secure/lab/ch045-base -Fp -Xs -P
-pg_verifybackup /secure/lab/ch045-base
-```
+Run the [Chapter 043 full backup drill](043-physical-backups-with-pg_basebackup-and-backup-manifests-lab.md). Use only a fresh successful result. Review integrity.json, the backup manifest, verifier output and source identifier. Keep the original files private and unchanged. Record the primary_start and system_id strings exactly as printed in integrity.json.
 
-The backup destination must be new and empty. Preserve command exit codes, timestamps and the manifest.
+## 3. Run the synthetic incident once
 
-## Phase 3 — Good marker and incident
+The [fixture](sql/045-fixture.sql) automatically includes the [good marker](sql/045-good-marker.sql) and [incident](sql/045-incident.sql). It creates 1,000 orders after the backup, records the named target, changes 100 statuses, commits a legitimate new order and requests a WAL switch. Do not invoke either included script separately or use a single transaction around the drill.
 
-```bash
-psql -X -v ON_ERROR_STOP=1 -d postgres -f postgresql/labs/sql/045-good-marker.sql
-psql -X -v ON_ERROR_STOP=1 -d postgres -f postgresql/labs/sql/045-incident.sql
-```
+~~~bash
+read -r -p "Verified backup system_id: " system_id
+read -r -p "Verified backup primary_start: " primary_start
+read -r -p "Type reserved-ch045 to run the disposable incident: " confirmation
+[[ $confirmation == reserved-ch045 ]]
+"${primary[@]}" -qAt -v lab_root="$root" -v system_id="$system_id" -v primary_start="$primary_start" -v confirmation="$confirmation" -f postgresql/labs/sql/045-fixture.sql > "$evidence/source.json"
+~~~
 
-Run these **only** after the base backup and archive prerequisites pass. The good marker is committed before the simulated bad update. Record UTC times and available WAL evidence; a sampled timestamp is not a guaranteed exact commit boundary.
+On error, stop and preserve logs. Prior transactions can remain committed. Inspect the state and start a new drill in a fresh lab. Never drop unfamiliar schemas to retry.
 
-## Phase 4 — Isolated PITR
+## 4. Check the evidence before startup
 
-Restore the verified physical backup into an isolated PostgreSQL 18 instance. Configure a tested `restore_command`, create `recovery.signal` and choose a verified target after the good marker and before the incident. Monitor replay and pause at the target. Do not promote or accept writes until validation passes.
+On the isolated recovery host, transfer protected copies of the original manifest, integrity.json and source.json. Stage raw uncompressed archive segments in a private flat directory. Set MANIFEST, RECEIPT, SOURCE_JSON and RAW_WAL to the respective absolute paths. Run the [offline checker](../scripts/045-dr-evidence.py) from the repository root.
 
-```bash
-psql -X -v ON_ERROR_STOP=1 -d postgres -f postgresql/labs/sql/045-verify.sql
-```
+~~~bash
+python3 postgresql/scripts/045-dr-evidence.py "${MANIFEST:?}" "${RECEIPT:?}" "${SOURCE_JSON:?}" "${RAW_WAL:?}"
+~~~
 
-Run verification against the **recovered instance**, not the source. If any test fails, reject the recovery target and repeat from a clean restored backup.
+Require the printed name and LSN. The checker expects one WAL range, checks the manifest digest against the trusted receipt and compares all source orders. It requires raw segments from the backup start through the named point, including any already bundled with the backup. Names and sizes cannot prove valid contents. Independently review timeline history, archive provenance and access logs.
 
-## Evidence worksheet
+## 5. Restore and verify the paused copy
 
-| Gate | Evidence | Result |
-|---|---|---|
-| Base backup complete | pg_basebackup exit code | |
-| Manifest valid | pg_verifybackup output | |
-| WAL chain continuous | Archive inventory and recovery logs | |
-| Good marker present | Verification SQL | |
-| Corrupt rows absent | Verification SQL | |
-| Recovered row count | Expected versus actual | |
-| Recovery target correct | Timestamp/LSN/timeline | |
-| Achieved RPO | Last committed good data recovered | |
-| Achieved RTO | Detection to validated service readiness | |
-| Cutover readiness | Fencing, approvals, rollback | |
+Follow the [chapter recovery settings](../chapters/045-point-in-time-recovery-and-disaster-recovery-lab.md). Recheck the untouched copy with pg_verifybackup before configuring an isolated working copy. Keep the source inaccessible. Verify the restored paths, tested restore command, exact point name, current timeline, recovery.signal, hot standby and pause action. Start only the isolated copy. Check logs for archive retrieval and the named stop.
 
-## Failure injection discussion
+Set RECOVERY_SOCKET and RECOVERY_PORT for the private recovery endpoint. Use protected credentials for its lab_admin role. The physical clone shares its source identifier, so check host identity and the working directory independently.
 
-Review archive gaps, restore command failures, timezone mistakes, target before base backup, wrong timeline, missing tablespaces and insufficient recovery disk. No destructive filesystem commands are provided.
+~~~bash
+set -euo pipefail
+umask 077
+[[ ${RECOVERY_SOCKET:?} == /* && -d $RECOVERY_SOCKET ]]
+unset PGHOSTADDR PGSERVICE PGSERVICEFILE PGOPTIONS
+copy=(psql -X -w -h "$RECOVERY_SOCKET" -p "${RECOVERY_PORT:?}" -U lab_admin -d ops_lab -v ON_ERROR_STOP=1)
+"${copy[@]}" -c "SELECT current_setting('data_directory'),pg_is_in_recovery(),pg_get_wal_replay_pause_state();"
+~~~
 
-**Acceptance:** demonstrated independent PITR and documented data integrity, RPO/RTO and rollback. **Runtime status:** pending.
+Require the isolated working path, recovery true and state paused. Then run the following in that session.
+
+~~~bash
+paused=$(mktemp ./paused-045-XXXXXXXX)
+"${copy[@]}" -qAt -f postgresql/labs/sql/045-verify.sql > "$paused"
+python3 postgresql/scripts/045-dr-evidence.py "$MANIFEST" "$RECEIPT" "$SOURCE_JSON" "$RAW_WAL" --paused "$paused"
+~~~
+
+The [verification query](sql/045-verify.sql) collects evidence. Its exit status alone cannot certify the recovered rows. Require successful comparison and independent application checks.
+
+| Check | Incident source | Paused copy |
+|---|---:|---:|
+| Orders | 1,001 | 1,000 |
+| Valid orders | 901 | 1,000 |
+| Corrupted orders | 100 | 0 |
+| Total amount | 5,007.34 | 4,995.00 |
+| Markers | before and after | before only |
+| Order 1001 | 12.34 | absent |
+
+Reject missing evidence, a mismatched replay LSN, incorrect statuses or any changed amount. Preserve logs and repeat from a fresh verified copy if the target is wrong. Never resume replay or promote in this exercise.
+
+## 6. Submit the recovery decision
+
+Record the exact target, evidence paths, elapsed transfer, startup, replay and validation times, remaining archive risks and application results. Explain how to retain order 1001 during selective repair or reconstruct it exactly once after a full recovery. Identify the write fence, decision owner and rollback boundary. Leave actual RPO and RTO unverified without a commit ledger and validated reopening time.
+
+Run the synthetic checks independently.
+
+~~~bash
+python3 -m unittest discover -s postgresql/tests -p test_045_dr.py
+~~~
+
+Discuss why a same-total amount swap, a missing segment and a pause request without a confirmed stop must fail. Preserve evidence before stopping the isolated copy through its own administration procedure and retiring the disposable source through Chapter 004. This exercise does not switch traffic.

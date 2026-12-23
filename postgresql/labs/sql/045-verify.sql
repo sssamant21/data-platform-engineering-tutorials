@@ -1,12 +1,13 @@
 \set ON_ERROR_STOP on
-SELECT current_database() AS recovered_database,pg_is_in_recovery() AS in_recovery;
-SELECT count(*) AS total_rows,
- count(*) FILTER (WHERE status='valid') AS valid_rows,
- count(*) FILTER (WHERE status='corrupted') AS corrupt_rows,
- sum(amount) AS total_amount
-FROM ch045.orders;
-SELECT marker_name,recorded_at FROM ch045.recovery_markers ORDER BY marker_name;
-SELECT CASE WHEN (SELECT count(*) FROM ch045.orders)=1000
- AND (SELECT count(*) FROM ch045.orders WHERE status='corrupted')=0
- AND EXISTS(SELECT 1 FROM ch045.recovery_markers WHERE marker_name='known-good')
- THEN 'PASS' ELSE 'FAIL' END AS recovery_acceptance;
+BEGIN READ ONLY;
+SET LOCAL search_path = pg_catalog;
+SELECT json_build_object('system_id',system_identifier::text,
+ 'database',current_database(),'recovering',pg_is_in_recovery(),
+ 'state',pg_get_wal_replay_pause_state(),'point',current_setting('recovery_target_name'),
+ 'timeline',current_setting('recovery_target_timeline'),'action',current_setting('recovery_target_action'),
+ 'replay_lsn',pg_last_wal_replay_lsn(),
+ 'markers',(SELECT json_object_agg(phase,point_name) FROM ch045.recovery_markers),
+ 'orders',(SELECT json_agg(json_build_array(order_id,status,amount::text) ORDER BY order_id)
+           FROM ch045.orders))
+FROM pg_control_system();
+COMMIT;
