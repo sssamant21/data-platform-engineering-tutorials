@@ -1,43 +1,87 @@
 # Chapter 040 — Partition Lifecycle, Retention and Recovery Project
 
-**PostgreSQL 18 · DBRE/SRE Capstone · Status: Draft, runtime validation pending**
+**PostgreSQL 18 · DBRE/SRE capstone**
 
-## Mission
+## 1. Define the recovery contract
 
-Operate a monthly partitioned event table through future partition creation, late-arriving data, pruning verification, approved retention, archive validation and recovery. This capstone builds on Chapters 038 and 039.
+Operate a monthly event table through provisioning, late writes, retirement and recovery. Use the [partitioning fundamentals](038-table-partitioning-fundamentals-and-operational-tradeoffs.md) and [pruning investigation](039-partition-pruning-indexes-and-query-performance.md) to verify both data and access paths.
 
-## Lifecycle design
+The project has two recovery questions. Can you return the detached table to the parent quickly? Can you reconstruct the retired rows from independent evidence if that table is lost? Record separate results and elapsed times for each. Reattaching the original table answers only the first question.
 
-Ingestion routes by UTC event_time into nonoverlapping monthly RANGE partitions. Future partitions must exist before new data arrives. A late event within a retained partition is accepted; an event outside all bounds is rejected unless a DEFAULT partition exists. DEFAULT routing can mask missing partitions and complicate later attachment.
+## 2. Choose the retention boundary
 
-## Preflight
+Use UTC instants and half-open ranges. For an illustrative approved policy that expires events strictly before February 1, 2026 at 00:00 UTC, January qualifies only if the policy uses event time, the whole partition is eligible and no hold or exception applies. The instant at the cutoff belongs to February. If the cutoff falls inside a partition, keep it intact until an approved strategy handles the mixed retention periods.
 
-Capture parent/child bounds, indexes, row counts, storage, query plans, retention approvals, replicas, replication slots, backups, long transactions and disk/WAL headroom. Partition bounds are lower-inclusive and upper-exclusive. Review unique-key rules: partitioned-table unique constraints must include the partition key.
+Assign the business and data owners responsibility for the cutoff, holds and exceptions. The application owner confirms read paths, retry behavior and late-write handling. DBRE verifies the target, maintenance window, recovery path and stop conditions. Record who can authorize final disposal.
 
-## Retention and recovery
+Pre-create April before ingestion. Detect missing coverage using actual bounds and the latest accepted event time. A late January event arriving while January is attached routes there. During a detach gap, a matching default partition may absorb it, or the insert can fail. Define a replay or quarantine path with duplicate detection. Reconcile late writes before reattachment and before finalizing the archive.
 
-1. Confirm the exact expired partition and approved retention cutoff.
-2. Detach one partition in a controlled change window; it remains a standalone table with its data.
-3. Verify detached row counts, schema and representative records.
-4. Create a controlled archive and independently test restoration into a disposable database. A successful dump alone does not prove recoverability.
-5. Reattach the retained table as the recovery drill; verify counts, routing and EXPLAIN pruning.
-6. Remove old data only after archive verification, dependency review and explicit approval.
+## 3. Capture the preflight evidence
 
-Production DETACH PARTITION CONCURRENTLY has PostgreSQL-specific restrictions and cannot run inside a transaction block. ATTACH may scan rows and acquire substantial locks. Never treat partition DROP as an instantly reversible operation.
+Use the following read-only example against a reviewed target. Replace ch040.events when working outside the exercise. The lab records its own equivalent inventory before rollback.
 
-## Incident scenarios
+~~~sql
+SELECT p.level, p.parentrelid, p.relid, p.isleaf,
+       pg_get_expr(c.relpartbound,c.oid) AS bound,
+       CASE WHEN p.isleaf THEN pg_total_relation_size(c.oid) END AS total_bytes
+FROM pg_partition_tree('ch040.events'::regclass) p
+JOIN pg_class c ON c.oid=p.relid
+ORDER BY p.level,p.relid;
 
-Missing future partition: inspect insert error and bounds. Unexpected DEFAULT growth: review routing and late-data policy. Detach blocked: inspect locks and long transactions. Reattach fails: inspect bounds and validation constraints without deleting the detached data. Archive mismatch: retain the original and repeat validation. Query regression: inspect pruning, local indexes and statistics.
+SELECT tableoid::regclass AS leaf, count(*) AS rows,
+       min(event_time) AS first_event, max(event_time) AS last_event
+FROM ch040.events GROUP BY tableoid ORDER BY tableoid;
+~~~
 
-## SRE acceptance
+The second query reads the hierarchy. Budget for its cost or narrow it to the approved interval. With active writes, use a consistent snapshot for comparable counts and reconcile later changes against an agreed ingestion watermark. Confirm the exact partition OID, owner, bounds, indexes, constraints, grants, foreign keys, triggers, publication membership and dependent jobs. The composite primary key in this exercise protects the event ID and time pair. It allows an ID to recur at another time.
 
-Record a change ticket with owners, rollback, SLOs, backup/restore evidence, WAL and replica health, retention approval and stop conditions. The [hands-on lab](../labs/040-partition-lifecycle-retention-and-recovery-project-lab.md) demonstrates a safe detach/reattach cycle without deleting the retired partition.
+Review lock waits, transaction ages, available storage, WAL retention, replica health, backup currency and the impact on consumers. Define stop limits before starting. A detach removes rows from parent queries while the standalone table continues occupying disk.
 
-## References
+## 4. Execute and verify the change
 
-- https://www.postgresql.org/docs/18/ddl-partitioning.html
-- https://www.postgresql.org/docs/18/sql-altertable.html
-- https://www.postgresql.org/docs/18/app-pgdump.html
-- https://www.postgresql.org/docs/18/app-pgrestore.html
+| Stage | Action and evidence |
+|---|---|
+| Provision | Creating a partition directly takes ACCESS EXCLUSIVE on the parent. For a busy hierarchy, consider preparing a standalone table and validating bounds and indexes before attachment. |
+| Detach | Ordinary detach takes ACCESS EXCLUSIVE on the parent. Verify that the parent loses exactly the eligible rows and the detached table retains its identity and full contents. |
+| Preserve | Control direct writes to the detached table. Capture schema, source identity, UTC bounds, export snapshot, row counts, content checks, storage location, access restrictions and retention metadata. |
+| Restore | Import into a clean target, check missing and extra rows, validate representative reads and record elapsed time against the recovery objective. |
+| Reattach | Confirm the original definition and bounds, reconcile conflicting rows, attach, refresh parent statistics and check physical routing, index attachment and pruning. |
+| Dispose | Keep final deletion separate. Require resolved holds, ownership approval, validated recovery, dependency checks and an explicit disposal record. |
+
+**Concurrent detach.** PostgreSQL 18 uses two transactions and reduced parent locking. It still needs ACCESS EXCLUSIVE on the leaf in its final phase. It cannot run in a transaction block or with a default partition. If interrupted, inspect pg_inherits.inhdetachpending and active operations. FINALIZE completes the pending detach. Restoring membership requires ATTACH.
+
+**Attachment.** Plan for SHARE UPDATE EXCLUSIVE on the parent and ACCESS EXCLUSIVE on the candidate and any default partition. A validated matching CHECK can avoid scanning the candidate. A suitable exclusion check on the default can avoid a scan there. Resolve overlapping rows first. An equivalent index can be attached to the parent index. A missing match can trigger an index build.
+
+## 5. Establish what the archive can recover
+
+The [hands-on lab](../labs/040-partition-lifecycle-retention-and-recovery-project-lab.md) exports a deterministic CSV and compares the restored data against an independent reconstruction. CSV requires a known schema. It carries no index definitions, privileges, triggers or partition attachments.
+
+For a separate logical recovery drill, choose the required scope before using pg_dump. A table-only dump can omit dependencies. Include the necessary schema, types, extensions and related objects, and account for cluster roles separately. An independent pg_dump connection cannot see a detach that has not committed. Do not run it against the transaction-local lab fixture.
+
+For a trusted custom-format archive, inspect the contents with pg_restore --list, prepare a clean isolated database and restore with error handling such as --exit-on-error. Preserve logs, inspect ownership and privileges, verify constraints and compare application-visible results. A listing or checksum alone cannot establish recoverability. Measure recovery time from retrieval through application verification. Test physical recovery and point-in-time objectives separately.
+
+## 6. Incident decisions
+
+| Observation | Immediate response |
+|---|---|
+| Future insert fails or default grows | Check UTC bounds and ingestion watermark. Preserve rejected records for controlled replay. |
+| Detach waits beyond budget | Pause further changes, identify blockers and confirm whether any detach phase committed. |
+| Archive differs from source | Retain the source, isolate the suspect copy and investigate snapshot timing, encoding, column order and late writes. |
+| Attachment fails | Preserve the standalone table. Inspect constraints, default rows, bounds, locks and index compatibility. |
+| Queries regress after recovery | Compare executed leaves, estimates, local indexes, planning time and buffers against baseline. |
+
+**Acceptance** — Deliver a decision record with retention authority, exact partition identity, dependency review, before/after counts, recovery evidence, unresolved risks and the disposal decision. Static review and synthetic tests are complete. Live PostgreSQL operations and independent recovery acceptance remain pending.
+
+## PostgreSQL 18 references
+
+- [Declarative partitioning](https://www.postgresql.org/docs/18/ddl-partitioning.html)
+- [ALTER TABLE](https://www.postgresql.org/docs/18/sql-altertable.html)
+- [CREATE TABLE](https://www.postgresql.org/docs/18/sql-createtable.html)
+- [Partition tree inspection](https://www.postgresql.org/docs/18/functions-admin.html)
+- [EXPLAIN](https://www.postgresql.org/docs/18/sql-explain.html)
+- [Client-side copy](https://www.postgresql.org/docs/18/app-psql.html)
+- [CSV and header matching](https://www.postgresql.org/docs/18/sql-copy.html)
+- [pg_dump](https://www.postgresql.org/docs/18/app-pgdump.html)
+- [pg_restore](https://www.postgresql.org/docs/18/app-pgrestore.html)
 
 **Next:** Chapter 041 — PostgreSQL Backup Architecture and Recovery Objectives.
