@@ -34,11 +34,11 @@ This is a **logical design**, not an assertion that putting a DCS voter in each 
 
 | Failure | Expected local HA behavior | DR implications |
 |---|---|---|
-| Primary node crash | Eligible standby promoted after fencing | Usually no regional DR |
-| Primary AZ unavailable | Surviving zones keep DCS majority and promote eligible standby | Check actual RPO and capacity |
-| Standby AZ unavailable | Primary remains writable; redundancy reduced | Restore standby promptly |
+| Primary node crash | Local restart or eligible replacement after fencing | Usually no regional DR |
+| Primary AZ unavailable | Two connected voters can maintain quorum. Replacement also requires fencing and an eligible candidate | Check actual RPO and capacity |
+| Standby AZ unavailable | Redundancy falls. Remote commits can block if too few eligible acknowledgments remain | Restore standby promptly |
 | One DCS voter lost | 2/3 quorum remains | Observe and replace voter |
-| Two DCS voters lost | Quorum lost; fail closed | Restore quorum through documented DCS recovery |
+| Two DCS voters lost | No new election. Verify existing authority and failsafe behavior | Restore quorum through documented DCS recovery |
 | Regional network or storage failure | Local HA may be unavailable | Invoke cross-region DR decision |
 | Corruption / accidental DELETE | Replication can propagate damage | Use independent PITR or immutable backup |
 | Credentials/control-plane outage | May block HA and DR tooling | Independent break-glass access required |
@@ -51,6 +51,20 @@ This is a **logical design**, not an assertion that putting a DCS voter in each 
 
 A synchronous standby in another AZ can reduce acknowledged-transaction loss on primary failure, but introduces cross-zone commit latency and can block writes when no required acknowledgment is available. Test `synchronous_commit=on`, `remote_apply` and `synchronous_standby_names` policies from [Chapter 069](069-postgresql-synchronous-replication-and-commit-durability.md). If strict synchronous mode is enabled, write unavailability under standby loss may be the intended safety outcome.
 
+### Worked example with three zones
+
+A hosts the primary. B and C each host one direct standby. All three zones have one etcd voter. Assume logged writes, fsync on, durable storage, synchronous_commit=on and no policy change during the outage. The examples describe effective PostgreSQL settings. Let the HA manager own any changes.
+
+| Loss | Surviving voters | ANY 1 (b, c) | ANY 2 (b, c) |
+|---|---|---|---|
+| C only | A and B | B can acknowledge if streaming | Commits requiring two replies wait |
+| B only | A and C | C can acknowledge if streaming | Commits requiring two replies wait |
+| A only | B and C | Verify which survivor contains acknowledged WAL before selecting a successor | Both were required for clean acknowledgments. After promotion only one other node remains |
+
+With A gone, a new primary must have a valid policy naming the surviving follower. Requiring two remote copies on a two-node remainder blocks writes. If B alone acknowledged the last commit under ANY 1, promoting a stale C could lose it. Compare timeline ancestry, durable positions and controller eligibility. Never choose a successor from DCS votes alone. A cascading follower cannot acknowledge the original primary directly.
+
+The [single-zone model](../scripts/zone_073.py) enumerates surviving voters and potential acknowledgment capacity for this topology. Its counts assume healthy, connected survivors and a reconfigured follower after promotion. It cannot certify promotion eligibility or fencing.
+
 ### Cross-region asynchronous replication
 
 Often preferred for long-distance links due to latency and availability constraints. Recent acknowledged writes may not yet exist in Region B when Region A fails. Measure WAL generation, replication delay and the actual last durable/replayed LSN before asserting RPO. A cross-region replica is **not** a replacement for archived WAL and tested backups.
@@ -59,9 +73,13 @@ Often preferred for long-distance links due to latency and availability constrai
 
 Size `max_slot_wal_keep_size`, archive capacity, network throughput and standby disk for outages and bursts. An inactive cross-region slot can fill primary `pg_wal`; a bounded slot can become `lost` and require reseeding. Apply [Chapter 068](068-postgresql-replication-slots-wal-retention-and-lag-management.md) capacity modeling.
 
+For example, a ten-minute interruption at 20 MiB/s generates about 12,000 MiB. If a returning link sustains 30 MiB/s and replay keeps up, the net drain rate is 10 MiB/s and catch-up needs about 20 minutes. At 20 MiB/s the gap persists. Include overhead, peak bursts and archive delays in capacity tests. A byte gap alone cannot establish how many acknowledged transactions were lost.
+
 ## 5. Quorum and fencing design
 
 For a three-voter DCS distributed one per AZ, loss of one AZ leaves two voters; losing two AZs removes majority. A surviving isolated primary **must not continue writes** without valid leadership authority. Validate HA manager lease handling and watchdog/fencing under partitions. Never promote a regional DR target while the original region might still accept writes unless fencing and authoritative cutover are proven.
+
+An etcd majority commits coordination updates. It does not replicate application WAL. With Patroni failsafe mode, an existing leader may survive a qualifying DCS outage with acknowledgments from every required peer. Confirm the conditions in [Chapter 071](071-postgresql-ha-automation-leader-election-and-failover-orchestration.md). No new DCS election is possible without quorum. A separate Region B lock cannot revoke Region A's authority. Require independently verified isolation of the original writer and its restart paths before a regional cutover.
 
 ## 6. Application and infrastructure dependencies
 
@@ -72,9 +90,15 @@ For a three-voter DCS distributed one per AZ, loss of one AZ leaves two voters; 
 - DR needs independent secrets, certificates, IAM, DNS, network routes, deployment artifacts, observability and operator access.
 - Use unique transaction IDs to reconcile ambiguous COMMIT outcomes after a cutover.
 
+Test the surviving writer against peak writes, rerouted reads and recovery traffic together. If a candidate sustains 8,000 transactions/s within the latency objective and the expected combined demand is 9,000, the shortfall is 1,000 transactions/s even with healthy quorum. Do not add standby throughput to the single writer's capacity.
+
 ## 7. Backup and regional DR strategy
 
 Define a backup policy independent of replication: periodic verified base backups, continuous WAL archive, retention chain, immutable/offsite copies, key recovery, regular isolated PITR and regional restore tests. Protect against correlated operator error and credential compromise. Record region-specific backup freshness and time to restore.
+
+Maintain separate budgets for local HA and regional recovery. For a restore path, measure incident detection, authorization and fencing, provisioning, base restore, WAL replay, routing and sustained application recovery. Count parallel steps once on the critical path. A serial 5 + 10 + 20 + 40 + 15 + 5 + 5 minute plan needs 100 minutes and misses a 90-minute objective. An isolated restore measures only part of this path.
+
+Record the latest verified recovery point and reconcile an external ledger of acknowledged IDs. A last verified point at 10:57 UTC for an incident at 11:00 leaves three minutes of possible exposure if the clocks and history are reliable. Missing evidence leaves actual loss unknown. For corruption, choose a known-good target before the damaging operation and reconcile later legitimate changes.
 
 ## 8. DR activation decision tree
 
@@ -102,7 +126,7 @@ Use [Chapter 073 lab](../labs/073-postgresql-multi-zone-high-availability-and-di
 - Failure domains and shared dependencies inventoried.
 - Loss of one simulated AZ retains quorum, when architecture claims it should.
 - Old primary fenced before any new writer accepts traffic.
-- Exactly one writable primary across all tested failure scenarios.
+- At most one authoritative writer throughout. Zero writers is safe during uncertainty. Restored service requires exactly one.
 - In-region HA RPO/RTO measured; cross-region DR RPO/RTO measured separately.
 - Regional backup/PITR and credentials independently recoverable.
 - Application routing, commit reconciliation and capacity validated.
@@ -115,7 +139,13 @@ Use [Chapter 073 lab](../labs/073-postgresql-multi-zone-high-availability-and-di
 - https://www.postgresql.org/docs/18/warm-standby.html
 - https://www.postgresql.org/docs/18/warm-standby-failover.html
 - https://www.postgresql.org/docs/18/continuous-archiving.html
-- https://patroni.readthedocs.io/
-- https://etcd.io/docs/
+- https://www.postgresql.org/docs/18/runtime-config-replication.html
+- https://www.postgresql.org/docs/18/runtime-config-wal.html
+- https://www.postgresql.org/docs/18/monitoring-stats.html
+- https://www.postgresql.org/docs/18/view-pg-replication-slots.html
+- https://patroni.readthedocs.io/en/latest/replication_modes.html
+- https://patroni.readthedocs.io/en/latest/dcs_failsafe_mode.html
+- https://etcd.io/docs/v3.6/op-guide/failures/
 
 **Next:** Chapter 074 — PostgreSQL Cross-Region Replication, DR Cutover and Failback.
+

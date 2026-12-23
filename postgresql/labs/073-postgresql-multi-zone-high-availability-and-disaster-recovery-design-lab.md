@@ -1,35 +1,56 @@
 # Chapter 073 — Multi-Zone High Availability and Disaster Recovery Design Lab
 
-**PostgreSQL 18 · Simulated AZ topology · Runtime pending**
+**PostgreSQL 18 · Simulated zones · Runtime pending**
 
-## 1. Safety and topology
+## 1. Establish scope and stop conditions
 
-Use a disposable three-node PostgreSQL 18 HA cluster, one HA manager per node, three DCS voters and a lab-only writer endpoint. Label nodes Zone A/B/C and document all **shared host/network/storage dependencies**. If all nodes run on one laptop or Docker host, this is only a **logical zone simulation**, not proof of physical zone independence. Never use production cloud networking, DNS, storage or DCS.
+Use three disposable nodes under one HA controller, a dedicated three-voter DCS, private writer endpoint, independent observer and recovery channel. Start with primary A and direct replicas B and C. Keep the original region and the separate DR region distinct from these zone letters. Require verified backups, independent fencing, timed restoration of faults and a named recovery owner. Exclude production resources and traffic.
 
-## 2. Inventory and baseline
+Record the approved loss, interruption, latency, disk and WAL budgets. Stop further injections if evidence conflicts, restoration fails or a budget is threatened. Freeze application traffic on suspected competing writers. If fencing or independent recovery is unavailable, use only the offline model and tabletop. Label a shared host or virtual network simulation explicitly. Physical independence requires verified infrastructure placement.
 
-Create a diagram and record node/AZ, DCS voter, WAL source/standby, replication mode, fencing/watchdog, proxy routing, independent backups, capacity and maximum tolerated loss. Run [073 SQL inspection](../labs/sql/073-multi-zone-ha-inspect.sql) on each node. Record UTC timestamp, node identity and LSNs. Capture DCS quorum using the installed HA manager and DCS tools.
+## 2. Compare designs offline
 
-## 3. Single standby-zone failure
+From the postgresql directory run the [zone model](../scripts/zone_073.py).
 
-Stop the Zone C standby using the HA manager's supported lab procedure. Confirm primary stays writable, quorum remains 2/3 and replica redundancy alert fires. Restore the node, measure catch-up time and WAL retained while disconnected.
+~~~bash
+python3 scripts/zone_073.py --voters ABC --required 1
+python3 scripts/zone_073.py --voters ABC --required 2
+python3 scripts/zone_073.py --voters AAB --required 1
+~~~
 
-## 4. Primary-zone failure
+Each voter letter places one voter. Database nodes always occupy A, B and C. The first case leaves two voters and one possible remote acknowledgment after each loss. The second preserves the same voting majority but cannot provide two remote acknowledgments. In the third case, losing A leaves only one voter. The two hypothetical successor rows for A loss are mutually exclusive alternatives. Neither result authorizes a promotion. The model assumes reachable surviving nodes and valid candidate names after reconfiguration. It ignores actual WAL state, fencing, network paths and capacity.
 
-First verify the lab's fencing mechanism and quorum policy. Stop/isolate the Zone A primary through the HA manager's supported failure injection. Independently prove the old primary cannot accept writes. Confirm surviving voters elect one eligible standby, new leader timeline changes, proxy routes to the new leader and test transactions succeed. Record RPO/RTO and reconcile ambiguous client outcomes.
+## 3. Collect a baseline
 
-**If fencing cannot be proven, stop and mark the test NOT VERIFIED.**
+Map instance IDs to zones, storage, power, network paths, voters, application pools, key access, proxy endpoints and backup locations. Record shared dependencies and their failure impact. Follow [Chapter 071](071-postgresql-ha-automation-leader-election-and-failover-orchestration-lab.md) for DCS, lock, watchdog and peer checks. Run [inspection SQL](sql/073-multi-zone-ha-inspect.sql) with a direct TLS monitoring service per node and permission to read control functions.
 
-## 5. Quorum loss simulation
+~~~bash
+psql -X "service=${NODE_SERVICE:?}" -f labs/sql/073-multi-zone-ha-inspect.sql
+~~~
 
-In a separate test, stop two of three DCS voters. Confirm there is no unsafe second leader; the safe outcome may be write unavailability. Restore quorum through the documented DCS procedure and verify leader consistency before resuming writes.
+Match server addresses and the shared system identifier to inventory. Confirm branch ancestry independently because checkpoint timeline can lag promotion. Verify the application transaction's actual commit mode separately from the monitor. Use the [Chapter 070 marker and ledger](070-postgresql-planned-switchover-failover-and-split-brain-prevention-lab.md) through the isolated proxy. Record application success, latency and acknowledged IDs externally.
 
-## 6. Regional DR tabletop and optional isolated drill
+## 4. Exercise failures separately
 
-Treat Region B as a separate DR environment. Inventory independent backup/WAL copies, credentials, certificates, networking, DNS, IaC, monitoring and access. If a real isolated Region B is available, run a restore/PITR drill on **copies only**, then validate an application test marker and achieved RPO/RTO. Never promote a DR node while Region A can still accept writes.
+Return to the verified baseline between runs. Use the lab controller or approved simulation harness with timed recovery. Keep the observer outside the affected zone.
 
-## 7. Recovery and cleanup
+| Case | Required observations |
+|---|---|
+| Standby process only | Stop only standby C through the lab manager. Expect three healthy voters if the DCS is unaffected. Verify redundancy alert, actual commit behavior, slot retention and catch-up. |
+| Standby zone | Simulate loss of C including its voter, proxy and local application paths. Verify the remaining two voters can commit updates. Check synchronous eligibility and application latency. Repeat independently for B. |
+| Primary zone | Model loss of all A dependencies. Verify separate evidence of A's exclusion and restart inhibition before a replacement becomes writable. Confirm the controller selects one eligible successor, the new timeline descends from the expected branch and the remaining follower can satisfy policy. |
+| DCS majority | In a separate fenced drill remove connectivity to two voters without deleting membership. Require no competing election. Check any continuing primary against the configured failsafe rules. Restore connectivity and verify quorum before resuming normal operation. |
 
-Restore all three lab nodes, rejoin former primary safely, verify streaming, slots, archive, backups, DCS quorum and writer endpoint. Complete [073 scorecard](../labs/acceptance/073-multi-zone-dr-scorecard.csv).
+Use a bounded canary and independent recovery channel for a blocked synchronous policy. Reconcile uncertain outcomes before retrying. Record zero writers as unavailable and any competing writers as a safety failure. If a controller restarts a process before the zone is isolated, record only the failure actually exercised.
 
-**Runtime:** pending. Mark physical AZ and regional resilience NOT VERIFIED when only simulated.
+Measure peak write and rerouted read demand with replay and catch-up active. Compare sustained throughput and tail latency with the agreed service target. Record first interruption, recovery of sustained application writes and restoration of full redundancy independently for each zone. Check the ledger for missing acknowledgments and unresolved attempts.
+
+## 5. Regional tabletop and isolated recovery
+
+Verify that Region B can obtain the backup, complete WAL chain, timeline history, encryption keys, secrets, DNS, certificates, deployment artifacts and monitoring independently of Region A. Record who can disable Region A writer access and prevent automatic restart. A DNS update alone cannot do this.
+
+For an isolated restore, use copies on fresh storage with no production routes, outbound jobs or shared archive destination. Restore through a known marker using the [DR acceptance procedure](066-postgresql-backup-and-disaster-recovery-acceptance-lab.md). Verify the target and application data. Record restore duration and the last proven point. Keep regional cutover unverified unless authority transfer, fencing, actual routing, sustained service and reconciliation were exercised in an isolated two-region drill.
+
+## 6. Restore and score
+
+Rejoin former writers through managed rewind or rebuild only after preserving divergent data. Verify one writer, all voters, replica catch-up, pool reconnection, slots, archiving and backup continuity. Failback requires a separate controlled switchover. Complete the [scorecard](acceptance/073-multi-zone-dr-scorecard.csv) for each profile with run ID, evidence, owner and outcome. Keep physical zone independence and regional DR unverified when only simulated.
