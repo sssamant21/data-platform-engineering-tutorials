@@ -13,3 +13,7 @@ SECAP11,Evidence integrity,yes,Redacted UTC timeline and restricted storage,,PEN
 SECAP12,Rollback,yes,Application and security controls restored,,PENDING,,
 SECAP13,Compliance mapping,yes,Controls mapped without unsupported certification claims,,PENDING,,
 SECAP14,Signoff,yes,DBRE security and application owners approve,,PENDING,,
+SECAP15,Event completeness,yes,Expected test events reconciled with delivery times and duplicates investigated,,PENDING,,
+SECAP16,Session containment,yes,Retired access paths and previously open sessions reviewed,,PENDING,,
+SECAP17,Recovery objectives,yes,Measured exposure and sustained service recovery compared with approved limits,,NOT VERIFIED,,
+SECAP18,Remediation,yes,Residual risks and retests assigned to owners with deadlines,,PENDING,,
