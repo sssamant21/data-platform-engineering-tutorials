@@ -1,8 +1,8 @@
-# Chapter 63 --- Redis Enterprise Kubernetes Storage, Networking & Failure Engineering
+# Chapter 63 — Redis Enterprise Kubernetes Storage, Networking & Failure Engineering
 
-**Status:** Canonical\
+**Status:** Draft for content review, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 11 --- Advanced Kubernetes, Active-Active & Platform
+**Part:** Part 11 — Advanced Kubernetes, Active-Active & Platform
 Engineering\
 **Level:** Advanced → Production Kubernetes Infrastructure & Failure
 Engineering\
@@ -14,65 +14,35 @@ CNI/DNS/services, NetworkPolicy, failure domains,
 node/zone/storage/network failures, controlled failure injection,
 observability, troubleshooting, runbooks, and production acceptance
 
-------------------------------------------------------------------------
+---
 
 # 1. Objective
 
-A Redis Enterprise Kubernetes deployment depends on much more than Redis
-pods.
+[Chapter 62](62-redis-enterprise-rec-redb-rerc-reaadb-resource-administration.md) covers Redis custom resources.
+This chapter follows three dependencies during an incident.
 
-Its availability path includes:
-
-``` text
-application
-   |
-DNS / load balancer / service
-   |
-Kubernetes networking / CNI
-   |
-Redis Enterprise pods
-   |
-Kubernetes nodes
-   |
-persistent volumes / CSI
-   |
-cloud or datacenter infrastructure
-```
-
-A Redis incident may therefore originate in:
-
-``` text
-storage
-network
-DNS
-node capacity
-zone failure
-CSI
-CNI
-load balancer
-NetworkPolicy
-```
-
-rather than Redis itself.
+- **Client access** depends on name resolution, routing, TLS, authentication and database availability.
+- **Durability** depends on the database persistence policy, mounted storage and independent backups.
+- **Recovery** depends on eligible workers, volume topology, Redis replication and available capacity.
 
 By the end of this chapter, you should be able to:
 
--   map Redis Enterprise Kubernetes infrastructure dependencies;
--   understand StorageClass, PVC, PV, and CSI relationships;
--   reason about storage topology;
--   qualify storage IOPS, throughput, and latency;
--   identify storage saturation and degradation;
--   understand CNI, services, EndpointSlices, DNS, and load balancers;
--   troubleshoot NetworkPolicy;
--   define node and zone failure domains;
+-   map Redis Enterprise Kubernetes infrastructure dependencies.
+-   understand StorageClass, PVC, PV, and CSI relationships.
+-   reason about storage topology.
+-   qualify storage IOPS, throughput, and latency.
+-   identify storage saturation and degradation.
+-   understand CNI, services, EndpointSlices, DNS, and load balancers.
+-   troubleshoot NetworkPolicy.
+-   define node and zone failure domains.
 -   distinguish control-plane, Kubernetes, infrastructure, and Redis
-    failures;
--   perform controlled failure testing;
--   validate recovery and N-1 behavior;
--   build infrastructure observability;
+    failures.
+-   perform controlled failure testing.
+-   validate recovery and N-1 behavior.
+-   build infrastructure observability.
 -   execute production runbooks and acceptance checks.
 
-------------------------------------------------------------------------
+---
 
 # 2. Core Production Principle
 
@@ -97,9 +67,9 @@ Redis P99 within SLO
 
 Production engineering must validate both state and performance.
 
-------------------------------------------------------------------------
+---
 
-# Part 1 --- Dependency Map
+# Part 1 — Dependency Map
 
 ## 3. Build the Map
 
@@ -122,44 +92,61 @@ NetworkPolicies
 firewalls/security groups
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 2 --- Storage Architecture
+# Part 2 — Storage Architecture
 
 ## 4. Kubernetes Storage Chain
 
-Conceptually:
+A pod references a PersistentVolumeClaim (PVC). Kubernetes binds it to a
+PersistentVolume (PV). For dynamic provisioning, the StorageClass selects
+a provisioner and configuration. The CSI driver arranges attachment and
+mounting where required. Once mounted, Redis uses the filesystem backed
+by the volume.
 
-``` text
-Redis pod
-   |
-PVC
-   |
-PV
-   |
-StorageClass
-   |
-CSI provisioner
-   |
-physical/cloud storage
+Redis requires persistent storage for production on Kubernetes. Choose a
+supported block-backed StorageClass with an ext4 or XFS filesystem. Avoid
+NFS and shared multi-writer storage. Block-backed here describes the disk
+under the filesystem. Keep the filesystem mount expected by Redis.
+
+This fragment belongs in a new REC specification. Substitute an approved
+class before deployment. Redis documents the class as fixed after deployment.
+
+```yaml
+spec:
+  persistentSpec:
+    enabled: true
+    storageClassName: lab-block
 ```
 
-Each layer can fail independently.
+---
 
-------------------------------------------------------------------------
-
-# Part 3 --- StorageClass
+# Part 3 — StorageClass
 
 ## 5. Inspect
 
-``` bash
-kubectl get storageclass
+Use one Bash session with read-only access. Verify the current inventory
+against the approved kubeconfig context and API server. Set CTX, REC_NS
+and SVC_NS explicitly. The database Service can be in another namespace.
+Set SC from the StorageClass listing and the other named variables from
+the relevant inventory before running each example. Stop on unexpected
+errors. Skip checks for resources that do not exist in this deployment.
+
+StorageClasses, PVs, CSIDrivers and nodes need cluster-scoped read access.
+Ask an authorized administrator for restricted evidence. Keep descriptions,
+events, addresses and provider identifiers private. Redact sensitive data
+before sharing. Sections 5–60 contain read-only checks.
+
+```bash
+: "${CTX:?approved context}" "${REC_NS:?REC namespace}" "${SVC_NS:?service namespace}"
+k() { kubectl --context="${CTX:?}" --request-timeout=20s "$@"; }
+k get storageclass
 ```
 
 Then:
 
-``` bash
-kubectl get storageclass <name> -o yaml
+```bash
+k get storageclass "${SC:?storage class}" -o 'custom-columns=DRIVER:.provisioner,BINDING:.volumeBindingMode,RECLAIM:.reclaimPolicy,EXPAND:.allowVolumeExpansion'
 ```
 
 Record:
@@ -172,15 +159,17 @@ volumeBindingMode
 allowVolumeExpansion
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 4 --- PVC
+# Part 4 — PVC
 
 ## 6. Inspect
 
-``` bash
-kubectl get pvc -n <namespace>
-kubectl describe pvc <pvc> -n <namespace>
+Compare the claim with the volume mounted by the affected REC pod. `ReadWriteOnce` restricts read-write mounting to a single node. Multiple pods on that node may still access it.
+
+```bash
+k get pvc -n "${REC_NS:?}"
+k describe pvc "${PVC:?claim name}" -n "$REC_NS"
 ```
 
 Record:
@@ -195,15 +184,18 @@ bound PV
 events
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 5 --- PV
+# Part 5 — PV
 
 ## 7. Inspect
 
-``` bash
-kubectl get pv
-kubectl get pv <pv> -o yaml
+Run only for a bound claim. Verify the claim namespace, name and UID against the PV claim reference before remediation. For a pending claim, proceed to section 10.
+
+```bash
+k get pvc "${PVC:?}" -n "${REC_NS:?}" -o 'custom-columns=CLAIM:.metadata.name,UID:.metadata.uid'
+PV=$(k get pvc "${PVC:?}" -n "${REC_NS:?}" -o jsonpath='{.spec.volumeName}') &&
+  k get pv "${PV:?no bound volume}" -o 'custom-columns=CLAIM:.spec.claimRef.name,UID:.spec.claimRef.uid,NS:.spec.claimRef.namespace,CLASS:.spec.storageClassName,CAPACITY:.spec.capacity.storage,RECLAIM:.spec.persistentVolumeReclaimPolicy,DRIVER:.spec.csi.driver,AFFINITY:.spec.nodeAffinity'
 ```
 
 Review:
@@ -219,9 +211,9 @@ CSI source
 
 Do not expose sensitive provider identifiers unnecessarily.
 
-------------------------------------------------------------------------
+---
 
-# Part 6 --- CSI
+# Part 6 — CSI
 
 ## 8. Role
 
@@ -238,39 +230,41 @@ expand
 snapshot
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 7 --- CSI Health
+# Part 7 — CSI Health
 
 ## 9. Inspect
 
+Identify CSI_NS from the platform inventory. A driver object describes capabilities. Check controller availability, node plugin registration on the affected worker, and PVC or pod events separately. Managed platforms may expose these signals through provider diagnostics.
+
 Discover the deployed CSI components:
 
-``` bash
-kubectl get pods -A | grep -i csi
+```bash
+k get csidrivers.storage.k8s.io
+k get pods -n "${CSI_NS:?driver namespace}" -o wide
 ```
 
 Then inspect relevant controller/node pods and events.
 
 Do not restart CSI components casually in production.
 
-------------------------------------------------------------------------
+---
 
-# Part 8 --- Volume Binding Mode
+# Part 8 — Volume Binding Mode
 
 ## 10. Topology
 
-StorageClass may use binding behavior that interacts with pod
-scheduling.
+With `Immediate`, a disk can be provisioned before the scheduler knows
+where the pod will run. A zonal disk may then restrict placement.
+With `WaitForFirstConsumer`, binding can wait for a schedulable consumer.
+A pending PVC can be expected while a pod has no eligible worker. Check
+scheduler events, allowed zones, taints, affinity and resource requests
+before blaming the CSI driver.
 
-A volume may need to be provisioned in a zone compatible with the
-scheduled pod.
+---
 
-Understand the installed storage design.
-
-------------------------------------------------------------------------
-
-# Part 9 --- Zone Topology
+# Part 9 — Zone Topology
 
 ## 11. Failure Domain
 
@@ -287,11 +281,13 @@ StorageClass binding behavior
 
 A volume in one zone cannot necessarily follow a pod to another zone.
 
-------------------------------------------------------------------------
+---
 
-# Part 10 --- Storage Reclaim Policy
+# Part 10 — Storage Reclaim Policy
 
 ## 12. Destructive Boundary
+
+Check the actual bound PV. `Delete` can remove the backing disk when the released volume is reclaimed. `Retain` leaves manual recovery and disposal work. The StorageClass default for dynamic provisioning is `Delete`. A retained disk alone provides no restore guarantee.
 
 Common conceptual behaviors include:
 
@@ -304,32 +300,26 @@ Understand what happens to underlying storage after PVC/PV deletion.
 
 Never test deletion semantics with production data.
 
-------------------------------------------------------------------------
+---
 
-# Part 11 --- Volume Expansion
+# Part 11 — Volume Expansion
 
 ## 13. Preconditions
 
-Before expanding storage:
+Confirm support in the deployed Redis release, StorageClass
+(`allowVolumeExpansion`), CSI driver and filesystem. Follow the
+release-specific REC procedure and check each PVC request, reported
+capacity, resize conditions and mounted filesystem size. Plan for a
+restart if required. Kubernetes does not support shrinking an existing
+PVC. Never edit PV capacity to simulate a successful resize.
 
-``` text
-Redis procedure supported?
-StorageClass allows expansion?
-CSI supports it?
-filesystem/device supports it?
-restart required?
-rollback possible?
-```
+---
 
-Storage expansion is often easier than shrinking.
-
-Do not assume reversibility.
-
-------------------------------------------------------------------------
-
-# Part 12 --- Storage Capacity
+# Part 12 — Storage Capacity
 
 ## 14. Headroom
+
+For the documented REC default, omitting `volumeSize` requests five times the configured per-node RAM. Three 32 GiB Redis nodes would request 160 GiB each, or 480 GiB total before provider rounding. Check the actual claims and available filesystem space per node. A single full filesystem can stall operations despite free capacity elsewhere.
 
 Capacity planning must include:
 
@@ -344,9 +334,9 @@ maintenance
 
 Avoid running stateful storage near exhaustion.
 
-------------------------------------------------------------------------
+---
 
-# Part 13 --- Storage Performance
+# Part 13 — Storage Performance
 
 ## 15. Three Core Dimensions
 
@@ -360,9 +350,9 @@ latency
 
 All three matter.
 
-------------------------------------------------------------------------
+---
 
-# Part 14 --- IOPS
+# Part 14 — IOPS
 
 ## 16. Small I/O
 
@@ -379,11 +369,13 @@ actual IOPS
 
 where available.
 
-------------------------------------------------------------------------
+---
 
-# Part 15 --- Throughput
+# Part 15 — Throughput
 
 ## 17. Large I/O
+
+At 8,000 operations/s with 8 KiB per operation, the payload rate is 62.5 MiB/s. At 256 KiB per operation, a 125 MiB/s cap limits payload throughput to 500 operations/s. These idealized examples ignore request splitting and overhead. Check both disk and worker limits.
 
 Large persistence, backup, recovery, or data movement can saturate
 bandwidth.
@@ -396,11 +388,13 @@ MB/s write
 provisioned throughput
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 16 --- Latency
+# Part 16 — Latency
 
 ## 18. Tail Matters
+
+Compare distributions for the same time window and operation type. A mean latency series cannot reconstruct p99. Merge compatible histogram buckets before computing a fleet percentile.
 
 Track:
 
@@ -414,9 +408,9 @@ when infrastructure telemetry supports it.
 
 Averages can hide storage tail latency.
 
-------------------------------------------------------------------------
+---
 
-# Part 17 --- Queue Depth
+# Part 17 — Queue Depth
 
 ## 19. Saturation Signal
 
@@ -431,9 +425,9 @@ Redis latency
 CPU
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 18 --- Burst Credits
+# Part 18 — Burst Credits
 
 ## 20. Cloud Storage
 
@@ -444,9 +438,9 @@ consumed.
 
 Use sustained tests.
 
-------------------------------------------------------------------------
+---
 
-# Part 19 --- Shared Storage Effects
+# Part 19 — Shared Storage Effects
 
 ## 21. Noisy Neighbor
 
@@ -455,19 +449,21 @@ Underlying shared infrastructure may create variable latency.
 If Redis P99 changes without workload change, inspect infrastructure
 telemetry.
 
-------------------------------------------------------------------------
+---
 
-# Part 20 --- Persistence Interaction
+# Part 20 — Persistence Interaction
 
 ## 22. I/O
+
+REC persistent volumes support node storage. REDB persistence controls how database changes reach disk. Compare AOF sync and snapshot windows with write latency and disk queues. Verify backups independently.
 
 Redis persistence can create storage activity.
 
 Measure application latency during persistence operations.
 
-------------------------------------------------------------------------
+---
 
-# Part 21 --- Backup Interaction
+# Part 21 — Backup Interaction
 
 ## 23. I/O + Network
 
@@ -481,11 +477,13 @@ network
 
 Test backup under representative load.
 
-------------------------------------------------------------------------
+---
 
-# Part 22 --- Recovery Interaction
+# Part 22 — Recovery Interaction
 
-## 24. Highest Stress
+## 24. Recovery load
+
+At an effective 100 MiB/s, copying 300 GiB takes 3,072 seconds (51 minutes 12 seconds). Add detection, scheduling, attachment, loading, catch-up and validation when estimating recovery time. Measure overlapping phases on one timeline.
 
 Recovery can combine:
 
@@ -498,9 +496,9 @@ Redis synchronization
 
 Size for recovery, not only steady state.
 
-------------------------------------------------------------------------
+---
 
-# Part 23 --- Storage Monitoring
+# Part 23 — Storage Monitoring
 
 ## 25. Dashboard
 
@@ -518,9 +516,9 @@ CSI health
 Redis persistence/recovery state
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 24 --- Storage Alerts
+# Part 24 — Storage Alerts
 
 ## 26. Examples
 
@@ -536,35 +534,29 @@ volume attachment failures
 
 Thresholds must match the actual storage platform.
 
-------------------------------------------------------------------------
+---
 
-# Part 25 --- Networking Architecture
+# Part 25 — Networking Architecture
 
 ## 27. Path
 
-Conceptually:
+DNS resolves names. EndpointSlices describe backends to routing and
+discovery components. Neither is a forwarding hop for each command.
 
-``` text
-client
-  |
-DNS
-  |
-LB / ingress / route if used
-  |
-Kubernetes service
-  |
-EndpointSlice
-  |
-pod IP
-  |
-Redis process
-```
+| Access model | What the client reaches | What to verify |
+| — | — | — |
+| ClusterIP | Virtual Service address routed to a backend | Service port, backend port and ready endpoints |
+| Headless | Addresses returned through DNS | Record freshness and client address selection |
+| External | Configured load balancer or supported TCP/TLS route | Listener, certificates, health checks and firewall rules |
 
-Troubleshoot layer by layer.
+Redis documents ClusterIP and headless Services as the default pair for
+a database. Check the effective REC `servicesRiggerSpec.databaseServiceType`
+and the actual Service in the REDB namespace. Follow the database endpoint
+to the Redis proxy and the shard handling the command.
 
-------------------------------------------------------------------------
+---
 
-# Part 26 --- CNI
+# Part 26 — CNI
 
 ## 28. Role
 
@@ -579,14 +571,16 @@ routing failure
 policy failure
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 27 --- CNI Health
+# Part 27 — CNI Health
 
 ## 29. Discover
 
-``` bash
-kubectl get pods -A
+Use CNI_NS from the platform inventory. For a managed data plane, use its supported diagnostics if no plugin pods are visible.
+
+```bash
+k get pods -n "${CNI_NS:?network plugin namespace}" -o wide
 ```
 
 Identify the cluster's actual CNI components.
@@ -601,15 +595,15 @@ events
 node-specific failures
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 28 --- Service
+# Part 28 — Service
 
 ## 30. Inspect
 
-``` bash
-kubectl get svc -n <namespace>
-kubectl describe svc <service> -n <namespace>
+```bash
+k get services -n "${SVC_NS:?}"
+k describe service "${SVC:?database service}" -n "$SVC_NS"
 ```
 
 Record:
@@ -622,23 +616,27 @@ selectors
 external endpoint if applicable
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 29 --- EndpointSlice
+# Part 29 — EndpointSlice
 
 ## 31. Backend Reality
 
+Use the label filter to include every slice for the selected Service. Compare addresses, target ports and readiness per endpoint. Inspect individual entries if flattened columns omit optional values. Check `publishNotReadyAddresses` and terminating endpoints. An ExternalName Service uses DNS indirection and can legitimately have no slices.
+
 Inspect:
 
-``` bash
-kubectl get endpointslice -n <namespace>
+```bash
+k get endpointslices.discovery.k8s.io -n "${SVC_NS:?}" \
+  -l "kubernetes.io/service-name=${SVC:?}" \
+  -o 'custom-columns=SLICE:.metadata.name,PORTS:.ports[*].port,ADDRESS:.endpoints[*].addresses[*],READY:.endpoints[*].conditions.ready,TERM:.endpoints[*].conditions.terminating'
 ```
 
-A service with no usable endpoints cannot route to Redis pods.
+For a selector-based ClusterIP Service, investigate missing usable backends before changing the client.
 
-------------------------------------------------------------------------
+---
 
-# Part 30 --- Pod Readiness
+# Part 30 — Pod Readiness
 
 ## 32. Endpoint Eligibility
 
@@ -646,14 +644,14 @@ Readiness can influence whether a pod is used as a service endpoint.
 
 Check:
 
-``` bash
-kubectl get pods -n <namespace> -o wide
-kubectl describe pod <pod> -n <namespace>
+```bash
+k get pods -n "${REC_NS:?}" -o wide
+k describe pod "${POD:?REC pod}" -n "$REC_NS"
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 31 --- DNS
+# Part 31 — DNS
 
 ## 33. Dependency
 
@@ -661,30 +659,32 @@ Applications commonly depend on DNS for Redis endpoints.
 
 DNS failures can resemble Redis connection failures.
 
-------------------------------------------------------------------------
+---
 
-# Part 32 --- DNS Test
+# Part 32 — DNS Test
 
 ## 34. Diagnostic Pod
 
+Run these commands inside an approved workload matching the application namespace, policy selectors and resolver configuration. Set REDIS_HOST there to the exact hostname configured in the client. Compare the runtime resolver with a fresh DNS lookup. A successful lookup alone proves neither TLS nor authentication.
+
 From an approved diagnostic environment:
 
-``` bash
-getent hosts <redis-service>
+```bash
+getent hosts "${REDIS_HOST:?approved database hostname}"
 ```
 
 If available and approved:
 
-``` bash
-nslookup <redis-service>
+```bash
+nslookup "${REDIS_HOST:?approved database hostname}"
 ```
 
 Do not modify production application images merely to add
 troubleshooting tools.
 
-------------------------------------------------------------------------
+---
 
-# Part 33 --- DNS Symptoms
+# Part 33 — DNS Symptoms
 
 ## 35. Examples
 
@@ -697,9 +697,9 @@ stale client resolution
 
 Correlate application logs with cluster DNS metrics.
 
-------------------------------------------------------------------------
+---
 
-# Part 34 --- DNS Caching
+# Part 34 — DNS Caching
 
 ## 36. Client Behavior
 
@@ -714,9 +714,9 @@ client library behavior
 connection pooling
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 35 --- Load Balancer
+# Part 35 — Load Balancer
 
 ## 37. External Path
 
@@ -731,11 +731,13 @@ idle timeout
 connection limits
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 36 --- Load-Balancer Health Check
+# Part 36 — Load-Balancer Health Check
 
 ## 38. Correct Target
+
+Verify the actual database port and hostname with a trusted CA, the required client identity and a bounded read of a known lab key. Record DNS, connect, TLS and command timings separately. A successful TCP health check only establishes transport reachability.
 
 A health check can be:
 
@@ -748,9 +750,9 @@ misconfigured
 Validate that health checks represent the intended service state without
 causing false removal.
 
-------------------------------------------------------------------------
+---
 
-# Part 37 --- Firewalls / Security Groups
+# Part 37 — Firewalls / Security Groups
 
 ## 39. Outside Kubernetes
 
@@ -758,16 +760,20 @@ Traffic may be blocked even when Kubernetes objects are correct.
 
 Check the infrastructure path.
 
-------------------------------------------------------------------------
+---
 
-# Part 38 --- NetworkPolicy
+# Part 38 — NetworkPolicy
 
 ## 40. Kubernetes Policy
 
+Set CLIENT_NS to the source workload namespace. Standard NetworkPolicy requires enforcement by the network implementation. Allowed rules combine additively within each direction. When isolated, the source must allow egress and the destination must allow ingress. Check DNS egress separately, including TCP and UDP where applicable.
+
 Inspect:
 
-``` bash
-kubectl get networkpolicy -A
+```bash
+for ns in "${CLIENT_NS:?client namespace}" "${REC_NS:?}" "${SVC_NS:?}"; do
+  k get networkpolicies.networking.k8s.io -n "$ns" || break
+done
 ```
 
 Understand:
@@ -780,9 +786,9 @@ pod selectors
 ports
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 39 --- Default Deny
+# Part 39 — Default Deny
 
 ## 41. Design
 
@@ -799,11 +805,13 @@ backup/integration paths
 
 Use vendor-required connectivity.
 
-------------------------------------------------------------------------
+---
 
-# Part 40 --- NetworkPolicy Test
+# Part 40 — NetworkPolicy Test
 
 ## 42. Safe Lab
+
+Use fresh connections from two labeled clients to the same disposable endpoint. Verify DNS for both and confirm the allowed client can authenticate. For the blocked client, correlate the failed connection with enforcement logs. An authentication error means the client reached Redis.
 
 In a dedicated lab namespace:
 
@@ -814,19 +822,21 @@ deny unrelated client
 
 Validate both positive and negative paths.
 
-------------------------------------------------------------------------
+---
 
-# Part 41 --- Latency
+# Part 41 — Latency
 
 ## 43. Network P99
 
-Track application/Redis latency alongside network telemetry.
+Client command duration can include pool waits, network round trips,
+server execution and retries, depending on instrumentation. Compare it
+with server-side timings for the same command mix. A high client p99
+with stable server timings warrants checking the pool and network.
+Subtracting unrelated p99 values cannot isolate network latency.
 
-High Redis command latency may include network delay outside the server.
+---
 
-------------------------------------------------------------------------
-
-# Part 42 --- Packet Loss
+# Part 42 — Packet Loss
 
 ## 44. Impact
 
@@ -841,18 +851,18 @@ retry amplification
 
 Even small loss can hurt tail latency.
 
-------------------------------------------------------------------------
+---
 
-# Part 43 --- Jitter
+# Part 43 — Jitter
 
 ## 45. Impact
 
 Variable network delay can produce unstable P99 even when average
 latency appears acceptable.
 
-------------------------------------------------------------------------
+---
 
-# Part 44 --- MTU
+# Part 44 — MTU
 
 ## 46. Mismatch
 
@@ -861,9 +871,9 @@ fragmentation behavior.
 
 Use the cluster/network platform's supported MTU configuration.
 
-------------------------------------------------------------------------
+---
 
-# Part 45 --- Connection Tracking
+# Part 45 — Connection Tracking
 
 ## 47. Infrastructure
 
@@ -878,9 +888,9 @@ client ephemeral ports
 
 Redis connection-pooling guidance from Chapter 53 applies.
 
-------------------------------------------------------------------------
+---
 
-# Part 46 --- Node Failure Domain
+# Part 46 — Node Failure Domain
 
 ## 48. Node Loss
 
@@ -895,11 +905,13 @@ Redis failover/recovery
 
 Test the full application impact.
 
-------------------------------------------------------------------------
+---
 
-# Part 47 --- Zone Failure Domain
+# Part 47 — Zone Failure Domain
 
 ## 49. Zone Loss
+
+Verify actual node zone labels and Redis rack or zone awareness. Default separation of REC pods across workers can still leave a primary and its replica in the same zone. Confirm shard placement and quorum after losing each zone.
 
 A zone failure can simultaneously affect:
 
@@ -913,9 +925,9 @@ load balancers
 Placement must avoid concentrating Redis redundancy in one failure
 domain.
 
-------------------------------------------------------------------------
+---
 
-# Part 48 --- Failure-Domain Inventory
+# Part 48 — Failure-Domain Inventory
 
 ## 50. Record
 
@@ -930,9 +942,9 @@ service/LB dependencies
 
 Map replicas/shards across domains.
 
-------------------------------------------------------------------------
+---
 
-# Part 49 --- N-1
+# Part 49 — N-1
 
 ## 51. Capacity
 
@@ -950,27 +962,30 @@ Redis placement
 application P99
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 50 --- N-Zone
+# Part 50 — N-Zone
 
 ## 52. Regional Design
+
+Example with six workers split evenly across three zones and 40 GiB usable per worker after reserves. Losing one worker leaves 200 GiB. Losing a zone leaves 160 GiB. A recovery target of 180 GiB including replicas fits the first case and misses the second by 20 GiB. Repeat for CPU, network, volume topology and placement. Aggregate capacity alone cannot prove failover.
 
 If the availability requirement includes zone loss, validate capacity
 after losing one zone.
 
 Do not infer this from node-level N-1.
 
-------------------------------------------------------------------------
+---
 
-# Part 51 --- Node Pressure
+# Part 51 — Node Pressure
 
 ## 53. Signals
 
 Inspect:
 
-``` bash
-kubectl describe node <node>
+```bash
+k get node "${NODE:?worker name}" -L topology.kubernetes.io/zone
+k describe node "$NODE"
 ```
 
 Look for:
@@ -982,9 +997,9 @@ PIDPressure
 Ready
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 52 --- Node Disk Pressure
+# Part 52 — Node Disk Pressure
 
 ## 54. Kubernetes Disk
 
@@ -993,9 +1008,9 @@ volumes have free space.
 
 Monitor node root/runtime storage separately.
 
-------------------------------------------------------------------------
+---
 
-# Part 53 --- CPU Pressure
+# Part 53 — CPU Pressure
 
 ## 55. Contention
 
@@ -1010,9 +1025,9 @@ CPU throttling
 application P99
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 54 --- Memory Pressure
+# Part 54 — Memory Pressure
 
 ## 56. Risk
 
@@ -1026,15 +1041,17 @@ node instability
 
 Redis nodes require deliberate memory capacity.
 
-------------------------------------------------------------------------
+---
 
-# Part 55 --- OOMKilled
+# Part 55 — OOMKilled
 
 ## 57. Investigate
 
-``` bash
-kubectl describe pod <pod> -n <namespace>
-kubectl get pod <pod> -n <namespace> -o yaml
+Check the affected container by name and timestamp. `lastState` covers only the preceding termination. Compare container memory limits, peak usage, node conditions and eviction events. Exit code 137 alone cannot establish an OOM kill.
+
+```bash
+k get pod "${POD:?}" -n "${REC_NS:?}" -o 'custom-columns=CONTAINER:.status.containerStatuses[*].name,RESTARTS:.status.containerStatuses[*].restartCount,LAST:.status.containerStatuses[*].lastState.terminated.reason'
+k describe pod "$POD" -n "$REC_NS"
 ```
 
 Determine whether:
@@ -1047,26 +1064,26 @@ unexpected memory growth
 
 caused termination.
 
-------------------------------------------------------------------------
+---
 
-# Part 56 --- Pod Eviction
+# Part 56 — Pod Eviction
 
-## 58. Not Redis Failover Test
+## 58. Eviction and failover
 
 Kubernetes eviction and Redis failover are different mechanisms.
 
 Test their interaction.
 
-------------------------------------------------------------------------
+---
 
-# Part 57 --- Graceful Termination
+# Part 57 — Graceful Termination
 
 ## 59. Shutdown
 
 Understand supported termination behavior:
 
 ``` text
-terminationGracePeriod
+terminationGracePeriodSeconds
 Redis process shutdown
 failover
 volume detach
@@ -1074,24 +1091,28 @@ volume detach
 
 Do not reduce grace periods blindly.
 
-------------------------------------------------------------------------
+---
 
-# Part 58 --- PDB
+# Part 58 — PDB
 
 ## 60. Voluntary Disruption
 
-``` bash
-kubectl get pdb -A
+Match the PDB selector to actual REC pods. Zero allowed disruptions can block an eviction. Pause and restore health or placement capacity. Never bypass the budget to finish a drain. Direct deletion, node-pressure eviction and infrastructure loss can still disrupt pods.
+
+```bash
+k get pdb -n "${REC_NS:?}" -o 'custom-columns=NAME:.metadata.name,ALLOWED:.status.disruptionsAllowed,HEALTHY:.status.currentHealthy,REQUIRED:.status.desiredHealthy,SELECTOR:.spec.selector'
 ```
 
 A PDB helps protect against excessive voluntary disruption but does not
 prevent all failures.
 
-------------------------------------------------------------------------
+---
 
-# Part 59 --- Node Drain
+# Part 59 — Node Drain
 
 ## 61. Maintenance
+
+Review other tenants on the node, replacement capacity in eligible zones and the vendor maintenance procedure. Work on one worker at a time. Stop on an unexpected eviction block, loss of quorum margin, client SLO breach or stalled volume attachment.
 
 Before drain:
 
@@ -1104,9 +1125,9 @@ storage topology understood
 monitoring active
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 60 --- Drain Observation
+# Part 60 — Drain Observation
 
 ## 62. Monitor
 
@@ -1120,11 +1141,24 @@ REC/REDB status
 application errors/P99
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 61 --- Storage Failure Scenario
+# Part 61 — Storage Failure Scenario
 
 ## 63. Safety
+
+Use this protocol for sections 63–94. Start with a tabletop review.
+Live tests require a dedicated nonproduction environment, explicit
+approval, a named recovery owner, a verified restore path and an
+independent way to remove the fault. Confirm the target identity and
+isolation from shared nodes, networks, storage and production accounts.
+
+Record the baseline, expected signal, maximum duration, client error
+and latency limits, and minimum redundancy before starting. Introduce
+one fault at a time. Stop immediately on scope drift, exceeded limits,
+loss of observability or expiry. Remove the fault, restore baseline and
+complete section 75 before continuing. Label evidence as simulated or
+executed and keep unexecuted acceptance checks open.
 
 Do not detach or corrupt production volumes for testing.
 
@@ -1136,11 +1170,11 @@ provider-supported fault injection
 tabletop where destructive testing is unsafe
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 62 --- Slow Storage Scenario
+# Part 62 — Slow Storage Scenario
 
-## 64. More Realistic
+## 64. Storage degradation
 
 Storage often degrades before failing.
 
@@ -1156,9 +1190,9 @@ queueing
 Operator/REC status
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 63 --- Full Disk Scenario
+# Part 63 — Full Disk Scenario
 
 ## 65. Avoid Production
 
@@ -1172,9 +1206,9 @@ failure is diagnosable
 recovery procedure works
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 64 --- CSI Failure Scenario
+# Part 64 — CSI Failure Scenario
 
 ## 66. Tabletop/Lab
 
@@ -1188,9 +1222,9 @@ attach/mount failure
 existing mounted volume behavior
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 65 --- DNS Failure Scenario
+# Part 65 — DNS Failure Scenario
 
 ## 67. Lab
 
@@ -1206,9 +1240,9 @@ endpoint changes
 
 Observe client retry behavior.
 
-------------------------------------------------------------------------
+---
 
-# Part 66 --- Network Partition
+# Part 66 — Network Partition
 
 ## 68. High Risk
 
@@ -1223,9 +1257,9 @@ Active-Active links
 
 Use only approved fault-injection environments.
 
-------------------------------------------------------------------------
+---
 
-# Part 67 --- Packet Loss Scenario
+# Part 67 — Packet Loss Scenario
 
 ## 69. Lab
 
@@ -1242,9 +1276,9 @@ connections
 Redis health
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 68 --- Latency Injection
+# Part 68 — Latency Injection
 
 ## 70. Lab
 
@@ -1254,9 +1288,9 @@ Measure application and Redis behavior.
 
 Stop at predefined safety thresholds.
 
-------------------------------------------------------------------------
+---
 
-# Part 69 --- Load-Balancer Failure
+# Part 69 — Load-Balancer Failure
 
 ## 71. Scenario
 
@@ -1269,9 +1303,9 @@ endpoint recovery
 client reconnection
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 70 --- NetworkPolicy Failure
+# Part 70 — NetworkPolicy Failure
 
 ## 72. Scenario
 
@@ -1286,9 +1320,9 @@ policy identified
 rollback immediate
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 71 --- Node Failure Test
+# Part 71 — Node Failure Test
 
 ## 73. Scenario
 
@@ -1307,9 +1341,9 @@ P99
 time to restore redundancy
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 72 --- Zone Failure Test
+# Part 72 — Zone Failure Test
 
 ## 74. Scenario
 
@@ -1326,11 +1360,13 @@ Redis recovery
 application routing
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 73 --- Recovery Validation
+# Part 73 — Recovery Validation
 
-## 75. Not Complete at "Green"
+## 75. Recovery criteria
+
+Record the first failed request, first sustained client recovery and full redundancy restoration separately. Compare acknowledged test writes against recovered records to assess data loss. Check the agreed recovery time and recovery point objectives before closing the incident.
 
 Recovery is complete only when:
 
@@ -1344,9 +1380,9 @@ backlog/retries normal
 alerts cleared for correct reason
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 74 --- Observability Layers
+# Part 74 — Observability Layers
 
 ## 76. Four Layers
 
@@ -1359,9 +1395,9 @@ Build dashboards for:
 4. infrastructure
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 75 --- Application Layer
+# Part 75 — Application Layer
 
 ## 77. Monitor
 
@@ -1374,9 +1410,9 @@ retry rate
 fallback/source load
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 76 --- Redis Layer
+# Part 76 — Redis Layer
 
 ## 78. Monitor
 
@@ -1391,9 +1427,9 @@ persistence
 shard/node health
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 77 --- Kubernetes Layer
+# Part 77 — Kubernetes Layer
 
 ## 79. Monitor
 
@@ -1408,9 +1444,9 @@ PVC status
 events
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 78 --- Infrastructure Layer
+# Part 78 — Infrastructure Layer
 
 ## 80. Monitor
 
@@ -1426,11 +1462,13 @@ LB health
 node CPU/memory
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 79 --- Timeline Correlation
+# Part 79 — Timeline Correlation
 
 ## 81. Incident Analysis
+
+Use UTC timestamps and common aggregation windows. For example, a disk queue spike after a backup starts suggests a hypothesis. Compare unaffected nodes and repeat under a controlled workload before assigning cause.
 
 Align:
 
@@ -1446,11 +1484,11 @@ change events
 
 on one timeline.
 
-This prevents false attribution.
+Use the timeline to test competing explanations.
 
-------------------------------------------------------------------------
+---
 
-# Part 80 --- Baseline
+# Part 80 — Baseline
 
 ## 82. Healthy Reference
 
@@ -1469,9 +1507,9 @@ connections
 
 Without a baseline, "high" is difficult to interpret.
 
-------------------------------------------------------------------------
+---
 
-# Part 81 --- Capacity Headroom
+# Part 81 — Capacity Headroom
 
 ## 83. Production
 
@@ -1489,9 +1527,9 @@ pod placement
 
 Include failure-state headroom.
 
-------------------------------------------------------------------------
+---
 
-# Part 82 --- Failure Budget
+# Part 82 — Failure Budget
 
 ## 84. Ask
 
@@ -1507,11 +1545,13 @@ one load balancer path?
 
 The answer must be demonstrated, not assumed.
 
-------------------------------------------------------------------------
+---
 
-# Part 83 --- Failure Scenario 1: PVC Pending
+# Part 83 — Failure Scenario 1: PVC Pending
 
 ## 85. Test
+
+Verify the test class is absent and use a disposable consumer. Admission may reject the request before a PVC exists. If accepted, compare the events with a valid delayed-binding control. Preserve the actual outcome.
 
 In a disposable namespace, request an invalid/nonexistent StorageClass.
 
@@ -1523,9 +1563,9 @@ events
 pod scheduling impact
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 84 --- Failure Scenario 2: Storage Latency
+# Part 84 — Failure Scenario 2: Storage Latency
 
 ## 86. Test
 
@@ -1533,9 +1573,9 @@ Use approved nonproduction storage-performance controls.
 
 Observe correlation between storage latency and Redis/application P99.
 
-------------------------------------------------------------------------
+---
 
-# Part 85 --- Failure Scenario 3: Storage Capacity
+# Part 85 — Failure Scenario 3: Storage Capacity
 
 ## 87. Test
 
@@ -1545,9 +1585,9 @@ Do not fill a production Redis volume.
 
 Validate alert and remediation.
 
-------------------------------------------------------------------------
+---
 
-# Part 86 --- Failure Scenario 4: DNS Failure
+# Part 86 — Failure Scenario 4: DNS Failure
 
 ## 88. Test
 
@@ -1562,9 +1602,9 @@ retries
 recovery
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 87 --- Failure Scenario 5: NetworkPolicy
+# Part 87 — Failure Scenario 5: NetworkPolicy
 
 ## 89. Test
 
@@ -1572,9 +1612,9 @@ Block an isolated test client's Redis path.
 
 Verify policy is identified quickly.
 
-------------------------------------------------------------------------
+---
 
-# Part 88 --- Failure Scenario 6: Packet Loss
+# Part 88 — Failure Scenario 6: Packet Loss
 
 ## 90. Test
 
@@ -1589,9 +1629,9 @@ P99
 retry amplification
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 89 --- Failure Scenario 7: Node Failure
+# Part 89 — Failure Scenario 7: Node Failure
 
 ## 91. Test
 
@@ -1599,9 +1639,9 @@ Remove one approved nonproduction node.
 
 Measure full Redis and application recovery.
 
-------------------------------------------------------------------------
+---
 
-# Part 90 --- Failure Scenario 8: Node Drain
+# Part 90 — Failure Scenario 8: Node Drain
 
 ## 92. Test
 
@@ -1609,9 +1649,9 @@ Perform controlled maintenance.
 
 Validate PDB, placement, storage, and Redis behavior.
 
-------------------------------------------------------------------------
+---
 
-# Part 91 --- Failure Scenario 9: Zone Failure
+# Part 91 — Failure Scenario 9: Zone Failure
 
 ## 93. Test
 
@@ -1619,9 +1659,9 @@ Use supported simulation/tabletop if real failure injection is unsafe.
 
 Validate zone-level capacity and storage dependencies.
 
-------------------------------------------------------------------------
+---
 
-# Part 92 --- Failure Scenario 10: Load-Balancer Path
+# Part 92 — Failure Scenario 10: Load-Balancer Path
 
 ## 94. Test
 
@@ -1630,30 +1670,32 @@ Fail an approved test backend/path.
 Validate health checks, endpoint removal, client reconnection, and
 recovery.
 
-------------------------------------------------------------------------
+---
 
-# Part 93 --- Troubleshooting Matrix
+# Part 93 — Troubleshooting Matrix
 
 ## 95. Common Problems
 
-  Symptom                              Investigate
-  ------------------------------------ --------------------------------------------
-  pod Pending + PVC Pending            StorageClass, CSI, quota, topology
-  pod Pending + PVC Bound              scheduler, taints, affinity, resources
-  Redis P99 high + disk latency high   storage saturation/degradation
-  Redis P99 high + disk normal         CPU, network, workload, Redis
-  service exists/no connectivity       endpoints, readiness, NetworkPolicy
-  intermittent connection timeout      packet loss, DNS, LB, client pool
-  one node unhealthy                   node pressure, CNI, storage, hardware
-  failover slow                        capacity, storage, network, Redis recovery
-  zone loss causes outage              placement/capacity/storage topology
-  PVC healthy but app slow             performance path, not object state
+| Symptom | Investigate |
+| --- | --- |
+| pod Pending + PVC Pending | StorageClass, CSI, quota, topology |
+| pod Pending + PVC Bound | scheduler, zone affinity, attach and mount events |
+| Redis P99 high + disk latency high | compare queueing, throughput, backup timing and CPU |
+| Redis P99 high + disk normal | CPU, network, workload, Redis |
+| service exists/no connectivity | endpoints, readiness, NetworkPolicy |
+| intermittent connection timeout | packet loss, DNS, LB, client pool |
+| one node unhealthy | node pressure, CNI, storage, hardware |
+| failover slow | capacity, storage, network, Redis recovery |
+| zone loss causes outage | placement/capacity/storage topology |
+| PVC healthy but app slow | performance path, not object state |
 
-------------------------------------------------------------------------
+---
 
-# Part 94 --- Runbook 1: PVC Pending
+# Part 94 — Runbook 1: PVC Pending
 
 ## 96. Procedure
+
+If the claim is bound, investigate attachment and mount events on the pod instead. Confirm node affinity and CSI registration. Never delete the original PVC to force provisioning.
 
 ``` text
 1. inspect PVC status/events.
@@ -1666,9 +1708,9 @@ recovery.
 8. validate Redis reconciliation.
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 95 --- Runbook 2: High Storage Latency
+# Part 95 — Runbook 2: High Storage Latency
 
 ## 97. Procedure
 
@@ -1683,11 +1725,13 @@ recovery.
 8. validate return to baseline.
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 96 --- Runbook 3: Redis Endpoint Unreachable
+# Part 96 — Runbook 3: Redis Endpoint Unreachable
 
 ## 98. Procedure
+
+Start from the affected client network. Verify the endpoint type before interpreting missing slices. Check TLS hostname and trust and differentiate connection timeouts from authentication or ACL errors.
 
 ``` text
 1. test DNS.
@@ -1700,9 +1744,9 @@ recovery.
 8. validate client reconnection.
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 97 --- Runbook 4: DNS Incident
+# Part 97 — Runbook 4: DNS Incident
 
 ## 99. Procedure
 
@@ -1717,11 +1761,13 @@ recovery.
 8. validate new and existing connections.
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 98 --- Runbook 5: Node Failure
+# Part 98 — Runbook 5: Node Failure
 
 ## 100. Procedure
+
+Establish whether the worker is isolated or powered off. Before replacing a stateful pod, confirm the old writer is fenced using the platform procedure. Avoid force deletion or forced volume attachment while ownership is uncertain.
 
 ``` text
 1. identify failed node.
@@ -1734,11 +1780,13 @@ recovery.
 8. validate application SLO.
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 99 --- Runbook 6: Node Maintenance
+# Part 99 — Runbook 6: Node Maintenance
 
 ## 101. Procedure
+
+Use the stop conditions in section 61. Return an eligible worker to service only after recovery checks. Record any pre-existing cordon and preserve it.
 
 ``` text
 1. validate Redis health.
@@ -1751,9 +1799,9 @@ recovery.
 8. validate steady state.
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 100 --- Runbook 7: Zone Failure
+# Part 100 — Runbook 7: Zone Failure
 
 ## 102. Procedure
 
@@ -1768,9 +1816,9 @@ recovery.
 8. validate recovery and document gaps.
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 101 --- Runbook 8: Network Degradation
+# Part 101 — Runbook 8: Network Degradation
 
 ## 103. Procedure
 
@@ -1785,9 +1833,9 @@ recovery.
 8. validate Redis/application recovery.
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 102 --- Storage Inventory Template
+# Part 102 — Storage Inventory Template
 
 ## 104. Record
 
@@ -1809,9 +1857,9 @@ Monitoring:
 Owner:
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 103 --- Network Inventory Template
+# Part 103 — Network Inventory Template
 
 ## 105. Record
 
@@ -1830,9 +1878,9 @@ Monitoring:
 Owner:
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 104 --- Failure-Domain Template
+# Part 104 — Failure-Domain Template
 
 ## 106. Record
 
@@ -1849,9 +1897,9 @@ Failure impact:
 Recovery path:
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 105 --- Incident Evidence Template
+# Part 105 — Incident Evidence Template
 
 ## 107. Record
 
@@ -1874,57 +1922,57 @@ Root cause:
 Corrective action:
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 106 --- Production Acceptance
+# Part 106 — Production Acceptance
 
 ## 108. Storage
 
--   [ ] StorageClass documented;
--   [ ] CSI driver/version documented;
--   [ ] volume topology understood;
--   [ ] reclaim policy understood;
--   [ ] expansion procedure documented;
--   [ ] IOPS qualified;
--   [ ] throughput qualified;
--   [ ] P95/P99 storage latency baselined;
--   [ ] capacity alerts configured;
+-   [ ] StorageClass documented.
+-   [ ] CSI driver/version documented.
+-   [ ] volume topology understood.
+-   [ ] reclaim policy understood.
+-   [ ] expansion procedure documented.
+-   [ ] IOPS qualified.
+-   [ ] throughput qualified.
+-   [ ] P95/P99 storage latency baselined.
+-   [ ] capacity alerts configured.
 -   [ ] storage degradation runbook tested.
 
 ## 109. Networking
 
--   [ ] CNI documented;
--   [ ] Redis service/endpoints validated;
--   [ ] DNS path validated;
--   [ ] client DNS behavior understood;
--   [ ] load-balancer health checks validated;
--   [ ] firewall/security rules documented;
--   [ ] NetworkPolicies reviewed;
--   [ ] required Operator/Redis/DNS flows documented;
+-   [ ] CNI documented.
+-   [ ] Redis service/endpoints validated.
+-   [ ] DNS path validated.
+-   [ ] client DNS behavior understood.
+-   [ ] load-balancer health checks validated.
+-   [ ] firewall/security rules documented.
+-   [ ] NetworkPolicies reviewed.
+-   [ ] required Operator/Redis/DNS flows documented.
 -   [ ] network degradation monitoring enabled.
 
 ## 110. Failure Domains
 
--   [ ] Redis placement mapped to nodes/zones;
--   [ ] PV topology mapped;
--   [ ] node N-1 validated;
--   [ ] zone failure requirement defined;
--   [ ] zone-loss capacity validated where required;
--   [ ] node drain tested;
--   [ ] node failure tested;
--   [ ] recovery time measured;
+-   [ ] Redis placement mapped to nodes/zones.
+-   [ ] PV topology mapped.
+-   [ ] node N-1 validated.
+-   [ ] zone failure requirement defined.
+-   [ ] zone-loss capacity validated where required.
+-   [ ] node drain tested.
+-   [ ] node failure tested.
+-   [ ] recovery time measured.
 -   [ ] redundancy restoration validated.
 
 ## 111. Operational Acceptance
 
--   [ ] four-layer observability implemented;
--   [ ] healthy baseline recorded;
--   [ ] failure stop conditions documented;
--   [ ] ten failure scenarios completed;
--   [ ] eight runbooks reviewed;
+-   [ ] four-layer observability implemented.
+-   [ ] healthy baseline recorded.
+-   [ ] failure stop conditions documented.
+-   [ ] ten failure scenarios completed.
+-   [ ] eight runbooks reviewed.
 -   [ ] production acceptance completed.
 
-------------------------------------------------------------------------
+---
 
 # 112. Knowledge Validation
 
@@ -1961,7 +2009,7 @@ Corrective action:
 30. What must pass before Kubernetes infrastructure is production-ready
     for Redis?
 
-------------------------------------------------------------------------
+---
 
 # 113. Hands-On Acceptance Checklist
 
@@ -1998,11 +2046,12 @@ Corrective action:
 -   [ ] Completed eight runbooks.
 -   [ ] Completed production acceptance.
 
-------------------------------------------------------------------------
+---
 
 # 114. Cleanup
 
-Remove only disposable Chapter 63 test resources.
+Read-only checks require no rollback. Remove only the faults and resources recorded for this run. Confirm reclaim policy and disposal approval before removing a test claim. Check each affected namespace and node. Event creation time orders event objects and may omit later repeated occurrences.
+
 
 Restore:
 
@@ -2018,11 +2067,11 @@ node cordons where appropriate
 
 Verify:
 
-``` bash
-kubectl get nodes
-kubectl get pods -A
-kubectl get pvc -A
-kubectl get events -A --sort-by=.lastTimestamp
+```bash
+k get node "${NODE:?}" -L topology.kubernetes.io/zone
+k get pods,pvc -n "${REC_NS:?}"
+k get events -n "$REC_NS" --sort-by=.metadata.creationTimestamp
+k get services -n "${SVC_NS:?}"
 ```
 
 Confirm:
@@ -2043,7 +2092,7 @@ Never delete production PVCs/PVs as tutorial cleanup.
 Never fill, detach, corrupt, or latency-inject production Redis storage
 for a lab.
 
-------------------------------------------------------------------------
+---
 
 # 115. Key Takeaways
 
@@ -2056,7 +2105,7 @@ for a lab.
 6.  Persistence, backup, and recovery can create significant I/O.
 7.  Recovery capacity can be more demanding than steady state.
 8.  CNI health affects pod connectivity.
-9.  Services require healthy backends/EndpointSlices.
+9.  Inspect EndpointSlices when the Service uses backend endpoints.
 10. DNS is part of the Redis application path.
 11. Client DNS caching can affect endpoint transitions.
 12. NetworkPolicy must permit all required Redis, Operator, DNS, and
@@ -2079,9 +2128,9 @@ for a lab.
     share a timeline.
 24. Healthy baselines are essential for incident comparison.
 25. Production readiness requires demonstrated storage, network, node,
-    zone, and recovery behavior---not just green Kubernetes objects.
+    zone and recovery behavior.
 
-------------------------------------------------------------------------
+---
 
 # 116. References
 
@@ -2091,31 +2140,24 @@ procedures against the exact Redis Enterprise Kubernetes Operator
 version, Kubernetes platform, storage provider, and current official
 documentation.
 
-Recommended documentation areas:
+- [Redis persistent volume requirements](https://redis.io/docs/latest/operate/kubernetes/recommendations/persistent-volumes/)
+- [Redis node selection](https://redis.io/docs/latest/operate/kubernetes/recommendations/node-selection/)
+- [Redis database connectivity](https://redis.io/docs/latest/operate/kubernetes/networking/database-connectivity/)
+- [Redis Kubernetes networking](https://redis.io/docs/latest/operate/kubernetes/networking/)
+- [Kubernetes StorageClasses](https://kubernetes.io/docs/concepts/storage/storage-classes/)
+- [Persistent volumes and claims](https://kubernetes.io/docs/concepts/storage/persistent-volumes/)
+- [Service routing](https://kubernetes.io/docs/concepts/services-networking/service/)
+- [EndpointSlices](https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/)
+- [DNS for Services and pods](https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/)
+- [Network policies](https://kubernetes.io/docs/concepts/services-networking/network-policies/)
+- [Node-pressure eviction](https://kubernetes.io/docs/concepts/scheduling-eviction/node-pressure-eviction/)
+- [Disruptions and budgets](https://kubernetes.io/docs/concepts/workloads/pods/disruptions/)
 
--   Redis Enterprise for Kubernetes
--   Redis Enterprise Kubernetes persistent storage
--   Redis Enterprise Kubernetes networking
--   Redis Enterprise Kubernetes sizing and placement
--   Redis Enterprise Kubernetes high availability
--   Redis Enterprise Kubernetes backup and recovery
--   Kubernetes StorageClasses
--   Kubernetes PersistentVolumes and PersistentVolumeClaims
--   Kubernetes CSI
--   Kubernetes topology-aware volume provisioning
--   Kubernetes Services and EndpointSlices
--   Kubernetes DNS
--   Kubernetes NetworkPolicy
--   Kubernetes node-pressure eviction
--   Kubernetes PodDisruptionBudget
--   cloud-provider disk and load-balancer performance documentation
-
-------------------------------------------------------------------------
+---
 
 # Next Chapter
 
-**Chapter 64 --- Redis Enterprise Kubernetes Upgrade, Backup & Recovery
-Operations**
+[Chapter 64 — Redis Enterprise Kubernetes Upgrade, Backup & Recovery Operations](64-redis-enterprise-kubernetes-upgrade-backup-recovery-operations.md)
 
 Chapter 64 will combine lifecycle and resilience operations:
 Operator/CRD/Redis Enterprise upgrade sequencing, Kubernetes
