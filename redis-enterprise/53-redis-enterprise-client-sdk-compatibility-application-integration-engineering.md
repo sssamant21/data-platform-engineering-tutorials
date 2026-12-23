@@ -1,6 +1,6 @@
 # Chapter 53 --- Redis Enterprise Client SDK Compatibility & Application Integration Engineering
 
-**Status:** Canonical\
+**Status:** Documentation reviewed — live SDK qualification pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
 **Part:** Part 10 --- Migration, Data Services & Advanced Capabilities\
 **Level:** Advanced → Production Application Integration Engineering\
@@ -15,28 +15,12 @@ injection, troubleshooting, runbooks, and production acceptance
 
 # 1. Objective
 
-Many Redis incidents are not caused by Redis itself.
-
-They originate in the application integration layer:
-
-``` text
-application
-   |
-Redis client SDK
-   |
-connection pool
-   |
-DNS / network / TLS / authentication
-   |
-Redis Enterprise endpoint
-   |
-proxy / shard
-```
+Application latency can originate in the client, the network or Redis. Trace one request from pool acquisition through response decoding before attributing a slowdown to a shard.
 
 A healthy Redis Enterprise database can still appear slow or unavailable
 when a client:
 
-``` text
+```text
 opens too many connections
 uses unsafe retries
 has incorrect timeouts
@@ -73,28 +57,9 @@ By the end of this chapter, you should be able to:
 
 The Redis client is part of the production Redis architecture.
 
-Do not model the system as:
+Separate connection establishment from the steady-state command path. A new connection may require DNS resolution, TCP, TLS, protocol negotiation and authentication. Reusing a healthy connection generally avoids those setup costs. Pool acquisition, serialization, network transfer, proxy routing, shard execution and response decoding still contribute to latency.
 
-``` text
-application -> Redis
-```
-
-Model it as:
-
-``` text
-application
- -> SDK
- -> pool
- -> DNS
- -> TCP
- -> TLS
- -> authentication
- -> Redis Enterprise endpoint
- -> Redis
-```
-
-Every layer can introduce latency, errors, retries, or connection
-amplification.
+This chapter uses synchronous redis-py against a standard Redis Software database endpoint. Verify the actual topology and SDK release before adapting the examples.
 
 ------------------------------------------------------------------------
 
@@ -104,7 +69,7 @@ amplification.
 
 Evaluate:
 
-``` text
+```text
 language/framework support
 maintenance status
 Redis protocol support
@@ -125,6 +90,8 @@ framework integration
 
 Do not choose a client only because it is popular.
 
+**Select the connection mode first.** For a standard database using proxy routing with OSS Cluster API disabled, use a regular Redis client against the assigned database host and port. The database can still have multiple shards. When using the OSS Cluster API, qualify the cluster-aware client separately. Test discovery, advertised addresses, TLS names, redirects and multi-key behavior from the application network. A management API endpoint is unsuitable for data commands.
+
 ------------------------------------------------------------------------
 
 # Part 2 --- Supported Versions
@@ -133,7 +100,7 @@ Do not choose a client only because it is popular.
 
 Record:
 
-``` text
+```text
 application version
 runtime version
 framework version
@@ -145,20 +112,24 @@ Redis protocol expectations
 
 Avoid uncontrolled client upgrades.
 
+Record the database engine version separately from the Redis Software cluster release. Pin the SDK and transitive dependencies in the application lockfile. Compare response shapes under the selected RESP protocol and parser, especially for binary values, missing keys and aggregate replies.
+
 ------------------------------------------------------------------------
 
 # Part 3 --- Compatibility Matrix
 
 ## 5. Template
 
-  Component               Version   Tested?   Result   Notes
-  ----------------------- --------- --------- -------- -------
-  Redis Enterprise                                     
-  Runtime                                              
-  Framework                                            
-  Redis SDK                                            
-  TLS library                                          
-  Serialization library                                
+Use one record per application build and endpoint mode. Replace PENDING only after exercising the deployed combination.
+
+| Component | Record | Acceptance evidence | Result |
+|---|---|---|---|
+| Redis Software | Release, engine, features | Required commands and data types | PENDING |
+| Endpoint | DNS, proxy or cluster API | Routing and reconnect after promotion | PENDING |
+| Runtime and framework | Versions, worker model | Startup, cancellation, shutdown | PENDING |
+| SDK | Version, parser, protocol | Response types, pool limits, retries | PENDING |
+| TLS | Runtime library and CA reference | Valid identity accepted, wrong name rejected | PENDING |
+| Serialization | Codec and schema version | Old and new clients read each other’s fixtures | PENDING |
 
 ------------------------------------------------------------------------
 
@@ -172,18 +143,20 @@ Use approved configuration management.
 
 Typical configuration:
 
-``` text
+```text
 REDIS_HOST
 REDIS_PORT
-REDIS_USERNAME
-REDIS_PASSWORD/SECRET_REFERENCE
-REDIS_TLS
+REDIS_USER
+REDIS_SECRET_REFERENCE
+REDIS_CA
 REDIS_CONNECT_TIMEOUT
 REDIS_COMMAND_TIMEOUT
 REDIS_POOL_SIZE
 ```
 
 Do not print secrets in logs.
+
+These names describe application inputs. Map them explicitly to SDK arguments with units and validation. The lab requires TLS and prompts for a password. It does not read a plaintext password from this configuration.
 
 ------------------------------------------------------------------------
 
@@ -206,7 +179,7 @@ Validate authentication failure behavior before production.
 
 Production clients should validate:
 
-``` text
+```text
 certificate chain
 trusted CA
 hostname
@@ -223,7 +196,7 @@ Do not solve certificate failures by disabling verification.
 
 Prefer approved secret stores such as:
 
-``` text
+```text
 Kubernetes external secret integration
 cloud secret manager
 enterprise secret vault
@@ -240,7 +213,7 @@ operational workarounds.
 
 Bad pattern:
 
-``` text
+```text
 request
  -> open Redis connection
  -> command
@@ -249,7 +222,7 @@ request
 
 Better:
 
-``` text
+```text
 application instance
  -> reusable connection pool
  -> many requests
@@ -257,7 +230,7 @@ application instance
 
 Connection reuse reduces:
 
-``` text
+```text
 TCP setup
 TLS handshakes
 authentication
@@ -274,7 +247,7 @@ connection churn
 
 A useful approximation:
 
-``` text
+```text
 total Redis connections
 =
 application instances
@@ -284,7 +257,7 @@ application instances
 
 Example:
 
-``` text
+```text
 20 pods
 × 4 workers
 × 10 connections
@@ -294,7 +267,7 @@ Example:
 
 Now consider autoscaling:
 
-``` text
+```text
 60 pods
 × 4
 × 10
@@ -304,6 +277,8 @@ Now consider autoscaling:
 
 Pool configuration must be evaluated at fleet scale.
 
+This is a ceiling for independent pools, not a live connection count. Include rolling deployment overlap. Six surge pods above the 60-pod maximum add 240 connections. With 40 dedicated worker and monitoring connections the peak becomes 2,680. Avoid counting a shared pool once per thread. For clients that maintain pools per node, sum the applicable node limits separately.
+
 ------------------------------------------------------------------------
 
 # Part 10 --- Pool Sizing
@@ -312,7 +287,7 @@ Pool configuration must be evaluated at fleet scale.
 
 An oversized pool can create:
 
-``` text
+```text
 connection amplification
 Redis connection pressure
 more reconnect work
@@ -322,7 +297,7 @@ larger failover storms
 
 An undersized pool can create:
 
-``` text
+```text
 pool wait
 request queueing
 application latency
@@ -330,6 +305,8 @@ timeouts
 ```
 
 Measure both Redis latency and pool wait.
+
+In synchronous redis-py, the ordinary ConnectionPool raises an error at its configured limit. BlockingConnectionPool waits for a returned connection up to its configured timeout. Set a finite wait and track acquisition failures separately from socket timeouts. Multiplexing SDKs need a separate assessment of pending command queues.
 
 ------------------------------------------------------------------------
 
@@ -339,7 +316,7 @@ Measure both Redis latency and pool wait.
 
 Application Redis latency may be:
 
-``` text
+```text
 pool wait
 +
 network/TLS
@@ -358,19 +335,7 @@ is not the primary bottleneck.
 
 ## 14. Definition
 
-Connection timeout controls how long the client waits to establish
-connectivity.
-
-This can include:
-
-``` text
-DNS
-TCP
-TLS
-authentication
-```
-
-Do not confuse it with command timeout.
+Define separate budgets for pool acquisition, name resolution, dialing, TLS negotiation, authentication and the command. SDKs differ in which phases a connect timeout covers. In redis-py, socket_connect_timeout limits socket connection attempts. DNS resolution and attempts across multiple addresses can extend total elapsed time. Measure cold and reused connections separately.
 
 ------------------------------------------------------------------------
 
@@ -383,12 +348,14 @@ operation after a usable connection exists.
 
 Choose values based on:
 
-``` text
+```text
 normal P99
 failure behavior
 application request budget
 retry strategy
 ```
+
+The synchronous redis-py socket_timeout is a socket I/O setting. A large response can require several reads. It cannot enforce an end-to-end deadline by itself. Confirm cancellation and connection cleanup in the application runtime.
 
 ------------------------------------------------------------------------
 
@@ -398,7 +365,7 @@ retry strategy
 
 Suppose:
 
-``` text
+```text
 HTTP request budget = 2 seconds
 Redis timeout = 2 seconds
 retry count = 3
@@ -408,13 +375,15 @@ The Redis policy cannot fit within the request budget.
 
 A simplified budget:
 
-``` text
+```text
 Redis attempts × timeout + backoff
 <
 application deadline
 ```
 
 with room for non-Redis work.
+
+Count attempts explicitly. Three retries after the first call allow four attempts. For a 500 ms request, reserve 150 ms for other work. Two attempts budgeted at 140 ms each including acquisition and setup, plus at most 40 ms backoff, consume 320 ms of the remaining 350 ms. That leaves 30 ms of slack. Check the remaining deadline again after every wait.
 
 ------------------------------------------------------------------------
 
@@ -426,13 +395,13 @@ A retry creates another operation.
 
 If:
 
-``` text
+```text
 10,000 requests/sec
 ```
 
 experience one retry each:
 
-``` text
+```text
 20,000 attempts/sec
 ```
 
@@ -446,7 +415,7 @@ Retries can amplify an incident.
 
 ## 18. Prefer
 
-``` text
+```text
 small retry count
 bounded total time
 exponential backoff
@@ -456,6 +425,8 @@ application deadline awareness
 
 Avoid infinite retries.
 
+Choose one retry owner. An outer layer allowing three attempts combined with an SDK allowing three attempts can produce nine attempts for one operation. Classify the failure before retrying. Invalid credentials, a wrong certificate name, permission denial or malformed input require correction. A generic connection exception alone may include permanent failures.
+
 ------------------------------------------------------------------------
 
 # Part 17 --- Jitter
@@ -464,7 +435,7 @@ Avoid infinite retries.
 
 Without jitter:
 
-``` text
+```text
 many clients fail together
 many clients retry together
 ```
@@ -479,7 +450,7 @@ With jitter, retries spread over time.
 
 Read operations such as:
 
-``` text
+```text
 GET
 HGET
 MGET
@@ -497,7 +468,7 @@ But retry policy still needs bounds.
 
 Suppose:
 
-``` text
+```text
 client sends INCR
 Redis applies INCR
 network response is lost
@@ -518,7 +489,7 @@ executed.
 
 Where business operations may be retried, use patterns such as:
 
-``` text
+```text
 idempotency token
 deduplication record
 transaction/Lua logic
@@ -527,24 +498,24 @@ application event ID
 
 according to workload semantics.
 
+Commit the operation ID, effect and result together at the authoritative store or use a proven equivalent. A token written before a separate effect can suppress unfinished work. A token written afterwards can allow duplicate effects. Retain deduplication records through the entire retry and replay window.
+
 ------------------------------------------------------------------------
 
 # Part 21 --- Retry Classification
 
 ## 23. Table
 
-  Operation                      Retry Risk
-  ------------------------------ -------------------------------
-  GET                            usually low
-  EXISTS                         usually low
-  SET same deterministic value   workload-dependent
-  INCR                           duplicate effect possible
-  LPUSH/RPUSH                    duplicate entry possible
-  XADD                           duplicate event possible
-  payment/business mutation      requires explicit idempotency
+| Operation | Failure after dispatch | Policy to test |
+|---|---|---|
+| GET or EXISTS | A retry can observe a newer value | Allow bounded retry if freshness semantics permit |
+| SET with EX | Replay renews expiry and may overwrite a newer value | Check version and original deadline |
+| SET NX | A retry can report a conflict after initial success | Reconcile using a unique ownership token |
+| INCR or list push | Duplicate effect possible | Reconcile before replay |
+| XADD with generated ID | Replay can append another event | Use a stable event ID and durable deduplication |
+| Blocking pop | Item may have been removed before reply loss | Use recoverable delivery when loss is unacceptable |
 
-Never define retry behavior solely by Redis command name; consider
-business semantics.
+A local timeout or cancellation does not prove the server stopped executing the request.
 
 ------------------------------------------------------------------------
 
@@ -554,7 +525,7 @@ business semantics.
 
 Understand:
 
-``` text
+```text
 DNS TTL
 runtime DNS cache
 connection lifetime
@@ -573,7 +544,7 @@ immediately.
 
 During failover the application may see:
 
-``` text
+```text
 connection reset
 timeout
 temporary errors
@@ -583,7 +554,7 @@ new endpoint path
 
 The client must recover without:
 
-``` text
+```text
 infinite retry
 connection storm
 duplicate writes
@@ -599,7 +570,7 @@ permanent stale connection
 If 500 application instances each reconnect aggressively, Redis may
 receive a burst of:
 
-``` text
+```text
 TCP connections
 TLS handshakes
 authentication
@@ -619,7 +590,7 @@ A deployment of many pods can simultaneously create connections.
 
 Control:
 
-``` text
+```text
 deployment rollout
 pool initialization
 health checks
@@ -650,6 +621,8 @@ application restart loop.
 
 Design readiness/liveness behavior carefully.
 
+Use liveness to detect a stuck process. Set readiness according to whether the instance can safely serve its contract. A cache with a bounded fallback may remain ready. A dependency required for access control may require rejecting protected requests. Test what happens if every instance makes the same decision.
+
 ------------------------------------------------------------------------
 
 # Part 28 --- Graceful Shutdown
@@ -658,10 +631,11 @@ Design readiness/liveness behavior carefully.
 
 During shutdown:
 
-``` text
+```text
 stop accepting new work
-finish/cancel in-flight work
-stop Redis consumers
+stop fetching new consumer work
+drain in-flight work within the shutdown budget
+acknowledge completed durable effects only
 flush required application buffers
 close pools
 exit
@@ -669,7 +643,7 @@ exit
 
 This is especially important for:
 
-``` text
+```text
 Streams consumers
 Pub/Sub
 background workers
@@ -686,12 +660,14 @@ operations.
 
 Validate:
 
-``` text
+```text
 reconnect
 resubscription
 message-loss semantics
 shutdown
 ```
+
+Redis Pub/Sub delivery is at most once. Resubscribing restores future delivery. It cannot reconstruct messages published while disconnected. Choose a retained log such as Streams when consumers require replay.
 
 ------------------------------------------------------------------------
 
@@ -701,7 +677,7 @@ shutdown
 
 Validate:
 
-``` text
+```text
 consumer name
 group
 blocking read timeout
@@ -713,6 +689,8 @@ shutdown
 ```
 
 Do not treat a Stream consumer like a simple cache client.
+
+Use a finite BLOCK interval in milliseconds and a socket read timeout that allows that wait plus transport overhead. Keep shutdown responsive. Acknowledge only after the durable effect succeeds. Inspect pending entries and reclaim abandoned work with duplicate protection as in [Chapter 51](./51-redis-enterprise-end-to-end-production-engineering-project.md).
 
 ------------------------------------------------------------------------
 
@@ -735,20 +713,22 @@ Use pipelining when multiple independent commands can be sent together.
 
 Benefits:
 
-``` text
+```text
 fewer network round trips
 higher throughput
 ```
 
 Risks:
 
-``` text
+```text
 large batches
 memory
 long response processing
 burst load
 error handling complexity
 ```
+
+In the standard redis-py client, pipeline() uses a transaction by default. For independent commands use pipeline(transaction=False) when measuring batching alone. Limit request and reply bytes as well as command count. On a disconnect, earlier commands may already have executed.
 
 ------------------------------------------------------------------------
 
@@ -760,7 +740,7 @@ Benchmark several pipeline sizes.
 
 Do not assume:
 
-``` text
+```text
 larger batch = better
 ```
 
@@ -774,7 +754,7 @@ Measure latency and throughput.
 
 Understand how the client exposes:
 
-``` text
+```text
 MULTI
 EXEC
 WATCH
@@ -784,6 +764,8 @@ and how connection pooling interacts with transaction state.
 
 Transaction commands must use the appropriate connection lifecycle.
 
+Keep WATCH and the associated transaction on the same connection. Use the pipeline context manager to release it on all paths. Bound retries after a watch conflict. A timeout after EXEC can leave the outcome unknown. Runtime command errors inside EXEC do not roll back successful commands.
+
 ------------------------------------------------------------------------
 
 # Part 35 --- Lua
@@ -792,7 +774,7 @@ Transaction commands must use the appropriate connection lifecycle.
 
 When using Lua/server-side scripts:
 
-``` text
+```text
 version scripts
 bound execution
 handle errors
@@ -810,7 +792,7 @@ Do not hide complex application logic inside unowned scripts.
 
 Common formats:
 
-``` text
+```text
 JSON
 MessagePack
 Protocol Buffers
@@ -820,7 +802,7 @@ custom binary
 
 Evaluate:
 
-``` text
+```text
 size
 CPU
 cross-language compatibility
@@ -828,6 +810,8 @@ schema evolution
 security
 debuggability
 ```
+
+Test a missing key, empty bytes, non-UTF-8 payload, prior schema, unknown fields and a malformed envelope. With decode_responses=False, a missing GET returns None and a stored empty value returns empty bytes. A truthiness check would conflate the two.
 
 ------------------------------------------------------------------------
 
@@ -848,14 +832,14 @@ Do not deserialize untrusted data using unsafe mechanisms.
 
 Compression can reduce:
 
-``` text
+```text
 Redis memory
 network bytes
 ```
 
 but increases:
 
-``` text
+```text
 application CPU
 serialization latency
 complexity
@@ -871,7 +855,7 @@ Benchmark representative payloads.
 
 Large values increase:
 
-``` text
+```text
 network transfer
 serialization
 memory
@@ -893,13 +877,13 @@ Use consistent key-building functions.
 
 Example:
 
-``` text
+```text
 <environment>:<service>:<entity>:<id>
 ```
 
 Avoid:
 
-``` text
+```text
 credentials
 PII
 unbounded user input
@@ -917,7 +901,7 @@ Avoid hidden/default TTL behavior.
 
 The application should clearly define:
 
-``` text
+```text
 which keys expire
 TTL duration
 jitter
@@ -931,7 +915,7 @@ invalidation
 
 ## 44. Flow
 
-``` text
+```text
 GET cache
  |
 hit -> return
@@ -947,6 +931,8 @@ return
 
 Add stampede/source protection for high-concurrency workloads.
 
+Treat a cache miss, an inaccessible cache and malformed data as separate outcomes. Bound aggregate fallback concurrency across workers, coalesce same-key fills and cap origin demand. Test the race between a delayed fill and a newer source update.
+
 ------------------------------------------------------------------------
 
 # Part 43 --- Error Taxonomy
@@ -955,7 +941,7 @@ Add stampede/source protection for high-concurrency workloads.
 
 Separate:
 
-``` text
+```text
 DNS failure
 connect timeout
 TLS failure
@@ -969,7 +955,7 @@ application cancellation
 
 Do not report all failures as:
 
-``` text
+```text
 Redis unavailable
 ```
 
@@ -981,7 +967,7 @@ Redis unavailable
 
 Collect:
 
-``` text
+```text
 commands/sec
 command P50/P95/P99
 errors
@@ -1004,7 +990,7 @@ payload size
 
 Redis spans can help distinguish:
 
-``` text
+```text
 application work
 pool wait
 network
@@ -1022,7 +1008,7 @@ Do not place secrets or sensitive values in spans.
 
 Useful fields:
 
-``` text
+```text
 operation category
 duration
 error class
@@ -1033,7 +1019,7 @@ client version
 
 Avoid logging:
 
-``` text
+```text
 password
 full secret
 sensitive key
@@ -1050,7 +1036,7 @@ Redis availability alone does not define application success.
 
 Monitor:
 
-``` text
+```text
 request success
 request P99
 cache fallback
@@ -1063,7 +1049,7 @@ source amplification
 
 ## 50. Treat as Production Change
 
-``` text
+```text
 release notes
 compatibility matrix
 nonproduction test
@@ -1084,7 +1070,7 @@ Deploy the new client to a small percentage of application instances.
 
 Compare:
 
-``` text
+```text
 latency
 errors
 connections
@@ -1114,7 +1100,7 @@ Uncontrolled transitive upgrades can change Redis behavior.
 
 Frameworks may hide:
 
-``` text
+```text
 pool size
 timeout
 retry
@@ -1133,7 +1119,7 @@ Inspect and explicitly configure important behavior.
 
 Different services may need different:
 
-``` text
+```text
 pool sizes
 timeouts
 retry behavior
@@ -1151,7 +1137,7 @@ Use workload-specific configuration.
 
 If pods scale from:
 
-``` text
+```text
 10 -> 100
 ```
 
@@ -1167,7 +1153,7 @@ Capacity planning must include maximum application scale.
 
 Short-lived functions can create:
 
-``` text
+```text
 connection churn
 TLS overhead
 burst connections
@@ -1183,7 +1169,7 @@ Use platform-appropriate connection reuse and concurrency controls.
 
 For async applications, avoid blocking the event loop with:
 
-``` text
+```text
 large serialization
 synchronous fallback calls
 CPU-heavy compression
@@ -1200,6 +1186,8 @@ Measure event-loop delay as well as Redis latency.
 Do not assume every connection/client object is thread-safe.
 
 Follow the selected SDK's documented concurrency model.
+
+For synchronous redis-py, share the ordinary pooled client across threads within one process where supported. Keep Pipeline and PubSub instances local to their owner. Create pools after worker startup. Verify async client, event loop and shutdown rules independently.
 
 ------------------------------------------------------------------------
 
@@ -1223,7 +1211,7 @@ When Redis slows, prevent unlimited request accumulation.
 
 Use:
 
-``` text
+```text
 bounded queues
 pool limits
 request deadlines
@@ -1241,7 +1229,7 @@ A circuit breaker can reduce repeated calls to a failing dependency.
 
 It must be tuned carefully to avoid:
 
-``` text
+```text
 unnecessary outage extension
 synchronized reopen
 ```
@@ -1259,7 +1247,7 @@ source database.
 
 Define:
 
-``` text
+```text
 source concurrency limit
 rate limit
 stale response strategy where appropriate
@@ -1272,18 +1260,15 @@ load shedding
 
 ## 63. Example
 
-Use a dedicated lab environment and the supported Redis Python client.
+Use an isolated, approved standard Redis Software database with the OSS Cluster API disabled. The synchronous examples target the redis-py 8.2.1 API documented in the references. Verify an approved pinned build in your lockfile and record the actual runtime with the following local check.
 
-Environment variables:
-
-``` text
-REDIS_HOST
-REDIS_PORT
-REDIS_USERNAME
-REDIS_PASSWORD
+```bash
+python3 -c 'import sys, ssl, importlib.metadata as m; print(sys.version, ssl.OPENSSL_VERSION, m.version("redis"))'
 ```
 
-Do not hard-code credentials.
+Use an interactive secured terminal. Set REDIS_HOST to the verified database DNS name, REDIS_PORT to its assigned port, REDIS_USER to a dedicated lab user and REDIS_CA to the trusted CA file. Confirm the cluster and database UID against inventory. Grant PING and GET for the exercise, with key access restricted to `tutorial:chapter53:*`. Use separate fixture provisioning if needed. For a mutual TLS deployment obtain approved client certificate configuration before proceeding.
+
+The examples issue read-only requests. They require explicit TLS verification, binary replies and zero SDK retries. The example timeouts are in seconds. Use the application’s measured deadline for production settings.
 
 ------------------------------------------------------------------------
 
@@ -1291,26 +1276,63 @@ Do not hard-code credentials.
 
 ## 64. Basic Pattern
 
-``` python
+Save as `settings53.py`. The basic pattern lets Redis construct its own TLS pool. Run `python3 settings53.py` only after verifying the lab scope.
+
+```python
 import os
-import redis
+import sys
+import warnings
+from getpass import GetPassWarning, getpass
 
-client = redis.Redis(
-    host=os.environ["REDIS_HOST"],
-    port=int(os.getenv("REDIS_PORT", "6379")),
-    username=os.getenv("REDIS_USERNAME"),
-    password=os.environ["REDIS_PASSWORD"],
-    ssl=True,
-    socket_connect_timeout=2,
-    socket_timeout=1,
-    decode_responses=True,
-)
+from redis import Redis
+from redis.backoff import NoBackoff
+from redis.retry import Retry
 
-print(client.ping())
+
+def options():
+    host = os.environ["REDIS_HOST"].strip()
+    port = int(os.environ["REDIS_PORT"])
+    user = os.environ["REDIS_USER"].strip()
+    ca = os.environ["REDIS_CA"]
+    if not host or not user or not 1 <= port <= 65535 or not os.path.isfile(ca):
+        raise ValueError("invalid lab configuration")
+    if not sys.stdin.isatty() or not sys.stderr.isatty():
+        raise RuntimeError("secure interactive terminal required")
+    expected = f"LAB {host}:{port}"
+    if input(f"Verify database UID and scope, then type {expected}: ") != expected:
+        raise RuntimeError("unconfirmed endpoint")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", GetPassWarning)
+        password = getpass("Lab password: ")
+    if not password:
+        raise ValueError("missing credential")
+    return dict(host=host, port=port, username=user, password=password,
+                ssl_ca_certs=ca, ssl_cert_reqs="required",
+                ssl_check_hostname=True, decode_responses=False,
+                socket_connect_timeout=2, socket_timeout=1,
+                retry=Retry(NoBackoff(), 0), protocol=2)
+
+
+def probe(client):
+    if client.ping() is not True:
+        raise RuntimeError("PING failed")
+    value = client.get("tutorial:chapter53:fixture")
+    if value is None:
+        return "MISS"
+    if type(value) is not bytes:
+        raise TypeError("unexpected response type")
+    return "HIT"
+
+
+if __name__ == "__main__":
+    client = Redis(ssl=True, max_connections=4, **options())
+    try:
+        print(probe(client))
+    finally:
+        client.close()
 ```
 
-Use the organization's trusted CA configuration and exact SDK
-documentation.
+A MISS on a fresh database is expected. A HIT includes a stored empty byte string. Verify both cases with a short-lived synthetic fixture. The code deliberately prints neither the value nor connection options. Confirm the endpoint independently because the typed prompt cannot establish database identity.
 
 ------------------------------------------------------------------------
 
@@ -1318,26 +1340,36 @@ documentation.
 
 ## 65. Explicit Pool
 
-``` python
-import os
-import redis
+Save as `pool53.py` next to section 64. This alternative makes the application responsible for closing the external pool. Select SSLConnection explicitly when constructing the pool. Passing ssl=True directly to an ordinary ConnectionPool does not select the TLS connection class.
 
-pool = redis.ConnectionPool(
-    host=os.environ["REDIS_HOST"],
-    port=int(os.getenv("REDIS_PORT", "6379")),
-    username=os.getenv("REDIS_USERNAME"),
-    password=os.environ["REDIS_PASSWORD"],
-    ssl=True,
-    max_connections=20,
-    socket_connect_timeout=2,
-    socket_timeout=1,
-    decode_responses=True,
-)
+```python
+from redis import Redis
+from redis.connection import BlockingConnectionPool, SSLConnection
+from settings53 import options, probe
 
-client = redis.Redis(connection_pool=pool)
+
+def main():
+    pool = BlockingConnectionPool(
+        connection_class=SSLConnection,
+        max_connections=4,
+        timeout=0.05,
+        **options(),
+    )
+    try:
+        client = Redis(connection_pool=pool)
+        try:
+            print(probe(client))
+        finally:
+            client.close()
+    finally:
+        pool.disconnect()
+
+
+if __name__ == "__main__":
+    main()
 ```
 
-The value `20` is an example, not a universal recommendation.
+Run `python3 pool53.py` separately. Here 0.05 seconds is the wait for a pool slot, two seconds is the socket connect setting and one second is the socket I/O setting. In a service, construct once per worker and disconnect only after all borrowers have drained. Confirm the call path negotiates TLS with the intended endpoint and fails on a wrong CA or hostname.
 
 ------------------------------------------------------------------------
 
@@ -1345,22 +1377,9 @@ The value `20` is an example, not a universal recommendation.
 
 ## 66. Test
 
-Generate concurrency above pool capacity.
+In the isolated test harness, hold four checked-out connections beyond 50 ms and attempt a fifth checkout. With section 65’s pool, expect a bounded pool wait followed by an acquisition error if no slot returns. Repeat while releasing one slot before the deadline. Confirm the waiting caller proceeds and every borrowed connection is released even on failure.
 
-Measure:
-
-``` text
-pool wait
-application latency
-Redis latency
-errors
-```
-
-Expected result:
-
-``` text
-application latency can increase while Redis remains healthy
-```
+Repeat with a regular ConnectionPool and the same SSLConnection settings, omitting the blocking pool’s timeout argument. Expect an immediate pool-limit error when all slots are held. Record acquisition latency and rejection counts separately from Redis command latency. Concurrent requests alone may complete too quickly to exhaust the pool.
 
 ------------------------------------------------------------------------
 
@@ -1373,7 +1392,7 @@ harness.
 
 Validate:
 
-``` text
+```text
 connect timeout
 command timeout
 application deadline
@@ -1386,16 +1405,50 @@ retry count
 
 ## 68. Controlled
 
-Instrument attempts:
+**Offline exercise.** Save as `budget53.py`. This simulator schedules at most one additional read attempt for a classified transient failure. It uses simulated elapsed milliseconds and injected jitter, so no network access or credentials are needed. The SDK examples above remain configured for zero automatic retries.
 
-``` text
-request ID
-attempt number
-elapsed time
-result
+```python
+def read_plan(outcomes, jitter_ms, *, budget_ms=350):
+    if type(budget_ms) is not int or budget_ms <= 0:
+        raise ValueError("invalid budget")
+    if type(jitter_ms) is not int or not 0 <= jitter_ms <= 40:
+        raise ValueError("invalid jitter")
+    elapsed = 0
+    starts = []
+    for attempt in range(2):
+        if elapsed + 140 > budget_ms:
+            return "DEADLINE", starts
+        starts.append(elapsed)
+        outcome, duration = outcomes[attempt]
+        if type(duration) is not int or duration < 0:
+            raise ValueError("invalid duration")
+        elapsed += duration
+        if elapsed > budget_ms:
+            return "DEADLINE", starts
+        if outcome == "ok":
+            return "OK", starts
+        if outcome != "transient" or attempt == 1:
+            return "STOP", starts
+        elapsed += jitter_ms
+    raise RuntimeError("unreachable")
+
+
+if __name__ == "__main__":
+    trace = [("transient", 140), ("ok", 60)]
+    print(read_plan(trace, 30))
+    print(read_plan(trace, 30, budget_ms=300))
+    print(read_plan([("auth", 5)], 0))
 ```
 
-Confirm retries stop within the defined budget.
+Expected output
+
+```text
+('OK', [0, 170])
+('DEADLINE', [0])
+('STOP', [0])
+```
+
+The second trace has only 130 ms left after backoff, below the 140 ms required to start a second attempt. For a live implementation use a monotonic deadline, include real pool and setup delays, draw jitter independently and enforce cancellation in the request runtime. This simulator cannot interrupt a running socket call. Do not apply it to ambiguous writes.
 
 ------------------------------------------------------------------------
 
@@ -1405,17 +1458,19 @@ Confirm retries stop within the defined budget.
 
 Run many clients with:
 
-``` text
+```text
 fixed retry delay
 ```
 
 then:
 
-``` text
+```text
 backoff + jitter
 ```
 
 Observe retry synchronization.
+
+For retry number n starting at zero, sample uniformly between zero and the smaller of the delay cap and base delay times 2 to the power n. A one-retry policy uses only the first interval. Compare dial attempts per time bucket under the same injected failure and client count.
 
 ------------------------------------------------------------------------
 
@@ -1425,7 +1480,7 @@ Observe retry synchronization.
 
 During an approved Redis Enterprise failover exercise, record:
 
-``` text
+```text
 client errors
 timeouts
 connections
@@ -1434,6 +1489,8 @@ retry count
 application P99
 recovery time
 ```
+
+For sections 70–86, use isolated synthetic workloads with an approved recovery path, a test owner, a maximum duration and stop limits. Start with a tabletop review. Stop on unexpected impact, lost visibility or degraded recovery capacity. Leave unexecuted live tests pending.
 
 ------------------------------------------------------------------------
 
@@ -1446,7 +1503,7 @@ infrastructure.
 
 Observe:
 
-``` text
+```text
 runtime DNS caching
 existing connections
 new connections
@@ -1459,7 +1516,7 @@ pool refresh
 
 ## 72. Procedure
 
-``` text
+```text
 create/rotate credential
 update secret store
 roll/reload application
@@ -1469,6 +1526,8 @@ retire old credential
 ```
 
 Use the exact Redis Enterprise security workflow.
+
+Verify the replacement using a newly opened connection. A warm pool can conceal a stale secret. Confirm consumers have switched before retiring the previous identity, then check that it is denied on a new connection.
 
 ------------------------------------------------------------------------
 
@@ -1480,7 +1539,7 @@ Use an invalid lab CA/trust configuration.
 
 Expected:
 
-``` text
+```text
 connection fails
 certificate verification remains enabled
 ```
@@ -1493,7 +1552,7 @@ certificate verification remains enabled
 
 For representative synthetic values measure:
 
-``` text
+```text
 encoded bytes
 encode time
 decode time
@@ -1510,7 +1569,7 @@ Compare approved serialization formats.
 
 Measure:
 
-``` text
+```text
 individual commands
 pipeline 10
 pipeline 100
@@ -1519,6 +1578,8 @@ pipeline 100
 Record throughput and P99.
 
 Do not assume the largest pipeline is best.
+
+Hold the total command count, request sizes and connection mode constant. Use nontransactional batches for this comparison. Report batch completion time and per-request queueing including the time spent filling a batch. Dividing batch p99 by command count cannot recover individual request p99.
 
 ------------------------------------------------------------------------
 
@@ -1530,7 +1591,7 @@ Terminate a disposable worker gracefully.
 
 Confirm:
 
-``` text
+```text
 new work stops
 in-flight work resolves
 consumer state is safe
@@ -1544,13 +1605,7 @@ process exits within grace period
 
 ## 77. Pool Exhaustion
 
-Expected:
-
-``` text
-pool wait increases
-application P99 increases
-Redis may remain healthy
-```
+A blocking pool should show wait time or acquisition failures. An ordinary redis-py pool can reject immediately. Check both outcomes against the section 66 harness and verify that Redis health and application error metrics remain independently visible.
 
 ------------------------------------------------------------------------
 
@@ -1558,9 +1613,7 @@ Redis may remain healthy
 
 ## 78. Connection Storm
 
-Restart many disposable clients together.
-
-Observe connection creation, TLS/authentication load, and recovery.
+Start with a small capped cohort of disposable clients. Increase only within the approved connection and TLS budget. Compare a synchronized start with staggered warm-up. Stop on elevated errors, exhausted headroom or downstream saturation.
 
 ------------------------------------------------------------------------
 
@@ -1615,6 +1668,8 @@ loss.
 
 Validate deduplication/idempotency behavior.
 
+Use a stub that commits an effect and then loses the reply. Replay the same operation ID and verify one effect and the original result. Reuse the ID with a different payload and verify that the application rejects the conflict.
+
 ------------------------------------------------------------------------
 
 # Part 83 --- Failure Scenario 9
@@ -1641,18 +1696,18 @@ Confirm source protection prevents uncontrolled fallback traffic.
 
 ## 87. Common Problems
 
-  Symptom                      Investigate
-  ---------------------------- -----------------------------------------------
-  Redis appears slow           pool wait, network, SDK, serialization, Redis
-  many connections             pool size, pods, workers, leaks, churn
-  intermittent timeout         deadline, network, pool, Redis P99
-  errors during failover       reconnect, retry, DNS, pool
-  duplicate writes             retry ambiguity, idempotency
-  source DB overloaded         cache misses, fallback, retries
-  high app CPU                 TLS, serialization, compression
-  deployment causes spike      startup connection storm
-  credential rotation outage   secret reload, old pools, auth
-  client upgrade regression    defaults, protocol, retry, pool behavior
+| Symptom | Evidence to compare |
+|---|---|
+| Redis appears slow | Pool acquisition, cold setup, serialization and server latency |
+| Too many connections | Worker counts, per-node limits, rollout overlap and leaks |
+| Intermittent timeout | Request deadline, socket stage and load distribution |
+| Failover errors | Endpoint discovery, reconnect rate and ambiguous writes |
+| Duplicate effects | Operation IDs, retries and durable outcomes |
+| Source saturation | Cache misses, fallback concurrency and origin latency |
+| High client CPU | TLS handshakes, serialization and compression |
+| Startup spike | Pool warm-up and deployment concurrency |
+| Rotation outage | Fresh connection results, trust and old pools |
+| Upgrade regression | Defaults, protocol, parser, pool and retry settings |
 
 ------------------------------------------------------------------------
 
@@ -1660,7 +1715,7 @@ Confirm source protection prevents uncontrolled fallback traffic.
 
 ## 88. Procedure
 
-``` text
+```text
 1. Record runtime/framework.
 2. Select maintained client.
 3. Pin version.
@@ -1679,7 +1734,7 @@ Confirm source protection prevents uncontrolled fallback traffic.
 
 ## 89. Procedure
 
-``` text
+```text
 1. Measure total Redis connections.
 2. Measure pods/workers/pool size.
 3. Check connection churn.
@@ -1696,7 +1751,7 @@ Confirm source protection prevents uncontrolled fallback traffic.
 
 ## 90. Procedure
 
-``` text
+```text
 1. Identify timeout type.
 2. Check pool wait.
 3. Check network/TLS.
@@ -1713,7 +1768,7 @@ Confirm source protection prevents uncontrolled fallback traffic.
 
 ## 91. Procedure
 
-``` text
+```text
 1. Confirm Redis failover state.
 2. Measure connection errors.
 3. Measure reconnect rate.
@@ -1730,7 +1785,7 @@ Confirm source protection prevents uncontrolled fallback traffic.
 
 ## 92. Procedure
 
-``` text
+```text
 1. Inventory clients.
 2. Provision/rotate credential.
 3. Update secret store.
@@ -1738,7 +1793,7 @@ Confirm source protection prevents uncontrolled fallback traffic.
 5. Validate.
 6. Roll remaining clients.
 7. Monitor auth errors.
-8. Retire old credential.
+8. Retire old credential and verify denial on a new connection.
 ```
 
 ------------------------------------------------------------------------
@@ -1747,7 +1802,7 @@ Confirm source protection prevents uncontrolled fallback traffic.
 
 ## 93. Procedure
 
-``` text
+```text
 1. Review release notes.
 2. Update compatibility matrix.
 3. Test nonproduction.
@@ -1755,10 +1810,12 @@ Confirm source protection prevents uncontrolled fallback traffic.
 5. Failover test.
 6. Canary.
 7. Compare metrics.
-8. Roll out gradually.
+8. Advance only within agreed error, latency and connection limits.
 9. Monitor.
 10. Record result.
 ```
+
+Pause the ramp on missing telemetry, incompatible response types or unexplained write effects. Confirm the previous SDK can still decode newly written data before reverting. Reconcile uncertain mutations before retrying.
 
 ------------------------------------------------------------------------
 
@@ -1766,15 +1823,15 @@ Confirm source protection prevents uncontrolled fallback traffic.
 
 ## 94. Procedure
 
-``` text
+```text
 1. Measure requests vs attempts.
 2. Identify failing operation.
 3. Reduce retry count if needed.
-4. enforce deadlines.
-5. add/validate backoff+jitter.
-6. protect fallback source.
-7. monitor Redis recovery.
-8. validate normal attempt ratio.
+4. Enforce deadlines.
+5. Validate backoff and jitter.
+6. Protect fallback source.
+7. Monitor Redis recovery.
+8. Validate normal attempt ratio.
 ```
 
 ------------------------------------------------------------------------
@@ -1783,7 +1840,7 @@ Confirm source protection prevents uncontrolled fallback traffic.
 
 ## 95. Procedure
 
-``` text
+```text
 1. Break latency into pool/network/Redis/serialization.
 2. Compare Redis P99 with application Redis span.
 3. Check pool wait.
@@ -1791,7 +1848,7 @@ Confirm source protection prevents uncontrolled fallback traffic.
 5. Check application CPU.
 6. Check connection churn.
 7. Check retry delay.
-8. remediate measured bottleneck.
+8. Remediate measured bottleneck.
 ```
 
 ------------------------------------------------------------------------
@@ -1800,7 +1857,7 @@ Confirm source protection prevents uncontrolled fallback traffic.
 
 ## 96. Record
 
-``` text
+```text
 Application:
 Owner:
 Runtime:
@@ -1810,7 +1867,11 @@ Client version:
 Redis endpoint:
 TLS:
 Authentication:
-Pool size:
+Pool type and size:
+Acquisition timeout and units:
+Protocol / parser / endpoint mode:
+Request deadline:
+Retry owner:
 Workers:
 Max pods:
 Fleet connection budget:
@@ -1830,7 +1891,7 @@ Observability:
 
 ## 97. Record
 
-``` text
+```text
 Operation:
 Business semantics:
 Read/write:
@@ -1850,7 +1911,7 @@ Fallback:
 
 ## 98. Record
 
-``` text
+```text
 Current version:
 Target version:
 Release notes reviewed:
@@ -1996,17 +2057,11 @@ Production result:
 
 # 107. Cleanup
 
-Remove only Chapter 53 synthetic keys.
+The simulator and sample client probes create no keys. Let separately provisioned fixtures expire. Verify ownership through the lab manifest before removing any persistent fixture. Avoid unscoped discovery or deletion by prefix.
 
-``` bash
-redis-cli --scan --pattern 'tutorial:chapter53:*'
-```
+After the approved exercises, drain clients and restore baseline networking and access. Remove only dedicated temporary resources.
 
-Review matches and remove confirmed disposable keys with `UNLINK`.
-
-Remove temporary:
-
-``` text
+```text
 lab identities
 test credentials
 temporary DNS records
@@ -2061,27 +2116,26 @@ database.
 Validate all client behavior against the exact selected SDK version and
 current official Redis/Redis Enterprise documentation.
 
-Recommended documentation areas:
+The redis-py stable links can advance after review. Check the version banner and the installed dependency before using the examples.
 
--   Redis client libraries
--   Redis Enterprise connections and endpoints
--   Redis Enterprise TLS and authentication
--   Redis ACL/RBAC capabilities
--   Redis pipelining
--   Redis transactions
--   Redis scripting
--   Redis Streams
--   Redis Pub/Sub
--   Redis persistence and failover
--   selected language/runtime documentation
--   selected framework connection-pool documentation
-
-------------------------------------------------------------------------
+- [redis-py connection API](https://redis.readthedocs.io/en/stable/connections.html)
+- [redis-py connection and pool implementation](https://redis.readthedocs.io/en/stable/_modules/redis/connection.html)
+- [Connecting with redis-py](https://redis.io/docs/latest/develop/clients/redis-py/connect/)
+- [redis-py pipelines and transactions](https://redis.io/docs/latest/develop/clients/redis-py/transpipe/)
+- [redis-py production settings](https://redis.io/docs/latest/develop/clients/redis-py/produsage/)
+- [Redis Software OSS Cluster API](https://redis.io/docs/latest/operate/rs/databases/configure/oss-cluster-api/)
+- [Pub/Sub delivery semantics](https://redis.io/docs/latest/develop/pubsub/)
+- [Redis transactions](https://redis.io/docs/latest/develop/using-commands/transactions/)
+- [XREADGROUP](https://redis.io/docs/latest/commands/xreadgroup/)
+- [XAUTOCLAIM](https://redis.io/docs/latest/commands/xautoclaim/)
+- [Redis Software encryption](https://redis.io/docs/latest/operate/rs/security/encryption/)
+- [Database-only roles](https://redis.io/docs/latest/operate/rs/security/access-control/create-db-roles/)
+- [SET conditions and expiry](https://redis.io/docs/latest/commands/set/)
+- [redis-py retry helpers](https://redis.readthedocs.io/en/stable/retry.html)
 
 # Next Chapter
 
-**Chapter 54 --- Redis Enterprise Benchmarking, Load Testing &
-Performance Qualification Engineering**
+[Chapter 54 — Redis Enterprise Benchmarking, Load Testing & Performance Qualification Engineering](./54-redis-enterprise-benchmarking-load-testing-performance-qualification-engineering.md)
 
 Chapter 54 will build a repeatable performance-qualification methodology
 covering workload models, baseline tests, `redis-benchmark` awareness,
