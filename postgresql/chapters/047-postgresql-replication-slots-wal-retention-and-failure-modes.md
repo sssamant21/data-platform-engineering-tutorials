@@ -1,6 +1,6 @@
 # Chapter 047 — PostgreSQL Replication Slots, WAL Retention and Failure Modes
 
-**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status:** Authored; runtime validation pending
+**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status:** Static review complete · Live execution pending
 
 ## 1. Mission
 
@@ -10,13 +10,7 @@ Diagnose WAL retention caused by physical and logical replication slots; disting
 
 A replication slot records the WAL and, for logical slots, catalog history needed by a replication consumer. Slots can prevent required WAL from being recycled. A physical slot retains WAL for a physical standby; a logical slot retains WAL and may hold back catalog cleanup until its consumer progresses.
 
-```text
-Primary WAL generation --> current LSN
-             |               |
-             +-- physical slot restart_lsn -> standby
-             +-- logical slot restart_lsn  -> decoder/CDC
-                                      confirmed_flush_lsn -> consumer acknowledgment
-```
+A physical consumer streams WAL records. A logical consumer decodes changes for a particular database and output plugin. Logical decoding may still need WAL from the start of a long transaction even after the consumer has acknowledged newer changes. Investigate long transactions and decoding progress when confirmed_flush_lsn moves but restart_lsn stays fixed.
 
 A slot is not a backup. Slots do not replace base backups or WAL archives and may amplify a storage incident when a consumer is offline.
 
@@ -25,34 +19,39 @@ A slot is not a backup. Slots do not replace base backups or WAL archives and ma
 | Field | Meaning | Operational interpretation |
 |---|---|---|
 | `slot_name`, `slot_type` | Slot identity and physical/logical kind | Map to replica or CDC owner |
-| `active`, `active_pid` | Current consumer connection | Inactive does not automatically mean unused |
-| `restart_lsn` | Oldest WAL position potentially needed | Basis for retained-WAL estimate |
-| `confirmed_flush_lsn` | Logical consumer's acknowledged position | Logical-only; not equivalent to restart_lsn |
+| `active`, `active_pid` | Slot currently in use and backend PID | Inactive does not automatically mean unused |
+| `restart_lsn` | Oldest WAL position potentially needed | A null position can mean WAL has not yet been reserved |
+| `confirmed_flush_lsn` | Logical consumer's acknowledged position | Does not establish downstream application processing |
 | `wal_status` | WAL retention state | `reserved`, `extended`, `unreserved`, `lost` |
 | `safe_wal_size` | Bytes that may be written before slot risks `lost` | NULL when unlimited retention or already lost |
 | `xmin`, `catalog_xmin` | Tuple/catalog retention horizons | Investigate vacuum/catalog bloat |
-| `inactive_since` | Time slot became inactive | Use with owner and workload evidence |
+| `inactive_since` | Time slot became inactive | On a synced standby slot, time synchronization most recently stopped |
 | `invalidation_reason` | Why a slot was invalidated | Relevant when slot becomes unusable |
 
-On PostgreSQL 18, slot metadata can also include failover-related fields for logical slots. Check your exact server's `pg_replication_slots` view; avoid assuming all fields are available on older major versions.
+For logical slots, `failover` indicates that synchronization to a standby is enabled for the slot. Check actual synchronization and readiness before relying on it. On a hot standby, `synced` slots cannot be manually dropped or used for decoding. After promotion this flag alone has no operational meaning.
+
+Check `invalidation_reason` even when disk pressure is low. PostgreSQL 18 reports `wal_removed` for missing required WAL and `idle_timeout` for timeout invalidation. Logical slots can also report `rows_removed` or `wal_level_insufficient`. Recreating the same name does not recover the lost position.
 
 ## 4. Read-only investigation
 
+Use the [diagnostic SQL](../labs/sql/047-investigate.sql) for a complete sample. Retain slots with null positions and check the server role first.
+
 ```sql
-SELECT slot_name,slot_type,active,active_pid,
-       restart_lsn,confirmed_flush_lsn,
-       wal_status,safe_wal_size,inactive_since,
-       xmin,catalog_xmin,invalidation_reason,
-       CASE WHEN restart_lsn IS NOT NULL
-         THEN pg_size_pretty(pg_wal_lsn_diff(pg_current_wal_lsn(),restart_lsn)::bigint)
-       END AS retained_wal_estimate
-FROM pg_replication_slots
+WITH sample AS MATERIALIZED (
+  SELECT CASE WHEN pg_is_in_recovery() THEN pg_last_wal_replay_lsn()
+              ELSE pg_current_wal_lsn() END AS reference_lsn
+)
+SELECT slot_name, slot_type, temporary, active, active_pid,
+       restart_lsn, confirmed_flush_lsn, wal_status, safe_wal_size,
+       inactive_since, invalidation_reason, failover, synced,
+       reference_lsn, pg_wal_lsn_diff(reference_lsn,restart_lsn) AS distance_bytes
+FROM pg_replication_slots CROSS JOIN sample
 ORDER BY slot_name;
 ```
 
-The estimate is LSN distance, **not** exact on-disk `pg_wal` bytes or guaranteed reclaimable storage. WAL may also be retained by archiving, checkpoints, `wal_keep_size`, replication senders and other slots. Execute the query on the primary; `pg_current_wal_lsn()` is not a standby-safe function.
+On a primary this measures distance from the WAL write position. The standby uses replay position, which can lag received WAL. Missing positions yield unknown distances. If two slots span the latest 8 GiB and 5 GiB on the same branch, their ranges overlap. Adding them would double-count 5 GiB. Measure actual filesystem use and check other retention causes, including archive backlog, checkpoints and wal_keep_size.
 
-Check physical replication:
+For a connected standby, match active_pid to the WAL sender PID and compare successive samples. A null lag interval on a quiet, caught-up replica does not imply failure.
 
 ```sql
 SELECT pid,application_name,client_addr,state,sync_state,
@@ -69,10 +68,14 @@ For logical replication subscribers, also inspect subscription workers and the p
 - `max_slot_wal_keep_size` is enforced at checkpoints; exceeding the cap can make required WAL unavailable and invalidate a slot. It is not a guarantee that disk usage will stay below the configured size at every instant.
 - `wal_keep_size` is a minimum WAL retention target for standbys, not a per-slot upper bound.
 - `max_wal_size` is a soft checkpoint/WAL management target, not a hard disk limit.
-- `idle_replication_slot_timeout` in PostgreSQL 18 can invalidate slots inactive beyond a configured duration, with checkpoint-based enforcement and important applicability exceptions. Review official documentation before enabling it for production.
+- `idle_replication_slot_timeout` in PostgreSQL 18 can invalidate slots inactive beyond a configured duration, at a checkpoint. The default zero disables it. Slots that do not reserve WAL and synchronized standby slots are exempt. A quiet but connected consumer can still retain WAL. Do not force a checkpoint as a diagnostic during a retention incident.
 - `pg_replication_slot_advance` can skip WAL; it can create irreversible replication/CDC gaps. Never use it as a routine disk-pressure workaround.
 
-## 6. Incident: pg_wal filling due to an inactive slot
+## 6. Incident response for a filling WAL filesystem
+
+**Worked estimate.** A primary has 60 GiB free, with 12 GiB reserved for emergency response. Net filesystem growth is 4 GiB per hour, so the working margin lasts about 12 hours. An inactive slot has 18 GiB of safe_wal_size while the primary generates 6 GiB of WAL per hour. With no consumer progress, that slot has about three hours of WAL headroom. Investigate the slot first while arranging storage relief.
+
+Use rates from multiple observations. Filesystem growth and WAL generation are different measurements. Recalculate after a checkpoint or workload change. For a 24 GiB backlog, if the consumer advances restart_lsn by 10 GiB per hour while the primary generates 6 GiB per hour, the estimated catch-up time is 24 ÷ (10 − 6) = 6 hours. With zero or negative net progress there is no finite catch-up estimate at those rates. These estimates assume stable rates and a usable slot.
 
 1. Declare storage risk; record `pg_wal` free space, growth rate, archive health, checkpoint pressure and all slot metadata.
 2. Identify the owning standby, subscriber or CDC service and the last acknowledged position. Contact the owner.
@@ -89,25 +92,30 @@ For logical replication subscribers, also inspect subscription workers and the p
 | Symptom | Likely cause | Response |
 |---|---|---|
 | WAL grows despite low traffic | Old inactive slot, archive backlog | Correlate slot LSN, archiver and disk |
-| Slot `extended` | WAL beyond normal budget retained for slot | Check consumer catch-up and storage headroom |
-| Slot `unreserved` | Required WAL no longer fully reserved | Act urgently; next checkpoint may remove it |
-| Slot `lost` | Required WAL removed | Rebuild/reinitialize consumer using approved process |
+| Slot `extended` | WAL exceeds max_wal_size but remains available due to a slot or wal_keep_size | Check consumer catch-up and storage headroom |
+| Slot `unreserved` | Required WAL no longer fully reserved | Act urgently before checkpoint removal. Catch-up can restore reserved or extended status |
+| Slot `lost` | Slot unusable | Check invalidation_reason and apply the recovery plan below |
 | Logical CDC stops progressing | Consumer errors or blocked acknowledgments | Check consumer logs and confirmed_flush_lsn |
 | Vacuum/catalog bloat | Logical slot xmin/catalog_xmin horizon | Diagnose logical decoding and retention |
 | Slot appears inactive | Planned maintenance or orphaned consumer | Verify owner before intervention |
 
+For a physical standby, check the required WAL range, archive access and timeline before deciding whether catch-up remains possible. Rebuild from a verified base backup if the gap cannot be filled. For logical CDC, preserve the downstream offset and reconcile the last applied event. Coordinate a consistent resnapshot or supported recovery path with the consumer owner. Test for missing and duplicate events before resuming writes downstream.
+
 ## 8. Monitoring and SLOs
 
-Track retained WAL estimate by slot, active state, `inactive_since`, `wal_status`, `safe_wal_size`, `catalog_xmin`, `pg_wal` filesystem headroom, WAL generation rate, archive lag and subscriber replay/CDC delay. Alert on predicted time to disk exhaustion rather than relying only on absolute bytes. Use separate alerts for slot data-loss risk (`unreserved`/`lost`) and storage pressure.
+Track restart LSN distance by slot, active state, `inactive_since`, `wal_status`, `safe_wal_size`, `catalog_xmin`, `pg_wal` filesystem headroom, WAL generation rate, archive lag and subscriber replay/CDC delay. Alert on predicted time to disk exhaustion rather than relying only on absolute bytes. Use separate alerts for slot data-loss risk (`unreserved`/`lost`) and storage pressure.
 
 ## 9. Lab and acceptance
 
-[Chapter 047 lab](../labs/047-postgresql-replication-slots-wal-retention-and-failure-modes-lab.md) runs read-only slot and WAL diagnostics, optionally creates a **temporary physical slot** in a disposable PostgreSQL 18 cluster, generates a bounded amount of WAL and observes retention before approved cleanup. No production slot is modified.
+[Chapter 047 lab](../labs/047-postgresql-replication-slots-wal-retention-and-failure-modes-lab.md) creates a private PostgreSQL 18 cluster, takes a read-only baseline and immediately reserves WAL for a temporary physical slot. It inserts 2,000 synthetic rows in a transaction, rolls back, disconnects and checks for automatic slot removal. The exercise demonstrates WAL position changes. It does not measure sustained disk growth or consumer lag.
 
 **Acceptance:** identify slot owner and retained-WAL estimate; explain physical/logical fields; distinguish slot lag from archive backlog; document a safe response and reinitialization consequences. **Runtime:** not executed.
 
 ## Official references
 
+- [Cluster initialization](https://www.postgresql.org/docs/18/app-initdb.html)
+- [Server control](https://www.postgresql.org/docs/18/app-pg-ctl.html)
+- [Replication statistics](https://www.postgresql.org/docs/18/monitoring-stats.html)
 - [Streaming replication slots](https://www.postgresql.org/docs/18/warm-standby.html#STREAMING-REPLICATION-SLOTS)
 - [pg_replication_slots](https://www.postgresql.org/docs/18/view-pg-replication-slots.html)
 - [Replication settings](https://www.postgresql.org/docs/18/runtime-config-replication.html)
