@@ -1,8 +1,8 @@
-# Chapter 66 --- Redis Enterprise Active-Active Operations, Monitoring & Failure Recovery
+# Chapter 66 — Redis Enterprise Active-Active Operations, Monitoring & Failure Recovery
 
-**Status:** Canonical\
+**Status:** Draft for content review, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 11 --- Advanced Kubernetes, Active-Active & Platform
+**Part:** Part 11 — Advanced Kubernetes, Active-Active & Platform
 Engineering\
 **Level:** Advanced → Production Multi-Region Operations & Recovery
 Engineering\
@@ -13,62 +13,33 @@ RERC/REAADB health, WAN degradation, replication recovery, capacity,
 maintenance, certificates, credentials, incident response, failure
 injection, troubleshooting, runbooks, and production acceptance
 
-------------------------------------------------------------------------
+---
 
 # 1. Objective
 
-Chapter 65 focused on the semantics of concurrent multi-region writes.
-
-Chapter 66 focuses on keeping that architecture healthy in production.
-
-A useful operational model is:
-
-``` text
-application traffic
-        |
-regional endpoint
-        |
-regional Redis Enterprise database
-        |
-Active-Active replication
-        |
-WAN / security / remote-cluster relationship
-        |
-peer region
-```
-
-Production health therefore requires more than checking that both
-databases are reachable.
-
-You must understand:
-
-``` text
-local database health
-remote relationship health
-replication state
-WAN health
-regional capacity
-application routing
-convergence/recovery
-```
+[Chapter 65](65-redis-enterprise-active-active-crdt-semantics-conflict-engineering.md) explains conflict resolution.
+Here the incident begins with two responsive regional databases and a
+missing update. Trace three independent signals before changing routing.
+Can clients use their local instance? Are the participating instances
+synchronizing? Can an application observe the expected changes across sites?
 
 By the end of this chapter, you should be able to:
 
--   inventory Active-Active topology;
--   monitor RERC and REAADB resources;
--   establish regional health dashboards;
--   detect WAN and replication degradation;
--   distinguish local health from global health;
--   manage replication backlog recovery;
--   validate regional capacity;
--   coordinate maintenance safely;
--   troubleshoot certificates and credentials;
--   operate through region/network failures;
--   recover and validate a returning region;
--   perform controlled failure drills;
+-   inventory Active-Active topology.
+-   monitor RERC and REAADB resources.
+-   establish regional health dashboards.
+-   detect WAN and replication degradation.
+-   distinguish local health from global health.
+-   manage replication backlog recovery.
+-   validate regional capacity.
+-   coordinate maintenance safely.
+-   troubleshoot certificates and credentials.
+-   operate through region/network failures.
+-   recover and validate a returning region.
+-   perform controlled failure drills.
 -   execute production runbooks and acceptance gates.
 
-------------------------------------------------------------------------
+---
 
 # 2. Core Production Principle
 
@@ -96,11 +67,13 @@ Both applications may appear healthy while divergence grows.
 
 Therefore monitor local and global state separately.
 
-------------------------------------------------------------------------
+---
 
-# Part 1 --- Operational Topology
+# Part 1 — Operational Topology
 
 ## 3. Inventory
+
+Map each Redis Enterprise cluster (REC) to its Kubernetes context and namespace. Record every Redis Enterprise remote cluster (RERC) object, including the one representing the local REC. A Redis Enterprise Active-Active database (REAADB) references participating RERC names. Record the expected membership and database GUID before an incident.
 
 Document:
 
@@ -118,84 +91,84 @@ traffic routing
 security/trust
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 2 --- Topology Diagram
+# Part 2 — Topology Diagram
 
 ## 4. Maintain
 
-Example:
+| Path | Evidence to collect | Responsible team |
+| --- | --- | --- |
+| Application to regional database | DNS, pool destination, verified TLS, command latency | Application and network teams |
+| Operator to participating REC | RERC identity, status, access and events | Platform team |
+| Database instance to peer | Replication status, syncer metrics, WAN path and visibility | DBRE and network teams |
+| Traffic steering | Regional weights, health checks and fallback capacity | Service owner |
 
-``` text
-             Global Traffic Layer
-               /            \
-              /              \
-       Region A              Region B
-       App A                 App B
-         |                     |
-       Redis A <============> Redis B
-         |    Active-Active    |
-       REC A                 REC B
-         |                     |
-       K8s A                 K8s B
-```
+Confirm local ownership. Each path can fail independently.
 
-Include failure domains and ownership.
+---
 
-------------------------------------------------------------------------
-
-# Part 3 --- Resource Discovery
+# Part 3 — Resource Discovery
 
 ## 5. Kubernetes
 
-Use installed APIs:
+Use one read-only Bash session per site. Verify the approved kubeconfig
+context, API server and namespace inventory first. Set CTX, RERC_NS,
+AA_NS and AA_NAME to the actual context, RERC namespace, REAADB namespace
+and database resource name. Stop on unexpected errors. Repeat discovery
+in each cluster and record any scope or permission gaps.
 
-``` bash
-kubectl api-resources | grep -i redis
+```bash
+: "${CTX:?approved context}" "${RERC_NS:?RERC namespace}"
+: "${AA_NS:?REAADB namespace}" "${AA_NAME:?REAADB name}"
+k() { kubectl --context="${CTX:?}" --request-timeout=20s "$@"; }
+rerc=redisenterpriseremoteclusters.app.redislabs.com
+aa=redisenterpriseactiveactivedatabases.app.redislabs.com
+k api-resources --api-group=app.redislabs.com
+k explain redisenterpriseremoteclusters.status --api-version=app.redislabs.com/v1alpha1
+k explain redisenterpriseactiveactivedatabases.status --api-version=app.redislabs.com/v1alpha1
 ```
 
-Then list the actual remote-cluster and Active-Active resources.
+The examples use the documented v1alpha1 schema. Substitute the served
+version where necessary and verify the fields before interpreting them.
 
-Do not assume aliases exist.
+---
 
-------------------------------------------------------------------------
-
-# Part 4 --- RERC Health
+# Part 4 — RERC Health
 
 ## 6. Inspect
 
-``` bash
-kubectl get <rerc-resource> -A
-kubectl get <rerc-resource> <name> -n <namespace> -o yaml
-kubectl describe <rerc-resource> <name> -n <namespace>
+```bash
+k get "$rerc" -n "${RERC_NS:?}" -o 'custom-columns=NAME:.metadata.name,REC:.spec.recName,NS:.spec.recNamespace,LOCAL:.status.local,SPEC:.status.specStatus,STATE:.status.status'
 ```
 
-Review:
+Match each row against the expected REC identity and the local flag.
+The documented healthy example shows `Active` and `Valid`. A missing
+row or blank field is inconclusive. Investigate namespace scope, Operator
+health, remote API reachability and authentication before changing trust.
 
-``` text
-spec
-status
-conditions
-events
-```
+---
 
-------------------------------------------------------------------------
-
-# Part 5 --- REAADB Health
+# Part 5 — REAADB Health
 
 ## 7. Inspect
 
-``` bash
-kubectl get <reaadb-resource> -A
-kubectl get <reaadb-resource> <name> -n <namespace> -o yaml
-kubectl describe <reaadb-resource> <name> -n <namespace>
+```bash
+k get "$aa" "${AA_NAME:?}" -n "${AA_NS:?}" -o 'custom-columns=GUID:.status.guid,EXPECTED:.spec.participatingClusters[*].name,SPEC:.status.specStatus,DB:.status.status,LINK:.status.replicationStatus'
+k get "$aa" "$AA_NAME" -n "$AA_NS" -o 'jsonpath={range .status.participatingClusters[*]}{.name}{" "}{.replicationStatus}{"\n"}{end}'
+k get events -n "$AA_NS" --sort-by=.metadata.creationTimestamp
 ```
 
-Use version-specific status fields.
+Compare the declared and reported participants with the inventory.
+The documented database state `active` excludes replication link health.
+Inspect overall and per-participant `replicationStatus` (`up` or `down`).
+A missing participant or stale status requires investigation. Even an
+`up` link needs visibility checks. Event creation times order event
+objects, which can aggregate later occurrences. Redact event details.
 
-------------------------------------------------------------------------
+---
 
-# Part 6 --- Local Database Health
+# Part 6 — Local Database Health
 
 ## 8. Per Region
 
@@ -212,11 +185,13 @@ persistence
 local errors
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 7 --- Global Health
+# Part 7 — Global Health
 
 ## 9. Across Regions
+
+Compare both directions for each site pair. With three regions there are six directed visibility checks. A successful A-to-B observation says nothing about B-to-A or the paths to C.
 
 Monitor:
 
@@ -229,25 +204,28 @@ WAN
 regional application health
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 8 --- Health Matrix
+# Part 8 — Health Matrix
 
 ## 10. Example
 
-  Region A   Region B   Replication   Interpretation
-  ---------- ---------- ------------- -------------------------
-  healthy    healthy    healthy       normal
-  healthy    healthy    broken        globally degraded
-  healthy    down       unavailable   regional outage
-  degraded   healthy    healthy       local regional issue
-  healthy    healthy    recovering    post-partition recovery
+| Region A | Region B | Replication | Decision |
+| --- | --- | --- | --- |
+| Healthy | Healthy | Up | Verify visibility and application checks |
+| Healthy | Healthy | Down | Assess write conflicts and investigate both directions |
+| Healthy | Down | Unavailable | Apply the regional outage policy |
+| Degraded | Healthy | Up | Investigate local load and dependencies |
+| Healthy | Healthy | Recovering | Hold further maintenance and traffic increases |
+| Healthy | Healthy | Unknown | Restore telemetry and verify independently |
 
-------------------------------------------------------------------------
+---
 
-# Part 9 --- Regional Labels
+# Part 9 — Regional Labels
 
 ## 11. Observability
+
+Keep the source and destination distinct. Prefer stable, bounded labels for site, database and environment. Keep unique probe IDs in restricted logs to avoid unbounded metric cardinality.
 
 Every metric/log/trace should identify:
 
@@ -261,9 +239,9 @@ environment
 
 where practical.
 
-------------------------------------------------------------------------
+---
 
-# Part 10 --- Dashboard Layers
+# Part 10 — Dashboard Layers
 
 ## 12. Build Four Views
 
@@ -274,9 +252,9 @@ where practical.
 4. WAN/infrastructure
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 11 --- Application Dashboard
+# Part 11 — Application Dashboard
 
 ## 13. Track
 
@@ -292,9 +270,9 @@ connection errors
 business success rate
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 12 --- Redis Dashboard
+# Part 12 — Redis Dashboard
 
 ## 14. Track
 
@@ -311,27 +289,42 @@ persistence
 node/shard health
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 13 --- Active-Active Dashboard
+# Part 13 — Active-Active Dashboard
 
 ## 15. Track
 
-Use supported product metrics/status for:
+Verify the metrics endpoint version and actual series on each deployment.
+Use these Prometheus selectors as starting points. Filter by the real job,
+cluster and database labels on your scrape targets. Keep each series visible.
 
-``` text
-participating sites
-remote relationship health
-replication state
-sync/recovery state
-lag/backlog where exposed
+```promql
+database_syncer_current_status{syncer_type="crdt"} != 0
 ```
 
-Do not invent unavailable metrics.
+For a legacy v1 endpoint, the equivalent investigation filter is:
 
-------------------------------------------------------------------------
+```promql
+bdb_crdt_syncer_status != 0
+```
 
-# Part 14 --- WAN Dashboard
+Both references use zero for in-sync. The Redis v2 metric reference
+describes 1 as out of sync, while the migration guide maps 1 to syncing
+and 2 to out of sync. Check the exporter HELP text and a controlled
+transition for the installed build before assigning severity by code.
+The queries return only nonzero samples. Empty results can also mean a
+missing scrape or an incorrect selector. Verify scrape health and compare
+expected series against inventory before declaring success.
+
+For deeper diagnosis, use supported shard-level `INFO CRDT` telemetry.
+Compare changes in `crdt_sync_full` and `crdt_sync_partial_ok` with
+connection events. Account for restarts. These are synchronization counts
+and cannot measure the number of outstanding business writes.
+
+---
+
+# Part 14 — WAN Dashboard
 
 ## 16. Track
 
@@ -346,9 +339,9 @@ availability
 retransmissions where available
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 15 --- Normal Baseline
+# Part 15 — Normal Baseline
 
 ## 17. Capture
 
@@ -366,11 +359,13 @@ network bandwidth
 
 A baseline helps identify abnormal recovery.
 
-------------------------------------------------------------------------
+---
 
-# Part 16 --- Alerting Strategy
+# Part 16 — Alerting Strategy
 
 ## 18. Avoid One Alert
+
+For each alert define the owner, scope, evaluation window and recovery condition. Page immediately on confirmed critical workflow failure. For sustained nonzero syncer status, inspect the affected link and visibility budget. Alert separately on scrape failure or missing expected participants. Suppress duplicate notifications without suppressing underlying evidence.
 
 Separate alerts for:
 
@@ -384,11 +379,13 @@ capacity pressure
 certificate expiry
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 17 --- Local Healthy / Global Broken
+# Part 17 — Local Healthy / Global Broken
 
 ## 19. Dangerous Case
+
+If local reads pass but only A-to-B probes time out, verify probe routing, ACLs and timeouts, then compare the receiving site’s link and syncer evidence. Test the reverse direction separately. Avoid shifting all traffic merely because one monitoring path is broken.
 
 This condition can be quiet:
 
@@ -399,9 +396,9 @@ replication is broken
 
 It requires direct monitoring of Active-Active health.
 
-------------------------------------------------------------------------
+---
 
-# Part 18 --- WAN Latency Increase
+# Part 18 — WAN Latency Increase
 
 ## 20. Effect
 
@@ -410,9 +407,9 @@ recovery time.
 
 Local command latency may remain normal.
 
-------------------------------------------------------------------------
+---
 
-# Part 19 --- Packet Loss
+# Part 19 — Packet Loss
 
 ## 21. Effect
 
@@ -425,9 +422,9 @@ connection instability
 slower replication recovery
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 20 --- WAN Bandwidth Saturation
+# Part 20 — WAN Bandwidth Saturation
 
 ## 22. Effect
 
@@ -439,21 +436,25 @@ backlog may grow
 application cross-region visibility degrades
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 21 --- Replication Backlog
+# Part 21 — Replication Backlog
 
 ## 23. Concept
 
-During connectivity interruption, operations may accumulate for later
-synchronization according to the product architecture.
+Distinguish **retained replication history** from **unapplied work**.
+The backlog buffer retains operations that may already have reached the
+peer. Buffer capacity or utilization alone cannot tell you how much
+work that peer still needs.
 
-After connectivity returns, recovery traffic can exceed normal
-steady-state traffic.
+A compatible replication history and offset can allow partial replay.
+When the needed history is unavailable, a full synchronization may be
+necessary. Budget for bulk data transfer and subsequent changes. Check
+the actual synchronization mode before estimating recovery.
 
-------------------------------------------------------------------------
+---
 
-# Part 22 --- Recovery Headroom
+# Part 22 — Recovery Headroom
 
 ## 24. Reserve
 
@@ -468,43 +469,56 @@ network transfer
 
 Do not size only for normal replication.
 
-------------------------------------------------------------------------
+---
 
-# Part 23 --- Recovery Rate
+# Part 23 — Recovery Rate
 
 ## 25. Measure
 
-A useful conceptual metric is:
+For one direction, compare gross replay throughput with the incoming
+rate of new changes on the same basis, for example uncompressed MiB/s.
+Subtract new changes once. If measuring the decline of unapplied work
+directly, that decline already represents the net drain rate. Avoid
+combining compressed WAN bytes, logical dataset size and operation counts.
 
-``` text
-recovery rate > new change rate
-```
+---
 
-If new changes accumulate faster than recovery processes them,
-convergence may not catch up.
-
-Use supported metrics/evidence to assess this.
-
-------------------------------------------------------------------------
-
-# Part 24 --- Recovery ETA
+# Part 24 — Recovery ETA
 
 ## 26. Estimate
 
-Conceptually:
+For partial replay, divide estimated outstanding work by net drain
+rate. Suppose one path accumulates 3 MiB/s for 120 seconds with no
+delivery. Outstanding work is about 360 MiB. After reconnection the
+receiver applies 9 MiB/s while new writes continue at 3 MiB/s. The
+estimated drain time is 360 / (9 − 3) = 60 seconds.
 
-``` text
-ETA ~= backlog / net recovery rate
+```python
+from math import isfinite
+
+def replay_seconds(pending_mib, applied_mib_s, incoming_mib_s):
+    """Estimate partial replay time at constant rates."""
+    values = (pending_mib, applied_mib_s, incoming_mib_s)
+    if any(not isfinite(x) or x < 0 for x in values):
+        raise ValueError("Expected finite nonnegative measurements")
+    if pending_mib == 0:
+        return 0.0
+    drain = applied_mib_s - incoming_mib_s
+    return pending_mib / drain if drain > 0 else None
+
+print(replay_seconds(360, 9, 3))  # 60.0
+print(replay_seconds(360, 3, 3))  # None
 ```
 
-This is an approximation.
+`None` means no finite catch-up time at these rates with outstanding
+work. Zero means no work pending at this instant. If work is unknown,
+report the estimate as unavailable. Recalculate over successive windows.
+Exclude full resync, reconnect time and application validation from this
+estimate and record them separately.
 
-Actual behavior depends on operation types, bandwidth, Redis processing,
-and product internals.
+---
 
-------------------------------------------------------------------------
-
-# Part 25 --- Application Load During Recovery
+# Part 25 — Application Load During Recovery
 
 ## 27. Tradeoff
 
@@ -513,11 +527,13 @@ Heavy local writes can compete with synchronization.
 If recovery threatens SLO or convergence objectives, consider approved
 traffic/load controls.
 
-------------------------------------------------------------------------
+---
 
-# Part 26 --- Retry Amplification
+# Part 26 — Retry Amplification
 
 ## 28. Risk
+
+After a write timeout, distinguish the unknown outcome from a confirmed failure. Avoid replaying non-idempotent commands across regions unless a shared authority can enforce a single business effect.
 
 WAN or endpoint instability can trigger client retries.
 
@@ -532,9 +548,9 @@ jitter
 idempotency
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 27 --- Regional Capacity
+# Part 27 — Regional Capacity
 
 ## 29. Normal State
 
@@ -549,9 +565,9 @@ connections
 database capacity
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 28 --- Failure-State Capacity
+# Part 28 — Failure-State Capacity
 
 ## 30. More Important
 
@@ -563,28 +579,31 @@ Can Region B handle traffic from Region A?
 
 if the traffic design shifts application load after a regional outage.
 
-------------------------------------------------------------------------
+---
 
-# Part 29 --- Capacity Formula
+# Part 29 — Capacity Formula
 
 ## 31. Conceptual
 
-``` text
-required surviving capacity
-=
-local workload
-+ shifted workload
-+ replication/recovery overhead
-+ safety headroom
-```
+Calculate each constrained resource independently. Suppose the surviving
+region needs 12 CPU cores for local demand, 8 for shifted traffic and 4
+for recovery. At a maximum planned utilization of 75%, it needs at least
+(12 + 8 + 4) / 0.75 = 32 usable cores. The 75% ceiling is an example.
+Verify representative command mix, peak concurrency and tail latency.
 
-Benchmark the real application.
+Check memory separately. Each participant already holds its regional
+copy of the database. Include local replicas, CRDT metadata, tombstones,
+buffers and recovery overhead. Check eviction pressure and write failures
+before relying on spare CPU. Model total site loss and a returning peer
+catching up under load as separate scenarios.
 
-------------------------------------------------------------------------
+---
 
-# Part 30 --- Traffic Routing
+# Part 30 — Traffic Routing
 
 ## 32. Inventory
+
+Redis Active-Active does not redirect existing application connections between regions. Test new connection routing and existing pools independently. DNS changes alone may leave long-lived connections pinned to a failed or stale site.
 
 Document:
 
@@ -598,9 +617,9 @@ regional weights
 manual/automatic failover
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 31 --- Traffic Health Check
+# Part 31 — Traffic Health Check
 
 ## 33. Design
 
@@ -616,9 +635,9 @@ if the application requires more complete health.
 
 Avoid health checks that are so strict they cause unnecessary flapping.
 
-------------------------------------------------------------------------
+---
 
-# Part 32 --- Automatic Failover
+# Part 32 — Automatic Failover
 
 ## 34. Risk
 
@@ -634,9 +653,9 @@ capacity check
 recovery policy
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 33 --- Manual Failover
+# Part 33 — Manual Failover
 
 ## 35. Tradeoff
 
@@ -644,9 +663,9 @@ Manual decisions may reduce false failover but increase response time.
 
 Use the approach aligned with business RTO.
 
-------------------------------------------------------------------------
+---
 
-# Part 34 --- Regional Maintenance
+# Part 34 — Regional Maintenance
 
 ## 36. Before Start
 
@@ -661,9 +680,9 @@ backup/recovery ready
 traffic plan ready
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 35 --- Maintenance Sequence
+# Part 35 — Maintenance Sequence
 
 ## 37. Conceptual
 
@@ -679,29 +698,31 @@ validate global health
 
 Use exact vendor procedures.
 
-------------------------------------------------------------------------
+---
 
-# Part 36 --- Do Not Maintain Two Regions Simultaneously
+# Part 36 — Do Not Maintain Two Regions Simultaneously
 
 ## 38. Rule
 
 Avoid overlapping maintenance that removes redundancy unless explicitly
 designed and approved.
 
-------------------------------------------------------------------------
+---
 
-# Part 37 --- Version Compatibility
+# Part 37 — Version Compatibility
 
 ## 39. Multi-Site
+
+Record the approved intermediate combinations for Redis Software, database engine, modules and Operator. Check the release-specific upgrade procedure for every participant. A site-by-site traffic plan does not determine the order of a distributed database upgrade.
 
 Before upgrading one region, verify supported mixed-version state.
 
 Do not assume a rolling regional upgrade is supported simply because
 each version is supported individually.
 
-------------------------------------------------------------------------
+---
 
-# Part 38 --- Operator Compatibility
+# Part 38 — Operator Compatibility
 
 ## 40. Kubernetes
 
@@ -710,9 +731,9 @@ across participating Kubernetes clusters.
 
 Track versions together.
 
-------------------------------------------------------------------------
+---
 
-# Part 39 --- Certificates
+# Part 39 — Certificates
 
 ## 41. Cross-Region Trust
 
@@ -728,9 +749,9 @@ trust chain
 rotation owner
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 40 --- Certificate Expiry Monitoring
+# Part 40 — Certificate Expiry Monitoring
 
 ## 42. Alert Early
 
@@ -745,11 +766,13 @@ validate
 rollback/recover
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 41 --- Certificate Rotation
+# Part 41 — Certificate Rotation
 
 ## 43. Rehearse
+
+For supported Kubernetes deployments, the Operator propagates updated proxy or syncer certificates from a participating REC to the other clusters. Confirm the installed release supports this behavior and verify the result at every peer. Check client CA trust separately. Never bypass verification to restore a green status.
 
 Test rotation in nonproduction.
 
@@ -762,9 +785,9 @@ Active-Active relationship
 application connectivity
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 42 --- Credentials
+# Part 42 — Credentials
 
 ## 44. Remote Relationships
 
@@ -772,11 +795,13 @@ Remote-cluster configuration may depend on secrets/credentials.
 
 Monitor and rotate using supported procedures.
 
-------------------------------------------------------------------------
+---
 
-# Part 43 --- Secret Rotation
+# Part 43 — Secret Rotation
 
 ## 45. Avoid Split Trust
+
+For the documented RERC Secret workflow, changing a participating REC credential requires updating its `redis-enterprise-<rerc-name>` Secret on every participating cluster. Use the approved secret manager, verify each relationship and retire old access according to the supported rotation plan. Keep secret values out of tickets and logs.
 
 A poorly sequenced rotation can leave:
 
@@ -787,11 +812,13 @@ Region B still uses old credential
 
 Coordinate the transition.
 
-------------------------------------------------------------------------
+---
 
-# Part 44 --- Firewall Changes
+# Part 44 — Firewall Changes
 
 ## 46. Change Risk
+
+Check the remote management API and database replication paths independently in both directions. Verify advertised hostnames, permitted ports, certificate identity and network policy against the actual deployment. A successful API check cannot establish replication health.
 
 Cross-region replication can break because of:
 
@@ -805,9 +832,9 @@ load balancer
 
 Include Active-Active tests in network changes.
 
-------------------------------------------------------------------------
+---
 
-# Part 45 --- DNS Changes
+# Part 45 — DNS Changes
 
 ## 47. Change Risk
 
@@ -822,9 +849,9 @@ client behavior
 
 must be considered.
 
-------------------------------------------------------------------------
+---
 
-# Part 46 --- Regional Network Partition
+# Part 46 — Regional Network Partition
 
 ## 48. Detection
 
@@ -839,9 +866,9 @@ regional data divergence
 
 while local traffic remains healthy.
 
-------------------------------------------------------------------------
+---
 
-# Part 47 --- Partition Incident Priority
+# Part 47 — Partition Incident Priority
 
 ## 49. First Question
 
@@ -853,11 +880,13 @@ Are both regions still accepting writes?
 
 Then assess business risk based on Chapter 65 conflict semantics.
 
-------------------------------------------------------------------------
+---
 
-# Part 48 --- Write Control During Partition
+# Part 48 — Write Control During Partition
 
 ## 50. Application Decision
+
+If a single writer is required, fence the previous authority at the protected resource before granting ownership elsewhere. A routing preference cannot prevent an isolated writer from committing. When fencing cannot be confirmed, pause the affected workflow under the approved policy.
 
 For some workloads, continuing writes in both regions is correct.
 
@@ -871,9 +900,9 @@ disable conflict-sensitive workflow
 
 This is an application policy, not a generic Redis rule.
 
-------------------------------------------------------------------------
+---
 
-# Part 49 --- Partition Duration
+# Part 49 — Partition Duration
 
 ## 51. Track
 
@@ -887,9 +916,9 @@ network restoration
 convergence completion
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 50 --- Partition Healing
+# Part 50 — Partition Healing
 
 ## 52. Do Not Rush
 
@@ -905,27 +934,28 @@ is not the same as:
 fully converged and ready
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 51 --- Recovery Validation
+# Part 51 — Recovery Validation
 
 ## 53. Require
 
-``` text
-RERC healthy
-REAADB healthy
-replication/sync healthy
-backlog cleared where observable
-regional Redis healthy
-application checks pass
-business invariants pass
-```
+1. Match all expected RERC and REAADB identities and check fresh status.
+2. Verify links in each direction. Confirm that synchronization completes and lag returns to the agreed baseline under continuing writes.
+3. Run fresh directional probes and compare representative business records. Confirm any conflict-sensitive operations with the authoritative system.
+4. Verify regional error rates, latency and resource headroom over the agreed observation window.
+5. Record the recovery decision and unresolved exposure before resuming traffic or maintenance.
 
-------------------------------------------------------------------------
+A passing probe covers a sample. It cannot certify every shard or key.
+Do not require the retained replication history buffer to empty.
 
-# Part 52 --- Region Outage
+---
+
+# Part 52 — Region Outage
 
 ## 54. Scenario
+
+Identify the last confirmed remote visibility point and any acknowledged writes that may still exist only at the failed site. Report unknown exposure explicitly. Compare against the recovery point objective and obtain the designated decision owner’s approval for degraded operation.
 
 If Region A is unavailable:
 
@@ -942,9 +972,9 @@ credentials
 dependencies
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 53 --- Dependency Inventory
+# Part 53 — Dependency Inventory
 
 ## 55. Beyond Redis
 
@@ -962,11 +992,13 @@ DNS
 
 Include dependency mapping in DR design.
 
-------------------------------------------------------------------------
+---
 
-# Part 54 --- Region Return
+# Part 54 — Region Return
 
 ## 56. Validate First
+
+Distinguish a returning intact member from a lost or rebuilt cluster. Verify the recorded GUID, membership and data state. If identity or persistent state has changed, keep traffic off and use the release-specific recovery procedure. Do not recreate a participant with the old name and assume its history is intact.
 
 Before returning application traffic:
 
@@ -981,11 +1013,13 @@ certificates correct
 capacity healthy
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 55 --- Traffic Reintroduction
+# Part 55 — Traffic Reintroduction
 
 ## 57. Ramp
+
+Use agreed hold times and compare the canary with the surviving region at similar load. If errors, replication health or business checks regress, halt the ramp and return to the last safe weight when capacity permits. Check for residual writes at both sites.
 
 Use:
 
@@ -997,9 +1031,9 @@ full
 
 instead of instant full restoration where the traffic system permits.
 
-------------------------------------------------------------------------
+---
 
-# Part 56 --- Flapping Region
+# Part 56 — Flapping Region
 
 ## 58. Risk
 
@@ -1013,9 +1047,9 @@ can cause traffic and connection churn.
 
 Use hold-down/stability criteria before restoring full traffic.
 
-------------------------------------------------------------------------
+---
 
-# Part 57 --- Regional Degradation
+# Part 57 — Regional Degradation
 
 ## 59. Not Full Outage
 
@@ -1031,9 +1065,9 @@ CPU saturation
 A degraded region may be worse than a clearly failed one because health
 checks may still pass.
 
-------------------------------------------------------------------------
+---
 
-# Part 58 --- Brownout Policy
+# Part 58 — Brownout Policy
 
 ## 60. Define
 
@@ -1047,9 +1081,9 @@ shift traffic
 
 based on measured SLOs.
 
-------------------------------------------------------------------------
+---
 
-# Part 59 --- Split Observability
+# Part 59 — Split Observability
 
 ## 61. Avoid
 
@@ -1063,9 +1097,9 @@ regional detail
 global comparison
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 60 --- Clock Alignment
+# Part 60 — Clock Alignment
 
 ## 62. Incident Timelines
 
@@ -1080,9 +1114,9 @@ Redis events
 
 can be correlated.
 
-------------------------------------------------------------------------
+---
 
-# Part 61 --- Synthetic Probes
+# Part 61 — Synthetic Probes
 
 ## 63. Useful
 
@@ -1097,40 +1131,48 @@ DNS
 
 Use isolated keys and low frequency.
 
-------------------------------------------------------------------------
+---
 
-# Part 62 --- Synthetic Key
+# Part 62 — Synthetic Key
 
 ## 64. Example
 
-``` text
-tutorial:chapter66:probe:<region>
+Use a dedicated test database and a scoped identity with verified TLS.
+Generate a new random run ID for each attempt. Reserve an exact key such
+as `tutorial:chapter66:probe:A:RUN_ID` and an independent random marker.
+Use no customer data. The following is a command template for the selected
+source client, with both placeholders replaced before use.
+
+```text
+SET tutorial:chapter66:probe:A:RUN_ID MARKER NX EX 120
 ```
 
-Include timestamp/operation ID but no sensitive data.
+Require an OK reply. On collision, discard the attempt. On timeout, record
+an unknown outcome and avoid replaying the write. The illustrative 120 s
+expiry exceeds the 10 s observation window below. Avoid automatic retries
+and use a separate key for each direction.
 
-Clean safely.
+---
 
-------------------------------------------------------------------------
-
-# Part 63 --- Cross-Region Probe
+# Part 63 — Cross-Region Probe
 
 ## 65. Measure
 
-Conceptually:
+From one runner with a monotonic clock, confirm the actual site behind
+each client. Disable transparent regional fallback for these probes.
 
-``` text
-write in A
-observe in B
-measure elapsed time
-```
+1. Record the time of the source acknowledgment. Check the local marker and read the exact key with `GET` from the intended remote endpoint.
+2. Poll with bounded request timeouts until the marker matches or the deadline expires. For a lab example, poll every 250 ms for at most 10 s. Keep the deadline inclusive of network waits.
+3. Record the first matching response time minus the acknowledgment time. A missing key can mean pending propagation or expiry. Classify a wrong marker, a TLS error or a routing error separately.
+4. Report timeouts alongside successful samples. A 10 s timeout means visibility was unconfirmed by the deadline. Never replace it with a zero or a successful 10 s sample.
+5. Repeat in reverse. Compare changes with the normal distribution for that direction and with product telemetry.
 
-Use this as an application-level signal, not a replacement for product
-health metrics.
+This is observed client visibility. Polling, network transit and local
+validation all affect the measurement.
 
-------------------------------------------------------------------------
+---
 
-# Part 64 --- Alert Correlation
+# Part 64 — Alert Correlation
 
 ## 66. Example
 
@@ -1146,9 +1188,9 @@ local Redis healthy
 
 strongly suggests a replication-path issue.
 
-------------------------------------------------------------------------
+---
 
-# Part 65 --- Incident Severity
+# Part 65 — Incident Severity
 
 ## 67. Context
 
@@ -1163,11 +1205,13 @@ traffic impact
 duration
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 66 --- Evidence Collection
+# Part 66 — Evidence Collection
 
 ## 68. Capture
+
+Capture UTC timestamps, last good observation, source and destination, expected membership, observed GUID, synchronization mode and first verified recovery. Redact addresses, credentials, customer data and probe payloads. Preserve the pre-change state before any remediation.
 
 ``` text
 RERC status
@@ -1181,9 +1225,9 @@ recent changes
 traffic routing
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 67 --- Avoid Destructive Troubleshooting
+# Part 67 — Avoid Destructive Troubleshooting
 
 ## 69. Never Start With
 
@@ -1197,9 +1241,9 @@ remove finalizers
 
 Use evidence and supported recovery procedures.
 
-------------------------------------------------------------------------
+---
 
-# Part 68 --- Backlog Recovery Load
+# Part 68 — Backlog Recovery Load
 
 ## 70. Monitor
 
@@ -1216,9 +1260,9 @@ application P99
 
 Recovery can create a second incident if capacity is insufficient.
 
-------------------------------------------------------------------------
+---
 
-# Part 69 --- Throttling Application Load
+# Part 69 — Throttling Application Load
 
 ## 71. Optional Mitigation
 
@@ -1227,9 +1271,9 @@ write load so replication recovery can catch up.
 
 Do not improvise data-loss behavior.
 
-------------------------------------------------------------------------
+---
 
-# Part 70 --- Capacity Trend
+# Part 70 — Capacity Trend
 
 ## 72. Forecast
 
@@ -1245,9 +1289,9 @@ recovery rate
 
 Scale before the failure-state model becomes unsafe.
 
-------------------------------------------------------------------------
+---
 
-# Part 71 --- Active-Active Change Management
+# Part 71 — Active-Active Change Management
 
 ## 73. Changes Requiring Cross-Region Review
 
@@ -1264,9 +1308,9 @@ traffic routing change
 application schema change
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 72 --- One Region at a Time
+# Part 72 — One Region at a Time
 
 ## 74. Preferred Pattern
 
@@ -1281,9 +1325,9 @@ continue
 
 Do not create simultaneous uncertainty across all sites.
 
-------------------------------------------------------------------------
+---
 
-# Part 73 --- Change Stop Conditions
+# Part 73 — Change Stop Conditions
 
 ## 75. Define
 
@@ -1298,9 +1342,9 @@ convergence does not recover
 capacity headroom becomes unsafe
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 74 --- Post-Change Soak
+# Part 74 — Post-Change Soak
 
 ## 76. Observe
 
@@ -1317,11 +1361,13 @@ capacity
 
 before moving to another region.
 
-------------------------------------------------------------------------
+---
 
-# Part 75 --- Failure Scenario 1: WAN Latency
+# Part 75 — Failure Scenario 1: WAN Latency
 
 ## 77. Lab
+
+Apply these controls to sections 77–86. Begin with a tabletop review. Live testing requires an approved, isolated environment, disposable data and a recovery owner. Verify that no shared network, credentials or production endpoint can be affected. Limit duration and write volume, arrange automatic fault expiry and retain an independent reversal path. Stop on scope drift, lost telemetry or a section 75 threshold. Remove each fault and satisfy section 53 before continuing. Record simulated and executed outcomes separately.
 
 Inject bounded latency in an isolated nonproduction path.
 
@@ -1333,9 +1379,9 @@ cross-region visibility
 replication state
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 76 --- Failure Scenario 2: Packet Loss
+# Part 76 — Failure Scenario 2: Packet Loss
 
 ## 78. Lab
 
@@ -1349,9 +1395,9 @@ replication degradation
 recovery time
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 77 --- Failure Scenario 3: Full Partition
+# Part 77 — Failure Scenario 3: Full Partition
 
 ## 79. Lab
 
@@ -1361,11 +1407,13 @@ Continue approved local operations.
 
 Restore and measure convergence.
 
-------------------------------------------------------------------------
+---
 
-# Part 78 --- Failure Scenario 4: Backlog Recovery
+# Part 78 — Failure Scenario 4: Backlog Recovery
 
 ## 80. Lab
+
+Record whether the run used partial or full synchronization. Compare the section 26 estimate only to a partial replay with comparable units and stable rates. Capture the first sustained healthy observation separately from the first successful connection.
 
 Generate bounded writes during a partition.
 
@@ -1377,9 +1425,9 @@ application P99
 time to convergence
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 79 --- Failure Scenario 5: Region Outage
+# Part 79 — Failure Scenario 5: Region Outage
 
 ## 81. Lab/Tabletop
 
@@ -1387,9 +1435,9 @@ Make one test region unavailable using supported mechanisms.
 
 Validate traffic movement and surviving capacity.
 
-------------------------------------------------------------------------
+---
 
-# Part 80 --- Failure Scenario 6: Region Rejoin
+# Part 80 — Failure Scenario 6: Region Rejoin
 
 ## 82. Lab
 
@@ -1397,9 +1445,9 @@ Restore the region.
 
 Do not send full traffic until synchronization and health gates pass.
 
-------------------------------------------------------------------------
+---
 
-# Part 81 --- Failure Scenario 7: Certificate Failure
+# Part 81 — Failure Scenario 7: Certificate Failure
 
 ## 83. Lab
 
@@ -1413,9 +1461,9 @@ relationship degradation visible
 no silent insecure fallback
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 82 --- Failure Scenario 8: Credential Failure
+# Part 82 — Failure Scenario 8: Credential Failure
 
 ## 84. Lab
 
@@ -1423,9 +1471,9 @@ Use invalid test credentials for a disposable remote relationship.
 
 Validate diagnosis and supported rotation/recovery.
 
-------------------------------------------------------------------------
+---
 
-# Part 83 --- Failure Scenario 9: Capacity During Traffic Shift
+# Part 83 — Failure Scenario 9: Capacity During Traffic Shift
 
 ## 85. Test
 
@@ -1441,9 +1489,9 @@ P99
 errors
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 84 --- Failure Scenario 10: Regional Brownout
+# Part 84 — Failure Scenario 10: Regional Brownout
 
 ## 86. Test
 
@@ -1451,42 +1499,28 @@ Create bounded latency/resource degradation in a test region.
 
 Validate health checks and traffic policy do not flap dangerously.
 
-------------------------------------------------------------------------
+---
 
-# Part 85 --- Troubleshooting Matrix
+# Part 85 — Troubleshooting Matrix
 
 ## 87. Common Problems
 
-  -----------------------------------------------------------------------
-  Symptom                             Investigate
-  ----------------------------------- -----------------------------------
-  local DB healthy, remote stale      RERC/REAADB/WAN
+| Symptom | First checks |
+| --- | --- |
+| Local success and remote stale reads | Destination identity, directional probes and peer link |
+| Active REAADB with replication down | Participant status, syncer, network and TLS |
+| Recovery never catches up | Sync mode, application rate, incoming changes and memory |
+| High p99 after healing | Replay load, CPU, disk and retries |
+| Region cannot rejoin | Identity, versions, credentials and advertised endpoints |
+| Traffic shift fails | DNS, pools, dependencies and surviving capacity |
+| Repeated failover | Hold-down, load and health-check thresholds |
+| Failure after rotation | Secret distribution, CA trust and certificate generation |
+| Dashboard green but application stale | Missing series, client routing and semantic validation |
+| Maintenance degrades multiple sites | Shared dependencies and lost redundancy |
 
-  both regions healthy, replication   network/TLS/credentials
-  degraded                            
+---
 
-  recovery never catches up           bandwidth/capacity/new write rate
-
-  high P99 after partition heals      recovery load
-
-  one region cannot rejoin            version, RERC, TLS, network
-
-  traffic shift fails                 DNS/GSLB/LB/capacity/security
-
-  repeated regional failover          health-check/flapping/brownout
-
-  relationship fails after rotation   certificate/credential sequencing
-
-  global dashboard green but app      missing application/convergence
-  differs                             probe
-
-  maintenance causes global           insufficient peer health/capacity
-  degradation                         
-  -----------------------------------------------------------------------
-
-------------------------------------------------------------------------
-
-# Part 86 --- Runbook 1: Active-Active Health Check
+# Part 86 — Runbook 1: Active-Active Health Check
 
 ## 88. Procedure
 
@@ -1501,9 +1535,9 @@ Validate health checks and traffic policy do not flap dangerously.
 8. classify local vs global health.
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 87 --- Runbook 2: Replication Degradation
+# Part 87 — Runbook 2: Replication Degradation
 
 ## 89. Procedure
 
@@ -1518,9 +1552,9 @@ Validate health checks and traffic policy do not flap dangerously.
 8. validate convergence.
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 88 --- Runbook 3: Network Partition
+# Part 88 — Runbook 3: Network Partition
 
 ## 90. Procedure
 
@@ -1535,9 +1569,9 @@ Validate health checks and traffic policy do not flap dangerously.
 8. validate business state.
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 89 --- Runbook 4: Backlog Recovery
+# Part 89 — Runbook 4: Backlog Recovery
 
 ## 91. Procedure
 
@@ -1552,11 +1586,13 @@ Validate health checks and traffic policy do not flap dangerously.
 8. record recovery rate/time.
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 90 --- Runbook 5: Region Outage
+# Part 90 — Runbook 5: Region Outage
 
 ## 92. Procedure
+
+Before shifting writes, apply sections 49–50 and 54. Check non-Redis dependencies and enforce any required write restrictions. Preserve the outage start, restoration of usable service and eventual return to normal redundancy as separate times.
 
 ``` text
 1. confirm regional failure.
@@ -1569,11 +1605,13 @@ Validate health checks and traffic policy do not flap dangerously.
 8. follow region-rejoin runbook.
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 91 --- Runbook 6: Region Rejoin
+# Part 91 — Runbook 6: Region Rejoin
 
 ## 93. Procedure
+
+Use this runbook for a verified returning member. For lost storage, stale identity or changed membership, follow section 56 before any rejoin attempt.
 
 ``` text
 1. validate Kubernetes/infrastructure.
@@ -1586,9 +1624,9 @@ Validate health checks and traffic policy do not flap dangerously.
 8. confirm global steady state.
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 92 --- Runbook 7: Certificate / Credential Incident
+# Part 92 — Runbook 7: Certificate / Credential Incident
 
 ## 94. Procedure
 
@@ -1603,9 +1641,9 @@ Validate health checks and traffic policy do not flap dangerously.
 8. document rotation prevention.
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 93 --- Runbook 8: Regional Maintenance
+# Part 93 — Runbook 8: Regional Maintenance
 
 ## 95. Procedure
 
@@ -1620,9 +1658,9 @@ Validate health checks and traffic policy do not flap dangerously.
 8. proceed to next region only after steady state.
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 94 --- Topology Inventory Template
+# Part 94 — Topology Inventory Template
 
 ## 96. Record
 
@@ -1648,9 +1686,9 @@ Security:
 Owner:
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 95 --- Monitoring Template
+# Part 95 — Monitoring Template
 
 ## 97. Record
 
@@ -1668,9 +1706,9 @@ Dashboard:
 On-call:
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 96 --- Partition Incident Template
+# Part 96 — Partition Incident Template
 
 ## 98. Record
 
@@ -1685,14 +1723,16 @@ Conflict-sensitive workloads:
 WAN evidence:
 Mitigation:
 Connectivity restored:
-Convergence complete:
+Sync mode and measured rates:
+Directional visibility results:
+Convergence evidence and time:
 Business validation:
 Corrective action:
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 97 --- Region Recovery Template
+# Part 97 — Region Recovery Template
 
 ## 99. Record
 
@@ -1707,64 +1747,67 @@ Sync healthy:
 Application validation:
 Canary start:
 Full traffic:
-RTO:
+Target RTO:
+Service restored (UTC):
+Measured service interruption:
+Unconfirmed writes and reconciliation owner:
 Issues:
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 98 --- Production Acceptance
+# Part 98 — Production Acceptance
 
 ## 100. Topology
 
--   [ ] all participating regions inventoried;
--   [ ] REC/RERC/REAADB mappings documented;
--   [ ] Redis/Operator versions documented;
--   [ ] WAN paths documented;
--   [ ] traffic routing documented;
+-   [ ] all participating regions inventoried.
+-   [ ] REC/RERC/REAADB mappings documented.
+-   [ ] Redis/Operator versions documented.
+-   [ ] WAN paths documented.
+-   [ ] traffic routing documented.
 -   [ ] trust/security relationships documented.
 
 ## 101. Monitoring
 
--   [ ] local Redis dashboards per region;
--   [ ] global Active-Active dashboard;
--   [ ] RERC/REAADB health monitored;
--   [ ] WAN latency monitored;
--   [ ] packet loss monitored;
--   [ ] bandwidth monitored;
--   [ ] regional application SLOs monitored;
--   [ ] certificate expiry monitored;
+-   [ ] local Redis dashboards per region.
+-   [ ] global Active-Active dashboard.
+-   [ ] RERC/REAADB health monitored.
+-   [ ] WAN latency monitored.
+-   [ ] packet loss monitored.
+-   [ ] bandwidth monitored.
+-   [ ] regional application SLOs monitored.
+-   [ ] certificate expiry monitored.
 -   [ ] cross-region probe implemented where appropriate.
 
 ## 102. Capacity
 
--   [ ] normal regional capacity validated;
--   [ ] failure-state capacity validated;
--   [ ] traffic-shift capacity tested;
--   [ ] replication recovery headroom validated;
--   [ ] WAN recovery bandwidth validated;
+-   [ ] normal regional capacity validated.
+-   [ ] failure-state capacity validated.
+-   [ ] traffic-shift capacity tested.
+-   [ ] replication recovery headroom validated.
+-   [ ] WAN recovery bandwidth validated.
 -   [ ] growth forecast documented.
 
 ## 103. Recovery
 
--   [ ] partition response tested;
--   [ ] backlog recovery measured;
--   [ ] region outage tested/tabletopped;
--   [ ] region rejoin tested;
--   [ ] traffic canary/ramp tested;
--   [ ] certificate rotation tested;
--   [ ] credential rotation tested;
+-   [ ] partition response tested.
+-   [ ] backlog recovery measured.
+-   [ ] region outage tested/tabletopped.
+-   [ ] region rejoin tested.
+-   [ ] traffic canary/ramp tested.
+-   [ ] certificate rotation tested.
+-   [ ] credential rotation tested.
 -   [ ] business validation included.
 
 ## 104. Operational Acceptance
 
--   [ ] change stop conditions documented;
--   [ ] one-region-at-a-time maintenance process documented;
--   [ ] ten failure scenarios completed;
--   [ ] eight runbooks reviewed;
+-   [ ] change stop conditions documented.
+-   [ ] one-region-at-a-time maintenance process documented.
+-   [ ] ten failure scenarios completed.
+-   [ ] eight runbooks reviewed.
 -   [ ] production acceptance completed.
 
-------------------------------------------------------------------------
+---
 
 # 105. Knowledge Validation
 
@@ -1802,7 +1845,7 @@ Issues:
     troubleshooting action?
 30. What must pass before Active-Active operations are production-ready?
 
-------------------------------------------------------------------------
+---
 
 # 106. Hands-On Acceptance Checklist
 
@@ -1836,55 +1879,24 @@ Issues:
 -   [ ] Completed eight runbooks.
 -   [ ] Completed production acceptance.
 
-------------------------------------------------------------------------
+---
 
 # 107. Cleanup
 
-Remove only disposable Chapter 66 test resources.
+Remove the injected fault first. Restore the recorded routing weights,
+trust settings and lab access through their approved procedures. Stop
+probe writers. Allow the unique keys to expire and verify absence in
+each region after synchronization. If immediate cleanup is necessary,
+remove only exact keys whose creation and ownership were confirmed.
+Redis documents blocking `UNLINK` behavior in Active-Active. Avoid
+wildcard deletion and database flushes.
 
-For probe keys under:
+Retire temporary credentials and remove only recorded disposable
+resources. Confirm the expected membership, healthy replication,
+normal WAN usage, application latency and business checks. Preserve
+redacted evidence of any unresolved discrepancy.
 
-``` text
-tutorial:chapter66:*
-```
-
-use safe `SCAN` plus `UNLINK` cleanup.
-
-Do not use:
-
-``` text
-FLUSHDB
-FLUSHALL
-```
-
-on shared environments.
-
-Restore:
-
-``` text
-fault-injection rules
-test WAN restrictions
-test certificates
-test credentials
-test DNS/GSLB weights
-test traffic routing
-temporary lab resources
-```
-
-Confirm:
-
-``` text
-all participating regions healthy
-RERC healthy
-REAADB healthy
-replication/synchronization healthy
-WAN baseline restored
-traffic routing normal
-application P99 normal
-no recovery backlog
-```
-
-------------------------------------------------------------------------
+---
 
 # 108. Key Takeaways
 
@@ -1911,7 +1923,7 @@ no recovery backlog
     databases stay available.
 16. Some applications may intentionally restrict conflict-sensitive
     operations during partitions.
-17. Restoring connectivity begins recovery; it does not complete it.
+17. Verify synchronization and business state after connectivity returns.
 18. Region failover depends on application and platform dependencies
     beyond Redis.
 19. Returning regions must synchronize before full traffic resumes.
@@ -1927,7 +1939,7 @@ no recovery backlog
     capacity, partition recovery, region rejoin, security rotation,
     traffic management, and tested runbooks together.
 
-------------------------------------------------------------------------
+---
 
 # 109. References
 
@@ -1937,29 +1949,27 @@ mixed-version support, maintenance procedures, and recovery behavior
 against the exact deployed Redis Enterprise version, Redis Enterprise
 Kubernetes Operator version, and current official Redis documentation.
 
-Recommended documentation areas:
+- [Redis syncer and replication history](https://redis.io/docs/latest/operate/rs/databases/active-active/syncer/)
+- [Disaster recovery and traffic routing](https://redis.io/docs/latest/operate/rs/databases/active-active/disaster-recovery/)
+- [Monitoring Redis Software](https://redis.io/docs/latest/operate/rs/monitoring/get-started/)
+- [Kubernetes Active-Active architecture](https://redis.io/docs/latest/operate/kubernetes/active-active/)
+- [RERC and REAADB creation and health](https://redis.io/docs/latest/operate/kubernetes/active-active/create-reaadb/)
+- [RERC API](https://redis.io/docs/latest/operate/kubernetes/reference/api/redis_enterprise_remote_cluster_api/)
+- [REAADB API](https://redis.io/docs/latest/operate/kubernetes/reference/api/redis_enterprise_active_active_database_api/)
+- [CRDT synchronization counters and tombstones](https://redis.io/docs/latest/operate/rs/databases/active-active/develop/develop-for-aa/)
+- [Capacity planning and operational limitations](https://redis.io/docs/latest/operate/rs/databases/active-active/planning/)
+- [RERC credential updates](https://redis.io/docs/latest/operate/kubernetes/active-active/edit-rerc/)
+- [Prometheus v1 to v2 mapping](https://redis.io/docs/latest/operate/rs/monitoring/metrics_stream_engine/prometheus-metrics-v1-to-v2/)
+- [Prometheus v1 metrics](https://redis.io/docs/latest/operate/rs/references/metrics/prometheus-metrics-v1/)
+- [SET options](https://redis.io/docs/latest/commands/set/)
+- [GET replies](https://redis.io/docs/latest/commands/get/)
+- [Prometheus v2 metrics](https://redis.io/docs/latest/operate/rs/references/metrics/prometheus-metrics-v2/)
 
--   Redis Enterprise Active-Active
--   Redis Enterprise Active-Active operations
--   Redis Enterprise Active-Active monitoring
--   Redis Enterprise Active-Active networking
--   Redis Enterprise Active-Active recovery
--   Redis Enterprise Active-Active Kubernetes
--   RedisEnterpriseRemoteCluster
--   RedisEnterpriseActiveActiveDatabase
--   Redis Enterprise security and TLS
--   Redis Enterprise upgrade compatibility
--   Kubernetes multi-cluster networking
--   cloud-provider inter-region networking
--   DNS/GSLB/load-balancer documentation
--   application retry and idempotency engineering
-
-------------------------------------------------------------------------
+---
 
 # Next Chapter
 
-**Chapter 67 --- Redis Enterprise Active-Active Regional Cutover, Rejoin
-& Failback Engineering**
+[Chapter 67 — Redis Enterprise Active-Active Regional Cutover, Rejoin & Failback Engineering](67-redis-enterprise-active-active-regional-cutover-rejoin-failback-engineering.md)
 
 Chapter 67 will focus on controlled regional traffic movement and
 disaster operations: planned cutover, emergency failover,
