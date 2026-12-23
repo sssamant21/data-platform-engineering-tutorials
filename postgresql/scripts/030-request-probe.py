@@ -1,78 +1,120 @@
 #!/usr/bin/env python3
-"""Eight serial synthetic reads in the guarded Chapter 004 PostgreSQL 18 lab."""
-import datetime as dt
+"""Fixed request contract and offline classification for the Chapter 030 controller."""
+from datetime import datetime
 import json
-import os
-from pathlib import Path
+import math
 import re
-import stat
-import subprocess
 import sys
-import time
 
-def fail(message):
-    raise SystemExit(message)
+REQUEST_SQL = """BEGIN READ ONLY;
+SET LOCAL statement_timeout='2s';
+SET LOCAL lock_timeout='700ms';
+SET LOCAL max_parallel_workers_per_gather=0;
+SET LOCAL jit=off;
+SELECT jsonb_build_object('pid',pid,'backend_start',backend_start,
+ 'server_started_at',clock_timestamp(),'application_name',application_name)
+FROM pg_stat_activity WHERE pid=pg_backend_pid();
+SELECT count(*) FROM c030_incident.requests WHERE a=7 AND b=7;
+ROLLBACK;
+"""
 
-if sys.argv[1:] == ["--help"]:
-    print("Usage: python3 postgresql/scripts/030-request-probe.py PHASE")
-    print("Eight bounded lab requests; JSON lines on stdout; no automatic retries.")
-    raise SystemExit(0)
-if len(sys.argv) != 2 or not re.fullmatch(r"[a-z][a-z0-9_-]{0,23}", sys.argv[1]):
-    fail("One valid phase label is required")
-if os.geteuid() == 0:
-    fail("Run as the lab OS owner")
-root_text = os.environ.get("PG_LAB_ROOT", "")
-if not re.fullmatch(r"/tmp/postgresql-dbre-lab\.[A-Za-z0-9]+", root_text):
-    fail("Invalid PG_LAB_ROOT")
-root = Path(root_text)
-if root.is_symlink() or not root.is_dir() or root.stat().st_uid != os.geteuid():
-    fail("Lab directory ownership/type mismatch")
-if (root/"LAB_MARKER").read_text().strip() != "postgresql18-dbre-sre-disposable":
-    fail("Lab marker mismatch")
-password_file = root/"credentials.pgpass"
-info = password_file.lstat()
-if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or stat.S_IMODE(info.st_mode) != 0o600:
-    fail("Credential-file ownership/type/mode mismatch")
-env = dict(os.environ)
-for key in ("PGOPTIONS", "PGSERVICE", "PGSERVICEFILE", "PGPASSWORD", "PGHOSTADDR",
-            "PGDATABASE", "PGTARGETSESSIONATTRS"):
-    env.pop(key, None)
-env.update(PGPASSFILE=str(password_file), PGCONNECT_TIMEOUT="3", PGSSLMODE="disable",
-           PGGSSENCMODE="disable", PGAPPNAME="c030_probe",
-           PGOPTIONS="-c statement_timeout=2s -c lock_timeout=700ms -c transaction_timeout=3s")
-base = ["psql", "-X", "-w", "-qAt", "-v", "ON_ERROR_STOP=1",
-        "-v", "VERBOSITY=sqlstate", "-h", "127.0.0.1", "-p", "55432", "-d", "ops_lab"]
-guard = subprocess.run(base + ["-U", "lab_observer", "-c",
-    "SELECT current_setting('data_directory'),pg_is_in_recovery(),"
-    "current_setting('server_version_num')::int BETWEEN 180000 AND 189999"],
-    env=env, capture_output=True, text=True, timeout=6)
-if guard.returncode != 0 or guard.stdout.strip() != root_text+"/primary|f|t":
-    fail("Primary target/version verification failed")
-# Fixed fixture only. No user-supplied SQL or connection parameters.
-sql = ("BEGIN READ ONLY; "
-       "SELECT count(*) FROM c030_incident.requests WHERE a=7 AND b=7; "
-       "ROLLBACK;")
-failed = 0
-for attempt in range(1, 9):
-    started = dt.datetime.now(dt.timezone.utc).isoformat()
-    tick = time.monotonic()
+
+def clock(value):
+    if not isinstance(value,str):
+        raise ValueError("Missing clock")
+    t=datetime.fromisoformat(value)
+    if t.tzinfo is None:
+        raise ValueError("Clock has no time zone")
+    return t
+
+
+def identity(lines, expected_name):
+    if len(lines)<2 or lines[0].strip()!="1":
+        return None
     try:
-        result = subprocess.run(base + ["-U", "lab_app", "-c", sql], env=env,
-                                capture_output=True, text=True, timeout=6)
-        match = re.search(r"ERROR:\s+([0-9A-Z]{5})(?:\s|$)", result.stderr)
-        sqlstate = match.group(1) if match else None
-        ok = result.returncode == 0 and result.stdout.strip() == "200"
-        outcome = "success" if ok else ("database_error" if result.returncode else "wrong_result")
-        code = result.returncode
-    except subprocess.TimeoutExpired:
-        ok, outcome, sqlstate, code = False, "client_process_timeout", None, None
-    elapsed = (time.monotonic()-tick)*1000
-    failed += not ok
-    print(json.dumps({"phase": sys.argv[1], "attempt": attempt,
-        "started_at": started, "duration_ms": round(elapsed,3),
-        "outcome": outcome, "sqlstate": sqlstate, "exit_code": code,
-        "correct_result": ok}), flush=True)
-    if attempt != 8:
-        time.sleep(0.2)
-# Preserve all observations; a failing phase returns a nonzero status after collection.
-raise SystemExit(1 if failed else 0)
+        obj=json.loads(lines[1])
+        if (type(obj["pid"]) is not int or obj["pid"]<=0 or obj["application_name"]!=expected_name
+                or clock(obj["backend_start"])>clock(obj["server_started_at"])):
+            return None
+        return obj
+    except (ValueError,KeyError,TypeError):
+        return None
+
+
+def classify(stdout,stderr,exit_code,expected_name,timeout=False):
+    lines=stdout.splitlines()
+    request=identity(lines,expected_name)
+    result={"identity":request,"sqlstate":None,"exit_code":exit_code,"correct_result":False}
+    if timeout:
+        return {**result,"outcome":"client_process_timeout"}
+    if request is None:
+        return {**result,"outcome":"guard_or_preamble_failed"}
+    if exit_code==0 and not stderr.strip() and len(lines)==3:
+        correct=lines[2].strip()=="200"
+        return {**result,"outcome":"success" if correct else "wrong_result","correct_result":correct}
+    # Only a single verbose server ERROR after the verified request preamble and
+    # script-error status is eligible for SQLSTATE attribution. Do not infer from
+    # a connection failure, a process timeout, or a successful command with warnings.
+    errors=re.findall(r"(?m)(?:^|:\s)(?:ERROR|FATAL|PANIC):[^\n]*",stderr)
+    codes=re.findall(r"(?m)(?:^|:\s)ERROR:\s+([0-9A-Z]{5}):",stderr)
+    if exit_code==3 and len(lines)==2 and len(errors)==1 and len(codes)==1:
+        state=codes[0]
+        return {**result,"sqlstate":state,"outcome":"lock_unavailable" if state=="55P03" else
+                "query_canceled" if state=="57014" else "database_error"}
+    return {**result,"outcome":"unclassified_failure"}
+
+
+def summarize(records,phase):
+    if (len(records)!=8 or [r["attempt"] for r in records]!=list(range(1,9))
+            or any(r["phase"]!=phase for r in records)):
+        raise ValueError("Incomplete request phase")
+    durations=[]
+    matched=[]
+    for r in records:
+        d=r["duration_ms"]
+        if type(d) not in (float,int) or not math.isfinite(d) or d<0:
+            raise ValueError("Invalid duration")
+        if clock(r["client_ended_at"])<clock(r["client_started_at"]):
+            raise ValueError("Invalid client clock")
+        if r["correct_result"] is not (r["outcome"]=="success"):
+            raise ValueError("Inconsistent result classification")
+        durations.append(d)
+        if r["outcome"]=="success" and (r["exit_code"]!=0 or r["sqlstate"] is not None or not r["identity"]):
+            raise ValueError("Invalid success classification")
+        if r["outcome"]=="lock_unavailable":
+            if r["sqlstate"]!="55P03" or r["exit_code"]!=3 or not r["identity"]:
+                raise ValueError("Invalid lock classification")
+            matched.append(r)
+    good=sum(r["correct_result"] for r in records)
+    acceptable=(good==8 if phase!="incident" else len(matched)>0 and good+len(matched)==8)
+    return {"attempts":8,"correct":good,"failures":8-good,"lock_unavailable":len(matched),
+            "duration_ms_range":[min(durations),max(durations)],
+            "outcomes":[r["outcome"] for r in records],"acceptable_outcomes":acceptable}
+
+
+def matched_edges(records,observations,holder,relation_oid):
+    """Require an exact failed request identity and temporally overlapping edge."""
+    matches=[]
+    for r in records:
+        req=r.get("identity")
+        if r["outcome"]!="lock_unavailable" or not req:
+            continue
+        for o in observations:
+            if clock(o["client_ended_at"])<clock(o["client_started_at"]):
+                raise ValueError("Invalid observer clock")
+            if (clock(o["client_ended_at"])<clock(r["client_started_at"]) or
+                    clock(o["client_started_at"])>clock(r["client_ended_at"])):
+                continue
+            for e in o["edges"]:
+                if (e["relation_oid"]==relation_oid and e["holder_pid"]==holder["pid"]
+                        and clock(e["holder_start"])==clock(holder["backend_start"])
+                        and e["waiter_pid"]==req["pid"] and clock(e["waiter_start"])==clock(req["backend_start"])
+                        and e["waiter_application"]==req["application_name"]
+                        and clock(e["observed_at"])>=clock(req["server_started_at"])):
+                    matches.append({"attempt":r["attempt"],"sample":o["sample"],**e})
+    return matches
+
+
+if __name__=="__main__":
+    print("Use 030-project-lab.py to execute the guarded fixed request phases.")
+    sys.exit(0 if sys.argv[1:]==["--help"] else 2)

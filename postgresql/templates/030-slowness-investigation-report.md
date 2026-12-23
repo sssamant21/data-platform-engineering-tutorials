@@ -45,7 +45,9 @@
 
 ## Evidence quality
 
-- PID + backend_start and relevant session scope:
+- Unique request application name, PID + backend_start, server preamble and client interval:
+- Exact failed attempt and matching observer sample, holder PID + backend_start, relation OID and granted/ungranted modes:
+- Request SQLSTATE, client exit/timeout classification and any unrelated failures:
 - Snapshot timestamps, reset epochs and publication lag:
 - Enabled timing and statement-statistics coverage:
 - Plan mode, role, parameters, settings and dataset identity:
@@ -60,7 +62,7 @@
 **Expected result and abort threshold:**  
 **Rollback:**  
 **Actual effect and evidence:**  
-**Recovery before durable change:**  
+**Recovery before durable change (no extended statistics object):**  
 **Queues, retries, replication and unrelated workload checks:**  
 
 | Window | Attempts / successful correct results / failures | Observed duration range | Wait/resource evidence | Acceptance / gap |
@@ -69,14 +71,15 @@
 | Incident | Pending | Pending | Pending | Pending |
 | Recovered before statistics change | Pending | Pending | Pending | Pending |
 | After durable experiment | Pending | Pending | Pending | Pending |
+| After statistics rollback | Pending | Pending | Pending | Pending |
 
 ## Durable correction
 
 **Hypothesis / object / maintenance budget / owner:**  
-**Before and after estimates, actual rows, plan shape, execution time and buffers:**  
+**Before/recovered/after/rollback scan estimates, actual rows, q-error, plan shape, execution time and buffers (not aggregate output cardinality):**  
 **Common/rare/NULL/incompatible parameter coverage:**  
 **Observed latency gain or absence of gain:**  
-**Change rollback and rollback evidence:**  
+**Collected statistics definition/data, rollback and rollback evidence:**  
 **Why this is separate from incident containment:**  
 
 ## Prevention and acceptance
@@ -88,6 +91,7 @@
 | Missing telemetry | Pending | Pending | Pending | Pending |
 
 **Production recovery duration / representative traffic / thresholds / monitor owner:**  
+**Machine evidence receipts and human reviewer sign-off (separate):**  
 **Scoped fixture cleanup and local-setting restoration evidence:**  
 **Remaining risks and handoff:**  
 
