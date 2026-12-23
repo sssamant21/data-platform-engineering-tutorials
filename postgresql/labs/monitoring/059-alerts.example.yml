@@ -1,21 +1,42 @@
-# Example only: validate metric names against your PgBouncer exporter.
-# Replace cluster/pool labels and routing configuration before deployment.
+# Sandbox only. Map labels and supply independent expected-pool inventory first.
 groups:
-  - name: postgres-pool-example
+  - name: ch059
+    interval: 1m
     rules:
-      - alert: PgBouncerPersistentWaitersExample
-        expr: sum by (instance) (pgbouncer_pools_cl_waiting) > 0
+      - alert: PoolQueuePersistent
+        expr: |
+          (max by (environment, cluster, instance, database, user)
+            (pgbouncer_pools_cl_waiting{job="pgbouncer",environment!="",cluster!="",instance!="",database!="",user!=""}) > 0)
+          and on (environment, cluster, instance) (up{job="pgbouncer"} == 1)
         for: 5m
         labels:
           severity: warning
         annotations:
-          summary: "PgBouncer clients waiting for server connections"
-          description: "Inspect SHOW POOLS, PostgreSQL long transactions, pool limits and application latency."
-      - alert: PgBouncerExporterUnavailableExample
-        expr: up{job="pgbouncer"} == 0
+          summary: "Inspect pool waits, transaction ages and application latency"
+      - alert: PoolTargetUnavailable
+        expr: |
+          (max by (environment, cluster, instance) (ch059_expected_pool == 1))
+          unless on (environment, cluster, instance) (up{job="pgbouncer"} == 1)
         for: 3m
         labels:
           severity: warning
         annotations:
-          summary: "PgBouncer exporter unavailable"
-          description: "Check scrape target, exporter credentials and PgBouncer reachability."
+          summary: "Check target discovery, exporter health and credentials"
+      - alert: PoolQueueMetricMissing
+        expr: |
+          ((max by (environment, cluster, instance, database, user) (ch059_expected_pool == 1))
+          and on (environment, cluster, instance) (up{job="pgbouncer"} == 1))
+          unless on (environment, cluster, instance, database, user)
+            (pgbouncer_pools_cl_waiting{job="pgbouncer"} >= 0)
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Compare pool inventory, SHOW POOLS and exported labels"
+      - alert: PoolInventoryAbsent
+        expr: absent(ch059_expected_pool == 1)
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Restore independent pool inventory before interpreting missing pools"
