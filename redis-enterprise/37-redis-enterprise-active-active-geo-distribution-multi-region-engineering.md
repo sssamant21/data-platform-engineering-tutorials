@@ -1,6 +1,6 @@
 # Chapter 37 --- Redis Enterprise Active-Active, Geo-Distribution & Multi-Region Engineering
 
-**Status:** Canonical\
+**Status:** Documentation reviewed — live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
 **Part:** Part 4 --- Persistence, Availability & Data Protection\
 **Level:** Advanced → Production Multi-Region Redis Engineering\
@@ -16,94 +16,17 @@ and production acceptance
 
 # 1. Objective
 
-Chapter 35 covered local replication and high availability.
+Chapters 35 and 36 covered local high availability and historical recovery. Here, one Redis Software Active-Active database spans at least two participating clusters. Each cluster hosts an instance with its own endpoint. An application can write locally while another region updates the same logical data. Syncer processes exchange changes asynchronously.
 
-Chapter 36 covered backup, restore, and disaster recovery.
-
-This chapter covers a different architecture:
-
-``` text
-multiple active Redis Enterprise regions
-```
-
-A simplified design is:
-
-``` text
-              Region A
-         +----------------+
-App A -->| Active-Active  |
-         | Redis database |
-         +-------+--------+
-                 |
-          geo replication
-                 |
-         +-------+--------+
-App B -->| Active-Active  |
-         | Redis database |
-         +----------------+
-              Region B
-```
-
-Both regions can accept supported writes locally.
-
-Redis Enterprise Active-Active uses conflict-free replicated data type
-(CRDT) technology and product-specific geo-distributed database behavior
-to reconcile concurrent updates.
-
-This is not equivalent to simply placing two independent Redis databases
-behind global DNS.
-
-By the end, you should be able to:
-
--   Explain Active-Active architecture.
--   Explain why CRDT semantics are required.
--   Understand local-region writes.
--   Understand inter-region convergence.
--   Understand network-latency effects.
--   Understand partition behavior.
--   Test concurrent updates.
--   Understand data-type-specific conflict behavior.
--   Design application routing.
--   Plan regional capacity.
--   Handle region loss and rejoin.
--   Monitor geo-replication health.
--   Test multi-region failure scenarios.
--   Troubleshoot divergence/convergence issues.
--   Build production runbooks.
--   Define production acceptance criteria.
+This chapter explains how to predict the outcome of conflicting updates, measure remote visibility, size a surviving region, and decide when to return traffic after a disruption. The examples assume two distinct regional instances of the same database. Two unrelated databases behind a global load balancer have no shared replication history.
 
 ------------------------------------------------------------------------
 
 # 2. Core Production Principle
 
-Multi-region writable Redis changes the consistency model.
+Redis Active-Active provides **strong eventual consistency**. Instances that have received the same updates converge according to the data type's conflict rules. While updates are in transit, local results can differ. A successful local write gives no proof that a remote region has received it.
 
-Do not assume:
-
-``` text
-write in Region A
-immediately visible in Region B
-```
-
-The more accurate model is:
-
-``` text
-local write
-    |
-    v
-local Redis result
-    |
-    v
-geo replication
-    |
-    v
-remote region
-    |
-    v
-eventual convergence according to supported CRDT semantics
-```
-
-Applications must be designed for this model.
+Keep three questions separate. Did the local operation succeed? Has the remote application observed it? Does the converged state satisfy the business rule? Each question needs its own evidence.
 
 ------------------------------------------------------------------------
 
@@ -152,22 +75,7 @@ These are different architectures.
 
 ## 6. Concurrent Writes
 
-Suppose two independent Redis databases both accept:
-
-``` text
-Region A: SET user:1 tier gold
-Region B: SET user:1 tier platinum
-```
-
-Without defined conflict semantics:
-
-``` text
-Which value wins?
-How are changes merged?
-What happens after reconnection?
-```
-
-A global writable architecture needs deterministic convergence rules.
+Suppose Region A applies `SET user:1:tier gold` and Region B applies `SET user:1:tier platinum`. Both commands are valid string assignments. With independent databases, the two values can remain different indefinitely. With Active-Active, the instances converge on one assignment, but the result may conflict with a business rule that the highest tier must prevail. Decide who owns tier changes before choosing this model.
 
 ------------------------------------------------------------------------
 
@@ -203,10 +111,7 @@ commands, data types, and product version.
 
 ## 8. Meaning
 
-Convergence means participating regions eventually reach compatible
-final state after all relevant updates are exchanged.
-
-It does not mean every region sees every write immediately.
+Consider two writes concurrent when neither writer's local instance has observed the other's update. Similar client timestamps alone cannot prove concurrency. After writes stop, allow outstanding updates to arrive and compare the expected values at every participating instance. For ongoing traffic use immutable markers and a defined observation window. Optional causal consistency can preserve dependencies during synchronization. It does not provide immediate global visibility or a single global transaction order.
 
 ------------------------------------------------------------------------
 
@@ -361,18 +266,7 @@ Redis Enterprise Active-Active support and semantics.
 
 ## 19. Concurrent Assignment
 
-For concurrent assignments, the platform applies defined
-conflict-resolution semantics.
-
-The application must not assume a custom business rule such as:
-
-``` text
-largest value wins
-most expensive tier wins
-Region A always wins
-```
-
-unless explicitly implemented and supported.
+For ordinary strings, Redis uses last-write-wins conflict resolution. When the replication mechanism cannot establish operation order, it uses the wall-clock timestamps attached to operations. Monitor server clock skew. A client request timestamp cannot identify the winner reliably. If two regions independently replace a JSON document stored as one string, one complete assignment survives. There is no field-by-field reconciliation of that string.
 
 ------------------------------------------------------------------------
 
@@ -380,10 +274,7 @@ unless explicitly implemented and supported.
 
 ## 20. Concurrent Increments
 
-Counters are a classic CRDT use case because independent increments can
-be reconciled according to counter semantics.
-
-Test the exact commands used by the application.
+On a fresh key, an INCRBY of 7 in A and an independent INCRBY of 3 in B converge to 10 when both are applied once. Redis documents 59-bit Active-Active counters. Validate ranges at the application boundary. Keep the counter workload separate from SET, resets, expiry and delete operations. If a client loses a reply and repeats an increment, both executions may contribute to the total.
 
 ------------------------------------------------------------------------
 
@@ -391,10 +282,7 @@ Test the exact commands used by the application.
 
 ## 21. Concurrent Membership
 
-Concurrent add/remove operations have defined Active-Active semantics.
-
-Applications must validate whether those semantics match business
-expectations.
+Sets use observed-remove semantics. A region can remove only additions it has seen. If B adds a new member while A removes that unseen member, the addition survives synchronization. A later removal after the addition is observed can remove it. This matters for access revocation. Use an authoritative authorization check if revocation must immediately take effect everywhere.
 
 ------------------------------------------------------------------------
 
@@ -402,10 +290,7 @@ expectations.
 
 ## 22. Field-Level Behavior
 
-Concurrent operations on hash fields can differ from replacing an entire
-application object stored as one serialized string.
-
-Data modeling therefore affects conflict granularity.
+A hash tracks field membership using observed-remove semantics. Independent writes to different fields can both survive. Concurrent assignments of ordinary strings to the same field follow string conflict rules. Field updates can survive a removal that did not observe them. Review counter fields separately. Even if each field resolves correctly, the combination of fields might violate a business invariant.
 
 ------------------------------------------------------------------------
 
@@ -413,11 +298,7 @@ Data modeling therefore affects conflict granularity.
 
 ## 23. Ordering Complexity
 
-Globally concurrent ordered updates are inherently more complex than a
-simple local list.
-
-Validate supported Active-Active command behavior and ordering
-expectations.
+Concurrent insertions can converge to a consistent list order. Two regions can also both pop the same locally visible item before exchanging updates. A converged list cannot undo duplicate shipments or payments. Before using a list as a work queue, require a unique business event ID and a durable downstream duplicate check.
 
 ------------------------------------------------------------------------
 
@@ -425,12 +306,9 @@ expectations.
 
 ## 24. Event Semantics
 
-If using Streams in a geo-distributed design, validate supported
-Active-Active behavior, IDs, consumer processing, ordering expectations,
-and duplicate/idempotency handling for the exact product version.
+Prefer server-generated IDs with `XADD ... *`. Concurrent producers supplying the same explicit ID in different regions can produce duplicate IDs after synchronization. A remote entry arriving behind a reader's cursor can be skipped by XREAD.
 
-Do not assume a globally strict total order across independent regional
-producers.
+Redis documents replication of group creation and destruction and consecutive XACK operations. Consumers are local. Do not assume that all pending-entry and delivery metadata follows a regional move. Test consumer recovery, reconcile against business event IDs and make downstream effects idempotent.
 
 ------------------------------------------------------------------------
 
@@ -519,16 +397,7 @@ continued regional writes during network separation.
 
 ## 30. Backlog
 
-Longer partitions create more replication catch-up work.
-
-Monitor:
-
-``` text
-pending replication
-network throughput
-catch-up duration
-regional resource pressure
-```
+Redis Software has separate backlogs for local shard replication and cross-cluster synchronization. If the required history is retained, the syncer can transfer missing operations. A gap outside retained history can require a full synchronization with an RDB transfer followed by incremental changes. Long outages at high write rates raise that risk. Check actual synchronization mode and traffic before forecasting recovery.
 
 ------------------------------------------------------------------------
 
@@ -536,16 +405,7 @@ regional resource pressure
 
 ## 31. Scenario
 
-``` text
-Region A unavailable
-Region B healthy
-```
-
-Applications should be able to route appropriately according to the
-global architecture.
-
-Redis availability alone is not enough; application and network routing
-must also work.
+If A is unreachable, B may still serve local requests. Determine whether A is isolated, temporarily unavailable or permanently lost. Writes acknowledged only in A may be absent from B. If A is destroyed before replication, waiting for convergence cannot recover those writes. Preserve independent operation records, check the application's tolerance for stale data and suspend unsafe operations until reconciled.
 
 ------------------------------------------------------------------------
 
@@ -570,14 +430,7 @@ downstream services
 
 ## 33. Recovery
 
-When a failed region returns:
-
-``` text
-do not immediately assume it is current
-```
-
-Allow supported synchronization/convergence to complete and validate
-health before routing normal traffic.
+Distinguish a returning participant with intact state from a permanently lost cluster. Verify the Active-Active database identity and membership before allowing the existing participant to catch up. A replacement or membership change needs the supported recovery workflow for that release. Preserve any surviving local state and review unreplicated writes before rebuilding. Avoid ad hoc imports into a live participant.
 
 ------------------------------------------------------------------------
 
@@ -665,10 +518,7 @@ maintenance
 
 ## 39. Region Failure
 
-If one region fails, remaining regions may receive more application
-traffic.
-
-Capacity-test the intended failover distribution.
+N−1 means maintaining the required service after losing one region. If A handles 6,000 requests/s and B handles 4,000, B must handle 10,000 requests/s when all of A moves to B. A measured safe limit of 9,000 leaves a shortfall of 1,000 requests/s. Test both directions with the actual command mix, connection churn, background synchronization and latency target.
 
 ------------------------------------------------------------------------
 
@@ -676,10 +526,25 @@ Capacity-test the intended failover distribution.
 
 ## 40. Combined Pressure
 
-When a region returns, remaining regions may still be carrying failover
-traffic while geo replication catches up.
+For one direction of partial synchronization, estimate catch-up time from the outstanding work and the **net** rate at which it drains. Use consistent byte units measured at the same processing stage. The application rate in requests/s is not a substitute for incoming replication MiB/s.
 
-Test combined conditions.
+```python
+def estimate(pending_mib, incoming_mib_s, applied_mib_s):
+    if any(type(x) is not int or x < 0
+           for x in (pending_mib, incoming_mib_s, applied_mib_s)):
+        raise ValueError("use nonnegative integers")
+    if pending_mib == 0:
+        return 0
+    spare = applied_mib_s - incoming_mib_s
+    if spare <= 0:
+        return None
+    return (pending_mib + spare - 1) // spare
+
+
+print(estimate(12000, 40, 65))
+```
+
+The result is 480 seconds. At 65 MiB/s applied and 40 MiB/s arriving, the backlog shrinks by 25 MiB/s. A result of `None` means that these steady rates cannot drain a nonempty backlog. Recalculate after a workload change. This model excludes full synchronization, variable throughput and application validation.
 
 ------------------------------------------------------------------------
 
@@ -687,18 +552,7 @@ Test combined conditions.
 
 ## 41. Data Footprint
 
-Plan for:
-
-``` text
-dataset
-CRDT/product metadata
-replication buffers
-client buffers
-persistence
-operational headroom
-```
-
-Measure actual deployment behavior.
+Budget for local primary and replica data, CRDT metadata, modules, both replication backlogs, client buffers and persistence overhead. Measure on each cluster under representative writes and deletes. The Redis Software planning guide documents an 80% memory threshold for Active-Active eviction when eviction is enabled. Verify the deployed release and policy and alert before the applicable threshold. With no eviction, plan for rejected writes under memory pressure.
 
 ------------------------------------------------------------------------
 
@@ -782,18 +636,7 @@ Avoid unnecessary global coordination through one key.
 
 ## 47. Global Limits
 
-A strict globally synchronized rate limit is difficult to implement with
-low latency across independently writable regions.
-
-Decide whether the requirement is:
-
-``` text
-per-region approximate
-per-tenant regional
-globally strict
-```
-
-The architecture may differ.
+Suppose the global allowance is 100 requests and each isolated region sees 90 used. If both admit another 10, the converged count can reach 110. Correct counting cannot retract accepted requests. Use explicit regional quotas whose sum fits the global limit, or coordinate strict admission through an authoritative service. Define what happens when that service is unavailable.
 
 ------------------------------------------------------------------------
 
@@ -801,10 +644,7 @@ The architecture may differ.
 
 ## 48. Caution
 
-Do not assume a Redis lock pattern designed for one primary behaves as a
-globally strict cross-region coordination mechanism in Active-Active.
-
-Use an architecture appropriate to the required consistency guarantee.
+Two isolated instances may both accept a conditional create such as SET NX for the same absent key. A later winning value cannot undo work performed by both callers. For exclusive ownership, require a coordination service with appropriate consistency and an enforceable fencing token at the protected resource.
 
 ------------------------------------------------------------------------
 
@@ -858,17 +698,7 @@ A logical mistake can propagate across regions.
 
 ## 52. Regional Controls
 
-Validate in every region:
-
-``` text
-TLS
-authentication
-authorization
-network policy
-secrets
-audit controls
-backup access
-```
+Verify client TLS and ACLs, inter-cluster connectivity and encryption, secrets, audit controls and backup access in each region. Active-Active replicates data. Manage configuration and Lua scripts separately. Compare deployed versions, permissions and script availability before admitting failover traffic.
 
 ------------------------------------------------------------------------
 
@@ -905,19 +735,17 @@ database health
 
 ## 55. Geo Dashboard
 
-Track:
+Inspect each source-to-destination path using the labels present in the deployed monitoring endpoint. Examples from Redis Software Prometheus metrics v2 follow.
 
-``` text
-region connectivity
-replication health
-replication delay
-pending/catch-up state
-network RTT
-network throughput
-convergence health
-```
+| Metric | Interpretation |
+| --- | --- |
+| `database_syncer_current_status` | 0 in sync, 1 out of sync |
+| `database_syncer_dst_connectivity_state` | 1 connected, 0 disconnected |
+| `database_syncer_lag_ms` | Source-to-destination lag in milliseconds |
+| `database_syncer_dst_repl_offset` | Last acknowledged replication position in bytes |
+| `database_syncer_rdb_transferred` and `database_syncer_rdb_size` | Full-sync bytes transferred and source RDB size |
 
-Use Redis Enterprise-supported metrics for the deployed version.
+A connected path may still be catching up. Treat missing series as unknown and verify the monitoring version before creating alerts. Check each direction separately and compare with section 63. A successful marker read covers one key and path.
 
 ------------------------------------------------------------------------
 
@@ -958,17 +786,7 @@ regional capacity exhausted
 
 ## 58. Define Separately
 
-Possible SLOs:
-
-``` text
-local Redis availability
-local operation latency
-geo replication delay
-regional failover time
-regional convergence time
-```
-
-Do not collapse them into one metric.
+Define local success rate and latency, syncer lag, end-to-end remote visibility, routing recovery and time to verified convergence separately. For example, require 99% of scheduled A-to-B probes to observe the marker within one second of local acknowledgement over seven days. Repeat independently for B-to-A. Count errors and missed probes explicitly, track observer outages, and report deadline misses alongside successful sample percentiles. This example is a teaching target, not a vendor guarantee.
 
 ------------------------------------------------------------------------
 
@@ -976,12 +794,9 @@ Do not collapse them into one metric.
 
 ## 59. Safety
 
-Use a disposable Redis Enterprise Active-Active lab.
+Use an exclusive disposable two-cluster Active-Active database with synthetic data. Verify both regional identities, authenticated TLS connections, approved network scope, recovery owner, workload limits and automatic fault expiry. Keep production routes and shared infrastructure outside the drill. Use one fault at a time. Stop on unexpected routing, resource alarms, uncertain write outcomes or exceeded deadlines. Restore connectivity and verify health before the next exercise.
 
-Do not simulate regional partitions against production.
-
-Exact creation/configuration commands depend on Redis Enterprise
-deployment and version; use the supported product workflow.
+For sections 64–67, first read section 68. Use a short approved separation to demonstrate concurrent updates, or model them offline. Without evidence that neither side saw the other operation, record concurrency as unverified. Keep simulated and live results separate.
 
 ------------------------------------------------------------------------
 
@@ -989,24 +804,9 @@ deployment and version; use the supported product workflow.
 
 ## 60. Two Regions
 
-Prepare:
+Follow the Redis Software creation workflow for the deployed release. Record the common Active-Active database ID, two participating cluster IDs, instance endpoints, shard layout, product version, supported commands and security settings. Verify regional routing independently. Two DNS names can resolve to the same instance.
 
-``` text
-Region A
-Region B
-```
-
-with one Active-Active database participating in both regions.
-
-Record:
-
-``` text
-database name
-regional endpoints
-product version
-participating regions
-supported data types
-```
+Start with healthy synchronization in both directions, no other writers and absent fixture keys at both endpoints. Use the exact keys below only once on this fresh topology. On repetition, provision fresh fixtures. Record write acknowledgements and final reads outside Redis. For manual checks poll at most once a second for 60 seconds after connectivity is restored. Mark unresolved results inconclusive and investigate.
 
 ------------------------------------------------------------------------
 
@@ -1014,16 +814,14 @@ supported data types
 
 ## 61. Region A
 
-Write:
+In the authenticated Region A console, use the fresh fixture.
 
-``` redis
-SET tutorial:chapter37:region-a "hello-from-a"
+```redis
+SET tutorial:chapter37:region-a hello-from-a NX
 INCR tutorial:chapter37:counter
 ```
 
-Verify local result.
-
-Then verify remote visibility from Region B and measure delay.
+Require OK and 1. Verify both values locally and then through B using GET. Wait for both reads to match before continuing. A nil SET reply, unexpected count or lost acknowledgement invalidates the trial. Never retry an uncertain increment.
 
 ------------------------------------------------------------------------
 
@@ -1031,14 +829,14 @@ Then verify remote visibility from Region B and measure delay.
 
 ## 62. Local Write
 
-From Region B:
+After B sees counter 1, issue these commands in B.
 
-``` redis
-SET tutorial:chapter37:region-b "hello-from-b"
+```redis
+SET tutorial:chapter37:region-b hello-from-b NX
 INCR tutorial:chapter37:counter
 ```
 
-Verify convergence from both regions.
+Expect OK and 2. From both endpoints read the two greeting keys and counter. Require both greetings and counter 2. This is a sequential baseline. Section 64 tests concurrency independently.
 
 ------------------------------------------------------------------------
 
@@ -1046,39 +844,71 @@ Verify convergence from both regions.
 
 ## 63. Python Concept
 
-Run a writer in one region and a reader in the other.
+Use the [Chapter 11 helper](./11-ttl-expiration-cache-freshness-engineering.md) saved as `ttl_connection.py` with its documented redis-py environment. Set `A_REDIS_HOST`, `A_REDIS_PORT`, `A_REDIS_CA` and `A_REDIS_USER`, plus the corresponding B variables. Grant PING and scope GET and SET to the visibility prefix. Confirm the correct instance at each interactive password prompt. Run in a dedicated single-threaded process because the adapter temporarily changes environment variables.
 
-``` python
+One observer uses a monotonic clock for both endpoints. The timer starts after the local write reply and stops when an exact remote read completes. A unique key avoids interference between samples. NX is a local collision check only.
+
+```python
 import os
-import time
-import uuid
-import redis
+from secrets import token_hex
+from time import monotonic_ns, sleep
+from unittest.mock import patch
 
-r = redis.Redis(
-    host=os.environ["REDIS_HOST"],
-    port=int(os.getenv("REDIS_PORT", "6379")),
-    password=os.getenv("REDIS_PASSWORD") or None,
-    decode_responses=True,
-)
 
-key = "tutorial:chapter37:visibility"
-value = str(uuid.uuid4())
+def region(side):
+    from ttl_connection import connect_approved
+    names = ("REDIS_HOST", "REDIS_PORT", "REDIS_CA", "REDIS_USER")
+    settings = {name: os.environ[side + "_" + name] for name in names}
+    with patch.dict(os.environ, settings):
+        return connect_approved("DISPOSABLE CH37 " + side)
 
-started = time.time()
-r.set(key, value)
 
-print(
-    "written",
-    value,
-    "at",
-    started,
-)
+def probe(source, remote, clock=monotonic_ns, pause=sleep):
+    key = "tutorial:chapter37:visibility:" + token_hex(16)
+    marker = token_hex(16).encode()
+    print("probe", key, flush=True)
+    if source.get(key) is not None or remote.get(key) is not None:
+        raise ValueError("unexpected existing marker")
+    sent = clock()
+    if source.set(key, marker, nx=True) is not True:
+        raise RuntimeError("write not confirmed")
+    ack = clock()
+    deadline = ack + 5_000_000_000
+    polls = 0
+    while clock() < deadline and polls < 100:
+        value = remote.get(key)
+        polls += 1
+        observed = clock()
+        if observed > deadline:
+            break
+        if value == marker:
+            return {"write_ms": (ack - sent) / 1e6,
+                    "ack_to_read_ms": (observed - ack) / 1e6,
+                    "polls": polls}
+        if value is not None:
+            raise ValueError("unexpected remote value")
+        pause(0.05)
+    raise TimeoutError("marker not confirmed within observation budget")
+
+
+if __name__ == "__main__":
+    endpoints = {(os.environ[s + "_REDIS_HOST"].lower().rstrip("."),
+                  int(os.environ[s + "_REDIS_PORT"])) for s in ("A", "B")}
+    if len(endpoints) != 2:
+        raise ValueError("distinct regional endpoints required")
+    a = region("A")
+    try:
+        b = region("B")
+        try:
+            print("A to B", probe(a, b))
+            print("B to A", probe(b, a))
+        finally:
+            b.close()
+    finally:
+        a.close()
 ```
 
-The remote-region reader should record when the exact value becomes
-visible.
-
-Do not interpret one sample as the SLO; run repeated measurements.
+The observation includes polling and observer-to-endpoint latency. The remote copy could already be visible by the time the write reply arrives. Report the observer location, direction, local write latency, poll count and measured interval. A five-second observation budget limits accepted results. An in-flight socket operation can finish later. Stop on an error, preserve the run key and record the failed direction. The reverse path remains untested if the first probe aborts. Never infer pure replication time or a database-wide guarantee from this probe.
 
 ------------------------------------------------------------------------
 
@@ -1086,10 +916,7 @@ Do not interpret one sample as the SLO; run repeated measurements.
 
 ## 64. Procedure
 
-From both regions, increment the same lab counter concurrently.
-
-Validate the final converged result according to supported Active-Active
-semantics.
+On a fresh key during the section 68 separation, run `INCRBY tutorial:chapter37:total 7` once in A and `INCRBY tutorial:chapter37:total 3` once in B. Require local replies 7 and 3. After reconnection, GET must eventually return 10 in both regions. If a reply was lost, record an uncertain result instead of reissuing the increment. Exclude resets, eviction and unrelated writers.
 
 ------------------------------------------------------------------------
 
@@ -1097,19 +924,7 @@ semantics.
 
 ## 65. Procedure
 
-On a disposable key, perform concurrent assignments from both regions.
-
-Record:
-
-``` text
-Region A operation
-Region B operation
-timestamps
-local immediate results
-eventual state
-```
-
-Compare the observed behavior with official product semantics.
+During separation issue `SET tutorial:chapter37:tier gold` in A and `SET tutorial:chapter37:tier platinum` in B. Require OK and check each local value. After healing, both GET replies must agree on one submitted value. Compare with section 19. Without authoritative operation ordering or server timestamps, the trial demonstrates agreement only. Do not declare a specific region the expected winner.
 
 ------------------------------------------------------------------------
 
@@ -1117,11 +932,7 @@ Compare the observed behavior with official product semantics.
 
 ## 66. Separate Fields
 
-Where supported, update different hash fields from different regions.
-
-Then test concurrent updates to the same field.
-
-Document the difference.
+During separation, A runs `HSET tutorial:chapter37:profile city Boston` and B runs `HSET tutorial:chapter37:profile color blue`. After healing, HGET for each field must return the corresponding value in both regions. In a separate trial, assign the same field `color` to red in A and green in B. Expect a common submitted color after synchronization and the unchanged city. Record any missing field as a failure.
 
 ------------------------------------------------------------------------
 
@@ -1129,10 +940,7 @@ Document the difference.
 
 ## 67. Membership
 
-Where supported, perform concurrent add/remove operations on the same
-member.
-
-Observe and document the supported conflict semantics.
+Start with `SADD tutorial:chapter37:members base` in A and wait for B to see base. During separation, B adds new using `SADD tutorial:chapter37:members new`. A issues `SREM tutorial:chapter37:members new` before observing the addition and should receive 0. After healing, both regions must contain base and new. Once A has seen new, repeat the removal in A. Require 1 and verify both regions eventually contain only base. Compare membership without relying on output order.
 
 ------------------------------------------------------------------------
 
@@ -1140,16 +948,11 @@ Observe and document the supported conflict semantics.
 
 ## 68. Disposable Environment
 
-Using supported network-lab controls:
-
-1.  verify both regions healthy;
-2.  interrupt geo connectivity;
-3.  keep regional applications connected locally;
-4.  perform supported writes in both regions;
-5.  record local availability;
-6.  restore connectivity;
-7.  measure catch-up/convergence;
-8.  validate final state.
+1. Verify healthy links and approved baseline readings. Set an automatic expiry within the lab outage budget and confirm an independent recovery path.
+2. Use a supported lab control to isolate only the intended geo link. Confirm local service and separation in both directions. Never disable shared routing or management access.
+3. Execute one bounded fixture from sections 64–67. Save the command, region, response and local read for each operation.
+4. Restore the link immediately after the fixture, including on error. Confirm restoration independently of the timer.
+5. Record time to reconnect, synchronization mode, catch-up progress and time to matching expected state. Require healthy telemetry and three consecutive matching checks one second apart within the section 60 budget. A matching sample alone cannot certify all shards.
 
 ------------------------------------------------------------------------
 
@@ -1180,16 +983,7 @@ application latency
 
 ## 70. Simulate
 
-Make Region A unavailable in the disposable environment.
-
-Verify:
-
-``` text
-Region B Redis remains available
-application routing changes correctly
-Region B has required capacity
-business smoke tests pass
-```
+Start with a reversible routing simulation that withdraws only the disposable application path to A. Verify client reconnection to B, capacity, critical business checks and acknowledged-write reconciliation. Label this a routing test. A true regional outage requires a separately isolated, approved fault. Measure from disruption to stable validated application service, and distinguish unknown write outcomes from confirmed losses.
 
 ------------------------------------------------------------------------
 
@@ -1197,16 +991,7 @@ business smoke tests pass
 
 ## 71. Restore
 
-Bring Region A back.
-
-Before returning application traffic:
-
-``` text
-verify Redis health
-verify geo replication
-wait for required convergence
-verify application connectivity
-```
+Keep returning traffic gated until the participant identity, local HA, security settings, both replication directions and test fixtures are verified. Check unresolved writes against independent evidence. Route a small canary workload, then increase gradually under the defined latency and error limits. Roll back the routing increment on regression. Avoid deleting or recreating a participant to clear lag.
 
 ------------------------------------------------------------------------
 
@@ -1233,18 +1018,7 @@ geo replication
 
 ## 73. Global Hot Key
 
-Generate writes to one shared lab key from both regions.
-
-Observe:
-
-``` text
-local latency
-replication traffic
-conflict behavior
-resource pressure
-```
-
-Compare with region-owned/sharded keys.
+Start with a maximum of ten synthetic increments per region at one per second on a fresh shared counter. Compare with the same traffic on two fresh region-owned counters. Record acknowledged operations, final totals, CPU, latency and replication traffic. Stop on the first uncertain write or safety limit. This small exercise checks instrumentation. Higher-rate testing requires a separate approved load profile.
 
 ------------------------------------------------------------------------
 
@@ -1283,7 +1057,7 @@ Verify Region A application and Redis capacity.
 
 ## 78. Failure 4 --- Long Partition
 
-Create larger catch-up work and measure convergence time.
+Model section 40 first. Only extend an isolated trial within its preapproved automatic expiry and resource budget. Record partial versus full synchronization and leave unobserved modes pending.
 
 ## 79. Failure 5 --- Concurrent Same-Key Writes
 
@@ -1307,8 +1081,7 @@ Measure combined catch-up and application pressure.
 
 ## 83. Failure 9 --- Insufficient N-1 Capacity
 
-Constrain surviving-region capacity in the lab and demonstrate why
-failover sizing matters.
+Use section 39 to model a capacity shortfall. Check whether the routing policy would shed or defer enough traffic. Block a live load increase that would exceed the safe limit.
 
 ## 84. Failure 10 --- Logical Corruption
 
@@ -1466,7 +1239,7 @@ of its intended local endpoint.
 
 ``` text
 1. Confirm regional failure.
-2. Confirm surviving region health.
+2. Verify surviving capacity, data readiness and routing eligibility.
 3. Activate approved global routing.
 4. Monitor application errors.
 5. Monitor surviving Redis capacity.
@@ -1505,7 +1278,7 @@ of its intended local endpoint.
 4. Confirm product version.
 5. Check documented Active-Active semantics.
 6. Determine whether application assumption was invalid.
-7. Correct business state if required.
+7. Reconcile with the owner before any approved conditional correction.
 8. Redesign data model/routing if needed.
 9. Add regression test.
 10. Update command inventory.
@@ -1570,26 +1343,15 @@ Runbook:
 
 ## 99. Table
 
-  --------------------------------------------------------------------------------------
-  Key Pattern   Type                 Commands    Multi-Region   Conflict     Validated
-                                                 Writers        Expected     
-  ------------- -------------------- ----------- -------------- ------------ -----------
-  `profile:*`   Hash                 HSET/HGET   Yes            Field        
-                                                                conflicts    
-                                                                possible     
+| Key pattern | Commands | Expected behavior under concurrent writes | Live evidence |
+| --- | --- | --- | --- |
+| `profile:*` | HSET, HGET | Distinct fields survive. Conflicting string assignments resolve per field. | Pending |
+| `counter:*` | INCRBY, GET | Independent deltas accumulate. Retries can duplicate effects. | Pending |
+| `cache:*` | SET, GET | One string assignment survives. | Pending |
+| `members:*` | SADD, SREM | An unseen addition survives removal. | Pending |
+| `events:*` | XADD, XREADGROUP, XACK | Verify generated IDs, local consumers and recovery of pending work. | Pending |
 
-  `counter:*`   Counter-compatible   INCR        Yes            Concurrent   
-                                                                increments   
-
-  `cache:*`     String               SET/GET     Yes            Concurrent   
-                                                                assignment   
-
-  `events:*`    Stream               XADD/...    Yes            Validate     
-                                                                exact        
-                                                                semantics    
-  --------------------------------------------------------------------------------------
-
-Complete this with actual application commands.
+For each row record the exact release, command options, regions, invariant, documentation link, test evidence and owner. A documented behavior still needs live verification for the intended workload.
 
 ------------------------------------------------------------------------
 
@@ -1735,6 +1497,8 @@ conflict observations
 
 ## 105. Lab Completion
 
+Attach evidence for each live result. Record simulations, deferred checks and unsupported commands separately.
+
 -   [ ] Created disposable two-region Active-Active topology.
 -   [ ] Recorded regional endpoints.
 -   [ ] Performed local Region A writes.
@@ -1767,35 +1531,7 @@ conflict observations
 
 # 106. Lab Cleanup
 
-Discover Chapter 37 lab keys only:
-
-``` bash
-redis-cli --scan --pattern 'tutorial:chapter37:*'
-```
-
-Review all matches.
-
-Delete confirmed lab keys in bounded batches:
-
-``` redis
-UNLINK <confirmed-key>
-```
-
-Perform cleanup through the supported Active-Active topology so deletion
-behavior is handled consistently across participating regions.
-
-Do not use:
-
-``` redis
-KEYS tutorial:chapter37:*
-FLUSHDB
-FLUSHALL
-```
-
-against a shared or production database.
-
-Remove disposable regional infrastructure only according to the lab
-procedure.
+End fault injection, restore regional paths and stop all test clients. Confirm bidirectional health, save sanitized logs and reconcile probe keys against the run inventory. Verify ownership before retiring the dedicated topology through the supported lab procedure. Keep resources intact for investigation if identities or outcomes are unclear. Avoid prefix-wide deletion or direct shard changes.
 
 ------------------------------------------------------------------------
 
@@ -1816,7 +1552,7 @@ procedure.
 8.  Network partitions can leave regions temporarily different while
     local service continues.
 9.  Reconnection requires catch-up and convergence.
-10. Longer partitions create more catch-up work.
+10. Writes during longer partitions can increase catch-up work.
 11. Region failure requires application routing and surviving-region
     capacity, not only Redis availability.
 12. N-1 regional capacity should be tested.
@@ -1845,22 +1581,18 @@ procedure.
 
 # 108. References
 
-Validate all Active-Active behavior against the exact Redis Enterprise
-version and deployment model in use.
+Check the release selector before applying these Redis Software references.
 
-Recommended official Redis documentation areas:
-
--   Redis Enterprise Active-Active databases
--   Redis Enterprise CRDTs
--   Active-Active supported commands and data types
--   Active-Active conflict resolution
--   Active-Active database creation and administration
--   Active-Active monitoring
--   Redis Enterprise cluster architecture
--   Redis Enterprise networking
--   Redis Enterprise security
--   Redis Enterprise backup and restore
--   Redis Enterprise geo-distributed deployment guidance
+- [Active-Active architecture and consistency](https://redis.io/docs/latest/operate/rs/databases/active-active/)
+- [Capacity and memory planning](https://redis.io/docs/latest/operate/rs/databases/active-active/planning/)
+- [Syncer and resynchronization](https://redis.io/docs/latest/operate/rs/databases/active-active/syncer/)
+- [Create a geo-replicated database](https://redis.io/docs/latest/operate/rs/databases/active-active/create/)
+- [Strings and counters](https://redis.io/docs/latest/operate/rs/databases/active-active/develop/data-types/strings/)
+- [Sets and observed removal](https://redis.io/docs/latest/operate/rs/databases/active-active/develop/data-types/sets/)
+- [Hash fields](https://redis.io/docs/latest/operate/rs/databases/active-active/develop/data-types/hashes/)
+- [Lists and concurrent pops](https://redis.io/docs/latest/operate/rs/databases/active-active/develop/data-types/lists/)
+- [Streams and consumer groups](https://redis.io/docs/latest/operate/rs/databases/active-active/develop/data-types/streams/)
+- [Prometheus v2 syncer metrics](https://redis.io/docs/latest/operate/rs/references/metrics/prometheus-metrics-v2/)
 
 ------------------------------------------------------------------------
 
