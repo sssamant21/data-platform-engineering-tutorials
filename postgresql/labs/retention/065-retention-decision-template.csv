@@ -1,3 +1,14 @@
-backup_id,backup_type,start_utc,end_utc,timeline,wal_start,wal_end,manifest_verified,offsite_copy_verified,immutable_until_utc,legal_hold,retention_class,expiry_candidate_utc,dependency_chain_verified,restore_tested,decision,reviewer,notes
-EXAMPLE-B1,physical,2026-10-01T00:00:00Z,2026-10-01T00:10:00Z,1,EXAMPLE-WAL-A,EXAMPLE-WAL-B,yes,yes,,no,daily,2026-10-08T00:00:00Z,no,no,DO_NOT_DELETE,,Example only; requires WAL dependency review
-EXAMPLE-B2,physical,2026-10-02T00:00:00Z,2026-10-02T00:10:00Z,1,EXAMPLE-WAL-C,EXAMPLE-WAL-D,yes,no,,no,daily,2026-10-09T00:00:00Z,no,no,DO_NOT_DELETE,,Example only; offsite copy unverified
+cluster,artifact,kind,timeline,depends_on,expires_utc,immutable_until_utc,legal_hold,verified,offsite_verified,evidence
+lab1,key1,key,0,,2026-12-01T00:00:00Z,none,no,yes,yes,key-retrieval
+lab1,wal1,wal,1,key1,2026-12-01T00:00:00Z,none,no,yes,yes,range-1
+lab1,history2,history,2,key1,2026-12-01T00:00:00Z,none,no,yes,yes,branch-2
+lab1,wal2,wal,2,key1,2026-12-01T00:00:00Z,none,no,yes,yes,range-2
+lab1,full1,full,1,wal1|key1,2026-12-01T00:00:00Z,none,no,yes,yes,manifest-1
+lab1,inc2,incremental,1,full1|wal1|key1,2026-12-01T00:00:00Z,none,no,yes,yes,manifest-2
+lab1,full3,full,2,wal2|key1|history2,2026-12-30T00:00:00Z,none,no,yes,yes,manifest-3
+lab1,oldest,target,1,inc2|wal1|key1,2026-12-24T00:00:00Z,none,no,yes,yes,oldest-drill
+lab1,branch,target,2,inc2|wal1|history2|wal2|key1,2026-12-24T00:00:00Z,none,no,yes,yes,branch-drill
+lab1,recent,target,2,full3|wal2|history2|key1,2026-12-24T00:00:00Z,none,no,yes,yes,recent-drill
+lab1,held,logical,0,key1,2026-12-01T00:00:00Z,none,yes,yes,yes,hold-case
+lab1,locked,logical,0,key1,2026-12-01T00:00:00Z,2027-01-01T00:00:00Z,no,yes,yes,object-lock
+lab1,old-export,logical,0,key1,2026-11-30T00:00:00Z,none,no,yes,yes,old-export-review
