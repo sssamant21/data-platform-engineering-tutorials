@@ -1,35 +1,60 @@
 # Chapter 082 — Version Upgrades, Compatibility Testing and Rollback Planning Lab
 
-**PostgreSQL 18 target · Disposable source/target clusters · Runtime pending**
+**PostgreSQL 17 to 18 · Linux · Copy mode · Runtime pending**
 
-## 1. Safety and setup
+## 1. Isolate the rehearsal
 
-Prepare two isolated PostgreSQL clusters: a supported older source version and PostgreSQL 18 target, plus a separate backup/restore location. Never run pg_upgrade on a live production data directory. Ensure matching source/target binaries, extension packages and sufficient disk space. Capture a verified independent backup before any experiment.
+Restore a trusted PostgreSQL 17 backup on an isolated host. Do not use live data directories. Remap every tablespace, external WAL directory, service and archive destination onto lab storage. Disable external jobs, subscriber connections, production routing and competing HA automation. Protect the rehearsal files and recovery credentials. Keep a separate tested backup and restore target. Record change owner, downtime budget, latest abort decision, loss tolerance and independent recovery path.
 
-## 2. Source baseline
+The commands assume standard layouts with configuration in each data directory. Adapt distribution-specific layouts through supported tooling. This lab uses a fixed source major so its catalog queries can be tested against a defined pair. Other sources need a version-specific review.
 
-Run [082 preflight SQL](../labs/sql/082-upgrade-preflight.sql) in each source database. Record server version, database encodings/collations, extension versions, replication slots, configuration, WAL/archive status and current application behavior. Collect OS package and extension binary inventories separately.
+## 2. Inventory and initialize
 
-## 3. Compatibility matrix
+From the postgresql tutorial directory run the [inventory](sql/082-upgrade-preflight.sql) against each accessible restored source database and later on the upgraded target. Use an authorized direct service profile with catalog visibility. Record any gaps explicitly.
 
-Complete [082 decision matrix](../labs/acceptance/082-upgrade-decision-matrix.csv). Mark unsupported source/target version combinations as BLOCKED. Check drivers, SQL, indexes, collations, TLS, RLS, backups, replication and monitoring.
+~~~bash
+psql -X "service=${LAB_SERVICE:?}" -f labs/sql/082-upgrade-preflight.sql
+~~~
 
-## 4. pg_upgrade rehearsal
+Complete the [decision matrix](acceptance/082-upgrade-decision-matrix.csv). Record exact builds, tablespace placement and sizes, peak free space during copy, roles, ownership, HBA, locale providers, current checksum setting, logical consumers, prepared transactions and application tests. Keep connection strings and archive commands private. Verify the source restore with a known application marker and capture expected request IDs externally.
 
-Install old/new binaries and create a clean new target cluster. Shut down the old cluster according to official guidance. Run `pg_upgrade --check` with actual paths and capture output. Resolve missing libraries or incompatible extensions before proceeding.
+Install target-major extension packages following [Chapter 081](081-postgresql-extensions-compatibility-and-operational-lifecycle-lab.md). Use PostgreSQL 18 initdb on a separate empty lab directory with compatible locale, encoding and checksum settings. Use --no-data-checksums only for a source with checksums off. Do not load application schemas or create extension definitions in the new cluster. Confirm matching bootstrap administrator and secure local authentication. Compare settings while each server is available, then stop both cleanly.
 
-Only if checks pass and a tested independent backup exists, execute the chosen `pg_upgrade` method in the disposable lab. Avoid link mode if you need an independently reusable old data directory. Record full downtime and post-upgrade scripts.
+## 3. Check compatibility
 
-## 5. Application and performance acceptance
+Use the non-root PostgreSQL OS account. Set OLD_BIN, NEW_BIN, OLD_DATA and NEW_DATA to verified absolute paths. Confirm the server executables report 17 and 18 respectively and both control files report clean shutdown via the matching pg_controldata. Verify ports 55417 and 55418 are free. Use a short private writable working path and a clean environment without production service defaults.
 
-Validate schema, row counts/checksums for chosen fixtures, CRUD, prepared statements, drivers, connection pools, TLS, RLS, extensions and representative query plans. Run required statistics collection. Rebuild/rejoin replicas using the approved target-version procedure; verify backups and WAL archive.
+~~~bash
+set -eu
+python3 scripts/upgrade_check_082.py --confirmed-isolated \
+  --old-bin "${OLD_BIN:?}" --new-bin "${NEW_BIN:?}" \
+  --old-data "${OLD_DATA:?}" --new-data "${NEW_DATA:?}"
+~~~
 
-## 6. Rollback tabletop
+The [check helper](../scripts/upgrade_check_082.py) always passes --check --copy to the target pg_upgrade. It checks basic paths, version files and PID markers. It cannot prove isolation, shutdown or binary compatibility. The actual check may temporarily start servers. Preserve stdout, stderr and the private work directory. Resolve failures and repeat. Never delete a PID marker to satisfy the wrapper.
 
-Record three decision points: before freeze, after freeze but before target writes, and after target writes. For each, name authoritative writer, recovery path, data reconciliation and expected RPO/RTO. Do not route writes to a stale source after cutover.
+## 4. Execute a separate approved rehearsal
 
-## 7. Acceptance and cleanup
+Only after successful checks, restore proof and a fresh identity and shutdown check, use the following **migration** in a new private working directory. This command changes the target. Use the same absolute paths and the same method as the preflight.
 
-Fill [082 scorecard](../labs/acceptance/082-upgrade-acceptance-scorecard.csv) with UTC timestamps and evidence. Restore the disposable source from backup to prove recoverability. Remove lab clusters only after evidence is preserved.
+~~~bash
+set -eu
+umask 077
+work=$(mktemp -d)
+cd "$work"
+"${NEW_BIN:?}/pg_upgrade" --copy --old-bindir="${OLD_BIN:?}" --new-bindir="$NEW_BIN" \
+  --old-datadir="${OLD_DATA:?}" --new-datadir="${NEW_DATA:?}" \
+  --old-port=55417 --new-port=55418 --socketdir="$work"
+~~~
 
-**Runtime:** pending; do not mark pg_upgrade or rollback PASS without execution.
+On failure keep the target isolated, retain diagnostics and reconstruct a clean target for retry. Leave old-cluster deletion scripts untouched. Review generated actions and configuration before starting the upgraded server on the isolated route. Complete required rebuilds and extension tasks before using affected objects. Follow the emitted statistics instructions and investigate collation drift before refreshing metadata.
+
+## 5. Verify service and recovery
+
+Repeat the inventory. Compare application keys, critical totals, sequences, privileges, TLS, RLS, prepared queries, plans and latency against the source. Verify slots, subscribers, replica rebuilds, archive retrieval, monitoring and a fresh target backup restored independently. A disposable test write on the target still creates a divergence to document. Track the freeze, last source acknowledgment, target startup, first target write, sustained application recovery and redundancy restoration in UTC.
+
+Rehearse two separate branches from fresh copies. Before target business writes, isolate the copy-mode target and verify the unchanged source alone can resume service. After target writes, keep the source fenced. Restore a separate target backup and replay through a known target-only marker or execute a supported reverse migration. Reconcile all acknowledged IDs and record any missing or ambiguous outcomes. An old backup alone cannot prove recovery of target-era writes.
+
+## 6. Score and retire
+
+Complete the [scorecard](acceptance/082-upgrade-acceptance-scorecard.csv). Record evidence and owners for each gate. Treat alternative transfer modes as tabletop cases unless rehearsed separately with their exact flags. Preserve failed attempts, remediation and retest evidence. Leave skipped controls NOT VERIFIED. Retire lab resources through the provisioning system after signoff.
