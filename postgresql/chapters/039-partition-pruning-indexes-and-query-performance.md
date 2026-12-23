@@ -1,6 +1,6 @@
 # Chapter 039 — Partition Pruning, Indexes and Query Performance
 
-**Audience:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status:** Authored; runtime verification pending
+**Audience:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status** — Static review complete. Runtime verification pending
 
 ## 1. Objectives
 
@@ -8,7 +8,7 @@ Distinguish plan-time pruning from execution-time pruning; interpret `EXPLAIN (A
 
 ## 2. Pruning is not indexing
 
-Partition pruning excludes partitions whose bounds cannot satisfy the query. It is driven by partition constraints and the partition key, not by index existence. Indexes determine access paths *within* remaining partitions. A query can prune correctly but still scan millions of qualifying rows, and an indexed query may still be slow due to heap fetches, poor selectivity, cache misses or planning overhead.
+Partition pruning excludes partitions whose bounds cannot satisfy the query. PostgreSQL compares eligible predicates with declarative partition bounds. Constraint exclusion is a separate plan-time optimization that can use CHECK constraints. Indexes determine access paths *within* remaining partitions. A query can prune correctly but still scan millions of qualifying rows, and an indexed query may still be slow due to heap fetches, poor selectivity, cache misses or planning overhead.
 
 ```text
 Query predicate on event_time
@@ -24,58 +24,71 @@ Query predicate on event_time
 
 ## 3. Plan-time and execution-time pruning
 
-**Plan-time:** constant bounds allow irrelevant child relations to be omitted when the plan is built.
+The following examples use the lab schema inside its transaction. The runner rolls the fixture back when it exits. Use the recorded output for review.
 
-**Execution-time:** parameter values available at executor initialization or during nested-loop execution can remove subplans later. In `EXPLAIN`, inspect `Subplans Removed`, child nodes shown as `(never executed)`, and `loops` differences. The absence of a child in a plan can mean it was pruned at planning time. Do not infer failure from a generic plan that lists multiple children without reading actual execution statistics.
+| Stage | Evidence | Interpretation |
+|---|---|---|
+| Planning | Constant bounds and unrelated children absent | Compare against the partition inventory and a control query. |
+| Executor initialization | Subplans Removed on an Append-like node | Startup parameters enabled pruning. Removed children may be absent from the displayed plan. |
+| Repeated execution | Different child loop counts under changing parameter values | Inspect each loop and the supplying join. A branch with zero loops received no work. |
+
+A LIMIT, an empty outer input or another early stop can also leave branches unexecuted. The lab uses unlimited projections to check partition coverage and a separate top-20 query to study ordered access.
 
 ```sql
 EXPLAIN (ANALYZE, BUFFERS, SETTINGS)
-SELECT count(*) FROM ch039.events
+SELECT event_id FROM ch039.events
 WHERE event_time >= timestamptz '2026-02-01 00:00:00+00'
   AND event_time < timestamptz '2026-03-01 00:00:00+00';
 
 EXPLAIN (ANALYZE, BUFFERS, SETTINGS)
-SELECT count(*) FROM ch039.events WHERE tenant_id=42;
+SELECT event_id FROM ch039.events WHERE tenant_id=42;
 ```
 
-The first query can prune to February. The second lacks the partition key and may scan every month, even when tenant indexes exist.
+The first query can prune to February and still choose a sequential scan because the full month qualifies. The second lacks a time bound. Tenant 42 has rows in all three leaves, so the full-result query needs all three. A local index can reduce the work within each leaf. Projecting IDs makes root Actual Rows directly comparable with qualifying events. With count(*), the final aggregate would emit one row.
 
 ## 4. Prepared statements and plan caching
 
-Prepared queries may use custom plans or generic plans depending on PostgreSQL's plan-cache decisions. Generic plans can still benefit from execution-time partition pruning. To compare explicitly in a lab:
+A custom plan can use current bind values when planning. A generic plan is reusable and can prune at execution. For a parameterized statement in PostgreSQL 18 auto mode, the first five executions normally use custom plans. PostgreSQL then compares their average estimated cost with the generic alternative. This cost comparison does not measure client latency.
 
-```sql
-SET plan_cache_mode = force_custom_plan;
+The plan_cache_mode setting applies when executing a cached statement. Use one session and one prepared statement. Inside the lab transaction, SET LOCAL bounds the diagnostic settings to that transaction.
+
+~~~sql
 PREPARE monthly(timestamptz,timestamptz) AS
-SELECT count(*) FROM ch039.events WHERE event_time >= $1 AND event_time < $2;
-EXPLAIN (ANALYZE, BUFFERS) EXECUTE monthly('2026-02-01+00','2026-03-01+00');
-DEALLOCATE monthly;
+SELECT event_id FROM ch039.events WHERE event_time >= $1 AND event_time < $2;
 
-SET plan_cache_mode = force_generic_plan;
-PREPARE monthly(timestamptz,timestamptz) AS
-SELECT count(*) FROM ch039.events WHERE event_time >= $1 AND event_time < $2;
-EXPLAIN (ANALYZE, BUFFERS) EXECUTE monthly('2026-02-01+00','2026-03-01+00');
-DEALLOCATE monthly;
-RESET plan_cache_mode;
-```
+SET LOCAL plan_cache_mode = force_custom_plan;
+EXPLAIN (ANALYZE, BUFFERS, SETTINGS, TIMING OFF)
+EXECUTE monthly('2026-02-01 00:00:00+00','2026-03-01 00:00:00+00');
 
-Interpret the *actual* plan and runtime; forced modes are diagnostic experiments, not blanket production tuning recommendations.
+SET LOCAL plan_cache_mode = force_generic_plan;
+EXPLAIN (ANALYZE, BUFFERS, SETTINGS, TIMING OFF)
+EXECUTE monthly('2026-02-01 00:00:00+00','2026-03-01 00:00:00+00');
+EXPLAIN (ANALYZE, BUFFERS, SETTINGS, TIMING OFF)
+EXECUTE monthly('2026-01-01 00:00:00+00','2026-02-01 00:00:00+00');
+
+SELECT name, custom_plans, generic_plans
+FROM pg_prepared_statements WHERE name='monthly';
+DEALLOCATE monthly;
+SET LOCAL plan_cache_mode = auto;
+~~~
+
+The counters record how often each kind of plan was chosen in this session. They cannot establish whether pruning occurred. Match the February plans first, then inspect whether January parameters change the executed leaf. A generic plan's first execution can include plan construction. Compare repeated executions under representative parameter distributions before recommending a change. EXPLAIN with GENERIC_PLAN alone shows a hypothetical parameterized plan and cannot be combined with ANALYZE.
 
 ## 5. Index design on partitioned tables
 
-A parent `CREATE INDEX` defines a partitioned index and creates matching physical indexes on existing leaf partitions. PostgreSQL has no general-purpose global index spanning all partitions. Choose local index key order from workload predicates, selectivity and ORDER BY. Examples:
+A recursive parent `CREATE INDEX` defines a partitioned index, attaches equivalent existing indexes and builds missing ones on leaves. PostgreSQL has no general-purpose global index spanning all partitions. Choose local index key order from workload predicates, selectivity and ORDER BY. Examples:
 
 ```sql
 CREATE INDEX events_tenant_time_idx ON ch039.events(tenant_id,event_time DESC);
 ```
 
-A query with tenant and bounded time filters may use a local index scan. A time-only query may prefer sequential scans if most rows in the selected month qualify. Avoid creating every conceivable index on every partition: each index adds storage, WAL, write amplification and maintenance cost.
+With tenant_id fixed by equality, this index can supply rows in descending event_time order and may allow an early stop for LIMIT 20. The index lacks event_id, so this projection requires heap access if PostgreSQL chooses that index. For production timestamps with ties, define a deterministic tie-breaker and evaluate the matching key order. The fixture uses distinct timestamps. A time-only query may prefer sequential scans if most rows in the selected month qualify. Avoid creating every conceivable index on every partition: each index adds storage, WAL, write amplification and maintenance cost.
 
 For large existing partition hierarchies, building an index concurrently on the partitioned parent is not generally supported directly. A documented operational pattern is to create an invalid parent index with `ON ONLY`, build matching child indexes concurrently, and attach them; review PostgreSQL 18 restrictions and exact DDL in a change plan.
 
 ## 6. Statistics, skew and planning overhead
 
-Collect per-leaf stats and parent statistics. Changes to child partitions do not guarantee timely automatic ANALYZE of the partitioned parent. For skewed tenant/date distributions, inspect extended statistics and row estimate errors where applicable.
+Autovacuum processes leaves but does not analyze the partitioned parent. Schedule manual parent ANALYZE after substantial membership or distribution changes. By default this samples the hierarchy and recursively processes partitions. ANALYZE ONLY skips recursive child updates. For skewed tenant/date distributions, inspect extended statistics and row estimate errors where applicable.
 
 ```sql
 ANALYZE ch039.events;
@@ -86,6 +99,8 @@ WHERE relid='ch039.events'::regclass
    OR relid IN (SELECT inhrelid FROM pg_inherits
                 WHERE inhparent='ch039.events'::regclass);
 ```
+
+A missing timestamp inside the fixture transaction can reflect statistics publication lag. Compare estimates with actual rows on the same query before and after the refresh. Do not sum inclusive parent and child buffers. Shared reads can be satisfied from the OS cache.
 
 Track `Planning Time`, `Execution Time`, buffers, rows removed by filter, estimated vs actual rows, and leaf count. Too many partitions can increase catalog, lock, memory and planning overhead even when pruning works.
 
@@ -116,7 +131,7 @@ Avoid forcing planner settings globally or adding indexes without measured benef
 
 [Chapter 039 lab](../labs/039-partition-pruning-indexes-and-query-performance-lab.md) compares bounded/unbounded predicates, local index behavior, forced generic/custom plans, and statistics refresh. It does not alter production planner settings.
 
-**Pass:** explain plan-time vs execution-time pruning, capture actual child scans and buffers, compare local index paths, and justify a safe optimization with a rollback plan. **Validation:** authored; PostgreSQL 18 runtime pending.
+**Pass:** explain plan-time vs execution-time pruning, capture actual child scans and buffers, compare local index paths, and justify a safe optimization with a rollback plan. **Validation** — PostgreSQL 18 references and offline checks reviewed. Live plans and timing remain pending.
 
 ## Official references
 
@@ -125,5 +140,10 @@ Avoid forcing planner settings globally or adding indexes without measured benef
 - [Planner configuration](https://www.postgresql.org/docs/18/runtime-config-query.html)
 - [PREPARE](https://www.postgresql.org/docs/18/sql-prepare.html)
 - [Statistics](https://www.postgresql.org/docs/18/planner-stats.html)
+
+- [ANALYZE](https://www.postgresql.org/docs/18/sql-analyze.html)
+- [Partitioned index creation](https://www.postgresql.org/docs/18/sql-createindex.html)
+- [Prepared statement counters](https://www.postgresql.org/docs/18/view-pg-prepared-statements.html)
+- [Partition tree functions](https://www.postgresql.org/docs/18/functions-admin.html)
 
 **Next:** Chapter 040 — Partition Lifecycle, Retention and Recovery Project.
