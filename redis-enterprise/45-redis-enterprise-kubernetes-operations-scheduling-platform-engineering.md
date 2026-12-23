@@ -1,6 +1,6 @@
 # Chapter 45 --- Redis Enterprise Kubernetes Operations, Scheduling & Platform Engineering
 
-**Status:** Canonical\
+**Status:** Documentation reviewed — live Kubernetes validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
 **Part:** Part 7 --- Platform, Kubernetes & Cloud Operations\
 **Level:** Advanced → Production Kubernetes Platform Engineering\
@@ -19,30 +19,14 @@ injection, troubleshooting, runbooks, and production acceptance
 Running Redis Enterprise on Kubernetes introduces an additional control
 plane between Redis and the infrastructure.
 
-The operational model becomes:
+Separate two paths when investigating an outage.
 
-``` text
-application
-    |
-    v
-Redis database
-    |
-    v
-Redis Enterprise
-    |
-    v
-Redis Enterprise Kubernetes operator
-    |
-    v
-Kubernetes scheduler/controllers
-    |
-    v
-nodes + network + storage
-```
+- **Data path.** Clients resolve a database endpoint and connect to a Redis proxy that routes requests to shards. Check the actual Service, external routing and TLS configuration.
+- **Control path.** The operator watches custom resources, reconciles desired state and manages dependent objects. Kubernetes schedules pods and coordinates networking and storage. An operator outage can delay repairs while existing client traffic continues.
 
 A Redis incident can therefore originate from:
 
-``` text
+```text
 Redis
 Kubernetes
 node
@@ -81,7 +65,7 @@ Do not troubleshoot Redis on Kubernetes as if Kubernetes does not exist.
 
 Always consider both layers:
 
-``` text
+```text
 Redis health
 +
 Kubernetes health
@@ -95,7 +79,7 @@ Kubernetes health
 
 A Redis Enterprise Kubernetes deployment can include:
 
-``` text
+```text
 Redis Enterprise operator
 Redis Enterprise cluster resources
 Redis Enterprise database resources
@@ -121,7 +105,7 @@ resources.
 
 Conceptually:
 
-``` text
+```text
 desired custom resource
        |
        v
@@ -141,13 +125,15 @@ Manual changes to operator-managed resources may be reverted.
 
 Before modifying a generated Kubernetes object, determine whether:
 
-``` text
+```text
 operator owns it
 GitOps owns it
 platform automation owns it
 ```
 
 Change the authoritative source instead of fighting reconciliation.
+
+A RedisEnterpriseCluster (REC) describes the Redis cluster. A RedisEnterpriseDatabase (REDB) describes a database managed through the database controller. A Redis node pod can host multiple shards. Map the pod to its Kubernetes worker and map shards to Redis nodes separately. Deleting a managed REDB can delete its database. Exclude these objects from routine lab cleanup and unreviewed GitOps pruning.
 
 ------------------------------------------------------------------------
 
@@ -157,7 +143,7 @@ Change the authoritative source instead of fighting reconciliation.
 
 Maintain:
 
-``` text
+```text
 Kubernetes version
 Redis Enterprise operator version
 Redis Enterprise version
@@ -176,7 +162,7 @@ monitoring integration
 Before upgrade or platform maintenance, validate the exact supported
 compatibility matrix for:
 
-``` text
+```text
 Kubernetes
 operator
 Redis Enterprise
@@ -185,25 +171,50 @@ CRDs
 
 Do not assume the newest versions are mutually compatible.
 
+Distinguish Kubernetes API versions served by the custom resource definition (CRD) from its storage version and the operator image release. Compare the installed operator image digest and CRD schema to the release bundle. A resource short name alone cannot establish support.
+
 ------------------------------------------------------------------------
 
 # Part 6 --- CRD Discovery
 
 ## 8. Lab Commands
 
-Inspect Redis-related CRDs:
+Use a fresh Bash shell with a trusted kubeconfig. Replace the sample values with approved lab identifiers. Confirm the context, cluster server and user against the lab inventory before querying. Run each block separately and stop on errors. Cluster-wide listings require additional authorization. If restricted, use a platform-provided inventory and namespace-scoped queries. Never paste raw logs, events or descriptions into a ticket without redaction.
 
-``` bash
-kubectl get crd | grep -i redis
+```bash
+set -o pipefail
+ctx=redis-training
+ns=redis-lab
+opns=redis-lab
+appns=app-lab
+kubectl config get-contexts "$ctx"
+k() { kubectl --context="${ctx:?}" --request-timeout=15s "$@"; }
+k config view --minify -o jsonpath='{.clusters[0].cluster.server}{"\n"}'
 ```
 
-Describe a CRD:
+After confirmation, discover CRDs and use the exact names returned. The following examples assume standard Redis resource names.
 
-``` bash
-kubectl describe crd <redis-crd-name>
+```bash
+k get crd | grep -i redis
 ```
 
-Use the actual CRD names installed in your cluster.
+```bash
+crd=redisenterpriseclusters.app.redislabs.com
+k get crd "$crd" -o 'custom-columns=NAME:.metadata.name,VERSIONS:.spec.versions[*].name,SERVED:.spec.versions[*].served,STORAGE:.spec.versions[*].storage'
+```
+
+Set the following example names as you identify objects. Refresh them whenever a pod or volume changes. Use the application-facing Service and its actual namespace.
+
+```bash
+pod=rec-lab-0
+container=redis-enterprise-node
+node=lab-worker-1
+pvc=lab-claim
+pv=lab-volume
+pdb=lab-budget
+service=lab-db
+svcns=redis-lab
+```
 
 ------------------------------------------------------------------------
 
@@ -211,14 +222,12 @@ Use the actual CRD names installed in your cluster.
 
 ## 9. Locate
 
-Examples:
+Use the operator installation record to identify its namespace. Verify the deployment image, available replicas and recent events. A name filter may miss a renamed deployment.
 
-``` bash
-kubectl get deployments -A | grep -i redis
-kubectl get pods -A | grep -i redis
+```bash
+k get deployments -n "$opns" -o wide
+k get pods -n "$opns" -o wide
 ```
-
-Do not assume a namespace; discover it.
 
 ------------------------------------------------------------------------
 
@@ -228,12 +237,23 @@ Do not assume a namespace; discover it.
 
 Use:
 
-``` bash
-kubectl api-resources | grep -i redis
+```bash
+k api-resources | grep -i redis
 ```
 
 Then inspect the exact custom resources installed by your Redis
 Enterprise operator.
+
+Where discovery lists the REC and REDB aliases, check each resource in its own watched namespace. Use the fully qualified resource names if aliases are ambiguous.
+
+```bash
+dbns=redis-lab
+k get rec -n "$ns"
+k get redb -n "$dbns"
+k explain redisenterprisecluster.spec
+```
+
+Compare desired and reported state, conditions where exposed, and operator events. A missing resource can indicate a wrong namespace, disabled controller or uninstalled CRD. Treat Forbidden as an access issue.
 
 ------------------------------------------------------------------------
 
@@ -243,7 +263,7 @@ Enterprise operator.
 
 Document:
 
-``` text
+```text
 operator namespace
 Redis Enterprise namespace
 application namespaces
@@ -260,13 +280,13 @@ troubleshooting.
 
 ## 12. Commands
 
-``` bash
-kubectl get pods -n <namespace> -o wide
+```bash
+k get pods -n "$ns" -o wide
 ```
 
 Record:
 
-``` text
+```text
 pod
 node
 status
@@ -281,14 +301,14 @@ age
 
 ## 13. Commands
 
-``` bash
-kubectl get nodes -o wide
-kubectl describe node <node>
+```bash
+k get nodes -o wide
+k describe node "$node"
 ```
 
 Inspect:
 
-``` text
+```text
 capacity
 allocatable
 conditions
@@ -304,7 +324,7 @@ taints
 
 Pod placement can depend on:
 
-``` text
+```text
 resource requests
 node selectors
 node affinity
@@ -322,7 +342,7 @@ volume topology
 
 Labels can identify:
 
-``` text
+```text
 node pool
 zone
 instance class
@@ -332,8 +352,8 @@ dedicated workload
 
 Example inspection:
 
-``` bash
-kubectl get nodes --show-labels
+```bash
+k get nodes --show-labels
 ```
 
 ------------------------------------------------------------------------
@@ -354,7 +374,7 @@ Too-restrictive selectors can leave pods Pending.
 
 Affinity can express:
 
-``` text
+```text
 required placement
 preferred placement
 ```
@@ -372,6 +392,8 @@ share the same failure domain.
 
 But overly strict anti-affinity can block scheduling during maintenance.
 
+For versions following the linked Redis node selection guide, REC node pods from the same cluster normally occupy different workers. Inspect the effective pod rules. A three-pod cluster on three workers may need a fourth eligible worker to replace a pod during a drain.
+
 ------------------------------------------------------------------------
 
 # Part 17 --- Topology Spread
@@ -380,7 +402,7 @@ But overly strict anti-affinity can block scheduling during maintenance.
 
 Spread critical pods across:
 
-``` text
+```text
 nodes
 zones
 failure domains
@@ -389,19 +411,19 @@ failure domains
 where supported by the Redis Enterprise architecture and Kubernetes
 design.
 
+For REC rack awareness, check the installed schema for `spec.rackAwarenessNodeLabel`. Every eligible worker needs the selected label, commonly `topology.kubernetes.io/zone`. Missing labels can prevent reconciliation. Verify any explicit anti-affinity topology key matches the rack label. Check actual primary and replica shard distribution again after restarts. Pod spread alone cannot prove shard separation.
+
 ------------------------------------------------------------------------
 
 # Part 18 --- Taints
 
 ## 20. Dedicated Nodes
 
-Inspect:
-
-``` bash
-kubectl describe node <node> | grep -A5 Taints
+```bash
+k get node "$node" -o jsonpath='{.spec.taints}{"\n"}'
 ```
 
-Taints prevent pods without matching tolerations from scheduling.
+An unmatched NoSchedule taint blocks ordinary new scheduling. PreferNoSchedule is a soft preference. NoExecute can also evict existing pods that lack a matching toleration or whose toleration expires. Verify the deployed REC schema before configuring `spec.podTolerations`.
 
 ------------------------------------------------------------------------
 
@@ -423,7 +445,7 @@ Combine with appropriate placement rules when required.
 
 Possible advantages:
 
-``` text
+```text
 resource isolation
 predictable CPU/memory
 controlled maintenance
@@ -442,9 +464,19 @@ CPU/memory requests influence scheduling.
 
 If requests exceed available allocatable capacity:
 
-``` text
+```text
 pod -> Pending
 ```
+
+Check each eligible worker separately. Subtract existing scheduled requests from allocatable resources and compare with the incoming pod’s effective requests, including applicable init containers, sidecars and overhead. Current utilization alone is insufficient.
+
+| Candidate worker | Free requested CPU capacity | Free requested memory capacity | Volume zone | Result for 4 CPU and 12 GiB, zone A only |
+|---|---:|---:|---|---|
+| A1 | 6 | 8 GiB | A | Insufficient memory |
+| A2 | 2 | 16 GiB | A | Insufficient CPU |
+| B1 | 8 | 32 GiB | B | Volume cannot attach here |
+
+Even though zone A has 8 CPU and 24 GiB free in aggregate, no single worker fits. Provide a matching worker in zone A and recheck affinity, taints, attachment limits and Redis redundancy before maintenance.
 
 ------------------------------------------------------------------------
 
@@ -470,7 +502,7 @@ limit.
 
 Redis memory planning must include:
 
-``` text
+```text
 dataset
 process overhead
 buffers
@@ -487,18 +519,20 @@ operational headroom
 
 Check:
 
-``` bash
-kubectl describe pod <pod> -n <namespace>
+```bash
+k describe pod "$pod" -n "$ns"
 ```
 
 and:
 
-``` bash
-kubectl get pod <pod> -n <namespace> \
+```bash
+k get pod "$pod" -n "$ns" \
   -o jsonpath='{.status.containerStatuses[*].lastState}'
 ```
 
 Correlate with memory metrics.
+
+Check the affected container’s current and previous termination reason, node kernel events and memory usage near the failure. Exit code 137 alone cannot identify an out-of-memory kill. A kubelet node-pressure eviction can instead terminate the whole pod.
 
 ------------------------------------------------------------------------
 
@@ -508,13 +542,13 @@ Correlate with memory metrics.
 
 Inspect:
 
-``` bash
-kubectl describe node <node>
+```bash
+k describe node "$node"
 ```
 
 Look for:
 
-``` text
+```text
 MemoryPressure
 DiskPressure
 PIDPressure
@@ -531,9 +565,9 @@ configured.
 
 Kubernetes pod eviction is not Redis key eviction.
 
-``` text
+```text
 Redis eviction      -> keys removed due to Redis memory policy
-Kubernetes eviction -> pod removed due to node/platform pressure
+Kubernetes eviction -> pod removed during disruption or under pressure
 ```
 
 Do not confuse the two during incidents.
@@ -546,7 +580,7 @@ Do not confuse the two during incidents.
 
 Where persistent volumes are used, inventory:
 
-``` text
+```text
 StorageClass
 PVC
 PV
@@ -563,9 +597,9 @@ reclaim policy
 
 ## 30. Commands
 
-``` bash
-kubectl get pvc -n <namespace>
-kubectl describe pvc <pvc> -n <namespace>
+```bash
+k get pvc -n "$ns"
+k describe pvc "$pvc" -n "$ns"
 ```
 
 ------------------------------------------------------------------------
@@ -574,9 +608,9 @@ kubectl describe pvc <pvc> -n <namespace>
 
 ## 31. Commands
 
-``` bash
-kubectl get pv
-kubectl describe pv <pv>
+```bash
+k get pv
+k describe pv "$pv"
 ```
 
 Understand the relationship between Redis data, PVCs, and infrastructure
@@ -593,7 +627,7 @@ bottlenecks.
 
 Monitor:
 
-``` text
+```text
 latency
 IOPS
 throughput
@@ -614,6 +648,8 @@ A volume may constrain which zone/node can host a pod.
 During rescheduling, check volume topology before assuming scheduler
 failure.
 
+Check the bound PV’s node affinity. For supported drivers, a StorageClass using WaitForFirstConsumer can delay binding until pod placement constraints are known. A Pending claim may therefore be expected. This setting does not relocate an existing bound volume.
+
 ------------------------------------------------------------------------
 
 # Part 32 --- Reclaim Policy
@@ -622,7 +658,7 @@ failure.
 
 Know whether the StorageClass/PV policy is:
 
-``` text
+```text
 Retain
 Delete
 ```
@@ -630,6 +666,8 @@ Delete
 or another supported behavior.
 
 Never discover data-destruction semantics during an incident.
+
+Read the actual PV reclaim policy before changing a claim. Delete can remove the backing disk. Retain leaves manual recovery and disposal work. Never delete a claim to clear a mount error.
 
 ------------------------------------------------------------------------
 
@@ -641,24 +679,28 @@ PDBs can limit simultaneous voluntary disruption.
 
 They do not guarantee application availability by themselves.
 
+A PodDisruptionBudget (PDB) constrains voluntary evictions through the Eviction API. Direct deletion, workload-controller rollouts and kubelet pressure evictions can bypass this protection. A PDB cannot prevent a worker crash. Check every affected workload on the node.
+
 ------------------------------------------------------------------------
 
 # Part 34 --- PDB Inspection
 
 ## 36. Command
 
-``` bash
-kubectl get pdb -A
-kubectl describe pdb <pdb> -n <namespace>
+```bash
+k get pdb -n "$ns"
+k describe pdb "$pdb" -n "$ns"
 ```
 
 Understand:
 
-``` text
+```text
 minAvailable
 maxUnavailable
 disruptionsAllowed
 ```
+
+Match the selector to pod labels. A budget specifies either minAvailable or maxUnavailable. Compare status.observedGeneration with metadata.generation and check currentHealthy, desiredHealthy and disruptionsAllowed. For three healthy pods and minAvailable of two, one healthy eviction may be allowed. With one already unavailable, expect no further healthy eviction. Use live status and inspect unhealthyPodEvictionPolicy for unhealthy pods. Missing or stale status requires investigation.
 
 ------------------------------------------------------------------------
 
@@ -678,7 +720,7 @@ That can be correct protection, not an error.
 
 Before maintenance:
 
-``` text
+```text
 Redis health
 replication/redundancy
 capacity
@@ -698,19 +740,15 @@ Avoid overriding disruption protections merely to make a drain complete.
 
 Understand Redis Enterprise maintenance guidance first.
 
+Do not bypass the Eviction API with --disable-eviction. The --force flag concerns unmanaged pods and does not override a PDB. Review DaemonSets and local storage separately. Stop on a blocked eviction, lost redundancy, failed volume attachment or breach of the approved client error or latency limit. Keep the next node untouched.
+
 ------------------------------------------------------------------------
 
 # Part 38 --- Cordon
 
 ## 40. Purpose
 
-``` bash
-kubectl cordon <node>
-```
-
-prevents new scheduling on a node.
-
-Cordon does not evict existing pods.
+Cordon marks a node unschedulable for ordinary placements. Existing pods stay in place. DaemonSets, pods tolerating the unschedulable taint and direct node bindings can be exceptions. Record the node UID and initial scheduling state before maintenance.
 
 ------------------------------------------------------------------------
 
@@ -718,11 +756,7 @@ Cordon does not evict existing pods.
 
 ## 41. After Maintenance
 
-``` bash
-kubectl uncordon <node>
-```
-
-Then validate node and Redis health.
+Only the responsible maintenance owner should restore scheduling after checking node readiness, storage, networking and concurrent work. Keep any pre-existing cordon intact. Verify Redis health, placement, replication and client signals before advancing.
 
 ------------------------------------------------------------------------
 
@@ -732,7 +766,7 @@ Then validate node and Redis health.
 
 When a node fails, investigate:
 
-``` text
+```text
 Redis failover
 pod rescheduling
 volume availability
@@ -766,7 +800,7 @@ redundancy is actually distributed across intended zones.
 
 The remaining nodes must have enough:
 
-``` text
+```text
 CPU
 memory
 network
@@ -796,7 +830,7 @@ Node-pool scale-down can cause disruption.
 
 Validate:
 
-``` text
+```text
 PDB
 Redis topology
 persistent volume placement
@@ -812,7 +846,7 @@ failure domains
 
 Application HPA can dramatically increase Redis:
 
-``` text
+```text
 connections
 ops/sec
 network
@@ -837,14 +871,14 @@ Do not treat Redis pods like a generic stateless Deployment.
 
 ## 50. Inspect
 
-``` bash
-kubectl get svc -n <namespace>
-kubectl describe svc <service> -n <namespace>
+```bash
+k get svc -n "$svcns"
+k describe svc "$service" -n "$svcns"
 ```
 
 Check:
 
-``` text
+```text
 type
 cluster IP
 ports
@@ -858,10 +892,16 @@ endpoints
 
 ## 51. Validate
 
-Use the current Kubernetes API resources appropriate to the cluster to
-inspect service endpoints.
+For a Service backed by EndpointSlices, inspect all slices and compare the Service port, target port, address type, ready and terminating conditions with the expected backends.
 
-Confirm traffic is routed to healthy Redis Enterprise components.
+```bash
+k get endpointslices.discovery.k8s.io -n "$svcns" \
+  -l "kubernetes.io/service-name=$service" -o wide
+k describe endpointslices.discovery.k8s.io -n "$svcns" \
+  -l "kubernetes.io/service-name=$service"
+```
+
+Missing ready addresses can indicate a selector mismatch or failed readiness checks. Inspect publishNotReadyAddresses before interpreting readiness. ExternalName Services rely on DNS aliases and normally have no backing slices.
 
 ------------------------------------------------------------------------
 
@@ -869,23 +909,13 @@ Confirm traffic is routed to healthy Redis Enterprise components.
 
 ## 52. Troubleshooting
 
-From an approved diagnostic pod:
+Inside an approved diagnostic container with the same DNS settings and relevant policy labels as the application, set the actual Service name and namespace. This example assumes the cluster DNS search path.
 
-``` bash
-nslookup <redis-service>
+```bash
+nslookup lab-db.redis-lab
 ```
 
-or another available DNS tool.
-
-Check:
-
-``` text
-name
-namespace
-search domain
-CoreDNS
-network policy
-```
+For failures, inspect the resolver search list, cluster domain, DNS service and permitted DNS traffic. A successful lookup does not verify the destination port, TLS certificate or authentication.
 
 ------------------------------------------------------------------------
 
@@ -893,13 +923,12 @@ network policy
 
 ## 53. Security
 
-Inspect:
-
-``` bash
-kubectl get networkpolicy -A
+```bash
+k get networkpolicy -n "$appns"
+k get networkpolicy -n "$ns"
 ```
 
-A new NetworkPolicy can look like a Redis outage to applications.
+Confirm the network plugin enforces NetworkPolicy. Inspect policies selecting the source pod for egress and destination pod for ingress in their actual namespaces. Both directions must permit the flow when isolated. Within each direction, matching allow rules combine. Adding a default-deny policy cannot cancel an existing allow. Include DNS and any proxy path in the investigation.
 
 ------------------------------------------------------------------------
 
@@ -909,7 +938,7 @@ A new NetworkPolicy can look like a Redis outage to applications.
 
 Use an approved diagnostic container and test:
 
-``` text
+```text
 DNS
 TCP connection
 TLS
@@ -917,6 +946,8 @@ Redis authentication
 ```
 
 in that order.
+
+Use the actual database endpoint, expected hostname, trusted CA and a least-privilege test identity. Keep credentials out of shell arguments and logs. Separate a TLS validation error, failed authentication and an authenticated ACL denial. A successful PING only verifies that operation.
 
 ------------------------------------------------------------------------
 
@@ -927,7 +958,7 @@ in that order.
 When Kubernetes Secrets or external secret controllers deliver TLS
 material, validate:
 
-``` text
+```text
 secret updated
 pod/operator reload behavior
 client trust
@@ -942,7 +973,7 @@ certificate actually served
 
 If an external secret provider fails:
 
-``` text
+```text
 existing secret may remain
 new pod may fail
 rotation may fail
@@ -982,6 +1013,8 @@ Admission controllers/policies can reject Redis Enterprise resources.
 
 Check events when creation/update unexpectedly fails.
 
+Capture the API rejection and parent controller events. A rejected creation may leave no pod object to describe.
+
 ------------------------------------------------------------------------
 
 # Part 58 --- Pod Security
@@ -990,7 +1023,7 @@ Check events when creation/update unexpectedly fails.
 
 Pod-security controls can affect:
 
-``` text
+```text
 user/group
 capabilities
 volumes
@@ -1005,14 +1038,14 @@ Validate operator compatibility before enforcement changes.
 
 ## 61. Essential
 
-``` bash
-kubectl get events -n <namespace> \
-  --sort-by='.lastTimestamp'
+```bash
+k get events -n "$ns" \
+  --sort-by='.metadata.creationTimestamp'
 ```
 
 Events can reveal:
 
-``` text
+```text
 FailedScheduling
 FailedMount
 BackOff
@@ -1020,19 +1053,21 @@ Unhealthy
 Evicted
 ```
 
+Sorting by creation time helps locate initial events. Repeated events may be aggregated. Check the latest observation and count against timestamped logs. Events expire, so absence of an event cannot rule out failure.
+
 ------------------------------------------------------------------------
 
 # Part 60 --- Describe Pod
 
 ## 62. First-Line Tool
 
-``` bash
-kubectl describe pod <pod> -n <namespace>
+```bash
+k describe pod "$pod" -n "$ns"
 ```
 
 Review:
 
-``` text
+```text
 state
 last state
 readiness
@@ -1048,16 +1083,18 @@ events
 
 ## 63. Current
 
-``` bash
-kubectl logs <pod> -n <namespace> -c <container>
+```bash
+k logs "$pod" -n "$ns" -c "$container" --timestamps --since=15m --tail=200
 ```
 
 For a restarted container:
 
-``` bash
-kubectl logs <pod> -n <namespace> \
-  -c <container> --previous
+```bash
+k logs "$pod" -n "$ns" \
+  -c "$container" --timestamps --since=15m --tail=200 --previous
 ```
+
+Previous logs cover the previous instance of that container in the same pod if retained. Use centralized logs for replaced pods, older failures or a longer incident window.
 
 ------------------------------------------------------------------------
 
@@ -1076,18 +1113,10 @@ Correlate by timestamp and resource.
 
 ## 65. Decision Tree
 
-``` text
-Pending
-  |
-  +-- insufficient CPU/memory?
-  +-- node selector/affinity?
-  +-- taint/toleration?
-  +-- PVC/volume topology?
-  +-- PDB/maintenance interaction?
-  +-- admission policy?
-```
-
-Start with `kubectl describe pod`.
+1. If the pod does not exist, check its parent controller, API rejection, quota, admission and operator reconciliation.
+2. If PodScheduled is false, inspect FailedScheduling events for requests, affinity, taints and volume binding. Check the individual candidate workers.
+3. If a node is assigned but the pod remains Pending, inspect init containers, sandbox creation, image pulls, secret references and mount events.
+4. During maintenance, separately inspect whether a PDB is blocking eviction of an existing pod. A PDB does not reserve capacity for a replacement.
 
 ------------------------------------------------------------------------
 
@@ -1095,7 +1124,7 @@ Start with `kubectl describe pod`.
 
 ## 66. Decision Tree
 
-``` text
+```text
 CrashLoopBackOff
   |
   +-- application/process error?
@@ -1114,7 +1143,7 @@ Check current and previous logs.
 
 ## 67. Check
 
-``` text
+```text
 image name/tag
 registry connectivity
 imagePullSecret
@@ -1128,7 +1157,7 @@ DNS
 
 ## 68. Check
 
-``` text
+```text
 PVC/PV
 CSI driver
 zone
@@ -1157,14 +1186,16 @@ Do not modify liveness/readiness probes casually to suppress failures.
 
 Fix the underlying issue or follow vendor guidance.
 
+Failed readiness normally removes a pod from ready Service traffic. Repeated startup or liveness probe failures reaching the configured threshold can trigger container restarts. Review probe timing alongside storage recovery and startup logs.
+
 ------------------------------------------------------------------------
 
 # Part 69 --- Restart Count
 
 ## 71. Trend
 
-``` bash
-kubectl get pods -n <namespace>
+```bash
+k get pods -n "$ns"
 ```
 
 A rising restart count can indicate instability even if pods are
@@ -1172,13 +1203,13 @@ currently Running.
 
 ------------------------------------------------------------------------
 
-# Part 70 --- Node CPU Pressure
+# Part 70 --- Node CPU Contention
 
 ## 72. Investigate
 
 Check:
 
-``` text
+```text
 node CPU
 pod CPU
 requests
@@ -1197,7 +1228,7 @@ Dedicated nodes may reduce noisy-neighbor risk.
 
 Check:
 
-``` text
+```text
 Redis memory
 container memory
 node memory
@@ -1216,12 +1247,12 @@ other workloads
 
 Investigate:
 
-``` text
+```text
 node filesystem
 container images
 logs
 ephemeral storage
-persistent storage
+free bytes and inodes on node or image filesystems
 ```
 
 ------------------------------------------------------------------------
@@ -1241,7 +1272,7 @@ Redis persistent volumes are healthy.
 
 Monitor:
 
-``` text
+```text
 Redis database
 Redis node/shard
 Redis Enterprise
@@ -1260,7 +1291,7 @@ network
 
 Correlate:
 
-``` text
+```text
 Redis P99
 pod restart
 node pressure
@@ -1279,7 +1310,7 @@ on one incident timeline.
 
 Examples:
 
-``` text
+```text
 Redis pod not ready
 restart spike
 Pending pod
@@ -1312,13 +1343,15 @@ Alert separately on operator health.
 
 Understand:
 
-``` text
+```text
 Redis Enterprise backup mechanism
 object storage/network dependency
 credentials
 Kubernetes secret dependency
 restore workflow
 ```
+
+Perform an isolated restore with a new target and verify application data, expiry behavior, credentials and recovery time. Never import over a serving database during a drill.
 
 ------------------------------------------------------------------------
 
@@ -1339,7 +1372,7 @@ Use supported Redis Enterprise backup/recovery procedures.
 
 DR must account for:
 
-``` text
+```text
 operator
 CRDs/manifests
 secrets
@@ -1359,7 +1392,7 @@ application routing
 
 If GitOps manages Redis Enterprise resources:
 
-``` text
+```text
 Git
   |
 controller
@@ -1391,7 +1424,7 @@ Use the approved incident procedure for reconciliation control.
 
 Treat changes to:
 
-``` text
+```text
 node pool
 storage class
 network policy
@@ -1412,7 +1445,7 @@ as Redis-impacting production changes.
 
 Before upgrading Kubernetes nodes:
 
-``` text
+```text
 verify Redis health
 verify N-1 capacity
 verify PDB
@@ -1430,7 +1463,7 @@ validate after each node
 
 Before Kubernetes control-plane/node upgrade:
 
-``` text
+```text
 check Redis operator support
 check Redis Enterprise support
 check CRD compatibility
@@ -1447,7 +1480,7 @@ Treat operator upgrades as controlled production changes.
 
 Validate:
 
-``` text
+```text
 supported source/target
 CRD changes
 Redis Enterprise compatibility
@@ -1473,18 +1506,20 @@ Use a disposable or approved nonproduction Kubernetes environment.
 
 Do not deliberately evict production Redis pods for training.
 
+Complete the context and variable setup in section 8 first. Keep observation separate from fault injection. For sections 99–106 use tabletop analysis unless you have a fully isolated, disposable environment with approved limits, a recovery owner and a tested reset path. Record the starting state and stop at the first unexpected impact. Mark skipped live exercises pending.
+
 ------------------------------------------------------------------------
 
 # Part 89 --- Lab: Discover Environment
 
 ## 91. Commands
 
-``` bash
-kubectl version
-kubectl get nodes -o wide
-kubectl get crd | grep -i redis
-kubectl api-resources | grep -i redis
-kubectl get pods -A | grep -i redis
+```bash
+k version
+k get nodes -o wide
+k get crd | grep -i redis
+k api-resources | grep -i redis
+k get pods -n "$ns" -o wide
 ```
 
 Record the actual operator and resource names.
@@ -1495,14 +1530,14 @@ Record the actual operator and resource names.
 
 ## 92. Inspect
 
-``` bash
-kubectl get pods -n <namespace> -o wide
-kubectl get nodes --show-labels
+```bash
+k get pods -n "$ns" -o wide
+k get nodes --show-labels
 ```
 
 Map each Redis Enterprise pod to:
 
-``` text
+```text
 node
 zone
 node pool
@@ -1514,13 +1549,13 @@ node pool
 
 ## 93. Inspect
 
-``` bash
-kubectl get pod <pod> -n <namespace> -o yaml
+```bash
+k get pod "$pod" -n "$ns" -o 'custom-columns=CONTAINER:.spec.containers[*].name,REQUESTS:.spec.containers[*].resources.requests,LIMITS:.spec.containers[*].resources.limits'
 ```
 
 Review container:
 
-``` text
+```text
 requests
 limits
 ```
@@ -1533,14 +1568,14 @@ Compare with node allocatable capacity.
 
 ## 94. Inspect
 
-``` bash
-kubectl get pdb -n <namespace>
-kubectl describe pdb <pdb> -n <namespace>
+```bash
+k get pdb -n "$ns"
+k describe pdb "$pdb" -n "$ns"
 ```
 
 Record:
 
-``` text
+```text
 desired healthy
 current healthy
 disruptions allowed
@@ -1552,14 +1587,14 @@ disruptions allowed
 
 ## 95. Inspect
 
-``` bash
-kubectl get pvc -n <namespace>
-kubectl get pv
+```bash
+k get pvc -n "$ns"
+k get pv
 ```
 
 Trace:
 
-``` text
+```text
 pod -> PVC -> PV -> StorageClass
 ```
 
@@ -1569,9 +1604,9 @@ pod -> PVC -> PV -> StorageClass
 
 ## 96. Inspect
 
-``` bash
-kubectl get events -n <namespace> \
-  --sort-by='.lastTimestamp'
+```bash
+k get events -n "$ns" \
+  --sort-by='.metadata.creationTimestamp'
 ```
 
 Identify normal and abnormal scheduling/storage events.
@@ -1587,7 +1622,7 @@ resolve the Redis endpoint.
 
 Verify:
 
-``` text
+```text
 DNS name
 IP
 port
@@ -1602,7 +1637,7 @@ TLS hostname
 
 Test in order:
 
-``` text
+```text
 DNS
 TCP
 TLS
@@ -1618,19 +1653,13 @@ This isolates failures quickly.
 
 ## 99. Disposable Node
 
-In a lab only:
+Observe scheduling state without changing it.
 
-``` bash
-kubectl cordon <lab-node>
+```bash
+k get node "$node" -o 'custom-columns=NAME:.metadata.name,UID:.metadata.uid,UNSCHEDULABLE:.spec.unschedulable'
 ```
 
-Verify no new pods schedule there.
-
-Then:
-
-``` bash
-kubectl uncordon <lab-node>
-```
+An absent unschedulable flag normally means false. If already cordoned or ownership is unclear, stop. In an authorized exercise have the maintenance owner cordon the disposable worker, repeat the query and verify the same UID with the flag true. Existing pods should remain. Restore the original scheduling state under section 41 after the exercise.
 
 ------------------------------------------------------------------------
 
@@ -1643,7 +1672,7 @@ rehearse a node drain.
 
 Record:
 
-``` text
+```text
 PDB behavior
 pod movement
 Redis health
@@ -1653,6 +1682,8 @@ recovery time
 ```
 
 Do not force the drain through failed safety gates.
+
+Tabletop case — three REC pods occupy three eligible workers, one per worker under required anti-affinity. One eviction is allowed, but no spare worker can attach the volume. Hold the drain until replacement placement is proven. After each move, wait for healthy shards, replication, placement and client metrics before any further eviction.
 
 ------------------------------------------------------------------------
 
@@ -1664,7 +1695,7 @@ Simulate a lab node failure through an approved mechanism.
 
 Measure:
 
-``` text
+```text
 detection
 Redis failover
 pod recovery
@@ -1679,18 +1710,15 @@ redundancy restoration
 
 ## 102. Failure Injection
 
-Create a disposable test pod with impossible resource/placement
-requirements.
+Use the three-worker fixture in section 23. Predict the rejected workers and identify the limiting resource on each. If using an existing disposable Pending pod, assign its name and namespace below.
 
-Use:
-
-``` bash
-kubectl describe pod
+```bash
+testpod=placement-demo
+testns=placement-lab
+k describe pod "$testpod" -n "$testns"
 ```
 
-to identify the scheduling reason.
-
-Do not modify Redis production resources for this test.
+Compare PodScheduled and scheduler messages to the fixture. A scheduled pod waiting for an image belongs to the startup branch in section 65.
 
 ------------------------------------------------------------------------
 
@@ -1698,18 +1726,7 @@ Do not modify Redis production resources for this test.
 
 ## 103. Disposable
 
-Use a controlled test workload/node environment to demonstrate
-Kubernetes memory pressure.
-
-Observe:
-
-``` text
-node condition
-events
-pod behavior
-```
-
-Stop before affecting shared workloads.
+Use a recorded node-pressure incident or synthetic event timeline. Compare a container that restarts with last reason OOMKilled against a pod marked Failed with reason Evicted and a node reporting MemoryPressure. Identify the affected scope, surviving replicas and first recovery check. Avoid exhausting a shared worker.
 
 ------------------------------------------------------------------------
 
@@ -1717,11 +1734,7 @@ Stop before affecting shared workloads.
 
 ## 104. Controlled
 
-Apply a lab-only policy that blocks a disposable client from Redis.
-
-Observe application failure.
-
-Restore policy and verify recovery.
+In a dedicated isolated namespace, baseline a disposable client and a separate healthy control. Verify policy enforcement and all existing allows before using an approved test policy that isolates only the test client while preserving DNS. Expect DNS success and a failed Redis TCP connection. Stop if the control fails. Restore the baseline policy, verify both clients and retain the before/after results.
 
 ------------------------------------------------------------------------
 
@@ -1733,7 +1746,7 @@ Provide an invalid lab Redis credential to a test client.
 
 Confirm:
 
-``` text
+```text
 pod runs
 network works
 Redis authentication fails
@@ -1760,7 +1773,7 @@ This distinguishes platform health from credential failure.
 
 For each record:
 
-``` text
+```text
 detection
 Redis impact
 application impact
@@ -1776,34 +1789,18 @@ prevention
 
 ## 107. Symptoms
 
-  ------------------------------------------------------------------------
-  Symptom                 Kubernetes Checks        Redis Checks
-  ----------------------- ------------------------ -----------------------
-  Pod Pending             events, resources,       topology/capacity
-                          affinity, taints, PVC    
-
-  CrashLoopBackOff        logs, previous logs,     Redis process/health
-                          OOM, secret              
-
-  App timeout             DNS, policy, service,    Redis latency/health
-                          node                     
-
-  Auth failure            secret delivery          Redis identity/ACL
-
-  High latency            node CPU, throttling,    shard CPU/P99
-                          network, storage         
-
-  Failover issue          node/pod events,         replication/topology
-                          placement                
-
-  Backup failure          secret/network/storage   backup job/status
-
-  Pod evicted             node pressure/events     redundancy/recovery
-
-  Drain blocked           PDB                      Redis maintenance state
-
-  CR not converging       operator logs/events     Redis target state
-  ------------------------------------------------------------------------
+| Symptom | Kubernetes evidence | Redis or application evidence |
+|---|---|---|
+| Pending | PodScheduled, requests, affinity, taints, PVC | Replacement capacity |
+| CrashLoopBackOff | Previous logs, termination reason, probes | Startup and recovery logs |
+| Timeout | DNS, EndpointSlices, policy, routing | Latency, connection pool |
+| Authentication failure | Secret delivery and reload | Identity and authentication error |
+| High latency | CPU throttling, storage, network | Shard CPU and client p99 |
+| Failover delay | Node events and placement | Promotion and reconnection times |
+| Backup failure | Storage access and network | Backup job result |
+| Evicted | Pod reason and node pressure | Remaining redundancy |
+| Drain blocked | Eviction response and PDB | Maintenance state |
+| CR diverges | Operator logs, admission, RBAC | Actual database state |
 
 ------------------------------------------------------------------------
 
@@ -1811,14 +1808,14 @@ prevention
 
 ## 108. Procedure
 
-``` text
+```text
 1. Describe pod.
 2. Read FailedScheduling events.
 3. Check CPU/memory availability.
 4. Check node selector/affinity.
 5. Check taints/tolerations.
 6. Check PVC/volume topology.
-7. Check admission policy.
+7. For assigned pods check startup events. For missing pods check admission.
 8. Correct authoritative configuration.
 9. Verify scheduling.
 10. Validate Redis health.
@@ -1830,7 +1827,7 @@ prevention
 
 ## 109. Procedure
 
-``` text
+```text
 1. Confirm restart count.
 2. Describe pod.
 3. Check last termination reason.
@@ -1849,18 +1846,20 @@ prevention
 
 ## 110. Procedure
 
-``` text
+```text
 1. Confirm approved maintenance.
 2. Check Redis health/redundancy.
 3. Check N-1 capacity.
 4. Check PDB/disruptions allowed.
 5. Check storage topology.
-6. Cordon node.
+6. Check UID, prior scheduling state and ownership before cordon.
 7. Drain using supported procedure.
 8. Monitor Redis/application.
-9. Complete node maintenance and uncordon.
+9. Check node readiness and restore scheduling only under section 41.
 10. Verify placement/redundancy.
 ```
+
+Apply the stop conditions in section 39. On failure, pause maintenance and engage the Redis and Kubernetes owners. Recheck volume ownership, replacement capacity and client recovery before resuming.
 
 ------------------------------------------------------------------------
 
@@ -1868,7 +1867,7 @@ prevention
 
 ## 111. Procedure
 
-``` text
+```text
 1. Confirm node failure.
 2. Confirm affected Redis pods.
 3. Check Redis failover.
@@ -1881,13 +1880,15 @@ prevention
 10. Record RTO/evidence.
 ```
 
+If a partitioned worker may still be running, confirm it is fenced before any forced replacement or storage reattachment. Escalate uncertain ownership to the storage and platform teams.
+
 ------------------------------------------------------------------------
 
 # Part 110 --- Runbook 5: Application Cannot Reach Redis
 
 ## 112. Procedure
 
-``` text
+```text
 1. Confirm application scope.
 2. Resolve Redis DNS.
 3. Test TCP path.
@@ -1906,7 +1907,7 @@ prevention
 
 ## 113. Procedure
 
-``` text
+```text
 1. Identify affected pod/PVC.
 2. Describe pod and PVC.
 3. Check PV/StorageClass.
@@ -1925,7 +1926,7 @@ prevention
 
 ## 114. Record
 
-``` text
+```text
 Cluster:
 Kubernetes version:
 Redis operator version:
@@ -1947,9 +1948,9 @@ Backup integration:
 
 ## 115. Record
 
-  Pod   Role   Node   Zone   Node Pool   PVC   Status
-  ----- ------ ------ ------ ----------- ----- --------
-                                               
+| Pod UID | Redis node | Shards and roles | Worker | Zone | Pool | PVC | Ready |
+|---|---|---|---|---|---|---|---|
+| example-uid | node-1 | shard 1 primary | worker-a | A | redis | data-a | yes |
 
 ------------------------------------------------------------------------
 
@@ -2098,7 +2099,7 @@ Backup integration:
 
 Remove only disposable Chapter 45 resources:
 
-``` text
+```text
 diagnostic pods
 test workloads
 lab NetworkPolicies
@@ -2107,17 +2108,11 @@ temporary labels/taints
 failure-injection objects
 ```
 
-Restore lab nodes:
-
-``` bash
-kubectl uncordon <lab-node>
-```
-
-if they were cordoned.
+Restore only the scheduling changes owned by this exercise. Verify the original node UID, prior state and approval under section 41. Remove only test policies after checking that baseline protections remain in effect.
 
 Verify:
 
-``` text
+```text
 nodes Ready
 Redis pods healthy
 Redis databases healthy
@@ -2125,8 +2120,7 @@ PDB healthy
 PVCs healthy
 ```
 
-Do not delete operator-managed Redis resources unless the lab
-specifically created them for disposal.
+Do not delete REC, REDB, PVC or PV objects as part of this cleanup.
 
 ------------------------------------------------------------------------
 
@@ -2147,12 +2141,11 @@ specifically created them for disposal.
 7.  Kubernetes OOM and eviction are distinct from Redis key eviction.
 8.  Persistent storage topology can determine where Redis pods can
     recover.
-9.  PDBs protect voluntary disruption but do not guarantee application
+9.  PDBs constrain Eviction API requests but do not guarantee application
     availability.
 10. Node drains require Redis health, redundancy, capacity, PDB, and
     storage prechecks.
-11. Do not force through failed disruption protections without
-    understanding impact.
+11. Stop when eviction protections block maintenance and investigate.
 12. N-1 capacity is essential for maintenance and node failure.
 13. Application autoscaling can multiply Redis connections and traffic.
 14. Redis Enterprise should be scaled using supported product/operator
@@ -2184,33 +2177,25 @@ Validate exact Redis Enterprise Kubernetes resource names, schemas,
 compatibility, scheduling recommendations, storage requirements, and
 maintenance procedures against the deployed product/operator versions.
 
-Recommended official documentation areas:
-
--   Redis Enterprise for Kubernetes
--   Redis Enterprise Kubernetes operator
--   Redis Enterprise custom resources / CRDs
--   Redis Enterprise Kubernetes compatibility
--   Redis Enterprise Kubernetes deployment
--   Redis Enterprise Kubernetes persistent storage
--   Redis Enterprise Kubernetes networking
--   Redis Enterprise Kubernetes security
--   Redis Enterprise backup and restore
--   Redis Enterprise upgrades on Kubernetes
--   Kubernetes scheduling
--   Kubernetes affinity and anti-affinity
--   Kubernetes taints and tolerations
--   Kubernetes PodDisruptionBudgets
--   Kubernetes persistent volumes
--   Kubernetes node pressure and eviction
--   Kubernetes NetworkPolicy
--   Kubernetes node maintenance and drain
-
-------------------------------------------------------------------------
+- [Redis Enterprise for Kubernetes architecture](https://redis.io/docs/latest/operate/kubernetes/architecture/operator/)
+- [Supported Kubernetes distributions](https://redis.io/docs/latest/operate/kubernetes/reference/supported_k8s_distributions/)
+- [REC placement and rack awareness](https://redis.io/docs/latest/operate/kubernetes/recommendations/node-selection/)
+- [REDB lifecycle](https://redis.io/docs/latest/operate/kubernetes/re-databases/db-controller/)
+- [Deployment and operator checks](https://redis.io/docs/latest/operate/kubernetes/deployment/quick-start/)
+- [Disruptions and budgets](https://kubernetes.io/docs/concepts/workloads/pods/disruptions/)
+- [Safe node drain](https://kubernetes.io/docs/tasks/administer-cluster/safely-drain-node/)
+- [Taints and tolerations](https://kubernetes.io/docs/concepts/scheduling-eviction/taint-and-toleration/)
+- [Node-pressure eviction](https://kubernetes.io/docs/concepts/scheduling-eviction/node-pressure-eviction/)
+- [StorageClass binding modes](https://kubernetes.io/docs/concepts/storage/storage-classes/)
+- [NetworkPolicy semantics](https://kubernetes.io/docs/concepts/services-networking/network-policies/)
+- [EndpointSlices](https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/)
+- [Resource requests and limits](https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/)
+- [Pod placement](https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/)
+- [Persistent volumes and reclaim policies](https://kubernetes.io/docs/concepts/storage/persistent-volumes/)
 
 # Next Chapter
 
-**Chapter 46 --- Redis Enterprise Cloud Infrastructure, Networking &
-Storage Engineering**
+[Chapter 46 — Redis Enterprise Cloud Infrastructure, Networking & Storage Engineering](./46-redis-enterprise-cloud-infrastructure-networking-storage-engineering.md)
 
 Chapter 46 will cover:
 
