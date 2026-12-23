@@ -1,40 +1,54 @@
 # Chapter 053 — Row-Level Security and Secure Application Access Lab
 
-**PostgreSQL 18 · Dedicated disposable database · Runtime validation pending.**
+**PostgreSQL 18 · Live execution pending**
 
-## 1. Safety and setup
+Can two tenants safely use order number 1? The [chapter](../chapters/053-postgresql-row-level-security-and-secure-application-access.md) explains how the composite key permits both orders and how row-level security (RLS) determines which one each tenant can access.
 
-Use a **new isolated** PostgreSQL database named `ch053_lab`, accessed by a lab administrator. Confirm the five lab roles are not in use anywhere else on the server. Never run against production. The test switches session authorization to simulate real tenant identities; use an authorized superuser in this disposable environment.
+## 1. Prepare the lab
 
-```powershell
-psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres -c "CREATE DATABASE ch053_lab"
-psql -X -v ON_ERROR_STOP=1 -U postgres -d ch053_lab -f postgresql/labs/sql/053-provision.sql
-psql -X -v ON_ERROR_STOP=1 -U postgres -d ch053_lab -f postgresql/labs/sql/053-verify.sql
-```
+Use the reserved disposable Chapter 004 Linux primary as its non-root operating system owner. Keep PG_LAB_ROOT exported and the private credentials file in place. Use Python 3.11+ and psql 18. The runner requires lab_admin superuser access to ops_lab at 127.0.0.1 on port 55432. Never use a shared or production cluster. Reserve the ch053 schema and all role names starting with ch053_ exclusively for this run.
 
-The provision script refuses to run outside `ch053_lab`. Roles have no passwords: `SET SESSION AUTHORIZATION` is used for isolated test assertions; for real application connection tests, provision credentials through a secret manager.
+Run the offline runner tests from the repository root. They simulate process output and database checks.
 
-## 2. Architecture
+~~~bash
+python3 -m unittest discover -s postgresql/tests -p test_053_rls.py
+~~~
 
-Two login roles (`ch053_tenant_a`, `ch053_tenant_b`) share `ch053.orders`. The table is owned by a separate NOLOGIN role. A protected role-to-tenant mapping is readable only through a tightly scoped SECURITY DEFINER function that resolves the authenticated `session_user`. Its owner is the lab administrator; the function pins `search_path` and schema-qualifies objects.
+Run the [live lab](../scripts/053-rls-lab.py) from the same directory only after confirming the disposable environment.
 
-## 3. Verification
+~~~bash
+python3 postgresql/scripts/053-rls-lab.py --reserved-disposable-lab
+~~~
 
-The script checks:
-- A sees only A's row, B sees only B's row.
-- A can insert/update/delete its own rows but cannot insert or change B rows.
-- B cannot read A's row.
-- Both tenant roles have no SUPERUSER/BYPASSRLS and no CREATE on schema.
-- Both tenant roles cannot SELECT the protected mapping table.
+## 2. Follow the transaction
 
-Policy tests use `SET SESSION AUTHORIZATION` to test the actual identity instead of assuming superuser visibility reflects RLS.
+[Provisioning](sql/053-provision.sql) checks the server, data directory, start time and name availability. It creates five roles inside one transaction. The table owner ch053_owner and function owner ch053_lookup cannot log in. The latter receives read access to the private mapping. Its SECURITY DEFINER function uses a fixed search path and a qualified table name. The script revokes public execution and withdraws temporary schema creation rights.
 
-## 4. Expected evidence
+[Verification](sql/053-verify.sql) checks permissions and uses SET LOCAL SESSION AUTHORIZATION to change both session and effective identities. It runs the [same assertions](sql/053-tenant.sql) for both tenants. Keep the SQL files together and run them only through the runner.
 
-Record PostgreSQL version, `pg_policies`, `relrowsecurity`, role attributes, positive row counts, rejected cross-tenant writes and the script exit status. Capture any unexpected results as a **FAIL**. Inspect `pg_stat_activity` and audit logs if failures occur.
+## 3. Interpret the results
 
-## 5. Cleanup
+| Check | Required result |
+| --- | --- |
+| Tenant A and B | A sees only (101, 1, 'tenant A') and B only (202, 1, 'tenant B'). Each self-join returns one row even after setting a conflicting app.tenant_id. |
+| Own writes | Each tenant inserts, updates and deletes order 2. |
+| Hidden rows | An update or delete aimed at the other tenant affects zero rows because USING filters the target. |
+| Forbidden writes | A foreign insert and reassignment of order 2 each raise SQLSTATE 42501 because WITH CHECK rejects the proposed row. Direct mapping reads also raise 42501. |
+| Unmapped login role | The lookup returns NULL, no orders are visible and an insert fails with 42501. |
+| Forced owner | RLS is active and no policy grants the owner visibility. The administrator then confirms both original orders are intact. |
 
-From the `postgres` maintenance database, after closing lab sessions and confirming the database is exclusively for this chapter, drop `ch053_lab` and then remove the three lab roles (`ch053_owner`, `ch053_tenant_a`, `ch053_tenant_b`). Do not use `DROP OWNED` or `REASSIGN OWNED` on shared databases.
+## 4. Confirm cleanup
 
-**Acceptance:** both tenants pass all isolation assertions. **Runtime:** pending.
+The runner prints a private evidence directory. Inspect checks.out for tenant_isolation, two identity records, unmapped-ok, owner-forced, seeds-intact and rollback-ok. Require an empty checks.err and exit code zero. The runner writes verified.json only after a fresh connection confirms that the schema and all five roles are absent following rollback.
+
+On failure, preserve diagnostics privately, confirm the session has closed and inspect the reserved cluster for leftovers. Stop on a collision. Never drop existing roles or schemas to bypass the checks.
+
+## 5. Validate real connections separately
+
+The three LOGIN roles have no passwords and their creation rolls back. This session simulation cannot exercise authentication or pool routing. Use a separate disposable integration environment with equivalent committed fixtures and managed credentials.
+
+1. Connect independently as A, B and the unmapped identity. Repeat the visibility and write checks in transactions that you roll back.
+2. Through the application pool, request A, B, then A again. Record session_user, current_user, pg_backend_pid(), the mapped tenant and visible order on every checkout. Confirm reuse within each login pool. A single shared database login cannot distinguish tenants with this policy.
+3. Repeat after a rejected write and rollback. Fail if a request inherits a failed transaction, the wrong identity or another tenant's data. Retain sanitized results and dispose of the integration environment.
+
+Keep live SQL, independent authentication and pool reuse results separate in the validation record.
