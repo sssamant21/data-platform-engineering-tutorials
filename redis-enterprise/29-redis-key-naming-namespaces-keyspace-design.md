@@ -1,6 +1,6 @@
 # Chapter 29 --- Redis Key Naming, Namespaces & Keyspace Design
 
-**Status:** Canonical\
+**Status:** Documentation reviewed — live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
 **Part:** Part 2 --- Caching & Application Engineering\
 **Level:** Intermediate → Production Redis Keyspace Engineering\
@@ -79,19 +79,9 @@ A keyspace should be designed before millions of keys exist.
 
 ## 3. Basic Pattern
 
-A common pattern is:
+Redis keys are binary-safe. Colons are an application convention with no directory semantics. Adopt a grammar per namespace and publish examples with the owner, data type and expiry policy. The tenant-scoped cart example uses `<environment>:orders:tenant:<tenant_id>:cart:<version>:<cart_id>`. The key `lab:orders:tenant:500:cart:v1:1001` names one synthetic cart.
 
-``` text
-<service>:<domain>:<version>:<identifier>
-```
-
-Example:
-
-``` text
-patient360:patient:v2:12345
-```
-
-The exact convention should be standardized across the organization.
+Shorter patterns elsewhere in the chapter illustrate individual dimensions. Use the full registered grammar in an application. Keep placement tags separate from the identity contract.
 
 ------------------------------------------------------------------------
 
@@ -99,17 +89,7 @@ The exact convention should be standardized across the organization.
 
 ## 4. Isolation
 
-If environments share infrastructure, environment identity may be
-included:
-
-``` text
-prod:patient360:patient:v2:12345
-staging:patient360:patient:v2:12345
-```
-
-Prefer stronger infrastructure/database isolation where required.
-
-A naming prefix is not a security boundary.
+A distinct prefix reduces accidental collisions. It cannot stop a client with broad permissions from reading or overwriting another environment. Use separate databases, credentials and network controls according to the isolation requirement. Test denied access with the deployed ACL and proxy configuration. Never infer that permission to run SCAN limits discovery to a tenant's key pattern.
 
 ------------------------------------------------------------------------
 
@@ -149,22 +129,7 @@ Do not place unrelated semantics under indistinguishable key patterns.
 
 ## 7. Multi-Tenant Systems
 
-Example:
-
-``` text
-analytics:tenant:1001:report:v2:5001
-```
-
-Tenant identity can help:
-
-``` text
-ownership
-quota
-cleanup
-incident analysis
-```
-
-But it does not replace authorization.
+Resolve the tenant from the authenticated principal and authorize the requested resource before a cache lookup. Include the tenant whenever identifiers or visibility are tenant-local. Test identical cart IDs in two tenants and verify that cross-tenant access is denied even if a caller knows the full key. Separate identity, access control and capacity isolation.
 
 ------------------------------------------------------------------------
 
@@ -172,19 +137,9 @@ But it does not replace authorization.
 
 ## 8. Normalize Safely
 
-Raw user input may contain:
+Use a single typed key builder. The lab accepts bounded positive integers and fixed environment and version labels. Reject unexpected types before interpolation. A colon can introduce a field, braces can alter placement and wildcard characters can expand a discovery pattern.
 
-``` text
-spaces
-colons
-wildcards
-very long strings
-PII
-```
-
-Define encoding/normalization rules.
-
-Do not expose sensitive information unnecessarily in key names.
+For opaque strings define an unambiguous reversible encoding and byte limit. Reject oversized input before encoding and check the resulting key length. Avoid silently trimming or truncating identifiers. Keep raw secrets and personal identifiers out of key names.
 
 ------------------------------------------------------------------------
 
@@ -240,21 +195,7 @@ Optimize only after measuring.
 
 ## 11. Fleet Effect
 
-A difference of tens of bytes per key can matter when there are:
-
-``` text
-hundreds of millions of keys
-```
-
-Estimate:
-
-``` text
-extra key bytes
-×
-key count
-```
-
-and validate with `MEMORY USAGE`.
+An extra 25 bytes across 100 million keys adds 2.5 billion raw bytes, about 2.33 GiB per complete copy. The allocator can round different key lengths into the same allocation class. Compare representative MEMORY USAGE samples with identical values and expiry settings. Include replicas, version overlap and headroom separately.
 
 ------------------------------------------------------------------------
 
@@ -321,18 +262,7 @@ Inconsistent placement makes discovery and cleanup harder.
 
 ## 15. Deterministic Identity
 
-A cache key should represent all inputs that affect the result.
-
-If response depends on:
-
-``` text
-patient ID
-locale
-permissions
-date range
-```
-
-but the key contains only patient ID, incorrect cache sharing may occur.
+Include every dimension that changes the authorized response. Common inputs include tenant, resource, locale, time range, filter, projection, page and permission scope. A permission change may require a new policy revision or explicit invalidation. Never put an access token into a cache key. If equivalent authorization cannot be established, avoid sharing the cached response.
 
 ------------------------------------------------------------------------
 
@@ -340,19 +270,7 @@ but the key contains only patient ID, incorrect cache sharing may occur.
 
 ## 16. Equivalent Inputs
 
-Normalize equivalent input before key generation.
-
-Examples:
-
-``` text
-case
-parameter order
-whitespace
-date format
-```
-
-Otherwise semantically identical requests may generate different cache
-keys and reduce hit ratio.
+Canonicalize only when the business contract defines equivalence. Sorting independent filter names can be valid. Sorting a priority list changes its meaning. Preserve case-sensitive IDs, distinguish absent from empty values and specify timezone and precision. Share test vectors across languages so readers and writers generate identical bytes.
 
 ------------------------------------------------------------------------
 
@@ -360,22 +278,7 @@ keys and reduce hit ratio.
 
 ## 17. Long Query Parameters
 
-For large query/filter inputs:
-
-``` text
-canonicalize input
-hash canonical representation
-use digest in key
-```
-
-Example:
-
-``` text
-search:result:v3:sha256:<digest>
-```
-
-Use a collision-resistant strategy appropriate to the correctness
-requirement.
+For long filters, bound input size, serialize a versioned canonical representation and use a standard digest such as SHA-256 over the resulting bytes. Keep environment, tenant, service and version explicit. Do not use a runtime's randomized string hash for persistent names. A digest of predictable sensitive data can still expose equality and does not provide confidentiality.
 
 ------------------------------------------------------------------------
 
@@ -403,17 +306,7 @@ while bounding variable key length.
 
 ## 19. Every Ephemeral Pattern Needs Policy
 
-Document:
-
-``` text
-who sets TTL
-expected TTL
-whether TTL is refreshed
-whether persistent keys are allowed
-```
-
-A cache key accidentally created without TTL can become permanent memory
-growth.
+Register the writer, maximum freshness, refresh conditions and whether persistence is allowed. For an expiring string install the value and expiry together with SET EX or PX. Ordinary successful SET replacement clears an existing expiry unless a new expiry or KEEPTTL is supplied. In-place updates such as HSET normally preserve an existing key expiry but create a persistent hash if the key is absent. Check each creation and overwrite path.
 
 ------------------------------------------------------------------------
 
@@ -437,27 +330,16 @@ Do not treat missing TTL as harmless.
 
 ## 21. Sampling
 
-For an expected-cache pattern:
+For a known key, TTL reports seconds and PTTL reports milliseconds. Interpret each observation in context.
 
-``` redis
-TTL service:object:v1:123
-```
+| PTTL | Interpretation | Action for this cache |
+|---|---|---|
+| Positive | Remaining milliseconds | Compare with the registered maximum |
+| 0 | No usable millisecond budget | Treat as expiring |
+| -1 | Key exists without expiry | Investigate the writer |
+| -2 | Key absent at check time | Count separately from persistent keys |
 
-or:
-
-``` redis
-PTTL service:object:v1:123
-```
-
-Unexpected:
-
-``` text
--1
-```
-
-means no expiration.
-
-Investigate according to the data model.
+A key can expire between discovery and inspection. A nonpositive EXPIRE duration deletes the key. Avoid using it as a placeholder during remediation.
 
 ------------------------------------------------------------------------
 
@@ -489,12 +371,9 @@ This is valuable during incidents and migrations.
 
 ## 23. Concept
 
-In Redis Cluster-style partitioning, keys map to hash slots.
+Redis Open Source Cluster maps key bytes to 16,384 slots using CRC16/XMODEM modulo 16,384. A slot maps to a primary, and the serving node can change during resharding. Equal slots do not imply identical keys. Different slots can reside on the same primary.
 
-The slot determines placement.
-
-Applications should not assume visually similar prefixes automatically
-colocate.
+For Redis Software check the database hashing policy, proxy configuration and OSS Cluster API setting. Custom hashing rules and the handling of multiple brace pairs can change placement. Treat the offline calculation as an Open Source Cluster reference only.
 
 ------------------------------------------------------------------------
 
@@ -502,22 +381,17 @@ colocate.
 
 ## 24. Syntax
 
-A substring inside:
+Under Redis Open Source Cluster rules, find the first opening brace and the first closing brace after it. Hash the enclosed bytes only when nonempty. Otherwise hash the entire key. Do not search for a better pair.
 
-``` text
-{...}
-```
+| Key | Bytes used for hashing |
+|---|---|
+| `cart:{500-1001}:items` | `500-1001` |
+| `cart:{500-1001}:metadata` | `500-1001` |
+| `x{}{later}` | Entire key |
+| `x{a}{b}` | `a` |
+| `x{{a}}` | `{a` |
 
-can control the hash-slot component.
-
-Example:
-
-``` text
-cart:{tenant-1001}:items
-cart:{tenant-1001}:metadata
-```
-
-These keys can be intentionally colocated.
+Prefer one controlled, nonempty tag. Verify actual placement on the target deployment.
 
 ------------------------------------------------------------------------
 
@@ -525,19 +399,7 @@ These keys can be intentionally colocated.
 
 ## 25. Use Case
 
-Co-location may be needed for operations requiring related keys on the
-same slot/shard.
-
-Examples depend on:
-
-``` text
-multi-key commands
-transactions
-Lua/functions
-client/topology behavior
-```
-
-Validate exact deployment semantics.
+In the standard Cluster API, keys participating in a same-slot transaction, multi-key command or script must satisfy that operation's routing constraints. Sharing a physical node today is insufficient. Co-location alone does not make independent commands atomic. Verify exact multi-key support when using Redis Software proxy routing.
 
 ------------------------------------------------------------------------
 
@@ -568,19 +430,7 @@ latency
 
 ## 27. Tradeoff
 
-Pattern:
-
-``` text
-service:{tenant}:object:id
-```
-
-can colocate all one tenant's keys.
-
-For small tenants this may be fine.
-
-For one huge tenant, it may create a hot slot.
-
-Choose placement based on access semantics and tenant size.
+A tag containing only a tenant ID concentrates that tenant's work. When only a cart's fields must be co-located, use a tenant-and-cart tag such as `{500-1001}`. If independent objects need no co-location, leave them untagged. Measure operations, bytes and latency per shard under realistic tenant skew.
 
 ------------------------------------------------------------------------
 
@@ -588,22 +438,9 @@ Choose placement based on access semantics and tenant size.
 
 ## 28. Distribution Option
 
-If atomic co-location is not required for an entire tenant, independent
-keys can be spread.
+If grouping is needed, define a stable, versioned mapping from canonical object bytes to a bucket number. Specify the algorithm, encoding, bucket count and cross-language test vectors. For example, `{tenant-500-b03}` groups one bucket. Different tags can still collide in a slot and separate slots may share a shard.
 
-Concept:
-
-``` text
-tenant bucket = hash(object_id) % N
-```
-
-Then:
-
-``` text
-service:{tenant-1001-b03}:object:123
-```
-
-Only use this if it preserves required operation semantics.
+Changing the bucket count can remap existing objects. Treat it as a key migration. Do not split objects that require one atomic operation across buckets.
 
 ------------------------------------------------------------------------
 
@@ -611,19 +448,9 @@ Only use this if it preserves required operation semantics.
 
 ## 29. Use `SCAN`
 
-Production-safe discovery pattern:
+Start SCAN at cursor 0 with a fixed MATCH expression, reuse the returned cursor for that scan target and stop only after processing the page returning 0. An empty page with a nonzero cursor is normal. COUNT suggests work per call. It imposes no hard limit on elements or reply bytes. MATCH may filter after traversal, so even a selective pattern can require a full pass.
 
-``` redis
-SCAN 0 MATCH service:object:v2:* COUNT 100
-```
-
-Continue with returned cursor until:
-
-``` text
-cursor = 0
-```
-
-`COUNT` is a hint, not an exact result count.
+Bound time, calls, processing rate and retained results. Mark a stopped traversal incomplete. Preserve the endpoint and cursor context. Never treat the cursor as an offset or progress percentage.
 
 ------------------------------------------------------------------------
 
@@ -649,17 +476,9 @@ Use `SCAN` for incremental discovery.
 
 ## 31. Important
 
-During active mutations, a full `SCAN` iteration does not behave like a
-transactional snapshot.
+A full stable-target iteration returns keys continuously present throughout the pass and may repeat them. Keys created, removed or recreated during the pass have no snapshot guarantee. Processing must tolerate duplicates. Counting observations without deduplication can overcount.
 
-Applications should tolerate:
-
-``` text
-duplicates
-key changes during iteration
-```
-
-Do not build correctness assumptions that require a frozen keyspace.
+In Open Source Cluster a raw SCAN targets one node. Use supported cluster-aware iteration or maintain a distinct cursor per primary. Confirm coverage for Redis Software proxy endpoints. Reconcile topology changes and failovers before trusting a report. A complete cursor cycle alone cannot certify a global inventory.
 
 ------------------------------------------------------------------------
 
@@ -667,14 +486,9 @@ Do not build correctness assumptions that require a frozen keyspace.
 
 ## 32. Pattern
 
-``` text
-SCAN
- -> collect bounded batch
- -> UNLINK
- -> repeat
-```
+Use discovery only to produce a bounded dry-run inventory. Verify database, environment, tenant, owner, data role, exact key grammar, version and retirement status. Prefer normal expiry for a retired cache.
 
-This avoids collecting millions of keys in application memory.
+Between discovery and deletion a writer can replace a key under the same name. A second GET or TTL check followed by deletion still has a race. Quiesce writers or enforce an atomic generation check with the mutation. If ownership cannot be established, leave the key untouched. A prefix match is never sufficient evidence.
 
 ------------------------------------------------------------------------
 
@@ -682,16 +496,7 @@ This avoids collecting millions of keys in application memory.
 
 ## 33. Deletion
 
-Where supported and appropriate:
-
-``` redis
-UNLINK key1 key2 key3
-```
-
-removes keys from the keyspace and performs memory reclamation
-asynchronously.
-
-Deletion impact still needs monitoring.
+UNLINK removes names from the keyspace immediately and defers expensive memory reclamation. It offers no ownership check, rollback or immediate RSS guarantee. In standard Cluster mode a multi-key UNLINK must use compatible slots. Use single-key requests or verified same-slot groups within approved request and byte limits. A lost reply leaves an uncertain outcome. Reconcile before further action.
 
 ------------------------------------------------------------------------
 
@@ -716,17 +521,7 @@ Use precise pattern ownership and bounded deletion.
 
 ## 35. Throttle
 
-Deleting millions of keys can affect:
-
-``` text
-CPU
-memory reclamation
-persistence
-replication
-network
-```
-
-Use a controlled rate and observe Redis.
+Set limits for commands per second, keys and bytes per batch, concurrent batches and total work. Begin with a small canary. Stop on an unexpected key, topology change, ownership mismatch, rising tail latency, replication lag or background-free backlog beyond the agreed threshold. Record confirmed, skipped and uncertain counts separately.
 
 ------------------------------------------------------------------------
 
@@ -761,8 +556,7 @@ service:cache:123
 
 one environment can overwrite another.
 
-Prefer infrastructure isolation; where shared by design, namespaces must
-be explicit.
+Prefer infrastructure isolation. For shared deployments, define explicit namespaces and access controls.
 
 ------------------------------------------------------------------------
 
@@ -812,19 +606,7 @@ Changing a key from string to hash without versioning can create
 
 ## 40. Safer Pattern
 
-Instead of changing:
-
-``` text
-customer:v1:123
-```
-
-in place from string to hash, introduce:
-
-``` text
-customer:v2:123
-```
-
-and migrate deliberately.
+Move to a distinct versioned namespace. Deploy compatible readers first, coordinate invalidation for both versions, cap fallback traffic and monitor mismatches. Retire the old writers, confirm rollback coverage and let old entries expire. Reuse the schema and revision checks from [Chapter 28](28-redis-serialization-compression-value-size-engineering.md).
 
 ------------------------------------------------------------------------
 
@@ -832,11 +614,7 @@ and migrate deliberately.
 
 ## 41. Not a Generic Inventory System
 
-Redis keyspace notifications can be useful for some event-driven use
-cases but are configuration-dependent and should not be treated as a
-durable audit log.
-
-Validate delivery semantics before relying on them.
+Keyspace notifications depend on enabled event classes and Pub/Sub delivery. A disconnected subscriber misses events. An expiry notification occurs when Redis removes the expired key, which may be later than its nominal deadline. Validate node coverage and reconcile against authoritative records. Avoid using notification counts as an inventory or deletion ledger.
 
 ------------------------------------------------------------------------
 
@@ -954,52 +732,15 @@ A balanced key count does not guarantee balanced traffic.
 
 ## 48. Objectives
 
-You will:
-
-1.  create a naming convention;
-2.  create environment/service namespaces;
-3.  create tenant-aware keys;
-4.  compare key lengths;
-5.  measure `MEMORY USAGE`;
-6.  create versioned keys;
-7.  validate TTL ownership;
-8.  test hash tags;
-9.  inspect cluster slots where supported;
-10. use `SCAN`;
-11. perform bounded cleanup;
-12. simulate migration.
+The default lab builds six names, computes reference slots, audits simulated SCAN pages and tests migration eligibility. The optional live exercise measures six expiring strings in an isolated database. Its cleanup method is automatic expiry. Destructive remediation remains a runbook exercise.
 
 ------------------------------------------------------------------------
 
 ## 49. Prerequisites
 
-``` bash
-python -m pip install redis
-```
+Use Python 3 with assertions enabled. The offline scripts require only the standard library. For optional live work use [Chapter 11's connection helper](11-ttl-expiration-cache-freshness-engineering.md) as `ttl_connection.py`. Verify trusted CA and hostname, binary replies, scoped credentials, finite timeouts and no automatic retries.
 
-Windows CMD:
-
-``` cmd
-set REDIS_HOST=localhost
-set REDIS_PORT=6379
-set REDIS_PASSWORD=
-```
-
-PowerShell:
-
-``` powershell
-$env:REDIS_HOST="localhost"
-$env:REDIS_PORT="6379"
-$env:REDIS_PASSWORD=""
-```
-
-Linux/macOS:
-
-``` bash
-export REDIS_HOST=localhost
-export REDIS_PORT=6379
-export REDIS_PASSWORD=''
-```
+Choose a tiny, exclusive disposable database with confirmed single-endpoint SCAN coverage. Permit connection setup, PING, SET, SCAN, PTTL and MEMORY USAGE as supported. Scope key operations to the synthetic namespace. SCAN can expose unrelated names, so do not run this exercise on a shared database. No deletion privileges are needed.
 
 ------------------------------------------------------------------------
 
@@ -1007,13 +748,7 @@ export REDIS_PASSWORD=''
 
 ## 50. Examples
 
-``` redis
-SET tutorial:chapter29:prod:orders:cart:v1:1001 "cart-data" EX 3600
-SET tutorial:chapter29:prod:orders:cart:v1:1002 "cart-data" EX 3600
-SET tutorial:chapter29:staging:orders:cart:v1:1001 "cart-data" EX 3600
-```
-
-Observe how environment identity changes the key.
+Compare the simulated lab and test environment names in §58. Both are synthetic strings in one disposable lab. Never point the example at real production or staging endpoints.
 
 ------------------------------------------------------------------------
 
@@ -1021,13 +756,7 @@ Observe how environment identity changes the key.
 
 ## 51. Examples
 
-``` redis
-SET tutorial:chapter29:prod:orders:tenant:500:cart:v1:1001 "cart-data" EX 3600
-SET tutorial:chapter29:prod:orders:tenant:600:cart:v1:1001 "cart-data" EX 3600
-```
-
-The same cart ID can safely exist under different tenant identities when
-that matches the domain model.
+Compare cart 1001 in tenants 500 and 600. The two byte strings must differ. Then try a wildcard or a brace pair as the tenant. Construction must fail before any Redis command. These checks test naming, while real authorization tests remain separate.
 
 ------------------------------------------------------------------------
 
@@ -1035,22 +764,7 @@ that matches the domain model.
 
 ## 52. Compare
 
-Create:
-
-``` redis
-SET tutorial:chapter29:k:1 "x"
-SET tutorial:chapter29:production:patient360:patient-demographics:v2:123456789 "x"
-```
-
-Measure:
-
-``` redis
-MEMORY USAGE tutorial:chapter29:k:1
-MEMORY USAGE tutorial:chapter29:production:patient360:patient-demographics:v2:123456789
-```
-
-Repeat across many representative keys before making naming decisions
-based solely on memory.
+The final two fixture suffixes are 3 and 28 bytes. They share the same run prefix, one-byte value and lifetime. Compare their allocation samples, allowing for allocator rounding. This pair illustrates measurement technique and cannot establish fleet-wide savings.
 
 ------------------------------------------------------------------------
 
@@ -1058,29 +772,7 @@ based solely on memory.
 
 ## 53. Commands
 
-``` redis
-TTL tutorial:chapter29:prod:orders:cart:v1:1001
-```
-
-Create an intentionally persistent lab key:
-
-``` redis
-SET tutorial:chapter29:ttl-missing "test"
-```
-
-Check:
-
-``` redis
-TTL tutorial:chapter29:ttl-missing
-```
-
-Expected:
-
-``` text
--1
-```
-
-Use this to demonstrate TTL policy auditing.
+Use the fake client in §59 to inject persistent, missing, expiring and overlong TTLs without creating persistent Redis data. The optional live lab accepts only positive PTTL observations at or below 60,000 ms.
 
 ------------------------------------------------------------------------
 
@@ -1088,12 +780,7 @@ Use this to demonstrate TTL policy auditing.
 
 ## 54. v1 and v2
 
-``` redis
-SET tutorial:chapter29:customer:v1:1001 '{"name":"Example"}' EX 3600
-SET tutorial:chapter29:customer:v2:1001 '{"name":"Example","status":"active"}' EX 3600
-```
-
-A staged reader can prefer v2 and fall back to v1.
+The two cart versions in §58 carry a one-byte measurement fixture. They test name separation only. Use §60 to test a real field transformation and freshness decisions offline.
 
 ------------------------------------------------------------------------
 
@@ -1101,24 +788,7 @@ A staged reader can prefer v2 and fall back to v1.
 
 ## 55. Keys
 
-``` text
-tutorial:chapter29:cart:{tenant-500}:items
-tutorial:chapter29:cart:{tenant-500}:metadata
-tutorial:chapter29:cart:{tenant-600}:items
-```
-
-Where Redis Cluster commands are supported, inspect slots:
-
-``` redis
-CLUSTER KEYSLOT tutorial:chapter29:cart:{tenant-500}:items
-CLUSTER KEYSLOT tutorial:chapter29:cart:{tenant-500}:metadata
-CLUSTER KEYSLOT tutorial:chapter29:cart:{tenant-600}:items
-```
-
-The first two should map to the same slot in Redis Cluster semantics.
-
-If the deployment does not expose `CLUSTER KEYSLOT`, validate placement
-using the supported Redis Enterprise/client tooling for that topology.
+Compare the two cart tags in §58. Both should map to slot 11698 under the Open Source algorithm. Where supported, compare with CLUSTER KEYSLOT for each exact synthetic name on the approved deployment. Document custom hashing or API limitations before interpreting differences.
 
 ------------------------------------------------------------------------
 
@@ -1126,44 +796,15 @@ using the supported Redis Enterprise/client tooling for that topology.
 
 ## 56. Demonstration
 
-Generate many keys with:
-
-``` text
-{global}
-```
-
-in a disposable environment.
-
-Example:
-
-``` text
-tutorial:chapter29:item:{global}:1
-tutorial:chapter29:item:{global}:2
-...
-```
-
-Observe that hash tags can intentionally concentrate placement.
-
-Do not use a universal hash tag in production merely for naming
-consistency.
+Generate 100 distinct names with the same global tag in memory. Count distinct reference slots. Expect one. This proves placement concentration under the reference algorithm. It does not measure shard load.
 
 ------------------------------------------------------------------------
 
 # Part 53 --- Safe `SCAN` Lab
 
-## 57. redis-cli
+## 57. Discovery limits
 
-``` bash
-redis-cli --scan --pattern 'tutorial:chapter29:*'
-```
-
-Or cursor form:
-
-``` redis
-SCAN 0 MATCH tutorial:chapter29:* COUNT 100
-```
-
-Continue until the returned cursor is `0`.
+The live example restricts the pattern to a generated hexadecimal run ID. It stops after 20 pages, more than 64 observed names, unexpected keys or a ten-second soft deadline. It sleeps briefly between pages. These checks bound processing after replies arrive. They cannot constrain an individual response or interrupt an in-progress socket call.
 
 ------------------------------------------------------------------------
 
@@ -1171,102 +812,172 @@ Continue until the returned cursor is `0`.
 
 ## 58. Create `chapter29_keyspace_lab.py`
 
-``` python
-import os
+Save this file and run `python chapter29_keyspace_lab.py` offline. Expect six distinct names, lengths [34, 35, 34, 34, 3, 28], equal cart slots and one global slot.
 
-import redis
-
-HOST = os.getenv("REDIS_HOST", "localhost")
-PORT = int(os.getenv("REDIS_PORT", "6379"))
-PASSWORD = os.getenv("REDIS_PASSWORD") or None
-
-r = redis.Redis(
-    host=HOST,
-    port=PORT,
-    password=PASSWORD,
-    decode_responses=True,
-)
-
-PATTERN = "tutorial:chapter29:*"
+```python
+from binascii import crc_hqx
+from secrets import token_hex
+from re import fullmatch
+from time import monotonic, sleep
 
 
-def discover():
-    count = 0
-
-    for key in r.scan_iter(
-        match=PATTERN,
-        count=100,
-    ):
-        count += 1
-        print(key)
-
-    print(
-        "discovered:",
-        count,
-    )
+def cart(env, tenant, version, item):
+    if env not in ("lab", "test") or version not in ("v1", "v2"):
+        raise ValueError("unsupported scope")
+    for number in (tenant, item):
+        if type(number) is not int or not 1 <= number <= 999999:
+            raise ValueError("invalid ID")
+    return f"{env}:orders:tenant:{tenant}:cart:{version}:{item}".encode("ascii")
 
 
-def ttl_audit():
-    missing_ttl = []
+def slot(key):
+    start = key.find(b"{")
+    stop = key.find(b"}", start + 1)
+    part = key[start + 1:stop] if start >= 0 and stop > start + 1 else key
+    return crc_hqx(part, 0) % 16384
 
-    for key in r.scan_iter(
-        match="tutorial:chapter29:*",
-        count=100,
-    ):
-        ttl = r.ttl(key)
 
-        if ttl == -1:
-            missing_ttl.append(key)
+def fixtures(prefix):
+    return [prefix + cart(*args) for args in (
+        ("lab", 500, "v1", 1001), ("test", 500, "v1", 1001),
+        ("lab", 600, "v1", 1001), ("lab", 500, "v2", 1001)
+    )] + [prefix + b"k:1", prefix + b"catalog:product:summary:v1:1"]
 
-    print(
-        "persistent keys:",
-        len(missing_ttl),
-    )
 
-    for key in missing_ttl[:20]:
-        print(
-            "NO TTL:",
-            key,
-        )
+def audit(client, prefix, deadline, clock=monotonic, pause=sleep):
+    if type(prefix) is not bytes or not fullmatch(rb"tutorial:chapter29:[0-9a-f]{32}:", prefix):
+        raise ValueError("invalid run prefix")
+    allowed = set(fixtures(prefix))
+    seen = set()
+    cursor = observations = 0
+    for page in range(1, 21):
+        if clock() >= deadline:
+            raise TimeoutError("incomplete scan")
+        cursor, keys = client.scan(cursor=cursor, match=prefix + b"*", count=8)
+        observations += len(keys)
+        if observations > 64 or not allowed.issuperset(keys):
+            raise RuntimeError("unexpected scan scope or size")
+        seen.update(keys)
+        if cursor == 0:
+            break
+        pause(0.05)
+    else:
+        raise RuntimeError("page cap reached")
+    if seen != allowed:
+        raise RuntimeError("incomplete fixture coverage")
+    rows = []
+    for key in sorted(seen):
+        if clock() >= deadline:
+            raise TimeoutError("incomplete audit")
+        ttl = client.pttl(key)
+        if not 0 < ttl <= 60000:
+            raise RuntimeError("missing, persistent or unexpected TTL")
+        if clock() >= deadline:
+            raise TimeoutError("incomplete audit")
+        memory = client.memory_usage(key)
+        if type(memory) is not int or memory <= 0:
+            raise RuntimeError("missing allocation")
+        rows.append((len(key), ttl, memory))
+    if clock() >= deadline:
+        raise TimeoutError("late audit")
+    return page, observations, rows
+
+
+def run(client):
+    prefix = b"tutorial:chapter29:" + token_hex(16).encode() + b":"
+    print("Synthetic run prefix", prefix.decode())
+    deadline = monotonic() + 10
+    for key in fixtures(prefix):
+        if monotonic() >= deadline:
+            raise TimeoutError("creation budget exhausted")
+        if client.set(key, b"x", nx=True, ex=60) is not True:
+            raise RuntimeError("creation unconfirmed")
+    pages, observations, rows = audit(client, prefix, deadline)
+    print("Pages, observations, unique fixtures", pages, observations, len(rows))
+    print("Key bytes, PTTL ms, allocation bytes", rows)
 
 
 if __name__ == "__main__":
-    print(
-        "PING:",
-        r.ping(),
-    )
-
-    discover()
-    ttl_audit()
+    import sys
+    if sys.argv[1:] == ["--live"]:
+        from ttl_connection import connect_approved
+        client = connect_approved("DISPOSABLE KEYSPACE LAB")
+        try:
+            run(client)
+        except Exception as exc:
+            raise SystemExit(f"Inconclusive: {type(exc).__name__}. Allow expiry.") from None
+        finally:
+            client.close()
+    elif len(sys.argv) == 1:
+        print("Distinct names", len(set(fixtures(b""))))
+        print("Key lengths", [len(k) for k in fixtures(b"")])
+        print("Cart slots", [slot(b"cart:{500-1001}:" + field)
+                              for field in (b"items", b"metadata")])
+        print("Global slots", len({slot(b"{global}:" + str(i).encode())
+                                  for i in range(100)}))
+    else:
+        raise SystemExit("Use no arguments or --live")
 ```
+
+Only after §49 run `python chapter29_keyspace_lab.py --live`. Record the synthetic run prefix. Expect six unique keys with positive TTLs. Raw observations can exceed six. A collision or timeout stops the run without replay.
 
 ------------------------------------------------------------------------
 
-# Part 55 --- Bounded Cleanup Script
+# Part 55 --- Offline Discovery Checks
 
-## 59. Safe Lab Cleanup
+## 59. Cursor and TTL checks
 
-``` python
-def cleanup(
-    batch_size=100,
-):
-    batch = []
+Save as `check29.py` and run `python check29.py`. The first page is empty, the second and third overlap, and the last contains keys even though its cursor is zero. Expect three pages, seven observations and six unique keys. The fake allocation is a placeholder.
 
-    for key in r.scan_iter(
-        match="tutorial:chapter29:*",
-        count=100,
-    ):
-        batch.append(key)
+```python
+from chapter29_keyspace_lab import audit, cart, fixtures, slot
+from binascii import crc_hqx
 
-        if len(batch) >= batch_size:
-            r.unlink(*batch)
-            batch.clear()
+prefix = b"tutorial:chapter29:" + b"a" * 32 + b":"
+keys = fixtures(prefix)
 
-    if batch:
-        r.unlink(*batch)
+
+class Fake:
+    ttl = 20000
+
+    def scan(self, cursor, match, count):
+        assert match == prefix + b"*" and count == 8
+        return {0: (7, []), 7: (4, keys[:3]), 4: (0, keys[2:])}[cursor]
+
+    def pttl(self, key):
+        return self.ttl
+
+    def memory_usage(self, key):
+        return 128
+
+
+def check(client):
+    return audit(client, prefix, 10, clock=lambda: 0, pause=lambda _: None)
+
+
+assert len(set(keys)) == 6
+assert slot(b"123456789") == 12739
+assert slot(b"x{}{a}") == crc_hqx(b"x{}{a}", 0) % 16384
+assert slot(b"x{a}{b}") == slot(b"a")
+assert slot(b"x{{a}}") == slot(b"{a")
+assert slot(b"x{a") == crc_hqx(b"x{a", 0) % 16384
+for bad in (True, 0, -1, 1000000, "1:2", "*", "{global}"):
+    try:
+        cart("lab", bad, "v1", 1)
+    except ValueError:
+        continue
+    raise AssertionError("invalid tenant accepted")
+client = Fake()
+pages, observations, rows = check(client)
+assert (pages, observations, len(rows)) == (3, 7, 6)
+for client.ttl in (-2, -1, 0, 60001):
+    try:
+        check(client)
+    except RuntimeError:
+        continue
+    raise AssertionError("invalid TTL accepted")
+print("Key, slot, scan and TTL checks passed")
 ```
-
-Only run this against the isolated Chapter 29 namespace.
 
 ------------------------------------------------------------------------
 
@@ -1274,42 +985,33 @@ Only run this against the isolated Chapter 29 namespace.
 
 ## 60. v1 to v2
 
-``` python
-def read_customer(customer_id):
-    v2 = (
-        f"tutorial:chapter29:"
-        f"customer:v2:{customer_id}"
-    )
+Save as `migration29.py` and run `python migration29.py`. The pure function maps v1 quantity to v2 units and caps the candidate lifetime at five seconds. The elapsed time includes work since a trusted snapshot. The function issues no Redis writes.
 
-    v1 = (
-        f"tutorial:chapter29:"
-        f"customer:v1:{customer_id}"
-    )
-
-    value = r.get(v2)
-
-    if value is not None:
-        return value
-
-    old = r.get(v1)
-
-    if old is None:
+```python
+def candidate(old, current_revision, deleted, elapsed_ms):
+    # A trusted snapshot supplies revision, remaining TTL and v1 quantity.
+    revision, ttl_ms, qty = old
+    if any(type(x) is not int for x in
+           (revision, current_revision, ttl_ms, qty, elapsed_ms)):
+        raise ValueError("invalid field")
+    if elapsed_ms < 0 or revision < 1 or not 0 <= qty <= 100:
+        raise ValueError("invalid input")
+    if deleted is not False or revision != current_revision or ttl_ms <= elapsed_ms:
         return None
+    return {"schema": 2, "units": qty, "revision": revision}, min(5000, ttl_ms - elapsed_ms)
 
-    # Transform using application schema logic.
-    new_value = old
 
-    r.set(
-        v2,
-        new_value,
-        ex=3600,
-    )
-
-    return new_value
+if __name__ == "__main__":
+    old = (41, 4000, 3)
+    assert candidate(old, 41, False, 600) == ({"schema": 2, "units": 3, "revision": 41}, 3400)
+    assert candidate(old, 42, False, 600) is None
+    assert candidate(old, 41, True, 600) is None
+    assert candidate(old, 41, False, 4000) is None
+    assert candidate((41, -1, 3), 41, False, 0) is None
+    print("Five migration checks passed")
 ```
 
-For production, preserve the correct remaining TTL and schema
-transformation semantics rather than blindly assigning a new lifetime.
+A successful candidate is still subject to a race. Revalidate source revision, deletion status and remaining freshness atomically with publication at the authority, accounting for any additional delay. Without that guarantee, skip write-back. SET NX alone cannot detect a deletion or a delayed stale writer.
 
 ------------------------------------------------------------------------
 
@@ -1334,91 +1036,49 @@ Observe data collision.
 
 ## 63. Failure 3 --- Missing TTL
 
-Create thousands of disposable cache keys without expiration.
-
-Observe persistent key count.
-
-Then correct TTL ownership.
+Use the simulated -1 result in §59. Require a failed audit, identify the writer and correct initialization. Do not create persistent keys for this test.
 
 ------------------------------------------------------------------------
 
 ## 64. Failure 4 --- Wrong Type During Migration
 
-Use the same key name first as a string and then attempt hash
-operations.
-
-Observe `WRONGTYPE`.
-
-Use a versioned key pattern instead.
+Model a v1 string and a hash reader using the same key. Expect HGET to fail with WRONGTYPE. A SET can also replace an existing hash outright. Separate versions before rollout.
 
 ------------------------------------------------------------------------
 
 ## 65. Failure 5 --- Overly Long Keys
 
-Generate a representative high-cardinality dataset with verbose keys in
-a disposable environment.
-
-Compare memory with a reasonable standardized form.
-
-Do not sacrifice operability for tiny savings without evidence.
+Use the 25-byte difference from §52 and multiply by expected cardinality. Compare this estimate with measured allocations from a small sample. Do not generate a large live keyspace.
 
 ------------------------------------------------------------------------
 
 ## 66. Failure 6 --- Ambiguous Cleanup Prefix
 
-Create:
-
-``` text
-tutorial:chapter29:cache-a:*
-tutorial:chapter29:cache-admin:*
-```
-
-Review how an imprecise prefix could target both.
-
-Cleanup patterns must be exact.
+Compare the synthetic names `cache-a:1` and `cache-admin:1`. The glob `cache-a*` matches both. The delimiter in `cache-a:*` excludes the second. Test the complete grammar and ownership separately. Never delete from this demonstration.
 
 ------------------------------------------------------------------------
 
 ## 67. Failure 7 --- Hot Hash Tag
 
-Generate many active keys using one hash tag.
-
-Observe slot/shard concentration where tooling supports it.
+Use the in-memory global tag example from §56. Compare key count with distinct slots and explain why average cluster CPU can hide an overloaded shard.
 
 ------------------------------------------------------------------------
 
 ## 68. Failure 8 --- Migration Doubles Keyspace
 
-Populate both v1 and v2.
-
-Observe:
-
-``` text
-key count
-memory
-```
-
-Define old-version retirement.
+Model 100,000 objects with both versions resident. The count reaches 200,000, but memory depends on each representation. Calculate overlap from both mean allocations and set a retirement deadline.
 
 ------------------------------------------------------------------------
 
 ## 69. Failure 9 --- `SCAN` During Mutation
 
-Run key creation/deletion while scanning.
-
-Observe why scan-based inventory must tolerate concurrent changes and
-possible duplicate observations.
+Use §59 to reproduce duplicate observations. Change the fake PTTL to -2 to model disappearance after discovery. The lab must report incomplete evidence.
 
 ------------------------------------------------------------------------
 
 ## 70. Failure 10 --- Cleanup Too Fast
 
-In a disposable environment, delete a large training namespace
-aggressively, then compare with bounded deletion.
-
-Observe Redis resource behavior.
-
-Never perform destructive load testing in production.
+Model 10,000 eligible items at 100 items/s. The ideal lower bound is 100 seconds before pauses and verification. Simulate a latency stop after 20 seconds and report at most 2,000 attempted items, with confirmed outcomes tracked separately.
 
 ------------------------------------------------------------------------
 
@@ -1666,22 +1326,13 @@ Metrics:
 
 ## 85. Table
 
-  -----------------------------------------------------------------------------------------
-  Pattern                   Owner      Type      TTL       Version       Expected Cleanup
-                                                                            count 
-  ------------------------- ---------- --------- --------- --------- ------------ ---------
-  `orders:cart:v1:*`        Orders     String    1h        v1                500k SCAN +
-                                                                                  UNLINK
+| Pattern | Owner | Type | Lifetime | Expected keys | Retirement |
+|---|---|---|---|---:|---|
+| `lab:orders:tenant:<id>:cart:v1:<id>` | Orders | String | 1 h | 500,000 | Expire after writer retirement |
+| `lab:identity:tenant:<id>:session:v2:<id>` | Identity | Hash | 30 min | 2,000,000 | Session revocation policy |
+| `lab:catalog:tenant:<id>:product:v3:<id>` | Catalog | String | 6 h | 1,000,000 | Invalidate on change and expire |
 
-  `identity:session:v2:*`   Identity   Hash      30m       v2                  2M SCAN +
-                                                                                  UNLINK
-
-  `catalog:product:v3:*`    Catalog    String    6h        v3                  1M TTL /
-                                                                                  bounded
-                                                                                  cleanup
-  -----------------------------------------------------------------------------------------
-
-Use environment-specific values from the real deployment.
+These are illustrative registry entries. Angle brackets describe fields, not executable glob patterns. The optional lab overrides lifetimes to 60 seconds for synthetic strings only.
 
 ------------------------------------------------------------------------
 
@@ -1689,22 +1340,14 @@ Use environment-specific values from the real deployment.
 
 ## 86. Before Deletion
 
-Confirm:
-
--   exact Redis database;
--   exact environment;
--   exact namespace;
--   owning service;
--   Redis role;
--   pattern count;
--   sample keys;
--   TTL state;
--   backup/rebuild path;
--   deletion rate;
--   monitoring;
--   rollback/recovery plan.
-
-Perform a dry-run discovery before deletion.
+- [ ] Confirm database identity, environment, tenant and namespace owner.
+- [ ] Establish whether data is authoritative, derived or active coordination state.
+- [ ] Record the approved scope, expected count range, TTLs and type.
+- [ ] Complete a read-only dry run with documented cursor and topology coverage.
+- [ ] Confirm writer retirement or atomic protection against replacement.
+- [ ] Verify recovery, rate limits, stop conditions and monitoring.
+- [ ] Reconcile each uncertain outcome before continuing.
+- [ ] Verify retained neighbors and record the final inventory.
 
 ------------------------------------------------------------------------
 
@@ -1790,15 +1433,15 @@ You should be able to answer:
 -   [ ] Compared key lengths.
 -   [ ] Measured `MEMORY USAGE`.
 -   [ ] Audited TTLs.
--   [ ] Created an intentional missing-TTL case.
+-   [ ] Simulated a missing TTL.
 -   [ ] Created v1/v2 keys.
 -   [ ] Tested hash-tag examples.
 -   [ ] Reviewed slot placement where supported.
 -   [ ] Demonstrated hot-tag risk.
 -   [ ] Used `SCAN`.
--   [ ] Created Python keyspace discovery.
+-   [ ] Ran the bounded Python discovery example.
 -   [ ] Created TTL audit.
--   [ ] Created bounded cleanup.
+-   [ ] Verified expiry of the six synthetic fixtures.
 -   [ ] Reviewed migration logic.
 -   [ ] Tested missing environment identity.
 -   [ ] Tested missing tenant identity.
@@ -1818,41 +1461,9 @@ You should be able to answer:
 
 # 90. Lab Cleanup
 
-First perform a dry run:
+The offline scripts create no keys. The optional live run uses six SET NX EX operations and closes the client. Allow 60 seconds after the last possible write plus a margin for expiry. Using the recorded prefix and fixtures(), check PTTL on only the six known names through the approved connection. Expect -2 for each. If a collision occurred, an existing name may belong to another run. Never remove it.
 
-``` bash
-redis-cli --scan --pattern 'tutorial:chapter29:*'
-```
-
-Review the returned keys.
-
-Then delete only confirmed Chapter 29 keys in bounded batches with
-`UNLINK`.
-
-Do not use:
-
-``` redis
-KEYS tutorial:chapter29:*
-FLUSHDB
-FLUSHALL
-```
-
-against a shared or production database.
-
-For production cleanup, record:
-
-``` text
-pattern
-estimated count
-owner approval
-start time
-batch size
-deletion rate
-Redis CPU
-memory
-latency
-replication/persistence impact
-```
+If a key persists, a write outcome is unknown or the connection failed, stop and reconcile with the disposable database owner. No prefix deletion or database flush is required.
 
 ------------------------------------------------------------------------
 
@@ -1892,30 +1503,23 @@ replication/persistence impact
 
 # 92. References
 
-Validate exact keyspace, expiration, cluster, deletion, and monitoring
-behavior against the Redis and Redis Enterprise versions deployed.
+- [SCAN cursor and iteration semantics](https://redis.io/docs/latest/commands/scan/)
+- [KEYS and glob patterns](https://redis.io/docs/latest/commands/keys/)
+- [PTTL](https://redis.io/docs/latest/commands/pttl/)
+- [SET expiry behavior](https://redis.io/docs/latest/commands/set/)
+- [UNLINK](https://redis.io/docs/latest/commands/unlink/)
+- [MEMORY USAGE](https://redis.io/docs/latest/commands/memory-usage/)
+- [Redis Cluster specification](https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/)
+- [CLUSTER KEYSLOT](https://redis.io/docs/latest/commands/cluster-keyslot/)
+- [Keyspace notifications](https://redis.io/docs/latest/develop/pubsub/keyspace-notifications/)
+- [Redis ACLs](https://redis.io/docs/latest/operate/oss_and_stack/management/security/acl/)
+- [Redis keys and values](https://redis.io/docs/latest/develop/using-commands/keyspace/)
+- [Redis Software clustering and hashing policies](https://redis.io/docs/latest/operate/rs/databases/durability-ha/clustering/)
+- [Redis Software OSS Cluster API](https://redis.io/docs/latest/operate/rs/clusters/optimize/oss-cluster-api/)
+- [Python CRC calculation](https://docs.python.org/3/library/binascii.html)
+- [EXPIRE](https://redis.io/docs/latest/commands/expire/)
 
-Recommended official Redis documentation areas:
-
--   `SCAN`
--   `KEYS`
--   `TTL`
--   `PTTL`
--   `EXPIRE`
--   `UNLINK`
--   `DEL`
--   `MEMORY USAGE`
--   Redis keyspace
--   Redis Cluster
--   Redis Cluster hash slots
--   Redis Cluster hash tags
--   Redis keyspace notifications
--   Redis memory optimization
--   Redis Enterprise monitoring
-
-Key naming is not merely style. At production scale, keyspace design
-determines how safely teams can understand, distribute, migrate, audit,
-and remove Redis data.
+Continue to [Chapter 30 — Redis Multi-Tenancy, Isolation & Noisy-Neighbor Engineering](30-redis-multi-tenancy-isolation-noisy-neighbor-engineering.md).
 
 ------------------------------------------------------------------------
 
