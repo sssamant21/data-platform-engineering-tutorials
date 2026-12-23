@@ -1,42 +1,44 @@
-# Chapter 038 — Table Partitioning Hands-on Lab
+# Chapter 038 — Table partitioning lab
 
-**PostgreSQL 18 · Disposable database only · Runtime verification pending.** Run against a local lab instance. The scripts operate on schema `ch038`; verify the schema is lab-owned before cleanup.
+**Goal** — Show where events are stored, identify the leaves actually scanned by a query, and check what remains accessible when February is detached.
 
-## Commands
+## 1. Run the isolated experiment
 
-```bash
-psql -X -v ON_ERROR_STOP=1 -d postgres -f postgresql/labs/sql/038-setup.sql
-psql -X -v ON_ERROR_STOP=1 -d postgres -f postgresql/labs/sql/038-investigate.sql
-psql -X -v ON_ERROR_STOP=1 -d postgres -f postgresql/labs/sql/038-cleanup.sql
-```
+Use the Chapter 004 disposable PostgreSQL 18 primary on Linux with psql 18, Python 3.11 or later and the non-root lab owner’s PG_LAB_ROOT. Keep other writers and schema changes out of the exercise. Run from the repository root.
 
-Do not wrap a concurrent detach in a transaction block. This lab uses ordinary DETACH/ATTACH on an isolated small table; it is not a production retention procedure.
+~~~bash
+python3 postgresql/scripts/038-partition-lab.py
+~~~
 
-## Exercises
+The runner checks the primary, server start, lab_admin login, ops_lab database on loopback port 55432, tracking and absence of ch038. One psql session runs [setup](sql/038-setup.sql), [investigation](sql/038-investigate.sql) and [rollback](sql/038-cleanup.sql). The [catalog and routing sample](sql/038-sample.sql) runs three times. Use the runner to keep the connection and transaction intact.
 
-1. Confirm server version and cluster/database identity; inspect the existing schema before running setup.
-2. Create a partitioned parent and January, February, March 2026 child tables.
-3. Insert 9,000 synthetic events spanning the three months; inspect row routing with `tableoid::regclass`.
-4. Inspect `pg_inherits`, partition bounds and parent/child index definitions.
-5. Compare `EXPLAIN (ANALYZE, BUFFERS)` for a February-only predicate against an unbounded query; record scanned partitions and planning/execution time.
-6. Demonstrate a safe February partition detach and reattach; validate that the row count and routing are unchanged. Do **not** drop retained data.
-7. Inspect leaf table statistics, ANALYZE the parent and record pruning/maintenance implications.
-8. Remove only the lab-owned schema after verifying no non-lab objects exist.
+All schema changes and data belong to one transaction. Ordinary detach is intentional. Concurrent detach cannot run inside this transaction. Other sessions cannot observe the uncommitted hierarchy. This exercise cannot establish production lock duration or concurrent write behavior.
 
-## Acceptance matrix
+## 2. Check monthly routing
 
-| Check | Expected |
-|---|---|
-| Parent | `PARTITION BY RANGE(event_time)` |
-| Bounds | Three non-overlapping monthly partitions |
-| Routing | Rows map to correct month |
-| Pruning | February filter excludes unrelated leaf scans |
-| Detached table | Still exists as ordinary table |
-| Reattach | Parent count and routing restored |
-| Cleanup | Lab schema absent |
+The fixture starts at midnight UTC on January 1, 2026 and inserts one event every ten minutes. Each complete day has 144 events. The last event is March 4 at 11:50 UTC.
 
-## Troubleshooting
+| Leaf | Initially visible through parent | During detach | After reattach |
+|---|---:|---:|---:|
+| January | 4,464 | 4,464 | 4,464 |
+| February | 4,032 | 0 | 4,032 |
+| March | 504 | 504 | 504 |
+| Total | 9,000 | 4,968 | 9,000 |
 
-If inserts fail with no partition found, inspect date bounds and timezone. If pruning is absent, inspect predicate and EXPLAIN; a plan can change with row count and optimizer choices. If ATTACH fails, check bounds, constraints and conflicting rows. Avoid attempting the exercise in shared environments.
+While detached, February still contains 4,032 rows when queried directly. The script attempts a valid event at the February lower bound. Without a matching leaf or default partition, the expected check violation is caught in a subtransaction. Unexpected insertion aborts the run. The parent must return zero February rows during the gap.
 
-**Evidence:** Save before/after EXPLAIN output, partition catalog queries, row counts, commands and cleanup confirmation. **Runtime:** pending.
+Review the three snapshots. Compare table OIDs, bounds, partition membership, parent and leaf index definitions, validity and parent index links. The verification checks all 9,000 distinct event IDs against their expected timestamps, month, tenant and payload. Leaf statistics can lag because the transaction has not committed. Use the routing counts for exact results.
+
+## 3. Read the two plans
+
+Both queries project event IDs. The UTC February range should return 4,032 rows and execute scans only on February. The unbounded control should return 9,000 rows across all three leaves. The lab enables partition pruning and disables constraint exclusion locally to isolate the mechanism.
+
+Inspect run.stdout for the JSON plans, scan types, loops, buffers and planning and execution times. The runner checks executed leaf names and counts without prescribing a scan type. Compare the results with the [chapter’s pruning guidance](../chapters/038-table-partitioning-fundamentals-and-operational-tradeoffs.md). Explain why an index scan is unnecessary for this demonstration.
+
+## 4. Review evidence and cleanup
+
+The printed private directory contains run.stdout and run.stderr. The runner writes verified.json only after checking the snapshots, plans, rejected gap insert evidence and schema absence after rollback. A successful rollback removes only this transaction’s fixture. There is no cascading schema drop.
+
+On timeout or failure, retain the logs and confirm that the backend transaction has ended. If a schema exists, inspect ownership and session state before any action. Do not remove an unexpected schema.
+
+**Acceptance** — Explain the three routing snapshots, the two executed leaf sets, the late-write risk and the lock budget for a real retention change. Offline tests use synthetic evidence. Live PostgreSQL 18 execution remains pending.

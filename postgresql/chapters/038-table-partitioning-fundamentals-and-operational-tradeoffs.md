@@ -1,6 +1,6 @@
 # Chapter 038 — Table Partitioning Fundamentals and Operational Tradeoffs
 
-**Audience:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status:** Draft; runtime verification pending
+**Audience:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status** — Static review complete. Runtime verification pending
 
 ## 1. Learning outcomes
 
@@ -8,7 +8,7 @@ Choose between range, list and hash declarative partitioning; explain partition 
 
 ## 2. Architecture
 
-A partitioned parent defines the logical table. Child partitions hold actual rows; routing uses partition bounds. The parent does not store ordinary heap rows. PostgreSQL supports RANGE (time windows), LIST (categories/regions), and HASH (balanced distribution by key). A DEFAULT partition catches unmatched values when defined but can complicate future partition attachment.
+A partitioned parent defines the logical table. Child partitions hold actual rows; routing uses partition bounds. The parent does not store ordinary heap rows. PostgreSQL supports RANGE (time windows), LIST (categories/regions), and HASH (hash remainder of a key). RANGE and LIST can have a DEFAULT partition that receives unmatched values. HASH has no DEFAULT partition.
 
 ```text
 events (partitioned parent, RANGE(event_time))
@@ -17,7 +17,7 @@ events (partitioned parent, RANGE(event_time))
    └── events_2026_03  [2026-03-01, 2026-04-01)
 ```
 
-Bounds are lower-inclusive and upper-exclusive. A missing partition causes inserts outside available bounds to fail unless a suitable DEFAULT partition exists.
+Each RANGE interval includes its lower bound and excludes its upper bound. Midnight UTC on February 1 therefore belongs to February. Use explicit offsets for timestamptz boundaries and decide whether retention follows UTC or a local business calendar. A missing partition causes inserts outside available bounds to fail unless a suitable DEFAULT partition exists.
 
 ## 3. Choosing a strategy
 
@@ -25,11 +25,15 @@ Bounds are lower-inclusive and upper-exclusive. A missing partition causes inser
 |---|---|---|
 | RANGE | Event timestamps, time-series retention | Pre-create future partitions; handle late data and timezone boundaries |
 | LIST | Bounded categories or tenant groups | Skew and category growth |
-| HASH | Evenly distribute rows by stable key | Retention by date is difficult; modulus changes are expensive |
+| HASH | Distribute many distinct keys by hash remainder | A hot key stays on one leaf. Calendar retention and modulus changes require extra planning. |
 
 Partitioning is not a universal performance improvement. Benefits depend on pruning, retention, per-partition maintenance and workload shape. Too many tiny partitions increase planning, catalog, autovacuum and operational overhead. Partitioning does not distribute load across servers by itself.
 
+For an event stream with monthly retention and tenant-scoped searches, monthly RANGE partitions and a local tenant/time index solve different problems. A time predicate can eliminate whole months. A tenant-only lookup may still visit every month. Estimate the number of leaves the common queries touch and compare planning time against an unpartitioned baseline.
+
 ## 4. Range partition DDL
+
+The example assumes an empty telemetry schema. Use the separate lab for a populated example.
 
 ```sql
 CREATE TABLE telemetry.events (
@@ -42,9 +46,18 @@ CREATE TABLE telemetry.events (
 
 CREATE TABLE telemetry.events_2026_01 PARTITION OF telemetry.events
   FOR VALUES FROM ('2026-01-01 00:00:00+00') TO ('2026-02-01 00:00:00+00');
+CREATE TABLE telemetry.events_2026_02 PARTITION OF telemetry.events
+  FOR VALUES FROM ('2026-02-01 00:00:00+00') TO ('2026-03-01 00:00:00+00');
+CREATE TABLE telemetry.events_2026_03 PARTITION OF telemetry.events
+  FOR VALUES FROM ('2026-03-01 00:00:00+00') TO ('2026-04-01 00:00:00+00');
+CREATE INDEX events_tenant_time_idx ON telemetry.events (tenant_id, event_time);
 ```
 
-The primary key includes the partition key. PostgreSQL partitioned-table UNIQUE/PRIMARY KEY constraints must include all partition-key columns and have additional restrictions; there is no general global unique index across partitions. Foreign keys, triggers, indexes, generated columns and defaults need version-specific review. Partitioned indexes are virtual at the parent with physical indexes on child partitions.
+The primary key enforces uniqueness of the pair. Two rows with the same event_id and different timestamps are allowed. If the application requires globally unique event IDs, resolve that contract before choosing the key. A parent PRIMARY KEY or UNIQUE constraint must include every partition-key column, and the partition key cannot contain expressions or function calls for that constraint.
+
+Updating event_time across a bound can move a row between partitions. The destination must accept the row. A concurrent update or delete can encounter serialization failure during movement. Test the application's transaction retry behavior.
+
+Parent indexes describe a hierarchy of physical child indexes. A concurrent index build directly on a partitioned parent is unsupported in PostgreSQL 18. On a busy existing hierarchy, plan matching concurrent leaf builds and attach the resulting indexes to a parent index created with ON ONLY. Verify attachment and parent validity after all leaves are covered.
 
 ## 5. Pruning and query plans
 
@@ -55,27 +68,43 @@ WHERE event_time >= timestamptz '2026-02-01 00:00:00+00'
   AND event_time < timestamptz '2026-03-01 00:00:00+00';
 ```
 
-Look for partitions absent from the plan or `Subplans Removed` for execution-time pruning. Compare with a query lacking a partition-key predicate. Pruning is based on partition bounds, not necessarily indexes. Expressions, implicit casts, generic prepared plans and join patterns may affect when pruning occurs. Verify on the actual query, parameter types and workload; never claim pruning merely because the table is partitioned.
+For this count query, the aggregate returns one output row even when thousands of events qualify. Inspect the underlying scans. The lab projects event IDs so the root row count also reflects matching events.
+
+| Pruning stage | Evidence to inspect |
+|---|---|
+| Planning | A constant range can eliminate unrelated leaf paths from the plan. |
+| Executor initialization | Values supplied at startup can remove subplans. Check `Subplans Removed`. |
+| During execution | Changing parameters can prune different leaves across loops. Inspect child loop counts and branches that never execute. |
+
+A never-executed branch can have other causes, including an early stop. Compare an unbounded control with the same projection. A sequential scan of February alone is consistent with successful pruning. Partition bounds determine eligibility, while local indexes influence access within surviving leaves. Check enable_partition_pruning and use compatible types. Wrapping the partition key in a function can obscure a usable bound.
 
 ## 6. Indexes, statistics and autovacuum
 
-Each leaf partition has separate physical storage, indexes and vacuum activity. Query `pg_stat_user_tables` and `pg_stat_user_indexes` at leaf level. Autovacuum does not automatically ANALYZE the partitioned parent based solely on child changes in the same way as ordinary tables; schedule parent ANALYZE when needed for representative statistics. Review local index sizes and per-partition autovacuum settings; excessive partition counts can increase maintenance overhead.
+Each leaf partition has separate physical storage, indexes and vacuum activity. Query `pg_stat_user_tables` and `pg_stat_user_indexes` at leaf level. Autovacuum processes individual leaves. Schedule manual ANALYZE of the partitioned parent after bulk loads or major changes to partition membership to refresh inherited statistics. Review local index sizes and per-partition autovacuum settings; excessive partition counts can increase maintenance overhead.
 
 ```sql
-SELECT inhparent::regclass AS parent, inhrelid::regclass AS child
-FROM pg_inherits WHERE inhparent='telemetry.events'::regclass;
+SELECT parentrelid, relid, level, isleaf
+FROM pg_partition_tree('telemetry.events'::regclass) ORDER BY level, relid;
 
 SELECT relid::regclass, n_live_tup, n_dead_tup, last_autovacuum
 FROM pg_stat_user_tables
-WHERE relid IN (SELECT inhrelid FROM pg_inherits
-                WHERE inhparent='telemetry.events'::regclass);
+WHERE relid IN (SELECT relid FROM pg_partition_tree('telemetry.events'::regclass) WHERE isleaf);
 ```
 
 ## 7. Partition lifecycle and retention
 
 Pre-create future partitions before ingest; detect missing partitions and unexpected DEFAULT growth. Prefer partition detach/drop for whole-period retention rather than enormous DELETE batches, after verifying legal retention, backups, replication, downstream consumers and foreign-key dependencies.
 
-`ALTER TABLE ... DETACH PARTITION ... CONCURRENTLY` has restrictions and cannot run inside a transaction block. A detached partition remains a regular table until explicitly archived or removed. `DROP TABLE` is destructive and must have a separate approval, verified backup and ownership check. Partition attachment may scan existing rows and acquire locks; use validated CHECK constraints where appropriate and plan the lock window.
+| Operation | Lock and recovery considerations |
+|---|---|
+| CREATE TABLE ... PARTITION OF | Takes ACCESS EXCLUSIVE on the parent. Pre-create outside peak traffic. |
+| ATTACH PARTITION | Takes SHARE UPDATE EXCLUSIVE on the parent and ACCESS EXCLUSIVE on the candidate and any default partition. Validated matching CHECK constraints can avoid validation scans. |
+| Ordinary DETACH PARTITION | Takes ACCESS EXCLUSIVE on the parent. A detached leaf retains its data as a separate table. |
+| DETACH PARTITION ... CONCURRENTLY | Uses two transactions with reduced parent locking. The final step still needs ACCESS EXCLUSIVE on the leaf. It cannot run in a transaction block or with a default partition. |
+
+Before attaching a new range, check the default partition for conflicting rows. Plan a controlled migration for any matches. A validated exclusion check on the default can avoid scanning it. During a detach gap, late writes may fail or land in a default partition. Reconcile them before reattachment.
+
+For an interrupted concurrent detach, check `pg_inherits.inhdetachpending` for the intended parent and child. After verifying the operation and locks, use DETACH PARTITION ... FINALIZE to complete a pending detach. FINALIZE completes removal from the hierarchy. Restoring membership requires an explicit attach. Dropping a detached table destroys data and requires a separate retention and recovery decision.
 
 ## 8. Production change runbook
 
@@ -99,5 +128,11 @@ Pre-create future partitions before ingest; detect missing partitions and unexpe
 - [CREATE TABLE](https://www.postgresql.org/docs/18/sql-createtable.html)
 - [ALTER TABLE](https://www.postgresql.org/docs/18/sql-altertable.html)
 - [EXPLAIN](https://www.postgresql.org/docs/18/sql-explain.html)
+
+- [ANALYZE and inherited statistics](https://www.postgresql.org/docs/18/sql-analyze.html)
+- [Partition tree inspection](https://www.postgresql.org/docs/18/functions-admin.html)
+- [Inheritance and pending detach](https://www.postgresql.org/docs/18/catalog-pg-inherits.html)
+- [Index creation](https://www.postgresql.org/docs/18/sql-createindex.html)
+- [Updates and row movement](https://www.postgresql.org/docs/18/sql-update.html)
 
 **Next:** Chapter 039 — Partition Pruning, Indexes and Query Performance.

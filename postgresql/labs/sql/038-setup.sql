@@ -1,5 +1,14 @@
 \set ON_ERROR_STOP on
-SELECT current_database(), current_user, current_setting('server_version');
+BEGIN;
+SET LOCAL search_path = pg_catalog;
+SET LOCAL timezone = 'UTC';
+SET LOCAL DateStyle = 'ISO, YMD';
+SET LOCAL enable_partition_pruning = on;
+SET LOCAL constraint_exclusion = off;
+SET LOCAL max_parallel_workers_per_gather = 0;
+SET LOCAL max_parallel_maintenance_workers = 0;
+SET LOCAL maintenance_work_mem = '16MB';
+SET LOCAL jit = off;
 CREATE SCHEMA ch038;
 CREATE TABLE ch038.events (
  event_id bigint NOT NULL,
@@ -20,4 +29,3 @@ SELECT g, timestamptz '2026-01-01 00:00:00+00'+(g-1)*interval '10 minutes',
  g%100,md5(g::text)
 FROM generate_series(1,9000) g;
 ANALYZE ch038.events;
-SELECT tableoid::regclass AS partition_name,count(*) FROM ch038.events GROUP BY 1 ORDER BY 1;
