@@ -45,9 +45,13 @@ Streaming replication transmits WAL records to standby servers, which replay the
 
 PostgreSQL synchronous replication depends on **both** synchronous_standby_names and transaction-level synchronous_commit semantics. With an empty synchronous_standby_names, the remote wait modes do not wait for a synchronous standby. Select ANY/FIRST standby policies and failure behavior intentionally. Synchronous replication is not a substitute for independent historical backups.
 
+For example, `ANY 1 (east, west)` with `remote_apply` can return after east applies the commit while west is behind. A new snapshot on west may still miss that write. `FIRST 1 (east, west)` prefers east when eligible. Neither policy elects a new primary. With no qualifying acknowledgement, commits requiring one can wait indefinitely. Check transaction overrides including `local` (local flush only) and `off` (even local flush may follow acknowledgement).
+
 ## 5. WAL retention and replication slots
 
 Slots can prevent removal of WAL required by a lagging standby, but an abandoned or stalled slot can cause unbounded pg_wal growth unless max_slot_wal_keep_size and monitoring are configured appropriately. wal_keep_size is a minimum WAL retention setting, not a guarantee of enough history for arbitrary outages. Archive continuity and slot restart_lsn should be observed. Do not drop or advance slots without proving consumers and recovery implications.
+
+The slot limit is evaluated at checkpoints. Exceeding it can leave a consumer without required WAL. Monitor free disk independently. A slot's restart distance measures a WAL address span shared with other retention needs. Adding these distances double-counts overlapping WAL.
 
 ## 6. Baseline configuration
 
@@ -74,7 +78,7 @@ SELECT application_name,client_addr,state,sync_state,
 FROM pg_stat_replication;
 
 SELECT slot_name,slot_type,active,restart_lsn,
-       pg_size_pretty(pg_wal_lsn_diff(pg_current_wal_lsn(),restart_lsn)) AS retained_wal
+       pg_size_pretty(pg_wal_lsn_diff(pg_current_wal_lsn(),restart_lsn)) AS restart_distance
 FROM pg_replication_slots WHERE restart_lsn IS NOT NULL;
 ```
 
@@ -84,16 +88,20 @@ On the standby:
 SELECT pg_is_in_recovery() AS standby,
        pg_last_wal_receive_lsn() AS receive_lsn,
        pg_last_wal_replay_lsn() AS replay_lsn,
-       pg_last_xact_replay_timestamp() AS last_replayed_commit;
+       pg_last_xact_replay_timestamp() AS last_replayed_commit_or_abort;
 SELECT status,receive_start_lsn,written_lsn,flushed_lsn,latest_end_lsn
 FROM pg_stat_wal_receiver;
 ```
 
 **Interpretation caveat:** write_lag/flush_lag/replay_lag are not continuously updated wall-clock backlog metrics and may be NULL. pg_last_xact_replay_timestamp can appear old on an idle system. Correlate LSN byte lag, workload rate, receive/replay progression and application freshness before paging.
 
+Compare samples on a common timeline. A growing gap between sent and written positions points toward transport or receiver writes. A growing flushed-to-replayed gap points toward apply work or conflicts. Sender feedback can be delayed. For example, a 64 MiB backlog with 12 MiB/s replay and 8 MiB/s new WAL needs roughly 16 seconds to drain if both rates hold. At equal rates the gap persists.
+
 ## 8. Read replicas and consistency
 
 Read replicas can reduce primary read pressure but may return stale results. Define acceptable freshness per application operation. Long-running queries on standby can conflict with WAL replay; max_standby_streaming_delay and hot_standby_feedback involve tradeoffs, including primary bloat. Do not route read-after-write or critical financial/clinical workflows to a lagging standby without explicit consistency handling.
+
+The streaming delay setting limits how long recovery can wait to apply received WAL when queries conflict. Earlier waits can leave less time for the next query. Feedback can reduce cleanup conflicts by delaying removal of old row versions on the primary.
 
 ## 9. Failover architecture and fencing
 
@@ -122,7 +130,7 @@ Do not issue pg_promote() against a live production standby solely because the p
 
 See [Chapter 067 lab](../labs/067-postgresql-streaming-replication-and-high-availability-architecture-lab.md) and [replication inspection SQL](../labs/sql/067-replication-inspect.sql). The lab creates a disposable primary/standby, validates replay, observes lag and documents failover safety without promoting a live production server.
 
-**Acceptance:** standby in recovery, primary sees streaming sender, WAL receive/replay progress, test data appears on standby, slot retention is bounded and HA/fencing responsibilities are documented. Runtime validation pending.
+**Acceptance:** standby in recovery, primary sees streaming sender, WAL receive/replay progress, test data appears on standby, WAL budget and slot policy are recorded and HA/fencing responsibilities are documented. Runtime validation pending.
 
 ## References
 
@@ -130,5 +138,10 @@ See [Chapter 067 lab](../labs/067-postgresql-streaming-replication-and-high-avai
 - https://www.postgresql.org/docs/18/runtime-config-replication.html
 - https://www.postgresql.org/docs/18/monitoring-stats.html
 - https://www.postgresql.org/docs/18/app-pgbasebackup.html
+
+- https://www.postgresql.org/docs/18/functions-info.html
+- https://www.postgresql.org/docs/18/warm-standby-failover.html
+- https://www.postgresql.org/docs/18/runtime-config-wal.html
+- https://www.postgresql.org/docs/18/functions-admin.html
 
 **Next:** Chapter 068 — PostgreSQL Replication Slots, WAL Retention and Lag Management.
