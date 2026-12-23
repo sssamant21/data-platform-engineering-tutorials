@@ -1,6 +1,6 @@
 # Chapter 50 --- Redis Enterprise SRE Runbooks, Day-2 Operations & Production Operations Handbook
 
-**Status:** Canonical\
+**Status:** Documentation reviewed — live operations drills pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
 **Part:** Part 8 --- Production Operations, Governance & Reliability\
 **Level:** Advanced → Production SRE & Day-2 Operations\
@@ -23,7 +23,7 @@ Production reliability depends on what happens every day after go-live.
 
 Day-2 operations must answer:
 
-``` text
+```text
 Is Redis healthy today?
 What changed?
 What is approaching capacity?
@@ -35,25 +35,7 @@ Are alerts actionable?
 Are operational risks being closed?
 ```
 
-A useful operating model is:
-
-``` text
-observe
-  |
-review
-  |
-maintain
-  |
-test
-  |
-change
-  |
-respond
-  |
-recover
-  |
-improve
-```
+Use this handbook for routine operations after the [Chapter 48 launch review](./48-redis-enterprise-production-readiness-operational-acceptance-go-live-engineering.md). If a check reveals active customer impact or an urgent data risk, switch to the [Chapter 49 incident process](./49-redis-enterprise-incident-management-rca-corrective-action-engineering.md) immediately. Keep one person accountable for each action.
 
 By the end of this chapter, you should be able to:
 
@@ -76,29 +58,16 @@ By the end of this chapter, you should be able to:
 
 # 2. Core Production Principle
 
-Day-2 operations should not depend on:
+Each check needs a scope, evidence source, expected result, response to failure and owner. Record the cluster identity, database UID, release, UTC window and sampling interval. Use the following decisions throughout the checklists.
 
-``` text
-tribal knowledge
-+
-one experienced engineer
-+
-memory
-```
+| Result | Meaning | Next step |
+|---|---|---|
+| PASS | Current evidence meets the approved criterion. | Record the value and evidence link. |
+| FAIL | A limit or required control was breached. | Assess impact, notify the owner and track recovery. |
+| UNKNOWN | Evidence is missing, stale or contradictory. | Restore visibility or obtain independent evidence. Hold dependent maintenance. |
+| N/A | The control is outside the approved service design. | Link the reviewed rationale and any replacement control. |
 
-They should depend on:
-
-``` text
-observable state
-+
-repeatable runbooks
-+
-clear ownership
-+
-tested recovery
-+
-recorded evidence
-```
+A checklist tick records that a task was performed. Keep its measured outcome alongside it. Do not count an unknown result as a pass.
 
 ------------------------------------------------------------------------
 
@@ -108,7 +77,7 @@ recorded evidence
 
 Use an explicit cadence such as:
 
-``` text
+```text
 continuous monitoring
 daily health check
 weekly operational review
@@ -119,6 +88,8 @@ scheduled game days
 
 Adjust frequency to service criticality and organizational requirements.
 
+Continuous checks should detect urgent problems between reviews. For example, a one-hour recovery point objective (RPO) requires detection and escalation within that window. A daily review alone could leave nearly a full day of exposure. Define the recovery time objective (RTO) separately as the time allowed from disruption to validated service recovery.
+
 ------------------------------------------------------------------------
 
 # Part 2 --- Service Inventory
@@ -127,7 +98,7 @@ Adjust frequency to service criticality and organizational requirements.
 
 For each production database record:
 
-``` text
+```text
 name
 environment
 owner
@@ -142,6 +113,8 @@ RTO
 criticality
 ```
 
+Track the Redis Software release and database compatibility version separately. Include cluster ID, database UID, hosting model, primary and replica placement, change owner and inventory timestamp. For secrets record a reference to the approved store only.
+
 ------------------------------------------------------------------------
 
 # Part 3 --- Ownership
@@ -150,7 +123,7 @@ criticality
 
 Every database should have:
 
-``` text
+```text
 application owner
 Redis/platform owner
 operational escalation owner
@@ -166,7 +139,7 @@ Critical dependencies should also have named ownership.
 
 Useful metadata includes:
 
-``` text
+```text
 service tier
 cost center
 data classification
@@ -185,7 +158,7 @@ dashboard location
 
 The daily check answers:
 
-``` text
+```text
 Did anything degrade overnight?
 Is anything trending toward incident?
 Did backup complete?
@@ -200,7 +173,7 @@ Did replication remain healthy?
 
 Check:
 
-``` text
+```text
 database availability
 endpoint reachability
 application errors
@@ -208,6 +181,15 @@ Redis errors
 ```
 
 Do not rely on a successful PING alone.
+
+**Read-only snapshot for self-managed Redis Software.** Use an authorized shell on a verified cluster node. Confirm the environment and intended database UID before collecting output. For managed services, use the corresponding provider health views.
+
+```bash
+rladmin status databases
+rladmin status endpoints
+```
+
+Match the database and endpoint IDs against inventory. Compare reported status and endpoint placement with a fresh connection from the application network. A healthy status with failing application requests calls for client, DNS, TLS and access checks. These commands can list unrelated services. Restrict and redact captured rows.
 
 ------------------------------------------------------------------------
 
@@ -217,7 +199,7 @@ Do not rely on a successful PING alone.
 
 Compare:
 
-``` text
+```text
 P50
 P95
 P99
@@ -227,6 +209,8 @@ against normal baseline.
 
 Look for both sustained and transient degradation.
 
+Compare equivalent time windows, request types and traffic levels. Check sample counts and timeout rates beside successful-request latency. An apparent p99 improvement can occur when slow requests time out and disappear from the histogram. Do not average shard percentiles.
+
 ------------------------------------------------------------------------
 
 # Part 8 --- Daily: Traffic
@@ -235,7 +219,7 @@ Look for both sustained and transient degradation.
 
 Check:
 
-``` text
+```text
 ops/sec
 read/write ratio
 unexpected spikes
@@ -252,7 +236,7 @@ A sudden traffic drop can indicate an application problem.
 
 Inspect:
 
-``` text
+```text
 cluster/node CPU
 per-shard CPU where available
 ```
@@ -267,13 +251,15 @@ Cluster average can hide a hot shard.
 
 Check:
 
-``` text
+```text
 used memory
 headroom
 growth
 fragmentation indicators
 evictions
 ```
+
+For a replicated Redis Software database, the memory limit includes primary and replica shards. Compare like-for-like totals. Check host memory independently for background work and recovery. Separate expected TTL expiration, policy eviction and rejected writes at the memory limit.
 
 ------------------------------------------------------------------------
 
@@ -283,7 +269,7 @@ evictions
 
 Look for:
 
-``` text
+```text
 unexpected growth
 connection churn
 reconnect spikes
@@ -298,7 +284,7 @@ connection errors
 
 Check:
 
-``` text
+```text
 throughput
 errors/drops where available
 unexpected replication traffic
@@ -312,12 +298,14 @@ unexpected replication traffic
 
 Validate:
 
-``` text
+```text
 replica health
 lag indicators
 unexpected synchronization
 repeated full synchronization
 ```
+
+Map each affected shard to its node and replica. Check placement, synchronization progress, recent promotions and available recovery bandwidth. If a required copy is unhealthy, hold additional planned disruption and involve the platform owner.
 
 ------------------------------------------------------------------------
 
@@ -327,7 +315,7 @@ repeated full synchronization
 
 If enabled, verify:
 
-``` text
+```text
 persistence health
 background operation failures
 storage pressure
@@ -341,13 +329,15 @@ storage pressure
 
 Check:
 
-``` text
+```text
 last successful backup
 backup age
 failure
 duration
 size anomaly
 ```
+
+For backup-dependent recovery, track the latest complete, accessible backup set and its verified data cutoff. A clustered Redis Software backup produces a file per shard. Match the required files to the same backup operation and its topology. A recent file from one shard cannot establish whole-database coverage.
 
 ------------------------------------------------------------------------
 
@@ -357,7 +347,7 @@ size anomaly
 
 Look for:
 
-``` text
+```text
 active alerts
 overnight alerts
 flapping alerts
@@ -373,7 +363,7 @@ alerts without action
 
 As applicable:
 
-``` text
+```text
 VM/node health
 Kubernetes pods
 storage
@@ -389,7 +379,7 @@ cloud events
 
 Review:
 
-``` text
+```text
 Redis configuration
 application deployment
 infrastructure
@@ -406,8 +396,11 @@ against metric changes.
 
 ## 21. Template
 
-``` text
-Date:
+```text
+UTC review window:
+Cluster / database UID:
+Source / last sample time:
+Per check record result, value, threshold and evidence link.
 Engineer:
 Availability:
 Latency:
@@ -423,7 +416,7 @@ Alerts:
 Infrastructure:
 Recent changes:
 Risks:
-Actions:
+Actions / owner / deadline / next check:
 ```
 
 ------------------------------------------------------------------------
@@ -444,7 +437,7 @@ Weekly review identifies patterns.
 
 Check:
 
-``` text
+```text
 availability
 latency
 error rate
@@ -452,6 +445,8 @@ error-budget consumption
 ```
 
 where applicable.
+
+For a request-based service level objective (SLO) of 99.9% over 30 days and 2,000,000 eligible requests in that window, the allowance is 2,000 bad requests. If 1,500 failed the criterion, 75% of that budget has been used. Count each logical request once. Keep weekly trends distinct from the full SLO window.
 
 ------------------------------------------------------------------------
 
@@ -461,7 +456,7 @@ where applicable.
 
 Compare:
 
-``` text
+```text
 peak CPU
 peak memory
 peak connections
@@ -479,12 +474,14 @@ against previous weeks.
 
 Look for:
 
-``` text
+```text
 hot shard
 hot key
 uneven memory
 uneven ops/sec
 ```
+
+Compare the busiest primary with peer primaries over the same interval. Confirm CPU units and compare command rates and value sizes. A single primary near its limit with idle peers warrants a routing and workload review before a general scale-out.
 
 ------------------------------------------------------------------------
 
@@ -494,12 +491,14 @@ uneven ops/sec
 
 Determine whether eviction behavior is:
 
-``` text
+```text
 expected
 stable
 increasing
 unexpected
 ```
+
+For a cumulative eviction counter increasing from 120 to 420 over five minutes, the rate is one eviction per second. A lower second reading may indicate a reset or a different shard after promotion. Re-establish the series identity before computing a rate. Compare cache hit rate and origin load to judge impact.
 
 ------------------------------------------------------------------------
 
@@ -509,7 +508,7 @@ unexpected
 
 Check:
 
-``` text
+```text
 timeouts
 retry rate
 pool wait
@@ -525,7 +524,7 @@ fallback/source amplification
 
 Investigate:
 
-``` text
+```text
 failover
 resync
 full synchronization
@@ -540,7 +539,7 @@ lag
 
 Compare:
 
-``` text
+```text
 success
 duration
 size
@@ -555,7 +554,7 @@ retention
 
 Ask:
 
-``` text
+```text
 What happened?
 Are actions assigned?
 Is recurrence possible?
@@ -569,7 +568,7 @@ Is recurrence possible?
 
 Evaluate whether changes produced:
 
-``` text
+```text
 latency regression
 memory growth
 connection growth
@@ -584,7 +583,7 @@ new alerts
 
 Track:
 
-``` text
+```text
 capacity
 security
 recovery
@@ -598,7 +597,7 @@ technical debt
 
 ## 33. Record
 
-``` text
+```text
 Week:
 SLO:
 Peak traffic:
@@ -623,7 +622,7 @@ Actions:
 
 Determine whether current infrastructure remains sufficient for:
 
-``` text
+```text
 growth
 peak
 failure
@@ -639,7 +638,7 @@ maintenance
 
 Review:
 
-``` text
+```text
 30-day dataset growth
 90-day forecast
 traffic growth
@@ -654,7 +653,7 @@ connection growth
 
 Re-evaluate required:
 
-``` text
+```text
 N-1
 zone-failure
 selected N-2
@@ -668,13 +667,17 @@ capacity where applicable.
 
 ## 37. Record
 
-  Metric          Current   30-Day   90-Day   Envelope Action
-  ------------- --------- -------- -------- ---------- --------
-  Dataset                                              
-  CPU                                                  
-  Memory                                               
-  Connections                                          
-  Network                                              
+Use consistent units and a documented failure scenario. The first row uses section 88’s synthetic dataset. Replace the remaining entries with measured values and forecasts for the actual workload.
+
+| Metric | Current | Day 30 | Day 90 | Approved limit | Decision |
+|---|---:|---:|---:|---:|---|
+| Primary dataset (GiB) | 120 | 150 | 210 | 180 | Start expansion planning |
+| Busiest shard CPU | — | — | — | — | UNKNOWN |
+| Total database memory including replicas | — | — | — | — | UNKNOWN |
+| Peak connections | — | — | — | — | UNKNOWN |
+| Network ingress and egress | — | — | — | — | UNKNOWN |
+
+The dataset ceiling is an illustrative planning limit after accounting for replicas and failure reserves. It is separate from the configured database memory limit. Estimate CPU and network from workload tests instead of assuming they grow proportionally to stored bytes.
 
 ------------------------------------------------------------------------
 
@@ -684,7 +687,7 @@ capacity where applicable.
 
 Look ahead for:
 
-``` text
+```text
 launches
 migrations
 seasonality
@@ -701,7 +704,7 @@ retention changes
 
 Depending on service criticality:
 
-``` text
+```text
 restore evidence
 failover test
 access review
@@ -721,7 +724,7 @@ Use organizational policy for exact cadence.
 
 Manage:
 
-``` text
+```text
 request
 design
 provision
@@ -739,7 +742,7 @@ retire
 
 Require:
 
-``` text
+```text
 owner
 use case
 environment
@@ -758,11 +761,11 @@ monitoring
 
 ## 42. Procedure
 
-``` text
+```text
 1. Validate request.
 2. Confirm use case.
 3. Review capacity.
-4. Select approved topology.
+4. Confirm topology and create the approved database with traffic disabled.
 5. Configure security.
 6. Configure persistence/backup.
 7. Configure monitoring.
@@ -779,7 +782,7 @@ monitoring
 
 Check:
 
-``` text
+```text
 current health
 backup/recovery readiness
 capacity
@@ -787,6 +790,8 @@ expected impact
 rollback
 monitoring
 ```
+
+Identify the authoritative configuration source and outstanding changes. Record who can stop the change, the observed limits that trigger a stop and whether recovery requires data reconciliation. Refresh the baseline if any precondition changes.
 
 ------------------------------------------------------------------------
 
@@ -796,7 +801,7 @@ monitoring
 
 Confirm:
 
-``` text
+```text
 application no longer uses it
 traffic is zero/understood
 owner approval
@@ -811,18 +816,14 @@ dependency removal
 
 ## 45. Procedure
 
-``` text
-1. Confirm owner request.
-2. Identify clients/dependencies.
-3. Verify usage.
-4. Stop application traffic.
-5. Observe.
-6. Capture required backup/evidence.
-7. Remove monitoring/automation dependencies.
-8. Delete through approved procedure.
-9. Verify no orphaned resources.
-10. Update inventory.
-```
+Use this procedure and the detailed [Chapter 47 retirement controls](./47-redis-enterprise-database-lifecycle-provisioning-configuration-engineering.md) for the summary in section 110.
+
+1. Match cluster, UID, name and endpoint to the approved request. Confirm service, data and change approvals. Stop for unresolved retention requirements or legal holds.
+2. Inventory live clients, scheduled jobs, standby paths, automation and shared resources. Route clients away or stop them under the approved plan.
+3. Keep monitoring active through a representative business cycle. Investigate failed connection attempts and unexpected traffic before proceeding.
+4. Verify required recovery evidence after final writes. Confirm the configuration record and any retained backup remain accessible. Check controller ownership to avoid accidental deletion or recreation.
+5. Have a second operator verify the target immediately before the authorized removal. Redis Software deletion removes configuration and data. Use the owning platform’s supported process.
+6. Confirm the intended database is absent and neighboring services remain healthy. Retire only dedicated monitoring, credentials, automation and routes. Update inventory, cost records and evidence retention deadlines.
 
 ------------------------------------------------------------------------
 
@@ -841,18 +842,11 @@ failing.
 
 ## 47. Procedure
 
-``` text
-1. Confirm failure.
-2. Determine last successful backup.
-3. Calculate current recovery exposure.
-4. Check destination/storage/network/auth.
-5. Correct root issue.
-6. Re-run supported backup.
-7. Verify completion.
-8. Validate alert clears.
-9. Record evidence.
-10. Escalate if RPO is at risk.
-```
+1. Confirm the affected service and failed operation. Check for an overlapping job before considering a retry.
+2. Identify the most recent complete recovery point. Calculate exposure using the data cutoff. If the RPO is at risk or coverage is unknown, escalate immediately while investigation continues.
+3. Check authentication, destination permissions, storage capacity, network access and failed shard tasks. Preserve redacted errors.
+4. Correct the verified cause through the approved change process. Retry only through the supported mechanism with enough resource headroom.
+5. Verify the new backup set, cutoff, retention and alert recovery. Record the period of exposure and assign follow-up work. Keep any unresolved restore concern open.
 
 ------------------------------------------------------------------------
 
@@ -860,15 +854,7 @@ failing.
 
 ## 48. Purpose
 
-Restore testing proves:
-
-``` text
-backup readable
-procedure works
-credentials work
-target capacity exists
-RTO is realistic
-```
+A restore drill demonstrates the tested backup and recovery path for a particular release, topology and dataset. Measure data loss and elapsed service recovery independently. For a rebuild-only cache, test refill time, origin load and correctness under the approved recovery design.
 
 ------------------------------------------------------------------------
 
@@ -876,18 +862,12 @@ RTO is realistic
 
 ## 49. Procedure
 
-``` text
-1. Select approved recovery point.
-2. Create isolated target.
-3. Restore.
-4. Record duration.
-5. Validate key/data samples.
-6. Validate TTL where relevant.
-7. Run application smoke test.
-8. Compare against RTO.
-9. Record evidence.
-10. Remove test target safely.
-```
+1. Select a complete approved recovery point. Record the expected checkpoint, required files, release compatibility and recovery criteria.
+2. Create a new, isolated, empty target with no application routing. Verify the target cluster and UID independently. Redis Software import erases existing destination contents. Stop on ambiguity.
+3. Restore using the supported workflow. Record retrieval, import, reconnection and validation times. Preserve source backups.
+4. Verify representative values, application invariants and remaining TTLs after elapsed time. Check access and routing separately. Reject unexpected missing data.
+5. Measure recovery through validated application behavior. Include detection and decision time for an end-to-end RTO claim. Label an import-only timing as a partial test.
+6. Store evidence and unresolved gaps. Apply section 45 before disposing of the isolated target.
 
 ------------------------------------------------------------------------
 
@@ -897,7 +877,7 @@ RTO is realistic
 
 Check:
 
-``` text
+```text
 replication
 failure-domain placement
 promotion capacity
@@ -910,7 +890,7 @@ client reconnect
 
 ## 51. Runbook
 
-``` text
+```text
 1. Confirm approved window.
 2. Capture baseline.
 3. Run representative traffic.
@@ -923,6 +903,8 @@ client reconnect
 10. Record evidence.
 ```
 
+Use an isolated test environment for training. Define a maximum duration and stop thresholds for errors, latency, replication and resource saturation. Stop the load on a breach, invoke the recovery plan and track time to application recovery separately from time to restored redundancy.
+
 ------------------------------------------------------------------------
 
 # Part 50 --- Node Maintenance
@@ -931,7 +913,7 @@ client reconnect
 
 Validate:
 
-``` text
+```text
 cluster health
 N-1 capacity
 replication
@@ -945,7 +927,7 @@ application health
 
 ## 53. Procedure
 
-``` text
+```text
 1. Review change.
 2. Confirm healthy baseline.
 3. Confirm failure capacity.
@@ -958,6 +940,8 @@ application health
 10. Observe stabilization window.
 ```
 
+After each node, check placement, healthy copies, client errors, latency and recovery workload. Hold the next node if evidence is stale, a replica is rebuilding, traffic exceeds the approved range or clients have not recovered.
+
 ------------------------------------------------------------------------
 
 # Part 52 --- Kubernetes Maintenance
@@ -966,7 +950,7 @@ application health
 
 Review:
 
-``` text
+```text
 operator health
 pod placement
 PDB
@@ -977,6 +961,8 @@ zone placement
 
 Follow the exact supported Redis Enterprise Kubernetes procedure.
 
+Check actual PodDisruptionBudget status and replacement placement, including volume topology. A permitted eviction alone cannot guarantee replacement capacity. Preserve an existing cordon owned by another operator.
+
 ------------------------------------------------------------------------
 
 # Part 53 --- Cloud Maintenance
@@ -985,7 +971,7 @@ Follow the exact supported Redis Enterprise Kubernetes procedure.
 
 Check:
 
-``` text
+```text
 VM replacement
 disk changes
 network
@@ -1003,7 +989,7 @@ Do not assume cloud maintenance is transparent to Redis.
 
 Review:
 
-``` text
+```text
 human users
 service identities
 automation identities
@@ -1017,11 +1003,11 @@ stale access
 
 ## 57. Procedure
 
-``` text
-1. Export current identities/roles.
+```text
+1. Collect authorized identity and role metadata without secrets.
 2. Map identity to owner.
 3. Verify business need.
-4. Remove stale access.
+4. Verify dependencies and approvals before revoking stale access.
 5. Validate least privilege.
 6. Review admin access.
 7. Review automation credentials.
@@ -1038,7 +1024,7 @@ stale access
 
 For each credential:
 
-``` text
+```text
 owner
 storage
 rotation cadence
@@ -1053,7 +1039,7 @@ last rotation
 
 ## 59. Procedure
 
-``` text
+```text
 1. Identify consumers.
 2. Generate/obtain new credential.
 3. Update approved secret store.
@@ -1066,6 +1052,8 @@ last rotation
 10. Update lifecycle record.
 ```
 
+When supported, stage the replacement alongside the old identity and test a fresh canary connection. Existing pools can conceal a failed rotation. Before revocation confirm all consumers have moved. Afterwards verify that the retired credential fails on a new connection. If overlap is unavailable, use a tested coordinated cutover.
+
 ------------------------------------------------------------------------
 
 # Part 58 --- Certificate Lifecycle
@@ -1074,7 +1062,7 @@ last rotation
 
 Monitor:
 
-``` text
+```text
 issuer
 subject/SAN
 expiry
@@ -1089,7 +1077,7 @@ rotation process
 
 ## 61. Procedure
 
-``` text
+```text
 1. Confirm certificate scope.
 2. Validate new certificate.
 3. Confirm client trust.
@@ -1102,6 +1090,8 @@ rotation process
 10. Record evidence.
 ```
 
+Map client-facing, management and internode certificates separately. Verify the full trust chain and expected DNS name on a fresh connection to each affected listener. For a CA change, coordinate client trust rollout before switching the server chain. Retire old trust only after validating all consumers.
+
 ------------------------------------------------------------------------
 
 # Part 60 --- Monitoring Operations
@@ -1110,7 +1100,7 @@ rotation process
 
 Monitor:
 
-``` text
+```text
 scrape/collection health
 dashboard freshness
 alert delivery
@@ -1118,6 +1108,8 @@ notification routing
 ```
 
 Monitoring failure is itself an operational risk.
+
+Compare the latest sample timestamp with the expected scrape cadence. Check an independent application signal if the collector stops. Verify a controlled test alert reaches its owner and resolves. A flat dashboard without new samples is UNKNOWN.
 
 ------------------------------------------------------------------------
 
@@ -1127,7 +1119,7 @@ Monitoring failure is itself an operational risk.
 
 Classify alerts as:
 
-``` text
+```text
 actionable
 noisy
 duplicate
@@ -1143,7 +1135,7 @@ Do not normalize permanent alert noise.
 
 ## 64. Runbook
 
-``` text
+```text
 1. Confirm alert validity.
 2. Confirm user impact.
 3. Check baseline.
@@ -1164,7 +1156,7 @@ Do not normalize permanent alert noise.
 
 Where defined:
 
-``` text
+```text
 availability
 latency
 error rate
@@ -1181,7 +1173,7 @@ Use SLOs to prioritize reliability work.
 
 Keep a known-good baseline:
 
-``` text
+```text
 normal ops/sec
 normal P99
 normal CPU
@@ -1198,7 +1190,7 @@ normal network
 
 Examples:
 
-``` text
+```text
 batch
 data sync
 reporting
@@ -1216,7 +1208,7 @@ Known high-load windows should be visible in operations documentation.
 
 Record planned:
 
-``` text
+```text
 Redis changes
 application deployments
 infrastructure maintenance
@@ -1232,7 +1224,7 @@ This accelerates incident correlation.
 
 ## 69. Validate
 
-``` text
+```text
 health
 capacity
 backup
@@ -1249,7 +1241,7 @@ communication
 
 ## 70. Validate
 
-``` text
+```text
 application
 P99
 errors
@@ -1269,7 +1261,7 @@ alerts
 
 Handoff:
 
-``` text
+```text
 active incidents
 degraded conditions
 recent changes
@@ -1285,7 +1277,7 @@ vendor cases
 
 ## 72. Record
 
-``` text
+```text
 Time:
 Outgoing:
 Incoming:
@@ -1308,7 +1300,7 @@ Actions due:
 
 Transfer:
 
-``` text
+```text
 impact
 timeline
 current hypothesis
@@ -1318,6 +1310,8 @@ next action
 decision owner
 ```
 
+Record the incoming operator’s explicit acknowledgement and UTC transfer time. Keep the current owner responsible until acceptance. If no one accepts, invoke the on-call escalation route. Carry over any temporary mitigation with its expiry and reversal conditions.
+
 ------------------------------------------------------------------------
 
 # Part 72 --- Vendor Case Operations
@@ -1326,7 +1320,7 @@ decision owner
 
 For every active vendor case:
 
-``` text
+```text
 case ID
 severity
 owner
@@ -1342,7 +1336,7 @@ next action
 
 ## 75. Procedure
 
-``` text
+```text
 1. Confirm internal evidence.
 2. Capture version/topology.
 3. Build timeline.
@@ -1355,6 +1349,8 @@ next action
 10. Track response/action.
 ```
 
+A Redis Software support package may include cluster configuration and logs. Treat it as sensitive. Share only approved evidence via the authorized support channel. Exclude passwords, tokens, key contents and customer identifiers from routine tickets.
+
 ------------------------------------------------------------------------
 
 # Part 74 --- Operational Evidence
@@ -1363,7 +1359,7 @@ next action
 
 As required:
 
-``` text
+```text
 health reviews
 capacity reviews
 restore tests
@@ -1383,7 +1379,7 @@ RCA actions
 
 Examples:
 
-``` text
+```text
 capacity shortfall
 untested restore
 unsupported version
@@ -1398,7 +1394,7 @@ runbook gap
 
 ## 78. Template
 
-``` text
+```text
 Risk:
 Impact:
 Likelihood:
@@ -1418,7 +1414,7 @@ Status:
 
 Operational debt may include:
 
-``` text
+```text
 manual process
 missing automation
 outdated client
@@ -1435,7 +1431,7 @@ temporary workaround
 
 Automate repetitive evidence collection such as:
 
-``` text
+```text
 inventory
 backup-age check
 certificate-expiry check
@@ -1455,6 +1451,8 @@ Automation must fail safely.
 
 A failed health-report job must not modify production Redis.
 
+Use a read-only identity, fixed target allowlist, bounded request timeouts and an independent job heartbeat. Publish the last successful sample time. If a check fails, retain the prior result with its original timestamp and display UNKNOWN for the current observation. Keep known unresolved failures open.
+
 ------------------------------------------------------------------------
 
 # Part 80 --- Documentation Lifecycle
@@ -1463,7 +1461,7 @@ A failed health-report job must not modify production Redis.
 
 Update runbooks after:
 
-``` text
+```text
 incident
 platform upgrade
 topology change
@@ -1479,7 +1477,7 @@ failed drill
 
 Maintain runbooks for:
 
-``` text
+```text
 01 health check
 02 high latency
 03 high CPU
@@ -1504,6 +1502,8 @@ Maintain runbooks for:
 
 Add workload-specific runbooks as needed.
 
+Use section 105 for routine review, sections 47 and 49 for backup failure and restore, sections 51–55 for failover and maintenance, and sections 57–61 for identity and TLS operations. For an active incident use Chapter 49. The twenty entries above are a coverage inventory. Link each one to its deployment-specific procedure, owner, tested release and latest exercise record.
+
 ------------------------------------------------------------------------
 
 # Part 82 --- Runbook Metadata
@@ -1512,7 +1512,7 @@ Add workload-specific runbooks as needed.
 
 Include:
 
-``` text
+```text
 owner
 last reviewed
 scope
@@ -1541,16 +1541,15 @@ A stale runbook is an untested assumption.
 
 ## 86. Perform
 
-Using an approved nonproduction database, complete the daily health
-record.
+Start with the synthetic evidence below. No connection is required. Record the UTC review time, database UID, criterion, result, owner and next action.
 
-Do not simply mark:
+| Evidence at 12:00 UTC | Example criterion | Decision |
+|---|---|---|
+| Client p99 of 75 ms over 12,000 requests | At most 100 ms over at least 10,000 requests | PASS for this latency check |
+| Last shard sample at 11:40 | At most five minutes old | UNKNOWN. Investigate collection and hold maintenance. |
+| Latest complete recovery point at 10:50 | Backup-based RPO of 60 minutes | FAIL. Escalate under section 47. |
 
-``` text
-healthy
-```
-
-Attach measurable evidence.
+For live exercises use only an approved isolated test environment with synthetic data, a recovery owner, agreed stop limits and a reset plan. Mark unperformed drills pending. An offline result cannot establish production readiness.
 
 ------------------------------------------------------------------------
 
@@ -1562,7 +1561,7 @@ Use at least seven days of available test/representative metrics.
 
 Identify:
 
-``` text
+```text
 one trend
 one risk
 one action
@@ -1576,7 +1575,7 @@ one action
 
 Produce:
 
-``` text
+```text
 current dataset
 growth
 30-day forecast
@@ -1584,19 +1583,57 @@ growth
 failure headroom
 ```
 
+**Worked example.** The primary dataset rose from 90 GiB to 120 GiB over 30 days. With constant linear growth of 1 GiB/day, the 30-day projection is 150 GiB and the 90-day projection is 210 GiB. Suppose Chapter 41 sizing establishes a safe primary dataset ceiling of 180 GiB after the required node loss. Remaining margin is 60 GiB today and 30 GiB at day 30. At day 90 the forecast exceeds the limit by 30 GiB.
+
+The limit is reached on day 60. With 21 days for procurement and validation plus seven days of contingency, initiate the change by day 32 at the latest. A new customer launch could move this deadline earlier. Review the assumption weekly and record an accountable owner now.
+
 ------------------------------------------------------------------------
 
 # Part 87 --- Lab: Backup Verification
 
 ## 89. Record
 
-``` text
+```text
 last successful backup
 age
 duration
 size
 destination
 ```
+
+**Offline exercise.** Suppose a job completed at 11:50 UTC but the latest verified recoverable data cutoff is 10:50. At noon the job completed ten minutes ago, yet the data is 70 minutes old. With a 60-minute backup-based RPO, escalate immediately. This measures potential loss if recovery were needed now. It does not establish that any data has already been lost.
+
+Save the following as `backup50.py` and run it with Python 3. Use synthetic metadata only. The completeness flag represents independent verification of the expected shard files, database identity, accessibility and same-job membership. The timestamps must describe that same verified set. If the latest job is incomplete, report its failure separately and evaluate the last complete set if available.
+
+```python
+from datetime import datetime, timedelta, timezone
+
+
+def recovery_check(now, cutoff, finished, *, complete, rpo_minutes):
+    times = (now, cutoff, finished)
+    if complete is not True or type(rpo_minutes) is not int or rpo_minutes <= 0:
+        return "UNKNOWN"
+    if any(type(t) is not datetime or t.utcoffset() is None for t in times):
+        return "UNKNOWN"
+    now, cutoff, finished = (t.astimezone(timezone.utc) for t in times)
+    if not cutoff <= finished <= now:
+        return "UNKNOWN"
+    age = now - cutoff
+    if age.total_seconds() > rpo_minutes * 60:
+        return "FAIL"
+    return "PASS"
+
+
+if __name__ == "__main__":
+    now = datetime(2026, 1, 15, 12, tzinfo=timezone.utc)
+    finished = now - timedelta(minutes=10)
+    for minutes, complete in [(70, True), (60, True), (20, False)]:
+        cutoff = now - timedelta(minutes=minutes)
+        print(recovery_check(now, cutoff, finished,
+                             complete=complete, rpo_minutes=60))
+```
+
+Expected results in order are FAIL, PASS and UNKNOWN. Exactly 60 minutes meets the inclusive age limit at that instant but leaves no margin. Alert early enough to complete remediation before the limit. A PASS covers only age and the supplied metadata. A restore test is still required.
 
 ------------------------------------------------------------------------
 
@@ -1606,11 +1643,13 @@ destination
 
 Restore into an isolated environment and record:
 
-``` text
+```text
 duration
 validation
 RTO result
 ```
+
+Use section 49. For example, if disruption begins at 09:00, import finishes at 09:18 and the application passes validation at 09:27, service recovery takes 27 minutes. An RTO of 25 minutes was missed by two minutes.
 
 ------------------------------------------------------------------------
 
@@ -1618,11 +1657,11 @@ RTO result
 
 ## 91. Execute
 
-Run representative load while performing an approved failover.
+Apply the safety limits in section 51 during an approved isolated failover drill.
 
 Measure:
 
-``` text
+```text
 errors
 P99
 reconnect
@@ -1635,9 +1674,7 @@ recovery
 
 ## 92. Perform
 
-Review test identities and remove one intentionally stale lab identity.
-
-Verify required clients still work.
+Use a pre-created disposable lab identity with confirmed ownership and no application dependencies. Record the approved revocation, confirm a fresh connection is denied and verify that the intended control client still works. Stop on any unexpected dependency.
 
 ------------------------------------------------------------------------
 
@@ -1656,7 +1693,7 @@ successfully.
 
 Record:
 
-``` text
+```text
 expiry
 issuer
 SAN
@@ -1675,7 +1712,7 @@ Use a safe test condition.
 
 Verify:
 
-``` text
+```text
 alert
 routing
 owner
@@ -1691,7 +1728,7 @@ recovery
 
 Create a handoff containing:
 
-``` text
+```text
 one open alert
 one recent change
 one planned maintenance
@@ -1700,15 +1737,15 @@ one capacity risk
 
 Have another engineer follow it without verbal context.
 
+**Example handoff at 12:00 UTC.** Database 50 has a recovery point 70 minutes old against a 60-minute objective. The backup alert remains open. The monitoring collector changed at 11:35 and shard samples stopped at 11:40. The cause is under investigation. Hold the 13:00 maintenance window. The recovery owner will verify backup coverage and the monitoring owner will check collection by 12:15. The primary dataset reaches its forecast limit on day 60. The capacity owner must start expansion by day 32. Record who accepts each action and when.
+
 ------------------------------------------------------------------------
 
 # Part 95 --- Lab: Runbook Exercise
 
 ## 97. Test
 
-Select one recovery runbook and execute it exactly as written.
-
-Record unclear/missing steps.
+Walk through one recovery procedure against a disposable target with a second responder. Stop at a missing prerequisite, an unsafe instruction or a mismatch between the runbook and installed version. Correct the procedure, have another responder retest it and attach the results.
 
 ------------------------------------------------------------------------
 
@@ -1729,7 +1766,7 @@ Record unclear/missing steps.
 
 For each record:
 
-``` text
+```text
 detection
 owner
 runbook
@@ -1737,6 +1774,8 @@ mitigation
 validation
 preventive action
 ```
+
+Start with a tabletop review. Simulate missing telemetry, an expiry warning or a failed backup with synthetic records. For high load, resynchronization or maintenance use a recorded trace unless the approved isolated environment can enforce resource and time limits. Never impair production monitoring or remove a real account to create a drill.
 
 ------------------------------------------------------------------------
 
@@ -1765,7 +1804,7 @@ Repeated acknowledgment is not remediation.
 
 Every forecasted risk should have:
 
-``` text
+```text
 owner
 decision date
 scaling lead time
@@ -1805,7 +1844,7 @@ An unowned production database is an operational risk.
 
 ## 105. Procedure
 
-``` text
+```text
 1. Check availability/errors.
 2. Check P95/P99.
 3. Check traffic.
@@ -1824,7 +1863,7 @@ An unowned production database is an operational risk.
 
 ## 106. Procedure
 
-``` text
+```text
 1. Review SLO.
 2. Review peak workload.
 3. Review capacity trend.
@@ -1843,7 +1882,7 @@ An unowned production database is an operational risk.
 
 ## 107. Procedure
 
-``` text
+```text
 1. Capture current peak.
 2. Calculate growth.
 3. Build 30/90-day forecast.
@@ -1862,7 +1901,7 @@ An unowned production database is an operational risk.
 
 ## 108. Procedure
 
-``` text
+```text
 1. State current health.
 2. List active incidents.
 3. List open alerts.
@@ -1881,7 +1920,7 @@ An unowned production database is an operational risk.
 
 ## 109. Procedure
 
-``` text
+```text
 1. Review restore evidence.
 2. Review failover evidence.
 3. Review access.
@@ -1900,16 +1939,16 @@ An unowned production database is an operational risk.
 
 ## 110. Procedure
 
-``` text
-1. Confirm owner approval.
+```text
+1. Apply section 45 target, approval and ownership checks.
 2. Verify application dependencies.
 3. Verify traffic/use.
 4. Confirm retention requirements.
 5. Stop clients safely.
 6. Observe for unexpected access.
 7. Capture required recovery evidence.
-8. Remove database using approved process.
-9. Remove dependent automation/monitoring.
+8. Recheck the cluster and UID independently before approved removal.
+9. Verify removal and service health before retiring dedicated integrations.
 10. Update inventory.
 ```
 
@@ -1919,7 +1958,7 @@ An unowned production database is an operational risk.
 
 ## 111. Procedure
 
-``` text
+```text
 1. Describe risk.
 2. Capture evidence.
 3. Quantify impact.
@@ -2143,42 +2182,9 @@ An unowned production database is an operational risk.
 
 # 119. Lab Cleanup
 
-Remove only disposable Chapter 50 lab resources.
+The offline exercises create no Redis resources. After a live drill, stop test loads, reverse temporary fault conditions and verify normal routing, alert delivery and replica health. Compare the resource inventory with the approved lab manifest.
 
-For lab keys:
-
-``` bash
-redis-cli --scan --pattern 'tutorial:chapter50:*'
-```
-
-Review results before:
-
-``` redis
-UNLINK <confirmed-key>
-```
-
-Remove disposable:
-
-``` text
-test identities
-temporary secrets
-test alerts
-temporary dashboards
-restore targets
-load generators
-failure-injection rules
-```
-
-Retain required operational evidence.
-
-Never use:
-
-``` redis
-FLUSHDB
-FLUSHALL
-```
-
-against a shared or production database.
+Let expiring synthetic markers age out. Investigate unexpected persistent keys with their owner. Avoid unscoped key discovery and bulk deletion. Remove only approved disposable identities, secrets, alerts and dashboards. Apply section 45 before retiring a restore target. Preserve redacted evidence and document unresolved risks.
 
 ------------------------------------------------------------------------
 
@@ -2227,32 +2233,22 @@ Validate exact Redis Enterprise operational commands and procedures
 against the deployed Redis Enterprise version and official vendor
 documentation.
 
-Recommended reference areas:
-
--   Redis Enterprise administration
--   Redis Enterprise monitoring
--   Redis Enterprise database lifecycle
--   Redis Enterprise high availability
--   Redis Enterprise persistence
--   Redis Enterprise backup and restore
--   Redis Enterprise security
--   Redis Enterprise TLS
--   Redis Enterprise Active-Active
--   Redis Enterprise Kubernetes
--   Redis Enterprise sizing and performance
--   Redis Enterprise troubleshooting
--   Redis Enterprise upgrade and maintenance guidance
--   Redis client documentation
--   Cloud provider infrastructure documentation
--   Organizational SRE, incident, change, security, backup, DR, and
-    operational-readiness standards
-
-------------------------------------------------------------------------
+- [Redis Software monitoring](https://redis.io/docs/latest/operate/rs/monitoring/)
+- [rladmin status](https://redis.io/docs/latest/operate/rs/references/cli-utilities/rladmin/status/)
+- [Database memory limits](https://redis.io/docs/latest/operate/rs/databases/memory-performance/memory-limit/)
+- [Database replication](https://redis.io/docs/latest/operate/rs/databases/durability-ha/replication/)
+- [Scheduled backups and shard files](https://redis.io/docs/latest/operate/rs/databases/import-export/schedule-backups/)
+- [Import and destination data loss](https://redis.io/docs/latest/operate/rs/databases/import-export/import-data/)
+- [Database deletion](https://redis.io/docs/latest/operate/rs/databases/delete/)
+- [Database-only roles](https://redis.io/docs/latest/operate/rs/security/access-control/create-db-roles/)
+- [Encryption in Redis Software](https://redis.io/docs/latest/operate/rs/security/encryption/)
+- [Support package contents](https://redis.io/docs/latest/operate/rs/installing-upgrading/creating-support-package/)
+- [Kubernetes node drain](https://kubernetes.io/docs/tasks/administer-cluster/safely-drain-node/)
+- [Google SRE Workbook — Implementing SLOs](https://sre.google/workbook/implementing-slos/)
 
 # Next Chapter
 
-**Chapter 51 --- Redis Enterprise End-to-End Production Engineering
-Project**
+[Chapter 51 — Redis Enterprise End-to-End Production Engineering Project](./51-redis-enterprise-end-to-end-production-engineering-project.md)
 
 Chapter 51 will combine the full tutorial track into a single capstone
 project:
