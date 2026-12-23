@@ -1,40 +1,43 @@
 # Chapter 032 — Hands-on DBRE/SRE Index Design Lab
 
-**Baseline:** PostgreSQL 18. **Isolation:** dedicated schema, disposable database recommended. **Do not run against production.**
+**Goal** — Use the same queries to compare four B-tree designs. Explain which indexes are eligible, which ones the planner chooses, and what each choice costs.
 
-## Prerequisites
+## Run the experiment
 
-```bash
-psql -X -v ON_ERROR_STOP=1 -d postgres -f postgresql/labs/sql/032-setup.sql
-psql -X -v ON_ERROR_STOP=1 -d postgres -f postgresql/labs/sql/032-investigate.sql
-psql -X -v ON_ERROR_STOP=1 -d postgres -f postgresql/labs/sql/032-cleanup.sql
-```
+Use the Chapter 004 disposable PostgreSQL 18 primary on the Linux lab host, with psql 18, Python 3 and the non-root lab owner’s PG_LAB_ROOT. From the repository root run the following command.
 
-Run from repository root, against a disposable local PostgreSQL instance. Scripts intentionally use ordinary CREATE INDEX and run outside application traffic. Save plan outputs separately if evidence is required.
+~~~bash
+python3 postgresql/scripts/032-index-design.py
+~~~
 
-## Six investigations
+The runner checks the primary, database, role, server start and lab directory. It uses lab_admin on ops_lab at 127.0.0.1 port 55432. All three SQL files run in order in one psql connection. The table and indexes are temporary and private to that session. Running the files as separate commands loses the fixture. VACUUM runs outside an explicit transaction. Keep this exercise off production systems.
 
-1. **Baseline:** collect row counts, plans, buffer reads and baseline table size.
-2. **Composite:** compare tenant/time ordering with and without the index; inspect leftmost and range predicates.
-3. **Partial:** compare the literal `status = 'open'` with other statuses; observe generic prepared-plan limitations.
-4. **Expression:** compare `lower(email)` with raw equality and verify semantic differences.
-5. **Covering:** compare INCLUDE payload with the same filter; check `Heap Fetches` before and after a lab-only VACUUM.
-6. **Lifecycle:** capture size and catalog definitions, discuss write amplification, deployment locks and cleanup.
+The runner prints a private directory for each attempt. Review run.stdout, run.stderr and, after successful checks, verified.json. A timeout or failed check leaves the run unverified. Inspect the diagnostics and confirm the session has ended before repeating. PostgreSQL removes temporary objects at session end. No manual schema removal is needed.
 
-For repeatable timing, collect several default-planner measurements after warm-up. Do not turn `enable_seqscan=off` into an acceptance configuration. The planner may choose sequential scans when the fixture is small.
+## Establish the expected results
 
-## Evidence table
+The fixture inserts 100,000 rows one minute apart in UTC. Each group of 100 rows contains every tenant once. Every twentieth group is open, so **each tenant has 50 open and 950 closed orders**. The truth record includes total rows, tenants meeting both count checks, tenant 7 rows from February 1 onward, raw and folded email matches, and heap main-fork bytes. Expect the first five values to be 100000, 100, 553, 0 and 50.
 
-| Test | Query/predicate | Plan node | Actual rows | Buffers | Heap Fetches | Index bytes | Decision |
-|---|---|---|---|---|---|---|---|
-| Baseline | | | | | | | |
-| Composite | | | | | | | |
-| Partial | | | | | | | |
-| Expression | | | | | | | |
-| Covering | | | | | | | |
+## Read the 15 captured plans
 
-## Acceptance and safety
+| Evidence labels | What to compare |
+|---|---|
+| baseline, composite | Same tenant/time query. Of 553 matches, LIMIT returns 20. Check whether the sort disappears and how much work the scan performs. |
+| time_only | Last 20 minutes without tenant equality. Look for repeated searches or a sequential scan. A particular skip scan strategy is optional. |
+| open_before, literal_open, literal_closed | Compare the open query before and after the partial index. Closed orders cannot be served by the open-only index. Each query returns 20. |
+| custom, generic | Execute the same prepared statement with tenant 1 and open status under both plan modes. The generic plan must work for arbitrary statuses. Compare the index name and filter. Both return 20. |
+| raw_email, lower_before, lower_after | The raw lowercase literal matches zero mixed-case addresses. Both folded queries return 50 IDs. Compare the two folded plans for performance. ANALYZE also refreshes estimates. |
+| narrow, cover, vacuumed | The covering index replaces the narrow one. Compare identical 20-row queries before and after replacement and again after VACUUM. Record Heap Fetches only when reported. |
+| extra_id | Request the same 20 rows with an extra column absent from the covering index. Explain how PostgreSQL obtains that value. |
 
-Check result correctness, inspect unexpected seq scans, compare storage, identify write-path impact and confirm the cleanup schema is removed. The lab does not establish production latency, WAL volume or concurrency behavior.
+## Make a recommendation
 
-**Status:** Scripts authored; PostgreSQL 18 runtime execution pending.
+Read initial, narrow_inventory and final_inventory. Each index record contains main-fork bytes, valid/ready/live flags, key count, total attribute count and the SQL definition. Verify the predicate, key direction, lower expression and INCLUDE list against the [investigation SQL](sql/032-investigate.sql). The runner checks names, flags, sizes and attribute counts. Review the definitions yourself.
+
+Record each paired query’s scan type, chosen index, estimated and actual rows, local blocks hit/read, execution time, heap fetches if present and index size. Local blocks cover temporary relations. Temp blocks describe executor scratch work such as sort spills. Avoid summing inclusive parent and child counts. A missing index-only scan is a valid observation. Row counts alone cannot prove every returned ID is correct.
+
+The cleanup marker must confirm that the temporary table disappeared. The runner checks this before writing verified.json. Repeat full runs to assess variability and identify cache effects. Temporary relations use local buffers and require manual maintenance. Evaluate permanent-table WAL, shared buffers, autovacuum, concurrent writes, replication impact and deployment locks separately before approving a production change.
+
+**Status** — Offline review only. Live PostgreSQL 18 execution remains pending.
+
+[Return to Chapter 032](../chapters/032-composite-partial-expression-and-covering-indexes.md)
