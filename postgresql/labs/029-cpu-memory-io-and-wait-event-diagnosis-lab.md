@@ -1,223 +1,107 @@
 # Chapter 029 Lab — CPU, Memory, I/O and Wait Event Diagnosis
 
-**Target:** Chapter 004 disposable PostgreSQL 18 primary, port 55432, ops_lab. Run from the repository root as its non-root OS owner. Prerequisites: psql 18, Python 3 and the earlier operations lab.
+**Target:** Chapter 004 disposable PostgreSQL 18 primary, 127.0.0.1:55432, ops_lab. Run from the repository root as its non-root OS owner on Linux with Python 3, psql 18 and the original PG_LAB_ROOT. One operator only; no concurrent fixture changes, roles/server changes or unrelated load tests.
 
-**Limits:** one synthetic workload at a time, one observer, bounded query time, local parallelism disabled, at most 32MB temporary files per workload backend. This exercise does not generate an OOM, exhaust storage, clear caches, reset statistics, restart the server or alter cluster settings. Actual PostgreSQL execution remains pending in the authoring environment.
+**Limits:** one bounded synthetic workload at a time (two actors for the lock demonstration), local parallelism and JIT disabled for the synthetic queries, at most 32MB simultaneous executor temporary-file space per workload backend. No OOM, disk exhaustion, cache flush, statistics reset, restart or global tuning. Live execution remains pending.
 
-## 1. Guard the target and reserve the fixture
+[Controller](../scripts/029-resource-lab.py) · [Window wrapper](../scripts/029-resource-window.sh) · [Fixed SQL snapshot](../scripts/029-resource-snapshot.sql) · [Fixed workload](../scripts/029-resource-workload.sql) · [Regression tests](../validation/test_ch029_resources.py)
 
-~~~bash
-set -euo pipefail
-test -n "$PG_LAB_ROOT"
-[[ "$(id -u)" != 0 ]] || exit 2
-[[ "$PG_LAB_ROOT" =~ ^/tmp/postgresql-dbre-lab\.[A-Za-z0-9]+$ ]] || exit 2
-[[ -d "$PG_LAB_ROOT" && ! -L "$PG_LAB_ROOT" && -O "$PG_LAB_ROOT" ]] || exit 2
-[[ "$(cat "$PG_LAB_ROOT/LAB_MARKER")" == postgresql18-dbre-sre-disposable ]] || exit 2
-[[ "$(psql --version)" =~ PostgreSQL\)\ 18\. ]] || exit 2
-unset PGOPTIONS PGSERVICE PGSERVICEFILE PGPASSWORD PGHOSTADDR PGDATABASE PGTARGETSESSIONATTRS
-export PGPASSFILE="$PG_LAB_ROOT/credentials.pgpass"
-export PGCONNECT_TIMEOUT=3 PGSSLMODE=disable PGGSSENCMODE=disable
-admin() {
-  PGAPPNAME=c029_control PGOPTIONS='-c statement_timeout=10s -c lock_timeout=1s' \
-  psql -X -w -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 55432 -U lab_admin -d ops_lab "$@"
-}
-[[ "$(admin -Atc 'SHOW data_directory')" == "$PG_LAB_ROOT/primary" ]] || exit 2
-[[ "$(admin -Atc 'SELECT pg_is_in_recovery()')" == f ]] || exit 2
-[[ "$(admin -Atc "SELECT current_setting('server_version_num')::int BETWEEN 180000 AND 189999")" == t ]] || exit 2
-[[ "$(admin -Atc "SELECT to_regnamespace('c029_resources') IS NULL")" == t ]] || {
-  echo 'Existing namespace: investigate previous run; do not overwrite'; exit 2;
-}
-umask 077
-evidence="$(mktemp -d "$PG_LAB_ROOT/c029-results.XXXXXXXX")"
-admin > "$evidence/setup.txt" 2>&1 <<'SQL'
-BEGIN;
-CREATE SCHEMA c029_resources AUTHORIZATION lab_admin;
-CREATE TABLE c029_resources.lock_probe(id integer PRIMARY KEY);
-INSERT INTO c029_resources.lock_probe VALUES (1);
-COMMIT;
-SQL
-~~~
-
-The namespace reserves the fixture for this run. A pre-existing namespace is a stop condition. The synthetic plan workload uses generate_series rather than a large stored relation. lab_admin runs fixed workloads because setting the local temp_file_limit requires suitable privilege; lab_observer collects statistics through pg_monitor.
-
-## 2. Start the baseline window
+## 1. Guard and reserve the fixture
 
 ~~~bash
-bash postgresql/scripts/029-resource-window.sh baseline | tee "$evidence/baseline-collector.txt"
+bash postgresql/scripts/029-resource-window.sh setup
 ~~~
 
-The collector prints a new private evidence path immediately. It collects ten fresh-session JSON snapshots approximately one second apart, optional vmstat/iostat output, memory information and available host PSI. It checks the lab marker, ownership, credential-file mode, PostgreSQL version and exact primary directory.
+The controller checks the original canonical private Chapter 004 root, marker, PostgreSQL version and authenticated SCRAM primary identity. In each connection it verifies the role, version, database OID, postmaster start and exact catalog fixture identity before SQL execution. It creates a tagged schema, one small lock table and primary-key index; lab_app receives only the fixture SELECT privilege. Metadata checks reject unexpected relations, tags, owners, triggers, rules, inheritance or row security. This assumes exclusive operator control and is not a sandbox against concurrent privileged administrators.
 
-Each JSON is produced by [the read-only snapshot SQL](../scripts/029-resource-snapshot.sql). Its activity scope is ops_lab; I/O/checkpointer/WAL scope is the entire cluster. Background traffic, including the Chapter 004 standbys, can contribute. No statement text is included.
+A private evidence-029 directory and exclusive operation lock prevent concurrent controller actions. Files are mode 0600; directories are mode 0700. Each phase creates a new subdirectory exclusively before dispatch, with attempt receipts, result receipts (including SHA-256 for SQL output/error), and separate validated summaries. Do not invoke the internal SQL directly or delete/reuse attempt files. A failed or uncertain phase is not a completed window.
 
-Copy each printed window path into your acceptance report. If a collector fails, preserve the partial directory and label that window incomplete. collection-status.txt appears only at successful completion. Host *.failed markers mean those command outputs are not reliable. Optional metrics marked unavailable remain unknown.
-
-## 3. Intentional sleep: a wait is not CPU demand
+## 2. Collect the baseline
 
 ~~~bash
-bash postgresql/scripts/029-resource-window.sh sleep > "$evidence/sleep-collector.txt" 2>&1 &
-collector_job=$!
-PGAPPNAME=c029_sleep PGOPTIONS='-c statement_timeout=10s -c lock_timeout=1s' \
-  psql -X -w -qAt -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 55432 -U lab_admin -d ops_lab \
-  -v mode=sleep -f postgresql/scripts/029-resource-workload.sql > "$evidence/sleep.txt" 2>&1
-wait "$collector_job"
+bash postgresql/scripts/029-resource-window.sh baseline
 ~~~
 
-Find c029_sleep in repeated activity samples. Expect active with Timeout/PgSleep during its four-second delay. Compare with low backend CPU if you can sample the actual server PID. Do not classify it as an expensive compute query from elapsed duration alone.
+Every phase collects ten fresh-session snapshots as lab_observer (pg_monitor). Sample 1 precedes any workload. Samples 2–9 are approximately one second apart plus connection/query overhead. Sample 10 follows known workload client completion and a brief publication allowance, not a guarantee of an immediate statistics flush.
 
-## 4. CPU work and the sampling boundary
+The snapshot is version 2: source and cumulative snapshot clock, timestamp, bounded activity (at most 50 rows, tagged actors prioritized, explicit clipping), database counter row, cluster-wide I/O/checkpointer/WAL and scoped lock edges. No query text or client addresses are included. The observer's session settings are not proof of workload timing policy.
+
+Optional vmstat and iostat are bounded independently to 15 seconds, with start/end/status receipts. Before/after memory and PSI are from the collector host/namespace, not a demonstrated database cgroup or device mapping. A completed SQL window can coexist with missing, failed or differently timed host observations. Use the actual timestamps.
+
+## 3. Intentional sleep
 
 ~~~bash
-bash postgresql/scripts/029-resource-window.sh cpu > "$evidence/cpu-collector.txt" 2>&1 &
-collector_job=$!
-if PGAPPNAME=c029_cpu PGOPTIONS='-c statement_timeout=10s -c lock_timeout=1s' \
-  psql -X -w -qAt -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 55432 -U lab_admin -d ops_lab \
-  -v mode=cpu -f postgresql/scripts/029-resource-workload.sql > "$evidence/cpu.txt" 2>&1; then
-  echo completed > "$evidence/cpu-status.txt"
-else
-  echo 'Failed or timed out: inspect cpu.txt; do not assume completion' > "$evidence/cpu-status.txt"
-fi
-wait "$collector_job"
+bash postgresql/scripts/029-resource-window.sh sleep
 ~~~
 
-The fixed query calculates MD5 lengths for two million integers, with one backend and an eight-second statement limit. Successful output should be 64000000. A timeout on a slower host is a bounded failure; other errors need diagnosis.
+The fixed query sleeps four seconds. If sampled, its active Timeout/PgSleep state shows a deliberate timed wait; it does not prove CPU demand. Inspect sleep_observed and fixture_activity in window-summary.json. A missed observation remains unconfirmed. Compare actual backend CPU only if separately measured using the correct PID and start identity in the server PID namespace.
 
-An observed active backend with NULL wait is only a CPU hypothesis. Confirm with pidstat for that current server PID while a new controlled run executes, if needed. This collector does not collect per-PID CPU. Host vmstat can dilute one busy core across many CPUs. A query finishing between samples may be absent; report that observation gap rather than inventing occupancy or scaling the workload without a budget.
-
-## 5. Controlled heavyweight lock wait
-
-First start the blocker, then prove its identity and state before starting a waiter. The fixture lock is held for six seconds and released by COMMIT. All backends have time budgets.
+## 4. CPU demand and sampling limits
 
 ~~~bash
-PGAPPNAME=c029_blocker PGOPTIONS='-c statement_timeout=8s -c lock_timeout=1s -c transaction_timeout=10s' \
-  psql -X -w -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 55432 -U lab_admin -d ops_lab \
-  > "$evidence/blocker.txt" 2>&1 <<'SQL' &
-BEGIN;
-LOCK TABLE c029_resources.lock_probe IN ACCESS EXCLUSIVE MODE;
-SELECT pg_sleep(6);
-COMMIT;
-SQL
-blocker_job=$!
-ready=f
-for attempt in $(seq 1 20); do
-  ready="$(admin -Atc "SELECT EXISTS (
-    SELECT 1 FROM pg_stat_activity
-    WHERE datname='ops_lab' AND application_name='c029_blocker'
-      AND state='active' AND wait_event='PgSleep'
-      AND backend_start > clock_timestamp()-interval '30 seconds')")"
-  [[ "$ready" == t ]] && break
-  sleep 0.1
-done
-[[ "$ready" == t ]] || { wait "$blocker_job"; echo 'Blocker not observed: stop phase'; exit 2; }
-
-bash postgresql/scripts/029-resource-window.sh lock > "$evidence/lock-collector.txt" 2>&1 &
-collector_job=$!
-PGAPPNAME=c029_waiter PGOPTIONS='-c statement_timeout=8s -c lock_timeout=7s -c transaction_timeout=10s' \
-  psql -X -w -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 55432 -U lab_admin -d ops_lab \
-  > "$evidence/waiter.txt" 2>&1 <<'SQL' &
-BEGIN READ ONLY;
-SELECT id FROM c029_resources.lock_probe;
-COMMIT;
-SQL
-waiter_job=$!
-admin -Atc "SELECT clock_timestamp(),pid,backend_start,wait_event_type,wait_event,pg_blocking_pids(pid)
-FROM pg_stat_activity WHERE datname='ops_lab' AND application_name='c029_waiter'" \
-  > "$evidence/blocking-edge.txt"
-wait "$blocker_job"
-wait "$waiter_job"
-wait "$collector_job"
+bash postgresql/scripts/029-resource-window.sh cpu
 ~~~
 
-Expect repeated Lock/relation observations for c029_waiter with little CPU demand. The one-shot blocking-edge sample can race the waiter; an empty file does not prove there was no blocker. If needed, collect that same bounded metadata query again during a fresh run and retain its timestamp. Use Chapter 018 identity safeguards before acting on any production blocker.
+The query produces MD5 lengths for two million integers in one backend, bounded by eight seconds with JIT and parallel workers disabled locally. Successful checksum is 64000000. A timeout or resource error is a recorded failure, not successful computation. Do not enlarge the workload to force visibility.
 
-No cancellation or termination is needed: these sessions complete normally or hit their own time limits. On failure, wait for the known background jobs to finish before cleanup; do not signal unrelated sessions.
+Active with NULL reported wait is a CPU hypothesis, not proof. The collector does not capture per-PID CPU. Host utilization can dilute one busy core across many processors; use a separately authorized, identity-checked pidstat window if needed, and record cgroup quota/pressure. A quick query can finish between samples; neither absence nor a low host average rules out CPU demand.
 
-## 6. Operation memory and executor temporary files
+## 5. Controlled relation lock
 
 ~~~bash
-bash postgresql/scripts/029-resource-window.sh spill-low > "$evidence/spill-low-collector.txt" 2>&1 &
-collector_job=$!
-PGAPPNAME=c029_spill_low PGOPTIONS='-c statement_timeout=10s -c lock_timeout=1s' \
-  psql -X -w -qAt -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 55432 -U lab_admin -d ops_lab \
-  -v mode=spill_low -f postgresql/scripts/029-resource-workload.sql \
-  > "$evidence/spill-low.json" 2> "$evidence/spill-low.stderr"
-wait "$collector_job"
-
-bash postgresql/scripts/029-resource-window.sh spill-high > "$evidence/spill-high-collector.txt" 2>&1 &
-collector_job=$!
-PGAPPNAME=c029_spill_high PGOPTIONS='-c statement_timeout=10s -c lock_timeout=1s' \
-  psql -X -w -qAt -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 55432 -U lab_admin -d ops_lab \
-  -v mode=spill_high -f postgresql/scripts/029-resource-workload.sql \
-  > "$evidence/spill-high.json" 2> "$evidence/spill-high.stderr"
-wait "$collector_job"
-
-python3 postgresql/scripts/027-plan-summary.py "$evidence/spill-low.json" > "$evidence/spill-low-summary.json"
-python3 postgresql/scripts/027-plan-summary.py "$evidence/spill-high.json" > "$evidence/spill-high-summary.json"
+bash postgresql/scripts/029-resource-window.sh lock
 ~~~
 
-Both cases sort the same 30,000 synthetic rows with roughly 256-byte payloads. The script uses READ ONLY, disabled parallel workers, temp_file_limit=32MB and local work_mem of 64kB versus 32MB. All local settings disappear at transaction end.
+The fixed admin holder uses an ACCESS EXCLUSIVE lock NOWAIT and a ten-second sleep. Before launching the lab_app waiter, the controller verifies the tagged holder PID/backend_start, Timeout/PgSleep and the granted lock on the exact fixture table OID. The waiter does one read-only SELECT, with finite statement, lock and transaction budgets. Both sessions complete normally or fail within their deadlines; no cancellation or termination is used.
 
-Inspect the restricted raw JSON for Sort Method, Sort Space Type/Used, actual rows and temporary blocks; Chapter 027's summary intentionally does not expose every plan field. Expect the low budget to spill and the higher budget to reduce/eliminate spilling, but record actual behavior. FunctionScan/materialization can also contribute temporary work; attribute evidence to the actual nodes.
+A sampled edge requires the tagged waiter, Lock/relation state, ungranted AccessShareLock and the same fixture OID, a granted AccessExclusiveLock for the tagged holder and matching pg_blocking_pids. The summary verifies the holder PID/start against the readiness evidence. Inspect verified_holder_edge_observed. If no matching edge is sampled, the diagnosis is unconfirmed, even if the waiter returns 1 successfully. These catalog/activity/lock observations can still race; they are not a globally atomic graph.
 
-Compare database temp_bytes/temp_files deltas from matching reset epochs and stable database identity after each workload finishes and its backend exits. Do not attribute cluster-wide pg_stat_io deltas entirely to this query. Sort/hash work files are not fully described by temp relation counters. Fast cached writes/reads can produce a spill with no sampled IO wait.
-
-If temporary-file or statement limits stop execution, mark that phase failed; retain errors and plan no production change from partial evidence. Never drop caches or fill the disk to make an IO wait visible.
-
-## 7. Validate retained JSON and build a diagnosis report
-
-Set WINDOW_DIR to one printed collector evidence path; repeat for every window.
+## 6. Operation memory and temporary files
 
 ~~~bash
-export WINDOW_DIR=/tmp/postgresql-dbre-lab.REPLACE/c029-baseline.REPLACE
-python3 - <<'PY'
-import json, os
-from pathlib import Path
-p=Path(os.environ['WINDOW_DIR'])
-files=sorted(p.glob('sample-*.json'))
-if len(files)!=10 or not (p/'collection-status.txt').exists():
-    raise SystemExit('Incomplete window')
-for f in files:
-    item=json.loads(f.read_text())
-    if item.get('schema_version')!=1 or not 180000<=item['server_version_num']<190000:
-        raise SystemExit(f'Unexpected version: {f.name}')
-    print(f.name,item['captured_at'],len(item['activity']),len(item['io']))
-PY
+bash postgresql/scripts/029-resource-window.sh spill-low
+bash postgresql/scripts/029-resource-window.sh spill-high
 ~~~
 
-Parsing validates evidence format, not PostgreSQL behavior. Compare actual timestamps, postmaster_start, database_oid and stats_reset before deltas. Use fresh rows keyed by backend_type/object/context for I/O. Record which timing flags are enabled and whether workload-side timing policy is known. If timings are disabled, analyze operation/byte counts and host latency without claiming an instrumented average.
+Both read-only executions sort the same 30,000 rows with 256-byte synthetic payloads, using 64kB versus 32MB local work_mem. A 32MB temp_file_limit applies to simultaneous executor temp-file space in each backend; explicit temporary tables are excluded by PostgreSQL. It is not a cumulative temp_bytes limit. No explicit temporary table is created. All local settings disappear on rollback/session closure.
 
-| Phase | Observed activity/wait | Host or PID evidence | Counter/plan evidence | Diagnosis and limitation |
-|---|---|---|---|---|
-| Baseline | Pending | Pending | Pending | Normal reference window |
-| Sleep | Pending | Pending | Pending | Timed wait, not compute |
-| CPU | Pending | Pending | Pending | Compute hypothesis needs PID CPU confirmation |
-| Lock | Pending | Pending | Pending | Relation lock and scoped blocker |
-| Low-memory sort | Pending | Pending | Pending | Operation spill versus host pressure |
-| Higher-memory sort | Pending | Pending | Pending | Same workload, local budget comparison |
+The controller verifies root actual rows and loops, captures the raw JSON plan, and records sort method, space type (Disk/Memory), space used in kB and the Chapter 027 numeric summary. Expect the low-budget sort to spill and higher-budget sort to reduce or avoid spilling; inspect actual plans rather than requiring a particular method or exact size. Function/materialization work can also contribute temporary blocks. A fast cached spill may not produce a sampled IO event.
 
-Add one production response and rollback for each observed bottleneck. Explain why a NULL wait, a zero timing value, a high cache-hit ratio or a low host CPU average alone cannot settle the diagnosis.
+Compare database temp_files/temp_bytes deltas only if the window marks those fields comparable. Cluster-wide pg_stat_io is not a per-query device trace, and temporary-relation counters do not describe all sort/hash workfiles. No cache flushing or storage overload is permitted.
 
-## 8. Cleanup and acceptance
+## 7. Read the retained evidence
 
-Ensure all known workload/collector jobs have completed before cleanup. In an interrupted shell, verify the c029 application names and backend_start values read-only and let bounded sessions finish; do not terminate broad matches.
+Each phase's path is PG_LAB_ROOT/evidence-029/PHASE. Inspect window-complete.json and window-summary.json after completion. A window receipt confirms successful collection, not diagnosis or a throughput gain. A failed workload or snapshot does not create a completion receipt. Preserve partial evidence.
+
+The summary validates source, cumulative and capture clocks, bounded activity and unique I/O row keys. It evaluates each counter across **all ten** snapshots: missing rows, unknown or changed reset epochs, NULL fields and decreases are reported explicitly, not converted to zero. For comparable counts, deltas and per-second rates use elapsed statistics-snapshot time. It deliberately does not calculate average I/O latency because workload timing policy has not been verified. Cumulative counters include observer and background activity. Counter resets between samples may still be missed.
+
+| Phase | Required evidence | Diagnostic question |
+|---|---|---|
+| Baseline | Comparable counters or explicit limitations | Healthy reference or background workload? |
+| Sleep | PgSleep observation or explicit miss | Waiting rather than CPU work? |
+| CPU | Checksum, observed state, optional PID CPU | Compute demand confirmed or unconfirmed? |
+| Lock | Holder identity, sampled edge or explicit miss | Verified fixture contention? |
+| Low-memory sort | Actual sort output and temp blocks | Operation spill versus system memory pressure? |
+| Higher-memory sort | Same query, different local budget | Different spill behavior; acceptable concurrency envelope? |
+
+Record the real phase observations, host visibility/clock gaps, actual plan evidence, resource limits, one operational response per demonstrated finding and rollback. Do not invent sample durations from iteration count or attribute all database/cluster deltas to one query.
+
+## 8. Reuse as a read-only observer
+
+Chapter 030 uses the same wrapper with the fixed c030-baseline, c030-incident and c030-recovered labels. These observe the authenticated primary independently of the Chapter 029 fixture, write a fresh private directory under PG_LAB_ROOT, and never dispatch a workload or fixture DDL. Their ten snapshots bracket the observer window only; the separate caller must coordinate its own workload. The scoped Chapter 029 lock edge fields are empty; use Chapter 030’s own blocking evidence. The compatibility collection-status.txt marker and version 2 window-summary.json distinguish completed collection from diagnosis.
+
+## 9. Cleanup and offline tests
 
 ~~~bash
-admin > "$evidence/cleanup.txt" 2>&1 <<'SQL'
-BEGIN;
-SET LOCAL lock_timeout='1s';
-SET LOCAL statement_timeout='5s';
-DROP TABLE c029_resources.lock_probe;
-DROP SCHEMA c029_resources;
-COMMIT;
-SQL
-[[ "$(admin -Atc "SELECT to_regnamespace('c029_resources') IS NULL")" == t ]] || exit 2
-admin -Atc "SELECT clock_timestamp(),to_regnamespace('c029_resources') IS NULL" \
-  > "$evidence/cleanup-verification.txt"
-printf 'Results: %s\n' "$evidence"
+bash postgresql/scripts/029-resource-window.sh cleanup
 ~~~
 
-Cleanup uses no CASCADE; if it fails, investigate the scoped fixture and retry after conflicting sessions finish. Keep evidence private under the team retention policy.
+After all known jobs have exited, cleanup verifies exact fixture identity and absence of active tagged actors; it takes the table lock NOWAIT, rechecks identity and drops only the known table and schema without CASCADE. Verify cleanup-verified.json and retain evidence. A prior cleanup attempt, uncertain acknowledgement, changed primary or fixture, or residual actors requires owner-led inspection, not an automatic retry or termination. A fresh experiment requires a fresh disposable lab.
 
-**Acceptance:** complete parsed windows; sleep/lock correctly distinguished; CPU hypothesis corroborated or explicitly unconfirmed; low/high sort plans compared; valid counter boundaries; host visibility gaps recorded; no global setting changes; namespace absent after cleanup.
+~~~bash
+python3 -m unittest discover -s postgresql/validation -p 'test_ch029_resources.py' -v
+~~~
+
+Offline regression tests exercise validation and mocked dispatch; they do not verify live server or host behavior. Live acceptance requires explanation of actual per-phase evidence, scope and reset checks, reported missing observations, a safe response and confirmed cleanup.
 
 [Return to chapter](../chapters/029-cpu-memory-io-and-wait-event-diagnosis.md)
