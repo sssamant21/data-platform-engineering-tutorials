@@ -2,75 +2,56 @@
 
 **PostgreSQL 18 · Disposable primary only · Runtime pending**
 
-## 1. Safety
+## 1. Prepare a dedicated primary
 
-Use a dedicated disposable PostgreSQL 18 cluster with enough free disk and a backup. Do not use a production slot, CDC connector or live standby. Establish a small WAL budget and stop immediately if pg_wal disk usage or other workload health deteriorates.
+Use a fresh isolated cluster with no senders, slots, CDC clients or other writers. Use a direct TCP connection and a dedicated psql service named lab068 with verified TLS and protected credentials. Create an empty lab068 database with a trusted public schema. The lab role needs REPLICATION, CREATE on that schema, monitoring access and permission to call pg_control_system(). Use wal_level replica or logical and at least one available slot.
 
-## 2. Read-only baseline
+From the provisioning record set LAB_ID to the cluster system identifier, LAB_IP to the server IP and LAB_PORT to the port. Verify all three independently. Identify the actual pg_wal filesystem, record free bytes, set a minimum free-space reserve and monitor it separately throughout. Stop on unexpected activity or falling headroom. The row limit cannot guarantee a byte ceiling.
 
-```bash
-psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres -f postgresql/labs/sql/068-slot-and-lag-inspect.sql
-```
+## 2. Record a baseline
 
-Record wal_level, max_replication_slots, max_slot_wal_keep_size, wal_keep_size, free disk, pg_stat_wal.wal_bytes and slot inventory.
+Run these Bash commands from the postgresql tutorial directory. Use separate psql processes without a pooler. Stop after any error and verify cleanup.
 
-## 3. Create a uniquely named LAB slot
+~~~bash
+psql -X "service=lab068" -f labs/sql/068-slot-and-lag-inspect.sql
+~~~
 
-On the disposable primary only:
+Save the [inspection output](sql/068-slot-and-lag-inspect.sql), including sample time, wal_bytes, stats_reset, archive settings, slot limit and idle timeout. Confirm the slot list is empty and public.ch068_wal_probe does not exist.
 
-```sql
-SELECT * FROM pg_create_physical_replication_slot('ch068_lab_slot', true);
-```
+## 3. Observe WAL retention
 
-This creates a physical slot and reserves WAL immediately. Verify the slot name is unused and belongs only to this lab. Do not create a slot on a shared cluster.
+~~~bash
+psql -X "service=lab068" -v expected_id="${LAB_ID:?}" -v expected_ip="${LAB_IP:?}" \
+  -v expected_port="${LAB_PORT:?}" -v confirm=isolated068 -f labs/sql/068-slot-probe.sql
+~~~
 
-## 4. Generate bounded WAL and measure
+The [probe](sql/068-slot-probe.sql) reserves WAL immediately for a temporary physical slot owned by this session. Its active PID identifies the lab session even without a streaming consumer. A regular logged table generates WAL during 1,000 inserts. Rolling back undoes the table creation and inserts while the WAL already generated remains. A pre-existing table causes an error. Never change the script to reuse one.
 
-Create a disposable table and generate a **small** bounded workload:
+Record the printed name, stable restart position, positive generated span and final restart distance. The insert position includes WAL still buffered in memory. The inspection query uses the write position, which can trail it. These spans include concurrent cluster activity. Expect a protected slot and no invalidation. A NULL safe_wal_size is possible with unlimited retention.
 
-```sql
-CREATE TABLE IF NOT EXISTS public.ch068_wal_probe(id integer PRIMARY KEY, payload text NOT NULL);
-INSERT INTO public.ch068_wal_probe
-SELECT g, repeat('x',100) FROM generate_series(1,1000) AS g
-ON CONFLICT (id) DO NOTHING;
-SELECT pg_current_wal_lsn();
-SELECT slot_name,active,restart_lsn,wal_status,safe_wal_size,
-       pg_wal_lsn_diff(pg_current_wal_lsn(),restart_lsn) AS retained_bytes
-FROM pg_replication_slots WHERE slot_name='ch068_lab_slot';
-```
+## 4. Verify cleanup and take a second sample
 
-Run only on a dedicated lab primary. The slot has no consumer, so retained bytes may grow. Record WAL generation rate from pg_stat_wal over an interval and calculate time-to-risk using the worksheet.
+~~~bash
+psql -X "service=lab068" -v ON_ERROR_STOP=1 -c "SELECT to_regclass('public.ch068_wal_probe') IS NULL AS table_absent, NOT EXISTS (SELECT FROM pg_replication_slots) AS slots_absent"
+psql -X "service=lab068" -f labs/sql/068-slot-and-lag-inspect.sql
+~~~
 
-## 5. Decision and recovery simulation
+Require both booleans true after the probe session exits. If either fails, stop and investigate the endpoint and session. Do not delete objects by name. WAL files can remain for recycling after the slot disappears.
 
-Document: owner, consumer identity, slot state, safe_wal_size, WAL bytes retained, free disk, archive status, expected reinitialization effort and whether deletion is permitted. In this lab, there is **no real consumer**, so only the lab slot may be cleaned up after verifying identity.
+## 5. Estimate response time
 
-## 6. Cleanup — lab slot only
+Allow statistics to refresh and take another fresh sample if needed. Fill a new row in the [worksheet](monitoring/068-wal-capacity-worksheet.csv) using the same primary and matching reset timestamps. Divide the increase in wal_bytes by elapsed seconds. Measure net filesystem growth separately. Leave unavailable estimates blank. Use a peak-rate scenario for planning, since the short lab burst is unrepresentative.
 
-```sql
-SELECT slot_name,slot_type,active FROM pg_replication_slots
-WHERE slot_name='ch068_lab_slot';
-```
+Run `python3 scripts/wal_budget_068.py` for the chapter example. Compare 300 seconds of slot headroom with 1,200 seconds to the disk reserve. Explain why the 900-second outage needs intervention. For an unreserved slot, escalate immediately. For an invalid slot, identify the reason and plan recovery with the owner. Simulate these decisions on paper.
 
-If and only if the slot is the inactive physical slot created in this lab, run:
+## 6. Acceptance
 
-```sql
-SELECT pg_drop_replication_slot('ch068_lab_slot');
-DROP TABLE IF EXISTS public.ch068_wal_probe;
-```
+| Evidence required | Status |
+|---|---|
+| Verified endpoint, free-space reserve and baseline | Pending |
+| Temporary slot identity, WAL progression and status | Pending |
+| Fresh connection confirms table and slot absent | Pending |
+| Rate, independent budgets, alert lead time and missing data documented | Pending |
+| Archive health, consumer ownership and reseed decision reviewed | Pending |
 
-Dropping a slot removes its WAL retention protection. Never use this cleanup against a production or CDC slot.
-
-## 7. Acceptance
-
-| Gate | Evidence | Status |
-|---|---|---|
-| Baseline settings recorded | | Pending |
-| Slot ownership confirmed | | Pending |
-| Retained WAL measured | | Pending |
-| Time-to-risk estimated | | Pending |
-| Archiver/standby impact reviewed | | Pending |
-| Alert thresholds defined | | Pending |
-| Only lab-owned slot removed | | Pending |
-
-**Runtime:** pending.
+This exercise leaves persistent-slot disconnection, real CDC recovery and checkpoint invalidation untested.
