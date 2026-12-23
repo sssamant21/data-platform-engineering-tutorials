@@ -1,6 +1,6 @@
 # Chapter 048 — Replication Lag, Standby Conflicts and Recovery Operations
 
-**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status:** Authored; runtime validation pending
+**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status:** Static review complete · Live execution pending
 
 ## 1. Mission
 
@@ -8,34 +8,37 @@ Diagnose PostgreSQL streaming replication lag across transport, write, flush and
 
 ## 2. Replication data path
 
-```text
-Primary commits -> WAL generation -> walsender -> network -> walreceiver
-                                                        |
-                                                standby WAL write
-                                                        |
-                                                standby WAL flush
-                                                        |
-                                                startup/replay process
-                                                        |
-                                                standby query visibility
-```
+PostgreSQL generates WAL as changes occur. The sender streams WAL to a receiver, which writes and flushes it. The standby startup process replays the records. A committed change becomes visible to a fresh standby snapshot after replay reaches the commit. An older transaction snapshot can still see earlier data.
 
-**Transport lag** occurs before WAL reaches the standby. **Write/flush lag** occurs when received WAL is slow to persist. **Replay lag** occurs when WAL is available but the standby has not applied it. These are different bottlenecks with different remedies.
+| Position | What it shows |
+|---|---|
+| Primary write LSN | WAL written on the sending primary |
+| sent_lsn | WAL sent to the directly connected receiver |
+| write_lsn | Last remote write position reported back |
+| flush_lsn | Last remote durable position reported back |
+| replay_lsn | Last remote applied position reported back |
+
+These positions are sampled and reported asynchronously. Sender feedback can trail actual standby progress. In cascading replication, examine each hop separately. Confirm matching system identity and timeline history before comparing positions across hosts.
 
 ## 3. Primary-side metrics
 
 ```sql
-SELECT pid,application_name,client_addr,state,sync_state,
+WITH sample AS MATERIALIZED (SELECT pg_current_wal_lsn() AS pos)
+SELECT pid,application_name,state,sync_state,
        sent_lsn,write_lsn,flush_lsn,replay_lsn,
-       pg_wal_lsn_diff(pg_current_wal_lsn(),sent_lsn) AS unsent_bytes,
-       pg_wal_lsn_diff(sent_lsn,write_lsn) AS network_write_gap_bytes,
+       pg_wal_lsn_diff(pos,sent_lsn) AS unsent_bytes,
+       pg_wal_lsn_diff(sent_lsn,write_lsn) AS send_write_bytes,
        pg_wal_lsn_diff(write_lsn,flush_lsn) AS unflushed_bytes,
        pg_wal_lsn_diff(flush_lsn,replay_lsn) AS replay_gap_bytes,
        write_lag,flush_lag,replay_lag
-FROM pg_stat_replication;
+FROM pg_stat_replication CROSS JOIN sample;
 ```
 
-Lag interval fields are observations for recent WAL and synchronous-replication acknowledgments; they are **not** a reliable prediction of catch-up time. NULL does not necessarily mean zero lag. LSN differences are bytes, not seconds. Correlate with WAL generation rate, network, disk throughput and replica CPU.
+The send-to-write gap includes transport, receiver writes and feedback delay. A growing gap alone cannot identify the network as the cause. Compare receiver statistics, reply timestamps and host metrics.
+
+The interval fields measure how long recent WAL took to reach each stage and for the sender to learn about it. They overlap. Do not add them or use them as catch-up predictions. They can remain visible briefly on an idle, caught-up standby and then become null.
+
+**Worked estimate.** At 10:00 UTC the primary write position is 900 MiB ahead of reported replay. Over 60 seconds the primary advances 300 MiB and replay advances 480 MiB. The gap shrinks by 180 MiB to 720 MiB. At a net catch-up rate of 3 MiB/s, clearing that remaining gap would take about four minutes. Recalculate across several intervals. If generation meets or exceeds replay throughput, the observed rates give no finite catch-up estimate.
 
 ## 4. Standby-side metrics
 
@@ -45,7 +48,7 @@ SELECT pg_is_in_recovery() AS is_standby,
        pg_last_wal_replay_lsn() AS replayed_lsn,
        pg_wal_lsn_diff(pg_last_wal_receive_lsn(),pg_last_wal_replay_lsn())
           AS received_not_replayed_bytes,
-       pg_last_xact_replay_timestamp() AS last_replayed_commit_time;
+       pg_last_xact_replay_timestamp() AS last_replayed_xact_time;
 
 SELECT status,receive_start_lsn,written_lsn,flushed_lsn,
        latest_end_lsn,latest_end_time,slot_name,sender_host,sender_port
@@ -56,18 +59,24 @@ SELECT datname,confl_tablespace,confl_lock,confl_snapshot,
 FROM pg_stat_database_conflicts;
 ```
 
-Run these on the standby. `pg_last_xact_replay_timestamp()` reflects the most recent replayed commit, not a universal wall-clock lag gauge. On a quiet primary it may appear stale even when a replica is fully caught up. Confirm current activity and LSN positions.
+The [standby query](../labs/sql/048-standby.sql) checks recovery state, pause state and receiver activity without exporting SQL text. pg_last_wal_receive_lsn reports the most recent WAL received and synced through streaming. If streaming never started it can be null. It can remain unchanged while replay continues from the archive. A negative receive-minus-replay value calls for checking the WAL source and sample timing. Do not interpret it as a negative backlog.
+
+pg_last_xact_replay_timestamp records when the last replayed commit **or abort** record was generated on the primary. Quiet periods and clock differences can make its age misleading. If the receiver is absent, investigate archive recovery, connectivity and upstream configuration. Check pg_get_wal_replay_pause_state before assuming slow apply. Never resume a paused recovery without establishing whether it is an intentional recovery target.
 
 ## 5. Hot standby conflicts
 
 Read queries on a hot standby can conflict with recovery: vacuum cleanup records, DDL locks, dropped tablespaces, buffer pins and snapshot visibility can delay replay or force query cancellation. PostgreSQL records conflict counts in `pg_stat_database_conflicts`; these counters are cumulative and can reset.
 
-Key settings:
+For example, if confl_snapshot rises from 27 to 34 in five minutes with the same database identity and reset history, seven snapshot conflicts caused cancellations. A flat counter cannot exclude an ongoing wait. Correlate the startup process and active or idle-in-transaction sessions with recovery logs. Check log_recovery_conflict_waits and deadlock_timeout when evaluating log coverage. Treat counter decreases or known resets as a new baseline.
+
+The confl_active_logicalslot column counts canceled uses of logical slots caused by old snapshots or insufficient primary wal_level. Keep it separate from reporting-query cancellations.
+
+### Settings and tradeoffs
 
 - `max_standby_streaming_delay`: total delay budget for applying streamed WAL before conflicting standby queries may be canceled; **not** a per-query execution timeout.
-- `max_standby_archive_delay`: analogous budget when replaying WAL from archive.
+- `max_standby_archive_delay`: delay budget for applying any one archived WAL segment. Earlier conflicts can leave little time for later queries. A value of -1 allows indefinite waits for either delay setting.
 - `hot_standby_feedback`: standby informs upstream about snapshots to reduce some cleanup conflicts, but can increase dead tuples and table bloat on the primary. It does not eliminate all conflict types.
-- `recovery_min_apply_delay`: intentionally delays replay for delayed-standby use cases; account for it when interpreting lag.
+- `recovery_min_apply_delay`: delays transaction commit replay relative to the primary commit time. With synchronous remote_apply this can increase commit latency upstream.
 - `statement_timeout` and `idle_in_transaction_session_timeout`: can bound problematic standby queries, but require application review.
 
 **Tradeoff:** allowing long read queries on a standby may increase recovery lag; prioritizing replay may cancel reads. Set policies by workload and SLO.
@@ -86,12 +95,12 @@ Key settings:
 
 | Symptom | Likely cause | Response |
 |---|---|---|
-| Sender state disconnected | Network, credentials, upstream failure | Inspect receiver logs and connectivity |
+| Expected sender row absent | Network, credentials, upstream failure | Inspect receiver logs and connectivity |
 | sent/write gap grows | Network or standby write bottleneck | Measure network, receiver and disk |
 | write/flush gap grows | Standby disk flush pressure | Check fsync latency, IOPS and WAL storage |
 | flush/replay gap grows | Slow apply, conflicts, CPU/I/O | Inspect standby waits, conflicts and queries |
 | Conflict cancellations increase | Vacuum cleanup, DDL, buffer pins | Tune query workload and standby policy |
-| WAL unavailable | Slot lost or archive gap | Reinitialize standby from verified backup |
+| WAL unavailable | Slot lost or archive gap | Check local and archived WAL on the correct timeline before rebuilding |
 | Replica never catches up | Sustained WAL generation exceeds replay throughput | Capacity, workload and resync assessment |
 | Standby stale after idle | No new commits | Compare LSNs; do not rely on timestamp alone |
 
@@ -101,7 +110,7 @@ Key settings:
 - Consider canceling a problematic standby query only after verifying ownership and impact; avoid indiscriminate backend termination.
 - Treat `hot_standby_feedback` as a primary-bloat tradeoff, not a universal performance fix.
 - Do not manually delete WAL, blindly drop slots, change synchronous replication quorum, or promote a lagging standby without an approved failover decision.
-- If WAL continuity is lost, rebuild the standby from a verified physical backup; document expected RPO, downtime and resynchronization load.
+- If no verified source can supply required WAL, rebuild from a verified physical backup. Document expected recovery objectives, downtime and resynchronization load.
 - For a planned restart, verify replica catch-up and downstream application read routing before and after maintenance.
 
 ## 9. Monitoring and alerting
@@ -110,13 +119,14 @@ Track lag by stage (LSN bytes), WAL generation and replay rates, receiver connec
 
 ## 10. Lab and acceptance
 
-[Chapter 048 lab](../labs/048-replication-lag-standby-conflicts-and-recovery-operations-lab.md) provides primary/standby read-only SQL and a controlled workload worksheet. The lab does not automate failover, termination or replication reconfiguration.
+[Chapter 048 lab](../labs/048-replication-lag-standby-conflicts-and-recovery-operations-lab.md) uses a bounded workload and a unique committed probe. Both Chapter 004 standbys must reach the recorded WAL positions and show the expected row presence and subsequent removal in fresh snapshots. The lab does not automate failover, termination or replication reconfiguration.
 
 **Acceptance:** distinguish lag stages; interpret conflict counters; identify a safe intervention and validate catch-up; document primary bloat and data-loss tradeoffs. **Runtime:** pending.
 
 ## Official references
 
 - [Streaming replication monitoring](https://www.postgresql.org/docs/18/warm-standby.html#STREAMING-REPLICATION-MONITORING)
+- [WAL and recovery functions](https://www.postgresql.org/docs/18/functions-admin.html)
 - [Monitoring statistics](https://www.postgresql.org/docs/18/monitoring-stats.html)
 - [Hot standby](https://www.postgresql.org/docs/18/hot-standby.html)
 - [Replication settings](https://www.postgresql.org/docs/18/runtime-config-replication.html)
