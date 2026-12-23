@@ -1,6 +1,6 @@
 # Chapter 31 --- Redis Pub/Sub, Messaging & Real-Time Event Delivery
 
-**Status:** Canonical\
+**Status:** Documentation reviewed — live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
 **Part:** Part 3 --- Messaging, Streaming & Event-Driven Engineering\
 **Level:** Intermediate → Production Redis Messaging Engineering\
@@ -16,45 +16,9 @@ troubleshooting, runbooks, and production acceptance
 
 # 1. Objective
 
-Redis Pub/Sub provides lightweight real-time message fan-out.
+Redis Pub/Sub broadcasts live notifications. A useful example is a product page that displays the latest stock level. A notification prompts the page to refresh. If the connection drops, the page can fetch current stock again. A workflow that must record every stock movement requires a retained source of events.
 
-A publisher sends a message to a channel:
-
-``` text
-Publisher
-   |
-   v
-Redis channel
-   |
-   +--> Subscriber A
-   +--> Subscriber B
-   +--> Subscriber C
-```
-
-Pub/Sub is useful when consumers need messages that are available
-**while they are connected**.
-
-It is not a durable message queue.
-
-By the end, you should be able to:
-
--   Explain Redis Pub/Sub.
--   Publish and subscribe safely.
--   Use channel naming conventions.
--   Use pattern subscriptions.
--   Understand at-most-once-style delivery implications.
--   Understand disconnected-subscriber behavior.
--   Design reconnect handling.
--   Detect slow consumers.
--   Bound message size and fan-out.
--   Understand dedicated subscriber connections.
--   Protect connection pools.
--   Compare Pub/Sub with Redis Streams.
--   Select the correct messaging primitive.
--   Observe messaging health.
--   Inject messaging failures.
--   Troubleshoot incidents.
--   Build production runbooks and acceptance criteria.
+By the end of this chapter you should be able to choose a delivery model, confirm subscription readiness, measure fan-out, bound consumer work and recover current state after a disconnect. The lab distinguishes server replies, subscriber observations and application processing.
 
 ------------------------------------------------------------------------
 
@@ -96,23 +60,7 @@ Subscribers listen to channels.
 
 ## 4. Logical Topic
 
-Example:
-
-``` text
-orders.events
-```
-
-Publisher:
-
-``` redis
-PUBLISH orders.events '{"order_id":1001,"state":"created"}'
-```
-
-Subscriber:
-
-``` redis
-SUBSCRIBE orders.events
-```
+A channel is a named destination. In an isolated exercise, first subscribe to a run-specific channel and wait for its subscription acknowledgment. Only then publish from another connection. Publishing before registration can produce a successful command with no delivery to the intended consumer. See §§47–52 for the complete sequence.
 
 ------------------------------------------------------------------------
 
@@ -120,20 +68,7 @@ SUBSCRIBE orders.events
 
 ## 5. Multiple Subscribers
 
-If three connected subscribers listen to the same channel:
-
-``` text
-message
-  |
-  +--> A
-  +--> B
-  +--> C
-```
-
-all can receive the live publication.
-
-This is broadcast/fan-out behavior, not competing-consumer queue
-semantics.
+With three direct subscribers ready on the same channel, one publication can produce three deliveries. Each subscriber receives its own copy. Adding replicas that all subscribe to the same channel increases fan-out. They do not divide the messages among themselves.
 
 ------------------------------------------------------------------------
 
@@ -141,18 +76,7 @@ semantics.
 
 ## 6. No Durable Backlog
 
-Pub/Sub does not persist messages for later consumption as a durable
-queue.
-
-If:
-
-``` text
-Subscriber B disconnects
-Publisher publishes message X
-Subscriber B reconnects
-```
-
-Subscriber B should not expect Pub/Sub to replay message X.
+Redis Pub/Sub provides at-most-once delivery for each matching subscription. There is no retained backlog, acknowledgment of business processing or server redelivery after a handler fails. A disconnect can lose messages even if the publisher completed successfully. One publication can still produce several frames on one connection through overlapping subscriptions.
 
 ------------------------------------------------------------------------
 
@@ -195,20 +119,7 @@ If yes, plain Pub/Sub may be the wrong primitive.
 
 ## 9. Durable Alternative
 
-Redis Streams support persisted stream entries and richer consumption
-patterns.
-
-Conceptually:
-
-``` text
-Pub/Sub:
-live broadcast
-
-Streams:
-persisted event log / stream
-```
-
-Chapter 32 will cover Streams in depth.
+Redis Streams retain entries that consumers can read later. A consumer group can track pending entries, acknowledge processing and reassign abandoned work. Plan stream retention, trimming, persistence, replication and recovery. Processing can repeat after a crash, so protect business effects against duplicates. A stream alone cannot guarantee recovery of every acknowledged write across all failures.
 
 ------------------------------------------------------------------------
 
@@ -216,13 +127,7 @@ Chapter 32 will cover Streams in depth.
 
 ## 10. Dedicated Behavior
 
-A Pub/Sub subscriber uses a long-lived connection with subscription
-semantics.
-
-Do not treat it like a normal request/response connection from the
-ordinary command pool.
-
-Use the client library's supported Pub/Sub abstraction.
+Use one redis-py PubSub object per receive loop. It holds a pool connection while subscribed. Do not share it between threads. RESP2 restricts commands on a subscribed connection. RESP3 permits additional commands, but the client must still handle pushed messages correctly. Publish through an ordinary command connection. Close subscriptions on shutdown and reserve capacity using [Chapter 26](26-redis-connection-management-pooling-client-reliability.md).
 
 ------------------------------------------------------------------------
 
@@ -280,16 +185,7 @@ Choose one organizational standard.
 
 ## 13. Avoid Cross-Environment Events
 
-If infrastructure is shared by design, include environment identity:
-
-``` text
-prod.orders.lifecycle
-staging.orders.lifecycle
-```
-
-Prefer stronger environment isolation when required.
-
-A channel prefix is not a security boundary.
+Redis Open Source Pub/Sub channels are independent of numbered logical databases. Publishing from database 10 can reach someone subscribed from database 1 on the same server. SELECT cannot isolate channels. Separate environments using approved endpoints and access controls. Add explicit environment prefixes for clarity.
 
 ------------------------------------------------------------------------
 
@@ -297,24 +193,7 @@ A channel prefix is not a security boundary.
 
 ## 14. Multi-Tenant Design
 
-Possible pattern:
-
-``` text
-notifications.tenant.1001
-```
-
-But creating one channel/subscription per tenant can create operational
-complexity at high tenant cardinality.
-
-Evaluate:
-
-``` text
-tenant count
-subscriber count
-message rate
-authorization
-fan-out
-```
+Derive the channel from authorized tenant context and a fixed grammar. Reject wildcard input where a single tenant is expected. Do not put personal data or credentials in channel names. Account for subscription count separately from connection count because one connection can hold multiple subscriptions. Review [Chapter 30's isolation model](30-redis-multi-tenancy-isolation-noisy-neighbor-engineering.md).
 
 ------------------------------------------------------------------------
 
@@ -322,16 +201,9 @@ fan-out
 
 ## 15. `PSUBSCRIBE`
 
-Example:
+PSUBSCRIBE uses glob patterns. A subscription to `lab.orders.*` can match both `lab.orders.created` and `lab.orders.eu.created`. A dot has no special hierarchy. A direct subscription produces a message frame. A pattern subscription produces a pmessage frame with both the matched pattern and actual channel.
 
-``` redis
-PSUBSCRIBE orders.*
-```
-
-This can subscribe to matching channels.
-
-Use carefully because broad patterns may receive far more traffic than
-expected.
+A consumer subscribed to both paths can receive two frames for a single publication. Two matching patterns can also deliver twice. Validate both the expected source channel and the subscription type.
 
 ------------------------------------------------------------------------
 
@@ -361,19 +233,20 @@ Channel naming and subscription patterns are production controls.
 
 ## 17. Recommended Metadata
 
-A message can include:
+For a notification about a resource, include enough information to reconcile from a trusted source.
 
-``` json
+```json
 {
   "event_version": 1,
-  "event_type": "order.created",
-  "event_id": "uuid",
-  "occurred_at": "timestamp",
-  "payload": {}
+  "event_type": "catalog.changed",
+  "event_id": "demo-event-817",
+  "resource_id": "demo-product-42",
+  "revision": 19,
+  "occurred_at": "2026-01-15T14:30:00Z"
 }
 ```
 
-Even for ephemeral delivery, versioned messages improve compatibility.
+The schema version selects the decoder. The event ID identifies one logical publication across retries. The revision orders updates for one resource. A timestamp is useful for diagnostics but may be skewed. The isolated lab uses a smaller sequence-only hint with no business side effect.
 
 ------------------------------------------------------------------------
 
@@ -445,29 +318,9 @@ This trades event bytes for downstream reads.
 
 ## 21. Multiplication
 
-Approximate subscriber delivery bytes:
+For one traffic class estimate payload egress as publication rate × encoded bytes × matching deliveries per publication. At 1,000 publications/s, 10,000 bytes each and 100 deliveries each, publishers send 10 MB/s and subscribers receive 1 GB/s in aggregate. Count overlapping matches. Budget separately for protocol framing, TLS, replication of messages across cluster nodes and client decoding.
 
-``` text
-message bytes
-×
-number of subscribers
-×
-messages/sec
-```
-
-Example:
-
-``` text
-10 KB
-×
-100 subscribers
-×
-1,000 messages/sec
-≈
-1 GB/sec
-```
-
-before protocol/network overhead.
+Classic PUBLISH has O(N + M) complexity in Redis Open Source, where N is the subscribers to that channel and M is the total subscribed patterns. Even a pattern that rarely matches can add work.
 
 ------------------------------------------------------------------------
 
@@ -475,19 +328,7 @@ before protocol/network overhead.
 
 ## 22. Risk
 
-A subscriber that cannot process messages fast enough can accumulate
-pressure in the client/server connection path.
-
-Symptoms can include:
-
-``` text
-subscriber lag in application processing
-memory growth
-connection closure
-reconnect loops
-```
-
-Pub/Sub itself does not provide durable consumer lag recovery.
+Separate server output buffers, network buffers, the client receive loop and the application work queue. When a subscriber stops reading, server output buffers can grow until the configured limits close the connection. Check actual settings and proxy behavior. A reconnect cannot recover the dropped interval. When the receiver keeps reading but handlers fall behind, the application queue may fill first.
 
 ------------------------------------------------------------------------
 
@@ -495,17 +336,7 @@ Pub/Sub itself does not provide durable consumer lag recovery.
 
 ## 23. Bound It
 
-Application pattern:
-
-``` text
-Redis subscriber
-   |
-bounded internal queue
-   |
-workers
-```
-
-Do not create an unlimited in-memory queue behind the subscriber.
+Bound both queued items and bytes. At 1,000 arrivals/s and 800 completions/s an initially empty 400-item queue fills in about two seconds under constant load. Track oldest queued age alongside depth. Reserve memory for in-flight handlers, decoding and object overhead.
 
 ------------------------------------------------------------------------
 
@@ -513,18 +344,7 @@ Do not create an unlimited in-memory queue behind the subscriber.
 
 ## 24. Important Limitation
 
-A live Pub/Sub feed may continue while application processing is slow.
-
-If the application cannot safely absorb the rate, consider:
-
-``` text
-rate control
-smaller messages
-more consumers
-workload redesign
-Redis Streams
-durable external messaging
-```
+A full subscriber queue does not automatically throttle publishers. For replaceable hints, coalesce pending updates by resource or discard the hint, count the loss and trigger bounded reconciliation. For required events, use retained delivery. Add workers behind an existing receiver only when ordering permits. Extra independent subscriptions to the same channel increase traffic.
 
 ------------------------------------------------------------------------
 
@@ -551,18 +371,9 @@ subject to the application's loss/recovery semantics.
 
 ## 26. Expected Failure
 
-Network changes, failover, deployments, or Redis restarts can disconnect
-subscribers.
+Mark the affected path unready after a lost connection. Classify transient failures separately from certificate or permission failures. Retry transient connection failures with bounded exponential backoff, jitter and an overall recovery budget. Verify subscription acknowledgments for all required channels and patterns before declaring live coverage.
 
-Client logic should:
-
-``` text
-detect disconnect
-reconnect
-resubscribe
-apply bounded backoff/jitter
-restore application health
-```
+redis-py can remember subscriptions and resubscribe when a connection is re-established. Test the installed version and retry configuration. Coordinate automatic and application recovery so they cannot create duplicate listeners. A successful PING on a different socket says nothing about subscriber readiness.
 
 ------------------------------------------------------------------------
 
@@ -587,15 +398,9 @@ If missing state matters, reconcile from an authoritative source.
 
 ## 28. Example
 
-For cache invalidation:
+Subscribe and confirm readiness before fetching the current authoritative snapshot. Buffer or coalesce incoming hints within a bound during refresh. Install only a snapshot at least as recent as the local revision. Apply newer buffered revisions or repeat the fetch if the buffer overflowed. Recheck deletions and expire stale local state according to policy.
 
-``` text
-Pub/Sub invalidation = fast path
-periodic/version reconciliation = correctness safety net
-```
-
-This prevents one missed invalidation from creating indefinite stale
-state.
+A periodic check is essential because the final update may be lost with no later hint to expose the gap. Reconciliation restores current state. It cannot reconstruct every intermediate event.
 
 ------------------------------------------------------------------------
 
@@ -603,12 +408,9 @@ state.
 
 ## 29. Publish Result
 
-Applications should understand what the client/library returns for
-`PUBLISH`.
+PUBLISH returns an integer delivery count. It provides no proof that the subscriber decoded, persisted or acted on the data. In Redis Open Source Cluster the reply counts only recipients connected to the publishing node, so zero can coexist with remote delivery. PUBSUB NUMSUB excludes pattern subscriptions and has node-local scope in Cluster. Neither command measures business completion.
 
-A subscriber count response does not mean durable processing occurred.
-
-It only reflects Pub/Sub delivery/subscription behavior at that moment.
+A lost publish reply creates uncertainty. Do not blindly replay a business action. If repeated hints are safe, preserve the event ID and bound retries.
 
 ------------------------------------------------------------------------
 
@@ -633,11 +435,7 @@ If required, use a different messaging pattern.
 
 ## 31. Reconnect Logic
 
-Although Pub/Sub itself is ephemeral, application retry/reconciliation
-logic may still cause duplicate business actions.
-
-Design consumers to be safe where duplicate processing is possible
-through surrounding systems.
+Duplicates can arise through overlapping subscriptions, retries after lost replies, repeated application instances or reconciliation. For a state refresh, ignore stale revisions and coalesce repeated hints. For an irreversible effect, protect the effect and operation ID in the same authoritative transaction. A process-local seen set cannot cover restart or failover.
 
 ------------------------------------------------------------------------
 
@@ -645,15 +443,7 @@ through surrounding systems.
 
 ## 32. Scope
 
-Do not infer a global business ordering guarantee across:
-
-``` text
-multiple publishers
-multiple channels
-multiple processing workers
-```
-
-If strict ordering matters, design and test it explicitly.
+Redis delivers messages to a subscriber in publication order on the observed path. Concurrent publishers, separate connections, shard routing and parallel handling do not establish a global business order. Completion order can differ from receive order. Use a per-resource revision and test late, duplicate and missing updates.
 
 ------------------------------------------------------------------------
 
@@ -681,20 +471,12 @@ where ordering matters.
 
 ## 34. Deployment Awareness
 
-Modern Redis deployments can have topology-specific Pub/Sub behavior and
-capabilities.
+| Mode | Publish and subscribe | Distribution |
+|---|---|---|
+| Classic Pub/Sub | PUBLISH, SUBSCRIBE, PSUBSCRIBE | Redis Open Source Cluster propagates publications across the cluster |
+| Sharded Pub/Sub | SPUBLISH, SSUBSCRIBE, SUNSUBSCRIBE | Redis 7.0+ assigns shard channels to slots and limits propagation to the owning shard |
 
-Validate exact semantics for:
-
-``` text
-Redis version
-Redis Enterprise version
-cluster mode
-client library
-```
-
-Do not assume standalone examples fully describe a distributed
-production topology.
+Use the matching command family on both ends. Sharded subscriptions use explicit shard channels and have no PSUBSCRIBE equivalent. Route using a compatible client. Verify Redis Software release, database mode, proxy support, ACLs and behavior during slot movement. Sharding changes delivery scope and capacity. It adds no replay log. The lab exercises classic Pub/Sub only.
 
 ------------------------------------------------------------------------
 
@@ -702,12 +484,9 @@ production topology.
 
 ## 35. Channel Authorization
 
-Review deployed Redis/Redis Enterprise ACL capabilities for Pub/Sub
-channels.
+Grant commands and channels separately. In Redis ACL syntax, `~pattern` controls keys and `&pattern` controls channels. For PSUBSCRIBE the requested pattern must match an allowed channel pattern literally under Redis Open Source ACL rules. A broad grant does not automatically authorize every narrower subscription expression.
 
-Application authorization remains necessary.
-
-Do not publish secrets merely because the channel is internal.
+Check the Redis Software default channel policy and effective roles. Test permitted delivery and explicit denial of an unrelated synthetic channel with separate publisher and subscriber identities. Disable unintended broad access through other credentials. The combined lab identity tests delivery only.
 
 ------------------------------------------------------------------------
 
@@ -780,15 +559,7 @@ Ask whether all replicas truly need every message.
 
 ## 40. Pub/Sub Is Different
 
-If the requirement is:
-
-``` text
-one message processed by one worker
-```
-
-broadcast Pub/Sub is not the same as a queue/consumer-group model.
-
-Consider Redis Streams or another queue.
+For work sharing, use a queue or a Redis Streams consumer group with explicit acknowledgment, pending-work recovery and idempotent handlers. A group can distribute entries among workers. Failure and reassignment can cause repeated processing.
 
 ------------------------------------------------------------------------
 
@@ -839,17 +610,7 @@ missed_event_detected
 
 ## 44. Correlate
 
-Review:
-
-``` text
-network
-CPU
-connections
-latency
-client behavior
-```
-
-and supported Pub/Sub metrics/commands for the deployed Redis version.
+Compare publisher ingress and subscriber egress, CPU, connection churn, client output memory and any supported disconnect metrics. At the application record confirmed subscriptions, last successful reconciliation, receive and completion rates, queue age, drops, duplicates and processing failures. Use bounded channel classes as labels. A quiet channel and a broken subscription can both yield zero traffic. Verify readiness independently.
 
 ------------------------------------------------------------------------
 
@@ -857,38 +618,19 @@ and supported Pub/Sub metrics/commands for the deployed Redis version.
 
 ## 45. Objectives
 
-You will:
-
-1.  create a publisher;
-2.  create a subscriber;
-3.  subscribe to multiple channels;
-4.  use pattern subscriptions;
-5.  observe fan-out;
-6.  disconnect a subscriber;
-7.  prove missed-message behavior;
-8.  reconnect/resubscribe;
-9.  test large messages;
-10. test a slow consumer;
-11. bound application queueing;
-12. compare Pub/Sub requirements with Streams.
+First test queue saturation and malformed frames offline in §56. The optional run then exercises two subscribers, overlapping direct and pattern delivery, a controlled absence and a new subscription. The same process orchestrates the run to remove terminal startup races. Live disconnects, failover and sharded routing require separate validation.
 
 ------------------------------------------------------------------------
 
 # Part 42 --- Prerequisites
 
-## 46. Install
+## 46. Environment and permissions
 
-``` bash
-python -m pip install redis
-```
+The offline scripts need Python 3 with assertions enabled. Save §§47, 48 and 56 in the same directory. The optional live exercise targets the standard synchronous redis-py PubSub API with a binary client and classic Pub/Sub on one disposable endpoint.
 
-Environment:
+Use [Chapter 11's connection helper](11-ttl-expiration-cache-freshness-engineering.md) as `ttl_connection.py`. Verify server hostname and CA, scoped credentials, finite timeouts, no automatic publish retries and capacity for two subscriber sockets plus a command socket. Permit only necessary setup, PING, PUBLISH, SUBSCRIBE, PSUBSCRIBE, PUNSUBSCRIBE and UNSUBSCRIBE. Confirm no unrelated listeners or publishers.
 
-``` text
-REDIS_HOST
-REDIS_PORT
-REDIS_PASSWORD
-```
+Prearrange a unique one-time run ID of 32 lowercase hexadecimal characters. The live driver prompts for it. Match the approved channel ACL to `tutorial.chapter31.<run_id>.*` including the literal trailing wildcard for PSUBSCRIBE. Never widen production permissions. Skip the live run if access cannot be scoped.
 
 ------------------------------------------------------------------------
 
@@ -896,64 +638,58 @@ REDIS_PASSWORD
 
 ## 47. Create `chapter31_subscriber.py`
 
-``` python
-import json
-import os
-import time
+Do not declare readiness just because subscribe() returned. These helpers check the control frames and the exact expected payload. They accept either order for the two matching delivery paths. Each receive step has a two-second soft deadline and a poll cap. A blocking library call can overrun that deadline.
 
-import redis
+```python
+from time import monotonic
 
-HOST = os.getenv("REDIS_HOST", "localhost")
-PORT = int(os.getenv("REDIS_PORT", "6379"))
-PASSWORD = os.getenv("REDIS_PASSWORD") or None
 
-r = redis.Redis(
-    host=HOST,
-    port=PORT,
-    password=PASSWORD,
-    decode_responses=True,
-    socket_connect_timeout=2,
-    socket_timeout=None,
-)
+def expect(sub, kind, channel, data, pattern=None, clock=monotonic):
+    deadline = clock() + 2
+    for _ in range(25):
+        left = deadline - clock()
+        if left <= 0:
+            break
+        msg = sub.get_message(ignore_subscribe_messages=False, timeout=min(left, 0.1))
+        if clock() >= deadline:
+            break
+        if msg is None:
+            continue
+        if (msg["type"], msg["channel"], msg["pattern"], msg["data"]) != (
+                kind, channel, pattern, data):
+            raise RuntimeError("unexpected frame")
+        return
+    raise TimeoutError("missing or late frame")
 
-pubsub = r.pubsub()
 
-CHANNEL = (
-    "tutorial.chapter31.events"
-)
+def ready(sub, channel, pattern):
+    sub.subscribe(channel)
+    expect(sub, "subscribe", channel, 1)
+    sub.psubscribe(pattern)
+    expect(sub, "psubscribe", pattern, 2)
 
-pubsub.subscribe(
-    CHANNEL
-)
 
-print(
-    "subscribed:",
-    CHANNEL,
-)
-
-for message in pubsub.listen():
-    if message["type"] != "message":
-        continue
-
-    try:
-        event = json.loads(
-            message["data"]
-        )
-
-        print(
-            "event:",
-            event,
-        )
-
-    except Exception as exc:
-        print(
-            "decode error:",
-            type(exc).__name__,
-        )
+def receive_both(sub, channel, pattern, data):
+    # Collect both matches without assuming which one arrives first.
+    pending = {("message", None), ("pmessage", pattern)}
+    deadline = monotonic() + 2
+    for _ in range(25):
+        left = deadline - monotonic()
+        if left <= 0:
+            break
+        msg = sub.get_message(ignore_subscribe_messages=False, timeout=min(left, 0.1))
+        if monotonic() >= deadline:
+            break
+        if msg is None:
+            continue
+        match = (msg["type"], msg["pattern"])
+        if match not in pending or msg["channel"] != channel or msg["data"] != data:
+            raise RuntimeError("unexpected match")
+        pending.remove(match)
+        if not pending:
+            return
+    raise TimeoutError("incomplete overlap")
 ```
-
-Use a dedicated Pub/Sub client abstraction according to the deployed
-redis-py version.
 
 ------------------------------------------------------------------------
 
@@ -961,78 +697,85 @@ redis-py version.
 
 ## 48. Create `chapter31_publisher.py`
 
-``` python
+The witness stays subscribed to orders. The second logical subscriber uses a direct channel plus one pattern. Its first connection confirms unsubscription before publication 2. A fresh PubSub object confirms readiness before publication 3. Payloads are synthetic and bounded. The integer replies are recorded separately.
+
+```python
 import json
-import os
-import time
-import uuid
+from secrets import token_hex
+from re import fullmatch
+from chapter31_subscriber import expect, ready, receive_both
 
-import redis
 
-HOST = os.getenv("REDIS_HOST", "localhost")
-PORT = int(os.getenv("REDIS_PORT", "6379"))
-PASSWORD = os.getenv("REDIS_PASSWORD") or None
+def event(seq):
+    return json.dumps({"event_version": 1, "event_type": "lab.hint",
+                       "sequence": seq}, separators=(",", ":")).encode()
 
-r = redis.Redis(
-    host=HOST,
-    port=PORT,
-    password=PASSWORD,
-    decode_responses=True,
-    socket_connect_timeout=2,
-    socket_timeout=2,
-)
 
-CHANNEL = (
-    "tutorial.chapter31.events"
-)
+def run(client, run_id=None):
+    if run_id is None:
+        run_id = token_hex(16)
+    if type(run_id) is not str or not fullmatch("[a-f0-9]{32}", run_id):
+        raise ValueError("invalid run ID")
+    root = b"tutorial.chapter31." + run_id.encode() + b"."
+    channel, other, pattern = root + b"orders", root + b"cache", root + b"*"
+    counts = []
 
-for i in range(10):
-    event = {
-        "event_version": 1,
-        "event_type":
-            "tutorial.message",
-        "event_id":
-            str(uuid.uuid4()),
-        "sequence": i,
-        "occurred_at":
-            time.time(),
-        "payload": {
-            "value": i,
-        },
-    }
+    def send(name, seq):
+        data = event(seq)
+        count = client.publish(name, data)
+        if type(count) is not int or count < 0:
+            raise RuntimeError("invalid publication reply")
+        counts.append(count)
+        return data
 
-    subscribers = r.publish(
-        CHANNEL,
-        json.dumps(event),
-    )
+    with client.pubsub() as witness:
+        witness.subscribe(channel)
+        expect(witness, "subscribe", channel, 1)
+        with client.pubsub() as before:
+            ready(before, channel, pattern)
+            first = send(channel, 1)
+            expect(witness, "message", channel, first)
+            receive_both(before, channel, pattern, first)
+            before.punsubscribe(pattern)
+            expect(before, "punsubscribe", pattern, 1)
+            before.unsubscribe(channel)
+            expect(before, "unsubscribe", channel, 0)
+        gap = send(channel, 2)
+        expect(witness, "message", channel, gap)
+        with client.pubsub() as after:
+            ready(after, channel, pattern)
+            third = send(channel, 3)
+            expect(witness, "message", channel, third)
+            receive_both(after, channel, pattern, third)
+            fourth = send(other, 4)
+            expect(after, "pmessage", other, fourth, pattern)
+    print("Witness 1,2,3. Restarted subscriber 1,3 plus pattern-only 4.")
+    print("PUBLISH replies", counts)
 
-    print(
-        "published",
-        i,
-        "subscribers",
-        subscribers,
-    )
 
-    time.sleep(0.5)
+if __name__ == "__main__":
+    from ttl_connection import connect_approved
+    run_id = input("Approved one-time 32-hex run ID: ")
+    client = connect_approved("DISPOSABLE PUBSUB LAB")
+    try:
+        run(client, run_id)
+    except Exception as exc:
+        raise SystemExit(f"Inconclusive: {type(exc).__name__}. No replay.") from None
+    finally:
+        client.close()
 ```
 
 ------------------------------------------------------------------------
 
 # Part 45 --- Run Basic Lab
 
-## 49. Terminal 1
+## 49. Offline checks
 
-``` bash
-python chapter31_subscriber.py
-```
+Run `python check31.py` after saving §56. This imports both files without connecting. The subscriber file provides helpers and has no standalone receive loop.
 
-## 50. Terminal 2
+## 50. Optional live run
 
-``` bash
-python chapter31_publisher.py
-```
-
-Observe live delivery.
+Only on the approved disposable endpoint run `python chapter31_publisher.py` once. No second terminal is required. Inspect the verified sequence summary and record the counts separately. On an error the exercise stops and releases the subscriptions. Do not retry an uncertain publish as part of the same observation.
 
 ------------------------------------------------------------------------
 
@@ -1040,13 +783,14 @@ Observe live delivery.
 
 ## 51. Multiple Subscribers
 
-Start three subscriber processes.
+| Publication | Channel suffix | Witness | Second logical subscriber |
+|---:|---|---|---|
+| 1 | orders | Direct | Direct and pattern |
+| 2 | orders | Direct | Absent |
+| 3 | orders | Direct | Direct and pattern |
+| 4 | cache | Outside direct scope | Pattern only |
 
-Run the publisher.
-
-Confirm all connected subscribers receive the publications.
-
-This demonstrates broadcast fan-out.
+The driver checks the expected frames. The table describes the test contract. Do not treat the absence of a checked frame as a measurement of all possible later traffic.
 
 ------------------------------------------------------------------------
 
@@ -1054,22 +798,7 @@ This demonstrates broadcast fan-out.
 
 ## 52. Procedure
 
-1.  Start subscriber.
-2.  Publish events 0-4.
-3.  Stop subscriber.
-4.  Publish events 5-9.
-5.  Restart subscriber.
-6.  Publish events 10-14.
-
-Expected:
-
-``` text
-subscriber sees 0-4
-subscriber misses 5-9
-subscriber sees 10-14
-```
-
-This is the most important Pub/Sub reliability lab.
+Publication 2 reaches the witness while the other subscription is absent. On the new subscription the next expected orders event is 3. The driver would reject an unexpected replay of 2 before 3. This is a controlled unsubscribe and restart, not a network outage or a test of automatic client reconnection.
 
 ------------------------------------------------------------------------
 
@@ -1077,19 +806,7 @@ This is the most important Pub/Sub reliability lab.
 
 ## 53. Subscribe
 
-``` redis
-PSUBSCRIBE tutorial.chapter31.*
-```
-
-Publish to:
-
-``` text
-tutorial.chapter31.orders
-tutorial.chapter31.cache
-tutorial.chapter31.notifications
-```
-
-Observe matched channel delivery.
+The run-specific pattern matches both orders and cache. A pmessage carries the original pattern as well as the channel. Confirm publication 4 arrives via the pattern. Keep routing decisions tied to validated channel names.
 
 ------------------------------------------------------------------------
 
@@ -1097,44 +814,15 @@ Observe matched channel delivery.
 
 ## 54. Demonstrate
 
-Compare:
-
-``` text
-tutorial.chapter31.orders.*
-```
-
-with:
-
-``` text
-tutorial.*
-```
-
-Observe how broad patterns can unexpectedly increase traffic.
+On paper compare `lab.orders.*` and `lab.*` against `lab.orders.created` and `lab.cache.changed`. The first selects one sample and the second selects both. Avoid testing a broad pattern on live shared channels.
 
 ------------------------------------------------------------------------
 
 # Part 50 --- Slow Consumer Lab
 
-## 55. Add Delay
+## 55. Simulate a stalled worker
 
-In the subscriber processing loop:
-
-``` python
-time.sleep(0.25)
-```
-
-Publish faster than the subscriber processes.
-
-Observe:
-
-``` text
-processing delay
-application queue behavior
-memory
-connection stability
-```
-
-Do this only in a disposable lab.
+The offline test pauses consumption by filling a two-item queue before removing anything. The third offer must return full immediately. After draining, a later valid offer succeeds. This isolates local saturation without inducing server buffer pressure.
 
 ------------------------------------------------------------------------
 
@@ -1142,44 +830,59 @@ Do this only in a disposable lab.
 
 ## 56. Pattern
 
-``` python
-import queue
-import threading
+Save as `check31.py`. The admission function validates a small fixed schema and limits input to 256 bytes before JSON parsing. An actual client has already received the payload at this point. Enforce a separate publisher size limit. The queue stores only sequence numbers for this synthetic run.
 
-work = queue.Queue(
-    maxsize=100
-)
-
-
-def worker():
-    while True:
-        event = work.get()
-
-        try:
-            # bounded application work
-            pass
-        finally:
-            work.task_done()
+```python
+import json
+from queue import Queue, Full
+from chapter31_publisher import event
 
 
-threading.Thread(
-    target=worker,
-    daemon=True,
-).start()
+def unique(pairs):
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise ValueError("duplicate field")
+    return obj
+
+
+def offer(q, raw):
+    if type(raw) is not bytes or not 0 < len(raw) <= 256:
+        return "size"
+    try:
+        obj = json.loads(raw.decode("utf-8"), object_pairs_hook=unique)
+    except (ValueError, RecursionError):
+        return "invalid"
+    if type(obj) is not dict or type(obj.get("event_version")) is not int:
+        return "invalid"
+    if obj["event_version"] != 1:
+        return "unsupported"
+    if (obj.keys() != {"event_version", "event_type", "sequence"}
+            or obj["event_type"] != "lab.hint"
+            or type(obj["sequence"]) is not int or not 1 <= obj["sequence"] <= 100):
+        return "invalid"
+    try:
+        q.put_nowait(obj["sequence"])
+    except Full:
+        return "full"
+    return "queued"
+
+
+if __name__ == "__main__":
+    q = Queue(maxsize=2)
+    assert [offer(q, event(i)) for i in (1, 2, 3)] == ["queued", "queued", "full"]
+    for i in (1, 2):
+        assert q.get_nowait() == i
+        q.task_done()
+    for raw in (b"{", b"\xff", b"null", b'{"event_version":true}',
+                b'{"event_version":1,"event_version":1}', event(False)):
+        assert offer(q, raw) == "invalid"
+    assert offer(q, b'{"event_version":999}') == "unsupported"
+    assert offer(q, b"x" * 257) == "size"
+    assert offer(q, event(4)) == "queued"
+    print("Bounded queue and validation checks passed")
 ```
 
-The receive loop must define what happens when the queue is full.
-
-Possible policies:
-
-``` text
-drop best-effort event
-disconnect/fail
-degrade
-switch architecture
-```
-
-There is no universal safe choice.
+Expect “Bounded queue and validation checks passed”. In a service, record rejected outcomes, schedule bounded repair on overflow and acknowledge local queue completion in a finally block. Local task_done() does not acknowledge delivery to Redis.
 
 ------------------------------------------------------------------------
 
@@ -1187,26 +890,7 @@ There is no universal safe choice.
 
 ## 57. Test Sizes
 
-In a disposable environment test:
-
-``` text
-1 KB
-10 KB
-100 KB
-1 MB
-```
-
-Measure:
-
-``` text
-publisher latency
-network
-subscriber CPU
-subscriber memory
-fan-out cost
-```
-
-Do not use large payload stress tests against shared production Redis.
+Model 1 KiB, 10 KiB and 100 KiB publications with 50 matching deliveries each. Expect 50 KiB, 500 KiB and 5,000 KiB of aggregate payload per publication. No stress publication is needed for this calculation.
 
 ------------------------------------------------------------------------
 
@@ -1214,23 +898,7 @@ Do not use large payload stress tests against shared production Redis.
 
 ## 58. Controlled Failure
 
-In a disposable environment:
-
-``` text
-disconnect network or restart Redis
-observe subscriber error
-restore service
-observe reconnect/resubscribe
-```
-
-Record:
-
-``` text
-disconnect duration
-reconnect duration
-messages published during outage
-reconciliation requirement
-```
+Simulate a missing acknowledgment and a late control frame. Both must leave the path unready. In an approved resilience exercise, record disconnect detection, first successful subscription acknowledgment, first verified live message and completed reconciliation separately. Do not restart a shared service to demonstrate a subscriber gap.
 
 ------------------------------------------------------------------------
 
@@ -1238,23 +906,7 @@ reconciliation requirement
 
 ## 59. Version Check
 
-Simulate authoritative state:
-
-``` text
-current version = 10
-subscriber last observed = 7
-```
-
-After reconnect, detect:
-
-``` text
-version gap
-```
-
-and reload current authoritative state.
-
-This converts Pub/Sub from a correctness mechanism into a low-latency
-notification path with reconciliation.
+Model local revision 7 and authoritative revision 10. After confirming the subscription, begin a snapshot fetch. Receive hint 11 while fetching. Install 10 only if it advances local state and fetch again to cover 11. Ignore delayed hint 9. If the source records deletion, remove stale state under the same revision rules. If every transition from 7 to 11 matters, a snapshot is insufficient.
 
 ------------------------------------------------------------------------
 
@@ -1262,99 +914,55 @@ notification path with reconciliation.
 
 ## 60. Failure 1 --- Subscriber Offline
 
-Publish while subscriber is disconnected.
-
-Verify the event is not replayed by Pub/Sub.
+Use the sequence in §51. In a simulation, insert publication 2 before 3 on the restarted connection and require the test to fail. Record the difference between an absent subscription and a subscriber that drops received work.
 
 ------------------------------------------------------------------------
 
 ## 61. Failure 2 --- Slow Consumer
 
-Make subscriber processing slower than publication.
-
-Observe pressure.
+Use §56 to record two accepted events and one full-queue result in the initial burst. Verify that no producer blocks.
 
 ------------------------------------------------------------------------
 
 ## 62. Failure 3 --- Large Messages
 
-Publish large payloads to many subscribers.
-
-Observe network multiplication.
+Use §57. Double the matching deliveries while holding payload size constant. Confirm twice the modeled payload transfer.
 
 ------------------------------------------------------------------------
 
 ## 63. Failure 4 --- Broad Pattern
 
-Use an overly broad pattern subscription.
-
-Observe unexpected traffic.
+Compare the two sample channel patterns in §54. An unexpected tenant match is an access incident. Stop processing that path and review effective permissions.
 
 ------------------------------------------------------------------------
 
 ## 64. Failure 5 --- Reconnect Storm
 
-Restart many subscriber replicas simultaneously.
-
-Observe connection/subscription spike.
-
-Use staggered deployment/reconnect backoff where appropriate.
+Model 200 subscribers retrying together versus ten nonoverlapping cohorts of 20. Compare concurrent dials, add jitter and cap total attempts. Test real recovery separately.
 
 ------------------------------------------------------------------------
 
 ## 65. Failure 6 --- Malformed Message
 
-Publish invalid JSON.
-
-Subscriber should:
-
-``` text
-record decode error
-avoid crash loop
-continue safely
-```
-
-according to policy.
+Inject invalid UTF-8, incomplete JSON and duplicate names into offer(). Expect invalid and no queued work. Verify a subsequent valid message succeeds.
 
 ------------------------------------------------------------------------
 
 ## 66. Failure 7 --- Unsupported Event Version
 
-Publish:
-
-``` json
-{
-  "event_version": 999
-}
-```
-
-Consumer should reject or route according to compatibility policy.
+Use the version 999 input in §56. Record unsupported separately from malformed messages and suppress raw payload logging.
 
 ------------------------------------------------------------------------
 
 ## 67. Failure 8 --- Runaway Publisher
 
-Publish at an excessive rate.
-
-Observe:
-
-``` text
-network
-subscriber processing
-queue depth
-```
-
-Apply publisher/producer controls.
+Simulate 1,000 hints/s against a handler draining 800/s. Apply an admission cap below sustainable throughput and budget for bursts. Track discarded hints and reconciliation work.
 
 ------------------------------------------------------------------------
 
 ## 68. Failure 9 --- All Pods Subscribe
 
-Scale subscriber deployment significantly.
-
-Observe fan-out multiplication.
-
-Verify whether every replica truly needs every message.
+Model moving from 20 to 200 subscribers on the same channel. With constant message size and publication rate, the matching deliveries grow tenfold.
 
 ------------------------------------------------------------------------
 
@@ -1479,16 +1087,7 @@ Use bounded backoff/jitter.
 
 ## 76. Unexpected Cross-Tenant Events
 
-Check:
-
-``` text
-channel naming
-pattern subscriptions
-application authorization
-tenant derivation
-```
-
-Treat this as a data-isolation/security issue where applicable.
+Stop the affected delivery path and follow the data-isolation incident procedure. Preserve sanitized timestamps, subscription type, channel class and effective role. Review tenant derivation, broad patterns, ACL defaults and fallback credentials. Validate authorized and denied cases on synthetic channels before resuming.
 
 ------------------------------------------------------------------------
 
@@ -1512,18 +1111,12 @@ is expected.
 
 ## 78. Runbook --- Missing Pub/Sub Events
 
-``` text
-1. Confirm expected channel.
-2. Check subscriber connection history.
-3. Check deployment/failover timeline.
-4. Check application queue drops.
-5. Identify missed time window.
-6. Reconcile authoritative state.
-7. Restore subscription.
-8. Verify future delivery.
-9. Determine whether loss is acceptable.
-10. Move to durable messaging if required.
-```
+1. Identify the affected subscription, deployments and outage interval.
+2. Check server disconnects, application queue drops and processing errors.
+3. Restore the subscription and confirm readiness before taking a recovery snapshot.
+4. Reconcile current state and handle newer hints that arrived during recovery.
+5. Verify future delivery, check revision convergence and document any unrecoverable transitions.
+6. Move required event history to a retained system if the loss exceeds the agreed tolerance.
 
 ------------------------------------------------------------------------
 
@@ -1663,27 +1256,15 @@ competing consumers are required
 
 ## 86. Estimate
 
-``` text
-messages/sec:
-average message bytes:
-P99 message bytes:
-subscribers/message:
-publisher ingress bytes/sec:
-subscriber delivery bytes/sec:
-subscriber connections:
-reconnect peak:
-client processing capacity:
-```
+Record publication rate, payload distribution, matching deliveries including overlaps, subscriber sockets, peak reconnects, queue bounds and handler throughput. For mixed workloads, sum the products per class.
 
-Approximate:
+| Class | Publications/s | Bytes each | Deliveries each | Payload egress/s |
+|---|---:|---:|---:|---:|
+| Refresh hints | 100 | 200 | 50 | 1,000,000 B |
+| Dashboard updates | 10 | 2,000 | 5 | 100,000 B |
+| Total | 110 | | | 1,100,000 B |
 
-``` text
-delivery bytes/sec
-≈
-messages/sec
-× average bytes
-× average subscriber fan-out
-```
+Publisher payload ingress is 40,000 B/s. Multiplying independent averages can misstate egress when larger messages have different fan-out.
 
 ------------------------------------------------------------------------
 
@@ -1782,8 +1363,8 @@ You should be able to answer:
 -   [ ] Reviewed reconciliation.
 -   [ ] Injected malformed message.
 -   [ ] Injected unsupported version.
--   [ ] Tested runaway publisher.
--   [ ] Tested subscriber scale-out.
+-   [ ] Modeled runaway publishing.
+-   [ ] Modeled subscriber scale-out.
 -   [ ] Completed ten failure scenarios.
 -   [ ] Completed troubleshooting.
 -   [ ] Reviewed five production runbooks.
@@ -1795,29 +1376,7 @@ You should be able to answer:
 
 # 90. Lab Cleanup
 
-Pub/Sub channels themselves do not create persistent channel data that
-requires key deletion.
-
-If supporting Chapter 31 lab keys were created, discover only the
-isolated namespace:
-
-``` bash
-redis-cli --scan --pattern 'tutorial:chapter31:*'
-```
-
-Delete only confirmed lab keys in bounded batches using `UNLINK`.
-
-Do not use:
-
-``` redis
-KEYS tutorial:chapter31:*
-FLUSHDB
-FLUSHALL
-```
-
-against a shared or production database.
-
-Stop disposable subscriber/publisher processes after the lab.
+The driver closes both PubSub objects and the client. The offline checks use only local memory. Pub/Sub creates no stored channel keys, so this exercise needs no key discovery or deletion. Confirm subscriber connections return to baseline and retire any temporary channel permissions.
 
 ------------------------------------------------------------------------
 
@@ -1859,23 +1418,22 @@ Stop disposable subscriber/publisher processes after the lab.
 
 # 92. References
 
-Validate exact Pub/Sub, sharded Pub/Sub, ACL, topology, client
-reconnect, and subscription behavior against the Redis, Redis
-Enterprise, and client-library versions deployed.
+- [Redis Pub/Sub delivery and patterns](https://redis.io/docs/latest/develop/pubsub/)
+- [PUBLISH](https://redis.io/docs/latest/commands/publish/)
+- [SUBSCRIBE](https://redis.io/docs/latest/commands/subscribe/)
+- [PSUBSCRIBE](https://redis.io/docs/latest/commands/psubscribe/)
+- [SPUBLISH](https://redis.io/docs/latest/commands/spublish/)
+- [SSUBSCRIBE](https://redis.io/docs/latest/commands/ssubscribe/)
+- [PUBSUB NUMSUB](https://redis.io/docs/latest/commands/pubsub-numsub/)
+- [Redis Software channel ACLs](https://redis.io/docs/latest/operate/rs/security/access-control/redis-acl-overview/)
+- [Redis client output buffers](https://redis.io/docs/latest/develop/reference/clients/)
+- [Redis Streams](https://redis.io/docs/latest/develop/data-types/streams/)
+- [Redis Software monitoring](https://redis.io/docs/latest/operate/rs/monitoring/)
+- [Redis ACL channel rules](https://redis.io/docs/latest/operate/oss_and_stack/management/security/acl/)
+- [redis-py PubSub and sharded subscriptions](https://redis.readthedocs.io/en/stable/advanced_features.html)
+- [redis-py frame handling](https://redis.readthedocs.io/en/stable/_modules/redis/client.html)
 
-Recommended official Redis documentation areas:
-
--   Redis Pub/Sub
--   `PUBLISH`
--   `SUBSCRIBE`
--   `PSUBSCRIBE`
--   Redis sharded Pub/Sub
--   Redis ACLs and Pub/Sub permissions
--   Redis Streams
--   Redis client connections
--   Redis latency monitoring
--   Redis Enterprise monitoring
--   redis-py Pub/Sub
+Continue to [Chapter 32 — Redis Streams, Consumer Groups & Durable Event Processing](32-redis-streams-consumer-groups-durable-event-processing.md).
 
 ------------------------------------------------------------------------
 
