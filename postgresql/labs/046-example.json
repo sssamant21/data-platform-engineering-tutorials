@@ -1,0 +1,23 @@
+{
+  "system_id": "123",
+  "observed": "2026-01-02T12:00:00Z",
+  "backup": {
+    "system_id": "123",
+    "backup_id": "example-b2",
+    "evidence_id": "example-artifact-review",
+    "finished": "2026-01-02T10:00:00Z",
+    "completed": true,
+    "integrity": true,
+    "wal_checked": true
+  },
+  "restore": {
+    "system_id": "123",
+    "backup_id": "example-b1",
+    "evidence_id": "example-drill-review",
+    "finished": "2026-01-01T11:00:00Z",
+    "isolated": true,
+    "target_reached": true,
+    "data_checks": true,
+    "application_checks": true
+  }
+}
