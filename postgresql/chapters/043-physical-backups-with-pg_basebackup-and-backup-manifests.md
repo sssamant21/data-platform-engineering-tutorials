@@ -1,6 +1,6 @@
 # Chapter 043 — Physical Backups with pg_basebackup and Backup Manifests
 
-**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status:** Authored; runtime validation pending
+**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status:** Static review complete · Live verification pending
 
 ## 1. Mission
 
@@ -14,21 +14,15 @@ A logical `pg_dump` archive can restore selected objects but does not provide ar
 
 ## 3. Architecture
 
-```text
-Primary PostgreSQL 18
-  |-- base backup stream --> isolated backup destination
-  |      |-- data files
-  |      |-- backup_manifest
-  |      +-- required WAL (depending on --wal-method)
-  |
-  +-- continuous WAL archive --> independent durable storage
-                                     |
-                              restore rehearsal
-                                     |
-                              isolated PGDATA
-                                     |
-                         verify, start, replay, validate
-```
+An online copy spans time. A data page copied early can be older than a related page copied later. During recovery PostgreSQL replays write-ahead log (WAL) records to make the copy consistent. The manifest records the files and the minimum WAL ranges needed for this process.
+
+| Recovery objective | Inputs | Evidence |
+|---|---|---|
+| Recover a full base backup | Compatible PostgreSQL 18 installation, files, tablespaces and consistency WAL | Verified files, parsed WAL and a successful isolated restart with data checks |
+| Recover to a later point | Base backup completed before the target plus uninterrupted WAL and timeline history through it | Replay logs and known transaction markers around the target |
+| Recover an incremental chain | Original full backup and each required incremental in order | Verify inputs, reconstruct with `pg_combinebackup`, verify the synthetic full backup and rehearse recovery |
+
+A PostgreSQL 18 incremental backup requires WAL summaries covering the necessary interval and a previous manifest. Keep the entire dependency chain until a newer recovery path has been tested. The lab takes a full backup only.
 
 ## 4. Preflight and permissions
 
@@ -47,33 +41,58 @@ SELECT archived_count, last_archived_time, failed_count, last_failed_time
 FROM pg_stat_archiver;
 ```
 
-A WAL sender must be available for the backup and, with WAL streaming, another sender may be required. Ensure `max_wal_senders` is sized accordingly.
+With `-X stream`, reserve **two free WAL senders** in addition to existing replicas. One sends the base files and one sends WAL. PostgreSQL 18 normally uses a temporary replication slot for streaming when no named slot is supplied. Allow slot capacity and monitor retained WAL on the source. The Chapter 004 lab disables slots, so its dedicated drill uses `--no-slot`. If the receiver falls behind and required segments are recycled, stop and take a fresh backup after addressing the bottleneck.
+
+Inventory tablespaces before choosing paths. Plain mode can use the original absolute tablespace paths on the receiving host. On the source machine those paths may already hold live data. Map every external tablespace with `--tablespace-mapping=oldpath=newpath` to a separate empty absolute path or stop. The lab rejects additional tablespaces.
+
+```sql
+SELECT spcname, pg_tablespace_location(oid) AS location
+FROM pg_tablespace WHERE spcname NOT IN ('pg_default','pg_global');
+
+SELECT pid, phase, backup_total, backup_streamed,
+       tablespaces_total, tablespaces_streamed
+FROM pg_stat_progress_basebackup;
+```
+
+The progress view describes active transfers. A row disappearing can mean success or failure. Check the client exit status and logs.
 
 ## 5. Backup formats and WAL methods
 
-```bash
-# Plain format, with WAL streaming into backup directory
-pg_basebackup -h 127.0.0.1 -p 5432 -U backup_user \
-  -D /secure/backups/pg18-base-001 -Fp -Xs -P -v
+| Method | When WAL arrives | Failure to plan for |
+|---|---|---|
+| `-X stream` (default) | During the copy over a second connection | Receiver lag, slot limits or source disk pressure |
+| `-X fetch` | At the end over the backup connection | Required segments recycled before collection. Size source retention for peak generation and backup duration |
+| `-X none` | Supplied separately during recovery | Missing archive segments prevent consistency |
 
-# Tar format; WAL handling differs from plain output layout
-pg_basebackup -h 127.0.0.1 -p 5432 -U backup_user \
-  -D /secure/backups/pg18-tar-001 -Ft -Xs -P -v
+The following Bash templates assume a verified local source, two free senders, a free replication slot, a protected password file, no external tablespaces and a private backup filesystem. Use the Chapter 043 runner for the zero-slot lab. Choose one format. Leave out `-R` for an independent recovery copy because it writes standby configuration.
+
+```bash
+set -euo pipefail
+umask 077
+dest=$(mktemp -d /secure/backups/pg18-plain.XXXXXXXX)
+pg_basebackup -w -h 127.0.0.1 -p 5432 -U backup_user -D "$dest" -Fp -Xs --manifest-checksums=SHA256
+pg_verifybackup "$dest"
 ```
 
-Run these as **alternative examples** with distinct, empty destinations. Use a protected location, not a production data directory. `-Xs` streams WAL during backup. `-X fetch` retrieves required WAL at the end and needs enough source WAL retention; `-X none` requires another reliable way to obtain necessary WAL and is not a safe standalone backup. With `-R`, `pg_basebackup` writes standby configuration; do not enable it unless building a standby.
-
-Backup manifests are enabled by default for supported formats; do not disable them when integrity verification is required. Compression, encryption, tablespaces and tar extraction change the restore workflow—document exact options.
+```bash
+set -euo pipefail
+umask 077
+dest=$(mktemp -d /secure/backups/pg18-tar.XXXXXXXX)
+pg_basebackup -w -h 127.0.0.1 -p 5432 -U backup_user -D "$dest" -Ft -Xs --manifest-checksums=SHA256
+pg_verifybackup --no-parse-wal "$dest"
+```
 
 ## 6. Verify backup manifest
 
+PostgreSQL 18 can verify tar archives directly, including supported compressed archives. **The tar command skips WAL parsing.** For the uncompressed example, stage base.tar in a new private directory, place the contents of pg_wal.tar under its pg_wal directory, and copy backup_manifest to the staging root. Preserve the original archives. For additional tablespaces, restore each separate archive into its approved location and validate links before proceeding. Run plain verification on the reconstructed layout before modifying it.
+
 ```bash
-pg_verifybackup /secure/backups/pg18-base-001
+pg_verifybackup "${STAGED_PGDATA:?set the isolated staging directory}"
 ```
 
-`pg_verifybackup` reads the backup manifest, checks expected files and checksums, and validates WAL availability/readability as supported by the selected backup layout and tool options. It may invoke `pg_waldump`. A successful verification does **not** prove that the restored server will start, that every extension or external dependency is present, or that a target-time PITR can complete.
+Plain verification checks the manifest, expected file inventory and recorded checksums. It uses matching-version `pg_waldump` to parse the WAL intervals specified in `WAL-Ranges`. Record each timeline, start LSN and end LSN. WAL beyond these intervals can still be missing or damaged. For example, a backup verified through 10:00 cannot establish that a 10:30 PITR target is reachable if the archive lost a segment at 10:15.
 
-For tar-format backups, extract into an isolated staging area according to PostgreSQL documentation before running a verification workflow appropriate to the extracted layout; do not point the verifier blindly at compressed tar artifacts.
+Keep an independently protected copy of the manifest or its digest. If someone can replace both files and manifest, matching checksums alone cannot establish provenance. Preserve external configuration, extension libraries and encryption keys separately.
 
 ## 7. Restore rehearsal (isolated only)
 
@@ -81,7 +100,7 @@ For tar-format backups, extract into an isolated staging area according to Postg
 2. Provision a new isolated host or container with compatible PostgreSQL 18 binaries and filesystem layout.
 3. Restore the backup into an **empty**, exclusively owned PGDATA directory, including tablespace paths and required WAL.
 4. Ensure correct ownership and restrictive permissions. Keep the original cluster untouched.
-5. Configure recovery only for the intended objective (standby, base-backup recovery or PITR); do not reuse primary identities blindly.
+5. Fence inbound and outbound traffic before startup. Review included configuration, postgresql.auto.conf, data_directory, tablespace links, sockets, ports, archive destinations, replication connections and scheduled workers. Block access to source storage and services. For a standalone full backup with streamed WAL, preserve backup_label and ensure neither standby.signal nor recovery.signal is present. Use explicit recovery settings only for the intended exercise.
 6. Start isolated PostgreSQL, inspect startup/recovery logs and confirm consistency.
 7. Run application smoke tests, relation checks and business invariants; measure elapsed restore and replay time.
 8. Retain evidence and securely remove only the lab-owned environment after approval.
@@ -108,7 +127,7 @@ Alert on backup failures, last successful backup age, manifest verification fail
 
 ## 10. Hands-on lab
 
-[Chapter 043 lab](../labs/043-physical-backups-with-pg_basebackup-and-backup-manifests-lab.md) includes a safe preflight SQL script, local physical backup commands, manifest verification, restore checklist and acceptance matrix. The lab deliberately does not automate destructive PGDATA replacement.
+[Chapter 043 lab](../labs/043-physical-backups-with-pg_basebackup-and-backup-manifests-lab.md) includes a safe preflight SQL script, a guarded physical backup runner, manifest verification, restore checklist and acceptance matrix. The lab deliberately does not automate destructive PGDATA replacement.
 
 **Runtime status:** authored; PostgreSQL 18 physical backup/restore not executed.
 
@@ -117,6 +136,10 @@ Alert on backup failures, last successful backup age, manifest verification fail
 - [pg_basebackup](https://www.postgresql.org/docs/18/app-pgbasebackup.html)
 - [pg_verifybackup](https://www.postgresql.org/docs/18/app-pgverifybackup.html)
 - [Continuous archiving](https://www.postgresql.org/docs/18/continuous-archiving.html)
+- [Manifest fields](https://www.postgresql.org/docs/18/backup-manifest-toplevel.html)
+- [Required WAL ranges](https://www.postgresql.org/docs/18/backup-manifest-wal-ranges.html)
+- [Combining incremental backups](https://www.postgresql.org/docs/18/app-pgcombinebackup.html)
+- [Backup progress](https://www.postgresql.org/docs/18/progress-reporting.html)
 - [Backup manifest file format](https://www.postgresql.org/docs/18/backup-manifest-format.html)
 
 **Next:** Chapter 044 — WAL Archiving, Restore Commands and PITR Foundations.
