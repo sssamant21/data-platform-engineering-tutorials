@@ -1,6 +1,6 @@
 # Chapter 38 --- Redis Enterprise Security, Authentication, Authorization & TLS Engineering
 
-**Status:** Canonical\
+**Status:** Documentation reviewed — live Redis validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
 **Part:** Part 5 --- Security, Governance & Access Engineering\
 **Level:** Advanced → Production Redis Security Engineering\
@@ -17,72 +17,11 @@ acceptance
 
 # 1. Objective
 
-Redis security is not one password.
+Follow a new application connection in the order that security checks occur. The workload resolves its approved database hostname, reaches the configured port and establishes TLS. The client verifies the server certificate chain and endpoint identity before sending Redis credentials. When mutual TLS is required, the server also authenticates the client certificate during the handshake. Redis then authenticates the configured database identity and applies permissions to commands, keys and channels.
 
-A production security model includes:
+An administrator reaches a separate management interface over a protected connection. Review management roles, data access and network reachability independently. A working application connection says nothing about access to the Cluster Manager UI or REST API.
 
-``` text
-identity
-authentication
-authorization
-transport encryption
-network controls
-secret management
-administrative access
-auditability
-credential/certificate lifecycle
-incident response
-```
-
-A simplified trust path is:
-
-``` text
-Application identity
-       |
-       v
-Authentication
-       |
-       v
-Authorization
-       |
-       v
-TLS-protected connection
-       |
-       v
-Redis Enterprise database
-```
-
-Administrative access has a separate path:
-
-``` text
-Administrator
-     |
-     v
-Enterprise identity / RBAC
-     |
-     v
-Redis Enterprise control plane
-```
-
-By the end, you should be able to:
-
--   Separate data-plane and control-plane security.
--   Inventory Redis identities.
--   Design least-privilege access.
--   Understand Redis ACL concepts.
--   Understand Redis Enterprise RBAC concepts.
--   Protect Redis with TLS.
--   Validate certificate trust and hostname verification.
--   Plan certificate rotation.
--   Rotate credentials safely.
--   Manage application secrets.
--   Reduce network exposure.
--   Protect administrative interfaces.
--   Design break-glass access.
--   Monitor authentication/security events.
--   Troubleshoot access and TLS failures.
--   Run security failure drills.
--   Define production acceptance criteria.
+By the end of this chapter, you should be able to design a narrow database role, distinguish a TLS failure from an authentication or permission error, test allowed and denied operations, rotate credentials and certificates, and document incident evidence without exposing secrets.
 
 ------------------------------------------------------------------------
 
@@ -204,9 +143,7 @@ rotate safely
 
 ## 8. Purpose
 
-Authentication proves the identity attempting to connect.
-
-Never treat network location alone as sufficient identity.
+Authentication verifies the credential presented for an identity. For a named Redis database user, check the username, credential source and target database. Password-only access uses the default user. Network location alone cannot establish an individual caller's identity.
 
 ------------------------------------------------------------------------
 
@@ -249,17 +186,9 @@ administrator:
 
 ## 11. Users
 
-Modern Redis supports ACL concepts that can associate users with:
+Redis Software models data access through users, roles and named Redis ACLs. A role associates an ACL with the intended database. Review the effective access from all assigned roles and the database's default-user setting. A narrow named account provides little isolation if unrestricted default access remains available.
 
-``` text
-authentication
-command permissions
-key patterns
-channel patterns
-```
-
-Exact syntax/capabilities depend on version and Redis Enterprise
-configuration.
+Check **Configuration → Access Control** for the actual database. Inventory unauthenticated access, password-only access and ACL-only access. Before moving to ACL-only, assign and test a working named user and verify a separate recovery path. For Active-Active, consult the release-specific default-password restrictions first. Disabling a password configured at creation can interfere with participant removal.
 
 ------------------------------------------------------------------------
 
@@ -267,16 +196,9 @@ configuration.
 
 ## 12. Commands
 
-Where permitted in a disposable lab:
+Use an authorized management view to inspect role-to-database mappings. Where supported and already permitted, `ACL WHOAMI` reports the identity of the current connection. Do not grant application ACL administration for discovery. Avoid copying ACL listings into tickets because they can expose account details and credential hashes.
 
-``` redis
-ACL WHOAMI
-ACL LIST
-```
-
-Administrative ACL commands require appropriate privilege.
-
-Do not expose ACL output containing sensitive authentication material.
+On Redis Software, manage ACLs through the Cluster Manager UI or REST API. Redis Software lists `ACL SETUSER` as unsupported. Keep standalone Redis Open Source user-management instructions separate.
 
 ------------------------------------------------------------------------
 
@@ -284,11 +206,7 @@ Do not expose ACL output containing sensitive authentication material.
 
 ## 13. Authorization Design
 
-Redis commands can be grouped into command categories.
-
-Use categories carefully.
-
-A broad category can grant more capability than the application needs.
+Start with individually required commands. A category such as `+@read` can admit operations that expose more information or cost more than a single GET. Category coverage of module commands varies by database version. Check client startup commands, health checks and permission changes at upgrade time. Avoid broad grants to silence a single error.
 
 ------------------------------------------------------------------------
 
@@ -315,16 +233,9 @@ Exact restrictions depend on product architecture.
 
 ## 15. Namespace
 
-Where supported, scope application access to approved key namespaces.
+In an ACL rule, `~orders:*` scopes the keys available to permitted commands. It cannot grant GET by itself. Redis Software documents separate read and write patterns such as `%R~orders:*` and `%W~orders:*` for database versions 7.2 and later. Verify the database engine version as well as the platform release.
 
-Example conceptual boundary:
-
-``` text
-orders-service -> orders:*
-profile-service -> profile:*
-```
-
-Key naming from Chapter 29 makes authorization easier.
+Test each boundary with synthetic keys, including a similar but disallowed prefix. Review keyless commands separately. Chapter 29 covers naming conventions.
 
 ------------------------------------------------------------------------
 
@@ -342,10 +253,7 @@ Enforce permissions using supported authorization mechanisms.
 
 ## 17. Channels
 
-Applications using Pub/Sub may require channel-pattern permissions
-separate from key access.
-
-Validate the deployed Redis ACL behavior.
+Pub/Sub channel patterns use the `&` prefix independently of key patterns. On supported versions, `resetchannels &orders:events:*` clears broad channel access before allowing that pattern. Grant only the required publish or subscribe commands. Review existing channel defaults and test allowed and denied channels independently. A key rule such as `~orders:*` cannot restrict the channel list.
 
 ------------------------------------------------------------------------
 
@@ -353,11 +261,7 @@ Validate the deployed Redis ACL behavior.
 
 ## 18. Administrative Roles
 
-Redis Enterprise provides product-specific users, roles, and permissions
-for administrative/control-plane access.
-
-Use supported RBAC rather than giving every operator full administrative
-rights.
+For an application, define a data ACL, bind it to the intended database in a role, set **Management role** to **None**, and assign that role to the named service user. Check that no other assignment adds management or broader database rights. For an operator, separately review the minimum management privileges and whether any data access is needed. The predefined Full Access ACL is unsuitable for a narrowly scoped service.
 
 ------------------------------------------------------------------------
 
@@ -415,18 +319,9 @@ production access.
 
 ## 22. Purpose
 
-TLS protects data in transit and authenticates the server when
-certificate validation is performed correctly.
+Enable TLS for the intended traffic path. In Redis Software, inspect database Configuration and its TLS settings. For client connections verify that **Clients and databases + Between databases** is selected where the release offers that choice. Database-to-database protection alone does not establish client TLS. Separately verify management endpoints and cross-cluster connections.
 
-Conceptually:
-
-``` text
-client
-  |
-  | encrypted TLS
-  v
-Redis endpoint
-```
+A change to the TLS setting applies to new connections. Recycle existing pools in controlled stages and verify fresh handshakes. Confirm enforcement from effective configuration and authorized tests before closing the change.
 
 ------------------------------------------------------------------------
 
@@ -468,10 +363,7 @@ Missing trust-chain configuration can cause connection failures.
 
 ## 25. Endpoint Identity
 
-The hostname used by the client should match the certificate identity
-according to TLS rules.
-
-Do not solve hostname mismatch by disabling verification in production.
+Use the DNS name configured by the application and verify its match against the certificate's subject alternative names (SANs). Server Name Indication (SNI) helps the endpoint select a certificate. The client still needs a hostname check. A DNS alias pointing to the right server can fail if the certificate does not cover that alias. Fix the endpoint or reissue the certificate.
 
 ------------------------------------------------------------------------
 
@@ -490,19 +382,9 @@ Monitor certificate expiration proactively.
 
 ## 27. Lifecycle
 
-Plan:
+Inventory the database proxy certificate separately from management and inter-cluster certificates. Record the endpoint, issuer, SANs, expiry, owner, trust distribution and supported replacement procedure. Validate the replacement chain and key pairing inside the approved certificate-management system. Never put private keys in diagnostic output.
 
-``` text
-issue new certificate
-install/trust new chain
-validate clients
-rotate endpoint certificate
-verify connections
-retire old certificate
-```
-
-Avoid a rotation process that requires every client to change at the
-same instant.
+Stage trust changes first. Rotate the intended service certificate, then establish fresh connections from representative clients to each endpoint. Verify the new identity, expiry and application operations. Pause rollout on a failed canary. Retire old trust only after migration and validation.
 
 ------------------------------------------------------------------------
 
@@ -527,10 +409,9 @@ Validate exact Redis Enterprise certificate procedures.
 
 ## 29. mTLS
 
-Where supported and required, mutual TLS can authenticate both server
-and client certificates.
+With mutual TLS the client validates the server and the server validates the client certificate. Configure the approved client certificate or issuing chain in Redis Software and verify any additional certificate checks. Protect the client private key in the approved store. Review which database identity and permissions apply after the handshake. A valid client certificate alone cannot establish the intended ACL scope.
 
-Do not assume mTLS is enabled merely because TLS is enabled.
+For Replica Of deployments check the required syncer certificates before changing trust. Exercise client and server rotations separately, including fresh connections. Sections 47 and 52 use server-authenticated TLS with a named database user. They require a separate approved client-certificate configuration on mTLS-only endpoints.
 
 ------------------------------------------------------------------------
 
@@ -575,18 +456,7 @@ values.
 
 ## 32. Operational Model
 
-For Kubernetes-hosted applications, Redis credentials may be delivered
-through approved Secret/ExternalSecret mechanisms.
-
-Validate:
-
-``` text
-RBAC
-namespace isolation
-secret-store permissions
-rotation behavior
-pod restart/reload behavior
-```
+Kubernetes Secret values represented in base64 are readily decoded. Restrict Secret access and workload creation, verify encryption at rest and use approved secret delivery. A running process using a Secret as an environment variable needs a restart to receive a changed value. Mounted Secret volumes can update asynchronously, but a subPath mount does not receive automatic updates. Verify that the application rereads the material and creates new connections.
 
 ------------------------------------------------------------------------
 
@@ -611,16 +481,9 @@ Redis applications still need safe retrieval and reload behavior.
 
 ## 34. Zero/Low-Downtime Goal
 
-A safe pattern may use overlapping credentials where supported:
+For planned rotation, use overlapping credentials only where supported. An alternative is a replacement named identity with the same reviewed database role. Deploy to one canary, verify fresh connections and allowed and denied operations, then migrate every consumer. Drain old connection pools, retire the old credential and confirm fresh access uses the new identity. Record the fate of existing sessions separately.
 
-``` text
-create new credential
-deploy clients with new credential
-verify adoption
-revoke old credential
-```
-
-Do not revoke the old credential before clients are ready.
+For suspected compromise, use section 101. Containment may need to precede migration.
 
 ------------------------------------------------------------------------
 
@@ -762,18 +625,9 @@ It should not become the everyday administrator account.
 
 ## 44. Questions
 
-You should be able to investigate:
+Collect management changes and database activity separately. Record the actor, source, database, event category, timestamp, result and approved change reference where available. Confirm which events the deployed release can actually emit.
 
-``` text
-who authenticated
-who changed configuration
-who changed access
-who performed administrative operations
-when the action occurred
-```
-
-Use Redis Enterprise and surrounding platform audit capabilities
-available in your environment.
+Redis Software database auditing is disabled by default in the referenced documentation. Depending on the release and mode, it can report connection events and selected commands. Delivery is asynchronous and events can be lost if the destination fails or buffers overflow. Internal replication traffic is excluded. Check receiver health and gaps with a synthetic event and benchmark any command auditing before rollout. Restrict access to audit records and review payloads for sensitive data.
 
 ------------------------------------------------------------------------
 
@@ -798,15 +652,7 @@ Sanitize errors and configuration dumps.
 
 ## 46. Sensitive
 
-A URI can contain credentials:
-
-``` text
-rediss://user:password@host:port
-```
-
-Treat it as a secret if credentials are embedded.
-
-Prefer configuration patterns that avoid accidental URI logging.
+Some connection URIs include credentials. Keep secrets out of example URLs and logs. Pass the approved host, port, username, CA file and protected credential separately. Review error reporting, tracing and diagnostic exports for accidental disclosure.
 
 ------------------------------------------------------------------------
 
@@ -814,28 +660,47 @@ Prefer configuration patterns that avoid accidental URI logging.
 
 ## 47. Python
 
-Conceptual redis-py configuration:
+Use the [Chapter 11 connection helper](./11-ttl-expiration-cache-freshness-engineering.md) saved as `ttl_connection.py` with an approved redis-py version compatible with that helper and `NoPermissionError`. Configure `REDIS_HOST`, `REDIS_PORT`, `REDIS_USER` and `REDIS_CA` for the isolated lab. The helper requires an interactive password prompt, certificate verification, hostname checking and a successful PING. It disables transparent retries and sets finite socket timeouts.
 
-``` python
-import os
-import redis
+Read sections 67–73 before executing. This single-use script combines their positive and negative tests. It writes one synthetic value with NX, then checks a denied key and a denied command. Use a fresh fixture for each run. Do not also run the manual write against the same fixture.
 
-r = redis.Redis(
-    host=os.environ["REDIS_HOST"],
-    port=int(os.getenv("REDIS_PORT", "6379")),
-    username=os.getenv("REDIS_USERNAME"),
-    password=os.getenv("REDIS_PASSWORD"),
-    ssl=True,
-    ssl_ca_certs=os.environ["REDIS_CA_CERT"],
-    decode_responses=True,
-    socket_connect_timeout=2,
-    socket_timeout=2,
-)
+```python
+from redis.exceptions import NoPermissionError
+from ttl_connection import connect_approved
 
-print(r.ping())
+
+def require_denial(operation):
+    try:
+        operation()
+    except NoPermissionError:
+        return
+    raise RuntimeError("expected an ACL denial")
+
+
+def check(client):
+    allowed = "tutorial:chapter38:allowed:test"
+    if client.set(allowed, b"1", nx=True) is not True:
+        raise RuntimeError("fixture collision or unconfirmed write")
+    if client.get(allowed) != b"1":
+        raise RuntimeError("allowed read failed")
+    require_denial(lambda: client.get("tutorial:chapter38:other:key"))
+    require_denial(lambda: client.exists(allowed))
+
+
+def main():
+    client = connect_approved("DISPOSABLE CH38 LIMITED USER")
+    try:
+        check(client)
+    finally:
+        client.close()
+    print("Allowed operations and both ACL denials confirmed")
+
+
+if __name__ == "__main__":
+    main()
 ```
 
-Use exact client/version parameters supported in your environment.
+Only the expected permission exception counts as a denial. A nil reply, unsupported command, timeout, failed authentication or transport error must not produce a pass. Stop on any unexpected outcome and retain only sanitized evidence. PING success alone proves neither the authenticated username nor policy enforcement.
 
 ------------------------------------------------------------------------
 
@@ -907,26 +772,31 @@ client clock problems
 
 ## 52. OpenSSL
 
-From an approved diagnostic host:
+Use Bash, GNU timeout and OpenSSL 3 on an approved host against one known DNS endpoint. Set the three connection variables from section 47 using the actual TLS port and a readable PEM CA bundle. This check sends no Redis credentials. It uses the normal server-authenticated TLS profile. For mutual TLS use the approved certificate-aware diagnostic workflow.
 
-``` bash
-openssl s_client \
-  -connect redis.example.internal:6379 \
-  -servername redis.example.internal \
-  -showcerts
+```bash
+#!/usr/bin/env bash
+set -euo pipefail
+: "${REDIS_HOST:?approved DNS name required}"
+: "${REDIS_PORT:?TLS port required}"
+: "${REDIS_CA:?CA bundle path required}"
+[[ "$REDIS_HOST" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ ]] || exit 2
+[[ "$REDIS_PORT" =~ ^[1-9][0-9]{0,4}$ ]] || exit 2
+(( REDIS_PORT <= 65535 )) || exit 2
+[[ -f "$REDIS_CA" && -r "$REDIS_CA" ]] || exit 2
+umask 077
+work=$(mktemp -d)
+trap 'rm -f -- "$work/peer.pem"; rmdir -- "$work"' EXIT
+timeout 10s openssl s_client \
+  -connect "$REDIS_HOST:$REDIS_PORT" -servername "$REDIS_HOST" \
+  -CAfile "$REDIS_CA" -no-CApath -no-CAstore \
+  -verify_hostname "$REDIS_HOST" -verify_return_error -showcerts \
+  </dev/null >"$work/peer.pem"
+openssl x509 -in "$work/peer.pem" -noout -subject -issuer \
+  -ext subjectAltName -dates -checkend 2592000
 ```
 
-Do not paste private keys into diagnostic commands.
-
-Inspect:
-
-``` text
-subject
-issuer
-SAN
-validity
-verification result
-```
+The command supplies SNI, checks the DNS identity and aborts on certificate verification failure. It preserves diagnostic errors and parses the leaf certificate only after the TLS command succeeds. Review the SAN list for the intended DNS identity. Keep diagnostics restricted. A timeout, missing SAN, failed handshake or unparseable certificate needs investigation.
 
 ------------------------------------------------------------------------
 
@@ -934,15 +804,9 @@ verification result
 
 ## 53. Example
 
-``` bash
-openssl s_client \
-  -connect redis.example.internal:6379 \
-  -servername redis.example.internal \
-  </dev/null 2>/dev/null \
-  | openssl x509 -noout -dates -subject -issuer
-```
+Section 52 checks whether the leaf expires within 2,592,000 seconds (30 days). A nonzero exit needs investigation. Distinguish the warning threshold from a failed TLS handshake using the failing step and diagnostic message. A near-expiry certificate can still complete a valid handshake today.
 
-Adjust endpoint/port for the environment.
+Independently inventory intermediate, root and client certificate expiry. A successful leaf check neither predicts renewal of the whole chain nor proves what each application trust store accepts.
 
 ------------------------------------------------------------------------
 
@@ -968,8 +832,7 @@ connection pool recycle
 
 ## 55. Plan
 
-Before revoking the old credential, know how to revert clients if the
-new credential fails.
+For routine changes, establish the rollback window and canary error limit before migration. Roll back only to a still-approved, uncompromised credential. After revocation, use a fresh replacement. Never re-enable a leaked credential to restore availability.
 
 ------------------------------------------------------------------------
 
@@ -1143,10 +1006,7 @@ Tune to avoid alert fatigue.
 
 ## 67. Safety
 
-Use a disposable Redis/Redis Enterprise lab.
-
-Do not modify production ACLs, certificates, users, or network rules for
-training.
+Use a fresh, isolated standard Redis Software database with server-authenticated TLS, a named limited user and a separate lab administrator. Confirm release, database ID, endpoint, trust source, permitted changes, recovery access and rollback before starting. Use synthetic values only. Keep the lab unreachable from production applications. Change one control at a time and restore the baseline before each new test. Stop on unexpected access or loss of the recovery path.
 
 ------------------------------------------------------------------------
 
@@ -1154,13 +1014,7 @@ training.
 
 ## 68. Discover
 
-Where permitted:
-
-``` redis
-ACL WHOAMI
-```
-
-Record the lab identity.
+Verify the database ID and username in the approved role mapping and correlate the session with authorized connection telemetry where available. Use ACL WHOAMI only if already permitted. The limited role below does not need that command. Check the default user and other roles for unintended access before testing.
 
 ------------------------------------------------------------------------
 
@@ -1168,10 +1022,14 @@ Record the lab identity.
 
 ## 69. Create
 
-``` redis
-SET tutorial:chapter38:allowed:key value
-SET tutorial:chapter38:other:key value
+Use the lab fixture owner to create two synthetic strings in a verified TLS session. Require OK from both commands. Stop on collision. Keep `tutorial:chapter38:allowed:test` absent for the limited user.
+
+```redis
+SET tutorial:chapter38:allowed:key fixture NX
+SET tutorial:chapter38:other:key fixture NX
 ```
+
+Confirm both values through the fixture owner. Knowing that the second key exists makes the negative read meaningful.
 
 ------------------------------------------------------------------------
 
@@ -1179,20 +1037,15 @@ SET tutorial:chapter38:other:key value
 
 ## 70. Concept
 
-Using the supported Redis/Redis Enterprise administrative workflow,
-create a disposable user allowed only the commands and key namespace
-required for the lab.
+In Cluster Manager open **Access Control → Roles → Data ACLs**. Create a fresh named ACL using the following rule on a compatible database. This is ACL rule text for the editor.
 
-Target policy concept:
-
-``` text
-allow GET/SET
-allow tutorial:chapter38:allowed:*
-deny unrelated keys
-deny administrative commands
+```text
+-@all +ping +get +set ~tutorial:chapter38:allowed:* resetchannels
 ```
 
-Use syntax appropriate to the installed version/product.
+Bind it only to the lab database in a new role with Management role None. Assign the role to a dedicated lab user with no other grants. Check the saved policy and effective permissions. If a client requires additional startup commands, identify them and review the smallest necessary change before proceeding. Keep EXISTS outside the allowlist for the command denial test.
+
+This rule permits SET including replacement of existing values within the prefix. The client requests NX and Redis enforces that condition for the individual write. The ACL does not enforce create-only access.
 
 ------------------------------------------------------------------------
 
@@ -1200,12 +1053,15 @@ Use syntax appropriate to the installed version/product.
 
 ## 71. Expected
 
-Authenticate as the limited user and verify permitted operations:
+Choose the automated path in section 47 or the following manual sequence with the same restricted identity. In the manual path require PONG, OK and the exact string 1, in order.
 
-``` redis
-SET tutorial:chapter38:allowed:test 1
+```redis
+PING
+SET tutorial:chapter38:allowed:test 1 NX
 GET tutorial:chapter38:allowed:test
 ```
+
+On a missing reply, stop and reconcile the fixture through the lab owner before a new run.
 
 ------------------------------------------------------------------------
 
@@ -1213,13 +1069,7 @@ GET tutorial:chapter38:allowed:test
 
 ## 72. Expected Denial
 
-Attempt an unauthorized key:
-
-``` redis
-GET tutorial:chapter38:other:key
-```
-
-The operation should be denied according to the lab policy.
+In the same limited-user session, issue `GET tutorial:chapter38:other:key`. Expect NOPERM for the key. GET already succeeded on the permitted prefix, isolating the key restriction. A returned value indicates unexpected access. A nil result is also a failed denial test.
 
 ------------------------------------------------------------------------
 
@@ -1227,12 +1077,7 @@ The operation should be denied according to the lab policy.
 
 ## 73. Expected Denial
 
-Attempt a command not required by the application.
-
-Do not use a destructive command merely to prove denial.
-
-Choose a safe administrative/read-only command that the limited identity
-should not possess.
+Issue `EXISTS tutorial:chapter38:allowed:test` as the limited user. Require NOPERM for the command. The prefix is allowed and the key is known to exist. Either integer reply means the command was permitted. Avoid destructive commands in permission tests.
 
 ------------------------------------------------------------------------
 
@@ -1240,15 +1085,7 @@ should not possess.
 
 ## 74. Verify
 
-Connect with:
-
-``` text
-TLS enabled
-CA validation enabled
-hostname verification enabled
-```
-
-Confirm successful connection.
+Run section 52 with the known-good bundle and verify the DNS SAN, issuer and expiry. Then use a fresh application session and the section 71–73 checks. Record the TLS result, identity mapping and authorization evidence separately. Restore a successful baseline after each negative control.
 
 ------------------------------------------------------------------------
 
@@ -1256,11 +1093,7 @@ Confirm successful connection.
 
 ## 75. Expected Failure
 
-Use an intentionally incorrect lab CA bundle.
-
-Connection should fail certificate validation.
-
-This proves the client is not silently trusting any server.
+Use a temporary TLS fixture whose certificate is issued by a private lab CA. Repeat section 52 with a different, valid CA bundle that cannot validate the fixture. Require a certificate trust error. A missing file, refused connection or timeout is inconclusive. Restore the correct CA and confirm success. For a client library, account for any additional system trust roots before interpreting the result.
 
 ------------------------------------------------------------------------
 
@@ -1268,10 +1101,7 @@ This proves the client is not silently trusting any server.
 
 ## 76. Expected Failure
 
-Where safe and practical, connect using a hostname not covered by the
-lab certificate.
-
-Verification should fail.
+On a controlled local fixture, keep the endpoint and trusted issuer fixed and present a certificate whose SAN excludes the test DNS name. Require a hostname verification error. Restore the matching certificate and retest. Do not redirect application traffic to unrelated hosts or alter shared DNS.
 
 ------------------------------------------------------------------------
 
@@ -1279,16 +1109,12 @@ Verification should fail.
 
 ## 77. Procedure
 
-In the disposable environment:
-
-1.  identify current credential;
-2.  create/enable replacement credential where supported;
-3.  update one test client;
-4.  verify new connections;
-5.  migrate remaining test clients;
-6.  revoke old credential;
-7.  verify old credential fails;
-8.  verify new credential succeeds.
+1. Record the lab identity and secret version reference. Confirm recovery access.
+2. Provision a replacement through the supported workflow with the reviewed role.
+3. Reconnect one canary and repeat the positive and negative tests on fresh fixtures.
+4. Migrate remaining clients and recycle their pools. Verify all expected consumers.
+5. Retire the old identity or credential. Confirm revocation in the management view and verify the expected rejection on a controlled fresh lab connection.
+6. Verify new sessions and application behavior. Check existing sessions separately and record time to containment.
 
 ------------------------------------------------------------------------
 
@@ -1331,20 +1157,7 @@ Using the supported lab workflow:
 
 ## 80. Simulate
 
-Mark a disposable credential as "exposed."
-
-Execute:
-
-``` text
-identify consumers
-issue replacement
-deploy replacement
-revoke exposed credential
-validate
-document timeline
-```
-
-Do not use real production credentials.
+Simulate exposure by marking a synthetic credential compromised in the drill record. Never disclose the value. Follow section 101 and measure time to containment, replacement and confirmed revocation. Verify that logs and evidence contain only secret version references.
 
 ------------------------------------------------------------------------
 
@@ -1352,16 +1165,7 @@ Do not use real production credentials.
 
 ## 81. Disposable Environment
 
-Block one test workload from Redis using the supported network-control
-mechanism.
-
-Verify:
-
-``` text
-blocked workload cannot connect
-approved workload still connects
-monitoring detects expected failure
-```
+Use an isolated test workload and an automatically expiring lab policy scoped to its database route. Preserve an independent administrative path. Verify a fresh connection from the blocked workload fails at the network layer while the approved control workload still connects. Restore the policy, verify the baseline and record telemetry. Existing pooled sockets are inadequate evidence.
 
 ------------------------------------------------------------------------
 
@@ -1437,31 +1241,13 @@ layer.
 
 ## 93. `NOAUTH` / Authentication Error
 
-Check:
-
-``` text
-username
-password source
-secret version
-endpoint
-user enabled state
-application reload
-```
+NOAUTH typically means the connection has not authenticated. WRONGPASS indicates that the supplied credentials were rejected or the user is disabled. Check the intended endpoint, named versus default user, identity status, secret version and application reload. Use protected configuration references. Avoid repeated retries and never log the credential.
 
 ------------------------------------------------------------------------
 
 ## 94. Permission Denied
 
-Check:
-
-``` text
-authenticated identity
-command
-key pattern
-channel pattern
-role/ACL policy
-recent access changes
-```
+NOPERM indicates a permission failure. Identify whether the denied operation involved a command, key or channel. Compare the assigned roles, database binding, ACL rule order and recent changes. Reproduce with the smallest synthetic example and compare with a permitted control. An unsupported command or a missing key is a different result.
 
 ------------------------------------------------------------------------
 
@@ -1558,18 +1344,13 @@ it, then revoke/restrict access through the approved response process.
 
 ## 101. Runbook --- Credential Compromise
 
-``` text
-1. Declare security incident as required.
-2. Identify compromised identity.
-3. Identify all consumers.
-4. Create/enable replacement credential.
-5. Deploy replacement safely.
-6. Revoke compromised credential.
-7. Validate legitimate clients.
-8. Review audit/network evidence.
-9. Remove leaked copies.
-10. Document root cause and prevention.
-```
+1. Activate the incident process and identify the affected principal and scope.
+2. Contain suspected misuse promptly. Revoke or restrict the credential under incident authority and address existing sessions through supported controls.
+3. Preserve restricted evidence and establish which applications and automation were affected.
+4. Issue a separate replacement with reviewed privileges through the secret manager.
+5. Deploy to legitimate clients, recycle pools and verify service and authorization.
+6. Confirm revocation, check for ongoing access and assess data or configuration changes.
+7. Remove leaked copies under evidence-retention rules and document the exposure window, containment time and follow-up owner.
 
 ------------------------------------------------------------------------
 
@@ -1594,7 +1375,7 @@ it, then revoke/restrict access through the approved response process.
 
 ``` text
 1. Identify affected identity.
-2. Capture denied command/key.
+2. Record the denied command and redacted key pattern.
 3. Compare intended policy.
 4. Check recent ACL/RBAC changes.
 5. Restore minimum required permission.
@@ -1665,18 +1446,13 @@ Runbook:
 
 ## 106. Table
 
-  ------------------------------------------------------------------------------------------------
-  Identity           Type         Owner      Environment   Purpose          Privilege   Rotation
-  ------------------ ------------ ---------- ------------- ---------------- ----------- ----------
-  `orders-api`       Machine      Orders     Prod          Cache access     Limited     Defined
-                                  team                                                  
+| Identity | Type | Owner | Scope | Rotation evidence |
+| --- | --- | --- | --- | --- |
+| orders-api | Service | Orders team | Named database and allowed cache prefix | Secret version and pool refresh date |
+| redis-operator | Human | Platform team | Reviewed management role | Identity provider review and session policy |
+| backup-job | Automation | Platform team | Approved backup operation | Workload identity or credential renewal record |
 
-  `redis-operator`   Human/role   Platform   Prod          Administration   Elevated    SSO/RBAC
-
-  `backup-job`       Machine      Platform   Prod          Backup           Limited     Defined
-  ------------------------------------------------------------------------------------------------
-
-Replace examples with real identities.
+Replace the examples with actual identity references, environment, reviewer and due date. Record no passwords or private keys.
 
 ------------------------------------------------------------------------
 
@@ -1822,6 +1598,8 @@ Are admin endpoints more restricted?
 
 ## 113. Lab Completion
 
+Attach evidence for each live result. Keep local TLS fixtures, mock tests, simulations and deferred exercises separate from live Redis checks.
+
 -   [ ] Identified current lab identity.
 -   [ ] Created Chapter 38 namespace.
 -   [ ] Created disposable least-privilege identity.
@@ -1850,35 +1628,7 @@ Are admin endpoints more restricted?
 
 # 114. Lab Cleanup
 
-Delete only Chapter 38 lab keys:
-
-``` bash
-redis-cli --scan --pattern 'tutorial:chapter38:*'
-```
-
-Review matches, then remove confirmed keys in bounded batches:
-
-``` redis
-UNLINK <confirmed-key>
-```
-
-Remove only disposable lab users/roles/certificates/network rules
-created for the exercise.
-
-Do not remove shared or production identities.
-
-Do not use:
-
-``` redis
-KEYS tutorial:chapter38:*
-FLUSHDB
-FLUSHALL
-```
-
-against a shared or production database.
-
-Confirm the lab environment has returned to its intended security
-baseline.
+Close test clients, remove temporary fault conditions and verify baseline connectivity. Retire the dedicated database, roles, identities and temporary trust material using the approved lab inventory. Confirm no shared resource depends on them. Preserve sanitized evidence and stop if ownership is unclear. Avoid broad key deletion or granting cleanup permissions to the limited user.
 
 ------------------------------------------------------------------------
 
@@ -1928,27 +1678,20 @@ baseline.
 
 # 116. References
 
-Validate security behavior against the exact Redis Enterprise, Redis,
-client, Kubernetes/cloud, and organizational security versions/policies
-in use.
+Check the database engine, Redis Software release, client library and diagnostic tooling against these references.
 
-Recommended official documentation areas:
-
--   Redis security
--   Redis ACLs
--   Redis ACL command/key/channel permissions
--   Redis TLS
--   Redis Enterprise access control
--   Redis Enterprise role-based access control
--   Redis Enterprise users and roles
--   Redis Enterprise TLS and certificates
--   Redis Enterprise certificate management
--   Redis Enterprise security configuration
--   Redis Enterprise audit/security logging
--   Redis Enterprise networking
--   Redis Enterprise Kubernetes security
--   Redis client TLS configuration
--   Organization-approved secret-management documentation
+- [Redis Software TLS and mutual TLS](https://redis.io/docs/latest/operate/rs/security/encryption/tls/enable-tls/)
+- [Database auditing and delivery limitations](https://redis.io/docs/latest/operate/rs/security/audit-events/)
+- [Default user access](https://redis.io/docs/latest/operate/rs/security/access-control/manage-users/default-user/)
+- [Redis Software ACL syntax and command support](https://redis.io/docs/latest/operate/rs/security/access-control/redis-acl-overview/)
+- [Database-only roles](https://redis.io/docs/latest/operate/rs/security/access-control/create-db-roles/)
+- [Redis Software security practices](https://redis.io/docs/latest/operate/rs/security/recommended-security-practices/)
+- [Redis Open Source ACL rules](https://redis.io/docs/latest/operate/oss_and_stack/management/security/acl/)
+- [OpenSSL s_client verification](https://docs.openssl.org/3.0/man1/openssl-s_client/)
+- [OpenSSL x509 expiration checks](https://docs.openssl.org/3.0/man1/openssl-x509/)
+- [redis-py connection parameters](https://redis.readthedocs.io/en/stable/connections.html)
+- [Kubernetes Secret delivery and updates](https://kubernetes.io/docs/concepts/configuration/secret/)
+- [redis-py exceptions](https://redis.readthedocs.io/en/stable/exceptions.html)
 
 ------------------------------------------------------------------------
 
