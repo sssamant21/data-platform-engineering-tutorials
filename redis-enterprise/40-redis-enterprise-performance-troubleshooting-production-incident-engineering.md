@@ -1,6 +1,6 @@
 # Chapter 40 --- Redis Enterprise Performance Troubleshooting & Production Incident Engineering
 
-**Status:** Canonical\
+**Status:** Documentation reviewed — live incident drills pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
 **Part:** Part 6 --- Observability, Reliability & Production Operations\
 **Level:** Advanced → Production Incident & Performance Engineering\
@@ -17,60 +17,9 @@ production acceptance
 
 # 1. Objective
 
-This chapter turns the previous architecture, reliability, and
-observability chapters into an incident workflow.
+This chapter turns the telemetry from Chapter 39 into a production incident workflow. Start with a user-visible symptom, identify the affected requests, compare client and server evidence, and test a reversible mitigation. Record what would disprove the leading explanation before making a change.
 
-The goal is not:
-
-``` text
-run every Redis command you know
-```
-
-The goal is:
-
-``` text
-confirm impact
-    |
-    v
-identify the failing layer
-    |
-    v
-collect evidence
-    |
-    v
-test hypotheses
-    |
-    v
-apply lowest-risk mitigation
-    |
-    v
-verify recovery
-    |
-    v
-identify root cause
-```
-
-By the end, you should be able to investigate:
-
--   high latency;
--   timeouts;
--   high CPU;
--   memory pressure;
--   eviction storms;
--   connection exhaustion;
--   reconnect storms;
--   hot keys;
--   big keys;
--   shard imbalance;
--   network saturation;
--   replication lag;
--   persistence pressure;
--   client-side bottlenecks;
--   retry amplification;
--   cache-source amplification;
--   failover-related degradation;
--   Active-Active regional issues;
--   monitoring blind spots.
+The worked incident in sections 66 and 79 follows requests that time out while waiting for a client connection. The ten runbooks in sections 103–112 cover latency, CPU, memory, connections, shard skew, replication, retries, failover, routing and lost telemetry. Apply the recovery checks in section 73 to every runbook.
 
 ------------------------------------------------------------------------
 
@@ -120,18 +69,9 @@ impact is severe.
 
 ## 4. Confirm Impact
 
-Record:
+Record the earliest known impact and detection times in UTC, service, region, database ID, affected operations and current owner. Compare the eligible request count, failures, timeouts and latency distribution with an equivalent healthy window. Include requests that timed out before sending a command. Treat timeouts as a subset of failures when appropriate to avoid double counting.
 
-``` text
-incident start
-affected service
-affected Redis database
-affected environment
-error rate
-P95/P99 latency
-timeout rate
-business impact
-```
+For example, 200 failed requests out of 10,000 eligible requests gives a 2% failure rate. If 150 of those failures were timeouts, the timeout rate is 1.5%. Report both rates with the interval and sample count. Assign an incident lead, an investigator and a communications owner for a sustained material impact.
 
 ## 5. Check Scope
 
@@ -199,23 +139,9 @@ Redis slowly.
 
 ## 8. Model
 
-``` text
-application Redis latency
-=
-pool wait
-+
-connect/TLS/DNS if applicable
-+
-network
-+
-Redis processing
-+
-response transfer
-+
-retry delay
-```
+Trace a single logical operation from application entry to final outcome. Record pool acquisition, DNS and TLS for new connections, command attempts, response transfer, decoding and backoff. Attribute overlapping phases only once. A pool timeout can end the request before the first Redis command.
 
-Measure as many components as possible.
+For one sequential trace, 77 ms waiting for a connection plus 3 ms issuing and receiving a GET gives 80 ms total. Do not subtract endpoint P99 from application P99 to estimate pool wait. Different requests may determine each percentile. Compare matched traces and count failures separately.
 
 ------------------------------------------------------------------------
 
@@ -265,19 +191,9 @@ Compare with known normal and peak baselines.
 
 ## 11. Useful Commands
 
-Depending on permissions/version:
+Start with Redis Software database, proxy, shard and node views. Confirm the database ID, shard roles and incident window. For the v2 endpoint described in Chapter 39, endpoint latency histogram buckets use microseconds. Compare with client milliseconds only after unit conversion. Confirm a single cluster-wide scrape per collector to avoid duplicated totals.
 
-``` redis
-INFO
-INFO memory
-INFO stats
-INFO clients
-INFO replication
-INFO persistence
-```
-
-Use Redis Enterprise product metrics as the authoritative operational
-view where appropriate.
+Where supported, an authorized observer can request a relevant INFO section such as `INFO memory`, `INFO stats`, `INFO clients`, `INFO replication` or `INFO persistence`. Record scope, server identity and time for each sample. A proxied response might omit or aggregate fields. Never extrapolate one shard's response to the entire cluster. Missing fields mean unknown. Avoid collecting unfiltered dumps.
 
 ------------------------------------------------------------------------
 
@@ -285,24 +201,9 @@ view where appropriate.
 
 ## 12. Production Safety
 
-Do not respond to an incident by running:
+Prefer existing telemetry and owner-supplied synthetic examples. Avoid KEYS, continuous command tracing and full keyspace sweeps during an incident. SCAN requires a cursor. In the isolated lab, a single example request is `SCAN 0 MATCH tutorial:chapter40:* COUNT 50`.
 
-``` redis
-KEYS *
-```
-
-on a large production database.
-
-Prefer:
-
-``` redis
-SCAN
-```
-
-with bounded analysis.
-
-Also avoid unbounded diagnostics that materially increase production
-load.
+COUNT is a work hint. A page may be empty with a nonzero cursor, contain duplicates across iterations or return more entries than requested. MATCH does not eliminate scanning work. For a bounded sample, stop after five calls, two seconds, a zero cursor or any resource alarm, whichever comes first. Check the budget before each call and use finite socket timeouts. Reuse the returned cursor only in the same supported context. Record a partial sample as incomplete. Avoid retaining raw keys.
 
 ------------------------------------------------------------------------
 
@@ -310,22 +211,15 @@ load.
 
 ## 13. Flow
 
-``` text
-Application latency high?
-        |
-        +--> pool wait high? --> client pool/concurrency
-        |
-        +--> Redis latency high?
-        |       |
-        |       +--> CPU high? --> workload/hot key/command
-        |       +--> memory pressure? --> eviction/OOM
-        |       +--> one shard? --> skew/hot key
-        |       +--> network high? --> big values/traffic
-        |
-        +--> Redis latency normal?
-                |
-                +--> network/DNS/TLS/client/retry
-```
+| Observation | First comparison | Next action |
+| --- | --- | --- |
+| Application latency rises and pool wait rises | Pool leases, queue depth, timeouts before send | Inspect worker concurrency and lease duration in section 32 |
+| Endpoint latency rises on one shard | Same-role peers, request distribution, background work | Check sections 17–20 |
+| Endpoint latency rises broadly | Attempt rate, CPU, response bytes and storage | Separate increased demand from increased cost per command |
+| Client latency rises but endpoint timing stays flat | Matched traces, DNS, TLS, route and decoding | Check sections 35–39 and 58–60 |
+| Metrics vanish | Target inventory, last sample time and independent probes | Start section 112 in parallel |
+
+Several branches may apply at once. For example, a slow dependency can lengthen leases, exhaust a pool and trigger retries.
 
 ------------------------------------------------------------------------
 
@@ -393,20 +287,7 @@ changed data structures
 
 ## 17. Pattern
 
-``` text
-database CPU average moderate
-one shard CPU near saturation
-P99 latency high
-```
-
-Likely areas:
-
-``` text
-hot key
-hash-tag concentration
-tenant skew
-poor key distribution
-```
+Compare per-shard CPU, commands, bytes and latency with peers in the same role and on similar hardware. One busy primary can reflect a hot key, many distinct keys sharing a hash tag, a large response, a migration or background persistence. Verify the database's routing policy before assuming a hash tag controls placement. A hot shard alone cannot identify a particular key.
 
 ------------------------------------------------------------------------
 
@@ -451,28 +332,9 @@ Do not split a key if doing so breaks required atomicity.
 
 ## 20. Symptoms
 
-``` text
-network spikes
-tail latency
-client CPU
-large response time
-memory pressure
-slow mutation/deletion
-```
+Start with one approved key from a known workload and determine its type. For a string, STRLEN reports bytes. HLEN, LLEN, SCARD, ZCARD and XLEN report collection counts. A small hash can still contain a huge field. A missing key may return zero for length commands, so distinguish disappearance from an empty value.
 
-Use bounded inspection such as:
-
-``` redis
-MEMORY USAGE <key>
-STRLEN <key>
-HLEN <key>
-LLEN <key>
-SCARD <key>
-ZCARD <key>
-XLEN <key>
-```
-
-according to data type.
+Where supported, `MEMORY USAGE tutorial:chapter40:fixture SAMPLES 5` estimates allocated bytes, including overhead. For nested types the default sample covers five elements. Avoid SAMPLES 0 on an unknown collection because it inspects all elements. Compare the estimate with encoded response bytes and client decoding time. Never dump the full value to identify its size.
 
 ------------------------------------------------------------------------
 
@@ -480,16 +342,9 @@ according to data type.
 
 ## 21. Options
 
-``` text
-reduce payload
-compress where measured beneficial
-split object where semantics allow
-use hashes for partial field access
-paginate/bound collection access
-UNLINK large disposable keys where appropriate
-```
+Cap response sizes, fetch only needed fields or paginate when the application contract permits it. Test compression against CPU and latency. Keep atomicity and consistency requirements explicit before splitting an object.
 
-Do not redesign blindly during an incident.
+UNLINK removes the key from the namespace immediately and can defer expensive reclamation. It still deletes data and can cause refill traffic. Use an approved data-change procedure only after confirming ownership, recoverability and source capacity. Monitor reclamation and client impact before any further batch.
 
 ------------------------------------------------------------------------
 
@@ -548,21 +403,9 @@ This can create a feedback loop.
 
 ## 25. Flow
 
-``` text
-memory pressure
-   |
-eviction
-   |
-cache miss
-   |
-source request
-   |
-latency/retry
-   |
-more pressure
-```
+At 10,000 lookups/s, a hit ratio drop from 99% to 90% raises misses from 100/s to 1,000/s. With one source request per miss, this adds 900 requests/s. Measure actual source traffic because coalescing, retries and negative caching can change that relationship.
 
-Protect the source while addressing Redis memory.
+First protect the source with approved concurrency limits or request coalescing. Check whether evictions, scheduled expiration or a new key format caused the misses. Restore capacity or revert the validated regression gradually, then verify both Redis and source latency.
 
 ------------------------------------------------------------------------
 
@@ -570,18 +413,7 @@ Protect the source while addressing Redis memory.
 
 ## 26. Check
 
-Depending on policy/configuration, memory exhaustion may reject writes
-rather than evict.
-
-Capture:
-
-``` text
-memory policy
-headroom
-error text
-workload
-key/value growth
-```
+Separate a Redis command rejection from a host or container out-of-memory kill. Capture the sanitized error class, affected command, eviction policy, eligible keys, shard memory and host pressure. Under noeviction, memory-growing commands can be rejected while reads continue. A volatile policy can also run out of keys eligible for eviction. Avoid replaying rejected writes in a tight loop. Changing eviction policy can discard required data and needs a separate review.
 
 ------------------------------------------------------------------------
 
@@ -669,14 +501,7 @@ Use correctly sized pools.
 
 ## 32. Pattern
 
-``` text
-Redis healthy
-pool utilization 100%
-pool wait high
-application Redis latency high
-```
-
-Increase only after validating concurrency and Redis capacity.
+When pool occupancy is high, compare acquisition wait, lease duration, worker count, connection creation and whether leases are returned on errors. Normal server CPU is consistent with requests waiting in the application. A slow server can also cause longer leases, so inspect matched traces. Test a bounded concurrency reduction or revert a recent pool change on one canary. Increase the pool only when the fleet budget and downstream capacity allow it.
 
 ------------------------------------------------------------------------
 
@@ -684,17 +509,7 @@ Increase only after validating concurrency and Redis capacity.
 
 ## 33. Risk
 
-An oversized pool multiplied across:
-
-``` text
-pods
-workers
-services
-```
-
-can create excessive server connections.
-
-Calculate fleet-wide connection budget.
+For 30 pods with four independent worker pools per pod and 20 connections per pool, the configured upper bound is 2,400 connections. During a rollout with six additional pods, the bound rises to 2,880. Add monitoring, other services, dedicated blocking consumers and failover demand. Count shared pools only once. Compare the projected peak with actual endpoint capacity and reserve before resizing.
 
 ------------------------------------------------------------------------
 
@@ -768,17 +583,7 @@ Measure encoded bytes and client encode/decode time.
 
 ## 38. Pattern
 
-``` text
-initial failure
-   |
-aggressive retries
-   |
-more Redis traffic
-   |
-more failure
-```
-
-Track retry ratio.
+Define an attempt at one instrumentation boundary. If 1,000 eligible reads each issue one command and 200 require two additional attempts, the client issues 1,400 attempts. That is 1.4 attempts per operation, or 40% extra traffic. Server-side counts may differ when attempts fail before delivery. Keep operations that never acquire a connection visible in the application denominator.
 
 ------------------------------------------------------------------------
 
@@ -786,16 +591,7 @@ Track retry ratio.
 
 ## 39. Use
 
-``` text
-bounded attempts
-backoff
-jitter
-deadline awareness
-idempotency
-circuit breaking where appropriate
-```
-
-Do not use infinite retries.
+Use one overall deadline, a small attempt cap, backoff with jitter and a retry budget shared across layers. A client library, middleware and application can otherwise multiply attempts. Retry only operations whose semantics permit it. If the response to an increment or queue mutation is lost, reconcile the business operation before replay. Reducing retries can expose errors, so monitor final application outcomes alongside traffic.
 
 ------------------------------------------------------------------------
 
@@ -832,17 +628,7 @@ semantics allow.
 
 ## 42. Investigate
 
-Look for workload changes involving:
-
-``` text
-large collections
-broad scans
-large result sets
-server-side scripts
-heavy transformations
-```
-
-Validate exact command behavior before attributing cost.
+Compare command mix and payload distributions with the healthy window. Where supported and authorized, inspect a small bounded slow log sample such as `SLOWLOG GET 5`. Its execution duration is in microseconds and excludes client communication. Check the capture threshold, retention and shard scope. A quiet slow log cannot rule out queueing, slow transfers or commands below the threshold. Protect arguments and client details. Retain only redacted command families and timings.
 
 ------------------------------------------------------------------------
 
@@ -933,17 +719,9 @@ Remember: plain Pub/Sub is not durable replay.
 
 ## 48. Signals
 
-``` text
-stream growth
-consumer lag
-PEL growth
-oldest pending age
-retry rate
-DLQ rate
-consumer health
-```
+Separate undelivered group lag from delivered but unacknowledged work in the pending entries list (PEL). For a known lab stream with an existing group, inspect `XINFO GROUPS tutorial:chapter40:events` and `XPENDING tutorial:chapter40:events workers - + 10` where supported. These are separate fixtures from section 78.
 
-Do not treat every pending entry as failed work.
+Lag can be unavailable. Treat null as unknown. Extended XPENDING reports idle time since delivery and delivery count for the sampled entries. The first ten IDs need not have the longest idle times. Check consumer progress, processing deadlines, acknowledgements and retries before claiming any work. A pending entry may still be in progress.
 
 ------------------------------------------------------------------------
 
@@ -951,23 +729,7 @@ Do not treat every pending entry as failed work.
 
 ## 49. Capacity
 
-If:
-
-``` text
-producer rate > consumer capacity
-```
-
-backlog grows.
-
-Estimate:
-
-``` text
-net catch-up rate
-=
-consumer capacity - producer rate
-```
-
-when consumer capacity exceeds production.
+For one group with 60,000 undelivered entries, arrivals at 800/s and sustained delivery capacity of 1,000/s, net catch-up is 200/s. At steady rates the undelivered queue drains in about 300 seconds. If delivery capacity is at or below arrivals, the queue cannot drain under that load. Check successful processing, PEL growth and downstream effects separately. Fast delivery can hide a growing acknowledgement backlog.
 
 ------------------------------------------------------------------------
 
@@ -1009,17 +771,7 @@ Repeated full sync can itself increase load.
 
 ## 52. Timeline
 
-Break down:
-
-``` text
-failure detection
-promotion
-routing
-client reconnect
-application stabilization
-```
-
-The Redis promotion time alone is not the application RTO.
+Record failure onset, detection, promotion, routing change, reconnect and sustained application recovery on a common timeline. Overlapping phases can run in parallel. Compare elapsed disruption with the recovery time objective (RTO). Separately record time to restored redundancy. Use Chapter 35's per-operation evidence to reconcile missing acknowledgements and uncertain writes before declaring the data safe.
 
 ------------------------------------------------------------------------
 
@@ -1265,20 +1017,15 @@ This supports RCA.
 
 ## 66. Use
 
-  -----------------------------------------------------------------------
-  Hypothesis        Supporting        Contradicting     Next Test
-                    Evidence          Evidence          
-  ----------------- ----------------- ----------------- -----------------
-  Hot shard         One shard CPU     None yet          Check key
-                    high                                distribution
+Worked example using the synthetic request records in section 79. In the incident window, 90 of 100 requests finish in 4 ms, eight take 80 ms and two time out after 100 ms without sending a command. The two failed requests spend the entire interval waiting for the pool.
 
-  Pool exhaustion   Pool wait high    Redis CPU normal  Check pool sizing
+| Hypothesis | Supporting evidence | Evidence that would weaken it | Next test |
+| --- | --- | --- | --- |
+| Pool contention | Long acquisition spans and two pre-send timeouts | Free leases and negligible wait on affected requests | Compare outstanding leases, hold time and worker concurrency |
+| Hot shard | A primary has higher CPU and endpoint latency than peers | Matched shard timings remain normal and workload is balanced | Check per-shard request and byte distributions |
+| Eviction pressure | Memory near limit, rising evictions and more source reads | Stable headroom, no evictions and stable misses | Compare growth, expiry and source traffic |
 
-  Memory pressure   Evictions rising  Memory near limit Check key/value
-                                                        growth
-  -----------------------------------------------------------------------
-
-Do not lock onto the first plausible explanation.
+Only the pool symptoms are supplied by the synthetic records. The other rows describe evidence to seek. Investigate why leases became scarce before attributing the incident to pool size.
 
 ------------------------------------------------------------------------
 
@@ -1286,19 +1033,7 @@ Do not lock onto the first plausible explanation.
 
 ## 67. Prefer Reversible Actions
 
-Examples:
-
-``` text
-reduce abusive workload
-rate limit
-disable/reduce retries
-shift traffic safely
-increase source protection
-scale supported capacity
-roll back recent change
-```
-
-Avoid high-risk configuration changes without evidence.
+For each candidate, identify the owner, scope, expected improvement, observation window, reversal procedure and abort condition. For the section 66 example, return a canary to its last known good concurrency setting while keeping a comparable control. Compare offered load, completed work, queue depth, errors and wait. Reverse the change if backlog or user errors worsen. Falling P99 with collapsed throughput is insufficient evidence of recovery.
 
 ------------------------------------------------------------------------
 
@@ -1344,10 +1079,7 @@ Scale based on bottleneck evidence.
 
 ## 70. Caution
 
-Restart can temporarily clear symptoms while destroying evidence.
-
-Use only when operationally justified and record evidence first when
-possible.
+Before a restart, verify the affected component, persistence and restore path, healthy redundancy, target capacity and reconnection risk. Record volatile evidence where safe. Escalate when authority, redundancy or durability is uncertain. Use the approved Redis Software maintenance workflow and verify one component at a time. A restart can erase evidence and trigger synchronization or reconnect pressure.
 
 ------------------------------------------------------------------------
 
@@ -1355,16 +1087,7 @@ possible.
 
 ## 71. Never as Generic Fix
 
-Do not use:
-
-``` redis
-FLUSHDB
-FLUSHALL
-```
-
-as a troubleshooting technique.
-
-Cache clearing can create a source-protection incident.
+Never flush a database as a generic performance intervention. Even a rebuildable cache can overwhelm its source when every client misses at once. If a specific cache entry is invalid, follow the owner's targeted invalidation and refill procedure.
 
 ------------------------------------------------------------------------
 
@@ -1390,18 +1113,9 @@ Use bounded deletion and understand downstream effects.
 
 ## 73. Do Not Stop at Green
 
-Verify:
+Agree on a recovery window and target before acting. For example, require three consecutive five-minute windows at representative demand with error rate and application P99 within their objectives. Verify completed throughput, pool wait, retries, source load and queue depth. Confirm no new write rejections, data discrepancies or monitoring gaps.
 
-``` text
-application error rate normal
-P99 normal
-pool wait normal
-Redis resources stable
-evictions controlled
-source stable
-replication healthy
-redundancy restored
-```
+Record application recovery separately from replica rebuild, persistence recovery and backlog clearance. Keep residual risks assigned to an owner. Reopen or escalate if symptoms return, writes remain uncertain or the mitigation compromises a protection requirement.
 
 ------------------------------------------------------------------------
 
@@ -1467,9 +1181,9 @@ Assign owner and due date outside the tutorial workflow.
 
 ## 77. Safety
 
-Use a disposable Redis/Redis Enterprise environment.
+Use an exclusive disposable database, synthetic data and an isolated test receiver. Confirm identity, TLS, ACLs, topology, telemetry, workload ceilings, rollback owner and stop conditions. Introduce one change at a time. Stop on a resource alarm, unexpected reply, uncertain write, lost observability or an exceeded budget. Restore and verify the healthy baseline between trials.
 
-Do not intentionally create production saturation.
+Model faults offline when safe isolation is unavailable. Record an unobserved effect as inconclusive. A bounded workload may finish without measurable pressure. Never escalate traffic just to obtain the expected graph.
 
 ------------------------------------------------------------------------
 
@@ -1477,30 +1191,55 @@ Do not intentionally create production saturation.
 
 ## 78. Python
 
-``` python
-import os
-import time
-import redis
+Save the [Chapter 39 baseline module](./39-redis-enterprise-observability-metrics-alerting-slo-engineering.md) as `observe39.py` for its nearest-rank summary function and the [Chapter 11 helper](./11-ttl-expiration-cache-freshness-engineering.md) as `ttl_connection.py`. Use the verified CA, DNS name, explicit port and named ACL identity. Permit PING and scope GET and SET to the disposable prefix.
 
-r = redis.Redis(
-    host=os.getenv("REDIS_HOST", "localhost"),
-    port=int(os.getenv("REDIS_PORT", "6379")),
-    password=os.getenv("REDIS_PASSWORD") or None,
-    decode_responses=True,
-    socket_connect_timeout=1,
-    socket_timeout=1,
-)
+Each trial creates ten fresh keys with five-minute expiry, then times 100 GETs with 100 ms pauses. The first trial reads each key ten times. The second reads one key 91 times and the remaining nine once each. Each trial checks its 30-second budget before starting another operation. In-flight calls can complete later.
 
-for i in range(20000):
-    key = f"tutorial:chapter40:key:{i % 1000}"
-    r.set(key, str(i), ex=300)
-    r.get(key)
+```python
+from secrets import token_hex
+from time import perf_counter_ns, sleep
+from observe39 import summary
 
-    if i % 2000 == 0:
-        print("operations:", i)
+
+def probe(client, hot=False, clock=perf_counter_ns, pause=sleep):
+    prefix = "tutorial:chapter40:" + token_hex(12)
+    start = clock()
+
+    def check_time():
+        if clock() - start >= 30_000_000_000:
+            raise TimeoutError("trial budget reached")
+
+    for i in range(10):
+        check_time()
+        if client.set(f"{prefix}:{i}", str(i).encode(), nx=True, ex=300) is not True:
+            raise RuntimeError("unconfirmed fixture write")
+    samples = []
+    for j in range(100):
+        check_time()
+        i = 0 if hot and j < 90 else j % 10
+        key = f"{prefix}:{i}"
+        t0 = clock()
+        result = client.get(key)
+        elapsed = clock() - t0
+        if result != str(i).encode():
+            raise RuntimeError("missing or unexpected fixture")
+        samples.append(elapsed)
+        if j < 99:
+            pause(0.1)
+    return summary(samples)
+
+
+if __name__ == "__main__":
+    from ttl_connection import connect_approved
+    client = connect_approved("DISPOSABLE CH40 INCIDENT LAB")
+    try:
+        print("uniform GET", probe(client))
+        print("concentrated GET", probe(client, hot=True))
+    finally:
+        client.close()
 ```
 
-Capture baseline telemetry.
+Capture client, endpoint and shard telemetry before and after. The script excludes setup writes from GET timing and aborts on an unexpected result. Preserve failed trials separately. Different fresh key sets may land on different shards. Verify placement before attributing differences to skew. This is a small diagnostic probe, not a capacity benchmark.
 
 ------------------------------------------------------------------------
 
@@ -1508,9 +1247,43 @@ Capture baseline telemetry.
 
 ## 79. Percentiles
 
-Measure client P50/P95/P99 before and during each injected condition.
+Run this offline with the same `observe39.py`. Each row represents one completed logical operation, including timed-out calls. The example assumes each successful request sends at least one Redis command and there is no fallback. Measure pool time as the total non-overlapping acquisition wait within that operation.
 
-Always compare to baseline.
+```python
+from observe39 import summary
+
+
+def compare(rows):
+    # One row per completed logical request, including failures.
+    elapsed, waits = [], []
+    failures = attempts = 0
+    for total_ms, wait_ms, sent, success in rows:
+        if any(type(x) is not int or x < 0 for x in (total_ms, wait_ms, sent)):
+            raise ValueError("expected nonnegative integer observations")
+        if wait_ms > total_ms or type(success) is not bool or (success and sent == 0):
+            raise ValueError("inconsistent observation")
+        elapsed.append(total_ms * 1_000_000)
+        waits.append(wait_ms * 1_000_000)
+        failures += int(not success)
+        attempts += sent
+    if not elapsed:
+        raise ValueError("no observations")
+    return (summary(elapsed)["p99_ms"], summary(waits)["p99_ms"],
+            failures / len(elapsed), attempts / len(elapsed))
+
+
+normal = [(4, 1, 1, True)] * 100
+incident = normal[:90] + [(80, 77, 1, True)] * 8 + [(100, 100, 0, False)] * 2
+print(compare(normal))
+print(compare(incident))
+```
+
+| Sample | Application P99 | Pool wait P99 | Failure fraction | Commands sent per operation |
+| --- | ---: | ---: | ---: | ---: |
+| Normal | 4 ms | 1 ms | 0 | 1.00 |
+| Incident | 100 ms | 100 ms | 0.02 | 0.98 |
+
+Both failed requests stopped before sending a command. Excluding them would hide the deadline failures. The eight slow successes each spent 77 ms waiting and 3 ms elsewhere. Check the paired observations before drawing conclusions from the equal P99 values. A hundred requests illustrate the method but give limited evidence about sustained tail behavior.
 
 ------------------------------------------------------------------------
 
@@ -1518,19 +1291,7 @@ Always compare to baseline.
 
 ## 80. Small Pool
 
-Use a deliberately small `BlockingConnectionPool` with bounded workers.
-
-Observe:
-
-``` text
-pool wait
-timeouts
-application latency
-Redis CPU
-```
-
-The expected lesson is that client latency can rise while Redis remains
-healthy.
+First reproduce the offline timeline in section 79. For an isolated live trial use a two-connection blocking pool and three workers. Arrange a finite acquisition timeout and guaranteed release in a finally block. Hold both leases briefly under a test harness and observe the third worker. Record whether it acquired a lease or timed out, whether Redis saw a command and whether the next control request succeeded. End the trial if any lease remains checked out beyond the safety budget.
 
 ------------------------------------------------------------------------
 
@@ -1538,16 +1299,7 @@ healthy.
 
 ## 81. Bounded
 
-Compare connection reuse with repeatedly constructing/closing clients.
-
-Observe:
-
-``` text
-connection rate
-latency
-CPU
-TLS cost if enabled
-```
+Compare ten sequential PINGs over a reused connection with ten sequential fresh TLS connections using the same verified identity. Close each new client after its single test. Measure handshake and authentication separately from PING. Use one client at a time, finite timeouts and no automatic retries. Reconcile with the change in endpoint connection counts over the surrounding scrape windows.
 
 ------------------------------------------------------------------------
 
@@ -1555,15 +1307,7 @@ TLS cost if enabled
 
 ## 82. Workload
 
-Send most requests to:
-
-``` text
-tutorial:chapter40:hot
-```
-
-and a minority across many cold keys.
-
-Observe shard/resource skew.
+Use the two section 78 trials. Check that the observed client distribution matches the intended one. Compare primary-shard request deltas over equivalent windows and record the placement of the busiest key if available. A hot key need not create CPU saturation at this low rate. Do not infer absence of skew from a quiet CPU graph.
 
 ------------------------------------------------------------------------
 
@@ -1571,17 +1315,7 @@ Observe shard/resource skew.
 
 ## 83. Controlled
 
-Create bounded values such as:
-
-``` text
-1 KB
-100 KB
-1 MB
-```
-
-Measure latency and network effects.
-
-Do not create unbounded large objects.
+With a preapproved byte limit, compare one synthetic string each at 1 KiB, 100 KiB and 1 MiB. Use fresh keys with NX and five-minute expiry. Read each at most ten times sequentially and compare response bytes, latency and client CPU. Skip any size outside the budget. Record the distribution as a small sample and avoid drawing tail SLO conclusions.
 
 ------------------------------------------------------------------------
 
@@ -1589,18 +1323,7 @@ Do not create unbounded large objects.
 
 ## 84. Disposable Instance
 
-Approach a pre-defined safe lab threshold.
-
-Observe:
-
-``` text
-memory
-headroom
-evictions/OOM
-latency
-```
-
-Stop before host instability.
+Model a shard with a 4 GiB limit and 3.5 GiB in use. Remaining nominal headroom is 0.5 GiB. A projected 0.75 GiB increase exceeds that margin by 0.25 GiB. Compare eviction and noeviction policies using synthetic signals. For live observation use a pre-sized disposable fixture with a fixed allocation budget. Stop at the agreed threshold before inducing host pressure.
 
 ------------------------------------------------------------------------
 
@@ -1608,11 +1331,7 @@ Stop before host instability.
 
 ## 85. Same TTL
 
-Create bounded keys with one identical TTL.
-
-Observe expiration/miss behavior.
-
-Repeat with jitter.
+Compare a synthetic cohort of 100 simultaneous inserts with 60-second expiry against the same cohort spread across 45–75 seconds of lifetime. Plot expiration counts, cache misses and simulated source calls. Expiry alone does not generate reads. Apply the same lookup schedule in each trial and record the scrape resolution.
 
 ------------------------------------------------------------------------
 
@@ -1620,17 +1339,7 @@ Repeat with jitter.
 
 ## 86. Controlled
 
-Inject temporary connection failures.
-
-Compare:
-
-``` text
-immediate aggressive retry
-vs.
-bounded exponential backoff + jitter
-```
-
-Measure request amplification.
+Replay section 38's attempt counts offline. Compare 1,000 initial reads plus two retries on each of 200 failures with a policy permitting just one retry per failed request. Expect 1,400 versus 1,200 attempts when all permitted retries occur. Backoff affects timing while the attempt cap limits total work. Use a simulated clock and record final outcomes under a shared deadline.
 
 ------------------------------------------------------------------------
 
@@ -1638,17 +1347,7 @@ Measure request amplification.
 
 ## 87. Disposable Network
 
-Inject controlled network delay where the platform permits.
-
-Compare:
-
-``` text
-Redis processing health
-application Redis latency
-```
-
-This demonstrates why client latency and server latency must be
-separated.
+Use a disposable client test double to add a fixed 25 ms delay outside the Redis call. An otherwise 4 ms operation then takes about 29 ms. Record the injected delay separately from execution. Label this simulated client delay. For an actual network test require an isolated lab path, automatic fault expiry and a verified independent recovery route.
 
 ------------------------------------------------------------------------
 
@@ -1656,10 +1355,7 @@ separated.
 
 ## 88. HA Environment
 
-Generate write load and temporarily constrain/disconnect a disposable
-replica.
-
-Observe lag and recovery.
+Start with the missing-replica and link-state fixtures from Chapter 39. For a live drill use Chapter 35's approved isolated HA workflow. Record initial redundancy, progress, sync mode, load during catch-up and final freshness. Stop before any second disruption if redundancy is degraded.
 
 ------------------------------------------------------------------------
 
@@ -1667,17 +1363,7 @@ Observe lag and recovery.
 
 ## 89. Measure
 
-Record:
-
-``` text
-failure time
-detection
-promotion
-client reconnect
-application recovery
-```
-
-Correlate reconnect traffic.
+Use the Chapter 35 lab controls, including an independent observer and bounded marker writer. Capture the milestones in section 52, reconnect volume, stable application service, acknowledged-write reconciliation and the time redundancy returns. Label routing-only simulations separately from an actual promotion.
 
 ------------------------------------------------------------------------
 
@@ -1685,10 +1371,7 @@ Correlate reconnect traffic.
 
 ## 90. Where Supported
 
-Observe Redis/application telemetry during a controlled persistence
-operation.
-
-Do not assume impact; measure it.
+Use the Chapter 34 workflow for the applicable product. Compare a matched workload before, during and after an approved persistence event. Record actual overlap, storage latency, memory and client P99. If the event finished between samples, report insufficient evidence. Do not issue standalone administrative commands against a managed database.
 
 ------------------------------------------------------------------------
 
@@ -1696,10 +1379,7 @@ Do not assume impact; measure it.
 
 ## 91. Clustered Lab
 
-Use key patterns/hash tags that intentionally concentrate traffic, then
-compare with distributed keys.
-
-Observe per-shard differences.
+Confirm the intended hash policy and primary placement before using a shared hash tag. Use equal request counts and value sizes for concentrated and distributed trials. Compare actual per-shard command deltas on the same topology. Unverified routing or a single primary makes this comparison inconclusive.
 
 ------------------------------------------------------------------------
 
@@ -1743,7 +1423,7 @@ Verify application recovery timeline.
 
 ## 101. Failure 10 --- Hot Shard
 
-Verify database average hides per-shard saturation.
+Compare the database average with the busiest primary and record any hidden skew.
 
 ------------------------------------------------------------------------
 
@@ -1751,34 +1431,18 @@ Verify database average hides per-shard saturation.
 
 ## 102. Symptoms
 
-  -----------------------------------------------------------------------
-  Symptom                 First Checks            Common Areas
-  ----------------------- ----------------------- -----------------------
-  High P99                Pool, Redis latency,    Hot key, pool, network
-                          shard CPU, network      
-
-  High CPU                Ops/sec, command mix,   Traffic, expensive work
-                          shard skew              
-
-  Memory growth           Keys, values, TTL       Missing TTL, growth
-
-  Evictions               Memory, hit ratio,      Working-set pressure
-                          source                  
-
-  Timeouts                Pool, network, Redis    Saturation/retries
-                          P99                     
-
-  Connections high        Deploy, pool, churn     Leak/reconnect
-
-  One shard hot           Distribution, tags      Hot key/skew
-
-  Replication lag         Network, writes,        Capacity/sync
-                          replica                 
-
-  Remote staleness        Region/routing          Geo replication
-
-  Redis healthy, app slow Pool/network/client     Client bottleneck
-  -----------------------------------------------------------------------
+| Symptom | First check | Discriminating evidence |
+| --- | --- | --- |
+| High application P99 | Matched spans | Time waiting for a lease versus time after sending |
+| High CPU | Command and byte rates | Increase across peers versus one primary |
+| Memory growth | Key count and sizes | Persistent keys, payload growth or buffer pressure |
+| Evictions | Policy and rate | Falling hit ratio and increasing source requests |
+| Timeouts | Delivery stage | Before send, in flight or after an ambiguous write |
+| High connections | Pool inventory | Fleet growth, leaked leases or reconnect churn |
+| One busy shard | Placement and key families | Single hot key, shared slot or background work |
+| Replication lag | Link and progress | New writes outpacing apply rate or a full sync |
+| Remote staleness | Regional route | Local acknowledgement versus remote visibility |
+| Missing telemetry | Target inventory and freshness | Failed scrape versus missing series or backend outage |
 
 ------------------------------------------------------------------------
 
@@ -2067,18 +1731,18 @@ Runbook improvements:
 
 ## 119. Record
 
-  Signal             Normal   Peak   Incident
-  ---------------- -------- ------ ----------
-  P50                              
-  P95                              
-  P99                              
-  Ops/sec                          
-  CPU                              
-  Memory                           
-  Evictions/sec                    
-  Connections                      
-  Network in/out                   
-  Retry rate                       
+| Signal | Normal | Peak | Incident | After mitigation |
+| --- | --- | --- | --- | --- |
+| Application P99, ms | 4 | Unknown | 100 | Pending |
+| Pool wait P99, ms | 1 | Unknown | 100 | Pending |
+| Failed operations | 0% | Unknown | 2% | Pending |
+| Commands sent per operation | 1.00 | Unknown | 0.98 | Pending |
+| Endpoint requests/s | Unknown | Unknown | Unknown | Pending |
+| Busiest primary CPU and memory | Unknown | Unknown | Unknown | Pending |
+| Evictions/s and network bytes/s | Unknown | Unknown | Unknown | Pending |
+| Connections and retry attempts | Unknown | Unknown | Unknown | Pending |
+
+Only the first four rows use section 79's synthetic evidence. Replace all values with matched measurements for an actual investigation.
 
 ------------------------------------------------------------------------
 
@@ -2086,16 +1750,18 @@ Runbook improvements:
 
 ## 120. Examples
 
-  Evidence                    Safer First Action
-  --------------------------- ------------------------------------
-  Retry storm                 Reduce/bound retries
-  Pool exhaustion             Fix pool/backpressure
-  Hot key                     Coalesce/cache/rate-limit
-  Memory pressure             Protect source + capacity/data fix
-  Remote routing              Restore local endpoint
-  One hot shard               Fix distribution/hot-key pattern
-  Genuine global saturation   Scale supported capacity
-  Bad deployment              Roll back where safe
+| Evidence | Reversible first action | Check or rollback signal |
+| --- | --- | --- |
+| Retry amplification | Cap retries on a canary | Final failures and request volume |
+| Pool contention | Revert recent concurrency change | Queue growth, acquisition wait and completed work |
+| Hot cache key | Coalesce duplicate reads | Freshness and source load |
+| Memory pressure | Pause noncritical cache population | Rejections, misses and source saturation |
+| Remote endpoint | Test the verified local route | Correctness, readiness and latency |
+| One overloaded shard | Limit nonessential work for that key family | Peer load and affected requests |
+| Broad saturation | Shed approved low-priority work | Critical throughput and backlog |
+| Deployment regression | Revert a compatible canary | Error rate and schema compatibility |
+
+Set numeric abort thresholds with the service owner before acting. Avoid automatic reversal after an irreversible state change.
 
 ------------------------------------------------------------------------
 
@@ -2201,6 +1867,8 @@ Redact secrets.
 
 ## 124. Lab Completion
 
+Record live, simulated, inconclusive and deferred exercises separately. Attach evidence before checking off a live acceptance item.
+
 -   [ ] Generated baseline workload.
 -   [ ] Captured normal P50/P95/P99.
 -   [ ] Captured Redis resource baseline.
@@ -2231,34 +1899,7 @@ Redact secrets.
 
 # 125. Lab Cleanup
 
-Discover only Chapter 40 keys:
-
-``` bash
-redis-cli --scan --pattern 'tutorial:chapter40:*'
-```
-
-Review matches.
-
-Delete confirmed lab keys in bounded batches:
-
-``` redis
-UNLINK <confirmed-key>
-```
-
-Remove only disposable monitoring rules, network impairment, resource
-limits, and test clients created for the lab.
-
-Restore all lab topology and client settings.
-
-Never use:
-
-``` redis
-KEYS tutorial:chapter40:*
-FLUSHDB
-FLUSHALL
-```
-
-against a shared or production database.
+Stop clients, remove temporary impairments and confirm that network, redundancy, monitoring and resource settings match the approved baseline. Allow the section 78 keys to expire naturally. Retire only resources recorded in the disposable lab inventory. Preserve sanitized observations and disclose any changes still awaiting reversal.
 
 ------------------------------------------------------------------------
 
@@ -2270,8 +1911,7 @@ against a shared or production database.
 3.  Client pool wait, DNS, TLS, network, and retries can mimic Redis
     slowness.
 4.  P95/P99 are essential for tail-latency incidents.
-5.  High CPU is a symptom; correlate it with traffic, commands, values,
-    and shard distribution.
+5.  Correlate high CPU with traffic, commands, values and shard distribution.
 6.  Cluster averages can hide one saturated shard.
 7.  Hot keys and big keys create different failure modes and require
     different fixes.
@@ -2307,28 +1947,21 @@ against a shared or production database.
 
 # 127. References
 
-Validate diagnostic commands, Redis Enterprise metrics, product
-behavior, and operational procedures against the exact versions
-deployed.
+Verify command availability, telemetry scope and version compatibility against the installed release.
 
-Recommended official documentation areas:
-
--   Redis Enterprise monitoring
--   Redis Enterprise metrics
--   Redis Enterprise troubleshooting
--   Redis latency monitoring
--   Redis `INFO`
--   Redis memory optimization
--   Redis key eviction
--   Redis pipelining
--   Redis replication
--   Redis persistence
--   Redis ACL/TLS troubleshooting
--   Redis Enterprise Active-Active monitoring
--   Redis Enterprise support diagnostics
--   Redis client connection management
--   Prometheus/Grafana incident monitoring
--   SRE incident response and postmortem practices
+- [Redis Software monitoring v2](https://redis.io/docs/latest/operate/rs/monitoring/metrics_stream_engine/)
+- [Redis Software metrics and units](https://redis.io/docs/latest/operate/rs/references/metrics/prometheus-metrics-v2/)
+- [SCAN cursor and COUNT semantics](https://redis.io/docs/latest/commands/scan/)
+- [MEMORY USAGE and sampling](https://redis.io/docs/latest/commands/memory-usage/)
+- [Slow log execution timing](https://redis.io/docs/latest/commands/slowlog-get/)
+- [INFO sections](https://redis.io/docs/latest/commands/info/)
+- [XINFO GROUPS and lag](https://redis.io/docs/latest/commands/xinfo-groups/)
+- [XPENDING and delivery evidence](https://redis.io/docs/latest/commands/xpending/)
+- [Pipelining and batching](https://redis.io/docs/latest/develop/using-commands/pipelining/)
+- [Memory limits and eviction policies](https://redis.io/docs/latest/develop/reference/eviction/)
+- [UNLINK behavior](https://redis.io/docs/latest/commands/unlink/)
+- [Redis latency diagnosis](https://redis.io/docs/latest/operate/oss_and_stack/management/optimization/latency/)
+- [Google SRE Workbook incident response](https://sre.google/workbook/incident-response/)
 
 ------------------------------------------------------------------------
 
