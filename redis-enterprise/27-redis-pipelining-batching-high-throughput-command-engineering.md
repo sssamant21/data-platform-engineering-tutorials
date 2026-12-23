@@ -1,6 +1,6 @@
 # Chapter 27 --- Redis Pipelining, Batching & High-Throughput Command Engineering
 
-**Status:** Canonical\
+**Status:** Documentation reviewed — live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
 **Part:** Part 2 --- Caching & Application Engineering\
 **Level:** Intermediate → Production Redis Throughput Engineering\
@@ -59,27 +59,9 @@ By the end, you should be able to:
 
 # 2. Core Production Principle
 
-Pipelining improves efficiency by reducing round trips.
+Chapter 21 introduced bounded batches. Here the engineering decision is when to flush, how much to admit concurrently and how to tell whether the extra throughput is useful. Start with a target for verified items per second and a limit on arrival-to-result latency. A batch that misses either target needs investigation.
 
-It does not make Redis infinitely fast.
-
-Production pipeline design should be:
-
-``` text
-bounded
-measured
-memory-aware
-failure-aware
-topology-aware
-```
-
-Avoid:
-
-``` text
-unbounded batch
-maximum-size batch by default
-blind retry of failed batches
-```
+The offline exercise models a stream with deadlines and separate byte budgets. The optional transport test isolates command exchange. Key lookup, shard routing and production capacity require separate evidence.
 
 ------------------------------------------------------------------------
 
@@ -106,24 +88,11 @@ Even small round-trip latency accumulates.
 
 ## 4. Approximation
 
-If round-trip latency is:
+For 1,000 sequential commands, 1 ms of round-trip delay alone contributes about one second. For a single sender with batch size B, a simple estimate is
 
-``` text
-1 ms
-```
+`elapsed ≈ ceil(N / B) × fixed exchange delay + N × per-item work`.
 
-then 1,000 strictly sequential command/response cycles can spend
-roughly:
-
-``` text
-1,000 × 1 ms
-=
-~1 second
-```
-
-just in round-trip waiting, before considering other costs.
-
-This is an intuition model, not a complete performance formula.
+At 1 ms per exchange and 0.05 ms per item, 1,000 items take about 1,050 ms sequentially or 70 ms in groups of 50. These are illustrative calculations. Queuing, batch formation, connection setup, transfer, parallelism and parsing can change the result.
 
 ------------------------------------------------------------------------
 
@@ -131,25 +100,7 @@ This is an intuition model, not a complete performance formula.
 
 ## 5. Concept
 
-Pipelining allows the client to send multiple commands without waiting
-for each individual response first.
-
-Concept:
-
-``` text
-SET key1 value1
-SET key2 value2
-SET key3 value3
-SET key4 value4
-        |
-        v
-Redis processes commands
-        |
-        v
-responses returned
-```
-
-This reduces round-trip overhead.
+A client can send several independent commands on one connection before reading each reply. The server can begin work while more request bytes arrive. The client still has to consume each reply in order. A batch can span multiple packets and socket reads.
 
 ------------------------------------------------------------------------
 
@@ -189,21 +140,7 @@ If atomicity is required, use the appropriate Redis primitive.
 
 ## 8. Different Goals
 
-Pipeline:
-
-``` text
-reduce round trips
-increase throughput
-```
-
-Transaction:
-
-``` text
-group commands under Redis transaction semantics
-```
-
-A client library may use pipelining to transport transaction commands,
-but the concepts are different.
+Pipelining reduces turn-taking. MULTI/EXEC serializes execution of a queued transaction without interleaving by other clients. A queue-time error can cause EXEC to abort. A runtime error in one command can coexist with other successful effects. Redis does not roll back those effects. Treat a lost EXEC reply as an unknown outcome.
 
 ------------------------------------------------------------------------
 
@@ -211,17 +148,7 @@ but the concepts are different.
 
 ## 9. Explicit Setting
 
-For throughput-only pipelining in redis-py:
-
-``` python
-pipe = r.pipeline(
-    transaction=False
-)
-```
-
-This makes the intent clear.
-
-Validate exact client behavior against the deployed redis-py version.
+For the ordinary synchronous redis-py Redis client, pipeline() defaults to transaction mode. Use `with client.pipeline(transaction=False) as pipe` for independent commands and call execute explicitly. Keep each pipeline within one worker. Exiting the context discards unsent work. Verify cluster client behavior separately.
 
 ------------------------------------------------------------------------
 
@@ -312,24 +239,7 @@ number.
 
 ## 14. Hidden Latency
 
-If an application waits to collect:
-
-``` text
-1,000 items
-```
-
-before sending a pipeline, low traffic may cause requests to wait
-unnecessarily.
-
-Use:
-
-``` text
-max batch size
-or
-max batch age
-```
-
-so batches flush by either condition.
+The first item waits while later arrivals fill the batch. At a steady 100 arrivals/s, collecting 100 items takes roughly 990 ms from first to last. Start a monotonic timer on the first item. Do not restart it for every arrival.
 
 ------------------------------------------------------------------------
 
@@ -337,15 +247,7 @@ so batches flush by either condition.
 
 ## 15. Example
 
-Flush when:
-
-``` text
-batch reaches 100 commands
-OR
-5 ms has elapsed
-```
-
-This balances throughput and latency.
+Flush on the earliest of count, age, byte budget or orderly shutdown. Flush the existing group before adding a command that would exceed a byte cap. Reject or route an oversized singleton separately. A real timer must fire even when no new items arrive. Count dispatch delay after the timer fires against the item deadline.
 
 ------------------------------------------------------------------------
 
@@ -392,20 +294,9 @@ Pipeline size should account for bytes, not only command count.
 
 ## 18. Better Guardrail
 
-In addition to:
+Estimate encoded request and reply bytes separately. For RESP2 ECHO with a 256-byte payload, the bulk reply occupies 264 bytes. The request adds 14 bytes for the array header and command, for 278 bytes total. Eight commands therefore need 2,224 request bytes and 2,112 reply bytes before transport overhead.
 
-``` text
-max commands
-```
-
-consider:
-
-``` text
-max estimated request bytes
-max expected response bytes
-```
-
-where the application can estimate them.
+At four concurrent batches the nominal combined payload is 17,344 bytes. Allow separately for pending work, parser buffers, object copies, TLS and retained results. Estimated reply caps cannot constrain an unexpectedly large value after Redis has sent it. Enforce a data-size contract at ingestion.
 
 ------------------------------------------------------------------------
 
@@ -469,19 +360,9 @@ Do not rely only on cluster-wide averages.
 
 ## 22. Routing
 
-In sharded deployments, clients may need to group/reroute commands by
-target node/shard.
+With a Redis Software proxy endpoint, the application can send a batch to one endpoint while the proxy handles shard routing. Under the OSS Cluster API, a cluster-aware client may group by target node. redis-py ClusterPipeline can return replies in submission order even though node groups run independently. There is no global execution order across those groups.
 
-Exact pipeline behavior depends on:
-
-``` text
-Redis mode
-Redis Enterprise topology
-client library
-client version
-```
-
-Validate with the deployed architecture.
+Budget for fan-out, the slowest target, redirects and per-node pool use. Validate version-specific transaction support and same-slot constraints. Test what happens when one group fails after another has executed.
 
 ------------------------------------------------------------------------
 
@@ -506,18 +387,7 @@ Use co-location only when semantics require it.
 
 ## 24. One Command Can Fail
 
-Example batch:
-
-``` text
-SET key1 value
-INCR key2
-GET key3
-```
-
-If `key2` has an incompatible data type, that command can fail while
-other commands may have executed.
-
-Do not treat a pipeline as all-or-nothing.
+An INCR against a nonnumeric string reports an integer conversion error. A GET against a list reports WRONGTYPE. These are distinct failures. In a nontransactional pipeline a successful operation on either side can still take effect.
 
 ------------------------------------------------------------------------
 
@@ -525,17 +395,9 @@ Do not treat a pipeline as all-or-nothing.
 
 ## 25. Inspect Results
 
-The application must understand how its client library returns:
+For ordinary redis-py pipelines, execute() normally raises the first command error. Calling `execute(raise_on_error=False)` lets the caller inspect ordinary command errors at their result positions. Connection, parser or other failures can still raise without a usable list.
 
-``` text
-success values
-errors
-exceptions
-```
-
-for pipelined commands.
-
-Test this before production.
+Check the length before pairing results with inputs. Validate each reply against the command contract. A GET miss returns None, which can be a valid cache outcome but fails a benchmark that requires populated values. Keep raw values, credentials and full exception strings out of logs.
 
 ------------------------------------------------------------------------
 
@@ -543,18 +405,7 @@ Test this before production.
 
 ## 26. Business Meaning
 
-Suppose:
-
-``` text
-command 1 succeeds
-command 2 succeeds
-connection fails
-client does not receive all responses
-```
-
-The application may not know the final execution state of every command.
-
-This matters for retries.
+Maintain an operation ID and outcome per item. A full reply list can contain confirmed successes, explicit command errors and unexpected values. When the driver supplies no trustworthy list, treat every unconfirmed submitted write as unknown. A truncated vector alone cannot establish which commands ran. Keep previously confirmed chunks separate from the uncertain chunk.
 
 ------------------------------------------------------------------------
 
@@ -562,13 +413,7 @@ This matters for retries.
 
 ## 27. Dangerous Pattern
 
-Do not automatically retry an entire write pipeline when:
-
-``` text
-some commands may already have executed
-```
-
-unless duplicate execution is safe.
+Inspect effective retries in the client, gateway and job runner before dispatch. Disable transparent replay for duplicate-sensitive writes. A lost response after a successful INCR can result in a second increment. Reconcile unknown items against durable operation IDs before deciding what can be submitted again.
 
 ------------------------------------------------------------------------
 
@@ -576,15 +421,7 @@ unless duplicate execution is safe.
 
 ## 28. Prefer Safe Semantics
 
-Where retries are possible, favor operations that are:
-
-``` text
-idempotent
-version-checked
-deduplicated
-```
-
-when business semantics permit.
+An identical SET may overwrite a newer concurrent version or extend a relative TTL. Use version checks where ordering matters. For a durable business effect, record the operation ID and effect atomically in the authoritative store. Deduplicating an entire batch by one ID is insufficient when only a subset can succeed.
 
 ------------------------------------------------------------------------
 
@@ -668,11 +505,7 @@ latency objective
 
 ## 32. Pipelines Hold Connections
 
-A pipeline uses connection capacity.
-
-Many concurrent pipelines can exhaust the pool.
-
-Chapter 26 pool sizing and backpressure remain relevant.
+A standard nontransactional redis-py pipeline normally queues locally until execute and borrows a socket for the exchange. WATCH can pin a connection earlier. A cluster pipeline can occupy multiple sockets. Reserve capacity for interactive traffic and account for every worker using [Chapter 26's pool budget](26-redis-connection-management-pooling-client-reliability.md).
 
 ------------------------------------------------------------------------
 
@@ -750,25 +583,9 @@ bounded logic.
 
 ## 37. Built-In Multi-Key Commands
 
-Where semantics and topology permit, built-in commands such as:
+MGET reads multiple keys as one atomic command where supported. Missing keys and non-string keys both yield nil entries. Individual GETs can distinguish a wrong type and may observe different points in time. MSET atomically overwrites the given keys where supported and does not express individual NX or expiry options.
 
-``` redis
-MGET
-MSET
-```
-
-may be simpler than many individual commands.
-
-But consider:
-
-``` text
-key placement
-payload size
-atomic semantics
-failure behavior
-```
-
-Do not replace every pipeline mechanically.
+Under standard Redis Cluster rules, keep the keys for one MGET or MSET in one slot. A client that splits a cross-slot request creates separate operations. Verify proxy behavior and avoid forcing unrelated traffic onto one shard.
 
 ------------------------------------------------------------------------
 
@@ -794,19 +611,7 @@ Measure end-to-end throughput, not only Redis command time.
 
 ## 39. Throughput Limit
 
-Pipelining can increase the rate at which data reaches network limits.
-
-Estimate:
-
-``` text
-operations/sec
-×
-average request bytes
-+
-average response bytes
-```
-
-Network may become the bottleneck before Redis CPU.
+Estimate each direction separately. Request bytes/s equal attempts/s times average encoded request bytes. Reply bytes/s equal replies/s times average encoded reply bytes. At an equal rate R, combined payload is `R × (request bytes + reply bytes)`. For 10,000 successful 256-byte ECHOs/s this gives 2.78 MB/s out and 2.64 MB/s back, or 5.42 MB/s combined before overhead. Compare each direction with its available bandwidth.
 
 ------------------------------------------------------------------------
 
@@ -829,33 +634,9 @@ Validate headroom.
 
 ## 41. Compare Multiple Batch Sizes
 
-Test:
+Hold the data, client, topology, concurrency and total item count constant. Include a direct sequential baseline. Warm the path, randomize trial order, repeat trials and publish the sample count per configuration. Change one variable at a time.
 
-``` text
-1
-10
-50
-100
-250
-500
-1,000
-```
-
-or a workload-appropriate range.
-
-Record:
-
-``` text
-throughput
-P50
-P95
-P99
-client CPU
-client memory
-Redis CPU
-network
-errors
-```
+Compute useful throughput from confirmed correct items divided by elapsed wall time. Separate offered, accepted, rejected, failed and unknown counts. A closed-loop sender slows as calls slow, potentially hiding overload. For capacity tests also measure a bounded arrival schedule, including delays and dropped requests.
 
 ------------------------------------------------------------------------
 
@@ -899,17 +680,9 @@ Separate startup effects from steady state.
 
 ## 44. Long Enough to See Tail Behavior
 
-A five-second test may miss:
+Report call latency and item latency separately. The latter begins at arrival and includes fill, queue, pool wait and delivery. Dividing a batch time by its size gives an amortized cost, not an item's latency.
 
-``` text
-GC
-network variation
-background Redis work
-pool contention
-memory growth
-```
-
-Use a duration appropriate for the production question.
+For nearest-rank percentiles sort n samples and choose one-based rank ceil(p × n). With four batches both p95 and p99 select the maximum. The smoke test reports only the median and sample count. Collect enough repeated observations across operating conditions to estimate tails with useful confidence.
 
 ------------------------------------------------------------------------
 
@@ -990,52 +763,15 @@ per-shard utilization
 
 ## 49. Objectives
 
-You will:
-
-1.  benchmark sequential commands;
-2.  benchmark pipeline sizes;
-3.  measure throughput;
-4.  measure per-batch latency;
-5.  test large responses;
-6.  inject command errors;
-7.  inspect partial results;
-8.  test concurrent pipelines;
-9.  test backpressure;
-10. compare pipeline with MGET;
-11. simulate connection failure;
-12. clean up safely.
+Run the finite event trace and failure checks without Redis. Optionally compare sequential and pipelined ECHO on a disposable database. Use a separately verified fixture for GET and MGET. Record each test as simulated, measured or pending. The ECHO run cannot establish shard balance, write performance or production readiness.
 
 ------------------------------------------------------------------------
 
 ## 50. Prerequisites
 
-``` bash
-python -m pip install redis
-```
+Use Python 3 with assertions enabled for the offline files. For live work use only an approved disposable database with a single proxy or standalone endpoint. Use the [Chapter 11 TLS helper](11-ttl-expiration-cache-freshness-engineering.md) as `ttl_connection.py`. Verify the pinned redis-py version, DNS hostname, trusted CA, ACL user, interactive credential prompt, binary replies, finite socket timeouts and no automatic retries.
 
-Windows CMD:
-
-``` cmd
-set REDIS_HOST=localhost
-set REDIS_PORT=6379
-set REDIS_PASSWORD=
-```
-
-PowerShell:
-
-``` powershell
-$env:REDIS_HOST="localhost"
-$env:REDIS_PORT="6379"
-$env:REDIS_PASSWORD=""
-```
-
-Linux/macOS:
-
-``` bash
-export REDIS_HOST=localhost
-export REDIS_PORT=6379
-export REDIS_PASSWORD=''
-```
+Allow connection setup, PING and ECHO only as required. The separate fixture exercise also needs scoped GET and MGET. Skip live work if those controls cannot be verified. Keep production traffic out of the lab.
 
 ------------------------------------------------------------------------
 
@@ -1043,219 +779,124 @@ export REDIS_PASSWORD=''
 
 ## 51. Create `chapter27_pipeline_lab.py`
 
-``` python
-import os
-import statistics
-import time
+The trace models a five-millisecond deadline, eight-command cap, 4,096 request bytes and 4,000 reply bytes. It computes scheduled flush times from a finite input. The live benchmark uses fixed groups of 256-byte payloads that fit those caps. It does not run a streaming timer.
 
-import redis
-
-HOST = os.getenv("REDIS_HOST", "localhost")
-PORT = int(os.getenv("REDIS_PORT", "6379"))
-PASSWORD = os.getenv("REDIS_PASSWORD") or None
-
-r = redis.Redis(
-    host=HOST,
-    port=PORT,
-    password=PASSWORD,
-    decode_responses=True,
-    socket_connect_timeout=2,
-    socket_timeout=2,
-)
-
-PREFIX = "tutorial:chapter27:item"
+```python
+from math import ceil
+from random import Random
+from time import monotonic
 
 
-def percentile(values, p):
-    if not values:
-        return 0.0
-
-    ordered = sorted(values)
-
-    index = int(
-        round(
-            (p / 100)
-            * (len(ordered) - 1)
-        )
-    )
-
-    return ordered[index]
+def sizes(n):
+    if type(n) is not int or not 1 <= n <= 4096:
+        raise ValueError("invalid payload length")
+    reply = n + len(str(n)) + 5
+    return 14 + reply, reply  # RESP2 array header and ECHO bulk string
 
 
-def cleanup(count):
-    pipe = r.pipeline(
-        transaction=False
-    )
-
-    pending = 0
-
-    for i in range(count):
-        pipe.unlink(
-            f"{PREFIX}:{i}"
-        )
-
-        pending += 1
-
-        if pending >= 500:
-            pipe.execute()
-            pipe = r.pipeline(
-                transaction=False
-            )
-            pending = 0
-
-    if pending:
-        pipe.execute()
-
-
-def sequential_set(count):
-    start = time.perf_counter()
-
-    for i in range(count):
-        r.set(
-            f"{PREFIX}:{i}",
-            f"value-{i}",
-        )
-
-    elapsed = (
-        time.perf_counter()
-        - start
-    )
-
-    return elapsed
+def plan(events, end_ms):
+    """Finite trace of (arrival_ms, payload_bytes), with scheduled timer events."""
+    if type(end_ms) is not int or end_ms < 0:
+        raise ValueError("invalid end")
+    last = count = req = rep = 0
+    due = None
+    for at, length in events:
+        if type(at) is not int or not last <= at <= end_ms:
+            raise ValueError("invalid arrival")
+        last = at
+        a, b = sizes(length)
+        if count and at >= due:
+            yield due, "age", count
+            count = req = rep = 0
+        if count and (req + a > 4096 or rep + b > 4000):
+            yield at, "bytes", count
+            count = req = rep = 0
+        if a > 4096 or b > 4000:
+            raise ValueError("oversized item")
+        if not count:
+            due = at + 5
+        count += 1
+        req += a
+        rep += b
+        if count == 8:
+            yield at, "count", count
+            count = req = rep = 0
+    if count:
+        yield min(due, end_ms), "age" if due <= end_ms else "end", count
 
 
-def pipelined_set(
-    count,
-    batch_size,
-):
-    batch_latencies = []
-
-    start_all = time.perf_counter()
-
-    for start_index in range(
-        0,
-        count,
-        batch_size,
-    ):
-        pipe = r.pipeline(
-            transaction=False
-        )
-
-        end_index = min(
-            start_index + batch_size,
-            count,
-        )
-
-        for i in range(
-            start_index,
-            end_index,
-        ):
-            pipe.set(
-                f"{PREFIX}:{i}",
-                f"value-{i}",
-            )
-
-        batch_start = time.perf_counter()
-
-        pipe.execute()
-
-        batch_latencies.append(
-            time.perf_counter()
-            - batch_start
-        )
-
-    elapsed = (
-        time.perf_counter()
-        - start_all
-    )
-
-    return (
-        elapsed,
-        batch_latencies,
-    )
+def verified(replies, expected):
+    if type(replies) is not list or len(replies) != len(expected):
+        raise RuntimeError("unknown reply vector")
+    return ["error" if isinstance(r, Exception) else
+            "ok" if type(r) is bytes and r == v else "unexpected"
+            for r, v in zip(replies, expected)]
 
 
-def report(
-    label,
-    count,
-    elapsed,
-    latencies=None,
-):
-    throughput = (
-        count / elapsed
-        if elapsed > 0
-        else 0
-    )
+def measure(client, width, payloads, deadline):
+    if width not in (1, 2, 4, 8) or type(width) is not int:
+        raise ValueError("invalid width")
+    if len(payloads) != 32 or any(type(p) is not bytes or len(p) != 256
+                                  for p in payloads):
+        raise ValueError("unexpected fixture")
+    samples = []
+    start = monotonic()
+    for pos in range(0, 32, width):
+        group = payloads[pos:pos + width]
+        if monotonic() >= deadline:
+            raise TimeoutError("run budget exhausted")
+        if width == 1:
+            sent = monotonic()
+            replies = [client.echo(group[0])]
+        else:
+            with client.pipeline(transaction=False) as pipe:
+                for value in group:
+                    pipe.echo(value)
+                sent = monotonic()
+                replies = pipe.execute(raise_on_error=False)
+        samples.append(monotonic() - sent)
+        if verified(replies, group) != ["ok"] * width:
+            raise RuntimeError("incomplete trial")
+    finish = monotonic()
+    if finish >= deadline or finish <= start:
+        raise TimeoutError("invalid timing window")
+    return width, len(samples), 32 / (finish - start), sorted(samples)[ceil(len(samples)/2)-1] * 1000
 
-    print()
-    print(label)
-    print(
-        "elapsed:",
-        f"{elapsed:.4f}s",
-    )
-    print(
-        "throughput:",
-        f"{throughput:.0f} ops/sec",
-    )
 
-    if latencies:
-        print(
-            "batch p50:",
-            f"{percentile(latencies, 50):.6f}s",
-        )
-        print(
-            "batch p95:",
-            f"{percentile(latencies, 95):.6f}s",
-        )
-        print(
-            "batch p99:",
-            f"{percentile(latencies, 99):.6f}s",
-        )
+def run(client):
+    data = [bytes([i]) * 256 for i in range(32)]
+    deadline = monotonic() + 30
+    for item in data[:2]:
+        if monotonic() >= deadline or client.echo(item) != item:
+            raise RuntimeError("warm-up failed")
+    rng = Random(27)
+    rows = []
+    for trial in range(1, 4):
+        order = [1, 2, 4, 8]
+        rng.shuffle(order)
+        for width in order:
+            rows.append((trial, *measure(client, width, data, deadline)))
+    print("trial width samples verified_items/s call_p50_ms")
+    for row in rows:
+        print(*row)
 
 
 if __name__ == "__main__":
-    COUNT = 5000
-
-    print(
-        "PING:",
-        r.ping(),
-    )
-
-    cleanup(COUNT)
-
-    elapsed = sequential_set(
-        COUNT
-    )
-
-    report(
-        "SEQUENTIAL",
-        COUNT,
-        elapsed,
-    )
-
-    for batch_size in [
-        10,
-        50,
-        100,
-        250,
-        500,
-        1000,
-    ]:
-        cleanup(COUNT)
-
-        elapsed, latencies = pipelined_set(
-            COUNT,
-            batch_size,
-        )
-
-        report(
-            f"PIPELINE {batch_size}",
-            COUNT,
-            elapsed,
-            latencies,
-        )
-
-    cleanup(COUNT)
+    import sys
+    if sys.argv[1:] == ["--live"]:
+        from ttl_connection import connect_approved
+        client = connect_approved("DISPOSABLE ECHO LAB")
+        try:
+            run(client)
+        except Exception:
+            raise SystemExit("Incomplete run. Stop and investigate.") from None
+        finally:
+            client.close()
+    elif len(sys.argv) == 1:
+        trace = [(0, 10)] + [(6, 256)] * 8 + [(7, 2200), (8, 2200)]
+        print(list(plan(trace, 10)))
+    else:
+        raise SystemExit("Use no arguments or --live")
 ```
 
 ------------------------------------------------------------------------
@@ -1264,13 +905,16 @@ if __name__ == "__main__":
 
 ## 52. Execute
 
-``` bash
-python chapter27_pipeline_lab.py
-```
+Run `python chapter27_pipeline_lab.py` offline. Expect four flushes.
 
-Record results.
+| Time in ms | Reason | Items |
+|---:|---|---:|
+| 5 | First item reaches its age limit | 1 |
+| 6 | Count cap | 8 |
+| 8 | Second large reply would exceed the budget | 1 |
+| 10 | End of trace | 1 |
 
-Do not assume the largest batch is best.
+Only on the approved endpoint run `python chapter27_pipeline_lab.py --live`. There are two warm-up ECHOs and 384 measured ECHOs across twelve rows. Each row verifies 32 ordered payloads. A failure invalidates the run. The 30-second budget is a soft cutoff. An in-progress socket call can overrun it.
 
 ------------------------------------------------------------------------
 
@@ -1278,26 +922,16 @@ Do not assume the largest batch is best.
 
 ## 53. Template
 
-  ------------------------------------------------------------------------------
-  Batch size   Throughput  Batch P50  Batch P95  Batch P99     Client  Redis CPU
-                                                               memory 
-  ---------- ------------ ---------- ---------- ---------- ---------- ----------
-           1                                                          
+Record each trial separately. The direct baseline times echo(). Pipeline samples start immediately before execute and include context exit. Row throughput includes construction and verification. Neither measurement includes collecting incoming work.
 
-          10                                                          
+| Width | Samples per trial | Verified items/s | Call p50 ms | Client peak memory | Server CPU |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 32 | Pending | Pending | Pending | Pending |
+| 2 | 16 | Pending | Pending | Pending | Pending |
+| 4 | 8 | Pending | Pending | Pending | Pending |
+| 8 | 4 | Pending | Pending | Pending | Pending |
 
-          50                                                          
-
-         100                                                          
-
-         250                                                          
-
-         500                                                          
-
-        1000                                                          
-  ------------------------------------------------------------------------------
-
-Select a batch size based on the whole profile.
+Collect memory and CPU independently. Never enter simulated timing as a measured Redis result.
 
 ------------------------------------------------------------------------
 
@@ -1305,24 +939,7 @@ Select a batch size based on the whole profile.
 
 ## 54. GET Batch
 
-``` python
-pipe = r.pipeline(
-    transaction=False
-)
-
-for i in range(100):
-    pipe.get(
-        f"{PREFIX}:{i}"
-    )
-
-values = pipe.execute()
-
-print(
-    len(values),
-)
-```
-
-Repeat with representative value sizes.
+The ECHO benchmark creates no keys. For §57 use a separately approved, immutable synthetic fixture with a unique 32-character lowercase hexadecimal run ID. The four keys are `tutorial:chapter27:{RUN_ID}:0` through `:3`. Replace RUN_ID while retaining braces. Each value is 256 copies of the binary byte equal to its index, from 0 through 3. Require known size, exclusive ownership and sufficient remaining TTL for the entire comparison. If unavailable, mark the read comparison pending.
 
 ------------------------------------------------------------------------
 
@@ -1330,70 +947,43 @@ Repeat with representative value sizes.
 
 ## 55. Disposable Test
 
-Populate:
-
-``` text
-1 KB
-10 KB
-100 KB
-```
-
-values.
-
-Compare pipeline sizes.
-
-Measure:
-
-``` text
-response bytes
-client memory
-latency
-network
-```
-
-Do not create large test payloads in shared production databases.
+Model eight 100 KiB values. Replies alone carry at least 819,200 payload bytes before framing. The lab should reject even one such value under its small cap. For sensitivity analysis vary the modeled value distribution and compare queue memory with in-flight memory. Keep the live smoke test bounded.
 
 ------------------------------------------------------------------------
 
 # Part 50 --- Error Lab
 
-## 56. Wrong Type
+## 56. Mixed replies and ambiguous writes
 
-Create:
+Save as `check27.py` and run `python check27.py`. The injected exception represents an error at one reply position. For an actual WRONGTYPE demonstration use the controlled LLEN-on-string test in Chapter 21. A missing response vector is a separate failure.
 
-``` redis
-SET tutorial:chapter27:error not-a-number
+```python
+from chapter27_pipeline_lab import plan, verified
+
+want = [b"a", b"b", b"c"]
+assert verified([b"a", ValueError(), b"c"], want) == ["ok", "error", "ok"]
+assert verified([None, b"c", b"b"], want) == ["unexpected"] * 3
+try:
+    verified([b"a"], want)
+except RuntimeError:
+    pass
+else:
+    raise AssertionError("short reply accepted")
+
+assert list(plan([(0, 1), (5, 1)], 12)) == [(5, "age", 1), (10, "age", 1)]
+assert list(plan([(0, 256)] * 8, 1)) == [(0, "count", 8)]
+assert list(plan([(0, 2200)] * 2, 2)) == [(0, "bytes", 1), (2, "end", 1)]
+
+# Model a lost reply after two increments reached the server.
+effects = [0, 0, 0]
+for i in (0, 1):
+    effects[i] += 1
+replayed = [x + 1 for x in effects]
+assert replayed == [2, 2, 1]
+print("Trace, reply and replay checks passed")
 ```
 
-Pipeline:
-
-``` python
-pipe = r.pipeline(
-    transaction=False
-)
-
-pipe.set(
-    "tutorial:chapter27:ok",
-    "value",
-)
-
-pipe.incr(
-    "tutorial:chapter27:error"
-)
-
-pipe.get(
-    "tutorial:chapter27:ok"
-)
-```
-
-Execute according to the client mode/version and inspect how errors are
-surfaced.
-
-The key lesson:
-
-``` text
-one command error does not imply all previous commands were rolled back
-```
+Expect “Trace, reply and replay checks passed”. The model knows which increments executed. A disconnected real caller may know none of them.
 
 ------------------------------------------------------------------------
 
@@ -1401,26 +991,28 @@ one command error does not imply all previous commands were rolled back
 
 ## 57. Built-In Multi-Key Read
 
-For compatible topology:
+Save as `compare27.py`. Call `compare(client, run_id)` only with the verified binary client and fixture from §54. This function checks equivalence on known strings. To measure speed, repeat each path separately under the same conditions, alternating order and verifying replies outside the timed call. Count four logical items for either path.
 
-``` python
-keys = [
-    f"{PREFIX}:{i}"
-    for i in range(100)
-]
+```python
+from chapter27_pipeline_lab import verified
 
-values = r.mget(keys)
-```
 
-Compare with 100 pipelined `GET` commands.
-
-Review:
-
-``` text
-performance
-payload
-cluster behavior
-semantics
+def compare(client, run_id):
+    if (type(run_id) is not str or len(run_id) != 32 or
+            any(c not in "0123456789abcdef" for c in run_id)):
+        raise ValueError("invalid fixture ID")
+    prefix = ("tutorial:chapter27:{" + run_id + "}:").encode()
+    keys = [prefix + bytes([i + 48]) for i in range(4)]
+    expected = [bytes([i]) * 256 for i in range(4)]
+    with client.pipeline(transaction=False) as pipe:
+        for key in keys:
+            pipe.get(key)
+        reads = pipe.execute(raise_on_error=False)
+    if verified(reads, expected) != ["ok"] * 4:
+        raise RuntimeError("invalid GET fixture")
+    if verified(client.mget(keys), expected) != ["ok"] * 4:
+        raise RuntimeError("invalid MGET fixture")
+    return "Both read paths verified"
 ```
 
 ------------------------------------------------------------------------
@@ -1429,21 +1021,7 @@ semantics
 
 ## 58. Multiple Workers
 
-Run several pipeline workers concurrently.
-
-Measure:
-
-``` text
-throughput
-pool usage
-pool wait
-Redis CPU
-P99 latency
-```
-
-Increasing concurrency and batch size simultaneously can overload Redis.
-
-Tune one dimension at a time.
+Model two workers using separate pipeline instances. At width eight and 256 bytes per item, at most 16 commands are in these two active groups. Add pool and per-node fan-out to the capacity plan. Change worker count independently of width. Validate actual concurrency only in a separately approved workload test.
 
 ------------------------------------------------------------------------
 
@@ -1451,19 +1029,7 @@ Tune one dimension at a time.
 
 ## 59. Semaphore
 
-Concept:
-
-``` python
-import threading
-
-inflight = threading.Semaphore(4)
-
-def run_batch(pipe):
-    with inflight:
-        return pipe.execute()
-```
-
-This caps concurrent in-flight batches.
+Acquire a bounded semaphore without waiting before constructing a batch. When no permit is available, reject or defer to a bounded queue. Release the permit in a finally block on every path. A blocking semaphore alone can accumulate unlimited waiters. With two permits, hold both, verify that a third admission is rejected, then simulate a failed execute and prove the released slot can be reused.
 
 ------------------------------------------------------------------------
 
@@ -1471,16 +1037,7 @@ This caps concurrent in-flight batches.
 
 ## 60. Concept
 
-Batcher:
-
-``` text
-flush if count >= 100
-OR age >= 5 ms
-```
-
-Test low and high request rates.
-
-Confirm low traffic does not wait indefinitely for a full batch.
+Schedule a timer when the first item arrives. At a tie, flush the expired group before admitting the new arrival. Cancel obsolete timers when count or bytes force a flush. Stop intake on shutdown, drain within a deadline and account for unsent items. The offline generator yields scheduled timestamps when iterated. It cannot wake a blocked producer.
 
 ------------------------------------------------------------------------
 
@@ -1488,115 +1045,61 @@ Confirm low traffic does not wait indefinitely for a full batch.
 
 ## 61. Failure 1 --- Huge Pipeline
 
-In a disposable environment, increase batch size far beyond the tested
-optimum.
-
-Observe:
-
-``` text
-batch latency
-client memory
-Redis/network behavior
-```
-
-Then return to bounded chunks.
+Run §§61–70 as offline scenarios. Supply 17 equal 256-byte arrivals at time zero and end at 1 ms. Expect count groups of eight and eight followed by one residual item.
 
 ------------------------------------------------------------------------
 
 ## 62. Failure 2 --- Large Response Pipeline
 
-Pipeline many large `GET` operations.
-
-Observe response buffering and memory.
+Try a 4,096-byte payload in the planner. RESP framing puts it over budget. Expect rejection before dispatch. Simulate eight 491-byte items to exercise the request cap even though their replies fit.
 
 ------------------------------------------------------------------------
 
 ## 63. Failure 3 --- Command Error
 
-Insert one wrong-type command into a batch.
-
-Observe per-command error behavior.
-
-Confirm earlier successful writes are not assumed rolled back.
+Use the mixed reply in §56. Expect success, error, success in that order. Keep the two confirmed results separate from the failure.
 
 ------------------------------------------------------------------------
 
 ## 64. Failure 4 --- Connection Loss
 
-In a disposable environment, interrupt connectivity during a write
-pipeline.
-
-Treat execution state as potentially ambiguous.
-
-Do not blindly replay duplicate-sensitive writes.
+Make a fake execute raise a connection exception after recording one submission. Confirm the trial stops with no second submission. Treat any unconfirmed write outcomes as unknown.
 
 ------------------------------------------------------------------------
 
 ## 65. Failure 5 --- Pool Exhaustion
 
-Run many long pipelines through a small pool.
-
-Observe:
-
-``` text
-pool wait
-timeouts
-```
+Model two sockets held for 300 ms. A third checkout with a 250 ms queue timeout must fail before the slots return. Compare with Chapter 26.
 
 ------------------------------------------------------------------------
 
 ## 66. Failure 6 --- No Backpressure
 
-Generate batches faster than Redis can drain them.
-
-Observe:
-
-``` text
-queue depth
-memory
-latency
-```
-
-Then bound the queue/in-flight pipelines.
+Offer 12 batches/s and drain eight/s for ten seconds. Without admission control 40 batches accumulate. With 16 waiting slots, initially empty and uniform arrivals, about 24 batches must be shed or deferred elsewhere. Record the disposition.
 
 ------------------------------------------------------------------------
 
 ## 67. Failure 7 --- Hot Key
 
-Pipeline thousands of operations against one key.
-
-Observe that round-trip efficiency improves but workload skew remains.
+Compare 32 modeled reads of one key with 32 distinct keys. The hottest key receives 32 versus one. Fewer exchanges cannot remove this concentration.
 
 ------------------------------------------------------------------------
 
 ## 68. Failure 8 --- Hot Shard
 
-Use key placement that concentrates a batch on one shard.
-
-Compare with distributed keys.
-
-Observe per-shard CPU and latency.
+Compare command counts [32, 0, 0, 0] and [8, 8, 8, 8] across four shards. Both average eight per shard. Only the maximum reveals the fourfold difference. Measure actual per-shard CPU and latency separately.
 
 ------------------------------------------------------------------------
 
 ## 69. Failure 9 --- Batch Fill Delay
 
-Set a large batch threshold under low traffic.
-
-Observe item wait time.
-
-Add a maximum batch-age flush.
+Pass one event at 0 ms and end the trace at 100 ms. Expect a scheduled age flush at 5 ms. Check timer wake-up delay separately in an actual streaming implementation.
 
 ------------------------------------------------------------------------
 
 ## 70. Failure 10 --- Retry Whole Write Batch
 
-Simulate ambiguous batch failure.
-
-Demonstrate why replaying the entire write batch can duplicate
-non-idempotent effects.
-
-Redesign retry semantics.
+Use §56 to show that replay produces [2, 2, 1] instead of one effect per operation. Design a reconciliation test that applies only the missing operation after verifying authoritative state.
 
 ------------------------------------------------------------------------
 
@@ -1761,7 +1264,7 @@ interactive traffic
 ## 81. Runbook --- Partial Batch Failure
 
 ``` text
-1. Capture exact error.
+1. Record sanitized error category and operation IDs.
 2. Determine which responses were received.
 3. Identify write operations.
 4. Assume ambiguous commands may have executed.
@@ -1859,7 +1362,9 @@ Pool size:
 Batch sizes tested:
 Test duration:
 Warm-up duration:
-Throughput:
+Offered and confirmed throughput:
+Unknown, rejected and failed items:
+Sample count and latency scope:
 P50:
 P95:
 P99:
@@ -1979,7 +1484,7 @@ You should be able to answer:
 -   [ ] Benchmarked sequential commands.
 -   [ ] Benchmarked multiple pipeline sizes.
 -   [ ] Recorded throughput.
--   [ ] Recorded batch P50/P95/P99.
+-   [ ] Recorded sample counts and call medians.
 -   [ ] Tested read pipelines.
 -   [ ] Tested representative large values.
 -   [ ] Injected a command error.
@@ -2008,42 +1513,7 @@ You should be able to answer:
 
 # 91. Lab Cleanup
 
-Discover:
-
-``` bash
-redis-cli --scan --pattern 'tutorial:chapter27:*'
-```
-
-Delete only confirmed Chapter 27 training keys in bounded batches with
-`UNLINK`.
-
-Examples:
-
-``` redis
-UNLINK tutorial:chapter27:error
-UNLINK tutorial:chapter27:ok
-```
-
-For generated item keys:
-
-``` bash
-redis-cli --scan --pattern 'tutorial:chapter27:item:*'
-```
-
-Delete discovered keys in bounded batches.
-
-Do not use:
-
-``` redis
-KEYS tutorial:chapter27:*
-FLUSHDB
-FLUSHALL
-```
-
-against a shared or production database.
-
-Do not run intentionally huge pipelines against shared or production
-Redis to test limits.
+The default offline trace, failure checks and optional ECHO benchmark create no Redis keys. The live driver closes its client. Close any separately borrowed client according to its ownership contract. Leave the read-only fixture to its owner and verify expiry under the agreed procedure. No scan, prefix deletion or database flush is needed.
 
 ------------------------------------------------------------------------
 
@@ -2057,8 +1527,7 @@ Redis to test limits.
 5.  Small batches reduce buffering and failure scope.
 6.  Large batches may improve throughput but increase memory and
     latency.
-7.  Maximum batch age prevents low-traffic requests from waiting
-    indefinitely.
+7.  A scheduled timer bounds batch fill time when dispatch capacity is available.
 8.  Pipeline limits should consider bytes as well as command count.
 9.  Large-value reads can make response buffering the dominant cost.
 10. Pipelining does not solve hot-key or hot-shard skew.
@@ -2081,30 +1550,20 @@ Redis to test limits.
 
 # 93. References
 
-Validate exact pipeline, transaction, cluster-routing, error, and client
-behavior against the Redis, Redis Enterprise, and client-library
-versions deployed.
+- [Redis pipelining](https://redis.io/docs/latest/develop/using-commands/pipelining/)
+- [Redis transactions](https://redis.io/docs/latest/develop/using-commands/transactions/)
+- [GET](https://redis.io/docs/latest/commands/get/)
+- [MGET](https://redis.io/docs/latest/commands/mget/)
+- [MSET](https://redis.io/docs/latest/commands/mset/)
+- [ECHO](https://redis.io/docs/latest/commands/echo/)
+- [RESP wire protocol](https://redis.io/docs/latest/develop/reference/protocol-spec/)
+- [Redis Cluster slot and routing rules](https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/)
+- [redis-py pipelines and transactions](https://redis.io/docs/latest/develop/clients/redis-py/transpipe/)
+- [redis-py production settings](https://redis.io/docs/latest/develop/clients/redis-py/produsage/)
+- [redis-py cluster pipelines and thread safety](https://redis.readthedocs.io/en/stable/advanced_features.html)
+- [redis-py pipeline result handling](https://redis.readthedocs.io/en/stable/_modules/redis/client.html)
 
-Recommended official documentation areas:
-
--   Redis pipelining
--   Redis transactions
--   `MULTI`
--   `EXEC`
--   `MGET`
--   `MSET`
--   Redis Cluster
--   Redis Cluster hash tags
--   Redis latency monitoring
--   Redis memory optimization
--   Redis Enterprise monitoring
--   redis-py pipelines
--   redis-py connection pools
-
-Pipelining is primarily a network-efficiency technique. Production
-tuning should optimize the full system: client memory, connection pools,
-network, Redis CPU, shard distribution, tail latency, and failure
-recovery---not only commands per second.
+Continue to [Chapter 28 — Redis Serialization, Compression & Value-Size Engineering](28-redis-serialization-compression-value-size-engineering.md).
 
 ------------------------------------------------------------------------
 
