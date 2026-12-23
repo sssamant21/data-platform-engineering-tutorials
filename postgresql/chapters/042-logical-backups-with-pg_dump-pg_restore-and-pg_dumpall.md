@@ -1,6 +1,6 @@
 # Chapter 042 — Logical Backups with pg_dump, pg_restore and pg_dumpall
 
-**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status:** Draft; runtime verification pending
+**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status:** Static review complete · Live execution pending
 
 ## 1. Objectives
 
@@ -17,7 +17,7 @@ Perform and validate logical backups using `pg_dump`, `pg_restore` and `pg_dumpa
 
 Use `pg_dump` for one database and `pg_dumpall` for a cluster-wide logical export, including roles and tablespaces. `pg_dumpall --globals-only` exports global objects such as roles and tablespaces. A `pg_dump` archive alone does not preserve all cluster-level dependencies.
 
-Logical backups capture a consistent snapshot of database contents but do not provide arbitrary point-in-time recovery; use physical backups plus continuous WAL archiving for PITR.
+Each pg_dump reads a consistent snapshot of one database. Concurrent writes can continue, while exclusive DDL can conflict with dump locks. pg_dumpall invokes separate dumps, so a transfer recorded in two databases can appear on only one side after restoration. Coordinate writers if cross-database consistency matters. Sequence state can also move outside the snapshot. For point-in-time recovery, use a physical backup with continuous WAL archiving.
 
 ## 3. Preflight and security
 
@@ -34,63 +34,81 @@ Use protected credentials (`.pgpass`, secret manager, or interactive prompt) rat
 
 ## 4. Backup examples
 
+These are Bash templates for a trusted, isolated environment. Confirm source connection settings before starting and use a new private directory on protected storage. Substitute the actual database and object names. A directory dump creates its own output directory. Four parallel dump workers require five source connections including the leader. Check the remaining connection budget first.
+
 ```bash
+set -euo pipefail
+umask 077
+work=$(mktemp -d ./logical.XXXXXXXX)
+cd "$work"
+
 # Custom-format full database
-pg_dump -Fc --no-owner -d appdb -f appdb.dump
+pg_dump -Fc -d appdb -f appdb.dump
 
 # Directory format with four parallel dump jobs
 pg_dump -Fd -j 4 -d appdb -f appdb_dir
 
 # Plain SQL, suitable for psql restore
-pg_dump -Fp -d appdb -f appdb.sql
+pg_dump -Fp --no-owner --no-privileges -d appdb -f appdb.sql
 
 # One schema or table (external dependencies may be omitted)
 pg_dump -Fc -n reporting -d appdb -f reporting.dump
 pg_dump -Fc -t reporting.events -d appdb -f events.dump
 
 # Cluster-global definitions (review secrets/roles in resulting SQL)
-pg_dumpall --globals-only -f globals.sql
+pg_dumpall --globals-only --no-role-passwords -f globals.sql
 ```
 
 A selective `-t` dump does not automatically include everything needed by the selected table (e.g. external dependencies). A `-n` dump may omit objects outside the selected schema. Plan restore ordering.
 
 ## 5. Restore safely
 
-**Never restore over a valuable database without a tested rollback.** Create an isolated recovery target first.
+Treat a restore as code execution. Use trusted inputs and a separately verified, isolated destination. Review SQL with pg_restore --file in a protected directory before execution when source trust is uncertain. An archive listing alone cannot establish safety or data completeness.
+
+For plain SQL, specify --no-owner at dump time. Archive formats ignore that dump option. Apply it with pg_restore instead. The examples below assign ownership to the restoring role and omit original grants. For a faithful recovery, prepare the original roles, omit both suppression flags and verify effective access as application users.
+
+Choose one path in a fresh Bash shell with access to the artifacts. Set PGHOST, PGPORT and PGUSER explicitly for the isolated destination and check the identity against its inventory. Use a protected password file. Stop on any mismatch.
 
 ```bash
-createdb appdb_restore
-pg_restore --list appdb.dump
-pg_restore --exit-on-error --no-owner --no-privileges -d appdb_restore appdb.dump
-
-# Parallel restore of a custom/directory archive into a fresh target
-pg_restore --exit-on-error -j 4 --no-owner --no-privileges -d appdb_restore appdb.dump
-
-# Plain SQL
-psql -X -v ON_ERROR_STOP=1 -d appdb_restore -f appdb.sql
+set -euo pipefail
+: "${PGHOST:?set target host}" "${PGPORT:?set target port}" "${PGUSER:?set target role}"
+psql -X -v ON_ERROR_STOP=1 -d postgres -c "SELECT current_user, inet_server_addr(), inet_server_port(), version();"
 ```
 
-The two `pg_restore` examples are alternatives, not sequential steps into the same populated database. A parallel restore uses multiple connections and can increase I/O/WAL pressure; size `-j` from CPU, disk and connection capacity.
+After verifying the destination, run just one of these alternatives. Each uses template0 to avoid copying local additions from template1.
 
-To inspect or select objects:
+```bash
+# Serial archive restore with one transaction
+createdb -T template0 appdb_serial &&
+  pg_restore --single-transaction --exit-on-error --no-owner --no-privileges -d appdb_serial appdb.dump
+```
+
+```bash
+# Parallel restore from a regular custom archive file
+createdb -T template0 appdb_parallel &&
+  pg_restore --exit-on-error -j 4 --no-owner --no-privileges -d appdb_parallel appdb.dump
+```
+
+```bash
+# Plain SQL generated with the ownership and grant options above
+createdb -T template0 appdb_plain &&
+  psql -X -v ON_ERROR_STOP=1 -d appdb_plain -f appdb.sql
+```
+
+Parallel restore needs custom or directory format and cannot use --single-transaction. Monitor connections, I/O and WAL. With parallel or ordinary script execution, earlier changes can remain after an error. Diagnose and retry on a new target.
+
+### Selective recovery
 
 ```bash
 pg_restore --list appdb.dump
-pg_restore --schema=reporting --table=events --no-owner --no-privileges -d appdb_restore appdb.dump
+pg_restore --schema=reporting --table=events --file=- appdb.dump
 ```
 
-Selective restore requires checking dependencies, ownership, grants, extension availability and sequences. Use `--clean` and `--if-exists` only after reviewing exactly what would be removed; do not treat them as safe defaults.
+The second command previews selected SQL on standard output. Use a private terminal because rows can be visible. pg_dump -t includes subsidiary objects such as indexes, while pg_restore -t can omit them. Neither resolves every external dependency. Inspect the inventory for types, sequences, constraints, indexes, grants and extensions. For complicated dependencies, restore the whole archive into isolation and reconcile the required rows there. Avoid --clean on a populated destination.
 
 ## 6. Globals and role restoration
 
-```bash
-pg_dumpall --globals-only -f globals.sql
-# Review roles, permissions, tablespaces and credentials before applying.
-# Restore only into an authorized isolated target:
-psql -X -v ON_ERROR_STOP=1 -d postgres -f globals.sql
-```
-
-Globals may include sensitive role configuration and are cluster-scoped. Applying them can conflict with existing roles and tablespaces. The lab deliberately avoids applying globals automatically.
+Review globals.sql privately. The password omission option leaves newly created roles without a password. Arrange separate credential provisioning and test authentication. Role privileges, memberships, settings and tablespace paths remain sensitive. Resolve conflicts with bootstrap roles and remap storage before applying any reviewed global definitions to a separate cluster. Prepare required roles and tablespaces before restoring dependent objects. Never replay globals on the source as a test.
 
 ## 7. Verification checklist
 
@@ -100,7 +118,7 @@ Globals may include sensitive role configuration and are cluster-scoped. Applyin
 4. Check sequence next values, foreign keys, privileges and object ownership.
 5. Run `ANALYZE` on restored tables where appropriate; optimizer statistics are not necessarily carried as current runtime stats.
 6. Execute representative application queries and compare expected results.
-7. Record elapsed backup/restore time, throughput, resource use and achieved RPO/RTO.
+7. Record phase timings, throughput and resource use. Measure recovery objectives separately using the commit and service evidence from Chapter 041.
 
 ## 8. Troubleshooting
 
@@ -116,15 +134,17 @@ Globals may include sensitive role configuration and are cluster-scoped. Applyin
 
 ## 9. Hands-on lab
 
-[Chapter 042 lab](../labs/042-logical-backups-with-pg_dump-pg_restore-and-pg_dumpall-lab.md) creates a disposable source database, takes a custom-format archive, restores into an independent target, verifies rows and indexes, and inspects global definitions without applying them.
+[Chapter 042 lab](../labs/042-logical-backups-with-pg_dump-pg_restore-and-pg_dumpall-lab.md) creates two disposable databases on one lab primary, restores a custom archive, checks rows, indexes and identity state, and saves globals for manual review.
 
-**Acceptance:** format selection explained, independent restore validated, ownership/role considerations documented, restore duration measured, and no source overwrite. **Runtime status:** not executed.
+**Acceptance:** format selection explained, separate database restore validated, ownership/role considerations documented, restore duration measured, and no source overwrite. **Runtime status:** not executed.
 
 ## Official references
 
 - [pg_dump](https://www.postgresql.org/docs/18/app-pgdump.html)
 - [pg_restore](https://www.postgresql.org/docs/18/app-pgrestore.html)
 - [pg_dumpall](https://www.postgresql.org/docs/18/app-pg-dumpall.html)
-- [Backup and restore](https://www.postgresql.org/docs/18/backup.html)
+- [SQL dump and restoration](https://www.postgresql.org/docs/18/backup-dump.html)
+- [Sequence functions](https://www.postgresql.org/docs/18/functions-sequence.html)
+- [createdb](https://www.postgresql.org/docs/18/app-createdb.html)
 
 **Next:** Chapter 043 — Physical Backups with pg_basebackup and Backup Manifests.
