@@ -1,8 +1,12 @@
-# Chapter 19 --- Redis TTL Strategy, Expiration Engineering & Data Freshness
+# Chapter 19 — Redis TTL Strategy, Expiration Engineering & Data Freshness
 
-**Status:** Canonical\
+[← Previous · 18](18-redis-hot-keys-big-keys-workload-skew-engineering.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 20 →](20-redis-cache-invalidation-consistency-change-propagation.md)
+
+Build on [Chapter 11](11-ttl-expiration-cache-freshness-engineering.md) (TTL commands, replacement and jitter). This chapter covers freshness policy and namespace migration.
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 2 --- Caching & Application Engineering\
+**Part:** Part 2 — Caching & Application Engineering\
 **Level:** Intermediate → Production Cache Reliability Engineering\
 **Audience:** Developers, SREs, DBREs, Platform Engineers, Redis
 Administrators\

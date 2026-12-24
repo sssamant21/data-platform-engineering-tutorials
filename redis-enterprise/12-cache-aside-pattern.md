@@ -1,8 +1,10 @@
-# Chapter 12 --- Cache-Aside Pattern
+# Chapter 12 — Cache-Aside Pattern
 
-**Status:** Documentation reviewed — live acceptance pending\
+[← Previous · 11](11-ttl-expiration-cache-freshness-engineering.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 13 →](13-cache-updates-invalidation-consistency.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 2 --- Caching & Application Engineering\
+**Part:** Part 2 — Caching & Application Engineering\
 **Level:** Foundation → Production Cache Engineering\
 **Prerequisites:** [Chapter 02 — secure connection](02-connecting-to-redis-enterprise-clients-endpoints-tls-connection-management.md), [Chapter 10 — foundation acceptance](10-architecture-inspection-foundation-acceptance-lab.md), [Chapter 11 — TTL and freshness](11-ttl-expiration-cache-freshness-engineering.md).\
 **Audience:** Developers, SREs, DBREs, Platform Engineers, Redis

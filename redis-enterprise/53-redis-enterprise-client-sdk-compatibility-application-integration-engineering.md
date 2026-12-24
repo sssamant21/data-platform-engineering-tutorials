@@ -1,8 +1,10 @@
-# Chapter 53 --- Redis Enterprise Client SDK Compatibility & Application Integration Engineering
+# Chapter 53 — Redis Enterprise Client SDK Compatibility & Application Integration Engineering
 
-**Status:** Documentation reviewed — live SDK qualification pending\
+[← Previous · 52](52-redis-enterprise-data-migration-import-export-cutover-engineering.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 54 →](54-redis-enterprise-benchmarking-load-testing-performance-qualification-engineering.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 10 --- Migration, Data Services & Advanced Capabilities\
+**Part:** Part 10 — Migration, Data Services & Advanced Capabilities\
 **Level:** Advanced → Production Application Integration Engineering\
 **Audience:** Developers, SREs, DBREs, Platform Engineers, Redis
 Administrators, Application Architects\

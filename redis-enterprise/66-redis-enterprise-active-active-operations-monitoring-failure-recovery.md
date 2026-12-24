@@ -1,9 +1,10 @@
 # Chapter 66 — Redis Enterprise Active-Active Operations, Monitoring & Failure Recovery
 
-**Status:** Draft for content review, live validation pending\
+[← Previous · 65](65-redis-enterprise-active-active-crdt-semantics-conflict-engineering.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 67 →](67-redis-enterprise-active-active-regional-cutover-rejoin-failback-engineering.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 11 — Advanced Kubernetes, Active-Active & Platform
-Engineering\
+**Part:** Part 11 — Advanced Kubernetes, Active-Active & Platform Engineering\
 **Level:** Advanced → Production Multi-Region Operations & Recovery
 Engineering\
 **Audience:** SREs, DBREs, Platform Engineers, Redis Administrators,

@@ -1,8 +1,10 @@
-# Chapter 16 --- Cache Warming, Refresh-Ahead & Cold-Start Engineering
+# Chapter 16 — Cache Warming, Refresh-Ahead & Cold-Start Engineering
 
-**Status:** Canonical\
+[← Previous · 15](15-cache-stampede-thundering-herd-source-protection.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 17 →](17-redis-eviction-policies-memory-pressure-cache-survival-engineering.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 2 --- Caching & Application Engineering\
+**Part:** Part 2 — Caching & Application Engineering\
 **Level:** Intermediate → Production Cache Reliability Engineering\
 **Audience:** Developers, SREs, DBREs, Platform Engineers, Redis
 Administrators\

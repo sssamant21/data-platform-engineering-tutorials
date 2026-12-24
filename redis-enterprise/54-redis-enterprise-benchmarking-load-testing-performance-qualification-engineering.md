@@ -1,8 +1,10 @@
-# Chapter 54 --- Redis Enterprise Benchmarking, Load Testing & Performance Qualification Engineering
+# Chapter 54 — Redis Enterprise Benchmarking, Load Testing & Performance Qualification Engineering
 
-**Status:** Documentation reviewed — live performance qualification pending\
+[← Previous · 53](53-redis-enterprise-client-sdk-compatibility-application-integration-engineering.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 55 →](55-redis-enterprise-redisjson-data-modeling-document-engineering.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 10 --- Migration, Data Services & Advanced Capabilities\
+**Part:** Part 10 — Migration, Data Services & Advanced Capabilities\
 **Level:** Advanced → Production Performance Engineering\
 **Audience:** SREs, DBREs, Platform Engineers, Redis Administrators,
 Performance Engineers, Application Owners\

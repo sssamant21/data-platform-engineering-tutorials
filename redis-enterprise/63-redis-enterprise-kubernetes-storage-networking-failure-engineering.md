@@ -1,9 +1,10 @@
 # Chapter 63 — Redis Enterprise Kubernetes Storage, Networking & Failure Engineering
 
-**Status:** Draft for content review, live validation pending\
+[← Previous · 62](62-redis-enterprise-rec-redb-rerc-reaadb-resource-administration.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 64 →](64-redis-enterprise-kubernetes-upgrade-backup-recovery-operations.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 11 — Advanced Kubernetes, Active-Active & Platform
-Engineering\
+**Part:** Part 11 — Advanced Kubernetes, Active-Active & Platform Engineering\
 **Level:** Advanced → Production Kubernetes Infrastructure & Failure
 Engineering\
 **Audience:** SREs, DBREs, Platform Engineers, Kubernetes

@@ -1,7 +1,10 @@
-# Chapter 05 --- Redis Enterprise Databases, Endpoints & Configuration
+# Chapter 05 — Redis Enterprise Databases, Endpoints & Configuration
 
-**Status:** Documentation reviewed — live acceptance pending\
+[← Previous · 04](04-redis-commands-command-semantics-safe-operations.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 06 →](06-redis-enterprise-nodes-shards-proxies-placement.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
+**Part:** Part 1 — Foundations & Architecture\
 **Level:** Foundation → Production Administration\
 **Audience:** Redis Administrators, SREs, DBREs, Platform Engineers,
 Developers\

@@ -1,8 +1,10 @@
-# Chapter 30 --- Redis Multi-Tenancy, Isolation & Noisy-Neighbor Engineering
+# Chapter 30 — Redis Multi-Tenancy, Isolation & Noisy-Neighbor Engineering
 
-**Status:** Documentation reviewed — live validation pending\
+[← Previous · 29](29-redis-key-naming-namespaces-keyspace-design.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 31 →](31-redis-pubsub-messaging-real-time-event-delivery.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 2 --- Caching & Application Engineering\
+**Part:** Part 3 — Application Reliability & Command Engineering\
 **Level:** Intermediate → Production Multi-Tenant Redis Engineering\
 **Audience:** Developers, SREs, DBREs, Platform Engineers, Redis
 Administrators\
@@ -1647,4 +1649,4 @@ For a production migration, follow the ownership and generation checks in Chapte
 
 # Next Chapter
 
-[Chapter 31 — Redis Pub/Sub, Messaging & Real-Time Event Delivery](31-redis-pubsub-messaging-real-time-event-delivery.md) begins Part 3. Review channel scope, subscriber disconnects, delivery guarantees and slow consumers.
+[Chapter 31 — Redis Pub/Sub, Messaging & Real-Time Event Delivery](31-redis-pubsub-messaging-real-time-event-delivery.md) begins Part 4. Review channel scope, subscriber disconnects, delivery guarantees and slow consumers.

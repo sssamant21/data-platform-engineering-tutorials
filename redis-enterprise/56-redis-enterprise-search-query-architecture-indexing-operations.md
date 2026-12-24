@@ -1,8 +1,10 @@
-# Chapter 56 --- Redis Enterprise Search & Query Architecture, Indexing & Operations
+# Chapter 56 — Redis Enterprise Search & Query Architecture, Indexing & Operations
 
-**Status:** Content reviewed, live Search validation pending\
+[← Previous · 55](55-redis-enterprise-redisjson-data-modeling-document-engineering.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 57 →](57-redis-enterprise-vector-search-embeddings-semantic-retrieval-engineering.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 10 --- Migration, Data Services & Advanced Capabilities\
+**Part:** Part 10 — Migration, Data Services & Advanced Capabilities\
 **Level:** Advanced → Production Search Engineering\
 **Audience:** Developers, SREs, DBREs, Platform Engineers, Redis
 Administrators, Application Architects\

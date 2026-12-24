@@ -1,8 +1,10 @@
-# Chapter 45 --- Redis Enterprise Kubernetes Operations, Scheduling & Platform Engineering
+# Chapter 45 — Redis Enterprise Kubernetes Operations, Scheduling & Platform Engineering
 
-**Status:** Documentation reviewed — live Kubernetes validation pending\
+[← Previous · 44](44-redis-enterprise-governance-standards-operational-readiness-engineering.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 46 →](46-redis-enterprise-cloud-infrastructure-networking-storage-engineering.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 7 --- Platform, Kubernetes & Cloud Operations\
+**Part:** Part 7 — Platform, Cloud & Database Service Operations\
 **Level:** Advanced → Production Kubernetes Platform Engineering\
 **Audience:** SREs, DBREs, Platform Engineers, Kubernetes
 Administrators, Redis Administrators\

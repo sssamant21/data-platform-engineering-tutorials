@@ -1,8 +1,10 @@
-# Chapter 22 --- Redis Transactions, WATCH & Atomic Update Patterns
+# Chapter 22 — Redis Transactions, WATCH & Atomic Update Patterns
 
-**Status:** Canonical\
+[← Previous · 21](21-redis-pipelining-batching-round-trip-optimization.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 23 →](23-redis-lua-scripting-server-side-atomic-logic.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 2 --- Caching & Application Engineering\
+**Part:** Part 3 — Application Reliability & Command Engineering\
 **Level:** Intermediate → Production Redis Concurrency Engineering\
 **Audience:** Developers, SREs, DBREs, Platform Engineers, Redis
 Administrators\

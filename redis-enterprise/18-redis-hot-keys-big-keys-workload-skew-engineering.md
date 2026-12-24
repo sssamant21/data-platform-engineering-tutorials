@@ -1,8 +1,10 @@
-# Chapter 18 --- Redis Hot Keys, Big Keys & Workload Skew Engineering
+# Chapter 18 — Redis Hot Keys, Big Keys & Workload Skew Engineering
 
-**Status:** Canonical\
+[← Previous · 17](17-redis-eviction-policies-memory-pressure-cache-survival-engineering.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 19 →](19-redis-ttl-strategy-expiration-engineering-data-freshness.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 2 --- Caching & Application Engineering\
+**Part:** Part 2 — Caching & Application Engineering\
 **Level:** Intermediate → Production Redis Workload Engineering\
 **Audience:** Developers, SREs, DBREs, Platform Engineers, Redis
 Administrators\

@@ -1,8 +1,10 @@
-# Chapter 17 --- Redis Eviction Policies, Memory Pressure & Cache Survival Engineering
+# Chapter 17 — Redis Eviction Policies, Memory Pressure & Cache Survival Engineering
 
-**Status:** Canonical\
+[← Previous · 16](16-cache-warming-refresh-ahead-cold-start-engineering.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 18 →](18-redis-hot-keys-big-keys-workload-skew-engineering.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 2 --- Caching & Application Engineering\
+**Part:** Part 2 — Caching & Application Engineering\
 **Level:** Intermediate → Production Cache Reliability Engineering\
 **Audience:** Developers, SREs, DBREs, Platform Engineers, Redis
 Administrators\

@@ -1,9 +1,10 @@
 # Chapter 61 — Redis Enterprise Kubernetes Operator Architecture & Reconciliation
 
-**Status:** Draft for content review, live validation pending\
+[← Previous · 60](60-redis-enterprise-auto-tiering-flex-architecture-operations.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 62 →](62-redis-enterprise-rec-redb-rerc-reaadb-resource-administration.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 11 — Advanced Kubernetes, Active-Active & Platform
-Engineering\
+**Part:** Part 11 — Advanced Kubernetes, Active-Active & Platform Engineering\
 **Level:** Advanced → Production Kubernetes Operator Engineering\
 **Audience:** SREs, DBREs, Platform Engineers, Kubernetes
 Administrators, Redis Administrators, Cloud Engineers, GitOps Engineers\

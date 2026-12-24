@@ -1,8 +1,10 @@
-# Chapter 32 --- Redis Streams, Consumer Groups & Durable Event Processing
+# Chapter 32 — Redis Streams, Consumer Groups & Durable Event Processing
 
-**Status:** Documentation reviewed — live validation pending\
+[← Previous · 31](31-redis-pubsub-messaging-real-time-event-delivery.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 33 →](33-redis-streams-reliability-retry-dlq-recovery-engineering.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 3 --- Messaging, Streaming & Event-Driven Engineering\
+**Part:** Part 4 — Messaging, Persistence, HA & Geo\
 **Level:** Intermediate → Production Redis Stream Processing
 Engineering\
 **Audience:** Developers, SREs, DBREs, Platform Engineers, Redis
@@ -1665,8 +1667,7 @@ Continue to [Chapter 33 — Redis Streams Reliability, Retry, DLQ & Recovery Eng
 
 # Next Chapter
 
-**Chapter 33 --- Redis Streams Reliability, Retry, DLQ & Recovery
-Engineering**
+[Chapter 33 — Redis Streams Reliability, Retry, DLQ & Recovery Engineering](33-redis-streams-reliability-retry-dlq-recovery-engineering.md)
 
 Chapter 33 will go deeper into:
 

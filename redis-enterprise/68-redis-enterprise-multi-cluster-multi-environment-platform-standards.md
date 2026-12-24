@@ -1,9 +1,10 @@
 # Chapter 68 — Redis Enterprise Multi-Cluster / Multi-Environment Platform Standards
 
-**Status:** Draft for content review, live validation pending\
+[← Previous · 67](67-redis-enterprise-active-active-regional-cutover-rejoin-failback-engineering.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 69 →](69-redis-enterprise-advanced-memory-forensics-fragmentation-allocator-engineering.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 11 — Advanced Kubernetes, Active-Active & Platform
-Engineering\
+**Part:** Part 11 — Advanced Kubernetes, Active-Active & Platform Engineering\
 **Level:** Advanced → Enterprise Platform Standardization & Governance
 Engineering\
 **Audience:** SREs, DBREs, Platform Engineers, Redis Administrators,

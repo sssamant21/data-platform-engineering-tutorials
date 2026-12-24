@@ -1,8 +1,10 @@
-# Chapter 39 --- Redis Enterprise Observability, Metrics, Alerting & SLO Engineering
+# Chapter 39 — Redis Enterprise Observability, Metrics, Alerting & SLO Engineering
 
-**Status:** Documentation reviewed — live monitoring validation pending\
+[← Previous · 38](38-redis-enterprise-security-authentication-authorization-tls-engineering.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 40 →](40-redis-enterprise-performance-troubleshooting-production-incident-engineering.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 6 --- Observability, Reliability & Production Operations\
+**Part:** Part 6 — Observability, Reliability, Change & Governance\
 **Level:** Advanced → Production Redis Observability Engineering\
 **Audience:** SREs, DBREs, Platform Engineers, Redis Administrators,
 Developers, Incident Responders\
@@ -2118,8 +2120,7 @@ Match endpoints, metric semantics and rule syntax to the deployed releases.
 
 # Next Chapter
 
-**Chapter 40 --- Redis Enterprise Performance Troubleshooting &
-Production Incident Engineering**
+[Chapter 40 — Redis Enterprise Performance Troubleshooting & Production Incident Engineering](40-redis-enterprise-performance-troubleshooting-production-incident-engineering.md)
 
 Chapter 40 will turn the metrics and concepts from the previous chapters
 into a structured incident workflow covering:

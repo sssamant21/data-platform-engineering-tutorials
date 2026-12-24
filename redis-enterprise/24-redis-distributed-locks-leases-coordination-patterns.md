@@ -1,8 +1,10 @@
-# Chapter 24 --- Redis Distributed Locks, Leases & Coordination Patterns
+# Chapter 24 — Redis Distributed Locks, Leases & Coordination Patterns
 
-**Status:** Documentation reviewed — live validation pending\
+[← Previous · 23](23-redis-lua-scripting-server-side-atomic-logic.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 25 →](25-redis-rate-limiting-quotas-traffic-protection.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 2 --- Caching & Application Engineering\
+**Part:** Part 3 — Application Reliability & Command Engineering\
 **Level:** Intermediate → Production Distributed Coordination
 Engineering\
 **Audience:** Developers, SREs, DBREs, Platform Engineers, Redis
@@ -1559,7 +1561,7 @@ Continue to [Chapter 25 — Redis Rate Limiting, Quotas & Traffic Protection](25
 
 # Next Chapter
 
-**Chapter 25 --- Redis Rate Limiting, Quotas & Traffic Protection**
+[Chapter 25 — Redis Rate Limiting, Quotas & Traffic Protection](25-redis-rate-limiting-quotas-traffic-protection.md)
 
 Chapter 25 will cover:
 

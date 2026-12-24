@@ -1,5 +1,7 @@
 # Chapter 72 — Redis Enterprise Shard Rebalancing, Resharding & Placement Operations
 
+[← Previous · 71](71-redis-enterprise-proxy-endpoint-network-path-troubleshooting-engineering.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 73 →](73-redis-enterprise-cost-optimization-finops-engineering.md)
+
 **Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
 **Part:** Part 12 — Advanced Operations, FinOps & Resilience\

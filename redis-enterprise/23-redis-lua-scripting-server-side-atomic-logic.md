@@ -1,8 +1,10 @@
-# Chapter 23 --- Redis Lua Scripting & Server-Side Atomic Logic
+# Chapter 23 — Redis Lua Scripting & Server-Side Atomic Logic
 
-**Status:** Content reviewed, live acceptance pending\
+[← Previous · 22](22-redis-transactions-watch-atomic-update-patterns.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 24 →](24-redis-distributed-locks-leases-coordination-patterns.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 2 --- Caching & Application Engineering\
+**Part:** Part 3 — Application Reliability & Command Engineering\
 **Level:** Intermediate → Production Redis Atomic Logic Engineering\
 **Audience:** Developers, SREs, DBREs, Platform Engineers, Redis
 Administrators\

@@ -1,8 +1,10 @@
-# Chapter 55 --- Redis Enterprise RedisJSON Data Modeling & Document Engineering
+# Chapter 55 — Redis Enterprise RedisJSON Data Modeling & Document Engineering
 
-**Status:** Documentation reviewed — live JSON and Search validation pending\
+[← Previous · 54](54-redis-enterprise-benchmarking-load-testing-performance-qualification-engineering.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 56 →](56-redis-enterprise-search-query-architecture-indexing-operations.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 10 --- Migration, Data Services & Advanced Capabilities\
+**Part:** Part 10 — Migration, Data Services & Advanced Capabilities\
 **Level:** Intermediate → Advanced Production Data Engineering\
 **Audience:** Developers, SREs, DBREs, Platform Engineers, Redis
 Administrators, Application Architects\

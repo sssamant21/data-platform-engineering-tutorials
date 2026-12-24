@@ -1,7 +1,10 @@
-# Chapter 09 --- Redis Enterprise Administration Interfaces: UI, `rladmin` & REST API
+# Chapter 09 — Redis Enterprise Administration Interfaces: UI, `rladmin` & REST API
 
-**Status:** Documentation reviewed — live acceptance pending\
+[← Previous · 08](08-replication-architecture-primary-replica-behavior.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 10 →](10-architecture-inspection-foundation-acceptance-lab.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
+**Part:** Part 1 — Foundations & Architecture\
 **Level:** Foundation → Production Administration\
 **Audience:** Redis Administrators, SREs, DBREs, Platform Engineers,
 Automation Engineers\

@@ -1,5 +1,7 @@
 # Chapter 74 — Redis Enterprise Configuration Drift, Compliance & Audit Automation
 
+[← Previous · 73](73-redis-enterprise-cost-optimization-finops-engineering.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 75 →](75-redis-enterprise-business-continuity-regional-dr-failback-project.md)
+
 **Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
 **Part:** Part 12 — Advanced Operations, FinOps & Resilience\

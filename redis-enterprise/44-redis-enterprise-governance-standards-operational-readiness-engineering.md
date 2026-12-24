@@ -1,8 +1,10 @@
-# Chapter 44 --- Redis Enterprise Governance, Standards & Operational Readiness Engineering
+# Chapter 44 — Redis Enterprise Governance, Standards & Operational Readiness Engineering
 
-**Status:** Documentation reviewed — live readiness exercises pending\
+[← Previous · 43](43-redis-enterprise-automation-api-cli-iac-engineering.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 45 →](45-redis-enterprise-kubernetes-operations-scheduling-platform-engineering.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 6 --- Observability, Reliability & Production Operations\
+**Part:** Part 6 — Observability, Reliability, Change & Governance\
 **Level:** Advanced → Production Governance & Operational Readiness\
 **Audience:** SREs, DBREs, Platform Engineers, Redis Administrators, Service Owners, Reliability Leaders\
 **Lab type:** Standards definition, service classification, ownership, production-readiness review, exception management, evidence validation, governance failure scenarios, runbooks, and acceptance

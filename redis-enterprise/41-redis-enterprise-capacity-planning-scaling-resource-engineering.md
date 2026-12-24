@@ -1,8 +1,10 @@
-# Chapter 41 --- Redis Enterprise Capacity Planning, Scaling & Resource Engineering
+# Chapter 41 — Redis Enterprise Capacity Planning, Scaling & Resource Engineering
 
-**Status:** Documentation reviewed — live capacity validation pending\
+[← Previous · 40](40-redis-enterprise-performance-troubleshooting-production-incident-engineering.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 42 →](42-redis-enterprise-upgrades-maintenance-change-engineering.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 6 --- Observability, Reliability & Production Operations\
+**Part:** Part 6 — Observability, Reliability, Change & Governance\
 **Level:** Advanced → Production Capacity & Scaling Engineering\
 **Audience:** SREs, DBREs, Platform Engineers, Redis Administrators,
 Developers, Capacity Engineers\
@@ -1819,8 +1821,7 @@ Check the installed product release and database type before applying these refe
 
 # Next Chapter
 
-**Chapter 42 --- Redis Enterprise Upgrades, Maintenance & Change
-Engineering**
+[Chapter 42 — Redis Enterprise Upgrades, Maintenance & Change Engineering](42-redis-enterprise-upgrades-maintenance-change-engineering.md)
 
 Chapter 42 will cover:
 

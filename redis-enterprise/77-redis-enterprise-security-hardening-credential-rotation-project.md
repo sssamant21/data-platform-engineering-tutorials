@@ -1,5 +1,7 @@
 # Chapter 77 — Redis Enterprise Security Hardening & Credential-Rotation Project
 
+[← Previous · 76](76-redis-enterprise-performance-capacity-engineering-project.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 78 →](78-redis-enterprise-kubernetes-production-operations-project.md)
+
 **Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
 **Part:** Part 13 — Production Projects & Final Acceptance\

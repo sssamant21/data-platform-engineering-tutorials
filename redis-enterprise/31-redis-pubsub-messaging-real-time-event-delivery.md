@@ -1,8 +1,10 @@
-# Chapter 31 --- Redis Pub/Sub, Messaging & Real-Time Event Delivery
+# Chapter 31 — Redis Pub/Sub, Messaging & Real-Time Event Delivery
 
-**Status:** Documentation reviewed — live validation pending\
+[← Previous · 30](30-redis-multi-tenancy-isolation-noisy-neighbor-engineering.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 32 →](32-redis-streams-consumer-groups-durable-event-processing.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 3 --- Messaging, Streaming & Event-Driven Engineering\
+**Part:** Part 4 — Messaging, Persistence, HA & Geo\
 **Level:** Intermediate → Production Redis Messaging Engineering\
 **Audience:** Developers, SREs, DBREs, Platform Engineers, Redis
 Administrators\
@@ -1439,8 +1441,7 @@ Continue to [Chapter 32 — Redis Streams, Consumer Groups & Durable Event Proce
 
 # Next Chapter
 
-**Chapter 32 --- Redis Streams, Consumer Groups & Durable Event
-Processing**
+[Chapter 32 — Redis Streams, Consumer Groups & Durable Event Processing](32-redis-streams-consumer-groups-durable-event-processing.md)
 
 Chapter 32 will cover:
 

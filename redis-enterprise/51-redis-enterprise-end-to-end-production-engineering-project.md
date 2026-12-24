@@ -1,8 +1,10 @@
-# Chapter 51 --- Redis Enterprise End-to-End Production Engineering Project
+# Chapter 51 — Redis Enterprise End-to-End Production Engineering Project
 
-**Status:** Documentation reviewed — live capstone execution pending\
+[← Previous · 50](50-redis-enterprise-sre-runbooks-day2-production-operations-handbook.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 52 →](52-redis-enterprise-data-migration-import-export-cutover-engineering.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 9 --- End-to-End Production Engineering Projects\
+**Part:** Part 9 — Integrated Project\
 **Level:** Advanced to Production Capstone\
 **Audience:** SREs, DBREs, Platform Engineers, Redis Administrators, Developers, Application Owners
 

@@ -1,9 +1,10 @@
 # Chapter 67 — Redis Enterprise Active-Active Regional Cutover, Rejoin & Failback Engineering
 
-**Status:** Draft for content review, live validation pending\
+[← Previous · 66](66-redis-enterprise-active-active-operations-monitoring-failure-recovery.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 68 →](68-redis-enterprise-multi-cluster-multi-environment-platform-standards.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 11 — Advanced Kubernetes, Active-Active & Platform
-Engineering\
+**Part:** Part 11 — Advanced Kubernetes, Active-Active & Platform Engineering\
 **Level:** Advanced → Regional Traffic Movement, Disaster Recovery &
 Failback Engineering\
 **Audience:** SREs, DBREs, Platform Engineers, Redis Administrators,

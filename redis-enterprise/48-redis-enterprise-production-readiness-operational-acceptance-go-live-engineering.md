@@ -1,8 +1,10 @@
-# Chapter 48 --- Redis Enterprise Production Readiness, Operational Acceptance & Go-Live Engineering
+# Chapter 48 — Redis Enterprise Production Readiness, Operational Acceptance & Go-Live Engineering
 
-**Status:** Documentation reviewed — live readiness and launch drills pending\
+[← Previous · 47](47-redis-enterprise-database-lifecycle-provisioning-configuration-engineering.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 49 →](49-redis-enterprise-incident-management-rca-corrective-action-engineering.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 8 --- Production Operations, Governance & Reliability\
+**Part:** Part 8 — Production Operations\
 **Level:** Advanced → Production Readiness & Operational Acceptance
 Engineering\
 **Audience:** SREs, DBREs, Platform Engineers, Redis Administrators,

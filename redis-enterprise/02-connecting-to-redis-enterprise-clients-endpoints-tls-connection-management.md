@@ -1,7 +1,10 @@
-# Chapter 02 --- Connecting to Redis Enterprise: Clients, Endpoints, TLS & Connection Management
+# Chapter 02 — Connecting to Redis Enterprise: Clients, Endpoints, TLS & Connection Management
 
-**Status:** Documentation reviewed — live acceptance pending\
+[← Previous · 01](01-redis-enterprise-fundamentals-architecture.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 03 →](03-redis-data-types-key-design-memory-aware-data-modeling.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
+**Part:** Part 1 — Foundations & Architecture\
 **Level:** Foundation → Production Operations\
 **Audience:** SREs, DBREs, Platform Engineers, Redis Administrators,
 Developers\

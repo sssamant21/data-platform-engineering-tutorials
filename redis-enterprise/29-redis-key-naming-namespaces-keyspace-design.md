@@ -1,8 +1,10 @@
-# Chapter 29 --- Redis Key Naming, Namespaces & Keyspace Design
+# Chapter 29 — Redis Key Naming, Namespaces & Keyspace Design
 
-**Status:** Documentation reviewed — live validation pending\
+[← Previous · 28](28-redis-serialization-compression-value-size-engineering.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 30 →](30-redis-multi-tenancy-isolation-noisy-neighbor-engineering.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 2 --- Caching & Application Engineering\
+**Part:** Part 3 — Application Reliability & Command Engineering\
 **Level:** Intermediate → Production Redis Keyspace Engineering\
 **Audience:** Developers, SREs, DBREs, Platform Engineers, Redis
 Administrators\
@@ -504,14 +506,7 @@ UNLINK removes names from the keyspace immediately and defers expensive memory r
 
 ## 34. Shared / Production Safety
 
-Do not use:
-
-``` redis
-FLUSHDB
-FLUSHALL
-```
-
-for application-pattern cleanup in shared or production Redis.
+Never use `FLUSHDB` or `FLUSHALL` to clean up a namespace.
 
 Use precise pattern ownership and bounded deletion.
 
@@ -1525,8 +1520,7 @@ Continue to [Chapter 30 — Redis Multi-Tenancy, Isolation & Noisy-Neighbor Engi
 
 # Next Chapter
 
-**Chapter 30 --- Redis Multi-Tenancy, Isolation & Noisy-Neighbor
-Engineering**
+[Chapter 30 — Redis Multi-Tenancy, Isolation & Noisy-Neighbor Engineering](30-redis-multi-tenancy-isolation-noisy-neighbor-engineering.md)
 
 Chapter 30 will cover:
 

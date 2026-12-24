@@ -1,5 +1,7 @@
 # Chapter 78 — Redis Enterprise Kubernetes Production Operations Project
 
+[← Previous · 77](77-redis-enterprise-security-hardening-credential-rotation-project.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 79 →](79-redis-enterprise-incident-recovery-resilience-game-day-project.md)
+
 **Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
 **Part:** Part 13 — Production Projects & Final Acceptance\

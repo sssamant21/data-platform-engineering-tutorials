@@ -1,7 +1,10 @@
-# Chapter 06 --- Redis Enterprise Nodes, Shards, Proxies & Placement
+# Chapter 06 — Redis Enterprise Nodes, Shards, Proxies & Placement
 
-**Status:** Documentation reviewed — live acceptance pending\
+[← Previous · 05](05-redis-enterprise-databases-endpoints-configuration.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 07 →](07-hash-slots-key-distribution-sharding-internals.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
+**Part:** Part 1 — Foundations & Architecture\
 **Level:** Foundation → Production Administration\
 **Audience:** Redis Administrators, SREs, DBREs, Platform Engineers\
 **Lab type:** Topology inspection, shard/proxy placement mapping,
@@ -966,7 +969,7 @@ Role labels in status may use master/slave. Slot range, not matching numeric UID
 
 ------------------------------------------------------------------------
 
-## 42. Lab 5 --- Pair Primaries and Replicas
+## 42. Lab 5 Pair Primaries and Replicas
 
 Match primary and replica by database UID and assigned-slot partition in a stable topology. The normal objective for a replicated partition is one primary and one replica on separate nodes, both healthy and replica synchronized. During resharding/failover, slot labels or roles may change; do not infer pairing from row order, stale reports, or shard ID similarity.
 

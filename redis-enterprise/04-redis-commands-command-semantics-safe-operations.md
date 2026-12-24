@@ -1,7 +1,10 @@
-# Chapter 04 --- Redis Commands, Command Semantics & Safe Operations
+# Chapter 04 — Redis Commands, Command Semantics & Safe Operations
 
-**Status:** Documentation reviewed — live acceptance pending\
+[← Previous · 03](03-redis-data-types-key-design-memory-aware-data-modeling.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 05 →](05-redis-enterprise-databases-endpoints-configuration.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
+**Part:** Part 1 — Foundations & Architecture\
 **Level:** Foundation → Production Operations\
 **Audience:** Developers, SREs, DBREs, Platform Engineers, Redis
 Administrators\

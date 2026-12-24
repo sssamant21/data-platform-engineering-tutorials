@@ -1,7 +1,10 @@
-# Chapter 07 --- Hash Slots, Key Distribution & Sharding Internals
+# Chapter 07 — Hash Slots, Key Distribution & Sharding Internals
 
-**Status:** Documentation reviewed — live acceptance pending\
+[← Previous · 06](06-redis-enterprise-nodes-shards-proxies-placement.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 08 →](08-replication-architecture-primary-replica-behavior.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
+**Part:** Part 1 — Foundations & Architecture\
 **Level:** Foundation → Production Engineering\
 **Audience:** Redis Administrators, SREs, DBREs, Platform Engineers,
 Developers\

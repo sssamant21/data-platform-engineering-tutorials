@@ -1,5 +1,7 @@
 # Chapter 76 — Redis Enterprise Performance & Capacity Engineering Project
 
+[← Previous · 75](75-redis-enterprise-business-continuity-regional-dr-failback-project.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 77 →](77-redis-enterprise-security-hardening-credential-rotation-project.md)
+
 **Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
 **Part:** Part 13 — Production Projects & Final Acceptance\

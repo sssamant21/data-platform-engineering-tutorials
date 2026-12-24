@@ -1,8 +1,12 @@
-# Chapter 11 --- TTL, Expiration & Cache Freshness Engineering
+# Chapter 11 — TTL, Expiration & Cache Freshness Engineering
 
-**Status:** Documentation reviewed — live acceptance pending\
+[← Previous · 10](10-architecture-inspection-foundation-acceptance-lab.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 12 →](12-cache-aside-pattern.md)
+
+Focus on TTL commands, replacement and jitter. Continue to [Chapter 19](19-redis-ttl-strategy-expiration-engineering-data-freshness.md) for freshness policy and namespace migration.
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 2 --- Caching & Application Engineering\
+**Part:** Part 2 — Caching & Application Engineering\
 **Level:** Foundation → Production Cache Engineering\
 **Prerequisites:** Chapters [02](02-connecting-to-redis-enterprise-clients-endpoints-tls-connection-management.md), [04](04-redis-commands-command-semantics-safe-operations.md), and [10](10-architecture-inspection-foundation-acceptance-lab.md).\
 **Audience:** Developers, SREs, DBREs, Platform Engineers, Redis

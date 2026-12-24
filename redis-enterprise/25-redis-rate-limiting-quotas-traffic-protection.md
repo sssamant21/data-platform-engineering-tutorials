@@ -1,8 +1,10 @@
-# Chapter 25 --- Redis Rate Limiting, Quotas & Traffic Protection
+# Chapter 25 — Redis Rate Limiting, Quotas & Traffic Protection
 
-**Status:** Documentation reviewed — live validation pending\
+[← Previous · 24](24-redis-distributed-locks-leases-coordination-patterns.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 26 →](26-redis-connection-management-pooling-client-reliability.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 2 --- Caching & Application Engineering\
+**Part:** Part 3 — Application Reliability & Command Engineering\
 **Level:** Intermediate → Production Traffic Protection Engineering\
 **Audience:** Developers, SREs, DBREs, Platform Engineers, Redis
 Administrators\
@@ -1526,8 +1528,7 @@ Continue to [Chapter 26 — Redis Connection Management, Pooling & Client Reliab
 
 # Next Chapter
 
-**Chapter 26 --- Redis Connection Management, Pooling & Client
-Reliability**
+[Chapter 26 — Redis Connection Management, Pooling & Client Reliability](26-redis-connection-management-pooling-client-reliability.md)
 
 Chapter 26 will cover:
 

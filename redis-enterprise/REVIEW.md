@@ -1,67 +1,45 @@
-# Redis Enterprise Tutorial Review
+# Redis Enterprise repository audit
 
-Reviewed: 2026-10-03
-Base commit: 304d61c1f406a6e7bab7c486c18bc843e4f333d2
+[Start here](README.md) · [Curriculum](MASTER-LAYOUT.md) · [Status](STATUS.md)
 
-## Result
+The 2026-12-23 audit covers the Redis Enterprise track in draft PR #52. It follows the chapter reviews through commit `13e22d5`. Previous notes used retired chapter names and described an earlier 36-tutorial sequence.
 
-All 23 tutorials received an offline content and operational review. Relative Markdown links resolve, code fences are balanced, and all seven embedded Python blocks parse.
+## What changed
 
-The standard-library validation script executes the actual cache-aside function and Tutorial 12 lab against an in-memory cache model. It does not connect to Redis.
+| Finding | Resolution |
+| --- | --- |
+| The master layout listed titles without links. Some chapter headers used different part numbers. | Linked the exact filenames and aligned chapter titles, status and all 13 part assignments with the curriculum. |
+| 26 chapters lacked a link to the preceding chapter and nine lacked a link to the following chapter. | Added a navigation row to every chapter and linked plain-text next-chapter headings. |
+| Several subjects recur at different depths. | Added paired reading guidance for 11 and 19 (TTL), 13 and 20 (invalidation), and 21 and 27 (batching). |
+| The old validator attempted to load a retired Chapter 06 file. | Updated it to audit the current inventory and optionally execute the Chapter 12 in-memory simulation. |
+| Some warnings displayed whole-database flush commands as copyable examples. | Moved the warnings into prose. Review target identity and ownership before any cleanup. |
 
-## Fixes
+## Verification record
 
-| Area | Finding | Change |
-|---|---|---|
-| Cache-aside | Valid JSON could have an incompatible payload shape | Validate product ID, name, and numeric price before returning a hit |
-| Restore lab | Expiring marker could disappear before recovery verification | Use a disposable persistent marker and explicit cleanup in both databases |
-| Slowlog | Standalone client attribution fields were not explicitly distinguished | Document Enterprise omission of client IP, port, and name |
-| Navigation | Tutorial 12 still referred to an absent administrator series | Link the existing administration track |
+- Verified 80 sequential chapter files, 8,445 numbered sections, all master entries, both directions of adjacent navigation and the local section links. Checked that each chapter has references.
+- Compiled 127 Python examples, checked 409 Bash blocks with Bash syntax mode, and parsed 20 JSON and 12 YAML blocks. Syntax checks cannot establish runtime behavior.
+- Ran the Chapter 12 offline lab, including the eight-worker burst, source coalescing, failed reads and writes, malformed cache entries and invalidation failure.
+- Screened 432 distinct external chapter links. Four Redis FAQ URLs matched the vendor's indexed results but direct retrieval was inconclusive. These concern shard reduction, resharding, CLUSTER KEYSLOT and WAIT in Chapters 05, 07 and 08. This is a destination check, not a fresh technical review of every source or fragment.
+- Built a strict Material for MkDocs preview with 80 chapters and four guide pages. Checked rendered local links and anchors separately from the Markdown checks.
 
-## Offline behavior checks
+## Reproduce locally
 
-- Miss populates the cache; a hit avoids another source read.
-- Source update plus invalidation reloads the new value.
-- Expiration triggers reload.
-- Invalid JSON, null, array, wrong product ID, and boolean price trigger source fallback.
-- Cache read failure and write failure preserve the source result.
-- Missing source records are not cached.
-- Source errors propagate.
-- Tutorial 12's actual assertions pass using virtual time and a simulated outage.
-
-## Run the offline check
-
-From the repository root:
+From the repository root, use Python 3.12. The basic audit needs only the standard library. The extended checks require Bash and PyYAML. The optional cache lab executes code extracted from a trusted checkout. It uses an in-memory model.
 
 ```bash
 python redis-enterprise/tools/validate_tutorials.py
+python redis-enterprise/tools/validate_tutorials.py --extended --cache-lab
 ```
 
-No additional package, server, credentials, or network is required.
+For the preview, install mkdocs-material==9.6.23 in an isolated environment. Choose a new output directory outside the track. The preview nests headings below each chapter title and leaves source files unchanged.
 
-## Production review findings
+```bash
+python redis-enterprise/tools/build_preview.py redis-preview
+python -m http.server 8000 --bind 127.0.0.1 --directory redis-preview
+```
 
-| Track | Reviewed guidance | Remaining acceptance evidence |
-|---|---|---|
-| 01–12 Application caching | TTL, schema, invalidation races, bounded workload/fallback, stampede controls | Actual client/TLS compatibility, concurrency, source protection, freshness behavior |
-| 13–20 Administration | Managed configuration, failure domains, staging changes, backup restore, supported upgrade paths | Exact deployed version and topology, failover, restore, rotation, maintenance rehearsal |
-| 21–23 Operations | Metric scope, version-specific monitoring, sensitive evidence, targeted mitigation | Actual scrape coverage, metric units, dashboards, alert delivery and incident exercise |
+## Release decision
 
-The administration instructions deliberately use release-specific vendor workflows rather than generic destructive commands. Site-specific command sequences must be reviewed against the deployed platform and change process.
+**Ready for editorial review. Publication remains pending.** The shared Pages workflow does not currently stage this track. Before publication, approve the release, add the Redis build and entry link to the shared site, verify all existing track routes and check the deployed Redis chapter links. No deployment or production sign-off is part of this audit.
 
-## Live validation — pending
-
-No Redis server, redis-cli, redis-py installation, or user-supplied test endpoint was available in this execution environment. Offline simulation does not validate Enterprise proxy semantics, TLS/authentication, the client library runtime, sharding, persistence, backup artifacts, failover, performance, or actual alert delivery.
-
-Required staging information: product/deployment type, platform and database versions, endpoint/network access, trusted certificates, scoped test identity supplied securely, and permission/scope for staging exercises. Do not place credentials in the repository.
-
-Run read/write and TLS tests first. Perform failover, restore, rotation and upgrade rehearsals only in an appropriately isolated staging environment. Record actual timestamps, versions, results, latency, and recovery time.
-
-## Status decision
-
-All tutorials remain Draft. Offline review is complete; live validation and environment-specific production acceptance are pending. No tutorial is declared canonical or production-ready on simulated evidence.
-
-## Advanced extension — 2026-10-04
-
-Tutorials 24–36 were added for the agreed advanced scope. Offline validation now parses eight Python blocks and checks all relative links/fences. Existing cache-aside and capstone simulations remain unchanged. Advanced transaction, stream, Search, client pool and platform labs were not executed. Full technical review, deployed-version compatibility and live acceptance remain pending for the new track. See Tutorial 36 for the evidence matrix.
-
+Live Redis Software, client authentication, Operator reconciliation, fault injection, failover, restore, workload and regional recovery tests remain separate. This audit did not execute PowerShell, Lua, Redis commands or PromQL against live services. Use Chapter 80 to track evidence for a specific deployment.

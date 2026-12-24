@@ -1,8 +1,12 @@
-# Chapter 21 --- Redis Pipelining, Batching & Round-Trip Optimization
+# Chapter 21 — Redis Pipelining, Batching & Round-Trip Optimization
 
-**Status:** Canonical\
+[← Previous · 20](20-redis-cache-invalidation-consistency-change-propagation.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 22 →](22-redis-transactions-watch-atomic-update-patterns.md)
+
+Focus on round trips and bounded batch size. Continue to [Chapter 27](27-redis-pipelining-batching-high-throughput-command-engineering.md) for producer backpressure and throughput under load.
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 2 --- Caching & Application Engineering\
+**Part:** Part 3 — Application Reliability & Command Engineering\
 **Level:** Intermediate → Production Redis Performance Engineering\
 **Audience:** Developers, SREs, DBREs, Platform Engineers, Redis
 Administrators\

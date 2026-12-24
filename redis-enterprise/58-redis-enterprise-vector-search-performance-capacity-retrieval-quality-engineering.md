@@ -1,8 +1,10 @@
-# Chapter 58 --- Redis Enterprise Vector Search Performance, Capacity & Retrieval Quality Engineering
+# Chapter 58 — Redis Enterprise Vector Search Performance, Capacity & Retrieval Quality Engineering
 
-**Status:** Content reviewed, live performance qualification pending\
+[← Previous · 57](57-redis-enterprise-vector-search-embeddings-semantic-retrieval-engineering.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 59 →](59-redis-enterprise-modules-capabilities-lifecycle-compatibility-engineering.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 10 --- Migration, Data Services & Advanced Capabilities\
+**Part:** Part 10 — Migration, Data Services & Advanced Capabilities\
 **Level:** Advanced → Production Vector Performance Engineering\
 **Audience:** AI Engineers, SREs, DBREs, Platform Engineers, Redis
 Administrators, Performance Engineers, Application Architects\

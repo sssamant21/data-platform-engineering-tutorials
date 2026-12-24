@@ -1,6 +1,8 @@
 # Chapter 69 — Redis Enterprise Advanced Memory Forensics, Fragmentation & Allocator Engineering
 
-**Status:** Draft for content review, live validation pending\
+[← Previous · 68](68-redis-enterprise-multi-cluster-multi-environment-platform-standards.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 70 →](70-redis-enterprise-command-complexity-slowlog-latency-forensics.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
 **Part:** Part 12 — Advanced Operations, FinOps & Resilience\
 **Level:** Advanced → Memory Internals, Incident Forensics & Capacity

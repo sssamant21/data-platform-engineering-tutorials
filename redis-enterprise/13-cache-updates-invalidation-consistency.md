@@ -1,8 +1,12 @@
-# Chapter 13 --- Cache Updates, Invalidation & Consistency
+# Chapter 13 — Cache Updates, Invalidation & Consistency
 
-**Status:** Documentation reviewed — live acceptance pending\
+[← Previous · 12](12-cache-aside-pattern.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 14 →](14-write-through-write-behind-read-through-patterns.md)
+
+Focus on cache update ordering and stale reads. Continue to [Chapter 20](20-redis-cache-invalidation-consistency-change-propagation.md) for duplicate events, replay and out-of-order delivery.
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 2 --- Caching & Application Engineering\
+**Part:** Part 2 — Caching & Application Engineering\
 **Level:** Intermediate → Production Cache Engineering\
 **Prerequisites:** [Chapter 02 — secure connections](02-connecting-to-redis-enterprise-clients-endpoints-tls-connection-management.md), [Chapter 11 — TTL and freshness](11-ttl-expiration-cache-freshness-engineering.md), [Chapter 12 — cache-aside](12-cache-aside-pattern.md).\
 **Audience:** Developers, SREs, DBREs, Platform Engineers, Redis

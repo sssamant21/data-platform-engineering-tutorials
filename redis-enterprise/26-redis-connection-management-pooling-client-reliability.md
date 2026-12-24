@@ -1,8 +1,10 @@
-# Chapter 26 --- Redis Connection Management, Pooling & Client Reliability
+# Chapter 26 — Redis Connection Management, Pooling & Client Reliability
 
-**Status:** Documentation reviewed — live validation pending\
+[← Previous · 25](25-redis-rate-limiting-quotas-traffic-protection.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 27 →](27-redis-pipelining-batching-high-throughput-command-engineering.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 2 --- Caching & Application Engineering\
+**Part:** Part 3 — Application Reliability & Command Engineering\
 **Level:** Intermediate → Production Redis Client Reliability
 Engineering\
 **Audience:** Developers, SREs, DBREs, Platform Engineers, Redis
@@ -1526,8 +1528,7 @@ Continue to [Chapter 27 — Redis Pipelining, Batching & High-Throughput Command
 
 # Next Chapter
 
-**Chapter 27 --- Redis Pipelining, Batching & High-Throughput Command
-Engineering**
+[Chapter 27 — Redis Pipelining, Batching & High-Throughput Command Engineering](27-redis-pipelining-batching-high-throughput-command-engineering.md)
 
 Chapter 27 will cover:
 

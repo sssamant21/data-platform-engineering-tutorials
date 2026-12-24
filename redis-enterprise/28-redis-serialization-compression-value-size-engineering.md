@@ -1,8 +1,10 @@
-# Chapter 28 --- Redis Serialization, Compression & Value-Size Engineering
+# Chapter 28 — Redis Serialization, Compression & Value-Size Engineering
 
-**Status:** Documentation reviewed — live validation pending\
+[← Previous · 27](27-redis-pipelining-batching-high-throughput-command-engineering.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 29 →](29-redis-key-naming-namespaces-keyspace-design.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 2 --- Caching & Application Engineering\
+**Part:** Part 3 — Application Reliability & Command Engineering\
 **Level:** Intermediate → Production Data Representation Engineering\
 **Audience:** Developers, SREs, DBREs, Platform Engineers, Redis
 Administrators\
@@ -1519,7 +1521,7 @@ Continue to [Chapter 29 — Redis Key Naming, Namespaces & Keyspace Design](29-r
 
 # Next Chapter
 
-**Chapter 29 --- Redis Key Naming, Namespaces & Keyspace Design**
+[Chapter 29 — Redis Key Naming, Namespaces & Keyspace Design](29-redis-key-naming-namespaces-keyspace-design.md)
 
 Chapter 29 will cover:
 

@@ -1,9 +1,10 @@
 # Chapter 62 — Redis Enterprise REC, REDB, RERC & REAADB Resource Administration
 
-**Status:** Draft for content review, live validation pending\
+[← Previous · 61](61-redis-enterprise-kubernetes-operator-architecture-reconciliation.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 63 →](63-redis-enterprise-kubernetes-storage-networking-failure-engineering.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 11 — Advanced Kubernetes, Active-Active & Platform
-Engineering\
+**Part:** Part 11 — Advanced Kubernetes, Active-Active & Platform Engineering\
 **Level:** Advanced → Production Kubernetes Resource Administration\
 **Audience:** SREs, DBREs, Platform Engineers, Kubernetes
 Administrators, Redis Administrators, GitOps Engineers\

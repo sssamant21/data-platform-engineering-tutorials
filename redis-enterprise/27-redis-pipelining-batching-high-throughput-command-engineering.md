@@ -1,8 +1,12 @@
-# Chapter 27 --- Redis Pipelining, Batching & High-Throughput Command Engineering
+# Chapter 27 — Redis Pipelining, Batching & High-Throughput Command Engineering
 
-**Status:** Documentation reviewed — live validation pending\
+[← Previous · 26](26-redis-connection-management-pooling-client-reliability.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 28 →](28-redis-serialization-compression-value-size-engineering.md)
+
+Build on [Chapter 21](21-redis-pipelining-batching-round-trip-optimization.md) (round trips and bounded batch size). This chapter covers producer backpressure and throughput under load.
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 2 --- Caching & Application Engineering\
+**Part:** Part 3 — Application Reliability & Command Engineering\
 **Level:** Intermediate → Production Redis Throughput Engineering\
 **Audience:** Developers, SREs, DBREs, Platform Engineers, Redis
 Administrators\
@@ -1569,8 +1573,7 @@ Continue to [Chapter 28 — Redis Serialization, Compression & Value-Size Engine
 
 # Next Chapter
 
-**Chapter 28 --- Redis Serialization, Compression & Value-Size
-Engineering**
+[Chapter 28 — Redis Serialization, Compression & Value-Size Engineering](28-redis-serialization-compression-value-size-engineering.md)
 
 Chapter 28 will cover:
 

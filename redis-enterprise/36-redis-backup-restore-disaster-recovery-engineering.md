@@ -1,8 +1,10 @@
-# Chapter 36 --- Redis Backup, Restore & Disaster Recovery Engineering
+# Chapter 36 — Redis Backup, Restore & Disaster Recovery Engineering
 
-**Status:** Documentation reviewed — live validation pending\
+[← Previous · 35](35-redis-replication-high-availability-failover-engineering.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 37 →](37-redis-enterprise-active-active-geo-distribution-multi-region-engineering.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 4 --- Persistence, Availability & Data Protection\
+**Part:** Part 4 — Messaging, Persistence, HA & Geo\
 **Level:** Advanced → Production Data Protection & Disaster Recovery
 Engineering\
 **Audience:** SREs, DBREs, Platform Engineers, Redis Administrators,
@@ -1861,8 +1863,7 @@ Match these official Redis references to the deployed release. Check the storage
 
 # Next Chapter
 
-**Chapter 37 --- Redis Enterprise Active-Active, Geo-Distribution &
-Multi-Region Engineering**
+[Chapter 37 — Redis Enterprise Active-Active, Geo-Distribution & Multi-Region Engineering](37-redis-enterprise-active-active-geo-distribution-multi-region-engineering.md)
 
 Chapter 37 will cover:
 

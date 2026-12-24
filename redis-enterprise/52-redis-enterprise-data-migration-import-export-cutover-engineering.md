@@ -1,8 +1,10 @@
-# Chapter 52 --- Redis Enterprise Data Migration, Import/Export & Cutover Engineering
+# Chapter 52 — Redis Enterprise Data Migration, Import/Export & Cutover Engineering
 
-**Status:** Documentation reviewed — live migration rehearsal pending\
+[← Previous · 51](51-redis-enterprise-end-to-end-production-engineering-project.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 53 →](53-redis-enterprise-client-sdk-compatibility-application-integration-engineering.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 10 --- Migration, Data Services & Advanced Capabilities\
+**Part:** Part 10 — Migration, Data Services & Advanced Capabilities\
 **Level:** Advanced → Production Migration Engineering\
 **Audience:** SREs, DBREs, Platform Engineers, Redis Administrators,
 Application Owners, Migration Engineers\

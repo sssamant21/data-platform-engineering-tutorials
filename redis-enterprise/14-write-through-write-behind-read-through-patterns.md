@@ -1,8 +1,10 @@
-# Chapter 14 --- Write-Through, Write-Behind & Read-Through Patterns
+# Chapter 14 — Write-Through, Write-Behind & Read-Through Patterns
 
-**Status:** Documentation reviewed — live acceptance pending\
+[← Previous · 13](13-cache-updates-invalidation-consistency.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 15 →](15-cache-stampede-thundering-herd-source-protection.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 2 --- Caching & Application Engineering\
+**Part:** Part 2 — Caching & Application Engineering\
 **Level:** Intermediate → Production Cache Engineering\
 **Prerequisites:** [Chapter 02 — secure connections](02-connecting-to-redis-enterprise-clients-endpoints-tls-connection-management.md), [Chapter 11 — TTL and freshness](11-ttl-expiration-cache-freshness-engineering.md), [Chapter 12 — cache-aside](12-cache-aside-pattern.md), [Chapter 13 — invalidation and consistency](13-cache-updates-invalidation-consistency.md).\
 **Audience:** Developers, SREs, DBREs, Platform Engineers, Redis

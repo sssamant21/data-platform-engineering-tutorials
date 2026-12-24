@@ -1,7 +1,10 @@
-# Chapter 01 --- Redis Enterprise Fundamentals & Architecture
+# Chapter 01 — Redis Enterprise Fundamentals & Architecture
 
-**Status:** Documentation reviewed — live acceptance pending\
+[Curriculum](MASTER-LAYOUT.md) · [Next · 02 →](02-connecting-to-redis-enterprise-clients-endpoints-tls-connection-management.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
+**Part:** Part 1 — Foundations & Architecture\
 **Level:** Foundation → Production Operations\
 **Audience:** SREs, DBREs, Platform Engineers, Redis Administrators,
 Developers\
@@ -932,14 +935,7 @@ If production access is unavoidable:
 -   do not change replication
 -   do not flush the database
 
-Never run:
-
-``` redis
-FLUSHALL
-FLUSHDB
-```
-
-as part of this tutorial.
+Never run `FLUSHDB` or `FLUSHALL` as part of this tutorial.
 
 ------------------------------------------------------------------------
 

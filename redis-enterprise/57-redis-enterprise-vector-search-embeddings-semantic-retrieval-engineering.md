@@ -1,8 +1,10 @@
-# Chapter 57 --- Redis Enterprise Vector Search, Embeddings & Semantic Retrieval Engineering
+# Chapter 57 — Redis Enterprise Vector Search, Embeddings & Semantic Retrieval Engineering
 
-**Status:** Content reviewed, live vector search validation pending\
+[← Previous · 56](56-redis-enterprise-search-query-architecture-indexing-operations.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 58 →](58-redis-enterprise-vector-search-performance-capacity-retrieval-quality-engineering.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 10 --- Migration, Data Services & Advanced Capabilities\
+**Part:** Part 10 — Migration, Data Services & Advanced Capabilities\
 **Level:** Advanced → AI Retrieval / Production Search Engineering\
 **Audience:** AI Engineers, Developers, SREs, DBREs, Platform Engineers,
 Redis Administrators, Application Architects\

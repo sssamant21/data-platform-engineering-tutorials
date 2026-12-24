@@ -1,8 +1,10 @@
-# Chapter 60 --- Redis Enterprise Auto Tiering / Flex Architecture & Operations
+# Chapter 60 — Redis Enterprise Auto Tiering / Flex Architecture & Operations
 
-**Status:** Content reviewed, live tiering validation pending\
+[← Previous · 59](59-redis-enterprise-modules-capabilities-lifecycle-compatibility-engineering.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 61 →](61-redis-enterprise-kubernetes-operator-architecture-reconciliation.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 10 --- Migration, Data Services & Advanced Capabilities\
+**Part:** Part 10 — Migration, Data Services & Advanced Capabilities\
 **Level:** Advanced → Production Infrastructure & Capacity Engineering\
 **Audience:** SREs, DBREs, Platform Engineers, Redis Administrators,
 Cloud Engineers, Performance Engineers, Application Architects\

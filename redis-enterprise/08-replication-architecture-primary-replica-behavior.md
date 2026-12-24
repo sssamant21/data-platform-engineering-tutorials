@@ -1,7 +1,10 @@
-# Chapter 08 --- Replication Architecture & Primary/Replica Behavior
+# Chapter 08 — Replication Architecture & Primary/Replica Behavior
 
-**Status:** Documentation reviewed — live acceptance pending\
+[← Previous · 07](07-hash-slots-key-distribution-sharding-internals.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 09 →](09-redis-enterprise-administration-interfaces-ui-rladmin-rest-api.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
+**Part:** Part 1 — Foundations & Architecture\
 **Level:** Foundation → Production High Availability\
 **Audience:** Redis Administrators, SREs, DBREs, Platform Engineers,
 Developers\
@@ -832,7 +835,7 @@ Capture current output and UTC report timestamp. Master/slave are legacy field n
 
 ## 38. Lab 3 --- Pair Primary and Replica
 
-Use [Chapter 06, Section 42](06-redis-enterprise-nodes-shards-proxies-placement.md#42-lab-5-----pair-primaries-and-replicas) as the read-only candidate-pair workflow (or manually join on database UID and assigned slot range for a stable topology).
+Use [Chapter 06, Section 42](06-redis-enterprise-nodes-shards-proxies-placement.md#42-lab-5-pair-primaries-and-replicas) as the read-only candidate-pair workflow (or manually join on database UID and assigned slot range for a stable topology).
 
 | Slot range / partition | Primary UID/node | Replica UID/node | Role/status | Sync evidence |
 | --- | --- | --- | --- | --- |

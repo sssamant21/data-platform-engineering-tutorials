@@ -1,8 +1,10 @@
-# Chapter 34 --- Redis Persistence: RDB, AOF & Durability Engineering
+# Chapter 34 — Redis Persistence: RDB, AOF & Durability Engineering
 
-**Status:** Documentation reviewed — live validation pending\
+[← Previous · 33](33-redis-streams-reliability-retry-dlq-recovery-engineering.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 35 →](35-redis-replication-high-availability-failover-engineering.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 4 --- Persistence, Availability & Data Protection\
+**Part:** Part 4 — Messaging, Persistence, HA & Geo\
 **Level:** Intermediate → Production Redis Durability Engineering\
 **Audience:** Developers, SREs, DBREs, Platform Engineers, Redis
 Administrators\
@@ -1568,8 +1570,7 @@ Match the documentation to the installed release and record any differences.
 
 # Next Chapter
 
-**Chapter 35 --- Redis Replication, High Availability & Failover
-Engineering**
+[Chapter 35 — Redis Replication, High Availability & Failover Engineering](35-redis-replication-high-availability-failover-engineering.md)
 
 Chapter 35 will cover:
 

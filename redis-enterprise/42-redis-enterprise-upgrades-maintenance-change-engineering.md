@@ -1,8 +1,10 @@
-# Chapter 42 --- Redis Enterprise Upgrades, Maintenance & Change Engineering
+# Chapter 42 — Redis Enterprise Upgrades, Maintenance & Change Engineering
 
-**Status:** Documentation reviewed — live upgrade validation pending\
+[← Previous · 41](41-redis-enterprise-capacity-planning-scaling-resource-engineering.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 43 →](43-redis-enterprise-automation-api-cli-iac-engineering.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 6 --- Observability, Reliability & Production Operations\
+**Part:** Part 6 — Observability, Reliability, Change & Governance\
 **Level:** Advanced → Production Change Engineering\
 **Audience:** SREs, DBREs, Platform Engineers, Redis Administrators\
 **Lab type:** Upgrade-path validation, compatibility review, recovery readiness, N-1 prechecks, rolling maintenance, reconnect testing, rollback planning, failure injection, runbooks, and production acceptance
@@ -388,4 +390,4 @@ Use the release selector and installation method that match the deployment. Reco
 
 # Next Chapter
 
-**Chapter 43 — Redis Enterprise Automation, APIs, CLI & Infrastructure-as-Code Engineering**
+[Chapter 43 — Redis Enterprise Automation, APIs, CLI & Infrastructure-as-Code Engineering](43-redis-enterprise-automation-api-cli-iac-engineering.md)

@@ -1,9 +1,10 @@
 # Chapter 65 — Redis Enterprise Active-Active CRDT Semantics & Conflict Engineering
 
-**Status:** Draft for content review, live validation pending\
+[← Previous · 64](64-redis-enterprise-kubernetes-upgrade-backup-recovery-operations.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 66 →](66-redis-enterprise-active-active-operations-monitoring-failure-recovery.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 11 — Advanced Kubernetes, Active-Active & Platform
-Engineering\
+**Part:** Part 11 — Advanced Kubernetes, Active-Active & Platform Engineering\
 **Level:** Advanced → Multi-Region Data Semantics & Conflict
 Engineering\
 **Audience:** SREs, DBREs, Platform Engineers, Redis Administrators,

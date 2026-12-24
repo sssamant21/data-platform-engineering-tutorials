@@ -1,5 +1,7 @@
 # Chapter 79 — Redis Enterprise Incident, Recovery & Resilience Game-Day Project
 
+[← Previous · 78](78-redis-enterprise-kubernetes-production-operations-project.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 80 →](80-redis-enterprise-final-production-readiness-acceptance-project.md)
+
 **Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
 **Part:** Part 13 — Production Projects & Final Acceptance\

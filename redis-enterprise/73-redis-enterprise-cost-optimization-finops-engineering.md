@@ -1,5 +1,7 @@
 # Chapter 73 — Redis Enterprise Cost Optimization & FinOps Engineering
 
+[← Previous · 72](72-redis-enterprise-shard-rebalancing-resharding-placement-operations.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 74 →](74-redis-enterprise-configuration-drift-compliance-audit-automation.md)
+
 **Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
 **Part:** Part 12 — Advanced Operations, FinOps & Resilience\

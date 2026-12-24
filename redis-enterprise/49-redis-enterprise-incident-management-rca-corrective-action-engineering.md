@@ -1,8 +1,10 @@
-# Chapter 49 --- Redis Enterprise Incident Management, RCA & Corrective Action Engineering
+# Chapter 49 — Redis Enterprise Incident Management, RCA & Corrective Action Engineering
 
-**Status:** Documentation reviewed — live incident drills pending\
+[← Previous · 48](48-redis-enterprise-production-readiness-operational-acceptance-go-live-engineering.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 50 →](50-redis-enterprise-sre-runbooks-day2-production-operations-handbook.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 8 --- Production Operations, Governance & Reliability\
+**Part:** Part 8 — Production Operations\
 **Level:** Advanced → Production Incident & Reliability Engineering\
 **Audience:** SREs, DBREs, Platform Engineers, Redis Administrators,
 Application Owners, Incident Commanders, Reliability Leaders\

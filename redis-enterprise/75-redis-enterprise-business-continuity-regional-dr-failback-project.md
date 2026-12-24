@@ -1,5 +1,7 @@
 # Chapter 75 — Redis Enterprise Business Continuity, Regional DR & Failback Project
 
+[← Previous · 74](74-redis-enterprise-configuration-drift-compliance-audit-automation.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 76 →](76-redis-enterprise-performance-capacity-engineering-project.md)
+
 **Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
 **Part:** Part 12 — Advanced Operations, FinOps & Resilience\

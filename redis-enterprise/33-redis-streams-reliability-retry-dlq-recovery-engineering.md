@@ -1,8 +1,10 @@
-# Chapter 33 --- Redis Streams Reliability, Retry, DLQ & Recovery Engineering
+# Chapter 33 — Redis Streams Reliability, Retry, DLQ & Recovery Engineering
 
-**Status:** Documentation reviewed — live validation pending\
+[← Previous · 32](32-redis-streams-consumer-groups-durable-event-processing.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 34 →](34-redis-persistence-rdb-aof-durability-engineering.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 3 --- Messaging, Streaming & Event-Driven Engineering\
+**Part:** Part 4 — Messaging, Persistence, HA & Geo\
 **Level:** Advanced → Production Stream Reliability Engineering\
 **Audience:** Developers, SREs, DBREs, Platform Engineers, Redis
 Administrators\
@@ -1795,7 +1797,7 @@ Continue to [Chapter 34 — Redis Persistence, RDB, AOF & Durability Engineering
 
 # Next Chapter
 
-**Chapter 34 --- Redis Persistence: RDB, AOF & Durability Engineering**
+[Chapter 34 — Redis Persistence: RDB, AOF & Durability Engineering](34-redis-persistence-rdb-aof-durability-engineering.md)
 
 Chapter 34 will cover:
 

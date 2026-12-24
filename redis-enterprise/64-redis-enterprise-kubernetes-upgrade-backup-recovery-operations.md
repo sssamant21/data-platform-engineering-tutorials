@@ -1,9 +1,10 @@
 # Chapter 64 — Redis Enterprise Kubernetes Upgrade, Backup & Recovery Operations
 
-**Status:** Draft for content review, live validation pending\
+[← Previous · 63](63-redis-enterprise-kubernetes-storage-networking-failure-engineering.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 65 →](65-redis-enterprise-active-active-crdt-semantics-conflict-engineering.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 11 — Advanced Kubernetes, Active-Active & Platform
-Engineering\
+**Part:** Part 11 — Advanced Kubernetes, Active-Active & Platform Engineering\
 **Level:** Advanced → Production Lifecycle, Backup & Recovery
 Engineering\
 **Audience:** SREs, DBREs, Platform Engineers, Kubernetes

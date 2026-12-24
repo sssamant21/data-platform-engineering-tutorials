@@ -1,8 +1,10 @@
-# Chapter 15 --- Cache Stampede, Thundering Herd & Source Protection
+# Chapter 15 — Cache Stampede, Thundering Herd & Source Protection
 
-**Status:** Canonical\
+[← Previous · 14](14-write-through-write-behind-read-through-patterns.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 16 →](16-cache-warming-refresh-ahead-cold-start-engineering.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 2 --- Caching & Application Engineering\
+**Part:** Part 2 — Caching & Application Engineering\
 **Level:** Intermediate → Production Cache Reliability Engineering\
 **Audience:** Developers, SREs, DBREs, Platform Engineers, Redis
 Administrators\
@@ -1436,10 +1438,7 @@ A lease is not exactly-once. Check TTL expiry, eviction/failover, unknown NX res
 
 Do not use these as routine production troubleshooting actions:
 
-``` text
-FLUSHDB
-FLUSHALL
-```
+`FLUSHDB` and `FLUSHALL`
 
 A warm cache can become cold instantly, transferring traffic to the
 source.

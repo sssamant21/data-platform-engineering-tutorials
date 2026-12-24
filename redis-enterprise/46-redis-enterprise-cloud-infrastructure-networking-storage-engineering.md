@@ -1,8 +1,10 @@
-# Chapter 46 --- Redis Enterprise Cloud Infrastructure, Networking & Storage Engineering
+# Chapter 46 — Redis Enterprise Cloud Infrastructure, Networking & Storage Engineering
 
-**Status:** Documentation reviewed — cloud and Redis drills pending\
+[← Previous · 45](45-redis-enterprise-kubernetes-operations-scheduling-platform-engineering.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 47 →](47-redis-enterprise-database-lifecycle-provisioning-configuration-engineering.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 7 --- Platform, Kubernetes & Cloud Operations\
+**Part:** Part 7 — Platform, Cloud & Database Service Operations\
 **Level:** Advanced → Production Cloud Infrastructure Engineering\
 **Audience:** SREs, DBREs, Platform Engineers, Cloud Engineers, Redis
 Administrators\

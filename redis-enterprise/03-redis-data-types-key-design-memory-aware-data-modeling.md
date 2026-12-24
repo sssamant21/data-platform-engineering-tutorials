@@ -1,7 +1,10 @@
-# Chapter 03 --- Redis Data Types, Key Design & Memory-Aware Data Modeling
+# Chapter 03 — Redis Data Types, Key Design & Memory-Aware Data Modeling
 
-**Status:** Documentation reviewed — live acceptance pending\
+[← Previous · 02](02-connecting-to-redis-enterprise-clients-endpoints-tls-connection-management.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 04 →](04-redis-commands-command-semantics-safe-operations.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
+**Part:** Part 1 — Foundations & Architecture\
 **Level:** Foundation → Production Engineering\
 **Audience:** Developers, SREs, DBREs, Platform Engineers, Redis
 Administrators\

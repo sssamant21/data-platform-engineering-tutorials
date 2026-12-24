@@ -1,137 +1,115 @@
-#!/usr/bin/env python3
-"""Offline tutorial checks. No Redis connection or Enterprise validation."""
-import ast
+"""Offline audit for the Redis Enterprise track. Python 3.10+."""
+import argparse
+import collections
 import json
-import logging
 from pathlib import Path
-import random
 import re
-from types import SimpleNamespace
+import subprocess
+import sys
+import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-files = {p.name: p.read_text(encoding="utf-8") for p in ROOT.glob("*.md")}
-python_blocks = 0
-for name, content in files.items():
-    if content.count("```") % 2:
-        raise AssertionError(f"Unbalanced fences: {name}")
-    for target in re.findall(r"\]\(([^)]+)\)", content):
-        if "://" not in target and not target.startswith("#"):
-            assert (ROOT / target.split("#")[0]).exists(), (name, target)
-    for snippet in re.findall(r"```python\n(.*?)\n```", content, re.S):
-        ast.parse(snippet, filename=name)
-        python_blocks += 1
+BLOCK = re.compile(r"^``` *(\w*) *\n(.*?)^``` *$", re.M | re.S)
+LINK = re.compile(r"\]\(([^)]+)\)")
+CHAPTERS = sorted(ROOT.glob("[0-9][0-9]-*.md"))
 
-class RedisError(Exception):
-    pass
 
-class Cache:
-    def __init__(self):
-        self.values = {}
-        self.clock = 0
-        self.read_error = False
-        self.write_error = False
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
 
-    def get(self, key):
-        if self.read_error:
-            raise RedisError("read unavailable")
-        entry = self.values.get(key)
-        if entry is None:
-            return None
-        value, deadline = entry
-        if deadline <= self.clock:
-            del self.values[key]
-            return None
-        return value
 
-    def set(self, key, value, ex):
-        if self.write_error:
-            raise RedisError("write unavailable")
-        self.values[key] = (value, self.clock + ex)
-        return True
+def audit(extended=False):
+    if extended:
+        import yaml
 
-    def ttl(self, key):
-        if self.get(key) is None:
-            return -2
-        return int(self.values[key][1] - self.clock)
+    require([int(p.name[:2]) for p in CHAPTERS] == list(range(1, 81)), "Chapter sequence")
+    docs = {p.name: p.read_text(encoding="utf-8") for p in ROOT.glob("*.md")}
+    layout = docs["MASTER-LAYOUT.md"]
+    groups = re.split(r"^## (Part \d+ — .+)$", layout, flags=re.M)
+    require(len(groups) == 27, "Expected 13 curriculum parts")
+    entries = []
+    for i in range(1, len(groups), 2):
+        part = groups[i]
+        require(part.startswith(f"Part {i//2 + 1} — "), part)
+        for number, title, target in re.findall(
+                r"^\| (\d\d) \| \[(.+?)\]\((.+?)\) \| Reviewed \|$", groups[i+1], re.M):
+            entries.append((part, number, title, target))
+    require(len(entries) == 80, "Curriculum rows")
+    counts = collections.Counter()
+    sections = local = 0
+    external = set()
+    for name, doc in docs.items():
+        prose = BLOCK.sub("", doc)
+        require("```" not in prose, f"Unmatched fence in {name}")
+        for link in LINK.findall(prose):
+            if link.startswith(("https://", "http://")):
+                if name[:2].isdigit():
+                    external.add(link)
+                continue
+            file, _, fragment = link.partition("#")
+            target = (ROOT / (file or name)).resolve()
+            require(target.parent == ROOT and target.name in docs, f"{name} -> {link}")
+            if fragment:
+                headings = re.findall(r"^#+ (.+)$", BLOCK.sub("", docs[target.name]), re.M)
+                ids = {re.sub(r"[^\w -]", "", h.lower()).replace(" ", "-") for h in headings}
+                require(fragment in ids, f"{name} -> {link}")
+            local += 1
 
-    def expire(self, key, seconds):
-        if self.get(key) is None:
-            return False
-        self.values[key] = (self.values[key][0], self.clock + seconds)
-        return True
+    for i, (path, entry) in enumerate(zip(CHAPTERS, entries)):
+        part, number, title, target = entry
+        doc = docs[path.name]
+        prose = BLOCK.sub("", doc)
+        require(target == path.name and number == path.name[:2], target)
+        require(doc.splitlines()[0] == f"# Chapter {number} — {title}", title)
+        require(f"**Part:** {part}"+chr(92)+"\n" in doc, f"{number} part")
+        require("**Status:** Static review complete, live validation pending" in doc, number)
+        links = LINK.findall(prose.splitlines()[2])
+        neighbors = [p.name for j, p in enumerate(CHAPTERS) if abs(i-j) == 1]
+        require(set(neighbors + ["MASTER-LAYOUT.md"]) <= set(links), f"{number} navigation")
+        nums = list(map(int, re.findall(r"^#+ (\d+)\. ", prose, re.M)))
+        require(nums and nums == list(range(1, len(nums)+1)), f"{number} sections")
+        sections += len(nums)
+        require("references" in prose.lower() and "](https://" in prose, f"{number} sources")
+        for language, code in BLOCK.findall(doc):
+            counts[language] += 1
+            if language in {"redis", "bash", "powershell", "lua", "python"}:
+                require(not re.search(r"(?im)^\s*flush(?:all|db)\b", code), f"{number} flush")
+            if language == "python":
+                compile(code, path.name, "exec")
+            elif language == "json":
+                json.loads(code)
+            elif extended and language == "bash":
+                subprocess.run(["bash", "-n"], input=code, text=True, check=True)
+            elif extended and language == "yaml":
+                list(yaml.safe_load_all(code))
+    print(f"80 chapters, 13 parts, {sections} sections, {local} local links, "
+          f"{len(external)} distinct external chapter links (count only)")
+    print("Fence inventory:", dict(sorted(counts.items())))
+    print("Checked structure, navigation, Python compilation and JSON parsing.")
+    if extended:
+        print("Checked Bash syntax and YAML parsing.")
 
-    def delete(self, key):
-        return int(self.values.pop(key, None) is not None)
 
-snippet = re.findall(r"```python\n(.*?)\n```",
-                     files["06-implementing-cache-aside.md"], re.S)[0]
-tree = ast.parse(snippet)
-fn = next(n for n in tree.body
-          if isinstance(n, ast.FunctionDef) and n.name == "get_product")
-cache = Cache()
-namespace = dict(cache=cache, json=json, random=random,
-                 logger=logging.getLogger("offline-review"),
-                 redis=SimpleNamespace(exceptions=SimpleNamespace(RedisError=RedisError)))
-exec(compile(ast.Module(body=[fn], type_ignores=[]), "<tutorial06>", "exec"), namespace)
-get_product = namespace["get_product"]
-source = {"id": 1001, "name": "Keyboard", "price": 49.99}
-reads = 0
-key = "tutorial:catalog:product:1001:v1"
+def cache_lab():
+    """Only run on a trusted checkout. Executes two reviewed Chapter 12 examples."""
+    doc = CHAPTERS[11].read_text(encoding="utf-8")
+    with tempfile.TemporaryDirectory() as tmp:
+        for section, filename, marker in [(38, "cache_aside.py", "class CacheAside:"),
+                                          (49, "cache_lab.py", "def run_offline():")]:
+            body = re.split(rf"^## {section}\. ", doc, flags=re.M)[1]
+            body = re.split(r"^##? ", body, flags=re.M)[0]
+            snippets = [s for lang, s in BLOCK.findall(body) if lang == "python"]
+            require(len(snippets) == 1 and marker in snippets[0], filename)
+            (Path(tmp) / filename).write_text(snippets[0], encoding="utf-8")
+        subprocess.run([sys.executable, "-ES", "cache_lab.py"], cwd=tmp, timeout=30, check=True)
 
-def fetch(product_id):
-    global reads
-    reads += 1
-    return dict(source)
 
-assert get_product(1001, fetch) == source and reads == 1
-assert get_product(1001, fetch) == source and reads == 1
-source["price"] = 44.99
-cache.delete(key)
-assert get_product(1001, fetch)["price"] == 44.99 and reads == 2
-cache.clock += 301
-assert get_product(1001, fetch) == source and reads == 3
-for invalid in ("{broken", "null", "[]", '{"id":1002,"name":"Wrong","price":1}',
-                '{"id":1001,"name":"Demo","price":true}'):
-    cache.set(key, invalid, ex=300)
-    before = reads
-    assert get_product(1001, fetch) == source and reads == before + 1
-cache.read_error = True
-assert get_product(1001, fetch) == source
-cache.read_error = False
-cache.delete(key)
-cache.write_error = True
-assert get_product(1001, fetch) == source and key not in cache.values
-cache.write_error = False
-assert get_product(9999, lambda _: None) is None
-assert "tutorial:catalog:product:9999:v1" not in cache.values
-
-def source_failure(_):
-    raise RuntimeError("Source unavailable")
-
-try:
-    get_product(9998, source_failure)
-    raise AssertionError("Source errors must propagate")
-except RuntimeError:
-    pass
-# Execute the actual Tutorial 12 lab with virtual time and the cache model.
-import builtins
-lab_cache = Cache()
-lab_ns = dict(json=json, random=random,
-              cache=lab_cache, logger=logging.getLogger("offline-review"),
-              redis=SimpleNamespace(exceptions=SimpleNamespace(
-                  RedisError=RedisError, ConnectionError=RedisError)))
-original_import = builtins.__import__
-def lab_import(name, *args, **kwargs):
-    if name == "time":
-        return SimpleNamespace(sleep=lambda seconds: setattr(
-            lab_cache, "clock", lab_cache.clock + seconds))
-    return original_import(name, *args, **kwargs)
-lab_ns["__builtins__"] = dict(vars(builtins), __import__=lab_import)
-exec(compile(ast.Module(body=[fn], type_ignores=[]), "<tutorial06>", "exec"), lab_ns)
-lab = re.findall(r"```python\n(.*?)\n```",
-                 files["12-production-readiness-and-end-to-end-lab.md"], re.S)[0]
-exec(compile(lab, "<tutorial12>", "exec"), lab_ns)
-
-print(f"PASS: {python_blocks} Python blocks parsed; relative links checked")
-print("PASS: miss/hit, invalidation, expiration, invalid JSON/schema, read/write failure, missing source, source error")
-print("LIMIT: in-memory simulation; no Redis, TLS, client-library, failover, restore, or performance validation")
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--extended", action="store_true", help="Requires Bash and PyYAML")
+    parser.add_argument("--cache-lab", action="store_true", help="Execute trusted offline Chapter 12 lab")
+    args = parser.parse_args()
+    audit(args.extended)
+    if args.cache_lab:
+        cache_lab()

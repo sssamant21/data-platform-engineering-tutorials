@@ -1,5 +1,7 @@
 # Chapter 80 — Redis Enterprise Final Production Readiness & Acceptance Project
 
+[← Previous · 79](79-redis-enterprise-incident-recovery-resilience-game-day-project.md) · [Curriculum](MASTER-LAYOUT.md) · [Review results](REVIEW.md)
+
 **Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
 **Part:** Part 13 — Production Projects & Final Acceptance\
@@ -2900,7 +2902,7 @@ deployed versions and current official vendor/platform documentation.
 
 # 193. Tutorial Completion
 
-**All 80 chapters have completed static content review on the draft branch.** Live exercises, repository-wide audit and publication approval remain separate. Unchecked acceptance items require service-specific evidence.
+**All 80 chapters have completed static content review on the draft branch.** Live exercises and publication approval remain separate. Unchecked acceptance items require service-specific evidence.
 
 The completed learning path now spans:
 
@@ -2935,20 +2937,4 @@ production projects
 final operational acceptance
 ```
 
-The next step is a **full 80-chapter repository audit** covering the following areas.
-
-``` text
-01-80 numbering
-canonical filenames
-master layout
-status tracker
-cross-links
-duplicate/overlapping topics
-chapter depth
-lab consistency
-runbook consistency
-safe cleanup
-references
-downloadable files
-GitHub repository state
-```
+See the [repository audit](REVIEW.md) for verified checks and limitations. Return to the [curriculum](MASTER-LAYOUT.md) or check [validation status](STATUS.md).

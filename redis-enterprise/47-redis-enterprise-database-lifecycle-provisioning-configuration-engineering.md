@@ -1,8 +1,10 @@
-# Chapter 47 --- Redis Enterprise Database Lifecycle, Provisioning & Configuration Engineering
+# Chapter 47 — Redis Enterprise Database Lifecycle, Provisioning & Configuration Engineering
 
-**Status:** Documentation reviewed — live lifecycle drills pending\
+[← Previous · 46](46-redis-enterprise-cloud-infrastructure-networking-storage-engineering.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 48 →](48-redis-enterprise-production-readiness-operational-acceptance-go-live-engineering.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 7 --- Platform, Kubernetes & Cloud Operations\
+**Part:** Part 7 — Platform, Cloud & Database Service Operations\
 **Level:** Advanced → Production Database Service Engineering\
 **Audience:** SREs, DBREs, Platform Engineers, Redis Administrators, Service Owners\
 **Lab type:** Service request, workload classification, provisioning, configuration baseline, validation, resize/change, migration preparation, drift review, decommission, failure injection, runbooks, and production acceptance

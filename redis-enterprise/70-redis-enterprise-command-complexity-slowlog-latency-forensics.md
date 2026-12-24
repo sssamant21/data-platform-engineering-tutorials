@@ -1,6 +1,8 @@
 # Chapter 70 — Redis Enterprise Command Complexity, SLOWLOG & Latency Forensics
 
-**Status:** Draft for content review, live validation pending\
+[← Previous · 69](69-redis-enterprise-advanced-memory-forensics-fragmentation-allocator-engineering.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 71 →](71-redis-enterprise-proxy-endpoint-network-path-troubleshooting-engineering.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
 **Part:** Part 12 — Advanced Operations, FinOps & Resilience\
 **Level:** Advanced → Command-Level Performance & Incident Forensics\

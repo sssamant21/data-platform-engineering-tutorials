@@ -1,8 +1,10 @@
-# Chapter 37 --- Redis Enterprise Active-Active, Geo-Distribution & Multi-Region Engineering
+# Chapter 37 — Redis Enterprise Active-Active, Geo-Distribution & Multi-Region Engineering
 
-**Status:** Documentation reviewed — live validation pending\
+[← Previous · 36](36-redis-backup-restore-disaster-recovery-engineering.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 38 →](38-redis-enterprise-security-authentication-authorization-tls-engineering.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 4 --- Persistence, Availability & Data Protection\
+**Part:** Part 4 — Messaging, Persistence, HA & Geo\
 **Level:** Advanced → Production Multi-Region Redis Engineering\
 **Audience:** SREs, DBREs, Platform Engineers, Redis Administrators,
 Application Architects, Developers\
@@ -1598,8 +1600,7 @@ Check the release selector before applying these Redis Software references.
 
 # Next Chapter
 
-**Chapter 38 --- Redis Enterprise Security, Authentication,
-Authorization & TLS Engineering**
+[Chapter 38 — Redis Enterprise Security, Authentication, Authorization & TLS Engineering](38-redis-enterprise-security-authentication-authorization-tls-engineering.md)
 
 Chapter 38 will cover:
 

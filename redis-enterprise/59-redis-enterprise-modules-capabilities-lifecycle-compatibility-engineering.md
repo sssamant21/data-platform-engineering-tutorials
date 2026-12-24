@@ -1,8 +1,10 @@
-# Chapter 59 --- Redis Enterprise Modules / Capabilities Lifecycle & Compatibility Engineering
+# Chapter 59 — Redis Enterprise Modules / Capabilities Lifecycle & Compatibility Engineering
 
-**Status:** Content reviewed, live compatibility testing pending\
+[← Previous · 58](58-redis-enterprise-vector-search-performance-capacity-retrieval-quality-engineering.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 60 →](60-redis-enterprise-auto-tiering-flex-architecture-operations.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 10 --- Migration, Data Services & Advanced Capabilities\
+**Part:** Part 10 — Migration, Data Services & Advanced Capabilities\
 **Level:** Advanced → Production Platform Engineering\
 **Audience:** SREs, DBREs, Platform Engineers, Redis Administrators,
 Developers, Application Architects, Change Managers\

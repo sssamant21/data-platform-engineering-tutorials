@@ -1,8 +1,10 @@
-# Chapter 10 --- Architecture Inspection & Foundation Acceptance Lab
+# Chapter 10 — Architecture Inspection & Foundation Acceptance Lab
 
-**Status:** Documentation reviewed — live Foundation acceptance pending\
+[← Previous · 09](09-redis-enterprise-administration-interfaces-ui-rladmin-rest-api.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 11 →](11-ttl-expiration-cache-freshness-engineering.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 1 --- Foundations & Architecture\
+**Part:** Part 1 — Foundations & Architecture\
 **Level:** Production Foundation Acceptance\
 **Audience:** Redis Administrators, SREs, DBREs, Platform Engineers,
 Developers\
@@ -1890,7 +1892,7 @@ Page named owner according to impact, protect the management plane from retry ov
 
 ------------------------------------------------------------------------
 
-# Part 31 --- Final Acceptance Checklist
+# Phase 31 --- Final Acceptance Checklist
 
 ## 78. Cluster
 

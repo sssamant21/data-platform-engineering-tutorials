@@ -1,8 +1,10 @@
-# Chapter 40 --- Redis Enterprise Performance Troubleshooting & Production Incident Engineering
+# Chapter 40 — Redis Enterprise Performance Troubleshooting & Production Incident Engineering
 
-**Status:** Documentation reviewed — live incident drills pending\
+[← Previous · 39](39-redis-enterprise-observability-metrics-alerting-slo-engineering.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 41 →](41-redis-enterprise-capacity-planning-scaling-resource-engineering.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 6 --- Observability, Reliability & Production Operations\
+**Part:** Part 6 — Observability, Reliability, Change & Governance\
 **Level:** Advanced → Production Incident & Performance Engineering\
 **Audience:** SREs, DBREs, Platform Engineers, Redis Administrators,
 Developers, Incident Responders\
@@ -1967,8 +1969,7 @@ Verify command availability, telemetry scope and version compatibility against t
 
 # Next Chapter
 
-**Chapter 41 --- Redis Enterprise Capacity Planning, Scaling & Resource
-Engineering**
+[Chapter 41 — Redis Enterprise Capacity Planning, Scaling & Resource Engineering](41-redis-enterprise-capacity-planning-scaling-resource-engineering.md)
 
 Chapter 41 will cover:
 

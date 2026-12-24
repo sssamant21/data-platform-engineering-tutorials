@@ -1,8 +1,12 @@
-# Chapter 20 --- Redis Cache Invalidation, Consistency & Change Propagation
+# Chapter 20 — Redis Cache Invalidation, Consistency & Change Propagation
 
-**Status:** Canonical\
+[← Previous · 19](19-redis-ttl-strategy-expiration-engineering-data-freshness.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 21 →](21-redis-pipelining-batching-round-trip-optimization.md)
+
+Build on [Chapter 13](13-cache-updates-invalidation-consistency.md) (cache update ordering and stale reads). This chapter covers duplicate events, replay and out-of-order delivery.
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 2 --- Caching & Application Engineering\
+**Part:** Part 2 — Caching & Application Engineering\
 **Level:** Intermediate → Production Cache Consistency Engineering\
 **Audience:** Developers, SREs, DBREs, Platform Engineers, Redis
 Administrators\

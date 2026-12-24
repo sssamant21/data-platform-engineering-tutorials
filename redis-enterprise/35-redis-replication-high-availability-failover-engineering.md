@@ -1,8 +1,10 @@
-# Chapter 35 --- Redis Replication, High Availability & Failover Engineering
+# Chapter 35 — Redis Replication, High Availability & Failover Engineering
 
-**Status:** Documentation reviewed — live validation pending\
+[← Previous · 34](34-redis-persistence-rdb-aof-durability-engineering.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 36 →](36-redis-backup-restore-disaster-recovery-engineering.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 4 --- Persistence, Availability & Data Protection\
+**Part:** Part 4 — Messaging, Persistence, HA & Geo\
 **Level:** Advanced → Production Redis Availability Engineering\
 **Audience:** SREs, DBREs, Platform Engineers, Redis Administrators,
 Developers\
@@ -1239,7 +1241,7 @@ Verify support against the deployed product and release.
 
 # Next Chapter
 
-**Chapter 36 --- Redis Backup, Restore & Disaster Recovery Engineering**
+[Chapter 36 — Redis Backup, Restore & Disaster Recovery Engineering](36-redis-backup-restore-disaster-recovery-engineering.md)
 
 Chapter 36 will cover backup vs. persistence, backup objectives,
 frequency, retention, restore points, backup storage, encryption, access

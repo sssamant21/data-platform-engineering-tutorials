@@ -1,8 +1,10 @@
-# Chapter 38 --- Redis Enterprise Security, Authentication, Authorization & TLS Engineering
+# Chapter 38 — Redis Enterprise Security, Authentication, Authorization & TLS Engineering
 
-**Status:** Documentation reviewed — live Redis validation pending\
+[← Previous · 37](37-redis-enterprise-active-active-geo-distribution-multi-region-engineering.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 39 →](39-redis-enterprise-observability-metrics-alerting-slo-engineering.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 5 --- Security, Governance & Access Engineering\
+**Part:** Part 5 — Security\
 **Level:** Advanced → Production Redis Security Engineering\
 **Audience:** SREs, DBREs, Platform Engineers, Redis Administrators,
 Security Engineers, Application Owners\
@@ -217,13 +219,7 @@ Start with individually required commands. A category such as `+@read` can admit
 Application identities normally should not need
 administrative/destructive capabilities such as:
 
-``` text
-FLUSHDB
-FLUSHALL
-CONFIG
-ACL administration
-shutdown/administrative operations
-```
+`FLUSHDB` and `FLUSHALL`, CONFIG, ACL administration, shutdown/administrative operations
 
 Exact restrictions depend on product architecture.
 
@@ -1697,8 +1693,7 @@ Check the database engine, Redis Software release, client library and diagnostic
 
 # Next Chapter
 
-**Chapter 39 --- Redis Enterprise Observability, Metrics, Alerting & SLO
-Engineering**
+[Chapter 39 — Redis Enterprise Observability, Metrics, Alerting & SLO Engineering](39-redis-enterprise-observability-metrics-alerting-slo-engineering.md)
 
 Chapter 39 will cover:
 

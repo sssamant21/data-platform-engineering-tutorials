@@ -1,8 +1,10 @@
-# Chapter 50 --- Redis Enterprise SRE Runbooks, Day-2 Operations & Production Operations Handbook
+# Chapter 50 — Redis Enterprise SRE Runbooks, Day-2 Operations & Production Operations Handbook
 
-**Status:** Documentation reviewed — live operations drills pending\
+[← Previous · 49](49-redis-enterprise-incident-management-rca-corrective-action-engineering.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 51 →](51-redis-enterprise-end-to-end-production-engineering-project.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 8 --- Production Operations, Governance & Reliability\
+**Part:** Part 8 — Production Operations\
 **Level:** Advanced → Production SRE & Day-2 Operations\
 **Audience:** SREs, DBREs, Platform Engineers, Redis Administrators,
 Application Owners, Operations Engineers, Incident Responders\
