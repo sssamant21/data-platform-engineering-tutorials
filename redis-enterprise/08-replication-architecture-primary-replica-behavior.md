@@ -364,7 +364,7 @@ WAIT 1 500
 - WAITAOF (introduced in Redis OSS 7.2; verify installed Redis Software/engine support, AOF/persistence mode and restrictions) accepts a local fsync count (0 or 1), a replica fsync count and a timeout. For an approved replicated database using the documented AOF every-write strategy, `WAITAOF 0 1 500` requests one replica fsync acknowledgment, not a local fsync. Inspect both returned counts; a shortfall is not rollback. Do not request a local fsync blindly when persistence is handled by the replica. Verify compatibility in the actual configuration.
 - Neither command establishes consensus/strong consistency nor prevents all data loss. During failover, maintenance or replica recreation, the required acknowledgment may be unavailable. Choose the response to that condition together with the application and business owner; count it against the application's write SLO.
 
-WAIT for local primary/replica replication is not an acknowledgment of Active-Active replication to another cluster. See [Redis Software consistency during replication](https://redis.io/docs/latest/operate/rs/databases/durability-ha/consistency/), [WAIT](https://redis.io/docs/latest/commands/wait/), [WAITAOF](https://redis.io/docs/latest/commands/waitaof/) and the [WAIT considerations FAQ](https://redis.io/faq/doc/1od27s187h/considerations-about-the-wait-command-in-redis-enterprise).
+WAIT for local primary/replica replication is not an acknowledgment of Active-Active replication to another cluster. See [Redis Software consistency during replication](https://redis.io/docs/latest/operate/rs/databases/durability-ha/consistency/), [WAIT](https://redis.io/docs/latest/commands/wait/) and [WAITAOF](https://redis.io/docs/latest/commands/waitaof/).
 
 ------------------------------------------------------------------------
 
@@ -1832,7 +1832,6 @@ Official documentation (reviewed 2026-12-22; verify installed release and databa
 - [Shard failover REST requests](https://redis.io/docs/latest/operate/rs/references/rest-api/requests/shards/actions/failover/)
 - [Database REST requests](https://redis.io/docs/latest/operate/rs/references/rest-api/requests/bdbs/)
 - [Shard REST requests](https://redis.io/docs/latest/operate/rs/references/rest-api/requests/shards/)
-- [WAIT considerations FAQ](https://redis.io/faq/doc/1od27s187h/considerations-about-the-wait-command-in-redis-enterprise)
 - [Quorum-only nodes](https://redis.io/docs/latest/operate/rs/clusters/quorum-node/)
 - [Maintenance mode for cluster nodes](https://redis.io/docs/latest/operate/rs/clusters/maintenance-mode/)
 

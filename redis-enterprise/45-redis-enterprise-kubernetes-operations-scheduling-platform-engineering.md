@@ -2179,7 +2179,7 @@ Validate exact Redis Enterprise Kubernetes resource names, schemas,
 compatibility, scheduling recommendations, storage requirements, and
 maintenance procedures against the deployed product/operator versions.
 
-- [Redis Enterprise for Kubernetes architecture](https://redis.io/docs/latest/operate/kubernetes/architecture/operator/)
+- [Redis Enterprise for Kubernetes architecture](https://redis.io/docs/latest/operate/kubernetes/architecture/)
 - [Supported Kubernetes distributions](https://redis.io/docs/latest/operate/kubernetes/reference/supported_k8s_distributions/)
 - [REC placement and rack awareness](https://redis.io/docs/latest/operate/kubernetes/recommendations/node-selection/)
 - [REDB lifecycle](https://redis.io/docs/latest/operate/kubernetes/re-databases/db-controller/)

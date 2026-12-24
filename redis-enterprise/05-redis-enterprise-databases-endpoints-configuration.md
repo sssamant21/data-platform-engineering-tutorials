@@ -1028,7 +1028,7 @@ maintenance/change window
 Observe the database throughout the operation.
 
 
-Current Redis Software guidance supports scaling up by doubling current primary shard count; verify the exact version, mode, license and chosen operation. Resharding is designed to operate online but moves/synchronizes/trims data and can increase resource/latency pressure. It is an internal operation that must not be forcibly interrupted. No general in-place shard-count reduction; an approved migration/cutover to a smaller target database may be needed. Pre-plan this as recovery, not an immediate flip back.
+Redis Software supports increasing the primary shard count to a multiple of the current count (for example, from three to six or nine). Before scaling, verify the exact version, mode, license and chosen operation. Resharding is designed to operate online but moves/synchronizes/trims data and can increase resource/latency pressure. It is an internal operation that must not be forcibly interrupted. No general in-place shard-count reduction; an approved migration/cutover to a smaller target database may be needed. Pre-plan this as recovery, not an immediate flip back.
 
 ------------------------------------------------------------------------
 
@@ -2198,7 +2198,6 @@ Software release deployed in your environment.
 -   [Resource usage metrics](https://redis.io/docs/latest/operate/rs/references/metrics/resource-usage/)
 -   [Monitoring](https://redis.io/docs/latest/operate/rs/monitoring/)
 -   [Observability](https://redis.io/docs/latest/operate/rs/monitoring/observability/)
--   [Redis Software shard-count reduction FAQ](https://redis.io/faq/doc/14w9ge7v9r/how-to-reduce-the-number-of-shards-in-a-redis-enterprise-database)
 
 ------------------------------------------------------------------------
 

@@ -2133,7 +2133,7 @@ provider/service.
 - [Redis SET conditions and expiry](https://redis.io/docs/latest/commands/set/)
 - [AWS EBS I/O characteristics](https://docs.aws.amazon.com/ebs/latest/userguide/ebs-io-characteristics.html)
 - [Azure VM and disk performance](https://learn.microsoft.com/en-us/azure/virtual-machines/disks-performance)
-- [Google Cloud Persistent Disk performance](https://cloud.google.com/compute/docs/disks/performance)
+- [Google Cloud Persistent Disk performance](https://docs.cloud.google.com/compute/docs/disks/performance)
 - [BIND dig manual](https://bind9.readthedocs.io/en/stable/manpages.html)
 
 # Next Chapter

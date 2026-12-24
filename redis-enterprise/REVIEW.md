@@ -19,7 +19,7 @@ The 2026-12-23 audit covers the Redis Enterprise track in PR #52. It follows the
 - Verified 80 sequential chapter files, 8,445 numbered sections, all master entries, both directions of adjacent navigation and the local section links. Checked that each chapter has references.
 - Compiled 127 Python examples, checked 409 Bash blocks with Bash syntax mode, and parsed 20 JSON and 12 YAML blocks. Syntax checks cannot establish runtime behavior.
 - Ran the Chapter 12 offline lab, including the eight-worker burst, source coalescing, failed reads and writes, malformed cache entries and invalidation failure.
-- Screened 432 distinct external chapter links. Four Redis FAQ URLs matched the vendor's indexed results but direct retrieval was inconclusive. These concern shard reduction, resharding, CLUSTER KEYSLOT and WAIT in Chapters 05, 07 and 08. This is a destination check, not a fresh technical review of every source or fragment.
+- Checked 1,377 external references across all 80 chapters on 2026-12-23. Four Redis FAQs returned gateway errors. Chapters 05, 07 and 08 now cite the corresponding Redis documentation directly. Chapters 15, 45 and 46 use current Microsoft, AWS, Redis and Google Cloud URLs. After consolidating duplicates, 1,371 links point to 427 distinct destinations. This check covered destination availability and the SQLite section anchor. It did not reassess every technical claim.
 - Built a strict Material for MkDocs preview with 80 chapters and four guide pages. Checked rendered local links and anchors separately from the Markdown checks.
 
 ## Reproduce locally

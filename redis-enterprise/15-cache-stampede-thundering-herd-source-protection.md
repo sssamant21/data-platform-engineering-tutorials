@@ -1943,8 +1943,8 @@ Validate the exact deployed Redis Software version, database mode, engine, clien
 - [Redis Software — Observability](https://redis.io/docs/latest/operate/rs/monitoring/observability/)
 - [Redis — Rate limiting](https://redis.io/docs/latest/develop/use-cases/rate-limiter/)
 - [Microsoft Azure Architecture Center — Circuit Breaker](https://learn.microsoft.com/en-us/azure/architecture/patterns/circuit-breaker)
-- [Microsoft Azure Architecture Center — Transient fault handling](https://learn.microsoft.com/azure/architecture/best-practices/transient-faults)
-- [AWS Builders’ Library — Timeouts, retries and backoff with jitter](https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/)
+- [Microsoft Azure Architecture Center — Transient fault handling](https://learn.microsoft.com/en-us/azure/architecture/best-practices/transient-faults)
+- [AWS Builder Center — Timeouts, retries and backoff with jitter](https://builder.aws.com/content/3EumjoZascWd1oZiEgL8ORlv3qE/timeouts-retries-and-backoff-with-jitter)
 - [Python — concurrent.futures](https://docs.python.org/3/library/concurrent.futures.html)
 - [Redis — UNLINK](https://redis.io/docs/latest/commands/unlink/)
 

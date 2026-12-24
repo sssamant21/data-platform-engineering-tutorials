@@ -538,7 +538,7 @@ A command that works against a standalone Redis instance may fail or have differ
 
 Active-Active has additional constraints: for example, MSET, DEL and UNLINK require same-slot keys even with the OSS Cluster API disabled, whereas MGET, EXISTS and TOUCH can span slots. Consult the [multi-key command support matrix](https://redis.io/docs/latest/develop/using-commands/multi-key-operations/) for details, including module operations such as JSON.MGET (cross-shard behavior can produce incomplete results).
 
-Cross-shard proxy fan-out is not a globally atomic write or a guaranteed consistent point-in-time multi-key read (see [the resharding FAQ](https://redis.io/faq/doc/2aur5jkvx8/what-needs-to-be-checked-before-resharding-a-redis-enterprise-database)). A cluster-aware client might explicitly split a request by slot, but the resulting multiple commands are not one atomic operation and can partially succeed. Never assume retries of writes are safe after a timeout or partial completion. Test exact results, missing keys, errors, partial failures, ACLs and retry behavior in a disposable database.
+Cross-shard proxy fan-out is not a globally atomic write or a guaranteed consistent point-in-time multi-key read (see [Redis multi-key operation behavior](https://redis.io/docs/latest/develop/using-commands/multi-key-operations/)). A cluster-aware client might explicitly split a request by slot, but the resulting multiple commands are not one atomic operation and can partially succeed. Never assume retries of writes are safe after a timeout or partial completion. Test exact results, missing keys, errors, partial failures, ACLs and retry behavior in a disposable database.
 
 With OSS Cluster API, use a supported cluster-aware client that handles MOVED and ASK, validates TLS on advertised proxy addresses and refreshes the topology appropriately. Do not blindly retry CROSSSLOT; correct the key grouping or operation. TRYAGAIN during migration may warrant a bounded retry only when the operation is known to be retry-safe. A per-node SCAN in cluster-aware mode is not a cluster-wide inventory; use topology-aware bounded tooling if an inventory is needed.
 
@@ -667,7 +667,7 @@ Use comparable observation windows and metric definitions: request rate in ops/s
 
 Resharding changes which primary shards own key ranges; the platform moves data as necessary while maintaining its routing map. For example, an approved transition from two primary shards to four increases partitions, not the number of logical slots under unchanged hashing rules.
 
-Redis Software clustering guidance permits increasing the primary shard count by integer multiples of the existing count, subject to exact version, configuration, capacity and license constraints, and does not offer a general in-place reduction or disabling of clustering. A [vendor FAQ on shard-count reduction](https://redis.io/faq/doc/14w9ge7v9r/how-to-reduce-the-number-of-shards-in-a-redis-enterprise-database) describes doubling specifically; use doubling as a conservative planning example and resolve any discrepancy against the installed release and vendor support before selecting a target. Capacity for primary and replica copies is required.
+Redis Software clustering guidance permits increasing the primary shard count by integer multiples of the existing count, subject to exact version, configuration, capacity and license constraints, and does not offer a general in-place reduction or disabling of clustering. For example, [Redis Software clustering guidance](https://redis.io/docs/latest/operate/rs/databases/durability-ha/clustering/) allows a database with three primary shards to grow to six or nine. Verify the target count against the installed release before planning the change. Capacity for primary and replica copies is required.
 
 To reduce shard count, plan a supported migration to a new smaller database with verified synchronization, restore/cutover and rollback arrangements. Do not treat reducing the shard count as an ordinary in-place rollback.
 
@@ -1708,14 +1708,11 @@ Official documentation (reviewed 2026-12-22; select the deployed release where a
 - [Configure OSS Cluster API](https://redis.io/docs/latest/operate/rs/databases/configure/oss-cluster-api/)
 - [Multi-key command behavior in clustered deployments](https://redis.io/docs/latest/develop/using-commands/multi-key-operations/)
 - [Redis Software command compatibility](https://redis.io/docs/latest/operate/rs/references/compatibility/commands/)
-- [Redis Software FAQ: multi-key operations before resharding](https://redis.io/faq/doc/2aur5jkvx8/what-needs-to-be-checked-before-resharding-a-redis-enterprise-database)
-- [Redis Software FAQ: reducing the number of shards](https://redis.io/faq/doc/14w9ge7v9r/how-to-reduce-the-number-of-shards-in-a-redis-enterprise-database)
 - [Redis Software observability playbook](https://redis.io/tutorials/redis-software-observability-playbook/)
 - [Redis Software database memory limits and resharding](https://redis.io/docs/latest/operate/rs/databases/memory-performance/memory-limit/)
 - [rladmin status reference](https://redis.io/docs/latest/operate/rs/references/cli-utilities/rladmin/status/)
 - [rladmin info reference](https://redis.io/docs/latest/operate/rs/references/cli-utilities/rladmin/info/)
 - [CLUSTER KEYSLOT](https://redis.io/docs/latest/commands/cluster-keyslot/)
-- [Redis Software FAQ: CLUSTER KEYSLOT availability](https://redis.io/faq/doc/1165ynamyu/the-cluster-keyslot-command-does-not-work-in-redis-enterprise-why)
 - [SET (NX and EX)](https://redis.io/docs/latest/commands/set/)
 - [UNLINK](https://redis.io/docs/latest/commands/unlink/)
 - [MEMORY USAGE](https://redis.io/docs/latest/commands/memory-usage/)
