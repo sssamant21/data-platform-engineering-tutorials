@@ -12,3 +12,6 @@ STOR10,Capacity headroom,yes,Maintenance scratch and time-to-full forecast,,NOT 
 STOR11,Application acceptance,yes,Queries and expected data remain correct,,PENDING,,
 STOR12,Recovery runbook,yes,Stop and restore procedures documented,,PENDING,,
 STOR13,Signoff,yes,DBRE application and data owners approve,,PENDING,,
+STOR14,Boundary routing,yes,Cutoff row retained and expired range identified,,NOT VERIFIED,,
+STOR15,Detach rehearsal,yes,Child remains readable and rollback restores parent visibility,,NOT VERIFIED,,
+STOR16,Manifest controls,yes,Identity and holds rechecked before any approved action,,NOT VERIFIED,,

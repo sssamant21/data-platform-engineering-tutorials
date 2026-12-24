@@ -10,17 +10,12 @@ Forecast, control and safely reclaim PostgreSQL storage while preserving applica
 
 ## 2. Storage components
 
-```text
-Database storage
-  ├─ heap tables + free space/dead tuples
-  ├─ indexes (including bloat)
-  ├─ TOAST tables and their indexes
-  ├─ temporary files
-  ├─ WAL and replication-slot retention
-  ├─ system catalogs and auxiliary forks
-  └─ tablespaces / filesystem allocation
-Outside data files: backups, WAL archive, snapshots and replicas
-```
+| Measurement | Scope | Planning use |
+|---|---|---|
+| Relation bytes | Heap, auxiliary forks, TOAST and indexes | Identify growing physical relations |
+| Database bytes | Database files across tablespaces | Compare database growth over time |
+| Volume usage | Files sharing a mount, including local WAL or spills where colocated | Forecast exhaustion per mount |
+| External copies | Replicas, archives, backups and snapshots | Budget recovery capacity and billed storage separately |
 
 `pg_total_relation_size` includes a relation's indexes and TOAST; `pg_relation_size` measures a selected relation fork (main by default). Avoid summing overlapping size functions as if they were independent components.
 
@@ -40,12 +35,14 @@ ORDER BY pg_total_relation_size(relid) DESC LIMIT 20;
 
 `n_live_tup` and `n_dead_tup` are estimates, not exact counts. Collect timestamped samples, including relation size, filesystem free space, WAL size, archive/slot health and statistics resets.
 
+Partitioned parents have no heap of their own. Sum each local physical leaf once, including empty leaves in the inventory. Report foreign storage separately. The inspection ranks the largest 25 objects and filters database size queries by access. A complete inventory requires reconciling omitted databases and collecting every in-scope relation in bounded batches. Even a top-25 query may inspect every relation. The TOAST subset already contributes to table bytes.
+
 ## 4. Growth forecasting
 
 Track data growth by tenant, partition, table, index and TOAST. Separate net new business data from churn and maintenance overhead.
 
 ```text
-Net growth = new data + new indexes + retained versions - genuinely reclaimed disk
+Observed net growth per period = (ending used bytes - starting used bytes) / elapsed periods
 Forecast used(t) = current used + measured net growth per period × t
 Safe usable capacity = provisioned capacity - reserved maintenance/WAL/restore headroom
 ```
@@ -58,6 +55,8 @@ UPDATE/DELETE create obsolete row versions. Autovacuum removes dead tuples when 
 
 **Do not disable autovacuum as a storage optimization.** Inspect XID age, table-level vacuum statistics, long-running transactions and `pg_stat_progress_vacuum`. Tune per-table autovacuum thresholds only after measuring write churn and capacity.
 
+A dead row estimate is insufficient to measure bloat. Compare relation growth with live-row growth, transaction horizons and later reuse under comparable inserts. Plain vacuum can truncate empty pages at the end of a table when it obtains the required exclusive lock. Use `VACUUM (TRUNCATE FALSE)` when that truncation attempt is undesirable. The lab uses this option to isolate reuse from end-of-file shrinkage.
+
 ## 6. Reclaim methods and tradeoffs
 
 | Method | What it does | Key risk |
@@ -68,7 +67,7 @@ UPDATE/DELETE create obsolete row versions. Autovacuum removes dead tuples when 
 | REINDEX CONCURRENTLY | Rebuilds eligible indexes with reduced write blocking | Additional disk, long runtime, invalid artifacts on failure |
 | CLUSTER | Physically rewrites table by index order | Heavy locks and rewrite |
 | Partition DROP after retention approval | Removes whole partition files | Destructive; backup/legal hold concerns |
-| pg_repack (third-party) | Online-ish rewrite using extension tooling | Extension support, triggers, disk, operational risk |
+| pg_repack (third-party) | Extension-assisted rewrite with brief exclusive lock phases | Extension support, triggers, disk, operational risk |
 
 Reclaim choice must be justified by a measurable storage or performance benefit. Never blanket-reindex or force VACUUM FULL in production as routine cleanup.
 
@@ -76,7 +75,11 @@ Reclaim choice must be justified by a measurable storage or performance benefit.
 
 Partition large time-series tables when pruning and lifecycle operations justify the complexity. Design partition keys, indexes, constraints, future partition creation, and retention automation before ingest.
 
-A safe retention pipeline:
+For a single date key with a policy that expires events strictly before a cutoff, a finite monthly range [lower, upper) qualifies by age only if upper is at or before the cutoff. A February 1 cutoff includes the entire January partition but excludes February 1 itself. For timestamps, define the business timezone and convert boundaries to actual instants. Never infer eligibility from partition names or the latest observed row. Route default, mixed-policy, unbounded or partially expired partitions to manual review.
+
+Follow these steps for retention.
+
+
 1. Identify partitions beyond retention and check actual bounds.
 2. Verify policy, legal holds, application dependencies and downstream CDC/ETL consumers.
 3. Validate backup/archive export and restore ability.
@@ -84,7 +87,13 @@ A safe retention pipeline:
 5. Detach/drop only through reviewed DDL with lock and timeout controls.
 6. Verify catalog, row visibility, application queries, backups and metrics.
 
-**Partition removal is data deletion.** A dry-run candidate list is not authorization to drop data. `DETACH PARTITION CONCURRENTLY` has PostgreSQL restrictions and cannot be treated as universally supported for all partition layouts.
+### Detach, recover or delete
+
+Ordinary detach takes ACCESS EXCLUSIVE on the parent. The child retains its rows and storage as a standalone table. Parent reads lose those rows and late inserts may fail or go to a default partition. Before commit, a transaction rollback can undo ordinary detach. After commit, freeze conflicting writes and reconcile late arrivals, bounds, constraints, indexes and dependencies before attempting an approved reattachment. Validate parent queries and routing after recovery.
+
+Concurrent detach reduces the parent lock to SHARE UPDATE EXCLUSIVE but uses two transactions, waits for existing users and requires ACCESS EXCLUSIVE on the child during completion. PostgreSQL 18 disallows this form inside a transaction block or with a default partition. After interruption inspect `pg_inherits.inhdetachpending`. Stop automation and reconcile state before authorizing `FINALIZE`, which completes the detach. It cannot reverse it.
+
+Dropping the table after approval removes its live data at commit. Recover a mistaken committed drop from a verified isolated restore, reconcile subsequent writes and validate before reintroducing data. Recheck holds, consumer approvals, archive integrity and target identity immediately before any action. A changed manifest requires fresh review. Never use CASCADE as a shortcut.
 
 ## 8. WAL, archive and replication slots
 
@@ -117,6 +126,11 @@ Use [Chapter 088 lab](../labs/088-postgresql-storage-growth-retention-and-lifecy
 **PASS requires:** complete size inventory, measured growth, validated reclaim method, approved retention and archive proof, WAL/slot safety, capacity headroom, postchange application tests and rollback/restore evidence. Runtime validation pending.
 
 ## References
+
+- https://www.postgresql.org/docs/18/functions-admin.html
+- https://www.postgresql.org/docs/18/sql-altertable.html
+- https://www.postgresql.org/docs/18/catalog-pg-inherits.html
+- https://www.postgresql.org/docs/18/view-pg-replication-slots.html
 
 - https://www.postgresql.org/docs/18/diskusage.html
 - https://www.postgresql.org/docs/18/routine-vacuuming.html
