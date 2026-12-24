@@ -1,8 +1,10 @@
-# Chapter 72 --- Redis Enterprise Shard Rebalancing, Resharding & Placement Operations
+# Chapter 72 — Redis Enterprise Shard Rebalancing, Resharding & Placement Operations
 
-**Status:** Canonical\
+[← Previous · 71](71-redis-enterprise-proxy-endpoint-network-path-troubleshooting-engineering.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 73 →](73-redis-enterprise-cost-optimization-finops-engineering.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 12 --- Advanced Operations, FinOps & Resilience\
+**Part:** Part 12 — Advanced Operations, FinOps & Resilience\
 **Level:** Advanced → Shard Topology, Data Movement & Placement
 Engineering\
 **Audience:** SREs, DBREs, Redis Administrators, Platform Engineers,
@@ -13,20 +15,16 @@ failure-domain validation, node maintenance/replacement, data-movement
 observability, stop conditions, troubleshooting, runbooks, and
 production acceptance
 
-------------------------------------------------------------------------
+---
 
 # 1. Objective
 
 Redis Enterprise distributes databases across shards and nodes to
 provide capacity, performance, and resilience.
 
-But adding a node does not automatically mean:
+Adding a node creates capacity. Verify which shards actually use it and whether the busiest operation can benefit from that capacity.
 
-``` text
-problem solved
-```
-
-Production engineers must understand:
+Record the following information before planning a move.
 
 ``` text
 where shards are placed
@@ -55,23 +53,23 @@ data movement.
 
 By the end of this chapter, you should be able to:
 
--   inventory Redis Enterprise shard topology;
--   distinguish shard count from node count;
--   understand primary/replica placement;
--   identify placement and workload skew;
--   distinguish capacity skew from hot-key skew;
--   plan scale-out and scale-in;
--   understand rebalancing and resharding;
--   estimate data-movement cost;
--   preserve failure-domain resilience;
--   execute node maintenance/replacement safely;
--   monitor migration/rebalance progress;
--   define stop conditions;
--   troubleshoot stalled or harmful data movement;
--   validate application behavior during movement;
+-   inventory Redis Enterprise shard topology.
+-   distinguish shard count from node count.
+-   understand primary/replica placement.
+-   identify placement and workload skew.
+-   distinguish capacity skew from hot-key skew.
+-   plan scale-out and scale-in.
+-   understand rebalancing and resharding.
+-   estimate data-movement cost.
+-   preserve failure-domain resilience.
+-   execute node maintenance/replacement safely.
+-   monitor migration/rebalance progress.
+-   define stop conditions.
+-   troubleshoot stalled or harmful data movement.
+-   validate application behavior during movement.
 -   execute production runbooks and acceptance gates.
 
-------------------------------------------------------------------------
+---
 
 # 2. Core Production Principle
 
@@ -92,34 +90,25 @@ recovery/rebalance work
 
 at the same time.
 
-------------------------------------------------------------------------
+---
 
-# Part 1 --- Topology Model
+# Part 1 — Topology Model
 
 ## 3. Conceptual View
 
-``` text
-Redis Enterprise cluster
-    |
-    +-- node A
-    |    +-- shard 1 primary
-    |    +-- shard 4 replica
-    |
-    +-- node B
-    |    +-- shard 1 replica
-    |    +-- shard 2 primary
-    |
-    +-- node C
-         +-- shard 2 replica
-         +-- shard 3 primary
-```
+Consider a replicated database with three primary partitions and one replica each. Each letter represents a slot range. Each copy has its own shard ID.
 
-Exact topology depends on database configuration and Redis Enterprise
-version.
+| Node | Zone | Primary | Replica |
+| --- | --- | --- | --- |
+| 1 | A | X | Z |
+| 2 | B | Y | X |
+| 3 | C | Z | Y |
 
-------------------------------------------------------------------------
+If node 1 fails, X has a promotion candidate on node 2 and Z loses its replica. Check replication lag, cluster quorum, node 2's peak load and the capacity to rebuild both missing copies. A surviving copy alone cannot prove the recovery point objective was met.
 
-# Part 2 --- Shard vs Node
+---
+
+# Part 2 — Shard vs Node
 
 ## 4. Distinction
 
@@ -136,9 +125,9 @@ Do not assume:
 A node can host multiple shard processes depending on supported
 architecture and configuration.
 
-------------------------------------------------------------------------
+---
 
-# Part 3 --- Primary and Replica
+# Part 3 — Primary and Replica
 
 ## 5. Resilience
 
@@ -148,9 +137,9 @@ according to configured topology.
 Production placement should avoid creating a failure domain where loss
 of one infrastructure component removes both required copies.
 
-------------------------------------------------------------------------
+---
 
-# Part 4 --- Failure Domain
+# Part 4 — Failure Domain
 
 ## 6. Examples
 
@@ -164,9 +153,9 @@ power domain
 
 The relevant domain depends on deployment.
 
-------------------------------------------------------------------------
+---
 
-# Part 5 --- Topology Inventory
+# Part 5 — Topology Inventory
 
 ## 7. Record
 
@@ -190,9 +179,9 @@ storage
 Use Redis Enterprise-supported UI/API/CLI/metrics for the exact deployed
 version.
 
-------------------------------------------------------------------------
+---
 
-# Part 6 --- Node Inventory
+# Part 6 — Node Inventory
 
 ## 8. Record
 
@@ -209,9 +198,9 @@ hosted shards
 maintenance state
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 7 --- Shard Inventory
+# Part 7 — Shard Inventory
 
 ## 9. Record
 
@@ -228,9 +217,9 @@ network
 status
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 8 --- Healthy Placement
+# Part 8 — Healthy Placement
 
 ## 10. Characteristics
 
@@ -246,9 +235,9 @@ predictable recovery
 
 Not every shard must have identical CPU.
 
-------------------------------------------------------------------------
+---
 
-# Part 9 --- Balanced Does Not Mean Equal
+# Part 9 — Balanced Does Not Mean Equal
 
 ## 11. Workload
 
@@ -263,9 +252,9 @@ latency
 
 because workload distribution differs.
 
-------------------------------------------------------------------------
+---
 
-# Part 10 --- Resource Dimensions
+# Part 10 — Resource Dimensions
 
 ## 12. Evaluate
 
@@ -281,9 +270,9 @@ connections
 
 Do not balance only by dataset bytes.
 
-------------------------------------------------------------------------
+---
 
-# Part 11 --- Memory Skew
+# Part 11 — Memory Skew
 
 ## 13. Pattern
 
@@ -297,9 +286,9 @@ shard C = 60 GB
 
 Investigate why.
 
-------------------------------------------------------------------------
+---
 
-# Part 12 --- CPU Skew
+# Part 12 — CPU Skew
 
 ## 14. Pattern
 
@@ -322,9 +311,9 @@ uneven traffic
 
 Adding nodes alone may not remove the logical hot key.
 
-------------------------------------------------------------------------
+---
 
-# Part 13 --- Network Skew
+# Part 13 — Network Skew
 
 ## 15. Pattern
 
@@ -333,9 +322,9 @@ when CPU is moderate.
 
 Monitor bytes/sec.
 
-------------------------------------------------------------------------
+---
 
-# Part 14 --- Connection Skew
+# Part 14 — Connection Skew
 
 ## 16. Pattern
 
@@ -343,9 +332,9 @@ Client routing or application topology can concentrate connections.
 
 Review endpoint/proxy/client behavior.
 
-------------------------------------------------------------------------
+---
 
-# Part 15 --- Hot Key vs Placement Problem
+# Part 15 — Hot Key vs Placement Problem
 
 ## 17. Critical Distinction
 
@@ -361,9 +350,9 @@ It does not eliminate it.
 
 Use hot-key/data-model mitigation.
 
-------------------------------------------------------------------------
+---
 
-# Part 16 --- Hot Tenant
+# Part 16 — Hot Tenant
 
 ## 18. Multi-Tenant
 
@@ -380,23 +369,17 @@ application rate limits
 
 depending on requirements.
 
-------------------------------------------------------------------------
+---
 
-# Part 17 --- Sharding Key Distribution
+# Part 17 — Sharding Key Distribution
 
 ## 19. Application Design
 
-Redis Cluster-style hash-slot distribution is influenced by key names
-and hash tags where applicable.
+Under Redis Software standard hashing, keys such as `cart:{42}:items` and `cart:{42}:total` share a slot. Without a tag the full key is hashed. Prefer a single nonempty tag. Check for custom regex hashing rules before predicting placement. A single shared tenant tag can concentrate every cart in that tenant on one shard.
 
-Poor key-tag design can intentionally or accidentally concentrate
-related keys.
+---
 
-Validate exact Redis Enterprise database behavior before redesign.
-
-------------------------------------------------------------------------
-
-# Part 18 --- Hash Tags
+# Part 18 — Hash Tags
 
 ## 20. Awareness
 
@@ -411,9 +394,9 @@ vs
 distribution
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 19 --- Baseline
+# Part 19 — Baseline
 
 ## 21. Before Movement
 
@@ -431,9 +414,9 @@ replication health
 connections
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 20 --- Change Trigger
+# Part 20 — Change Trigger
 
 ## 22. Valid Reasons
 
@@ -449,9 +432,9 @@ persistent imbalance
 database growth
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 21 --- Weak Trigger
+# Part 21 — Weak Trigger
 
 ## 23. Avoid
 
@@ -463,9 +446,9 @@ graphs look uneven
 
 First determine whether the difference is harmful.
 
-------------------------------------------------------------------------
+---
 
-# Part 22 --- Scale Out
+# Part 22 — Scale Out
 
 ## 24. Concept
 
@@ -474,9 +457,9 @@ Scale-out adds cluster capacity.
 But additional capacity is useful only after supported placement/data
 movement makes use of it.
 
-------------------------------------------------------------------------
+---
 
-# Part 23 --- Scale-Out Preflight
+# Part 23 — Scale-Out Preflight
 
 ## 25. Verify
 
@@ -491,9 +474,9 @@ resource capacity correct
 cluster healthy
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 24 --- N+1 Capacity
+# Part 24 — N+1 Capacity
 
 ## 26. Principle
 
@@ -501,9 +484,9 @@ Do not scale only when the cluster is already critically saturated.
 
 Maintain enough headroom to perform movement and survive failures.
 
-------------------------------------------------------------------------
+---
 
-# Part 25 --- Scale-In
+# Part 25 — Scale-In
 
 ## 27. Higher Risk
 
@@ -521,46 +504,41 @@ failure domains
 recovery headroom
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 26 --- Scale-In Gate
+# Part 26 — Scale-In Gate
 
 ## 28. Formula Concept
 
-For each remaining resource dimension:
+Model each candidate removal followed by each required failure. Assign the surviving, promoted and rebuilt copies to eligible nodes. For each resource on each node require
 
-``` text
-post-scale-in peak
-<
-safe supported capacity
+```text
+projected peak + temporary overhead <= usable capacity - reserve
 ```
 
-with failure headroom.
+Include other databases and platform overhead exactly once. Check quorum, placement, shard limits and provisioning separately. Screen aggregate capacity first, then reject any plan that fails a local constraint even if the totals fit.
 
-------------------------------------------------------------------------
+---
 
-# Part 27 --- Rebalancing
+# Part 27 — Rebalancing
 
 ## 29. Concept
 
-Rebalancing changes placement to improve distribution or satisfy
-topology constraints.
+For Redis Software, migration moves a shard between nodes in the same cluster. Rebalancing may involve several migrations while keeping the primary partition count fixed. The dense policy favors packing new shards onto a node while resources permit. Sparse spreads new shards over as many available nodes as possible. Changing policy alone is insufficient evidence that existing shards moved. Compare actual placements.
 
-Exact mechanics are product/version specific.
+---
 
-------------------------------------------------------------------------
-
-# Part 28 --- Resharding
+# Part 28 — Resharding
 
 ## 30. Concept
 
-Resharding changes how database data is partitioned across shards.
+Resharding changes the partition layout. For the Redis Software database clustering workflow in reference 1, enabling clustering requires at least two shards. Once enabled, clustering cannot be switched off and shard count cannot be reduced in place. An increase must be a multiple of the current count, subject to subscription and deployment limits. Three can become six or nine. Four is invalid from three.
 
-It can involve significant data movement.
+Count primary partitions separately from replicas. Going from three to six with one replica per primary changes six steady-state copies to twelve. Verify memory, shard limits, hashing rules and application compatibility on the exact release before approval. Removing a node does not reverse the split.
 
-------------------------------------------------------------------------
+---
 
-# Part 29 --- Rebalance vs Reshard
+# Part 29 — Rebalance vs Reshard
 
 ## 31. Distinguish
 
@@ -574,9 +552,9 @@ reshard = partition topology/data redistribution
 Exact terminology/actions should follow Redis Enterprise documentation
 for the deployed version.
 
-------------------------------------------------------------------------
+---
 
-# Part 30 --- Data Movement Cost
+# Part 30 — Data Movement Cost
 
 ## 32. Components
 
@@ -592,9 +570,9 @@ storage I/O
 replication bandwidth
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 31 --- Transfer-Time Estimate
+# Part 31 — Transfer-Time Estimate
 
 ## 33. Simple Model
 
@@ -606,32 +584,35 @@ data to move / effective transfer throughput
 
 But effective throughput must leave capacity for application traffic.
 
-------------------------------------------------------------------------
+---
 
-# Part 32 --- Example
+# Part 32 — Example
 
 ## 34. Model
 
-If:
+At a sustained aggregate payload rate of 50 MB/s, 500 decimal GB takes 500,000 / 50 = 10,000 seconds (2 h 46 min 40 s). At 25 MB/s the copy alone takes 5 h 33 min 20 s. Use measured end-to-end throughput after reserving application capacity. Include additional replica transfers in total bytes. Do not multiply a shared link's rate by the number of moves.
 
-``` text
-data to move = 500 GB
-safe effective movement throughput = 50 MB/s
+The offline calculator uses decimal units and rounds up to whole seconds. The allowance covers separately estimated preflight, catch-up, validation and contingency time.
+
+```python
+from math import ceil, isfinite
+
+def window_seconds(total_gb, aggregate_mb_s, allowance_min=0):
+    for value in (total_gb, aggregate_mb_s, allowance_min):
+        if type(value) not in (int, float) or not isfinite(value) or value < 0:
+            raise ValueError("Expected finite nonnegative numbers")
+    if aggregate_mb_s == 0:
+        raise ValueError("Throughput must be positive")
+    return ceil(total_gb * 1000 / aggregate_mb_s + allowance_min * 60)
+
+print(window_seconds(500, 50, 45))  # 12700 seconds
 ```
 
-rough lower-bound transfer time:
+This is a planning estimate. During a move, update the estimate using remaining bytes and recent progress. Escalate a stall instead of projecting from a zero rate.
 
-``` text
-500 GB / 50 MB/s
-```
+---
 
-is hours, not minutes.
-
-Add overhead and validation time.
-
-------------------------------------------------------------------------
-
-# Part 33 --- Network Headroom
+# Part 33 — Network Headroom
 
 ## 35. Guardrail
 
@@ -640,9 +621,9 @@ threaten application latency.
 
 Scale or reduce competing load first.
 
-------------------------------------------------------------------------
+---
 
-# Part 34 --- CPU Headroom
+# Part 34 — CPU Headroom
 
 ## 36. Guardrail
 
@@ -654,9 +635,9 @@ movement + normal workload
 
 can create queueing/tail latency.
 
-------------------------------------------------------------------------
+---
 
-# Part 35 --- Memory Headroom
+# Part 35 — Memory Headroom
 
 ## 37. Guardrail
 
@@ -664,9 +645,9 @@ Movement/recovery may require temporary memory overhead.
 
 Do not plan using only steady-state dataset size.
 
-------------------------------------------------------------------------
+---
 
-# Part 36 --- Storage Headroom
+# Part 36 — Storage Headroom
 
 ## 38. Guardrail
 
@@ -682,9 +663,9 @@ latency
 
 are sufficient.
 
-------------------------------------------------------------------------
+---
 
-# Part 37 --- Replication Traffic
+# Part 37 — Replication Traffic
 
 ## 39. Include
 
@@ -692,9 +673,9 @@ Replicated databases may require additional transfer/recovery work.
 
 Account for replica topology.
 
-------------------------------------------------------------------------
+---
 
-# Part 38 --- Multiple Concurrent Moves
+# Part 38 — Multiple Concurrent Moves
 
 ## 40. Risk
 
@@ -709,9 +690,9 @@ latency risk
 
 Use supported concurrency and operational limits.
 
-------------------------------------------------------------------------
+---
 
-# Part 39 --- Maintenance Window
+# Part 39 — Maintenance Window
 
 ## 41. Estimate
 
@@ -727,27 +708,17 @@ rollback/recovery allowance
 
 not only theoretical copy time.
 
-------------------------------------------------------------------------
+---
 
-# Part 40 --- Stop Conditions
+# Part 40 — Stop Conditions
 
 ## 42. Define Before Change
 
-Examples:
+Example lab gates only. Hold further moves if application P99 exceeds 20 ms for two consecutive one-minute windows or errors exceed 0.5% in either window. Stop scheduling immediately on lost redundancy or an unhealthy destination. Record timestamps, request counts, current operation and resource saturation. Use the service's actual SLO and incident process in production.
 
-``` text
-P99 > agreed threshold
-error rate > threshold
-CPU sustained > threshold
-network saturation
-replication unhealthy
-node health degraded
-movement stalled
-```
+---
 
-------------------------------------------------------------------------
-
-# Part 41 --- Abort vs Pause
+# Part 41 — Abort vs Pause
 
 ## 43. Product Specific
 
@@ -764,23 +735,17 @@ what is rollback?
 
 from exact version documentation.
 
-------------------------------------------------------------------------
+---
 
-# Part 42 --- Point of No Return
+# Part 42 — Point of No Return
 
 ## 44. Change Plan
 
-Explicitly document any stage after which rollback becomes:
+Treat submission of an irreversible shard-count increase as a commitment. If the new layout performs poorly, stabilize traffic and capacity, then evaluate forward recovery. Returning to fewer shards may require a separate database, tested data synchronization, write fencing, reconciliation and client cutover. A backup restore alone can lose intervening writes.
 
-``` text
-forward recovery
-```
+---
 
-rather than simple reversal.
-
-------------------------------------------------------------------------
-
-# Part 43 --- Application SLO
+# Part 43 — Application SLO
 
 ## 45. During Movement
 
@@ -795,9 +760,9 @@ timeout rate
 
 that must remain acceptable.
 
-------------------------------------------------------------------------
+---
 
-# Part 44 --- Canary Movement
+# Part 44 — Canary Movement
 
 ## 46. Principle
 
@@ -806,9 +771,9 @@ before broad changes.
 
 Observe behavior.
 
-------------------------------------------------------------------------
+---
 
-# Part 45 --- One Change at a Time
+# Part 45 — One Change at a Time
 
 ## 47. Operational
 
@@ -824,9 +789,9 @@ client release
 
 unless required and tested.
 
-------------------------------------------------------------------------
+---
 
-# Part 46 --- Failure-Domain Placement
+# Part 46 — Failure-Domain Placement
 
 ## 48. Rule
 
@@ -835,18 +800,18 @@ separation.
 
 Validate after every movement.
 
-------------------------------------------------------------------------
+---
 
-# Part 47 --- Zone Capacity
+# Part 47 — Zone Capacity
 
 ## 49. N-1 Zone
 
 If architecture targets zonal resilience, remaining zones must have
 enough capacity to sustain required service after a zone loss.
 
-------------------------------------------------------------------------
+---
 
-# Part 48 --- Node Failure During Movement
+# Part 48 — Node Failure During Movement
 
 ## 50. Plan
 
@@ -860,25 +825,17 @@ what if another unrelated node fails?
 
 Movement reduces operational simplicity.
 
-------------------------------------------------------------------------
+---
 
-# Part 49 --- Node Maintenance
+# Part 49 — Node Maintenance
 
 ## 51. Preflight
 
-Before draining/restarting/replacing a node:
+For self-managed Redis Software, normal maintenance mode evacuates shards and moves endpoints. Verify actual evacuation, replica health and application reachability before work. Leaving replicas behind can reduce redundancy when the node goes offline. Do not use that option to work around a failed capacity check. Budget for return traffic when leaving maintenance mode and verify final placement.
 
-``` text
-cluster healthy
-replicas healthy
-capacity sufficient
-no conflicting movement
-application stable
-```
+---
 
-------------------------------------------------------------------------
-
-# Part 50 --- Kubernetes Node Drain
+# Part 50 — Kubernetes Node Drain
 
 ## 52. Operator Environment
 
@@ -894,19 +851,17 @@ failure domains
 
 Use supported maintenance procedure.
 
-------------------------------------------------------------------------
+---
 
-# Part 51 --- PDB
+# Part 51 — PDB
 
 ## 53. Purpose
 
-PodDisruptionBudgets can limit voluntary disruption.
+A PodDisruptionBudget constrains voluntary evictions through the eviction API. It cannot prevent a node crash or guarantee replica placement. Check allowed disruptions, replacement scheduling and volume availability first. If eviction is blocked, resolve the cause before continuing. Never force a drain in this exercise.
 
-Do not bypass them casually to force maintenance.
+---
 
-------------------------------------------------------------------------
-
-# Part 52 --- Storage Attachment
+# Part 52 — Storage Attachment
 
 ## 54. Kubernetes
 
@@ -921,9 +876,9 @@ attachment/detachment
 
 Validate before maintenance.
 
-------------------------------------------------------------------------
+---
 
-# Part 53 --- Node Replacement
+# Part 53 — Node Replacement
 
 ## 55. Reasons
 
@@ -937,9 +892,9 @@ lifecycle replacement
 
 Treat as topology change.
 
-------------------------------------------------------------------------
+---
 
-# Part 54 --- Replacement Sequence
+# Part 54 — Replacement Sequence
 
 ## 56. Concept
 
@@ -953,9 +908,9 @@ remove old capacity
 
 Exact sequence is version/platform specific.
 
-------------------------------------------------------------------------
+---
 
-# Part 55 --- Failed Node
+# Part 55 — Failed Node
 
 ## 57. Emergency
 
@@ -972,9 +927,9 @@ recovery
 
 before optimization.
 
-------------------------------------------------------------------------
+---
 
-# Part 56 --- Rebalance After Failure
+# Part 56 — Rebalance After Failure
 
 ## 58. Caution
 
@@ -983,9 +938,9 @@ resources unless product guidance requires it.
 
 Stabilize first.
 
-------------------------------------------------------------------------
+---
 
-# Part 57 --- Rebalance After Scale-Out
+# Part 57 — Rebalance After Scale-Out
 
 ## 59. Observe
 
@@ -993,18 +948,18 @@ Adding nodes can create opportunity to distribute resource load.
 
 Measure before and after.
 
-------------------------------------------------------------------------
+---
 
-# Part 58 --- Rebalance After Scale-In
+# Part 58 — Rebalance After Scale-In
 
 ## 60. Precondition
 
 All required data/workload must fit safely on remaining capacity before
 node removal.
 
-------------------------------------------------------------------------
+---
 
-# Part 59 --- Memory-Balanced, CPU-Unbalanced
+# Part 59 — Memory-Balanced, CPU-Unbalanced
 
 ## 61. Example
 
@@ -1020,9 +975,9 @@ Workload is not.
 
 Investigate hot shard/key rather than blindly moving bytes.
 
-------------------------------------------------------------------------
+---
 
-# Part 60 --- CPU-Balanced, Network-Unbalanced
+# Part 60 — CPU-Balanced, Network-Unbalanced
 
 ## 62. Example
 
@@ -1037,9 +992,9 @@ proxy path
 hot keys
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 61 --- Shard Count
+# Part 61 — Shard Count
 
 ## 63. Capacity Decision
 
@@ -1054,9 +1009,9 @@ recovery behavior
 
 Do not increase shard count without workload evidence.
 
-------------------------------------------------------------------------
+---
 
-# Part 62 --- Too Few Shards
+# Part 62 — Too Few Shards
 
 ## 64. Possible Impact
 
@@ -1068,9 +1023,9 @@ placement inflexibility
 
 depending on architecture/workload.
 
-------------------------------------------------------------------------
+---
 
-# Part 63 --- Too Many Shards
+# Part 63 — Too Many Shards
 
 ## 65. Possible Impact
 
@@ -1082,9 +1037,9 @@ more placement objects
 
 Use vendor guidance and measured workload.
 
-------------------------------------------------------------------------
+---
 
-# Part 64 --- Shard Size
+# Part 64 — Shard Size
 
 ## 66. Redis Context
 
@@ -1102,9 +1057,9 @@ operational behavior
 Use Redis Enterprise-specific sizing guidance rather than importing
 Elasticsearch shard rules.
 
-------------------------------------------------------------------------
+---
 
-# Part 65 --- Recovery Unit
+# Part 65 — Recovery Unit
 
 ## 67. Operational
 
@@ -1118,9 +1073,9 @@ node replacement
 
 Measure recovery throughput.
 
-------------------------------------------------------------------------
+---
 
-# Part 66 --- Recovery-Time Objective
+# Part 66 — Recovery-Time Objective
 
 ## 68. Capacity
 
@@ -1139,9 +1094,9 @@ D / R
 
 before additional overhead.
 
-------------------------------------------------------------------------
+---
 
-# Part 67 --- Growth
+# Part 67 — Growth
 
 ## 69. Forecast
 
@@ -1156,9 +1111,9 @@ network growth
 
 Do not wait for emergency resharding.
 
-------------------------------------------------------------------------
+---
 
-# Part 68 --- Placement Constraints
+# Part 68 — Placement Constraints
 
 ## 70. Sources
 
@@ -1173,9 +1128,9 @@ storage topology
 policy
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 69 --- Kubernetes Affinity
+# Part 69 — Kubernetes Affinity
 
 ## 71. Platform
 
@@ -1185,9 +1140,9 @@ pod placement.
 Do not manually alter Operator-managed resources outside supported
 patterns.
 
-------------------------------------------------------------------------
+---
 
-# Part 70 --- Taints and Tolerations
+# Part 70 — Taints and Tolerations
 
 ## 72. Scheduling
 
@@ -1196,9 +1151,9 @@ scheduling constraints.
 
 Check before scale-out.
 
-------------------------------------------------------------------------
+---
 
-# Part 71 --- Resource Requests
+# Part 71 — Resource Requests
 
 ## 73. Scheduling
 
@@ -1207,9 +1162,9 @@ New capacity must be schedulable.
 A physically large node does not help if Kubernetes cannot place the
 required pods due to requests/constraints.
 
-------------------------------------------------------------------------
+---
 
-# Part 72 --- Resource Limits
+# Part 72 — Resource Limits
 
 ## 74. Runtime
 
@@ -1218,9 +1173,9 @@ recovery/movement.
 
 Validate supported sizing.
 
-------------------------------------------------------------------------
+---
 
-# Part 73 --- Topology Spread
+# Part 73 — Topology Spread
 
 ## 75. Resilience
 
@@ -1229,9 +1184,9 @@ failure.
 
 Validate actual placement, not only declared intent.
 
-------------------------------------------------------------------------
+---
 
-# Part 74 --- Placement Drift
+# Part 74 — Placement Drift
 
 ## 76. Detect
 
@@ -1248,9 +1203,9 @@ placement may differ from the preferred baseline.
 
 Audit regularly.
 
-------------------------------------------------------------------------
+---
 
-# Part 75 --- Rebalance Observability
+# Part 75 — Rebalance Observability
 
 ## 77. Monitor
 
@@ -1268,9 +1223,9 @@ P99
 errors
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 76 --- Progress Stall
+# Part 76 — Progress Stall
 
 ## 78. Diagnose
 
@@ -1287,9 +1242,9 @@ cluster events/logs
 
 before restarting components.
 
-------------------------------------------------------------------------
+---
 
-# Part 77 --- Throughput Collapse
+# Part 77 — Throughput Collapse
 
 ## 79. Diagnose
 
@@ -1303,22 +1258,22 @@ storage bottleneck
 recovery contention
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 78 --- Latency Regression
+# Part 78 — Latency Regression
 
 ## 80. Diagnose
 
 If P99 rises during movement:
 
-1.  determine affected database/shard;
-2.  compare CPU/network/storage;
-3.  inspect application traffic;
+1.  determine affected database/shard.
+2.  compare CPU/network/storage.
+3.  inspect application traffic.
 4.  apply stop condition if crossed.
 
-------------------------------------------------------------------------
+---
 
-# Part 79 --- Error Increase
+# Part 79 — Error Increase
 
 ## 81. Serious
 
@@ -1332,27 +1287,17 @@ node health
 client reconnect
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 80 --- Client Reconnect
+# Part 80 — Client Reconnect
 
 ## 82. Movement / Failover
 
-Some topology events may trigger transient reconnect behavior depending
-on architecture.
+Bound reconnects with exponential backoff, jitter and an overall deadline. A timeout after sending a write leaves its outcome uncertain. For example, replaying an increment may count it twice. Reconcile the operation or use a tested idempotency mechanism before retrying.
 
-Clients must be qualified for:
+---
 
-``` text
-retry
-backoff
-jitter
-connection reuse
-```
-
-------------------------------------------------------------------------
-
-# Part 81 --- Data Correctness
+# Part 81 — Data Correctness
 
 ## 83. Validate
 
@@ -1367,23 +1312,17 @@ replication health
 
 Do not rely only on "operation complete."
 
-------------------------------------------------------------------------
+---
 
-# Part 82 --- Synthetic Validation
+# Part 82 — Synthetic Validation
 
 ## 84. Namespace
 
-Use:
+Use a unique run ID under `tutorial:chapter72:` in a disposable database. Write known values with create-only semantics and a TTL longer than the exercise. Record successful creations. Verify values and remaining TTL through the application endpoint before, during and after movement. Use separate probe keys for new writes. Investigate missing or divergent values before proceeding.
 
-``` text
-tutorial:chapter72:*
-```
+---
 
-for lab validation.
-
-------------------------------------------------------------------------
-
-# Part 83 --- Pre/Post Comparison
+# Part 83 — Pre/Post Comparison
 
 ## 85. Record
 
@@ -1400,9 +1339,9 @@ before P99
 after P99
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 84 --- Success Criteria
+# Part 84 — Success Criteria
 
 ## 86. Example
 
@@ -1416,9 +1355,9 @@ resource headroom improved
 no movement remaining
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 85 --- Rollback Validation
+# Part 85 — Rollback Validation
 
 ## 87. Before Change
 
@@ -1433,9 +1372,9 @@ capacity requirement
 validation
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 86 --- Backups
+# Part 86 — Backups
 
 ## 88. Safety
 
@@ -1444,9 +1383,9 @@ according to data durability requirements.
 
 Backup is not a substitute for safe movement planning.
 
-------------------------------------------------------------------------
+---
 
-# Part 87 --- Change Freeze
+# Part 87 — Change Freeze
 
 ## 89. Recommended
 
@@ -1463,9 +1402,9 @@ Kubernetes
 
 where operationally possible.
 
-------------------------------------------------------------------------
+---
 
-# Part 88 --- Communication
+# Part 88 — Communication
 
 ## 90. Change Window
 
@@ -1480,9 +1419,9 @@ status checkpoints
 completion
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 89 --- Evidence
+# Part 89 — Evidence
 
 ## 91. Preserve
 
@@ -1498,9 +1437,9 @@ change commands/API requests
 validation
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 90 --- Automation
+# Part 90 — Automation
 
 ## 92. Safe Automation
 
@@ -1517,62 +1456,61 @@ post-validation
 
 not just "run rebalance."
 
-------------------------------------------------------------------------
+---
 
-# Part 91 --- API / CLI
+# Part 91 — API / CLI
 
 ## 93. Version Specific
 
-Redis Enterprise administrative APIs/CLI capabilities vary by version.
+On an authorized self-managed Redis Software node, collect read-only snapshots before and after each stage. Use the installed CLI's supported fields.
 
-Use current official documentation for:
-
-``` text
-node add/remove
-database shard changes
-placement
-rebalance
-status
+```bash
+rladmin status nodes
+rladmin status databases
+rladmin status shards
+rladmin status endpoints
 ```
 
-Do not copy commands from a different release without validation.
+Join shard rows by database ID and slot range to compare roles and node IDs. Map node IDs to verified racks or zones. Compare endpoint placement independently. During transitions repeat snapshots until stable, then verify expected range coverage, replica count and health. Redact hostnames, addresses and database names before sharing output. Use the Operator's supported workflow on Kubernetes.
 
-------------------------------------------------------------------------
+---
 
-# Part 92 --- Lab 1: Topology Inventory
+# Part 92 — Lab 1: Topology Inventory
 
 ## 94. Exercise
 
+Labs and failure scenarios require a disposable isolated environment with synthetic data. Use tabletop exercises for disruptive cases unless an approved test plan defines rate caps, duration, stop conditions and a tested recovery path. Simulate retry storms offline.
+
 In nonproduction:
 
-1.  list cluster nodes;
-2.  list databases;
-3.  identify shard count;
-4.  map shard placement;
-5.  map replicas;
+1.  list cluster nodes.
+2.  list databases.
+3.  identify shard count.
+4.  map shard placement.
+5.  map replicas.
 6.  map zones.
 
 Use supported UI/API/CLI.
 
-------------------------------------------------------------------------
+---
 
-# Part 93 --- Lab 2: Resource Heatmap
+# Part 93 — Lab 2: Resource Heatmap
 
 ## 95. Exercise
 
-Build table:
+Use the same measurement interval and CPU denominator for all nodes. These sample rates are synthetic.
 
-  Node/Shard     CPU   Memory   Network   Ops/sec
-  ------------ ----- -------- --------- ---------
-  A                                     
-  B                                     
-  C                                     
+| Node | CPU | Memory | Egress MB/s | Operations/s |
+| --- | ---: | ---: | ---: | ---: |
+| A | 25% | 60% | 20 | 12000 |
+| B | 30% | 61% | 22 | 13000 |
+| C | 90% | 59% | 24 | 12500 |
 
-Identify skew.
+C uses three times B's CPU at a similar request rate. Compare command cost, background work and per-shard CPU before proposing a move. The table cannot establish a hot key.
 
-------------------------------------------------------------------------
+---
 
-# Part 94 --- Lab 3: Hot Key vs Placement
+# Part 94 — Lab 3: Hot Key vs Placement
 
 ## 96. Exercise
 
@@ -1586,9 +1524,9 @@ hot shard
 
 Then reason why moving the shard does not remove the hot key.
 
-------------------------------------------------------------------------
+---
 
-# Part 95 --- Lab 4: Distributed Keys
+# Part 95 — Lab 4: Distributed Keys
 
 ## 97. Exercise
 
@@ -1596,9 +1534,9 @@ Generate similar traffic across many distributed synthetic keys.
 
 Compare resource distribution.
 
-------------------------------------------------------------------------
+---
 
-# Part 96 --- Lab 5: Scale-Out Tabletop
+# Part 96 — Lab 5: Scale-Out Tabletop
 
 ## 98. Exercise
 
@@ -1619,41 +1557,25 @@ SLO
 stop conditions
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 97 --- Lab 6: Scale-In Tabletop
+# Part 97 — Lab 6: Scale-In Tabletop
 
 ## 99. Exercise
 
-Given current per-node peaks, calculate whether remaining nodes can
-safely handle:
+Five eligible nodes each have 80 GB of usable memory after reserves. Remove one, then model one more failure. Three survivors provide 240 GB. A fully rebuilt 210 GB footprint plus 15 GB temporary overhead fits in aggregate. A proposed allocation of 85, 75 and 65 GB fails on the first node. Reject it. Even a feasible redistribution still needs quorum, rack, CPU, network and storage checks.
 
-``` text
-normal load
-+
-one additional failure
-```
+---
 
-after removal.
-
-------------------------------------------------------------------------
-
-# Part 98 --- Lab 7: Movement Capacity
+# Part 98 — Lab 7: Movement Capacity
 
 ## 100. Exercise
 
-Estimate transfer time from:
+Run section 34 with 500 GB, 50 MB/s and a 45-minute allowance. The estimate is 3 h 31 min 40 s, so reject a three-hour window. Repeat with half the throughput and explain which assumptions need measurement.
 
-``` text
-data volume
-safe network throughput
-```
+---
 
-Then add operational buffer.
-
-------------------------------------------------------------------------
-
-# Part 99 --- Lab 8: Failure-Domain Audit
+# Part 99 — Lab 8: Failure-Domain Audit
 
 ## 101. Exercise
 
@@ -1661,9 +1583,9 @@ Map primaries/replicas to zones.
 
 Identify any unsafe co-location.
 
-------------------------------------------------------------------------
+---
 
-# Part 100 --- Lab 9: Node Maintenance
+# Part 100 — Lab 9: Node Maintenance
 
 ## 102. Exercise
 
@@ -1678,9 +1600,9 @@ errors
 recovery time
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 101 --- Lab 10: Node Failure
+# Part 101 — Lab 10: Node Failure
 
 ## 103. Exercise
 
@@ -1694,9 +1616,9 @@ placement
 client impact
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 102 --- Failure Scenario 1: Hot Shard
+# Part 102 — Failure Scenario 1: Hot Shard
 
 ## 104. Test
 
@@ -1710,9 +1632,9 @@ command mix
 placement
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 103 --- Failure Scenario 2: Node Near Memory Capacity
+# Part 103 — Failure Scenario 2: Node Near Memory Capacity
 
 ## 105. Test/Tabletop
 
@@ -1720,9 +1642,9 @@ Attempt planned movement only after proving destination headroom.
 
 Validate preflight blocks unsafe move.
 
-------------------------------------------------------------------------
+---
 
-# Part 104 --- Failure Scenario 3: Network Saturation
+# Part 104 — Failure Scenario 3: Network Saturation
 
 ## 106. Test
 
@@ -1735,9 +1657,9 @@ movement slowdown
 P99 impact
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 105 --- Failure Scenario 4: Destination CPU Saturation
+# Part 105 — Failure Scenario 4: Destination CPU Saturation
 
 ## 107. Test
 
@@ -1745,9 +1667,9 @@ Create bounded destination workload.
 
 Validate movement stop criteria.
 
-------------------------------------------------------------------------
+---
 
-# Part 106 --- Failure Scenario 5: Failure-Domain Violation
+# Part 106 — Failure Scenario 5: Failure-Domain Violation
 
 ## 108. Tabletop
 
@@ -1755,9 +1677,9 @@ Model primary/replica placement in same failure domain.
 
 Show why node-count health alone is insufficient.
 
-------------------------------------------------------------------------
+---
 
-# Part 107 --- Failure Scenario 6: Node Failure During Movement
+# Part 107 — Failure Scenario 6: Node Failure During Movement
 
 ## 109. Test/Tabletop
 
@@ -1770,9 +1692,9 @@ capacity
 recovery priority
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 108 --- Failure Scenario 7: Scale-In Too Early
+# Part 108 — Failure Scenario 7: Scale-In Too Early
 
 ## 110. Tabletop
 
@@ -1780,18 +1702,18 @@ Model node removal before movement/recovery is complete.
 
 Validate change procedure prevents it.
 
-------------------------------------------------------------------------
+---
 
-# Part 109 --- Failure Scenario 8: Client Retry Storm
+# Part 109 — Failure Scenario 8: Client Retry Storm
 
 ## 111. Test
 
 During approved failover/movement, compare clients with and without
 backoff/jitter.
 
-------------------------------------------------------------------------
+---
 
-# Part 110 --- Failure Scenario 9: Movement Stall
+# Part 110 — Failure Scenario 9: Movement Stall
 
 ## 112. Test/Tabletop
 
@@ -1807,9 +1729,9 @@ replication
 
 evidence.
 
-------------------------------------------------------------------------
+---
 
-# Part 111 --- Failure Scenario 10: Post-Movement Skew
+# Part 111 — Failure Scenario 10: Post-Movement Skew
 
 ## 113. Test
 
@@ -1817,33 +1739,32 @@ Complete movement, then validate all resource dimensions.
 
 A memory-balanced result may still be CPU/network-unbalanced.
 
-------------------------------------------------------------------------
+---
 
-# Part 112 --- Troubleshooting Matrix
+# Part 112 — Troubleshooting Matrix
 
 ## 114. Common Problems
 
-  Symptom                     Investigate
-  --------------------------- ----------------------------------
-  one shard CPU high          hot key/tenant/command mix
-  one node memory high        placement/database growth
-  movement slow               network/CPU/storage/load
-  P99 rises during movement   saturation/queueing
-  errors during movement      failover/proxy/client reconnect
-  new node unused             placement/scheduling/config
-  replica placement unsafe    failure-domain constraints
-  scale-in blocked            remaining capacity/topology
-  movement stalled            node/network/storage/replication
-  memory balanced, CPU not    workload skew
-  repeated rebalance needed   growth/design/placement policy
+| Symptom | Investigate |
+| --- | --- |
+| one shard CPU high | hot key/tenant/command mix |
+| one node memory high | placement/database growth |
+| movement slow | network/CPU/storage/load |
+| P99 rises during movement | saturation/queueing |
+| errors during movement | failover/proxy/client reconnect |
+| new node unused | placement/scheduling/config |
+| replica placement unsafe | failure-domain constraints |
+| scale-in blocked | remaining capacity/topology |
+| movement stalled | node/network/storage/replication |
+| memory balanced, CPU not | workload skew |
+| repeated rebalance needed | growth/design/placement policy |
 
-------------------------------------------------------------------------
+---
 
-# Part 113 --- Runbook 1: Hot Shard
+# Part 113 — Runbook 1: Hot Shard
 
 ## 115. Procedure
 
-``` text
 1. identify hot shard.
 2. identify database.
 3. identify hot keys/tenants/commands.
@@ -1852,15 +1773,13 @@ A memory-balanced result may still be CPU/network-unbalanced.
 6. mitigate traffic/data-model issue.
 7. rebalance only if placement helps.
 8. validate P99 and distribution.
-```
 
-------------------------------------------------------------------------
+---
 
-# Part 114 --- Runbook 2: Scale Out
+# Part 114 — Runbook 2: Scale Out
 
 ## 116. Procedure
 
-``` text
 1. confirm capacity trigger.
 2. add supported node capacity.
 3. validate node/version/network/storage.
@@ -1869,15 +1788,13 @@ A memory-balanced result may still be CPU/network-unbalanced.
 6. monitor stop conditions.
 7. validate topology/failure domains.
 8. update capacity model.
-```
 
-------------------------------------------------------------------------
+---
 
-# Part 115 --- Runbook 3: Scale In
+# Part 115 — Runbook 3: Scale In
 
 ## 117. Procedure
 
-``` text
 1. calculate remaining capacity.
 2. validate N-1 headroom.
 3. validate failure domains.
@@ -1886,15 +1803,13 @@ A memory-balanced result may still be CPU/network-unbalanced.
 6. remove capacity.
 7. validate application/topology.
 8. update inventory.
-```
 
-------------------------------------------------------------------------
+---
 
-# Part 116 --- Runbook 4: Rebalance / Reshard
+# Part 116 — Runbook 4: Rebalance / Reshard
 
 ## 118. Procedure
 
-``` text
 1. document objective.
 2. capture topology and SLO baseline.
 3. validate CPU/memory/network/storage headroom.
@@ -1903,15 +1818,13 @@ A memory-balanced result may still be CPU/network-unbalanced.
 6. monitor movement and application.
 7. validate data/replication/placement.
 8. preserve evidence.
-```
 
-------------------------------------------------------------------------
+---
 
-# Part 117 --- Runbook 5: Node Maintenance
+# Part 117 — Runbook 5: Node Maintenance
 
 ## 119. Procedure
 
-``` text
 1. confirm cluster healthy.
 2. confirm replicas/capacity.
 3. ensure no conflicting movement.
@@ -1920,15 +1833,13 @@ A memory-balanced result may still be CPU/network-unbalanced.
 6. perform maintenance.
 7. restore/validate node.
 8. validate final topology.
-```
 
-------------------------------------------------------------------------
+---
 
-# Part 118 --- Runbook 6: Failed Node Replacement
+# Part 118 — Runbook 6: Failed Node Replacement
 
 ## 120. Procedure
 
-``` text
 1. stabilize database availability.
 2. assess replication/capacity.
 3. provision compatible replacement.
@@ -1937,15 +1848,13 @@ A memory-balanced result may still be CPU/network-unbalanced.
 6. validate replicas and SLO.
 7. remove failed capacity when safe.
 8. document recovery.
-```
 
-------------------------------------------------------------------------
+---
 
-# Part 119 --- Runbook 7: Movement Causing Latency
+# Part 119 — Runbook 7: Movement Causing Latency
 
 ## 121. Procedure
 
-``` text
 1. confirm timing correlation.
 2. inspect source/destination CPU.
 3. inspect network/storage.
@@ -1954,15 +1863,13 @@ A memory-balanced result may still be CPU/network-unbalanced.
 6. pause/abort/mitigate only as supported.
 7. stabilize application.
 8. revise movement plan/capacity.
-```
 
-------------------------------------------------------------------------
+---
 
-# Part 120 --- Runbook 8: Placement Audit
+# Part 120 — Runbook 8: Placement Audit
 
 ## 122. Procedure
 
-``` text
 1. inventory nodes/zones.
 2. map primary/replica shards.
 3. map CPU/memory/network.
@@ -1971,11 +1878,10 @@ A memory-balanced result may still be CPU/network-unbalanced.
 6. identify capacity risks.
 7. create supported remediation plan.
 8. record accepted exceptions.
-```
 
-------------------------------------------------------------------------
+---
 
-# Part 121 --- Topology Template
+# Part 121 — Topology Template
 
 ## 123. Record
 
@@ -1994,9 +1900,9 @@ Network:
 Status:
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 122 --- Movement Plan Template
+# Part 122 — Movement Plan Template
 
 ## 124. Record
 
@@ -2018,9 +1924,9 @@ Point of no return:
 Owner:
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 123 --- Placement Audit Template
+# Part 123 — Placement Audit Template
 
 ## 125. Record
 
@@ -2037,52 +1943,52 @@ Network skew:
 Action:
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 124 --- Production Acceptance
+# Part 124 — Production Acceptance
 
 ## 126. Inventory
 
--   [ ] nodes inventoried;
--   [ ] databases inventoried;
--   [ ] shard topology documented;
--   [ ] primary/replica placement documented;
--   [ ] failure domains documented;
+-   [ ] nodes inventoried.
+-   [ ] databases inventoried.
+-   [ ] shard topology documented.
+-   [ ] primary/replica placement documented.
+-   [ ] failure domains documented.
 -   [ ] Kubernetes scheduling constraints documented where applicable.
 
 ## 127. Capacity
 
--   [ ] per-node CPU monitored;
--   [ ] per-node memory monitored;
--   [ ] per-shard load monitored where supported;
--   [ ] network monitored;
--   [ ] storage monitored where applicable;
--   [ ] movement headroom defined;
--   [ ] N-1 capacity tested/modelled;
+-   [ ] per-node CPU monitored.
+-   [ ] per-node memory monitored.
+-   [ ] per-shard load monitored where supported.
+-   [ ] network monitored.
+-   [ ] storage monitored where applicable.
+-   [ ] movement headroom defined.
+-   [ ] N-1 capacity tested/modelled.
 -   [ ] growth forecast maintained.
 
 ## 128. Change Safety
 
--   [ ] scale-out procedure tested;
--   [ ] scale-in procedure tested/tabletopped;
--   [ ] rebalance/reshard procedure documented;
--   [ ] node maintenance tested;
--   [ ] node replacement tested/tabletopped;
--   [ ] stop conditions defined;
--   [ ] rollback/forward-recovery path defined;
+-   [ ] scale-out procedure tested.
+-   [ ] scale-in procedure tested/tabletopped.
+-   [ ] rebalance/reshard procedure documented.
+-   [ ] node maintenance tested.
+-   [ ] node replacement tested/tabletopped.
+-   [ ] stop conditions defined.
+-   [ ] rollback/forward-recovery path defined.
 -   [ ] application SLO monitored during movement.
 
 ## 129. Resilience
 
--   [ ] primary/replica failure-domain separation validated;
--   [ ] node-failure behavior tested;
--   [ ] client reconnect behavior tested;
--   [ ] post-movement data validation tested;
--   [ ] ten failure scenarios completed;
--   [ ] eight runbooks reviewed;
+-   [ ] primary/replica failure-domain separation validated.
+-   [ ] node-failure behavior tested.
+-   [ ] client reconnect behavior tested.
+-   [ ] post-movement data validation tested.
+-   [ ] ten failure scenarios completed.
+-   [ ] eight runbooks reviewed.
 -   [ ] production acceptance completed.
 
-------------------------------------------------------------------------
+---
 
 # 130. Knowledge Validation
 
@@ -2119,7 +2025,7 @@ Action:
 30. What must pass before Redis shard-placement operations are
     production-ready?
 
-------------------------------------------------------------------------
+---
 
 # 131. Hands-On Acceptance Checklist
 
@@ -2151,54 +2057,13 @@ Action:
 -   [ ] Completed eight runbooks.
 -   [ ] Completed production acceptance.
 
-------------------------------------------------------------------------
+---
 
 # 132. Cleanup
 
-Remove only disposable Chapter 72 lab data.
+Stop generators and undo approved temporary fault settings. In the verified disposable database, remove only exact keys from the run's creation log after confirming ownership. Use bounded single-key UNLINK requests where supported or allow the TTL to expire. Never delete a shared prefix or flush a database. Verify the recorded keys are gone, replication and placement are healthy, no movement remains and application metrics have returned to baseline.
 
-For:
-
-``` text
-tutorial:chapter72:*
-```
-
-use safe:
-
-``` text
-SCAN
-+
-UNLINK
-```
-
-in controlled batches.
-
-Do not use:
-
-``` text
-FLUSHDB
-FLUSHALL
-```
-
-on shared environments.
-
-Remove temporary lab load generators and restore any approved temporary
-topology/fault-injection configuration.
-
-Confirm:
-
-``` text
-cluster healthy
-replication healthy
-no movement in progress
-expected shard placement
-expected failure-domain separation
-normal CPU/memory/network
-normal application P99
-no lab keys remain
-```
-
-------------------------------------------------------------------------
+---
 
 # 133. Key Takeaways
 
@@ -2244,13 +2109,12 @@ no lab keys remain
     cluster status.
 23. Major resharding should avoid unrelated simultaneous changes where
     possible.
-24. Automation needs health gates, stop conditions, and validation---not
-    just an API call.
+24. Automation needs health gates, stop conditions, and validation before and after API calls.
 25. Production readiness requires topology inventory, multidimensional
     capacity, failure-domain validation, safe movement procedures,
     tested failure behavior, and practiced runbooks.
 
-------------------------------------------------------------------------
+---
 
 # 134. References
 
@@ -2259,32 +2123,24 @@ database scaling, placement, maintenance, and recovery procedures
 against the exact deployed Redis Enterprise version and current official
 Redis documentation.
 
-Recommended documentation areas:
+1. [Redis Software database clustering and hashing](https://redis.io/docs/latest/operate/rs/databases/durability-ha/clustering/)
+2. [rladmin status](https://redis.io/docs/latest/operate/rs/references/cli-utilities/rladmin/status/)
+3. [rladmin placement](https://redis.io/docs/latest/operate/rs/references/cli-utilities/rladmin/placement/)
+4. [rladmin migrate](https://redis.io/docs/latest/operate/rs/references/cli-utilities/rladmin/migrate/)
+5. [Migrate database shards](https://redis.io/docs/latest/operate/rs/databases/migrate-shards/)
+6. [Maintenance mode for cluster nodes](https://redis.io/docs/latest/operate/rs/clusters/maintenance-mode/)
+7. [Kubernetes node drain](https://kubernetes.io/docs/tasks/administer-cluster/safely-drain-node/)
+8. [Kubernetes disruptions](https://kubernetes.io/docs/concepts/workloads/pods/disruptions/)
+9. [Assigning pods to nodes](https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/)
+10. [Storage classes and volume binding](https://kubernetes.io/docs/concepts/storage/storage-classes/)
 
--   Redis Enterprise cluster architecture
--   Redis Enterprise database architecture
--   Redis Enterprise shards and proxies
--   Redis Enterprise high availability
--   Redis Enterprise database scaling
--   Redis Enterprise node management
--   Redis Enterprise maintenance
--   Redis Enterprise REST API / CLI
--   Redis Enterprise observability
--   Redis Enterprise Kubernetes Operator
--   Kubernetes PodDisruptionBudget
--   Kubernetes node drain
--   Kubernetes affinity/anti-affinity
--   Kubernetes topology spread constraints
--   Kubernetes taints/tolerations
--   CSI/storage topology
--   organizational change-management and capacity standards
+---
 
-------------------------------------------------------------------------
+[Previous chapter — Proxy and endpoint troubleshooting](71-redis-enterprise-proxy-endpoint-network-path-troubleshooting-engineering.md)
 
 # Next Chapter
 
-**Chapter 73 --- Redis Enterprise Cost Optimization & FinOps
-Engineering**
+[Chapter 73 — Redis Enterprise Cost Optimization & FinOps Engineering](73-redis-enterprise-cost-optimization-finops-engineering.md)
 
 Chapter 73 will connect technical architecture to cost: memory
 efficiency, node/database right-sizing, replication cost, shard

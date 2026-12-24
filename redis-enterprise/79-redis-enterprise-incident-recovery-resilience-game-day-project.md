@@ -1,8 +1,10 @@
-# Chapter 79 --- Redis Enterprise Incident, Recovery & Resilience Game-Day Project
+# Chapter 79 — Redis Enterprise Incident, Recovery & Resilience Game-Day Project
 
-**Status:** Canonical\
+[← Previous · 78](78-redis-enterprise-kubernetes-production-operations-project.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 80 →](80-redis-enterprise-final-production-readiness-acceptance-project.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 13 --- Production Projects & Final Acceptance\
+**Part:** Part 13 — Production Projects & Final Acceptance\
 **Level:** Advanced → Production Incident, Recovery & Resilience
 Game-Day Capstone\
 **Audience:** SREs, DBREs, Redis Administrators, Platform Engineers,
@@ -15,7 +17,7 @@ RPO/RTO measurement, communication, recovery validation, post-incident
 analysis, resilience scoring, runbooks, and production game-day
 acceptance
 
-------------------------------------------------------------------------
+---
 
 # 1. Objective
 
@@ -67,73 +69,48 @@ realistic incident and resilience workflow.
 
 By the end, you should be able to:
 
--   define incident severity;
--   establish incident command roles;
--   detect and scope Redis incidents;
--   preserve evidence before destructive actions;
--   build a timestamped incident timeline;
--   isolate application vs Redis vs infrastructure;
--   diagnose latency;
--   diagnose memory pressure;
--   diagnose network failures;
--   diagnose storage/persistence failures;
--   diagnose node and shard failures;
--   diagnose authentication/TLS incidents;
--   diagnose Kubernetes incidents;
--   recover from data loss;
--   execute regional recovery;
--   measure RPO and RTO;
--   run controlled game days;
--   define abort conditions;
--   validate service recovery;
--   communicate during incidents;
--   perform blameless post-incident analysis;
--   score resilience;
--   create corrective actions;
+-   define incident severity.
+-   establish incident command roles.
+-   detect and scope Redis incidents.
+-   preserve evidence before destructive actions.
+-   build a timestamped incident timeline.
+-   isolate application vs Redis vs infrastructure.
+-   diagnose latency.
+-   diagnose memory pressure.
+-   diagnose network failures.
+-   diagnose storage/persistence failures.
+-   diagnose node and shard failures.
+-   diagnose authentication/TLS incidents.
+-   diagnose Kubernetes incidents.
+-   recover from data loss.
+-   execute regional recovery.
+-   measure RPO and RTO.
+-   run controlled game days.
+-   define abort conditions.
+-   validate service recovery.
+-   communicate during incidents.
+-   perform blameless post-incident analysis.
+-   score resilience.
+-   create corrective actions.
 -   complete production game-day acceptance.
 
-------------------------------------------------------------------------
+---
 
 # 2. Core Production Principle
 
-During an incident:
+Assign incident command and stabilize the affected service. Capture volatile evidence in parallel when safe. Give each mitigation an owner, expected effect, observation window and stop condition. If urgent work must proceed concurrently, record dependencies and timestamps so teams do not undo one another's changes.
 
-``` text
-stabilize first
-preserve evidence
-change one thing at a time
-validate every recovery action
-```
+---
 
-------------------------------------------------------------------------
-
-# Part 1 --- Incident Lifecycle
+# Part 1 — Incident Lifecycle
 
 ## 3. Model
 
-``` text
-detect
-  |
-triage
-  |
-declare
-  |
-contain
-  |
-diagnose
-  |
-recover
-  |
-validate
-  |
-monitor
-  |
-review
-```
+Use a single incident record from first impact through review. Detection and declaration trigger coordinated work. Containment, evidence capture and diagnosis can overlap. Separate the time customer service returns from the time redundancy is rebuilt, the incident is closed and corrective actions are verified.
 
-------------------------------------------------------------------------
+---
 
-# Part 2 --- Detection
+# Part 2 — Detection
 
 ## 4. Sources
 
@@ -148,9 +125,9 @@ customer reports
 business metrics
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 3 --- User Impact
+# Part 3 — User Impact
 
 ## 5. First Question
 
@@ -164,9 +141,9 @@ which region/environment?
 since when?
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 4 --- Severity
+# Part 4 — Severity
 
 ## 6. Use Organizational Standard
 
@@ -180,9 +157,9 @@ SEV-3
 
 Do not invent a parallel severity system if one already exists.
 
-------------------------------------------------------------------------
+---
 
-# Part 5 --- Severity Inputs
+# Part 5 — Severity Inputs
 
 ## 7. Consider
 
@@ -196,9 +173,9 @@ security risk
 recovery complexity
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 6 --- Incident Commander
+# Part 6 — Incident Commander
 
 ## 8. Role
 
@@ -213,17 +190,17 @@ communication
 
 The IC should not become the only engineer troubleshooting.
 
-------------------------------------------------------------------------
+---
 
-# Part 7 --- Technical Lead
+# Part 7 — Technical Lead
 
 ## 9. Role
 
 Coordinates technical investigation and recovery.
 
-------------------------------------------------------------------------
+---
 
-# Part 8 --- Scribe
+# Part 8 — Scribe
 
 ## 10. Role
 
@@ -236,17 +213,17 @@ observations
 decisions
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 9 --- Communications Lead
+# Part 9 — Communications Lead
 
 ## 11. Role
 
 Provides stakeholder updates according to incident policy.
 
-------------------------------------------------------------------------
+---
 
-# Part 10 --- Subject-Matter Experts
+# Part 10 — Subject-Matter Experts
 
 ## 12. Examples
 
@@ -262,9 +239,9 @@ security
 
 Engage based on evidence.
 
-------------------------------------------------------------------------
+---
 
-# Part 11 --- Incident Channel
+# Part 11 — Incident Channel
 
 ## 13. Establish
 
@@ -278,9 +255,9 @@ ticket/incident record
 
 with clear ownership.
 
-------------------------------------------------------------------------
+---
 
-# Part 12 --- Timestamp Standard
+# Part 12 — Timestamp Standard
 
 ## 14. Choose
 
@@ -289,41 +266,37 @@ standard.
 
 Avoid mixing ambiguous local timestamps.
 
-------------------------------------------------------------------------
+---
 
-# Part 13 --- Timeline
+# Part 13 — Timeline
 
 ## 15. Record
 
-``` text
-timestamp
-observation
-action
-owner
-result
-```
+This synthetic recovery drill uses UTC on one date. The service targets are detection within 120 seconds, declaration within 300 seconds, a recovery point objective (RPO) of 300 seconds and a recovery time objective (RTO) of 1,800 seconds.
 
-------------------------------------------------------------------------
+| UTC | Observation or action | Owner | Evidence |
+| --- | --- | --- | --- |
+| 09:53:00 | Last verified contiguous checkpoint | Data lead | Independent acknowledgment ledger |
+| 10:00:00 | Critical workflow first unavailable | Observer | Synthetic transaction trace |
+| 10:01:30 | Alert fires | On-call engineer | Alert event |
+| 10:04:00 | Incident declared | Incident commander | Incident record |
+| 10:09:00 | Mitigation takes effect | Application lead | Retry volume stabilizes |
+| 10:18:00 | Redis responds | Redis lead | Endpoint check |
+| 10:24:00 | Agreed business recovery checks pass | Application lead | Transaction results |
 
-# Part 14 --- Evidence Before Restart
+Service availability returns within the time objective. The recovery point misses its objective. Keep the data-loss finding open and escalate to the data owner. No production cutover is implied by this exercise.
+
+---
+
+# Part 14 — Evidence Before Restart
 
 ## 16. Preserve
 
-Before restarting Redis, pods, nodes, or clients where feasible:
+Where feasible, capture bounded before-and-after windows from existing telemetry. Record UTC time, affected component IDs, role and placement, client errors, replication state, recent changes and evidence locations. Preserve pre-restart events and previous container logs when available. Use restricted storage for raw artifacts and share sanitized excerpts. Never delay urgent containment to complete a checklist.
 
-``` text
-metrics
-logs
-events
-process state
-resource state
-topology
-recent changes
-```
+---
 
-------------------------------------------------------------------------
-
-# Part 15 --- Why Restart Is Dangerous
+# Part 15 — Why Restart Is Dangerous
 
 ## 17. It Can
 
@@ -335,9 +308,9 @@ cause cache cold start
 increase recovery load
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 16 --- Emergency Restart
+# Part 16 — Emergency Restart
 
 ## 18. Sometimes Necessary
 
@@ -351,9 +324,9 @@ time
 result
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 17 --- Known-Good Baseline
+# Part 17 — Known-Good Baseline
 
 ## 19. Compare
 
@@ -367,9 +340,9 @@ healthy node
 healthy region
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 18 --- Recent Changes
+# Part 18 — Recent Changes
 
 ## 20. Always Ask
 
@@ -385,9 +358,9 @@ data load?
 batch job?
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 19 --- Correlation Is Not Causation
+# Part 19 — Correlation Is Not Causation
 
 ## 21. Important
 
@@ -395,9 +368,9 @@ A change near incident start is a lead, not automatic root cause.
 
 Validate with evidence.
 
-------------------------------------------------------------------------
+---
 
-# Part 20 --- Scope Matrix
+# Part 20 — Scope Matrix
 
 ## 22. Ask
 
@@ -415,9 +388,9 @@ one region?
 all services?
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 21 --- Healthy Control
+# Part 21 — Healthy Control
 
 ## 23. Powerful
 
@@ -425,33 +398,17 @@ Compare failing path with a known-good path.
 
 This quickly isolates shared vs local dependencies.
 
-------------------------------------------------------------------------
+---
 
-# Part 22 --- End-to-End Path
+# Part 22 — End-to-End Path
 
 ## 24. Trace
 
-``` text
-application
- |
-client pool
- |
-DNS
- |
-TCP/TLS
- |
-network/LB
- |
-Redis proxy
- |
-shard
- |
-persistence/replication
-```
+Trace a request from the application pool through name resolution, routing, TCP, TLS, proxy and shard execution. Identify which phases occur only on new connections. Persistence and replication can contend for resources or affect acknowledgment timing depending on configuration. Do not assume every read synchronously waits for both.
 
-------------------------------------------------------------------------
+---
 
-# Part 23 --- Application Evidence
+# Part 23 — Application Evidence
 
 ## 25. Collect
 
@@ -465,9 +422,9 @@ retry count
 request volume
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 24 --- Redis Evidence
+# Part 24 — Redis Evidence
 
 ## 26. Collect
 
@@ -484,9 +441,9 @@ network
 replication
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 25 --- Infrastructure Evidence
+# Part 25 — Infrastructure Evidence
 
 ## 27. Collect
 
@@ -499,25 +456,27 @@ pod restarts
 node pressure
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 26 --- Layered Isolation
+# Part 26 — Layered Isolation
 
 ## 28. Sequence
 
-``` text
-DNS
-TCP
-TLS
-authentication
-PING
-representative command
-application transaction
-```
+Use a known client path and an approved synthetic transaction. Stop at the first failed prerequisite and compare with a healthy control.
 
-------------------------------------------------------------------------
+| Observation | Next check |
+| --- | --- |
+| DNS lookup fails | Compare namespace, resolver and configured hostname |
+| TCP connects but TLS fails | Check endpoint name, trust chain, validity and protocol |
+| TLS succeeds but login fails | Check the loaded identity and secret version |
+| Login succeeds but an operation is denied | Inspect database role, command and key permissions |
+| Redis responds but the workflow stalls | Trace pool wait, retries, payload transfer and dependencies |
 
-# Part 27 --- DNS
+Repeat from the same network and identity class after mitigation. Keep probes bounded and avoid live customer mutations.
+
+---
+
+# Part 27 — DNS
 
 ## 29. Failure Symptoms
 
@@ -527,9 +486,9 @@ connect attempts to stale endpoint
 intermittent region-specific failure
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 28 --- TCP
+# Part 28 — TCP
 
 ## 30. Failure Symptoms
 
@@ -541,9 +500,9 @@ reset
 
 Each points to different investigation paths.
 
-------------------------------------------------------------------------
+---
 
-# Part 29 --- TLS
+# Part 29 — TLS
 
 ## 31. Failure Symptoms
 
@@ -554,32 +513,25 @@ expired certificate
 protocol mismatch
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 30 --- Authentication
+# Part 30 — Authentication
 
 ## 32. Failure Symptoms
 
-``` text
-invalid credential
-stale secret
-revoked identity
-ACL denial
-```
+Separate a failed login from an authorization denial. WRONGPASS indicates an authentication problem. NOAUTH indicates the connection needs authentication. NOPERM indicates insufficient permission for an operation. Preserve the error class and endpoint identity without logging credential values. Check fresh connections as well as existing pools.
 
-------------------------------------------------------------------------
+---
 
-# Part 31 --- Redis PING
+# Part 31 — Redis PING
 
 ## 33. Meaning
 
-A successful PING proves a limited Redis path.
+A successful PING confirms a response on that connection at that moment. It cannot prove write authority, replica freshness or application success. A restricted user may lack PING permission. Use an authorized representative operation without expanding access for the probe.
 
-It does not prove the business transaction is healthy.
+---
 
-------------------------------------------------------------------------
-
-# Part 32 --- Representative Command
+# Part 32 — Representative Command
 
 ## 34. Test
 
@@ -587,17 +539,17 @@ Use a safe command representative of the workload.
 
 Do not use destructive production tests.
 
-------------------------------------------------------------------------
+---
 
-# Part 33 --- Business Transaction
+# Part 33 — Business Transaction
 
 ## 35. Final Validation
 
 Test the actual critical application journey.
 
-------------------------------------------------------------------------
+---
 
-# Part 34 --- Latency Incident
+# Part 34 — Latency Incident
 
 ## 36. Separate
 
@@ -608,19 +560,19 @@ Redis execution
 payload transfer
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 35 --- SLOWLOG
+# Part 35 — SLOWLOG
 
 ## 37. Use
 
-Identify commands with high Redis execution time.
+Where authorized and supported, inspect a small sample with `SLOWLOG GET 10` and compare two snapshots of `INFO commandstats` from the same scope. Slow log duration excludes client I/O. A quiet log does not exclude high-frequency commands below the threshold, connection delays or large replies. Protect command arguments and client details. Do not reset logs or counters during evidence collection.
 
-Understand SLOWLOG measurement boundaries.
+For example, 300,000 additional microseconds over 100,000 additional calls gives 3 microseconds per call. This mean cannot explain the tail by itself. Discard comparisons across a restart, a counter reset or a scope change. Use traces to locate delay rather than subtracting unrelated percentiles.
 
-------------------------------------------------------------------------
+---
 
-# Part 36 --- Command Mix
+# Part 36 — Command Mix
 
 ## 38. Compare
 
@@ -637,17 +589,17 @@ batch operations
 
 ?
 
-------------------------------------------------------------------------
+---
 
-# Part 37 --- Hot Key
+# Part 37 — Hot Key
 
 ## 39. Symptom
 
 One shard/node may show high CPU/network while others remain normal.
 
-------------------------------------------------------------------------
+---
 
-# Part 38 --- Big Key
+# Part 38 — Big Key
 
 ## 40. Symptom
 
@@ -660,18 +612,17 @@ client latency
 deletion latency
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 39 --- Retry Storm
+# Part 39 — Retry Storm
 
 ## 41. Symptom
 
-Initial timeout triggers retries, increasing load and causing more
-timeouts.
+If 10,000 logical requests generate 14,000 attempts, the amplification factor is 1.4. Check whether retries rose before or after the first errors. Bound attempts by a shared deadline and retry budget with jitter. A write timeout can leave an unknown outcome. Reconcile it before replaying a non-idempotent operation.
 
-------------------------------------------------------------------------
+---
 
-# Part 40 --- Connection Storm
+# Part 40 — Connection Storm
 
 ## 42. Symptom
 
@@ -684,9 +635,9 @@ DNS change
 credential rotation
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 41 --- Memory Incident
+# Part 41 — Memory Incident
 
 ## 43. Capture
 
@@ -698,9 +649,9 @@ container memory
 node memory
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 42 --- Eviction Incident
+# Part 42 — Eviction Incident
 
 ## 44. Ask
 
@@ -712,21 +663,17 @@ or
 unexpected capacity pressure?
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 43 --- OOM
+# Part 43 — OOM
 
 ## 45. Separate
 
-``` text
-Redis memory limit
-container OOM
-node memory pressure
-```
+Separate Redis write rejection or eviction at a memory limit from container termination and node-pressure eviction. Compare Redis allocated bytes, resident memory, container usage and node availability at the same time. Check termination reason, pod events and node conditions. Exit code 137 alone cannot establish an out-of-memory kill. Preserve headroom for replication and recovery.
 
-------------------------------------------------------------------------
+---
 
-# Part 44 --- Fragmentation
+# Part 44 — Fragmentation
 
 ## 46. Risk
 
@@ -734,17 +681,17 @@ Physical memory may remain high even after logical data decreases.
 
 Do not assume leak immediately.
 
-------------------------------------------------------------------------
+---
 
-# Part 45 --- TTL Storm
+# Part 45 — TTL Storm
 
 ## 47. Symptom
 
 Large synchronized expiration can cause transient CPU/latency changes.
 
-------------------------------------------------------------------------
+---
 
-# Part 46 --- Network Incident
+# Part 46 — Network Incident
 
 ## 48. Inspect
 
@@ -759,25 +706,25 @@ load balancer
 NetworkPolicy
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 47 --- Packet Loss
+# Part 47 — Packet Loss
 
 ## 49. Effect
 
 Even small loss can amplify tail latency and retries.
 
-------------------------------------------------------------------------
+---
 
-# Part 48 --- Bandwidth Saturation
+# Part 48 — Bandwidth Saturation
 
 ## 50. Effect
 
 Redis execution can remain fast while responses queue on network.
 
-------------------------------------------------------------------------
+---
 
-# Part 49 --- Storage Incident
+# Part 49 — Storage Incident
 
 ## 51. Relevant To
 
@@ -789,9 +736,9 @@ recovery
 data movement
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 50 --- Storage Metrics
+# Part 50 — Storage Metrics
 
 ## 52. Inspect
 
@@ -803,24 +750,17 @@ queue
 capacity
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 51 --- Node Failure
+# Part 51 — Node Failure
 
 ## 53. Questions
 
-``` text
-which node?
-which shards?
-which replicas?
-failover completed?
-remaining capacity?
-recovery load?
-```
+Map the unavailable node to primary and replica shards. Verify quorum, promotion results and client reachability using independent evidence. Identify unprotected partitions and remaining failure domains. Pause further maintenance while redundancy is degraded. Track the busiest surviving node during rebuild and distinguish restored traffic from restored redundancy.
 
-------------------------------------------------------------------------
+---
 
-# Part 52 --- Shard Failure
+# Part 52 — Shard Failure
 
 ## 54. Questions
 
@@ -832,9 +772,9 @@ data movement
 application impact
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 53 --- Rebalancing Incident
+# Part 53 — Rebalancing Incident
 
 ## 55. Risk
 
@@ -849,9 +789,9 @@ storage
 P99
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 54 --- Persistence Incident
+# Part 54 — Persistence Incident
 
 ## 56. Ask
 
@@ -863,9 +803,9 @@ memory
 failure timing
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 55 --- Backup Incident
+# Part 55 — Backup Incident
 
 ## 57. Ask
 
@@ -877,24 +817,17 @@ storage?
 capacity?
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 56 --- Replication Incident
+# Part 56 — Replication Incident
 
 ## 58. Inspect
 
-``` text
-health
-lag/delay
-network
-secondary capacity
-```
+Identify local primary/replica replication, cross-cluster Replica Of or Active-Active before interpreting lag. A stopped Replica Of synchronization can flush the destination when restarted (reference 5). Preserve divergent data and verify source authority before taking action. Active-Active requires separate checks for delayed visibility, convergence and client routing.
 
-according to product architecture.
+---
 
-------------------------------------------------------------------------
-
-# Part 57 --- Security Incident
+# Part 57 — Security Incident
 
 ## 59. Examples
 
@@ -906,26 +839,17 @@ unexpected source
 public exposure
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 58 --- Credential Rotation Incident
+# Part 58 — Credential Rotation Incident
 
 ## 60. Common Cause
 
-Some consumers receive new credential while others retain old.
+Compare rollout cohorts by opaque secret version and test fresh sessions with the intended version only. Existing authenticated pools can hide stale consumers. For a routine rollout, pause and follow Chapter 77. If compromise is suspected, invoke security response promptly. Never restore a suspected compromised credential to clear an availability alert.
 
-Check:
+---
 
-``` text
-secret version
-pod rollout
-new connection
-old credential revocation
-```
-
-------------------------------------------------------------------------
-
-# Part 59 --- Certificate Incident
+# Part 59 — Certificate Incident
 
 ## 61. Check
 
@@ -936,9 +860,9 @@ hostname
 deployment consistency
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 60 --- Kubernetes Incident
+# Part 60 — Kubernetes Incident
 
 ## 62. Correlate
 
@@ -955,9 +879,9 @@ NetworkPolicy
 events
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 61 --- Operator Incident
+# Part 61 — Operator Incident
 
 ## 63. Important
 
@@ -966,24 +890,17 @@ the existing Redis data plane.
 
 Distinguish control plane from data plane.
 
-------------------------------------------------------------------------
+---
 
-# Part 62 --- Pending Pod
+# Part 62 — Pending Pod
 
 ## 64. Check
 
-``` text
-resources
-taints
-affinity
-PVC
-topology
-quota
-```
+If the pod is absent, inspect admission and quota events. If Pending without a node, check FailedScheduling, requests, taints, affinity and volume topology. An assigned pod may still wait for image pulls, initialization or mounts. Check conditions and events before choosing a remediation.
 
-------------------------------------------------------------------------
+---
 
-# Part 63 --- CrashLoop
+# Part 63 — CrashLoop
 
 ## 65. Check
 
@@ -995,9 +912,9 @@ configuration
 probes
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 64 --- PVC Incident
+# Part 64 — PVC Incident
 
 ## 66. Trace
 
@@ -1011,9 +928,9 @@ node
 zone
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 65 --- Service Incident
+# Part 65 — Service Incident
 
 ## 67. Trace
 
@@ -1025,9 +942,9 @@ EndpointSlice
 DNS
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 66 --- Node Pressure
+# Part 66 — Node Pressure
 
 ## 68. Check
 
@@ -1039,9 +956,9 @@ PIDPressure
 
 and workload usage.
 
-------------------------------------------------------------------------
+---
 
-# Part 67 --- Recovery Principle
+# Part 67 — Recovery Principle
 
 ## 69. Restore Service Safely
 
@@ -1055,33 +972,26 @@ stability
 
 not merely fastest command execution.
 
-------------------------------------------------------------------------
+---
 
-# Part 68 --- One Change at a Time
+# Part 68 — One Change at a Time
 
 ## 70. Benefit
 
 If multiple changes are made simultaneously, causality becomes difficult
 and rollback becomes dangerous.
 
-------------------------------------------------------------------------
+---
 
-# Part 69 --- Recovery Stop Condition
+# Part 69 — Recovery Stop Condition
 
 ## 71. Define
 
-Stop/rollback a recovery action if:
+Stop the current action on unexpected errors, unsafe capacity, lost visibility, uncertain writer ownership or a failed data check. Stabilize the safest known path. Reverse only changes with verified rollback semantics. If a new region accepted writes, reconcile them before any reverse handoff. Assign an incident owner to approve resumption.
 
-``` text
-errors increase
-P99 worsens
-capacity becomes unsafe
-data validation fails
-```
+---
 
-------------------------------------------------------------------------
-
-# Part 70 --- Stabilization
+# Part 70 — Stabilization
 
 ## 72. Examples
 
@@ -1096,27 +1006,27 @@ rollback recent change
 
 depending on evidence.
 
-------------------------------------------------------------------------
+---
 
-# Part 71 --- Load Shedding
+# Part 71 — Load Shedding
 
 ## 73. Use
 
 When supported by application architecture, protect critical service by
 rejecting/deprioritizing noncritical work.
 
-------------------------------------------------------------------------
+---
 
-# Part 72 --- Source Protection
+# Part 72 — Source Protection
 
 ## 74. Cache Failure
 
 If Redis cache becomes cold/unavailable, protect backend source from
 miss storm.
 
-------------------------------------------------------------------------
+---
 
-# Part 73 --- Recovery Validation
+# Part 73 — Recovery Validation
 
 ## 75. Technical
 
@@ -1130,9 +1040,9 @@ capacity
 replication
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 74 --- Recovery Validation
+# Part 74 — Recovery Validation
 
 ## 76. Application
 
@@ -1145,17 +1055,17 @@ timeouts
 error rate
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 75 --- Recovery Validation
+# Part 75 — Recovery Validation
 
 ## 77. Data
 
 Confirm business-critical data semantics.
 
-------------------------------------------------------------------------
+---
 
-# Part 76 --- Monitoring Period
+# Part 76 — Monitoring Period
 
 ## 78. Do Not Close Immediately
 
@@ -1163,9 +1073,9 @@ Observe a stable period after recovery.
 
 Duration depends on workload and incident.
 
-------------------------------------------------------------------------
+---
 
-# Part 77 --- Data Loss Incident
+# Part 77 — Data Loss Incident
 
 ## 79. First
 
@@ -1173,9 +1083,9 @@ Stop actions that could overwrite/reduce recovery options.
 
 Engage application/data owners.
 
-------------------------------------------------------------------------
+---
 
-# Part 78 --- Recovery Source
+# Part 78 — Recovery Source
 
 ## 80. Determine
 
@@ -1186,40 +1096,37 @@ source system
 DR region
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 79 --- Backup Restore
+# Part 79 — Backup Restore
 
 ## 81. Measure
 
-``` text
-recovery point
-restore duration
-validation
-```
+Preserve the original source and stop automation that could overwrite recovery candidates. Redis Software import erases the destination's existing data (reference 4). Verify the destination cluster and database IDs independently. Use an isolated empty compatible database with client traffic disabled. Verify backup completeness, access, recovery cutoff and compatibility. Recover configuration and credentials through their respective owners.
 
-------------------------------------------------------------------------
+After import, check representative records, expected expirations, workflow state and business invariants. Keep divergent versions available for reconciliation. Activate customer traffic only after the approved data and write-authority checks pass.
 
-# Part 80 --- RPO
+---
+
+# Part 80 — RPO
 
 ## 82. Measure
 
-Determine newest confirmed recovered data point.
+RPO is a target. Measure the gap between disruption and the most recent verified contiguous recovery point. Compare recovered sequence IDs with an independent ledger of acknowledged writes for each relevant partition. If 101 and 103 survive but 102 is missing, 103 cannot establish continuity. Investigate the hole and retain 101 as the last verified checkpoint for that sequence, assuming earlier records are intact.
 
-Do not claim RPO only from configuration.
+Use the worst verified gap across required partitions and report unknown coverage separately. Record marker cadence, expiry and clock uncertainty. A missing ledger or uncertain cutoff cannot establish a pass. In section 15 the gap is seven minutes, two minutes beyond the five-minute target. This does not establish that every write during those seven minutes was lost.
 
-------------------------------------------------------------------------
+---
 
-# Part 81 --- RTO
+# Part 81 — RTO
 
 ## 83. Measure
 
-Use incident timeline from failure/detection standard to
-business-service restoration.
+RTO is the maximum acceptable time to restore the agreed service. Measure from the beginning of service disruption through successful business validation, consistent with Chapter 75. Record fault injection, detection and declaration separately. Section 15 gives 24 minutes of disruption, including six minutes after Redis first responded. Use a range if the start time is uncertain.
 
-------------------------------------------------------------------------
+---
 
-# Part 82 --- Regional Incident
+# Part 82 — Regional Incident
 
 ## 84. Activate
 
@@ -1234,41 +1141,41 @@ rejoin
 failback
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 83 --- Regional Capacity
+# Part 83 — Regional Capacity
 
 ## 85. Validate
 
 Secondary must handle failure-state workload.
 
-------------------------------------------------------------------------
+---
 
-# Part 84 --- Write Fencing
+# Part 84 — Write Fencing
 
 ## 86. Important
 
-Prevent unsafe dual writers where architecture requires it.
+For a single-writer service, fence the old region's applications, workers and existing sessions before enabling a new writer. Verify the fence independently. DNS updates alone cannot establish it. Keep writes paused if ownership is uncertain. Never direct writes to a live Replica Of destination. For Active-Active, use the tested routing and convergence plan. Application connection failover is a separate responsibility (reference 6).
 
-------------------------------------------------------------------------
+---
 
-# Part 85 --- Failback
+# Part 85 — Failback
 
 ## 87. Separate Change
 
 Do not fail back automatically because primary region returns.
 
-------------------------------------------------------------------------
+---
 
-# Part 86 --- Game Day
+# Part 86 — Game Day
 
 ## 88. Purpose
 
 A game day tests the system before an uncontrolled incident does.
 
-------------------------------------------------------------------------
+---
 
-# Part 87 --- Game-Day Objectives
+# Part 87 — Game-Day Objectives
 
 ## 89. Define
 
@@ -1284,9 +1191,9 @@ validate runbook
 
 Use approved service objectives.
 
-------------------------------------------------------------------------
+---
 
-# Part 88 --- Scope
+# Part 88 — Scope
 
 ## 90. Define
 
@@ -1299,9 +1206,9 @@ duration
 participants
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 89 --- Blast Radius
+# Part 89 — Blast Radius
 
 ## 91. Limit
 
@@ -1315,39 +1222,27 @@ single application
 
 before larger exercises.
 
-------------------------------------------------------------------------
+---
 
-# Part 90 --- Preconditions
+# Part 90 — Preconditions
 
 ## 92. Require
 
-``` text
-healthy baseline
-backup/recovery
-owners present
-communications
-abort procedure
-monitoring
-```
+Use an isolated environment with synthetic data for these exercises. Confirm the exact cluster, database, namespaces and allowed dependencies. Assign an injection owner, an independent safety observer and a recovery owner. Rehearse the stop mechanism and verify it works without the affected component. Require a healthy baseline, accessible recovery source, telemetry, time limit and a tested return path. Use a tabletop if any prerequisite is missing.
 
-------------------------------------------------------------------------
+---
 
-# Part 91 --- Abort Conditions
+# Part 91 — Abort Conditions
 
 ## 93. Define Before Injection
 
-Examples:
+Any participant may call a safety stop. End injection immediately if traffic escapes scope, real customers are affected, data integrity is uncertain, monitoring fails, another incident starts or the recovery path becomes unavailable. Set service-specific numeric limits before starting. An example isolated drill stops at five minutes or after two consecutive 30-second windows above 2% failed requests, whichever comes first. Immediate safety triggers take precedence.
 
-``` text
-unexpected customer impact
-data integrity risk
-unrelated system instability
-recovery mechanism unavailable
-```
+Confirm the fault has ended, record the last safe state, notify incident command and validate recovery. Escalate genuine impact under the real incident process. Mark the exercise aborted and preserve partial evidence. Restart only under a fresh readiness decision.
 
-------------------------------------------------------------------------
+---
 
-# Part 92 --- Fault Injection
+# Part 92 — Fault Injection
 
 ## 94. Rule
 
@@ -1355,9 +1250,9 @@ Use controlled, reversible, approved methods.
 
 Do not improvise destructive production faults.
 
-------------------------------------------------------------------------
+---
 
-# Part 93 --- Observer
+# Part 93 — Observer
 
 ## 95. Role
 
@@ -1373,9 +1268,9 @@ tool gaps
 
 without driving the incident.
 
-------------------------------------------------------------------------
+---
 
-# Part 94 --- Game-Day Timeline
+# Part 94 — Game-Day Timeline
 
 ## 96. Record
 
@@ -1390,43 +1285,27 @@ recovery
 validation
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 95 --- Game-Day Metrics
+# Part 95 — Game-Day Metrics
 
 ## 97. Measure
 
-``` text
-MTTD
-time to declare
-time to mitigate
-RTO
-RPO
-SLO impact
-```
+For one exercise report detection delay, declaration delay and time to effective mitigation from first business impact. Record acknowledgment delay separately from alert time. Mean time to detect (MTTD) requires a defined population of incidents. Label missed alerts explicitly so they do not disappear from a mean.
 
-------------------------------------------------------------------------
+The section 15 drill yields 90 seconds to detect, 240 seconds to declare, 540 seconds to mitigation and 1,440 seconds to validated service. Compare each measured interval with its own objective. Include failed requests, retries and any uncertainty about recovered data.
 
-# Part 96 --- Scenario 1: Latency Spike
+---
+
+# Part 96 — Scenario 1: Latency Spike
 
 ## 98. Inject
 
-In isolated environment, create controlled expensive workload or high
-concurrency.
+Use a synthetic latency trace or a capped workload on a dedicated test system. Compare high application P99 with stable Redis execution, increasing client pool wait and a healthy control. Form a pool-contention hypothesis. Check whether reducing noncritical concurrency lowers both wait and end-to-end latency at comparable demand. Keep other changes fixed and record competing explanations.
 
-Expected:
+---
 
-``` text
-alert
-triage
-command/resource correlation
-mitigation
-validation
-```
-
-------------------------------------------------------------------------
-
-# Part 97 --- Scenario 2: Hot Key
+# Part 97 — Scenario 2: Hot Key
 
 ## 99. Inject
 
@@ -1440,9 +1319,9 @@ distinguish placement vs workload
 mitigate
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 98 --- Scenario 3: Memory Pressure
+# Part 98 — Scenario 3: Memory Pressure
 
 ## 100. Inject
 
@@ -1458,9 +1337,9 @@ capacity response
 
 Never force shared production OOM.
 
-------------------------------------------------------------------------
+---
 
-# Part 99 --- Scenario 4: Network Failure
+# Part 99 — Scenario 4: Network Failure
 
 ## 101. Inject
 
@@ -1474,9 +1353,9 @@ network ownership engagement
 recovery validation
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 100 --- Scenario 5: Credential Failure
+# Part 100 — Scenario 5: Credential Failure
 
 ## 102. Inject
 
@@ -1490,27 +1369,17 @@ secret version identified
 safe recovery
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 101 --- Scenario 6: Kubernetes Node Failure
+# Part 101 — Scenario 6: Kubernetes Node Failure
 
 ## 103. Inject
 
-Use approved nonproduction node disruption.
+Start with a tabletop mapping one worker to Redis pods and replica placements. A voluntary eviction and an involuntary node outage exercise different safeguards. A PodDisruptionBudget constrains eviction requests and cannot prevent node loss. In an approved disposable test, record actual failover, storage eligibility, remaining capacity, client errors and time to restored redundancy. Do not infer node-loss tolerance from a successful drain.
 
-Expected:
+---
 
-``` text
-Redis failover
-pod placement
-PDB/health
-application SLO
-recovery
-```
-
-------------------------------------------------------------------------
-
-# Part 102 --- Scenario 7: Storage Failure
+# Part 102 — Scenario 7: Storage Failure
 
 ## 104. Tabletop/Test
 
@@ -1524,38 +1393,25 @@ Redis impact assessment
 recovery
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 103 --- Scenario 8: Backup Restore
+# Part 103 — Scenario 8: Backup Restore
 
 ## 105. Exercise
 
-Delete only disposable test data/resource and restore using supported
-backup.
+Keep the source intact. Restore a verified synthetic backup into the isolated target described in section 81. Compare recovered records with the independent ledger and check service behavior. Report restore duration separately from end-to-end recovery time. If only the import was timed, mark full RTO unverified.
 
-Measure RPO/RTO.
+---
 
-------------------------------------------------------------------------
-
-# Part 104 --- Scenario 9: Regional Failover
+# Part 104 — Scenario 9: Regional Failover
 
 ## 106. Exercise
 
-Where approved, execute controlled regional failover or tabletop.
+Tabletop the decision to reroute with an uncertain checkpoint or incomplete write fence. The expected single-writer decision is to hold writes and escalate. Record estimated durations as assumptions. Only a separately approved, timed exercise with application and data evidence can demonstrate regional recovery objectives.
 
-Measure:
+---
 
-``` text
-decision
-traffic shift
-RPO
-RTO
-application validation
-```
-
-------------------------------------------------------------------------
-
-# Part 105 --- Scenario 10: Multi-Fault
+# Part 105 — Scenario 10: Multi-Fault
 
 ## 107. Advanced
 
@@ -1571,9 +1427,9 @@ client retry storm
 
 Goal is to test cascading failure recognition.
 
-------------------------------------------------------------------------
+---
 
-# Part 106 --- Hidden Dependency
+# Part 106 — Hidden Dependency
 
 ## 108. Game-Day Value
 
@@ -1589,18 +1445,18 @@ outdated runbook
 
 These are valuable findings.
 
-------------------------------------------------------------------------
+---
 
-# Part 107 --- Runbook Quality
+# Part 107 — Runbook Quality
 
 ## 109. Measure
 
 A good runbook should be usable by a qualified engineer who did not
 write it.
 
-------------------------------------------------------------------------
+---
 
-# Part 108 --- Manual Step Count
+# Part 108 — Manual Step Count
 
 ## 110. Track
 
@@ -1614,9 +1470,9 @@ variance
 
 Identify safe automation candidates.
 
-------------------------------------------------------------------------
+---
 
-# Part 109 --- Automation Candidate
+# Part 109 — Automation Candidate
 
 ## 111. Examples
 
@@ -1628,9 +1484,9 @@ RPO marker
 validation
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 110 --- Dangerous Automation
+# Part 110 — Dangerous Automation
 
 ## 112. Avoid Blindly Automating
 
@@ -1643,26 +1499,19 @@ data deletion
 
 without strong safeguards.
 
-------------------------------------------------------------------------
+---
 
-# Part 111 --- Incident Communication
+# Part 111 — Incident Communication
 
 ## 113. Update Format
 
-Include:
+Example internal update for the synthetic drill
 
-``` text
-impact
-scope
-current state
-actions
-risk
-next update
-```
+> 10:24 UTC — Exercise update. The test workflow is available again after 24 minutes. Redis began responding at 10:18. The last verified checkpoint precedes the interruption by seven minutes, exceeding our five-minute target. The data lead is reconciling acknowledged writes. The affected record count is unknown. We will update the incident channel by 10:40 UTC.
 
-------------------------------------------------------------------------
+---
 
-# Part 112 --- Avoid Speculation
+# Part 112 — Avoid Speculation
 
 ## 114. Communicate
 
@@ -1674,9 +1523,9 @@ suspected
 unknown
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 113 --- Blameless Language
+# Part 113 — Blameless Language
 
 ## 115. Focus
 
@@ -1691,18 +1540,18 @@ gaps
 
 rather than personal blame.
 
-------------------------------------------------------------------------
+---
 
-# Part 114 --- Root Cause
+# Part 114 — Root Cause
 
 ## 116. Standard
 
 Root cause should explain why the incident occurred, not merely restate
 the symptom.
 
-------------------------------------------------------------------------
+---
 
-# Part 115 --- Contributing Factors
+# Part 115 — Contributing Factors
 
 ## 117. Examples
 
@@ -1714,33 +1563,33 @@ stale runbook
 manual dependency
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 116 --- Detection Gap
+# Part 116 — Detection Gap
 
 ## 118. Ask
 
 Why was the issue not detected earlier?
 
-------------------------------------------------------------------------
+---
 
-# Part 117 --- Prevention Gap
+# Part 117 — Prevention Gap
 
 ## 119. Ask
 
 What control could prevent recurrence?
 
-------------------------------------------------------------------------
+---
 
-# Part 118 --- Recovery Gap
+# Part 118 — Recovery Gap
 
 ## 120. Ask
 
 What slowed or complicated recovery?
 
-------------------------------------------------------------------------
+---
 
-# Part 119 --- Corrective Actions
+# Part 119 — Corrective Actions
 
 ## 121. Must Have
 
@@ -1751,23 +1600,17 @@ due date
 validation
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 120 --- Avoid Weak Actions
+# Part 120 — Avoid Weak Actions
 
 ## 122. Weak
 
-``` text
-be careful
-monitor more
-remember next time
-```
+Replace “monitor more” with a verifiable action. For example, the backup owner will add a checkpoint-age alert before the next drill, exercise the notification path with a synthetic stale checkpoint and attach the resulting event and acknowledgment times to the incident record. Assign a specific due date and a reviewer.
 
-Prefer specific system/process changes.
+---
 
-------------------------------------------------------------------------
-
-# Part 121 --- Corrective Action Types
+# Part 121 — Corrective Action Types
 
 ## 123. Examples
 
@@ -1782,9 +1625,9 @@ training
 test
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 122 --- Retest
+# Part 122 — Retest
 
 ## 124. Critical
 
@@ -1792,9 +1635,9 @@ A corrective action is not fully proven until validated.
 
 Repeat the scenario when appropriate.
 
-------------------------------------------------------------------------
+---
 
-# Part 123 --- Resilience Dimensions
+# Part 123 — Resilience Dimensions
 
 ## 125. Score Separately
 
@@ -1810,17 +1653,17 @@ runbooks
 communications
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 124 --- Avoid Single Percentage
+# Part 124 — Avoid Single Percentage
 
 ## 126. Reason
 
 A high average can hide a critical zero in data recovery or security.
 
-------------------------------------------------------------------------
+---
 
-# Part 125 --- Maturity Levels
+# Part 125 — Maturity Levels
 
 ## 127. Example
 
@@ -1834,23 +1677,57 @@ A high average can hide a critical zero in data recovery or security.
 
 Adapt to organizational standard.
 
-------------------------------------------------------------------------
+---
 
-# Part 126 --- Resilience Scorecard
+# Part 126 — Resilience Scorecard
 
 ## 128. Template
 
-  Dimension           Level Evidence   Gap   Owner
-  ----------------- ------- ---------- ----- -------
-  Detection                                  
-  Diagnosis                                  
-  Recovery                                   
-  Data protection                            
-  Capacity                                   
+Example scorecard for section 15. Keep evidence maturity and the outcome of the test in separate columns. A tested control can fail.
 
-------------------------------------------------------------------------
+| Dimension | Evidence | Result | Follow-up owner |
+| --- | --- | --- | --- |
+| Detection | 90 s against 120 s | PASS | On-call lead |
+| Declaration | 240 s against 300 s | PASS | Incident commander |
+| Service recovery | 1,440 s against 1,800 s | PASS | Application lead |
+| Recovery point | 420 s against 300 s | FAIL | Data lead |
+| Regional capacity | No load exercise | UNKNOWN | Capacity owner |
 
-# Part 127 --- Incident Evidence Bundle
+The following Python exercise evaluates the four time objectives only. Supply elapsed seconds from first impact and a separately verified recovery gap. Use None for missing evidence. Use the same units for every input. Targets are specific to the example. An aborted drill cannot pass.
+
+```python
+def score_drill(detect, declare, restore, gap, *, aborted=False):
+    values = (detect, declare, restore, gap)
+    if type(aborted) is not bool or any(
+        x is not None and (type(x) is not int or x < 0) for x in values
+    ):
+        raise ValueError("Expected nonnegative integer seconds or None")
+    limits = (120, 300, 1800, 300)
+    labels = ("detection", "declaration", "recovery", "point")
+    checks = {}
+    for name, value, limit in zip(labels, values, limits):
+        if value is None:
+            checks[name] = "UNKNOWN"
+        else:
+            checks[name] = "PASS" if value <= limit else "FAIL"
+    if aborted:
+        outcome = "ABORTED"
+    elif "FAIL" in checks.values():
+        outcome = "FAIL"
+    elif "UNKNOWN" in checks.values():
+        outcome = "INCOMPLETE"
+    else:
+        outcome = "PASS"
+    return outcome, checks
+
+print(score_drill(90, 240, 1440, 420)[0])  # FAIL
+```
+
+Validate source timestamps and coverage before calling the function. A timing pass cannot certify data integrity, regional capacity, security or production readiness. Preserve the individual checks even when the overall result is blocked.
+
+---
+
+# Part 127 — Incident Evidence Bundle
 
 ## 129. Preserve
 
@@ -1867,9 +1744,9 @@ recovery validation
 RPO/RTO
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 128 --- Evidence Redaction
+# Part 128 — Evidence Redaction
 
 ## 130. Security
 
@@ -1884,9 +1761,9 @@ sensitive customer data
 
 before sharing.
 
-------------------------------------------------------------------------
+---
 
-# Part 129 --- Incident Template
+# Part 129 — Incident Template
 
 ## 131. Record
 
@@ -1908,9 +1785,9 @@ RPO:
 RTO:
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 130 --- Timeline Template
+# Part 130 — Timeline Template
 
 ## 132. Record
 
@@ -1918,9 +1795,9 @@ RTO:
 Time | Observation | Action | Owner | Result
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 131 --- Hypothesis Template
+# Part 131 — Hypothesis Template
 
 ## 133. Record
 
@@ -1933,9 +1810,9 @@ Result:
 Decision:
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 132 --- Game-Day Plan Template
+# Part 132 — Game-Day Plan Template
 
 ## 134. Record
 
@@ -1954,9 +1831,9 @@ RPO target:
 RTO target:
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 133 --- Game-Day Result Template
+# Part 133 — Game-Day Result Template
 
 ## 135. Record
 
@@ -1974,9 +1851,9 @@ Corrective actions:
 Result:
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 134 --- Post-Incident Template
+# Part 134 — Post-Incident Template
 
 ## 136. Record
 
@@ -1995,32 +1872,31 @@ Corrective actions:
 Validation plan:
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 135 --- Troubleshooting Matrix
+# Part 135 — Troubleshooting Matrix
 
 ## 137. Common Symptoms
 
-  Symptom                              First Investigation
-  ------------------------------------ ---------------------------------
-  app slow, Redis execution normal     network/client/payload
-  P99 high + shard CPU high            hot key/command
-  memory high + dataset stable         fragmentation/overhead
-  authentication errors after deploy   credential/secret rollout
-  TLS failures                         cert/trust/hostname
-  one zone affected                    network/node/storage/placement
-  pod Pending                          scheduler/resources/PVC
-  persistence latency                  storage/background activity
-  failover causes more errors          reconnect/retry/capacity
-  restore misses RTO                   restore throughput/dependencies
+| Symptom | First investigation |
+| --- | --- |
+| app slow, Redis execution normal | network/client/payload |
+| P99 high + shard CPU high | hot key/command |
+| memory high + dataset stable | fragmentation/overhead |
+| authentication errors after deploy | credential/secret rollout |
+| TLS failures | cert/trust/hostname |
+| one zone affected | network/node/storage/placement |
+| pod Pending | scheduler/resources/PVC |
+| persistence latency | storage/background activity |
+| failover causes more errors | reconnect/retry/capacity |
+| restore misses RTO | restore throughput/dependencies |
 
-------------------------------------------------------------------------
+---
 
-# Part 136 --- Runbook 1: Redis Latency Incident
+# Part 136 — Runbook 1: Redis Latency Incident
 
 ## 138. Procedure
 
-``` text
 1. confirm application P95/P99.
 2. compare Redis execution.
 3. inspect command mix/SLOWLOG.
@@ -2029,15 +1905,13 @@ Validation plan:
 6. inspect recent changes.
 7. mitigate bottleneck.
 8. validate business SLO.
-```
 
-------------------------------------------------------------------------
+---
 
-# Part 137 --- Runbook 2: Redis Memory Incident
+# Part 137 — Runbook 2: Redis Memory Incident
 
 ## 139. Procedure
 
-``` text
 1. capture logical/RSS/container/node memory.
 2. inspect growth/TTL.
 3. inspect big keys.
@@ -2046,32 +1920,28 @@ Validation plan:
 6. stabilize capacity.
 7. remediate root cause.
 8. validate headroom.
-```
 
-------------------------------------------------------------------------
+---
 
-# Part 138 --- Runbook 3: Redis Connectivity Incident
+# Part 138 — Runbook 3: Redis Connectivity Incident
 
 ## 140. Procedure
 
-``` text
 1. test DNS.
 2. test TCP.
 3. test TLS.
 4. test authentication.
-5. test PING.
+5. test PING if authorized.
 6. test representative command.
 7. inspect network/LB/proxy.
 8. validate application.
-```
 
-------------------------------------------------------------------------
+---
 
-# Part 139 --- Runbook 4: Node / Shard Failure
+# Part 139 — Runbook 4: Node / Shard Failure
 
 ## 141. Procedure
 
-``` text
 1. identify failed node/shards.
 2. confirm failover/replicas.
 3. inspect remaining capacity.
@@ -2080,15 +1950,13 @@ Validation plan:
 6. restore/replace node.
 7. validate placement.
 8. validate N-1 headroom.
-```
 
-------------------------------------------------------------------------
+---
 
-# Part 140 --- Runbook 5: Kubernetes Redis Incident
+# Part 140 — Runbook 5: Kubernetes Redis Incident
 
 ## 142. Procedure
 
-``` text
 1. inspect CR status/conditions.
 2. inspect Operator.
 3. inspect pods/events.
@@ -2097,49 +1965,39 @@ Validation plan:
 6. inspect Service/DNS/network.
 7. correct owning layer.
 8. validate Redis/application.
-```
 
-------------------------------------------------------------------------
+---
 
-# Part 141 --- Runbook 6: Credential / TLS Incident
+# Part 141 — Runbook 6: Credential / TLS Incident
 
 ## 143. Procedure
 
-``` text
-1. classify auth vs TLS.
-2. identify affected clients.
-3. inspect credential/cert version.
-4. preserve security evidence.
-5. restore approved working path.
-6. rotate/reissue if required.
-7. test fresh connections.
-8. validate and review.
-```
+1. Distinguish TLS, authentication and authorization failures.
+2. Identify impacted cohorts and capture sanitized evidence.
+3. Separate a routine rollout issue from suspected compromise.
+4. Follow the appropriate Chapter 77 containment or rotation workflow.
+5. Validate fresh connections, intended permissions and client recovery.
+6. Confirm the incident owner has reviewed residual session risk.
 
-------------------------------------------------------------------------
+---
 
-# Part 142 --- Runbook 7: Data Recovery Incident
+# Part 142 — Runbook 7: Data Recovery Incident
 
 ## 144. Procedure
 
-``` text
-1. stop destructive actions.
-2. determine required recovery point.
-3. identify valid recovery source.
-4. execute supported restore/recovery.
-5. validate data semantics.
-6. validate application.
-7. measure RPO/RTO.
-8. preserve evidence.
-```
+1. Halt destructive automation and preserve the source and independent write ledger.
+2. Establish the required recovery point and obtain the data owner's review.
+3. Follow the isolated restore and validation procedure in section 81.
+4. Measure the recovery gap, escalate uncertainty and reconcile divergent records.
+5. Verify authority before any cutover. Confirm application correctness and record elapsed time.
+6. Preserve evidence and track redundancy restoration separately.
 
-------------------------------------------------------------------------
+---
 
-# Part 143 --- Runbook 8: Regional Incident
+# Part 143 — Runbook 8: Regional Incident
 
 ## 145. Procedure
 
-``` text
 1. confirm disaster criteria.
 2. validate secondary readiness/capacity.
 3. fence unsafe writes where required.
@@ -2148,11 +2006,10 @@ Validation plan:
 6. measure RPO/RTO.
 7. recover/rejoin failed region.
 8. execute staged failback separately.
-```
 
-------------------------------------------------------------------------
+---
 
-# Part 144 --- Project Phase 1: Readiness
+# Part 144 — Project Phase 1: Readiness
 
 ## 146. Deliverables
 
@@ -2170,9 +2027,9 @@ backup/recovery
 abort plan
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 145 --- Project Phase 2: Baseline
+# Part 145 — Project Phase 2: Baseline
 
 ## 147. Capture
 
@@ -2185,20 +2042,17 @@ Kubernetes health
 backup/replication
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 146 --- Project Phase 3: Fault Injection
+# Part 146 — Project Phase 3: Fault Injection
 
 ## 148. Execute
 
-Inject one approved scenario.
+Run one approved scenario with a known stop time. For an approved blind exercise, the safety observer and injection owner must still know the fault, scope and recovery method. Label exercise communications and protect real escalation channels. Stop if a genuine incident occurs.
 
-Do not disclose fault to responders if blind testing is an explicit
-approved objective.
+---
 
-------------------------------------------------------------------------
-
-# Part 147 --- Project Phase 4: Response
+# Part 147 — Project Phase 4: Response
 
 ## 149. Observe
 
@@ -2212,9 +2066,9 @@ hypotheses
 actions
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 148 --- Project Phase 5: Recovery
+# Part 148 — Project Phase 5: Recovery
 
 ## 150. Validate
 
@@ -2225,23 +2079,17 @@ data
 capacity
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 149 --- Project Phase 6: Measurement
+# Part 149 — Project Phase 6: Measurement
 
 ## 151. Calculate
 
-``` text
-MTTD
-time to declare
-time to mitigate
-RPO
-RTO
-```
+Calculate the event-level intervals from section 97. Run section 128 with the original example, then with a 300-second recovery gap, a missing gap and an abort. Expect FAIL, PASS, INCOMPLETE and ABORTED respectively. Explain why the second result still leaves regional capacity unverified.
 
-------------------------------------------------------------------------
+---
 
-# Part 150 --- Project Phase 7: Review
+# Part 150 — Project Phase 7: Review
 
 ## 152. Identify
 
@@ -2254,9 +2102,9 @@ tool gaps
 runbook gaps
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 151 --- Project Phase 8: Remediation
+# Part 151 — Project Phase 8: Remediation
 
 ## 153. Assign
 
@@ -2269,65 +2117,65 @@ due
 validation
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 152 --- Project Phase 9: Retest
+# Part 152 — Project Phase 9: Retest
 
 ## 154. Required
 
 Repeat failed acceptance criteria after remediation.
 
-------------------------------------------------------------------------
+---
 
-# Part 153 --- Production Acceptance
+# Part 153 — Production Acceptance
 
 ## 155. Incident Management
 
--   [ ] severity model understood;
--   [ ] IC/technical/scribe/comms roles defined;
--   [ ] incident channel/bridge process defined;
--   [ ] consistent timestamps used;
--   [ ] timeline template available;
+-   [ ] severity model understood.
+-   [ ] IC/technical/scribe/comms roles defined.
+-   [ ] incident channel/bridge process defined.
+-   [ ] consistent timestamps used.
+-   [ ] timeline template available.
 -   [ ] communication template available.
 
 ## 156. Detection / Diagnosis
 
--   [ ] application alerts tested;
--   [ ] Redis alerts tested;
--   [ ] Kubernetes alerts tested where applicable;
--   [ ] healthy-control comparison available;
--   [ ] end-to-end path documented;
--   [ ] evidence capture procedure available;
--   [ ] recent-change correlation available;
+-   [ ] application alerts tested.
+-   [ ] Redis alerts tested.
+-   [ ] Kubernetes alerts tested where applicable.
+-   [ ] healthy-control comparison available.
+-   [ ] end-to-end path documented.
+-   [ ] evidence capture procedure available.
+-   [ ] recent-change correlation available.
 -   [ ] layered DNS/TCP/TLS/auth/Redis testing practiced.
 
 ## 157. Recovery
 
--   [ ] latency runbook tested;
--   [ ] memory runbook tested;
--   [ ] connectivity runbook tested;
--   [ ] node/shard runbook tested;
--   [ ] Kubernetes runbook tested where applicable;
--   [ ] credential/TLS runbook tested;
--   [ ] data recovery runbook tested;
--   [ ] regional runbook tested/tabletopped;
--   [ ] application validation defined;
+-   [ ] latency runbook tested.
+-   [ ] memory runbook tested.
+-   [ ] connectivity runbook tested.
+-   [ ] node/shard runbook tested.
+-   [ ] Kubernetes runbook tested where applicable.
+-   [ ] credential/TLS runbook tested.
+-   [ ] data recovery runbook tested.
+-   [ ] regional runbook tested/tabletopped.
+-   [ ] application validation defined.
 -   [ ] data validation defined.
 
 ## 158. Resilience
 
--   [ ] backup restore demonstrated;
--   [ ] RPO measured;
--   [ ] RTO measured;
--   [ ] failure-state capacity reviewed;
--   [ ] abort conditions defined;
--   [ ] ten game-day scenarios completed/tabletopped as appropriate;
--   [ ] resilience scorecard completed;
--   [ ] corrective actions assigned;
--   [ ] failed criteria retested;
+-   [ ] backup restore demonstrated.
+-   [ ] RPO measured.
+-   [ ] RTO measured.
+-   [ ] failure-state capacity reviewed.
+-   [ ] abort conditions defined.
+-   [ ] ten game-day scenarios completed/tabletopped as appropriate.
+-   [ ] resilience scorecard completed.
+-   [ ] corrective actions assigned.
+-   [ ] failed criteria retested.
 -   [ ] production game-day acceptance approved.
 
-------------------------------------------------------------------------
+---
 
 # 159. Knowledge Validation
 
@@ -2356,8 +2204,8 @@ Repeat failed acceptance criteria after remediation.
 21. Why should a recovery action have stop conditions?
 22. How can a cold cache damage a source system?
 23. Why must recovery include application and data validation?
-24. How is RPO measured empirically?
-25. How is RTO measured?
+24. What evidence demonstrates that the recovery point meets the RPO?
+25. How do you measure elapsed recovery time against the RTO?
 26. What is the purpose of a game day?
 27. Why must abort conditions be defined before fault injection?
 28. Why should post-incident analysis be blameless?
@@ -2365,7 +2213,7 @@ Repeat failed acceptance criteria after remediation.
 30. What must pass before incident/recovery resilience is
     production-ready?
 
-------------------------------------------------------------------------
+---
 
 # 160. Hands-On Acceptance Checklist
 
@@ -2405,63 +2253,13 @@ Repeat failed acceptance criteria after remediation.
 -   [ ] Retested failed criteria.
 -   [ ] Completed production acceptance.
 
-------------------------------------------------------------------------
+---
 
 # 161. Cleanup
 
-Remove only disposable Chapter 79 game-day resources.
+End injection and test traffic first. Have each owner verify removal of test-only controls, credentials and resources. Check write authority and data synchronization before changing traffic weights. Retain the approved serving region until failback is safe. Remove only synthetic records identified by the run ledger or allow their TTLs to expire. Verify normal service, topology, replication, Kubernetes health and monitoring. Keep sanitized evidence and unresolved findings.
 
-For synthetic Redis keys:
-
-``` text
-tutorial:chapter79:*
-```
-
-use controlled:
-
-``` text
-SCAN
-+
-UNLINK
-```
-
-Do not use:
-
-``` text
-FLUSHDB
-FLUSHALL
-```
-
-on shared environments.
-
-Remove/revert approved temporary:
-
-``` text
-fault injection
-network blocks
-test credentials
-load generators
-test data
-temporary monitoring
-test Kubernetes resources
-traffic weights
-```
-
-Confirm:
-
-``` text
-normal traffic restored
-no synthetic failure remains
-Redis topology healthy
-replication healthy
-Kubernetes healthy
-application SLO normal
-temporary credentials revoked
-test keys removed
-game-day evidence preserved
-```
-
-------------------------------------------------------------------------
+---
 
 # 162. Key Takeaways
 
@@ -2500,8 +2298,7 @@ game-day evidence preserved
 17. One change at a time preserves causality and makes rollback safer.
 18. Recovery is incomplete until Redis, application, data, and capacity
     are validated.
-19. RPO and RTO should be measured from actual exercises/incidents, not
-    assumed from configuration.
+19. Compare observed recovery gaps and business restoration times with approved RPO and RTO targets.
 20. Regional recovery requires secondary readiness, capacity, traffic
     control, data validation, rejoin, and separate failback.
 21. Game days should use controlled faults, limited blast radius,
@@ -2516,7 +2313,7 @@ game-day evidence preserved
     diagnosis, recovery, data protection, capacity, communications,
     runbooks, RPO/RTO, corrective actions, and repeated demonstration.
 
-------------------------------------------------------------------------
+---
 
 # 163. References
 
@@ -2524,37 +2321,27 @@ Validate Redis Enterprise incident, monitoring, recovery, failover,
 backup, security, Active-Active, Kubernetes, and operational procedures
 against the exact deployed versions and current official documentation.
 
-Recommended documentation areas:
+1. [Redis SLOWLOG GET](https://redis.io/docs/latest/commands/slowlog-get/)
+2. [Redis INFO](https://redis.io/docs/latest/commands/info/)
+3. [Redis PING](https://redis.io/docs/latest/commands/ping/)
+4. [Redis Software database import](https://redis.io/docs/latest/operate/rs/databases/import-export/import-data/)
+5. [Redis Software Replica Of](https://redis.io/docs/latest/operate/rs/databases/import-export/replica-of/)
+6. [Active-Active disaster recovery strategies](https://redis.io/docs/latest/operate/rs/databases/active-active/disaster-recovery/)
+7. [Redis Software password rotation](https://redis.io/docs/latest/operate/rs/security/access-control/manage-passwords/rotate-passwords/)
+8. [Redis Enterprise Kubernetes architecture](https://redis.io/docs/latest/operate/kubernetes/architecture/)
+9. [Redis Software resource metrics](https://redis.io/docs/latest/operate/rs/references/metrics/resource-usage/)
+10. [Kubernetes disruptions](https://kubernetes.io/docs/concepts/workloads/pods/disruptions/)
+11. [Kubernetes pod lifecycle](https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/)
+12. [Google SRE incident management](https://sre.google/sre-book/managing-incidents/)
+13. [Google SRE blameless postmortems](https://sre.google/sre-book/postmortem-culture/)
 
--   Redis Enterprise monitoring
--   Redis Enterprise high availability
--   Redis Enterprise cluster architecture
--   Redis Enterprise shards and proxies
--   Redis Enterprise persistence
--   Redis Enterprise backup and restore
--   Redis Enterprise Active-Active
--   Redis Enterprise security/TLS
--   Redis SLOWLOG and command statistics
--   Redis memory diagnostics
--   Redis Enterprise Kubernetes Operator
--   Kubernetes troubleshooting
--   Kubernetes nodes and pod lifecycle
--   Kubernetes storage/CSI
--   Kubernetes Services, DNS, and NetworkPolicy
--   organizational incident management
--   organizational severity model
--   organizational disaster recovery
--   organizational RPO/RTO
--   organizational security incident response
--   organizational post-incident/RCA standards
--   organizational game-day/chaos engineering standards
+---
 
-------------------------------------------------------------------------
+[Previous chapter — Kubernetes production operations](78-redis-enterprise-kubernetes-production-operations-project.md)
 
 # Next Chapter
 
-**Chapter 80 --- Redis Enterprise Final Production Readiness &
-Acceptance Project**
+[Chapter 80 — Redis Enterprise Final Production Readiness & Acceptance Project](80-redis-enterprise-final-production-readiness-acceptance-project.md)
 
 Chapter 80 is the final tutorial. It will consolidate architecture, data
 modeling, client behavior, performance, capacity, memory, persistence,

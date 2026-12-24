@@ -1,7 +1,10 @@
-# Chapter 01 --- Redis Enterprise Fundamentals & Architecture
+# Chapter 01 — Redis Enterprise Fundamentals & Architecture
 
-**Status:** Canonical\
+[Curriculum](MASTER-LAYOUT.md) · [Next · 02 →](02-connecting-to-redis-enterprise-clients-endpoints-tls-connection-management.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
+**Part:** Part 1 — Foundations & Architecture\
 **Level:** Foundation → Production Operations\
 **Audience:** SREs, DBREs, Platform Engineers, Redis Administrators,
 Developers\
@@ -34,6 +37,8 @@ By the end of the chapter, you should be able to:
     correctly.
 -   Recognize basic architectural failure conditions before making
     production changes.
+
+**Validation scope (2026-12-22):** Static documentation review against current Redis Software and Redis command references. Exact deployed software/database versions, topology and client compatibility must be verified before execution. No live environment was used for this review.
 
 This is intentionally an architecture and inspection chapter.
 Destructive failover, shard migration, node removal, persistence
@@ -179,8 +184,7 @@ Cluster-level responsibilities include:
 -   Monitoring
 -   Failover coordination
 
-A production cluster commonly contains multiple nodes so databases can
-distribute primary and replica shards across failure domains.
+For production, Redis recommends an odd number of nodes with a minimum of three. Cluster quorum supports coordinated decisions during node and network failures; an isolated single-node lab cannot enable normal database replication for HA. A quorum-only node participates in decisions but does not host database shards or endpoints. Select node count, failure domains and spare capacity together rather than assuming three nodes alone guarantee availability.
 
 ### Important
 
@@ -324,8 +328,7 @@ Primary 3  ---> Replica 3
 Primary 4  ---> Replica 4
 ```
 
-The platform attempts to place corresponding primary and replica shards
-on different nodes.
+Redis Software places a primary shard and its corresponding replica on separate nodes when database replication is enabled. Rack/zone awareness adds failure-domain separation; check the actual topology and available capacity.
 
 ------------------------------------------------------------------------
 
@@ -400,9 +403,9 @@ Primary shard
 Replica shard
 ```
 
-The replica is continuously synchronized with the primary.
+The replica follows the primary through asynchronous replication. A successful write response from the primary does not necessarily mean the replica has received the write. If failover occurs before replication catches up, recently acknowledged writes can be lost. Replication supports HA, not a zero-RPO guarantee.
 
-If a primary fails, Redis Enterprise can promote the replica to primary.
+If a primary fails, Redis Enterprise can promote the replica to primary, subject to surviving healthy replicas and the cluster's failure-handling requirements.
 
 This supports **high availability**.
 
@@ -442,9 +445,7 @@ Enterprise Proxy
 The proxy allows applications to use standard Redis clients without
 needing to understand physical shard placement.
 
-This abstraction is one of the most important architectural differences
-between directly managing individual Redis processes and operating Redis
-Enterprise.
+This abstraction is one of the most important architectural differences between directly managing individual Redis processes and operating Redis Enterprise. With a standard proxied database, a non-cluster-aware client normally connects to the configured database endpoint. A database may bind one proxy, proxies on primary-shard nodes, or proxies on all eligible nodes, depending on policy and release. If the OSS Cluster API is enabled, use a compatible cluster-aware client: it discovers topology and connects to advertised proxy endpoints, not physical Redis shard processes. Verify the applicable hashing policy, feature restrictions, and client compatibility before enabling that API.
 
 ------------------------------------------------------------------------
 
@@ -472,7 +473,7 @@ The underlying shard or endpoint placement can change during:
 -   rebalancing
 -   node replacement
 
-The endpoint abstraction allows the platform to handle those changes.
+The endpoint abstraction allows the platform to manage those changes. Existing TCP connections may still break during failover or maintenance; clients must reconnect, re-resolve DNS where required, and use bounded retries. Never assume a failed write is safe to retry without considering command idempotency.
 
 ------------------------------------------------------------------------
 
@@ -644,14 +645,13 @@ Typical mechanisms can include:
 -   backups
 -   application-level recovery strategy
 
-Replication helps availability but should not be considered a
-replacement for backup or a complete durability strategy.
+Replication helps availability but should not be considered a replacement for backup or a complete durability strategy. Define RPO (acceptable data loss measured in time or operations) and RTO (acceptable time to restore service) for each database. Active-Active is a separate, multi-cluster deployment pattern, not local replica HA: participating clusters can accept writes, and Redis uses asynchronous replication and conflict-free replicated data types (CRDTs) to converge after concurrent updates. Applications can observe different values before convergence; validate command-specific semantics and regional failover/failback. Active-Active does not replace backups, and application connectivity failover requires its own design.
 
 ------------------------------------------------------------------------
 
 ## 18. Persistence
 
-Redis is fundamentally an in-memory data platform.
+Redis is fundamentally an in-memory data platform; supported tiered-storage configurations may extend capacity beyond RAM. Persistence (recovering data from disk after restart) is distinct from tiering (capacity/storage placement).
 
 Redis Enterprise can persist database data to disk using supported
 persistence modes.
@@ -753,8 +753,7 @@ Node 2              Node 3
 Primary A           New Replica A
 ```
 
-Capacity matters. The cluster needs an eligible node with enough
-resources to host the new replica.
+Capacity matters. Replica HA must be enabled at both cluster and database levels for automatic replica migration. The cluster needs an eligible node with enough available DRAM that does not host the corresponding primary and meets placement requirements such as rack awareness. Recovery may wait for configured grace/cooldown periods. Check restored redundancy rather than assuming promotion immediately recreates the second copy.
 
 ------------------------------------------------------------------------
 
@@ -774,8 +773,8 @@ HGET
 HSET
 INCR
 XADD
-JSON.GET
-FT.SEARCH
+JSON.GET  # if supported by the database's JSON capability
+FT.SEARCH # if supported by the database's Search capability
 ```
 
 Usually accessed through:
@@ -843,7 +842,7 @@ Used to communicate with a Redis database.
 Example:
 
 ``` bash
-redis-cli -h <endpoint> -p <port> PING
+redis-cli --tls --cacert "$REDIS_CA_CERT" -h "$REDIS_HOST" -p "$REDIS_PORT" --askpass PING
 ```
 
 ### `rladmin`
@@ -860,7 +859,7 @@ rladmin info node
 rladmin info proxy
 ```
 
-The exact available syntax can depend on product version.
+These read-only commands are documented for current Redis Software. For example, use `rladmin info db db:1` to inspect database ID 1, `rladmin info node 3` for node 3, or `rladmin info proxy all` for all proxy configuration. `rladmin status` displays topology and health; `info` primarily displays configuration. The exact available syntax and fields can depend on product version.
 
 Always check:
 
@@ -926,8 +925,8 @@ Prefer a non-production database.
 
 If production access is unavoidable:
 
--   run inspection commands only
--   do not create tutorial keys without approval
+-   run approved read-only inspection commands only
+-   do not create, modify or delete tutorial keys; skip steps 4, 5, 18, failure exercises, optional distribution and cleanup
 -   do not fail over shards
 -   do not migrate shards
 -   do not remove nodes
@@ -936,55 +935,58 @@ If production access is unavoidable:
 -   do not change replication
 -   do not flush the database
 
-Never run:
-
-``` redis
-FLUSHALL
-FLUSHDB
-```
-
-as part of this tutorial.
+Never run `FLUSHDB` or `FLUSHALL` as part of this tutorial.
 
 ------------------------------------------------------------------------
 
 ## 25. Lab Variables
 
-Replace these placeholders:
-
-``` text
-<REDIS_HOST>
-<REDIS_PORT>
-<REDIS_PASSWORD>
-<CLUSTER_HOST>
-<API_USER>
-<API_PASSWORD>
-<DATABASE_NAME>
-```
-
-Example environment variables on Linux/macOS:
+Use a dedicated disposable test database. Record the Redis Software, database engine and client versions, and confirm the endpoint, credentials, authorized scope and TLS trust chain. Install approved versions of redis-cli (check that it supports -e and --raw), curl, openssl, and optionally jq. The full command sequence uses Bash (Linux/macOS or WSL on Windows).
 
 ``` bash
 export REDIS_HOST="redis-test.example.internal"
 export REDIS_PORT="12000"
-export REDIS_PASSWORD="<secret>"
+export REDIS_CA_CERT="/path/to/trusted-database-ca.pem"
+export REDIS_USER=""  # Set the ACL username if required
 export CLUSTER_HOST="redis-cluster.example.internal"
-export API_USER="<api-user>"
-export API_PASSWORD="<secret>"
+export API_PORT="9443"
+export API_CA_CERT="/path/to/trusted-management-ca.pem"
+export API_USER="lab-viewer@example.internal"
+export DATABASE_NAME="tutorial-cache"
+
+REDIS_ARGS=(-h "$REDIS_HOST" -p "$REDIS_PORT" --tls --cacert "$REDIS_CA_CERT")
+if [[ -n "$REDIS_USER" ]]; then
+  REDIS_ARGS+=(--user "$REDIS_USER")
+fi
+
+read -rsp "Redis test password: " REDISCLI_AUTH
+printf '\n'
+export REDISCLI_AUTH
+
+redis_cli() {
+  redis-cli -e --raw "${REDIS_ARGS[@]}" "$@"
+}
+
+# Read-only helper: curl prompts for the password.
+api_get() {
+  curl --fail --silent --show-error --connect-timeout 5 --max-time 30 \
+    --cacert "$API_CA_CERT" --user "$API_USER" \
+    --header "Accept: application/json" \
+    "https://$CLUSTER_HOST:$API_PORT$1"
+}
 ```
 
-For Windows PowerShell:
+Use trusted certificates and the verified endpoint hostname. For mutual TLS, add the approved client certificate and private key using --cert and --key. Never disable certificate verification. For a deliberately non-TLS isolated local lab only, omit TLS arguments after verifying the endpoint configuration; never send production credentials over plaintext. If OSS Cluster API is enabled, use a supported cluster-aware client (redis-cli -c) and ensure every advertised endpoint is reachable and trusted. The environment variable reduces command-line exposure but is still sensitive; clear it after the lab. Prefer approved secret management for automation.
+
+For PowerShell network checks:
 
 ``` powershell
 $env:REDIS_HOST="redis-test.example.internal"
 $env:REDIS_PORT="12000"
-$env:REDIS_PASSWORD="<secret>"
-$env:CLUSTER_HOST="redis-cluster.example.internal"
-$env:API_USER="<api-user>"
-$env:API_PASSWORD="<secret>"
+Test-NetConnection $env:REDIS_HOST -Port $env:REDIS_PORT
 ```
 
-Avoid placing real passwords into committed shell scripts or Markdown
-files.
+Do not commit passwords, client private keys or sensitive evidence.
 
 ------------------------------------------------------------------------
 
@@ -1025,174 +1027,108 @@ Do not immediately assume Redis itself is down.
 
 ## 27. Step 2 --- Connect with `redis-cli`
 
-Password authentication example:
+Use the connection helper configured in Section 25 for every lab command.
 
 ``` bash
-redis-cli \
-  -h "$REDIS_HOST" \
-  -p "$REDIS_PORT" \
-  -a "$REDIS_PASSWORD" \
-  PING
+redis_cli PING
 ```
 
-Expected:
-
-``` text
-PONG
-```
-
-Prefer mechanisms that avoid exposing passwords in shell history where
-possible.
-
-If TLS is required, the connection options must match the environment's
-TLS configuration.
-
-A typical TLS form is:
-
-``` bash
-redis-cli \
-  --tls \
-  -h "$REDIS_HOST" \
-  -p "$REDIS_PORT" \
-  -a "$REDIS_PASSWORD" \
-  PING
-```
-
-Certificate parameters may also be required depending on your
-deployment.
-
-TLS is covered in the security section of this curriculum.
+Expected: PONG. Resolve connectivity, certificate, authentication or authorization errors before continuing. For one-off access, use --askpass with the same approved endpoint and verified TLS parameters. PING establishes connectivity, not complete service health.
 
 ------------------------------------------------------------------------
 
 ## 28. Step 3 --- Inspect Basic Redis Information
 
-Run:
+Use the same connection helper:
 
 ``` bash
-redis-cli -h "$REDIS_HOST" -p "$REDIS_PORT" -a "$REDIS_PASSWORD" INFO server
+redis_cli INFO server
+redis_cli INFO clients
+redis_cli INFO memory
+redis_cli INFO stats
 ```
 
-Then:
-
-``` bash
-redis-cli -h "$REDIS_HOST" -p "$REDIS_PORT" -a "$REDIS_PASSWORD" INFO memory
-```
-
-Then:
-
-``` bash
-redis-cli -h "$REDIS_HOST" -p "$REDIS_PORT" -a "$REDIS_PASSWORD" INFO stats
-```
-
-Do not attempt to memorize every metric yet.
-
-Identify:
-
--   Redis version
--   uptime
--   used memory
--   connected clients
--   operations
--   hits/misses if applicable
--   evictions if applicable
-
-Later chapters analyze these metrics in depth.
+Identify database engine version, uptime, connected clients, memory, operations, cache hits/misses and evictions where available. Do not assume endpoint-level INFO represents an individual physical shard or all cluster nodes; verify metric scope and fields for the deployed release. Use the management API, Cluster Manager and platform metrics for per-shard and cluster observations.
 
 ------------------------------------------------------------------------
 
 ## 29. Step 4 --- Create an Isolated Test Key
 
-Use a namespace that cannot collide with application keys:
+**Write exercise — disposable non-production database only.** Start a fresh run. Confirm the approved database and write scope before explicitly enabling the local guard below. It is not an authorization mechanism.
 
 ``` bash
-redis-cli \
-  -h "$REDIS_HOST" \
-  -p "$REDIS_PORT" \
-  -a "$REDIS_PASSWORD" \
-  SET tutorial:chapter01:hello "redis-enterprise" EX 300
+export LAB_WRITES_APPROVED=yes
+RUN_ID="$(openssl rand -hex 16)"
+[[ "$RUN_ID" =~ ^[0-9a-f]{32}$ ]] || { echo "Invalid run ID"; exit 1; }
+LAB_PREFIX="tutorial:chapter01:$RUN_ID"
+LAB_KEYS=()
+printf 'Run prefix: %s\n' "$LAB_PREFIX"
+
+lab_write() {
+  if [[ "$LAB_WRITES_APPROVED" != yes || ! "$LAB_PREFIX" =~ ^tutorial:chapter01:[0-9a-f]{32}$ || "$2" != "$LAB_PREFIX:"* ]]; then
+    echo "Write scope not approved or run prefix invalid" >&2
+    return 1
+  fi
+  redis_cli "$@"
+}
+
+# Record only keys confirmed as newly created in this disposable lab.
+lab_create() {
+  local expected="$1"
+  shift
+  local key="$2" exists reply
+  exists="$(redis_cli EXISTS "$key")" || return 1
+  if [[ "$exists" != 0 ]]; then
+    echo "Key already exists; do not use this prefix" >&2
+    return 1
+  fi
+  reply="$(lab_write "$@")" || return 1
+  if [[ "$reply" != "$expected" ]]; then
+    echo "Unexpected creation response; stop and investigate" >&2
+    return 1
+  fi
+  LAB_KEYS+=("$key")
+  printf '%s\n' "$reply"
+}
+
+lab_create OK SET "$LAB_PREFIX:hello" redis-enterprise NX EX 300
 ```
 
-Expected:
-
-``` text
-OK
-```
-
-Read it:
+Expected: OK. If creation fails, stop; never overwrite or delete a pre-existing key. The helper checks for an existing key and records successful new keys for cleanup. The existence check and creation are not an atomic general-purpose ownership mechanism; this relies on an exclusive random namespace in a disposable test database. If an operation times out with an unknown outcome, reconcile that exact test key before retrying or cleaning up. Retain the prefix and key list.
 
 ``` bash
-redis-cli \
-  -h "$REDIS_HOST" \
-  -p "$REDIS_PORT" \
-  -a "$REDIS_PASSWORD" \
-  GET tutorial:chapter01:hello
+redis_cli GET "$LAB_PREFIX:hello"
+redis_cli TTL "$LAB_PREFIX:hello"
 ```
 
-Expected:
-
-``` text
-redis-enterprise
-```
-
-Check TTL:
-
-``` bash
-redis-cli \
-  -h "$REDIS_HOST" \
-  -p "$REDIS_PORT" \
-  -a "$REDIS_PASSWORD" \
-  TTL tutorial:chapter01:hello
-```
-
-Expected:
-
-``` text
-A positive number <= 300
-```
+Expected: redis-enterprise and a TTL from 0 to 300 seconds before expiration. TTL -2 means the key is absent; -1 means it has no expiration.
 
 ------------------------------------------------------------------------
 
 ## 30. Step 5 --- Test Multiple Data Types
 
-String:
+Continue only after the successful test-key creation in Section 29. Run against the same disposable database and unique run prefix:
 
-``` redis
-SET tutorial:chapter01:user:1001:name "Alice" EX 300
+``` bash
+lab_create OK SET "$LAB_PREFIX:user:1001:name" Alice NX EX 300
+lab_create 2 HSET "$LAB_PREFIX:user:1001" profile_status active region us-east
+lab_write EXPIRE "$LAB_PREFIX:user:1001" 300
+lab_create 1 INCR "$LAB_PREFIX:requests"
+lab_write EXPIRE "$LAB_PREFIX:requests" 300
+lab_create 3 LPUSH "$LAB_PREFIX:events" event1 event2 event3
+lab_write EXPIRE "$LAB_PREFIX:events" 300
 ```
 
-Hash:
+Check responses after each command; stop on unexpected results. The separate EXPIRE calls demonstrate semantics but are not atomic with creation; interruption can leave a key without TTL, so retain the prefix for cleanup. Do not blindly retry INCR or LPUSH after timeouts (they are non-idempotent).
 
-``` redis
-HSET tutorial:chapter01:user:1001 profile_status active region us-east
-EXPIRE tutorial:chapter01:user:1001 300
+``` bash
+redis_cli GET "$LAB_PREFIX:user:1001:name"
+redis_cli HGETALL "$LAB_PREFIX:user:1001"
+redis_cli GET "$LAB_PREFIX:requests"
+redis_cli LRANGE "$LAB_PREFIX:events" 0 -1
 ```
 
-Counter:
-
-``` redis
-INCR tutorial:chapter01:requests
-EXPIRE tutorial:chapter01:requests 300
-```
-
-List:
-
-``` redis
-LPUSH tutorial:chapter01:events event1 event2 event3
-EXPIRE tutorial:chapter01:events 300
-```
-
-Verify:
-
-``` redis
-GET tutorial:chapter01:user:1001:name
-HGETALL tutorial:chapter01:user:1001
-GET tutorial:chapter01:requests
-LRANGE tutorial:chapter01:events 0 -1
-```
-
-The purpose here is not data-model mastery. It is to confirm that normal
-Redis commands work through the Enterprise endpoint.
+Expected in a clean run: Alice, two hash fields, counter 1, and list event3, event2, event1. The goal is to verify normal Redis operations through the Enterprise endpoint.
 
 ------------------------------------------------------------------------
 
@@ -1383,130 +1319,76 @@ This distinction becomes important during incidents.
 
 ## 37. Step 12 --- REST API Health Check
 
-Redis Enterprise REST APIs commonly use the management HTTPS endpoint.
-
-Example:
+Use the TLS-verified read-only management API helper from Section 25.
 
 ``` bash
-curl -k \
-  -u "$API_USER:$API_PASSWORD" \
-  "https://$CLUSTER_HOST:9443/v1/cluster"
+api_get /v1/cluster
 ```
 
-`-k` disables certificate validation and is acceptable only for a
-controlled lab where the management endpoint uses an untrusted test
-certificate.
-
-For production automation, validate TLS certificates properly.
-
-Expected:
-
-``` text
-JSON cluster information
-```
-
-Do not paste real credentials into terminal screenshots, tickets, or
-documentation.
+Expected: HTTP 200 and a JSON cluster object. The --fail option makes HTTP errors return a nonzero curl exit code. Investigate TLS trust, endpoint, authentication and permissions rather than weakening security. Redact sensitive cluster output from tickets or screenshots.
 
 ------------------------------------------------------------------------
 
 ## 38. Step 13 --- List Nodes with REST API
 
 ``` bash
-curl -k \
-  -u "$API_USER:$API_PASSWORD" \
-  "https://$CLUSTER_HOST:9443/v1/nodes"
+api_get /v1/nodes
 ```
 
-If `jq` is available:
+Optional formatting if jq is installed:
 
 ``` bash
-curl -ks \
-  -u "$API_USER:$API_PASSWORD" \
-  "https://$CLUSTER_HOST:9443/v1/nodes" | jq
+set -o pipefail
+api_get /v1/nodes | jq .
 ```
 
-Compare the result with:
-
-``` bash
-rladmin status
-```
-
-The two interfaces expose the same platform from different operational
-perspectives.
+Compare node identity and status with rladmin status. The API schema may differ by deployed release.
 
 ------------------------------------------------------------------------
 
 ## 39. Step 14 --- List Databases with REST API
 
 ``` bash
-curl -k \
-  -u "$API_USER:$API_PASSWORD" \
-  "https://$CLUSTER_HOST:9443/v1/bdbs"
+api_get /v1/bdbs
 ```
 
-With `jq`:
+Optional filter using jq:
 
 ``` bash
-curl -ks \
-  -u "$API_USER:$API_PASSWORD" \
-  "https://$CLUSTER_HOST:9443/v1/bdbs" | jq
+api_get /v1/bdbs | jq --arg name "$DATABASE_NAME" '.[] | select(.name == $name)'
 ```
 
-Find your test database.
-
-Record:
-
-``` text
-Database ID:
-Name:
-Port:
-Memory limit:
-Replication:
-Shard count:
-```
-
-Field names can vary with product version.
+Record the target database ID, name, endpoint/port, memory limit, replication and primary shard count. Validate field names against the deployed release's database API object.
 
 ------------------------------------------------------------------------
 
 ## 40. Step 15 --- Inspect Shards with REST API
 
-``` bash
-curl -k \
-  -u "$API_USER:$API_PASSWORD" \
-  "https://$CLUSTER_HOST:9443/v1/shards"
-```
-
-With `jq`:
+Prefer a database-specific request after identifying the numeric database ID:
 
 ``` bash
-curl -ks \
-  -u "$API_USER:$API_PASSWORD" \
-  "https://$CLUSTER_HOST:9443/v1/shards" | jq
+read -rp "Numeric test database ID: " DATABASE_ID
+[[ "$DATABASE_ID" =~ ^[0-9]+$ ]] || { echo "Invalid database ID"; exit 1; }
+api_get "/v1/bdbs/$DATABASE_ID/shards"
 ```
 
-Use the result to answer:
+If authorized, compare the cluster-wide list:
 
--   Which shards belong to the test database?
--   Which are primary?
--   Which are replicas?
--   Which nodes host them?
+``` bash
+api_get /v1/shards
+```
 
-Do not assume shard IDs correspond to database IDs.
+Match database ID, shard ID, role, node and status. Some API fields use master/slave for primary/replica. Do not assume shard IDs equal database IDs.
 
 ------------------------------------------------------------------------
 
 ## 41. Step 16 --- Inspect Proxies with REST API
 
 ``` bash
-curl -k \
-  -u "$API_USER:$API_PASSWORD" \
-  "https://$CLUSTER_HOST:9443/v1/proxies"
+api_get /v1/proxies
 ```
 
-This reinforces that the proxy is an actual Enterprise platform
-component, not merely an architecture diagram.
+Correlate proxy configuration with endpoint and shard placement using rladmin status. The proxy list alone does not establish which proxy serves application traffic.
 
 ------------------------------------------------------------------------
 
@@ -1543,206 +1425,101 @@ cluster resources.
 
 ## 43. Step 18 --- Verify Key Behavior
 
-Run:
+Test counter behavior only in the isolated database from Section 29.
 
-``` redis
-SET tutorial:chapter01:counter 0 EX 300
-INCR tutorial:chapter01:counter
-INCR tutorial:chapter01:counter
-INCR tutorial:chapter01:counter
-GET tutorial:chapter01:counter
+``` bash
+lab_create OK SET "$LAB_PREFIX:counter" 0 NX EX 300
+lab_write INCR "$LAB_PREFIX:counter"
+lab_write INCR "$LAB_PREFIX:counter"
+lab_write INCR "$LAB_PREFIX:counter"
+redis_cli GET "$LAB_PREFIX:counter"
+redis_cli TTL "$LAB_PREFIX:counter"
 ```
 
-Expected final value:
-
-``` text
-3
-```
-
-Now verify expiration:
-
-``` redis
-TTL tutorial:chapter01:counter
-```
-
-This confirms:
-
-``` text
-client -> endpoint -> proxy -> shard -> response
-```
-
-without requiring the client to know the physical shard.
+Proceed with increments only if SET returned OK. Expected final value: 3 in a fresh, uninterrupted run. INCR preserves the existing TTL; check that it is set. This validates a simple endpoint operation, not the entire physical request path or failover.
 
 ------------------------------------------------------------------------
 
 ## 44. Lab Failure Exercise 1 --- Wrong Port
 
-Intentionally use a known incorrect, unused port in the test
-environment.
-
-Example:
+Non-production only: identify a known unused port on an approved test host before running this check.
 
 ``` bash
-redis-cli -h "$REDIS_HOST" -p 19999 PING
+read -rp "Known unused test port: " UNUSED_PORT
+nc -vz -w 3 "$REDIS_HOST" "$UNUSED_PORT"
 ```
 
-Expected behavior:
-
-``` text
-connection failure
-```
-
-Troubleshooting lesson:
-
-A connection failure does not automatically mean:
-
-``` text
-Redis database failure
-```
-
-Check the complete path:
-
-``` text
-DNS
- |
-network
- |
-firewall/security policy
- |
-endpoint
- |
-port
- |
-TLS
- |
-authentication
- |
-proxy
- |
-database
-```
+Expected: connection refused or timeout. This is a network-layer failure, not proof of a database outage. If it unexpectedly succeeds, stop; do not send Redis credentials to the port. Check DNS, routing, firewall, endpoint, port, TLS, authentication, proxy and database state.
 
 ------------------------------------------------------------------------
 
 ## 45. Lab Failure Exercise 2 --- Authentication Failure
 
-Use an intentionally incorrect password against the test database.
+Non-production only, using a disposable test identity and approval for one deliberate failed login. Check lockout/rate-limit policies first; skip if it could affect shared identities.
 
-Expected result:
-
-``` text
-authentication error
+``` bash
+redis-cli "${REDIS_ARGS[@]}" --askpass PING
 ```
 
-Then restore the correct credential and confirm:
+At the masked prompt enter an intentionally incorrect test password once. Expect an authentication error (do not retry). Verify the original authorized connection:
 
-``` redis
-PING
+``` bash
+redis_cli PING
 ```
 
-returns:
-
-``` text
-PONG
-```
-
-Operational lesson:
-
-Differentiate:
-
-``` text
-network failure
-authentication failure
-authorization failure
-database failure
-```
-
-They require different remediation.
+Expected: PONG. If the valid connection fails, investigate identity state instead of repeatedly retrying.
 
 ------------------------------------------------------------------------
 
 ## 46. Lab Failure Exercise 3 --- Expiration
 
-Create:
+Create a short-lived key in the isolated run namespace:
 
-``` redis
-SET tutorial:chapter01:expire-test value EX 10
+``` bash
+lab_create OK SET "$LAB_PREFIX:expire-test" value NX EX 10
+redis_cli GET "$LAB_PREFIX:expire-test"
+redis_cli TTL "$LAB_PREFIX:expire-test"
+sleep 11
+redis_cli GET "$LAB_PREFIX:expire-test"
+redis_cli TTL "$LAB_PREFIX:expire-test"
 ```
 
-Immediately:
-
-``` redis
-GET tutorial:chapter01:expire-test
-TTL tutorial:chapter01:expire-test
-```
-
-Wait longer than ten seconds.
-
-Then:
-
-``` redis
-GET tutorial:chapter01:expire-test
-```
-
-Expected:
-
-``` text
-(nil)
-```
-
-This is normal expiration, not data corruption.
+Expected: value and expiring TTL before expiration, then a nil reply and TTL -2 after expiration (non-interactive CLI formatting may show a blank value). If creation did not return OK, stop and investigate. Expiration is normal, not corruption.
 
 ------------------------------------------------------------------------
 
 ## 47. Optional Lab --- Observe Distribution
 
-Only if approved in your test environment, create a small set of test
-keys:
+Only when approved in the isolated test environment, create up to 100 short-lived keys using the run prefix:
 
 ``` bash
 for i in $(seq 1 100); do
-  redis-cli -h "$REDIS_HOST" -p "$REDIS_PORT" -a "$REDIS_PASSWORD" \
-    SET "tutorial:chapter01:key:$i" "$i" EX 300 >/dev/null
+  lab_create OK SET "$LAB_PREFIX:key:$i" "$i" NX EX 300 || break
 done
 ```
 
-Then inspect shard metrics/placement using the platform tooling.
-
-Do not attempt to infer exact key placement from unsupported
-assumptions.
-
-The goal is simply to observe that the logical database can span
-multiple shards while the application continues to use one endpoint.
+Inspect shard metrics and placement with management tools. This is a distribution exercise, not a benchmark; do not infer exact key placement from unsupported assumptions.
 
 ------------------------------------------------------------------------
 
 ## 48. Cleanup
 
-Delete only the tutorial keys you created.
+Run cleanup only in the same disposable database using this run's original successful prefix. Never reuse a namespace from a failed collision check. Delete only known test keys one at a time, avoiding cross-slot multi-key limitations. Skip this step in a read-only production inspection.
 
-Examples:
-
-``` redis
-DEL tutorial:chapter01:hello
-DEL tutorial:chapter01:user:1001:name
-DEL tutorial:chapter01:user:1001
-DEL tutorial:chapter01:requests
-DEL tutorial:chapter01:events
-DEL tutorial:chapter01:counter
-DEL tutorial:chapter01:expire-test
+``` bash
+printf 'Cleanup %s on %s:%s\n' "$LAB_PREFIX" "$REDIS_HOST" "$REDIS_PORT"
+for key in "${LAB_KEYS[@]}"; do
+  lab_write DEL "$key"
+done
+# Verify absence (0 = absent) of the keys confirmed created:
+for key in "${LAB_KEYS[@]}"; do
+  redis_cli EXISTS "$key"
+done
+unset REDISCLI_AUTH LAB_WRITES_APPROVED
+unset -f redis_cli lab_write lab_create api_get
 ```
 
-If you created the optional numbered keys, remove only that exact
-tutorial namespace using a safe, reviewed method.
-
-Never use:
-
-``` redis
-FLUSHDB
-FLUSHALL
-```
-
-for cleanup.
+Keys that expired normally return 0 from DEL. Record and investigate errors or surviving keys before declaring cleanup complete. Do not use FLUSHDB, FLUSHALL, unbounded KEYS scans or broad deletion patterns.
 
 ------------------------------------------------------------------------
 
@@ -1766,15 +1543,15 @@ Check:
 Useful tests:
 
 ``` bash
-nslookup <hostname>
-nc -vz <hostname> <port>
+nslookup "$REDIS_HOST"
+nc -vz "$REDIS_HOST" "$REDIS_PORT"
 ```
 
 PowerShell:
 
 ``` powershell
-Resolve-DnsName <hostname>
-Test-NetConnection <hostname> -Port <port>
+Resolve-DnsName $env:REDIS_HOST
+Test-NetConnection $env:REDIS_HOST -Port $env:REDIS_PORT
 ```
 
 ------------------------------------------------------------------------
@@ -1892,9 +1669,7 @@ wrong password
 missing credentials
 ```
 
-Verify authentication and role permissions.
-
-Do not weaken security controls to make a lab command work.
+Verify authentication first. HTTP 403 indicates the authenticated identity lacks the required permission; confirm the approved role rather than changing access controls to make a lab work.
 
 ------------------------------------------------------------------------
 
@@ -1916,8 +1691,7 @@ Instead validate:
 -   expiration
 -   correct management endpoint
 
-`curl -k` should be limited to controlled troubleshooting or labs when
-appropriate.
+Use a verified trust chain or approved pinned trust material, including for a self-signed lab certificate. Do not bypass TLS identity verification.
 
 ------------------------------------------------------------------------
 
@@ -2071,7 +1845,7 @@ A recovery strategy may require:
 -   persistence
 -   backups
 -   source-of-truth reconstruction
--   Active-Active design
+-   application-level geographic recovery design (Active-Active can support regional resilience but is not a backup)
 -   application-level replay
 
 depending on the use case.
@@ -2310,9 +2084,10 @@ Complete the following:
 -   [ ] List databases using the API.
 -   [ ] List shards using the API.
 -   [ ] Draw the database's physical architecture.
--   [ ] Test an authentication failure.
+-   [ ] Test a single authentication failure only if approved for a disposable identity; otherwise record as deferred.
 -   [ ] Test key expiration.
--   [ ] Remove tutorial keys.
+-   [ ] Remove and verify absence of this run's confirmed tutorial keys; record any unresolved, ambiguous writes.
+-   [ ] Record deployed versions, test identity scope, timestamp, actual results and any deferred checks (without secrets).
 -   [ ] Confirm no production configuration was modified.
 
 ------------------------------------------------------------------------
@@ -2373,7 +2148,7 @@ Unknown answers should become operational follow-up items.
 
 ## 71. Completion
 
-**Chapter 01 is complete when you can explain and inspect:**
+**Learner acceptance (pending until the lab is executed):** Explain and inspect:
 
 ``` text
 Client
@@ -2385,10 +2160,8 @@ Database Endpoint
 Enterprise Proxy
   |
   v
-Primary Shard
-  |
-  v
-Replica Shard
+Primary Shard --------> Replica Shard
+              async replication
 ```
 
 and map those components to the actual Redis Enterprise cluster used in
@@ -2396,10 +2169,34 @@ your lab.
 
 ------------------------------------------------------------------------
 
+## Official References
+
+Use the version selector in the official documentation to match the installed Redis Software release and database engine version. The following links support the architecture and command review; live acceptance remains pending.
+
+- [Redis Software terminology](https://redis.io/docs/latest/operate/rs/references/terminology/)
+- [Set up a new cluster](https://redis.io/docs/latest/operate/rs/clusters/new-cluster-setup/)
+- [Quorum nodes](https://redis.io/docs/latest/operate/rs/clusters/quorum-node/)
+- [Database replication](https://redis.io/docs/latest/operate/rs/databases/durability-ha/replication/)
+- [Replica high availability](https://redis.io/docs/latest/operate/rs/databases/configure/replica-ha/)
+- [Proxy policy](https://redis.io/docs/latest/operate/rs/databases/configure/proxy-policy/)
+- [OSS Cluster API](https://redis.io/docs/latest/operate/rs/clusters/optimize/oss-cluster-api/)
+- [Active-Active databases](https://redis.io/docs/latest/operate/rs/databases/active-active/)
+- [Active-Active application failover](https://redis.io/docs/latest/operate/rs/databases/active-active/develop/app-failover-active-active/)
+- [Redis CLI](https://redis.io/docs/latest/develop/tools/cli/)
+- [rladmin status](https://redis.io/docs/latest/operate/rs/references/cli-utilities/rladmin/status/)
+- [rladmin info](https://redis.io/docs/latest/operate/rs/references/cli-utilities/rladmin/info/)
+- [Redis Software REST API](https://redis.io/docs/latest/operate/rs/references/rest-api/)
+- [Database shards REST API](https://redis.io/docs/latest/operate/rs/references/rest-api/requests/bdbs/shards/)
+- [Proxy REST API](https://redis.io/docs/latest/operate/rs/references/rest-api/requests/proxies/)
+- [SET command](https://redis.io/docs/latest/commands/set/)
+- [TTL command](https://redis.io/docs/latest/commands/ttl/)
+- [INFO command](https://redis.io/docs/latest/commands/info/)
+
+------------------------------------------------------------------------
+
 ## Next Chapter
 
-**Chapter 02 --- Connecting to Redis Enterprise: Clients, Endpoints, TLS
-& Connection Management**
+[Chapter 02 — Connecting to Redis Enterprise: Clients, Endpoints, TLS & Connection Management](02-connecting-to-redis-enterprise-clients-endpoints-tls-connection-management.md)
 
 Chapter 02 will go deeper into:
 

@@ -1,8 +1,10 @@
-# Chapter 46 --- Redis Enterprise Cloud Infrastructure, Networking & Storage Engineering
+# Chapter 46 — Redis Enterprise Cloud Infrastructure, Networking & Storage Engineering
 
-**Status:** Canonical\
+[← Previous · 45](45-redis-enterprise-kubernetes-operations-scheduling-platform-engineering.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 47 →](47-redis-enterprise-database-lifecycle-provisioning-configuration-engineering.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 7 --- Platform, Kubernetes & Cloud Operations\
+**Part:** Part 7 — Platform, Cloud & Database Service Operations\
 **Level:** Advanced → Production Cloud Infrastructure Engineering\
 **Audience:** SREs, DBREs, Platform Engineers, Cloud Engineers, Redis
 Administrators\
@@ -20,27 +22,9 @@ production acceptance
 Redis is an in-memory datastore, but production Redis performance and
 availability still depend heavily on infrastructure.
 
-The request path is:
+This chapter focuses on self-managed Redis Software on cloud VMs. For Redis Cloud, use the managed service’s documented controls and provider evidence. For Kubernetes, also apply Chapter 45.
 
-``` text
-application
-    |
-    v
-DNS / routing
-    |
-    v
-network
-    |
-    v
-Redis endpoint
-    |
-    v
-CPU + memory
-    |
-    +---- replication network
-    |
-    +---- persistence / backup storage
-```
+A client typically resolves the endpoint when opening a connection. TCP and TLS setup precede authenticated requests. A reused connection can carry many commands through a proxy to the responsible shard. Replication, persistence and backups compete for resources, with their impact on acknowledgement time depending on the configured policy.
 
 A Redis incident may therefore originate outside Redis.
 
@@ -68,14 +52,14 @@ By the end, you should be able to:
 
 Do not assume:
 
-``` text
+```text
 Redis is in memory
 therefore infrastructure storage/network does not matter
 ```
 
 Production Redis depends on:
 
-``` text
+```text
 CPU
 memory
 network
@@ -93,7 +77,7 @@ cloud control plane
 
 Maintain:
 
-``` text
+```text
 cloud provider
 region
 availability zones
@@ -121,7 +105,7 @@ security controls
 
 Redis infrastructure sizing should consider:
 
-``` text
+```text
 dataset
 ops/sec
 command mix
@@ -143,7 +127,7 @@ growth
 
 CPU demand can come from:
 
-``` text
+```text
 command processing
 TLS
 network processing
@@ -164,7 +148,7 @@ Do not size from average CPU alone.
 
 Capacity planning should include enough headroom for:
 
-``` text
+```text
 traffic spikes
 failover
 recovery
@@ -180,7 +164,7 @@ maintenance
 
 Possible signals:
 
-``` text
+```text
 higher P99 latency
 queueing
 lower throughput efficiency
@@ -189,6 +173,8 @@ background task slowdown
 ```
 
 Correlate Redis metrics with host/VM CPU.
+
+Compare the busiest shard and proxy with the VM average. One saturated execution thread can coexist with low utilization across many vCPUs. Break down traffic by command and payload size before proposing a larger VM.
 
 ------------------------------------------------------------------------
 
@@ -221,7 +207,7 @@ instance behavior before choosing burstable compute.
 
 Host memory must account for:
 
-``` text
+```text
 Redis dataset
 Redis overhead
 replication buffers
@@ -241,7 +227,7 @@ operational headroom
 
 Memory planning must survive:
 
-``` text
+```text
 traffic spike
 replica recovery
 persistence
@@ -263,6 +249,8 @@ configuration.
 
 Monitor actual host behavior.
 
+Inventory primary and replica bytes on each host. Distinguish logical dataset size, allocator and process memory, database limits and actual host consumption. Check what each metric already includes before adding a reserve. For Auto Tiering, budget flash separately and validate the RAM working set under the expected access pattern.
+
 ------------------------------------------------------------------------
 
 # Part 11 --- NUMA
@@ -283,7 +271,7 @@ arbitrary OS tuning.
 
 Newer cloud instance generations can differ in:
 
-``` text
+```text
 CPU architecture
 clock/per-core performance
 network
@@ -301,7 +289,7 @@ Benchmark representative workloads before production migration.
 
 Before moving between architectures such as x86 and ARM, validate:
 
-``` text
+```text
 Redis Enterprise support
 modules
 agents
@@ -318,7 +306,7 @@ automation
 
 Cloud failure domains include:
 
-``` text
+```text
 VM
 rack/hardware domain
 availability zone
@@ -340,6 +328,8 @@ zones.
 
 Verify actual placement rather than assuming the cloud scheduler did it.
 
+Map cloud zone identifiers to Redis rack-zone IDs, check rack-zone awareness at cluster and database level, and inspect each primary, corresponding replica and endpoint. Different VMs can share a zone. For three voting nodes split 2+1 across two zones, losing the larger zone leaves one vote when two are needed for a majority. A 1+1+1 layout retains two votes after one zone loss. Also verify shard availability, routing and spare capacity independently.
+
 ------------------------------------------------------------------------
 
 # Part 16 --- Cross-Zone Tradeoff
@@ -348,7 +338,7 @@ Verify actual placement rather than assuming the cloud scheduler did it.
 
 Cross-zone placement can improve failure isolation but may introduce:
 
-``` text
+```text
 additional latency
 network cost
 bandwidth dependency
@@ -365,12 +355,14 @@ Measure and design intentionally.
 After losing one infrastructure unit/failure domain, remaining capacity
 should support:
 
-``` text
+```text
 production traffic
 Redis recovery
 replication
 operational headroom
 ```
+
+Test the largest required failure domain explicitly. N−1 for one worker may be much smaller than a zone outage. Separate continued service after promotion from the capacity to rebuild full redundancy while the failed domain remains unavailable.
 
 ------------------------------------------------------------------------
 
@@ -383,7 +375,7 @@ portion of end-to-end latency.
 
 Approximate:
 
-``` text
+```text
 client latency
 ≈
 client queueing
@@ -391,6 +383,8 @@ client queueing
 + Redis processing
 + response transfer
 ```
+
+For a small request on an established connection, treat RTT as the baseline path delay and count only additional transfer time beyond that baseline. Measure pool wait, retries and connection establishment separately. Compute tail latency from complete request samples. Adding component p99 values does not produce the request p99.
 
 ------------------------------------------------------------------------
 
@@ -400,7 +394,7 @@ client queueing
 
 Measure latency between:
 
-``` text
+```text
 application -> Redis
 Redis node -> Redis node
 region -> region for Active-Active
@@ -416,7 +410,7 @@ Use cloud-approved tools and representative paths.
 
 Estimate:
 
-``` text
+```text
 request bytes/sec
 +
 response bytes/sec
@@ -430,6 +424,8 @@ management overhead
 
 Peak demand matters more than average.
 
+Example for a single endpoint handling 50,000 requests/s at 200 request bytes and 2,000 response bytes each. Payload ingress is 10 MB/s (80 Mb/s) and egress is 100 MB/s (800 Mb/s), using decimal units. Add protocol and TLS overhead, retries and concurrent replication or recovery on the interfaces they actually cross. Compare directions separately unless the provider specifies an aggregate cap.
+
 ------------------------------------------------------------------------
 
 # Part 21 --- Packet Rate
@@ -441,7 +437,7 @@ intensive even when bandwidth appears low.
 
 Monitor both:
 
-``` text
+```text
 bytes/sec
 packets/sec where available
 ```
@@ -454,7 +450,7 @@ packets/sec where available
 
 Large connection fleets consume:
 
-``` text
+```text
 sockets
 memory
 network state
@@ -471,7 +467,7 @@ Use application connection pooling.
 
 After endpoint or node disruption:
 
-``` text
+```text
 thousands of clients
       |
       v
@@ -482,6 +478,8 @@ network + Redis + TLS pressure
 ```
 
 Use bounded retry with jitter.
+
+For 80 application replicas with a pool ceiling of 20 connections each to one endpoint, allow up to 1,600 pooled connections before deployment overlap, monitoring and other clients. Cap concurrent dials, bound total retry time and reconcile uncertain writes before replay.
 
 ------------------------------------------------------------------------
 
@@ -510,7 +508,7 @@ rather than exposing database endpoints publicly.
 
 Record:
 
-``` text
+```text
 VPC/VNet/project network
 subnets
 route tables
@@ -529,7 +527,7 @@ Know the real traffic path.
 
 Allow only required:
 
-``` text
+```text
 source
 destination
 port
@@ -537,6 +535,8 @@ protocol
 ```
 
 Avoid broad inbound access.
+
+Maintain a flow matrix with separate rows for clients to the assigned database port, administrators to the management plane, cluster peers, DNS, monitoring and backups. Look up the release-specific port table and actual endpoint records. Do not expose management or inter-node ports to application networks. Verify both directions where stateless filtering applies.
 
 ------------------------------------------------------------------------
 
@@ -570,13 +570,15 @@ DNS TTL affects how quickly clients may learn endpoint changes.
 But application and OS DNS caching can differ from authoritative TTL
 behavior.
 
+Existing TCP sessions do not move when DNS changes. Measure time to detect a broken connection, resolve the name again, establish TLS and complete an authenticated command. Test from the application network using its resolver and client settings.
+
 ------------------------------------------------------------------------
 
 # Part 31 --- DNS Troubleshooting
 
 ## 33. Check
 
-``` text
+```text
 resolution
 returned addresses
 TTL
@@ -594,7 +596,7 @@ recent DNS change
 
 If Redis traffic passes through a load balancer/proxy, document:
 
-``` text
+```text
 type
 health checks
 idle timeout
@@ -613,6 +615,8 @@ A TCP-open health check may not prove the Redis database is usable.
 
 Use supported health-check architecture appropriate to Redis Enterprise.
 
+For a supported TCP load balancer, align backend membership with the Redis proxy policy and configured database ports. Keep the required TCP health checks and monitor a separate authenticated application probe. Record the certificate name and trust boundary on each TLS leg.
+
 ------------------------------------------------------------------------
 
 # Part 34 --- Connection Draining
@@ -621,7 +625,7 @@ Use supported health-check architecture appropriate to Redis Enterprise.
 
 Understand how the network layer handles existing connections during:
 
-``` text
+```text
 backend removal
 maintenance
 failover
@@ -645,7 +649,7 @@ Consider it when failures are payload-size/path-specific.
 
 Packet loss can increase:
 
-``` text
+```text
 retransmission
 latency
 timeouts
@@ -662,7 +666,7 @@ A small network problem can create application retry amplification.
 
 Storage affects:
 
-``` text
+```text
 RDB
 AOF
 backup
@@ -680,7 +684,7 @@ system operations
 
 Always distinguish:
 
-``` text
+```text
 capacity
 IOPS
 throughput
@@ -708,6 +712,8 @@ Random/small I/O workloads can be IOPS-bound.
 Throughput measures bytes transferred per second.
 
 Large sequential operations may be throughput-bound.
+
+For fixed-size I/O, throughput equals completed IOPS multiplied by bytes per operation at the same measurement layer. At 8,192 IOPS and 16 KiB per operation, the workload needs 128 MiB/s. If the disk permits 200 MiB/s but the VM has only 96 MiB/s available, the path can deliver at most 6,144 such IOPS before other limits. Check request splitting, merging and provider accounting against measured service metrics.
 
 ------------------------------------------------------------------------
 
@@ -737,7 +743,7 @@ saturation.
 
 Cloud disk performance may depend on:
 
-``` text
+```text
 disk type
 disk size
 provisioned IOPS
@@ -780,7 +786,7 @@ Use sustained-performance requirements for production sizing.
 
 RDB/AOF operations can create temporary:
 
-``` text
+```text
 storage throughput
 CPU
 memory
@@ -789,6 +795,8 @@ memory
 pressure.
 
 Correlate infrastructure metrics with Redis persistence metrics.
+
+Identify which shards actually persist for this database and whether dual persistence is enabled. Measure snapshot or AOF rewrite overlap with replication and network-attached storage. Persistence supports restart recovery. An independent retained backup and a tested restore are still needed for historical recovery.
 
 ------------------------------------------------------------------------
 
@@ -820,7 +828,7 @@ Size infrastructure for peak persistence windows.
 
 Backup demand may include:
 
-``` text
+```text
 local read
 network egress
 object-storage throughput
@@ -837,7 +845,7 @@ Do not schedule all heavy infrastructure work simultaneously.
 
 Restore time can be constrained by:
 
-``` text
+```text
 backup retrieval
 network
 storage throughput
@@ -848,6 +856,8 @@ validation
 
 Measure real restore time.
 
+A 300 GiB backup read at a sustained 150 MiB/s takes at least 2,048 seconds (34 min 8 s) to transfer. This alone misses a 30-minute service recovery target if the entire transfer is required after disruption. Measure the end-to-end interval through client validation, counting overlapping work only once.
+
 ------------------------------------------------------------------------
 
 # Part 51 --- Full Synchronization
@@ -856,7 +866,7 @@ Measure real restore time.
 
 Replica full synchronization can create substantial:
 
-``` text
+```text
 network
 CPU
 storage
@@ -873,7 +883,7 @@ Plan recovery capacity, not only steady-state capacity.
 
 ## 54. Example
 
-``` text
+```text
 node failure
    |
 failover
@@ -895,7 +905,7 @@ This is why independent resource headroom matters.
 
 Reserve capacity for:
 
-``` text
+```text
 persistent data
 temporary files
 backup staging if applicable
@@ -916,6 +926,8 @@ services.
 
 Alert before critical utilization.
 
+Calculate time to the reserved free-space boundary from recent net growth. For 120 GiB free, a 60 GiB reserve and growth of 5 GiB/hour, only 12 hours remain. Escalate now if expansion plus validation needs 14 hours. Account separately for sudden rewrite or snapshot peaks and inode exhaustion.
+
 ------------------------------------------------------------------------
 
 # Part 55 --- Separate OS/Data Storage
@@ -935,7 +947,7 @@ Follow Redis Enterprise deployment guidance for the platform.
 
 Validate:
 
-``` text
+```text
 network access
 authentication
 encryption
@@ -953,7 +965,7 @@ regional availability
 Cross-region backup improves regional disaster resilience but
 introduces:
 
-``` text
+```text
 transfer time
 cost
 data residency
@@ -968,7 +980,7 @@ network dependency
 
 Recovery or scale-out can fail because of:
 
-``` text
+```text
 VM quota
 IP quota
 disk quota
@@ -995,7 +1007,7 @@ actually allocate the needed instance class in the intended zone.
 
 Conceptually:
 
-``` text
+```text
 required CPU
 =
 steady-state peak
@@ -1004,16 +1016,18 @@ steady-state peak
 + growth
 ```
 
+Use consistent units, such as busy vCPU equivalents on comparable instances. Estimate each credible concurrent scenario separately. Count only incremental recovery demand above the measured baseline. Take the highest scenario requirement and compare it to available capacity after the corresponding loss.
+
 ------------------------------------------------------------------------
 
 # Part 61 --- Memory Model
 
 ## 63. Concept
 
-``` text
+```text
 required memory
 =
-dataset
+resident primary and replica data on this node
 + Redis overhead
 + buffers
 + persistence/recovery overhead
@@ -1027,7 +1041,7 @@ dataset
 
 ## 64. Concept
 
-``` text
+```text
 peak network
 =
 client traffic
@@ -1045,7 +1059,7 @@ client traffic
 
 Size independently for:
 
-``` text
+```text
 capacity
 IOPS
 throughput
@@ -1062,7 +1076,7 @@ Passing one dimension does not imply the others pass.
 
 Track:
 
-``` text
+```text
 dataset growth
 connections
 ops/sec
@@ -1081,7 +1095,7 @@ over time.
 
 Monitor:
 
-``` text
+```text
 VM CPU
 memory
 network bytes
@@ -1102,7 +1116,7 @@ instance health
 
 Correlate:
 
-``` text
+```text
 Redis P99
 host CPU
 network throughput
@@ -1121,7 +1135,7 @@ on the same incident window.
 
 Cloud maintenance can affect:
 
-``` text
+```text
 VM reboot
 host migration
 network
@@ -1139,7 +1153,7 @@ implications.
 
 Before removing/rebooting a Redis node:
 
-``` text
+```text
 Redis health
 redundancy
 N-1 capacity
@@ -1149,6 +1163,8 @@ backup/recovery readiness
 ```
 
 Use supported Redis Enterprise procedures.
+
+Define stop limits for errors, latency and replication health before the change. Pause on missing telemetry, degraded redundancy, unexpected placement or a breached service limit. Recheck shard roles, endpoint reachability and client recovery before advancing to another node.
 
 ------------------------------------------------------------------------
 
@@ -1189,7 +1205,7 @@ Use Redis Enterprise-supported OS and infrastructure recommendations.
 
 Accurate time matters for:
 
-``` text
+```text
 TLS
 logs
 incident timelines
@@ -1205,7 +1221,7 @@ monitoring
 
 Host agents can consume:
 
-``` text
+```text
 CPU
 memory
 disk
@@ -1234,7 +1250,7 @@ Optimize cost only after reliability requirements are met.
 
 Cost levers include:
 
-``` text
+```text
 instance family
 disk class
 disk size
@@ -1252,7 +1268,7 @@ cross-zone traffic
 Reducing spare capacity may lower steady-state cost but increase outage
 risk during:
 
-``` text
+```text
 failover
 maintenance
 recovery
@@ -1267,7 +1283,7 @@ traffic spikes
 
 Track cost together with:
 
-``` text
+```text
 utilization
 headroom
 SLO
@@ -1286,28 +1302,30 @@ Use an approved nonproduction Redis Enterprise environment.
 
 Do not intentionally saturate production disks or networks.
 
+Use a disposable database containing synthetic data. Record the approved account, project, region, cluster and database ID, endpoint, TLS name, allowed key prefix and test duration. Verify identity against the inventory before connecting. For sections 92–98 use a tabletop scenario unless the fault is confined to isolated lab resources with an approved rollback, owner and stop limits. Keep skipped drills pending.
+
 ------------------------------------------------------------------------
 
 # Part 79 --- Lab: Infrastructure Inventory
 
 ## 81. Record
 
-Build:
+Record the observation window, units and source. Mark missing evidence as unverified.
 
-  Component            Value
-  -------------------- -------
-  Cloud                
-  Region               
-  Zones                
-  VM type              
-  vCPU                 
-  RAM                  
-  Network limit        
-  Disk type            
-  Disk capacity        
-  Disk IOPS            
-  Disk throughput      
-  Backup destination   
+|Component|Verified value|Source and date|
+|---|---|---|
+|Cloud| | |
+|Region| | |
+|Zones| | |
+|VM type| | |
+|vCPU| | |
+|RAM| | |
+|Network limit| | |
+|Disk type| | |
+|Disk capacity| | |
+|Disk IOPS| | |
+|Disk throughput| | |
+|Backup destination| | |
 
 ------------------------------------------------------------------------
 
@@ -1317,7 +1335,7 @@ Build:
 
 From an approved application host:
 
-``` text
+```text
 DNS resolution time
 TCP connection time
 TLS connection time
@@ -1333,21 +1351,23 @@ Collect multiple samples rather than one result.
 
 ## 83. Inspect
 
-Use an available resolver tool:
+In Bash on the approved client host, set the following example values from the verified lab record. The reserved example hostname will not resolve publicly. Use the actual TLS database endpoint and assigned port.
 
-``` bash
-nslookup <redis-host>
+```bash
+export REDIS_HOST=redis-lab.example.invalid
+export REDIS_PORT=12345
+export REDIS_CA=/path/to/lab-ca.pem
+export REDIS_USER=lab46
 ```
 
-or:
+With BIND dig installed, inspect status, answer, TTL and resolver for both address families.
 
-``` bash
-dig <redis-host>
+```bash
+dig +time=2 +tries=1 "$REDIS_HOST" A
+dig +time=2 +tries=1 "$REDIS_HOST" AAAA
 ```
 
-where installed.
-
-Record returned addresses and TTL.
+Distinguish NXDOMAIN from a successful response with no records of one type. Compare with the application resolver. Stop on unexpected addresses, including unintended public routing.
 
 ------------------------------------------------------------------------
 
@@ -1357,7 +1377,7 @@ Record returned addresses and TTL.
 
 Use an approved TCP connectivity tool to validate:
 
-``` text
+```text
 host
 port
 connect time
@@ -1371,13 +1391,16 @@ Do not treat TCP success as proof that Redis authentication is healthy.
 
 ## 85. Inspect
 
-``` bash
-openssl s_client \
-  -connect "${REDIS_HOST}:${REDIS_PORT}" \
-  -servername "${REDIS_HOST}"
+Use OpenSSL 3 and GNU timeout. This example assumes server-authenticated TLS with a DNS hostname. For mutual TLS, use the approved client certificate configuration. Never substitute an insecure connection.
+
+```bash
+timeout 8s openssl s_client \
+  -connect "${REDIS_HOST:?}:${REDIS_PORT:?}" \
+  -servername "$REDIS_HOST" -verify_hostname "$REDIS_HOST" \
+  -CAfile "${REDIS_CA:?}" -verify_return_error -brief </dev/null
 ```
 
-Validate chain, hostname, and expiry.
+SNI selects the server name. Hostname verification checks the certificate identity. Require a successful exit and successful verification. Stop on timeout, trust, validity or name errors. Record certificate expiry separately for rotation planning. This handshake does not authenticate a Redis user.
 
 ------------------------------------------------------------------------
 
@@ -1385,48 +1408,54 @@ Validate chain, hostname, and expiry.
 
 ## 86. Application-Safe
 
-Use a disposable key and a client script to measure a representative
-command round trip.
+Use the [Chapter 11 helper](./11-ttl-expiration-cache-freshness-engineering.md) as `ttl_connection.py` in the documented redis-py environment with section 83’s exported settings. The helper prompts interactively, verifies TLS and performs PING. Permit PING and restrict SET, GET and TTL to `tutorial:chapter46:*`. Use a primary-routed endpoint for read-after-write consistency.
 
-Example:
+Time one GET per sample after a warm-up. The setup writes one random expiring marker with NX. Abort on collision, expiry, timeout or incorrect data. Run once in a supervised lab window. The client socket timeouts apply per operation.
 
-``` python
-import os
-import time
-import statistics
-import redis
-import uuid
+```python
+from math import ceil
+from secrets import token_hex
+from time import perf_counter
 
-r = redis.Redis(
-    host=os.environ["REDIS_HOST"],
-    port=int(os.getenv("REDIS_PORT", "6379")),
-    username=os.getenv("REDIS_USERNAME"),
-    password=os.getenv("REDIS_PASSWORD"),
-    ssl=os.getenv("REDIS_SSL", "false").lower() == "true",
-    decode_responses=True,
-)
 
-key = f"tutorial:chapter46:{uuid.uuid4().hex}"
-samples = []
+def nearest_rank(ordered, p):
+    if not ordered or not 0 < p <= 100:
+        raise ValueError("invalid sample or percentile")
+    return ordered[ceil(len(ordered) * p / 100) - 1]
 
-for i in range(200):
-    start = time.perf_counter()
-    r.set(key, str(i), ex=120)
-    r.get(key)
-    samples.append((time.perf_counter() - start) * 1000)
 
-samples.sort()
+def measure(client):
+    key = "tutorial:chapter46:" + token_hex(16)
+    value = token_hex(16).encode()
+    if client.set(key, value, nx=True, ex=120) is not True:
+        raise RuntimeError("marker creation unconfirmed")
+    ttl = client.ttl(key)
+    if type(ttl) is not int or not 0 < ttl <= 120:
+        raise RuntimeError("invalid marker expiry")
+    if client.get(key) != value:
+        raise RuntimeError("warm-up failed")
+    samples = []
+    for _ in range(200):
+        start = perf_counter()
+        result = client.get(key)
+        elapsed = (perf_counter() - start) * 1000
+        if result != value:
+            raise RuntimeError("sample missing or incorrect")
+        samples.append(elapsed)
+    samples.sort()
+    return {p: nearest_rank(samples, p) for p in (50, 95, 99)}
 
-def percentile(p):
-    idx = min(len(samples)-1, int((p / 100) * len(samples)))
-    return samples[idx]
 
-print("p50_ms", percentile(50))
-print("p95_ms", percentile(95))
-print("p99_ms", percentile(99))
-
-r.unlink(key)
+if __name__ == "__main__":
+    from ttl_connection import connect_approved
+    client = connect_approved("DISPOSABLE CH46 LATENCY LAB")
+    try:
+        print("GET milliseconds", measure(client))
+    finally:
+        client.close()
 ```
+
+For sorted samples 1 through 200 ms, nearest ranks give 100, 190 and 198 ms. These are synthetic checks. The measured values include client and network time. A short sequential test cannot establish a production p99 under concurrency. Record failures separately and discard partial runs.
 
 ------------------------------------------------------------------------
 
@@ -1436,7 +1465,7 @@ r.unlink(key)
 
 Measure:
 
-``` text
+```text
 new connection per request
 vs.
 reused pooled connection
@@ -1454,7 +1483,7 @@ Do not generate excessive connections on shared environments.
 
 During a controlled workload, collect:
 
-``` text
+```text
 Redis ops/sec
 Redis P99
 host CPU
@@ -1471,7 +1500,7 @@ Determine whether latency rises as CPU approaches saturation.
 
 Collect:
 
-``` text
+```text
 Redis used memory
 host memory
 available memory
@@ -1491,7 +1520,7 @@ environment.
 
 Record:
 
-``` text
+```text
 IOPS
 throughput
 latency
@@ -1509,7 +1538,7 @@ data disk.
 
 During a normal approved persistence/backup event, correlate:
 
-``` text
+```text
 Redis persistence metric
 disk IOPS
 disk throughput
@@ -1529,7 +1558,7 @@ limitation or use a lower-bandwidth test path.
 
 Observe:
 
-``` text
+```text
 latency
 throughput
 timeouts
@@ -1548,13 +1577,13 @@ Use a deliberately invalid lab hostname.
 
 Confirm the application distinguishes:
 
-``` text
+```text
 DNS failure
 ```
 
 from:
 
-``` text
+```text
 TCP/TLS/Redis failure
 ```
 
@@ -1568,7 +1597,7 @@ Temporarily block a disposable client's path to lab Redis.
 
 Observe:
 
-``` text
+```text
 connect timeout/refusal
 client retry
 alert
@@ -1576,6 +1605,8 @@ recovery
 ```
 
 Restore immediately.
+
+Use a test-client-only rule with automatic expiry and an independent recovery channel. Preserve DNS and the management path. Confirm a separate control client remains healthy. Stop and revert immediately on unexpected impact. Verify fresh connections after rollback.
 
 ------------------------------------------------------------------------
 
@@ -1587,7 +1618,7 @@ Use a small controlled client fleet.
 
 Restart/reconnect clients simultaneously and observe:
 
-``` text
+```text
 connections/sec
 TLS CPU
 Redis CPU
@@ -1604,7 +1635,7 @@ Then repeat with exponential backoff and jitter.
 
 Record Redis components by:
 
-``` text
+```text
 VM
 zone
 region
@@ -1620,7 +1651,7 @@ Verify redundant components are not unintentionally colocated.
 
 For each resource:
 
-``` text
+```text
 normal peak
 remaining capacity after one node/domain loss
 recovery overhead
@@ -1628,6 +1659,8 @@ headroom
 ```
 
 Document PASS/FAIL.
+
+**Worked capacity decision.** Three nodes each provide 40 GiB of usable memory after fixed platform reserves. Losing one leaves 80 GiB. Rebuilding all copies of 34 GiB of primary data with one replica needs 68 GiB. Assume a further 8 GiB for concurrent buffers and recovery. Demand is 76 GiB, leaving 4 GiB or 5% of surviving capacity. With an illustrative minimum free margin of 10%, the maximum allowed demand is 72 GiB. Record FAIL. Even a passing aggregate result would still need per-node shard placement, quorum, CPU, network, disk and client checks.
 
 ------------------------------------------------------------------------
 
@@ -1648,7 +1681,7 @@ Document PASS/FAIL.
 
 For each record:
 
-``` text
+```text
 detection
 Redis impact
 application impact
@@ -1664,18 +1697,18 @@ prevention
 
 ## 99. Symptoms
 
-  Symptom              Infrastructure Checks           Redis Checks
-  -------------------- ------------------------------- ------------------------
-  High P99             CPU, network RTT, packet loss   command/shard latency
-  Timeouts             DNS, firewall, LB, network      Redis health
-  Reconnects           LB/NAT timeout, network         connection count
-  Replication lag      network, CPU                    replication state
-  Persistence slow     disk latency/IOPS               persistence metrics
-  Backup slow          network/object storage          backup status
-  Restore slow         network/disk/CPU                recovery state
-  Node unavailable     VM/cloud health                 failover/redundancy
-  Disk full            filesystem/volume               persistence/log impact
-  Uneven performance   VM generation/zone/path         shard/workload skew
+| Symptom | Infrastructure checks | Redis checks |
+|---|---|---|
+| High p99 | CPU, RTT, loss | Command and shard latency |
+| Timeouts | DNS, firewall, routing, load balancer | Database health |
+| Reconnects | Idle timeout, NAT | Connection churn |
+| Replication lag | Network, CPU | Replication state |
+| Persistence slow | Disk latency and IOPS | Persistence metrics |
+| Backup slow | Object storage, network | Backup job status |
+| Restore slow | Network, disk, CPU | Recovery progress |
+| Node unavailable | VM and zone health | Failover and redundancy |
+| Disk full | Filesystem, inodes, volume | Persistence and log impact |
+| Uneven performance | VM generation, zone, path | Shard and workload skew |
 
 ------------------------------------------------------------------------
 
@@ -1683,7 +1716,7 @@ prevention
 
 ## 100. Procedure
 
-``` text
+```text
 1. Confirm application impact and time window.
 2. Check Redis P50/P95/P99.
 3. Check Redis CPU/shard behavior.
@@ -1702,7 +1735,7 @@ prevention
 
 ## 101. Procedure
 
-``` text
+```text
 1. Confirm affected clients.
 2. Resolve DNS.
 3. Validate route/private connectivity.
@@ -1721,7 +1754,7 @@ prevention
 
 ## 102. Procedure
 
-``` text
+```text
 1. Confirm Redis persistence symptoms.
 2. Check disk latency.
 3. Check IOPS.
@@ -1740,7 +1773,7 @@ prevention
 
 ## 103. Procedure
 
-``` text
+```text
 1. Confirm VM/node failure.
 2. Confirm Redis failover.
 3. Check application errors.
@@ -1759,7 +1792,7 @@ prevention
 
 ## 104. Procedure
 
-``` text
+```text
 1. Confirm failing hostname.
 2. Query authoritative/private DNS.
 3. Compare returned addresses.
@@ -1778,7 +1811,7 @@ prevention
 
 ## 105. Procedure
 
-``` text
+```text
 1. Confirm filesystem/volume utilization.
 2. Identify growth source.
 3. Protect Redis availability.
@@ -1797,7 +1830,7 @@ prevention
 
 ## 106. Record
 
-``` text
+```text
 Cloud:
 Region:
 Zones:
@@ -1825,14 +1858,17 @@ Growth horizon:
 
 ## 107. Record
 
-  Resource            Normal Peak   Failure Peak   Limit   Headroom Status
-  ----------------- ------------- -------------- ------- ---------- --------
-  CPU                                                               
-  Memory                                                            
-  Network                                                           
-  Disk IOPS                                                         
-  Disk throughput                                                   
-  Disk capacity                                                     
+Record the observation window, units and source. Mark missing evidence as unverified.
+
+|Resource|Normal peak|Failure peak|Limit|Headroom|Status|
+|---|---|---|---|---|---|
+|CPU| | | | | |
+|Memory| | | | | |
+|Network ingress| | | | | |
+|Network egress| | | | | |
+|Disk IOPS| | | | | |
+|Disk throughput| | | | | |
+|Disk capacity| | | | | |
 
 ------------------------------------------------------------------------
 
@@ -1840,12 +1876,14 @@ Growth horizon:
 
 ## 108. Record
 
-  Path                 P50 RTT   P95 RTT   P99 RTT   Throughput Notes
-  ------------------ --------- --------- --------- ------------ -------
-  App -\> Redis                                                 
-  Redis -\> Redis                                               
-  Redis -\> Backup                                              
-  Region A -\> B                                                
+Record the observation window, units and source. Mark missing evidence as unverified.
+
+|Path|P50 RTT|P95 RTT|P99 RTT|Throughput|Notes|
+|---|---|---|---|---|---|
+|App → Redis| | | | | |
+|Redis → Redis| | | | | |
+|Redis → Backup| | | | | |
+|Region A → B| | | | | |
 
 ------------------------------------------------------------------------
 
@@ -1853,14 +1891,16 @@ Growth horizon:
 
 ## 109. Record
 
-  Metric            Normal   Peak   Limit   Alert
-  --------------- -------- ------ ------- -------
-  IOPS                                    
-  Throughput                              
-  Read latency                            
-  Write latency                           
-  Queue depth                             
-  Capacity %                              
+Record the observation window, units and source. Mark missing evidence as unverified.
+
+|Metric|Normal|Peak|Limit|Alert|
+|---|---|---|---|---|
+|IOPS| | | | |
+|Throughput| | | | |
+|Read latency| | | | |
+|Write latency| | | | |
+|Queue depth| | | | |
+|Capacity %| | | | |
 
 ------------------------------------------------------------------------
 
@@ -1983,7 +2023,7 @@ Growth horizon:
 -   [ ] Validated DNS.
 -   [ ] Validated TCP.
 -   [ ] Validated TLS.
--   [ ] Measured Redis P50/P95/P99.
+-   [ ] Measured client GET p50, p95 and p99.
 -   [ ] Compared connection reuse.
 -   [ ] Correlated CPU with Redis latency.
 -   [ ] Reviewed memory/headroom.
@@ -2011,7 +2051,7 @@ Growth horizon:
 
 Remove only disposable Chapter 46 resources:
 
-``` text
+```text
 test firewall rules
 test DNS records
 temporary diagnostic hosts
@@ -2021,30 +2061,11 @@ temporary cloud disks
 test backup objects according to retention policy
 ```
 
-Remove any Redis lab keys:
-
-``` bash
-redis-cli --scan --pattern 'tutorial:chapter46:*'
-```
-
-Review matches, then:
-
-``` redis
-UNLINK <confirmed-key>
-```
-
-Never use:
-
-``` redis
-FLUSHDB
-FLUSHALL
-```
-
-against a shared or production database.
+The section 86 marker expires automatically after 120 seconds. Allow expiry even after an interrupted run. Investigate any unexpected persistent marker with the database owner. Avoid broad scans, wildcard cleanup and manual deletion of unverified keys.
 
 Verify after cleanup:
 
-``` text
+```text
 Redis healthy
 network normal
 firewall restored
@@ -2102,49 +2123,19 @@ Validate exact infrastructure requirements and limits against the
 deployed Redis Enterprise version and the selected cloud
 provider/service.
 
-Recommended official documentation areas:
-
--   Redis Enterprise deployment requirements
--   Redis Enterprise hardware and sizing guidance
--   Redis Enterprise networking
--   Redis Enterprise persistence
--   Redis Enterprise backup and restore
--   Redis Enterprise high availability
--   Redis Enterprise Active-Active
--   Redis Enterprise security/TLS
--   Redis Enterprise cloud deployment guidance
--   AWS compute, EBS, VPC, DNS, load-balancing, quota documentation
--   Microsoft Azure VM, Managed Disk, VNet, DNS, load-balancing, quota
-    documentation
--   Google Cloud Compute Engine, Persistent Disk/Hyperdisk, VPC, Cloud
-    DNS, load-balancing, quota documentation
-
-------------------------------------------------------------------------
+- [Redis Software hardware requirements](https://redis.io/docs/latest/operate/rs/installing-upgrading/install/plan-deployment/hardware-requirements/)
+- [Redis Software network ports](https://redis.io/docs/latest/operate/rs/networking/port-configurations/)
+- [Redis Software persistence](https://redis.io/docs/latest/operate/rs/databases/configure/database-persistence/)
+- [Rack-zone awareness](https://redis.io/docs/latest/operate/rs/clusters/configure/rack-zone-awareness/)
+- [Cluster load balancing](https://redis.io/docs/latest/operate/rs/networking/cluster-lba-setup/)
+- [Scheduled backups](https://redis.io/docs/latest/operate/rs/databases/import-export/schedule-backups/)
+- [OpenSSL s_client](https://docs.openssl.org/3.5/man1/openssl-s_client/)
+- [Redis SET conditions and expiry](https://redis.io/docs/latest/commands/set/)
+- [AWS EBS I/O characteristics](https://docs.aws.amazon.com/ebs/latest/userguide/ebs-io-characteristics.html)
+- [Azure VM and disk performance](https://learn.microsoft.com/en-us/azure/virtual-machines/disks-performance)
+- [Google Cloud Persistent Disk performance](https://cloud.google.com/compute/docs/disks/performance)
+- [BIND dig manual](https://bind9.readthedocs.io/en/stable/manpages.html)
 
 # Next Chapter
 
-**Chapter 47 --- Redis Enterprise Production Capacity Planning,
-Forecasting & Scaling Engineering**
-
-Chapter 47 will cover:
-
--   workload baselines
--   dataset growth
--   memory forecasting
--   CPU forecasting
--   ops/sec
--   connection growth
--   network growth
--   persistence overhead
--   backup growth
--   failure headroom
--   N-1 and N-2 scenarios
--   shard capacity
--   scale-up vs. scale-out
--   rebalancing
--   capacity thresholds
--   forecasting models
--   seasonal traffic
--   load testing
--   scaling runbooks
--   production acceptance
+[Chapter 47 — Redis Enterprise Database Lifecycle, Provisioning & Configuration Engineering](./47-redis-enterprise-database-lifecycle-provisioning-configuration-engineering.md)

@@ -1,8 +1,10 @@
-# Chapter 32 --- Redis Streams, Consumer Groups & Durable Event Processing
+# Chapter 32 — Redis Streams, Consumer Groups & Durable Event Processing
 
-**Status:** Canonical\
+[← Previous · 31](31-redis-pubsub-messaging-real-time-event-delivery.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 33 →](33-redis-streams-reliability-retry-dlq-recovery-engineering.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 3 --- Messaging, Streaming & Event-Driven Engineering\
+**Part:** Part 4 — Messaging, Persistence, HA & Geo\
 **Level:** Intermediate → Production Redis Stream Processing
 Engineering\
 **Audience:** Developers, SREs, DBREs, Platform Engineers, Redis
@@ -17,71 +19,17 @@ observability, troubleshooting, runbooks, and production acceptance
 
 # 1. Objective
 
-Redis Streams provide an append-oriented data structure for event and
-message processing.
+Redis Streams retain ordered entries under a key. A billing group and a reporting group can consume the same stream independently. Within billing, workers divide newly delivered entries. If a worker fails, the group can use pending delivery records to recover unfinished work while the payload still exists.
 
-Unlike Pub/Sub, stream entries are stored until removed by
-retention/trimming or explicit deletion.
-
-A simplified architecture is:
-
-``` text
-Producer
-   |
-   v
-Redis Stream
-   |
-   +--> Consumer Group A
-   |       |
-   |       +--> Consumer 1
-   |       +--> Consumer 2
-   |
-   +--> Consumer Group B
-```
-
-By the end, you should be able to:
-
--   Create Redis Streams.
--   Append events with `XADD`.
--   Understand stream IDs.
--   Read streams with `XREAD`.
--   Use blocking reads.
--   Create consumer groups.
--   Read with `XREADGROUP`.
--   Acknowledge successful processing.
--   Understand the Pending Entries List.
--   Inspect pending work.
--   Recover abandoned messages.
--   Use `XAUTOCLAIM` where supported.
--   Design idempotent consumers.
--   Handle poison messages.
--   Define retry/dead-letter strategies.
--   Define retention and trimming.
--   Monitor stream growth and consumer lag.
--   Protect consumers with backpressure.
--   Inject failures.
--   Troubleshoot incidents.
--   Build production runbooks and acceptance criteria.
+By the end of this chapter you should be able to choose a start position, distinguish retained entries from unfinished work, acknowledge a committed outcome, recover pending entries and size retention for an outage. The lab tests duplicate handling against a local transactional store and provides an optional Redis exercise.
 
 ------------------------------------------------------------------------
 
 # 2. Core Production Principle
 
-Redis Streams improve durability and recoverability compared with
-Pub/Sub, but they do not automatically make application processing
-exactly-once.
+Treat retention, server durability and business completion as three separate guarantees. A retained entry can be read after a consumer disconnects. Surviving server failures depends on persistence, replication, failover and recovery configuration. Trimming, key expiry, eviction or deletion can remove the data. A successful XADD reply alone cannot establish a zero-loss recovery objective.
 
-A reliable design still requires:
-
-``` text
-acknowledgment
-idempotency
-retry policy
-pending-message recovery
-retention
-capacity
-observability
-```
+An at-least-once processing design requires recoverable state, retained payloads, explicit acknowledgment and an active retry path. Repeated delivery can still occur. Protect the business effect at the system that commits it.
 
 ------------------------------------------------------------------------
 
@@ -89,20 +37,7 @@ observability
 
 ## 3. Fundamental Difference
 
-Pub/Sub:
-
-``` text
-live message delivery
-no durable backlog for disconnected subscribers
-```
-
-Streams:
-
-``` text
-entries retained in a stream
-consumers can read later
-consumer groups track delivery state
-```
+[Chapter 31](31-redis-pubsub-messaging-real-time-event-delivery.md) covers live Pub/Sub fan-out. Choose a stream when readers need retained history or independent checkpoints. Within a group, acknowledgment belongs to that group. It leaves other groups' delivery state independent.
 
 ------------------------------------------------------------------------
 
@@ -131,11 +66,13 @@ event 3
 
 ## 5. Add an Entry
 
-``` redis
-XADD tutorial:chapter32:orders * event_type order.created order_id 1001
+The following command examples illustrate Redis protocol arguments. Use the isolated driver in §72 for live work. In a shell, quote special arguments such as `*`, `>` and `$` to avoid expansion or redirection.
+
+```redis
+XADD <stream> * event_id e1 event_version 1 order_id 1001
 ```
 
-The `*` asks Redis to generate the stream entry ID.
+The asterisk requests a generated ID. A missing stream is created by default. The application chooses field names and validates their meaning.
 
 ------------------------------------------------------------------------
 
@@ -143,19 +80,7 @@ The `*` asks Redis to generate the stream entry ID.
 
 ## 6. Structure
 
-A Redis-generated stream ID commonly looks like:
-
-``` text
-1712345678901-0
-```
-
-Conceptually:
-
-``` text
-milliseconds-sequence
-```
-
-Treat stream IDs as Redis stream identifiers, not business event IDs.
+A generated ID such as `1712345678901-0` has a millisecond component and a sequence component. IDs increase within a stream. They are not consecutive integers or a global clock. Compare both components numerically. A producer-supplied ID or a server clock adjustment can make the first component unsuitable for business-time calculations.
 
 ------------------------------------------------------------------------
 
@@ -163,13 +88,7 @@ Treat stream IDs as Redis stream identifiers, not business event IDs.
 
 ## 7. Separate Identity
 
-Include an application event ID:
-
-``` redis
-XADD tutorial:chapter32:orders * event_id abc-123 event_type order.created order_id 1001
-```
-
-This can support application-level idempotency and tracing.
+Assign a stable event ID before the first append and preserve it across uncertain retries. If an XADD reply is lost, repeating an ordinary XADD with an auto-generated ID may append the same event twice. Distinct stream IDs can carry one business event. Use a durable producer record or transactional outbox where a database update and publication must be reconciled.
 
 ------------------------------------------------------------------------
 
@@ -177,13 +96,7 @@ This can support application-level idempotency and tracing.
 
 ## 8. Inspect Entries
 
-``` redis
-XRANGE tutorial:chapter32:orders - +
-```
-
-Use bounded ranges/counts in production.
-
-Do not dump enormous streams casually during incidents.
+Use `XRANGE <stream> - + COUNT 10` to inspect a bounded first page. Range endpoints are inclusive by default. On versions supporting exclusive ranges, begin the next page with `(<last-id>`. Limit bytes and redact fields before sharing evidence.
 
 ------------------------------------------------------------------------
 
@@ -191,11 +104,7 @@ Do not dump enormous streams casually during incidents.
 
 ## 9. Recent Entries
 
-``` redis
-XREVRANGE tutorial:chapter32:orders + - COUNT 10
-```
-
-Useful for inspecting recent stream data.
+Use `XREVRANGE <stream> + - COUNT 10` for the ten most recent retained entries in reverse ID order. Inspect only approved synthetic payloads in the lab.
 
 ------------------------------------------------------------------------
 
@@ -203,11 +112,7 @@ Useful for inspecting recent stream data.
 
 ## 10. Stream Length
 
-``` redis
-XLEN tutorial:chapter32:orders
-```
-
-Track stream growth as part of capacity and retention monitoring.
+XLEN counts retained entries. Acknowledging work with XACK does not reduce that count. A healthy group can have zero pending deliveries while the stream contains millions of retained entries.
 
 ------------------------------------------------------------------------
 
@@ -215,13 +120,7 @@ Track stream growth as part of capacity and retention monitoring.
 
 ## 11. Basic Read
 
-Example:
-
-``` redis
-XREAD COUNT 10 STREAMS tutorial:chapter32:orders 0-0
-```
-
-This reads entries after the supplied ID.
+Use `XREAD COUNT 10 STREAMS <stream> 0-0` for entries strictly after 0-0. Persist the last successfully processed ID per stream. Advance only through the contiguous completed prefix if handlers finish out of order. XREAD has no server-managed pending list.
 
 ------------------------------------------------------------------------
 
@@ -229,15 +128,7 @@ This reads entries after the supplied ID.
 
 ## 12. `BLOCK`
 
-Example:
-
-``` redis
-XREAD BLOCK 5000 COUNT 10 STREAMS tutorial:chapter32:orders $
-```
-
-The exact starting-ID semantics matter.
-
-Test client behavior carefully before production.
+In `XREAD BLOCK 500 COUNT 10 STREAMS <stream> $`, the block interval is in milliseconds. A timeout without data is a normal idle result. BLOCK 0 waits indefinitely. Use finite waits that leave room for network delay, shutdown and the client socket timeout.
 
 ------------------------------------------------------------------------
 
@@ -245,10 +136,7 @@ Test client behavior carefully before production.
 
 ## 13. New Messages
 
-For an initial `XREAD`, `$` means begin from the current end and wait
-for newer entries.
-
-If historical entries must be processed, use an appropriate earlier ID.
+Use $ once to start at the current end when discarding history is intentional. Continuing with $ can skip entries appended between requests. After receiving data, pass the last completed ID. To establish a stable start even across an initial timeout, capture the current tail ID with a bounded XREVRANGE, use 0-0 for an empty stream and resume from that explicit ID.
 
 ------------------------------------------------------------------------
 
@@ -256,19 +144,7 @@ If historical entries must be processed, use an appropriate earlier ID.
 
 ## 14. Purpose
 
-Consumer groups allow multiple consumers to divide processing for one
-logical group.
-
-Example:
-
-``` text
-Stream
-  |
-  +--> Group: order-workers
-          |
-          +--> worker-1
-          +--> worker-2
-```
+Each consumer group maintains its own last-delivered position and Pending Entries List (PEL). New work is divided among requesting consumers within the group. Delivery order does not guarantee completion order. Partition by entity or validate source revisions when concurrent changes must be applied in sequence.
 
 ------------------------------------------------------------------------
 
@@ -276,13 +152,7 @@ Stream
 
 ## 15. `XGROUP CREATE`
 
-Example:
-
-``` redis
-XGROUP CREATE tutorial:chapter32:orders order-workers 0 MKSTREAM
-```
-
-Starting at `0` allows the group to process existing entries.
+Use `XGROUP CREATE <stream> order-workers 0-0 MKSTREAM` to make retained history eligible. MKSTREAM creates an empty stream if needed. Treat BUSYGROUP as evidence that the name exists. Verify the deployment, group purpose and position before proceeding. Never reset an existing group automatically on startup.
 
 ------------------------------------------------------------------------
 
@@ -290,13 +160,7 @@ Starting at `0` allows the group to process existing entries.
 
 ## 16. `$`
 
-If the group should process only future messages:
-
-``` redis
-XGROUP CREATE tutorial:chapter32:orders order-workers $ MKSTREAM
-```
-
-This is a critical deployment decision.
+As an alternative at group creation, `XGROUP CREATE <stream> order-workers $ MKSTREAM` starts after the current tail. Existing entries remain stored but are skipped by this group's ordinary new-work reads. Choose one creation policy.
 
 ------------------------------------------------------------------------
 
@@ -328,12 +192,9 @@ instance ID
 
 ## 18. Read New Work
 
-``` redis
-XREADGROUP GROUP order-workers worker-1 COUNT 10 BLOCK 5000 STREAMS tutorial:chapter32:orders >
-```
+Use `XREADGROUP GROUP order-workers worker-1 COUNT 10 BLOCK 500 STREAMS <stream> >` to request new work. Without an explicit claim option, > excludes entries already delivered to this group. Repeating it cannot recover an abandoned pending entry.
 
-`>` requests entries not yet delivered to another consumer in that
-group.
+An explicit ID such as 0-0 selects pending entries assigned to the named consumer with IDs above that cursor. Advance through that consumer's history using returned IDs. BLOCK is ignored for this history path. A new consumer identity must claim abandoned work from other identities.
 
 ------------------------------------------------------------------------
 
@@ -341,21 +202,7 @@ group.
 
 ## 19. Delivery Before ACK
 
-When a consumer receives an entry through a consumer group, it becomes
-pending until acknowledged.
-
-Conceptually:
-
-``` text
-delivered
-   |
-   v
-Pending Entries List
-   |
-   +--> ACK -> completed
-   |
-   +--> no ACK -> remains pending
-```
+By default delivery adds an entry to the group's PEL before the handler commits. NOACK skips that tracking for new work, making it unsuitable for this recovery design. A connection can fail after Redis records delivery but before the application receives it. Monitor pending work even when the worker reports no events.
 
 ------------------------------------------------------------------------
 
@@ -363,12 +210,7 @@ Pending Entries List
 
 ## 20. Acknowledge Success
 
-``` redis
-XACK tutorial:chapter32:orders order-workers 1712345678901-0
-```
-
-ACK only after the application has completed the work that the ACK
-represents.
+Use `XACK <stream> order-workers <delivered-id>` only after committing the required outcome. Check the number of pending IDs actually removed. Zero for a single ID can mean another attempt already acknowledged it or the ID was never pending in that group. A timeout leaves acknowledgment uncertain. Reconcile group state and the durable receipt before repeating business work.
 
 ------------------------------------------------------------------------
 
@@ -429,25 +271,9 @@ The application must tolerate this.
 
 ## 23. Event ID
 
-Example:
+Within a single authoritative transaction, insert a receipt under a unique logical event identity and apply the effect only on first insertion. Check that a repeated ID represents the same operation. Scope uniqueness by tenant, source and logical subscriber as needed. Keep receipts through the longest replay horizon.
 
-``` text
-event_id = 4d8...
-```
-
-Consumer checks whether the business effect has already been applied.
-
-Possible mechanisms:
-
-``` text
-database unique constraint
-idempotency table
-version check
-atomic state transition
-Redis idempotency record
-```
-
-Choose the authoritative mechanism based on the business system.
+An independent external API call cannot join this local transaction automatically. Use the destination's idempotency facilities or a durable outbox and reconciliation protocol.
 
 ------------------------------------------------------------------------
 
@@ -455,23 +281,7 @@ Choose the authoritative mechanism based on the business system.
 
 ## 24. Cache/Coordination Example
 
-Possible key:
-
-``` text
-processed:event:<event-id>
-```
-
-with:
-
-``` redis
-SET processed:event:abc123 1 NX EX 86400
-```
-
-This may be useful for bounded duplicate suppression, but correctness
-depends on retention, atomicity, and failure semantics.
-
-Do not use an expiring Redis marker as the sole correctness mechanism
-when permanent business exactly-once behavior is required.
+A separate SET NX marker before the business commit can suppress required work after a crash. Setting it afterward leaves a duplicate window. Expiry, eviction or failover can also erase the marker. Use it only for bounded suppression where these risks are acceptable. Section 69 demonstrates a receipt and effect in one transaction.
 
 ------------------------------------------------------------------------
 
@@ -479,14 +289,7 @@ when permanent business exactly-once behavior is required.
 
 ## 25. Inspect Pending Work
 
-Summary:
-
-``` redis
-XPENDING tutorial:chapter32:orders order-workers
-```
-
-Detailed forms can inspect pending entries, consumers, and idle times
-depending on Redis version.
+Use `XPENDING <stream> order-workers` for the group summary and `XPENDING <stream> order-workers - + 10` for up to ten records with ID, consumer, delivery idle milliseconds and delivery count. The first page is ordered by ID. The smallest ID need not have the longest idle time.
 
 ------------------------------------------------------------------------
 
@@ -509,13 +312,7 @@ slow processing
 
 ## 27. Recovery Requirement
 
-If `worker-1` receives a message and crashes before ACK:
-
-``` text
-message remains pending
-```
-
-Another consumer must eventually recover it.
+A restarted worker may resume its own pending history under the same exclusive consumer identity. A replacement with a different name needs a recovery path. Do not use XGROUP DELCONSUMER to clean up an owner with pending work. Claim or resolve those entries first or they can become unclaimable.
 
 ------------------------------------------------------------------------
 
@@ -523,12 +320,7 @@ Another consumer must eventually recover it.
 
 ## 28. `XCLAIM`
 
-Redis supports claiming pending entries under specified conditions.
-
-This transfers responsibility for pending work to another consumer.
-
-Use idle-time thresholds carefully to avoid stealing work from a healthy
-but slow consumer.
+XCLAIM transfers eligible pending IDs to another consumer. It cannot interrupt the prior handler. An old worker may commit later, and XACK takes a group and IDs without a consumer ownership token. Protect downstream effects against concurrent stale work. Never use a claim as a lock.
 
 ------------------------------------------------------------------------
 
@@ -536,17 +328,11 @@ but slow consumer.
 
 ## 29. Automated Recovery
 
-Where supported, `XAUTOCLAIM` can scan and claim entries idle longer
-than a threshold.
+Redis 6.2 introduced XAUTOCLAIM. A bounded request is `XAUTOCLAIM <stream> order-workers recovery-worker 60000 0-0 COUNT 10`. The threshold is in milliseconds. COUNT limits claims, and the server can scan up to ten times that count looking for eligible records.
 
-Example concept:
+Process returned entries even when the next cursor is 0-0. Continue on an empty page with a nonzero cursor. A zero cursor finishes this pass only. Schedule future passes as other pending work becomes eligible.
 
-``` redis
-XAUTOCLAIM tutorial:chapter32:orders order-workers recovery-worker 60000 0-0 COUNT 100
-```
-
-Validate exact syntax and return structure against the deployed Redis
-version/client.
+The original reply contains a cursor and claimed entries. Redis 7.0+ also reports deleted IDs whose payloads no longer exist and removes their stale PEL references. Preserve those IDs for reconciliation. JUSTID changes the response shape and avoids incrementing the attempted-delivery counter. The lab uses full entries.
 
 ------------------------------------------------------------------------
 
@@ -554,22 +340,7 @@ version/client.
 
 ## 30. Do Not Guess
 
-If normal processing P99 is:
-
-``` text
-30 seconds
-```
-
-a reclaim threshold of:
-
-``` text
-5 seconds
-```
-
-can cause duplicate concurrent processing.
-
-Base reclaim thresholds on measured processing duration plus safety
-margin.
+Measure from delivery to confirmed ACK, including time waiting behind other items in the same batch, downstream retries and runtime pauses. A five-second threshold is unsafe for a worker whose normal p99 is 30 seconds. Even a threshold above p99 can overlap legitimate long-running work. Bound processing and make duplicate attempts safe.
 
 ------------------------------------------------------------------------
 
@@ -577,14 +348,7 @@ margin.
 
 ## 31. Pattern
 
-A recovery loop can:
-
-``` text
-inspect/auto-claim old pending entries
-process idempotently
-ACK successful work
-quarantine repeated failures
-```
+Cap each recovery pass by pages, entry count, bytes, elapsed time and downstream capacity. Retain the returned cursor when pausing. Share the normal idempotent handler with claimed work. If a claim succeeds but the reply or handler fails, check the recovery worker's own pending entries. Schedule new reads and recovery fairly.
 
 ------------------------------------------------------------------------
 
@@ -592,14 +356,7 @@ quarantine repeated failures
 
 ## 32. Retry Signal
 
-Pending-entry metadata can help identify repeatedly delivered messages.
-
-Use this to detect:
-
-``` text
-poison messages
-systemic consumer failure
-```
+The PEL delivery count can increase on history reads and claims without a corresponding handler failure. Idle time resets on redelivery. Keep a separate durable retry history for policy decisions. Distinguish first-seen age, last-delivery idle time and consumer inactivity.
 
 ------------------------------------------------------------------------
 
@@ -641,23 +398,9 @@ operator visibility
 
 ## 35. Separate Stream
 
-Example:
+After a permanent failure or retry exhaustion, durably quarantine the record before acknowledging the original. Use a stable unique identity such as source generation, group and entry ID. Record a sanitized reason, attempts, timestamp, event ID and protected payload reference sufficient for authorized replay.
 
-``` text
-orders.events.dlq
-```
-
-After retry policy is exhausted, append a diagnostic event containing:
-
-``` text
-original event ID
-original stream ID
-failure reason
-attempt count
-timestamp
-```
-
-Be careful with sensitive payloads.
+An XADD to a dead-letter stream followed by XACK can fail between the two calls. Make the handoff idempotent and reconcile uncertain outcomes. If quarantine fails, leave the original recoverable. A successful quarantine is an operational disposition, not a successful business effect.
 
 ------------------------------------------------------------------------
 
@@ -718,15 +461,7 @@ Define retention intentionally.
 
 ## 39. Trim by Length
 
-Example:
-
-``` redis
-XADD tutorial:chapter32:orders MAXLEN ~ 100000 * event_type order.created order_id 1001
-```
-
-Approximate trimming can reduce trimming overhead.
-
-Validate exact behavior for the deployed version.
+A producer can include `MAXLEN ~ 100000` in XADD to request approximate length trimming. The threshold counts entries. It guarantees neither a time window nor preservation of outstanding work. Model peak rates and all consumer groups before enabling it.
 
 ------------------------------------------------------------------------
 
@@ -756,10 +491,7 @@ Measure for the workload.
 
 ## 41. Time/ID-Oriented Retention
 
-Redis versions supporting `MINID` can trim entries older than a
-stream-ID threshold.
-
-Validate syntax/version support before using.
+Redis 6.2+ supports MINID on XTRIM and XADD. Exact MINID removes entries with IDs below the threshold. Approximate trimming can retain additional entries. An ID threshold is only a proxy for time when ID generation fits that assumption. Compute the cutoff from a validated clock and recovery policy.
 
 ------------------------------------------------------------------------
 
@@ -767,17 +499,9 @@ Validate syntax/version support before using.
 
 ## 42. Critical Design Question
 
-Do not define aggressive retention without understanding interaction
-with:
+Under default reference handling, trimming can delete a pending payload while leaving its ID in the PEL. A history read can then yield missing data. Escalate and recover from an independent retained source. Never mark a missing payload as a completed effect.
 
-``` text
-consumer lag
-pending work
-recovery
-```
-
-A retention policy must preserve enough history for expected outages and
-replay/recovery needs.
+Where Redis 8.2+ reference policies are supported, KEEPREF retains pending references, DELREF removes them with the payload, and ACKED restricts trimming to entries acknowledged by all groups. ACKED can leave a stream above the target when a group stalls. Check deployed feature support, slowest group, replay needs and capacity. None of these options protects the entire key from expiry or eviction.
 
 ------------------------------------------------------------------------
 
@@ -785,16 +509,15 @@ replay/recovery needs.
 
 ## 43. Meaning
 
-Consumer lag indicates how far processing is behind production.
+| Signal | Meaning |
+|---|---|
+| XLEN | Entries retained in the stream |
+| XINFO GROUPS lag | Estimated entries awaiting first delivery to that group |
+| XPENDING count | Delivered entries still awaiting acknowledgment |
+| Pending idle time | Time since last delivery or claim |
+| Business completion age | Application measurement from event creation to committed outcome |
 
-Useful dimensions:
-
-``` text
-entries behind
-time behind
-pending count
-oldest pending age
-```
+Group lag is available in Redis 7.0+ and can be null when Redis cannot estimate it, including after some deletions or arbitrary group positioning. Preserve unknown as unknown. Zero lag can coexist with a large PEL and stalled business processing.
 
 ------------------------------------------------------------------------
 
@@ -802,27 +525,7 @@ oldest pending age
 
 ## 44. Capacity Signal
 
-If:
-
-``` text
-producer rate > consumer processing rate
-```
-
-for sustained periods:
-
-``` text
-backlog grows
-```
-
-Eventually:
-
-``` text
-memory
-retention
-SLO
-```
-
-are affected.
+If arrivals outpace successful completion, unfinished work accumulates. A fast reader with slow handlers can move the backlog from undelivered entries into the PEL while reported lag falls. Track first deliveries, committed effects, duplicate dispositions, quarantines and acknowledgments separately.
 
 ------------------------------------------------------------------------
 
@@ -886,15 +589,7 @@ Benchmark batch sizes.
 
 ## 48. Balance
 
-A blocking read reduces polling overhead.
-
-But the application still needs:
-
-``` text
-shutdown handling
-health checks
-connection recovery
-```
+Use finite BLOCK intervals shorter than the socket read timeout with margin for scheduling and network delay. Stop issuing reads before the shutdown deadline. A client timeout is different from a Redis block timeout. A timed-out group request may already have created pending entries.
 
 ------------------------------------------------------------------------
 
@@ -1020,12 +715,7 @@ Validate architecture and throughput.
 
 ## 56. Multi-Key Operations
 
-If workflows use multiple stream keys in atomic/multi-key operations,
-slot placement may matter.
-
-Validate Redis Enterprise/cluster topology and client behavior.
-
-Do not apply universal hash tags without considering hot-slot risk.
+Under standard Redis Cluster routing, multi-stream reads and multi-key scripts must meet same-slot requirements. A source and dead-letter stream can use a shared resource-specific tag where co-location is required. Verify the actual Redis Software policy. A single script prevents interleaving but cannot roll back earlier writes after a runtime error.
 
 ------------------------------------------------------------------------
 
@@ -1094,24 +784,7 @@ replication
 
 ## 61. Objectives
 
-You will:
-
-1.  create a stream;
-2.  add events;
-3.  inspect entries;
-4.  read with `XREAD`;
-5.  create a consumer group;
-6.  read with `XREADGROUP`;
-7.  ACK events;
-8.  create pending entries;
-9.  inspect `XPENDING`;
-10. simulate a consumer crash;
-11. recover abandoned work;
-12. test idempotency;
-13. simulate poison messages;
-14. create a DLQ;
-15. test trimming;
-16. observe backlog.
+Run the offline SQLite exercise first. It tests rollback, restart, duplicate event IDs, quarantine and claim pagination. The optional live driver creates one disposable stream, performs a direct read and a group read, then transfers and acknowledges the pending entry. Retention and high-load failures are modeled separately.
 
 ------------------------------------------------------------------------
 
@@ -1119,31 +792,17 @@ You will:
 
 ## 62. Install
 
-``` bash
-python -m pip install redis
-```
+Use Python 3.12 with SQLite 3.24 or later and assertions enabled. The offline check uses a temporary database and the default transactional behavior with isolation_level DEFERRED. Do not enable autocommit. Save §§69 and 70 together and run `python check32.py`.
 
-Environment:
-
-``` text
-REDIS_HOST
-REDIS_PORT
-REDIS_PASSWORD
-```
-
-Use an isolated lab Redis database.
+For §72 only, use [Chapter 11's connection helper](11-ttl-expiration-cache-freshness-engineering.md) with an approved disposable single-writer database supporting XAUTOCLAIM. Verify redis-py response shapes, binary replies, CA and hostname checks, scoped credentials, finite timeouts and disabled retries. Permit connection checks, EVAL, EXISTS, XADD, PEXPIRE, PTTL, XLEN, XREAD, XGROUP CREATE, XREADGROUP, XPENDING, XAUTOCLAIM and XACK where supported. Check script permissions in advance. Skip live work if these controls are unavailable.
 
 ------------------------------------------------------------------------
 
-# Part 58 --- CLI Producer
+# Part 58 --- Isolated Producer
 
 ## 63. Add Events
 
-``` redis
-XADD tutorial:chapter32:orders * event_id e1 event_type order.created order_id 1001
-XADD tutorial:chapter32:orders * event_id e2 event_type order.created order_id 1002
-XADD tutorial:chapter32:orders * event_id e3 event_type order.cancelled order_id 1003
-```
+Follow the live driver in §72. It rejects an existing run key, appends one versioned entry and assigns a 60-second lab expiry inside one script. A failure after XADD can leave an unexpired stream. The expiry is only for this disposable fixture. Expiring an operational stream would also remove its groups and pending state.
 
 ------------------------------------------------------------------------
 
@@ -1151,10 +810,7 @@ XADD tutorial:chapter32:orders * event_id e3 event_type order.cancelled order_id
 
 ## 64. Commands
 
-``` redis
-XLEN tutorial:chapter32:orders
-XRANGE tutorial:chapter32:orders - + COUNT 10
-```
+Expect XLEN 1 and one matching entry from XREAD starting at 0-0. XREAD does not create a group or modify the PEL. Verify the fields and ID without logging payloads.
 
 ------------------------------------------------------------------------
 
@@ -1162,13 +818,7 @@ XRANGE tutorial:chapter32:orders - + COUNT 10
 
 ## 65. Command
 
-``` redis
-XGROUP CREATE tutorial:chapter32:orders order-workers 0 MKSTREAM
-```
-
-If the group already exists, Redis returns an error.
-
-Production startup code should handle group creation idempotently.
+Create a fresh lab group at 0-0 after appending. Its first new-work read should include the existing entry. Starting at $ would skip this fixture. Treat an unexpected existing group as an inconclusive run.
 
 ------------------------------------------------------------------------
 
@@ -1176,11 +826,7 @@ Production startup code should handle group creation idempotently.
 
 ## 66. Command
 
-``` redis
-XREADGROUP GROUP order-workers worker-1 COUNT 1 STREAMS tutorial:chapter32:orders >
-```
-
-Record the returned stream ID.
+The first consumer requests one entry using > with a 250 ms block. Compare the returned ID and fields with the producer's fixture. Stop this reader before recovery.
 
 ------------------------------------------------------------------------
 
@@ -1188,11 +834,7 @@ Record the returned stream ID.
 
 ## 67. Before ACK
 
-``` redis
-XPENDING tutorial:chapter32:orders order-workers
-```
-
-The delivered entry should appear as pending.
+The group summary must show one pending entry. Leaving it unacknowledged models a stopped consumer. XLEN is still one.
 
 ------------------------------------------------------------------------
 
@@ -1200,161 +842,158 @@ The delivered entry should appear as pending.
 
 ## 68. Command
 
-``` redis
-XACK tutorial:chapter32:orders order-workers <stream-id>
-```
-
-Then:
-
-``` redis
-XPENDING tutorial:chapter32:orders order-workers
-```
-
-Observe the change.
+The recovery consumer verifies the expected synthetic fields and then acknowledges the delivered ID. Verification is the entire effect of this disposable read test. The transactional business example below has a separate commit boundary.
 
 ------------------------------------------------------------------------
 
-# Part 64 --- Python Producer
+# Part 64 --- Transactional Consumer
 
-## 69. Create `chapter32_producer.py`
+## 69. Create `chapter32_consumer.py`
 
-``` python
-import os
-import time
-import uuid
+Save as `chapter32_consumer.py`. The sink expects normalized text fields and one controlled event type. A real adapter must validate bytes, field sizes, tenant identity and schema before calling it. The claim helper delegates handling to a callback. Its four-page cap is a teaching limit.
 
-import redis
+```python
+import sqlite3
 
-HOST = os.getenv("REDIS_HOST", "localhost")
-PORT = int(os.getenv("REDIS_PORT", "6379"))
-PASSWORD = os.getenv("REDIS_PASSWORD") or None
 
-r = redis.Redis(
-    host=HOST,
-    port=PORT,
-    password=PASSWORD,
-    decode_responses=True,
-    socket_connect_timeout=2,
-    socket_timeout=2,
-)
+def schema(db):
+    db.executescript("""
+        CREATE TABLE IF NOT EXISTS receipts(event TEXT PRIMARY KEY, item TEXT);
+        CREATE TABLE IF NOT EXISTS totals(item TEXT PRIMARY KEY, n INTEGER);
+        CREATE TABLE IF NOT EXISTS quarantine(
+            source TEXT, entry TEXT, reason TEXT, PRIMARY KEY(source, entry));
+    """)
 
-STREAM = "tutorial:chapter32:orders"
 
-for i in range(100):
-    event_id = str(
-        uuid.uuid4()
-    )
+def handle(db, source, entry, fields, ack, fault=None):
+    # One synthetic tenant, group and effect type. IDs are stable strings.
+    if not isinstance(fields, dict) or not fields:
+        raise ValueError("missing payload: reconcile")
+    event, item = fields.get("event_id"), fields.get("order_id")
+    if not all(type(x) is str and x.isascii() and x.isalnum() and 1 <= len(x) <= 32
+               for x in (event, item)):
+        raise ValueError("invalid identity")
+    with db:
+        if fields.get("event_version") != "1":
+            if fields.get("event_version") != "999":
+                raise ValueError("unclassified schema")
+            db.execute("INSERT INTO quarantine VALUES(?,?,?) ON CONFLICT DO NOTHING",
+                       (source, entry, "unsupported_version"))
+            outcome = "quarantined"
+        else:
+            insert = db.execute("INSERT INTO receipts VALUES(?,?) ON CONFLICT DO NOTHING",
+                                (event, item))
+            if insert.rowcount:
+                db.execute("""INSERT INTO totals VALUES(?,1)
+                              ON CONFLICT(item) DO UPDATE SET n=n+1""", (item,))
+                outcome = "applied"
+            else:
+                if db.execute("SELECT item FROM receipts WHERE event=?", (event,)).fetchone() != (item,):
+                    raise ValueError("conflicting duplicate")
+                outcome = "duplicate"
+        if fault == "before":
+            raise RuntimeError("before commit")
+    if fault == "after":
+        raise RuntimeError("after commit")
+    if ack(entry) != 1:
+        raise RuntimeError("ACK unconfirmed: reconcile")
+    return outcome
 
-    stream_id = r.xadd(
-        STREAM,
-        {
-            "event_id": event_id,
-            "event_version": "1",
-            "event_type":
-                "order.created",
-            "order_id": str(
-                1000 + i
-            ),
-            "occurred_at": str(
-                time.time()
-            ),
-        },
-        maxlen=10000,
-        approximate=True,
-    )
 
-    print(
-        stream_id,
-        event_id,
-    )
+class MissingEntries(RuntimeError):
+    def __init__(self, ids):
+        self.ids = tuple(ids)
+        super().__init__("missing stream entries: reconcile deleted IDs")
+
+
+def claim_pass(client, stream, group, worker, idle_ms, process, cursor=b"0-0"):
+    if type(idle_ms) is not int or idle_ms <= 0:
+        raise ValueError("positive threshold required")
+    for _ in range(4):
+        reply = client.xautoclaim(stream, group, worker, idle_ms,
+                                  start_id=cursor, count=2)
+        if len(reply) not in (2, 3):
+            raise RuntimeError("unknown claim reply")
+        cursor, entries = reply[:2]
+        if len(reply) == 3 and reply[2]:
+            raise MissingEntries(reply[2])
+        for entry, fields in entries:
+            process(entry, fields)
+        if cursor in (b"0-0", "0-0"):
+            return None
+    return cursor
 ```
 
 ------------------------------------------------------------------------
 
-# Part 65 --- Python Consumer
+# Part 65 --- Offline Recovery Tests
 
-## 70. Create `chapter32_consumer.py`
+## 70. Create `check32.py`
 
-``` python
-import os
-import socket
-import time
+Save as `check32.py`. The pending set models Redis externally to the SQLite connection. Exceptions simulate failures before and after commit. Closing and reopening the database verifies local state across handler restarts.
 
-import redis
+```python
+import sqlite3
+from contextlib import closing
+from tempfile import TemporaryDirectory
+from pathlib import Path
+from chapter32_consumer import schema, handle, claim_pass
 
-HOST = os.getenv("REDIS_HOST", "localhost")
-PORT = int(os.getenv("REDIS_PORT", "6379"))
-PASSWORD = os.getenv("REDIS_PASSWORD") or None
 
-STREAM = "tutorial:chapter32:orders"
-GROUP = "order-workers"
+def fails(error, fn):
+    try:
+        fn()
+    except error:
+        return
+    raise AssertionError("failure expected")
 
-CONSUMER = os.getenv(
-    "CONSUMER_NAME",
-    socket.gethostname(),
-)
 
-r = redis.Redis(
-    host=HOST,
-    port=PORT,
-    password=PASSWORD,
-    decode_responses=True,
-    socket_connect_timeout=2,
-    socket_timeout=None,
-)
+with TemporaryDirectory() as tmp:
+    path = Path(tmp) / "lab.db"
+    pending = {"1-0", "2-0", "3-0"}
+    fields = dict(event_id="e1", event_version="1", order_id="1001")
+    bad = dict(fields, event_id="bad1", event_version="999")
 
-try:
-    r.xgroup_create(
-        STREAM,
-        GROUP,
-        id="0",
-        mkstream=True,
-    )
-except redis.ResponseError as exc:
-    if "BUSYGROUP" not in str(exc):
-        raise
+    def ack(entry):
+        if entry not in pending:
+            return 0
+        pending.remove(entry)
+        return 1
 
-while True:
-    response = r.xreadgroup(
-        GROUP,
-        CONSUMER,
-        {
-            STREAM: ">"
-        },
-        count=10,
-        block=5000,
-    )
+    with closing(sqlite3.connect(path, isolation_level="DEFERRED")) as db:
+        schema(db)
+        fails(RuntimeError, lambda: handle(db, "orders", "1-0", fields, ack, "before"))
+        assert not db.execute("SELECT * FROM receipts").fetchall()
+        assert not db.execute("SELECT * FROM totals").fetchall()
+        fails(RuntimeError, lambda: handle(db, "orders", "1-0", fields, ack, "after"))
+        assert len(pending) == 3
 
-    if not response:
-        continue
+    with closing(sqlite3.connect(path, isolation_level="DEFERRED")) as db:
+        assert handle(db, "orders", "1-0", fields, ack) == "duplicate"
+        assert handle(db, "orders", "2-0", fields, ack) == "duplicate"
+        fails(RuntimeError, lambda: handle(db, "orders", "3-0", bad, ack, "after"))
+        assert handle(db, "orders", "3-0", bad, ack) == "quarantined"
+        assert db.execute("SELECT * FROM totals").fetchall() == [("1001", 1)]
+        assert db.execute("SELECT COUNT(*) FROM quarantine").fetchone() == (1,)
+        assert not pending
 
-    for _, messages in response:
-        for stream_id, fields in messages:
-            try:
-                print(
-                    "processing",
-                    stream_id,
-                    fields,
-                )
 
-                # Business processing here.
+class Pages:
+    def xautoclaim(self, *args, start_id, count):
+        if start_id == b"0-0":
+            return [b"7-0", [], []]
+        assert start_id == b"7-0"
+        return [b"0-0", [(b"9-0", {b"event_id": b"e9"})], []]
 
-                r.xack(
-                    STREAM,
-                    GROUP,
-                    stream_id,
-                )
 
-            except Exception as exc:
-                print(
-                    "processing failed",
-                    stream_id,
-                    type(exc).__name__,
-                )
+seen = []
+assert claim_pass(Pages(), "s", "g", "w", 60000,
+                  lambda entry, data: seen.append(entry)) is None
+assert seen == [b"9-0"]
+print("Rollback, restart, duplicate, quarantine and claim checks passed")
 ```
 
-Production code needs structured shutdown, retry classification,
-metrics, idempotency, and recovery logic.
+Expected output is “Rollback, restart, duplicate, quarantine and claim checks passed”. This exercise does not simulate disk loss or a Redis failover.
 
 ------------------------------------------------------------------------
 
@@ -1362,15 +1001,7 @@ metrics, idempotency, and recovery logic.
 
 ## 71. Procedure
 
-1.  Start consumer.
-2.  Receive a message.
-3.  Stop process before `XACK`.
-4.  Run `XPENDING`.
-5.  Confirm entry remains pending.
-6.  Start recovery consumer.
-7.  Reclaim after safe idle threshold.
-8.  Process idempotently.
-9.  ACK.
+Inspect the assertions. Before commit, neither receipt nor effect survives. After commit but before acknowledgment, both survive and the pending ID remains. On restart the handler recognizes the prior result, avoids a second increment and acknowledges the delivery.
 
 ------------------------------------------------------------------------
 
@@ -1378,22 +1009,74 @@ metrics, idempotency, and recovery logic.
 
 ## 72. redis-py Concept
 
-Where supported by the installed redis-py/Redis version:
+Save as `live32.py` and run `python live32.py` only after §62. This deliberately short 100 ms idle threshold is valid only for the single fixture with no competing worker. A controlled handoff cannot establish a safe production threshold.
 
-``` python
-result = r.xautoclaim(
-    STREAM,
-    GROUP,
-    "recovery-worker",
-    min_idle_time=60000,
-    start_id="0-0",
-    count=100,
-)
+```python
+from secrets import token_hex
+from time import sleep
+from chapter32_consumer import claim_pass
+
+SEED = """
+if redis.call('EXISTS', KEYS[1]) ~= 0 then return 0 end
+local id = redis.call('XADD', KEYS[1], '*', 'event_id', 'e1',
+                      'event_version', '1', 'order_id', '1001')
+if redis.call('PEXPIRE', KEYS[1], 60000) ~= 1 then return 0 end
+return id
+"""
+
+
+def require(ok):
+    if not ok:
+        raise RuntimeError("inconclusive stream state")
+
+
+def one(reply, stream):
+    parts = list(reply.items()) if isinstance(reply, dict) else reply
+    require(len(parts) == 1 and parts[0][0] == stream)
+    entries = parts[0][1]
+    require(len(entries) == 1)
+    return entries[0]
+
+
+def run(client):
+    stream = b"tutorial:chapter32:" + token_hex(16).encode()
+    print("Synthetic stream", stream.decode())
+    group = b"lab"
+    sid = client.eval(SEED, 1, stream)
+    require(type(sid) is bytes and client.xlen(stream) == 1)
+    expected = {b"event_id": b"e1", b"event_version": b"1", b"order_id": b"1001"}
+    require(tuple(one(client.xread({stream: b"0-0"}, count=1), stream)) == (sid, expected))
+    require(client.xgroup_create(stream, group, id=b"0-0") is True)
+    reply = client.xreadgroup(group, b"first", {stream: b">"}, count=1, block=250)
+    require(tuple(one(reply, stream)) == (sid, expected))
+    require(client.xpending(stream, group)["pending"] == 1)
+    # First reader has stopped. There is no concurrent worker in this lab.
+    sleep(0.2)
+    completed = []
+
+    def verify_and_ack(entry, fields):
+        require(entry == sid and fields == expected)
+        require(client.xack(stream, group, entry) == 1)
+        completed.append(entry)
+
+    require(claim_pass(client, stream, group, b"second", 100, verify_and_ack) is None)
+    require(completed == [sid] and client.xpending(stream, group)["pending"] == 0)
+    require(client.xlen(stream) == 1 and client.pttl(stream) > 0)
+    print("Pending 1 to 0. Retained entries 1.")
+
+
+if __name__ == "__main__":
+    from ttl_connection import connect_approved
+    client = connect_approved("DISPOSABLE STREAM LAB")
+    try:
+        run(client)
+    except Exception as exc:
+        raise SystemExit(f"Inconclusive: {type(exc).__name__}. Stop and reconcile.") from None
+    finally:
+        client.close()
 ```
 
-Inspect the exact return shape for your installed client version.
-
-Do not copy production recovery code without validating it.
+Expect “Pending 1 to 0. Retained entries 1.” Stop on any mismatch. A MissingEntries exception carries deleted IDs for a protected reconciliation path. In a real worker preserve those IDs and revisit any co-returned claims left pending before resuming.
 
 ------------------------------------------------------------------------
 
@@ -1401,38 +1084,7 @@ Do not copy production recovery code without validating it.
 
 ## 73. Duplicate Event
 
-Publish two entries with the same:
-
-``` text
-event_id
-```
-
-Consumer logic should detect that the business effect was already
-applied.
-
-For a learning lab:
-
-``` python
-idempotency_key = (
-    "tutorial:chapter32:"
-    f"processed:{event_id}"
-)
-
-first = r.set(
-    idempotency_key,
-    "1",
-    nx=True,
-    ex=3600,
-)
-
-if not first:
-    print(
-        "duplicate event:",
-        event_id,
-    )
-```
-
-This is a demonstration, not a universal business correctness solution.
+The two stream IDs 1-0 and 2-0 represent the same business event e1. The database records one increment. Both deliveries still need disposition in the group. Reject a repeated event ID carrying conflicting business data.
 
 ------------------------------------------------------------------------
 
@@ -1440,14 +1092,7 @@ This is a demonstration, not a universal business correctness solution.
 
 ## 74. Invalid Version
 
-Publish:
-
-``` redis
-XADD tutorial:chapter32:orders * event_id bad1 event_version 999 event_type order.created order_id 5000
-```
-
-Consumer should classify it as non-retryable after policy evaluation
-rather than retry forever.
+The synthetic producer contract classifies version 999 as unsupported. The sink sends that case to quarantine and refuses unclassified input. A genuine rollout mismatch may require pausing consumers and deploying a compatible reader. Avoid quarantining an entire valid release automatically.
 
 ------------------------------------------------------------------------
 
@@ -1455,62 +1100,23 @@ rather than retry forever.
 
 ## 75. Append Failure
 
-Example:
-
-``` python
-r.xadd(
-    "tutorial:chapter32:orders:dlq",
-    {
-        "original_stream_id":
-            stream_id,
-        "event_id":
-            fields.get(
-                "event_id",
-                "",
-            ),
-        "reason":
-            "unsupported_version",
-        "failed_at":
-            str(time.time()),
-    },
-)
-```
-
-Then ACK the original only after the DLQ/quarantine action meets the
-application's required semantics.
+The SQLite quarantine table models one idempotent handoff. A second delivery after the quarantine commit leaves one diagnostic row. The minimal lab record is insufficient for replay if the original source disappears. Production requires a protected retained copy or reference, access controls, ownership and a tested replay path.
 
 ------------------------------------------------------------------------
 
 # Part 71 --- Backlog Lab
 
-## 76. Create Faster Producer
+## 76. Model backlog growth
 
-Produce events much faster than one deliberately slow consumer.
-
-Observe:
-
-``` text
-XLEN
-pending
-processing rate
-```
-
-Then add consumers gradually.
+Model 10,000 arriving events/s and 8,000 completed/s for 60 seconds. Expect 120,000 additional unfinished events. If sustainable completion rises to 12,000/s, clearing that backlog takes another 60 seconds at unchanged arrivals. Verify downstream headroom before increasing consumer concurrency.
 
 ------------------------------------------------------------------------
 
 # Part 72 --- Trim Lab
 
-## 77. Disposable Environment
+## 77. Retention model
 
-Generate many entries with:
-
-``` text
-MAXLEN ~ 1000
-```
-
-Observe that stream length is bounded approximately rather than
-necessarily exactly.
+On paper, start with IDs 1-0, 2-0 and 3-0. Leave 1-0 pending. Exact MAXLEN 2 with default reference behavior removes the oldest payload and can leave its PEL reference. A newer XAUTOCLAIM response can report 1-0 as deleted. Record this as a recovery failure. Do not trim a shared stream to reproduce it.
 
 ------------------------------------------------------------------------
 
@@ -1518,91 +1124,61 @@ necessarily exactly.
 
 ## 78. Failure 1 --- Consumer Crash Before ACK
 
-Verify pending recovery.
+Use the offline fault before commit. Verify both tables roll back and no ACK is sent. Use the controlled ownership transfer in §72 only for approved live work.
 
 ------------------------------------------------------------------------
 
 ## 79. Failure 2 --- Crash After Business Commit Before ACK
 
-Reclaim the message and observe duplicate processing risk.
-
-Validate idempotency.
+Repeat with the fault after commit. Check that the same event can be handled again with one business effect. Separately simulate a zero or lost ACK reply and reconcile receipt and PEL.
 
 ------------------------------------------------------------------------
 
 ## 80. Failure 3 --- Poison Message
 
-Cause deterministic processing failure.
-
-Verify retry cap and DLQ/quarantine behavior.
+Repeat the unsupported-version fixture. Verify that the quarantine effect is unique. A failing quarantine must leave the original unacknowledged.
 
 ------------------------------------------------------------------------
 
 ## 81. Failure 4 --- Consumer Too Slow
 
-Make producer rate exceed consumer capacity.
-
-Observe backlog growth.
+Use §76 to compare the growth rate of undelivered work with growth in delivered but unfinished work. Report both.
 
 ------------------------------------------------------------------------
 
 ## 82. Failure 5 --- Reclaim Threshold Too Low
 
-Use an unrealistically low idle threshold.
-
-Observe how healthy slow work can be reclaimed prematurely.
+Model a handler taking 30 seconds and a claim after five seconds. The second handler can overlap the original for 25 seconds. Check duplicate-effect safeguards before tuning reclaim frequency.
 
 ------------------------------------------------------------------------
 
 ## 83. Failure 6 --- No Retention
 
-Produce a large training stream without trimming in a disposable
-environment.
-
-Observe stream growth and memory impact.
+Model 1,000 events/s with 500 bytes each for one day. The raw payload grows by 43.2 GB before overhead, regardless of how quickly consumers ACK.
 
 ------------------------------------------------------------------------
 
 ## 84. Failure 7 --- Retention Too Aggressive
 
-Configure a tiny training retention target.
-
-Review how inadequate retention conflicts with outage/recovery
-requirements.
+At 1,000 entries/s a 100,000-entry target represents about 100 seconds at steady rate. Compare that with a ten-minute outage and record which events need an independent replay source.
 
 ------------------------------------------------------------------------
 
 ## 85. Failure 8 --- Large Events
 
-Publish large payloads.
-
-Observe:
-
-``` text
-memory
-network
-consumer processing
-```
+Compare 1 KiB and 100 KiB payloads at 100 entries per read. The second batch carries about 9.77 MiB before parsing. Bound in-flight bytes separately from COUNT.
 
 ------------------------------------------------------------------------
 
 ## 86. Failure 9 --- Consumer Fleet Restart
 
-Stop all consumers while producer continues.
-
-Restart later and observe backlog catch-up behavior.
+Use §103 to estimate recovery after a simulated fleet outage. Account for both new deliveries and abandoned pending entries. Stagger restarts and cap downstream concurrency.
 
 ------------------------------------------------------------------------
 
 ## 87. Failure 10 --- Retry Storm
 
-Make downstream processing transiently fail.
-
-Allow aggressive retries.
-
-Observe downstream/Redis amplification.
-
-Then add bounded retry/backoff and recovery pacing.
+Model 100 failures with two additional attempts each. Compare 300 total attempts against a shared retry budget of 20 extra attempts. Add jitter and pause retries during a sustained dependency outage.
 
 ------------------------------------------------------------------------
 
@@ -1610,16 +1186,7 @@ Then add bounded retry/backoff and recovery pacing.
 
 ## 88. Stream Growing Rapidly
 
-Check:
-
-``` text
-producer rate
-consumer rate
-consumer lag
-consumer errors
-pending count
-retention
-```
+Compare append rate with trim or deletion rate. Inspect retention, typical payload size and the oldest retained ID. Faster ACKs alone do not reduce XLEN. Check lag and pending counts separately before changing retention.
 
 ------------------------------------------------------------------------
 
@@ -1857,28 +1424,7 @@ Runbook owner:
 
 ## 102. Estimate
 
-``` text
-events/sec
-×
-average event bytes
-×
-retention seconds
-```
-
-gives a rough payload-retention magnitude before Redis
-structure/allocator/persistence overhead.
-
-Also calculate:
-
-``` text
-producer throughput
-consumer throughput
-backlog growth rate
-catch-up throughput
-network
-persistence
-replication
-```
+Estimate raw retention bytes as peak sustained events/s × mean field bytes per event × retention seconds. Add measured stream structure overhead, per-group pending records, consumer metadata, quarantine, replication, persistence and recovery headroom. Include the longest allowed outage, restart delay, catch-up and replay margin in the retention study. Verify the oldest required payload remains readable by every group.
 
 ------------------------------------------------------------------------
 
@@ -2036,9 +1582,9 @@ You should be able to answer:
 -   [ ] Recovered abandoned work.
 -   [ ] Reviewed `XAUTOCLAIM`.
 -   [ ] Tested duplicate event ID.
--   [ ] Implemented learning idempotency marker.
+-   [ ] Verified transactional receipt and effect.
 -   [ ] Injected poison message.
--   [ ] Created DLQ entry.
+-   [ ] Verified a unique quarantine record.
 -   [ ] Generated backlog.
 -   [ ] Tested consumer scaling.
 -   [ ] Tested trimming.
@@ -2056,50 +1602,19 @@ You should be able to answer:
 
 # 109. Lab Cleanup
 
-Discover only Chapter 32 keys:
-
-``` bash
-redis-cli --scan --pattern 'tutorial:chapter32:*'
-```
-
-Review the results.
-
-Delete only confirmed Chapter 32 lab keys in bounded batches:
-
-``` redis
-UNLINK <confirmed-key>
-```
-
-The lab may include:
-
-``` text
-tutorial:chapter32:orders
-tutorial:chapter32:orders:dlq
-tutorial:chapter32:processed:*
-```
-
-Do not use:
-
-``` redis
-KEYS tutorial:chapter32:*
-FLUSHDB
-FLUSHALL
-```
-
-against a shared or production Redis database.
+The offline test closes its SQLite connections and removes its temporary directory. The live driver closes the Redis client. After the last possible write and the 60-second expiry window, check PTTL for only the recorded synthetic stream. Expect -2. If creation was uncertain, the script failed or the key is persistent, reconcile with the isolated database owner. Never remove an existing unrelated stream or sweep the namespace.
 
 ------------------------------------------------------------------------
 
 # 110. Key Takeaways
 
-1.  Redis Streams persist entries and support recovery patterns that
-    Pub/Sub does not.
+1.  Redis Streams retain entries subject to lifecycle and durability settings.
 2.  `XADD` appends events to a stream.
 3.  Redis stream IDs and business event IDs serve different purposes.
 4.  Consumer groups distribute work among consumers in one logical
     processing group.
 5.  `XREADGROUP ... >` reads new group work.
-6.  Delivered group messages remain pending until acknowledged.
+6.  Normal group delivery tracks unacknowledged work in the PEL.
 7.  ACK only when the work represented by the ACK is complete.
 8.  A crash after business commit but before ACK can cause duplicate
     processing.
@@ -2124,35 +1639,35 @@ against a shared or production Redis database.
 
 # 111. References
 
-Validate exact Streams, consumer-group, trimming, claiming, and client
-behavior against the Redis, Redis Enterprise, and client-library
-versions deployed.
+- [XADD](https://redis.io/docs/latest/commands/xadd/)
+- [XREAD](https://redis.io/docs/latest/commands/xread/)
+- [XGROUP CREATE](https://redis.io/docs/latest/commands/xgroup-create/)
+- [XREADGROUP](https://redis.io/docs/latest/commands/xreadgroup/)
+- [XPENDING](https://redis.io/docs/latest/commands/xpending/)
+- [XACK](https://redis.io/docs/latest/commands/xack/)
+- [XCLAIM](https://redis.io/docs/latest/commands/xclaim/)
+- [XAUTOCLAIM](https://redis.io/docs/latest/commands/xautoclaim/)
+- [XTRIM and reference policies](https://redis.io/docs/latest/commands/xtrim/)
+- [XINFO GROUPS and lag](https://redis.io/docs/latest/commands/xinfo-groups/)
+- [XGROUP DELCONSUMER](https://redis.io/docs/latest/commands/xgroup-delconsumer/)
+- [XRANGE](https://redis.io/docs/latest/commands/xrange/)
+- [XREVRANGE](https://redis.io/docs/latest/commands/xrevrange/)
+- [XLEN](https://redis.io/docs/latest/commands/xlen/)
+- [XINFO CONSUMERS](https://redis.io/docs/latest/commands/xinfo-consumers/)
+- [Redis Streams](https://redis.io/docs/latest/develop/data-types/streams/)
+- [Redis Software replication](https://redis.io/docs/latest/operate/rs/databases/durability-ha/replication/)
+- [SQLite transactions in Python](https://docs.python.org/3/library/sqlite3.html)
+- [redis-py stream command interfaces](https://redis.readthedocs.io/en/stable/commands.html)
+- [PEXPIRE](https://redis.io/docs/latest/commands/pexpire/)
+- [Redis scripting](https://redis.io/docs/latest/develop/programmability/eval-intro/)
 
-Recommended official Redis documentation areas:
-
--   Redis Streams
--   `XADD`
--   `XRANGE`
--   `XREVRANGE`
--   `XLEN`
--   `XREAD`
--   `XGROUP`
--   `XREADGROUP`
--   `XACK`
--   `XPENDING`
--   `XCLAIM`
--   `XAUTOCLAIM`
--   `XTRIM`
--   Redis Streams consumer groups
--   Redis Enterprise monitoring
--   redis-py Streams APIs
+Continue to [Chapter 33 — Redis Streams Reliability, Retry, DLQ & Recovery Engineering](33-redis-streams-reliability-retry-dlq-recovery-engineering.md).
 
 ------------------------------------------------------------------------
 
 # Next Chapter
 
-**Chapter 33 --- Redis Streams Reliability, Retry, DLQ & Recovery
-Engineering**
+[Chapter 33 — Redis Streams Reliability, Retry, DLQ & Recovery Engineering](33-redis-streams-reliability-retry-dlq-recovery-engineering.md)
 
 Chapter 33 will go deeper into:
 

@@ -1,8 +1,10 @@
-# Chapter 74 --- Redis Enterprise Configuration Drift, Compliance & Audit Automation
+# Chapter 74 — Redis Enterprise Configuration Drift, Compliance & Audit Automation
 
-**Status:** Canonical\
+[← Previous · 73](73-redis-enterprise-cost-optimization-finops-engineering.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 75 →](75-redis-enterprise-business-continuity-regional-dr-failback-project.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 12 --- Advanced Operations, FinOps & Resilience\
+**Part:** Part 12 — Advanced Operations, FinOps & Resilience\
 **Level:** Advanced → Configuration Governance, Compliance & Automated
 Control Engineering\
 **Audience:** SREs, DBREs, Redis Administrators, Platform Engineers,
@@ -13,7 +15,7 @@ backup/DR evidence, Kubernetes and Operator governance, exceptions,
 remediation, audit automation, failure scenarios, runbooks, and
 production acceptance
 
-------------------------------------------------------------------------
+---
 
 # 1. Objective
 
@@ -70,24 +72,24 @@ audit evidence
 
 By the end of this chapter, you should be able to:
 
--   define Redis Enterprise desired state;
--   build configuration baselines;
--   classify configuration by risk;
--   detect configuration drift;
--   distinguish expected from unauthorized drift;
--   use GitOps and IaC safely;
--   govern Redis Enterprise Kubernetes resources;
--   validate TLS, authentication, and authorization controls;
--   validate persistence, backup, and DR controls;
--   automate compliance evidence;
--   implement policy-as-code concepts;
--   manage approved exceptions;
--   design safe auto-remediation;
--   preserve audit trails;
--   execute drift/compliance incident runbooks;
+-   define Redis Enterprise desired state.
+-   build configuration baselines.
+-   classify configuration by risk.
+-   detect configuration drift.
+-   distinguish expected from unauthorized drift.
+-   use GitOps and IaC safely.
+-   govern Redis Enterprise Kubernetes resources.
+-   validate TLS, authentication, and authorization controls.
+-   validate persistence, backup, and DR controls.
+-   automate compliance evidence.
+-   implement policy-as-code concepts.
+-   manage approved exceptions.
+-   design safe auto-remediation.
+-   preserve audit trails.
+-   execute drift/compliance incident runbooks.
 -   complete production acceptance.
 
-------------------------------------------------------------------------
+---
 
 # 2. Core Production Principle
 
@@ -103,9 +105,9 @@ Also ask:
 Is the cluster configured the way we approved?
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 1 --- Desired State
+# Part 1 — Desired State
 
 ## 3. Definition
 
@@ -128,9 +130,9 @@ network policy
 Kubernetes resources
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 2 --- Runtime State
+# Part 2 — Runtime State
 
 ## 4. Definition
 
@@ -147,42 +149,27 @@ software behavior
 configuration error
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 3 --- Drift
+# Part 3 — Drift
 
 ## 5. Formula
 
-Conceptually:
+Compare each governed field with the approved baseline for the same resource, environment and API version. Record a match, a mismatch or insufficient evidence. Assess authorization separately. A matching declaration still needs operational evidence.
 
-``` text
-drift = runtime state - approved desired state
-```
+For example, Git requires TLS, the live RedisEnterpriseDatabase (REDB) requests TLS and the application reports a hostname mismatch. The configuration comparison can pass while the endpoint check fails. Investigate routing, certificate names and client trust before closing the finding.
 
-But not every difference is automatically bad.
+---
 
-------------------------------------------------------------------------
-
-# Part 4 --- Expected Drift
+# Part 4 — Expected Drift
 
 ## 6. Examples
 
-Some runtime values are intentionally dynamic:
+Exclude changing counters, timestamps and pod addresses from static equality checks unless a policy explicitly governs them. Retain resource identity, collection time and status in separate evidence. A replacement object with the same name may have a different UID. Evaluate replication health and certificate expiry against operational thresholds.
 
-``` text
-pod IP
-generated IDs
-timestamps
-status fields
-replication state
-runtime counters
-```
+---
 
-Do not alert on non-governed dynamic fields.
-
-------------------------------------------------------------------------
-
-# Part 5 --- Material Drift
+# Part 5 — Material Drift
 
 ## 7. Examples
 
@@ -200,9 +187,9 @@ database exposed publicly
 unsupported version introduced
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 6 --- Source of Truth
+# Part 6 — Source of Truth
 
 ## 8. Define
 
@@ -217,9 +204,9 @@ Redis database policy -> platform configuration repository
 secrets -> secret manager
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 7 --- Multiple Writers
+# Part 7 — Multiple Writers
 
 ## 9. Risk
 
@@ -237,9 +224,9 @@ about.
 
 Prefer clear ownership.
 
-------------------------------------------------------------------------
+---
 
-# Part 8 --- Configuration Ownership
+# Part 8 — Configuration Ownership
 
 ## 10. Record
 
@@ -253,9 +240,9 @@ validation
 rollback
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 9 --- Baseline Categories
+# Part 9 — Baseline Categories
 
 ## 11. Build
 
@@ -273,9 +260,9 @@ Kubernetes
 client
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 10 --- Cluster Baseline
+# Part 10 — Cluster Baseline
 
 ## 12. Record
 
@@ -290,9 +277,9 @@ time synchronization
 license/subscription state
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 11 --- Database Baseline
+# Part 11 — Database Baseline
 
 ## 13. Record
 
@@ -309,9 +296,9 @@ modules/capabilities
 backup
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 12 --- Security Baseline
+# Part 12 — Security Baseline
 
 ## 14. Record
 
@@ -327,9 +314,9 @@ network exposure
 admin access
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 13 --- Backup Baseline
+# Part 13 — Backup Baseline
 
 ## 15. Record
 
@@ -343,9 +330,9 @@ RPO
 restore test frequency
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 14 --- DR Baseline
+# Part 14 — DR Baseline
 
 ## 16. Record
 
@@ -359,9 +346,9 @@ failover method
 last test
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 15 --- Observability Baseline
+# Part 15 — Observability Baseline
 
 ## 17. Record
 
@@ -374,9 +361,9 @@ dashboards
 synthetic checks
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 16 --- Kubernetes Baseline
+# Part 16 — Kubernetes Baseline
 
 ## 18. Record
 
@@ -396,9 +383,9 @@ PDB
 scheduling rules
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 17 --- Client Baseline
+# Part 17 — Client Baseline
 
 ## 19. Record
 
@@ -416,9 +403,9 @@ DNS behavior
 
 Client configuration can be part of Redis production compliance.
 
-------------------------------------------------------------------------
+---
 
-# Part 18 --- Risk Classification
+# Part 18 — Risk Classification
 
 ## 20. Example
 
@@ -432,9 +419,9 @@ Low
 Informational
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 19 --- Critical Drift
+# Part 19 — Critical Drift
 
 ## 21. Examples
 
@@ -448,9 +435,9 @@ privileged access widened
 
 Require urgent action.
 
-------------------------------------------------------------------------
+---
 
-# Part 20 --- High Drift
+# Part 20 — High Drift
 
 ## 22. Examples
 
@@ -462,9 +449,9 @@ unsupported version
 failure-domain rule violated
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 21 --- Medium Drift
+# Part 21 — Medium Drift
 
 ## 23. Examples
 
@@ -474,9 +461,9 @@ noncritical alert threshold changed
 nonproduction sizing changed
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 22 --- Drift Inventory
+# Part 22 — Drift Inventory
 
 ## 24. Record
 
@@ -493,35 +480,25 @@ ticket
 remediation
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 23 --- Snapshot
+# Part 23 — Snapshot
 
 ## 25. Baseline Collection
 
-Periodically capture approved non-secret configuration.
+Start with the expected inventory. Use an authorized collector scoped to the lab namespace. Select only required fields in memory before storage. Record the cluster identifier, namespace, object UID, generation, API version, baseline commit and collection time in UTC. Refuse to reuse a prior success after a failed read. Distinguish denied access from a verified missing resource. Restrict access even to sanitized evidence.
 
-Do not dump secrets into compliance reports.
+---
 
-------------------------------------------------------------------------
-
-# Part 24 --- Normalize
+# Part 24 — Normalize
 
 ## 26. Important
 
-Before comparing configuration, remove or normalize:
+Align units and documented defaults for each schema version. Preserve absent, null and false as distinct inputs. Compare unordered sets by membership and keep order for precedence-sensitive rules. Do not discard every timestamp or status field. Route those needed for freshness and health to separate evaluators.
 
-``` text
-timestamps
-generated IDs
-ordering differences
-status fields
-ephemeral addresses
-```
+---
 
-------------------------------------------------------------------------
-
-# Part 25 --- Canonical Representation
+# Part 25 — Canonical Representation
 
 ## 27. Goal
 
@@ -533,9 +510,9 @@ stable field selection
 secret redaction
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 26 --- Diff
+# Part 26 — Diff
 
 ## 28. Concept
 
@@ -547,64 +524,76 @@ runtime.json
 
 Generate structured differences.
 
-------------------------------------------------------------------------
+---
 
-# Part 27 --- Example Shell Concept
+# Part 27 — Example Shell Concept
 
 ## 29. Non-Secret
 
-For two sanitized files:
+For an interactive review of two already sanitized, non-secret fixtures, use the following command.
 
-``` bash
+```bash
 diff -u desired.yaml runtime.yaml
 ```
 
-For production automation, use structured parsers rather than text-only
-comparison.
+A unified diff can expose both values and unchanged context. Keep it out of shared logs. Formatting changes alone can produce a difference.
 
-------------------------------------------------------------------------
+---
 
-# Part 28 --- JSON Comparison
+# Part 28 — JSON Comparison
 
 ## 30. Better
 
-Compare semantic fields rather than formatting.
+The following offline Python exercise checks two explicit REDB fields against a fixed lab baseline. Reference 2 defines replication as a boolean and tlsMode as an enum. The replica_ssl mode does not require TLS for all application clients. Missing fields require investigation here because the exercise expects explicit settings. Evaluate effective defaults separately on the installed release.
 
-Example logic:
+Use only a parsed, identity-checked spec from the expected resource. The caller supplies UTC Unix seconds from a trusted clock. The 15-minute evidence lifetime is a lab choice. The exception map represents already approved records filtered to this resource, policy revision and exact deviation. Only the control name and result leave the evaluator.
 
-``` text
-desired.replication == actual.replication
-desired.persistence == actual.persistence
-desired.tls == actual.tls
+```python
+def audit(spec, observed_at, now, exceptions=None):
+    if type(now) is not int or now < 0:
+        raise ValueError("Invalid evaluation time")
+    fresh = type(observed_at) is int and 0 <= observed_at <= now <= observed_at + 900
+    rules = {"replication": (True, False),
+             "tlsMode": ("enabled", "disabled", "replica_ssl")}
+    results = {}
+    for field, allowed in rules.items():
+        value = spec.get(field) if type(spec) is dict else None
+        if not fresh or type(value) is not type(allowed[0]) or value not in allowed:
+            results[field] = "UNKNOWN"
+        elif value == allowed[0]:
+            results[field] = "PASS"
+        else:
+            expiry = exceptions.get(field) if type(exceptions) is dict else None
+            active = type(expiry) is int and now < expiry
+            results[field] = "EXCEPTION" if active else "FAIL"
+    return results
+
+sample = {"replication": True, "tlsMode": "replica_ssl"}
+print(audit(sample, 1000, 1100))
+# {'replication': 'PASS', 'tlsMode': 'FAIL'}
 ```
 
-------------------------------------------------------------------------
+UNKNOWN blocks an unconditional pass. EXCEPTION retains the mismatch for review. Neither permits the checker to modify Redis. A noncompliant declaration and a failed collection require different owners and actions.
 
-# Part 29 --- GitOps
+---
+
+# Part 29 — GitOps
 
 ## 31. Model
 
-``` text
-Git
- |
- v
-GitOps controller
- |
- v
-Kubernetes CR
- |
- v
-Redis Enterprise Operator
- |
- v
-Redis runtime
-```
+Compare three layers for each change.
 
-There are multiple reconciliation layers.
+| Comparison | Evidence | First action on mismatch |
+| --- | --- | --- |
+| Approved Git revision to rendered manifest | Versioned inputs and rendered fields | Check overlays and release selection |
+| Rendered manifest to live REDB | Admitted spec, UID and generation | Check admission, defaults and GitOps reconciliation |
+| Live REDB to Redis and client behavior | Operator status, events, shard health and endpoint probes | Check reconciliation errors, routing and actual service state |
 
-------------------------------------------------------------------------
+Record progress during a rollout. A bounded convergence window can prevent duplicate notifications. Keep security violations visible throughout.
 
-# Part 30 --- Nested Controllers
+---
+
+# Part 30 — Nested Controllers
 
 ## 32. Ownership
 
@@ -617,9 +606,9 @@ Redis Enterprise Operator owns supported generated resources/runtime reconciliat
 
 Avoid fighting controllers.
 
-------------------------------------------------------------------------
+---
 
-# Part 31 --- Manual Kubernetes Edits
+# Part 31 — Manual Kubernetes Edits
 
 ## 33. Risk
 
@@ -633,9 +622,9 @@ temporary
 
 Make changes through the supported owner.
 
-------------------------------------------------------------------------
+---
 
-# Part 32 --- Git Drift
+# Part 32 — Git Drift
 
 ## 34. Example
 
@@ -650,9 +639,9 @@ GitOps may revert it.
 This can be good or dangerous depending on whether the manual change was
 an emergency action.
 
-------------------------------------------------------------------------
+---
 
-# Part 33 --- Break-Glass
+# Part 33 — Break-Glass
 
 ## 35. Requirement
 
@@ -667,9 +656,9 @@ expiry
 reconciliation plan
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 34 --- Break-Glass Reconciliation
+# Part 34 — Break-Glass Reconciliation
 
 ## 36. After Incident
 
@@ -682,9 +671,9 @@ B. revert runtime to original desired state
 
 Do not leave silent drift.
 
-------------------------------------------------------------------------
+---
 
-# Part 35 --- IaC
+# Part 35 — IaC
 
 ## 37. Scope
 
@@ -701,20 +690,17 @@ load balancers
 
 depending on architecture.
 
-------------------------------------------------------------------------
+---
 
-# Part 36 --- Terraform Drift
+# Part 36 — Terraform Drift
 
 ## 38. Concept
 
-Use approved planning workflows to identify differences between IaC
-state/configuration and infrastructure.
+A normal Terraform plan compares configuration against refreshed state. A refresh-only plan proposes state and output updates for externally changed objects. Applying that plan can accept the observed changes into state without restoring the declared infrastructure. Review the normal plan before remediation. Protect plan files and state as sensitive artifacts.
 
-Do not automatically apply destructive changes without review.
+---
 
-------------------------------------------------------------------------
-
-# Part 37 --- Plan Review
+# Part 37 — Plan Review
 
 ## 39. Gate
 
@@ -729,9 +715,9 @@ replacement
 
 High-risk Redis dependencies require human review.
 
-------------------------------------------------------------------------
+---
 
-# Part 38 --- Policy as Code
+# Part 38 — Policy as Code
 
 ## 40. Goal
 
@@ -747,9 +733,9 @@ approved namespaces only
 required labels present
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 39 --- Admission Control
+# Part 39 — Admission Control
 
 ## 41. Kubernetes
 
@@ -758,9 +744,9 @@ before they reach runtime.
 
 Use organizationally approved tooling.
 
-------------------------------------------------------------------------
+---
 
-# Part 40 --- Policy Safety
+# Part 40 — Policy Safety
 
 ## 42. Warning
 
@@ -774,23 +760,17 @@ Operator reconciliation
 
 Test policy changes carefully.
 
-------------------------------------------------------------------------
+---
 
-# Part 41 --- Policy Rollout
+# Part 41 — Policy Rollout
 
 ## 43. Safer Pattern
 
-``` text
-audit mode
-warning mode
-enforcement
-```
+For Kubernetes ValidatingAdmissionPolicy, scope a binding to a disposable namespace and start with Audit. Check that audit events reach the intended sink. Use Warn for developer feedback and test Deny separately. Warn and Deny cannot appear together in one binding. Test create and update paths, Operator reconciliation and emergency recovery before expanding scope. Admission checks need a separate inventory scan for existing resources.
 
-where supported.
+---
 
-------------------------------------------------------------------------
-
-# Part 42 --- Required Labels
+# Part 42 — Required Labels
 
 ## 44. Governance
 
@@ -805,9 +785,9 @@ cost-center
 data-classification
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 43 --- Naming Standard
+# Part 43 — Naming Standard
 
 ## 45. Benefit
 
@@ -821,9 +801,9 @@ audit
 cost allocation
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 44 --- Environment Standard
+# Part 44 — Environment Standard
 
 ## 46. Example
 
@@ -837,9 +817,9 @@ dr
 
 Avoid ambiguous environment names.
 
-------------------------------------------------------------------------
+---
 
-# Part 45 --- Production Database Policy
+# Part 45 — Production Database Policy
 
 ## 47. Example Concept
 
@@ -855,24 +835,17 @@ capacity/SLO
 approved network exposure
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 46 --- TLS Compliance
+# Part 46 — TLS Compliance
 
 ## 48. Validate
 
-``` text
-TLS enabled where required
-approved protocol
-certificate valid
-trusted issuer
-hostname correct
-expiry monitored
-```
+Verify the effective endpoint from the intended client network with certificate verification enabled. Check the trust chain, hostname against subject alternative names, validity dates and negotiated protocol. Check client-certificate requirements separately. In an isolated lab verify that a TLS-required endpoint rejects plaintext without sending any credentials. Never weaken client verification to clear an alert.
 
-------------------------------------------------------------------------
+---
 
-# Part 47 --- Certificate Expiry
+# Part 47 — Certificate Expiry
 
 ## 49. Automation
 
@@ -880,9 +853,9 @@ Alert well before expiry.
 
 Do not discover certificate expiry through application outage.
 
-------------------------------------------------------------------------
+---
 
-# Part 48 --- Certificate Inventory
+# Part 48 — Certificate Inventory
 
 ## 50. Record
 
@@ -896,9 +869,9 @@ owner
 rotation method
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 49 --- Secret Compliance
+# Part 49 — Secret Compliance
 
 ## 51. Validate
 
@@ -910,9 +883,9 @@ no plaintext Git
 no plaintext documentation
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 50 --- Secret Drift
+# Part 50 — Secret Drift
 
 ## 52. Pattern
 
@@ -920,9 +893,9 @@ Application may use old credential while platform expects new one.
 
 Rotation compliance must validate consumers.
 
-------------------------------------------------------------------------
+---
 
-# Part 51 --- ACL Baseline
+# Part 51 — ACL Baseline
 
 ## 53. Principle
 
@@ -939,9 +912,9 @@ owner
 expiry where temporary
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 52 --- ACL Drift
+# Part 52 — ACL Drift
 
 ## 54. Examples
 
@@ -952,9 +925,9 @@ temporary account never removed
 admin privilege granted
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 53 --- Privileged Access
+# Part 53 — Privileged Access
 
 ## 55. Audit
 
@@ -970,9 +943,9 @@ result
 
 according to security policy.
 
-------------------------------------------------------------------------
+---
 
-# Part 54 --- Network Exposure
+# Part 54 — Network Exposure
 
 ## 56. Baseline
 
@@ -987,32 +960,25 @@ NetworkPolicy
 firewall
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 55 --- Public Exposure Drift
+# Part 55 — Public Exposure Drift
 
 ## 57. Critical
 
 Unexpected public exposure should be treated as critical security drift.
 
-------------------------------------------------------------------------
+---
 
-# Part 56 --- NetworkPolicy Drift
+# Part 56 — NetworkPolicy Drift
 
 ## 58. Kubernetes
 
-Detect:
+Identify the pods selected by each policy and determine ingress and egress isolation separately. Kubernetes NetworkPolicy allows are additive. A second policy can widen access despite a default-deny policy. Confirm that the network plugin enforces policy and use approved positive and negative connectivity checks from test workloads. Review external firewalls and load balancers separately.
 
-``` text
-policy removed
-selector changed
-allow widened
-default-deny removed
-```
+---
 
-------------------------------------------------------------------------
-
-# Part 57 --- Firewall Drift
+# Part 57 — Firewall Drift
 
 ## 59. Cloud
 
@@ -1027,9 +993,9 @@ direction
 
 with runtime.
 
-------------------------------------------------------------------------
+---
 
-# Part 58 --- Replication Compliance
+# Part 58 — Replication Compliance
 
 ## 60. Validate
 
@@ -1043,9 +1009,9 @@ failure-domain placement
 
 Configuration alone is not enough.
 
-------------------------------------------------------------------------
+---
 
-# Part 59 --- Persistence Compliance
+# Part 59 — Persistence Compliance
 
 ## 61. Validate
 
@@ -1053,9 +1019,9 @@ Persistence should match data classification.
 
 A cache and durable workflow state may require different controls.
 
-------------------------------------------------------------------------
+---
 
-# Part 60 --- Backup Compliance
+# Part 60 — Backup Compliance
 
 ## 62. Validate
 
@@ -1068,9 +1034,9 @@ encryption
 restore evidence
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 61 --- Backup Configured vs Working
+# Part 61 — Backup Configured vs Working
 
 ## 63. Important
 
@@ -1082,9 +1048,9 @@ backup.enabled = true
 
 Also validate recent successful execution.
 
-------------------------------------------------------------------------
+---
 
-# Part 62 --- Restore Compliance
+# Part 62 — Restore Compliance
 
 ## 64. Evidence
 
@@ -1099,25 +1065,25 @@ data validation
 owner
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 63 --- RPO Compliance
+# Part 63 — RPO Compliance
 
 ## 65. Validate
 
-Measured backup/replication behavior should meet declared RPO.
+Measure the gap between the simulated loss time and the latest verified recoverable write. If the incident is at 12:00 UTC and the newest recovered marker is 11:37 UTC, the observed gap is 23 minutes. This misses a 15-minute recovery point objective. Record marker frequency and clock uncertainty. Backup completion time alone cannot identify the data cutoff.
 
-------------------------------------------------------------------------
+---
 
-# Part 64 --- RTO Compliance
+# Part 64 — RTO Compliance
 
 ## 66. Validate
 
-Restore/failover exercises should demonstrate achievable RTO.
+Start the recovery clock at the service interruption defined in the drill. Stop when the application meets its agreed correctness and service checks. Include detection, decisions, restore or promotion, routing and client recovery. A 12:00 UTC interruption with verified service at 12:42 takes 42 minutes and meets a 60-minute recovery time objective even though the preceding RPO example fails.
 
-------------------------------------------------------------------------
+---
 
-# Part 65 --- DR Compliance
+# Part 65 — DR Compliance
 
 ## 67. Validate
 
@@ -1129,9 +1095,9 @@ runbook current
 last drill successful
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 66 --- Active-Active Compliance
+# Part 66 — Active-Active Compliance
 
 ## 68. Validate
 
@@ -1147,9 +1113,9 @@ capacity
 application routing
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 67 --- Version Compliance
+# Part 67 — Version Compliance
 
 ## 69. Inventory
 
@@ -1165,9 +1131,9 @@ capabilities/modules
 
 against approved/support matrix.
 
-------------------------------------------------------------------------
+---
 
-# Part 68 --- Unsupported Version
+# Part 68 — Unsupported Version
 
 ## 70. Risk
 
@@ -1182,9 +1148,9 @@ compatibility
 
 risk.
 
-------------------------------------------------------------------------
+---
 
-# Part 69 --- Upgrade Compliance
+# Part 69 — Upgrade Compliance
 
 ## 71. Record
 
@@ -1196,9 +1162,9 @@ planned date
 owner
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 70 --- Client Compliance
+# Part 70 — Client Compliance
 
 ## 72. Validate
 
@@ -1212,9 +1178,9 @@ pooling
 retry/backoff/jitter
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 71 --- Timeout Drift
+# Part 71 — Timeout Drift
 
 ## 73. Example
 
@@ -1228,9 +1194,9 @@ masking incidents and increasing request pile-up.
 
 Client configuration governance matters.
 
-------------------------------------------------------------------------
+---
 
-# Part 72 --- Capacity Compliance
+# Part 72 — Capacity Compliance
 
 ## 74. Validate
 
@@ -1242,18 +1208,18 @@ failure capacity
 growth forecast
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 73 --- Memory Limit Drift
+# Part 73 — Memory Limit Drift
 
 ## 75. Risk
 
 Increasing database memory without cluster capacity review can reduce
 failure headroom.
 
-------------------------------------------------------------------------
+---
 
-# Part 74 --- Eviction Policy Drift
+# Part 74 — Eviction Policy Drift
 
 ## 76. Risk
 
@@ -1261,9 +1227,9 @@ Changing eviction policy can alter application semantics.
 
 Treat as behavior change, not cosmetic config.
 
-------------------------------------------------------------------------
+---
 
-# Part 75 --- TTL Policy Compliance
+# Part 75 — TTL Policy Compliance
 
 ## 77. Application
 
@@ -1271,9 +1237,9 @@ Some namespaces may require TTL.
 
 Detect unbounded key growth where policy expects expiration.
 
-------------------------------------------------------------------------
+---
 
-# Part 76 --- Observability Compliance
+# Part 76 — Observability Compliance
 
 ## 78. Validate
 
@@ -1285,9 +1251,9 @@ synthetic probes healthy
 dashboard ownership
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 77 --- Alert Drift
+# Part 77 — Alert Drift
 
 ## 79. Examples
 
@@ -1297,9 +1263,9 @@ threshold widened
 notification route removed
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 78 --- Audit Evidence
+# Part 78 — Audit Evidence
 
 ## 80. Evidence Should Answer
 
@@ -1314,9 +1280,9 @@ pass/fail?
 exception?
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 79 --- Evidence Freshness
+# Part 79 — Evidence Freshness
 
 ## 81. Important
 
@@ -1324,9 +1290,9 @@ A six-month-old screenshot does not prove today's configuration.
 
 Automate evidence where possible.
 
-------------------------------------------------------------------------
+---
 
-# Part 80 --- Screenshots vs Structured Evidence
+# Part 80 — Screenshots vs Structured Evidence
 
 ## 82. Prefer
 
@@ -1342,9 +1308,9 @@ audit
 Screenshots can supplement but should not be the primary control
 mechanism.
 
-------------------------------------------------------------------------
+---
 
-# Part 81 --- Evidence Security
+# Part 81 — Evidence Security
 
 ## 83. Redact
 
@@ -1359,28 +1325,19 @@ sensitive connection strings
 
 in audit artifacts.
 
-------------------------------------------------------------------------
+---
 
-# Part 82 --- Audit Trail
+# Part 82 — Audit Trail
 
 ## 84. Preserve
 
-For significant changes:
+Correlate Git approvals and deployment IDs with Kubernetes API audit records, Operator events and Redis cluster logs. A controller service account identifies the API caller. Trace the initiating human through the deployment system. Redis database command and connection auditing covers a different activity stream. Verify which sources are enabled and retained before claiming coverage.
 
-``` text
-request
-approval
-actor
-timestamp
-before
-after
-validation
-rollback
-```
+Prefer metadata-level Kubernetes auditing for sensitive resources. Request and response bodies can contain credentials. Restrict log readers, protect stored evidence from alteration and test delivery with an authorized lab event. Missing logs mean attribution is incomplete.
 
-------------------------------------------------------------------------
+---
 
-# Part 83 --- Change Correlation
+# Part 83 — Change Correlation
 
 ## 85. Incident Use
 
@@ -1392,9 +1349,9 @@ what changed?
 
 A reliable audit trail reduces time to answer.
 
-------------------------------------------------------------------------
+---
 
-# Part 84 --- Drift Detection Frequency
+# Part 84 — Drift Detection Frequency
 
 ## 86. Risk Based
 
@@ -1402,9 +1359,9 @@ Critical controls may require near-real-time or frequent checking.
 
 Lower-risk configuration can be checked less often.
 
-------------------------------------------------------------------------
+---
 
-# Part 85 --- Event-Driven Detection
+# Part 85 — Event-Driven Detection
 
 ## 87. Better for Some Controls
 
@@ -1419,9 +1376,9 @@ upgrade
 
 in addition to scheduled scans.
 
-------------------------------------------------------------------------
+---
 
-# Part 86 --- Drift Alert
+# Part 86 — Drift Alert
 
 ## 88. Include
 
@@ -1435,9 +1392,9 @@ owner
 change evidence
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 87 --- Alert Noise
+# Part 87 — Alert Noise
 
 ## 89. Avoid
 
@@ -1445,9 +1402,9 @@ Do not alert on every harmless dynamic field.
 
 Noise causes critical drift to be ignored.
 
-------------------------------------------------------------------------
+---
 
-# Part 88 --- Drift Suppression
+# Part 88 — Drift Suppression
 
 ## 90. Controlled
 
@@ -1460,9 +1417,9 @@ expiry
 ticket
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 89 --- Exception Management
+# Part 89 — Exception Management
 
 ## 91. Required Fields
 
@@ -1478,9 +1435,9 @@ expiry
 review date
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 90 --- Permanent Exceptions
+# Part 90 — Permanent Exceptions
 
 ## 92. Avoid
 
@@ -1488,24 +1445,17 @@ Exceptions should not silently become permanent architecture.
 
 Require periodic review.
 
-------------------------------------------------------------------------
+---
 
-# Part 91 --- Expiring Exception
+# Part 91 — Expiring Exception
 
 ## 93. Automation
 
-Alert before exception expiry.
+Match exception scope, deviation, approval, start time, expiration and compensating control before passing an exception to section 30. Use UTC. At the expiry instant the exception is inactive. Reopen outstanding drift and notify the owner. A renewal needs a new approval. Preserve the original record.
 
-Then:
+---
 
-``` text
-remediate
-renew with approval
-```
-
-------------------------------------------------------------------------
-
-# Part 92 --- Compensating Control
+# Part 92 — Compensating Control
 
 ## 94. Example
 
@@ -1514,9 +1464,9 @@ compensating control may reduce risk.
 
 Document it explicitly.
 
-------------------------------------------------------------------------
+---
 
-# Part 93 --- Auto-Remediation
+# Part 93 — Auto-Remediation
 
 ## 95. Caution
 
@@ -1524,25 +1474,17 @@ Detection is easier than safe remediation.
 
 Do not automatically "fix" every Redis configuration difference.
 
-------------------------------------------------------------------------
+---
 
-# Part 94 --- Safe Auto-Remediation Candidates
+# Part 94 — Safe Auto-Remediation Candidates
 
 ## 96. Examples
 
-Potential low-risk candidates:
+Even a label can change routing, admission or NetworkPolicy selection. Automate a correction only after checking dependencies, ownership and approval. Re-read the resource and verify its UID and revision immediately before changing it. Stop on conflict, cap retries and validate the intended effect. Route unrecognized changes to a human.
 
-``` text
-required metadata labels
-non-disruptive monitoring config
-known-safe policy metadata
-```
+---
 
-depending on environment.
-
-------------------------------------------------------------------------
-
-# Part 95 --- High-Risk Auto-Remediation
+# Part 95 — High-Risk Auto-Remediation
 
 ## 97. Avoid Blindly
 
@@ -1559,9 +1501,9 @@ certificate replacement
 
 require careful workflow.
 
-------------------------------------------------------------------------
+---
 
-# Part 96 --- Remediation Gate
+# Part 96 — Remediation Gate
 
 ## 98. Require
 
@@ -1574,9 +1516,9 @@ maintenance requirement
 validation
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 97 --- Reconciliation Loop
+# Part 97 — Reconciliation Loop
 
 ## 99. Concept
 
@@ -1589,9 +1531,9 @@ validate
 close
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 98 --- Drift SLO
+# Part 98 — Drift SLO
 
 ## 100. Example
 
@@ -1606,28 +1548,17 @@ exception review time
 
 according to organizational risk.
 
-------------------------------------------------------------------------
+---
 
-# Part 99 --- Compliance Score
+# Part 99 — Compliance Score
 
 ## 101. Caution
 
-A single percentage can hide critical failures.
+Reconcile all expected checks. For 100 applicable controls with 94 passes, one critical failure, two active exceptions and three unknowns, report 94% passing and 97% assessed if exceptions have fresh evidence. Surface the critical failure separately. Missing results stay in the denominator. A pass rate alone cannot establish compliance.
 
-Example:
+---
 
-``` text
-99 controls pass
-1 critical TLS control fails
-```
-
-"99% compliant" is misleading.
-
-Always show severity.
-
-------------------------------------------------------------------------
-
-# Part 100 --- Dashboard
+# Part 100 — Dashboard
 
 ## 102. Views
 
@@ -1643,9 +1574,9 @@ DR-test age
 ownership gaps
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 101 --- Environment Comparison
+# Part 101 — Environment Comparison
 
 ## 103. Useful
 
@@ -1661,9 +1592,9 @@ for required parity.
 
 But intentional differences should be documented.
 
-------------------------------------------------------------------------
+---
 
-# Part 102 --- Parity Drift
+# Part 102 — Parity Drift
 
 ## 104. Example
 
@@ -1672,9 +1603,9 @@ configuration.
 
 This can invalidate preproduction testing.
 
-------------------------------------------------------------------------
+---
 
-# Part 103 --- Golden Configuration
+# Part 103 — Golden Configuration
 
 ## 105. Pattern
 
@@ -1689,9 +1620,9 @@ nonproduction-cache
 active-active-tier1
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 104 --- Golden Manifest
+# Part 104 — Golden Manifest
 
 ## 106. Kubernetes
 
@@ -1707,54 +1638,61 @@ resource policy
 
 Exact CRD fields must match deployed Operator version.
 
-------------------------------------------------------------------------
+---
 
-# Part 105 --- Server-Side Dry Run
+# Part 105 — Server-Side Dry Run
 
 ## 107. Kubernetes
 
-Where supported:
+Run section 109 first. Use a reviewed, non-secret REDB manifest named redb-lab.yaml scoped to the disposable namespace redis-lab. Confirm the current context, namespace and authorization. A namespace flag cannot constrain a cluster-scoped object. Exclude Secrets and unrelated resources.
 
-``` bash
-kubectl apply --dry-run=server -f <manifest>
+```bash
+kubectl --namespace=redis-lab apply --server-side --dry-run=server -f redb-lab.yaml
 ```
 
-This can validate against API/admission without persisting the object.
+This submits the request to the API server without persisting the proposed object. Admission and field ownership can affect the result. It does not run the Operator to convergence or test application traffic.
 
-------------------------------------------------------------------------
+---
 
-# Part 106 --- kubectl diff
+# Part 106 — kubectl diff
 
 ## 108. Kubernetes
 
-Where appropriate:
+Use the same apply mode as the preview. Run in a private lab shell with a reviewed diff tool and sanitized live and proposed objects. The output may include existing fields absent from the submitted file.
 
-``` bash
-kubectl diff -f <manifest>
+```bash
+rc=0
+kubectl --namespace=redis-lab diff --server-side -f redb-lab.yaml || rc=$?
+case "$rc" in
+  0) echo "No proposed difference" ;;
+  1) echo "Review proposed changes" ;;
+  *) echo "Comparison failed" >&2 ;;
+esac
+exit "$rc"
 ```
 
-Review proposed differences before apply.
+Run this block as a standalone Bash script. Exit 1 signals a difference, while values above 1 signal errors. Neither authorizes an apply. Even a preview may require create or patch permissions. Keep those permissions separate from a read-only evidence collector.
 
-------------------------------------------------------------------------
+---
 
-# Part 107 --- Schema Discovery
+# Part 107 — Schema Discovery
 
 ## 109. Before Policy
 
-Use:
+Discover the installed API group and served schema in the approved lab context. These examples assume the app.redislabs.com group. Stop if discovery differs and select the version used by the manifest.
 
-``` bash
-kubectl api-resources
-kubectl explain <resource>
+```bash
+kubectl config current-context
+kubectl api-resources --api-group=app.redislabs.com
+kubectl explain redisenterprisedatabases.spec.replication --api-version=app.redislabs.com/v1alpha1
+kubectl explain redisenterprisedatabases.spec.tlsMode --api-version=app.redislabs.com/v1alpha1
 ```
 
-against the actual cluster.
+Confirm field types and supported enum values in the matching Operator reference. An unavailable schema is a collection gap.
 
-Do not write compliance logic against guessed CRD fields.
+---
 
-------------------------------------------------------------------------
-
-# Part 108 --- CRD Version Drift
+# Part 108 — CRD Version Drift
 
 ## 110. Risk
 
@@ -1769,9 +1707,9 @@ status
 
 Update compliance logic accordingly.
 
-------------------------------------------------------------------------
+---
 
-# Part 109 --- Default Drift
+# Part 109 — Default Drift
 
 ## 111. Subtle
 
@@ -1780,9 +1718,9 @@ change.
 
 For critical settings, prefer explicit configuration where supported.
 
-------------------------------------------------------------------------
+---
 
-# Part 110 --- Configuration Backup
+# Part 110 — Configuration Backup
 
 ## 112. Recovery
 
@@ -1798,9 +1736,9 @@ non-secret inventory
 
 Configuration recovery is part of DR.
 
-------------------------------------------------------------------------
+---
 
-# Part 111 --- Secrets Recovery
+# Part 111 — Secrets Recovery
 
 ## 113. Separate
 
@@ -1809,9 +1747,9 @@ system.
 
 Do not solve configuration backup by exporting plaintext secrets.
 
-------------------------------------------------------------------------
+---
 
-# Part 112 --- Compliance During Incident
+# Part 112 — Compliance During Incident
 
 ## 114. Priority
 
@@ -1827,9 +1765,9 @@ review
 reconcile
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 113 --- Lab Namespace
+# Part 113 — Lab Namespace
 
 ## 115. Scope
 
@@ -1843,77 +1781,55 @@ for Redis synthetic keys.
 
 Do not test policy enforcement on shared production.
 
-------------------------------------------------------------------------
+---
 
-# Part 114 --- Lab 1: Desired-State Inventory
+# Part 114 — Lab 1: Desired-State Inventory
 
 ## 116. Exercise
 
-Create a table:
+| Resource | Field | Expected | Authority | Severity |
+| --- | --- | --- | --- | --- |
+| REDB | spec.replication | true | Approved Git revision | Critical |
+| REDB | spec.tlsMode | enabled | Approved Git revision | Critical |
+| Backup | Retention | Service policy | Backup owner | High |
 
-  Resource   Field         Desired        Source of Truth   Severity
-  ---------- ------------- -------------- ----------------- ----------
-  REDB       replication   enabled        Git               Critical
-  REDB       TLS           required       Git               Critical
-  Backup     retention     policy value   platform policy   High
+Confirm the deployed schema and capture the resource UID before comparing.
 
-Use your actual supported schema.
+---
 
-------------------------------------------------------------------------
-
-# Part 115 --- Lab 2: Normalize Runtime State
+# Part 115 — Lab 2: Normalize Runtime State
 
 ## 117. Exercise
 
-Export a non-secret test configuration.
+Using the section 30 fixture, add a synthetic annotation and a status timestamp outside spec. Pass only spec to the checker. Verify that the result stays unchanged. Retain the collection timestamp for freshness checking.
 
-Remove:
+---
 
-``` text
-status
-timestamps
-generated IDs
-```
-
-Create stable comparison output.
-
-------------------------------------------------------------------------
-
-# Part 116 --- Lab 3: Detect Drift
+# Part 116 — Lab 3: Detect Drift
 
 ## 118. Exercise
 
-In nonproduction, change a harmless governed test field.
+Set tlsMode to enabled in a copy of the sample and expect two passes. Remove replication and expect UNKNOWN. Set replication to false and expect FAIL. With an approved exception expiring at 1200, evaluate at 1199 and 1200 using collection time 1000. Expect EXCEPTION followed by FAIL.
 
-Run comparison.
+---
 
-Expected:
-
-``` text
-desired != runtime
-```
-
-with resource/field identified.
-
-------------------------------------------------------------------------
-
-# Part 117 --- Lab 4: GitOps Reconciliation
+# Part 117 — Lab 4: GitOps Reconciliation
 
 ## 119. Exercise
 
 In a disposable environment:
 
-1.  define test resource in Git;
-2.  reconcile;
-3.  make an approved temporary manual change;
-4.  observe controller behavior;
+1.  define test resource in Git.
+2.  reconcile.
+3.  make an approved temporary manual change.
+4.  observe controller behavior.
 5.  restore source of truth.
 
 Document ownership.
 
-------------------------------------------------------------------------
+---
 
-# Part 118 --- Lab 5: Policy Audit
+# Part 118 — Lab 5: Policy Audit
 
 ## 120. Exercise
 
@@ -1926,9 +1842,9 @@ required environment label
 
 Validate compliant/noncompliant manifests.
 
-------------------------------------------------------------------------
+---
 
-# Part 119 --- Lab 6: TLS Evidence
+# Part 119 — Lab 6: TLS Evidence
 
 ## 121. Exercise
 
@@ -1943,9 +1859,9 @@ TLS status
 
 Create expiry alert threshold per organizational policy.
 
-------------------------------------------------------------------------
+---
 
-# Part 120 --- Lab 7: Backup Compliance
+# Part 120 — Lab 7: Backup Compliance
 
 ## 122. Exercise
 
@@ -1960,9 +1876,9 @@ last restore test
 
 Identify whether configuration and execution both pass.
 
-------------------------------------------------------------------------
+---
 
-# Part 121 --- Lab 8: Exception Workflow
+# Part 121 — Lab 8: Exception Workflow
 
 ## 123. Exercise
 
@@ -1979,9 +1895,9 @@ expiry
 
 Then test expiry notification.
 
-------------------------------------------------------------------------
+---
 
-# Part 122 --- Lab 9: Drift Alert
+# Part 122 — Lab 9: Drift Alert
 
 ## 124. Exercise
 
@@ -1996,9 +1912,9 @@ owner
 
 Ensure it contains no secret.
 
-------------------------------------------------------------------------
+---
 
-# Part 123 --- Lab 10: Remediation Gate
+# Part 123 — Lab 10: Remediation Gate
 
 ## 125. Exercise
 
@@ -2013,9 +1929,9 @@ accepted exception
 
 Explain why.
 
-------------------------------------------------------------------------
+---
 
-# Part 124 --- Failure Scenario 1: Replication Disabled
+# Part 124 — Failure Scenario 1: Replication Disabled
 
 ## 126. Tabletop
 
@@ -2031,9 +1947,9 @@ safe remediation
 HA validation
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 125 --- Failure Scenario 2: TLS Disabled
+# Part 125 — Failure Scenario 2: TLS Disabled
 
 ## 127. Tabletop
 
@@ -2041,9 +1957,9 @@ Treat as critical security drift.
 
 Validate escalation and remediation workflow.
 
-------------------------------------------------------------------------
+---
 
-# Part 126 --- Failure Scenario 3: Backup Enabled but Failing
+# Part 126 — Failure Scenario 3: Backup Enabled but Failing
 
 ## 128. Test/Tabletop
 
@@ -2053,9 +1969,9 @@ Execution says noncompliant.
 
 Ensure compliance engine checks operational success.
 
-------------------------------------------------------------------------
+---
 
-# Part 127 --- Failure Scenario 4: Direct Kubernetes Edit
+# Part 127 — Failure Scenario 4: Direct Kubernetes Edit
 
 ## 129. Test
 
@@ -2065,9 +1981,9 @@ Observe GitOps reconciliation.
 
 Document why multiple writers are risky.
 
-------------------------------------------------------------------------
+---
 
-# Part 128 --- Failure Scenario 5: Policy Blocks Operator
+# Part 128 — Failure Scenario 5: Policy Blocks Operator
 
 ## 130. Tabletop
 
@@ -2081,39 +1997,34 @@ use approved exception/rollback
 restore reconciliation
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 129 --- Failure Scenario 6: Expired Certificate
+# Part 129 — Failure Scenario 6: Expired Certificate
 
 ## 131. Tabletop
 
 Validate certificate inventory and pre-expiry alert would detect risk
 before outage.
 
-------------------------------------------------------------------------
+---
 
-# Part 130 --- Failure Scenario 7: ACL Privilege Widening
+# Part 130 — Failure Scenario 7: ACL Privilege Widening
 
 ## 132. Test/Tabletop
 
-Detect wildcard privilege introduced to a test identity.
+Use a synthetic policy diff that introduces wildcard permissions. Verify that review flags the affected identity and scope without granting new access.
 
-Validate security escalation.
+---
 
-------------------------------------------------------------------------
-
-# Part 131 --- Failure Scenario 8: Memory Allocation Drift
+# Part 131 — Failure Scenario 8: Memory Allocation Drift
 
 ## 133. Test/Tabletop
 
-Increase test database allocation.
+Model a proposed allocation increase in an offline fixture. Check the projected failure headroom and route to capacity review. Leave the running database unchanged.
 
-Validate capacity review is required before accepting desired-state
-change.
+---
 
-------------------------------------------------------------------------
-
-# Part 132 --- Failure Scenario 9: Stale Exception
+# Part 132 — Failure Scenario 9: Stale Exception
 
 ## 134. Test
 
@@ -2121,9 +2032,9 @@ Allow an exception to reach simulated expiry.
 
 Ensure it becomes actionable rather than silently permanent.
 
-------------------------------------------------------------------------
+---
 
-# Part 133 --- Failure Scenario 10: Auto-Remediation Causes Risk
+# Part 133 — Failure Scenario 10: Auto-Remediation Causes Risk
 
 ## 135. Tabletop
 
@@ -2132,47 +2043,31 @@ configuration.
 
 Show why high-risk changes require remediation gates.
 
-------------------------------------------------------------------------
+---
 
-# Part 134 --- Troubleshooting Matrix
+# Part 134 — Troubleshooting Matrix
 
 ## 136. Common Problems
 
-  -----------------------------------------------------------------------
-  Symptom                             Investigate
-  ----------------------------------- -----------------------------------
-  Git differs from cluster            manual edit/reconciliation failure
+| Symptom | Investigate |
+| --- | --- |
+| Git differs from live CR | Rendered revision, admission and emergency changes |
+| Live CR differs from runtime | Operator status, events and rollout progress |
+| Repeated drift | Multiple writers and competing controllers |
+| False positive | API defaults, units and ordering |
+| TLS check fails | Endpoint identity, expiry and trust |
+| Enabled backup fails audit | Recovery point, job history and restore evidence |
+| Deployment blocked | Admission binding, schema and version |
+| Exception never closes | Scope, expiry and accountable owner |
+| Unsupported version | Support matrix and upgrade path |
+| Remediation reverts | Field ownership and source reconciliation |
 
-  cluster differs from Redis runtime  Operator/reconciliation/product
-                                      state
+---
 
-  repeated drift                      multiple writers/wrong source of
-                                      truth
-
-  false-positive drift                dynamic/default
-                                      fields/normalization
-
-  TLS compliance failure              cert/config/trust/endpoint
-
-  backup appears enabled but audit    execution/last success/restore
-  fails                               evidence
-
-  policy blocks deployment            admission rule/schema/version
-
-  exception never closes              missing expiry/owner/governance
-
-  unsupported version detected        lifecycle/upgrade planning
-
-  remediation keeps reverting         wrong ownership/controller conflict
-  -----------------------------------------------------------------------
-
-------------------------------------------------------------------------
-
-# Part 135 --- Runbook 1: Critical Configuration Drift
+# Part 135 — Runbook 1: Critical Configuration Drift
 
 ## 137. Procedure
 
-``` text
 1. identify resource/field.
 2. verify desired state.
 3. determine actor/change.
@@ -2181,15 +2076,13 @@ Show why high-risk changes require remediation gates.
 6. remediate through correct owner.
 7. validate runtime.
 8. preserve audit evidence.
-```
 
-------------------------------------------------------------------------
+---
 
-# Part 136 --- Runbook 2: GitOps Drift
+# Part 136 — Runbook 2: GitOps Drift
 
 ## 138. Procedure
 
-``` text
 1. compare Git and cluster CR.
 2. identify last approved change.
 3. identify manual/break-glass change.
@@ -2198,15 +2091,13 @@ Show why high-risk changes require remediation gates.
 6. allow supported reconciliation.
 7. validate Redis behavior.
 8. close drift record.
-```
 
-------------------------------------------------------------------------
+---
 
-# Part 137 --- Runbook 3: TLS / Certificate Compliance
+# Part 137 — Runbook 3: TLS / Certificate Compliance
 
 ## 139. Procedure
 
-``` text
 1. identify affected endpoint.
 2. inspect TLS configuration.
 3. inspect certificate issuer/expiry.
@@ -2215,15 +2106,13 @@ Show why high-risk changes require remediation gates.
 6. validate clients.
 7. verify expiry monitoring.
 8. preserve evidence.
-```
 
-------------------------------------------------------------------------
+---
 
-# Part 138 --- Runbook 4: ACL Drift
+# Part 138 — Runbook 4: ACL Drift
 
 ## 140. Procedure
 
-``` text
 1. identify identity.
 2. compare approved permissions.
 3. identify privilege change.
@@ -2232,15 +2121,13 @@ Show why high-risk changes require remediation gates.
 6. validate application.
 7. rotate credentials if required.
 8. document change.
-```
 
-------------------------------------------------------------------------
+---
 
-# Part 139 --- Runbook 5: Backup Compliance Failure
+# Part 139 — Runbook 5: Backup Compliance Failure
 
 ## 141. Procedure
 
-``` text
 1. identify failed control.
 2. inspect backup configuration.
 3. inspect last successful execution.
@@ -2249,15 +2136,13 @@ Show why high-risk changes require remediation gates.
 6. perform validation/restore test as required.
 7. confirm RPO.
 8. preserve evidence.
-```
 
-------------------------------------------------------------------------
+---
 
-# Part 140 --- Runbook 6: Policy Blocks Redis Operation
+# Part 140 — Runbook 6: Policy Blocks Redis Operation
 
 ## 142. Procedure
 
-``` text
 1. identify admission/policy denial.
 2. identify affected Operator/resource.
 3. assess urgency.
@@ -2266,15 +2151,13 @@ Show why high-risk changes require remediation gates.
 6. correct policy.
 7. test in audit mode.
 8. re-enable enforcement safely.
-```
 
-------------------------------------------------------------------------
+---
 
-# Part 141 --- Runbook 7: Unsupported Version
+# Part 141 — Runbook 7: Unsupported Version
 
 ## 143. Procedure
 
-``` text
 1. confirm deployed version.
 2. confirm support status.
 3. identify dependencies.
@@ -2283,15 +2166,13 @@ Show why high-risk changes require remediation gates.
 6. test.
 7. upgrade with rollback/recovery plan.
 8. update compliance baseline.
-```
 
-------------------------------------------------------------------------
+---
 
-# Part 142 --- Runbook 8: Expired Exception
+# Part 142 — Runbook 8: Expired Exception
 
 ## 144. Procedure
 
-``` text
 1. identify exception/control.
 2. contact owner.
 3. reassess risk.
@@ -2300,11 +2181,10 @@ Show why high-risk changes require remediation gates.
 6. update compensating control.
 7. set new expiry.
 8. preserve audit evidence.
-```
 
-------------------------------------------------------------------------
+---
 
-# Part 143 --- Baseline Template
+# Part 143 — Baseline Template
 
 ## 145. Record
 
@@ -2320,9 +2200,9 @@ Validation method:
 Remediation owner:
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 144 --- Drift Record Template
+# Part 144 — Drift Record Template
 
 ## 146. Record
 
@@ -2342,9 +2222,9 @@ Validated:
 Closed:
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 145 --- Exception Template
+# Part 145 — Exception Template
 
 ## 147. Record
 
@@ -2362,9 +2242,9 @@ Review date:
 Remediation plan:
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 146 --- Audit Evidence Template
+# Part 146 — Audit Evidence Template
 
 ## 148. Record
 
@@ -2383,56 +2263,56 @@ Exception:
 Reviewer:
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 147 --- Production Acceptance
+# Part 147 — Production Acceptance
 
 ## 149. Desired State
 
--   [ ] authoritative source defined for governed configuration;
--   [ ] cluster baseline documented;
--   [ ] database baseline documented;
--   [ ] security baseline documented;
--   [ ] backup/DR baseline documented;
--   [ ] Kubernetes baseline documented;
+-   [ ] authoritative source defined for governed configuration.
+-   [ ] cluster baseline documented.
+-   [ ] database baseline documented.
+-   [ ] security baseline documented.
+-   [ ] backup/DR baseline documented.
+-   [ ] Kubernetes baseline documented.
 -   [ ] client baseline documented where required.
 
 ## 150. Detection
 
--   [ ] runtime state can be collected safely;
--   [ ] secrets are redacted;
--   [ ] dynamic fields normalized;
--   [ ] semantic drift comparison implemented;
--   [ ] drift severity defined;
--   [ ] critical drift alerting implemented;
+-   [ ] runtime state can be collected safely.
+-   [ ] secrets are redacted.
+-   [ ] dynamic fields normalized.
+-   [ ] semantic drift comparison implemented.
+-   [ ] drift severity defined.
+-   [ ] critical drift alerting implemented.
 -   [ ] false-positive suppression governed.
 
 ## 151. Security / Resilience
 
--   [ ] TLS compliance checked;
--   [ ] certificate expiry monitored;
--   [ ] ACL compliance checked;
--   [ ] network exposure checked;
--   [ ] replication health checked;
--   [ ] persistence classification checked;
--   [ ] backup success checked;
--   [ ] restore evidence checked;
--   [ ] DR test age checked;
+-   [ ] TLS compliance checked.
+-   [ ] certificate expiry monitored.
+-   [ ] ACL compliance checked.
+-   [ ] network exposure checked.
+-   [ ] replication health checked.
+-   [ ] persistence classification checked.
+-   [ ] backup success checked.
+-   [ ] restore evidence checked.
+-   [ ] DR test age checked.
 -   [ ] version support checked.
 
 ## 152. Governance
 
--   [ ] break-glass process documented;
--   [ ] exceptions have owner/expiry;
--   [ ] auto-remediation risk classified;
--   [ ] high-risk remediation requires review;
--   [ ] audit evidence retained;
--   [ ] policy changes tested before enforcement;
--   [ ] ten failure scenarios completed;
--   [ ] eight runbooks reviewed;
+-   [ ] break-glass process documented.
+-   [ ] exceptions have owner/expiry.
+-   [ ] auto-remediation risk classified.
+-   [ ] high-risk remediation requires review.
+-   [ ] audit evidence retained.
+-   [ ] policy changes tested before enforcement.
+-   [ ] ten failure scenarios completed.
+-   [ ] eight runbooks reviewed.
 -   [ ] production acceptance completed.
 
-------------------------------------------------------------------------
+---
 
 # 153. Knowledge Validation
 
@@ -2468,7 +2348,7 @@ Reviewer:
 30. What must pass before Redis configuration governance is
     production-ready?
 
-------------------------------------------------------------------------
+---
 
 # 154. Hands-On Acceptance Checklist
 
@@ -2501,61 +2381,13 @@ Reviewer:
 -   [ ] Completed eight runbooks.
 -   [ ] Completed production acceptance.
 
-------------------------------------------------------------------------
+---
 
 # 155. Cleanup
 
-Remove only disposable Chapter 74 lab resources.
+The offline checker creates no Redis keys. Remove only resources created by this exercise through their approved owners. Revoke temporary access and close test exceptions while preserving required evidence. If a separate lab created keys, verify database identity and ownership against its creation log before removing exact test keys. Never flush a shared database. Verify reconciliation, normal health and the absence of residual test privileges or policies.
 
-For synthetic Redis keys:
-
-``` text
-tutorial:chapter74:*
-```
-
-use:
-
-``` text
-SCAN
-+
-UNLINK
-```
-
-in controlled batches.
-
-Do not use:
-
-``` text
-FLUSHDB
-FLUSHALL
-```
-
-on shared environments.
-
-Remove:
-
-``` text
-temporary test policies
-temporary exception records
-temporary test manifests
-temporary drift objects
-temporary test credentials
-```
-
-through their approved owners.
-
-Confirm:
-
-``` text
-Git and runtime reconciled
-no test policy remains enforced
-no temporary privilege remains
-no synthetic drift remains
-no secrets exist in lab output
-normal Redis health
-```
-
-------------------------------------------------------------------------
+---
 
 # 156. Key Takeaways
 
@@ -2602,13 +2434,13 @@ normal Redis health
     secret-safe.
 23. Exceptions need risk, owner, approval, compensating controls, and
     expiry.
-24. Detection can be automated broadly; remediation should be automated
+24. Detection can be automated broadly. Remediation should be automated
     only when blast radius is understood.
 25. Production readiness requires desired-state ownership, drift
     detection, security/resilience controls, exception governance,
     evidence automation, tested failures, and practiced runbooks.
 
-------------------------------------------------------------------------
+---
 
 # 157. References
 
@@ -2617,35 +2449,28 @@ capabilities, backup/restore settings, Kubernetes CRDs, and Operator
 behavior against the exact deployed versions and current official
 documentation.
 
-Recommended documentation areas:
+1. [Redis Enterprise databases on Kubernetes](https://redis.io/docs/latest/operate/kubernetes/re-databases/)
+2. [RedisEnterpriseDatabase API reference](https://redis.io/docs/latest/operate/kubernetes/reference/api/redis_enterprise_database_api/)
+3. [Redis Enterprise Operator architecture](https://redis.io/docs/latest/operate/kubernetes/architecture/)
+4. [Redis cluster event logging](https://redis.io/docs/latest/operate/rs/clusters/logging/)
+5. [Database command and connection auditing](https://redis.io/docs/latest/operate/rs/security/audit-events/)
+6. [Redis database imports](https://redis.io/docs/latest/operate/rs/databases/import-export/import-data/)
+7. [kubectl diff](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_diff/)
+8. [kubectl apply](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_apply/)
+9. [kubectl explain](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_explain/)
+10. [Kubernetes NetworkPolicy](https://kubernetes.io/docs/concepts/services-networking/network-policies/)
+11. [Kubernetes auditing](https://kubernetes.io/docs/tasks/debug/debug-cluster/audit/)
+12. [ValidatingAdmissionPolicy](https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/)
+13. [Terraform plan](https://developer.hashicorp.com/terraform/cli/commands/plan)
+14. [Redis Operator 8.2 deployment examples](https://redis.io/docs/latest/operate/kubernetes/8.2.0/reference/yaml/basic-deployment/)
 
--   Redis Enterprise administration
--   Redis Enterprise security
--   Redis Enterprise access control / ACLs
--   Redis Enterprise TLS and certificates
--   Redis Enterprise database configuration
--   Redis Enterprise high availability
--   Redis Enterprise backup and recovery
--   Redis Enterprise Active-Active
--   Redis Enterprise REST API / CLI
--   Redis Enterprise Kubernetes Operator
--   Redis Enterprise Kubernetes CRDs
--   Kubernetes RBAC
--   Kubernetes NetworkPolicy
--   Kubernetes admission control
--   Kubernetes server-side dry run and diff
--   GitOps platform documentation
--   Infrastructure as Code platform documentation
--   organizational security standards
--   organizational audit/compliance standards
--   organizational change-management standards
+---
 
-------------------------------------------------------------------------
+[Previous chapter — Cost optimization and FinOps](73-redis-enterprise-cost-optimization-finops-engineering.md)
 
 # Next Chapter
 
-**Chapter 75 --- Redis Enterprise Business Continuity, Regional DR &
-Failback Project**
+[Chapter 75 — Redis Enterprise Business Continuity, Regional DR & Failback Project](75-redis-enterprise-business-continuity-regional-dr-failback-project.md)
 
 Chapter 75 will be a production project integrating backup, restore,
 replication, regional dependency mapping, RPO/RTO, capacity, DNS/traffic

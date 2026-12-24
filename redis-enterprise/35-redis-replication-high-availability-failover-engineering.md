@@ -1,8 +1,10 @@
-# Chapter 35 --- Redis Replication, High Availability & Failover Engineering
+# Chapter 35 — Redis Replication, High Availability & Failover Engineering
 
-**Status:** Canonical\
+[← Previous · 34](34-redis-persistence-rdb-aof-durability-engineering.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 36 →](36-redis-backup-restore-disaster-recovery-engineering.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 4 --- Persistence, Availability & Data Protection\
+**Part:** Part 4 — Messaging, Persistence, HA & Geo\
 **Level:** Advanced → Production Redis Availability Engineering\
 **Audience:** SREs, DBREs, Platform Engineers, Redis Administrators,
 Developers\
@@ -16,27 +18,11 @@ troubleshooting, runbooks, and production acceptance
 
 # 1. Objective
 
-Chapter 34 covered persistence and restart durability. This chapter
-focuses on keeping Redis available when a node or process fails.
+Chapter 34 covered persistence and restart durability. This chapter follows a write through replication and failover, then checks what the application can recover.
 
-``` text
-                 +--> Replica 1
-                 |
-Application --> Primary
-                 |
-                 +--> Replica 2
-```
+For a standard Redis Software database with replication enabled, clients use a database endpoint. Each primary shard has a replica on another node. A shard failure can change the role of that pair while other shards continue serving. Inspect every affected shard. This chapter covers primary/replica HA within a cluster. Active-Active conflict resolution and regional recovery need separate tests.
 
-Redis Enterprise provides product-managed high availability and shard
-placement. Redis OSS deployments may use Sentinel, Redis Cluster, or
-another supported architecture. Validate exact failover behavior against
-the deployed topology.
-
-By the end, you should be able to explain and operate replication, lag,
-full/partial synchronization, replication backlog, replica sizing,
-planned/unplanned failover, possible data-loss windows, client recovery,
-failure domains, stale-primary/split-brain risks, monitoring, testing,
-troubleshooting, and production runbooks.
+By the end, you should be able to measure replication progress, estimate backlog coverage, verify placement, plan a failover drill, reconcile acknowledged writes and validate recovery from the application’s perspective.
 
 ------------------------------------------------------------------------
 
@@ -66,25 +52,7 @@ acknowledged-write loss window.
 
 ## 3. Separate Responsibilities
 
-Replication answers:
-
-``` text
-Can another Redis node continue serving after failure?
-```
-
-Persistence answers:
-
-``` text
-Can Redis recover state after restart?
-```
-
-Backup answers:
-
-``` text
-Can an older independent copy be restored?
-```
-
-Production designs often require all three.
+Replication keeps another copy current. A failover controller decides which copy can take over and clients must reach it. Persistence supports local restart. Independent backups support recovery of older state, including data removed by a deletion that replicated successfully.
 
 ------------------------------------------------------------------------
 
@@ -118,11 +86,9 @@ succeeded while the failover target does not contain it.
 
 ## 7. RPO Implication
 
-Possible failover loss depends on replication lag, network behavior,
-write rate, failure timing, promotion behavior, and topology.
+The recovery point objective (RPO) states how much recent data loss the business accepts. Record it separately for node loss, failover and site loss. Replication delay, the chosen target and the timing of the last acknowledged writes influence what actually survives.
 
-Never claim zero-loss failover unless the deployed architecture
-explicitly provides and has validated that guarantee.
+Where supported on standalone Redis Open Source, `WAIT 1 1000` on the **same physical connection** as a preceding write waits up to 1,000 ms for one replica acknowledgement. Check the returned count. A shortfall leaves the original write in place if applied. Never replay it solely because the count is low. A successful count does not establish disk durability, strong consistency or which replica will be promoted. Check product support and client connection affinity first.
 
 ------------------------------------------------------------------------
 
@@ -130,23 +96,9 @@ explicitly provides and has validated that guarantee.
 
 ## 8. `INFO replication`
 
-Traditional Redis exposes replication information through:
+On Redis Open Source, use an authorized observer session to inspect `INFO replication` and `INFO stats`. Record process identity from `INFO server`, observation time and node role. Some field names retain the legacy terms master and slave.
 
-``` redis
-INFO replication
-```
-
-Typical concepts include:
-
-``` text
-role
-connected replicas
-replication offsets
-link state
-replication backlog
-```
-
-Exact fields vary by Redis version.
+On Redis Software, begin with the cluster management view and `rladmin status shards` where authorized. Map the database ID to shard IDs, roles, node IDs, status and rack or zone. Use supported shard monitoring for progress. Treat unavailable fields as unknown. A database endpoint can obscure individual shard state.
 
 ------------------------------------------------------------------------
 
@@ -154,21 +106,11 @@ Exact fields vary by Redis version.
 
 ## 9. Offsets
 
-Conceptually:
-
-``` text
-primary offset = 10,000,000
-replica offset =  9,999,000
-difference     =      1,000
-```
-
-Offset distance represents replication-stream progress, not directly
-elapsed time.
+Compare offsets only for the same shard and compatible replication history. For example, primary offset 10,000,000 and reported replica offset 9,999,000 imply a gap of **1,000 replication-stream bytes**. This gives neither a command count nor a time interval. Samples collected at different times can mislead. After a promotion or restart, verify identity and history before establishing a new baseline.
 
 ## 10. Time-Based Freshness
 
-Applications often care about how old replica state is. Measure both
-replication progress and time-based freshness where available.
+For an approved replica read path, use a single observer with a monotonic clock. Write a unique marker to the primary, record the acknowledgement and poll the intended replica at a bounded interval. Record the first correct read and the last stale read. A first success after 80 ms with the last stale read at 60 ms bounds observed visibility between those samples, subject to request latency. A timeout provides a lower bound only if stale reads were actually observed. Record routing failures separately.
 
 ------------------------------------------------------------------------
 
@@ -176,21 +118,7 @@ replication progress and time-based freshness where available.
 
 ## 11. Full Sync
 
-When a replica cannot continue from retained replication history, Redis
-may require a full synchronization.
-
-``` text
-primary dataset
-      |
-      v
-full transfer
-      |
-      v
-replica
-```
-
-Full sync can consume CPU, memory, network, and persistence/storage
-resources depending on implementation.
+A full synchronization establishes a fresh dataset on the replica. In Redis Open Source the primary produces an RDB snapshot for transfer and buffers subsequent changes. The replica loads the snapshot and applies the remaining stream. Diskless transfer can avoid staging a snapshot file on the primary. Account for fork and copy-on-write memory, transfer bandwidth, replica loading and catch-up. Protect a replica containing unique data before any resynchronization that could replace its contents.
 
 ------------------------------------------------------------------------
 
@@ -198,11 +126,7 @@ resources depending on implementation.
 
 ## 12. Partial Resync
 
-If sufficient replication history remains, a reconnecting replica can
-often receive only missing replication data.
-
-This is significantly cheaper than repeatedly transferring the entire
-dataset.
+On reconnect, Redis Open Source uses PSYNC to request continuation from the replica’s known replication ID and stream position. The primary must recognize that history and retain the requested bytes. A promoted replica can retain a secondary ID for the previous history up to a cutoff. An incompatible ID can force a full sync even after a short disconnect.
 
 ------------------------------------------------------------------------
 
@@ -215,20 +139,9 @@ partial resynchronization.
 
 ## 14. Approximate History Window
 
-Conceptually:
+Estimate current coverage using **retained bytes ÷ peak stream bytes per second**. At 50 MiB/s, 1,024 MiB of retained history covers about 20.48 seconds. If only 200 MiB is populated, coverage is about four seconds. For a 30-second interruption at that rate, plan for at least 1,500 MiB before margin.
 
-``` text
-backlog history seconds
-≈ backlog bytes / peak replication bytes per second
-```
-
-Example:
-
-``` text
-1 GB backlog / 50 MB/sec ≈ 20 seconds
-```
-
-This is capacity intuition, not a guarantee.
+Use the primary offset delta divided by elapsed time within one replication history. Aggregate outbound traffic may include multiple copies and client responses. A zero measured rate gives no useful peak estimate. Include detection, reconnection and traffic bursts in the budget. Verify actual resync outcomes.
 
 ## 15. Peak Traffic Matters
 
@@ -311,19 +224,13 @@ Do not enable replica reads solely to reduce primary CPU.
 
 ## 21. Responsibilities
 
-A supported HA mechanism typically performs:
+| Deployment | Failover authority | Client recovery |
+| --- | --- | --- |
+| Redis Software | Cluster management promotes an eligible replica shard | Reconnect through the configured database endpoint and verify routing |
+| Redis Open Source with Sentinel | Sentinels use quorum to declare objective failure and require majority authorization for election | A Sentinel-aware client rediscovers the primary |
+| Redis Open Source Cluster | Eligible replicas seek votes from a majority of voting primaries | A cluster-aware client refreshes slot ownership and follows redirects |
 
-``` text
-health detection
-failure decision
-replica selection
-promotion
-topology update
-client routing/reconnection
-```
-
-Redis Enterprise manages this according to its cluster/database
-architecture. OSS architectures differ.
+Plain replication alone supplies no automatic promotion controller. With three Sentinels and quorum two, two must agree on failure and a majority must authorize failover. Do not add Sentinel to a Redis Software database.
 
 ------------------------------------------------------------------------
 
@@ -361,14 +268,7 @@ emergency.
 
 ## 24. Examples
 
-``` text
-process crash
-host failure
-node loss
-network isolation
-```
-
-The HA system must restore service according to the supported topology.
+Process crashes, host loss and network isolation exercise different failure paths. An unavailable control-plane majority, an ineligible target or missing client routing can prevent recovery. Record a stalled failover as an incident and follow the platform escalation procedure.
 
 ------------------------------------------------------------------------
 
@@ -418,8 +318,7 @@ effects.
 
 ## 28. Idempotency
 
-Where business semantics require it, use request IDs, operation IDs,
-versions, or authoritative uniqueness constraints.
+For a payment-like operation, record a unique business request ID and its result in an authoritative store with atomic uniqueness enforcement. After a timeout, check that record before deciding to retry. A deduplication key stored only on the failed primary can disappear alongside the write. Keep retry attempts within an overall deadline and preserve unknown outcomes for reconciliation.
 
 ------------------------------------------------------------------------
 
@@ -441,9 +340,7 @@ Use supported Redis Enterprise/Redis HA mechanisms.
 
 ## 31. Fencing
 
-Fencing is the general concept of preventing an old authority from
-continuing unsafe work after leadership changes. Exact mechanisms depend
-on the deployed product/topology.
+When authority is uncertain, pause affected writes, preserve evidence from both sides and verify the current owner through the supported control plane. Ensure stale connections and routes cannot still write to the old primary. DNS changes alone leave existing connections open. Reconcile divergent operations before rejoining or rebuilding a former primary. Escalate if exclusive write authority cannot be proved.
 
 ------------------------------------------------------------------------
 
@@ -533,14 +430,13 @@ Capacity testing should include realistic combinations.
 
 ## 39. Product Awareness
 
-Redis Enterprise uses product-specific database shards, replicas,
-cluster nodes, placement, and failover behavior.
+In Redis Software, distinguish three controls.
 
-Use Redis Enterprise administration and monitoring interfaces as the
-authoritative topology view.
+- **Database replication** places a replica of each primary shard on another node and enables automatic promotion.
+- **Rack/zone awareness** separates paired shards across configured failure domains. Verify that the labels match the underlying infrastructure.
+- **Replica high availability** (`replica_ha`) allows the cluster to rebuild the second copy after promotion on an eligible node with enough free RAM and appropriate placement.
 
-Do not assume every OSS Sentinel/Cluster command maps directly to Redis
-Enterprise.
+For example, when node A fails and its replica on B is promoted, node C needs room for the replacement. If C lacks capacity, clients may recover while the database still has just one copy of that shard. Record separate timestamps for restored service and restored redundancy.
 
 ------------------------------------------------------------------------
 
@@ -598,27 +494,11 @@ Follow vendor-supported version compatibility and upgrade order.
 
 ## 43. Primary Metrics
 
-Track:
-
-``` text
-role
-connected replicas
-replication offset
-replication backlog
-replica link state
-```
+On Redis Open Source inspect `role`, `connected_slaves`, `master_replid`, `master_repl_offset` and each replica's state and reported offset. Compare `repl_backlog_active`, `repl_backlog_size`, `repl_backlog_first_byte_offset` and `repl_backlog_histlen`. For resyncs, use deltas of `sync_full`, `sync_partial_ok` and `sync_partial_err` in primary `INFO stats`. Reset the baseline after restarts or counter resets.
 
 ## 44. Replica Metrics
 
-Track:
-
-``` text
-primary link state
-replication progress
-lag/freshness
-sync state
-last replication I/O
-```
+Check `master_link_status`, `master_sync_in_progress`, `slave_repl_offset` and `master_last_io_seconds_ago` where available. Time since last communication can be low while the replica is behind. Correlate with progress and a freshness probe. Never interpret an absent metric as a healthy zero.
 
 ## 45. Failover Metrics
 
@@ -652,15 +532,7 @@ zone health
 
 ## 47. Example
 
-Illustrative only:
-
-``` text
-normal freshness < 1 second
-warning > 2 seconds
-critical > 10 seconds
-```
-
-Derive thresholds from the application's RPO and workload.
+Example for a workload permitting bounded staleness. Target 99.9% of scheduled marker probes visible within one second over 30 days. Warn after three consecutive probes over two seconds and page for any confirmed delay above ten seconds. Track missing observations separately and alert on lost coverage. Define a safe routing fallback when freshness is unknown. A read freshness objective alone cannot establish the failover RPO.
 
 ------------------------------------------------------------------------
 
@@ -716,12 +588,9 @@ replication to remaining/new replicas
 
 ## 51. Safety
 
-Use a disposable HA lab.
+Use an exclusive disposable topology with synthetic data, independent observer and approved recovery procedure. Verify database identity, version, ACL scope, TLS, placement, resource limits, expected redundancy, outage budget and stop conditions. Change one variable at a time. Stop injection on unexpected topology changes, ambiguous write authority, resource alarms or an exceeded deadline. Restore and verify redundancy before the next exercise.
 
-Do not stop a production primary to practice failover.
-
-For Redis Enterprise, use vendor-supported failover/test procedures
-appropriate to the lab topology.
+Use the platform's approved controls only. For Redis Software, avoid direct shard manipulation. If the intended fault cannot be isolated, use a tabletop scenario and leave the live result pending.
 
 ------------------------------------------------------------------------
 
@@ -729,28 +598,19 @@ appropriate to the lab topology.
 
 ## 52. Traditional Redis
 
-``` redis
+For Redis Software, capture the section 8 shard map, endpoint, placement, replication policy and spare capacity. For standalone Redis Open Source collect the following through an authorized observer session.
+
+```redis
+INFO server
 INFO replication
+INFO stats
 ```
 
-Record:
-
-``` text
-role
-replica count
-offsets
-link state
-backlog
-```
+Record both sides using sections 43–44. Select one known pair for resync attribution. Establish healthy links and baseline application latency first.
 
 ## 53. Test Data
 
-``` redis
-SET tutorial:chapter35:key value1
-INCR tutorial:chapter35:counter
-```
-
-Verify replication according to the lab architecture.
+From the authenticated application endpoint in a fresh lab, issue `SET tutorial:chapter35:baseline value1 NX` once. Require OK and confirm `GET tutorial:chapter35:baseline` returns exactly `value1`. Stop on collision. Record replication progress separately. A read through the same endpoint may go to the primary.
 
 ------------------------------------------------------------------------
 
@@ -758,28 +618,41 @@ Verify replication according to the lab architecture.
 
 ## 54. Python
 
-``` python
-import os
-import redis
+Use the [Chapter 11 helper](./11-ttl-expiration-cache-freshness-engineering.md) saved as `ttl_connection.py` with its documented client environment, verified CA, host, port and ACL user. Limit data access to GET and SET under the lab prefix and permit PING. Run from a protected directory on an independent observer that survives the injected fault. Use a stable single database endpoint. For native Cluster or Sentinel, use the matching topology-aware client in a separate drill.
 
-r = redis.Redis(
-    host=os.getenv("REDIS_HOST", "localhost"),
-    port=int(os.getenv("REDIS_PORT", "6379")),
-    password=os.getenv("REDIS_PASSWORD") or None,
-    decode_responses=True,
-)
+This probe attempts at most 100 immutable markers with 100 ms between attempts. It stops on the first error, collision or deadline. An in-flight request may finish later. Keep the ledger outside Redis. Each sent record denotes intent and an absent acknowledgement leaves the outcome uncertain.
 
-for i in range(100000):
-    r.set(
-        f"tutorial:chapter35:write:{i % 1000}",
-        str(i),
-    )
+```python
+from secrets import token_hex
+from time import monotonic_ns, sleep
 
-    if i % 10000 == 0:
-        print("writes:", i)
+
+def write_markers(client, log):
+    start = monotonic_ns()
+    for i in range(100):
+        if monotonic_ns() - start >= 30_000_000_000:
+            raise TimeoutError("write budget reached")
+        key = f"tutorial:chapter35:{log.name}:{i}"
+        print("sent", i, monotonic_ns(), file=log, flush=True)
+        if client.set(key, str(i), nx=True) is not True:
+            print("collision", i, monotonic_ns(), file=log, flush=True)
+            raise RuntimeError("discard this run")
+        print("ack", i, monotonic_ns(), file=log, flush=True)
+        sleep(0.1)
+
+
+if __name__ == "__main__":
+    from ttl_connection import connect_approved
+    client = connect_approved("DISPOSABLE CH35 LAB")
+    try:
+        with open(token_hex(12) + ".log", "x", encoding="ascii") as log:
+            print("ledger", log.name, flush=True)
+            write_markers(client, log)
+    finally:
+        client.close()
 ```
 
-Observe replication metrics during load.
+The observer must remain healthy. Flushing Python buffers does not guarantee survival of observer host loss. Discard incomplete or damaged ledgers. Do not resume the same run or enable retries. Use a separate availability probe for recovery timing.
 
 ------------------------------------------------------------------------
 
@@ -787,15 +660,9 @@ Observe replication metrics during load.
 
 ## 55. Partial Resync Test
 
-In a disposable lab:
+Record the current replication ID, offset, retained history and sync counters. In an isolated Open Source lab, briefly interrupt only the selected replication link with an approved fault that automatically expires. Keep the primary available and send bounded markers. Restore the link within the estimated coverage.
 
-1.  isolate/stop one replica;
-2.  continue primary writes;
-3.  record offset divergence;
-4.  restore the replica before retained replication history is
-    exhausted;
-5.  observe whether partial synchronization occurs;
-6.  record resync duration.
+Look for an increase in `sync_partial_ok` with matching pair-specific logs and no full transfer for that pair. Check the link, offset convergence and marker visibility. Record elapsed time. Shared counters alone cannot identify which replica resynchronized.
 
 ------------------------------------------------------------------------
 
@@ -803,18 +670,9 @@ In a disposable lab:
 
 ## 56. Full Sync Test
 
-If safe and practical, keep the replica unavailable long enough to
-require a full synchronization.
+Model the missing range first. A replica that has processed byte 10,000 needs byte 10,001 next. If retained history begins at 12,000, that request cannot be satisfied from the backlog. Time disconnected alone proves nothing on an idle system.
 
-Measure:
-
-``` text
-CPU
-memory
-network
-sync duration
-application latency
-```
+Use an approved small disposable fixture with a known missing range and strict resource and duration limits. Restore the link and correlate a `sync_full` increase with this replica's logs, transfer, loading and final catch-up. Record CPU, memory, network use, duration and client latency. A rejected partial request alone cannot prove a completed full sync. Defer if the fixture is unavailable.
 
 ------------------------------------------------------------------------
 
@@ -822,30 +680,10 @@ application latency
 
 ## 57. Procedure
 
-Before:
-
-``` text
-confirm replication healthy
-confirm target current
-confirm target capacity
-start application monitoring
-```
-
-During:
-
-``` text
-record client errors
-record latency
-record promotion time
-```
-
-After:
-
-``` text
-verify new primary
-verify reads/writes
-verify redundancy
-```
+1. Confirm the change scope, recovery authority, healthy target, spare capacity, synchronization and normal application probes. Save the original shard mapping. Abort before promotion if any prerequisite fails.
+2. Start the independent observer and marker writer. For Redis Software use the supported planned failover workflow scoped to the approved primary shard. Keep synchronization checks enabled. The `immediate` option bypasses them and is excluded from this drill.
+3. Record controller events and client observations. Verify the new role using `rladmin status shards` where supported. Check fresh writes and reads through the application endpoint, reconcile the ledger and confirm the old owner no longer accepts primary traffic.
+4. Verify placement, persistence and synchronized redundancy. If recovery stalls, stop the drill and escalate. Avoid a second promotion or automatic failback while ownership or divergence remains unresolved.
 
 ------------------------------------------------------------------------
 
@@ -853,17 +691,7 @@ verify redundancy
 
 ## 58. Procedure
 
-Using a supported disposable-lab method, fail the primary.
-
-Measure:
-
-``` text
-failure detection
-promotion
-routing
-client reconnect
-stable application recovery
-```
+Repeat the baseline on a restored lab. Use one approved, reversible primary failure with a watchdog and independent observer. Record failure onset, detection, promotion, routing, reconnection and stable service. Verify the recovered owner and all markers before releasing the old node for any manual rebuild. Record time at reduced redundancy separately. A planned switchover cannot substitute for this test.
 
 ------------------------------------------------------------------------
 
@@ -871,25 +699,35 @@ stable application recovery
 
 ## 59. Sequential Writes
 
-Generate:
+Stop the marker writer. Reject any collision, malformed record, duplicate ID within an event type, missing intent or mixed run. From one intact ledger, build sets of sent and acknowledged IDs. Confirm no eviction, expiry or external mutation. Read **each** sent key from the verified new primary through supported routing using the original ledger filename and numeric ID. Use one GET per key. Record a successful nil reply as Python `None`. A read error leaves the inventory incomplete and must never be recorded as nil.
 
-``` text
-sequence=1
-sequence=2
-sequence=3
-...
+```python
+def reconcile(sent, acked, reads):
+    # IDs are integers. Each completed GET returns bytes or None.
+    if not sent or not acked <= sent or set(reads) != sent:
+        raise ValueError("inconsistent or incomplete inventory")
+    if any(type(i) is not int or not 0 <= i < 100 for i in sent):
+        raise ValueError("invalid marker ID")
+    if any(v is not None and type(v) is not bytes for v in reads.values()):
+        raise ValueError("invalid GET result")
+    missing = {i for i, v in reads.items() if v is None}
+    wrong = {i for i, v in reads.items()
+             if v is not None and v != str(i).encode()}
+    return {
+        "missing_acknowledged": sorted(acked & missing),
+        "wrong_values": sorted(wrong),
+        "uncertain_now_present": sorted((sent - acked) - missing - wrong),
+        "uncertain_now_absent": sorted((sent - acked) & missing),
+    }
+
+
+print(reconcile({1, 2, 3, 4}, {1, 2, 3},
+                {1: b"1", 2: None, 3: b"3", 4: b"4"}))
 ```
 
-Fail the primary while writes are active.
+Both the highest acknowledged ID and highest recovered acknowledged ID are 3, yet ID 2 is absent. ID 4 survived with no recorded acknowledgement. Investigate every mismatch. A missing marker with an uncertain reply cannot establish whether it executed.
 
-After failover compare:
-
-``` text
-highest sequence acknowledged by client
-highest sequence recovered
-```
-
-The difference provides empirical evidence for the tested topology.
+For time-based RPO, use the external timestamps and the last verified continuous sequence before the first gap. Report the sampling interval and uncertainty. If writes span shards, group evidence by affected shard and avoid assuming a global ordering. A count of missing markers cannot be converted directly to seconds or total business losses.
 
 ------------------------------------------------------------------------
 
@@ -897,19 +735,7 @@ The difference provides empirical evidence for the tested topology.
 
 ## 60. Continuous Client
 
-Run a client continuously during failover.
-
-Record:
-
-``` text
-success
-timeout
-connection error
-retry
-recovery timestamp
-```
-
-Do not hide all failures behind infinite retry.
+From a separate observer, issue a bounded application probe every 500 ms for up to two minutes, with at most one request in flight and a per-request timeout. Use unique keys for write/read checks and a topology-appropriate client. Log attempt start, result, latency, retry count and routing changes. Count missed samples explicitly. Keep bounded retries with jitter within the application deadline. Stop on the agreed safety limits. If the stability criterion in section 91 is never met, report recovery as unobserved.
 
 ------------------------------------------------------------------------
 
@@ -917,13 +743,7 @@ Do not hide all failures behind infinite retry.
 
 ## 61. Non-Idempotent Example
 
-``` redis
-INCR tutorial:chapter35:ambiguous-counter
-```
-
-A lost response can make a retry ambiguous.
-
-This is a demonstration, not a recommended business transaction design.
+Model a counter starting at 7. The primary applies INCR, bringing it to 8, then the response is lost. Replaying the operation can produce 9 for a single request. If the original change disappeared during promotion, replay might instead produce 8. A timeout alone cannot distinguish these cases. Use the request record in section 28.
 
 ------------------------------------------------------------------------
 
@@ -962,18 +782,7 @@ persistence
 
 ## 64. Multiple Clients
 
-Start many disposable clients and trigger failover.
-
-Observe:
-
-``` text
-simultaneous reconnects
-connection rate
-Redis CPU
-application recovery
-```
-
-Use backoff/jitter where appropriate.
+Model a synchronized reconnect burst first. In the disposable lab begin with two clients and increase only within the approved connection and rate limits. Use the deadline and stop conditions in sections 51 and 60. Record concurrent attempts, accepted connections, throttling, CPU and application recovery. Compare with staggered reconnects using bounded exponential backoff and jitter.
 
 ------------------------------------------------------------------------
 
@@ -993,8 +802,7 @@ Observe lag, link-state telemetry, and reconnection.
 
 ## 68. Failure 4 --- Backlog Exhaustion
 
-Make a disposable replica miss more history than the backlog retains and
-observe full sync.
+Use the missing-history fixture in section 56. Confirm full sync using logs and counters. Never extend an outage or generate unbounded traffic to exhaust a backlog.
 
 ## 69. Failure 5 --- Slow Replica
 
@@ -1002,7 +810,7 @@ Throttle a lab replica and observe lag/resource behavior.
 
 ## 70. Failure 6 --- Client Reconnect Storm
 
-Fail over with many active clients and measure recovery.
+Repeat section 64 within the agreed client budget. Preserve client errors and peak connection rate.
 
 ## 71. Failure 7 --- Writes During Failover
 
@@ -1014,8 +822,7 @@ Measure stale reads immediately after primary writes.
 
 ## 73. Failure 9 --- Undersized Replica
 
-Constrain a lab replica and promote it to demonstrate failover-capacity
-risk.
+Model a target rated for 8,000 operations/s with a projected load of 12,000 operations/s at the same mix and latency target. The 4,000 operations/s shortfall blocks planned promotion. Rehearse only after resizing or validating a load-shedding plan. Keep the overloaded case classified as simulated.
 
 ## 74. Failure 10 --- Shared Failure Domain
 
@@ -1080,15 +887,7 @@ application retry
 
 ## 79. Data Missing After Failover
 
-Check:
-
-``` text
-pre-failure replication lag
-acknowledged-write timeline
-promotion target
-retry ambiguity
-persistence/backup options
-```
+Verify the database, shard, authoritative route and observation time. Preserve client timelines, replication IDs, logs and available copies before repair. Check expiry, eviction, logical deletes, ambiguous retries and promotion history. Reconcile against the authoritative business ledger. Escalate confirmed or possible loss before replay, restore or failback.
 
 ## 80. New Primary Overloaded
 
@@ -1122,7 +921,7 @@ Ensure a healthy replica is rebuilt/synchronized after failover.
 3. Check failure domain.
 4. Check network/replication errors.
 5. Protect remaining primary.
-6. Restore/rebuild replica.
+6. Preserve divergent data before an approved replica rebuild.
 7. Monitor synchronization.
 8. Verify replication healthy.
 9. Verify redundancy restored.
@@ -1136,7 +935,7 @@ Ensure a healthy replica is rebuilt/synchronized after failover.
 2. Confirm replica health/lag.
 3. Confirm target capacity.
 4. Confirm application monitoring.
-5. Execute supported failover.
+5. Execute approved failover only after sync and recovery plan checks.
 6. Verify client recovery.
 7. Verify writes/reads.
 8. Verify persistence/replication health.
@@ -1151,7 +950,7 @@ Ensure a healthy replica is rebuilt/synchronized after failover.
 2. Observe HA decision/promotion.
 3. Avoid conflicting manual promotion.
 4. Monitor client errors.
-5. Verify new primary.
+5. Verify exclusive write authority or pause writes and escalate.
 6. Validate critical data.
 7. Measure possible loss window.
 8. Restore redundancy.
@@ -1233,21 +1032,7 @@ Runbook:
 
 ## 89. Evidence
 
-``` text
-test date
-topology
-dataset size
-write rate
-failure injected
-detection time
-promotion time
-client recovery time
-total application RTO
-highest acknowledged sequence
-highest recovered sequence
-observed loss
-replication restored time
-```
+Record the run ID, release, topology and affected shards, dataset and write rate, injected fault, observer clock, baseline and final roles, link and sync evidence, client errors, detection and promotion times, first success, stable recovery, redundancy restoration and any safety aborts. Attach sanitized ledger results for missing acknowledged IDs, uncertain outcomes, value mismatches and incomplete reads. Compare measured results with the agreed RPO and RTO and name the reviewer.
 
 ------------------------------------------------------------------------
 
@@ -1265,21 +1050,9 @@ What business loss is acceptable?
 
 ## 91. RTO Components
 
-``` text
-RTO
-=
-detection
-+
-promotion
-+
-routing
-+
-client reconnect
-+
-application stabilization
-```
+The recovery time objective (RTO) is the agreed target. Measure observed recovery from the defined interruption to sustained application success on a single observer clock. Detection, promotion, routing and reconnects can overlap, so adding their durations can double-count time.
 
-Measure each component.
+For example, define stability as five consecutive successful write/read probes within the latency budget and without missed samples. At 500 ms intervals, successes at 3.0, 3.5, 4.0, 4.5 and 5.0 seconds establish stable service at 5.0 seconds. This meets a six-second objective. Report the first success separately. If the application never failed, record no observed interruption and state the sampling resolution.
 
 ------------------------------------------------------------------------
 
@@ -1372,6 +1145,8 @@ Is backlog sufficient for expected interruptions?
 
 ## 95. Lab Completion
 
+Record live, simulated, failed, deferred or inapplicable for each exercise. Attach evidence and keep unexecuted live checks open.
+
 -   [ ] Inspected replication topology.
 -   [ ] Captured replication baseline.
 -   [ ] Generated write load.
@@ -1403,32 +1178,7 @@ Is backlog sufficient for expected interruptions?
 
 # 96. Lab Cleanup
 
-Discover only Chapter 35 data keys:
-
-``` bash
-redis-cli --scan --pattern 'tutorial:chapter35:*'
-```
-
-Review matches and delete only confirmed lab keys in bounded batches:
-
-``` redis
-UNLINK <confirmed-key>
-```
-
-Do not alter production replication topology as cleanup.
-
-Never use:
-
-``` redis
-KEYS tutorial:chapter35:*
-FLUSHDB
-FLUSHALL
-```
-
-against a shared or production database.
-
-Restore or destroy the disposable lab topology according to the test
-procedure.
+End fault injection, remove test-only restrictions, stop probes and verify healthy routing and synchronized replicas. Preserve sanitized evidence outside the deployment. Match the exclusive lab resources against the approved inventory before retiring them through the lab supervisor. If ownership is unclear, stop and escalate. Avoid broad key deletion and manual topology changes.
 
 ------------------------------------------------------------------------
 
@@ -1475,31 +1225,23 @@ procedure.
 
 # 98. References
 
-Validate replication and failover behavior against the exact Redis,
-Redis Enterprise, deployment platform, and client versions in use.
+Verify support against the deployed product and release.
 
-Recommended official Redis documentation areas:
-
--   Redis replication
--   `INFO replication`
--   partial resynchronization
--   replication backlog
--   Redis Sentinel
--   Redis Cluster
--   Redis client handling
--   Redis latency monitoring
--   Redis Enterprise high availability
--   Redis Enterprise database replication
--   Redis Enterprise cluster architecture
--   Redis Enterprise monitoring
--   Redis Enterprise maintenance and failover
--   Redis Enterprise Kubernetes deployment guidance
+- [Redis Software database replication](https://redis.io/docs/latest/operate/rs/databases/durability-ha/replication/)
+- [Redis Software replica high availability](https://redis.io/docs/latest/operate/rs/databases/configure/replica-ha/)
+- [Redis Software planned shard failover](https://redis.io/docs/latest/operate/rs/references/cli-utilities/rladmin/failover/)
+- [Redis Open Source replication, IDs and PSYNC](https://redis.io/docs/latest/operate/oss_and_stack/management/replication/)
+- [Sentinel quorum and elections](https://redis.io/docs/latest/operate/oss_and_stack/management/sentinel/)
+- [Redis Cluster specification](https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/)
+- [INFO replication and statistics](https://redis.io/docs/latest/commands/info/)
+- [WAIT acknowledgement semantics](https://redis.io/docs/latest/commands/wait/)
+- [SET conditional writes](https://redis.io/docs/latest/commands/set/)
 
 ------------------------------------------------------------------------
 
 # Next Chapter
 
-**Chapter 36 --- Redis Backup, Restore & Disaster Recovery Engineering**
+[Chapter 36 — Redis Backup, Restore & Disaster Recovery Engineering](36-redis-backup-restore-disaster-recovery-engineering.md)
 
 Chapter 36 will cover backup vs. persistence, backup objectives,
 frequency, retention, restore points, backup storage, encryption, access

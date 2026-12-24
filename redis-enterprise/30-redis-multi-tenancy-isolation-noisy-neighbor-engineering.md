@@ -1,8 +1,10 @@
-# Chapter 30 --- Redis Multi-Tenancy, Isolation & Noisy-Neighbor Engineering
+# Chapter 30 — Redis Multi-Tenancy, Isolation & Noisy-Neighbor Engineering
 
-**Status:** Canonical\
+[← Previous · 29](29-redis-key-naming-namespaces-keyspace-design.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 31 →](31-redis-pubsub-messaging-real-time-event-delivery.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 2 --- Caching & Application Engineering\
+**Part:** Part 3 — Application Reliability & Command Engineering\
 **Level:** Intermediate → Production Multi-Tenant Redis Engineering\
 **Audience:** Developers, SREs, DBREs, Platform Engineers, Redis
 Administrators\
@@ -63,32 +65,7 @@ By the end, you should be able to:
 
 # 2. Core Production Principle
 
-Multi-tenancy is not only:
-
-``` text
-tenant ID in the key
-```
-
-A production design must address:
-
-``` text
-identity
-authorization
-memory
-CPU
-network
-connections
-traffic
-key placement
-failure isolation
-observability
-migration
-recovery
-```
-
-A namespace is an organizational boundary.
-
-It is not automatically a resource or security boundary.
+Start with three questions. Who may access each record? How much work can one tenant submit? Which other tenants lose service if that work exhausts a dependency? Answer each separately. A namespace addresses identity, access controls govern permissions, and admission controls bound demand. Test isolation by measuring the impact on other tenants.
 
 ------------------------------------------------------------------------
 
@@ -117,30 +94,7 @@ Define the tenant unit explicitly before designing controls.
 
 ## 4. Architecture
 
-``` text
-Tenant A ─┐
-Tenant B ─┼──> Shared Redis Database
-Tenant C ─┘
-```
-
-Benefits:
-
-``` text
-higher utilization
-fewer databases
-simpler infrastructure
-potentially lower cost
-```
-
-Risks:
-
-``` text
-shared memory
-shared CPU
-shared network
-shared connection capacity
-larger blast radius
-```
+Tenants A, B and C use the same database endpoint and keyspace. The service authenticates each request, checks resource access and builds a scoped key. Shared capacity can improve utilization, but an active tenant can consume slots in a common worker pool or cause another tenant's cached data to be evicted. Define how to detect and limit each shared resource before onboarding tenants.
 
 ------------------------------------------------------------------------
 
@@ -148,30 +102,9 @@ larger blast radius
 
 ## 5. Architecture
 
-``` text
-Tenant A -> Redis DB A
-Tenant B -> Redis DB B
-Tenant C -> Redis DB C
-```
+Provision a separate Redis Software database with its own endpoint, credentials, memory limit and policies for each tenant requiring that boundary. A numbered logical database selected with SELECT does not provide this isolation. Redis Open Source Cluster supports only database zero.
 
-Potential benefits:
-
-``` text
-stronger operational isolation
-independent sizing
-independent policies
-smaller blast radius
-easier tenant-specific scaling
-```
-
-Costs:
-
-``` text
-more infrastructure
-more operational objects
-possible lower utilization
-higher cost
-```
+Separate databases on the same cluster can still share hosts, proxies, network links, maintenance events and failure domains. Review physical placement and failover capacity. Where those dependencies violate the isolation requirement, evaluate separate infrastructure. Include the cost of extra shards, replicas, monitoring and operational ownership.
 
 ------------------------------------------------------------------------
 
@@ -179,15 +112,13 @@ higher cost
 
 ## 6. Practical Pattern
 
-A hybrid design may use:
+| Requirement | Candidate design | Evidence to collect |
+|---|---|---|
+| Compatible access, durability and latency needs | Shared database | Authorization tests and bounded spillover under peak demand |
+| Independent memory, eviction or persistence policies | Separate database | Effective policies, endpoint access and shared-node headroom |
+| Independent infrastructure failure domains | Separate deployment | Placement and dependency failure tests |
 
-``` text
-small tenants -> shared database
-large/hot tenants -> dedicated database
-critical tenants -> dedicated database
-```
-
-Promotion criteria should be measurable.
+Use the strictest applicable requirement. A small tenant with a strict access boundary may require more isolation than a large read-heavy tenant.
 
 ------------------------------------------------------------------------
 
@@ -210,19 +141,7 @@ This prevents accidental key-name collisions when implemented correctly.
 
 ## 8. Security Warning
 
-A client with unrestricted access to the database may still be able to
-access another tenant's keys.
-
-Do not assume:
-
-``` text
-tenant prefix
-=
-security boundary
-```
-
-Use appropriate Redis Enterprise/database/client access controls and
-application authorization.
+A shared Redis credential capable of reading every tenant prefix cannot distinguish application users. The application must enforce authorization on every read, write, invalidation, batch and background job. Where practical, further restrict each service identity by database, commands and key patterns. A key prefix alone grants no protection against a client that can issue arbitrary commands.
 
 ------------------------------------------------------------------------
 
@@ -230,10 +149,7 @@ application authorization.
 
 ## 9. Tenant Context
 
-The application should derive tenant identity from trusted
-authentication/authorization context.
-
-Do not trust arbitrary client-supplied tenant IDs without validation.
+Resolve tenant membership from a verified session or service identity. Authorize the requested object before reading cache data. Include permission scope or policy revision in the cache identity if the response varies by access rights. Reject missing, malformed or unauthorized tenant context before accessing a connection pool. Apply the same rules during fallback and migration.
 
 ------------------------------------------------------------------------
 
@@ -259,19 +175,17 @@ Resource fairness needs explicit engineering.
 
 ## 11. Define Limits
 
-For each tenant or tenant class, define expected:
+Document each budget with units, measurement window, enforcement point, owner and action on breach. A threshold that only alerts cannot reserve resources.
 
-``` text
-key count
-memory
-ops/sec
-read QPS
-write QPS
-network bytes/sec
-connections
-concurrency
-large-value allowance
-```
+| Resource | Example control | Check |
+|---|---|---|
+| Request rate | Tenant and service admission limits | Attempts, admissions and denials per second |
+| Slow work | Tenant and aggregate concurrency caps | Occupied slots, wait time and rejected work |
+| Network | Payload limits and byte budgets | Encoded request and reply bytes per second |
+| Memory | Enforce size and lifetime at creation, track growth | Estimated working set and observed eviction |
+| Source | Coalesced cache fills with independent limits | Fills, latency and queue depth |
+
+For strict reservations verify the platform controls available at the required scope. A shared database memory limit cannot reserve bytes for an individual prefix.
 
 ------------------------------------------------------------------------
 
@@ -337,17 +251,7 @@ data.
 
 ## 15. Estimate
 
-For one tenant:
-
-``` text
-users
-×
-cached objects/user
-×
-versions
-```
-
-Then aggregate across tenants.
+Estimate peak live keys by summing the active objects, variants and simultaneous versions for each tenant. For 2,000 users with 20 distinct cached objects and two live versions, the upper estimate is 80,000 keys before shared objects or additional variants. Avoid multiplying objects already shared by all users.
 
 ------------------------------------------------------------------------
 
@@ -412,15 +316,7 @@ consumer.
 
 ## 19. Client Fleet
 
-Tenant-specific workers can create excessive:
-
-``` text
-connections
-reconnect storms
-pool pressure
-```
-
-Chapter 26 connection budgets still apply.
+For shared pools, attribute checkouts and occupancy to requests. A socket can serve several tenants over time. For separate pools include every process, endpoint and overlapping deployment. Ten pods with four workers and eight slots each can open 320 connections for one pool per worker. Repeating the configuration for ten tenant-specific pools can raise the cap to 3,200. Preconfigure a bounded set of clients and avoid creating pools per request.
 
 ------------------------------------------------------------------------
 
@@ -468,19 +364,7 @@ refresh jobs
 
 ## 22. Model
 
-A tenant receives tokens at a configured rate.
-
-Each request consumes a token.
-
-If no token is available:
-
-``` text
-reject
-queue briefly
-degrade
-```
-
-according to service policy.
+A token bucket refills at rate r up to capacity B. Deduct the request cost only when enough tokens remain. A full bucket can admit B units immediately. Include retry attempts in the appropriate protection budget. Reject, briefly queue within a deadline or degrade according to policy. The lab uses aligned fixed windows so learners can see how their behavior differs from a token bucket.
 
 ------------------------------------------------------------------------
 
@@ -502,19 +386,9 @@ A rate-limit key can itself become hot.
 
 ## 24. Definition
 
-A noisy neighbor is a tenant/workload whose resource use degrades other
-tenants sharing the same system.
+A tenant becomes a noisy neighbor when its workload degrades another tenant through a shared dependency. High traffic alone establishes only a candidate cause.
 
-Symptoms:
-
-``` text
-latency rises for unrelated tenants
-CPU skew
-memory pressure
-network saturation
-pool contention
-evictions
-```
+Hold the unaffected tenants' offered load and payloads constant. Compare their success, rejection, timeout and latency distributions before the spike, during it and after applying limits. Correlate the change with saturation at the same worker pool, shard, network or source. If requests are rejected before execution, a low p99 of successful calls can conceal the outage.
 
 ------------------------------------------------------------------------
 
@@ -594,17 +468,7 @@ Monitor both storage and traffic distribution.
 
 ## 29. Useful Dimensions
 
-Where cardinality permits:
-
-``` text
-tenant class
-top tenants
-service
-operation type
-```
-
-Avoid exposing every raw tenant ID as an unlimited metric label if
-tenant cardinality is huge.
+Use bounded dimensions such as service, workload class, operation and outcome. Count original requests, retries, admissions, explicit denials, timeouts, hits and misses separately. Do not put keys, tokens, personal data or arbitrary tenant IDs into metric labels. Aggregate latency histograms across workers before computing percentiles.
 
 ------------------------------------------------------------------------
 
@@ -612,16 +476,7 @@ tenant cardinality is huge.
 
 ## 30. Safer Observability
 
-Instead of permanent metrics for every tenant, use:
-
-``` text
-top N tenants by QPS
-top N by bytes
-top N by errors
-top N by memory estimate
-```
-
-plus aggregated tenant classes.
+Produce time-bounded top-N reports by requests, bytes, error contribution and estimated memory. Include a remainder category and sample coverage. Store opaque tenant references in restricted diagnostic reports. Emitting a changing list of top tenants as permanent labels still creates long-term cardinality growth.
 
 ------------------------------------------------------------------------
 
@@ -629,18 +484,9 @@ plus aggregated tenant classes.
 
 ## 31. Approximation
 
-Redis does not automatically know application tenant semantics.
+Estimate each tenant's allocation by summing key count × mean sampled MEMORY USAGE within each value family. Stratify by size and version. One sample cannot represent a heterogeneous tenant. TTL expiry, eviction, overwrite and retries can cause application estimates to drift. Reconcile against database metrics and report uncertainty.
 
-Possible approaches:
-
-``` text
-application accounting
-sampled MEMORY USAGE
-offline SCAN analysis
-tenant inventory
-```
-
-Avoid frequent full keyspace scans for monitoring.
+Follow [Chapter 29's discovery controls](29-redis-key-naming-namespaces-keyspace-design.md) for scoped inventory. SCAN can return duplicates and provides no transactional snapshot. Avoid frequent full scans. Redis Software database memory limits include shards and replicas. Account for the actual topology before comparing a primary-only estimate with that limit.
 
 ------------------------------------------------------------------------
 
@@ -667,16 +513,7 @@ errors
 
 ## 33. Cache Misses
 
-A noisy tenant can overload the source through:
-
-``` text
-cache misses
-expiration storm
-cold start
-invalidations
-```
-
-Use per-tenant and global source concurrency limits.
+At 2,000 lookups/s, a drop from 95% hits to 70% raises misses from 100 to 600/s. That is a sixfold increase before coalescing or retries. Limit source requests and concurrency separately from Redis access. Coalesce by tenant, resource and visibility scope. A permission denial or malformed cache response must never trigger an unauthorized fallback.
 
 ------------------------------------------------------------------------
 
@@ -701,10 +538,7 @@ Schedule or rate-limit warming by tenant.
 
 ## 35. Shared Eviction Domain
 
-In a shared memory domain, one tenant's growth can cause eviction of
-another tenant's keys depending on configuration/workload.
-
-This is a major isolation consideration.
+Check the actual database eviction policy and the shard under pressure. Under allkeys policies another tenant's data can be a candidate. Under volatile policies only expiring entries are eligible, so a tenant with persistent keys can shift eviction pressure to other tenants. With no eligible keys or noeviction, writes requiring additional memory can fail. Monitor rejected writes as well as evictions. Keep data requiring incompatible lifecycle guarantees in separate databases.
 
 ------------------------------------------------------------------------
 
@@ -731,16 +565,7 @@ frequent noisy-neighbor impact
 
 ## 37. Example Policy
 
-Illustrative:
-
-``` text
-if tenant > 25% of database memory
-or > 30% of sustained operations
-or repeatedly breaches shared SLO
-then evaluate dedicated database
-```
-
-Use thresholds derived from your environment.
+An illustrative trigger is a tenant exceeding 25% of estimated primary memory or 30% of admitted command volume for three consecutive 15-minute windows. Use consistent measurement scopes and minimum sample counts. Check shard saturation and peer service objectives even below these thresholds. A promoted tenant still needs downstream budgets. Treat regulatory or contractual boundaries as independent design inputs.
 
 ------------------------------------------------------------------------
 
@@ -786,20 +611,12 @@ without incorrect reads or uncontrolled load.
 
 ## 40. Pattern
 
-``` text
-1. inventory tenant keys
-2. provision target
-3. deploy routing capability
-4. warm/copy if required
-5. dual-read or controlled fallback
-6. switch writes
-7. validate
-8. switch reads
-9. monitor
-10. retire old keys
-```
-
-Exact ordering depends on data semantics.
+1. Classify state, identify every reader, writer and background job, and agree on recovery objectives and stop conditions.
+2. Verify target capacity, access restrictions, networking, TLS, expiry, persistence and recovery. Test rollback before changing traffic.
+3. Deploy versioned routing support everywhere. Confirm that each worker can reject stale configurations safely.
+4. Select the cache or authoritative procedure below. Validate identities, versions, deletions and remaining lifetimes before cutover.
+5. Drain or fence old writers. Activate the new route and measure traffic on both endpoints, including source load and unaffected tenants.
+6. Halt on access errors, divergent state or budget breaches. Reconcile any target-only changes before rollback. Retire old data only after the recovery window closes and old traffic has stopped.
 
 ------------------------------------------------------------------------
 
@@ -807,16 +624,7 @@ Exact ordering depends on data semantics.
 
 ## 41. Derived Cache
 
-For a cache, it may be safer to:
-
-``` text
-route tenant to new Redis
-allow cache to repopulate
-```
-
-rather than copy every old key.
-
-But protect the authoritative source from a cold-cache storm.
+For rebuildable data, prewarm high-value records under a byte and source budget or start cold with controlled fills. Propagate invalidations and deletions to every readable copy. A stale fallback can resurrect deleted records. If freshness cannot be verified, bypass the old copy and use the authorized source path. Preserve remaining freshness if copying and never restart the full TTL blindly.
 
 ------------------------------------------------------------------------
 
@@ -824,17 +632,9 @@ But protect the authoritative source from a cold-cache storm.
 
 ## 42. Different Standard
 
-If Redis stores authoritative state, migration requires:
+Use a supported, tested transfer procedure with an explicit recovery point and recovery time. Capture ongoing updates, expirations and deletions. Establish a final synchronization boundary, prevent competing writes and verify records and business invariants. Counts alone cannot establish equivalence.
 
-``` text
-consistency
-durability
-validated transfer
-cutover controls
-rollback
-```
-
-Do not treat it like disposable cache data.
+After accepting writes on the target, a routing reversal can lose data. Require verified reverse synchronization or a reconciled recovery plan before returning traffic. Treat sessions, locks, quota counters and streams according to their own correctness requirements.
 
 ------------------------------------------------------------------------
 
@@ -842,14 +642,7 @@ Do not treat it like disposable cache data.
 
 ## 43. Tenant Routing
 
-Application configuration may map:
-
-``` text
-tenant class -> Redis endpoint
-tenant ID -> Redis endpoint
-```
-
-Routing changes should be observable and reversible.
+Map an authorized tenant to an approved endpoint and a routing generation. Never take an endpoint from request parameters or silently send an unknown tenant to the shared database. Reuse clients scoped to the intended endpoint and credential. Include the generation in diagnostic events.
 
 ------------------------------------------------------------------------
 
@@ -857,16 +650,7 @@ Routing changes should be observable and reversible.
 
 ## 44. Risk
 
-If only some application instances know Tenant A moved:
-
-``` text
-old Redis receives some traffic
-new Redis receives some traffic
-```
-
-This can create inconsistent state.
-
-Use controlled configuration rollout.
+During rollout, confirm the active routing generation across web workers, background tasks and retry queues. A local generation check cannot recall an in-flight write. Drain old work or enforce fencing at the authoritative writer. Confirm the old endpoint has stopped receiving the tenant's writes before retiring it.
 
 ------------------------------------------------------------------------
 
@@ -893,14 +677,7 @@ bulkheads
 
 ## 46. Concept
 
-Instead of one unlimited shared worker pool:
-
-``` text
-all tenants -> one queue -> workers
-```
-
-use bounded partitions or concurrency controls so one tenant cannot
-consume all workers.
+Limit admission before a tenant fills the shared worker queue. Bound tenant queues, total queue depth and wait time. Use a fair scheduler or reserve capacity when a class needs guaranteed service. Two independent caps can still allow several tenants together to monopolize global slots.
 
 ------------------------------------------------------------------------
 
@@ -944,12 +721,17 @@ tenants.
 
 ## 49. Validate Deployment Controls
 
-Redis/Redis Enterprise access-control capabilities can restrict commands
-and key patterns depending on version/topology.
+In Redis Software review which user, role, database and Redis ACL are bound together. Check the effective default-user access path. A broad alternative credential can bypass a narrow service policy. Review Pub/Sub channel permissions separately from key patterns.
 
-Use official documentation for the deployed release.
+| Controlled test | Expected result |
+|---|---|
+| Authorized user reads an allowed synthetic object | Exact expected value |
+| User requests another tenant's object | Application rejects before issuing Redis work |
+| Tenant-scoped Redis identity reads a disallowed synthetic key | Explicit permission denial |
+| Request mixes authorized and unauthorized objects | Reject before dispatch |
+| Unknown tenant or stale routing generation | No default endpoint fallback |
 
-Application tenant authorization remains necessary.
+Use isolated fixtures and approved identities. A cache miss does not prove access was denied. If the service intentionally shares a broad credential, record that the tenant boundary is enforced in application code and evaluate the residual risk.
 
 ------------------------------------------------------------------------
 
@@ -957,10 +739,7 @@ Application tenant authorization remains necessary.
 
 ## 50. Restriction
 
-Application clients generally should not have unnecessary
-administrative/destructive capabilities.
-
-Apply least privilege.
+Allow only required operations. Keep administrative, discovery and destructive privileges away from ordinary request paths. Review scripts, multi-key operations, channel subscriptions and command categories against the deployed version. Use separate, time-limited diagnostic access for inventory or memory measurements.
 
 ------------------------------------------------------------------------
 
@@ -1038,36 +817,13 @@ Use it for diagnosis, not as an opaque correctness decision.
 
 ## 55. Objectives
 
-You will:
-
-1.  create tenant-aware keys;
-2.  generate normal tenants;
-3.  generate one noisy tenant;
-4.  measure per-tenant requests;
-5.  simulate memory skew;
-6.  simulate traffic skew;
-7.  implement per-tenant rate limiting;
-8.  implement per-tenant concurrency control;
-9.  test retry fairness;
-10. test hot hash-tag behavior;
-11. simulate tenant migration;
-12. perform safe cleanup.
+The offline exercise compares a baseline, shared contention and bounded admission using the same low-volume arrivals. It also checks key scope, local concurrency and migration routing. The optional Redis exercise samples three synthetic strings. Neither exercise establishes real tenant isolation, server latency or sustained capacity.
 
 ------------------------------------------------------------------------
 
 ## 56. Prerequisites
 
-``` bash
-python -m pip install redis
-```
-
-Environment:
-
-``` bash
-REDIS_HOST
-REDIS_PORT
-REDIS_PASSWORD
-```
+Use Python 3 with assertions enabled for the two offline files. No Redis installation is required. For the optional §60 test use [Chapter 11's verified TLS helper](11-ttl-expiration-cache-freshness-engineering.md) as `ttl_connection.py`. Confirm a disposable database, scoped credentials, binary replies, finite timeouts and disabled retries. Allow only required connection setup, PING, SET, GET, MEMORY USAGE and PTTL for the synthetic namespace where applicable. Skip live work if these controls are unavailable.
 
 ------------------------------------------------------------------------
 
@@ -1075,16 +831,7 @@ REDIS_PASSWORD
 
 ## 57. Lab Convention
 
-``` text
-tutorial:chapter30:tenant:<tenant-id>:item:<item-id>
-```
-
-Examples:
-
-``` text
-tutorial:chapter30:tenant:1001:item:1
-tutorial:chapter30:tenant:1002:item:1
-```
+The synthetic pattern is `tutorial:chapter30:tenant:<id>:item:v1:<item>`. The optional exercise appends a unique run suffix. IDs are deliberately restricted to three test tenants. The mock assumes one verified tenant per principal. Real services must verify membership, object permissions and visibility before constructing keys.
 
 ------------------------------------------------------------------------
 
@@ -1092,150 +839,88 @@ tutorial:chapter30:tenant:1002:item:1
 
 ## 58. Create `chapter30_multitenancy_lab.py`
 
-``` python
-import os
-import random
-import threading
-import time
-from collections import defaultdict
+Each tick represents 100 ms. Four slots are available and all accepted work completes at the end of that tick. Tenant 1003 arrives first to expose sensitivity to scheduling. The limited case adds two simultaneous slots per tenant and 16 admissions per tenant per aligned second. Rejected requests are dropped. No retries or queues are simulated.
 
-import redis
+```python
+from collections import Counter
+from threading import BoundedSemaphore
 
-HOST = os.getenv("REDIS_HOST", "localhost")
-PORT = int(os.getenv("REDIS_PORT", "6379"))
-PASSWORD = os.getenv("REDIS_PASSWORD") or None
-
-r = redis.Redis(
-    host=HOST,
-    port=PORT,
-    password=PASSWORD,
-    decode_responses=True,
-    socket_connect_timeout=2,
-    socket_timeout=2,
-)
-
-PREFIX = "tutorial:chapter30"
-TENANTS = [
-    "1001",
-    "1002",
-    "1003",
-]
-
-metrics = defaultdict(
-    lambda: {
-        "requests": 0,
-        "errors": 0,
-    }
-)
-
-lock = threading.Lock()
+TENANTS = (1001, 1002, 1003)
 
 
-def key(
-    tenant,
-    item,
-):
-    return (
-        f"{PREFIX}:tenant:"
-        f"{tenant}:item:{item}"
-    )
+def key(principal, requested, item):
+    # principal comes from the trusted session in this single-tenant model.
+    if (type(principal) is not int or principal not in TENANTS
+            or type(requested) is not int or requested != principal):
+        raise PermissionError("tenant denied")
+    if type(item) is not int or not 1 <= item <= 100:
+        raise ValueError("invalid item")
+    return f"tutorial:chapter30:tenant:{principal}:item:v1:{item}".encode()
 
 
-def seed():
-    pipe = r.pipeline(
-        transaction=False
-    )
+def simulate(mode):
+    if mode not in ("baseline", "shared", "limited"):
+        raise ValueError("unknown mode")
+    stats = {t: Counter() for t in TENANTS}
+    # Four one-tick slots. Each tick is 100 ms. Slots reset after completion.
+    for tick in range(20):
+        if tick % 10 == 0:
+            spent = Counter()
+        active = Counter()
+        arrivals = ([] if mode == "baseline" else [1003] * 6) + [1001, 1002]
+        for t in arrivals:
+            row = stats[t]
+            row["offered"] += 1
+            if mode == "limited" and spent[t] >= 16:
+                row["rate"] += 1
+            elif mode == "limited" and active[t] >= 2:
+                row["tenant_busy"] += 1
+            elif sum(active.values()) >= 4:
+                row["global_busy"] += 1
+            else:
+                active[t] += 1
+                spent[t] += 1
+                row["admitted"] += 1
+                row["bytes"] += 8192 if t == 1003 else 256
+    return stats
 
-    for tenant in TENANTS:
-        for item in range(100):
-            pipe.set(
-                key(tenant, item),
-                f"value-{tenant}-{item}",
-                ex=3600,
-            )
 
-    pipe.execute()
+class Guard:
+    def __init__(self):
+        self.total = BoundedSemaphore(4)
+        self.local = {t: BoundedSemaphore(2) for t in TENANTS}
 
-
-def worker(
-    tenant,
-    operations,
-):
-    for _ in range(operations):
-        item = random.randint(
-            0,
-            99,
-        )
-
+    def read(self, client, principal, requested, item):
+        name = key(principal, requested, item)
+        gate = self.local[principal]
+        if not gate.acquire(blocking=False):
+            return "tenant_busy", None
         try:
-            r.get(
-                key(
-                    tenant,
-                    item,
-                )
-            )
+            if not self.total.acquire(blocking=False):
+                return "global_busy", None
+            try:
+                value = client.get(name)
+                return ("miss", None) if value is None else ("hit", value)
+            finally:
+                self.total.release()
+        finally:
+            gate.release()
 
-            with lock:
-                metrics[
-                    tenant
-                ]["requests"] += 1
 
-        except Exception:
-            with lock:
-                metrics[
-                    tenant
-                ]["errors"] += 1
+def route(tenant, local_epoch, active_epoch):
+    if type(tenant) is not int or tenant not in TENANTS:
+        raise PermissionError("unknown tenant")
+    if (type(local_epoch) is not int or type(active_epoch) is not int
+            or active_epoch not in (1, 2) or local_epoch != active_epoch):
+        raise RuntimeError("stale or invalid route")
+    return "dedicated" if tenant == 1003 and active_epoch == 2 else "shared"
 
 
 if __name__ == "__main__":
-    print(
-        "PING:",
-        r.ping(),
-    )
-
-    seed()
-
-    threads = [
-        threading.Thread(
-            target=worker,
-            args=("1001", 1000),
-        ),
-        threading.Thread(
-            target=worker,
-            args=("1002", 1000),
-        ),
-        threading.Thread(
-            target=worker,
-            args=("1003", 10000),
-        ),
-    ]
-
-    start = time.perf_counter()
-
-    for thread in threads:
-        thread.start()
-
-    for thread in threads:
-        thread.join()
-
-    elapsed = (
-        time.perf_counter()
-        - start
-    )
-
-    print(
-        "elapsed:",
-        round(elapsed, 3),
-    )
-
-    for tenant, data in metrics.items():
-        print(
-            tenant,
-            data,
-        )
+    for mode in ("baseline", "shared", "limited"):
+        for tenant, row in simulate(mode).items():
+            print(mode, tenant, dict(row))
 ```
-
-Tenant `1003` intentionally generates much more traffic.
 
 ------------------------------------------------------------------------
 
@@ -1243,40 +928,68 @@ Tenant `1003` intentionally generates much more traffic.
 
 ## 59. Execute
 
-``` bash
-python chapter30_multitenancy_lab.py
-```
+Run `python chapter30_multitenancy_lab.py`. The two-second trace produces the following results. Each cell shows admissions divided by offered requests.
 
-Observe the disproportionate request share of Tenant `1003`.
+| Scenario | Tenant 1001 | Tenant 1002 | Tenant 1003 |
+|---|---:|---:|---:|
+| Baseline | 20/20 | 20/20 | No arrivals |
+| Shared, four slots | 0/20 | 0/20 | 80/120 |
+| Shared with tenant caps | 20/20 | 20/20 | 32/120 |
 
-In production, the goal is to identify this before unrelated tenants
-breach SLOs.
+The third tenant loses 56 requests to its concurrency cap and 32 to its rate cap. The rate check runs first. It still generates 262,144 of 272,384 admitted payload bytes, about 96.2%. Adding a response-byte budget is the next experiment. The model assumes equal service time and deliberately unfavorable ordering. It predicts no Redis throughput or latency.
 
 ------------------------------------------------------------------------
 
 # Part 55 --- Memory Skew Lab
 
-## 60. Create Large Tenant Values
+## 60. Compare three bounded fixtures
 
-In a disposable environment, write larger values for one tenant.
+Save as `live30.py`. On the approved target only, run `python live30.py`. The lab uses one diagnostic identity across all three synthetic namespaces. It checks stored values and allocations. It cannot test separate tenant ACLs.
 
-Compare sampled:
+```python
+from secrets import token_hex
+from chapter30_multitenancy_lab import TENANTS, Guard, key
 
-``` redis
-MEMORY USAGE tutorial:chapter30:tenant:1001:item:1
-MEMORY USAGE tutorial:chapter30:tenant:1003:item:1
+
+def smoke(client):
+    guard = Guard()
+    item = 1
+    run = token_hex(16).encode()
+    # Reserve a new run inside each synthetic tenant namespace.
+    class Scoped:
+        def name(self, base):
+            return base + b":run:" + run
+
+        def get(self, base):
+            return client.get(self.name(base))
+
+    scoped = Scoped()
+    print("Synthetic run", run.decode())
+    for t in TENANTS:
+        name = scoped.name(key(t, t, item))
+        value = bytes([t - 1000]) * (8192 if t == 1003 else 256)
+        if client.set(name, value, nx=True, ex=60) is not True:
+            raise RuntimeError("creation unconfirmed")
+        if guard.read(scoped, t, t, item) != ("hit", value):
+            raise RuntimeError("unexpected result")
+        used = client.memory_usage(name)
+        if type(used) is not int or used <= 0 or client.pttl(name) <= 0:
+            raise RuntimeError("invalid sample")
+        print(t, len(value), used)
+
+
+if __name__ == "__main__":
+    from ttl_connection import connect_approved
+    client = connect_approved("DISPOSABLE TENANT LAB")
+    try:
+        smoke(client)
+    except Exception:
+        raise SystemExit("Inconclusive. Stop and allow expiry.") from None
+    finally:
+        client.close()
 ```
 
-Estimate:
-
-``` text
-sample memory/key
-×
-tenant key count
-```
-
-Use sampling carefully; heterogeneous values require distributions, not
-one sample.
+Expect payload sizes of 256, 256 and 8,192 bytes. Record allocation separately. Compare with the estimates in §31. This sample does not measure eviction or establish a per-tenant memory guarantee.
 
 ------------------------------------------------------------------------
 
@@ -1284,56 +997,15 @@ one sample.
 
 ## 61. Fixed-Window Learning Example
 
-For a lab only:
-
-``` python
-def allow_request(
-    tenant,
-    limit=100,
-):
-    second = int(
-        time.time()
-    )
-
-    rl_key = (
-        f"{PREFIX}:ratelimit:"
-        f"{tenant}:{second}"
-    )
-
-    count = r.incr(rl_key)
-
-    if count == 1:
-        r.expire(
-            rl_key,
-            2,
-        )
-
-    return count <= limit
-```
-
-This demonstrates the concept but has fixed-window boundary behavior.
-
-Production rate limiting should use a design appropriate to required
-accuracy, fairness, topology, and failure semantics.
+The simulator resets its admitted counts every ten ticks. Both caps must pass before a request consumes budget. The last tick of one window and the first tick of the next can admit a burst around the boundary. Change the arrival order and observe how a global first-come policy changes which tenants are denied.
 
 ------------------------------------------------------------------------
 
 # Part 57 --- Atomic Rate-Limit Improvement
 
-## 62. Lua Concept
+## 62. Shared admission decisions
 
-A production implementation should avoid unsafe multi-command
-initialization races.
-
-Use a tested atomic design such as:
-
-``` text
-Lua
-Redis Function
-supported rate-limit primitive
-```
-
-according to deployed Redis version and architecture.
+The simulation serializes admissions inside one process. For a shared rate limit, avoid separate client-side INCR and EXPIRE calls. A crash between them can leave a persistent counter. Use [Chapter 25's bounded atomic example](25-redis-rate-limiting-quotas-traffic-protection.md) and verify a common clock, key placement, loss of replies and failover behavior. Two sequential tenant and global debits can partially charge rejected work. Decide whether to count attempts or enforce one admission decision.
 
 ------------------------------------------------------------------------
 
@@ -1341,43 +1013,67 @@ according to deployed Redis version and architecture.
 
 ## 63. Application Semaphore
 
-``` python
-tenant_limits = {
-    "1001": threading.Semaphore(4),
-    "1002": threading.Semaphore(4),
-    "1003": threading.Semaphore(2),
-}
+Guard.read uses nonblocking permits for each tenant and the whole process. A denial, a missing value and an empty byte string have different outcomes. Exceptions propagate after both permits are returned. Reuse one guard across workers in the same process. Eight processes configured with two slots per tenant can permit 16 simultaneous operations for that tenant.
+
+Save as `check30.py` and run `python check30.py`. Expect “Admission, guard and routing checks passed”.
+
+```python
+from chapter30_multitenancy_lab import Guard, TENANTS, key, route, simulate
 
 
-def guarded_get(
-    tenant,
-    item,
-):
-    semaphore = tenant_limits[
-        tenant
-    ]
-
-    acquired = semaphore.acquire(
-        timeout=0.05
-    )
-
-    if not acquired:
-        return None
-
+def rejects(error, fn, *args):
     try:
-        return r.get(
-            key(
-                tenant,
-                item,
-            )
-        )
+        fn(*args)
+    except error:
+        return
+    raise AssertionError("operation unexpectedly succeeded")
 
-    finally:
-        semaphore.release()
+
+for mode, expected in (("baseline", [20, 20, 0]), ("shared", [0, 0, 80]),
+                       ("limited", [20, 20, 32])):
+    rows = simulate(mode)
+    assert [rows[t]["admitted"] for t in TENANTS] == expected
+    for row in rows.values():
+        assert row["offered"] == sum(row[k] for k in
+            ("admitted", "rate", "tenant_busy", "global_busy"))
+assert rows[1003]["bytes"] == 262144
+assert rows[1003]["rate"] == 32 and rows[1003]["tenant_busy"] == 56
+
+
+class Fake:
+    calls = 0
+    def get(self, name):
+        self.calls += 1
+        if name.endswith(b":3"):
+            raise TimeoutError
+        return b"" if name.endswith(b":1") else None
+
+
+g, client = Guard(), Fake()
+assert key(1001, 1001, 1) != key(1002, 1002, 1)
+rejects(PermissionError, g.read, client, 1001, 1002, 1)
+rejects(ValueError, g.read, client, 1001, 1001, "*")
+assert client.calls == 0
+for gate, reason in ((g.local[1001], "tenant_busy"), (g.total, "global_busy")):
+    slots = 2 if reason == "tenant_busy" else 4
+    for _ in range(slots):
+        assert gate.acquire(False)
+    assert g.read(client, 1001, 1001, 1) == (reason, None)
+    for _ in range(slots):
+        gate.release()
+assert client.calls == 0
+for _ in range(5):
+    rejects(TimeoutError, g.read, client, 1001, 1001, 3)
+assert client.calls == 5
+assert g.read(client, 1001, 1001, 1) == ("hit", b"")
+assert g.read(client, 1001, 1001, 2) == ("miss", None)
+assert route(1003, 1, 1) == "shared"
+assert route(1003, 2, 2) == "dedicated"
+assert route(1001, 2, 2) == "shared"
+rejects(RuntimeError, route, 1003, 1, 2)
+rejects(PermissionError, route, 9999, 2, 2)
+print("Admission, guard and routing checks passed")
 ```
-
-This prevents one tenant from consuming unlimited application worker
-concurrency.
 
 ------------------------------------------------------------------------
 
@@ -1385,20 +1081,7 @@ concurrency.
 
 ## 64. Layered Protection
 
-Use both:
-
-``` text
-global concurrency limit
-per-tenant concurrency limit
-```
-
-so:
-
-``` text
-one tenant cannot dominate
-and
-aggregate tenants cannot overload Redis
-```
+A local guard limits only the operations that pass through it. Include refresh jobs, retries and background work. Apply fleet-level admission or partition a fixed budget across the maximum number of workers. Test the design during scaling and failure. Do not report a capacity refusal as a cache miss.
 
 ------------------------------------------------------------------------
 
@@ -1406,17 +1089,7 @@ aggregate tenants cannot overload Redis
 
 ## 65. Key Pattern
 
-Create:
-
-``` text
-tutorial:chapter30:{tenant-1003}:item:1
-tutorial:chapter30:{tenant-1003}:item:2
-...
-```
-
-Where cluster tooling supports it, inspect slot placement.
-
-Review whether tenant-level co-location is required.
+Use Chapter 29's offline slot function to compare keys containing `{tenant-1003}` with independent item keys. One common tag concentrates the tagged keys under standard Cluster hashing. Verify the actual database policy. Use a smaller co-location group only when the operation permits it.
 
 ------------------------------------------------------------------------
 
@@ -1424,18 +1097,7 @@ Review whether tenant-level co-location is required.
 
 ## 66. Simulated Routing
 
-``` python
-routing = {
-    "1001": "shared",
-    "1002": "shared",
-    "1003": "dedicated",
-}
-```
-
-In a real application, routing maps to separate configured Redis
-clients/endpoints.
-
-Do not dynamically create a new connection pool for every request.
+The route function moves tenant 1003 from shared at generation 1 to dedicated at generation 2. A worker with generation 1 must stop when the authority requires 2. The test covers routing decisions only. Production still needs a trusted generation source, cutover coordination and protection against stale in-flight writes.
 
 ------------------------------------------------------------------------
 
@@ -1464,105 +1126,61 @@ rate limiting
 
 ## 68. Failure 1 --- Traffic Flood
 
-Increase one tenant's QPS dramatically.
-
-Observe:
-
-``` text
-Redis CPU
-latency
-other tenant latency
-```
-
-Then apply tenant/global limits.
+Use offline scenarios for §§68–77. Compare peer admission rates in §59. Reverse the arrival order and check whether the same traffic still causes starvation. Measure real latency only under an approved isolated load plan.
 
 ------------------------------------------------------------------------
 
 ## 69. Failure 2 --- Memory Flood
 
-Let one tenant create many large values.
-
-Observe memory pressure and eviction risk.
+Model 10,000 entries at 8 KiB each. Expect 78.125 MiB of payload before overhead. Compare the estimate with the tenant's budget and record the expected response to pressure.
 
 ------------------------------------------------------------------------
 
 ## 70. Failure 3 --- Connection Flood
 
-Give one tenant many workers/pools.
-
-Observe:
-
-``` text
-connected clients
-pool behavior
-Redis connection pressure
-```
+Repeat §19 with twice as many pods. Confirm the configured connection ceiling doubles and check server and client headroom without forcing live connections open.
 
 ------------------------------------------------------------------------
 
 ## 71. Failure 4 --- Hot Tenant Hash Tag
 
-Co-locate all one tenant's hot keys.
-
-Observe shard skew.
+Use §65 to count distinct reference slots. Explain why this cannot establish real shard CPU utilization.
 
 ------------------------------------------------------------------------
 
 ## 72. Failure 5 --- Retry Storm
 
-Make one tenant's operation fail and retry aggressively.
-
-Observe capacity theft from healthy tenants.
-
-Then add bounded retry/backoff/jitter.
+Model 100 failed requests with two additional attempts each. Expect at most 300 attempts from that layer. Apply a separate retry budget of 20 extra attempts and compare the resulting maximum of 120. Retry only operations safe to repeat.
 
 ------------------------------------------------------------------------
 
 ## 73. Failure 6 --- Warming Storm
 
-Warm one large tenant without rate limits.
-
-Observe source and Redis write pressure.
-
-Then pace warming.
+A simulated warm-up of 1,000 objects at 25 fills/s needs at least 40 seconds. Cap source concurrency and bytes independently. Pause if interactive work breaches its objective.
 
 ------------------------------------------------------------------------
 
 ## 74. Failure 7 --- Expiration Storm
 
-Give one tenant many identical TTLs.
-
-Observe miss/source burst.
-
-Apply Chapter 19 TTL jitter and Chapter 15 source protection.
+Model 1,000 entries reaching expiry at once. Compare a staggered schedule within their freshness bounds. Expiration alone cannot predict source QPS. Include arrival timing and request coalescing.
 
 ------------------------------------------------------------------------
 
 ## 75. Failure 8 --- Large-Value Tenant
 
-Give one tenant much larger values at similar QPS.
-
-Observe network and memory impact.
+At 100 replies/s compare 256-byte and 8,192-byte values. The latter sends 32 times as many payload bytes. Measure protocol overhead separately.
 
 ------------------------------------------------------------------------
 
 ## 76. Failure 9 --- Partial Migration
 
-Route only half of application instances to the new tenant database.
-
-Observe inconsistent cache population/state behavior.
-
-Then enforce controlled routing rollout.
+Model an active generation of 2 with two workers still using 1. Check that both stale workers reject dispatch and that only the current generation selects the target.
 
 ------------------------------------------------------------------------
 
 ## 77. Failure 10 --- Missing Tenant Boundary
 
-Write two tenants under a non-tenant-aware key.
-
-Observe overwrite/data-isolation failure.
-
-Correct keyspace design and authorization.
+Use the same item ID under two synthetic principals. Require distinct names and confirm an unauthorized lookup makes zero calls to the fake Redis client. Verify actual platform permissions separately under §49.
 
 ------------------------------------------------------------------------
 
@@ -1734,18 +1352,16 @@ Redis isolation alone may not isolate the entire request path.
 
 ## 88. Runbook --- Promote Tenant to Dedicated Redis
 
-``` text
-1. Confirm promotion criteria.
-2. Provision/sizing target.
-3. Validate security/configuration.
-4. Deploy routing support.
-5. Warm or prepare cache safely.
-6. Cut writes according to data semantics.
-7. Cut reads.
-8. Monitor SLO/hit ratio/source.
-9. Retire old tenant keys safely.
-10. Validate rollback and close migration.
-```
+1. Agree on the security boundary, service objectives, recovery plan and migration owner.
+2. Size the target and verify access, monitoring and shared dependencies.
+3. Rehearse cutover and rollback using the correct data-role procedure from §§40–42.
+4. Deploy generation-aware routing to all producers and consumers.
+5. Warm or synchronize within the agreed budget. Validate target state and deletions.
+6. Drain or fence old writers and activate the approved cutover.
+7. Verify generation convergence, read correctness, source capacity and peer service levels.
+8. Stop and reconcile divergent writes before rollback if a gate fails.
+9. Preserve the old recovery path until the rollback window closes.
+10. Retire obsolete access and data under the approved lifecycle procedure.
 
 ------------------------------------------------------------------------
 
@@ -1803,22 +1419,14 @@ Owner:
 
 ## 91. Example
 
-  ------------------------------------------------------------------------------------
-  Tenant      Key count     Memory        QPS    Network   Concurrency Isolation
-  class                                                                
-  ---------- ---------- ---------- ---------- ---------- ------------- ---------------
-  Small                                                                Shared
+| Tenant | Offered requests/s | Admitted/s with caps | Payload bytes/s | Tenant slot cap |
+|---|---:|---:|---:|---:|
+| 1001 | 10 | 10 | 2,560 | 2 |
+| 1002 | 10 | 10 | 2,560 | 2 |
+| 1003 | 60 | 16 | 131,072 | 2 |
+| Aggregate | 80 | 36 | 136,192 | 4 shared |
 
-  Medium                                                               Shared
-
-  Large                                                                Evaluate
-                                                                       dedicated
-
-  Critical                                                             Dedicated /
-                                                                       policy-driven
-  ------------------------------------------------------------------------------------
-
-Populate from real workload measurements.
+These are two-second simulation averages. The aggregate ceiling of four slots overrides the sum of tenant caps. For deployment add measured resident keys, allocation, peak operations, source demand and isolation requirements.
 
 ------------------------------------------------------------------------
 
@@ -1893,6 +1501,7 @@ Every "yes" requires an explicit mitigation or accepted risk.
 -   [ ] Promotion criteria defined.
 -   [ ] Migration tested.
 -   [ ] Blast-radius review completed.
+-   [ ] Cross-tenant access and stale-route denial verified.
 -   [ ] Production runbooks validated.
 
 ------------------------------------------------------------------------
@@ -1942,7 +1551,7 @@ You should be able to answer:
 ## 96. Lab Completion
 
 -   [ ] Created tenant-aware key patterns.
--   [ ] Seeded multiple tenants.
+-   [ ] Verified three expiring fixtures on the approved endpoint.
 -   [ ] Generated normal tenant traffic.
 -   [ ] Generated noisy tenant traffic.
 -   [ ] Compared per-tenant requests.
@@ -1955,16 +1564,16 @@ You should be able to answer:
 -   [ ] Tested hot hash-tag behavior.
 -   [ ] Reviewed tenant routing.
 -   [ ] Reviewed cold migration protection.
--   [ ] Injected traffic flood.
--   [ ] Injected memory flood.
--   [ ] Injected connection flood.
--   [ ] Injected hot-shard behavior.
--   [ ] Injected retry storm.
--   [ ] Injected warming storm.
--   [ ] Injected expiration storm.
--   [ ] Injected large-value tenant.
--   [ ] Injected partial migration.
--   [ ] Injected missing tenant boundary.
+-   [ ] Modeled traffic flood.
+-   [ ] Modeled memory flood.
+-   [ ] Modeled connection flood.
+-   [ ] Modeled hot-shard behavior.
+-   [ ] Modeled retry storm.
+-   [ ] Modeled warming storm.
+-   [ ] Modeled expiration storm.
+-   [ ] Modeled large-value tenant.
+-   [ ] Modeled partial migration.
+-   [ ] Modeled missing tenant boundary.
 -   [ ] Completed troubleshooting.
 -   [ ] Reviewed five production runbooks.
 -   [ ] Completed tenant design template.
@@ -1975,41 +1584,9 @@ You should be able to answer:
 
 # 97. Lab Cleanup
 
-First discover only Chapter 30 keys:
+The offline exercises never contact Redis. The optional smoke test closes its client and creates at most three strings with 60-second lifetimes. Keep the synthetic run ID for verification. After the last possible write plus the expiry interval, check PTTL on only the exact three names constructed in §60. Expect -2 for each. If a collision, ambiguous write or persistent key occurs, stop and reconcile with the disposable database owner. Never sweep a tenant prefix.
 
-``` bash
-redis-cli --scan --pattern 'tutorial:chapter30:*'
-```
-
-Review the results.
-
-Delete confirmed lab keys in bounded batches using `UNLINK`.
-
-Do not use:
-
-``` redis
-KEYS tutorial:chapter30:*
-FLUSHDB
-FLUSHALL
-```
-
-against a shared or production database.
-
-For tenant cleanup in production, confirm:
-
-``` text
-tenant
-namespace
-data role
-owner
-key count
-TTL
-rebuild/recovery path
-deletion rate
-monitoring
-```
-
-before deletion.
+For a production migration, follow the ownership and generation checks in Chapter 29 and preserve rollback state until the migration owner releases it.
 
 ------------------------------------------------------------------------
 
@@ -2055,53 +1632,21 @@ before deletion.
 
 # 99. References
 
-Validate exact Redis Enterprise database isolation, access-control,
-clustering, memory, monitoring, and migration capabilities against the
-deployed product version.
-
-Recommended official documentation areas:
-
--   Redis Enterprise databases
--   Redis Enterprise clustering
--   Redis Enterprise monitoring
--   Redis Enterprise access control / RBAC
--   Redis ACLs
--   Redis memory management
--   Redis Cluster hash slots and hash tags
--   `MEMORY USAGE`
--   `SCAN`
--   Redis pipelining
--   Redis latency monitoring
-
-Application-level tenant authorization, fairness, quotas, and routing
-must also be validated against the application's architecture and
-security requirements.
+- [Redis Software access control](https://redis.io/docs/latest/operate/rs/security/access-control/)
+- [Redis Software ACL overview](https://redis.io/docs/latest/operate/rs/security/access-control/redis-acl-overview/)
+- [Redis Open Source ACLs](https://redis.io/docs/latest/operate/oss_and_stack/management/security/acl/)
+- [Redis Software clustering](https://redis.io/docs/latest/operate/rs/databases/durability-ha/clustering/)
+- [Eviction policies](https://redis.io/docs/latest/develop/reference/eviction/)
+- [MEMORY USAGE](https://redis.io/docs/latest/commands/memory-usage/)
+- [SCAN](https://redis.io/docs/latest/commands/scan/)
+- [SELECT and deployment compatibility](https://redis.io/docs/latest/commands/select/)
+- [Redis Software monitoring](https://redis.io/docs/latest/operate/rs/monitoring/)
+- [Database settings and memory limits](https://redis.io/docs/latest/operate/rs/databases/configure/)
+- [Redis Cluster specification](https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/)
+- [SET options](https://redis.io/docs/latest/commands/set/)
 
 ------------------------------------------------------------------------
 
 # Next Chapter
 
-**Chapter 31 --- Redis Rate Limiting, Quotas & Traffic Shaping**
-
-Chapter 31 will cover:
-
--   fixed-window counters
--   sliding-window concepts
--   token bucket
--   leaky bucket
--   Lua atomicity
--   per-user limits
--   per-tenant limits
--   global limits
--   burst capacity
--   concurrency limits
--   retry-after behavior
--   clock/time-window considerations
--   hot rate-limit keys
--   cluster placement
--   failure semantics
--   observability
--   failure injection
--   troubleshooting
--   production runbooks
--   acceptance validation
+[Chapter 31 — Redis Pub/Sub, Messaging & Real-Time Event Delivery](31-redis-pubsub-messaging-real-time-event-delivery.md) begins Part 4. Review channel scope, subscriber disconnects, delivery guarantees and slow consumers.

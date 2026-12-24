@@ -1,8 +1,10 @@
-# Chapter 55 --- Redis Enterprise RedisJSON Data Modeling & Document Engineering
+# Chapter 55 — Redis Enterprise RedisJSON Data Modeling & Document Engineering
 
-**Status:** Canonical\
+[← Previous · 54](54-redis-enterprise-benchmarking-load-testing-performance-qualification-engineering.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 56 →](56-redis-enterprise-search-query-architecture-indexing-operations.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 10 --- Migration, Data Services & Advanced Capabilities\
+**Part:** Part 10 — Migration, Data Services & Advanced Capabilities\
 **Level:** Intermediate → Advanced Production Data Engineering\
 **Audience:** Developers, SREs, DBREs, Platform Engineers, Redis
 Administrators, Application Architects\
@@ -18,33 +20,13 @@ failure injection, troubleshooting, runbooks, and production acceptance
 RedisJSON allows applications to store and manipulate structured JSON
 documents directly in Redis.
 
-Instead of storing an opaque JSON string:
+A serialized string is useful when readers always need the entire value. A Redis JSON document lets a client select or change a nested field and enables Search indexing over selected paths. Compare the cost of those operations with the cost of storing and rewriting a string.
 
-``` text
-profile:1001
-    ->
-"{\"name\":\"Ava\",\"status\":\"active\"}"
-```
+This lab assumes a standard Redis Software database with JSONPath support, a Redis 7 or later compatible engine for PEXPIRETIME, and optional Search with JSON indexing. Record the actual feature versions, client, protocol and topology. Verify each required command on the selected release. Active-Active conflict behavior needs separate qualification.
 
-applications can work with document paths:
+Design these elements together.
 
-``` text
-profile:1001
-    |
-    +-- $.name
-    +-- $.status
-    +-- $.address.city
-    +-- $.preferences
-```
-
-This can improve application ergonomics, partial updates, and
-integration with Redis Search.
-
-But RedisJSON does not remove the need for production engineering.
-
-You still need to design:
-
-``` text
+```text
 key boundaries
 document size
 schema evolution
@@ -86,7 +68,7 @@ Choose it when structured document operations provide meaningful value.
 
 Ask:
 
-``` text
+```text
 Do we need path-level access?
 Do we need partial updates?
 Do we need Search indexing over document fields?
@@ -102,7 +84,7 @@ Is Redis the correct system for this data?
 
 Examples:
 
-``` text
+```text
 profile cache
 product/catalog cache
 configuration documents
@@ -116,11 +98,11 @@ searchable application objects
 
 RedisJSON may not be appropriate when:
 
-``` text
+```text
 the value is tiny and opaque
 the application always replaces the whole object
 the data is huge
-Redis should not be the source of truth
+the service requires relational constraints across documents
 another structure is simpler
 the workload is primarily relational
 ```
@@ -131,25 +113,29 @@ the workload is primarily relational
 
 ## 5. Opaque String
 
-Traditional pattern:
+In a plain Redis string, the application parses the whole value. Compare these examples only after reading section 8. Each uses a different key so the second exercise cannot collide with a string.
 
-``` bash
-SET profile:1001 '{"name":"Ava","status":"active"}'
+```redis
+SET tutorial:chapter55:opaque:1001 '{"name":"Ava","status":"active"}' NX EX 600
+GET tutorial:chapter55:opaque:1001
 ```
-
-Redis sees the value primarily as a string.
-
-Application code parses it.
 
 ## 6. RedisJSON
 
-Conceptually:
+A JSON document supports field selection. The single quotes here are console quoting. The embedded double quotes belong to the JSON value.
 
-``` bash
-JSON.SET profile:1001 $ '{"name":"Ava","status":"active"}'
+```redis
+JSON.SET tutorial:chapter55:demo:1001 '$' '{"name":"Ava","status":"active"}' NX
 ```
 
-RedisJSON understands document structure and paths.
+Only after OK, apply the following expiry and verify EXPIRE returns 1.
+
+```redis
+EXPIRE tutorial:chapter55:demo:1001 600
+JSON.GET tutorial:chapter55:demo:1001 '$.status'
+```
+
+Expect the decoded JSON array `["active"]`. Sending JSON commands against the opaque string can produce a wrong-type error.
 
 ------------------------------------------------------------------------
 
@@ -159,7 +145,7 @@ RedisJSON understands document structure and paths.
 
 A common design:
 
-``` text
+```text
 profile:<id>
 product:<id>
 session:<id>
@@ -170,7 +156,7 @@ document.
 
 Large shared documents increase:
 
-``` text
+```text
 contention
 payload size
 memory impact
@@ -183,13 +169,11 @@ update blast radius
 
 ## 8. Safety
 
-Use:
+Use an isolated, disposable database and synthetic records only. Verify the cluster identity, database UID, assigned port, CA trust, hostname and lab identity. Enter Redis commands individually in an authenticated, TLS-verified redis-cli session. These are Redis console commands. Never paste them into a shell.
 
-``` text
-tutorial:chapter55:profile:<id>
-```
+Reserve the exact keys in sections 5, 6 and 10 and the index in section 48 in a run manifest. Verify they are unused. Stop if a create returns anything other than OK. Never apply an expiry or subsequent write to a pre-existing fixture. The creation and expiry commands are separate. If interrupted, check the manifest for a key that still needs cleanup.
 
-All lab data must remain isolated from business keys.
+Use a restricted document identity and a separate authorized operator for index management. Sections 10–30 modify one profile in order. If the fixture expires, start again in a clean lab. Do not blindly repeat increments or appends after a lost response.
 
 ------------------------------------------------------------------------
 
@@ -197,7 +181,7 @@ All lab data must remain isolated from business keys.
 
 ## 9. Example
 
-``` json
+```json
 {
   "id": "1001",
   "name": "Ava",
@@ -219,13 +203,18 @@ All lab data must remain isolated from business keys.
 
 Example:
 
-``` bash
-redis-cli JSON.SET tutorial:chapter55:profile:1001 '$' \
-'{"id":"1001","name":"Ava","status":"active","address":{"city":"Charlotte","state":"NC"},"tags":["premium","mobile"],"version":1}'
+```redis
+JSON.SET tutorial:chapter55:profile:1001 '$' '{"id":"1001","name":"Ava","status":"active","address":{"city":"Charlotte","state":"NC"},"tags":["premium","mobile"],"version":1}' NX
 ```
 
-Validate exact JSONPath syntax against the deployed RedisJSON/Redis
-version.
+Expect OK. A missing key can be created at the root. To add a nested member later, its parent object must already exist. NX tests absence and XX tests existence at the selected location. Neither compares a revision number.
+
+After successful creation, set a one-hour lab expiry immediately. Require EXPIRE to return 1. Record the absolute expiry in Unix milliseconds for section 30.
+
+```redis
+EXPIRE tutorial:chapter55:profile:1001 3600
+PEXPIRETIME tutorial:chapter55:profile:1001
+```
 
 ------------------------------------------------------------------------
 
@@ -233,12 +222,14 @@ version.
 
 ## 11. JSON.GET
 
-``` bash
-redis-cli JSON.GET tutorial:chapter55:profile:1001
+```redis
+JSON.GET tutorial:chapter55:profile:1001
 ```
 
 Whole-document reads can be convenient but may transfer unnecessary
 data.
+
+For this object, omitting the path returns a serialized JSON object. With an explicit `$` JSONPath, the result is an array containing the root object. Compare parsed values without depending on object property order.
 
 ------------------------------------------------------------------------
 
@@ -246,18 +237,20 @@ data.
 
 ## 12. Selective Access
 
-``` bash
-redis-cli JSON.GET tutorial:chapter55:profile:1001 '$.name'
+```redis
+JSON.GET tutorial:chapter55:profile:1001 '$.name'
 ```
 
 and:
 
-``` bash
-redis-cli JSON.GET tutorial:chapter55:profile:1001 '$.address.city'
+```redis
+JSON.GET tutorial:chapter55:profile:1001 '$.address.city'
 ```
 
 Selective reads can reduce application-side parsing and payload
 transfer.
+
+Expect `["Ava"]` and `["Charlotte"]` after decoding. A single JSONPath returns an array of matches even when only one value matches. Legacy paths and SDK helpers can expose a different shape. Treat recursive descent and wildcards carefully because a write may affect several locations.
 
 ------------------------------------------------------------------------
 
@@ -265,12 +258,14 @@ transfer.
 
 ## 13. Update One Field
 
-``` bash
-redis-cli JSON.SET tutorial:chapter55:profile:1001 '$.status' '"inactive"'
+```redis
+JSON.SET tutorial:chapter55:profile:1001 '$.status' '"inactive"'
 ```
 
 The application does not need to fetch, modify, and rewrite the entire
 document.
+
+The value argument must encode a JSON string. Expect OK, then read `$.status` and verify `["inactive"]`. A successful write does not automatically advance an application revision field.
 
 ------------------------------------------------------------------------
 
@@ -278,12 +273,14 @@ document.
 
 ## 14. Update
 
-``` bash
-redis-cli JSON.SET tutorial:chapter55:profile:1001 '$.address.city' '"Raleigh"'
+```redis
+JSON.SET tutorial:chapter55:profile:1001 '$.address.city' '"Raleigh"'
 ```
 
 Document paths should be treated as part of the application data
 contract.
+
+Read the same path again and expect `["Raleigh"]`. Confirm that the untouched state field is still NC before section 18.
 
 ------------------------------------------------------------------------
 
@@ -295,11 +292,13 @@ Where supported, RedisJSON provides numeric operations.
 
 Example concept:
 
-``` bash
-redis-cli JSON.NUMINCRBY tutorial:chapter55:profile:1001 '$.version' 1
+```redis
+JSON.NUMINCRBY tutorial:chapter55:profile:1001 '$.version' 1
 ```
 
 This avoids a client read-modify-write cycle for simple numeric changes.
+
+For this fixture the decoded result is `[2]`. A numeric increment is atomic for this command. A separate status write followed by an increment can interleave with another writer. Use section 42 when the change and revision must be checked together.
 
 ------------------------------------------------------------------------
 
@@ -309,15 +308,17 @@ This avoids a client read-modify-write cycle for simple numeric changes.
 
 Example:
 
-``` bash
-redis-cli JSON.ARRAPPEND tutorial:chapter55:profile:1001 '$.tags' '"web"'
+```redis
+JSON.ARRAPPEND tutorial:chapter55:profile:1001 '$.tags' '"web"'
 ```
 
 Validate:
 
-``` bash
-redis-cli JSON.GET tutorial:chapter55:profile:1001 '$.tags'
+```redis
+JSON.GET tutorial:chapter55:profile:1001 '$.tags'
 ```
+
+The append reply contains the new array length, 3. The read returns `[["premium","mobile","web"]]`. The outer array contains the matches and the inner array is the stored value. Retrying the append can add another web entry.
 
 ------------------------------------------------------------------------
 
@@ -325,11 +326,13 @@ redis-cli JSON.GET tutorial:chapter55:profile:1001 '$.tags'
 
 ## 17. Inspect
 
-``` bash
-redis-cli JSON.ARRLEN tutorial:chapter55:profile:1001 '$.tags'
+```redis
+JSON.ARRLEN tutorial:chapter55:profile:1001 '$.tags'
 ```
 
 Do not allow arrays to grow without bounds.
+
+Expect one length of 3. A client-side length check followed by an append can race. Where a hard maximum is required, protect the check and append with an approved atomic mechanism or use a different data model.
 
 ------------------------------------------------------------------------
 
@@ -339,12 +342,14 @@ Do not allow arrays to grow without bounds.
 
 Example:
 
-``` bash
-redis-cli JSON.DEL tutorial:chapter55:profile:1001 '$.address.state'
+```redis
+JSON.DEL tutorial:chapter55:profile:1001 '$.address.state'
 ```
 
 Path deletion can be safer than replacing an entire document when only
 one field must be removed.
+
+Expect a deletion count of 1. Verify the removed path returns an empty matches array and the remaining city still reads Raleigh. A second deletion of the same absent member returns 0. Deleting the root would remove the whole key.
 
 ------------------------------------------------------------------------
 
@@ -352,17 +357,7 @@ one field must be removed.
 
 ## 19. Key Removal
 
-Removing the key removes the document.
-
-For lab cleanup, prefer:
-
-``` text
-SCAN
-+
-UNLINK
-```
-
-for confirmed disposable keys.
+Keep the profile through the remaining exercises. Deleting an object member leaves other fields available. Removing the root or allowing the key to expire removes the document. Use section 103 for final cleanup.
 
 ------------------------------------------------------------------------
 
@@ -370,16 +365,13 @@ for confirmed disposable keys.
 
 ## 20. Inspect
 
-Use the supported JSON type inspection command to validate path types.
-
-Type awareness is useful for:
-
-``` text
-schema validation
-debugging
-migration
-client compatibility
+```redis
+JSON.TYPE tutorial:chapter55:profile:1001 '$.address'
+JSON.TYPE tutorial:chapter55:profile:1001 '$.tags'
+JSON.GET tutorial:chapter55:profile:1001 '$.address.state'
 ```
+
+Expect one object type, one array type and an empty matches array for the deleted field. Record the exact response shapes returned by your client.
 
 ------------------------------------------------------------------------
 
@@ -402,20 +394,20 @@ Suppose a profile has 1,000 activity records.
 
 Option A:
 
-``` text
+```text
 one giant profile JSON
 ```
 
 Option B:
 
-``` text
+```text
 profile:<id>
 activity:<id>:<event>
 ```
 
 Consider:
 
-``` text
+```text
 read pattern
 update pattern
 TTL
@@ -433,7 +425,7 @@ lifecycle
 
 Risky pattern:
 
-``` text
+```text
 document.events += forever
 ```
 
@@ -441,7 +433,7 @@ This can create a giant key.
 
 Use:
 
-``` text
+```text
 bounded arrays
 separate keys
 Streams
@@ -458,7 +450,7 @@ depending on the workload.
 
 Track:
 
-``` text
+```text
 P50
 P95
 P99
@@ -469,7 +461,7 @@ document size.
 
 Large documents affect:
 
-``` text
+```text
 memory
 network
 serialization
@@ -487,11 +479,13 @@ latency
 
 For controlled keys:
 
-``` bash
-redis-cli MEMORY USAGE tutorial:chapter55:profile:1001
+```redis
+MEMORY USAGE tutorial:chapter55:profile:1001
 ```
 
 Do not estimate Redis memory only from raw JSON text size.
+
+Record the integer byte count and the payload bytes separately. Sample keys across document sizes and update patterns. Measure index memory independently using index statistics and whole-database deltas. A single key sample cannot establish total capacity.
 
 ------------------------------------------------------------------------
 
@@ -501,7 +495,7 @@ Do not estimate Redis memory only from raw JSON text size.
 
 Compare:
 
-``` text
+```text
 whole JSON.GET
 selected field JSON.GET
 ```
@@ -510,7 +504,7 @@ for representative documents.
 
 Measure:
 
-``` text
+```text
 response bytes
 P99
 client CPU
@@ -524,13 +518,13 @@ client CPU
 
 Compare:
 
-``` text
+```text
 replace entire document
 ```
 
 with:
 
-``` text
+```text
 update one path
 ```
 
@@ -546,7 +540,7 @@ Redis expiration is associated with the key.
 
 Conceptually:
 
-``` text
+```text
 document key -> TTL
 ```
 
@@ -560,15 +554,14 @@ Design field lifecycles accordingly.
 
 ## 29. Example
 
-``` bash
-redis-cli EXPIRE tutorial:chapter55:profile:1001 3600
+Inspect the original deadline from section 10 without refreshing it.
+
+```redis
+TTL tutorial:chapter55:profile:1001
+PEXPIRETIME tutorial:chapter55:profile:1001
 ```
 
-Validate:
-
-``` bash
-redis-cli TTL tutorial:chapter55:profile:1001
-```
+Expect a positive remaining lifetime when checked promptly. TTL returns −1 for a persistent key and −2 for an absent key. Investigate either result before continuing.
 
 ------------------------------------------------------------------------
 
@@ -576,12 +569,15 @@ redis-cli TTL tutorial:chapter55:profile:1001
 
 ## 30. Application Behavior
 
-When updating JSON content, verify whether the application workflow
-preserves the intended key TTL.
+Compare the absolute deadline after each update with the original value. For this fixed-lifetime cache example, any change to the original deadline fails the application contract.
 
-Do not assume every write path has the desired expiration behavior.
+```redis
+PEXPIRETIME tutorial:chapter55:profile:1001
+JSON.SET tutorial:chapter55:profile:1001 '$.status' '"inactive"' XX
+PEXPIRETIME tutorial:chapter55:profile:1001
+```
 
-Test it.
+Require a successful write and two equal positive deadlines. Repeat independently for a whole-document replacement on a disposable copy. A delete followed by recreation requires explicit expiry handling. Do not extend a fixed business deadline by reapplying the full TTL after every write.
 
 ------------------------------------------------------------------------
 
@@ -591,7 +587,7 @@ Test it.
 
 If fields need radically different lifetimes:
 
-``` text
+```text
 profile identity = hours
 temporary token = minutes
 history = days
@@ -609,7 +605,7 @@ Separate keys can provide independent TTLs.
 
 If RedisJSON stores cached source data, define:
 
-``` text
+```text
 TTL
 explicit invalidation
 change propagation
@@ -627,7 +623,7 @@ RedisJSON does not solve cache invalidation automatically.
 
 Document whether RedisJSON is:
 
-``` text
+```text
 cache
 derived store
 session store
@@ -644,7 +640,7 @@ Recovery and persistence requirements depend on this classification.
 
 Example version 1:
 
-``` json
+```json
 {
   "name": "Ava"
 }
@@ -652,7 +648,7 @@ Example version 1:
 
 Version 2:
 
-``` json
+```json
 {
   "name": {
     "first": "Ava",
@@ -663,7 +659,7 @@ Version 2:
 
 This can break:
 
-``` text
+```text
 clients
 JSONPath
 Search indexes
@@ -678,7 +674,7 @@ serialization
 
 Include:
 
-``` json
+```json
 {
   "schema_version": 2
 }
@@ -687,6 +683,8 @@ Include:
 when explicit document-version handling is useful.
 
 Do not add versioning without a migration strategy.
+
+Use schema_version to select a decoder and a separate revision for write conflicts. A revision can change many times while the schema stays the same. The fixture’s version field is a numeric command demonstration only.
 
 ------------------------------------------------------------------------
 
@@ -698,7 +696,7 @@ Adding optional fields is often easier than changing a field's type.
 
 Example:
 
-``` text
+```text
 old client ignores new field
 new client understands new field
 ```
@@ -713,19 +711,19 @@ Validate actual client behavior.
 
 Changing:
 
-``` text
+```text
 status: "1"
 ```
 
 to:
 
-``` text
+```text
 status: 1
 ```
 
 can affect:
 
-``` text
+```text
 JSONPath behavior
 application deserialization
 Search schema
@@ -752,17 +750,10 @@ window or the rollout must explicitly control access.
 
 ## 39. Pattern
 
-``` text
-inventory versions
-deploy compatible readers
-migrate documents
-validate
-deploy writers for new schema
-retire old schema support
-```
-
-Avoid changing every document and every client simultaneously without
-rollback planning.
+1. Inventory client versions and index definitions. Introduce a new optional field such as display_name while preserving the old name.
+2. Deploy readers that understand both formats. Confirm old writers preserve the new field or retire those writers before backfill.
+3. Deploy compatible writers, then backfill in bounded batches using revision checks. Preserve original expiry deadlines and skip expired records.
+4. Validate reads, writes, Search results and rollback with both versions during overlap. Retire the old format only after the observation window and consumer review.
 
 ------------------------------------------------------------------------
 
@@ -772,14 +763,14 @@ rollback planning.
 
 Application A:
 
-``` text
-GET document
+```text
+JSON.GET document
 ```
 
 Application B:
 
-``` text
-GET document
+```text
+JSON.GET document
 ```
 
 A modifies field X and writes whole document.
@@ -805,19 +796,14 @@ They do not solve every concurrency problem.
 
 ## 42. Optimistic Concurrency
 
-A version field can help detect stale application state.
+On a standard database supporting WATCH on the chosen endpoint, use two independent connections and a fresh disposable fixture. Give every participating writer the same revision contract.
 
-Example concept:
+1. Worker A watches the key and reads its current JSON document and revision on the same connection.
+2. Worker B updates the key before A commits. A queues its proposed replacement, including the incremented revision, inside MULTI and calls EXEC.
+3. Expect A’s watched transaction to abort. Re-read and recompute using a bounded conflict policy. If the expected business revision is stale, return a conflict to the caller.
+4. Repeat without B. Require a completed EXEC, a successful inner JSON.SET result and the expected revision, value and expiry. Use XX at the root to avoid recreating a missing document.
 
-``` text
-version = 10
-client expects 10
-update
-version -> 11
-```
-
-For strict atomic compare-and-update semantics, use supported atomic
-mechanisms and test them carefully.
+WATCH observes the entire key. Release the connection and clear watch state on every exit. A timeout after EXEC leaves the outcome uncertain. Reconcile before retrying. Redis transactions do not roll back commands that succeeded before another command failed at execution time.
 
 ------------------------------------------------------------------------
 
@@ -841,6 +827,8 @@ A JSON document is one Redis key.
 If a business operation spans multiple keys, document-level operations
 alone do not make the entire business operation atomic.
 
+Check multi-key placement rules for the exact database and client mode. Colocate related keys only when required by the supported operation and measure the resulting skew.
+
 ------------------------------------------------------------------------
 
 # Part 41 --- Search Integration
@@ -851,7 +839,7 @@ Redis Search can index fields from JSON documents where supported.
 
 Think of:
 
-``` text
+```text
 JSON document
    |
 indexed fields
@@ -870,7 +858,7 @@ operational concerns.
 
 Indexing every field can increase:
 
-``` text
+```text
 memory
 write cost
 indexing work
@@ -889,7 +877,7 @@ A JSON schema change can require Search schema/index changes.
 
 Coordinate:
 
-``` text
+```text
 document rollout
 index rollout
 query rollout
@@ -901,9 +889,20 @@ query rollout
 
 ## 48. Validate
 
-After document updates, understand the expected Search indexing behavior
-and measure application-visible consistency according to the deployed
-product/version.
+**Optional Search lab.** Use the same disposable database. Require Search with JSON indexing and query dialect 2. Confirm that only the section 10 fixture uses this prefix and that the index name is unused. An existing index is a stop condition. Never drop it to make this example run.
+
+```redis
+FT.CREATE idx:chapter55:profiles ON JSON PREFIX 1 tutorial:chapter55:profile: SCHEMA $.status AS status TAG $.address.city AS city TAG $.version AS revision NUMERIC
+FT.INFO idx:chapter55:profiles
+```
+
+Inspect indexing progress and errors. Existing documents can be indexed asynchronously. Wait for completion within the approved test window and verify the profile is still present. Query the aliases declared in the schema.
+
+```redis
+FT.SEARCH idx:chapter55:profiles '@status:{inactive} @city:{Raleigh} @revision:[2 2]' NOCONTENT LIMIT 0 10 DIALECT 2
+```
+
+Expect exactly one matching ID, `tutorial:chapter55:profile:1001`. NOCONTENT suppresses document payloads. Repeat with active instead of inactive and require zero matches. If results differ, check the direct JSON value, expiry, prefix, alias, field type and indexing errors before changing the schema.
 
 ------------------------------------------------------------------------
 
@@ -911,15 +910,7 @@ product/version.
 
 ## 49. Search Scope
 
-Use clear key prefixes so indexes can target intended document families.
-
-Example:
-
-``` text
-app:profile:
-```
-
-Avoid accidental indexing of unrelated keys.
+The index prefix ends with a colon so it excludes the comparison keys in section 6. A prefix limits which documents the index considers. Enforce access separately with database roles and key permissions. For a schema migration, qualify the new index and query results before switching callers.
 
 ------------------------------------------------------------------------
 
@@ -932,6 +923,8 @@ RedisJSON commands and response formats.
 
 Do not assume framework abstractions expose every capability correctly.
 
+For a binary redis-py connection, a raw JSON.GET may return serialized bytes while a JSON-aware helper may already have decoded them. Record the client API and response type in the compatibility matrix. Decode once at the boundary. The next exercise assumes raw bytes or text.
+
 ------------------------------------------------------------------------
 
 # Part 47 --- Raw Command Escape Hatch
@@ -942,7 +935,7 @@ Some clients allow direct command execution.
 
 If used:
 
-``` text
+```text
 centralize it
 test response types
 handle errors
@@ -960,7 +953,7 @@ code.
 
 Risky design:
 
-``` text
+```text
 RedisJSON document
 contains
 string field holding another entire JSON document
@@ -976,19 +969,44 @@ Prefer native structured fields where useful.
 
 ## 53. Semantics
 
-Applications must distinguish where required:
+For a single explicit JSONPath, distinguish a missing key from a path matching no values and from a field containing JSON null. For example, `{"field": null}` and `{}` are different documents.
 
-``` text
-field absent
+| Condition | Raw JSON.GET result for one dollar-prefixed path | Client action |
+|---|---|---|
+| Key absent | Redis null reply | Handle a missing document |
+| Existing document, no match | `[]` | Apply the missing-field policy |
+| One stored null | `[null]` | Preserve explicit null |
+| One false value | `[false]` | Preserve the Boolean |
+| One empty array | `[[]]` | Preserve the empty collection |
+| Multiple matches | Several elements | Reject for a single-value contract |
+
+Save as `decode55.py` and run with Python 3. This offline exercise accepts raw replies for one path only. It deliberately rejects scalar legacy responses and multiple matches.
+
+```python
+import json
+
+
+def one_match(reply):
+    if reply is None:
+        return "NO_KEY", None
+    if not isinstance(reply, (bytes, str)):
+        raise TypeError("expected a raw JSON.GET reply")
+    matches = json.loads(reply)
+    if not isinstance(matches, list) or len(matches) > 1:
+        raise ValueError("expected zero or one JSONPath match")
+    if not matches:
+        return "NO_MATCH", None
+    if matches[0] is None:
+        return "NULL", None
+    return "VALUE", matches[0]
+
+
+if __name__ == "__main__":
+    for raw in (None, b"[]", b"[null]", b"[false]", b"[[]]"):
+        print(one_match(raw))
 ```
 
-from:
-
-``` json
-"field": null
-```
-
-This can affect application and Search behavior.
+Expected classifications in order are NO_KEY, NO_MATCH, NULL, VALUE and VALUE. Never use a truthiness test on the returned value to infer absence.
 
 ------------------------------------------------------------------------
 
@@ -1002,6 +1020,8 @@ runtime.
 Do not silently assume all languages represent every numeric value
 identically.
 
+For identifiers that can exceed a client’s exact integer range, use strings across all writers. Test round trips at the largest supported values. Keep monetary units and rounding rules explicit.
+
 ------------------------------------------------------------------------
 
 # Part 51 --- Dates
@@ -1012,7 +1032,7 @@ JSON has no universal native date type.
 
 Choose a documented representation such as:
 
-``` text
+```text
 ISO-8601 string
 epoch timestamp
 ```
@@ -1040,13 +1060,15 @@ Do not store sensitive fields merely because RedisJSON can store them.
 
 Apply:
 
-``` text
+```text
 data classification
 least privilege
 encryption in transit
 retention
 logging controls
 ```
+
+Permission to read a document can expose its whole contents. A client selecting only one path does not enforce field-level authorization. Separate data with different access requirements into independently protected keys or services.
 
 ------------------------------------------------------------------------
 
@@ -1056,7 +1078,7 @@ logging controls
 
 Useful metrics:
 
-``` text
+```text
 JSON command latency
 ops/sec
 errors
@@ -1075,7 +1097,7 @@ Search indexing/query metrics where used
 
 ## 59. Track
 
-``` text
+```text
 whole-document reads
 path reads
 whole rewrites
@@ -1092,7 +1114,7 @@ schema version
 
 ## 60. Ask
 
-``` text
+```text
 Is the document large?
 Is the path complex?
 Is the network response large?
@@ -1107,21 +1129,9 @@ Is the shard hot?
 
 ## 61. Approximation
 
-Estimate:
+Measure a representative sample across size classes. Suppose 100,000 documents average 4,096 bytes of Redis key memory. The primary key estimate is 409,600,000 bytes, or 390.625 MiB. With one equally sized replica the key estimate becomes 781.25 MiB. If measured index memory across all copies adds 120 MiB, the subtotal is 901.25 MiB before buffers, fragmentation, growth and recovery reserve.
 
-``` text
-documents
-× average Redis memory per document
-+
-indexes
-+
-replication
-+
-headroom
-```
-
-Use measured `MEMORY USAGE` samples rather than raw source JSON bytes
-alone.
+Record whether each measurement already includes replicas or indexes. Check host and database headroom independently. Reconcile the estimate against measured changes in an isolated database. A small sample from a single tenant may miss the largest documents.
 
 ------------------------------------------------------------------------
 
@@ -1131,7 +1141,7 @@ alone.
 
 Track:
 
-``` text
+```text
 new documents/day
 average document growth
 TTL expiration
@@ -1147,7 +1157,7 @@ index growth
 
 At minimum compare:
 
-``` text
+```text
 whole read
 path read
 whole rewrite
@@ -1159,6 +1169,8 @@ Search-indexed write where used
 
 across representative document sizes.
 
+Follow [Chapter 54](./54-redis-enterprise-benchmarking-load-testing-performance-qualification-engineering.md). Use synthetic data and agreed limits on document size, operation count, duration and concurrency. Stop on incorrect results, unplanned evictions, lost telemetry or threatened memory reserves. Record client-visible timing and verify each operation produced the intended state.
+
 ------------------------------------------------------------------------
 
 # Part 60 --- Small Document Test
@@ -1169,7 +1181,7 @@ Use a compact profile document.
 
 Measure:
 
-``` text
+```text
 ops/sec
 P99
 memory
@@ -1196,7 +1208,7 @@ Use a bounded large synthetic document.
 
 Observe:
 
-``` text
+```text
 P99
 network
 memory
@@ -1213,12 +1225,14 @@ Stop at predefined safety limits.
 
 For the same document:
 
-``` text
+```text
 replace entire document
 update one path
 ```
 
 Record latency and network/application cost.
+
+Start each trial from equivalent fixtures. If comparing a path change to a whole-document rewrite, account for the application read, parse and serialization needed to construct the replacement. Verify both variants preserve unrelated fields and the intended deadline.
 
 ------------------------------------------------------------------------
 
@@ -1228,7 +1242,7 @@ Record latency and network/application cost.
 
 Compare write behavior:
 
-``` text
+```text
 without Search index
 with required Search index
 ```
@@ -1256,7 +1270,7 @@ Verify expected TTL behavior after each operation.
 
 Create:
 
-``` text
+```text
 schema v1
 schema v2
 ```
@@ -1275,12 +1289,14 @@ Run two workers updating different fields.
 
 Compare:
 
-``` text
+```text
 whole-document rewrite
 path-level update
 ```
 
 Observe lost-update behavior.
+
+Use a barrier so both workers read the same version before either writes. Have A change status and B change city. With stale whole replacements, the last writer can discard the first change. With independent path updates, verify both values survive. Repeat the test with both workers updating the same path to demonstrate why revision checks remain necessary.
 
 ------------------------------------------------------------------------
 
@@ -1290,7 +1306,7 @@ Observe lost-update behavior.
 
 For 100, 1,000, and 10,000 representative lab documents, record:
 
-``` text
+```text
 Redis memory
 average per document
 growth
@@ -1308,7 +1324,7 @@ Concentrate requests on one synthetic document.
 
 Observe:
 
-``` text
+```text
 shard CPU
 P99
 network
@@ -1324,7 +1340,7 @@ Send malformed JSON.
 
 Expected:
 
-``` text
+```text
 command fails
 application classifies validation error
 no retry storm
@@ -1336,9 +1352,7 @@ no retry storm
 
 ## 75. Missing Path
 
-Attempt an operation against a missing path.
-
-Validate application handling.
+On the section 10 document after section 18, read `$.address.state`. Expect an empty matches array. Then try to read an unused key and distinguish its null reply. A missing intermediate parent is different from a missing leaf when setting a path. Check the returned status and re-read before reporting success.
 
 ------------------------------------------------------------------------
 
@@ -1346,9 +1360,14 @@ Validate application handling.
 
 ## 76. Type Mismatch
 
-Attempt a numeric/array operation on the wrong field type.
+Use the existing string field to test numeric mismatch on an isolated fixture.
 
-Validate fail-fast behavior.
+```redis
+JSON.NUMINCRBY tutorial:chapter55:profile:1001 '$.name' 1
+JSON.GET tutorial:chapter55:profile:1001 '$.name'
+```
+
+For this JSONPath, expect a decoded numeric-operation result of `[null]` and an unchanged name of `["Ava"]`. A command can return successfully even though no number changed. For paths matching multiple values, inspect every result because valid numeric locations can change alongside nonnumeric matches.
 
 ------------------------------------------------------------------------
 
@@ -1428,34 +1447,18 @@ Validate alerts and stop conditions before unsafe exhaustion.
 
 ## 84. Common Problems
 
-  -----------------------------------------------------------------------
-  Symptom                             Investigate
-  ----------------------------------- -----------------------------------
-  JSON command slow                   document size, path, network, shard
-                                      CPU
-
-  memory higher than expected         measured object overhead, indexes,
-                                      replicas
-
-  update overwrites fields            whole rewrite, stale client state
-
-  TTL incorrect                       write path, EXPIRE behavior, cache
-                                      policy
-
-  old client fails                    schema/type change
-
-  Search misses document              index schema, prefix, indexing
-                                      state
-
-  write latency increases             document size, indexing,
-                                      persistence
-
-  array grows continuously            missing bound/retention
-
-  app CPU high                        serialization/deserialization
-
-  one shard hot                       hot document/key distribution
-  -----------------------------------------------------------------------
+| Symptom | Check first |
+|---|---|
+| Slow JSON command | Document size, path matches, serialization and shard CPU |
+| High memory | Key samples, indexes, replicas and allocator overhead |
+| Lost fields | Stale whole-object writes, schema versions and conflicts |
+| Wrong expiry | Compare absolute deadlines before and after each write |
+| Old reader fails | Field types and response shape |
+| Search misses | Key presence, prefix, path, alias, schema and indexing status |
+| Slow writes | Match count, indexing and persistence overlap |
+| Growing array | Append retries, bounds and retention |
+| High application CPU | Deserialization, validation and compression |
+| One busy shard | Hot document and key distribution |
 
 ------------------------------------------------------------------------
 
@@ -1463,17 +1466,17 @@ Validate alerts and stop conditions before unsafe exhaustion.
 
 ## 85. Procedure
 
-``` text
+```text
 1. Identify use case.
-2. classify source of truth.
-3. define key boundary.
-4. define document schema.
-5. define size limit.
-6. define TTL.
-7. define update pattern.
-8. define Search fields.
-9. define concurrency.
-10. approve.
+2. Classify source of truth.
+3. Define key boundary.
+4. Define document schema.
+5. Define size limit.
+6. Define TTL.
+7. Define update pattern.
+8. Define Search fields.
+9. Define concurrency.
+10. Approve.
 ```
 
 ------------------------------------------------------------------------
@@ -1482,15 +1485,15 @@ Validate alerts and stop conditions before unsafe exhaustion.
 
 ## 86. Procedure
 
-``` text
-1. measure document size.
-2. measure MEMORY USAGE.
-3. identify growing fields.
-4. identify read/write pattern.
-5. split unbounded data if needed.
-6. validate Search impact.
-7. benchmark revised model.
-8. monitor recurrence.
+```text
+1. Measure document size.
+2. Measure MEMORY USAGE.
+3. Identify growing fields.
+4. Identify read/write pattern.
+5. Split unbounded data if needed.
+6. Validate Search impact.
+7. Benchmark revised model.
+8. Monitor recurrence.
 ```
 
 ------------------------------------------------------------------------
@@ -1499,15 +1502,15 @@ Validate alerts and stop conditions before unsafe exhaustion.
 
 ## 87. Procedure
 
-``` text
-1. inventory current versions.
-2. identify client compatibility.
-3. identify Search impact.
-4. deploy compatible readers.
-5. migrate documents.
-6. validate.
-7. deploy new writers.
-8. retire old schema support.
+```text
+1. Inventory current versions.
+2. Identify client compatibility.
+3. Identify Search impact.
+4. Deploy compatible readers.
+5. Migrate documents.
+6. Validate.
+7. Deploy new writers.
+8. Retire old schema support.
 ```
 
 ------------------------------------------------------------------------
@@ -1516,15 +1519,15 @@ Validate alerts and stop conditions before unsafe exhaustion.
 
 ## 88. Procedure
 
-``` text
-1. record expected TTL.
-2. inspect actual TTL.
-3. identify write/update path.
-4. reproduce in lab.
-5. correct TTL logic.
-6. validate invalidation.
-7. test expiration.
-8. monitor.
+```text
+1. Record expected TTL.
+2. Inspect actual TTL.
+3. Identify write/update path.
+4. Reproduce in lab.
+5. Correct TTL logic.
+6. Validate invalidation.
+7. Test expiration.
+8. Monitor.
 ```
 
 ------------------------------------------------------------------------
@@ -1533,15 +1536,15 @@ Validate alerts and stop conditions before unsafe exhaustion.
 
 ## 89. Procedure
 
-``` text
-1. identify conflicting writers.
-2. determine whole vs path update.
-3. inspect stale read-modify-write.
-4. define atomicity requirement.
-5. implement version/atomic pattern.
-6. load test.
-7. validate correctness.
-8. monitor conflicts.
+```text
+1. Identify conflicting writers.
+2. Determine whole vs path update.
+3. Inspect stale read-modify-write.
+4. Define atomicity requirement.
+5. Implement version/atomic pattern.
+6. Load test.
+7. Validate correctness.
+8. Monitor conflicts.
 ```
 
 ------------------------------------------------------------------------
@@ -1550,15 +1553,15 @@ Validate alerts and stop conditions before unsafe exhaustion.
 
 ## 90. Procedure
 
-``` text
-1. validate document exists.
-2. validate key prefix.
-3. validate JSON field/path.
-4. validate Search schema.
-5. validate field type.
-6. inspect indexing/query state.
-7. test representative query.
-8. record fix.
+```text
+1. Validate document exists.
+2. Validate key prefix.
+3. Validate JSON field/path.
+4. Validate Search schema.
+5. Validate field type.
+6. Inspect indexing/query state.
+7. Test representative query.
+8. Record fix.
 ```
 
 ------------------------------------------------------------------------
@@ -1567,15 +1570,15 @@ Validate alerts and stop conditions before unsafe exhaustion.
 
 ## 91. Procedure
 
-``` text
-1. measure key count.
-2. measure document sizes.
-3. measure TTL distribution.
-4. inspect unbounded arrays/objects.
-5. inspect Search index growth.
-6. calculate growth rate.
-7. apply retention/model fix.
-8. validate headroom.
+```text
+1. Measure key count.
+2. Measure document sizes.
+3. Measure TTL distribution.
+4. Inspect unbounded arrays/objects.
+5. Inspect Search index growth.
+6. Calculate growth rate.
+7. Apply retention/model fix.
+8. Validate headroom.
 ```
 
 ------------------------------------------------------------------------
@@ -1584,15 +1587,15 @@ Validate alerts and stop conditions before unsafe exhaustion.
 
 ## 92. Procedure
 
-``` text
-1. classify operation.
-2. measure P99.
-3. measure document size.
-4. compare path vs whole access.
-5. inspect shard CPU/network.
-6. inspect client serialization.
-7. inspect Search/persistence impact.
-8. benchmark remediation.
+```text
+1. Classify operation.
+2. Measure P99.
+3. Measure document size.
+4. Compare path vs whole access.
+5. Inspect shard CPU/network.
+6. Inspect client serialization.
+7. Inspect Search/persistence impact.
+8. Benchmark remediation.
 ```
 
 ------------------------------------------------------------------------
@@ -1601,7 +1604,7 @@ Validate alerts and stop conditions before unsafe exhaustion.
 
 ## 93. Record
 
-``` text
+```text
 Document:
 Key pattern:
 Owner:
@@ -1625,7 +1628,7 @@ Growth:
 
 ## 94. Record
 
-``` text
+```text
 Current schema:
 Target schema:
 Field changes:
@@ -1771,27 +1774,13 @@ Validation:
 
 # 103. Cleanup
 
-List only Chapter 55 lab keys:
+Stop load generators and test clients. Verify the cluster, database UID and manifest before any cleanup. If this run created the section 48 index, use its authorized operator to remove only that index.
 
-``` bash
-redis-cli --scan --pattern 'tutorial:chapter55:*'
+```redis
+FT.DROPINDEX idx:chapter55:profiles
 ```
 
-Review matches and remove only confirmed disposable keys with `UNLINK`.
-
-Remove temporary:
-
-``` text
-Search indexes created for the lab
-synthetic clients
-load generators
-temporary dashboards
-temporary alerts
-schema-test artifacts
-```
-
-Never use `FLUSHDB` or `FLUSHALL` against a shared or production
-database.
+Omit DD so that dropping the index leaves underlying documents intact. Skip this command if ownership is uncertain or the Search lab was skipped. Let expiring document fixtures expire. Reconcile any remaining persistent keys against the manifest and use the approved cleanup process. Do not infer ownership from a prefix alone. Retire dedicated test credentials and dashboards after verifying normal service health.
 
 ------------------------------------------------------------------------
 
@@ -1835,29 +1824,28 @@ Validate commands, JSONPath behavior, indexing integration, and client
 APIs against the exact deployed Redis/Redis Enterprise version and
 current official Redis documentation.
 
-Recommended documentation areas:
-
--   Redis JSON
--   JSON.SET
--   JSON.GET
--   JSON.DEL
--   JSON.NUMINCRBY
--   JSON.ARRAPPEND
--   JSON.ARRLEN
--   JSONPath
--   Redis Search with JSON
--   Redis key expiration
--   Redis memory optimization
--   Redis transactions and scripting
--   Redis client libraries
--   Redis Enterprise observability and sizing
-
-------------------------------------------------------------------------
+- [JSON.SET](https://redis.io/docs/latest/commands/json.set/)
+- [JSON.GET](https://redis.io/docs/latest/commands/json.get/)
+- [JSON.DEL](https://redis.io/docs/latest/commands/json.del/)
+- [JSON.NUMINCRBY](https://redis.io/docs/latest/commands/json.numincrby/)
+- [JSON.ARRAPPEND](https://redis.io/docs/latest/commands/json.arrappend/)
+- [JSON.ARRLEN](https://redis.io/docs/latest/commands/json.arrlen/)
+- [JSON.TYPE](https://redis.io/docs/latest/commands/json.type/)
+- [MEMORY USAGE](https://redis.io/docs/latest/commands/memory-usage/)
+- [PEXPIRETIME](https://redis.io/docs/latest/commands/pexpiretime/)
+- [EXPIRE](https://redis.io/docs/latest/commands/expire/)
+- [FT.CREATE](https://redis.io/docs/latest/commands/ft.create/)
+- [FT.SEARCH](https://redis.io/docs/latest/commands/ft.search/)
+- [FT.DROPINDEX](https://redis.io/docs/latest/commands/ft.dropindex/)
+- [FT.INFO](https://redis.io/docs/latest/commands/ft.info/)
+- [JSONPath syntax](https://redis.io/docs/latest/develop/data-types/json/path/)
+- [Redis transactions](https://redis.io/docs/latest/develop/using-commands/transactions/)
+- [Indexing JSON documents](https://redis.io/docs/latest/develop/ai/search-and-query/indexing/)
+- [redis-py pipelines and transactions](https://redis.io/docs/latest/develop/clients/redis-py/transpipe/)
 
 # Next Chapter
 
-**Chapter 56 --- Redis Enterprise Search & Query Architecture, Indexing
-& Operations**
+[Chapter 56 — Redis Enterprise Search & Query Architecture, Indexing & Operations](./56-redis-enterprise-search-query-architecture-indexing-operations.md)
 
 Chapter 56 will cover Search architecture, JSON/hash indexing, schema
 design, prefixes, field types, text/tag/numeric/geo fields, query

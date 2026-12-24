@@ -1,8 +1,10 @@
-# Chapter 71 --- Redis Enterprise Proxy, Endpoint & Network Path Troubleshooting Engineering
+# Chapter 71 — Redis Enterprise Proxy, Endpoint & Network Path Troubleshooting Engineering
 
-**Status:** Canonical\
+[← Previous · 70](70-redis-enterprise-command-complexity-slowlog-latency-forensics.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 72 →](72-redis-enterprise-shard-rebalancing-resharding-placement-operations.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 12 --- Advanced Operations, FinOps & Resilience\
+**Part:** Part 12 — Advanced Operations, FinOps & Resilience\
 **Level:** Advanced → Network Path, Endpoint & Connectivity Incident
 Engineering\
 **Audience:** SREs, DBREs, Redis Administrators, Platform Engineers,
@@ -13,64 +15,34 @@ NetworkPolicy, firewalls, NAT/conntrack, MTU, packet loss, resets,
 topology latency, fault injection, troubleshooting, runbooks, and
 production acceptance
 
-------------------------------------------------------------------------
+---
 
 # 1. Objective
 
-When an application reports:
-
-``` text
-Redis connection timeout
-```
-
-the failure may not be Redis command execution.
-
-The request path can include:
-
-``` text
-application
-   |
-DNS
-   |
-client TCP/TLS
-   |
-network/firewall/NAT
-   |
-load balancer / Kubernetes Service
-   |
-Redis Enterprise proxy/endpoint
-   |
-Redis shard
-```
-
-A failure in any layer can appear to the application as:
-
-``` text
-timeout
-connection refused
-connection reset
-TLS failure
-intermittent latency
-```
+[Chapter 70](70-redis-enterprise-command-complexity-slowlog-latency-forensics.md) covers command execution.
+This chapter starts with a timeout from one application while others
+still reach Redis. Determine whether the failure occurs during name
+resolution, connection setup, authentication or a command on an existing
+socket. Compare the failing path with a healthy control before intervening.
 
 By the end of this chapter, you should be able to:
 
--   map the complete Redis Enterprise network path;
--   distinguish DNS, TCP, TLS, endpoint, proxy, and shard failures;
--   troubleshoot Kubernetes Services and EndpointSlices;
--   analyze load balancer behavior;
--   troubleshoot NetworkPolicy and firewalls;
--   reason about NAT and connection tracking;
--   diagnose connection resets;
--   identify packet loss and retransmission;
--   investigate MTU problems;
--   separate network latency from Redis execution latency;
--   analyze cross-zone and cross-region paths;
--   perform safe packet-level diagnostics where approved;
--   execute controlled network failure tests;
+-   map the complete Redis Enterprise network path.
+-   distinguish DNS, TCP, TLS, endpoint, proxy, and shard failures.
+-   troubleshoot Kubernetes Services and EndpointSlices.
+-   analyze load balancer behavior.
+-   troubleshoot NetworkPolicy and firewalls.
+-   reason about NAT and connection tracking.
+-   diagnose connection resets.
+-   identify packet loss and retransmission.
+-   investigate MTU problems.
+-   separate network latency from Redis execution latency.
+-   analyze cross-zone and cross-region paths.
+-   perform safe packet-level diagnostics where approved.
+-   execute controlled network failure tests.
 -   use production runbooks and acceptance gates.
 
-------------------------------------------------------------------------
+---
 
 # 2. Core Production Principle
 
@@ -88,33 +60,22 @@ to:
 Redis is down
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 1 --- Build the Path
+# Part 1 — Build the Path
 
 ## 3. Request Flow
 
-Document the real production path.
+Distinguish name resolution, routing configuration and the connection
+that actually carries commands. The client resolves a name when needed,
+chooses an address and opens a socket. The socket may reach a Redis
+proxy through a virtual Service address or external load balancer.
+The proxy routes database requests to shards. DNS and EndpointSlices
+inform routing decisions. They are not forwarding hops for every command.
 
-Example:
+---
 
-``` text
-application pod
-  |
-cluster DNS
-  |
-Kubernetes Service / cloud load balancer
-  |
-Redis Enterprise proxy
-  |
-database shard
-```
-
-Your architecture may differ.
-
-------------------------------------------------------------------------
-
-# Part 2 --- Path Inventory
+# Part 2 — Path Inventory
 
 ## 4. Record
 
@@ -134,11 +95,13 @@ region
 zone
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 3 --- Known-Good Baseline
+# Part 3 — Known-Good Baseline
 
 ## 5. Before Incidents
+
+Use comparable client locations, payloads and connection lifetimes. Separate a cold connection that performs DNS, TCP and TLS setup from a pooled command on an established socket. A Redis PING includes protocol processing and queueing. It cannot isolate network RTT.
 
 Capture healthy:
 
@@ -155,9 +118,9 @@ Redis P99
 
 Without a baseline, "slow" is difficult to quantify.
 
-------------------------------------------------------------------------
+---
 
-# Part 4 --- Client Location
+# Part 4 — Client Location
 
 ## 6. First Question
 
@@ -175,11 +138,13 @@ internet/private link?
 
 Topology changes expectations.
 
-------------------------------------------------------------------------
+---
 
-# Part 5 --- Endpoint
+# Part 5 — Endpoint
 
 ## 7. Application Contract
+
+Record the database hostname and port supplied by the platform. Distinguish the database listener from the management API. For clients using the OSS Cluster API, also verify that the advertised endpoints are routable and trusted by that client.
 
 Applications should use the supported Redis Enterprise endpoint.
 
@@ -193,52 +158,46 @@ shard IP
 
 unless explicitly required by supported architecture.
 
-------------------------------------------------------------------------
+---
 
-# Part 6 --- DNS
+# Part 6 — DNS
 
 ## 8. Resolve
 
-From the affected client environment:
+Use a Bash session in an approved diagnostic workload matching the
+affected client’s network, resolver and policy selectors. Set REDIS_HOST
+to the approved DNS name and REDIS_PORT to the assigned database port.
+Use only the designated lab endpoint. The shell examples assume GNU
+timeout and the tools named below. Stop at an unexpected result.
 
-``` bash
-getent hosts <redis-hostname>
+```bash
+: "${REDIS_HOST:?database DNS name}" "${REDIS_PORT:?database port}"
+timeout 5s getent ahosts "$REDIS_HOST"
 ```
 
-or approved DNS tools.
+Compare with application resolver logs. A lookup can return more than
+one address or repeat an address for different socket types.
 
-Check:
+---
 
-``` text
-does it resolve?
-correct address?
-expected family?
-resolution latency?
-```
-
-------------------------------------------------------------------------
-
-# Part 7 --- nslookup / dig
+# Part 7 — nslookup / dig
 
 ## 9. Diagnostics
 
-Where installed/approved:
+Where available, query both families using the configured resolver.
 
-``` bash
-nslookup <redis-hostname>
+```bash
+timeout 5s dig +time=2 +tries=1 "$REDIS_HOST" A
+timeout 5s dig +time=2 +tries=1 "$REDIS_HOST" AAAA
 ```
 
-or:
+Inspect response status and answer records. Successful command exit
+alone does not prove an address was returned. A direct DNS query can
+differ from the application's resolver, search path and local hosts file.
 
-``` bash
-dig <redis-hostname>
-```
+---
 
-Minimal application images may not include these utilities.
-
-------------------------------------------------------------------------
-
-# Part 8 --- DNS Failure Modes
+# Part 8 — DNS Failure Modes
 
 ## 10. Common
 
@@ -252,11 +211,13 @@ resolver unavailable
 search-domain mistake
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 9 --- DNS Caching
+# Part 9 — DNS Caching
 
 ## 11. Client Behavior
+
+Compare the address selected by the running client with fresh resolution from the same network namespace. A pooled connection can continue using an earlier address after the DNS TTL expires. Check both address families if the client supports IPv6.
 
 Applications/libraries may cache DNS differently.
 
@@ -272,41 +233,48 @@ runtime DNS cache
 client behavior
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 10 --- Kubernetes DNS
+# Part 10 — Kubernetes DNS
 
 ## 12. Check
 
-If client is in Kubernetes:
+Use an authorized Kubernetes read-only context. Set KCTX, CLIENT_NS,
+SVC_NS and BACKEND_NS from deployment inventory. In a multi-namespace
+deployment the database Service and Redis pods can be in different
+namespaces. Repeat setup in the correct administrative shell. Keep
+events, addresses and pod descriptions private.
 
-``` bash
-kubectl get pods -n kube-system
+```bash
+: "${KCTX:?approved context}" "${CLIENT_NS:?client namespace}"
+: "${SVC_NS:?service namespace}" "${BACKEND_NS:?Redis pod namespace}"
+k() { kubectl --context="${KCTX:?}" --request-timeout=15s "$@"; }
+k get pods -n "${DNS_NS:?DNS component namespace}" -o wide
 ```
 
-and inspect the cluster DNS components appropriate to the platform.
+Verify the API server and context before use. If DNS is provider-managed
+or restricted, use authorized provider health and query telemetry.
 
-Do not assume every DNS failure is Redis-specific.
+---
 
-------------------------------------------------------------------------
-
-# Part 11 --- TCP Reachability
+# Part 11 — TCP Reachability
 
 ## 13. Test
 
-From an approved diagnostic environment:
+Test one known listener from the section 8 client environment. This
+example uses OpenBSD-style netcat options.
 
-``` bash
-nc -vz <redis-hostname> <port>
+```bash
+timeout 5s nc -vz -w 3 "${REDIS_HOST:?}" "${REDIS_PORT:?}"
 ```
 
-or an equivalent supported tool.
+A successful connection confirms a TCP listener on the selected path.
+A load balancer can accept the connection even if its backends fail.
+Test TLS and the Redis protocol separately.
 
-A successful TCP connect proves only basic transport reachability.
+---
 
-------------------------------------------------------------------------
-
-# Part 12 --- TCP Failure Types
+# Part 12 — TCP Failure Types
 
 ## 14. Interpret
 
@@ -331,9 +299,9 @@ somewhere in the path.
 
 Investigate evidence before assigning cause.
 
-------------------------------------------------------------------------
+---
 
-# Part 13 --- SYN Path
+# Part 13 — SYN Path
 
 ## 15. Concept
 
@@ -358,11 +326,13 @@ endpoint
 
 may be involved.
 
-------------------------------------------------------------------------
+---
 
-# Part 14 --- TCP Connect Time
+# Part 14 — TCP Connect Time
 
 ## 16. Measure Separately
+
+Use monotonic durations for each attempt. A hostname-based connection test may include DNS time. Record the selected address family, connection reuse and failed stage. Do not subtract independent p99 values to infer missing time.
 
 Instrument:
 
@@ -375,9 +345,9 @@ command time
 
 This is far more useful than one combined "Redis latency" number.
 
-------------------------------------------------------------------------
+---
 
-# Part 15 --- TLS
+# Part 15 — TLS
 
 ## 17. Handshake
 
@@ -391,23 +361,32 @@ protocol/cipher compatibility
 client certificate if required
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 16 --- OpenSSL Diagnostic
+# Part 16 — OpenSSL Diagnostic
 
 ## 18. Approved Example
 
-Where appropriate:
+For a DNS-based TLS endpoint, set CA_FILE to the approved PEM trust
+bundle. Use a client supporting these OpenSSL options.
 
-``` bash
-openssl s_client -connect <host>:<port> -servername <host>
+```bash
+timeout 10s openssl s_client -brief \
+  -connect "${REDIS_HOST:?}:${REDIS_PORT:?}" \
+  -servername "$REDIS_HOST" -verify_hostname "$REDIS_HOST" \
+  -CAfile "${CA_FILE:?approved CA bundle}" -verify_return_error </dev/null
 ```
 
-Do not expose credentials in shell history.
+SNI selects the server name. The hostname check verifies the certificate
+identity and the error option stops on verification failure. Require a
+successful handshake and verification result. A timeout is inconclusive.
+For mutual TLS use the approved client certificate and protected key
+through the application’s credential workflow. The server-only example
+cannot validate that client identity.
 
-------------------------------------------------------------------------
+---
 
-# Part 17 --- TLS Failure Modes
+# Part 17 — TLS Failure Modes
 
 ## 19. Examples
 
@@ -420,11 +399,13 @@ client certificate rejected
 trust bundle missing
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 18 --- Certificate Rotation
+# Part 18 — Certificate Rotation
 
 ## 20. Incident Pattern
+
+Compare a new connection and a reused connection from each client version. Verify the certificate served at the actual TLS termination point. If a load balancer re-encrypts upstream, validate that second trust relationship independently.
 
 After certificate rotation:
 
@@ -441,48 +422,36 @@ old long-running application instance
 partial rollout
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 19 --- Redis Authentication vs Network
+# Part 19 — Redis Authentication vs Network
 
 ## 21. Separate
 
-If TCP/TLS succeeds but Redis returns authentication/authorization
-errors:
+A Redis error establishes that a Redis-speaking endpoint answered this attempt. Confirm it is the intended database. `NOAUTH` indicates authentication is required, `WRONGPASS` points to rejected credentials or identity, and `NOPERM` means the requested operation was denied. Do not widen ACLs to make a diagnostic pass.
 
-``` text
-network path works
-```
+---
 
-Continue at auth/ACL layer.
-
-Do not classify as network outage.
-
-------------------------------------------------------------------------
-
-# Part 20 --- Redis PING
+# Part 20 — Redis PING
 
 ## 22. Test
 
-Using the environment's secure authentication method:
+Use a fresh connection through the approved application client with
+verified TLS, scoped credentials and mutual TLS where required. In an
+already authenticated Redis command session issue the following command.
 
-``` bash
-redis-cli -h <host> -p <port> PING
+```text
+PING
 ```
 
-Add TLS options where required.
+Expect `PONG` when permitted. This checks the protocol path. Also
+verify a permitted read of a known synthetic marker in the intended
+database. Keep passwords out of arguments, URLs, logs and command history.
+Never fall back to plaintext after a failed handshake.
 
-Expected:
+---
 
-``` text
-PONG
-```
-
-Do not place passwords directly in shared terminal history.
-
-------------------------------------------------------------------------
-
-# Part 21 --- Layered Test
+# Part 21 — Layered Test
 
 ## 23. Sequence
 
@@ -497,32 +466,32 @@ Do not place passwords directly in shared terminal history.
 
 This isolates failure layers.
 
-------------------------------------------------------------------------
+---
 
-# Part 22 --- Redis Enterprise Proxy
+# Part 22 — Redis Enterprise Proxy
 
 ## 24. Role
 
-Redis Enterprise architecture can use proxy components to route database
-traffic.
+Redis Software runs a proxy process on each node. Database binding
+determines which proxies accept traffic for a given database.
 
-Use product-specific observability to inspect:
+| Policy | Eligible nodes | Diagnostic question |
+| --- | --- | --- |
+| Single | One bound proxy | Is demand concentrated on one node? |
+| All primary shards | Nodes hosting a primary shard of this database | Did shard movement change eligible endpoints? |
+| All nodes | Every cluster node | Do clients distribute connections as intended? |
 
-``` text
-proxy availability
-CPU
-connections
-throughput
-errors
-```
+Inspect the effective policy, advertised endpoints and observed connection
+distribution. Do not infer a policy from node count or change proxy
+placement as a diagnostic shortcut.
 
-according to deployed version.
+---
 
-------------------------------------------------------------------------
-
-# Part 23 --- Proxy Saturation
+# Part 23 — Proxy Saturation
 
 ## 25. Symptoms
+
+For Redis Software Prometheus v2, inspect the deployed endpoint series and labels. `endpoint_client_connections` counts connection establishment events. It is not a gauge of open connections. Compare its rate with rates of `endpoint_client_establishment_failures`, `endpoint_client_disconnections` and `endpoint_proxy_disconnections` over the same interval. Account for counter resets and missing series.
 
 Possible:
 
@@ -535,9 +504,9 @@ connection resets
 
 while shard CPU may appear healthy.
 
-------------------------------------------------------------------------
+---
 
-# Part 24 --- Proxy vs Shard
+# Part 24 — Proxy vs Shard
 
 ## 26. Compare
 
@@ -551,9 +520,9 @@ suggests a different bottleneck than:
 proxy healthy, one shard CPU high
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 25 --- Proxy Placement
+# Part 25 — Proxy Placement
 
 ## 27. Topology
 
@@ -568,74 +537,70 @@ shards
 
 Placement can affect network path and failure domains.
 
-------------------------------------------------------------------------
+---
 
-# Part 26 --- Kubernetes Service
+# Part 26 — Kubernetes Service
 
 ## 28. Inspect
 
-``` bash
-kubectl get svc -n <namespace>
-kubectl describe svc <service> -n <namespace>
+Run after section 12 setup. Set SVC to the database Service confirmed
+in the application configuration.
+
+```bash
+k get service "${SVC:?database Service}" -n "${SVC_NS:?}" -o wide
+k describe service "$SVC" -n "$SVC_NS"
 ```
 
-Check:
+Redis documents ClusterIP and headless Services as the default database
+pair. Verify actual configuration. ClusterIP provides a virtual address,
+while a headless Service can expose backend addresses through DNS.
 
-``` text
-type
-ports
-selectors
-load balancer address
-events
-```
+---
 
-------------------------------------------------------------------------
-
-# Part 27 --- EndpointSlices
+# Part 27 — EndpointSlices
 
 ## 29. Inspect
 
-``` bash
-kubectl get endpointslice -n <namespace>
+```bash
+k get endpointslices.discovery.k8s.io -n "${SVC_NS:?}" \
+  -l "kubernetes.io/service-name=${SVC:?}" \
+  -o 'custom-columns=SLICE:.metadata.name,FAMILY:.addressType,PORT:.ports[*].port,ADDRESS:.endpoints[*].addresses[*],READY:.endpoints[*].conditions.ready,TERM:.endpoints[*].conditions.terminating'
 ```
 
-Then identify slices associated with the relevant Service.
+Inspect all slices and address families. Flattened columns can omit
+optional fields. Review individual endpoints and their serving, ready
+and terminating conditions before drawing conclusions. Check
+`publishNotReadyAddresses`, which can force ready to true.
 
-Check whether ready backend endpoints exist.
+---
 
-------------------------------------------------------------------------
-
-# Part 28 --- Empty Endpoints
+# Part 28 — Empty Endpoints
 
 ## 30. Causes
 
-Possible:
+Distinguish no slice, a slice without addresses and addresses with no usable backends. For a selector-based Service verify namespace, labels and pod readiness. For a selectorless Service identify who maintains its endpoints. An ExternalName Service uses DNS indirection and normally has no slices.
 
-``` text
-selector mismatch
-pods not Ready
-wrong namespace/service
-Operator reconciliation issue
-```
+---
 
-------------------------------------------------------------------------
-
-# Part 29 --- Pod Readiness
+# Part 29 — Pod Readiness
 
 ## 31. Inspect
 
-``` bash
-kubectl get pods -n <namespace> -o wide
-kubectl describe pod <pod> -n <namespace>
+```bash
+k get pods -n "${BACKEND_NS:?}" -o wide
+k describe pod "${BACKEND_POD:?Redis backend pod}" -n "$BACKEND_NS"
 ```
 
-A running pod is not necessarily a ready endpoint.
+Match the expected backend to the actual address and target reference.
+Compare readiness transitions and restarts with connection errors.
 
-------------------------------------------------------------------------
+---
 
-# Part 30 --- Service Port Mapping
+# Part 30 — Service Port Mapping
 
 ## 32. Verify
+
+For a selector-based Service, match the client-facing port to the Service port and its targetPort to the resolved backend port on the matching slice. A named targetPort may resolve differently across pod revisions. Verify the actual listener and protocol.
 
 Check:
 
@@ -648,9 +613,9 @@ protocol
 A wrong target port can produce endpoint failures even when pods are
 healthy.
 
-------------------------------------------------------------------------
+---
 
-# Part 31 --- Load Balancer
+# Part 31 — Load Balancer
 
 ## 33. Inspect
 
@@ -667,9 +632,9 @@ idle timeout
 
 Use provider-specific tools.
 
-------------------------------------------------------------------------
+---
 
-# Part 32 --- Health Check
+# Part 32 — Health Check
 
 ## 34. Important
 
@@ -685,9 +650,9 @@ source ranges
 backend readiness
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 33 --- Idle Timeout
+# Part 33 — Idle Timeout
 
 ## 35. Long-Lived Connections
 
@@ -701,11 +666,13 @@ broken pipe
 unexpected EOF
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 34 --- Keepalive
+# Part 34 — Keepalive
 
 ## 36. Strategy
+
+Confirm which devices count TCP keepalive probes as activity. Some idle policies require application traffic. Test one controlled idle connection beyond the expected timeout and compare with an active control before revising pool lifetimes.
 
 Use supported client/TCP keepalive behavior appropriate to the
 infrastructure.
@@ -719,29 +686,27 @@ firewall idle timeout
 NAT timeout
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 35 --- NetworkPolicy
+# Part 35 — NetworkPolicy
 
 ## 37. Inspect
 
-``` bash
-kubectl get networkpolicy -A
+```bash
+k get networkpolicies.networking.k8s.io -n "${CLIENT_NS:?}"
+k get networkpolicies.networking.k8s.io -n "${BACKEND_NS:?}"
 ```
 
-Determine policies selecting:
+Review the rules and selectors of relevant policies. Listing names alone
+cannot establish effective connectivity.
 
-``` text
-client pod
-Redis pod
-namespace
-```
+---
 
-------------------------------------------------------------------------
-
-# Part 36 --- Default Deny
+# Part 36 — Default Deny
 
 ## 38. Common
+
+Standard Kubernetes policies combine allowed flows additively. When isolated in both directions, the client must be allowed to send and the destination must be allowed to receive. Verify CNI enforcement and all matching policies. Adding an empty policy cannot cancel an existing matching allow rule.
 
 A default-deny policy requires explicit allow rules.
 
@@ -754,11 +719,13 @@ ingress to Redis
 
 where policy model requires them.
 
-------------------------------------------------------------------------
+---
 
-# Part 37 --- DNS and NetworkPolicy
+# Part 37 — DNS and NetworkPolicy
 
 ## 39. Hidden Failure
+
+Identify the resolver actually used, including node-local DNS caches. Verify the required UDP and TCP DNS flows. Cache hits can mask egress failures until a fresh lookup is needed.
 
 A strict egress policy may allow Redis traffic but block DNS.
 
@@ -766,25 +733,24 @@ Then application reports endpoint resolution failure.
 
 Allow required DNS traffic according to platform policy.
 
-------------------------------------------------------------------------
+---
 
-# Part 38 --- Policy Selector
+# Part 38 — Policy Selector
 
 ## 40. Labels
 
-A label change can alter NetworkPolicy selection.
-
-Compare:
-
-``` bash
-kubectl get pod <pod> -n <namespace> --show-labels
+```bash
+k get pod "${CLIENT_POD:?client pod}" -n "${CLIENT_NS:?}" --show-labels
+k get pod "${BACKEND_POD:?}" -n "${BACKEND_NS:?}" --show-labels
 ```
 
-with policy selectors.
+Compare pod and namespace labels with policy selectors. A namespace
+selector and pod selector in the same peer entry must both match.
+Separate peer entries provide alternatives.
 
-------------------------------------------------------------------------
+---
 
-# Part 39 --- Firewall / Security Group
+# Part 39 — Firewall / Security Group
 
 ## 41. Cloud Path
 
@@ -801,9 +767,9 @@ route
 
 Use the cloud platform's approved diagnostics.
 
-------------------------------------------------------------------------
+---
 
-# Part 40 --- Route Tables
+# Part 40 — Route Tables
 
 ## 42. Reachability
 
@@ -818,9 +784,9 @@ peering/transit
 regional network
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 41 --- Asymmetric Routing
+# Part 41 — Asymmetric Routing
 
 ## 43. Risk
 
@@ -830,9 +796,9 @@ Stateful devices can drop unexpected return traffic.
 
 Investigate during intermittent connectivity.
 
-------------------------------------------------------------------------
+---
 
-# Part 42 --- NAT
+# Part 42 — NAT
 
 ## 44. Role
 
@@ -845,11 +811,13 @@ idle timeout
 capacity limits
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 43 --- SNAT Port Exhaustion
+# Part 43 — SNAT Port Exhaustion
 
 ## 45. Symptom
+
+Compare source translation failures and provider allocation metrics with client connect errors for the same destination. If traffic stays on a private path without source translation, prioritize local socket, route and endpoint evidence instead.
 
 Large connection churn through limited SNAT resources can cause:
 
@@ -860,9 +828,9 @@ connect failures
 
 Connection pooling can reduce churn.
 
-------------------------------------------------------------------------
+---
 
-# Part 44 --- Ephemeral Ports
+# Part 44 — Ephemeral Ports
 
 ## 46. Client Side
 
@@ -870,22 +838,21 @@ High outbound connection churn can exhaust local ephemeral ports.
 
 Inspect OS/network metrics appropriate to the client platform.
 
-------------------------------------------------------------------------
+---
 
-# Part 45 --- TIME_WAIT
+# Part 45 — TIME_WAIT
 
 ## 47. Signal
 
-Large numbers of short-lived connections can create many sockets in
-`TIME_WAIT`.
+TIME_WAIT is a normal TCP state, usually seen at the active closer. Compare its trend with connection creation, pool recycling, port allocation errors and source addresses. A large count alone cannot prove exhaustion or a missing pool.
 
-This often indicates missing connection reuse.
+---
 
-------------------------------------------------------------------------
-
-# Part 46 --- conntrack
+# Part 46 — conntrack
 
 ## 48. Kubernetes / Linux
+
+On Linux nodes using Netfilter connection tracking, compare `nf_conntrack_count` with `nf_conntrack_max` and inspect drop or insertion failure counters for the same time window. Confirm the actual data plane uses this table. Occupancy alone cannot establish packet loss.
 
 Connection tracking tables can become constrained on busy nodes/NAT
 paths.
@@ -899,9 +866,9 @@ new connection failures
 
 Use platform-approved node diagnostics.
 
-------------------------------------------------------------------------
+---
 
-# Part 47 --- Connection Storm
+# Part 47 — Connection Storm
 
 ## 49. Causes
 
@@ -916,11 +883,13 @@ network recovery
 
 Thousands of clients may reconnect simultaneously.
 
-------------------------------------------------------------------------
+---
 
-# Part 48 --- Reconnect Jitter
+# Part 48 — Reconnect Jitter
 
 ## 50. Protection
+
+Respect the remaining request deadline. A read timeout after sending a write leaves the outcome unknown. Retry only when safe to repeat or protected by a tested deduplication mechanism.
 
 Clients should use:
 
@@ -932,9 +901,9 @@ jitter
 
 to reduce synchronized reconnect storms.
 
-------------------------------------------------------------------------
+---
 
-# Part 49 --- Connection Reset
+# Part 49 — Connection Reset
 
 ## 51. Possible Sources
 
@@ -949,9 +918,9 @@ network appliance
 
 Do not assume Redis initiated it.
 
-------------------------------------------------------------------------
+---
 
-# Part 50 --- Reset Investigation
+# Part 50 — Reset Investigation
 
 ## 52. Correlate
 
@@ -967,9 +936,9 @@ Redis/proxy logs
 packet evidence if approved
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 51 --- Packet Loss
+# Part 51 — Packet Loss
 
 ## 53. Effect
 
@@ -983,19 +952,21 @@ timeouts
 
 even when Redis execution remains fast.
 
-------------------------------------------------------------------------
+---
 
-# Part 52 --- TCP Retransmission
+# Part 52 — TCP Retransmission
 
 ## 54. Signal
 
+Compare retransmissions relative to traffic volume on the affected path and a healthy control. Loss, reordering and delayed acknowledgments can produce similar evidence. A client-side observation alone cannot identify the failing hop.
+
 Use OS/network observability to track retransmissions.
 
-A rising retransmit rate during latency is strong network evidence.
+Correlate the rate with latency and the affected source.
 
-------------------------------------------------------------------------
+---
 
-# Part 53 --- ping Caveat
+# Part 53 — ping Caveat
 
 ## 55. ICMP
 
@@ -1005,9 +976,9 @@ A failed `ping` does not prove TCP Redis traffic is unavailable.
 
 Use protocol-relevant tests.
 
-------------------------------------------------------------------------
+---
 
-# Part 54 --- traceroute Caveat
+# Part 54 — traceroute Caveat
 
 ## 56. Path
 
@@ -1016,20 +987,17 @@ hide/deprioritize hops.
 
 Treat it as supporting evidence.
 
-------------------------------------------------------------------------
+---
 
-# Part 55 --- MTU
+# Part 55 — MTU
 
 ## 57. Concept
 
-Maximum Transmission Unit controls packet size before
-fragmentation/segmentation behavior.
+An interface MTU limits the size of an IP packet it can carry without fragmentation. The path MTU reflects the smallest applicable hop limit. TCP segments application data to fit the path. A large response spans multiple segments even on a healthy network.
 
-Mismatched MTU can cause subtle failures.
+---
 
-------------------------------------------------------------------------
-
-# Part 56 --- MTU Symptoms
+# Part 56 — MTU Symptoms
 
 ## 58. Examples
 
@@ -1040,9 +1008,9 @@ TLS handshake behaves strangely
 cross-network path intermittent
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 57 --- Overlay Networks
+# Part 57 — Overlay Networks
 
 ## 59. Kubernetes
 
@@ -1058,21 +1026,25 @@ other encapsulation
 
 depending on platform.
 
-------------------------------------------------------------------------
+---
 
-# Part 58 --- Path MTU Discovery
+# Part 58 — Path MTU Discovery
 
 ## 60. Diagnose
+
+A tunnel can reduce the path MTU even when both endpoints show identical interface settings. For IPv6, check whether ICMPv6 Packet Too Big feedback reaches the sender. Compare directional traces and transport counters before attributing a failure to MTU.
 
 Use platform-approved network diagnostics.
 
 Do not change MTU on production nodes ad hoc.
 
-------------------------------------------------------------------------
+---
 
-# Part 59 --- Large Response Test
+# Part 59 — Large Response Test
 
 ## 61. Useful
+
+A larger Redis reply normally spans multiple TCP segments. Payload size alone cannot identify the path MTU. Compare time to first byte with transfer and decode duration, client receive windows and retransmissions.
 
 If:
 
@@ -1093,9 +1065,9 @@ client buffers
 
 alongside Redis evidence.
 
-------------------------------------------------------------------------
+---
 
-# Part 60 --- Bandwidth Saturation
+# Part 60 — Bandwidth Saturation
 
 ## 62. Network Limit
 
@@ -1110,27 +1082,17 @@ client NIC
 
 CPU may remain healthy.
 
-------------------------------------------------------------------------
+---
 
-# Part 61 --- Bytes, Not Only Ops
+# Part 61 — Bytes, Not Only Ops
 
 ## 63. Example
 
-``` text
-100k ops/sec x 100 bytes
-```
+At 100,000 replies per second, 100 bytes each produces 10 MB/s or 80 Mb/s. At 100,000 bytes each, the same rate produces 10 GB/s or 80 Gb/s. These decimal payload rates exclude requests, framing, encryption and retransmissions. Compare each direction with the relevant interface and load-balancer limits.
 
-is very different from:
+---
 
-``` text
-100k ops/sec x 100 KB
-```
-
-Monitor network bytes/sec.
-
-------------------------------------------------------------------------
-
-# Part 62 --- Cross-Zone Traffic
+# Part 62 — Cross-Zone Traffic
 
 ## 64. Consider
 
@@ -1144,9 +1106,9 @@ dependency on zone connectivity
 
 Architecture should be deliberate.
 
-------------------------------------------------------------------------
+---
 
-# Part 63 --- Cross-Region Traffic
+# Part 63 — Cross-Region Traffic
 
 ## 65. Physics
 
@@ -1157,9 +1119,9 @@ No Redis tuning can eliminate physical network RTT.
 Use local endpoints/Active-Active architecture where business
 requirements justify it.
 
-------------------------------------------------------------------------
+---
 
-# Part 64 --- Topology Awareness
+# Part 64 — Topology Awareness
 
 ## 66. Record
 
@@ -1172,9 +1134,9 @@ Redis node zone
 
 when investigating latency skew.
 
-------------------------------------------------------------------------
+---
 
-# Part 65 --- One-Zone Problem
+# Part 65 — One-Zone Problem
 
 ## 67. Pattern
 
@@ -1190,9 +1152,9 @@ LB path
 
 becomes more likely than global Redis failure.
 
-------------------------------------------------------------------------
+---
 
-# Part 66 --- One-Node Problem
+# Part 66 — One-Node Problem
 
 ## 68. Pattern
 
@@ -1209,9 +1171,9 @@ host firewall
 NIC
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 67 --- One-Application Problem
+# Part 67 — One-Application Problem
 
 ## 69. Pattern
 
@@ -1229,9 +1191,9 @@ NetworkPolicy
 source subnet
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 68 --- All-Application Problem
+# Part 68 — All-Application Problem
 
 ## 70. Pattern
 
@@ -1248,9 +1210,9 @@ DNS
 network control plane
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 69 --- Intermittent Failure
+# Part 69 — Intermittent Failure
 
 ## 71. Hardest Class
 
@@ -1268,9 +1230,9 @@ NAT/conntrack
 packet loss
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 70 --- Connection Establishment Metrics
+# Part 70 — Connection Establishment Metrics
 
 ## 72. Application
 
@@ -1283,11 +1245,13 @@ TLS latency
 command latency
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 71 --- Existing vs New Connections
+# Part 71 — Existing vs New Connections
 
 ## 73. Diagnostic
+
+Use the same host, identity and network path for both samples. Verify the new socket’s DNS selection and certificate chain. A cached connection can outlive a broken DNS record, newly invalid credential or changed trust bundle.
 
 If:
 
@@ -1307,9 +1271,9 @@ listener capacity
 TLS
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 72 --- New Works, Existing Fails
+# Part 72 — New Works, Existing Fails
 
 ## 74. Diagnostic
 
@@ -1324,9 +1288,9 @@ LB/network state
 failover behavior
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 73 --- Application Timeouts
+# Part 73 — Application Timeouts
 
 ## 75. Distinguish
 
@@ -1339,26 +1303,17 @@ pool-acquire timeout
 
 They indicate different stages.
 
-------------------------------------------------------------------------
+---
 
-# Part 74 --- Timeout Budget
+# Part 74 — Timeout Budget
 
 ## 76. Design
 
-Example request budget:
+For a 500 ms example deadline, reserve 300 ms for application work and 200 ms for Redis. Within that 200 ms, allow 20 ms total pool wait, 50 ms for setup, two 50 ms attempts and up to 30 ms backoff. These are illustrative upper bounds. Deduct actual elapsed time at each step, including any reconnect. Skip a retry when the remaining deadline or operation semantics make it unsafe.
 
-``` text
-application request = 500 ms
-pool wait = 20 ms
-Redis operation = 50 ms
-retry allowance = bounded
-```
+---
 
-Design explicitly.
-
-------------------------------------------------------------------------
-
-# Part 75 --- Redis Failover
+# Part 75 — Redis Failover
 
 ## 77. Client Experience
 
@@ -1373,9 +1328,9 @@ reconnect
 
 Client behavior must be qualified.
 
-------------------------------------------------------------------------
+---
 
-# Part 76 --- Reconnect After Failover
+# Part 76 — Reconnect After Failover
 
 ## 78. Validate
 
@@ -1390,9 +1345,9 @@ P99
 
 Do not test only whether Redis eventually becomes healthy.
 
-------------------------------------------------------------------------
+---
 
-# Part 77 --- DNS During Failover
+# Part 77 — DNS During Failover
 
 ## 79. Architecture Specific
 
@@ -1401,11 +1356,13 @@ Some endpoint designs may not require DNS changes; others may.
 Understand exact Redis Enterprise deployment architecture rather than
 assuming.
 
-------------------------------------------------------------------------
+---
 
-# Part 78 --- Kubernetes Pod Rescheduling
+# Part 78 — Kubernetes Pod Rescheduling
 
 ## 80. Endpoint Change
+
+Watch the Service and its backing slices while the Operator reconciles. Test new sockets separately from pooled ones. Endpoints can be withdrawn while existing connections still require client recovery.
 
 When backend pods move:
 
@@ -1420,9 +1377,9 @@ should converge correctly.
 
 Observe during controlled maintenance.
 
-------------------------------------------------------------------------
+---
 
-# Part 79 --- NetworkPolicy Change
+# Part 79 — NetworkPolicy Change
 
 ## 81. Change Risk
 
@@ -1431,9 +1388,9 @@ loss.
 
 Treat production NetworkPolicy changes as high-impact network changes.
 
-------------------------------------------------------------------------
+---
 
-# Part 80 --- Firewall Change
+# Part 80 — Firewall Change
 
 ## 82. Change Risk
 
@@ -1446,9 +1403,9 @@ have rollback
 monitor connection errors
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 81 --- DNS Change
+# Part 81 — DNS Change
 
 ## 83. Change Risk
 
@@ -1461,9 +1418,9 @@ old/new endpoint overlap
 rollback
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 82 --- Load Balancer Change
+# Part 82 — Load Balancer Change
 
 ## 84. Validate
 
@@ -1478,26 +1435,17 @@ TLS
 P99
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 83 --- Packet Capture
+# Part 83 — Packet Capture
 
 ## 85. High-Value Evidence
 
-Where security policy allows, packet capture can identify:
+Where approved, compare connection metadata and timestamps at authorized observation points. Look for unanswered connection attempts, repeated sequence ranges, resets and zero-window advertisements. These observations narrow the investigation. They rarely identify a responsible component by themselves.
 
-``` text
-SYN retransmission
-RST source
-TLS handshake
-retransmission
-zero-window
-MTU clues
-```
+---
 
-------------------------------------------------------------------------
-
-# Part 84 --- Packet Capture Safety
+# Part 84 — Packet Capture Safety
 
 ## 86. Security
 
@@ -1515,27 +1463,21 @@ restricted access
 
 Prefer metadata-only evidence when sufficient.
 
-------------------------------------------------------------------------
+---
 
-# Part 85 --- tcpdump Example
+# Part 85 — Trace Interpretation
 
 ## 87. Approved Lab
 
-Conceptually:
+Use a sanitized lab trace supplied by the network team. Record the vantage point, time window and whether translation or TLS termination occurs between observations. For example, a reset seen on the client side of a load balancer but absent from the backend trace warrants checking the load balancer connection logs and trace completeness. Keep customer payloads out of the exercise.
 
-``` bash
-tcpdump -i <interface> host <redis-ip> and port <port>
-```
+---
 
-Exact interface/permissions depend on environment.
-
-Do not capture broad production traffic without approval.
-
-------------------------------------------------------------------------
-
-# Part 86 --- Timestamp Correlation
+# Part 86 — Timestamp Correlation
 
 ## 88. Critical
+
+Use UTC for cross-system timestamps and record clock offset uncertainty. Compare translated addresses at each capture point. A reset observed with a server source address may have been generated by an intermediary.
 
 Synchronize:
 
@@ -1550,9 +1492,9 @@ packet capture
 
 using accurate timestamps.
 
-------------------------------------------------------------------------
+---
 
-# Part 87 --- Healthy Control
+# Part 87 — Healthy Control
 
 ## 89. Compare
 
@@ -1567,9 +1509,9 @@ against same Redis endpoint.
 
 This can rapidly isolate client/network locality.
 
-------------------------------------------------------------------------
+---
 
-# Part 88 --- Multi-Point Test
+# Part 88 — Multi-Point Test
 
 ## 90. Useful
 
@@ -1585,27 +1527,17 @@ platform diagnostic host
 
 This narrows the failing segment.
 
-------------------------------------------------------------------------
+---
 
-# Part 89 --- Synthetic Probe
+# Part 89 — Synthetic Probe
 
 ## 91. Production Monitoring
 
-A lightweight probe can measure:
+Prefer a low-rate authenticated read of a known synthetic marker on a verified TLS connection. Measure new connection setup separately from pooled requests. A PONG alone cannot prove the expected database or application permissions. Record probe errors separately from successful durations. Avoid automatic writes by monitoring identities.
 
-``` text
-DNS
-connect
-TLS
-PING
-SET/GET synthetic key
-```
+---
 
-using isolated credentials/key namespace.
-
-------------------------------------------------------------------------
-
-# Part 90 --- Probe Locations
+# Part 90 — Probe Locations
 
 ## 92. Better Coverage
 
@@ -1619,37 +1551,39 @@ regions
 
 for critical Redis services.
 
-------------------------------------------------------------------------
+---
 
-# Part 91 --- Lab Namespace
+# Part 91 — Lab Namespace
 
 ## 93. Keys
+
+Use this procedure throughout sections 94–113. Live exercises require an approved isolated lab, synthetic clients, a named recovery owner and a time-bounded fault with an independent reversal path. Set request, connection, byte, error and latency ceilings. Stop on unexpected impact or loss of telemetry. Restore baseline between drills. Keep simulations separate from live evidence.
 
 Use:
 
 ``` text
-tutorial:chapter71:*
+tutorial:chapter71:RUN_ID:marker
 ```
 
 for synthetic Redis validation.
 
-------------------------------------------------------------------------
+---
 
-# Part 92 --- Lab 1: DNS
+# Part 92 — Lab 1: DNS
 
 ## 94. Exercise
 
 From test client:
 
-1.  resolve endpoint;
-2.  record resolution time;
-3.  record IP;
-4.  repeat;
+1.  resolve endpoint.
+2.  record resolution time.
+3.  record IP.
+4.  repeat.
 5.  compare cache behavior.
 
-------------------------------------------------------------------------
+---
 
-# Part 93 --- Lab 2: TCP
+# Part 93 — Lab 2: TCP
 
 ## 95. Exercise
 
@@ -1665,11 +1599,13 @@ blocked path in isolated lab
 
 Observe error differences.
 
-------------------------------------------------------------------------
+---
 
-# Part 94 --- Lab 3: TLS
+# Part 94 — Lab 3: TLS
 
 ## 96. Exercise
+
+Use a trusted CA and matching DNS name as the positive control. In a disposable fixture verify that the client refuses a different hostname and an unrelated CA. Never bypass verification in response to either failure.
 
 Validate:
 
@@ -1682,11 +1618,13 @@ handshake
 
 against a lab endpoint.
 
-------------------------------------------------------------------------
+---
 
-# Part 95 --- Lab 4: Kubernetes Service
+# Part 95 — Lab 4: Kubernetes Service
 
 ## 97. Exercise
+
+Check target references where available. A manually managed EndpointSlice can represent an external address with no pod. Document the actual backend instead of forcing a pod mapping.
 
 Inspect:
 
@@ -1698,27 +1636,21 @@ backend pod readiness
 
 Map each endpoint to a pod/node.
 
-------------------------------------------------------------------------
+---
 
-# Part 96 --- Lab 5: NetworkPolicy
+# Part 96 — Lab 5: NetworkPolicy
 
 ## 98. Exercise
 
-In isolated namespace:
+Use disposable clients and a test backend in isolated namespaces. Review existing allows and verify enforcement. Start with a positive control. Test the restricted policy with a fresh connection, preserve DNS access and record the observed rejection or timeout. Restore the approved rule and verify both the authorized and unrelated clients. Do not change shared Redis policies.
 
-1.  verify Redis access;
-2.  apply a test deny policy;
-3.  observe timeout/failure;
-4.  apply precise allow;
-5.  validate recovery.
+---
 
-Never experiment on shared production.
-
-------------------------------------------------------------------------
-
-# Part 97 --- Lab 6: Connection Churn
+# Part 97 — Lab 6: Connection Churn
 
 ## 99. Exercise
+
+Keep total command count and payload constant. Compare connection setups per second and first-command latency with steady-state calls. Cap the new-connection rate and use a short window.
 
 Compare:
 
@@ -1736,9 +1668,9 @@ latency
 CPU
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 98 --- Lab 7: Packet Loss
+# Part 98 — Lab 7: Packet Loss
 
 ## 100. Exercise
 
@@ -1753,9 +1685,9 @@ timeouts
 Redis server execution
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 99 --- Lab 8: Network Latency
+# Part 99 — Lab 8: Network Latency
 
 ## 101. Exercise
 
@@ -1768,9 +1700,9 @@ client P99
 SLOWLOG/server execution
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 100 --- Lab 9: MTU
+# Part 100 — Lab 9: MTU
 
 ## 102. Exercise
 
@@ -1779,9 +1711,9 @@ across the path.
 
 Do not change production MTU for tutorial purposes.
 
-------------------------------------------------------------------------
+---
 
-# Part 101 --- Lab 10: Failover/Reconnect
+# Part 101 — Lab 10: Failover/Reconnect
 
 ## 103. Exercise
 
@@ -1795,9 +1727,9 @@ reconnect time
 P99
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 102 --- Failure Scenario 1: DNS Failure
+# Part 102 — Failure Scenario 1: DNS Failure
 
 ## 104. Test
 
@@ -1805,19 +1737,21 @@ Block/break DNS only in isolated lab.
 
 Validate application error and layer identification.
 
-------------------------------------------------------------------------
+---
 
-# Part 103 --- Failure Scenario 2: NetworkPolicy Deny
+# Part 103 — Failure Scenario 2: NetworkPolicy Deny
 
 ## 105. Test
 
+Verify a successful fresh connection before the exercise. A policy failure may appear as a timeout or rejection. Use enforcement evidence to distinguish the cause.
+
 Apply isolated deny.
 
-Validate timeout and policy diagnosis.
+Validate denial and policy diagnosis.
 
-------------------------------------------------------------------------
+---
 
-# Part 104 --- Failure Scenario 3: Wrong Service Port
+# Part 104 — Failure Scenario 3: Wrong Service Port
 
 ## 106. Test
 
@@ -1831,9 +1765,9 @@ refused/timeout
 
 depending on path.
 
-------------------------------------------------------------------------
+---
 
-# Part 105 --- Failure Scenario 4: TLS Trust Failure
+# Part 105 — Failure Scenario 4: TLS Trust Failure
 
 ## 107. Test
 
@@ -1841,9 +1775,9 @@ Use a test client with incorrect trust configuration.
 
 Validate certificate error rather than calling it Redis outage.
 
-------------------------------------------------------------------------
+---
 
-# Part 106 --- Failure Scenario 5: Connection Storm
+# Part 106 — Failure Scenario 5: Connection Storm
 
 ## 108. Test
 
@@ -1857,9 +1791,9 @@ proxy/client CPU
 NAT/ports
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 107 --- Failure Scenario 6: Packet Loss
+# Part 107 — Failure Scenario 6: Packet Loss
 
 ## 109. Test
 
@@ -1867,9 +1801,9 @@ Inject bounded loss.
 
 Observe retransmissions/P99.
 
-------------------------------------------------------------------------
+---
 
-# Part 108 --- Failure Scenario 7: Idle Connection Reset
+# Part 108 — Failure Scenario 7: Idle Connection Reset
 
 ## 110. Test/Tabletop
 
@@ -1877,9 +1811,9 @@ Use a lab LB/network timeout shorter than client idle period.
 
 Observe reconnect behavior.
 
-------------------------------------------------------------------------
+---
 
-# Part 109 --- Failure Scenario 8: One Node Network Fault
+# Part 109 — Failure Scenario 8: One Node Network Fault
 
 ## 111. Test
 
@@ -1887,9 +1821,9 @@ In approved lab, isolate a client node-specific path issue.
 
 Compare same workload from another node.
 
-------------------------------------------------------------------------
+---
 
-# Part 110 --- Failure Scenario 9: Cross-Zone Latency
+# Part 110 — Failure Scenario 9: Cross-Zone Latency
 
 ## 112. Test
 
@@ -1897,9 +1831,9 @@ Compare local-zone and cross-zone paths where architecture permits.
 
 Record RTT/P99.
 
-------------------------------------------------------------------------
+---
 
-# Part 111 --- Failure Scenario 10: Redis Failover
+# Part 111 — Failure Scenario 10: Redis Failover
 
 ## 113. Test
 
@@ -1907,32 +1841,34 @@ Execute approved failover.
 
 Measure client reconnect and error budget impact.
 
-------------------------------------------------------------------------
+---
 
-# Part 112 --- Troubleshooting Matrix
+# Part 112 — Troubleshooting Matrix
 
 ## 114. Common Problems
 
-  Symptom                     Investigate
-  --------------------------- ------------------------------------
-  hostname does not resolve   DNS/resolver/policy
-  TCP timeout                 route/firewall/policy/LB
-  connection refused          listener/service/port
-  TLS error                   cert/trust/protocol/hostname
-  auth error                  credentials/ACL, not basic network
-  existing works, new fails   NAT/conntrack/LB/DNS
-  new works, old resets       idle timeout/failover/state
-  only one node affected      CNI/conntrack/node route
-  only one zone affected      zonal network/LB path
-  server fast, client slow    network/proxy/result/client
-  large payload fails         MTU/LB/network/client
-  intermittent resets         LB/NAT/firewall/failover
+| Symptom | Investigate |
+| --- | --- |
+| hostname does not resolve | DNS/resolver/policy |
+| TCP timeout | route/firewall/policy/LB |
+| connection refused | listener/service/port |
+| TLS error | cert/trust/protocol/hostname |
+| auth error | credentials/ACL, not basic network |
+| existing works, new fails | NAT/conntrack/LB/DNS |
+| new works, old resets | idle timeout/failover/state |
+| only one node affected | CNI/conntrack/node route |
+| only one zone affected | zonal network/LB path |
+| server fast, client slow | network/proxy/result/client |
+| large payload fails | MTU/LB/network/client |
+| intermittent resets | LB/NAT/firewall/failover |
 
-------------------------------------------------------------------------
+---
 
-# Part 113 --- Runbook 1: Cannot Connect
+# Part 113 — Runbook 1: Cannot Connect
 
 ## 115. Procedure
+
+Before changing resources, compare fresh and pooled connections from a failing client and a healthy control. Restrict evidence to the incident scope. Redact addresses, credentials, customer identifiers and command arguments before sharing.
 
 ``` text
 1. identify affected clients/scope.
@@ -1945,9 +1881,9 @@ Measure client reconnect and error budget impact.
 8. restore path and validate application.
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 114 --- Runbook 2: Intermittent Connection Reset
+# Part 114 — Runbook 2: Intermittent Connection Reset
 
 ## 116. Procedure
 
@@ -1962,9 +1898,9 @@ Measure client reconnect and error budget impact.
 8. validate over soak period.
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 115 --- Runbook 3: High Network Latency
+# Part 115 — Runbook 3: High Network Latency
 
 ## 117. Procedure
 
@@ -1979,9 +1915,9 @@ Measure client reconnect and error budget impact.
 8. validate P95/P99.
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 116 --- Runbook 4: Kubernetes Service Failure
+# Part 116 — Runbook 4: Kubernetes Service Failure
 
 ## 118. Procedure
 
@@ -1996,11 +1932,13 @@ Measure client reconnect and error budget impact.
 8. validate Redis PING/application.
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 117 --- Runbook 5: TLS Failure
+# Part 117 — Runbook 5: TLS Failure
 
 ## 119. Procedure
+
+Keep verification enabled. If multiple TLS termination points exist, check each independently. After correction test fresh connections from every affected runtime and confirm certificate identity.
 
 ``` text
 1. confirm TCP works.
@@ -2013,9 +1951,9 @@ Measure client reconnect and error budget impact.
 8. validate all client populations.
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 118 --- Runbook 6: Connection Storm
+# Part 118 — Runbook 6: Connection Storm
 
 ## 120. Procedure
 
@@ -2030,9 +1968,9 @@ Measure client reconnect and error budget impact.
 8. validate steady-state connection count.
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 119 --- Runbook 7: Packet Loss / Retransmission
+# Part 119 — Runbook 7: Packet Loss / Retransmission
 
 ## 121. Procedure
 
@@ -2047,9 +1985,9 @@ Measure client reconnect and error budget impact.
 8. validate P99/error rate.
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 120 --- Runbook 8: Post-Failover Connectivity
+# Part 120 — Runbook 8: Post-Failover Connectivity
 
 ## 122. Procedure
 
@@ -2064,9 +2002,9 @@ Measure client reconnect and error budget impact.
 8. document recovery time and corrective action.
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 121 --- Network Path Template
+# Part 121 — Network Path Template
 
 ## 123. Record
 
@@ -2087,9 +2025,9 @@ Firewall/policy:
 NAT:
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 122 --- Connectivity Incident Template
+# Part 122 — Connectivity Incident Template
 
 ## 124. Record
 
@@ -2116,9 +2054,9 @@ Recent change:
 Root cause:
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 123 --- Network SLO Template
+# Part 123 — Network SLO Template
 
 ## 125. Record
 
@@ -2134,53 +2072,53 @@ Reconnect objective:
 Failover interruption objective:
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 124 --- Production Acceptance
+# Part 124 — Production Acceptance
 
 ## 126. Architecture
 
--   [ ] client-to-Redis path documented;
--   [ ] endpoint ownership documented;
--   [ ] DNS ownership documented;
--   [ ] LB/Service architecture documented;
--   [ ] proxy architecture understood;
+-   [ ] client-to-Redis path documented.
+-   [ ] endpoint ownership documented.
+-   [ ] DNS ownership documented.
+-   [ ] LB/Service architecture documented.
+-   [ ] proxy architecture understood.
 -   [ ] zone/region topology documented.
 
 ## 127. Security / Network
 
--   [ ] required ports documented;
--   [ ] NetworkPolicy validated;
--   [ ] firewall/security rules validated;
--   [ ] routes validated;
--   [ ] TLS chain/rotation validated;
--   [ ] NAT/conntrack capacity understood;
+-   [ ] required ports documented.
+-   [ ] NetworkPolicy validated.
+-   [ ] firewall/security rules validated.
+-   [ ] routes validated.
+-   [ ] TLS chain/rotation validated.
+-   [ ] NAT/conntrack capacity understood.
 -   [ ] idle timeouts documented.
 
 ## 128. Observability
 
--   [ ] DNS latency observable;
--   [ ] connect latency observable;
--   [ ] TLS latency observable;
--   [ ] command latency observable;
--   [ ] connection errors classified;
--   [ ] retransmissions/loss observable;
--   [ ] proxy/LB health observable;
+-   [ ] DNS latency observable.
+-   [ ] connect latency observable.
+-   [ ] TLS latency observable.
+-   [ ] command latency observable.
+-   [ ] connection errors classified.
+-   [ ] retransmissions/loss observable.
+-   [ ] proxy/LB health observable.
 -   [ ] per-zone path monitoring available for critical services.
 
 ## 129. Resilience
 
--   [ ] client connection pooling validated;
--   [ ] backoff/jitter validated;
--   [ ] failover reconnect tested;
--   [ ] NetworkPolicy recovery tested;
--   [ ] packet-loss behavior tested;
--   [ ] network-latency behavior tested;
--   [ ] ten failure scenarios completed;
--   [ ] eight runbooks reviewed;
+-   [ ] client connection pooling validated.
+-   [ ] backoff/jitter validated.
+-   [ ] failover reconnect tested.
+-   [ ] NetworkPolicy recovery tested.
+-   [ ] packet-loss behavior tested.
+-   [ ] network-latency behavior tested.
+-   [ ] ten failure scenarios completed.
+-   [ ] eight runbooks reviewed.
 -   [ ] production acceptance completed.
 
-------------------------------------------------------------------------
+---
 
 # 130. Knowledge Validation
 
@@ -2217,7 +2155,7 @@ Failover interruption objective:
 30. What must pass before Redis network-path engineering is
     production-ready?
 
-------------------------------------------------------------------------
+---
 
 # 131. Hands-On Acceptance Checklist
 
@@ -2249,59 +2187,13 @@ Failover interruption objective:
 -   [ ] Completed eight runbooks.
 -   [ ] Completed production acceptance.
 
-------------------------------------------------------------------------
+---
 
 # 132. Cleanup
 
-Remove only disposable Chapter 71 lab resources.
+Reverse test faults, routing changes and temporary policies using the recorded baseline. Stop load generators and restore client settings. Handle diagnostic evidence according to approved retention and access rules. The read-only checks create no Redis keys. For separately provisioned fixtures, prefer expiry and verify absence. Remove only exact keys whose ownership is confirmed. Redis documents blocking `UNLINK` behavior on Active-Active databases. Avoid wildcard deletion and shared database flushes. Confirm normal DNS, connection counts, latency, loss and application behavior.
 
-For Redis keys:
-
-``` text
-tutorial:chapter71:*
-```
-
-use safe:
-
-``` text
-SCAN
-+
-UNLINK
-```
-
-Do not use:
-
-``` text
-FLUSHDB
-FLUSHALL
-```
-
-on shared environments.
-
-Remove/restore:
-
-``` text
-temporary NetworkPolicy
-temporary test Service
-temporary fault injection
-temporary packet capture
-temporary network-delay/loss rules
-temporary LB timeout changes
-```
-
-Confirm:
-
-``` text
-normal DNS
-normal connectivity
-normal connection count
-normal packet loss
-normal P99
-no test policies remain
-no test capture files remain outside approved retention
-```
-
-------------------------------------------------------------------------
+---
 
 # 133. Key Takeaways
 
@@ -2321,7 +2213,7 @@ no test capture files remain outside approved retention
     health.
 10. Kubernetes Service and EndpointSlice evidence is essential for
     endpoint troubleshooting.
-11. Pod readiness determines whether backends should receive traffic.
+11. Check endpoint conditions, Service publication settings and pod readiness together.
 12. Load-balancer health checks and idle timeouts can create Redis
     connectivity symptoms.
 13. NetworkPolicy must account for both Redis and required DNS flows.
@@ -2349,7 +2241,7 @@ no test capture files remain outside approved retention
     validated policy/firewall/LB configuration, client resilience,
     failure testing, and practiced runbooks.
 
-------------------------------------------------------------------------
+---
 
 # 134. References
 
@@ -2358,32 +2250,26 @@ Kubernetes Service exposure, TLS configuration, supported ports,
 failover behavior, and network requirements against the exact deployed
 Redis Enterprise and Redis Enterprise Kubernetes Operator versions.
 
-Recommended documentation areas:
+- [Redis proxy policies](https://redis.io/docs/latest/operate/rs/databases/configure/proxy-policy/)
+- [Redis Software Prometheus v2 metrics](https://redis.io/docs/latest/operate/rs/references/metrics/prometheus-metrics-v2/)
+- [Redis Kubernetes database connectivity](https://redis.io/docs/latest/operate/kubernetes/networking/database-connectivity/)
+- [Redis PING](https://redis.io/docs/latest/commands/ping/)
+- [Active-Active restrictions](https://redis.io/docs/latest/operate/rs/databases/active-active/planning/)
+- [OpenSSL client verification](https://docs.openssl.org/3.5/man1/openssl-s_client/)
+- [TLS client verification concepts](https://docs.python.org/3/library/ssl.html)
+- [Socket behavior and timeouts](https://docs.python.org/3/library/socket.html)
+- [Kubernetes Services](https://kubernetes.io/docs/concepts/services-networking/service/)
+- [EndpointSlice conditions](https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/)
+- [Kubernetes DNS](https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/)
+- [NetworkPolicy rules](https://kubernetes.io/docs/concepts/services-networking/network-policies/)
+- [Linux connection tracking](https://docs.kernel.org/networking/nf_conntrack-sysctl.html)
+- [IPv6 path MTU discovery](https://www.rfc-editor.org/rfc/rfc8201.html)
 
--   Redis Enterprise networking
--   Redis Enterprise proxy architecture
--   Redis Enterprise database endpoints
--   Redis Enterprise TLS
--   Redis Enterprise Kubernetes networking
--   Redis Enterprise Kubernetes Services
--   Redis Enterprise Active-Active networking
--   Kubernetes Services
--   Kubernetes EndpointSlices
--   Kubernetes DNS
--   Kubernetes NetworkPolicy
--   Kubernetes CNI documentation
--   cloud load balancer documentation
--   cloud firewall/security-group documentation
--   NAT/SNAT documentation
--   Linux TCP and conntrack documentation
--   organizational network/security standards
-
-------------------------------------------------------------------------
+---
 
 # Next Chapter
 
-**Chapter 72 --- Redis Enterprise Shard Rebalancing, Resharding &
-Placement Operations**
+[Chapter 72 — Redis Enterprise Shard Rebalancing, Resharding & Placement Operations](72-redis-enterprise-shard-rebalancing-resharding-placement-operations.md)
 
 Chapter 72 will focus on shard placement and data movement: shard
 topology, placement constraints, skew detection, scale-out and scale-in,

@@ -1,8 +1,10 @@
-# Chapter 70 --- Redis Enterprise Command Complexity, SLOWLOG & Latency Forensics
+# Chapter 70 — Redis Enterprise Command Complexity, SLOWLOG & Latency Forensics
 
-**Status:** Canonical\
+[← Previous · 69](69-redis-enterprise-advanced-memory-forensics-fragmentation-allocator-engineering.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 71 →](71-redis-enterprise-proxy-endpoint-network-path-troubleshooting-engineering.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 12 --- Advanced Operations, FinOps & Resilience\
+**Part:** Part 12 — Advanced Operations, FinOps & Resilience\
 **Level:** Advanced → Command-Level Performance & Incident Forensics\
 **Audience:** SREs, DBREs, Redis Administrators, Platform Engineers,
 Application Engineers, Performance Engineers\
@@ -11,7 +13,7 @@ separation, CPU/event-loop pressure, big-key correlation, blocking
 operations, Lua/functions, network/client diagnosis, controlled
 reproduction, troubleshooting, runbooks, and production acceptance
 
-------------------------------------------------------------------------
+---
 
 # 1. Objective
 
@@ -53,21 +55,21 @@ background activity
 
 By the end of this chapter, you should be able to:
 
--   separate client, network, proxy, and server latency;
--   understand command complexity;
--   use `SLOWLOG` safely;
--   interpret `INFO commandstats`;
--   use latency evidence appropriate to the deployed version;
--   correlate slow commands with big keys;
--   identify large-result and blocking patterns;
--   analyze Lua/server-side logic;
--   investigate CPU/event-loop pressure;
--   detect command mix regressions;
--   reproduce latency safely;
--   build production command guardrails;
+-   separate client, network, proxy, and server latency.
+-   understand command complexity.
+-   use `SLOWLOG` safely.
+-   interpret `INFO commandstats`.
+-   use latency evidence appropriate to the deployed version.
+-   correlate slow commands with big keys.
+-   identify large-result and blocking patterns.
+-   analyze Lua/server-side logic.
+-   investigate CPU/event-loop pressure.
+-   detect command mix regressions.
+-   reproduce latency safely.
+-   build production command guardrails.
 -   execute incident runbooks and acceptance gates.
 
-------------------------------------------------------------------------
+---
 
 # 2. Core Production Principle
 
@@ -81,11 +83,13 @@ where the time is spent
 
 Then fix the responsible layer.
 
-------------------------------------------------------------------------
+---
 
-# Part 1 --- End-to-End Latency
+# Part 1 — End-to-End Latency
 
 ## 3. Path
+
+Trace one request and distinguish reused connections from new connections. DNS and TLS are normally setup costs. Instrument acquisition, send, first byte, final byte and decode with a monotonic clock. Include retry backoff in the request budget. Avoid adding overlapping spans.
 
 ``` text
 application
@@ -105,9 +109,9 @@ command execution
 response path
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 2 --- Application Latency
+# Part 2 — Application Latency
 
 ## 4. Measure
 
@@ -122,9 +126,9 @@ retries
 errors
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 3 --- Client Pool Wait
+# Part 3 — Client Pool Wait
 
 ## 5. Hidden Latency
 
@@ -139,9 +143,9 @@ Redis call = 201 ms
 
 may be misdiagnosed as server slowness.
 
-------------------------------------------------------------------------
+---
 
-# Part 4 --- DNS
+# Part 4 — DNS
 
 ## 6. Diagnose
 
@@ -155,9 +159,9 @@ cache expiry
 
 Separate connection establishment from command execution.
 
-------------------------------------------------------------------------
+---
 
-# Part 5 --- TCP / TLS
+# Part 5 — TCP / TLS
 
 ## 7. Handshake
 
@@ -166,32 +170,35 @@ negotiation.
 
 Connection reuse is important.
 
-------------------------------------------------------------------------
+---
 
-# Part 6 --- Network RTT
+# Part 6 — Network RTT
 
 ## 8. Baseline
 
-Measure normal network round-trip time between application and Redis
-endpoint.
+For one request on an established connection, 12 ms of pool wait,
+36 ms of combined transit and queueing, 1 ms of execution and 1 ms of
+decoding add up to 50 ms. These are non-overlapping example measurements.
+Compare with a baseline from the same client network. A Redis PING
+includes endpoint processing and scheduling, so it is an application
+round trip rather than a pure network measurement.
 
-A 1 ms server command cannot produce a 50 ms end-to-end result if the
-network path itself adds substantial latency.
+---
 
-------------------------------------------------------------------------
-
-# Part 7 --- Redis Enterprise Proxy / Endpoint
+# Part 7 — Redis Enterprise Proxy / Endpoint
 
 ## 9. Layer
+
+For a fan-out operation, inspect routing and the slowest participating shard. Parallel shard durations can overlap. Summing them will usually overstate elapsed client time.
 
 Redis Enterprise can introduce routing/proxy components depending on
 architecture.
 
 Include endpoint/proxy health in the path analysis.
 
-------------------------------------------------------------------------
+---
 
-# Part 8 --- Server Execution
+# Part 8 — Server Execution
 
 ## 10. Evidence
 
@@ -207,9 +214,9 @@ database throughput
 
 according to supported version/tooling.
 
-------------------------------------------------------------------------
+---
 
-# Part 9 --- Command Complexity
+# Part 9 — Command Complexity
 
 ## 11. Big-O
 
@@ -225,9 +232,9 @@ O(N + M)
 Complexity describes scaling behavior, not guaranteed wall-clock
 latency.
 
-------------------------------------------------------------------------
+---
 
-# Part 10 --- O(1) Does Not Mean Free
+# Part 10 — O(1) Does Not Mean Free
 
 ## 12. Important
 
@@ -240,9 +247,9 @@ serialization is expensive
 CPU is saturated
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 11 --- O(N)
+# Part 11 — O(N)
 
 ## 13. Risk
 
@@ -260,11 +267,27 @@ N = 10,000,000
 
 may be dangerous.
 
-------------------------------------------------------------------------
+---
 
-# Part 12 --- Complexity Review
+# Part 12 — Complexity Review
 
 ## 14. Production
+
+Use the command-specific meaning of each variable.
+
+| Command | Documented work | What to bound |
+| --- | --- | --- |
+| GET | O(1) lookup | Value bytes and call rate |
+| MGET | O(N) for N keys | Keys, slot compatibility and total bytes |
+| HMGET | O(N) for N requested fields | Field count and returned bytes |
+| HGETALL | O(N) for N hash fields | Full hash cardinality and values |
+| SMEMBERS | O(N) for N members | Set size and response bytes |
+| LRANGE | O(S + N) for traversal distance S and N results | Start distance and page size |
+| ZRANGE | O(log N + M) for N members and M results | Returned members and extra traversal from deep offsets |
+| SCAN | O(1) per call under normal fixed-work assumptions, O(N) per full iteration | Work hint, rate and total duration |
+
+These are command-level costs. Test the actual database configuration,
+including proxy routing, sharding, command availability and payloads.
 
 For high-volume application commands, document:
 
@@ -277,9 +300,9 @@ result size
 frequency
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 13 --- Command Guardrail
+# Part 13 — Command Guardrail
 
 ## 15. Example
 
@@ -292,11 +315,13 @@ bounded result count
 
 Application architecture should keep expensive operations bounded.
 
-------------------------------------------------------------------------
+---
 
-# Part 14 --- SLOWLOG
+# Part 14 — SLOWLOG
 
 ## 16. Purpose
+
+A long command can delay requests waiting behind it. Those requests may execute quickly once scheduled and never appear in the slow log. Capture the affected shard or database scope and the observation interval before drawing conclusions.
 
 Redis SLOWLOG records commands whose server execution exceeds the
 configured threshold.
@@ -304,48 +329,56 @@ configured threshold.
 It focuses on server-side execution time, not full client round-trip
 time.
 
-------------------------------------------------------------------------
+---
 
-# Part 15 --- SLOWLOG GET
+# Part 15 — SLOWLOG GET
 
 ## 17. Lab
 
-``` bash
-redis-cli SLOWLOG GET 20
+Use a scoped, authenticated client session on an approved disposable
+database with TLS, trusted CA and hostname verification. Confirm the
+database identity and permissions before continuing. The text blocks
+below are Redis commands entered in that session, not shell commands.
+If a command is unavailable, use supported Redis Software monitoring
+and document the missing coverage.
+
+```text
+SLOWLOG GET 20
 ```
 
-Use the authenticated/TLS form required by your environment.
+Keep output restricted. Entries can contain keys, argument values,
+addresses and client names. Share redacted summaries only. Redis Software
+also provides a database Slowlog view in the Cluster Manager UI.
 
-------------------------------------------------------------------------
+---
 
-# Part 16 --- SLOWLOG LEN
+# Part 16 — SLOWLOG LEN
 
 ## 18. Check
 
-``` bash
-redis-cli SLOWLOG LEN
+```text
+SLOWLOG LEN
 ```
 
-------------------------------------------------------------------------
+This counts retained entries, not all slow commands since startup.
+When the buffer is full, new entries can replace old ones without
+changing the length. Do not use length differences as a rate.
 
-# Part 17 --- SLOWLOG RESET
+---
+
+# Part 17 — SLOWLOG RESET
 
 ## 19. Caution
 
-``` bash
-redis-cli SLOWLOG RESET
-```
+`SLOWLOG RESET` removes diagnostic history. Exclude it from routine capture and cleanup. Avoid `CONFIG RESETSTAT` as well, because it invalidates cumulative comparisons. Never substitute unrestricted `MONITOR` capture for targeted sampling. It can expose sensitive data and add substantial load.
 
-destroys diagnostic history.
+---
 
-Do not reset production SLOWLOG during an incident unless evidence has
-been captured and the action is approved.
-
-------------------------------------------------------------------------
-
-# Part 18 --- SLOWLOG Entry
+# Part 18 — SLOWLOG Entry
 
 ## 20. Interpret
+
+An illustrative entry at Unix time 1,700,000,000 with duration 12,500 µs records 12.5 ms of execution. Record the entry ID together with the source process and its lifetime. A client address can represent a proxy. Use application traces to establish ownership.
 
 A SLOWLOG entry can contain concepts such as:
 
@@ -359,9 +392,9 @@ client information
 
 Exact format varies by Redis version.
 
-------------------------------------------------------------------------
+---
 
-# Part 19 --- Execution Duration
+# Part 19 — Execution Duration
 
 ## 21. Important
 
@@ -377,11 +410,13 @@ response transfer
 application deserialization
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 20 --- SLOWLOG Threshold
+# Part 20 — SLOWLOG Threshold
 
 ## 22. Configuration
+
+Redis Software documents a default 10,000 µs threshold and 128 retained entries. Verify the effective configuration for this database. Where authorized, inspect `CONFIG GET slowlog-log-slower-than` and `CONFIG GET slowlog-max-len` through the approved interface. A change affects evidence volume and can expose arguments. Keep thresholds unchanged for this lab.
 
 Threshold configuration should balance:
 
@@ -395,9 +430,9 @@ Use Redis Enterprise-supported configuration procedures.
 
 Do not change low-level settings blindly.
 
-------------------------------------------------------------------------
+---
 
-# Part 21 --- Threshold Too High
+# Part 21 — Threshold Too High
 
 ## 23. Problem
 
@@ -415,9 +450,9 @@ P99 < 20 ms
 
 SLOWLOG may miss commands relevant to the SLO.
 
-------------------------------------------------------------------------
+---
 
-# Part 22 --- Threshold Too Low
+# Part 22 — Threshold Too Low
 
 ## 24. Problem
 
@@ -425,11 +460,13 @@ An extremely low threshold can create excessive entries/noise.
 
 Qualify in nonproduction.
 
-------------------------------------------------------------------------
+---
 
-# Part 23 --- SLOWLOG Retention
+# Part 23 — SLOWLOG Retention
 
 ## 25. Ring Buffer
+
+At a steady 64 qualifying commands per second, a 128-entry buffer covers roughly two seconds. A later empty or quiet sample cannot exclude a prior spike. Treat restarts, resets and missing shard coverage as gaps.
 
 SLOWLOG has bounded retention.
 
@@ -437,33 +474,30 @@ During a high-volume event, useful entries can roll out.
 
 Capture evidence promptly.
 
-------------------------------------------------------------------------
+---
 
-# Part 24 --- Commandstats
+# Part 24 — Commandstats
 
 ## 26. INFO
 
-``` bash
-redis-cli INFO commandstats
+```text
+INFO commandstats
 ```
 
-Common concepts include per-command:
+In a command row, `calls` counts calls reaching execution, `usec` is
+the cumulative command time in microseconds and `usec_per_call` is
+the cumulative mean. Track `rejected_calls` and `failed_calls`
+separately where available. Rejected calls did not reach execution.
+Executed failures are already represented in calls. Never add all three
+as if they were disjoint request counts.
 
-``` text
-calls
-usec
-usec_per_call
-rejected_calls
-failed_calls
-```
+---
 
-depending on version.
-
-------------------------------------------------------------------------
-
-# Part 25 --- Commandstats Is Cumulative
+# Part 25 — Commandstats Is Cumulative
 
 ## 27. Important
+
+Capture exact elapsed seconds and process or shard identity at both endpoints. Discard a window spanning a restart, statistics reset, role change or membership change, even if counters appear monotonic. A missing command row is unknown unless its baseline is independently established.
 
 Counters may be cumulative since process/stat reset.
 
@@ -475,9 +509,9 @@ snapshot T2
 difference
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 26 --- Calls Delta
+# Part 26 — Calls Delta
 
 ## 28. Calculate
 
@@ -487,43 +521,36 @@ calls/sec
 (calls_T2 - calls_T1) / interval
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 27 --- CPU-Time Delta
+# Part 27 — CPU-Time Delta
 
 ## 29. Concept
 
-For each command:
+For one stable command row, divide the change in `usec` by elapsed
+seconds to obtain microseconds of command time per second. Divide that
+result by 1,000,000 for seconds of command time per elapsed second.
+This accounting measure is not host CPU utilization. Confirm saturation
+with process CPU, throttling and queueing evidence.
 
-``` text
-server command time/sec
-=
-(usec_T2 - usec_T1) / interval
-```
+Divide the change in `usec` by the change in `calls` for the interval
+mean in microseconds per call. If no calls ran, the mean is undefined.
+Subtracting the two cumulative means gives the wrong answer.
 
-This helps identify commands consuming significant server execution
-time.
+---
 
-------------------------------------------------------------------------
-
-# Part 28 --- Average Is Not Tail
+# Part 28 — Average Is Not Tail
 
 ## 30. Caution
 
-`usec_per_call` is an average.
+Consider 1,000 executions. Of these, 980 take 100 µs and 20 take
+20,000 µs. The mean is 498 µs. The nearest-rank p99 is the 990th sorted
+sample, which takes 20 ms. Both results describe the same population.
+A cumulative mean cannot reveal the distribution.
 
-A command can have:
+---
 
-``` text
-average = 100 us
-P99 = 20 ms
-```
-
-Use SLOWLOG/latency distributions/APM for tail behavior.
-
-------------------------------------------------------------------------
-
-# Part 29 --- Command Mix
+# Part 29 — Command Mix
 
 ## 31. Baseline
 
@@ -545,9 +572,9 @@ as appropriate.
 
 A command mix change can explain a latency regression.
 
-------------------------------------------------------------------------
+---
 
-# Part 30 --- Command Mix Regression
+# Part 30 — Command Mix Regression
 
 ## 32. Example
 
@@ -568,9 +595,9 @@ After:
 
 CPU may rise even at similar total ops/sec.
 
-------------------------------------------------------------------------
+---
 
-# Part 31 --- CPU Saturation
+# Part 31 — CPU Saturation
 
 ## 33. Correlate
 
@@ -584,11 +611,13 @@ command time increase
 throughput plateau
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 32 --- Event-Loop / Execution Serialization
+# Part 32 — Event-Loop / Execution Serialization
 
 ## 34. Concept
+
+Analyze serialization at the affected shard. A long command can occupy the execution path even when other shards and network threads remain available. Cluster-wide spare CPU can hide one busy shard.
 
 Redis command processing has execution paths where long-running work can
 delay other commands.
@@ -596,9 +625,9 @@ delay other commands.
 Do not interpret high aggregate throughput as proof that no command is
 blocking latency-sensitive work.
 
-------------------------------------------------------------------------
+---
 
-# Part 33 --- Long Command Effect
+# Part 33 — Long Command Effect
 
 ## 35. Example
 
@@ -613,84 +642,87 @@ fast GET waits
 One expensive operation can create tail latency for unrelated requests
 on the affected execution path.
 
-------------------------------------------------------------------------
+---
 
-# Part 34 --- Big Key Correlation
+# Part 34 — Big Key Correlation
 
 ## 36. Investigate
 
-For slow commands involving a specific key:
+Use existing synthetic fixtures from section 93. Replace RUN_ID with
+the same unique identifier throughout. Inspect type before selecting
+a cardinality command. A missing key may have expired since capture.
 
-``` bash
-redis-cli TYPE <key>
-redis-cli MEMORY USAGE <key>
+```text
+TYPE tutorial:chapter70:RUN_ID:hash
+MEMORY USAGE tutorial:chapter70:RUN_ID:hash SAMPLES 5
 ```
 
-Then use type-specific cardinality commands.
+Sampling nested structures estimates bytes. Record type, cardinality
+and payload separately. See [Chapter 69](69-redis-enterprise-advanced-memory-forensics-fragmentation-allocator-engineering.md) for memory accounting.
 
-------------------------------------------------------------------------
+---
 
-# Part 35 --- Hash
+# Part 35 — Hash
 
 ## 37. Example
 
-``` bash
-redis-cli HLEN <key>
+```text
+HLEN tutorial:chapter70:RUN_ID:hash
 ```
 
 Large field count can make some operations expensive.
 
-------------------------------------------------------------------------
+---
 
-# Part 36 --- List
+# Part 36 — List
 
 ## 38. Example
 
-``` bash
-redis-cli LLEN <key>
+```text
+LLEN tutorial:chapter70:RUN_ID:list
 ```
 
 Avoid unbounded range retrieval.
 
-------------------------------------------------------------------------
+---
 
-# Part 37 --- Set
+# Part 37 — Set
 
 ## 39. Example
 
-``` bash
-redis-cli SCARD <key>
+```text
+SCARD tutorial:chapter70:RUN_ID:set
 ```
 
 Large set operations can be costly.
 
-------------------------------------------------------------------------
+---
 
-# Part 38 --- Sorted Set
+# Part 38 — Sorted Set
 
 ## 40. Example
 
-``` bash
-redis-cli ZCARD <key>
+```text
+ZCARD tutorial:chapter70:RUN_ID:zset
 ```
 
 Bound range/result size.
 
-------------------------------------------------------------------------
+---
 
-# Part 39 --- Stream
+# Part 39 — Stream
 
 ## 41. Example
 
-``` bash
-redis-cli XLEN <key>
+```text
+XLEN tutorial:chapter70:RUN_ID:stream
 ```
 
 Review trimming/retention and consumer behavior.
 
-------------------------------------------------------------------------
+---
 
-# Part 40 --- Large Result Sets
+# Part 40 — Large Result Sets
 
 ## 42. Two Costs
 
@@ -704,11 +736,13 @@ deserialize response
 
 End-to-end latency can therefore exceed SLOWLOG duration.
 
-------------------------------------------------------------------------
+---
 
-# Part 41 --- MGET
+# Part 41 — MGET
 
 ## 43. Bounded Batching
+
+Validate key placement and multi-key support first. In a configuration requiring co-located keys, group by slot or use a supported cluster-aware client. A client that splits a request into several operations changes latency and atomicity. Redis documents cross-slot multi-key limitations for Active-Active.
 
 `MGET` can reduce network round trips but an enormous batch can create:
 
@@ -720,9 +754,9 @@ client memory pressure
 
 Benchmark batch size.
 
-------------------------------------------------------------------------
+---
 
-# Part 42 --- HMGET / Multi-Field Reads
+# Part 42 — HMGET / Multi-Field Reads
 
 ## 44. Same Principle
 
@@ -730,19 +764,21 @@ Batching is useful until response size becomes excessive.
 
 Bound it.
 
-------------------------------------------------------------------------
+---
 
-# Part 43 --- LRANGE
+# Part 43 — LRANGE
 
 ## 45. Risk
+
+`LRANGE key 0 9` returns at most ten elements because the end index is inclusive. A short page deep in a large list can still require substantial traversal.
 
 Avoid requesting an entire huge list when the application needs a page.
 
 Use bounded ranges.
 
-------------------------------------------------------------------------
+---
 
-# Part 44 --- SMEMBERS
+# Part 44 — SMEMBERS
 
 ## 46. Risk
 
@@ -751,9 +787,9 @@ server/network/client cost.
 
 Design bounded alternatives when needed.
 
-------------------------------------------------------------------------
+---
 
-# Part 45 --- HGETALL
+# Part 45 — HGETALL
 
 ## 47. Risk
 
@@ -767,21 +803,25 @@ can produce large results.
 
 Retrieve only needed fields where practical.
 
-------------------------------------------------------------------------
+---
 
-# Part 46 --- ZRANGE
+# Part 46 — ZRANGE
 
 ## 48. Bound
+
+For a rank-based first page, `ZRANGE key 0 19` returns at most 20 members. A large `LIMIT` offset in a score range can add linear traversal. Prefer a tested continuation scheme and handle tied scores.
 
 Use bounded ranges.
 
 Review options and complexity for the deployed Redis version.
 
-------------------------------------------------------------------------
+---
 
-# Part 47 --- SCAN
+# Part 47 — SCAN
 
 ## 49. Incremental
+
+Start at cursor zero and continue with each returned cursor until zero is returned. Empty pages can precede completion. COUNT is a hint, MATCH can still examine nonmatching keys, and duplicates are possible. Enforce time and request budgets. Small encoded collections may be returned in a single call.
 
 `SCAN` is preferable to blocking keyspace enumeration, but it is not
 free.
@@ -790,25 +830,24 @@ A full scan over millions of keys still consumes work.
 
 Throttle operational scans.
 
-------------------------------------------------------------------------
+---
 
-# Part 48 --- KEYS
+# Part 48 — KEYS
 
 ## 50. Production Guardrail
 
-Avoid:
+Avoid blocking full keyspace enumeration. In the disposable lab use
+a single incremental page first, then follow section 49.
 
-``` bash
-KEYS *
+```text
+SCAN 0 MATCH tutorial:chapter70:RUN_ID:* COUNT 50
 ```
 
-on large production databases.
+Restrict the results and verify whether the endpoint covers all shards.
 
-Use `SCAN` or supported management tooling.
+---
 
-------------------------------------------------------------------------
-
-# Part 49 --- Collection Iteration
+# Part 49 — Collection Iteration
 
 ## 51. HSCAN / SSCAN / ZSCAN
 
@@ -816,25 +855,17 @@ Incremental iteration helps bound each call.
 
 Still monitor cumulative workload.
 
-------------------------------------------------------------------------
+---
 
-# Part 50 --- Delete Large Key
+# Part 50 — Delete Large Key
 
 ## 52. DEL
 
-Synchronous deletion can be expensive for large complex structures.
+Synchronous deletion of a large collection can occupy the execution path. Where supported, `UNLINK` can defer expensive reclamation. Redis documents blocking `UNLINK` behavior for Active-Active databases. Verify the database type and ownership before considering deletion. Deleting a large key is a data change, not a diagnostic step.
 
-Where supported and appropriate:
+---
 
-``` bash
-UNLINK <key>
-```
-
-can reduce synchronous deletion work.
-
-------------------------------------------------------------------------
-
-# Part 51 --- Expiration Work
+# Part 51 — Expiration Work
 
 ## 53. Correlate
 
@@ -842,19 +873,21 @@ Large expiration waves can contribute to CPU/latency.
 
 Review TTL distribution.
 
-------------------------------------------------------------------------
+---
 
-# Part 52 --- Lua / EVAL
+# Part 52 — Lua / EVAL
 
 ## 54. Risk
+
+Atomic script execution can prevent other clients on the affected server from progressing. A busy-script threshold does not safely undo changes. Never assume a client timeout canceled the script. Use the approved incident procedure for the deployed version.
 
 Lua scripts execute server-side.
 
 A long-running script can delay other operations.
 
-------------------------------------------------------------------------
+---
 
-# Part 53 --- Script Complexity
+# Part 53 — Script Complexity
 
 ## 55. Review
 
@@ -868,9 +901,9 @@ maximum runtime
 result size
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 54 --- Script Safety
+# Part 54 — Script Safety
 
 ## 56. Guardrail
 
@@ -878,9 +911,9 @@ Do not allow arbitrary unreviewed production scripts.
 
 Treat server-side logic as production code.
 
-------------------------------------------------------------------------
+---
 
-# Part 55 --- Redis Functions
+# Part 55 — Redis Functions
 
 ## 57. Same Principle
 
@@ -894,19 +927,21 @@ observability
 version control
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 56 --- Transactions
+# Part 56 — Transactions
 
 ## 58. MULTI/EXEC
+
+Measure the work inside EXEC. Network batching does not reduce the complexity of the queued commands. Verify key placement and transaction support. Execution-time errors do not provide automatic rollback of preceding successful commands.
 
 A large transaction can create a burst of queued operations.
 
 Keep transaction scope bounded.
 
-------------------------------------------------------------------------
+---
 
-# Part 57 --- WATCH Retry
+# Part 57 — WATCH Retry
 
 ## 59. Contention
 
@@ -914,29 +949,31 @@ High contention can cause optimistic transaction retries.
 
 Application latency may rise even if each Redis command is fast.
 
-------------------------------------------------------------------------
+---
 
-# Part 58 --- Blocking Commands
+# Part 58 — Blocking Commands
 
 ## 60. Intentional Blocking
+
+For example, a client waiting on `BLPOP` can spend seconds waiting for a producer while the server continues handling other clients. Contrast this with a CPU-heavy script occupying the execution path. Separate expected wait duration from command execution and pool contention.
 
 Some commands intentionally wait for data/events.
 
 Do not classify expected blocking time as server slowness without
 understanding semantics.
 
-------------------------------------------------------------------------
+---
 
-# Part 59 --- Blocking Connection Design
+# Part 59 — Blocking Connection Design
 
 ## 61. Separate
 
 Use appropriate dedicated connections for blocking workloads rather than
 starving general request pools.
 
-------------------------------------------------------------------------
+---
 
-# Part 60 --- Pub/Sub
+# Part 60 — Pub/Sub
 
 ## 62. Slow Subscribers
 
@@ -944,9 +981,9 @@ A slow subscriber can create output-buffer/network concerns.
 
 Review client buffer behavior and consumer health.
 
-------------------------------------------------------------------------
+---
 
-# Part 61 --- Streams
+# Part 61 — Streams
 
 ## 63. Consumer Lag
 
@@ -960,9 +997,9 @@ application processing
 
 not only Redis command execution.
 
-------------------------------------------------------------------------
+---
 
-# Part 62 --- Search
+# Part 62 — Search
 
 ## 64. Query Cost
 
@@ -979,9 +1016,9 @@ index size
 
 Use Chapter 56/58 principles.
 
-------------------------------------------------------------------------
+---
 
-# Part 63 --- Vector Search
+# Part 63 — Vector Search
 
 ## 65. Query Cost
 
@@ -998,11 +1035,13 @@ concurrency
 
 Do not diagnose vector queries from generic GET/SET assumptions.
 
-------------------------------------------------------------------------
+---
 
-# Part 64 --- Pipelining
+# Part 64 — Pipelining
 
 ## 66. Benefit
+
+A pipeline of 100 replies at 64 KiB each carries about 6.25 MiB of payload before protocol overhead. Multiply by concurrent connections to estimate a burst. Limit both command count and total bytes. Pipelining alone does not make a sequence atomic.
 
 Pipelining reduces network round trips.
 
@@ -1017,9 +1056,9 @@ tail latency
 
 Benchmark.
 
-------------------------------------------------------------------------
+---
 
-# Part 65 --- Pipeline Depth
+# Part 65 — Pipeline Depth
 
 ## 67. Test
 
@@ -1037,9 +1076,9 @@ or workload-appropriate depths in nonproduction.
 
 Find the throughput/latency knee.
 
-------------------------------------------------------------------------
+---
 
-# Part 66 --- Batch Size
+# Part 66 — Batch Size
 
 ## 68. Same Tradeoff
 
@@ -1057,11 +1096,13 @@ larger response
 more queueing
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 67 --- Retry Storm
+# Part 67 — Retry Storm
 
 ## 69. Incident Amplifier
+
+After a timeout the original write may have committed. Retry only when the operation is safe to repeat or protected by a tested deduplication mechanism. Track attempts per logical request and enforce one end-to-end deadline.
 
 Latency causes timeout.
 
@@ -1077,9 +1118,9 @@ latency -> retry -> load -> more latency
 
 Use bounded retries/backoff/jitter.
 
-------------------------------------------------------------------------
+---
 
-# Part 68 --- Timeout Tuning
+# Part 68 — Timeout Tuning
 
 ## 70. Principle
 
@@ -1094,9 +1135,9 @@ failure detection goal
 
 Increasing timeout does not fix expensive commands.
 
-------------------------------------------------------------------------
+---
 
-# Part 69 --- Client Serialization
+# Part 69 — Client Serialization
 
 ## 71. Separate
 
@@ -1105,9 +1146,9 @@ application-observed Redis latency.
 
 Measure client-side CPU.
 
-------------------------------------------------------------------------
+---
 
-# Part 70 --- Compression
+# Part 70 — Compression
 
 ## 72. Tradeoff
 
@@ -1127,9 +1168,9 @@ latency
 
 Benchmark end-to-end.
 
-------------------------------------------------------------------------
+---
 
-# Part 71 --- Network Packet Loss
+# Part 71 — Network Packet Loss
 
 ## 73. Symptom
 
@@ -1143,9 +1184,9 @@ retransmission
 RTT
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 72 --- Cross-Region Clients
+# Part 72 — Cross-Region Clients
 
 ## 74. Geography
 
@@ -1154,9 +1195,9 @@ dominate command latency.
 
 Prefer locality when architecture allows.
 
-------------------------------------------------------------------------
+---
 
-# Part 73 --- TLS CPU
+# Part 73 — TLS CPU
 
 ## 75. Connection Churn
 
@@ -1164,20 +1205,22 @@ Frequent new TLS connections can increase CPU/latency.
 
 Reuse connections.
 
-------------------------------------------------------------------------
+---
 
-# Part 74 --- Proxy Saturation
+# Part 74 — Proxy Saturation
 
 ## 76. Redis Enterprise
+
+Compare proxy and shard metrics over the same window. Check CPU, connections, network demand and request distribution by endpoint. Confirm exporter units and aggregation scope before comparing a database-wide mean with client p99.
 
 If endpoint/proxy resources are constrained, application latency can
 rise even when shard command execution is healthy.
 
 Monitor product-specific proxy metrics.
 
-------------------------------------------------------------------------
+---
 
-# Part 75 --- Shard Skew
+# Part 75 — Shard Skew
 
 ## 77. Hot Shard
 
@@ -1192,9 +1235,9 @@ because of hot keys or uneven workload.
 
 Inspect per-node/per-shard evidence where available.
 
-------------------------------------------------------------------------
+---
 
-# Part 76 --- Hot Key
+# Part 76 — Hot Key
 
 ## 78. Correlate
 
@@ -1202,9 +1245,9 @@ A single heavily accessed key can concentrate command execution.
 
 Use Chapter 18 techniques.
 
-------------------------------------------------------------------------
+---
 
-# Part 77 --- Hot Tenant
+# Part 77 — Hot Tenant
 
 ## 79. Multi-Tenant
 
@@ -1220,9 +1263,9 @@ while platform averages appear acceptable.
 
 Tag application telemetry by tenant where appropriate.
 
-------------------------------------------------------------------------
+---
 
-# Part 78 --- Background Work
+# Part 78 — Background Work
 
 ## 80. Correlate
 
@@ -1239,24 +1282,31 @@ migration
 
 Build a timeline.
 
-------------------------------------------------------------------------
+---
 
-# Part 79 --- Latency Monitoring
+# Part 79 — Latency Monitoring
 
 ## 81. Redis Tools
 
-Redis provides latency diagnostic features in supported versions.
+Where supported, distinguish event monitoring from command distributions.
 
-Use exact commands/settings documented for the deployed Redis Enterprise
-version.
+| Diagnostic | Interpretation |
+| --- | --- |
+| SLOWLOG GET | Selected execution durations in microseconds |
+| LATENCY LATEST | Latest and historical maximum event spikes in milliseconds |
+| LATENCY DOCTOR | Interpretation of recorded latency events |
+| INFO latencystats | Command percentiles in microseconds when tracking is enabled |
+| LATENCY HISTOGRAM GET | Cumulative GET distribution with microsecond bucket labels where supported from Redis 7 |
 
-Examples in open-source Redis documentation may include latency
-monitoring commands, but product configuration/support must be validated
-before enabling/changing them.
+The event monitor uses a millisecond threshold. Its configuration is
+separate from slow logging and command latency tracking. An empty
+response can indicate disabled monitoring or lack of qualifying samples.
+Verify support on the deployed Redis Software endpoint before use.
+Do not enable monitoring or clear history during this read-only exercise.
 
-------------------------------------------------------------------------
+---
 
-# Part 80 --- Latency Event Correlation
+# Part 80 — Latency Event Correlation
 
 ## 82. Goal
 
@@ -1271,11 +1321,13 @@ commandstats
 background event
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 81 --- Latency Percentiles
+# Part 81 — Latency Percentiles
 
 ## 83. Always Prefer Distribution
+
+For a fleet percentile, combine compatible histogram bucket counts over the same time window before calculating the quantile. Never average shard p99s, subtract unrelated percentiles or use the slow log as a sample of all requests. Record timeouts separately and report sample size.
 
 Track:
 
@@ -1290,9 +1342,9 @@ when available.
 
 Average latency hides tail incidents.
 
-------------------------------------------------------------------------
+---
 
-# Part 82 --- Throughput vs Latency
+# Part 82 — Throughput vs Latency
 
 ## 84. Saturation Curve
 
@@ -1312,9 +1364,9 @@ throughput plateaus
 
 Find the knee before production.
 
-------------------------------------------------------------------------
+---
 
-# Part 83 --- Queueing
+# Part 83 — Queueing
 
 ## 85. Concept
 
@@ -1323,9 +1375,9 @@ latency.
 
 Maintain headroom.
 
-------------------------------------------------------------------------
+---
 
-# Part 84 --- Baseline Command Profile
+# Part 84 — Baseline Command Profile
 
 ## 86. Record
 
@@ -1340,9 +1392,9 @@ CPU
 P99
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 85 --- Delta Analysis
+# Part 85 — Delta Analysis
 
 ## 87. Incident
 
@@ -1364,11 +1416,13 @@ big-key growth
 CPU change
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 86 --- Command Cost Ranking
+# Part 86 — Command Cost Ranking
 
 ## 88. Useful
+
+For unequal windows compare command microseconds per elapsed second. When combining compatible process intervals, sum the time and call deltas before dividing for a weighted mean. Keep per-shard results to detect skew.
 
 Rank commands by:
 
@@ -1380,9 +1434,9 @@ not only call count.
 
 A rare expensive command may matter more than millions of cheap GETs.
 
-------------------------------------------------------------------------
+---
 
-# Part 87 --- Per-Call Regression
+# Part 87 — Per-Call Regression
 
 ## 89. Useful
 
@@ -1395,9 +1449,9 @@ HGETALL average time
 increases 20x while call count stays constant, investigate key
 growth/cardinality.
 
-------------------------------------------------------------------------
+---
 
-# Part 88 --- Call-Rate Regression
+# Part 88 — Call-Rate Regression
 
 ## 90. Useful
 
@@ -1409,9 +1463,9 @@ application traffic/retry/change
 
 is likely.
 
-------------------------------------------------------------------------
+---
 
-# Part 89 --- Result-Size Regression
+# Part 89 — Result-Size Regression
 
 ## 91. Useful
 
@@ -1420,11 +1474,13 @@ rises because result payload became larger.
 
 Measure bytes.
 
-------------------------------------------------------------------------
+---
 
-# Part 90 --- Safe Reproduction
+# Part 90 — Safe Reproduction
 
 ## 92. Nonproduction
+
+For sections 93–113 use an isolated, disposable nonproduction database and synthetic clients. Agree on a ceiling for key count, bytes, request rate, concurrency, retries and duration. Set latency, error and capacity stop thresholds. Remove faults immediately on scope drift, lost telemetry or a threshold breach. Keep an independent recovery path. Confirm baseline recovery between exercises.
 
 Reproduce:
 
@@ -1438,114 +1494,132 @@ same pipeline
 
 without copying sensitive production data.
 
-------------------------------------------------------------------------
+---
 
-# Part 91 --- Synthetic Data
+# Part 91 — Synthetic Data
 
 ## 93. Namespace
 
-Use:
+Reserve a prefix such as `tutorial:chapter70:RUN_ID:` with a new random
+run identifier. Verify the fixture names are unused. Create only the
+required synthetic keys with a separate scoped lab writer, a finite TTL
+and a record of confirmed creations. Use the names hash, list, set, zset
+and stream under that prefix for sections 36–41. Keep inspection access
+separate from write access. Skip unsupported data types.
 
-``` text
-tutorial:chapter70:*
-```
+---
 
-in isolated lab.
-
-------------------------------------------------------------------------
-
-# Part 92 --- Lab 1: SLOWLOG
+# Part 92 — Lab 1: SLOWLOG
 
 ## 94. Exercise
 
-1.  inspect current SLOWLOG settings through supported configuration;
-2.  create bounded test workload;
-3.  capture `SLOWLOG GET`;
-4.  identify command/duration;
+Use the section 17 session. An empty result is a valid observation for a bounded test below threshold. Never manufacture a slow entry by running an unbounded operation.
+
+1.  inspect current SLOWLOG settings through supported configuration.
+2.  create bounded test workload.
+3.  capture `SLOWLOG GET`.
+4.  identify command/duration.
 5.  correlate with client latency.
 
 Do not lower thresholds on shared production just for the tutorial.
 
-------------------------------------------------------------------------
+---
 
-# Part 93 --- Lab 2: Commandstats Delta
+# Part 93 — Lab 2: Commandstats Delta
 
 ## 95. Exercise
 
-Capture:
+Collect `INFO commandstats` twice around a known workload. For the offline
+exercise, each pair below contains cumulative calls and microseconds
+for the same command and source at T1 or T2. The interval is 10 seconds.
 
-``` bash
-redis-cli INFO commandstats
+| Command | T1 calls | T1 µs | T2 calls | T2 µs |
+| --- | ---: | ---: | ---: | ---: |
+| GET | 10,000 | 40,000 | 110,000 | 440,000 |
+| HGETALL | 500 | 200,000 | 1,500 | 1,000,000 |
+
+```python
+from math import isfinite
+
+
+def interval_cost(before, after, seconds, *, same_source):
+    """Compute one command's interval costs after checking continuity."""
+    if same_source is not True:
+        raise ValueError("Verify source, role and reset history")
+    if type(seconds) not in (int, float) or not isfinite(seconds) or seconds <= 0:
+        raise ValueError("Expected a positive interval in seconds")
+    for row in (before, after):
+        if not isinstance(row, (list, tuple)) or len(row) != 2:
+            raise ValueError("Expected (calls, usec)")
+        if any(type(x) is not int or x < 0 for x in row):
+            raise ValueError("Counters must be nonnegative integers")
+    calls = after[0] - before[0]
+    usec = after[1] - before[1]
+    if calls < 0 or usec < 0 or (calls == 0 and usec != 0):
+        raise ValueError("Reset or inconsistent samples")
+    return {
+        "calls_per_second": calls / seconds,
+        "usec_per_second": usec / seconds,
+        "mean_usec": usec / calls if calls else None,
+    }
+
+
+samples = {
+    "GET": ((10000, 40000), (110000, 440000)),
+    "HGETALL": ((500, 200000), (1500, 1000000)),
+}
+costs = {cmd: interval_cost(a, b, 10, same_source=True)
+         for cmd, (a, b) in samples.items()}
+for cmd in sorted(costs, key=lambda c: costs[c]["usec_per_second"], reverse=True):
+    print(cmd, costs[cmd])
 ```
 
-at T1.
+GET averages 4 µs at 10,000 calls/s. HGETALL averages 800 µs at
+100 calls/s. HGETALL contributes 80,000 µs/s, twice the 40,000 µs/s
+from GET. Investigate hash growth and response size first. These figures
+alone cannot establish which command caused a client timeout.
 
-Run a known workload.
+The synthetic example assumes continuity. For real snapshots verify
+section 27 before setting `same_source=True`. A reset can go undetected
+when a busy process has already accumulated larger counters.
 
-Capture again at T2.
+---
 
-Calculate call/time deltas.
-
-------------------------------------------------------------------------
-
-# Part 94 --- Lab 3: Big Hash
+# Part 94 — Lab 3: Big Hash
 
 ## 96. Exercise
 
-Create a bounded hash under:
+Seed the run-specific hash with 10, then 100, then 1,000 fields of
+32 bytes each, subject to the approved ceiling. At each size compare
+`HGET` for a known field with `HGETALL`. Record returned bytes, server
+execution and client p99 at matched concurrency. Avoid logging values.
 
-``` text
-tutorial:chapter70:hash
-```
+---
 
-Compare:
-
-``` text
-HGET one field
-HGETALL
-```
-
-as cardinality grows.
-
-------------------------------------------------------------------------
-
-# Part 95 --- Lab 4: Large List Range
+# Part 95 — Lab 4: Large List Range
 
 ## 97. Exercise
 
-Create bounded list.
+Create a bounded list with at least 1,000 synthetic elements under the
+run prefix. Compare `LRANGE tutorial:chapter70:RUN_ID:list 0 9` with
+`LRANGE tutorial:chapter70:RUN_ID:list 0 999`. Next, move a ten-element
+window toward the middle to test traversal cost separately from payload.
 
-Compare:
+---
 
-``` text
-LRANGE 0 9
-LRANGE 0 999
-larger bounded range
-```
-
-Measure server and client latency.
-
-------------------------------------------------------------------------
-
-# Part 96 --- Lab 5: Batch Size
+# Part 96 — Lab 5: Batch Size
 
 ## 98. Exercise
 
-Compare bounded:
+Compare MGET requests containing 10, 100 and up to 1,000 distinct
+fixture keys where supported and within the byte limit. Supply the key
+names as arguments. A numeric argument alone names a key. Hold the value
+size and total keys read constant. Compare response bytes, latency per
+batch and total completion time.
 
-``` text
-MGET 10
-MGET 100
-MGET 1000
-```
+---
 
-with representative values.
-
-Measure response bytes and P99.
-
-------------------------------------------------------------------------
-
-# Part 97 --- Lab 6: Pipeline
+# Part 97 — Lab 6: Pipeline
 
 ## 99. Exercise
 
@@ -1560,11 +1634,13 @@ P95
 P99
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 98 --- Lab 7: Lua
+# Part 98 — Lab 7: Lua
 
 ## 100. Exercise
+
+For a read-only alternative where scripting is supported, use an approved script summing the integers from 1 to a fixed upper bound of 100, then repeat with 1,000. Verify results of 5,050 and 500,500. Keep the bound in reviewed code. A small timing difference may be below measurement resolution.
 
 Use a harmless bounded script.
 
@@ -1574,27 +1650,21 @@ Observe server latency.
 
 Do not create intentionally runaway scripts on shared Redis.
 
-------------------------------------------------------------------------
+---
 
-# Part 99 --- Lab 8: Network Delay
+# Part 99 — Lab 8: Network Delay
 
 ## 101. Exercise
 
-In an approved isolated environment, inject bounded network latency
-between client and Redis.
+Use a platform-approved, expiring delay on an isolated test path with
+an independent reversal mechanism. Hold the command mix, pool and rate
+constant. Compare before, during and after. Higher client p99 with stable
+execution timing supports a path-delay hypothesis. A quiet slow log alone
+cannot prove it.
 
-Observe:
+---
 
-``` text
-client P99 rises
-SLOWLOG may remain unchanged
-```
-
-This proves layer separation.
-
-------------------------------------------------------------------------
-
-# Part 100 --- Lab 9: Pool Saturation
+# Part 100 — Lab 9: Pool Saturation
 
 ## 102. Exercise
 
@@ -1610,11 +1680,13 @@ Redis execution
 end-to-end latency
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 101 --- Lab 10: Retry Amplification
+# Part 101 — Lab 10: Retry Amplification
 
 ## 103. Exercise
+
+Use synthetic reads. For 1,000 logical requests and 1,240 attempts, amplification is 1.24×. Account for all retries across layers. Include requests that exhausted their deadline in the error count.
 
 In nonproduction, create bounded latency and compare:
 
@@ -1626,9 +1698,9 @@ backoff+jitter
 
 Observe request amplification.
 
-------------------------------------------------------------------------
+---
 
-# Part 102 --- Failure Scenario 1: Big HGETALL
+# Part 102 — Failure Scenario 1: Big HGETALL
 
 ## 104. Test
 
@@ -1636,9 +1708,9 @@ Grow a disposable hash and issue `HGETALL`.
 
 Validate big-key correlation and bounded alternative.
 
-------------------------------------------------------------------------
+---
 
-# Part 103 --- Failure Scenario 2: Huge MGET
+# Part 103 — Failure Scenario 2: Huge MGET
 
 ## 105. Test
 
@@ -1646,9 +1718,9 @@ Request a large bounded batch.
 
 Measure server, network, and client effects.
 
-------------------------------------------------------------------------
+---
 
-# Part 104 --- Failure Scenario 3: KEYS-Like Keyspace Mistake
+# Part 104 — Failure Scenario 3: KEYS-Like Keyspace Mistake
 
 ## 106. Tabletop/Lab
 
@@ -1656,9 +1728,9 @@ Do not run `KEYS *` on shared production.
 
 Demonstrate safer `SCAN` behavior in isolated lab.
 
-------------------------------------------------------------------------
+---
 
-# Part 105 --- Failure Scenario 4: Long Lua
+# Part 105 — Failure Scenario 4: Long Lua
 
 ## 107. Test
 
@@ -1666,9 +1738,9 @@ Use a safe bounded script that becomes measurably slower.
 
 Observe SLOWLOG/latency.
 
-------------------------------------------------------------------------
+---
 
-# Part 106 --- Failure Scenario 5: Pool Exhaustion
+# Part 106 — Failure Scenario 5: Pool Exhaustion
 
 ## 108. Test
 
@@ -1676,9 +1748,9 @@ Small client pool + high concurrency.
 
 Verify pool wait dominates end-to-end latency.
 
-------------------------------------------------------------------------
+---
 
-# Part 107 --- Failure Scenario 6: Network Latency
+# Part 107 — Failure Scenario 6: Network Latency
 
 ## 109. Test
 
@@ -1686,9 +1758,9 @@ Inject bounded network delay.
 
 Verify server execution remains healthy while client P99 rises.
 
-------------------------------------------------------------------------
+---
 
-# Part 108 --- Failure Scenario 7: Retry Storm
+# Part 108 — Failure Scenario 7: Retry Storm
 
 ## 110. Test
 
@@ -1696,9 +1768,9 @@ Compare immediate retries with backoff/jitter.
 
 Measure load amplification.
 
-------------------------------------------------------------------------
+---
 
-# Part 109 --- Failure Scenario 8: Hot Key / Hot Shard
+# Part 109 — Failure Scenario 8: Hot Key / Hot Shard
 
 ## 111. Test
 
@@ -1706,9 +1778,9 @@ Concentrate bounded lab traffic on one key.
 
 Observe skew and latency.
 
-------------------------------------------------------------------------
+---
 
-# Part 110 --- Failure Scenario 9: Background Activity
+# Part 110 — Failure Scenario 9: Background Activity
 
 ## 112. Test/Tabletop
 
@@ -1717,9 +1789,9 @@ nonproduction.
 
 Separate correlation from causation.
 
-------------------------------------------------------------------------
+---
 
-# Part 111 --- Failure Scenario 10: Command Mix Regression
+# Part 111 — Failure Scenario 10: Command Mix Regression
 
 ## 113. Test
 
@@ -1735,30 +1807,32 @@ P99
 commandstats
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 112 --- Troubleshooting Matrix
+# Part 112 — Troubleshooting Matrix
 
 ## 114. Common Problems
 
-  Symptom                           Investigate
-  --------------------------------- -------------------------------------
-  app latency high, SLOWLOG clean   pool/network/TLS/proxy/result size
-  SLOWLOG has one key repeatedly    big/hot key
-  CPU high, ops/sec unchanged       command mix/per-call cost
-  calls jump after timeout          retry storm
-  HGETALL slows over time           hash cardinality growth
-  server time low, response slow    network/result/client serialization
-  only one shard hot                hot key/skew
-  latency during backup/rebalance   background work/capacity
-  blocking consumers consume pool   connection design
-  average healthy, P99 bad          tail commands/queueing/network
+| Symptom | Investigate |
+| --- | --- |
+| app latency high, SLOWLOG clean | pool/network/TLS/proxy/result size |
+| SLOWLOG has one key repeatedly | big/hot key |
+| CPU high, ops/sec unchanged | command mix/per-call cost |
+| calls jump after timeout | retry storm |
+| HGETALL slows over time | hash cardinality growth |
+| server time low, response slow | network/result/client serialization |
+| only one shard hot | hot key/skew |
+| latency during backup/rebalance | background work/capacity |
+| blocking consumers consume pool | connection design |
+| average healthy, P99 bad | tail commands/queueing/network |
 
-------------------------------------------------------------------------
+---
 
-# Part 113 --- Runbook 1: Redis Latency Incident
+# Part 113 — Runbook 1: Redis Latency Incident
 
 ## 115. Procedure
+
+Assess user impact and stop any identified runaway workload through approved controls when necessary. Collect bounded, redacted evidence concurrently. Record the endpoint, process identity and whether evidence spans all affected shards.
 
 ``` text
 1. capture application P50/P95/P99.
@@ -1771,9 +1845,9 @@ commandstats
 8. mitigate root cause and validate P99.
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 114 --- Runbook 2: SLOWLOG Investigation
+# Part 114 — Runbook 2: SLOWLOG Investigation
 
 ## 116. Procedure
 
@@ -1788,9 +1862,9 @@ commandstats
 8. implement bounded operation.
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 115 --- Runbook 3: CPU Saturation
+# Part 115 — Runbook 3: CPU Saturation
 
 ## 117. Procedure
 
@@ -1805,14 +1879,14 @@ commandstats
 8. validate capacity/headroom.
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 116 --- Runbook 4: Client Latency but Server Healthy
+# Part 116 — Runbook 4: Client Latency but Server Healthy
 
 ## 118. Procedure
 
 ``` text
-1. confirm SLOWLOG/server P99 healthy.
+1. verify server latency distributions, scope and slow-log coverage.
 2. inspect pool wait.
 3. inspect DNS/connect/TLS.
 4. inspect network RTT/loss.
@@ -1822,9 +1896,9 @@ commandstats
 8. remediate client/path issue.
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 117 --- Runbook 5: Big-Key Command
+# Part 117 — Runbook 5: Big-Key Command
 
 ## 119. Procedure
 
@@ -1839,9 +1913,9 @@ commandstats
 8. monitor regression.
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 118 --- Runbook 6: Retry Storm
+# Part 118 — Runbook 6: Retry Storm
 
 ## 120. Procedure
 
@@ -1856,9 +1930,9 @@ commandstats
 8. update client policy.
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 119 --- Runbook 7: Lua / Function Latency
+# Part 119 — Runbook 7: Lua / Function Latency
 
 ## 121. Procedure
 
@@ -1873,9 +1947,9 @@ commandstats
 8. deploy with regression guardrail.
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 120 --- Runbook 8: Command Mix Regression
+# Part 120 — Runbook 8: Command Mix Regression
 
 ## 122. Procedure
 
@@ -1890,9 +1964,9 @@ commandstats
 8. update performance regression tests.
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 121 --- Latency Forensics Template
+# Part 121 — Latency Forensics Template
 
 ## 123. Record
 
@@ -1914,9 +1988,9 @@ Background activity:
 Recent change:
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 122 --- Command Review Template
+# Part 122 — Command Review Template
 
 ## 124. Record
 
@@ -1935,9 +2009,9 @@ Guardrail:
 Owner:
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 123 --- Performance Baseline Template
+# Part 123 — Performance Baseline Template
 
 ## 125. Record
 
@@ -1957,50 +2031,50 @@ SLOWLOG rate:
 Top command time:
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 124 --- Production Acceptance
+# Part 124 — Production Acceptance
 
 ## 126. Application / Client
 
--   [ ] Redis call latency instrumented;
--   [ ] pool wait instrumented;
--   [ ] timeouts monitored;
--   [ ] retries monitored;
--   [ ] bounded retry/backoff/jitter configured;
+-   [ ] Redis call latency instrumented.
+-   [ ] pool wait instrumented.
+-   [ ] timeouts monitored.
+-   [ ] retries monitored.
+-   [ ] bounded retry/backoff/jitter configured.
 -   [ ] connection reuse implemented.
 
 ## 127. Redis
 
--   [ ] SLOWLOG operational procedure documented;
--   [ ] commandstats baselined;
--   [ ] CPU monitored;
--   [ ] per-shard/node evidence available where supported;
--   [ ] latency distributions monitored;
+-   [ ] SLOWLOG operational procedure documented.
+-   [ ] commandstats baselined.
+-   [ ] CPU monitored.
+-   [ ] per-shard/node evidence available where supported.
+-   [ ] latency distributions monitored.
 -   [ ] background operations correlated.
 
 ## 128. Data / Commands
 
--   [ ] high-volume commands inventoried;
--   [ ] complexity reviewed;
--   [ ] collection/result sizes bounded;
--   [ ] big-key guardrails implemented;
--   [ ] scripts/functions reviewed;
--   [ ] pipeline/batch sizes benchmarked;
+-   [ ] high-volume commands inventoried.
+-   [ ] complexity reviewed.
+-   [ ] collection/result sizes bounded.
+-   [ ] big-key guardrails implemented.
+-   [ ] scripts/functions reviewed.
+-   [ ] pipeline/batch sizes benchmarked.
 -   [ ] hot-key detection available.
 
 ## 129. Incident Readiness
 
--   [ ] client-vs-server isolation procedure tested;
--   [ ] SLOWLOG runbook tested;
--   [ ] CPU runbook tested;
--   [ ] retry-storm runbook tested;
--   [ ] big-key runbook tested;
--   [ ] ten failure scenarios completed;
--   [ ] eight runbooks reviewed;
+-   [ ] client-vs-server isolation procedure tested.
+-   [ ] SLOWLOG runbook tested.
+-   [ ] CPU runbook tested.
+-   [ ] retry-storm runbook tested.
+-   [ ] big-key runbook tested.
+-   [ ] ten failure scenarios completed.
+-   [ ] eight runbooks reviewed.
 -   [ ] production acceptance completed.
 
-------------------------------------------------------------------------
+---
 
 # 130. Knowledge Validation
 
@@ -2040,7 +2114,7 @@ Top command time:
 30. What must pass before Redis command-latency engineering is
     production-ready?
 
-------------------------------------------------------------------------
+---
 
 # 131. Hands-On Acceptance Checklist
 
@@ -2070,58 +2144,18 @@ Top command time:
 -   [ ] Completed eight runbooks.
 -   [ ] Completed production acceptance.
 
-------------------------------------------------------------------------
+---
 
 # 132. Cleanup
 
-Remove only disposable Chapter 70 lab keys.
+Stop test generators, reverse the temporary fault and restore approved
+client settings. Allow run-specific fixtures to expire and verify absence.
+If earlier cleanup is needed, use the confirmed creation inventory and
+section 52. Never use wildcard deletion or flush a shared database.
+Preserve diagnostic history. Check connection counts, latency, retry rates
+and resource usage against baseline before closing the drill.
 
-For:
-
-``` text
-tutorial:chapter70:*
-```
-
-use safe:
-
-``` text
-SCAN
-+
-UNLINK
-```
-
-in controlled batches.
-
-Do not use:
-
-``` text
-FLUSHDB
-FLUSHALL
-```
-
-on shared environments.
-
-Restore:
-
-``` text
-temporary network-delay rules
-temporary test client settings
-temporary SLOWLOG/latency configuration changes if any
-temporary load generators
-```
-
-Do not reset production diagnostic history merely as tutorial cleanup.
-
-Confirm:
-
-``` text
-no test load remains
-normal connection count restored
-normal latency restored
-no temporary fault injection remains
-```
-
-------------------------------------------------------------------------
+---
 
 # 133. Key Takeaways
 
@@ -2129,12 +2163,11 @@ no temporary fault injection remains
     execution.
 2.  Pool wait, DNS, TCP/TLS, network, proxy, server execution, response
     transfer, and serialization should be separated.
-3.  Command complexity describes scaling behavior, not guaranteed
-    wall-clock time.
+3.  Command complexity describes how work scales with input and output.
 4.  Even O(1) commands can be expensive with huge values or saturated
     resources.
 5.  O(N) and collection operations require explicit bounds.
-6.  SLOWLOG is server-execution evidence, not end-to-end latency.
+6.  SLOWLOG measures command execution and excludes client I/O.
 7.  SLOWLOG history should be preserved during incidents.
 8.  Commandstats is most useful when compared as time-window deltas.
 9.  Average command time does not reveal tail latency.
@@ -2167,7 +2200,7 @@ no temporary fault injection remains
     baselines, bounded command/data patterns, safe retries, key-size
     controls, reproducible tests, and practiced runbooks.
 
-------------------------------------------------------------------------
+---
 
 # 134. References
 
@@ -2177,32 +2210,37 @@ behavior, Redis Enterprise proxy metrics, and supported diagnostic
 procedures against the exact deployed Redis/Redis Enterprise version and
 current official Redis documentation.
 
-Recommended documentation areas:
+- [SLOWLOG GET](https://redis.io/docs/latest/commands/slowlog-get/)
+- [SLOWLOG LEN](https://redis.io/docs/latest/commands/slowlog-len/)
+- [SLOWLOG RESET](https://redis.io/docs/latest/commands/slowlog-reset/)
+- [INFO and command statistics](https://redis.io/docs/latest/commands/info/)
+- [LATENCY HISTOGRAM](https://redis.io/docs/latest/commands/latency-histogram/)
+- [LATENCY LATEST](https://redis.io/docs/latest/commands/latency-latest/)
+- [LATENCY DOCTOR](https://redis.io/docs/latest/commands/latency-doctor/)
+- [GET](https://redis.io/docs/latest/commands/get/)
+- [MGET](https://redis.io/docs/latest/commands/mget/)
+- [HMGET](https://redis.io/docs/latest/commands/hmget/)
+- [LRANGE](https://redis.io/docs/latest/commands/lrange/)
+- [SMEMBERS](https://redis.io/docs/latest/commands/smembers/)
+- [HGETALL](https://redis.io/docs/latest/commands/hgetall/)
+- [ZRANGE](https://redis.io/docs/latest/commands/zrange/)
+- [SCAN](https://redis.io/docs/latest/commands/scan/)
+- [BLPOP](https://redis.io/docs/latest/commands/blpop/)
+- [MEMORY USAGE](https://redis.io/docs/latest/commands/memory-usage/)
+- [MONITOR overhead](https://redis.io/docs/latest/commands/monitor/)
+- [Redis Software slow log settings](https://redis.io/docs/latest/operate/rs/clusters/logging/redis-slow-log/)
+- [Active-Active restrictions](https://redis.io/docs/latest/operate/rs/databases/active-active/planning/)
+- [Redis Software Prometheus metrics](https://redis.io/docs/latest/operate/rs/references/metrics/prometheus-metrics-v2/)
+- [Pipelining](https://redis.io/docs/latest/develop/using-commands/pipelining/)
+- [Transactions](https://redis.io/docs/latest/develop/using-commands/transactions/)
+- [Scripts and functions](https://redis.io/docs/latest/develop/programmability/)
+- [Latency event monitoring](https://redis.io/docs/latest/operate/oss_and_stack/management/optimization/latency-monitor/)
 
--   Redis command reference and complexity
--   Redis `SLOWLOG`
--   Redis `INFO commandstats`
--   Redis latency monitoring
--   Redis latency diagnosis
--   Redis pipelining
--   Redis transactions
--   Redis Lua scripting / Functions
--   Redis `SCAN`
--   Redis `UNLINK`
--   Redis client handling
--   Redis Enterprise observability
--   Redis Enterprise performance
--   Redis Enterprise proxy/network architecture
--   Redis Search performance
--   Redis vector search performance
--   client-library connection pooling and timeout documentation
-
-------------------------------------------------------------------------
+---
 
 # Next Chapter
 
-**Chapter 71 --- Redis Enterprise Proxy, Endpoint & Network Path
-Troubleshooting Engineering**
+[Chapter 71 — Redis Enterprise Proxy, Endpoint & Network Path Troubleshooting Engineering](71-redis-enterprise-proxy-endpoint-network-path-troubleshooting-engineering.md)
 
 Chapter 71 will focus on the path between applications and Redis
 Enterprise: endpoint architecture, proxy routing, DNS, TCP, TLS, load

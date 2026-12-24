@@ -1,8 +1,10 @@
-# Chapter 41 --- Redis Enterprise Capacity Planning, Scaling & Resource Engineering
+# Chapter 41 — Redis Enterprise Capacity Planning, Scaling & Resource Engineering
 
-**Status:** Canonical\
+[← Previous · 40](40-redis-enterprise-performance-troubleshooting-production-incident-engineering.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 42 →](42-redis-enterprise-upgrades-maintenance-change-engineering.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 6 --- Observability, Reliability & Production Operations\
+**Part:** Part 6 — Observability, Reliability, Change & Governance\
 **Level:** Advanced → Production Capacity & Scaling Engineering\
 **Audience:** SREs, DBREs, Platform Engineers, Redis Administrators,
 Developers, Capacity Engineers\
@@ -17,58 +19,11 @@ runbooks, and production acceptance
 
 # 1. Objective
 
-Capacity planning answers:
+A capacity review should end with a decision. Can the proposed topology handle the forecast peak, a defined failure and the recovery work that follows? Which resource reaches its limit first, and when must the team act?
 
-``` text
-How much Redis capacity do we need now?
-How much headroom do we need?
-When will we run out?
-How should we scale?
-Can the platform survive failure at peak load?
-```
+This chapter builds an estimate from workload measurements, translates it into per-shard and per-node requirements, then tests the estimate against latency, throughput and reliability objectives. Sections 20, 45 and 76 use one standard RAM database with four primary shards and one replica per primary. Section 86 uses a separate growth example. All figures are illustrative.
 
-A useful model is:
-
-``` text
-Application demand
-      |
-      v
-operations/sec
-connections
-payload size
-dataset
-      |
-      v
-Redis shards
-      |
-      v
-CPU + memory + network
-      |
-      v
-replication + persistence + failover overhead
-```
-
-By the end, you should be able to:
-
--   characterize Redis workloads;
--   distinguish dataset from working set;
--   estimate memory demand;
--   estimate CPU demand;
--   estimate network demand;
--   calculate fleet connection budgets;
--   analyze shard count and placement;
--   detect skew;
--   account for replication overhead;
--   account for persistence overhead;
--   reserve failover headroom;
--   plan Active-Active regional capacity;
--   choose vertical vs. horizontal scaling;
--   define scale triggers;
--   forecast growth;
--   design representative load tests;
--   test N-1 conditions;
--   troubleshoot capacity incidents;
--   create production capacity runbooks.
+Use MiB and GiB for binary memory units (1 GiB = 1,024 MiB). Network rates in Mbit/s or Gbit/s use decimal bits. Record the deployment's actual units before comparing estimates with dashboards.
 
 ------------------------------------------------------------------------
 
@@ -96,20 +51,9 @@ unexpected skew
 
 ## 3. Start With Demand
 
-Record:
+Define the service boundary, deployment type, region and measurement window. Record offered logical requests/s, completed requests/s, Redis attempts/s, command mix, read/write split, batch sizes, pipeline depth, response and request byte distributions, active connections and pool waits. Include expiry, key families, traffic concentration, seasonality, retry policy and growth.
 
-``` text
-reads/sec
-writes/sec
-peak ops/sec
-average value size
-P95/P99 value size
-connections
-dataset size
-working set
-TTL profile
-command mix
-```
+Document the acceptance criteria before sizing. For example, at 80,000 offered requests/s the application must complete at least 79,920 successfully per second on average with P99 at or below 10 ms over the agreed test window. Count timeouts and rejected requests explicitly. Define separate failover interruption and recovery objectives.
 
 ------------------------------------------------------------------------
 
@@ -189,12 +133,7 @@ Do not size solely by generic ops/sec.
 
 ## 8. Definition
 
-Dataset is the total data stored in Redis.
-
-Measure actual Redis memory usage rather than summing application
-payload bytes only.
-
-Redis memory includes data-structure and allocator overhead.
+Separate application payload, Redis allocations and resident memory. A value length omits key names, objects, container metadata and allocator overhead. A per-key allocation estimate also omits shared process costs. Measure one logical copy across primary shards, then account for replicas and node services separately. Record whether a dashboard already includes replicas before multiplying.
 
 ------------------------------------------------------------------------
 
@@ -214,13 +153,7 @@ healthy.
 
 ## 10. Example
 
-``` text
-total logical dataset = 500 GB
-hot working set = 120 GB
-```
-
-Whether Redis must hold 500 GB or only the 120 GB working set depends on
-architecture and eviction policy.
+A source may hold 500 GiB while applications frequently access 120 GiB. A rebuildable cache might retain only the active subset if the miss rate, refill latency and source load are acceptable. A database that must preserve all records needs room for the entire retained dataset. For Flex or Auto Tiering, model DRAM and local flash separately using the product's placement and storage guidance. A hot-set estimate alone cannot size those volumes.
 
 ------------------------------------------------------------------------
 
@@ -228,27 +161,15 @@ architecture and eviction policy.
 
 ## 11. Model
 
-Conceptually:
+Maintain three separate figures.
 
-``` text
-Redis memory
-=
-key overhead
-+
-value data
-+
-data-structure overhead
-+
-allocator overhead
-+
-buffers
-+
-replication overhead
-+
-client overhead
-+
-operational headroom
-```
+| Scope | Include | Validate against |
+| --- | --- | --- |
+| One logical copy | Key-family allocations and measured shared overhead attributable to primary data | Representative populated primary shards |
+| Database limit | Primary and replica shard allocations plus planned database growth margin | Redis Software database memory configuration |
+| Node capacity | All colocated databases, system and proxy requirements, buffers, fragmentation and measured transient work | Per-node RAM, placement limits and peak recovery measurements |
+
+Reconcile measured totals before adding estimates. If the measured baseline already includes buffers or allocation overhead, adding the same component again inflates demand. Document what the product accounts against each limit.
 
 ------------------------------------------------------------------------
 
@@ -256,15 +177,7 @@ operational headroom
 
 ## 12. Commands
 
-Useful lab diagnostics:
-
-``` redis
-INFO memory
-MEMORY STATS
-MEMORY USAGE <key>
-```
-
-Use Redis Enterprise metrics for production sizing.
+Use Redis Software metrics to map each shard to its role and host. Inspect the same workload interval across nodes. In an authorized isolated fixture, where supported, compare `INFO memory`, `MEMORY STATS` and `MEMORY USAGE tutorial:chapter41:fixture SAMPLES 5`. For nested collections this samples elements and estimates allocation. Avoid an unrestricted all-element measurement on a large collection. Missing keys produce no usable size observation. Record sample coverage and the largest observed members.
 
 ------------------------------------------------------------------------
 
@@ -272,17 +185,7 @@ Use Redis Enterprise metrics for production sizing.
 
 ## 13. Sample
 
-For representative keys:
-
-``` text
-average Redis bytes/key
-=
-sampled Redis memory usage
-/
-sampled keys
-```
-
-Sample multiple key families.
+For each family, divide the sum of sampled allocations by the number of successfully measured keys. Stratify by data type, size and tenant where distributions differ. Weight each family mean by its projected population. Keep missing observations separate. A simple average of family means overweights small populations.
 
 ------------------------------------------------------------------------
 
@@ -290,15 +193,14 @@ Sample multiple key families.
 
 ## 14. Better Estimate
 
-Example:
+| Family | Projected keys | Mean bytes per key | Estimated bytes |
+| --- | ---: | ---: | ---: |
+| Profiles | 10,000,000 | 1,024 | 10,240,000,000 |
+| Sessions | 5,000,000 | 512 | 2,560,000,000 |
+| Cache | 50,000,000 | 256 | 12,800,000,000 |
+| Total | 65,000,000 | | 25,600,000,000 |
 
-``` text
-profile:*   10M keys × avg bytes
-session:*    5M keys × avg bytes
-cache:*     50M keys × avg bytes
-```
-
-Different structures have different overhead.
+The estimate is about **23.84 GiB** for one copy of the sampled key allocations. Calibrate against a populated instance before adding shared costs. The 48 GiB scenario in section 20 starts from an independent forecast of total primary demand.
 
 ------------------------------------------------------------------------
 
@@ -323,15 +225,9 @@ Forecast capacity exhaustion before it becomes an incident.
 
 ## 16. Formula
 
-``` text
-days to threshold
-≈
-(allowed memory - current memory)
-/
-daily memory growth
-```
+For steady positive growth, time to the action threshold equals (threshold − current usage) / net growth per day. Use identical units and scope for all three values. If the threshold is already reached, act now. If growth is flat or negative, the linear model gives no future crossing. Keep monitoring for step changes.
 
-Only useful when growth is approximately stable.
+Estimate a faster-growth scenario as well. Subtract provisioning, testing, change scheduling and contingency time to find the latest safe start. Round that start down to avoid losing part of a day.
 
 ------------------------------------------------------------------------
 
@@ -339,17 +235,7 @@ Only useful when growth is approximately stable.
 
 ## 17. Capacity Control
 
-TTL affects steady-state dataset size.
-
-If arrival rate is roughly constant:
-
-``` text
-steady keys
-≈
-new keys/sec × average TTL seconds
-```
-
-This is an approximation.
+For a stable stream of distinct new keys, expected live keys ≈ creation rate × mean effective residence time. Use new key arrivals, excluding updates to existing keys. Early deletion, refresh-on-access, overwrites, eviction and persistent keys change residence time. Expired objects can occupy memory until reclaimed. Measure actual memory as well as logical counts.
 
 ------------------------------------------------------------------------
 
@@ -357,15 +243,7 @@ This is an approximation.
 
 ## 18. Example
 
-Changing:
-
-``` text
-TTL 1 hour -> 24 hours
-```
-
-can dramatically increase retained data.
-
-Treat TTL changes as capacity changes.
+At 100 distinct keys/s, one hour of residence gives approximately 360,000 live keys. A 24-hour lifetime gives 8,640,000 after warm-up, assuming unchanged arrivals, no refresh and no early removal. At 512 allocated bytes/key this grows from about 176 MiB to 4.12 GiB for one copy. Review source load and retention requirements before shortening expiry.
 
 ------------------------------------------------------------------------
 
@@ -391,19 +269,9 @@ remains running.
 
 ## 20. Reserve
 
-Headroom supports:
+Redis Software's database memory limit covers both primary and replica shards within that cluster. Suppose primary demand at the planning horizon is 48 GiB with balanced placement. With one replica per primary, the two copies need 96 GiB. To leave 25% of the database limit free, divide by 0.75. The candidate limit is **128 GiB**, or 16 GiB per shard across eight equal allocations. Multiplying 96 by 1.25 yields 120 GiB and leaves only 20% free.
 
-``` text
-traffic bursts
-replication
-buffers
-persistence
-failover
-maintenance
-temporary growth
-```
-
-The correct percentage depends on workload and product guidance.
+The 25% database margin is an example. Redis Software's hardware guidance separately recommends keeping 30% of RAM available on each node. Validate both limits against measured peaks. Account for all other commitments once and test transient work during recovery. The example is for standard RAM storage. Active-Active and flash-backed deployments need separate validation.
 
 ------------------------------------------------------------------------
 
@@ -428,15 +296,9 @@ latency
 
 ## 22. Load Test
 
-Measure:
+For each offered-load step, record achieved application throughput, Redis command throughput, failure and timeout counts, latency distribution, queue depth, busiest shard and node CPU, and network utilization. Hold command mix and payloads constant during comparisons. Check whether the load generator can sustain the requested rate. A sequential client can slow down as latency rises and conceal overload.
 
-``` text
-ops/sec vs CPU
-ops/sec vs P99
-```
-
-The safe operating point is below the region where latency rises
-sharply.
+Accept a step only if throughput keeps up, queues remain bounded, the service objectives hold and recovery reserves remain intact. The highest passing step is a tested lower bound on capacity for that workload. Test smaller increments near a failure before claiming a precise limit.
 
 ------------------------------------------------------------------------
 
@@ -476,17 +338,9 @@ Capacity is constrained by the hottest shard, not only cluster average.
 
 ## 25. Approximation
 
-Application traffic:
+Estimate inbound and outbound traffic separately by summing command rates multiplied by mean bytes in each direction. At 80,000 commands/s with 75% reads, a 4 KiB response payload on each read contributes 60,000 × 4,096 = 245,760,000 bytes/s, about 1.97 Gbit/s outbound. The remaining 20,000 writes/s with 1 KiB payloads add about 164 Mbit/s inbound.
 
-``` text
-network bytes/sec
-≈
-ops/sec × average request/response bytes
-```
-
-Real traffic includes protocol/TLS overhead.
-
-Measure actual network throughput.
+These are payload estimates. Add measured protocol, TLS, requests, acknowledgements, replication, persistence storage traffic where network-attached, and backup transfers on the interfaces they actually use. Check both per-interface and aggregate limits.
 
 ------------------------------------------------------------------------
 
@@ -518,24 +372,9 @@ backup/persistence-related traffic
 
 ## 28. Fleet Budget
 
-Calculate:
+For each service and destination, multiply maximum simultaneous pods including rollout overlap by independent pools per pod and the configured connection limit per pool. Sum across services and add dedicated blocking clients, subscribers, operators, automation and monitoring. Include reserve for old and new connections overlapping during failover.
 
-``` text
-connections
-=
-pods
-× workers per pod
-× pool size per worker
-```
-
-Then add:
-
-``` text
-admin
-monitoring
-automation
-failover/reconnect headroom
-```
+Only multiply by worker count when each worker owns its own pool. Check whether a clustered client opens separate pools per endpoint. Compare this configuration ceiling with actual open and busy connections, establishment rate and application wait time.
 
 ------------------------------------------------------------------------
 
@@ -598,24 +437,9 @@ Tune from concurrency and measured service time.
 
 ## 32. Useful Approximation
 
-For stable systems:
+For a stable interval, average concurrency equals throughput × mean time in the measured system. At 10,000 requests/s with an average end-to-end duration of 2 ms, about 20 requests are in flight on average. This includes any waiting inside that boundary.
 
-``` text
-concurrency
-≈
-throughput × average response time
-```
-
-Example:
-
-``` text
-10,000 requests/sec
-× 0.002 sec
-≈
-20 concurrent requests
-```
-
-Add realistic headroom and burst behavior.
+For a connection pool, use successful lease acquisitions/s and mean time holding a lease. At 10,000 leases/s held for 0.8 ms each, average occupancy is eight connections. Neither mean is a safe pool maximum. Measure bursts, long-lived blocking operations, multiplexing and acquisition timeouts.
 
 ------------------------------------------------------------------------
 
@@ -650,15 +474,9 @@ limited throughput
 
 ## 35. Too Many
 
-Can increase:
+More shards consume memory, CPU, replication buffers and placement slots. Estimate candidate primary count from both memory and measured throughput, then validate the busiest shard and concurrent background activity. For example, if each primary safely sustains 25,000 commands/s under the tested mix, 80,000 commands/s needs at least four primaries under perfect balance. If one receives 40% of traffic, it faces 32,000 commands/s and fails that assumption.
 
-``` text
-operational complexity
-resource overhead
-placement complexity
-```
-
-Use Redis Enterprise product guidance and workload tests.
+The standard Redis Software clustering guide documents a minimum of two shards when clustering is enabled and increases by multiples of the current count. It also documents that clustering cannot simply be disabled or shard count reduced. Check the exact database type, release and subscription before planning a change. Never assume an in-place reversal.
 
 ------------------------------------------------------------------------
 
@@ -666,16 +484,7 @@ Use Redis Enterprise product guidance and workload tests.
 
 ## 36. Node Balance
 
-Review:
-
-``` text
-shards per node
-memory per node
-CPU per node
-database placement
-replicas
-failure domains
-```
+Map every primary and replica to a node and failure domain. Redis Software keeps a primary and its replica on different nodes. The dense placement policy concentrates shards on fewer nodes, while sparse spreads them across more nodes. Verify actual placement and any rack or zone constraints. Size for fully populated allocations and reserve space for a replacement on an eligible node. A quorum-only node contributes no data slots.
 
 ------------------------------------------------------------------------
 
@@ -692,11 +501,7 @@ capacity may not help unless the hot workload is redistributed.
 
 ## 38. Concentration
 
-Hash tags can intentionally colocate keys.
-
-Poor use can concentrate too much traffic/data on one shard.
-
-Review application key patterns.
+Check the database's hashing policy first. With standard hashing, `order:{42}:summary` and `order:{42}:items` share a hash tag and therefore a slot. This can preserve required multi-key locality. A single global tag can also force unrelated work to one shard. Test actual traffic distribution and command compatibility before changing key names.
 
 ------------------------------------------------------------------------
 
@@ -774,18 +579,7 @@ Exact behavior depends on deployment/version.
 
 ## 43. Include
 
-Backup can consume:
-
-``` text
-network
-storage
-CPU
-memory
-```
-
-depending on implementation.
-
-Measure production-like backup behavior.
+For Redis Software export, allow local temporary storage on the hosting nodes as well as capacity at the destination. Check transfer bandwidth, compression CPU and overlap with background persistence. Compare peak disk occupancy and latency with the relevant release's hardware guidance. Distinguish ephemeral replication staging, persistent storage and local flash. A successful export still requires a restore test.
 
 ------------------------------------------------------------------------
 
@@ -813,10 +607,15 @@ one region unavailable
 
 ## 45. Concept
 
-If total workload only fits while every node is healthy, maintenance or
-failure may cause saturation.
+Continue the 128 GiB example from section 20. Assume four identical 64 GiB data nodes, a 30% node reserve and no other allocations outside that reserve. Each node has 44.8 GiB in this simplified planning model. Only two 16 GiB shard allocations fit per node.
 
-Reserve capacity for expected failure scenarios.
+| Scenario | Data nodes available | Aggregate usable GiB | Whole shard allocations that fit | Eight allocations fit? |
+| --- | ---: | ---: | ---: | --- |
+| Four nodes healthy | 4 | 179.2 | 8 | Yes |
+| One of four lost | 3 | 134.4 | 6 | No |
+| One of five lost | 4 | 179.2 | 8 | Yes, by count only |
+
+After one of four nodes fails, 134.4 GiB exceeds the 128 GiB limit but the remaining space is fragmented across nodes. The database might still serve traffic after promotion while lacking room to restore all replicas. A fifth node clears this arithmetic check. Validate actual placement, replica HA settings, rack constraints, quorum and CPU under failure before accepting the design.
 
 ------------------------------------------------------------------------
 
@@ -870,14 +669,7 @@ without violating SLO.
 
 ## 49. Per Region
 
-Each region needs:
-
-``` text
-local application traffic
-geo replication
-catch-up
-failover traffic
-```
+Model each participating cluster with its own local replicas, CRDT metadata, module overhead, local and geo backlogs, and a copy of the replicated dataset. Measure representative data types and update churn. Redis documents an Active-Active eviction threshold at 80% of an instance's memory limit for eviction-enabled policies. Check the release and policy. With no eviction, monitor write rejection and geo replication risk. Do not reuse the standard RAM example unchanged.
 
 ------------------------------------------------------------------------
 
@@ -895,17 +687,7 @@ Test the intended traffic distribution.
 
 ## 51. Rejoin
 
-When Region A returns:
-
-``` text
-normal/failover application traffic
-+
-geo catch-up
-```
-
-can overlap.
-
-Reserve headroom.
+During rejoin, account for diverted application traffic and replication together. For partial synchronization, a 12,000 MiB backlog with 65 MiB/s applied and 40 MiB/s arriving drains at 25 MiB/s, or about eight minutes. If arrival rate meets or exceeds apply rate, the backlog cannot drain at that load. A full synchronization requires a separate transfer and load model. Verify actual convergence and service latency before restoring traffic.
 
 ------------------------------------------------------------------------
 
@@ -942,23 +724,7 @@ maintenance implications
 
 ## 53. Definition
 
-Add nodes/shards/capacity units.
-
-Advantages:
-
-``` text
-aggregate capacity
-distribution
-failure-domain options
-```
-
-Costs:
-
-``` text
-resharding/rebalancing
-complexity
-network movement
-```
+Adding a node creates placement options. Verify whether existing shards moved and whether placements serve the bottleneck. Increasing the database shard count changes partitioning and can move data. Review licensing, slot distribution, network and temporary migration space separately. An indivisible hot key can remain on a single primary after either change.
 
 ------------------------------------------------------------------------
 
@@ -980,17 +746,9 @@ connections bound -> client/fleet design
 
 ## 55. Plan
 
-Before scaling:
+Before scaling, record the bottleneck, intended change, expected effect, placement map, spare capacity, recovery point and owner. Verify a tested backup and a recovery path that works even if the change is irreversible. Confirm that temporary migration load and loss of one required component remain within the agreed limits.
 
-``` text
-capture baseline
-define expected effect
-understand data movement
-check failure headroom
-schedule/approve
-monitor
-validate
-```
+Set explicit stop criteria for error rate, latency, replication, migration progress and resource headroom. If a threshold is crossed, pause further steps using the supported procedure, protect critical traffic and escalate. Do not interrupt an active migration arbitrarily. Verify topology, data correctness, latency and redundancy before closing the change.
 
 ------------------------------------------------------------------------
 
@@ -1175,19 +933,7 @@ to stabilize before measuring.
 
 ## 67. Method
 
-Increase load in controlled steps:
-
-``` text
-25%
-50%
-75%
-100%
-125%
-```
-
-of expected peak, within lab safety.
-
-At each step record latency and saturation.
+Define the expected peak as an offered request rate, with a fixed command and payload distribution. Begin below the approved ceiling and hold each step for a declared duration after warm-up. For an 80,000 requests/s design target, 25%, 50%, 75% and 100% represent 20k, 40k, 60k and 80k requests/s. These are planning examples. A 125% stress step requires separate capacity and safety approval. Stop as soon as section 68 requires it.
 
 ------------------------------------------------------------------------
 
@@ -1195,15 +941,7 @@ At each step record latency and saturation.
 
 ## 68. Define Before Test
 
-Examples:
-
-``` text
-P99 > limit
-CPU > safe test threshold
-errors > threshold
-memory > threshold
-replication lag > threshold
-```
+Agree on numeric limits and a watchdog before the test. For the section 3 example, halt escalation if P99 exceeds 10 ms, failures exceed 0.1%, completed throughput falls below the required fraction, queues grow persistently or the generator falls behind. Stop immediately for lost monitoring, unplanned redundancy loss, data mismatches or breached host limits. Record the last valid step and confirm recovery before resuming.
 
 ------------------------------------------------------------------------
 
@@ -1229,13 +967,7 @@ Run a longer representative soak test.
 
 ## 70. N-1
 
-At representative peak:
-
-``` text
-remove/fail one capacity component
-```
-
-in a disposable environment and validate SLO.
+Screen each planned failure using the placement model first. For an approved disposable topology, use a supported, reversible fault with automatic expiry and an independent observer. Begin at a verified safe load and use the Chapter 35 failover checks. Record continuity of service and time to restore full redundancy separately. A planned traffic drain tests maintenance behavior and cannot establish abrupt failure behavior.
 
 ------------------------------------------------------------------------
 
@@ -1285,9 +1017,7 @@ region rejoin catch-up
 
 ## 75. Safety
 
-Use a disposable environment.
-
-Do not benchmark to failure in production.
+Use an isolated, disposable standard database with synthetic data, verified TLS, a limited ACL user and an independent observer. Confirm workload and resource ceilings, test duration, monitoring coverage and cleanup ownership. Use one change per trial. Run the offline model first. If a fault cannot be isolated safely, simulate it and leave live acceptance open.
 
 ------------------------------------------------------------------------
 
@@ -1295,37 +1025,106 @@ Do not benchmark to failure in production.
 
 ## 76. Python
 
-``` python
-import os
-import time
-import redis
+### Offline sizing worksheet
 
-r = redis.Redis(
-    host=os.getenv("REDIS_HOST", "localhost"),
-    port=int(os.getenv("REDIS_PORT", "6379")),
-    password=os.getenv("REDIS_PASSWORD") or None,
-    decode_responses=False,
-    socket_connect_timeout=1,
-    socket_timeout=1,
-)
+Save as `capacity41.py` and run with Python 3. The model uses integer MiB. Supply the projected allocation demand of all primaries combined, before database reserve and replication. It assumes equal-sized shards, one replica per primary, identical data nodes and equal additional commitments per node. The node reserve covers the designated system and transient allowance. Only put commitments outside that allowance in `other_mib`.
 
-payload = b"x" * 1024
+```python
+def ceil_div(n, d):
+    return (n + d - 1) // d
 
-started = time.time()
 
-for i in range(50000):
-    key = f"tutorial:chapter41:key:{i % 10000}"
-    r.set(key, payload, ex=600)
-    r.get(key)
+def plan(primary_mib, primaries, nodes, ram_mib, other_mib,
+         db_free_pct=25, node_free_pct=30):
+    # Standard RAM database, one replica per primary, equal allocations.
+    for n in (primary_mib, primaries, nodes, ram_mib, other_mib,
+              db_free_pct, node_free_pct):
+        if type(n) is not int or n < 0:
+            raise ValueError("use nonnegative integers")
+    if not primary_mib or not primaries or nodes < 2 or not ram_mib:
+        raise ValueError("invalid topology or demand")
+    if max(db_free_pct, node_free_pct) >= 100:
+        raise ValueError("invalid reserve")
+    shard = ceil_div(primary_mib * 100, primaries * (100 - db_free_pct))
+    usable = ram_mib * (100 - node_free_pct) // 100 - other_mib
+    if usable < 0:
+        raise ValueError("other commitments exceed node budget")
+    copies = 2 * primaries
+    slots = usable // shard
+    return {"shard_mib": shard, "database_mib": copies * shard,
+            "usable_per_node_mib": usable, "slots_per_node": slots,
+            "normal_slots": nodes * slots,
+            "survivor_slots": (nodes - 1) * slots,
+            "n_minus_one_screen": nodes >= 3 and (nodes - 1) * slots >= copies}
 
-elapsed = time.time() - started
 
-print("operations:", 100000)
-print("elapsed_sec:", round(elapsed, 2))
-print("approx_ops_sec:", round(100000 / elapsed, 2))
+def forecast(current, threshold, growth, lead_days):
+    if any(type(x) is not int or x < 0
+           for x in (current, threshold, lead_days)) or type(growth) is not int:
+        raise ValueError("invalid forecast input")
+    if current >= threshold:
+        return 0, 0
+    if growth <= 0:
+        return None, None
+    remaining = threshold - current
+    return ceil_div(remaining, growth), max(0, remaining // growth - lead_days)
+
+
+if __name__ == "__main__":
+    print(plan(48 * 1024, 4, 4, 64 * 1024, 0))
+    print(forecast(120, 180, 2, 14))
 ```
 
-Use only as a learning workload, not a production benchmark.
+Expect 16,384 MiB per shard, 131,072 MiB total, eight healthy slots, six surviving slots and a failed N−1 screen. Per-node space rounds down to whole MiB. Change the node count from four to five to test the arithmetic in section 45. A passing screen establishes only that enough whole allocations fit by count and at least two data nodes survive. It cannot verify actual placement, license constraints, failover speed or service objectives. The forecast returns the first whole-day observation at or above threshold and the latest whole-day start with lead time. See section 86.
+
+### Bounded live probe
+
+Save the [Chapter 39 module](./39-redis-enterprise-observability-metrics-alerting-slo-engineering.md) as `observe39.py` and the [Chapter 11 helper](./11-ttl-expiration-cache-freshness-engineering.md) as `ttl_connection.py`. Configure the approved TLS host, port, CA and named user. Permit PING and restrict SET and GET to the disposable prefix. The helper prompts for the credential.
+
+```python
+from secrets import token_hex
+from time import perf_counter_ns, sleep
+from observe39 import summary
+
+
+def measure(client, clock=perf_counter_ns, pause=sleep):
+    prefix = "tutorial:chapter41:" + token_hex(12)
+    payload = b"x" * 1024
+    writes, reads = [], []
+    start = clock()
+    for i in range(100):
+        key = f"{prefix}:{i}"
+        t0 = clock()
+        if t0 - start >= 30_000_000_000:
+            raise TimeoutError("trial budget reached")
+        if client.set(key, payload, ex=600, nx=True) is not True:
+            raise RuntimeError("unconfirmed write")
+        t1 = clock()
+        actual = client.get(key)
+        t2 = clock()
+        if actual != payload:
+            raise RuntimeError("missing or incorrect value")
+        writes.append(t1 - t0)
+        reads.append(t2 - t1)
+        if i < 99:
+            pause(0.1)
+    elapsed = clock() - start
+    if elapsed <= 0:
+        raise ValueError("invalid elapsed time")
+    return {"SET": summary(writes), "GET": summary(reads),
+            "paced_commands_per_s": (len(reads) + len(writes)) * 1e9 / elapsed}
+
+
+if __name__ == "__main__":
+    from ttl_connection import connect_approved
+    client = connect_approved("DISPOSABLE CH41 CAPACITY LAB")
+    try:
+        print(measure(client))
+    finally:
+        client.close()
+```
+
+The probe creates at most 100 unique 1 KiB payloads with ten-minute expiry. The 30-second budget limits new pairs. In-flight operations can finish later. The command rate includes deliberate pauses and excludes initial connection setup. SET and GET timings are separate client samples. Stop on a failed trial and retain sanitized evidence. This checks connectivity and instrumentation only. Use a representative load generator for saturation testing.
 
 ------------------------------------------------------------------------
 
@@ -1333,22 +1132,7 @@ Use only as a learning workload, not a production benchmark.
 
 ## 77. Representative Keys
 
-Create several key families:
-
-``` text
-small strings
-larger strings
-hashes
-sets
-```
-
-Measure with:
-
-``` redis
-MEMORY USAGE <key>
-```
-
-Calculate average bytes per key family.
+Create a small fixed number of synthetic keys per family, covering representative strings and collections. Use an authorized observer separate from the probe identity. Record count, mean allocated bytes, upper-tail size and missing observations per family. Compare predicted growth with the before/after change on the same primary shards. Explain the difference using shared overhead, background activity and sampling uncertainty. Never extrapolate from the 1 KiB probe alone.
 
 ------------------------------------------------------------------------
 
@@ -1356,14 +1140,7 @@ Calculate average bytes per key family.
 
 ## 78. Compare
 
-Generate equal arrival rates with:
-
-``` text
-TTL = 60 sec
-TTL = 600 sec
-```
-
-Observe steady-state key count and memory.
+At 10 distinct arrivals/s, 60 seconds of residence predicts 600 keys and 600 seconds predicts 6,000. Model both first. A live trial requires a separate approved key budget, enough time to reach steady state and unchanged arrival rate. The short section 76 probe cannot measure this equilibrium. Compare live counts, expiry counts and memory over multiple windows.
 
 ------------------------------------------------------------------------
 
@@ -1371,21 +1148,7 @@ Observe steady-state key count and memory.
 
 ## 79. Calculate
 
-Given:
-
-``` text
-pods = 30
-workers = 4
-pool = 15
-```
-
-calculate:
-
-``` text
-30 × 4 × 15 = 1,800
-```
-
-Then model maximum autoscale.
+Thirty pods with four independent worker pools of 15 connections each have a ceiling of 1,800 connections. If autoscaling allows 60 pods plus six rollout pods, the ceiling reaches 3,960. Add 140 dedicated and operational connections and 400 explicitly reserved for temporary overlap to obtain 4,500 planned connections. Verify each term is distinct. Compare the total with the configured limit and observed peak.
 
 ------------------------------------------------------------------------
 
@@ -1393,20 +1156,16 @@ Then model maximum autoscale.
 
 ## 80. Steps
 
-Run bounded load levels and record:
+Use this synthetic example to practice interpreting the load curve against section 3. Failures are counted among offered requests. Assume no backlog in the first three rows.
 
-``` text
-ops/sec
-P50
-P95
-P99
-CPU
-memory
-network
-errors
-```
+| Offered requests/s | Successful requests/s | P99 ms | Busiest primary CPU | Failed requests |
+| ---: | ---: | ---: | ---: | ---: |
+| 20,000 | 20,000 | 2 | 28% | 0% |
+| 40,000 | 40,000 | 3 | 49% | 0% |
+| 60,000 | 59,970 | 6 | 73% | 0.05% |
+| 80,000 | 79,600 | 21 | 96% | 0.50% |
 
-Plot or tabulate the saturation knee.
+The highest observed passing step is 60,000 requests/s. The 80,000 step breaches both targets. Stop escalation. After investigating the bottleneck, test smaller increments within the safe range. These synthetic points do not prove a precise saturation knee or an N−1 capacity limit.
 
 ------------------------------------------------------------------------
 
@@ -1414,18 +1173,7 @@ Plot or tabulate the saturation knee.
 
 ## 81. Compare
 
-Use:
-
-``` text
-1 KB
-10 KB
-100 KB
-1 MB
-```
-
-within safe limits.
-
-Observe CPU/network/P99.
+Hold operation count and concurrency constant. Test 1 KiB, 10 KiB, 100 KiB and 1 MiB payloads only within the approved byte budget. Record client serialization time, throughput, bytes/s and latency. Compare compressible and representative synthetic payloads. Stop on the first resource limit and label skipped sizes untested.
 
 ------------------------------------------------------------------------
 
@@ -1449,10 +1197,7 @@ Observe replication/persistence differences where enabled.
 
 ## 83. Distribution
 
-Compare evenly distributed keys with intentionally concentrated
-keys/hash tags.
-
-Observe hottest-shard capacity.
+Compare the same offered load and key population under two verified placement distributions. Record per-primary traffic, memory, CPU and latency. For a 4-primary database carrying 80,000 commands/s, compare 20,000 each with the 32,000 busiest-primary scenario in section 35. Verify routing before attributing any effect to hash tags.
 
 ------------------------------------------------------------------------
 
@@ -1460,19 +1205,7 @@ Observe hottest-shard capacity.
 
 ## 84. Failure
 
-At a safe representative load, remove one disposable node/capacity
-component using the supported procedure.
-
-Record:
-
-``` text
-P99
-errors
-CPU
-memory
-failover
-recovery
-```
+Run the section 45 calculation for each candidate configuration first. Do not proceed to an intended full-redundancy test with a known placement shortfall. For a viable isolated topology, follow section 70 and Chapter 35. Record offered and completed traffic, latency, errors, placement, reconnects, promotion time, data reconciliation and replica recovery. Treat unresolved loss or missing redundancy as an open failure.
 
 ------------------------------------------------------------------------
 
@@ -1480,14 +1213,7 @@ recovery
 
 ## 85. Client Burst
 
-Restart/fail over a disposable endpoint and observe:
-
-``` text
-connection creation
-TLS/auth
-Redis CPU
-application recovery
-```
+Model the rollout and reconnect burst from section 79. For live observation, use the already approved failover drill with a fixed client budget and jittered reconnects. Record establishment rate, authentication failures, TLS overhead, pool wait and time to stable service. Avoid an extra restart solely to generate traffic.
 
 ------------------------------------------------------------------------
 
@@ -1495,25 +1221,9 @@ application recovery
 
 ## 86. Example
 
-Given:
+At 120 GiB current usage, a 180 GiB action threshold and 2 GiB/day net growth, the crossing is 30 days away. Allowing 14 days of lead time leaves **16 days to start**. At 5 GiB/day the crossing is 12 days away, so start immediately and address the two-day shortfall with additional mitigation.
 
-``` text
-current memory = 120 GB
-allowed threshold = 180 GB
-growth = 2 GB/day
-```
-
-then:
-
-``` text
-days to threshold
-=
-(180 - 120) / 2
-=
-30 days
-```
-
-Add operational lead time before the threshold.
+Run `forecast(120, 180, 2, 14)` from section 76. Expect `(30, 16)`. The function accepts consistent integer units. For fractional GiB, convert all usage and growth figures to MiB first. A result of `(None, None)` means no projected linear crossing under the current trend. A zero start day means act now.
 
 ------------------------------------------------------------------------
 
@@ -1521,9 +1231,7 @@ Add operational lead time before the threshold.
 
 ## 87. Failure 1 --- Peak CPU Saturation
 
-Increase bounded load until the pre-defined lab stop threshold.
-
-Identify the latency knee.
+Use the section 80 fixture or a bounded step test. Record the last passing and first failing load. If no knee is observed before a safety limit, leave its location unknown.
 
 ## 88. Failure 2 --- Memory Growth
 
@@ -1551,7 +1259,7 @@ Run representative traffic during a persistence operation.
 
 ## 94. Failure 8 --- N-1 Node
 
-Remove one disposable capacity component and validate SLO.
+Use the isolated procedure in section 84. Verify restored redundancy separately from continued service and avoid repeated faults during recovery.
 
 ## 95. Failure 9 --- Autoscale Connection Surge
 
@@ -1660,10 +1368,7 @@ bad command/data model
 
 ## 103. Failover Causes Saturation
 
-The steady-state design lacks enough failure headroom or traffic
-redistribution is uneven.
-
-Recalculate N-1.
+Check for uneven placement, missing spare capacity, reconnect pressure, ongoing synchronization, cold caches and a change in traffic mix. Compare the failing phase with the healthy baseline. A post-failover spike alone cannot establish that permanent capacity is insufficient.
 
 ------------------------------------------------------------------------
 
@@ -1739,18 +1444,12 @@ Update the model.
 
 ## 108. Runbook --- Scale-Out
 
-``` text
-1. Capture baseline.
-2. Identify capacity bottleneck.
-3. Confirm scale-out addresses it.
-4. Check data movement/rebalancing impact.
-5. Confirm failure headroom.
-6. Execute supported scale procedure.
-7. Monitor migration/rebalance.
-8. Validate shard/node distribution.
-9. Validate P99/SLO.
-10. Update topology/capacity records.
-```
+1. Confirm the limiting resource and quantify the gap against the service objective.
+2. Validate release-specific shard-count options, placement, licensing, migration space and failure reserves.
+3. Verify a recovery plan that does not depend on decreasing the shard count. Assign an owner and define stop criteria.
+4. Execute the approved workflow. Monitor migration progress, replication, CPU, memory, network, errors and P99.
+5. On a breach, halt further changes and use the supported recovery procedure. Protect critical requests.
+6. Confirm actual redistribution, data correctness, performance at matched demand and restored redundancy. Update the placement map and forecast.
 
 ------------------------------------------------------------------------
 
@@ -1870,15 +1569,14 @@ Recommended action date:
 
 ## 115. Table
 
-  Load     Ops/sec   P50   P95   P99   CPU   Memory   Network   Errors
-  ------ --------- ----- ----- ----- ----- -------- --------- --------
-  25%                                                         
-  50%                                                         
-  75%                                                         
-  100%                                                        
-  125%                                                        
+| Load | Offered/s | Successful/s | P50/P95/P99 ms | Busiest CPU | Free RAM | In/out Mbit/s | Errors | Decision |
+| --- | ---: | ---: | --- | --- | --- | --- | --- | --- |
+| 25% | 20,000 | — | — | — | — | — | — | Pending |
+| 50% | 40,000 | — | — | — | — | — | — | Pending |
+| 75% | 60,000 | — | — | — | — | — | — | Pending |
+| 100% | 80,000 | — | — | — | — | — | — | Pending |
 
-Stop according to pre-defined safety limits.
+Replace example targets with approved rates. Attach window length, sample counts, generator utilization, queue growth, replication status and stop reason. Leave unexecuted steps pending.
 
 ------------------------------------------------------------------------
 
@@ -1908,18 +1606,15 @@ remediation:
 
 ## 117. Examples
 
-  Bottleneck                Likely Direction
-  ------------------------- ------------------------------------------
-  All shards CPU high       More aggregate compute/shards
-  One shard CPU high        Distribution/hot-key fix
-  Memory high               More memory/shards or data-policy change
-  Network high              Payload/topology/network capacity
-  Connections high          Client pool/fleet redesign
-  N-1 fails                 More failure headroom
-  Regional failover fails   More regional capacity
-
-Always validate against Redis Enterprise architecture and support
-guidance.
+| Bottleneck | Candidate action | Check before approval |
+| --- | --- | --- |
+| All primaries CPU-bound | Increase compute or shard count | Representative load curve and retry traffic |
+| One hot primary | Rebalance or change key access | Single-key concentration and atomicity |
+| Memory | Increase budget or revise retention | Per-node placement, replicas and source impact |
+| Network | Reduce payload or improve routing | Inbound and outbound limits under recovery |
+| Connections | Reuse and resize pools | Acquisition latency and rollout ceiling |
+| Node failure | Add eligible spare capacity | Whole-shard placement and recovery performance |
+| Regional failure | Adjust regional capacity or admission | Surviving throughput, data readiness and catch-up |
 
 ------------------------------------------------------------------------
 
@@ -2030,6 +1725,8 @@ guidance.
 
 ## 121. Lab Completion
 
+Record synthetic, mocked, live and deferred results separately. Keep unexecuted acceptance items open.
+
 -   [ ] Generated representative workload.
 -   [ ] Sampled memory by key family.
 -   [ ] Compared TTL capacity.
@@ -2064,34 +1761,7 @@ guidance.
 
 # 122. Lab Cleanup
 
-Discover only Chapter 41 keys:
-
-``` bash
-redis-cli --scan --pattern 'tutorial:chapter41:*'
-```
-
-Review all matches.
-
-Delete confirmed lab keys in bounded batches:
-
-``` redis
-UNLINK <confirmed-key>
-```
-
-Remove disposable load generators, temporary scale changes, and lab
-monitoring objects.
-
-Restore the lab topology to its intended baseline.
-
-Do not use:
-
-``` redis
-KEYS tutorial:chapter41:*
-FLUSHDB
-FLUSHALL
-```
-
-against a shared or production database.
+Stop load generators and temporary faults. Verify the original topology, replication, monitoring and client settings against the lab inventory. Let the section 76 keys expire naturally. Retire the disposable deployment through its approved lifecycle if the test changed clustering irreversibly. Avoid broad key deletion and never assume a shard increase can be undone in place. Preserve sanitized measurements and record outstanding changes.
 
 ------------------------------------------------------------------------
 
@@ -2109,7 +1779,7 @@ against a shared or production database.
 8.  Memory headroom protects bursts, failover, replication, and
     persistence.
 9.  CPU capacity should be measured as a load/latency curve.
-10. The saturation knee defines a practical upper operating boundary.
+10. Latency, errors and resource reserves can limit capacity before a visible knee.
 11. The hottest shard can constrain the whole database.
 12. Network can be the bottleneck for large-value workloads.
 13. Connection demand must be calculated across the full application
@@ -2134,35 +1804,24 @@ against a shared or production database.
 
 # 124. References
 
-Validate exact Redis Enterprise sizing, shard, node, memory,
-replication, persistence, and scaling behavior against the deployed
-version and infrastructure platform.
+Check the installed product release and database type before applying these references.
 
-Recommended official documentation areas:
-
--   Redis Enterprise sizing
--   Redis Enterprise cluster architecture
--   Redis Enterprise database memory
--   Redis Enterprise shards
--   Redis Enterprise node management
--   Redis Enterprise scaling
--   Redis Enterprise replication
--   Redis Enterprise persistence
--   Redis Enterprise backup
--   Redis Enterprise Active-Active sizing
--   Redis memory optimization
--   Redis pipelining
--   Redis latency
--   Redis benchmarking
--   Redis client connection management
--   Kubernetes/cloud infrastructure capacity guidance
+- [Redis Software database memory accounting](https://redis.io/docs/latest/operate/rs/databases/memory-performance/memory-limit/)
+- [Shard placement policy](https://redis.io/docs/latest/operate/rs/databases/memory-performance/shard-placement-policy/)
+- [Node hardware and storage requirements](https://redis.io/docs/latest/operate/rs/installing-upgrading/install/plan-deployment/hardware-requirements/)
+- [Database clustering and shard count changes](https://redis.io/docs/latest/operate/rs/databases/durability-ha/clustering/)
+- [Active-Active capacity considerations](https://redis.io/docs/latest/operate/rs/databases/active-active/planning/)
+- [Replica high availability and replacement placement](https://redis.io/docs/latest/operate/rs/databases/configure/replica-ha/)
+- [Database persistence policies](https://redis.io/docs/latest/operate/rs/databases/configure/database-persistence/)
+- [Export staging and destination capacity](https://redis.io/docs/latest/operate/rs/databases/import-export/export-data/)
+- [MEMORY USAGE sampling](https://redis.io/docs/latest/commands/memory-usage/)
+- [Redis benchmark methodology](https://redis.io/docs/latest/operate/oss_and_stack/management/optimization/benchmarks/)
 
 ------------------------------------------------------------------------
 
 # Next Chapter
 
-**Chapter 42 --- Redis Enterprise Upgrades, Maintenance & Change
-Engineering**
+[Chapter 42 — Redis Enterprise Upgrades, Maintenance & Change Engineering](42-redis-enterprise-upgrades-maintenance-change-engineering.md)
 
 Chapter 42 will cover:
 

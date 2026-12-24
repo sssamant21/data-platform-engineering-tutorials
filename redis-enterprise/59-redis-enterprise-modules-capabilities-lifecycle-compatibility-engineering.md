@@ -1,8 +1,10 @@
-# Chapter 59 --- Redis Enterprise Modules / Capabilities Lifecycle & Compatibility Engineering
+# Chapter 59 — Redis Enterprise Modules / Capabilities Lifecycle & Compatibility Engineering
 
-**Status:** Canonical\
+[← Previous · 58](58-redis-enterprise-vector-search-performance-capacity-retrieval-quality-engineering.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 60 →](60-redis-enterprise-auto-tiering-flex-architecture-operations.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 10 --- Migration, Data Services & Advanced Capabilities\
+**Part:** Part 10 — Migration, Data Services & Advanced Capabilities\
 **Level:** Advanced → Production Platform Engineering\
 **Audience:** SREs, DBREs, Platform Engineers, Redis Administrators,
 Developers, Application Architects, Change Managers\
@@ -64,47 +66,30 @@ infrastructure
 
 By the end of this chapter, you should be able to:
 
--   inventory application Redis capabilities;
--   distinguish core-command and advanced-capability dependencies;
--   create a compatibility matrix;
--   map client and server dependencies;
--   qualify feature enablement;
--   test upgrades and mixed-version states;
--   validate persistence and backup/restore behavior;
--   validate HA/DR behavior;
--   assess migration portability;
--   manage deprecations;
--   design rollback;
--   create capability regression suites;
--   troubleshoot compatibility incidents;
+-   inventory application Redis capabilities.
+-   distinguish core-command and advanced-capability dependencies.
+-   create a compatibility matrix.
+-   map client and server dependencies.
+-   qualify feature enablement.
+-   test upgrades and mixed-version states.
+-   validate persistence and backup/restore behavior.
+-   validate HA/DR behavior.
+-   assess migration portability.
+-   manage deprecations.
+-   design rollback.
+-   create capability regression suites.
+-   troubleshoot compatibility incidents.
 -   define production runbooks and acceptance gates.
 
 ------------------------------------------------------------------------
 
 # 2. Core Production Principle
 
-Treat every Redis capability used by an application as a production
-dependency.
+Record the Redis Software cluster build separately from the Redis version running each database. The cluster provides a set of database versions. Each database has its own data types, enabled capabilities, configuration and clients. A cluster upgrade and a database upgrade require separate checks.
 
-Do not document only:
+For databases before Redis 8, capture separately versioned modules, including versions installed on the cluster and enabled on each database. For Redis 8 and later, the bundled Search, JSON, time series and probabilistic capabilities follow the Redis database release. Verify availability on the actual database type. Vector fields and KNN queries depend on Search. They also require a compatible index and client encoder.
 
-``` text
-Redis version = X
-```
-
-Document:
-
-``` text
-Redis Enterprise version
-Redis database compatibility/version
-capabilities/features used
-client SDK/version
-command/API assumptions
-persistence requirements
-backup/restore expectations
-HA/DR expectations
-migration dependencies
-```
+This chapter covers self-managed Redis Software. Check the relevant service or operator documentation for Redis Cloud or Kubernetes deployments.
 
 ------------------------------------------------------------------------
 
@@ -168,6 +153,8 @@ developer interviews
 
 No single source is always complete.
 
+In Cluster Manager, record the cluster build, database ID, actual Redis version, topology and enabled capabilities. Under Cluster → Configuration, check available Redis database versions. An authorized operator can also inspect `supported_database_versions` on each node in the management API response to `GET /nodes`. This lists available versions. Confirm the running version on the database itself. Reconcile the inventory with application traces and configuration, including infrequent recovery jobs. Redact credentials, customer data and query payloads.
+
 ------------------------------------------------------------------------
 
 # Part 4 --- Data Structure Inventory
@@ -193,13 +180,13 @@ Also record whether the application can rebuild the data.
 
 ## 7. Example
 
-  Capability   Application Use      Criticality
-  ------------ -------------------- -------------
-  Core KV      session lookup       critical
-  Streams      event processing     critical
-  JSON         profile documents    high
-  Search       product lookup       high
-  Vector       semantic retrieval   high
+| Capability | Application use | Example criticality | Evidence to collect |
+| --- | --- | --- | --- |
+| Core strings | Session lookup | Critical | Value and expiration behavior |
+| Streams | Event processing | Critical | Pending ownership, redelivery and acknowledgement |
+| JSON | Profile documents | High | Expected path and decoded shape |
+| Search | Product lookup | High | Schema and known result IDs |
+| Vector search | Semantic retrieval | High | Scoped KNN results and recall |
 
 ------------------------------------------------------------------------
 
@@ -240,13 +227,15 @@ application version
 
 ## 10. Template
 
-  App          App Version   Client     Redis/DB   Capability   Status
-  ------------ ------------- ---------- ---------- ------------ --------
-  API          4.2           client-X   target     JSON         PASS
-  Search API   7.1           client-Y   target     Search       PASS
-  RAG          2.0           client-Z   target     Vector       TEST
+Use a separate row per deployment state and capability. These examples have no deployment evidence yet.
 
-Use real product/version data from official support documentation.
+| Consumer | State | Required behavior | Support evidence | Lab evidence | Decision |
+| --- | --- | --- | --- | --- | --- |
+| Profile API | Current client on target DB | JSONPath scalar decoded from an array | Pending | Pending | Hold |
+| Catalog | New client on target DB | Search returns expected IDs | Pending | Pending | Hold |
+| Retrieval | Recovery site | Authorized KNN results | Pending | Pending | Hold |
+
+Attach the exact versions in section 98, database type, enabled capability versions, protocol, ACL identity, support URL with review date and reproducible test record. Mark an unsupported combination blocked. Missing evidence stays pending. Only approve the tested combination when every required check passes.
 
 ------------------------------------------------------------------------
 
@@ -289,6 +278,8 @@ deprecations
 ```
 
 Do not use tutorial examples as a substitute for vendor support policy.
+
+Consult the [module lifecycle](https://redis.io/docs/latest/operate/rs/installing-upgrading/modules-lifecycle/) and [database enablement rules](https://redis.io/docs/latest/operate/rs/installing-upgrading/modules/). For Redis 8 databases, the documented automatic defaults include Search, JSON, time series and probabilistic capabilities for RAM-only databases, and JSON and probabilistic capabilities for Flex. New Redis 8 Active-Active databases enable Search and JSON by default. Upgrading an existing Active-Active database to Redis 8 does not automatically enable them. Defaults describe initial configuration. Verify optional features, regional configuration and command restrictions against the specific release.
 
 ------------------------------------------------------------------------
 
@@ -366,6 +357,8 @@ monitoring
 rollback
 ```
 
+Distinguish three decisions. Establish whether the platform supports the capability, verify its database configuration, then grant the application only the required operations. Use the supported management workflow for the release. Keep installation and administration out of application startup. Check the actual configuration again before activating the application feature.
+
 ------------------------------------------------------------------------
 
 # Part 15 --- Feature Readiness
@@ -391,15 +384,11 @@ Can it be monitored?
 
 ## 18. Safety
 
-Use:
+Use an empty, exclusively reserved, disposable lab database with synthetic data. Verify the cluster ID, database ID, endpoint and port against approved inventory. Record the server build, client version and response protocol. Use authenticated interactive redis-cli sessions with TLS, CA and hostname verification and the approved secret prompt. Apply client certificates where required. Keep credentials out of transcripts.
 
-``` text
-tutorial:chapter59:*
-```
+Reserve the prefix `tutorial:chapter59:` and index name `idx:tutorial:chapter59:profile`. Verify absence of existing keys, indexes and aliases before writing. Stop on conflicts or ambiguous ownership. Record each successful create. Run one command per line, separating the index administrator, fixture writer and application reader. Use a dedicated stream consumer identity where needed.
 
-Create only isolated test objects and indexes.
-
-Do not enable/disable production capabilities for a tutorial lab.
+Only run supported tests. A missing required capability blocks the candidate. Document genuinely unused features as out of scope. Stop on unexpected replies. Reuse the same fixture IDs on isolated comparison targets. For a database upgraded in place, inspect surviving data before creating any new fixture.
 
 ------------------------------------------------------------------------
 
@@ -407,14 +396,12 @@ Do not enable/disable production capabilities for a tutorial lab.
 
 ## 19. Example
 
-``` bash
-redis-cli SET tutorial:chapter59:core "ok"
-redis-cli GET tutorial:chapter59:core
+```redis
+SET tutorial:chapter59:core ok NX
+GET tutorial:chapter59:core
 ```
 
-This verifies basic connectivity only.
-
-It does not prove advanced capability compatibility.
+Require OK from the writer and the string `ok` from the reader. A null SET reply indicates a collision. Stop even if the existing value looks right. This checks basic string access.
 
 ------------------------------------------------------------------------
 
@@ -422,13 +409,12 @@ It does not prove advanced capability compatibility.
 
 ## 20. Where Supported
 
-``` bash
-redis-cli JSON.SET tutorial:chapter59:json '$' '{"status":"ok"}'
-redis-cli JSON.GET tutorial:chapter59:json
+```redis
+JSON.SET tutorial:chapter59:profile:1 $ '{"status":"ok","name":"Ada"}' NX
+JSON.GET tutorial:chapter59:profile:1 $.status
 ```
 
-A failure here can expose capability/version mismatch even when
-`GET`/`SET` works.
+Require OK, then parse the returned JSON. The JSONPath expression selects one value and produces `["ok"]`. Test the application decoder with the actual library and protocol. A legacy path can produce a different shape. If the write succeeds but the path is empty, inspect the stored document and schema before changing permissions.
 
 ------------------------------------------------------------------------
 
@@ -436,18 +422,21 @@ A failure here can expose capability/version mismatch even when
 
 ## 21. Where Supported
 
-Create a small isolated source object and Search index using the exact
-syntax supported by the deployed version.
+This exercise requires both JSON and Search with dialect 2. For a HASH-only workload, use the independent HASH exercise in [Chapter 56](56-redis-enterprise-search-query-architecture-indexing-operations.md) in a separate lab.
 
-Validate:
-
-``` text
-index creation
-document indexing
-query
-index inspection
-safe index removal
+```redis
+FT.CREATE idx:tutorial:chapter59:profile ON JSON PREFIX 1 tutorial:chapter59:profile: SCHEMA $.status AS status TAG $.name AS name TEXT
+FT.INFO idx:tutorial:chapter59:profile
 ```
+
+Require OK for creation. Under the index administrator, poll FT.INFO every two seconds for up to one minute in this tiny lab. Verify source type, prefix, both aliases, completed indexing, one document and zero indexing failures. Stop if the deadline expires. Now use the application reader.
+
+```redis
+FT.SEARCH idx:tutorial:chapter59:profile "@status:{ok}" NOCONTENT LIMIT 0 2 DIALECT 2
+FT.SEARCH idx:tutorial:chapter59:profile "@status:{missing}" NOCONTENT LIMIT 0 2 DIALECT 2
+```
+
+The first result must contain only `tutorial:chapter59:profile:1`. The second must be empty. Keep the index for upgrade and restore checks. A successful JSON read alone leaves this dependency untested.
 
 ------------------------------------------------------------------------
 
@@ -455,17 +444,7 @@ safe index removal
 
 ## 22. Where Supported
 
-Validate:
-
-``` text
-vector field/index creation
-dimension/type
-write
-KNN query
-metadata filter
-```
-
-Use synthetic vectors.
+Run [Chapter 57’s filtered KNN lab](57-redis-enterprise-vector-search-embeddings-semantic-retrieval-engineering.md) in a separately reserved environment. Require a 16-byte FLOAT32 query for four dimensions, IDs 1 and 2 in order, distances near 0 and 0.0061163, and exclusion of the other tenant’s exact match. Record the encoder and index generation. Use the production dimension and representative evaluation data for performance qualification. Follow that chapter’s cleanup separately.
 
 ------------------------------------------------------------------------
 
@@ -473,17 +452,26 @@ Use synthetic vectors.
 
 ## 23. Where Used
 
-Validate:
+Use a new stream with a fixed ID so the expected pending and acknowledged states are reproducible. Only run this sequence once on the empty lab stream.
 
-``` text
-XADD
-XREAD/XREADGROUP
-consumer group
-acknowledgement
-pending recovery
+```redis
+XADD tutorial:chapter59:events 1-0 kind created
+XGROUP CREATE tutorial:chapter59:events lab 0-0
+XREADGROUP GROUP lab worker1 COUNT 1 STREAMS tutorial:chapter59:events >
+XPENDING tutorial:chapter59:events lab
 ```
 
-according to the application's actual use.
+Expect ID `1-0`, group creation OK, then the event and one pending entry owned by worker1. Record this checkpoint if the recovery contract includes pending work. Stop worker1. When XAUTOCLAIM is supported, wait at least one second and use worker2.
+
+```redis
+XAUTOCLAIM tutorial:chapter59:events lab worker2 1000 0-0 COUNT 1
+XPENDING tutorial:chapter59:events lab
+XACK tutorial:chapter59:events lab 1-0
+XPENDING tutorial:chapter59:events lab
+XRANGE tutorial:chapter59:events - + COUNT 1
+```
+
+Confirm transfer of `1-0` to worker2 before acknowledging. Simulate successful idempotent processing first. Require one acknowledgement, zero pending entries and the original event still in the stream. The 1,000 ms idle threshold is for this stopped-consumer exercise. For applications using another recovery mechanism, qualify that path separately. Inspect the client’s claim response shape on each version.
 
 ------------------------------------------------------------------------
 
@@ -491,15 +479,23 @@ according to the application's actual use.
 
 ## 24. Where Used
 
-Validate:
+Use two independent writer connections to the lab. On connection A run the first two lines and pause.
 
-``` text
-MULTI
-EXEC
-WATCH
+```redis
+WATCH tutorial:chapter59:core
+GET tutorial:chapter59:core
 ```
 
-and application-specific atomicity assumptions.
+Require `ok` from GET. On B issue `SET tutorial:chapter59:core changed XX` and require OK. On the same connection A, without reconnecting, run the following.
+
+```redis
+MULTI
+SET tutorial:chapter59:core queued XX
+EXEC
+GET tutorial:chapter59:core
+```
+
+Expect OK, QUEUED, an aborted transaction (null EXEC reply) and `changed`. A client wrapper may surface the abort as an exception. Restore the fixture on B with `SET tutorial:chapter59:core ok XX` and verify the value. WATCH detects intervening changes. Runtime command errors inside an executing transaction do not roll back earlier successful commands.
 
 ------------------------------------------------------------------------
 
@@ -517,6 +513,8 @@ return types
 ```
 
 Test against target versions.
+
+Distinguish cached scripts invoked by EVALSHA from deployed function libraries. Check the application’s script reload behavior after cache loss and inventory library names and versions for recovery. Use an isolated fixture to exercise recovery without flushing a shared script cache.
 
 ------------------------------------------------------------------------
 
@@ -567,6 +565,8 @@ Search queries return expected results
 vector retrieval works
 Streams state is correct
 ```
+
+Use a checkpoint captured before the backup. Run read-only checks before any fixture setup can hide loss. For the completed lab, expect the core string `ok`, the JSONPath result `["ok"]`, a single matching profile, the event `1-0` and the recorded consumer-group state. Inspect group existence with `XINFO GROUPS tutorial:chapter59:events`. A missing group differs from an existing group with zero pending entries. Compare TTLs against elapsed time for expiring application samples.
 
 ------------------------------------------------------------------------
 
@@ -711,6 +711,8 @@ known issues
 
 for every relevant version hop.
 
+Verify each cluster hop against the supported upgrade paths. Record required intermediate releases, per-node prerequisites and supported database versions throughout. Check the database upgrade separately. Select and document the intended Redis version explicitly where supported, since the release default can differ from the newest bundled version. Verify actual database versions and capability settings after each step. Use the dedicated Active-Active procedure for participating clusters.
+
 ------------------------------------------------------------------------
 
 # Part 36 --- Upgrade Lab
@@ -763,6 +765,8 @@ performance regression
 functional regression
 data incompatibility
 ```
+
+First replay non-mutating checks against the original checkpoint. Then run the write suite in a separate clean namespace. Compare decoded values, error classes and authorized result sets before comparing latency. Preserve the original failure if a rebuild or configuration repair is required.
 
 ------------------------------------------------------------------------
 
@@ -883,22 +887,7 @@ as applicable.
 
 ## 48. High Risk
 
-A rollback is not simply:
-
-``` text
-install old version
-```
-
-if the newer version has changed:
-
-``` text
-data format
-capability state
-index state
-configuration
-```
-
-Use vendor-supported rollback procedures only.
+Separate application rollback from platform recovery. Reverting a feature flag can route traffic back only while the previous client, schema and data still work. Never assume an in-place downgrade is available. Obtain release-specific support evidence. If reversal is unavailable, rehearse a compatible clean restore or migration and reconciliation of writes since the checkpoint before approving the change.
 
 ------------------------------------------------------------------------
 
@@ -927,6 +916,8 @@ Some changes may create a point after which rollback requires
 restore/migration rather than simple software reversal.
 
 Identify it before the change.
+
+For example, before the first write readable only by the new client, either verify a backward-compatible representation or stop the rollout. After that write, fence incompatible writers and reconcile by source version before switching readers back.
 
 ------------------------------------------------------------------------
 
@@ -1045,6 +1036,8 @@ latency
 errors
 ```
 
+Use read-only traffic under the same tenant authorization and retention rules. Cap the sample rate, redact payloads, compare sorted IDs where order matters and evaluate approximate rankings with recall. Stop on any access mismatch or resource threshold breach.
+
 ------------------------------------------------------------------------
 
 # Part 56 --- Dual Write
@@ -1133,6 +1126,8 @@ schema mismatch
 ```
 
 Compatibility incidents become easier to diagnose.
+
+Treat `NOAUTH` as a missing authentication state, `WRONGPASS` as a credential or user problem, `NOPERM` as an authorization issue and `WRONGTYPE` as a data-model mismatch. A missing index with a recognized FT.SEARCH command calls for checking the database and index inventory. Preserve sanitized errors and avoid replaying a timed-out write until its effects are known.
 
 ------------------------------------------------------------------------
 
@@ -1240,16 +1235,9 @@ A backup that has never been restore-tested is weak evidence.
 
 ## 70. Procedure
 
-In an isolated environment:
+Treat a standard Redis Software import as destructive to existing target contents. Use a verified empty, isolated destination with compatible capabilities. Active-Active import has distinct merge and flush semantics, including counter behavior. Exclude it from this standard exercise and validate it separately with a dedicated recovery plan.
 
-``` text
-restore
-connect
-validate core data
-validate capabilities
-validate clients
-validate performance sample
-```
+Record the backup timestamp, last known application checkpoint and recovery start. Restore all required files. Run sections 28–31 before allowing application writes. Measure recovery time until the application meets its acceptance criteria and assess data loss from the latest recovered business checkpoint. Compare against RTO and RPO. Record any index rebuild time and block cutover on unresolved differences.
 
 ------------------------------------------------------------------------
 
@@ -1267,6 +1255,24 @@ new client + new server
 ```
 
 Only test combinations that are relevant and supported.
+
+Use the following offline example to test a release decision. Supply a complete set of required checks for each supported combination. The sample assumes all six checks are mandatory. Build the inputs from reviewed evidence, including the exact versions and test run IDs. The function only evaluates recorded decisions.
+
+```python
+def release_gate(support, checks):
+    required = ("functional", "security", "performance", "failover",
+                "restore", "rollback")
+    if support == "unsupported" or "fail" in checks.values():
+        return "blocked"
+    if support != "supported" or set(checks) != set(required):
+        return "hold"
+    return "ready for review" if all(checks[k] == "pass" for k in required) else "hold"
+
+sample = dict(functional="pass", security="pass", performance="pass",
+              failover="pass", restore="pending", rollback="pass")
+assert release_gate("supported", sample) == "hold"
+assert release_gate("unsupported", sample) == "blocked"
+```
 
 ------------------------------------------------------------------------
 
@@ -1293,19 +1299,12 @@ The exact sequence depends on support constraints.
 
 ## 73. Visualize
 
-``` text
-App v5
- |
- +-- redis-client 6.x
- |
- +-- JSON
- |    +-- schema v3
- |
- +-- Search
-      +-- idx:product:v2
-```
-
-This makes change impact clearer.
+| Dependency of application v5 | Verify before rollout |
+| --- | --- |
+| Framework and Redis client | Exact builds, TLS trust, protocol and parser |
+| JSON schema v3 | Old and new readers decode the required paths |
+| Search index idx:product:v2 | Expected prefix, aliases, field types and result IDs |
+| Recovery target | Compatible capabilities, restored data and application checks |
 
 ------------------------------------------------------------------------
 
@@ -1421,9 +1420,7 @@ Validate application/Search compatibility tests detect it.
 
 ## 82. Search Index Missing
 
-Remove only an isolated lab Search index.
-
-Validate health checks detect functional failure.
+Use a test configuration referencing a reserved, confirmed absent index name. Verify the application detects the missing dependency even while GET succeeds. Restore the configuration and repeat section 21. Keep the baseline index intact.
 
 ------------------------------------------------------------------------
 
@@ -1451,9 +1448,7 @@ Show why capability queries must also be executed.
 
 ## 85. ACL Missing Command
 
-Remove an advanced command permission from a lab-only principal.
-
-Validate least-privilege troubleshooting.
+Use a preconfigured lab-only identity allowed to read the fixture but denied FT.SEARCH. Require a successful permitted read and a permission error on the query. Compare with the authorized reader on the same endpoint. Never broaden the production role for this test.
 
 ------------------------------------------------------------------------
 
@@ -1482,32 +1477,18 @@ Validate the point-of-no-return gate.
 
 ## 88. Common Problems
 
-  -----------------------------------------------------------------------
-  Symptom                             Investigate
-  ----------------------------------- -----------------------------------
-  unknown command                     capability, endpoint, server
-                                      version
-
-  client parse failure                client version, response
-                                      assumptions
-
-  JSON works but Search fails         Search capability/index/schema
-
-  Search data missing                 prefix, index state, migration
-
-  vector query fails                  dimension/type/index/model
-
-  restore keys exist but app fails    capability/index/client validation
-
-  upgrade increases P99               version regression, config,
-                                      capacity
-
-  ACL denies advanced command         command categories/permissions
-
-  DR app fails                        target capability/version parity
-
-  rollback blocked                    data/config format, support policy
-  -----------------------------------------------------------------------
+| Symptom | Investigate |
+| --- | --- |
+| Unknown command | Endpoint, database version and enabled capability |
+| Client parse failure | SDK, protocol and reply shape |
+| JSON succeeds but Search fails | Search availability, permission, index and dialect |
+| Missing search hits | Prefix, JSONPath, backfill and indexing failures |
+| Vector query failure | Blob size, dimension, type, metric and model |
+| Restored keys with application failure | Missing configuration, groups, libraries and indexes |
+| Higher P99 after upgrade | Workload, client, configuration and resource pressure |
+| Permission denial | Authenticated identity, command and key scope |
+| DR application failure | Target parity, trust chain and routing |
+| Blocked rollback | Data format, incompatible writes and supported recovery path |
 
 ------------------------------------------------------------------------
 
@@ -1718,52 +1699,52 @@ Approval:
 
 ## 100. Inventory
 
--   [ ] applications inventoried;
--   [ ] clients/frameworks inventoried;
--   [ ] commands/data structures inventoried;
--   [ ] advanced capabilities inventoried;
--   [ ] owners assigned;
+-   [ ] applications inventoried.
+-   [ ] clients/frameworks inventoried.
+-   [ ] commands/data structures inventoried.
+-   [ ] advanced capabilities inventoried.
+-   [ ] owners assigned.
 -   [ ] criticality defined.
 
 ## 101. Compatibility
 
--   [ ] official support matrix reviewed;
--   [ ] application/client/server matrix documented;
--   [ ] unsupported combinations blocked;
--   [ ] schema/model dependencies documented;
--   [ ] mixed-version states reviewed;
+-   [ ] official support matrix reviewed.
+-   [ ] application/client/server matrix documented.
+-   [ ] unsupported combinations blocked.
+-   [ ] schema/model dependencies documented.
+-   [ ] mixed-version states reviewed.
 -   [ ] deprecations tracked.
 
 ## 102. Functional
 
--   [ ] core commands tested;
--   [ ] Streams tested where used;
--   [ ] JSON tested where used;
--   [ ] Search tested where used;
--   [ ] Vector tested where used;
--   [ ] scripts/functions tested where used;
+-   [ ] core commands tested.
+-   [ ] Streams tested where used.
+-   [ ] JSON tested where used.
+-   [ ] Search tested where used.
+-   [ ] Vector tested where used.
+-   [ ] scripts/functions tested where used.
 -   [ ] ACL/TLS/auth tested.
 
 ## 103. Resilience
 
--   [ ] persistence contract defined;
--   [ ] backup tested;
--   [ ] restore tested;
--   [ ] capability behavior tested after restore;
--   [ ] failover tested;
--   [ ] DR parity validated;
+-   [ ] persistence contract defined.
+-   [ ] backup tested.
+-   [ ] restore tested.
+-   [ ] capability behavior tested after restore.
+-   [ ] failover tested.
+-   [ ] DR parity validated.
 -   [ ] migration portability validated.
 
 ## 104. Change Management
 
--   [ ] pre-upgrade baseline recorded;
--   [ ] post-upgrade regression completed;
--   [ ] client regression completed;
--   [ ] performance comparison completed;
--   [ ] rollback documented;
--   [ ] point of no return documented;
--   [ ] canary defined;
--   [ ] eight runbooks reviewed;
+-   [ ] pre-upgrade baseline recorded.
+-   [ ] post-upgrade regression completed.
+-   [ ] client regression completed.
+-   [ ] performance comparison completed.
+-   [ ] rollback documented.
+-   [ ] point of no return documented.
+-   [ ] canary defined.
+-   [ ] eight runbooks reviewed.
 -   [ ] ten failure scenarios completed.
 
 ------------------------------------------------------------------------
@@ -1842,32 +1823,9 @@ Approval:
 
 # 107. Cleanup
 
-List Chapter 59 lab keys:
+Stop writers and consumers. Restore the original test routing, ACLs and feature flags. Recheck the disposable database identity, creation log and exclusive ownership. Inspect the physical index with FT.INFO and verify its schema, prefix and lack of external dependencies. Skip uncreated objects. Stop on unexpected state.
 
-``` bash
-redis-cli --scan --pattern 'tutorial:chapter59:*'
-```
-
-Review matches and remove only confirmed disposable keys with `UNLINK`.
-
-Remove isolated lab indexes using the exact safe index-drop syntax
-supported by the deployed version.
-
-Remove:
-
-``` text
-temporary test principals
-temporary ACL changes
-temporary feature flags
-temporary dashboards
-temporary test indexes
-synthetic compatibility data
-```
-
-Restore all lab-only permission changes.
-
-Never use `FLUSHDB` or `FLUSHALL` against a shared or production
-database.
+For the confirmed run-owned index, use `FT.DROPINDEX idx:tutorial:chapter59:profile` without `DD` to keep source keys. Require OK and verify the index is gone. Compare the string, JSON and stream against the recorded checkpoint. Confirm no consumer still needs the group or pending work. Only then issue `UNLINK` separately for each verified run-owned key, using its exact name from the manifest. Expect one removal for each. Confirm absence, revoke temporary identities and remove temporary dashboards. Retain sanitized test evidence.
 
 ------------------------------------------------------------------------
 
@@ -1918,34 +1876,21 @@ database.
 
 # 109. References
 
-Validate capability names, availability, upgrade paths, compatibility,
-backup/restore behavior, and deprecation status against the exact
-deployed Redis/Redis Enterprise version and current official Redis
-documentation.
+Use version-specific release notes and verify the exact deployment against these Redis references.
 
-Recommended documentation areas:
-
--   Redis Enterprise release notes
--   Redis Enterprise upgrade documentation
--   Redis compatibility and support matrices
--   Redis commands
--   Redis JSON
--   Redis Query Engine / Search
--   Redis Vector Search
--   Redis Streams
--   Redis scripting/functions
--   Redis ACL
--   Redis Enterprise backup/restore
--   Redis Enterprise Active-Active
--   Redis Enterprise migration guidance
--   Redis client documentation and release notes
+- **Lifecycle** — [Database capability defaults](https://redis.io/docs/latest/operate/rs/installing-upgrading/modules/) · [Module lifecycle](https://redis.io/docs/latest/operate/rs/installing-upgrading/modules-lifecycle/) · [Redis Software lifecycle](https://redis.io/docs/latest/operate/rs/installing-upgrading/product-lifecycle/)
+- **Upgrades** — [Supported upgrade paths](https://redis.io/docs/latest/operate/rs/references/upgrade-paths/) · [Cluster upgrade](https://redis.io/docs/latest/operate/rs/installing-upgrading/upgrading/upgrade-cluster/) · [Database upgrade](https://redis.io/docs/latest/operate/rs/installing-upgrading/upgrading/upgrade-database/) · [Active-Active upgrade](https://redis.io/docs/latest/operate/rs/installing-upgrading/upgrading/upgrade-active-active/)
+- **Data recovery and removal** — [Import and restore](https://redis.io/docs/latest/operate/rs/databases/import-export/import-data/) · [FT.DROPINDEX](https://redis.io/docs/latest/commands/ft.dropindex/) · [UNLINK](https://redis.io/docs/latest/commands/unlink/)
+- **Strings and JSON** — [SET](https://redis.io/docs/latest/commands/set/) · [GET](https://redis.io/docs/latest/commands/get/) · [JSON.SET](https://redis.io/docs/latest/commands/json.set/) · [JSON.GET](https://redis.io/docs/latest/commands/json.get/)
+- **Search** — [FT.CREATE](https://redis.io/docs/latest/commands/ft.create/) · [FT.INFO](https://redis.io/docs/latest/commands/ft.info/) · [FT.SEARCH](https://redis.io/docs/latest/commands/ft.search/)
+- **Streams** — [XADD](https://redis.io/docs/latest/commands/xadd/) · [XGROUP CREATE](https://redis.io/docs/latest/commands/xgroup-create/) · [XREADGROUP](https://redis.io/docs/latest/commands/xreadgroup/) · [XPENDING](https://redis.io/docs/latest/commands/xpending/) · [XAUTOCLAIM](https://redis.io/docs/latest/commands/xautoclaim/) · [XACK](https://redis.io/docs/latest/commands/xack/) · [XRANGE](https://redis.io/docs/latest/commands/xrange/) · [XINFO GROUPS](https://redis.io/docs/latest/commands/xinfo-groups/)
+- **Transactions and programmability** — [Transactions](https://redis.io/docs/latest/develop/using-commands/transactions/) · [WATCH](https://redis.io/docs/latest/commands/watch/) · [MULTI](https://redis.io/docs/latest/commands/multi/) · [EXEC](https://redis.io/docs/latest/commands/exec/) · [EVALSHA](https://redis.io/docs/latest/commands/evalsha/) · [Redis functions](https://redis.io/docs/latest/develop/programmability/functions-intro/)
 
 ------------------------------------------------------------------------
 
 # Next Chapter
 
-**Chapter 60 --- Redis Enterprise Auto Tiering / Flex Architecture &
-Operations**
+[Chapter 60 — Redis Enterprise Auto Tiering / Flex Architecture & Operations](60-redis-enterprise-auto-tiering-flex-architecture-operations.md)
 
 Chapter 60 will cover RAM/flash tiering architecture, hot/cold data
 behavior, working-set engineering, flash storage requirements, latency

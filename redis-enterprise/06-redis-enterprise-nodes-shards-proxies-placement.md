@@ -1,7 +1,10 @@
-# Chapter 06 --- Redis Enterprise Nodes, Shards, Proxies & Placement
+# Chapter 06 — Redis Enterprise Nodes, Shards, Proxies & Placement
 
-**Status:** Canonical\
+[← Previous · 05](05-redis-enterprise-databases-endpoints-configuration.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 07 →](07-hash-slots-key-distribution-sharding-internals.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
+**Part:** Part 1 — Foundations & Architecture\
 **Level:** Foundation → Production Administration\
 **Audience:** Redis Administrators, SREs, DBREs, Platform Engineers\
 **Lab type:** Topology inspection, shard/proxy placement mapping,
@@ -10,7 +13,7 @@ troubleshooting, and production acceptance
 
 ------------------------------------------------------------------------
 
-# 1. Objective
+## 1. Objective
 
 A Redis Enterprise database is distributed across cluster
 infrastructure.
@@ -32,6 +35,8 @@ Does the cluster have enough spare capacity to recover?
 
 This chapter builds the topology model required to answer those
 questions.
+
+**Validation scope (2026-12-22):** Static documentation review for self-managed Redis Software, standard non-Active-Active databases. The examples describe normal stable topology; verify platform and engine releases, actual placement, database mode, quorum and permissions. Labs use read-only inspection and offline synthetic data; failures and maintenance are tabletop exercises. No live Redis Software cluster was used. Cloud, Kubernetes, Flex/Auto Tiering and Active-Active have deployment-specific behavior.
 
 By the end, you should be able to:
 
@@ -59,7 +64,7 @@ By the end, you should be able to:
 
 ## 2. Cluster Nodes
 
-A Redis Enterprise cluster contains multiple nodes.
+A Redis Software cluster contains one or more nodes; a single-node deployment is suitable for limited training but cannot provide ordinary intra-cluster replica HA.
 
 Conceptually:
 
@@ -85,6 +90,9 @@ to the cluster.
 
 Database components are placed across these nodes.
 
+
+A production cluster is generally recommended to have an odd number of nodes, at least three. The management control plane uses **node-based majority quorum**, independent of primary/replica data placement. With N voting members, a majority requires floor(N/2)+1 reachable members: 3 nodes need 2, 4 need 3, and 5 need 3. This simplified calculation assumes all configured members take part; verify actual membership/reachability and supported topology. A surviving shard/replica without cluster quorum does not guarantee database recovery. A quorum-only node can contribute to the control plane without hosting data shards; do not count it as a spare data destination.
+
 ------------------------------------------------------------------------
 
 ## 3. Nodes Are Shared Infrastructure
@@ -99,7 +107,7 @@ Node 1
 +-- DB-A Primary Shard 1
 +-- DB-B Replica Shard 2
 +-- DB-C Primary Shard 1
-+-- Proxy processes
++-- Node proxy and platform services
 ```
 
 Therefore, troubleshooting a node requires understanding all workloads
@@ -110,6 +118,9 @@ overloaded.
 
 Likewise, a database can appear healthy overall while one node is under
 pressure.
+
+
+The node hosts cluster services, shard processes and a multithreaded proxy. Cluster primary/secondary roles shown for nodes concern management coordination, not the master/slave role of an individual database shard. A secondary cluster node can host primary database shards. Monitor platform processes, proxy threads and shard main-thread CPU separately.
 
 ------------------------------------------------------------------------
 
@@ -135,6 +146,9 @@ The database's keys are distributed among the primary shards.
 Sharding allows a database to use multiple execution resources and
 distribute dataset capacity.
 
+
+Each primary shard owns a subset of hash slots under the database's hashing policy. Its corresponding replica carries the same partition, not additional unique data capacity. An unsharded database has one primary. The BDB API shards_count is the number of primary shards, whereas node shard counts include primary and replica processes and potentially several databases. A four-primary replicated example normally has eight shard processes. This example is not an instruction to create eight shards under a trial license: check RAM/flash shard quotas, current usage and node limits.
+
 ------------------------------------------------------------------------
 
 ## 5. Primary Shard
@@ -153,6 +167,9 @@ Key C -> Primary Shard 3
 The application normally does not select a shard directly.
 
 Redis Enterprise routes requests appropriately.
+
+
+The primary accepts the normal read/write workload for its slot range. One key is processed by one primary; adding primaries does not divide a single hot key into multiple independently processed keys. With OSS Cluster API disabled, the proxy routes client traffic; with it enabled, a cluster-aware client discovers supported endpoint/slot assignments. Avoid direct internal shard addresses.
 
 ------------------------------------------------------------------------
 
@@ -182,6 +199,9 @@ Database
 ```
 
 Replication increases availability but also consumes capacity.
+
+
+Standard intra-cluster database replication is asynchronous and normally creates one replica for each primary. Replicas support failover, not an automatic read-scaling tier. Acknowledged writes can be lost during certain failure scenarios; replication does not replace backups or tested RPO/RTO. Budget approximately twice the dataset footprint with one replica before additional overhead, as discussed in [Chapter 05, Section 18](05-redis-enterprise-databases-endpoints-configuration.md#18-database-memory-is-explicitly-managed).
 
 ------------------------------------------------------------------------
 
@@ -221,33 +241,21 @@ performance troubleshooting
 rebalancing
 ```
 
+
+Placement is managed by Redis Software. Dense policy packs database shards onto fewer eligible nodes; sparse spreads them across more nodes. Dense is the cluster default for new databases unless changed. Current guidance favors dense for RAM-only standard proxy databases and sparse for OSS Cluster API or Auto Tiering workloads; validate the setting against your release and actual workload. Neither policy supersedes primary/replica separation, memory reservation, storage eligibility and rack-zone constraints. License counts, shard limits, and eligibility may constrain placement. Do not rebalance solely because counts differ.
+
 ------------------------------------------------------------------------
 
 ## 8. Primary and Replica Separation
 
-For high availability, a primary and its replica should not share the
-same failure domain where avoidable.
-
-Bad conceptual placement:
+In a standard replicated Redis Software database, the product places a primary and its corresponding replica on **different nodes**. Same-node placement below is a hypothetical unsafe comparison, not a supported intended topology:
 
 ``` text
-Node 1
-|
-+-- Primary 1
-+-- Replica 1
+Unsafe hypothetical: Node 1 holds P1 and its corresponding R1
+Supported pair:      Node 1 holds P1; Node 2 holds R1
 ```
 
-If Node 1 fails, both copies are lost simultaneously.
-
-Better:
-
-``` text
-Node 1 -> Primary 1
-Node 2 -> Replica 1
-```
-
-Failure-domain awareness can extend beyond nodes to racks or
-availability zones.
+Different nodes are necessary but not sufficient for protection against rack, host, power, zone or regional loss. A simultaneous failure of nodes containing both copies can make a partition unavailable; copies may still be recoverable from durable storage but must not be presumed available. If inspection suggests same-node or missing pairs, verify database UID, assigned slots, timestamp, transition state and mapping before escalating; don't manually move shards to repair an apparent worksheet mismatch. Rack-zone awareness must be configured and verified for failure domains beyond the node.
 
 ------------------------------------------------------------------------
 
@@ -270,41 +278,18 @@ host group
 If both primary and replica reside in the same failure domain,
 replication may not protect against that domain's failure.
 
+
+Several logical nodes on one physical host, rack, power circuit or zone can fail together. Failure-domain analysis must cover both control-plane majority and data-plane availability: at least one healthy copy of every required partition plus reachable endpoint/proxy, capacity and usable network. A two-zone 2+2 four-node example cannot keep a three-node majority after loss of either two-node zone even if each shard pair spans zones.
+
 ------------------------------------------------------------------------
 
 ## 10. Rack / Zone Awareness
 
-Redis Enterprise can use placement information to improve separation
-across failure domains when appropriately configured.
+Enable rack-zone awareness only using the release-supported cluster procedure, with verified rack IDs corresponding to real infrastructure failure domains. Redis Software uses rack-zone IDs to separate matching primary/replica shards and associated endpoints; it also constrains movement, recovery, and maintenance. Do not infer rack awareness from node names alone.
 
-Conceptually:
+Illustrative five-node distribution across three independent zones: A has 2, B has 2, C has 1. Majority is 3; loss of any one zone leaves at least 3 members. Every required shard pair and endpoint must also span zones and the surviving nodes must have placement capacity. This arithmetic is necessary but not sufficient: loss of a zone can leave no eligible destination in a different domain for some recreated replica. Verify actual quorum, host mapping, storage type, rack-zone settings and replica HA. The two-AZ/two-copies pattern by itself does not guarantee zone-level availability.
 
-``` text
-AZ-A
-  Node 1
-  Node 2
-
-AZ-B
-  Node 3
-  Node 4
-```
-
-Desired:
-
-``` text
-Primary 1 -> AZ-A
-Replica 1 -> AZ-B
-```
-
-rather than:
-
-``` text
-Primary 1 -> AZ-A
-Replica 1 -> AZ-A
-```
-
-Exact rack/zone configuration is deployment-specific and must be
-validated against the deployed Redis Enterprise release.
+Do not change rack IDs, enable rack awareness, or move shards during the lab. Plan architecture transitions with platform owner and release-specific documentation.
 
 ------------------------------------------------------------------------
 
@@ -334,6 +319,9 @@ Proxy
 The proxy provides abstraction between clients and physical shard
 placement.
 
+
+Redis Software normally runs one multithreaded proxy process on each node. The database's endpoint proxy policy determines which proxies are active/bound (single, all primary-shard nodes, or all nodes). An active endpoint need not be colocated with a primary. More bindings can reduce cross-node hops and distribute traffic but add connections and resource load. Check endpoint policy and actual bound listeners rather than counting every proxy process as an active endpoint.
+
 ------------------------------------------------------------------------
 
 ## 12. Why Clients Should Not Track Shard Locations
@@ -351,106 +339,80 @@ cluster changes
 Applications should use the supported database connectivity model rather
 than hard-coding internal shard locations.
 
+
+In normal proxy mode use the supported FQDN/port and certificate identity; in OSS Cluster API mode use a supported cluster-aware client, reachable advertised endpoints and TLS identity checks for connections and redirects. Follow approved DNS/reconnect behavior and bounded retry policy; failover can interrupt existing connections. Cluster manager UI/API uses a separate identity and endpoint.
+
 ------------------------------------------------------------------------
 
 # Part 6 --- Topology Inspection
 
 ## 13. Start With Cluster Status
 
-On an authorized administration host:
+On an authorized self-managed Redis Software node, read the current cluster snapshot:
 
 ``` bash
 rladmin status
 ```
 
-Review:
-
-``` text
-nodes
-databases
-shards
-alerts/warnings
-```
-
-The exact output depends on product release.
+Record timestamp, cluster identity, roles/node health, database statuses, endpoint bindings and shard states. The node ROLE column is the management-plane role; shard ROLE is the data-plane role. Verify that cluster quorum and database redundancy are healthy; an OK status is not an end-to-end application SLO check. For output scope and available options consult the deployed release reference.
 
 ------------------------------------------------------------------------
 
 ## 14. Inspect Nodes
 
-Where supported:
+Use the documented status and configuration commands:
 
 ``` bash
+rladmin status nodes
 rladmin info node
 ```
 
-Capture:
-
-``` text
-node ID
-address
-status
-rack/zone metadata if exposed
-resource information
-```
+Status includes node IDs, addresses, roles, shard counts, cores, free/provisional RAM, rack metadata where applicable and status. The info command shows node configuration; it is not a CPU or memory time series. Use current platform monitoring for utilization. Identify quorum-only or maintenance nodes and node shard limits before modeling eligible destinations.
 
 ------------------------------------------------------------------------
 
 ## 15. Inspect Databases
 
+Use status to read identity, configuration summary and endpoints:
+
 ``` bash
-rladmin info db
+rladmin status databases
 ```
 
-Identify:
-
+For one confirmed database UID, the documented command is illustrated below; replace 17 with the target UID already verified against cluster identity:
 ``` text
-database ID
-database name
-shard count
-replication
-status
-endpoint
+rladmin info db db:17
 ```
+Record name, UID, primary count, replica configuration, placement policy, endpoint status and quota. Use UI and approved API projection where status/info lacks fields. Never infer configured replica HA solely from replica rows.
 
 ------------------------------------------------------------------------
 
 ## 16. Inspect Shards
 
+Use the supported status subcommand rather than the unsupported rladmin info shard:
+
 ``` bash
-rladmin info shard
+rladmin status shards
 ```
 
-Capture:
-
+For a confirmed target database (illustrative UID 17):
 ``` text
-shard ID
-database
-role
-node
-status
+rladmin status shards db db:17
 ```
-
-Build the physical topology rather than reading each line independently.
+Map database ID, shard ID, node, role, slots, used memory and status. The legacy master/slave terms in output mean primary/replica shard. Pair by database ID and stable assigned slot partition, not numeric shard ID or list order. Compare with current synchronization/placement and avoid interpreting a transient reshard or failover snapshot as steady state.
 
 ------------------------------------------------------------------------
 
 ## 17. Inspect Proxies
 
-Where supported:
+Read proxy configuration and actual endpoint bindings separately:
 
 ``` bash
-rladmin info proxy
+rladmin info proxy all
+rladmin status endpoints
 ```
 
-Capture:
-
-``` text
-proxy
-node
-status
-database relationship where exposed
-```
+Proxy ID identifies its node; correlate endpoint table database UID, endpoint role, node, listener and status. A proxy process may be passive for this database. Review per-proxy connections, CPU/threads, network, TLS and application latency metrics before a conclusion.
 
 ------------------------------------------------------------------------
 
@@ -458,73 +420,45 @@ database relationship where exposed
 
 ## 18. Read-Only API Workflow
 
-Conceptual resources can include:
+Use the approved, TLS-verified read-only management helper from [Chapter 05, Section 54](05-redis-enterprise-databases-endpoints-configuration.md#54-api-safety). It permits only documented GET resources, prompts for the separate management password, checks HTTP status, validates a selected database UID and projects only approved scalar fields. Confirm test cluster identity and role before use; it is not appropriate to reuse data-plane credentials. Raw database/cluster JSON may include credentials. No configuration or management action calls are needed.
 
-``` text
-/v1/nodes
-/v1/bdbs
-/v1/shards
-/v1/proxies
-```
-
-Use:
-
-``` text
-GET
-approved credentials
-TLS verification
-read-only inspection
-```
-
-during the lab.
+The relevant resources are GET /v1/nodes, /v1/bdbs/{uid}, /v1/shards and /v1/proxies; the /v1/shards projection filters by the target BDB UID. Cluster-wide inventory requires the appropriate read role. Missing or stale fields are unknown; compare results with GUI/status and timestamp before making a placement decision.
 
 ------------------------------------------------------------------------
 
 ## 19. Nodes
 
-Conceptual:
+With the Chapter 05 helper set up in the approved test management session:
 
 ``` bash
-curl \
-  --cacert /path/to/ca.pem \
-  -u '<admin-user>:<admin-password>' \
-  https://<cluster-manager>:9443/v1/nodes
+api_inspect nodes
 ```
 
-Use secure secret handling in real environments.
+The projection uses node UID, name, status and shard_count if exposed. Map to the node status rack/provisional RAM tables and platform monitoring. The count is total shard processes, not database-specific or primary-only. Do not log raw topology or hidden fields.
 
 ------------------------------------------------------------------------
 
 ## 20. Shards
 
-Conceptual:
+For the confirmed target database UID:
 
 ``` bash
-curl \
-  --cacert /path/to/ca.pem \
-  -u '<admin-user>:<admin-password>' \
-  https://<cluster-manager>:9443/v1/shards
+api_inspect shards
 ```
 
-Filter for the target database using fields supported by your release.
+The filtered projection includes shard UID, bdb_uid, node_uid, role, assigned_slots, status, detailed_status and report_timestamp. Validate grouping and freshness; master/slave are primary/replica. New, missing or trimming slots during redistribution require investigation rather than automated corrective actions. For synchronization details use the documented UI/API/metrics under approval.
 
 ------------------------------------------------------------------------
 
 ## 21. Proxies
 
-Conceptual:
+Inspect the projected proxy configuration:
 
 ``` bash
-curl \
-  --cacert /path/to/ca.pem \
-  -u '<admin-user>:<admin-password>' \
-  https://<cluster-manager>:9443/v1/proxies
+api_inspect proxies
 ```
 
-The API field names can change between releases.
-
-Do not hard-code tutorial field assumptions into production automation
-without validating the API schema.
+Join proxy UID to the node inventory. The proxy API result alone does not establish a database endpoint binding or utilization. Use the endpoint status table and monitored connections/thread usage to establish the path; validate field availability from release documentation.
 
 ------------------------------------------------------------------------
 
@@ -572,6 +506,9 @@ P4 Node4 ---- R4 Node2
 
 This immediately exposes the failure relationships.
 
+
+This is an illustrative four-data-node map, not a recommendation to deploy an even-sized cluster. Assuming four voting nodes, three must remain reachable for quorum. Assign failure domains and identify endpoint bindings separately. With one replica per primary, there are 8 shard processes. If Node 2 disappears, P2 may promote its R2 on Node 4 and P4 loses R4; both partitions then have one surviving copy each. Check quorum, synchronization, proxy failover, capacity and eventual replica recreation before declaring recovery.
+
 ------------------------------------------------------------------------
 
 # Part 9 --- Shard Density
@@ -593,6 +530,9 @@ Node 4 = 8 shards
 This appears balanced by count.
 
 But count alone is not enough.
+
+
+Report cluster-wide node totals separately from target-database counts (primary, replica, total). The status SHARDS column can show count/limit; node `PROVISIONAL_RAM` reflects placement capacity, not simply physical free RAM. A zero shard count can be intentional for a quorum-only node. Dense placement can be valid; sparse can spread traffic at extra hops. Check licensed RAM/flash shard limits and node maximum shard/listener capacity.
 
 ------------------------------------------------------------------------
 
@@ -626,6 +566,9 @@ persistence activity
 Balance must be evaluated by workload and resources, not only shard
 count.
 
+
+Compare same observation window, CPU denominator (host capacity vs shard main thread), role, shard dataset/size, operations/s, response bytes, client latency and background activity. A normalized busy main thread can saturate while aggregate host CPU is low on many cores. Use node and per-process metrics, not a mean alone.
+
 ------------------------------------------------------------------------
 
 # Part 10 --- Shard-Level Workload
@@ -653,6 +596,9 @@ Shard 1 is saturated.
 
 This is why shard-level observability matters.
 
+
+The arithmetic mean is (95 + 25 + 20 + 20)/4 = 40% of the per-shard CPU unit for this synthetic example. It is not equivalent to node CPU or necessarily the dashboard's database metric. Check maximum and distribution, per-primary main-thread utilization, p95/p99/errors and sustained load; 95% may indicate saturation only when interpreted with its actual metric and workload latency.
+
 ------------------------------------------------------------------------
 
 ## 26. Common Causes of Shard Skew
@@ -671,6 +617,9 @@ different command complexity
 Do not automatically add nodes.
 
 First determine whether workload can actually distribute.
+
+
+Separate count skew (uneven keys), size skew (bytes), and access/command skew (ops, CPU, response sizes). Hash tags colocate keys and can create hot partitions. Equal key counts do not imply equal load. Use bounded diagnostics and existing metrics; do not run full collection reads, KEYS *, broad scans or arbitrary DEBUG/MONITOR on an incident cluster.
 
 ------------------------------------------------------------------------
 
@@ -691,6 +640,9 @@ shard density
 
 The bottleneck may differ by workload.
 
+
+Assess database quota, reserved capacity per node, minimum node resources, licensed shard type/limit, node shard/listener limits, persistence/flash free space and failure-domain eligibility. Cluster-wide free capacity is not sufficient if no eligible node can host a specific shard; model placement and recovery independently.
+
 ------------------------------------------------------------------------
 
 ## 28. CPU Capacity
@@ -708,6 +660,9 @@ background operations
 ```
 
 One node can be CPU constrained while cluster average remains moderate.
+
+
+Redis command execution on a shard is predominantly single-main-thread for typical core commands; I/O, background work, modules and proxy threads can use other cores. Adding vCPU or nodes may not resolve saturation of a single shard main thread. Distinguish CPU percent of one thread from percent of total host or allocated cores; track steal/container limits where relevant.
 
 ------------------------------------------------------------------------
 
@@ -731,6 +686,9 @@ temporary movement
 A cluster that is nearly full may have difficulty recovering gracefully
 from a node failure.
 
+
+Redis Software database quota includes primary and replica footprints, while node free RAM/RSS, fragmentation, reserved memory, replication buffers, persistence copy-on-write, and platform processes are separate considerations. `rladmin status nodes` distinguishes OS FREE_RAM, provisioning PROVISIONAL_RAM and overbooking depth. A quorum-only/maintenance node or node at shard limit may expose zero provisioning capacity even when OS RAM is free. For Auto Tiering, budget RAM and flash, I/O and shard type. Do not double-count replicated usage.
+
 ------------------------------------------------------------------------
 
 ## 30. Network Capacity
@@ -749,6 +707,9 @@ cross-node routing
 
 Large values can create network pressure even when command rate is
 modest.
+
+
+Capacity must also support recovery traffic and client redirection/reconnection. Check bandwidth, utilization, packets/errors/drops, proxy connections and replication synchronization; use a bounded peak/failure window and distinguish rates (bytes/s vs counters). Test network and disk budgets for resharding and replica rebuild in addition to steady state.
 
 ------------------------------------------------------------------------
 
@@ -780,18 +741,29 @@ may look efficient.
 But after one node fails, remaining nodes may not have enough capacity
 to absorb recovery workload safely.
 
+
+At uniform 90% utilization on four equally sized data nodes of capacity C, workload requiring 3.6C cannot fit in three surviving nodes (3C) if the original resource demand must be restored; 120% aggregate required before rebuild overhead. This is an illustrative conserved-capacity model, not a prediction of observed post-failure usage (failed replicas temporarily reduce physical use). CPU, RAM, disk and network differ; consider demand shifts after promotion and replica recreation.
+
 ------------------------------------------------------------------------
 
 ## 32. N+1 Thinking
 
-A simple resilience question:
+N+1 is a capacity/failure scenario, not just a node-count target. For equal eligible data nodes, a simplified headroom bound is:
 
-> Can the cluster continue safely if one node is unavailable?
+``` text
+N active data nodes, each usable capacity C
+Measured peak demand D including desired replica restoration
+One node lost: available capacity = (N - 1) × C
+Require D + rebuild/headroom allowance <= (N - 1) × C
 
-For critical systems, evaluate the actual failure model rather than
-relying on a generic percentage.
+Example: 4 nodes × 64 GiB usable shard capacity = 256 GiB
+Measured/forecast peak demand for primary + replica data accounting = 160 GiB
+One lost: 192 GiB usable across survivors
+Assume 16 GiB additional recovery budget: 176 / 192 = 91.7%
+Residual = 16 GiB before any additional unmodeled overhead
+```
 
-Capacity planning later in the course develops this more rigorously.
+The numbers are illustrative, not a vendor-prescribed threshold. "Usable capacity" here is after other reserved node overhead and must not count the same bytes twice. A conservative target might require substantially more headroom. The 176 GiB model is only a necessary aggregate check: next verify each lost shard can be placed on an eligible node in another failure domain, with shard/listener limits, license, CPU, disk and network budget. Exclude quorum-only or maintenance nodes from eligible data capacity. Control-plane majority is a separate check. For zone loss, remove the entire relevant domain, not just one node.
 
 ------------------------------------------------------------------------
 
@@ -799,33 +771,19 @@ Capacity planning later in the course develops this more rigorously.
 
 ## 33. Failure Sequence
 
-Conceptually:
+Illustrative standard replicated database node-loss sequence:
 
 ``` text
-Node fails
-   |
-   v
-Primary/replica availability changes
-   |
-   v
-HA mechanisms react
-   |
-   v
-Traffic continues/re-routes where possible
-   |
-   v
-Redundancy is restored
+Failure detected -> check control-plane quorum
+  -> eligible synchronized replica can promote if primary lost
+  -> endpoint bindings/routing adjusted as needed
+  -> clients reconnect/observe write ambiguity
+  -> serving data may now have reduced redundancy
+  -> replica HA may provision/synchronize a new replica
+  -> verify restored redundancy, placement and SLO
 ```
 
-Exact behavior depends on:
-
-``` text
-database replication
-cluster health
-placement
-available capacity
-failure-domain configuration
-```
+Actual behavior depends on cluster majority, replication, failure detection, replica eligibility/sync, endpoint policy and client behavior. Losing both copies of a partition or losing quorum may require formal recovery rather than ordinary failover. Asynchronous replication permits data loss; no zero-downtime or zero-RPO promise. Check whether the service responds, whether required data is intact, and whether protection has returned as distinct gates.
 
 ------------------------------------------------------------------------
 
@@ -847,6 +805,9 @@ reduced protection.
 
 Operational work is not complete merely because the application
 recovered.
+
+
+Automatic replica recreation on another eligible node depends on replica HA being enabled at both cluster and database level, rack/placement, capacity, and grace/cooldown periods. Current standard self-managed documentation describes default 10-minute grace, one-hour cluster cooldown and two-hour database cooldown; these are configuration defaults, not deadlines or guaranteed restoration. Verify actual release/configuration with `rladmin info cluster` and the target database settings. Check alerts and synchronization; never reduce grace/cooldown or trigger extra failovers to force a recovery without an approved procedure.
 
 ------------------------------------------------------------------------
 
@@ -872,6 +833,9 @@ Do not begin maintenance from only:
 node CPU looks low
 ```
 
+
+Use maintenance mode according to the exact version's documented procedure and organizational change controls. It prevents new shard/endpoint placement on the target node and migrates existing components where capacity permits. Activation success alone is not permission to take the server offline: verify all required shards and endpoints have moved, redundancy and majority remain available. If a node is permanently quorum-only, do not reset it as though it were a temporary maintenance node.
+
 ------------------------------------------------------------------------
 
 ## 36. Maintenance Precheck
@@ -893,6 +857,9 @@ active incidents
 
 If the cluster is already degraded, routine maintenance may increase
 risk.
+
+
+Map remaining actual voting membership after all current and proposed offline nodes, not just the current command's precheck. Document any already-degraded replica, pending action, reshard, synchronization, backup/maintenance conflict, licensing, rack placement and provisioning headroom. Stop routine maintenance if any required gate is unknown/unhealthy; one node at a time unless an explicitly validated plan permits more. Never take a majority offline together.
 
 ------------------------------------------------------------------------
 
@@ -921,217 +888,239 @@ You will:
 
 No destructive node operation is required.
 
+
+Use an authorized **test** Redis Software cluster and one identified standard replicated training database for read-only status/configuration, TLS-verified REST and metrics. If you have no cluster or license, complete the synthetic jq exercise and tabletop examples; mark live inspections skipped. Four-primary examples are synthetic; the trial may permit only four total shard processes including replicas. No node restart, failover, migration, maintenance-mode change, routing change, or writes are permitted in this lab. Use Bash, approved rladmin access on a cluster node, and jq/curl for API/offline analysis; never obtain higher privileges just to finish the lab.
+
 ------------------------------------------------------------------------
 
 ## 38. Lab 1 --- Cluster Status
+
+Only in the authorized test management session:
 
 ``` bash
 rladmin status
 ```
 
-Record:
-
-``` text
-Cluster:
-Node count:
-Database count:
-Shard count:
-Warnings:
-```
+Record exact cluster identity, timestamp and platform version, total voting nodes and reachable members, database count, role/status, endpoint bindings, and shard counts. Determine whether the observed snapshot is stable. If quorum or redundancy is degraded or a topology change is in progress, do not continue with change scenarios; record findings and keep the exercise read-only.
 
 ------------------------------------------------------------------------
 
 ## 39. Lab 2 --- Node Inventory
 
+Inspect node status and configuration:
+
 ``` bash
+rladmin status nodes
 rladmin info node
 ```
 
-Build:
+Use the UI/infrastructure inventory for real failure-domain mapping; do not infer physical location from hostname. Complete:
 
-  Node   Address   Status   Failure Domain   Notes
-  ------ --------- -------- ---------------- -------
-                                             
-                                             
-                                             
+| Node UID | Mgmt role/status | Rack/zone | Data eligible? | Shards/limit | Free/provisional RAM |
+|---|---|---|---|---|---|
+| | | | | | |
+
+Record quorum-only/maintenance nodes explicitly and pair configuration with measured resource data. Store only authorized topology evidence.
 
 ------------------------------------------------------------------------
 
 ## 40. Lab 3 --- Database Inventory
 
+Choose one authorized standard replicated test database. First identify it from the status table:
+
 ``` bash
-rladmin info db
+rladmin status databases
 ```
 
-Choose one training database.
+Compare name, cluster and endpoint with UI. Enter its previously confirmed numeric UID:
 
-Record:
-
-``` text
-Database:
-ID:
-Primary shards:
-Replication:
-Endpoint:
-Memory:
+``` bash
+read -r -p "Confirmed test database UID: " DB_UID
+if [[ "$DB_UID" =~ ^[1-9][0-9]*$ ]]; then
+  rladmin info db "db:$DB_UID"
+else
+  echo "Invalid database UID; stop" >&2
+fi
 ```
+
+If UID is invalid/mismatched, stop. Record name, UID, engine, primary count, replication/replica HA, quota bytes, placement and proxy policy, endpoint mode and health. Do not expose secret-bearing raw configuration.
 
 ------------------------------------------------------------------------
 
 ## 41. Lab 4 --- Shard Inventory
 
+List only the verified database's shard rows using the documented status filter:
+
 ``` bash
-rladmin info shard
+if [[ "$DB_UID" =~ ^[1-9][0-9]*$ ]]; then
+  rladmin status shards db "db:$DB_UID"
+else
+  echo "Invalid database UID; stop" >&2
+fi
 ```
 
-Build:
+Build a timestamped stable-topology worksheet:
 
-  Shard   Database   Role      Node   Status
-  ------- ---------- --------- ------ --------
-                     Primary          
-                     Replica          
+| Database UID | Shard UID | Primary/replica | Node UID | Assigned slots | Status / sync evidence |
+|---|---|---|---|---|---|
+| | | | | | |
 
-Use terminology exposed by your deployed version.
+Role labels in status may use master/slave. Slot range, not matching numeric UID, associates corresponding copies when topology is stable. Use API and/or UI confirmation in case of ambiguous rows.
 
 ------------------------------------------------------------------------
 
-## 42. Lab 5 --- Pair Primaries and Replicas
+## 42. Lab 5 Pair Primaries and Replicas
 
-Build:
+Match primary and replica by database UID and assigned-slot partition in a stable topology. The normal objective for a replicated partition is one primary and one replica on separate nodes, both healthy and replica synchronized. During resharding/failover, slot labels or roles may change; do not infer pairing from row order, stale reports, or shard ID similarity.
 
-  Primary   Primary Node   Replica   Replica Node   Same Node?
-  --------- -------------- --------- -------------- ------------
-  P1                       R1                       
-  P2                       R2                       
+The following **offline** Bash/jq exercise analyzes sanitized rows shaped like the Chapter 05 shard projection. It connects to no cluster. Input must contain only one standard replicated database with recognized legacy role labels and nonempty, consistent assigned-slot strings; it groups identical slot strings, not parsed normalized interval sets. It rejects empty input, malformed rows, duplicate shard IDs and multiple database UIDs. Candidate pair means only reported role/count/separation/state observed in the input; it does not prove sync, complete slot coverage, quorum, rack awareness or recovery readiness.
 
-Expected production objective:
 
-``` text
-Same Node? -> No
+``` bash
+topology_summary() {
+  jq -e '
+    def idok:
+      (type == "string" or type == "number") and (tostring|test("^[1-9][0-9]*$"));
+    if type != "array" or length == 0 then error("empty or invalid shard array")
+    elif any(.[]; type != "object") then error("invalid row type")
+    elif any(.[]; ((.uid|idok) and (.bdb_uid|idok) and (.node_uid|idok)
+          and (.assigned_slots|type == "string" and length > 0)
+          and (.role == "master" or .role == "slave")) | not)
+      then error("missing identity, slots or unsupported role")
+    elif (map(.uid|tostring)|unique|length) != length
+      then error("duplicate shard UID")
+    elif (map(.bdb_uid|tostring)|unique|length) != 1
+      then error("expected exactly one database UID")
+    else
+      {
+        pairs: (group_by(.assigned_slots) | map(
+          . as $rows |
+          ($rows|map(select(.role=="master"))) as $p |
+          ($rows|map(select(.role=="slave"))) as $r |
+          {slots:$rows[0].assigned_slots,
+           primaries:($p|map({uid,node_uid})),
+           replicas:($r|map({uid,node_uid})),
+           assessment:
+             (if ($p|length)!=1 or ($r|length)!=1 then "review-copy-count"
+              elif ($p[0].node_uid|tostring)==($r[0].node_uid|tostring)
+                then "review-same-node"
+              elif any($rows[]; .status!="active" or .detailed_status!="ok")
+                then "review-reported-status"
+              else "candidate-pair" end)}
+        )),
+        target_database_density: (group_by(.node_uid|tostring) | map(
+          {node_uid:.[0].node_uid,
+           primaries:map(select(.role=="master"))|length,
+           replicas:map(select(.role=="slave"))|length,
+           total:length}
+        ))
+      }
+    end'
+}
 ```
 
-where architecture and configuration support HA separation.
+
+Use this fabricated example; identifiers are deliberately not a real environment. It represents two primaries, two replicas and three data nodes:
+
+``` bash
+topology_summary <<'JSON'
+[
+  {"uid":"11","bdb_uid":17,"node_uid":"1","role":"master","assigned_slots":"0-8191","status":"active","detailed_status":"ok"},
+  {"uid":"12","bdb_uid":17,"node_uid":"2","role":"slave","assigned_slots":"0-8191","status":"active","detailed_status":"ok"},
+  {"uid":"13","bdb_uid":17,"node_uid":"3","role":"master","assigned_slots":"8192-16383","status":"active","detailed_status":"ok"},
+  {"uid":"14","bdb_uid":17,"node_uid":"1","role":"slave","assigned_slots":"8192-16383","status":"active","detailed_status":"ok"}
+]
+JSON
+```
+
+Expected: two candidate pairs and density Node 1 = 2, Node 2 = 1, Node 3 = 1. Change only the synthetic JSON to model a missing replica (remove row 12), same-node representation (row 12 node_uid 1) or unhealthy state (row 12 detailed_status down); expect respective review labels. Invalid rows should fail rather than report a healthy map. These are indicators for operator review, never authorization to move or delete a shard. The live optional exercise is in Section 50.
 
 ------------------------------------------------------------------------
 
 ## 43. Lab 6 --- Failure-Domain Review
 
-Add:
+Join the stable pair map to verified physical rack/zone metadata:
 
-  Pair    Primary Domain   Replica Domain   Same Domain?
-  ------- ---------------- ---------------- --------------
-  P1/R1                                     
-  P2/R2                                     
+| Slot partition | Primary domain | Replica domain | Assessment | Evidence |
+|---|---|---|---|---|
+| | | | separate / same / unknown | |
 
-If:
-
-``` text
-Same Domain = Yes
-```
-
-document the risk.
-
-Do not move shards merely to satisfy the lab.
+Same domain or unknown domain is a risk requiring review; it is not permission to change rack IDs or move shards. Also remove each failure domain from the actual voting membership and verify the remaining majority; confirm the surviving copy, endpoint reachability, eligible placement capacity and replica HA. Document unsupported domain-loss scenarios as design gaps.
 
 ------------------------------------------------------------------------
 
 ## 44. Lab 7 --- Proxy Inventory
 
+Map proxy/node identity separately from active endpoint bindings:
+
 ``` bash
-rladmin info proxy
+rladmin info proxy all
+rladmin status endpoints
 ```
 
-Build:
+Record:
 
-  Proxy   Node   Status   Notes
-  ------- ------ -------- -------
-                          
-                          
+| Database UID | Endpoint binding / listener role | Proxy node | Status | Policy / evidence |
+|---|---|---|---|---|
+| | | | | |
+
+Actual proxy thread utilization and connections are monitoring measures, not inferred from number of active listeners. Do not count a passive proxy as an active path.
 
 ------------------------------------------------------------------------
 
 ## 45. Lab 8 --- Node Shard Density
 
-Count all shards per node.
+Count **all cluster** primary and replica shard processes per node using the status node table; record configured limits. Separately count the target database's shard processes from the slot map (or the offline summary in Section 42). Example cluster-wide counts:
 
-Example:
+| Node | Primary processes | Replica processes | Total |
+|---|---:|---:|---:|
+| Node 1 | 4 | 4 | 8 |
+| Node 2 | 3 | 5 | 8 |
+| Node 3 | 5 | 3 | 8 |
 
-  Node       Primary   Replica   Total
-  -------- --------- --------- -------
-  Node 1           4         4       8
-  Node 2           3         5       8
-  Node 3           5         3       8
-
-Do not conclude balance from this table alone.
+Totals count 12 primaries, 12 replicas and 24 processes, across potentially several databases. This is not a target layout recommendation. Equal count does not imply equal load or available capacity. Quorum-only nodes can correctly have zero; record eligibility and licensed shard-type consumption.
 
 ------------------------------------------------------------------------
 
 ## 46. Lab 9 --- Add Resource Context
 
-Build:
+Using approved monitoring over the same time window, collect current and peak dimensions; do not mix CPU denominators or database quota with host usage.
 
-  Node     Shards   CPU   Memory   Network Status
-  ------ -------- ----- -------- --------- --------
-                                           
-                                           
+| Node | Shards / limit | CPU peak (unit) | RAM/RSS / provisional RAM | Disk/flash headroom | Network peak / errors | Domain |
+|---|---|---|---|---|---|---|
+| | | | | | | |
 
-Look for:
-
-``` text
-same shard count but different CPU
-same CPU but different memory
-network outlier
-one node consistently hotter
-```
+Compare both sustained pressure and recovery window requirements. An apparently cool node may be ineligible for a shard because of rack, maintenance, shard limit, licensing, storage or reserved-memory constraints.
 
 ------------------------------------------------------------------------
 
 ## 47. Lab 10 --- Per-Shard Workload
 
-Where monitoring exposes shard-level metrics, build:
+Use shard-scoped metrics from the deployed monitoring version and documented metric definitions. Record consistent timestamps and roles:
 
-  Shard   Node     Ops/sec   CPU   Memory Observation
-  ------- ------ --------- ----- -------- -------------
-                                          
+| Shard UID | Role / node | Ops/s | Main-thread CPU % | Used memory bytes / quota | Network / response bytes | Status |
+|---|---|---:|---:|---|---|---|
+| | | | | | | |
 
-Identify:
-
-``` text
-hot shard
-cold shard
-memory-heavy shard
-balanced shard
-```
+Compare primaries with primaries for command workload, and replicas for sync/rebuild load. Separate resource use from application p95/p99 latency; no single metric proves a hot key. Use bounded read-only evidence and avoid broad diagnostics during peak traffic.
 
 ------------------------------------------------------------------------
 
 ## 48. Lab 11 --- Topology Diagram
 
-Draw:
+Draw the data path plus distinct replication relationships. For the offline two-primary example in Section 42:
 
 ``` text
-                 Database Endpoint
-                        |
-                     Proxies
-                        |
-        +---------------+---------------+
-        |               |               |
-       P1              P2              P3
-        |               |               |
-       R1              R2              R3
+           Verified database endpoint(s)
+                      |
+             Active proxy binding(s)
+               /                 \
+     P1 Node 1 (0-8191)    P2 Node 3 (8192-16383)
+          | replica sync         | replica sync
+     R1 Node 2               R2 Node 1
 ```
 
-Add physical nodes:
-
-``` text
-P1 -> Node 1
-R1 -> Node 3
-P2 -> Node 2
-R2 -> Node 4
-...
-```
-
-This diagram becomes useful during incidents.
+Add confirmed failure domains, management-plane majority and eligible recovery destinations. Mark proxy bindings unknown unless observed; do not draw replicas as normal client-serving primaries. Record timestamp, database UID and mode, actual vs intended state, and criticality. Keep any real topology diagram restricted.
 
 ------------------------------------------------------------------------
 
@@ -1139,44 +1128,55 @@ This diagram becomes useful during incidents.
 
 ## 49. Nodes API
 
-Conceptual:
+Optional live read-only portion: set up the [Chapter 05 API helper](05-redis-enterprise-databases-endpoints-configuration.md#54-api-safety) again in the approved test management session (it may have been unset at the end of Chapter 05). Confirm cluster and database identity before node inspection:
 
 ``` bash
-curl \
-  --cacert /path/to/ca.pem \
-  -u '<admin-user>:<admin-password>' \
-  https://<cluster-manager>:9443/v1/nodes
+api_inspect cluster
 ```
 
-Compare API results to `rladmin`.
+Only after confirming cluster identity, inspect the selected database and nodes:
+
+``` bash
+api_inspect databases &&
+api_inspect database &&
+api_inspect nodes
+```
+
+Cross-check the expected cluster name, database name/UID against the authorized target and node results against status/UI. Stop on identity mismatch, error, missing role or stale data; the helper cannot independently know which cluster was approved. No raw response or passwords should enter logs.
 
 ------------------------------------------------------------------------
 
 ## 50. Shards API
 
+Inspect the standard replicated database shard projection only after verifying identity in Section 49. Reuse the offline function defined in Section 42 (in the same Bash session).
+
 ``` bash
-curl \
-  --cacert /path/to/ca.pem \
-  -u '<admin-user>:<admin-password>' \
-  https://<cluster-manager>:9443/v1/shards
+(
+  set -o pipefail
+  api_inspect shards | topology_summary
+)
 ```
 
-Identify the target database's shards.
+The pipeline propagates API or parsing failures. A candidate pair is not full HA acceptance. Confirm actual timestamps, slot coverage under the deployed hashing policy, one valid primary per partition, replica synchronization, rack assignment, quorum and recovery capacity using the status/UI/metrics. For any review label, ambiguous slots or ongoing change, stop automated interpretation and investigate; no mutating action is triggered.
 
 ------------------------------------------------------------------------
 
 ## 51. Proxies API
 
+Read the projected proxy configuration:
+
 ``` bash
-curl \
-  --cacert /path/to/ca.pem \
-  -u '<admin-user>:<admin-password>' \
-  https://<cluster-manager>:9443/v1/proxies
+api_inspect proxies
 ```
 
-Compare placement with your topology diagram.
+Cross-check proxy UID to node and endpoint binding in the worksheet. Missing fields require release-specific inspection, not assumed defaults. If unavailable, use the status/UI path instead. End the local lab session after recording only approved observations:
 
-Use secure credential handling in real environments.
+``` bash
+unset API_HOST API_PORT API_CA API_USER DB_UID
+unset -f api_inspect topology_summary 2>/dev/null || true
+```
+
+No credentials were saved by the helper; do not delete shared trust material. No remote configuration or data modification is required.
 
 ------------------------------------------------------------------------
 
@@ -1184,56 +1184,21 @@ Use secure credential handling in real environments.
 
 ## 52. Failure 1 --- Node Loss Tabletop
 
-Do not shut down a production node.
+**Tabletop only.** Do not shut down, isolate, or fail over any live node. Use the offline Section 42 map. Assume Node 1 disappears:
 
-Choose:
+- 3 voting nodes become 2: majority is 2 if both surviving configured voters communicate.
+- P1 on Node 1 is lost; surviving R1 on Node 2 may promote if eligible.
+- P2 on Node 3 keeps serving if healthy; R2 on Node 1 is lost.
+- Both partitions have only one surviving copy. If capacity, rack constraints, replica HA and cooldown permit, recreate replicas on different eligible nodes.
+- If an endpoint was bound to Node 1, check surviving endpoint/proxy bindings and client reconnection. The synthetic map does not establish the endpoint path.
 
-``` text
-Node 2
-```
-
-From your map list:
-
-``` text
-primaries on Node 2
-replicas on Node 2
-proxies on Node 2
-databases affected
-```
-
-Then answer:
-
-``` text
-Which primary shards need HA action?
-Where are their replicas?
-Does another copy exist in a separate failure domain?
-How much capacity remains?
-Which databases temporarily lose redundancy?
-```
+Map the failure conditions (available replica, quorum, expected application interruption, ambiguous writes, valid destination for each new replica) and recovery gates. Repeat only on paper for a complete zone loss and compare. Do not assume recovery succeeded merely because PING responds.
 
 ------------------------------------------------------------------------
 
 ## 53. Failure 2 --- Replica Placement Risk
 
-Scenario:
-
-``` text
-P1 -> Node 1 / AZ-A
-R1 -> Node 2 / AZ-A
-```
-
-Node failure protection exists.
-
-AZ failure protection does not.
-
-Document:
-
-``` text
-failure protected: single node
-failure not protected: AZ-A
-```
-
-This demonstrates why failure domains matter.
+Tabletop: P1 on Node 1 / AZ-A and R1 on Node 2 / AZ-A. Separation of nodes improves tolerance of one node failure when quorum, replica and endpoint are healthy; it does not preserve a live copy after loss of AZ-A. If a zone contains a majority, its loss can also remove control-plane quorum regardless of data placement. Record explicit conditions, actual zone distribution, expected surviving endpoints and backup/recovery path. No placement change is required.
 
 ------------------------------------------------------------------------
 
@@ -1270,39 +1235,16 @@ Do not begin with:
 add nodes
 ```
 
+
+The 40% arithmetic mean is only a synthetic mean of per-primary CPU. Investigate sustained main-thread CPU, command complexity, response bytes, per-slot key size/access skew and p99 errors/latency. Do not generate a hot workload or huge key on a live database for this exercise.
+
 ------------------------------------------------------------------------
 
 ## 55. Failure 4 --- Cluster Nearly Full
 
-Scenario:
+Tabletop: assume four equal eligible data nodes each with usable capacity C and reported demand 88%, 91%, 89%, 90% of C respectively. Restoring the original aggregate demand requires 3.58C; after a node outage only 3C remains, so the simplified restored-demand ratio is 3.58/3 = 119.3% before extra recovery overhead.
 
-``` text
-Node 1 = 88% utilized
-Node 2 = 91%
-Node 3 = 89%
-Node 4 = 90%
-```
-
-Question:
-
-``` text
-Can Node 4 safely be taken down for maintenance?
-```
-
-Answer:
-
-Not from these numbers alone, and the headroom is concerning.
-
-You must validate:
-
-``` text
-actual capacity model
-shard movement requirements
-replica placement
-memory
-CPU
-failure tolerance
-```
+This necessary aggregate check fails if these are conserved memory demands, even before per-destination placement and quorum. The actual reported utilization metric must be understood (CPU, RAM, quota, provisioning or I/O are not interchangeable). Do not take Node 4 offline on this evidence; use authorized capacity expansion or scheduling after a validated plan. Do not keep replicas on an offline node as a routine workaround.
 
 ------------------------------------------------------------------------
 
@@ -1326,6 +1268,9 @@ network/TLS workload
 ```
 
 Do not rebalance only by shard count.
+
+
+Compare workload, resource ceilings and per-node role distribution; a count imbalance may be intentional. If moving the busy shard only relocates the bottleneck, redesign key distribution or reduce expensive work. Use approved mitigation, not automatic migration from a worksheet.
 
 ------------------------------------------------------------------------
 
@@ -1356,6 +1301,9 @@ maintenance event
 resource exhaustion
 ```
 
+
+Confirm reachable majority, distinguish lost management node role from primary shards, identify current endpoint routing and replica promotions, and determine whether data copies remain. If quorum loss or both copies missing, escalate to the approved cluster/database recovery runbook and vendor support; do not force cluster membership changes, reset nodes, or restart multiple nodes to test.
+
 ------------------------------------------------------------------------
 
 ## 58. Shard Down
@@ -1382,6 +1330,9 @@ recent failover
 recent resharding
 ```
 
+
+Match BDB UID and assigned slots; differentiate transient syncing/trimming/loading from persistent failure. Verify surviving copy, lag/sync status and client-visible impact. Do not force failover when the replica is not confirmed eligible/healthy. Do not kill internal migration or resharding.
+
 ------------------------------------------------------------------------
 
 ## 59. Replica Missing
@@ -1398,6 +1349,9 @@ recent maintenance?
 ```
 
 A database can be serving traffic while redundancy is degraded.
+
+
+Check replica HA at cluster and DB scope, grace/cooldown/priority, actual placement eligibility, reserved resources, rack IDs, license/shard limits and alerts. Escalate degraded redundancy and pause routine maintenance; don't disable replication or weaken separation to hide the alert.
 
 ------------------------------------------------------------------------
 
@@ -1416,6 +1370,9 @@ background operations?
 
 Cluster-wide average CPU is insufficient.
 
+
+Correlate host CPU with shard main thread, proxy threads, persistence/fork work, platform services, network/TLS and workload metrics. Confirm units and peak windows. Do not assume cluster primary role creates all database CPU or rebalance a saturated shard blindly.
+
 ------------------------------------------------------------------------
 
 ## 61. One Node High Memory
@@ -1433,6 +1390,9 @@ growth
 ```
 
 Do not assume equal node count implies equal memory usage.
+
+
+Compare OS free/RSS, quota and node provisioning RAM/overbooking depth; include replica footprint, tiering, fragmentation, buffers and persistence/recovery overhead separately. Identify one large/overused shard or a stranded capacity constraint. Do not force reclaim by killing processes or lowering quotas.
 
 ------------------------------------------------------------------------
 
@@ -1460,6 +1420,9 @@ database health
 shard health
 ```
 
+
+Compare `rladmin status endpoints` actual bindings and proxy policy, DNS/TCP/verified TLS from app network, proxy threads/connections/traffic, and database/shard state. OSS Cluster API clients may receive redirections, so validate advertised points and client retry/connection behavior. Do not hard-code internal shard IPs or bypass TLS.
+
 ------------------------------------------------------------------------
 
 # Part 16 --- Placement Review
@@ -1477,6 +1440,9 @@ Is spare capacity sufficient?
 Are proxies healthy?
 Are shard counts appropriate?
 ```
+
+
+Also verify cluster majority remains after each protected failure, every slot has an eligible live copy and synchronized replica in the intended domain, active/passive endpoint paths, licensed and provisional capacity for recovery, and actual peak resource budgets; include explicit exclusions and unknowns.
 
 ------------------------------------------------------------------------
 
@@ -1496,34 +1462,32 @@ activity across several critical services.
 
 Placement review should consider correlated operational impact.
 
+
+Control correlated failure across multiple services with ownership-approved placement and isolation. Consider both data shards and heavily used proxy endpoints, plus concurrent cache repopulation, replica migration and shared source load. Dense placement may concentrate one database yet be valid; evaluate aggregate failure impact rather than imposing equal counts.
+
 ------------------------------------------------------------------------
 
 # Part 17 --- Maintenance Runbook
 
 ## 65. Planned Node Maintenance
 
+**Production planning runbook — not a lab execution procedure.** An approved operator must use the exact deployed-version [maintenance mode reference](https://redis.io/docs/latest/operate/rs/clusters/maintenance-mode/), not a generic restart.
+
+1. Confirm planned change, affected services, cluster and exact node UID. Check current status/majority and already offline or maintenance-mode nodes. Capture shard, endpoint and node capacity/placement maps; check replica synchronization and eligible destinations after node evacuation. Verify backup/recovery evidence, active operations and monitoring.
+2. Define stop gates: quorum and protected failure-domain requirements, all required copies healthy, enough provisioning RAM/shard/listener/license and disk/network capacity, application latency/error thresholds. Do not begin with degraded HA, active incompatible reshard/migration, unknown capacity or ambiguous node identity.
+3. For the approved target, use the documented maintenance-mode operation, which records node placement state and migrates shards/endpoints when resources permit. Example syntax for review (not runnable placeholders):
+
 ``` text
-1. Confirm change window.
-2. Confirm cluster healthy.
-3. Confirm no active incident.
-4. Identify target node.
-5. List shards on target node.
-6. List primaries on target node.
-7. List replicas on target node.
-8. List proxies on target node.
-9. Identify affected databases.
-10. Verify primary/replica separation.
-11. Verify remaining cluster capacity.
-12. Verify failure-domain health.
-13. Capture baseline latency/errors.
-14. Follow supported Redis Enterprise maintenance procedure.
-15. Observe shard/replica transitions.
-16. Observe node CPU/memory/network.
-17. Validate database endpoints.
-18. Validate application traffic.
-19. Confirm redundancy restored.
-20. Close change only after stable observation.
+rladmin node <approved-node-id> maintenance_mode on
+rladmin node <approved-node-id> maintenance_mode off
 ```
+
+Review snapshot semantics and options, including whether the cluster primary should be demoted, against the deployed reference. A maintenance-mode placement snapshot is not a database backup. Do not use keep_slave_shards or any option to leave replica copies on an unavailable node as a routine shortcut. Do not overwrite a prior snapshot without explicit approval.
+4. Observe operation progress. Activation alone does not authorize shutdown. Verify status shards filtered by the target node, actual endpoint bindings, recovery/sync and sufficient surviving voting members. Start OS/hardware maintenance only when required shards and endpoints have moved, placement and protection meet the approved plan, and majority remains during actual outage. The product precheck does not account for every other node simultaneously in maintenance mode: keep planned work sequential by default.
+5. Return the node by the supported procedure and verify reachability/health; deactivate maintenance mode using the approved snapshot semantics. The restoration may fail, leaving the node in maintenance mode. Escalate and follow support guidance, not ad hoc quorum_only reset, especially on permanent quorum-only nodes.
+6. Confirm all databases/replicas, endpoint bindings, node membership, placement, app p95/p99/error and monitoring over an approved stable window. Close only after required redundancy restores, record final actual state, and update the topology map.
+
+If safety thresholds fail, stop initiating new changes, keep the cluster in the safest verified state and escalate per approved recovery plan. Do not forcibly interrupt internal migration/reshard or assume restoration will automatically reverse data movement. No real maintenance is required to validate this tutorial.
 
 ------------------------------------------------------------------------
 
@@ -1550,6 +1514,9 @@ Placement review should consider correlated operational impact.
 16. Document root cause and capacity impact.
 ```
 
+
+Check quorum and endpoint reachability first, then affected partitions, replica availability/sync, app errors and uncertain writes. Escalate loss of quorum or both shard copies to supported recovery and preserve evidence. Stop independent node restarts/removals or forced role changes; verify service and replica restoration separately before closure.
+
 ------------------------------------------------------------------------
 
 ## 67. Runbook --- Hot Shard
@@ -1571,6 +1538,9 @@ Placement review should consider correlated operational impact.
 14. Validate post-change distribution.
 ```
 
+
+Use authorized bounded diagnostics and time-correlated metrics. Distinguish hot-key skew from overall throughput/capacity; adding nodes does not split one key. Verify proposed reshard is supported, eligible resources available and recovery/cutover plan reviewed. Never forcibly interrupt a running reshard.
+
 ------------------------------------------------------------------------
 
 ## 68. Runbook --- Replica Degradation
@@ -1590,6 +1560,9 @@ Placement review should consider correlated operational impact.
 12. Validate primary/replica separation.
 13. Close only after HA is restored.
 ```
+
+
+Capture actual replica HA grace/cooldown/priority, synchronization state and placement alerts (including insufficient eligible resources). If the surviving shard is the only copy, avoid risky further changes and coordinate RPO/business impact. Validate both replica sync and failure-domain separation after approved recovery.
 
 ------------------------------------------------------------------------
 
@@ -1613,45 +1586,48 @@ Placement review should consider correlated operational impact.
 15. Rebuild topology map afterward.
 ```
 
+
+Avoid automatic rebalancing based on equal counts. Evaluate dense/sparse intent, endpoint paths, quorum capacity, protected domain, node provisioning/eligibility and license. Distinguish moving existing processes from changing database primary count. Establish recovery/rollback and stop criteria; monitor until placement and application SLO stabilize.
+
 ------------------------------------------------------------------------
 
 # Part 19 --- Capacity Worksheet
 
 ## 70. Node Capacity Table
 
-  -------------------------------------------------------------------------
-  Node            CPU   CPU Peak     Memory     Memory     Shards Failure
-             Capacity              Capacity       Used            Domain
-  -------- ---------- ---------- ---------- ---------- ---------- ---------
-                                                                  
+Use measured data for each **eligible** node and resource, with explicit units and timestamp. Include non-data quorum members separately.
 
-                                                                  
-  -------------------------------------------------------------------------
+| Node/domain | Eligible? | Usable RAM GiB | Peak modeled usage GiB | Provisional RAM | CPU peak / cores | Disk/flash, network | Shards/listeners / limit |
+|---|---|---:|---:|---|---|---|---|
+| | | | | | | | |
+
+Do not subtract replica overhead twice; define which demand includes physical copies and which node overhead already reduces usable capacity. Verify reservations, storage type and limits from platform status and metrics, not just host free RAM.
 
 ------------------------------------------------------------------------
 
 ## 71. Database Placement Table
 
-  ----------------------------------------------------------------------------
-  Database      Primaries     Replicas   Nodes Used     Peak Ops Criticality
-  ---------- ------------ ------------ ------------ ------------ -------------
-                                                                 
+Record capacity, topology and criticality per database.
 
-  ----------------------------------------------------------------------------
+| Cluster / BDB UID | Primary count | Replica count | Slot/domain mapping | Configured quota bytes | Peak workload / latency | Endpoint policy | Criticality |
+|---|---:|---:|---|---:|---|---|---|
+| | | | | | | | |
+
+Capture topology timestamp, engine/release, replica HA status, projected growth, actual sync and restore expectations. Compare primary-plus-replica footprints with quota definitions; flag unknowns.
 
 ------------------------------------------------------------------------
 
 ## 72. Failure Capacity Question
 
-For every critical cluster ask:
+For each node or protected failure domain, calculate the effect of removing its voting members and data eligibility. Then evaluate whether every required slot has a surviving live copy, reachable endpoint, and a feasible destination to restore replicas without violating rack/placement, memory reservation, shard/listener/license limits, CPU, disk and network.
 
-``` text
-If the largest/most-loaded node disappears now,
-can the remaining cluster safely carry the workload
-and restore database redundancy?
-```
+| Scenario | Remaining quorum? | All slots have reachable copies? | Recovery destinations + budget | Application risk | Decision |
+|---|---|---|---|---|---|
+| Single-node loss | | | | | |
+| Rack/zone loss | | | | | |
+| Node maintenance + additional failure (if required) | | | | | |
 
-If this has never been evaluated, capacity readiness is incomplete.
+Use the conservative N+1 arithmetic from Section 32 as a necessary aggregate bound; check individual shard placement and workload as separate gates. If a protected scenario is unmodeled, unknown or fails, document the gap; do not certify readiness. Test recovery separately with stakeholder approval and a suitable isolated deployment.
 
 ------------------------------------------------------------------------
 
@@ -1681,6 +1657,9 @@ If this has never been evaluated, capacity readiness is incomplete.
 -   [ ] Replica degradation runbook available.
 -   [ ] Placement imbalance runbook available.
 -   [ ] Topology diagram current.
+
+
+Add release-specific gates: supported majority and failure-domain mapping, actual synchronized replicas, endpoint reachability, license and per-node provisioning limits, post-failure destination fit, restore evidence and approved maintenance/recovery plan. Mark true only with current evidence, record exclusions and owner sign-off.
 
 ------------------------------------------------------------------------
 
@@ -1746,9 +1725,12 @@ You should be able to answer:
 -   [ ] Created maintenance precheck.
 -   [ ] Reviewed all incident runbooks.
 
+
+Record observed date, platform/engine version, database mode, authorized target identifier, tool versions, observed output/skip reasons and review owner. Offline topology tests and tabletop work do not establish live topology, failover, or maintenance acceptance. No live cluster changes are performed.
+
 ------------------------------------------------------------------------
 
-# 76. Key Takeaways
+## 76. Key Takeaways
 
 1.  Redis Enterprise nodes provide shared infrastructure for database
     components.
@@ -1776,32 +1758,44 @@ You should be able to answer:
 
 ------------------------------------------------------------------------
 
-# 77. References
+## 77. References
 
 Validate administration commands, API fields, placement behavior,
 rack/zone configuration, and HA behavior against the documentation for
 the exact Redis Enterprise / Redis Software release deployed.
 
-Key documentation areas:
-
--   Redis Enterprise architecture
--   cluster nodes
--   database shards
--   replication
--   proxy architecture
--   rack/zone awareness
--   `rladmin`
--   REST API
--   cluster capacity
--   high availability
--   node maintenance
--   shard placement
+-   [Redis Software terminology](https://redis.io/docs/latest/operate/rs/references/terminology/)
+-   [Database clustering](https://redis.io/docs/latest/operate/rs/databases/durability-ha/clustering/)
+-   [Database durability and HA](https://redis.io/docs/latest/operate/rs/databases/durability-ha/)
+-   [Rack-zone awareness](https://redis.io/docs/latest/operate/rs/clusters/configure/rack-zone-awareness/)
+-   [Replica HA](https://redis.io/docs/latest/operate/rs/databases/configure/replica-ha/)
+-   [Shard placement policy](https://redis.io/docs/latest/operate/rs/databases/memory-performance/shard-placement-policy/)
+-   [Configure shard placement](https://redis.io/docs/latest/operate/rs/databases/configure/shard-placement/)
+-   [Proxy policy](https://redis.io/docs/latest/operate/rs/databases/configure/proxy-policy/)
+-   [Database memory limits](https://redis.io/docs/latest/operate/rs/databases/memory-performance/memory-limit/)
+-   [Cluster licenses](https://redis.io/docs/latest/operate/rs/clusters/configure/license-keys/)
+-   [Maintenance mode](https://redis.io/docs/latest/operate/rs/clusters/maintenance-mode/)
+-   [Maintenance mode command](https://redis.io/docs/latest/operate/rs/references/cli-utilities/rladmin/node/maintenance-mode/)
+-   [Cluster recovery](https://redis.io/docs/latest/operate/rs/clusters/cluster-recovery/)
+-   [rladmin status](https://redis.io/docs/latest/operate/rs/references/cli-utilities/rladmin/status/)
+-   [rladmin info](https://redis.io/docs/latest/operate/rs/references/cli-utilities/rladmin/info/)
+-   [REST API](https://redis.io/docs/latest/operate/rs/references/rest-api/)
+-   [Database requests](https://redis.io/docs/latest/operate/rs/references/rest-api/requests/bdbs/)
+-   [Node requests](https://redis.io/docs/latest/operate/rs/references/rest-api/requests/nodes/)
+-   [Shard requests](https://redis.io/docs/latest/operate/rs/references/rest-api/requests/shards/)
+-   [Proxy requests](https://redis.io/docs/latest/operate/rs/references/rest-api/requests/proxies/)
+-   [BDB object](https://redis.io/docs/latest/operate/rs/references/rest-api/objects/bdb/)
+-   [Node object](https://redis.io/docs/latest/operate/rs/references/rest-api/objects/node/)
+-   [Shard object](https://redis.io/docs/latest/operate/rs/references/rest-api/objects/shard/)
+-   [Monitoring](https://redis.io/docs/latest/operate/rs/monitoring/)
+-   [Resource usage metrics](https://redis.io/docs/latest/operate/rs/references/metrics/resource-usage/)
+-   [Observability guidance](https://redis.io/docs/latest/operate/rs/monitoring/observability/)
 
 ------------------------------------------------------------------------
 
 # Next Chapter
 
-**Chapter 07 --- Hash Slots, Key Distribution & Sharding Internals**
+[Chapter 07 --- Hash Slots, Key Distribution & Sharding Internals](07-hash-slots-key-distribution-sharding-internals.md)
 
 Chapter 07 will cover:
 

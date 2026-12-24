@@ -1,8 +1,10 @@
-# Chapter 23 --- Redis Lua Scripting & Server-Side Atomic Logic
+# Chapter 23 — Redis Lua Scripting & Server-Side Atomic Logic
 
-**Status:** Canonical\
+[← Previous · 22](22-redis-transactions-watch-atomic-update-patterns.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 24 →](24-redis-distributed-locks-leases-coordination-patterns.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 2 --- Caching & Application Engineering\
+**Part:** Part 3 — Application Reliability & Command Engineering\
 **Level:** Intermediate → Production Redis Atomic Logic Engineering\
 **Audience:** Developers, SREs, DBREs, Platform Engineers, Redis
 Administrators\
@@ -66,35 +68,9 @@ By the end, you should be able to:
 
 # 2. Core Production Principle
 
-Lua should solve a small atomicity problem, not become an application
-server inside Redis.
+Start with one supported atomic command. Use a script when a decision and its mutations must share one Redis execution boundary. Define the invariant, input sizes, maximum Redis calls and response contract before writing code.
 
-Good script:
-
-``` text
-read a few known keys
-validate
-perform a small update
-return
-```
-
-Dangerous script:
-
-``` text
-scan huge dataset
-loop over thousands/millions of elements
-perform expensive transformations
-block Redis for a long time
-```
-
-Keep scripts:
-
-``` text
-small
-bounded
-predictable
-measurable
-```
+Review [Chapter 11](11-ttl-expiration-cache-freshness-engineering.md) for the TLS connector, [Chapter 19](19-redis-ttl-strategy-expiration-engineering-data-freshness.md) for freshness deadlines, [Chapter 20](20-redis-cache-invalidation-consistency-change-propagation.md) for revision guards, [Chapter 21](21-redis-pipelining-batching-round-trip-optimization.md) for partial pipeline results and [Chapter 22](22-redis-transactions-watch-atomic-update-patterns.md) for WATCH. The exercises use short-lived synthetic strings. The offline tests run without a database. Live acceptance remains separate.
 
 ------------------------------------------------------------------------
 
@@ -122,11 +98,9 @@ The compare and delete must be atomic.
 
 ## 4. Script Execution
 
-A Redis Lua script executes atomically relative to other Redis commands.
+Redis serializes a script with respect to other clients on the executing server. This prevents a competing write between a comparison and its conditional update. It also delays other requests on that server. Other shards can continue doing work.
 
-Other clients do not interleave commands inside the script's execution.
-
-This is powerful, but it also means a slow script can delay other work.
+**A runtime error can leave earlier writes in place.** For example, if a script updates a string and then issues a list command against it, the list command fails and the string change remains. Validate first and aim for one final mutation. A client timeout cannot cancel an already running script. Replication, failover durability and source-system consistency require their own design.
 
 ------------------------------------------------------------------------
 
@@ -134,11 +108,7 @@ This is powerful, but it also means a slow script can delay other work.
 
 ## 5. Basic Syntax
 
-``` redis
-EVAL "return 1" 0
-```
-
-The number after the script is the number of keys passed through `KEYS`.
+The command form is `EVAL script numkeys key ... arg ...`. Redis assigns the next numkeys arguments to the one-based KEYS array and the remainder to ARGV. An EVAL script runs in Redis's sandboxed Lua 5.1 environment. Use local variables and pass changing values as parameters. Avoid interpolating caller input into source.
 
 ------------------------------------------------------------------------
 
@@ -146,23 +116,7 @@ The number after the script is the number of keys passed through `KEYS`.
 
 ## 6. Key Arguments
 
-Example:
-
-``` redis
-EVAL "return redis.call('GET', KEYS[1])" 1 tutorial:chapter23:item
-```
-
-Inside the script:
-
-``` lua
-KEYS[1]
-```
-
-contains:
-
-``` text
-tutorial:chapter23:item
-```
+In `EVAL "return redis.call('GET', KEYS[1])" 1 sample`, KEYS[1] is the literal key name `sample`. Every key the script accesses must be explicitly supplied as a key. Never derive additional keys from stored data, ARGV, or a scan. Commands in this section show syntax. Section 51 supplies disposable keys for the live exercise.
 
 ------------------------------------------------------------------------
 
@@ -170,24 +124,7 @@ tutorial:chapter23:item
 
 ## 7. Non-Key Arguments
 
-Example:
-
-``` redis
-EVAL "return ARGV[1]" 0 hello
-```
-
-Use `ARGV` for:
-
-``` text
-expected values
-new values
-tokens
-TTL values
-limits
-```
-
-Do not hide key names inside `ARGV` when Redis needs key declarations
-for routing/cluster semantics.
+With `EVAL "return ARGV[1]" 0 hello`, ARGV[1] contains the string `hello`. Pass expected values, limits and tokens as arguments. Validate arity, byte length, encoding and range before conversion. ARGV is visible to the server and may appear in diagnostic output. Redact secrets and ownership tokens.
 
 ------------------------------------------------------------------------
 
@@ -195,14 +132,7 @@ for routing/cluster semantics.
 
 ## 8. Example
 
-``` redis
-EVAL "redis.call('SET', KEYS[1], ARGV[1]); return 1" 1 tutorial:chapter23:item value
-```
-
-This example is intentionally simple.
-
-A normal `SET` command is already atomic, so Lua is unnecessary for this
-exact operation.
+A script containing only `return redis.call("SET", KEYS[1], ARGV[1])` adds no comparison. Ordinary SET replaces the value and clears an existing TTL unless expiry options are supplied. Choose an explicit lifetime or preserve an eligible existing deadline. Never hard-code a success result after a conditional write.
 
 ------------------------------------------------------------------------
 
@@ -210,23 +140,9 @@ exact operation.
 
 ## 9. Do Not Script What Redis Already Solves
 
-Instead of Lua for:
+Use INCR when initialization from zero, signed 64-bit increment and an unchanged existing TTL fit the use case. A missing key is created without expiry. Even an atomic increment may be applied twice if a client retries after losing the reply.
 
-``` text
-increment
-```
-
-prefer:
-
-``` redis
-INCR key
-```
-
-Instead of scripting a simple conditional set, check whether `SET`
-options already provide the required semantics.
-
-Use Lua only when the atomic logic actually needs multiple operations or
-conditions.
+Redis Open Source 8.4 introduced `SET key replacement IFEQ expected KEEPTTL` and `DELEX key IFEQ token`. These can simplify equality-based replacement and release. Verify the Redis Software database version, command support and client before adoption. The lab adds expiry checks and uses a baseline of engine 7.0+ for PEXPIRETIME verification.
 
 ------------------------------------------------------------------------
 
@@ -234,21 +150,7 @@ conditions.
 
 ## 10. Requirement
 
-Update only when:
-
-``` text
-current value == expected value
-```
-
-Concept:
-
-``` text
-GET
-compare
-SET
-```
-
-must be atomic.
+Suppose two readers see v1. Only a reader that still sees v1 at the time of its mutation may replace it. Checking and writing in separate requests leaves a gap. Value equality can also miss an intervening v1 → v2 → v1 change. Use non-reused revisions and fence old generations after delete, restore or failover where that history matters.
 
 ------------------------------------------------------------------------
 
@@ -256,24 +158,32 @@ must be atomic.
 
 ## 11. Lua
 
-``` lua
-local current = redis.call("GET", KEYS[1])
+Save as `cas.lua`. Each marker is a lowercase v followed by exactly 20 decimal digits within the unsigned 64-bit range. Comparing equal-width decimal strings preserves exact order even for adjacent versions above 2^53. Reject malformed, missing, persistent and non-increasing states. Check STRLEN before GET to bound the string copied into Lua. A wrong Redis type raises a command error. The single conditional SET requires an existing key and retains the original deadline.
 
-if current ~= ARGV[1] then
-    return 0
+```lua
+local function valid(v)
+    return #v == 21 and string.match(v, "^v%d+$") ~= nil
+        and string.sub(v, 2) <= "18446744073709551615"
 end
-
-redis.call("SET", KEYS[1], ARGV[2])
-
-return 1
+if #KEYS ~= 1 or #ARGV ~= 2 or not valid(ARGV[1])
+    or not valid(ARGV[2]) or ARGV[2] <= ARGV[1] then
+    return "INVALID"
+end
+local ttl = redis.call("PTTL", KEYS[1])
+if ttl == -2 then return "MISSING" end
+if ttl <= 0 then return "BAD_EXPIRY" end
+if redis.call("STRLEN", KEYS[1]) ~= 21 then return "BAD_STATE" end
+local old = redis.call("GET", KEYS[1])
+if not old then return "MISSING" end
+if not valid(old) then return "BAD_STATE" end
+if old ~= ARGV[1] then return "MISMATCH" end
+if not redis.call("SET", KEYS[1], ARGV[2], "XX", "KEEPTTL") then
+    return "MISSING"
+end
+return "UPDATED"
 ```
 
-Return:
-
-``` text
-1 -> updated
-0 -> expected value did not match
-```
+UPDATED confirms replacement. MISMATCH means the current marker differs. INVALID covers malformed input or non-increasing proposals. BAD_STATE, BAD_EXPIRY and MISSING require the caller to review state. A revision marker alone cannot prove source currency, correct tenant identity or the absence of an intervening generation change.
 
 ------------------------------------------------------------------------
 
@@ -298,15 +208,23 @@ This is essential for ownership-safe lock release.
 
 ## 13. Script
 
-``` lua
-if redis.call("GET", KEYS[1]) == ARGV[1] then
-    return redis.call("DEL", KEYS[1])
-end
+Save as `release.lua`. A successful release requires a matching 32-character lowercase hex token on a live expiring string. A missing key or a mismatched token produces no delete. The lab limits both ownership tokens and Redis string size before comparing.
 
-return 0
+```lua
+if #KEYS ~= 1 or #ARGV ~= 1 or #ARGV[1] ~= 32
+    or not string.match(ARGV[1], "^[0-9a-f]+$") then
+    return "INVALID"
+end
+local ttl = redis.call("PTTL", KEYS[1])
+if ttl == -2 then return "MISSING" end
+if ttl <= 0 then return "BAD_EXPIRY" end
+if redis.call("STRLEN", KEYS[1]) ~= 32 then return "BAD_STATE" end
+if redis.call("GET", KEYS[1]) ~= ARGV[1] then return "NOT_OWNER" end
+if redis.call("DEL", KEYS[1]) == 1 then return "RELEASED" end
+return "MISSING"
 ```
 
-This prevents an old lock holder from deleting a newer holder's lock.
+RELEASED means this invocation removed the key. NOT_OWNER and MISSING deny release. INVALID, BAD_STATE or BAD_EXPIRY require investigation. Never convert any of those outcomes into an unconditional delete.
 
 ------------------------------------------------------------------------
 
@@ -314,20 +232,9 @@ This prevents an old lock holder from deleting a newer holder's lock.
 
 ## 14. Timeline
 
-``` text
-Client A acquires lock token-A
-Client A stalls
-lock expires
+A acquires with token A, stalls and loses its lease. B acquires the same key with token B. When A resumes, a separate GET followed by DEL can remove B's key. An atomic comparison of A's token with the current value leaves B's key intact.
 
-Client B acquires same lock token-B
-
-Client A resumes
-Client A DEL lock
-```
-
-Now Client B loses a lock it legitimately owns.
-
-Ownership-safe compare-and-delete prevents this.
+This protection covers the Redis release only. A paused worker might still write to the protected resource after losing the lease. Where stale writes matter, require the resource to reject obsolete fencing tokens or use an authoritative conditional update. Evaluate asynchronous failover and partitions separately in [Chapter 24](24-redis-distributed-locks-leases-coordination-patterns.md).
 
 ------------------------------------------------------------------------
 
@@ -335,21 +242,7 @@ Ownership-safe compare-and-delete prevents this.
 
 ## 15. Token
 
-A lock value should identify the holder uniquely.
-
-Example concept:
-
-``` text
-UUID/random high-entropy token
-```
-
-Do not use a shared constant such as:
-
-``` text
-locked
-```
-
-when ownership verification is required.
+Generate a fresh high-entropy token for each acquisition, including a later acquisition by the same process. The lab uses Python secrets.token_hex(16). Keep tokens out of logs and metric labels. A timed-out acquisition leaves ownership uncertain. Do not begin protected work until ownership and remaining validity are proven. A random ownership token has no monotonic ordering for downstream fencing.
 
 ------------------------------------------------------------------------
 
@@ -357,17 +250,9 @@ when ownership verification is required.
 
 ## 16. Keep Contracts Clear
 
-A script should have a documented result contract.
+The three examples return explicit status strings. The Python runner expects bytes because the Chapter 11 connector disables response decoding. With the default RESP2 conversion inside a script, a missing GET maps to Lua false, status replies are tables with an ok field, and protected Redis errors have an err field. Lua treats zero as true. Test DEL's count explicitly. Lua numbers returned through RESP2 become integers, and a nil hole can truncate an array. Review client RESP version and redis.setresp when changing the contract.
 
-Example:
-
-``` text
-1 -> update applied
-0 -> condition not met
--1 -> application-specific invalid state
-```
-
-Do not make clients guess what script output means.
+Distinguish a returned business rejection, a Redis error and a missing reply. Neither a runtime error nor a transport failure proves that all mutations were skipped.
 
 ------------------------------------------------------------------------
 
@@ -375,17 +260,7 @@ Do not make clients guess what script output means.
 
 ## 17. Script Digest
 
-Instead of repeatedly sending the entire script, clients can execute a
-cached script by SHA digest.
-
-Flow:
-
-``` text
-SCRIPT LOAD
- -> SHA
-
-EVALSHA SHA ...
-```
+Redis identifies cached EVAL scripts by the SHA1 digest of the exact source bytes. SCRIPT LOAD caches the source without running it. EVALSHA uses that identifier with the same numkeys, keys and arguments as EVAL. Even a newline change can select a different cache entry. Store reviewed source with the application so every instance can recover.
 
 ------------------------------------------------------------------------
 
@@ -393,17 +268,7 @@ EVALSHA SHA ...
 
 ## 18. Example
 
-``` redis
-SCRIPT LOAD "return redis.call('GET', KEYS[1])"
-```
-
-Redis returns a SHA digest.
-
-Then:
-
-``` redis
-EVALSHA <sha> 1 tutorial:chapter23:item
-```
+For a regular redis-py client, `sha = client.script_load(source)` returns the digest. Then `client.evalsha(sha, 1, key, expected, replacement)` invokes the cached CAS. Cache availability depends on the node handling the call. A load on one node does not prove coverage after routing changes.
 
 ------------------------------------------------------------------------
 
@@ -411,16 +276,7 @@ EVALSHA <sha> 1 tutorial:chapter23:item
 
 ## 19. Cache Miss
 
-A client may attempt:
-
-``` text
-EVALSHA
-```
-
-and receive a `NOSCRIPT` error because the script is not currently
-available in the server's script cache.
-
-The client should have a defined fallback.
+A genuine server NOSCRIPT for EVALSHA means the requested script was unavailable on that execution target. Restarts, failover, routing changes and cache flushes can cause misses. Starting with Redis 7.4, scripts introduced by EVAL or EVAL_RO may also be evicted using LRU. Check INFO evicted_scripts where supported. This eviction rule applies specifically to those introduction paths. Keep script bodies constant and parameterize values to limit cache churn.
 
 ------------------------------------------------------------------------
 
@@ -428,19 +284,9 @@ The client should have a defined fallback.
 
 ## 20. Common Pattern
 
-``` text
-try EVALSHA
- |
-NOSCRIPT
- |
-load/evaluate script
- |
-retry safely
-```
+For an individual EVALSHA call with verified no automatic replay and a script that never generates a custom NOSCRIPT error, handle the typed cache-miss response with one direct EVAL of the reviewed source and the same keys and arguments. Return its result. Never run a second invocation after a successful fallback. A timeout during either attempt leaves a potentially applied operation. Reconcile it through durable business evidence before any replay.
 
-Many client libraries provide helpers for this.
-
-Understand the behavior of the exact client/version.
+A pipelined miss is reported after subsequent commands may have executed. Use parameterized EVAL when ordering requires it or verify the exact client's preload behavior. Replaying a whole batch can duplicate other effects. An EXEC-time script error can also coexist with successful neighboring commands.
 
 ------------------------------------------------------------------------
 
@@ -448,23 +294,7 @@ Understand the behavior of the exact client/version.
 
 ## 21. redis-py
 
-Example:
-
-``` python
-cas_script = r.register_script("""
-local current = redis.call("GET", KEYS[1])
-
-if current ~= ARGV[1] then
-    return 0
-end
-
-redis.call("SET", KEYS[1], ARGV[2])
-
-return 1
-""")
-```
-
-Client helpers can manage SHA execution and fallback behavior.
+On a regular redis-py client, `client.register_script(source)` creates a callable. Calling it with explicit keys and args normally tries EVALSHA and handles a script-cache miss by loading and invoking the script. Registration alone does not guarantee every node has the source. Verify installed SDK behavior, cluster pipeline support, routing, authentication and transport retry settings. The helper and the explicit EVAL fallback are separate invocation paths in this lab.
 
 ------------------------------------------------------------------------
 
@@ -472,20 +302,7 @@ Client helpers can manage SHA execution and fallback behavior.
 
 ## 22. Atomic Means Other Work Waits
 
-While a script is executing, other Redis command processing cannot
-interleave with it.
-
-Therefore:
-
-``` text
-slow script
- -> Redis latency
- -> application latency
- -> timeouts
- -> retries
-```
-
-A script must not perform unbounded work.
+A long script can delay requests on its executing server. Crossing the configured busy threshold permits Redis to respond to ordinary requests with BUSY. The threshold does not automatically terminate a script. A shorter client timeout can start a retry storm while the original script still runs. Bound work before deployment and monitor end-to-end latency by shard.
 
 ------------------------------------------------------------------------
 
@@ -493,20 +310,7 @@ A script must not perform unbounded work.
 
 ## 23. Safe Principle
 
-If a script loops, the maximum iteration count should be known and
-small.
-
-Prefer:
-
-``` text
-loop over 10 known items
-```
-
-over:
-
-``` text
-loop until entire dataset processed
-```
+Set limits on the number of keys, iterations, per-iteration command complexity, input bytes, collection cardinality and reply size. Even a ten-iteration loop is expensive if each call reads an entire large collection. The three scripts use no loops and bound stored strings before GET. Their largest successful path uses four Redis calls.
 
 ------------------------------------------------------------------------
 
@@ -514,17 +318,7 @@ loop until entire dataset processed
 
 ## 24. Dangerous Design
 
-Do not use Lua as a replacement for offline/batched keyspace processing.
-
-A script should not attempt:
-
-``` text
-discover every key
-inspect every object
-delete an entire large namespace
-```
-
-Use operationally safe batching outside the script.
+Keep bulk discovery and processing outside Lua. An entire SCAN loop inside one script monopolizes its execution context. For an approved offline audit, use a bounded external cursor, scope and rate limits, duplicate handling and explicit completion tracking. SCAN COUNT is advisory and a moving dataset can change during the scan.
 
 ------------------------------------------------------------------------
 
@@ -570,9 +364,7 @@ latency
 
 ## 27. redis.call
 
-`redis.call(...)` propagates Redis command errors to the script.
-
-Use when the operation should fail on command error.
+redis.call raises a Redis command error to the script. An uncaught error terminates the script and reaches the client. Earlier writes survive. For example, STRLEN on a list fails before any mutation in these scripts. Avoid logging the raw error if it contains arguments or sensitive key identifiers.
 
 ------------------------------------------------------------------------
 
@@ -580,12 +372,7 @@ Use when the operation should fail on command error.
 
 ## 28. Protected Call
 
-`redis.pcall(...)` allows the script to inspect an error reply rather
-than immediately propagating it in the same way.
-
-Use intentionally.
-
-Do not hide important failures.
+redis.pcall returns a Redis command error as a Lua table. With the default reply conversion, inspect `type(reply) == "table" and reply.err`. Return an explicit reviewed error or stop before unsafe mutation. A successful status reply can also be a table. Protected calls do not undo earlier writes or catch arbitrary Lua programming errors.
 
 ------------------------------------------------------------------------
 
@@ -593,17 +380,7 @@ Do not hide important failures.
 
 ## 29. Validate Inputs
 
-Check application assumptions where appropriate:
-
-``` text
-argument presence
-numeric ranges
-expected state
-maximum batch size
-```
-
-Do not allow callers to turn a bounded script into unbounded work
-through arbitrary arguments.
+Validate the number of keys/arguments and bound their lengths at the caller before sending, then enforce the semantic constraints again in Lua. Check canonical representation before tonumber. Reject negative increments, fractions, scientific notation, oversized inputs and malformed state. Provision least-privilege command and key access for the script and every Redis call. Script arguments cannot authenticate a tenant or authorize a new limit by themselves.
 
 ------------------------------------------------------------------------
 
@@ -611,18 +388,7 @@ through arbitrary arguments.
 
 ## 30. Conditional Update With Expiration
 
-A script can combine:
-
-``` text
-validate
-set
-expire
-```
-
-atomically when the business operation requires those actions together.
-
-Prefer a built-in command if it already supports the exact required
-options.
+To establish a new lifetime, prefer one SET with EX/PX or an approved absolute deadline in EXAT/PXAT. A SET followed by a failed EXPIRE can leave a persistent value even inside Lua. For the exercises, reject PTTL -2 (missing), -1 (persistent), and zero (insufficient remaining lifetime). Use XX KEEPTTL to avoid recreation or resetting the physical deadline. Source freshness still needs an independently verified observation time and hard serving cutoff.
 
 ------------------------------------------------------------------------
 
@@ -630,23 +396,34 @@ options.
 
 ## 31. Example Use Case
 
-Requirement:
+Save as `counter.lua`. The synthetic counter must exist with positive remaining lifetime. Current value is canonical decimal 0 through 999,999,999. Step and limit are canonical decimal 1 through 999,999,999. The range keeps intermediate numbers exact. Test step against the remaining allowance before adding. The caller must provide a trusted, consistent limit across writers. Use a protected policy source if callers can choose their own arguments.
 
-``` text
-increment counter only if new value <= limit
+```lua
+local function uint(s)
+    if #s > 9 or not string.match(s, "^%d+$")
+        or (#s > 1 and string.sub(s, 1, 1) == "0") then return nil end
+    return tonumber(s)
+end
+if #KEYS ~= 1 or #ARGV ~= 2 then return "INVALID" end
+local step, limit = uint(ARGV[1]), uint(ARGV[2])
+if not step or step == 0 or not limit or limit == 0 then return "INVALID" end
+local ttl = redis.call("PTTL", KEYS[1])
+if ttl == -2 then return "MISSING" end
+if ttl <= 0 then return "BAD_EXPIRY" end
+if redis.call("STRLEN", KEYS[1]) > 9 then return "BAD_STATE" end
+local old = redis.call("GET", KEYS[1])
+if not old then return "MISSING" end
+local n = uint(old)
+if not n or n > limit then return "BAD_STATE" end
+if step > limit - n then return "LIMIT" end
+local next_value = string.format("%d", n + step)
+if not redis.call("SET", KEYS[1], next_value, "XX", "KEEPTTL") then
+    return "MISSING"
+end
+return "APPLIED"
 ```
 
-A script can:
-
-``` text
-read
-calculate
-validate limit
-write
-return
-```
-
-atomically.
+APPLIED confirms one increment. LIMIT leaves the value unchanged. INVALID indicates caller error, BAD_STATE covers malformed or already over-limit stored data, and BAD_EXPIRY or MISSING stops the operation. An unknown reply after mutation requires reconciliation. The script supplies no operation-ID deduplication.
 
 ------------------------------------------------------------------------
 
@@ -676,18 +453,7 @@ full design.
 
 ## 33. WATCH/MULTI
 
-Chapter 22 pattern:
-
-``` text
-WATCH
-read
-client computes
-MULTI
-write
-EXEC
-```
-
-Can conflict and retry.
+WATCH protects a predicate read on the pinned connection through EXEC. Use a fresh read after a proven watch abort. A redis-py WatchError can also arise from connection failure, so an exception after possible dispatch needs outcome verification before replay. See Chapter 22 for the distinction.
 
 ------------------------------------------------------------------------
 
@@ -707,12 +473,7 @@ This can reduce race windows and round trips.
 
 ## 35. Consider WATCH When
 
-``` text
-application needs complex external computation
-logic should remain in application code
-conflicts are rare
-server-side script would become too complex
-```
+Consider WATCH for a small, side-effect-free client calculation with limited contention and a short read-to-EXEC interval. External calls extend the window and have independent failure semantics. Keep irreversible operations out of callbacks that may run again.
 
 ------------------------------------------------------------------------
 
@@ -733,17 +494,7 @@ extra client round trips are undesirable
 
 ## 37. Lua Cannot Make External Systems Atomic
 
-A Redis script cannot atomically include:
-
-``` text
-PostgreSQL update
-HTTP request
-Kafka publish
-external API
-```
-
-Lua atomicity applies to Redis-side operations within its execution
-boundary.
+The Redis Lua sandbox does not provide an ordinary application environment for remote calls. A script cannot commit a PostgreSQL change, a broker event and Redis state as one unit. Use source-owned transactions, durable operation IDs and reconciliation when business operations span systems. On modern Redis, script effects are replicated. Redis 7 removed verbatim script replication. Replication still has failover limits.
 
 ------------------------------------------------------------------------
 
@@ -751,13 +502,7 @@ boundary.
 
 ## 38. Key Declaration
 
-Scripts must receive accessed keys through the supported key declaration
-mechanism.
-
-In clustered deployments, keys involved in one script must satisfy
-topology/slot constraints.
-
-Validate against the deployed Redis Enterprise mode and client.
+Supply every accessed key through KEYS, including read-only dependencies. Verify the Redis Software proxy or OSS Cluster API and client support. For portable multi-key scripts in Redis Cluster, place all keys in one compatible slot. Redirects or failover can change cache availability and outcome certainty. These examples each use one key and a regular primary-routed client. Verify Active-Active-specific restrictions separately.
 
 ------------------------------------------------------------------------
 
@@ -800,19 +545,7 @@ This can concentrate workload.
 
 ## 41. Treat Scripts as Code
 
-Production scripts should have:
-
-``` text
-source control
-review
-tests
-versioning
-owner
-rollback strategy
-observability
-```
-
-Do not paste unreviewed scripts directly into production.
+Keep exact source bytes, purpose, owner, deployment version, required commands, ACL scope, result contract, rollback procedure and regression tests together. Use a canary with latency, error, and correctness thresholds. Avoid generating a different source per request. Redis Functions (engine 7+) have a separate library deployment and persistence lifecycle, subject to product support. EVAL scripts remain application-managed.
 
 ------------------------------------------------------------------------
 
@@ -820,23 +553,7 @@ Do not paste unreviewed scripts directly into production.
 
 ## 42. Version Behavior
 
-If application logic changes:
-
-``` text
-script v1
-script v2
-```
-
-clients and deployment order must be compatible.
-
-Document:
-
-``` text
-inputs
-outputs
-key format
-semantics
-```
+Maintain compatibility across rolling upgrades. Document key schema, version ordering, missing/expired states, error conventions, TTL effects and output types. A code rollback does not restore mutated data. Plan a compatible state transition or scoped repair before reverting. Verify source identity and support both old and new callers during cutover.
 
 ------------------------------------------------------------------------
 
@@ -844,16 +561,7 @@ semantics
 
 ## 43. Application Metrics
 
-Track:
-
-``` text
-redis_script_total
-redis_script_success_total
-redis_script_error_total
-redis_script_duration_seconds
-redis_script_noscript_total
-redis_script_fallback_total
-```
+Count logical operations separately from EVALSHA attempts, cache misses, fallback invocation and success, business rejection, runtime or ACL errors, BUSY, transport unknowns, and reconciliation outcomes. Track end-to-end latency, attempts per operation and response bytes with bounded workload labels. A rejected counter increment and a failed network call require different responses.
 
 ------------------------------------------------------------------------
 
@@ -873,18 +581,7 @@ Avoid unbounded SHA/key labels.
 
 ## 45. Redis Metrics
 
-Correlate scripts with:
-
-``` text
-Redis latency
-CPU
-ops/sec
-network
-timeouts
-slow operations
-hot keys
-shard distribution
-```
+Correlate client latency with per-shard CPU and request rates, commandstats, errorstats, memory, script cache size and evicted_scripts where available. SLOWLOG captures server execution time and excludes client I/O. Restrict access and redact arguments before exporting. Compare counters over aligned windows and account for restarts. Measure the actual distribution of work across shards.
 
 ------------------------------------------------------------------------
 
@@ -892,52 +589,15 @@ shard distribution
 
 ## 46. Objectives
 
-You will:
-
-1.  execute a basic Lua script;
-2.  use `KEYS`;
-3.  use `ARGV`;
-4.  implement CAS;
-5.  implement safe lock release;
-6.  load a script;
-7.  execute with SHA;
-8.  handle `NOSCRIPT`;
-9.  compare WATCH vs. Lua;
-10. create a bounded counter;
-11. inject script failures;
-12. clean up safely.
+Run the offline Lua checks and Python client scenarios first. They exercise the actual example scripts against simulated commands and the runner against a mock client. The separate live exercise uses three short-lived strings, one per script. A real WATCH comparison, simultaneous writers, outages and cluster load require staging measurements.
 
 ------------------------------------------------------------------------
 
 ## 47. Prerequisites
 
-``` bash
-python -m pip install redis
-```
+Save the three files from sections 11, 13 and 31 in one directory. Use Python 3.10+ and a local Lua interpreter for the offline work. The local test harness uses loadfile and globals outside Redis. Never submit the harness to EVAL.
 
-Windows CMD:
-
-``` cmd
-set REDIS_HOST=localhost
-set REDIS_PORT=6379
-set REDIS_PASSWORD=
-```
-
-PowerShell:
-
-``` powershell
-$env:REDIS_HOST="localhost"
-$env:REDIS_PORT="6379"
-$env:REDIS_PASSWORD=""
-```
-
-Linux/macOS:
-
-``` bash
-export REDIS_HOST=localhost
-export REDIS_PORT=6379
-export REDIS_PASSWORD=''
-```
+For the optional live exercise, use an exclusive disposable database, an approved primary-routed endpoint, engine 7+ with the required command support and a compatible redis-py installation. Place Chapter 11's verified TLS connector ttl_connection.py in the same directory. Confirm endpoint, ACL scope and effective no-automatic-retry behavior. Required operations include PING, SET NX EX, SET XX KEEPTTL, GET, STRLEN, PTTL, PEXPIRETIME, DEL, UNLINK, EXISTS, SCRIPT LOAD, EVAL and EVALSHA. No shared keys, script flush, stress traffic or secret output is needed.
 
 ------------------------------------------------------------------------
 
@@ -959,17 +619,7 @@ Expected:
 
 ## 49. Read Key
 
-``` redis
-SET tutorial:chapter23:item hello
-
-EVAL "return redis.call('GET', KEYS[1])" 1 tutorial:chapter23:item
-```
-
-Expected:
-
-``` text
-hello
-```
+The marker created by section 51 is passed as KEYS[1]. Its initial 21-byte revision ends in 1. The CAS verifies the current marker, and the client reads it after the update to confirm the exact new bytes. If it is missing or of an unexpected type, stop the exercise.
 
 ------------------------------------------------------------------------
 
@@ -977,15 +627,7 @@ hello
 
 ## 50. Echo Argument
 
-``` redis
-EVAL "return ARGV[1]" 0 production
-```
-
-Expected:
-
-``` text
-production
-```
+For the counter, pass one key followed by the step and limit. For example, a step of 3 and limit of 10 arrive as string arguments in ARGV[1] and ARGV[2]. The script validates them before computing a new count. Do not pass dynamic code or a hidden second key.
 
 ------------------------------------------------------------------------
 
@@ -993,163 +635,110 @@ production
 
 ## 51. Create `chapter23_lua_lab.py`
 
-``` python
-import os
-import time
-import uuid
+Save as `chapter23_lua_lab.py`. Running this file directly connects to Redis. To work offline, save it and run only the test commands in section 52. It imports the Redis client and connector only in the live entry point.
 
-import redis
+The runner loads unmodified script bytes, creates up to three run-specific keys with NX EX, checks replies and compares absolute expirations. It never displays a token. The exceptional cleanup path for a lease also compares ownership before deletion. The counter uses the standard registered helper, while CAS demonstrates the explicit cache-miss fallback.
 
-HOST = os.getenv("REDIS_HOST", "localhost")
-PORT = int(os.getenv("REDIS_PORT", "6379"))
-PASSWORD = os.getenv("REDIS_PASSWORD") or None
-
-r = redis.Redis(
-    host=HOST,
-    port=PORT,
-    password=PASSWORD,
-    decode_responses=True,
-)
-
-CAS_KEY = "tutorial:chapter23:cas"
-LOCK_KEY = "tutorial:chapter23:lock"
-COUNTER_KEY = "tutorial:chapter23:bounded-counter"
-
-CAS_SCRIPT = """
-local current = redis.call("GET", KEYS[1])
-
-if current ~= ARGV[1] then
-    return 0
-end
-
-redis.call("SET", KEYS[1], ARGV[2])
-
-return 1
-"""
-
-LOCK_RELEASE_SCRIPT = """
-if redis.call("GET", KEYS[1]) == ARGV[1] then
-    return redis.call("DEL", KEYS[1])
-end
-
-return 0
-"""
-
-BOUNDED_COUNTER_SCRIPT = """
-local current = tonumber(redis.call("GET", KEYS[1]) or "0")
-local increment = tonumber(ARGV[1])
-local limit = tonumber(ARGV[2])
-
-if not increment or not limit then
-    return redis.error_reply("invalid numeric argument")
-end
-
-local new_value = current + increment
-
-if new_value > limit then
-    return {0, current}
-end
-
-redis.call("SET", KEYS[1], new_value)
-
-return {1, new_value}
-"""
+```python
+from pathlib import Path
+from secrets import token_hex
 
 
-def cas(expected, new_value):
-    return r.eval(
-        CAS_SCRIPT,
-        1,
-        CAS_KEY,
-        expected,
-        new_value,
-    )
+def cached(client, source, sha, key, args, no_script):
+    # Only for these reviewed scripts, which never emit a custom NOSCRIPT.
+    try:
+        return client.evalsha(sha, 1, key, *args)
+    except no_script:
+        # One direct fallback on the same key. No second EVALSHA.
+        return client.eval(source, 1, key, *args)
 
 
-def acquire_lock(ttl=10):
-    token = str(uuid.uuid4())
-
-    acquired = r.set(
-        LOCK_KEY,
-        token,
-        nx=True,
-        ex=ttl,
-    )
-
-    if not acquired:
-        return None
-
-    return token
+def require(ok):
+    if not ok:
+        raise RuntimeError("lab result incomplete")
 
 
-def release_lock(token):
-    return r.eval(
-        LOCK_RELEASE_SCRIPT,
-        1,
-        LOCK_KEY,
-        token,
-    )
+def run(client, no_script):
+    cas, release, counter = [
+        Path(__file__).with_name(name + ".lua").read_bytes()
+        for name in ("cas", "release", "counter")
+    ]
+    prefix = ("tutorial:chapter23:" + token_hex(16) + ":").encode()
+    owned = []
+    pending = None
+    token = token_hex(16).encode()
+    lease = prefix + b"lease"
 
+    def create(key, value):
+        nonlocal pending
+        pending = key
+        result = client.set(key, value, nx=True, ex=120)
+        if result is None or result is False:
+            pending = None
+            raise RuntimeError("collision")
+        require(result is True)
+        owned.append(key)
+        pending = None
 
-def bounded_increment(amount, limit):
-    return r.eval(
-        BOUNDED_COUNTER_SCRIPT,
-        1,
-        COUNTER_KEY,
-        amount,
-        limit,
-    )
+    def deadline(key):
+        value = client.execute_command("PEXPIRETIME", key)
+        require(type(value) is int and value > 0)
+        return value
+
+    marker, count = prefix+b"marker", prefix+b"count"
+    v1, v2, v3 = [f"v{n:020d}".encode() for n in (1,2,3)]
+    try:
+        create(marker, v1)
+        expires = deadline(marker)
+        sha = client.script_load(cas)
+        require(cached(client, cas, sha, marker, (v1,v2), no_script) == b"UPDATED")
+        require(client.get(marker) == v2)
+        require(cached(client, cas, sha, marker, (v1,v3), no_script) == b"MISMATCH")
+        require(client.get(marker) == v2 and deadline(marker) == expires)
+        create(lease, token)
+        other = (b"0" if token[:1] != b"0" else b"1") + token[1:]
+        require(client.eval(release, 1, lease, other) == b"NOT_OWNER")
+        require(client.get(lease) == token)
+        require(client.eval(release, 1, lease, token) == b"RELEASED")
+        require(client.exists(lease) == 0)
+        owned.remove(lease)
+        create(count, b"0")
+        expires = deadline(count)
+        increment = client.register_script(counter)
+        for step, status, value in [(3,b"APPLIED",b"3"), (4,b"APPLIED",b"7"),
+                                    (5,b"LIMIT",b"7")]:
+            require(increment(keys=[count], args=[step,10]) == status)
+            require(client.get(count) == value and deadline(count) == expires)
+    finally:
+        failed = pending is not None
+        for key in owned:
+            try:
+                if key == lease:
+                    # Always recheck token, even on exceptional cleanup.
+                    require(client.eval(release, 1, key, token)
+                            in (b"RELEASED", b"MISSING"))
+                else:
+                    require(client.unlink(key) in (0,1))
+                require(client.exists(key) == 0)
+            except Exception:
+                failed = True
+        if failed:
+            raise RuntimeError("isolate disposable database for owner review")
+    return "CAS, lease release, counter, expiry and cleanup verified"
 
 
 if __name__ == "__main__":
-    print("PING:", r.ping())
-
-    r.set(CAS_KEY, "v1")
-
-    print(
-        "CAS v1 -> v2:",
-        cas("v1", "v2"),
-    )
-
-    print(
-        "CAS v1 -> v3:",
-        cas("v1", "v3"),
-    )
-
-    token = acquire_lock()
-
-    print(
-        "Lock token:",
-        token,
-    )
-
-    if token:
-        print(
-            "Wrong owner release:",
-            release_lock("wrong-token"),
-        )
-
-        print(
-            "Correct owner release:",
-            release_lock(token),
-        )
-
-    r.set(COUNTER_KEY, 0)
-
-    print(
-        "Counter +3 limit 10:",
-        bounded_increment(3, 10),
-    )
-
-    print(
-        "Counter +4 limit 10:",
-        bounded_increment(4, 10),
-    )
-
-    print(
-        "Counter +5 limit 10:",
-        bounded_increment(5, 10),
-    )
+    try:
+        from redis.exceptions import NoScriptError
+        from ttl_connection import connect_approved
+        client = connect_approved("DISPOSABLE LUA LAB")
+        try:
+            print(run(client, NoScriptError))
+        finally:
+            client.close()
+    except Exception:
+        raise SystemExit("Incomplete lab. Stop, isolate the database if uncertain "
+                         "and review sanitized evidence before any further run.") from None
 ```
 
 ------------------------------------------------------------------------
@@ -1158,27 +747,199 @@ if __name__ == "__main__":
 
 ## 52. Execute
 
-``` bash
+Save this local harness as `test23.lua`. It records the mutation count and resulting value for every case. The mock checks the XX and KEEPTTL arguments. Only a deployed engine can confirm the resulting expiration behavior.
+
+```lua
+-- Local Lua only. Run from the directory containing the three scripts.
+local cas = assert(loadfile("cas.lua"))
+local release = assert(loadfile("release.lua"))
+local counter = assert(loadfile("counter.lua"))
+local checks = 0
+local function check(ok)
+    assert(ok)
+    checks = checks + 1
+end
+local function test(script, before, ttl, args, status, after, vanish)
+    local value, writes = before, 0
+    KEYS, ARGV = {"synthetic"}, args
+    redis = {call = function(cmd, key, new, xx, keep)
+        assert(key == KEYS[1])
+        if cmd == "PTTL" then return ttl end
+        if cmd == "STRLEN" then return #value end
+        if cmd == "GET" then return value end
+        if cmd == "DEL" then
+            writes, value = writes + 1, false
+            return 1
+        end
+        assert(cmd == "SET" and xx == "XX" and keep == "KEEPTTL")
+        if vanish then value = false return false end
+        writes, value = writes + 1, new
+        return {ok="OK"}
+    end}
+    check(script() == status)
+    check(value == after)
+    check(writes == ((status == "UPDATED" or status == "APPLIED"
+                      or status == "RELEASED") and 1 or 0))
+    return value
+end
+local a,b = string.rep("a",32), string.rep("b",32)
+local v,w = "v00009007199254740992", "v00009007199254740993"
+test(cas,v,100,{v,w},"UPDATED",w)
+test(cas,w,100,{v,w},"MISMATCH",w)
+test(cas,w,100,{w,v},"INVALID",w)
+test(cas,v,100,{v,"v18446744073709551616"},"INVALID",v)
+test(cas,v,100,{v,w},"MISSING",false,true)
+test(cas,false,-2,{v,w},"MISSING",false)
+test(cas,v,-1,{v,w},"BAD_EXPIRY",v)
+test(cas,"bad",100,{v,w},"BAD_STATE","bad")
+test(release,b,100,{a},"NOT_OWNER",b)
+test(release,b,100,{b},"RELEASED",false)
+test(release,false,-2,{b},"MISSING",false)
+test(release,b,-1,{b},"BAD_EXPIRY",b)
+test(release,b,100,{""},"INVALID",b)
+for _,x in ipairs({"","-1","1.5","01","0","1e3","1000000000"," 1"}) do
+    test(counter,"0",100,{x,"10"},"INVALID","0")
+    test(counter,"0",100,{"1",x},"INVALID","0")
+end
+test(counter,false,-2,{"1","10"},"MISSING",false)
+test(counter,"0",0,{"1","10"},"BAD_EXPIRY","0")
+test(counter,"0",-1,{"1","10"},"BAD_EXPIRY","0")
+test(counter,"01",10,{"1","10"},"BAD_STATE","01")
+test(counter,"11",10,{"1","10"},"BAD_STATE","11")
+test(counter,"0",10,{"1","10"},"MISSING",false,true)
+test(counter,"999999998",10,{"1","999999999"},"APPLIED","999999999")
+local state = "0"
+for i=1,120 do
+    state = test(counter,state,100,{"1","100"},i<=100 and "APPLIED" or "LIMIT",
+                 tostring(math.min(i,100)))
+end
+for n=0,99 do
+    for step=1,15 do
+        local fits = n+step <= 100
+        test(counter,tostring(n),100,{tostring(step),"100"},
+             fits and "APPLIED" or "LIMIT",tostring(fits and n+step or n))
+    end
+end
+print(checks .. " Lua assertions passed")
+```
+
+Save as `test23.py`. This mock tests client control flow separately from the Lua logic. A timeout after an applied increment must leave just one increment attempt. An exception during release must never trigger unconditional lease deletion.
+
+```python
+from chapter23_lua_lab import run
+
+class Miss(Exception):
+    pass
+
+class Fake:
+    def __init__(self, mode):
+        self.mode = mode
+        self.data = {}
+        self.calls = []
+        self.unlinked = []
+
+    def set(self, key, value, nx, ex):
+        assert nx and ex == 120
+        if self.mode == "collision":
+            self.data[key] = b"existing"
+            return None
+        self.data[key] = value
+        if self.mode == "lost-create":
+            raise TimeoutError()
+        return True
+
+    def execute_command(self, name, key):
+        assert name == "PEXPIRETIME" and key in self.data
+        return 1700000120000
+
+    def get(self, key): return self.data.get(key)
+    def exists(self, key): return int(key in self.data)
+    def script_load(self, source): return "cached-id"
+
+    def evalsha(self, sha, n, key, old, new):
+        assert sha == "cached-id" and n == 1
+        self.calls.append("sha")
+        if self.mode in ("miss","lost-fallback") and len(self.calls) == 1:
+            raise Miss()
+        if self.mode == "server-error":
+            raise RuntimeError("server error")
+        if self.data[key] != old:
+            return b"MISMATCH"
+        self.data[key] = new
+        if self.mode == "lost-reply":
+            raise TimeoutError()
+        return b"UPDATED"
+
+    def eval(self, source, n, key, *args):
+        assert n == 1
+        if key.endswith(b":marker"):
+            self.calls.append("fallback")
+            assert self.data[key] == args[0]
+            self.data[key] = args[1]
+            if self.mode == "lost-fallback":
+                raise TimeoutError()
+            return b"UPDATED"
+        assert key.endswith(b":lease")
+        if self.mode == "new-owner":
+            self.data[key] = b"replacement"
+        if self.data.get(key) != args[0]: return b"NOT_OWNER"
+        del self.data[key]
+        return b"RELEASED"
+
+    def register_script(self, source):
+        def call(keys, args):
+            self.calls.append("counter")
+            n = int(self.data[keys[0]]) + args[0]
+            if n > args[1]: return b"LIMIT"
+            self.data[keys[0]] = str(n).encode()
+            if self.mode == "lost-increment": raise TimeoutError()
+            return b"APPLIED"
+        return call
+
+    def unlink(self, key):
+        assert not key.endswith(b":lease")
+        if self.mode == "cleanup-error": raise TimeoutError()
+        self.unlinked.append(key)
+        return int(self.data.pop(key, None) is not None)
+
+
+if __name__ == "__main__":
+    for mode in ("ok","miss","collision","lost-create","server-error","lost-reply",
+                 "lost-fallback","new-owner","lost-increment","cleanup-error"):
+        f = Fake(mode)
+        try:
+            result = run(f, Miss)
+        except (RuntimeError, TimeoutError):
+            assert mode not in ("ok","miss")
+        else:
+            assert mode in ("ok","miss") and "verified" in result and not f.data
+        assert f.calls.count("fallback") == int(mode in ("miss","lost-fallback"))
+        if mode in ("server-error","lost-reply","lost-fallback"):
+            assert f.calls.count("sha") == 1
+        if mode in ("collision","lost-create"):
+            assert not f.unlinked and len(f.data) == 1
+        if mode == "new-owner": assert list(f.data.values()) == [b"replacement"]
+        if mode == "lost-increment": assert f.calls.count("counter") == 1
+        if mode == "cleanup-error": assert len(f.data) == 2
+    print("10 mock client scenarios passed")
+```
+
+From the directory containing all six files, run the offline tests with assertions enabled.
+
+```bash
+lua test23.lua
+python test23.py
+```
+
+The expected output is `4968 Lua assertions passed` and `10 mock client scenarios passed`. During review the Lua harness ran through the local Lua 5.4 shared library. Redis embeds Lua 5.1, and the mock covers only the commands and responses modeled here.
+
+For the optional live check after section 47 prerequisites, run the following separately.
+
+```bash
 python chapter23_lua_lab.py
 ```
 
-Expected pattern:
-
-``` text
-PING: True
-
-CAS v1 -> v2: 1
-CAS v1 -> v3: 0
-
-Wrong owner release: 0
-Correct owner release: 1
-
-Counter +3 limit 10: [1, 3]
-Counter +4 limit 10: [1, 7]
-Counter +5 limit 10: [0, 7]
-```
-
-Exact formatting depends on the client.
+Successful output should say `CAS, lease release, counter, expiry and cleanup verified`. Stop on incomplete or ambiguous results. An actual cache miss is exercised deterministically in the mock. A successful live run need not encounter one.
 
 ------------------------------------------------------------------------
 
@@ -1186,27 +947,7 @@ Exact formatting depends on the client.
 
 ## 53. Load Script
 
-Python:
-
-``` python
-sha = r.script_load(CAS_SCRIPT)
-
-print("SHA:", sha)
-```
-
-Then:
-
-``` python
-result = r.evalsha(
-    sha,
-    1,
-    CAS_KEY,
-    "v2",
-    "v3",
-)
-
-print(result)
-```
+Follow the runner from script_load to cached. SCRIPT LOAD does not execute a write. The first EVALSHA changes marker v1 to v2. The second invocation still expects v1 and must return MISMATCH. Confirm the stored revision stays at v2 and the absolute deadline stays unchanged. These are test expectations until the live procedure runs.
 
 ------------------------------------------------------------------------
 
@@ -1214,33 +955,7 @@ print(result)
 
 ## 54. Recovery Pattern
 
-Conceptual client logic:
-
-``` python
-try:
-    result = r.evalsha(
-        sha,
-        1,
-        CAS_KEY,
-        "v3",
-        "v4",
-    )
-
-except redis.exceptions.NoScriptError:
-    sha = r.script_load(CAS_SCRIPT)
-
-    result = r.evalsha(
-        sha,
-        1,
-        CAS_KEY,
-        "v3",
-        "v4",
-    )
-```
-
-Do not flush a production script cache merely to test this scenario.
-
-Use a disposable lab instance if you need to force `NOSCRIPT`.
+In test23.py the miss case raises a synthetic NoScriptError equivalent before the first invocation. The client calls EVAL once and accepts its result. The lost-fallback case applies the write then loses its reply. The runner stops without replay. Verify that a generic error or timeout never enters the fallback branch. No SCRIPT FLUSH is needed. An earlier unacknowledged attempt on a different target still requires reconciliation even if a later call reports a cache miss.
 
 ------------------------------------------------------------------------
 
@@ -1248,21 +963,7 @@ Use a disposable lab instance if you need to force `NOSCRIPT`.
 
 ## 55. Client Helper
 
-``` python
-registered_cas = r.register_script(
-    CAS_SCRIPT
-)
-
-result = registered_cas(
-    keys=[CAS_KEY],
-    args=["v4", "v5"],
-)
-
-print(result)
-```
-
-Understand how the client helper handles script loading and cache
-misses.
+Follow register_script(counter) in the runner. Its returned callable receives a single key and the two numeric arguments. Confirm the status, value and expiry after every invocation. The mock substitutes the helper and verifies its use. Test actual redis-py cache loading and redirection with the deployed version before relying on it.
 
 ------------------------------------------------------------------------
 
@@ -1270,52 +971,17 @@ misses.
 
 ## 56. Reproduce Old Owner
 
-Concept:
-
-``` text
-Client A token-A
-lock expires
-Client B token-B
-Client A tries release with token-A
-```
-
-Expected:
-
-``` text
-release returns 0
-token-B remains
-```
-
-Never replace ownership-safe release with unconditional `DEL`.
+The Lua harness starts with B's token already stored and calls release with A's obsolete token. It expects NOT_OWNER, unchanged B and zero writes. It then verifies a matched release and the absent-key path. Python also simulates a replacement owner during exceptional cleanup. Actual elapsed lease expiry, delayed work and resource fencing remain staging tests.
 
 ------------------------------------------------------------------------
 
 # Part 50 --- Bounded Counter Lab
 
-## 57. Concurrent Test
+## 57. Counter boundaries and concurrency test design
 
-Run several workers calling:
+Starting at zero with limit 10, the runner applies +3 and +4, then rejects +5, leaving 7. The Lua harness separately submits 120 increments against a limit of 100. Exactly 100 may succeed. Its remaining grid checks 1,500 count/step combinations against an independent expected result.
 
-``` text
-bounded_increment(1, 100)
-```
-
-Expected:
-
-``` text
-counter never exceeds 100
-```
-
-The script performs:
-
-``` text
-read
-calculate
-validate
-write
-```
-
-atomically.
+For a concurrent staging test, use a fixed limit, one authoritative key, known initial state, immutable attempt IDs and bounded writers. With no expiry, unknowns or other writers, final value must equal the initial value plus the sum of confirmed applied steps. Investigate divergence or any unknown outcome before drawing conclusions.
 
 ------------------------------------------------------------------------
 
@@ -1323,21 +989,7 @@ atomically.
 
 ## 58. Compare
 
-For the same CAS workload, record:
-
-``` text
-operations/sec
-P50
-P95
-P99
-conflicts/retries for WATCH
-script errors
-Redis CPU
-```
-
-Do not conclude Lua is always better solely from one microbenchmark.
-
-Maintainability and contention model matter.
+Use identical data, expected revisions, eligibility rules, contention, endpoint, client configuration and admitted concurrency for WATCH and Lua. Separate cold load from warm cache. Record confirmed logical updates/s, p50/p95/p99 end-to-end latency and sample counts, confirmed WATCH aborts, script rejections, retries, unknown outcomes, CPU and per-shard skew. Document data correctness and resource headroom before choosing either implementation. No benchmark was run in this review.
 
 ------------------------------------------------------------------------
 
@@ -1345,148 +997,61 @@ Maintainability and contention model matter.
 
 ## 59. Failure 1 --- Wrong Expected Value
 
-CAS with:
-
-``` text
-current = v5
-expected = v4
-```
-
-Expected:
-
-``` text
-0
-```
-
-No update.
+Offline CAS with stored v2 and expected v1 must return MISMATCH and leave v2 intact. A non-increasing proposal returns INVALID even before the comparison.
 
 ------------------------------------------------------------------------
 
 ## 60. Failure 2 --- Wrong Lock Owner
 
-Attempt safe release using a different token.
-
-Expected:
-
-``` text
-0
-```
-
-Lock remains.
+Present a correctly formatted token from a different acquisition. Expect NOT_OWNER with zero mutations. Invalid token syntax returns INVALID.
 
 ------------------------------------------------------------------------
 
 ## 61. Failure 3 --- Expired Lock / New Owner
 
-Allow owner A's lock to expire.
-
-Acquire as owner B.
-
-Owner A attempts release.
-
-Expected:
-
-``` text
-owner B remains protected
-```
+Model B already holding the new lease. A's obsolete release must leave B intact, including cleanup after an exception. Verify stale resource writes separately with a downstream fencing test.
 
 ------------------------------------------------------------------------
 
 ## 62. Failure 4 --- Invalid Numeric Argument
 
-Call bounded counter with invalid numeric input.
-
-Expected:
-
-``` text
-script error
-```
-
-The client must surface and measure it.
+Test zero, negatives, fractions, leading zeros, whitespace, scientific notation and an out-of-range step or limit. Each must return INVALID before writing. Malformed existing values produce BAD_STATE. A Redis type violation is a server error.
 
 ------------------------------------------------------------------------
 
 ## 63. Failure 5 --- Oversized Loop
 
-In a disposable environment only, compare a tiny bounded loop with a
-much larger loop.
-
-Observe latency impact.
-
-Do not run deliberately blocking scripts on production.
+Review input cardinality and command costs. Verify that each lab script uses at most four Redis calls and has no data-dependent loop. Use separate staging limits for any latency experiment and stop on service degradation.
 
 ------------------------------------------------------------------------
 
 ## 64. Failure 6 --- Large Response
 
-Create a test script that returns a bounded but increasingly large
-response in a disposable lab.
-
-Observe:
-
-``` text
-network
-client memory
-latency
-```
-
-Then reduce returned data.
+Estimate how many bytes would be copied into Lua and returned to the client. The examples use STRLEN before GET and return small fixed status strings. Validate unexpectedly large values or collections under controlled resource limits in staging.
 
 ------------------------------------------------------------------------
 
 ## 65. Failure 7 --- NOSCRIPT
 
-Use a disposable environment to create a script-cache-miss scenario.
-
-Validate fallback.
-
-Do not rely on manual operational intervention.
+Use the mock miss and lost-fallback cases in section 52. Confirm exactly one fallback on a known cache miss and none on ordinary server or transport errors. Never flush a shared cache for this test.
 
 ------------------------------------------------------------------------
 
 ## 66. Failure 8 --- Cross-Slot Keys
 
-In a Redis Cluster-compatible lab, pass keys from incompatible slots to
-a multi-key script.
-
-Observe the topology constraint.
-
-Then use valid key design/hash tags where the atomic boundary is
-justified.
+Map a proposed multi-key operation to slots and verify whether the deployed API supports it. Avoid forced topology changes. Use a dedicated staging plan to test incompatible placement, cache absence after redirects and recovery.
 
 ------------------------------------------------------------------------
 
 ## 67. Failure 9 --- Hot-Key Script
 
-Run a small script at high concurrency against one key.
-
-Observe:
-
-``` text
-Redis CPU
-latency
-ops/sec
-hot-key concentration
-```
-
-Lua does not remove hot-key risk.
+Estimate offered work as calls per second times measured server execution time per call. Check per-shard skew and client admission. A small script can still dominate a hot shard. Live contention measurements remain pending.
 
 ------------------------------------------------------------------------
 
 ## 68. Failure 10 --- Script Error Storm
 
-Make callers repeatedly invoke a script with invalid input and immediate
-retries.
-
-Observe:
-
-``` text
-error rate
-retry amplification
-latency
-```
-
-Add validation and bounded retry policy.
+Use the single simulated server error and lost-increment cases. Confirm no automatic replay. Fix invalid requests at the producer, limit retry volume and preserve unknown writes for reconciliation. No live retry storm is needed.
 
 ------------------------------------------------------------------------
 
@@ -1511,48 +1076,19 @@ Rollback or disable unsafe script use if necessary.
 
 ## 70. NOSCRIPT Errors
 
-Check:
-
-``` text
-client fallback
-script registration
-server/failover/restart context
-deployment behavior
-```
-
-Applications should not assume a SHA is permanently available everywhere
-forever.
+Separate target cache misses from script errors, BUSY, ACL failures and transport timeouts. Check failover, node routing, exact bytes and version, load path, cache evictions and fallback rate. Inspect individual pipeline positions before any remediation.
 
 ------------------------------------------------------------------------
 
 ## 71. Lock Deleted by Wrong Client
 
-Check whether release uses:
-
-``` text
-GET
-DEL
-```
-
-as separate client operations or unconditional `DEL`.
-
-Replace with ownership-safe atomic release.
+Stop unconditional delete paths, check unique ownership per acquisition and verify the actual release predicate. Review lease validity, delayed work and resource-side fencing. Use sanitized operation identifiers. Do not retrieve ownership secrets into tickets or unprotected logs.
 
 ------------------------------------------------------------------------
 
 ## 72. Counter Exceeds Limit
 
-Check whether application uses:
-
-``` text
-GET
-calculate
-SET
-```
-
-instead of one atomic operation.
-
-Review script logic and all alternate write paths.
+Check whether the limit is trusted and consistent across callers. Inspect alternate writers, numeric validation, lost responses, duplicate attempts, expiration, unexpected initialization and restore history. Reconcile through operation evidence before adjusting a live counter. A single correct script cannot enforce a policy bypassed by other writers.
 
 ------------------------------------------------------------------------
 
@@ -1582,22 +1118,13 @@ command complexity
 hot slot
 ```
 
-Do not only optimize Lua syntax; reconsider the workload.
+Review both invocation volume and the cost of the Redis commands.
 
 ------------------------------------------------------------------------
 
 ## 75. Unexpected Script Result
 
-Check:
-
-``` text
-return contract
-input serialization
-string vs. numeric conversion
-missing keys
-client decoding
-script version
-```
+Compare the contract with actual RESP type, redis-py decoding, script version, keys and argument order. Verify whether the reply was complete, a typed rejection or an exception. Stop replay if writes could have occurred. Keep sanitized correlation IDs and avoid logging payloads or credentials.
 
 ------------------------------------------------------------------------
 
@@ -1605,69 +1132,37 @@ script version
 
 ## 76. Runbook --- Slow Script
 
-``` text
-1. Identify script.
-2. Measure call rate.
-3. Measure duration.
-4. Inspect loop bounds.
-5. Inspect Redis commands used.
-6. Check key/collection size.
-7. Check response size.
-8. Reduce/disable unsafe path.
-9. Deploy bounded correction.
-10. Revalidate Redis latency.
-```
+1. Pause new calls from the affected deployment. Identify the script version, shard and owner.
+2. Check BUSY, latency, invocation rate, collection size, command costs and reply bytes. A client timeout does not establish termination.
+3. Escalate to the Redis operator for the supported recovery procedure. SCRIPT KILL is restricted to a running script that has yet to write. After a write, ordinary cancellation cannot safely roll back the effects. Do not automate destructive recovery.
+4. Reconcile potentially applied operations. Deploy a bounded correction or compatible rollback to a canary and verify latency, errors and state before restoring traffic.
 
 ------------------------------------------------------------------------
 
 ## 77. Runbook --- NOSCRIPT Spike
 
-``` text
-1. Confirm NOSCRIPT error.
-2. Identify affected script/client.
-3. Verify client fallback.
-4. Reload/evaluate through normal client path.
-5. Check recent restart/failover/deployment.
-6. Confirm all application instances recover.
-7. Measure fallback errors.
-8. Avoid manual per-node assumptions.
-9. Test future cache-miss recovery.
-10. Close only after automatic recovery is proven.
-```
+1. Confirm the server cache-miss response, execution target, deployed source version and failover or eviction history.
+2. For an isolated invocation, verify the one-time recovery path and its result. For a pipeline, account for every other effect before considering any replay.
+3. Cap simultaneous reloads, inspect client configuration and resolve topology or ACL failures. Avoid cache flushes.
+4. Verify fallback rate and unknown writes return to agreed limits. Demonstrate recovery on the affected routing paths.
 
 ------------------------------------------------------------------------
 
 ## 78. Runbook --- Lock Ownership Incident
 
-``` text
-1. Inspect lock key.
-2. Inspect ownership token.
-3. Identify release implementation.
-4. Stop unconditional delete path.
-5. Use compare-and-delete script.
-6. Verify unique tokens.
-7. Test expiry/new-owner race.
-8. Test client crash.
-9. Monitor lock contention.
-10. Document ownership semantics.
-```
+1. Stop unguarded release and potentially stale work. Evaluate resource-side effects with the service owner.
+2. Check token generation, TTL and renewal policy, pauses and failover evidence using sanitized identifiers.
+3. Test the expired-owner case, exception cleanup and new-owner protection. Never delete a key to clear contention without proving ownership.
+4. Verify downstream fencing, reconcile effects and restore service gradually.
 
 ------------------------------------------------------------------------
 
 ## 79. Runbook --- Script Error Spike
 
-``` text
-1. Capture exact error.
-2. Identify script version.
-3. Identify inputs.
-4. Check Redis data types/state.
-5. Stop retry storm.
-6. Validate argument bounds.
-7. Correct caller or script.
-8. Deploy safely.
-9. Monitor error rate.
-10. Add regression test.
-```
+1. Classify sanitized failures by script version and outcome. Stop retries and preserve operation evidence.
+2. Separate validation rejections, Redis command errors, cache misses and uncertain dispatch. Identify any writes possible before the error.
+3. Inspect data shape and ACLs through approved diagnostics. Repair state under version checks, correct code or inputs, then run regression tests.
+4. Resume through a canary and verify correctness, latency, errors and retry volume.
 
 ------------------------------------------------------------------------
 
@@ -1684,6 +1179,7 @@ script version
 8. Test failover/topology change.
 9. Benchmark workload.
 10. Document slot dependency.
+11. Reconcile uncertain previous attempts before retry and restore traffic after a verified canary.
 ```
 
 ------------------------------------------------------------------------
@@ -1736,7 +1232,9 @@ Are errors visible?
 Can retries amplify load?
 Does cluster placement work?
 Is the script version controlled?
-Is rollback possible?
+Can a compatible rollback read state already written by the new code?
+What if a script fails after a write or the caller loses the reply?
+Who can change the limit, key scope and expiry policy?
 ```
 
 ------------------------------------------------------------------------
@@ -1768,6 +1266,8 @@ Is rollback possible?
 -   [ ] Hot-key load tested.
 -   [ ] Script latency monitored.
 -   [ ] Retry behavior bounded.
+-   [ ] Earlier writes after an error and unknown replies reconciled.
+-   [ ] Expiry and retry invariants verified across failover and recovery.
 -   [ ] Production runbooks validated.
 
 ------------------------------------------------------------------------
@@ -1816,75 +1316,26 @@ You should be able to answer:
 
 ## 85. Lab Completion
 
--   [ ] Executed basic `EVAL`.
--   [ ] Passed a key through `KEYS`.
--   [ ] Passed an argument through `ARGV`.
--   [ ] Implemented Lua CAS.
--   [ ] Tested CAS mismatch.
--   [ ] Implemented ownership-safe lock release.
--   [ ] Tested wrong-owner release.
--   [ ] Tested expired-owner/new-owner protection.
--   [ ] Implemented bounded counter.
--   [ ] Tested limit rejection.
--   [ ] Loaded script with `SCRIPT LOAD`.
--   [ ] Executed script with `EVALSHA`.
--   [ ] Reviewed `NOSCRIPT` recovery.
--   [ ] Used `register_script`.
--   [ ] Compared WATCH and Lua.
--   [ ] Reviewed bounded execution.
--   [ ] Reviewed cluster key placement.
--   [ ] Completed ten failure scenarios.
--   [ ] Completed troubleshooting.
--   [ ] Reviewed five production runbooks.
--   [ ] Completed script design template.
--   [ ] Completed script review checklist.
--   [ ] Completed production acceptance checklist.
+- [ ] Run the offline harnesses and record both results.
+- [ ] Explain the difference between a confirmed cache miss, a rejected condition and an unknown write.
+- [ ] Review all ten failure scenarios and five production runbooks.
+- [ ] Verify the optional live run with the actual engine, ACLs, TLS and client.
+- [ ] Verify real expiry, lease takeover and downstream fencing, cache loss, helper behavior, concurrent limits, routing and failover under controlled conditions.
+- [ ] Record the WATCH comparison, resource limits and operational recovery evidence before claiming production readiness.
+
+The offline checks exercise script logic and simulated client paths. Real Redis and the remaining staging checks are pending.
 
 ------------------------------------------------------------------------
 
 # 86. Lab Cleanup
 
-Discover:
-
-``` bash
-redis-cli --scan --pattern 'tutorial:chapter23:*'
-```
-
-Delete only confirmed Chapter 23 training keys in bounded batches with
-`UNLINK`.
-
-Examples:
-
-``` redis
-UNLINK tutorial:chapter23:item
-UNLINK tutorial:chapter23:cas
-UNLINK tutorial:chapter23:lock
-UNLINK tutorial:chapter23:bounded-counter
-```
-
-Do not use:
-
-``` redis
-FLUSHDB
-FLUSHALL
-```
-
-against a shared or production database.
-
-Do not run:
-
-``` redis
-SCRIPT FLUSH
-```
-
-against a shared production Redis deployment merely to clean up this
-tutorial.
+The offline checks create no Redis keys. The optional runner removes only confirmed, uniquely named marker and counter keys in an exclusive database and checks absence. It releases a lease through the ownership script, including on exceptional exit. A rejected NX creation grants no ownership. If creation or cleanup is uncertain, isolate the disposable database for owner review. Do not clean by prefix, expose tokens, delete a successor's lease or flush a shared script cache.
 
 ------------------------------------------------------------------------
 
 # 87. Key Takeaways
 
-1.  Lua provides bounded server-side atomic logic.
+1.  Lua isolates script execution. Authors must bound work and handle earlier writes after an error.
 2.  Use Lua for small atomic operations, not general application
     processing.
 3.  Prefer built-in atomic Redis commands when they already solve the
@@ -1892,11 +1343,10 @@ tutorial.
 4.  `KEYS` identifies script keys and `ARGV` carries non-key arguments.
 5.  Compare-and-set is a natural Lua use case.
 6.  Lock release must verify ownership atomically.
-7.  Unique lock tokens prevent an old holder from deleting a new
-    holder's lock.
+7.  An atomic token comparison protects a successor's lease. Downstream writes need separate protection.
 8.  `EVALSHA` reduces repeated script transfer and relies on
     script-cache availability.
-9.  Applications need automatic `NOSCRIPT` recovery.
+9.  Recover a confirmed cache miss once and reconcile uncertain outcomes.
 10. Script atomicity means slow scripts can delay other Redis work.
 11. Every loop and response should be bounded.
 12. Avoid keyspace-scale processing inside scripts.
@@ -1904,8 +1354,7 @@ tutorial.
     behavior.
 14. Lua can reduce round trips compared with WATCH-based
     read/compare/write.
-15. WATCH may remain preferable when logic belongs in the application or
-    requires complex external computation.
+15. WATCH can suit short, side-effect-free client computation.
 16. Lua cannot provide atomicity across external systems.
 17. Clustered deployments require correct key declaration and compatible
     placement.
@@ -1920,41 +1369,38 @@ tutorial.
 
 # 88. References
 
-Validate exact behavior against the Redis, Redis Enterprise, and
-client-library versions deployed.
+The following Redis and redis-py documentation covers the behavior used here. Match the installed SDK and Redis Software database to the relevant version before deployment.
 
-Recommended official Redis documentation areas:
-
--   Redis programmability
--   Lua scripting
--   `EVAL`
--   `EVALSHA`
--   `SCRIPT LOAD`
--   script-cache behavior
--   Redis transactions
--   `WATCH`
--   `MULTI`
--   `EXEC`
--   `SET`
--   `DEL`
--   Redis distributed-locking guidance
--   Redis Cluster
--   Redis Cluster hash tags
--   Redis latency monitoring
--   redis-py scripting helpers
--   Redis Enterprise monitoring
-
-Server-side scripting is powerful because it executes atomically. That
-same property makes unbounded scripts operationally dangerous.
-Production scripts should be deliberately small, predictable,
-observable, and tested with realistic key sizes and concurrency.
+- [Redis programmability](https://redis.io/docs/latest/develop/programmability/)
+- [Lua scripting and script cache](https://redis.io/docs/latest/develop/programmability/eval-intro/)
+- [Lua API and reply conversions](https://redis.io/docs/latest/develop/programmability/lua-api/)
+- [Redis Functions](https://redis.io/docs/latest/develop/programmability/functions-intro/)
+- [EVAL](https://redis.io/docs/latest/commands/eval/)
+- [EVALSHA](https://redis.io/docs/latest/commands/evalsha/)
+- [SCRIPT LOAD](https://redis.io/docs/latest/commands/script-load/)
+- [SCRIPT KILL](https://redis.io/docs/latest/commands/script-kill/)
+- [SET](https://redis.io/docs/latest/commands/set/)
+- [DELEX](https://redis.io/docs/latest/commands/delex/)
+- [INCR](https://redis.io/docs/latest/commands/incr/)
+- [PTTL](https://redis.io/docs/latest/commands/pttl/)
+- [PEXPIRETIME](https://redis.io/docs/latest/commands/pexpiretime/)
+- [STRLEN](https://redis.io/docs/latest/commands/strlen/)
+- [UNLINK](https://redis.io/docs/latest/commands/unlink/)
+- [INFO](https://redis.io/docs/latest/commands/info/)
+- [SLOWLOG GET](https://redis.io/docs/latest/commands/slowlog-get/)
+- [Distributed locks](https://redis.io/docs/latest/develop/clients/patterns/distributed-locks/)
+- [Multi-key operations](https://redis.io/docs/latest/develop/using-commands/multi-key-operations/)
+- [Redis Software command compatibility](https://redis.io/docs/latest/operate/rs/references/compatibility/commands/)
+- [Redis Software monitoring](https://redis.io/docs/latest/operate/rs/monitoring/observability/)
+- [Transactions](https://redis.io/docs/latest/develop/using-commands/transactions/)
+- [redis-py scripting helpers](https://redis.readthedocs.io/en/stable/lua_scripting.html)
+- [redis-py command implementation](https://redis.readthedocs.io/en/stable/_modules/redis/commands/core.html)
 
 ------------------------------------------------------------------------
 
 # Next Chapter
 
-**Chapter 24 --- Redis Distributed Locks, Leases & Coordination
-Patterns**
+**[Chapter 24 — Redis Distributed Locks, Leases & Coordination Patterns](24-redis-distributed-locks-leases-coordination-patterns.md)**
 
 Chapter 24 will cover:
 

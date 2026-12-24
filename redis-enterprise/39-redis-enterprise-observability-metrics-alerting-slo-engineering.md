@@ -1,8 +1,10 @@
-# Chapter 39 --- Redis Enterprise Observability, Metrics, Alerting & SLO Engineering
+# Chapter 39 — Redis Enterprise Observability, Metrics, Alerting & SLO Engineering
 
-**Status:** Canonical\
+[← Previous · 38](38-redis-enterprise-security-authentication-authorization-tls-engineering.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 40 →](40-redis-enterprise-performance-troubleshooting-production-incident-engineering.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 6 --- Observability, Reliability & Production Operations\
+**Part:** Part 6 — Observability, Reliability, Change & Governance\
 **Level:** Advanced → Production Redis Observability Engineering\
 **Audience:** SREs, DBREs, Platform Engineers, Redis Administrators,
 Developers, Incident Responders\
@@ -169,20 +171,7 @@ A single layer rarely explains a production incident completely.
 
 ## 9. Most Important View
 
-Track:
-
-``` text
-Redis request count
-Redis error count
-timeout count
-latency
-retries
-cache hit/miss
-fallback/source latency
-```
-
-The application view tells you whether Redis behavior is affecting
-users.
+Measure each eligible application operation once, from entry through pool wait, Redis calls, retries and any fallback. Record its final outcome and duration. Separately record each Redis attempt, failure class, retry and fallback request. A timeout followed by a successful retry can appear as one successful application operation and two Redis attempts. Keep both views.
 
 ------------------------------------------------------------------------
 
@@ -210,21 +199,18 @@ A healthy Redis server cannot compensate for a broken client pool.
 
 ## 11. Core Signals
 
-Track database-level:
+Start with application outcomes and compare them with database endpoint traffic, latency, connections, memory pressure and shard activity. The examples in sections 15–26 assume the Redis Software Prometheus v2 endpoint and the single-cluster scrape job in section 41. Check the actual metric names, types, units and labels before adoption.
 
-``` text
-operations/sec
-read/write throughput
-latency
-memory usage
-key count
-connections
-evictions
-expirations
-errors
-```
+| Scope | Example v2 series | Meaning |
+| --- | --- | --- |
+| Proxy endpoint | `endpoint_read_requests` | Cumulative read requests |
+| Proxy endpoint | `endpoint_connections_rate` | Connections per second, already a rate |
+| Shard | `redis_server_connected_clients` | Connections to this shard |
+| Shard | `redis_server_used_memory` | Used bytes, including flash for applicable storage tiers |
+| Replica | `redis_server_master_link_status` | Link state code |
+| Geo replication | `database_syncer_lag_ms` | Source-to-destination lag in milliseconds |
 
-Use Redis Enterprise-supported metrics for the deployed version.
+Proxy client totals and shard connections describe different paths. Avoid summing them into one client count.
 
 ------------------------------------------------------------------------
 
@@ -270,22 +256,7 @@ key count
 
 ## 14. Example
 
-Suppose four shards have CPU:
-
-``` text
-Shard 1 = 20%
-Shard 2 = 25%
-Shard 3 = 22%
-Shard 4 = 95%
-```
-
-Average:
-
-``` text
-40.5%
-```
-
-The average looks comfortable while one shard is saturated.
+Four equally provisioned shards report 20%, 25%, 22% and 95% CPU on the same scale. The arithmetic mean is 40.5%. The busiest shard warrants investigation even though the mean appears low. Check the metric's core normalization, time window, role and latency before calling it saturated. A hot shard can also be processing a background operation.
 
 ------------------------------------------------------------------------
 
@@ -293,16 +264,18 @@ The average looks comfortable while one shard is saturated.
 
 ## 15. Percentiles
 
-Prefer distributions/percentiles:
+A percentile describes a distribution over a defined population and time window. For example, estimate read P99 in milliseconds over five minutes from compatible classic histogram buckets.
 
-``` text
-P50
-P95
-P99
-P99.9
+```promql
+histogram_quantile(
+  0.99,
+  sum by (cluster, db, le) (
+    rate(endpoint_read_requests_latency_histogram_bucket{job="redis-software-lab"}[5m])
+  )
+) / 1000
 ```
 
-rather than average alone.
+Redis reports these bucket boundaries in microseconds. Preserve the upper-bound label `le`, apply rate before aggregation and convert the final estimate to milliseconds. Never average per-instance P99s. Check the event count, bucket coverage and units. Sparse traffic and coarse buckets limit accuracy. This query measures endpoint reads and excludes client pool waits.
 
 ------------------------------------------------------------------------
 
@@ -330,18 +303,7 @@ looks healthy.
 
 ## 17. Decompose
 
-Measure separately:
-
-``` text
-application Redis call latency
-connection-pool wait
-network latency
-Redis processing latency
-retry time
-```
-
-Do not assume every slow Redis call means Redis server execution was
-slow.
+Capture the logical request interval, pool acquisition time, connection and TLS setup, each attempt and retry delay using correlated spans. Do not add independently computed P99s or subtract server P99 from client P99 to infer network time. The slowest events in those distributions can be different requests.
 
 ------------------------------------------------------------------------
 
@@ -349,16 +311,15 @@ slow.
 
 ## 18. Operations
 
-Track:
+For the single-cluster job, plot read requests per second by database.
 
-``` text
-ops/sec
-reads/sec
-writes/sec
-commands/sec
+```promql
+sum by (cluster, db) (
+  rate(endpoint_read_requests{job="redis-software-lab"}[5m])
+)
 ```
 
-Correlate changes with latency and resource utilization.
+Repeat for `endpoint_write_requests` and `endpoint_other_requests`. Check coverage before combining categories. Compare with the application attempt rate. Pipelining, multi-command requests, proxy routing and retries can make operation counts differ across layers.
 
 ------------------------------------------------------------------------
 
@@ -384,14 +345,7 @@ Large values can saturate network/client CPU without extreme ops/sec.
 
 ## 20. Track
 
-``` text
-used memory
-memory limit
-headroom
-fragmentation/RSS where relevant
-key count
-value-size distribution where available
-```
+Compare `redis_server_used_memory` and `redis_server_maxmemory` for the same shard. Show bytes and utilization only where the denominator is positive and the two measurements represent comparable capacity. Include role, storage tier, buffers and memory excluded from eviction accounting. Track host resident memory and physical headroom separately. An absent or zero limit cannot yield a meaningful percentage.
 
 ------------------------------------------------------------------------
 
@@ -418,19 +372,15 @@ temporary growth
 
 ## 22. Rate, Not Only Counter
 
-A cumulative counter:
+Redis Software v2 lists `redis_server_evicted_keys` as a gauge but describes a cumulative count since restart. The Redis migration guide treats it as a cumulative series for rate calculations. Confirm this behavior on your version. For a five-minute smoothed rate across primary shards use the documented role label after verifying it in your scrape.
 
-``` text
-evicted_keys = 5,000,000
+```promql
+sum by (cluster, db) (
+  rate(redis_server_evicted_keys{job="redis-software-lab",role="master"}[5m])
+)
 ```
 
-does not tell you whether eviction is happening now.
-
-Track:
-
-``` text
-delta(evicted_keys) / time
-```
+Calculate rates per series before summing to handle individual resets. Correlate restarts and role changes with apparent spikes or gaps. For a continuous count rising from 5,000,000 to 5,000,600 in 300 seconds, the simple interval rate is 2 evictions/s. Prometheus can extrapolate to the window edges. A missing series needs investigation.
 
 ------------------------------------------------------------------------
 
@@ -438,15 +388,7 @@ delta(evicted_keys) / time
 
 ## 23. Rate
 
-Track expiration rate.
-
-A sudden expiration spike can indicate:
-
-``` text
-synchronized TTLs
-cache expiration wave
-deployment-driven cache churn
-```
+Use the same verified cumulative semantics and primary filter for `redis_server_expired_keys`. Expiration follows key lifetimes while eviction responds to memory pressure. Plot both with new writes, hit ratio and source load. A shared TTL can concentrate expirations even when memory has ample headroom.
 
 ------------------------------------------------------------------------
 
@@ -454,18 +396,7 @@ deployment-driven cache churn
 
 ## 24. Application Meaning
 
-Where Redis is used as a cache:
-
-``` text
-hit ratio
-=
-hits / (hits + misses)
-```
-
-Interpret with workload context.
-
-A high hit ratio can still coexist with hot-key latency or source
-overload during misses.
+For one cache population and time window, divide total hits by total hits plus total misses. Sum counts before dividing. A worker with 99 hits in 100 lookups and another with zero hits in one lookup give 99/101, about 98.02%, across both workers. Averaging worker percentages would give 49.5%. Report no traffic when the denominator is zero. Track lookup errors separately and distinguish absent telemetry from zero traffic.
 
 ------------------------------------------------------------------------
 
@@ -490,14 +421,7 @@ This connects Redis cache health to downstream database/API health.
 
 ## 26. Server Side
 
-Track:
-
-``` text
-current connections
-connection rate
-rejected connections
-connection churn
-```
+Use `endpoint_client_connections` for cumulative establishment events and `endpoint_client_establishment_failures` for failed setup. Plot rates of these counters. The gauge `endpoint_connections_rate` already reports a rate and should be displayed directly. Pair it with client pool occupancy, creation attempts and handshake errors. Investigate transient churn even when the number of open connections stays flat.
 
 ------------------------------------------------------------------------
 
@@ -582,18 +506,7 @@ retry failure
 
 ## 31. HA Signals
 
-Track:
-
-``` text
-replication health
-replica connectivity
-replication lag/freshness
-sync events
-full synchronization
-partial synchronization
-```
-
-Use product-specific Redis Enterprise metrics where appropriate.
+On confirmed replica shards, the v2 gauge `redis_server_master_link_status` uses 1 for up, 2 for down, 3 for none and 99 for unknown. Inspect the expected role before interpreting a code. Compare actual replica inventory with expected placement so a vanished series cannot hide redundancy loss. Link state alone cannot prove recent writes reached the replica. Check sync events and a controlled freshness marker as in Chapter 35.
 
 ------------------------------------------------------------------------
 
@@ -601,15 +514,7 @@ Use product-specific Redis Enterprise metrics where appropriate.
 
 ## 32. Geo Signals
 
-For Active-Active deployments also track:
-
-``` text
-regional connectivity
-geo replication delay
-catch-up state
-region health
-inter-region network
-```
+For each Active-Active direction, inspect `database_syncer_current_status` (0 in sync, 1 out of sync), `database_syncer_dst_connectivity_state` (1 connected, 0 disconnected) and `database_syncer_lag_ms`. Correlate with the Chapter 37 remote visibility probe. Connectivity can recover before backlog processing completes.
 
 ------------------------------------------------------------------------
 
@@ -708,10 +613,7 @@ Combine Redis metrics with application value-size telemetry.
 
 ## 38. Command-Level Insight
 
-Where supported and operationally safe, use Redis diagnostics and
-application tracing to identify command types associated with latency.
-
-Do not enable expensive diagnostics blindly in production.
+Where supported and authorized, use a small bounded slow log sample to identify expensive command families. Redis slow log timing excludes client I/O. Low recorded execution time can coexist with high pool wait, network delay or large replies. Entries can contain arguments and client details. Restrict access and retain only sanitized summaries. Avoid continuous high-overhead diagnostics.
 
 ------------------------------------------------------------------------
 
@@ -758,22 +660,25 @@ shard
 
 ## 41. Integration
 
-Redis Enterprise can expose/integrate with monitoring mechanisms
-appropriate to the product/version.
+Redis Software documents monitoring v2 as generally available from version 8.0. Verify the installed release and endpoint before migrating earlier deployments. The cluster-wide `/v2` endpoint aggregates nodes. Scrape **one cluster FQDN per cluster per Prometheus replica**. Scraping every node at that path can multiply database totals. For a supported per-node design use `/v2/node` and explicitly supply the cluster and node labels as documented. Do not mix those results into the same totals.
 
-When using Prometheus, design:
+Example fragment for a dedicated lab job. Replace the example FQDN and CA path. Confirm the metrics endpoint certificate covers that FQDN, restrict network access and supply any required authentication through protected configuration.
 
-``` text
-scrape targets
-authentication/TLS
-scrape interval
-retention
-label cardinality
-HA monitoring
+```yaml
+scrape_configs:
+  - job_name: redis-software-lab
+    scheme: https
+    metrics_path: /v2
+    scrape_interval: 30s
+    scrape_timeout: 10s
+    tls_config:
+      ca_file: /etc/prometheus/certs/redis-lab-ca.pem
+      insecure_skip_verify: false
+    static_configs:
+      - targets: ["redis-lab.example.org:8070"]
 ```
 
-Validate the exact supported Redis Enterprise metrics endpoint and
-metric names.
+Check the merged configuration with `promtool check config prometheus.yml` before rollout. Verify target health and sample labels, then compare one observed workload against the dashboard. During v1/v2 migration keep jobs distinct. When querying redundant Prometheus collectors through a shared backend, verify deduplication before summing.
 
 ------------------------------------------------------------------------
 
@@ -781,20 +686,7 @@ metric names.
 
 ## 42. Tradeoff
 
-Too slow:
-
-``` text
-miss short incidents
-```
-
-Too fast:
-
-``` text
-monitoring overhead
-higher storage/cardinality cost
-```
-
-Choose based on incident dynamics and platform guidance.
+A 30-second interval gives roughly ten scrape opportunities in five minutes. A brief gauge peak can fall between samples, while a cumulative counter can retain evidence of activity. Set the scrape timeout below the interval, check collection duration and watch for missed samples. Faster scraping increases sample volume. The number of distinct label combinations drives series cardinality.
 
 ------------------------------------------------------------------------
 
@@ -802,8 +694,7 @@ Choose based on incident dynamics and platform guidance.
 
 ## 43. Dashboard Principle
 
-A useful dashboard should support an investigation, not simply display
-every available metric.
+Use service, region, cluster and database filters, then link to shard and node detail. Define the unit and aggregation for each panel. Display a missing series as unavailable. Put traffic volume beside tail latency and mark deployment and failover times. Verify dashboard variables cannot silently combine multiple environments or scrape jobs.
 
 ------------------------------------------------------------------------
 
@@ -1033,13 +924,7 @@ failover capacity
 
 ## 57. Example Concept
 
-``` text
-Redis application P99 latency
-> service SLO threshold
-for sustained period
-```
-
-Prefer application-visible latency where possible.
+For an objective expressed as the fraction of operations completing successfully within a deadline, alert on the fraction that violates that definition. Use latency histograms and P99 as diagnostic panels. A P99 threshold alone cannot measure compliance with a 99.9% good-event target.
 
 ------------------------------------------------------------------------
 
@@ -1109,14 +994,7 @@ pool wait/timeouts
 
 ## 62. Signals
 
-Alert on:
-
-``` text
-replica disconnected
-lag above RPO threshold
-repeated full sync
-redundancy lost
-```
+Page for confirmed loss of required redundancy under the service policy. Distinguish a disconnected replica, missing inventory, delayed replication and repeated full syncs. Treat lag as a risk signal. Actual recovery-point exposure requires evidence of which acknowledged writes survived.
 
 ------------------------------------------------------------------------
 
@@ -1124,13 +1002,7 @@ redundancy lost
 
 ## 63. Better Signal
 
-Alert when:
-
-``` text
-last successful backup age > RPO-compatible threshold
-```
-
-rather than only when one backup job fails.
+Alert on the age of the latest complete usable capture in the required recovery domain. Include missing shard files, failed remote copies and overdue restore checks. A recent job completion can represent an old capture. Use the inventory from Chapter 36.
 
 ------------------------------------------------------------------------
 
@@ -1173,17 +1045,9 @@ replication freshness
 
 ## 66. Service Level Objective
 
-An SLO defines the target for an SLI.
+Worked example for one service and region over a rolling 30 days. At least **99.9% of eligible Redis-dependent application operations must succeed within 100 ms**. Count each logical operation once, including retries and pool time. A correct fallback within the deadline qualifies only if it satisfies the service contract. Errors, timeouts and successes over 100 ms are bad events. A fast error is still bad.
 
-Example:
-
-``` text
-99.9% of Redis-dependent application operations
-succeed within the defined latency target
-over 30 days
-```
-
-The actual target must come from business/application requirements.
+For section 73, instrument an application counter named `app_redis_operations_total` with bounded labels `service`, `region` and `outcome` (good or bad). Initialize both outcome series to zero. The name is illustrative and must be supplied by the application. Scope the rules to one environment and one SLO definition.
 
 ------------------------------------------------------------------------
 
@@ -1207,12 +1071,7 @@ This can be more meaningful than process uptime.
 
 ## 68. Example
 
-``` text
-percentage of Redis calls
-completed under X milliseconds
-```
-
-Define X from application requirements.
+For the combined objective, divide the number of correct operations completed in at most 100 ms by all eligible operations. Use explicit outcome counters or a successful-request histogram with an exact 0.1-second bucket and a separate complete denominator. Count an operation that is both late and failed only once. Track missing instrumentation separately.
 
 ------------------------------------------------------------------------
 
@@ -1249,21 +1108,7 @@ user-facing reliability.
 
 ## 71. Concept
 
-If SLO is:
-
-``` text
-99.9%
-```
-
-then the allowed unreliability is:
-
-``` text
-0.1%
-```
-
-over the measurement window.
-
-This is the error budget.
+A 99.9% target allows a bad-event fraction of 0.001. With 2,000,000 eligible operations in the window, the budget is 2,000 bad events. If 1,500 were bad, 75% of the budget was consumed and 500 events remain at that volume. A request-based budget cannot be converted to a fixed outage duration without assumptions about traffic.
 
 ------------------------------------------------------------------------
 
@@ -1271,15 +1116,7 @@ This is the error budget.
 
 ## 72. Why Useful
 
-Burn rate asks:
-
-``` text
-How quickly are we consuming the error budget?
-```
-
-Fast-burn alerts can detect severe incidents quickly.
-
-Slow-burn alerts can detect persistent degradation.
+Burn rate equals the observed bad-event fraction divided by the allowed fraction. At 2% bad events and a 0.1% allowance, the burn rate is 20×. With steady traffic, maintaining that fraction for one hour consumes about 20/720, or 2.78%, of a 30-day budget. For variable traffic calculate actual budget use from event counts. Zero traffic gives no observed ratio.
 
 ------------------------------------------------------------------------
 
@@ -1287,14 +1124,36 @@ Slow-burn alerts can detect persistent degradation.
 
 ## 73. Concept
 
-A mature SLO system may combine:
+For the example objective, 14.4× burn corresponds to 1.44% bad events. Require both the one-hour and five-minute ratios to exceed 0.0144 for the same service and region. The longer window establishes budget risk and the short one checks whether the problem is still active. A separate slower page can pair six hours and 30 minutes at 6×, or 0.006.
 
-``` text
-short window + high burn
-longer window + sustained burn
+Save this example as `redis-slo.yml` in a test environment.
+
+```yaml
+groups:
+  - name: redis-dependent-service
+    interval: 30s
+    rules:
+      - record: service:redis_bad_ratio:5m
+        expr: |
+          sum by (service, region) (rate(app_redis_operations_total{outcome="bad"}[5m]))
+          / sum by (service, region) (rate(app_redis_operations_total[5m]))
+      - record: service:redis_bad_ratio:1h
+        expr: |
+          sum by (service, region) (rate(app_redis_operations_total{outcome="bad"}[1h]))
+          / sum by (service, region) (rate(app_redis_operations_total[1h]))
+      - alert: RedisDependentServiceFastBurn
+        expr: |
+          (service:redis_bad_ratio:1h > 0.0144)
+          and on (service, region) (service:redis_bad_ratio:5m > 0.0144)
+        labels:
+          severity: page
+          owner: application-oncall
+        annotations:
+          summary: "Redis-dependent requests exceed both burn thresholds"
+          runbook: "Chapter 39, sections 77 and 115"
 ```
 
-This reduces noise while catching serious impact.
+Run `promtool check rules redis-slo.yml` with the target Prometheus release. Use `promtool test rules` with a separate test fixture. Verify 145 bad events per 10,000 in both windows fires, exactly 144 in either window does not, and mismatched regions cannot join. Check counter resets, zero traffic, missing series and insufficient history. A missing or undefined ratio cannot serve as a health signal. Monitor coverage separately and validate low-volume behavior with the owner. Test notification delivery and resolution through a dedicated receiver before enabling paging.
 
 ------------------------------------------------------------------------
 
@@ -1406,17 +1265,9 @@ Do not rely only on memory after recovery.
 
 ## 79. Meta-Monitoring
 
-Detect:
+In Prometheus, `up{job="redis-software-lab"} == 0` detects a failed scrape of a known target. If the target disappears from discovery, the series itself may disappear. For the single lab job, also test `absent_over_time(up{job="redis-software-lab"}[5m])`. For multiple clusters compare expected targets against observed series individually. A successful scrape can still omit a required metric.
 
-``` text
-scrape failure
-missing metrics
-stale dashboard
-alert delivery failure
-monitoring backend outage
-```
-
-A silent monitoring failure is dangerous.
+Monitor rule evaluation errors and collection freshness. Send an end-to-end heartbeat to an independent receiver and verify that missed heartbeats trigger an external alert. A stopped Prometheus cannot report its own outage reliably.
 
 ------------------------------------------------------------------------
 
@@ -1424,9 +1275,9 @@ A silent monitoring failure is dangerous.
 
 ## 80. Safety
 
-Use a disposable Redis/Redis Enterprise lab.
+Use a disposable standard Redis Software database, an isolated monitoring job and a test notification receiver. Confirm identity, ACLs, TLS, workload ceiling, storage and memory headroom, baseline health and stop conditions. Use synthetic data and change one variable per trial. Stop on unexpected errors, identity mismatches, resource alarms or exceeded deadlines. Never route test notifications to production on-call channels.
 
-Do not intentionally exhaust production memory or connections.
+Use synthetic metrics when a fault cannot be bounded. Record simulations and live results separately. Allow enough baseline and recovery time for the scrape and query windows in use.
 
 ------------------------------------------------------------------------
 
@@ -1434,42 +1285,62 @@ Do not intentionally exhaust production memory or connections.
 
 ## 81. Python
 
-``` python
-import os
-import time
-import redis
+Save as `observe39.py` alongside the [Chapter 11 helper](./11-ttl-expiration-cache-freshness-engineering.md) in `ttl_connection.py`. Use its verified TLS hostname, CA, explicit port and named user. Permit PING and limit SET and GET to the synthetic prefix. Run only after confirming the target.
 
-r = redis.Redis(
-    host=os.getenv("REDIS_HOST", "localhost"),
-    port=int(os.getenv("REDIS_PORT", "6379")),
-    password=os.getenv("REDIS_PASSWORD") or None,
-    decode_responses=True,
-    socket_connect_timeout=2,
-    socket_timeout=2,
-)
+This single-client probe attempts at most 100 SET/GET pairs. It reports the two command distributions separately and stops on the first unexpected reply. Writes use fresh keys and expire after five minutes. The 30-second budget limits new iterations. An in-flight pair can finish later.
 
-for i in range(10000):
-    key = f"tutorial:chapter39:key:{i % 1000}"
+```python
+from secrets import token_hex
+from time import perf_counter_ns, sleep
+from statistics import mean
 
-    started = time.perf_counter()
 
-    r.set(key, str(i), ex=300)
-    r.get(key)
+def summary(samples):
+    values = sorted(samples)
+    if not values or any(type(x) is not int or x < 0 for x in values):
+        raise ValueError("nonnegative integer nanoseconds required")
+    n = len(values)
+    result = {"n": n, "mean_ms": mean(values) / 1e6}
+    for p in (50, 95, 99):
+        result[f"p{p}_ms"] = values[(p * n + 99) // 100 - 1] / 1e6
+    return result
 
-    elapsed_ms = (
-        time.perf_counter() - started
-    ) * 1000
 
-    if i % 1000 == 0:
-        print(
-            "iteration=",
-            i,
-            "roundtrip_ms=",
-            round(elapsed_ms, 3),
-        )
+def baseline(client, clock=perf_counter_ns, pause=sleep):
+    prefix = "tutorial:chapter39:" + token_hex(12)
+    writes, reads = [], []
+    start = clock()
+    for i in range(100):
+        key = f"{prefix}:{i}"
+        value = str(i).encode()
+        t0 = clock()
+        if t0 - start >= 30_000_000_000:
+            raise TimeoutError("iteration deadline reached")
+        if client.set(key, value, nx=True, ex=300) is not True:
+            raise RuntimeError("collision or unconfirmed write")
+        t1 = clock()
+        actual = client.get(key)
+        t2 = clock()
+        if actual != value:
+            raise RuntimeError("missing or incorrect read")
+        writes.append(t1 - t0)
+        reads.append(t2 - t1)
+        if i < 99:
+            pause(0.1)
+    return {"SET": summary(writes), "GET": summary(reads),
+            "commands_per_s": 200e9 / (clock() - start)}
+
+
+if __name__ == "__main__":
+    from ttl_connection import connect_approved
+    client = connect_approved("DISPOSABLE CH39 OBSERVABILITY LAB")
+    try:
+        print(baseline(client))
+    finally:
+        client.close()
 ```
 
-Observe application, Redis, shard, and node metrics.
+The rate includes deliberate pauses and excludes the initial connection check. These samples describe a paced client. They cannot establish peak capacity or production SLO compliance. A failed run requires investigation and cannot be counted as a successful sample. The script prints local evidence only. It does not export the section 66 application counter.
 
 ------------------------------------------------------------------------
 
@@ -1477,20 +1348,7 @@ Observe application, Redis, shard, and node metrics.
 
 ## 82. Capture
 
-Record:
-
-``` text
-P50 latency
-P95 latency
-P99 latency
-ops/sec
-memory
-connections
-CPU
-network
-evictions/sec
-expiration/sec
-```
+Record start and finish in UTC, target identity, release, sample counts, client rate, command percentiles, cluster metrics and scrape coverage. A roughly ten-second probe can fit between 30-second scrapes. Compare cumulative counts across surrounding scrapes and expect the five-minute rate to dilute a brief burst. If a gauge peak was missed, record it as unobserved.
 
 ------------------------------------------------------------------------
 
@@ -1498,35 +1356,16 @@ expiration/sec
 
 ## 83. Client Measurement
 
-Collect many operation durations and calculate percentiles.
+Run the following offline in the same directory. Section 81 implements nearest-rank percentiles using the one-based rank ceil(p × n). Inputs are nanoseconds.
 
-Example:
+```python
+from observe39 import summary
 
-``` python
-import statistics
-
-samples_ms = []
-
-for i in range(5000):
-    started = time.perf_counter()
-    r.get(f"tutorial:chapter39:key:{i % 1000}")
-    samples_ms.append(
-        (time.perf_counter() - started) * 1000
-    )
-
-samples_ms.sort()
-
-def pct(values, p):
-    idx = int((len(values) - 1) * p)
-    return values[idx]
-
-print("P50", pct(samples_ms, 0.50))
-print("P95", pct(samples_ms, 0.95))
-print("P99", pct(samples_ms, 0.99))
-print("mean", statistics.mean(samples_ms))
+values = [1_000_000] * 98 + [50_000_000, 500_000_000]
+print(summary(values))
 ```
 
-Compare mean with P99.
+For 100 observations, P50 and P95 are 1 ms, P99 is 50 ms, the maximum is 500 ms and the mean is 6.48 ms. Distinguish this exact sample statistic from the histogram estimate in section 15. A hundred samples provide little evidence about a 99.9th percentile.
 
 ------------------------------------------------------------------------
 
@@ -1534,17 +1373,7 @@ Compare mean with P99.
 
 ## 84. Anti-Pattern Demonstration
 
-In a disposable environment, compare:
-
-``` text
-reused connection/pool
-vs.
-new client/connection repeatedly
-```
-
-Observe connection rate and latency.
-
-Do not run an unbounded connection storm.
+Compare ten sequential PINGs through one verified connection with ten sequential fresh TLS connections, one at a time. Close every client in a finally block. Record setup and operation latency separately, with a fixed deadline and no retries. Stop on errors. Compare the establishment counter before and after the exercise.
 
 ------------------------------------------------------------------------
 
@@ -1552,17 +1381,7 @@ Do not run an unbounded connection storm.
 
 ## 85. Controlled
 
-Use a small blocking pool and more worker threads than connections.
-
-Measure:
-
-``` text
-pool wait
-timeout
-operation latency
-```
-
-Correlate client saturation with Redis server health.
+In an isolated client test use a blocking pool of two connections, three workers and a finite acquisition timeout. Hold two leases briefly under a test harness with guaranteed release, then observe the third acquisition. Record wait, timeout and whether any command reached Redis. Release all leases and verify a successful control request.
 
 ------------------------------------------------------------------------
 
@@ -1586,11 +1405,7 @@ Stop before lab safety threshold.
 
 ## 87. Synchronized TTL
 
-Create a bounded set of keys with the same TTL.
-
-Observe expiration-rate spike.
-
-Then repeat with TTL jitter and compare.
+Model 100 writes at the same instant with a 60-second lifetime, then distribute the lifetimes uniformly over 45–75 seconds. Compare per-second expiry histograms and peak source requests in a simulation. For a live repeat, keep both runs within the lab key budget. Identical relative TTLs on writes spread over time need not produce simultaneous expirations. Scrape resolution and Redis expiry processing affect what is visible.
 
 ------------------------------------------------------------------------
 
@@ -1598,21 +1413,7 @@ Then repeat with TTL jitter and compare.
 
 ## 88. Dedicated Lab Only
 
-Where safe, use a disposable instance with a controlled memory limit and
-eviction policy.
-
-Generate enough data to cause bounded eviction.
-
-Observe:
-
-``` text
-evictions/sec
-hit ratio
-source simulation
-latency
-```
-
-Never change production `maxmemory` for this exercise.
+Start with a synthetic cumulative eviction count. Replay the increase in section 22 and verify the expected rate, then reset the counter and check for false spikes. For a live drill use only an isolated, pre-sized cache fixture with explicitly disposable data and fixed byte, request and time limits. Stop at the first observed eviction or safety limit. If eviction never occurs, leave the live case pending. Do not force a shared database toward exhaustion.
 
 ------------------------------------------------------------------------
 
@@ -1656,17 +1457,7 @@ Redis resource usage
 
 ## 91. Controlled Failure
 
-Inject a temporary Redis connectivity failure into a disposable client.
-
-Compare:
-
-``` text
-no retry
-bounded retry with backoff/jitter
-aggressive immediate retry
-```
-
-Observe traffic amplification.
+Model 100 logical requests with 20 initial timeouts. With no retries there are 100 attempts. One retry per failed request makes 120. Two retries per failed request, if the first retry also fails, make 140. Compare the attempt-to-request ratio and the final outcome separately. In a live drill use bounded, safe reads with jitter and a shared deadline. Never replay an ambiguous write to produce traffic.
 
 ------------------------------------------------------------------------
 
@@ -1674,16 +1465,7 @@ Observe traffic amplification.
 
 ## 92. HA Lab
 
-Temporarily disrupt a disposable replica.
-
-Verify:
-
-``` text
-replication alert
-lag/freshness signal
-redundancy alert
-recovery
-```
+Use a simulated replica-down metric and an expected-inventory check first. For a live exercise follow Chapter 35's isolated HA procedure. Verify that a missing replica and a disconnected replica are both detected, then confirm alert resolution only after synchronization and required redundancy are restored.
 
 ------------------------------------------------------------------------
 
@@ -1713,17 +1495,38 @@ Verify expiration alert routing and runbook.
 
 ## 95. Operator Exercise
 
-Give the operator only dashboards and a known injected problem.
+Save this synthetic Prometheus test as `redis-slo-test.yml` beside `redis-slo.yml`. Run `promtool test rules redis-slo-test.yml`. The east region has a sustained 2% bad-event ratio. West has 0.1%. Expect exactly one east alert at minute 65.
 
-They should identify:
-
-``` text
-user impact
-affected layer
-likely cause
-next diagnostic action
-runbook
+```yaml
+rule_files:
+  - redis-slo.yml
+evaluation_interval: 30s
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'app_redis_operations_total{service="orders",region="east",outcome="bad"}'
+        values: '0+200x65'
+      - series: 'app_redis_operations_total{service="orders",region="east",outcome="good"}'
+        values: '0+9800x65'
+      - series: 'app_redis_operations_total{service="orders",region="west",outcome="bad"}'
+        values: '0+10x65'
+      - series: 'app_redis_operations_total{service="orders",region="west",outcome="good"}'
+        values: '0+9990x65'
+    alert_rule_test:
+      - eval_time: 65m
+        alertname: RedisDependentServiceFastBurn
+        exp_alerts:
+          - exp_labels:
+              service: orders
+              region: east
+              severity: page
+              owner: application-oncall
+            exp_annotations:
+              summary: "Redis-dependent requests exceed both burn thresholds"
+              runbook: "Chapter 39, sections 77 and 115"
 ```
+
+This fixture checks alert evaluation only. For the dashboard exercise, give the operator a separate synthetic incident and ask them to identify the affected region, impact, likely layer, next diagnostic action and runbook. Confirm delivery and resolution through the lab receiver independently.
 
 ------------------------------------------------------------------------
 
@@ -1760,7 +1563,7 @@ Generate skewed workload and verify shard-level detection.
 
 ## 103. Failure 8 --- Replication Degradation
 
-Disrupt a disposable replica and verify HA monitoring.
+Use the section 92 simulation or approved isolated HA drill. Confirm missing-replica coverage and the recovery signal.
 
 ## 104. Failure 9 --- Missing Metrics
 
@@ -1769,8 +1572,7 @@ alerting.
 
 ## 105. Failure 10 --- Retry Storm
 
-Use an aggressive disposable retry loop during a controlled failure and
-observe amplification.
+Replay section 91's attempt counts in a fixture. Verify the amplification panel rises to 1.4 attempts per logical request and check that retry counts do not inflate the SLO denominator.
 
 ------------------------------------------------------------------------
 
@@ -2070,20 +1872,17 @@ Review cadence:
 
 ## 123. Record
 
-  Metric            Normal   Peak   Alert/Capacity Threshold
-  --------------- -------- ------ --------------------------
-  P50 latency                     
-  P95 latency                     
-  P99 latency                     
-  Ops/sec                         
-  CPU                             
-  Memory                          
-  Connections                     
-  Network in                      
-  Network out                     
-  Evictions/sec                   
+| Signal | Unit and scope | Normal | Peak | Alert or capacity limit |
+| --- | --- | --- | --- | --- |
+| Application P50, P95, P99 | ms per service and region | TBD | TBD | TBD |
+| Endpoint reads and writes | requests/s per database | TBD | TBD | TBD |
+| Busiest shard CPU | % on documented CPU scale | TBD | TBD | TBD |
+| Memory and headroom | bytes per shard and node | TBD | TBD | TBD |
+| Client pool wait | ms per workload | TBD | TBD | TBD |
+| Network in and out | bytes/s per node | TBD | TBD | TBD |
+| Evictions and expirations | keys/s per database | TBD | TBD | TBD |
 
-Use environment-specific values.
+Replace TBD with measured values. Record the time window, scrape job, sample coverage and owner for every baseline.
 
 ------------------------------------------------------------------------
 
@@ -2227,6 +2026,8 @@ Did the owner respond correctly?
 
 ## 129. Lab Completion
 
+Keep mocked tests, synthetic fixtures and live results separate. Attach evidence for each completed check.
+
 -   [ ] Generated baseline workload.
 -   [ ] Recorded latency percentiles.
 -   [ ] Recorded ops/sec.
@@ -2259,33 +2060,7 @@ Did the owner respond correctly?
 
 # 130. Lab Cleanup
 
-Discover only Chapter 39 keys:
-
-``` bash
-redis-cli --scan --pattern 'tutorial:chapter39:*'
-```
-
-Review all matches and delete only confirmed lab keys in bounded
-batches:
-
-``` redis
-UNLINK <confirmed-key>
-```
-
-Remove only disposable dashboards, alerts, test certificates, and
-monitoring objects created specifically for the lab.
-
-Do not remove production monitoring rules.
-
-Do not use:
-
-``` redis
-KEYS tutorial:chapter39:*
-FLUSHDB
-FLUSHALL
-```
-
-against a shared or production database.
+Stop test clients and remove any temporary faults. Confirm routing, redundancy, freshness and notification delivery. Let the section 81 keys expire. Review the lab inventory before removing only the dedicated test job, fixtures, dashboards, rules and receiver. Preserve sanitized results and verify production monitoring remains unchanged. Stop if ownership is ambiguous.
 
 ------------------------------------------------------------------------
 
@@ -2316,7 +2091,7 @@ against a shared or production database.
     indiscriminately.
 18. Alerts should represent user impact or meaningful reliability risk.
 19. Every production alert should have an owner and runbook.
-20. SLIs measure reliability; SLOs define targets.
+20. SLIs measure reliability and SLOs define targets.
 21. Error budgets quantify allowed unreliability.
 22. Burn-rate alerts connect incidents to SLO consumption.
 23. Deployment/change markers accelerate root-cause analysis.
@@ -2329,35 +2104,23 @@ against a shared or production database.
 
 # 132. References
 
-Validate exact Redis Enterprise metric names, endpoints, labels, and
-monitoring integrations against the deployed product version.
+Match endpoints, metric semantics and rule syntax to the deployed releases.
 
-Recommended official documentation areas:
-
--   Redis Enterprise monitoring
--   Redis Enterprise metrics
--   Redis Enterprise Prometheus integration
--   Redis Enterprise Grafana monitoring
--   Redis Enterprise database metrics
--   Redis Enterprise node metrics
--   Redis Enterprise shard metrics
--   Redis latency monitoring
--   Redis `INFO`
--   Redis memory metrics
--   Redis replication monitoring
--   Redis persistence monitoring
--   Redis Enterprise Active-Active monitoring
--   Redis Enterprise backup monitoring
--   Prometheus alerting best practices
--   Grafana dashboard design
--   SRE SLI/SLO and error-budget practices
+- [Redis Software monitoring v2 and scrape topology](https://redis.io/docs/latest/operate/rs/monitoring/metrics_stream_engine/)
+- [Redis Software Prometheus v2 metric catalog](https://redis.io/docs/latest/operate/rs/references/metrics/prometheus-metrics-v2/)
+- [Redis v1 to v2 migration and PromQL examples](https://redis.io/docs/latest/operate/rs/monitoring/metrics_stream_engine/prometheus-metrics-v1-to-v2/)
+- [Prometheus query functions](https://prometheus.io/docs/prometheus/latest/querying/functions/)
+- [Prometheus alerting rules](https://prometheus.io/docs/prometheus/latest/configuration/alerting_rules/)
+- [Prometheus rule unit tests](https://prometheus.io/docs/prometheus/latest/configuration/unit_testing_rules/)
+- [Google SRE Workbook on SLO alerts](https://sre.google/workbook/alerting-on-slos/)
+- [Prometheus histograms and summaries](https://prometheus.io/docs/practices/histograms/)
+- [Redis slow log timing and output](https://redis.io/docs/latest/commands/slowlog-get/)
 
 ------------------------------------------------------------------------
 
 # Next Chapter
 
-**Chapter 40 --- Redis Enterprise Performance Troubleshooting &
-Production Incident Engineering**
+[Chapter 40 — Redis Enterprise Performance Troubleshooting & Production Incident Engineering](40-redis-enterprise-performance-troubleshooting-production-incident-engineering.md)
 
 Chapter 40 will turn the metrics and concepts from the previous chapters
 into a structured incident workflow covering:

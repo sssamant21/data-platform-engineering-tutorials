@@ -1,8 +1,10 @@
-# Chapter 76 --- Redis Enterprise Performance & Capacity Engineering Project
+# Chapter 76 — Redis Enterprise Performance & Capacity Engineering Project
 
-**Status:** Canonical\
+[← Previous · 75](75-redis-enterprise-business-continuity-regional-dr-failback-project.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 77 →](77-redis-enterprise-security-hardening-credential-rotation-project.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 13 --- Production Projects & Final Acceptance\
+**Part:** Part 13 — Production Projects & Final Acceptance\
 **Level:** Advanced → Production Performance & Capacity Engineering
 Project\
 **Audience:** SREs, DBREs, Redis Administrators, Platform Engineers,
@@ -14,7 +16,7 @@ persistence qualification, load testing, saturation testing, N-1
 testing, capacity forecasting, scaling thresholds, regression gates,
 runbooks, and production acceptance
 
-------------------------------------------------------------------------
+---
 
 # 1. Objective
 
@@ -58,47 +60,35 @@ into a single production qualification process.
 
 By the end, you should be able to:
 
--   define a representative Redis workload;
--   measure operations/sec and bandwidth;
--   establish latency distributions;
--   distinguish client, network, proxy, and Redis latency;
--   analyze command mix and complexity;
--   identify hot keys and hot shards;
--   analyze memory and fragmentation;
--   identify connection pressure;
--   measure node and shard resource utilization;
--   determine saturation knees;
--   test concurrency and pipelining;
--   test large values and expensive commands;
--   test persistence/background activity;
--   test N-1/failure-state capacity;
--   forecast growth;
--   define scaling thresholds;
--   create performance regression gates;
--   build a capacity model;
+-   define a representative Redis workload.
+-   measure operations/sec and bandwidth.
+-   establish latency distributions.
+-   distinguish client, network, proxy, and Redis latency.
+-   analyze command mix and complexity.
+-   identify hot keys and hot shards.
+-   analyze memory and fragmentation.
+-   identify connection pressure.
+-   measure node and shard resource utilization.
+-   determine saturation knees.
+-   test concurrency and pipelining.
+-   test large values and expensive commands.
+-   test persistence/background activity.
+-   test N-1/failure-state capacity.
+-   forecast growth.
+-   define scaling thresholds.
+-   create performance regression gates.
+-   build a capacity model.
 -   produce a production qualification report.
 
-------------------------------------------------------------------------
+---
 
 # 2. Core Production Principle
 
-Do not size Redis from average utilization.
+Model healthy peak, degraded operation and recovery as separate scenarios. Include overlapping work within each scenario. Adding the full healthy peak to a failure-state total that already contains the same requests counts demand twice. For each resource and failure domain, compare projected demand plus reserve with the capacity available in that scenario. Every required scenario must pass.
 
-Size it from:
+---
 
-``` text
-representative peak workload
-+
-failure-state workload
-+
-growth
-+
-operational headroom
-```
-
-------------------------------------------------------------------------
-
-# Part 1 --- Project Deliverables
+# Part 1 — Project Deliverables
 
 ## 3. Required Outputs
 
@@ -122,9 +112,9 @@ runbooks
 acceptance result
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 2 --- Scope
+# Part 2 — Scope
 
 ## 4. Define
 
@@ -141,27 +131,17 @@ traffic source
 SLO
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 3 --- Production Safety
+# Part 3 — Production Safety
 
 ## 5. Rule
 
-Do not perform uncontrolled saturation testing in production.
+Use a disposable, isolated environment for load generation, synchronized expirations, connection bursts and failure exercises. Verify the destination, data ownership, dependency isolation, rate and duration caps, abort mechanism and recovery owner before starting. A namespace alone cannot isolate CPU or network consumption. Use passive telemetry for the production baseline. If a safe environment is unavailable, complete the offline exercises and leave live acceptance open.
 
-Use:
+---
 
-``` text
-representative nonproduction
-isolated benchmark environment
-controlled approved production test
-```
-
-depending on organizational policy.
-
-------------------------------------------------------------------------
-
-# Part 4 --- Workload Characterization
+# Part 4 — Workload Characterization
 
 ## 6. First Step
 
@@ -184,26 +164,17 @@ Lua/functions %
 transactions %
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 5 --- Operations per Second
+# Part 5 — Operations per Second
 
 ## 7. Measure
 
-Capture:
+Use fixed reporting intervals. For each interval distinguish scheduled arrivals, actual requests sent, completed business operations, Redis commands, retries, timeouts and unfinished work. A business request may issue several commands. A retry is another attempt at the same request. Compare one-second bursts with sustained one-minute rates and identify which window each percentile describes.
 
-``` text
-average ops/sec
-P95 ops/sec
-peak ops/sec
-burst ops/sec
-```
+---
 
-Do not use only daily average.
-
-------------------------------------------------------------------------
-
-# Part 6 --- Read/Write Ratio
+# Part 6 — Read/Write Ratio
 
 ## 8. Example
 
@@ -221,9 +192,9 @@ behaves differently from:
 
 especially with persistence and replication.
 
-------------------------------------------------------------------------
+---
 
-# Part 7 --- Key Count
+# Part 7 — Key Count
 
 ## 9. Record
 
@@ -234,9 +205,9 @@ expiration/day
 deletion/day
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 8 --- Value Size
+# Part 8 — Value Size
 
 ## 10. Distribution
 
@@ -251,25 +222,23 @@ max
 
 for representative value sizes.
 
-------------------------------------------------------------------------
+---
 
-# Part 9 --- Key Size
+# Part 9 — Key Size
 
 ## 11. Important
 
-Averages can hide large outliers.
+Measure key-name length and serialized value size separately in application samples. In a synthetic database, inspect the memory used by a known key where supported.
 
-Use safe sampling and:
-
-``` text
-MEMORY USAGE <key>
+```redis
+MEMORY USAGE tutorial:chapter76:run42:item1 SAMPLES 5
 ```
 
-where appropriate.
+The estimate includes data structure overhead. It can sample nested values. A missing key is a missing observation. Avoid sampling all elements of a large collection on a busy server.
 
-------------------------------------------------------------------------
+---
 
-# Part 10 --- Data Structure Cardinality
+# Part 10 — Data Structure Cardinality
 
 ## 12. Measure
 
@@ -285,9 +254,9 @@ stream length
 
 Large cardinality affects command cost.
 
-------------------------------------------------------------------------
+---
 
-# Part 11 --- TTL Profile
+# Part 11 — TTL Profile
 
 ## 13. Record
 
@@ -299,9 +268,9 @@ long TTL
 expiration bursts
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 12 --- Connection Profile
+# Part 12 — Connection Profile
 
 ## 14. Record
 
@@ -313,9 +282,9 @@ TLS handshakes
 pool size
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 13 --- Client Concurrency
+# Part 13 — Client Concurrency
 
 ## 15. Measure
 
@@ -327,9 +296,9 @@ connections per pod
 in-flight requests
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 14 --- Traffic Pattern
+# Part 14 — Traffic Pattern
 
 ## 16. Classify
 
@@ -342,9 +311,9 @@ event-driven
 cron-driven
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 15 --- Batch Jobs
+# Part 15 — Batch Jobs
 
 ## 17. Important
 
@@ -360,9 +329,9 @@ rebuild
 
 that changes Redis load.
 
-------------------------------------------------------------------------
+---
 
-# Part 16 --- Workload Profile Template
+# Part 16 — Workload Profile Template
 
 ## 18. Record
 
@@ -384,26 +353,17 @@ Concurrency:
 Batch jobs:
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 17 --- SLO
+# Part 17 — SLO
 
 ## 19. Define
 
-Examples:
+For this synthetic project, use a steady-state client P99 of at most 5 ms, at most 0.1% failed logical requests and no growing backlog. Require the generator to deliver the planned arrival rate. Report each one-minute interval in a ten-minute stage after warm-up. Check the worst interval and retain the complete distribution. Define separate limits for transient failover interruption and recovery before testing. Substitute the approved service objectives for a real deployment.
 
-``` text
-P95 latency
-P99 latency
-error rate
-availability
-```
+---
 
-Performance testing needs pass/fail criteria.
-
-------------------------------------------------------------------------
-
-# Part 18 --- Client-Side Latency
+# Part 18 — Client-Side Latency
 
 ## 20. Measure
 
@@ -421,9 +381,9 @@ response transfer
 client processing
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 19 --- Redis Command Execution
+# Part 19 — Redis Command Execution
 
 ## 21. Distinguish
 
@@ -432,34 +392,26 @@ latency.
 
 Use SLOWLOG/command statistics appropriately.
 
-------------------------------------------------------------------------
+---
 
-# Part 20 --- Latency Distribution
+# Part 20 — Latency Distribution
 
 ## 22. Capture
 
-``` text
-P50
-P95
-P99
-P99.9
-max
-```
+Capture client P50, P95, P99, P99.9, maximum, sample count and measurement window. Report timeouts and failures alongside successful latency so that a faster success-only P99 cannot hide dropped requests. Use raw observations or merge compatible histogram buckets across clients before calculating a fleet percentile. Averaging per-client P99 values gives the wrong statistic. Avoid subtracting server P99 from client P99 to infer network time. Use correlated traces for individual requests.
 
-Tail latency matters.
+---
 
-------------------------------------------------------------------------
-
-# Part 21 --- Average Latency
+# Part 21 — Average Latency
 
 ## 23. Warning
 
 Average can look healthy while a meaningful fraction of users experience
 poor latency.
 
-------------------------------------------------------------------------
+---
 
-# Part 22 --- Baseline Window
+# Part 22 — Baseline Window
 
 ## 24. Choose
 
@@ -474,9 +426,9 @@ quiet
 
 windows.
 
-------------------------------------------------------------------------
+---
 
-# Part 23 --- Baseline Metrics
+# Part 23 — Baseline Metrics
 
 ## 25. Redis
 
@@ -495,9 +447,9 @@ network
 replication
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 24 --- Infrastructure Metrics
+# Part 24 — Infrastructure Metrics
 
 ## 26. Collect
 
@@ -513,52 +465,49 @@ pod restarts/OOM
 
 where applicable.
 
-------------------------------------------------------------------------
+---
 
-# Part 25 --- Baseline Table
+# Part 25 — Baseline Table
 
 ## 27. Example
 
-  Metric          Normal   Peak   SLO/Limit
-  ------------- -------- ------ -----------
-  ops/sec                       
-  P95                           
-  P99                           
-  CPU                           
-  memory                        
-  network                       
-  connections                   
+Illustrative healthy-cluster results for a fixed request mix. Values describe one reporting interval and do not qualify a deployment.
 
-------------------------------------------------------------------------
+| Metric | Normal | Peak | Review criterion |
+| --- | ---: | ---: | --- |
+| Delivered requests/s | 50,000 | 75,000 | Match the scheduled load |
+| Successful P95 (ms) | 1 | 2 | Track change |
+| Successful P99 (ms) | 2 | 3 | At most 5 |
+| Failed requests (%) | 0.01 | 0.03 | At most 0.1 |
+| Busiest shard CPU (%) | 48 | 76 | Compare with measured saturation |
+| Active connections | 120 | 185 | Compare with pool and endpoint limits |
 
-# Part 26 --- Command Inventory
+---
+
+# Part 26 — Command Inventory
 
 ## 28. Identify
 
-Use supported command statistics/observability to determine:
+When supported and authorized, take two snapshots from the same scope around a stable interval. On Redis Software, confirm endpoint command support and whether the result is per shard or aggregated. Use supported management metrics where commands are unavailable.
 
-``` text
-calls
-time
-time/call
+```redis
+INFO commandstats
+INFO memory
 ```
 
-for important commands.
+For one command family, divide the increase in usec by the increase in calls. An increase of 240,000 microseconds over 80,000 calls is 3 microseconds per call. Sum deltas before division across comparable shards. Never subtract cumulative averages. Mark zero calls, counter resets, restarts and scope changes as unavailable for this calculation. Account separately for rejected and failed calls.
 
-------------------------------------------------------------------------
+---
 
-# Part 27 --- SLOWLOG
+# Part 27 — SLOWLOG
 
 ## 29. Use
 
-SLOWLOG can identify commands whose Redis execution exceeds configured
-threshold.
+Where available, inspect a small sample with `SLOWLOG GET 10` in an authorized lab. Redis records command execution above its configured threshold and excludes client communication and response transfer. A short or empty log cannot rule out queueing, network delay or frequent commands below the threshold. Entries can include command arguments and client identifiers. Retain sanitized summaries and leave shared logs intact.
 
-Understand what it includes/excludes before interpreting.
+---
 
-------------------------------------------------------------------------
-
-# Part 28 --- Complexity
+# Part 28 — Complexity
 
 ## 30. Analyze
 
@@ -571,9 +520,9 @@ number of returned elements
 payload size
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 29 --- O(1) Is Not Free
+# Part 29 — O(1) Is Not Free
 
 ## 31. Example
 
@@ -587,9 +536,9 @@ client deserialization
 
 latency.
 
-------------------------------------------------------------------------
+---
 
-# Part 30 --- Collection Reads
+# Part 30 — Collection Reads
 
 ## 32. Risk
 
@@ -604,26 +553,17 @@ client memory
 
 pressure.
 
-------------------------------------------------------------------------
+---
 
-# Part 31 --- Safe Iteration
+# Part 31 — Safe Iteration
 
 ## 33. Principle
 
-Prefer bounded iteration patterns such as:
+Use SCAN for keys and HSCAN, SSCAN or ZSCAN for supported collections. Start with cursor 0 and pass the returned cursor into the next call until it returns 0. An empty page can occur mid-scan. COUNT is a hint. Results may repeat and concurrent mutations prevent a snapshot guarantee. Bound elapsed time and calls, make processing idempotent and mark incomplete scans. Confirm the endpoint's shard coverage before interpreting totals.
 
-``` text
-SCAN
-HSCAN
-SSCAN
-ZSCAN
-```
+---
 
-where semantics permit.
-
-------------------------------------------------------------------------
-
-# Part 32 --- KEYS
+# Part 32 — KEYS
 
 ## 34. Production
 
@@ -637,9 +577,9 @@ on shared production workloads.
 
 Use controlled SCAN patterns.
 
-------------------------------------------------------------------------
+---
 
-# Part 33 --- Large Delete
+# Part 33 — Large Delete
 
 ## 35. Consider
 
@@ -653,9 +593,9 @@ UNLINK
 
 where appropriate.
 
-------------------------------------------------------------------------
+---
 
-# Part 34 --- Lua / Functions
+# Part 34 — Lua / Functions
 
 ## 36. Measure
 
@@ -664,9 +604,9 @@ capacity.
 
 Benchmark representative scripts.
 
-------------------------------------------------------------------------
+---
 
-# Part 35 --- Transactions
+# Part 35 — Transactions
 
 ## 37. Measure
 
@@ -674,17 +614,17 @@ Transactions change request grouping and execution behavior.
 
 Test actual application patterns.
 
-------------------------------------------------------------------------
+---
 
-# Part 36 --- Pipeline
+# Part 36 — Pipeline
 
 ## 38. Benefit
 
 Pipelining can improve throughput by reducing round-trip overhead.
 
-------------------------------------------------------------------------
+---
 
-# Part 37 --- Pipeline Risk
+# Part 37 — Pipeline Risk
 
 ## 39. Excessive Batching
 
@@ -699,9 +639,9 @@ queueing
 
 Find a practical batch size.
 
-------------------------------------------------------------------------
+---
 
-# Part 38 --- MGET / Multi-Key
+# Part 38 — MGET / Multi-Key
 
 ## 40. Payload
 
@@ -715,9 +655,9 @@ bytes/request
 latency
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 39 --- JSON
+# Part 39 — JSON
 
 ## 41. Performance
 
@@ -730,9 +670,9 @@ partial updates
 document size
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 40 --- Search
+# Part 40 — Search
 
 ## 42. Performance
 
@@ -747,9 +687,9 @@ payload
 index size
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 41 --- Vector
+# Part 41 — Vector
 
 ## 43. Performance
 
@@ -765,9 +705,9 @@ recall
 P95/P99
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 42 --- Streams
+# Part 42 — Streams
 
 ## 44. Performance
 
@@ -781,33 +721,17 @@ lag
 batch size
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 43 --- Memory Baseline
+# Part 43 — Memory Baseline
 
 ## 45. Capture
 
-Use supported metrics and:
+Separate Redis allocation, process resident memory (RSS), allocator statistics, database usage and host or container memory. Capture each metric's scope, units and peak timestamp. A database memory limit in Redis Software covers both primary and replica shards. Do not double a limit that already includes replicas or add used memory to RSS. For tiered databases, account for RAM and flash independently.
 
-``` text
-INFO MEMORY
-```
+---
 
-where applicable.
-
-Track:
-
-``` text
-used_memory
-RSS
-peak
-fragmentation
-overhead
-```
-
-------------------------------------------------------------------------
-
-# Part 44 --- Memory Headroom
+# Part 44 — Memory Headroom
 
 ## 46. Required
 
@@ -822,20 +746,17 @@ background operations
 failure state
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 45 --- Fragmentation
+# Part 45 — Fragmentation
 
 ## 47. Investigate
 
-High fragmentation can make physical memory pressure much larger than
-logical dataset size.
+Compare used_memory_rss with used_memory, allocator fragmentation bytes and the host's available memory over time. A high RSS-to-allocation ratio after a large deletion can reflect retained pages. Small datasets can show high ratios with little absolute impact. Inspect the byte gap, growth and memory pressure before changing allocator settings.
 
-Use Chapter 69 methods.
+---
 
-------------------------------------------------------------------------
-
-# Part 46 --- Evictions
+# Part 46 — Evictions
 
 ## 48. Interpret
 
@@ -849,9 +770,9 @@ insufficient memory
 
 depending on design.
 
-------------------------------------------------------------------------
+---
 
-# Part 47 --- Expiration
+# Part 47 — Expiration
 
 ## 49. Monitor
 
@@ -859,9 +780,9 @@ Large expiration waves can create load patterns.
 
 Correlate with latency.
 
-------------------------------------------------------------------------
+---
 
-# Part 48 --- Big Keys
+# Part 48 — Big Keys
 
 ## 50. Identify
 
@@ -876,9 +797,9 @@ payload
 access frequency
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 49 --- Hot Keys
+# Part 49 — Hot Keys
 
 ## 51. Definition
 
@@ -893,9 +814,9 @@ network skew
 latency
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 50 --- Hot Key vs Big Key
+# Part 50 — Hot Key vs Big Key
 
 ## 52. Distinguish
 
@@ -909,9 +830,9 @@ big and hot
 
 Each needs different mitigation.
 
-------------------------------------------------------------------------
+---
 
-# Part 51 --- Hot Tenant
+# Part 51 — Hot Tenant
 
 ## 53. Multi-Tenant
 
@@ -919,9 +840,9 @@ One tenant can dominate Redis resources.
 
 Track ownership/namespace where possible.
 
-------------------------------------------------------------------------
+---
 
-# Part 52 --- Shard Profile
+# Part 52 — Shard Profile
 
 ## 54. Record
 
@@ -936,9 +857,9 @@ role
 node
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 53 --- Node Profile
+# Part 53 — Node Profile
 
 ## 55. Record
 
@@ -951,9 +872,9 @@ connections
 hosted shards
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 54 --- Skew
+# Part 54 — Skew
 
 ## 56. Compare
 
@@ -966,17 +887,17 @@ network skew
 connection skew
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 55 --- Balanced Memory ≠ Balanced Performance
+# Part 55 — Balanced Memory ≠ Balanced Performance
 
 ## 57. Important
 
 A node/shard can have normal memory but high CPU because of hot traffic.
 
-------------------------------------------------------------------------
+---
 
-# Part 56 --- Network Profile
+# Part 56 — Network Profile
 
 ## 58. Measure
 
@@ -988,32 +909,26 @@ retransmissions
 latency
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 57 --- Bytes per Operation
+# Part 57 — Bytes per Operation
 
 ## 59. Formula
 
-``` text
-bytes/op
-=
-network bytes / operations
-```
+Use synchronized counter deltas. Divide client-facing egress bytes by completed operations in the same interval. For example, 480,000,000 bytes for 120,000 operations gives 4,000 bytes per operation. At 75,000 operations/s this implies 300 MB/s or 2.4 Gbit/s in decimal units. Model ingress separately. Track retry traffic and distinguish client bytes from replication and recovery. Discard intervals with resets or a zero denominator.
 
-Track changes over time.
+---
 
-------------------------------------------------------------------------
-
-# Part 58 --- Large Response
+# Part 58 — Large Response
 
 ## 60. Risk
 
 Large response payloads can cause high client latency even when Redis
 execution is fast.
 
-------------------------------------------------------------------------
+---
 
-# Part 59 --- TLS
+# Part 59 — TLS
 
 ## 61. Benchmark
 
@@ -1021,9 +936,9 @@ TLS has CPU/handshake cost.
 
 Use persistent connections and realistic connection churn.
 
-------------------------------------------------------------------------
+---
 
-# Part 60 --- Connection Churn
+# Part 60 — Connection Churn
 
 ## 62. Test
 
@@ -1037,9 +952,9 @@ connect per request
 
 The latter is usually far more expensive.
 
-------------------------------------------------------------------------
+---
 
-# Part 61 --- DNS / Endpoint
+# Part 61 — DNS / Endpoint
 
 ## 63. Separate
 
@@ -1056,18 +971,18 @@ latency.
 
 Measure layers where possible.
 
-------------------------------------------------------------------------
+---
 
-# Part 62 --- Persistence
+# Part 62 — Persistence
 
 ## 64. Test
 
 For databases using persistence, measure workload during relevant
 background persistence behavior.
 
-------------------------------------------------------------------------
+---
 
-# Part 63 --- Backup
+# Part 63 — Backup
 
 ## 65. Test
 
@@ -1075,9 +990,9 @@ Measure application SLO while backup runs.
 
 Backup must fit the operating envelope.
 
-------------------------------------------------------------------------
+---
 
-# Part 64 --- Replication
+# Part 64 — Replication
 
 ## 66. Include
 
@@ -1091,27 +1006,27 @@ memory/buffers
 
 and must be represented in production qualification.
 
-------------------------------------------------------------------------
+---
 
-# Part 65 --- Failover
+# Part 65 — Failover
 
 ## 67. Test
 
 Performance qualification is incomplete if it tests only
 all-nodes-healthy state.
 
-------------------------------------------------------------------------
+---
 
-# Part 66 --- N-1
+# Part 66 — N-1
 
 ## 68. Definition
 
 Test the required failure scenario with one node/resource unavailable
 where architecture requires it.
 
-------------------------------------------------------------------------
+---
 
-# Part 67 --- N-1 Questions
+# Part 67 — N-1 Questions
 
 ## 69. Measure
 
@@ -1125,9 +1040,9 @@ connections
 recovery
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 68 --- Recovery Load
+# Part 68 — Recovery Load
 
 ## 70. Important
 
@@ -1141,9 +1056,9 @@ serving traffic
 recovery
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 69 --- Load Test Design
+# Part 69 — Load Test Design
 
 ## 71. Representative
 
@@ -1159,9 +1074,9 @@ concurrency
 read/write ratio
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 70 --- Synthetic Benchmark Limitation
+# Part 70 — Synthetic Benchmark Limitation
 
 ## 72. Warning
 
@@ -1173,29 +1088,34 @@ SET/GET tiny value
 
 benchmark does not qualify a complex production workload.
 
-------------------------------------------------------------------------
+---
 
-# Part 71 --- redis-benchmark
+# Part 71 — redis-benchmark
 
 ## 73. Use
 
-`redis-benchmark` can be useful for controlled protocol/command
-experiments.
+For a protocol smoke test, use a dedicated local sandbox with an explicitly verified disposable Redis process bound to loopback on port 16379. Check the installed redis-benchmark help first. This example sends only PING commands and requires an isolated local instance configured for that access. Keep production authentication and TLS intact. Skip the example if those assumptions do not hold.
 
-Do not mistake it for complete application performance qualification.
+```bash
+set -eu
+for depth in 1 4 8; do
+  redis-benchmark -h 127.0.0.1 -p 16379 -c 4 -n 4000 -P "$depth" PING
+done
+```
 
-------------------------------------------------------------------------
+Each run requests 4,000 commands with four connections. The pipeline depth changes outstanding work and round trips. The command count bounds volume, not instantaneous rate. Use an external deadline and stop on errors. Record the tool version, pipeline depth and achieved throughput. PING omits key routing, payload costs, persistence and the application path. Do not use these numbers as a sizing target.
 
-# Part 72 --- Application Load Generator
+---
+
+# Part 72 — Application Load Generator
 
 ## 74. Better for End-to-End
 
-Use an application-aware load generator when serialization, pooling,
-TLS, retries, or business behavior matters.
+Use an application-aware generator with representative payloads, TTLs, pooling, TLS and deadlines. For a fixed arrival rate, record intended start, actual dispatch and completion. A client that waits for each response before sending more work can reduce its own offered load during a stall, hiding delays known as coordinated omission. Report missed dispatches, queue delay and generator CPU and network saturation. A generator that fails to sustain demand makes the stage inconclusive.
 
-------------------------------------------------------------------------
+---
 
-# Part 73 --- Warm-Up
+# Part 73 — Warm-Up
 
 ## 75. Before Measurement
 
@@ -1210,59 +1130,54 @@ working set
 
 to stabilize where relevant.
 
-------------------------------------------------------------------------
+---
 
-# Part 74 --- Test Stages
+# Part 74 — Test Stages
 
 ## 76. Recommended
 
-``` text
-baseline
-50%
-75%
-100%
-125%
-150%
-```
+Start with a low-rate correctness check. Warm the working set, then test preapproved steps up to the intended peak. Increase beyond peak only within the isolated lab's approved ceiling and while gates pass. Keep the seed, dataset, client layout, response sizes and configuration stable. Repeat stages to distinguish a repeatable limit from a transient event. If no knee appears by the ceiling, report the tested range.
 
-of expected peak, adjusted for safety and environment.
+---
 
-------------------------------------------------------------------------
-
-# Part 75 --- Step Load
+# Part 75 — Step Load
 
 ## 77. Purpose
 
 Increment load in controlled steps and observe the performance curve.
 
-------------------------------------------------------------------------
+---
 
-# Part 76 --- Saturation Knee
+# Part 76 — Saturation Knee
 
 ## 78. Definition
 
 The saturation knee is where additional load causes disproportionate
 latency/error growth.
 
-------------------------------------------------------------------------
+---
 
-# Part 77 --- Example
+# Part 77 — Example
 
 ## 79. Pattern
 
-``` text
-50k ops/s -> P99 2 ms
-75k ops/s -> P99 3 ms
-90k ops/s -> P99 5 ms
-100k ops/s -> P99 20 ms
-110k ops/s -> P99 80 ms
-```
+These are synthetic results from separate trials. Assume stable queues and delivered load at the passing steps. The degraded trial includes replica recovery.
 
-The safe operating point is below the collapse region.
+| Scenario | Offered requests/s | Successful P99 (ms) | Failed (%) | Section 19 latency and error checks |
+| --- | ---: | ---: | ---: | --- |
+| Healthy | 50,000 | 2 | 0.01 | Pass |
+| Healthy | 75,000 | 3 | 0.03 | Pass |
+| Healthy | 90,000 | 5 | 0.08 | Pass |
+| Healthy | 100,000 | 20 | 0.40 | Fail |
+| N−1 | 60,000 | 4 | 0.04 | Pass |
+| N−1 | 70,000 | 5 | 0.09 | Pass |
+| N−1 | 75,000 | 9 | 0.18 | Fail |
 
-------------------------------------------------------------------------
+At 75,000 requests/s, healthy service passes and N−1 fails. Reject the proposal if that peak must survive a node loss. The highest passing stages are lower bounds on demonstrated throughput for this workload. The exact saturation points remain unknown. Investigate the busiest shard, proxy, clients and links before choosing a scaling action.
 
-# Part 78 --- Throughput Ceiling
+---
+
+# Part 78 — Throughput Ceiling
 
 ## 80. Not the Target
 
@@ -1270,9 +1185,9 @@ Maximum benchmark throughput is not the production operating target.
 
 Leave headroom.
 
-------------------------------------------------------------------------
+---
 
-# Part 79 --- Error Curve
+# Part 79 — Error Curve
 
 ## 81. Track
 
@@ -1285,9 +1200,9 @@ command errors
 retries
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 80 --- CPU Curve
+# Part 80 — CPU Curve
 
 ## 82. Track
 
@@ -1299,9 +1214,9 @@ load -> CPU
 
 Look for sustained saturation.
 
-------------------------------------------------------------------------
+---
 
-# Part 81 --- Latency Curve
+# Part 81 — Latency Curve
 
 ## 83. Track
 
@@ -1311,9 +1226,9 @@ load -> P95/P99
 
 This is often more useful than one maximum throughput number.
 
-------------------------------------------------------------------------
+---
 
-# Part 82 --- Memory Curve
+# Part 82 — Memory Curve
 
 ## 84. Track
 
@@ -1325,9 +1240,9 @@ time/load -> memory
 
 separate traffic effects from dataset growth.
 
-------------------------------------------------------------------------
+---
 
-# Part 83 --- Network Curve
+# Part 83 — Network Curve
 
 ## 85. Track
 
@@ -1337,9 +1252,9 @@ load -> network bytes/sec
 
 to detect bandwidth limits.
 
-------------------------------------------------------------------------
+---
 
-# Part 84 --- Concurrency Sweep
+# Part 84 — Concurrency Sweep
 
 ## 86. Test
 
@@ -1348,9 +1263,9 @@ Hold workload approximately constant and vary client concurrency.
 Find where more concurrency stops improving throughput and increases
 latency.
 
-------------------------------------------------------------------------
+---
 
-# Part 85 --- Pipeline Sweep
+# Part 85 — Pipeline Sweep
 
 ## 87. Test
 
@@ -1365,9 +1280,9 @@ client memory
 response size
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 86 --- Value-Size Sweep
+# Part 86 — Value-Size Sweep
 
 ## 88. Test
 
@@ -1382,9 +1297,9 @@ Example:
 
 only within safe, relevant workload bounds.
 
-------------------------------------------------------------------------
+---
 
-# Part 87 --- Read/Write Sweep
+# Part 87 — Read/Write Sweep
 
 ## 89. Test
 
@@ -1392,9 +1307,9 @@ Compare representative mixes.
 
 Writes may add replication/persistence cost.
 
-------------------------------------------------------------------------
+---
 
-# Part 88 --- Hot-Key Test
+# Part 88 — Hot-Key Test
 
 ## 90. Test
 
@@ -1408,9 +1323,9 @@ single hot key
 
 in an isolated environment.
 
-------------------------------------------------------------------------
+---
 
-# Part 89 --- TTL Storm Test
+# Part 89 — TTL Storm Test
 
 ## 91. Test
 
@@ -1420,9 +1335,9 @@ Observe expiration load.
 
 Then compare TTL jitter.
 
-------------------------------------------------------------------------
+---
 
-# Part 90 --- Connection Storm
+# Part 90 — Connection Storm
 
 ## 92. Test
 
@@ -1438,25 +1353,17 @@ latency
 errors
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 91 --- Retry Amplification
+# Part 91 — Retry Amplification
 
 ## 93. Test
 
-Compare clients:
+Model retries offline first. If 10,000 logical requests include 500 first-attempt failures and each failure causes two additional attempts, the system sees 11,000 attempts, a factor of 1.10. In the lab, cap total attempts, enforce an overall deadline and use exponential backoff with jitter. Reconcile uncertain writes before replaying operations that could duplicate effects.
 
-``` text
-immediate aggressive retry
-vs
-bounded retry + backoff + jitter
-```
+---
 
-Use nonproduction.
-
-------------------------------------------------------------------------
-
-# Part 92 --- Persistence Test
+# Part 92 — Persistence Test
 
 ## 94. Test
 
@@ -1464,9 +1371,9 @@ Run representative load while persistence/background activity occurs.
 
 Measure SLO.
 
-------------------------------------------------------------------------
+---
 
-# Part 93 --- Backup Test
+# Part 93 — Backup Test
 
 ## 95. Test
 
@@ -1474,9 +1381,9 @@ Run representative load during backup.
 
 Measure SLO and infrastructure.
 
-------------------------------------------------------------------------
+---
 
-# Part 94 --- Failure Test
+# Part 94 — Failure Test
 
 ## 96. Test
 
@@ -1491,9 +1398,9 @@ reconnect
 recovery
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 95 --- Soak Test
+# Part 95 — Soak Test
 
 ## 97. Purpose
 
@@ -1507,34 +1414,25 @@ queue buildup
 thermal/resource drift
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 96 --- Burst Test
+# Part 96 — Burst Test
 
 ## 98. Purpose
 
 Validate short traffic spikes above normal peak.
 
-------------------------------------------------------------------------
+---
 
-# Part 97 --- Stop Conditions
+# Part 97 — Stop Conditions
 
 ## 99. Define Before Test
 
-Examples:
+Use the test plan's service limits and independent safety limits. For the section 19 exercise, hold the ramp on the first failed interval. Stop traffic immediately on a wrong target, correctness failure, lost telemetry, unexpected source impact or an unsafe resource condition. End approved fault injection, verify recovery and preserve timestamps. Do not resume until the owner resolves the cause.
 
-``` text
-P99 > safety threshold
-error rate > threshold
-CPU sustained critical
-memory unsafe
-network saturation
-source system impact
-```
+---
 
-------------------------------------------------------------------------
-
-# Part 98 --- Test Evidence
+# Part 98 — Test Evidence
 
 ## 100. Capture
 
@@ -1549,9 +1447,9 @@ start/end
 result
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 99 --- Reproducibility
+# Part 99 — Reproducibility
 
 ## 101. Requirement
 
@@ -1559,9 +1457,9 @@ A benchmark without reproducible configuration is weak evidence.
 
 Version the test definition.
 
-------------------------------------------------------------------------
+---
 
-# Part 100 --- Capacity Model
+# Part 100 — Capacity Model
 
 ## 102. Inputs
 
@@ -1575,25 +1473,17 @@ failure state
 growth
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 101 --- Memory Capacity
+# Part 101 — Memory Capacity
 
 ## 103. Concept
 
-``` text
-required memory
-=
-peak physical requirement
-+
-growth
-+
-failure/operational headroom
-```
+Example for an all-RAM deployment. The projected footprint across primary and replica copies is 210 GB. Temporary recovery needs another 24 GB. Four nodes with 80 GB usable each after system reserves leave 240 GB after one loss. The 234 GB requirement fits in aggregate, but an 85/79/70 GB placement exceeds one survivor's limit. Reject that placement. Check each possible loss, replica separation, quorum, shard limits and the operational margin before acceptance.
 
-------------------------------------------------------------------------
+---
 
-# Part 102 --- CPU Capacity
+# Part 102 — CPU Capacity
 
 ## 104. Concept
 
@@ -1601,9 +1491,9 @@ Use observed workload curves.
 
 Avoid assuming CPU scales perfectly linearly.
 
-------------------------------------------------------------------------
+---
 
-# Part 103 --- Network Capacity
+# Part 103 — Network Capacity
 
 ## 105. Concept
 
@@ -1619,9 +1509,9 @@ recovery/background traffic
 headroom
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 104 --- Connection Capacity
+# Part 104 — Connection Capacity
 
 ## 106. Include
 
@@ -1632,9 +1522,9 @@ deployment surge
 autoscaling surge
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 105 --- Shard Capacity
+# Part 105 — Shard Capacity
 
 ## 107. Include
 
@@ -1645,17 +1535,17 @@ network/shard
 recovery size
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 106 --- Failure-State Model
+# Part 106 — Failure-State Model
 
 ## 108. Required
 
-Calculate capacity with the expected failed component removed.
+Measure supported load during steady degraded service and while redundancy rebuilds. Use the lowest repeatable passing rate across all required scenarios. Also inspect the transient interruption separately. With section 79's illustrative rates, the limiting rate is 70,000 requests/s. A policy reserving 20% of that capacity leaves 56,000 requests/s for planned demand. A policy adding 20% to demand uses a different denominator. Declare the policy before calculating.
 
-------------------------------------------------------------------------
+---
 
-# Part 107 --- Growth Forecast
+# Part 107 — Growth Forecast
 
 ## 109. Track
 
@@ -1667,9 +1557,9 @@ connections growth/month
 network growth/month
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 108 --- Linear Forecast
+# Part 108 — Linear Forecast
 
 ## 110. Simple
 
@@ -1679,9 +1569,9 @@ future = current + growth_rate * time
 
 Useful only when trend is approximately linear.
 
-------------------------------------------------------------------------
+---
 
-# Part 109 --- Seasonal Growth
+# Part 109 — Seasonal Growth
 
 ## 111. Better
 
@@ -1696,26 +1586,26 @@ business events
 
 patterns.
 
-------------------------------------------------------------------------
+---
 
-# Part 110 --- Product Launch
+# Part 110 — Product Launch
 
 ## 112. Scenario
 
 Add explicit expected workload from new applications/features rather
 than relying only on historical trend.
 
-------------------------------------------------------------------------
+---
 
-# Part 111 --- 30-Day Forecast
+# Part 111 — 30-Day Forecast
 
 ## 113. Operational
 
 Can the current platform safely handle the next month?
 
-------------------------------------------------------------------------
+---
 
-# Part 112 --- 90-Day Forecast
+# Part 112 — 90-Day Forecast
 
 ## 114. Planning
 
@@ -1730,9 +1620,9 @@ change
 
 before emergency.
 
-------------------------------------------------------------------------
+---
 
-# Part 113 --- 12-Month Forecast
+# Part 113 — 12-Month Forecast
 
 ## 115. Strategic
 
@@ -1745,17 +1635,17 @@ licenses
 regional expansion
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 114 --- Scaling Threshold
+# Part 114 — Scaling Threshold
 
 ## 116. Define
 
 A threshold should trigger before safety headroom disappears.
 
-------------------------------------------------------------------------
+---
 
-# Part 115 --- Memory Threshold
+# Part 115 — Memory Threshold
 
 ## 117. Base On
 
@@ -1767,63 +1657,83 @@ failure headroom
 
 not a universal percentage.
 
-------------------------------------------------------------------------
+---
 
-# Part 116 --- CPU Threshold
+# Part 116 — CPU Threshold
 
 ## 118. Base On
 
 Sustained peak behavior and P99 curve.
 
-------------------------------------------------------------------------
+---
 
-# Part 117 --- Network Threshold
+# Part 117 — Network Threshold
 
 ## 119. Base On
 
 Application plus replication/recovery needs.
 
-------------------------------------------------------------------------
+---
 
-# Part 118 --- Connection Threshold
+# Part 118 — Connection Threshold
 
 ## 120. Base On
 
 Steady + reconnect/deployment surge.
 
-------------------------------------------------------------------------
+---
 
-# Part 119 --- Lead Time
+# Part 119 — Lead Time
 
 ## 121. Important
 
 If scaling requires two weeks of approval/provisioning/testing, alert
 before capacity is exhausted within two weeks.
 
-------------------------------------------------------------------------
+---
 
-# Part 120 --- Capacity Risk Date
+# Part 120 — Capacity Risk Date
 
 ## 122. Formula Concept
 
-``` text
-days to threshold
-=
-remaining safe capacity / daily growth
+For a positive linear trend, divide the gap to the safe limit by daily growth. Subtract provisioning, review and validation lead time to determine when to start scaling. Round down to avoid a late alert. A limit already reached needs immediate action. A flat trend below the limit gives no finite crossing under this model.
+
+The offline Python model takes integer requests/s, integer daily growth in requests/s per day, a whole percentage of capacity reserved and lead time in days. Supply the lowest passing rate from all required degraded and recovery scenarios as the degraded input. Missing qualification data must block approval.
+
+```python
+def forecast(healthy, degraded, peak, growth, reserve_pct, lead_days):
+    values = (healthy, degraded, peak, growth, reserve_pct, lead_days)
+    if any(type(x) is not int or x < 0 for x in values):
+        raise ValueError("Use nonnegative integers")
+    if min(healthy, degraded) == 0 or reserve_pct >= 100:
+        raise ValueError("Check tested rates and reserve")
+    limit = min(healthy, degraded) * (100 - reserve_pct) // 100
+    if peak >= limit:
+        start = 0
+    elif growth == 0:
+        start = None
+    else:
+        start = max(0, (limit - peak) // growth - lead_days)
+    return limit, start, [peak + growth * d for d in (30, 90, 365)]
+
+print(forecast(90000, 70000, 50000, 100, 20, 14))
+# (56000, 46, [53000, 59000, 86500])
 ```
 
-------------------------------------------------------------------------
+For this smaller service using the same tested mix, the current peak is 50,000 requests/s. The reserved limit is reached in 60 days. Begin scaling by day 46. A return value of None for the start day still requires monitoring. Check memory, bandwidth and connection limits independently and use the earliest trigger.
 
-# Part 121 --- Performance Regression
+---
+
+# Part 121 — Performance Regression
 
 ## 123. Definition
 
 A new version/configuration performs materially worse than approved
 baseline.
 
-------------------------------------------------------------------------
+---
 
-# Part 122 --- Regression Gate
+# Part 122 — Regression Gate
 
 ## 124. Compare
 
@@ -1837,9 +1747,9 @@ memory/op or dataset
 errors
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 123 --- Software Upgrade
+# Part 123 — Software Upgrade
 
 ## 125. Test
 
@@ -1854,9 +1764,9 @@ Kubernetes change
 
 where performance risk exists.
 
-------------------------------------------------------------------------
+---
 
-# Part 124 --- Application Release
+# Part 124 — Application Release
 
 ## 126. Test
 
@@ -1872,9 +1782,9 @@ retry
 
 without changing Redis.
 
-------------------------------------------------------------------------
+---
 
-# Part 125 --- Data Model Change
+# Part 125 — Data Model Change
 
 ## 127. Test
 
@@ -1889,25 +1799,17 @@ larger objects
 
 require new capacity baseline.
 
-------------------------------------------------------------------------
+---
 
-# Part 126 --- Regression Threshold
+# Part 126 — Regression Threshold
 
 ## 128. Example Concept
 
-Fail qualification if:
+Compare repeated trials at matched delivered rates and working sets. For this lab, reject an absolute SLO failure, a missing required failure-state pass or a repeatable P99 increase above 10% at equal load. A move from 4.0 to 4.6 ms increases P99 by 15% and fails the regression rule even though both satisfy 5 ms. Record sampling variability and rerun if the generator or environment changed.
 
-``` text
-P99 exceeds SLO
-errors exceed SLO
-capacity headroom falls below approved requirement
-```
+---
 
-Use service-specific thresholds.
-
-------------------------------------------------------------------------
-
-# Part 127 --- Performance Dashboard
+# Part 127 — Performance Dashboard
 
 ## 129. Include
 
@@ -1923,9 +1825,9 @@ evictions
 replication
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 128 --- Capacity Dashboard
+# Part 128 — Capacity Dashboard
 
 ## 130. Include
 
@@ -1938,9 +1840,9 @@ days to threshold
 N-1 capacity
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 129 --- Per-Database View
+# Part 129 — Per-Database View
 
 ## 131. Include
 
@@ -1953,9 +1855,9 @@ owner
 growth
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 130 --- Per-Shard View
+# Part 130 — Per-Shard View
 
 ## 132. Include
 
@@ -1969,9 +1871,9 @@ placement
 
 where supported.
 
-------------------------------------------------------------------------
+---
 
-# Part 131 --- Lab Namespace
+# Part 131 — Lab Namespace
 
 ## 133. Use
 
@@ -1981,17 +1883,17 @@ tutorial:chapter76:*
 
 for synthetic lab keys.
 
-------------------------------------------------------------------------
+---
 
-# Part 132 --- Lab 1: Workload Profile
+# Part 132 — Lab 1: Workload Profile
 
 ## 134. Exercise
 
 Build the complete workload profile from representative telemetry.
 
-------------------------------------------------------------------------
+---
 
-# Part 133 --- Lab 2: Baseline
+# Part 133 — Lab 2: Baseline
 
 ## 135. Exercise
 
@@ -1999,9 +1901,9 @@ Capture 30+ minutes of representative nonproduction or approved traffic.
 
 Record P50/P95/P99 and resources.
 
-------------------------------------------------------------------------
+---
 
-# Part 134 --- Lab 3: Command Profile
+# Part 134 — Lab 3: Command Profile
 
 ## 136. Exercise
 
@@ -2015,9 +1917,9 @@ total time
 time/call
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 135 --- Lab 4: Value Size
+# Part 135 — Lab 4: Value Size
 
 ## 137. Exercise
 
@@ -2031,9 +1933,9 @@ network
 memory
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 136 --- Lab 5: Pipeline
+# Part 136 — Lab 5: Pipeline
 
 ## 138. Exercise
 
@@ -2041,9 +1943,9 @@ Compare no pipeline vs several bounded pipeline sizes.
 
 Find practical throughput/latency balance.
 
-------------------------------------------------------------------------
+---
 
-# Part 137 --- Lab 6: Hot Key
+# Part 137 — Lab 6: Hot Key
 
 ## 139. Exercise
 
@@ -2051,9 +1953,9 @@ Compare uniform and skewed key access.
 
 Observe shard/node skew.
 
-------------------------------------------------------------------------
+---
 
-# Part 138 --- Lab 7: Step Load
+# Part 138 — Lab 7: Step Load
 
 ## 140. Exercise
 
@@ -2069,9 +1971,9 @@ ops/sec -> errors
 
 curves.
 
-------------------------------------------------------------------------
+---
 
-# Part 139 --- Lab 8: N-1
+# Part 139 — Lab 8: N-1
 
 ## 141. Exercise
 
@@ -2080,9 +1982,9 @@ required component unavailable.
 
 Measure SLO and recovery.
 
-------------------------------------------------------------------------
+---
 
-# Part 140 --- Lab 9: Soak
+# Part 140 — Lab 9: Soak
 
 ## 142. Exercise
 
@@ -2097,27 +1999,17 @@ connection growth
 latency drift
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 141 --- Lab 10: Capacity Forecast
+# Part 141 — Lab 10: Capacity Forecast
 
 ## 143. Exercise
 
-Using current peak + growth:
+Run section 122 and double the growth input to 200. The projected limit now arrives on day 30. Start by day 16. Explain why the 90-day projection must trigger a capacity change even if the current healthy cluster passes.
 
-calculate:
+---
 
-``` text
-30-day
-90-day
-12-month
-```
-
-capacity scenarios.
-
-------------------------------------------------------------------------
-
-# Part 142 --- Failure Scenario 1: Hot Key
+# Part 142 — Failure Scenario 1: Hot Key
 
 ## 144. Test
 
@@ -2125,28 +2017,26 @@ Identify whether CPU/network skew follows a single key.
 
 Document data-model mitigation.
 
-------------------------------------------------------------------------
+---
 
-# Part 143 --- Failure Scenario 2: Big Value
+# Part 143 — Failure Scenario 2: Big Value
 
 ## 145. Test
 
 Show server execution may remain low while end-to-end latency/network
 rises.
 
-------------------------------------------------------------------------
+---
 
-# Part 144 --- Failure Scenario 3: Oversized Pipeline
+# Part 144 — Failure Scenario 3: Oversized Pipeline
 
 ## 146. Test
 
-Increase batch size until tail latency worsens.
+Select a small set of capped pipeline depths. Measure client memory, queued replies, throughput and end-to-end latency including time to fill a batch. Stop at the first breached gate or the preapproved ceiling.
 
-Identify safe operating range.
+---
 
-------------------------------------------------------------------------
-
-# Part 145 --- Failure Scenario 4: Connection Storm
+# Part 145 — Failure Scenario 4: Connection Storm
 
 ## 147. Test
 
@@ -2154,49 +2044,49 @@ Generate controlled reconnect burst.
 
 Validate pool/backoff behavior.
 
-------------------------------------------------------------------------
+---
 
-# Part 146 --- Failure Scenario 5: TTL Storm
+# Part 146 — Failure Scenario 5: TTL Storm
 
 ## 148. Test
 
 Compare synchronized expirations vs jittered expirations.
 
-------------------------------------------------------------------------
+---
 
-# Part 147 --- Failure Scenario 6: Persistence Pressure
+# Part 147 — Failure Scenario 6: Persistence Pressure
 
 ## 149. Test
 
 Measure representative workload during persistence/background activity.
 
-------------------------------------------------------------------------
+---
 
-# Part 148 --- Failure Scenario 7: Backup Pressure
+# Part 148 — Failure Scenario 7: Backup Pressure
 
 ## 150. Test
 
 Measure workload during backup.
 
-------------------------------------------------------------------------
+---
 
-# Part 149 --- Failure Scenario 8: Node Failure Under Peak
+# Part 149 — Failure Scenario 8: Node Failure Under Peak
 
 ## 151. Test
 
 Validate N-1 SLO and recovery headroom.
 
-------------------------------------------------------------------------
+---
 
-# Part 150 --- Failure Scenario 9: Retry Amplification
+# Part 150 — Failure Scenario 9: Retry Amplification
 
 ## 152. Test
 
-Compare aggressive retry vs bounded exponential backoff/jitter.
+Use section 93 to estimate amplification offline. Exercise only bounded retry policies within the approved attempt and traffic budgets.
 
-------------------------------------------------------------------------
+---
 
-# Part 151 --- Failure Scenario 10: Growth Exceeds Forecast
+# Part 151 — Failure Scenario 10: Growth Exceeds Forecast
 
 ## 153. Tabletop
 
@@ -2204,32 +2094,31 @@ Double expected growth rate.
 
 Calculate new capacity-risk date and scaling action.
 
-------------------------------------------------------------------------
+---
 
-# Part 152 --- Troubleshooting Matrix
+# Part 152 — Troubleshooting Matrix
 
 ## 154. Common Problems
 
-  Symptom                              Investigate
-  ------------------------------------ -------------------------------------
-  high P99, low Redis execution time   network/client/payload
-  high P99 + CPU                       command complexity/hot key
-  memory rising                        growth/TTL/fragmentation
-  one shard hot                        key/tenant distribution
-  network high                         payload/large result/replication
-  throughput plateaus                  CPU/network/client/concurrency
-  more concurrency worsens latency     saturation/queueing
-  backup causes latency                CPU/network/storage/background load
-  N-1 fails SLO                        insufficient failure headroom
-  capacity surprises                   bad workload/growth model
+| Symptom | Investigate |
+| --- | --- |
+| high P99, low Redis execution time | network/client/payload |
+| high P99 + CPU | command complexity/hot key |
+| memory rising | growth/TTL/fragmentation |
+| one shard hot | key/tenant distribution |
+| network high | payload/large result/replication |
+| throughput plateaus | CPU/network/client/concurrency |
+| more concurrency worsens latency | saturation/queueing |
+| backup causes latency | CPU/network/storage/background load |
+| N-1 fails SLO | insufficient failure headroom |
+| capacity surprises | bad workload/growth model |
 
-------------------------------------------------------------------------
+---
 
-# Part 153 --- Runbook 1: Redis Latency Regression
+# Part 153 — Runbook 1: Redis Latency Regression
 
 ## 155. Procedure
 
-``` text
 1. confirm client P95/P99.
 2. compare Redis command execution.
 3. inspect command mix.
@@ -2238,15 +2127,13 @@ Calculate new capacity-risk date and scaling action.
 6. inspect recent changes.
 7. mitigate bottleneck.
 8. compare against baseline.
-```
 
-------------------------------------------------------------------------
+---
 
-# Part 154 --- Runbook 2: Capacity Risk
+# Part 154 — Runbook 2: Capacity Risk
 
 ## 156. Procedure
 
-``` text
 1. identify constrained resource.
 2. measure peak.
 3. calculate growth.
@@ -2255,15 +2142,13 @@ Calculate new capacity-risk date and scaling action.
 6. choose scale/optimize action.
 7. qualify change.
 8. update forecast.
-```
 
-------------------------------------------------------------------------
+---
 
-# Part 155 --- Runbook 3: Hot Key / Hot Shard
+# Part 155 — Runbook 3: Hot Key / Hot Shard
 
 ## 157. Procedure
 
-``` text
 1. identify hot shard.
 2. identify key/tenant/command.
 3. measure CPU/network impact.
@@ -2272,15 +2157,13 @@ Calculate new capacity-risk date and scaling action.
 6. retest.
 7. validate SLO.
 8. update guardrail.
-```
 
-------------------------------------------------------------------------
+---
 
-# Part 156 --- Runbook 4: Memory Pressure
+# Part 156 — Runbook 4: Memory Pressure
 
 ## 158. Procedure
 
-``` text
 1. capture INFO MEMORY/metrics.
 2. separate dataset/overhead/RSS.
 3. inspect growth/TTL.
@@ -2289,15 +2172,13 @@ Calculate new capacity-risk date and scaling action.
 6. inspect evictions.
 7. remediate root cause/scale.
 8. validate headroom.
-```
 
-------------------------------------------------------------------------
+---
 
-# Part 157 --- Runbook 5: Throughput Saturation
+# Part 157 — Runbook 5: Throughput Saturation
 
 ## 159. Procedure
 
-``` text
 1. identify saturation knee.
 2. inspect CPU.
 3. inspect network.
@@ -2306,15 +2187,13 @@ Calculate new capacity-risk date and scaling action.
 6. inspect shard skew.
 7. optimize/scale.
 8. rerun step test.
-```
 
-------------------------------------------------------------------------
+---
 
-# Part 158 --- Runbook 6: Connection Pressure
+# Part 158 — Runbook 6: Connection Pressure
 
 ## 160. Procedure
 
-``` text
 1. measure connections/churn.
 2. inspect client pools.
 3. inspect deployment/autoscaling.
@@ -2323,15 +2202,13 @@ Calculate new capacity-risk date and scaling action.
 6. reduce unnecessary churn.
 7. retest reconnect event.
 8. validate peak capacity.
-```
 
-------------------------------------------------------------------------
+---
 
-# Part 159 --- Runbook 7: N-1 Capacity Failure
+# Part 159 — Runbook 7: N-1 Capacity Failure
 
 ## 161. Procedure
 
-``` text
 1. preserve failure test evidence.
 2. identify saturated resource.
 3. quantify missing headroom.
@@ -2340,15 +2217,13 @@ Calculate new capacity-risk date and scaling action.
 6. repeat N-1 test.
 7. validate recovery load.
 8. approve only after SLO passes.
-```
 
-------------------------------------------------------------------------
+---
 
-# Part 160 --- Runbook 8: Performance Regression Gate
+# Part 160 — Runbook 8: Performance Regression Gate
 
 ## 162. Procedure
 
-``` text
 1. run approved baseline workload.
 2. run candidate version/config.
 3. compare latency/throughput/errors.
@@ -2357,11 +2232,10 @@ Calculate new capacity-risk date and scaling action.
 6. reject or remediate.
 7. rerun.
 8. record acceptance.
-```
 
-------------------------------------------------------------------------
+---
 
-# Part 161 --- Performance Qualification Template
+# Part 161 — Performance Qualification Template
 
 ## 163. Record
 
@@ -2385,9 +2259,9 @@ N-1 result:
 Pass/Fail:
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 162 --- Capacity Model Template
+# Part 162 — Capacity Model Template
 
 ## 164. Record
 
@@ -2405,9 +2279,9 @@ Risk date:
 Action:
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 163 --- Regression Template
+# Part 163 — Regression Template
 
 ## 165. Record
 
@@ -2425,65 +2299,65 @@ Error delta:
 Decision:
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 164 --- Production Acceptance
+# Part 164 — Production Acceptance
 
 ## 166. Workload
 
--   [ ] command mix documented;
--   [ ] read/write ratio documented;
--   [ ] value-size distribution documented;
--   [ ] key/cardinality profile documented;
--   [ ] TTL profile documented;
--   [ ] connections/concurrency documented;
+-   [ ] command mix documented.
+-   [ ] read/write ratio documented.
+-   [ ] value-size distribution documented.
+-   [ ] key/cardinality profile documented.
+-   [ ] TTL profile documented.
+-   [ ] connections/concurrency documented.
 -   [ ] peak/burst traffic documented.
 
 ## 167. Performance
 
--   [ ] P50/P95/P99 baseline documented;
--   [ ] server vs end-to-end latency understood;
--   [ ] command statistics reviewed;
--   [ ] SLOWLOG reviewed where appropriate;
--   [ ] big keys reviewed;
--   [ ] hot keys/shards reviewed;
--   [ ] network profile documented;
+-   [ ] P50/P95/P99 baseline documented.
+-   [ ] server vs end-to-end latency understood.
+-   [ ] command statistics reviewed.
+-   [ ] SLOWLOG reviewed where appropriate.
+-   [ ] big keys reviewed.
+-   [ ] hot keys/shards reviewed.
+-   [ ] network profile documented.
 -   [ ] pipeline/concurrency behavior qualified.
 
 ## 168. Capacity
 
--   [ ] memory model documented;
--   [ ] fragmentation reviewed;
--   [ ] CPU headroom documented;
--   [ ] network headroom documented;
--   [ ] connection headroom documented;
--   [ ] shard/node skew reviewed;
--   [ ] failure-state capacity documented;
+-   [ ] memory model documented.
+-   [ ] fragmentation reviewed.
+-   [ ] CPU headroom documented.
+-   [ ] network headroom documented.
+-   [ ] connection headroom documented.
+-   [ ] shard/node skew reviewed.
+-   [ ] failure-state capacity documented.
 -   [ ] N-1 tested where required.
 
 ## 169. Testing / Forecasting
 
--   [ ] step load completed;
--   [ ] saturation knee identified;
--   [ ] burst test completed;
--   [ ] soak test completed;
--   [ ] persistence/backup impact tested where applicable;
--   [ ] failure test completed;
--   [ ] 30/90-day forecast created;
--   [ ] annual scenario created;
--   [ ] scaling thresholds defined;
--   [ ] lead time included;
+-   [ ] step load completed.
+-   [ ] saturation knee identified.
+-   [ ] burst test completed.
+-   [ ] soak test completed.
+-   [ ] persistence/backup impact tested where applicable.
+-   [ ] failure test completed.
+-   [ ] 30/90-day forecast created.
+-   [ ] annual scenario created.
+-   [ ] scaling thresholds defined.
+-   [ ] lead time included.
 -   [ ] regression gate implemented.
 
 ## 170. Operational Readiness
 
--   [ ] ten failure scenarios completed;
--   [ ] eight runbooks reviewed;
--   [ ] performance qualification report complete;
--   [ ] capacity model complete;
+-   [ ] ten failure scenarios completed.
+-   [ ] eight runbooks reviewed.
+-   [ ] performance qualification report complete.
+-   [ ] capacity model complete.
 -   [ ] acceptance result signed off.
 
-------------------------------------------------------------------------
+---
 
 # 171. Knowledge Validation
 
@@ -2519,7 +2393,7 @@ Decision:
 30. What must pass before Redis performance/capacity is
     production-ready?
 
-------------------------------------------------------------------------
+---
 
 # 172. Hands-On Acceptance Checklist
 
@@ -2557,60 +2431,13 @@ Decision:
 -   [ ] Completed eight runbooks.
 -   [ ] Completed production acceptance.
 
-------------------------------------------------------------------------
+---
 
 # 173. Cleanup
 
-Remove only disposable Chapter 76 benchmark data.
+Stop the generators and approved fault injection. The PING exercise writes no keys. For other labs, use a unique run ID and record successful key creations. Remove only verified run-owned keys in the isolated database or let their TTLs expire. Avoid prefix-wide deletion. Retire test clients through the designated owner and verify topology, replication, resource use and application latency before closing. Preserve sanitized benchmark evidence.
 
-For:
-
-``` text
-tutorial:chapter76:*
-```
-
-use controlled:
-
-``` text
-SCAN
-+
-UNLINK
-```
-
-Do not use:
-
-``` text
-FLUSHDB
-FLUSHALL
-```
-
-on shared environments.
-
-Stop/remove temporary:
-
-``` text
-load generators
-benchmark clients
-fault injection
-temporary monitoring
-temporary test databases
-```
-
-through approved procedures.
-
-Confirm:
-
-``` text
-no synthetic load remains
-no failure injection remains
-normal topology
-normal application latency
-normal CPU/memory/network
-test keys removed
-benchmark evidence preserved
-```
-
-------------------------------------------------------------------------
+---
 
 # 174. Key Takeaways
 
@@ -2637,11 +2464,10 @@ benchmark evidence preserved
     work, growth, and failure headroom.
 13. Persistence, backup, replication, and recovery must be part of
     performance qualification.
-14. N-1 testing proves whether the platform can meet SLO during required
-    failure scenarios.
+14. N-1 tests provide evidence for the failure scenarios and loads exercised.
 15. Synthetic benchmarks must reproduce meaningful production workload
     characteristics.
-16. Step-load testing reveals the saturation knee.
+16. Step-load testing can reveal a saturation knee within the tested range.
 17. Maximum benchmark throughput should not become the production
     operating target.
 18. Concurrency and pipeline sizes should be experimentally qualified.
@@ -2658,7 +2484,7 @@ benchmark evidence preserved
     scaling triggers, tested runbooks, and documented pass/fail
     evidence.
 
-------------------------------------------------------------------------
+---
 
 # 175. References
 
@@ -2667,35 +2493,26 @@ commands, benchmark behavior, shard/node observability, persistence,
 replication, failover, and Kubernetes resource behavior against the
 exact deployed versions and current official documentation.
 
-Recommended documentation areas:
+1. [Redis benchmark](https://redis.io/docs/latest/operate/oss_and_stack/management/optimization/benchmarks/)
+2. [Redis pipelining](https://redis.io/docs/latest/develop/using-commands/pipelining/)
+3. [INFO command statistics and memory](https://redis.io/docs/latest/commands/info/)
+4. [SLOWLOG GET](https://redis.io/docs/latest/commands/slowlog-get/)
+5. [MEMORY USAGE](https://redis.io/docs/latest/commands/memory-usage/)
+6. [SCAN iteration guarantees](https://redis.io/docs/latest/commands/scan/)
+7. [UNLINK](https://redis.io/docs/latest/commands/unlink/)
+8. [Redis Software database memory limits](https://redis.io/docs/latest/operate/rs/databases/memory-performance/memory-limit/)
+9. [Redis Software resource usage metrics](https://redis.io/docs/latest/operate/rs/references/metrics/resource-usage/)
+10. [Redis Software hardware requirements](https://redis.io/docs/latest/operate/rs/installing-upgrading/install/plan-deployment/hardware-requirements/)
+11. [Prometheus histograms and summaries](https://prometheus.io/docs/practices/histograms/)
+12. [Kubernetes resource management](https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/)
 
--   Redis Enterprise performance and sizing
--   Redis Enterprise monitoring and metrics
--   Redis Enterprise shards and proxies
--   Redis Enterprise high availability
--   Redis Enterprise persistence
--   Redis Enterprise backup
--   Redis Enterprise Auto Tiering / Flex where applicable
--   Redis command documentation and time complexity
--   Redis SLOWLOG
--   Redis INFO / command statistics
--   redis-benchmark
--   Redis pipelining
--   Redis memory optimization
--   Redis Search
--   RedisJSON
--   Redis vector search
--   Redis Streams
--   Redis Enterprise Kubernetes Operator
--   Kubernetes CPU/memory resource management
--   organizational SLO and performance-test standards
+---
 
-------------------------------------------------------------------------
+[Previous chapter — Regional DR and failback](75-redis-enterprise-business-continuity-regional-dr-failback-project.md)
 
 # Next Chapter
 
-**Chapter 77 --- Redis Enterprise Security Hardening &
-Credential-Rotation Project**
+[Chapter 77 — Redis Enterprise Security Hardening & Credential-Rotation Project](77-redis-enterprise-security-hardening-credential-rotation-project.md)
 
 Chapter 77 will integrate security architecture, threat boundaries, TLS,
 certificate lifecycle, authentication, ACL least privilege, service
