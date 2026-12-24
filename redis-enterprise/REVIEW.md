@@ -2,7 +2,7 @@
 
 [Start here](README.md) · [Curriculum](MASTER-LAYOUT.md) · [Status](STATUS.md)
 
-The 2026-12-23 audit covers the Redis Enterprise track in draft PR #52. It follows the chapter reviews through commit `13e22d5`. Previous notes used retired chapter names and described an earlier 36-tutorial sequence.
+The 2026-12-23 audit covers the Redis Enterprise track in PR #52. It follows the chapter reviews through commit `13e22d5`. Previous notes used retired chapter names and described an earlier 36-tutorial sequence.
 
 ## What changed
 
@@ -40,6 +40,6 @@ python -m http.server 8000 --bind 127.0.0.1 --directory redis-preview
 
 ## Release decision
 
-**Ready for editorial review. Publication remains pending.** The shared Pages workflow does not currently stage this track. Before publication, approve the release, add the Redis build and entry link to the shared site, verify all existing track routes and check the deployed Redis chapter links. No deployment or production sign-off is part of this audit.
+**Approved for educational publication.** The shared Pages workflow builds Redis Enterprise in its own directory alongside SQL, PostgreSQL, MongoDB and Snowflake. It checks the Redis homepage, curriculum and all 80 chapter routes before uploading the shared site. See the [deployment history](https://github.com/sssamant21/data-platform-engineering-tutorials/actions/workflows/sql-tutorials-pages.yml) for the outcome of each release. Production acceptance remains service-specific.
 
 Live Redis Software, client authentication, Operator reconciliation, fault injection, failover, restore, workload and regional recovery tests remain separate. This audit did not execute PowerShell, Lua, Redis commands or PromQL against live services. Use Chapter 80 to track evidence for a specific deployment.
