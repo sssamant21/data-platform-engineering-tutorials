@@ -108,7 +108,7 @@ Several causes can coexist. Choose an action that addresses observed pressure, d
 
 Run the [hands-on lab](../labs/029-cpu-memory-io-and-wait-event-diagnosis-lab.md). It observes intentional sleep, CPU work, a controlled lock wait, and a low/high local-memory sort. It collects a guarded baseline sample before dispatch, eight intermediate observations, and a final sample after known workload clients exit. The controller validates source identity, versioned snapshot structure, observed counter epochs and monotonic counts; unavailable metrics remain unknown. Host evidence is optional and has independently recorded bounds, not a verified PostgreSQL cgroup measurement. The completed collection receipt does not establish a bottleneck. A short CPU query or lock wait can still be missed by periodic sampling.
 
-Acceptance requires a phase-by-phase diagnosis, correlated timestamps, valid reset boundaries, explicit missing observations, resource-budget reasoning, successful cleanup and an actionable response with rollback. Runtime results remain pending until the lab is executed.
+Acceptance requires a phase-by-phase diagnosis, correlated timestamps, valid reset boundaries, explicit missing observations, resource-budget reasoning, successful cleanup and an actionable response with rollback. [Partial PostgreSQL 18.7 test results and remaining checks](../REVIEW-021-030.md)
 
 ## References
 

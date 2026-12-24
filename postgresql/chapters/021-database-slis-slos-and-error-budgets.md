@@ -1,7 +1,7 @@
 # 021 — Database SLIs, SLOs and Error Budgets
 
 Audience: DBRE and SRE only. PostgreSQL 18 baseline.
-Status: detailed technical and implementation review complete; live PostgreSQL lab execution pending.
+[Partial PostgreSQL 18.7 test results and remaining checks](../REVIEW-021-030.md)
 Estimated duration: 60 minutes.
 
 [Previous: Concurrency Incident Lab](020-safe-cancellation-termination-and-concurrency-incident-lab.md) · [Hands-on measurement lab](../labs/021-database-slis-slos-and-error-budgets-lab.md) · [Master plan](../MASTER-PLAN.md)
@@ -51,7 +51,7 @@ remaining budget = allowed bad events - bad events
 burn rate = (bad events / N) / (1 - S)
 ~~~
 
-Budget consumed is a ratio: 1 means 100% consumed. Burn rate is normalized to the allowed bad fraction for the same SLI. These are numerically equal only when computed for the same event population and target. To estimate budget spent in a short interval of a longer reporting window, divide the interval's bad events by the longer window's allowed bad events, not the short interval's allowance. At a fixed target, for an interval wholly within the reporting window, the equivalent relationship is interval burn × (interval event count / reporting-window event count). A negative remaining budget is meaningful; do not clamp it to zero in the source report.
+Budget consumed is a ratio: 1 means 100% consumed. Burn rate is normalized to the allowed bad fraction for the same SLI. For the same event population and target, the two formulas give the same ratio. Matching values alone cannot establish that two reports used the same population. To estimate budget spent in a short interval of a longer reporting window, divide the interval's bad events by the longer window's allowed bad events, not the short interval's allowance. At a fixed target, for an interval wholly within the reporting window, the equivalent relationship is interval burn × (interval event count / reporting-window event count). A negative remaining budget is meaningful; do not clamp it to zero in the source report.
 
 With 200,000 eligible operations and a 99.9% availability objective, allowance is 200 bad events. If 80 failed, availability is 99.96%, 40% of budget is consumed and burn rate is 0.4. If 150 additional operations in that fixed 200,000-event population are classified as bad, the total is 230, consuming 115% of the budget with −30 bad events remaining. If instead 150 new requests arrive and all fail, recompute the denominator as 200,150 and the allowance as 200.15. Always compare actual counts with the correct population.
 

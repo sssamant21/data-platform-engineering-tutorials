@@ -1,6 +1,6 @@
 # Lab 021 — Measure Database SLIs and Calculate Budgets
 
-Audience: DBRE/SRE. PostgreSQL 18. Detailed review complete; live runtime execution pending.
+Audience: DBRE/SRE. PostgreSQL 18. [Partial PostgreSQL 18.7 test results and remaining checks](../REVIEW-021-030.md)
 Estimated duration: 60 minutes.
 
 [Chapter](../chapters/021-database-slis-slos-and-error-budgets.md) · [Evaluator](../scripts/021-slo-evaluate.py) · [Guarded lab helper](../scripts/021-lab-operation-probe.py)

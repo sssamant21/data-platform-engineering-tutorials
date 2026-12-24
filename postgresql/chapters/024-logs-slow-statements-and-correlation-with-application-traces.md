@@ -1,7 +1,7 @@
 # 024 — Logs, Slow Statements and Correlation with Application Traces
 
 Audience: DBRE and SRE only. PostgreSQL 18 baseline.
-Status: detailed static re-review 2026-12-22; PostgreSQL logging and client execution pending.
+[Partial PostgreSQL 18.7 test results and remaining checks](../REVIEW-021-030.md)
 
 [Previous: Query Statistics](023-query-statistics-with-pg-stat-statements.md) · [Hands-on correlation lab](../labs/024-logs-slow-statements-and-application-traces-lab.md) · [Master plan](../MASTER-PLAN.md)
 

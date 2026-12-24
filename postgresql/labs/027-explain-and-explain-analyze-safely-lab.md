@@ -1,7 +1,7 @@
 # Lab 027 — Estimated Plans, Execution and Side Effects
 
 Audience: DBRE/SRE. PostgreSQL 18; Chapter 004 disposable primary only.
-Status: authored/static reviewed; actual PostgreSQL execution pending.
+[Partial PostgreSQL 18.7 test results and remaining checks](../REVIEW-021-030.md)
 
 [Chapter](../chapters/027-explain-and-explain-analyze-safely.md) · [Controller](../scripts/027-plan-lab.py) · [Read modes](../scripts/027-read-plan.sql) · [Write modes](../scripts/027-write-plan-rollback.sql) · [Offline summary](../scripts/027-plan-summary.py) · [Regression tests](../validation/test_ch027_plan_lab.py)
 

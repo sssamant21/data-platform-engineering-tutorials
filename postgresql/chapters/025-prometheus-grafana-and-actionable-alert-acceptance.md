@@ -1,7 +1,7 @@
 # 025 — Prometheus, Grafana and Actionable Alert Acceptance
 
 Audience: DBRE and SRE only. PostgreSQL 18 baseline.
-Status: detailed static re-review 2026-12-22; native promtool/amtool and live monitoring-stack verification pending.
+[Partial PostgreSQL 18.7 test results and remaining checks](../REVIEW-021-030.md)
 
 [Previous: Logs and Traces](024-logs-slow-statements-and-correlation-with-application-traces.md) · [Hands-on acceptance lab](../labs/025-prometheus-grafana-and-actionable-alert-acceptance-lab.md) · [Master plan](../MASTER-PLAN.md)
 
@@ -40,6 +40,8 @@ Version-aware defaults matter on PostgreSQL 18. The pinned executable registers 
 
 Reuse the disposable lab_observer role with pg_monitor for the lab. Production should have a dedicated monitored account, approved permissions, CONNECT scope, secret rotation, TLS verification and network isolation. Some optional collectors need privileges beyond a basic role; assess them individually rather than granting superuser.
 
+A successful configuration check cannot prove that a driver can parse the connection string. Confirm both HTTP reachability and database access before injecting a fault. If the initial probe fails, inspect restricted diagnostics locally and keep credentials out of screenshots and tickets.
+
 The lab supplies credentials using DATA_SOURCE_PASS_FILE supported by its pinned exporter. The URI contains no password; the exporter constructs a credential-bearing DSN internally, so its process/log access still requires protection. The guarded launcher discards ambient DATA_SOURCE, PG and proxy settings, uses exactly one known loopback target, verifies the authenticated observer in a separate bounded session, and passes read-only and statement-timeout defaults. A separate probe is not the exporter connection itself; use only the verified disposable host with no concurrent primary changes. Its loopback-only listener and plaintext database connection are specific to Chapter 004's isolated local environment.
 
 Choose a collector execution budget shorter than scrape_timeout, which must not exceed scrape_interval. The lab uses a five-second modern collector context, three-second connection and statement settings, ten-second scrape timeout and fifteen-second interval. The context starts after connection/version setup and does not bound the entire legacy path or all network behavior; Prometheus's scrape deadline is separate. An HTTP timeout is not proof that every backend query stopped. Monitor collection duration and SQL overhead before applying that cadence fleet-wide.
@@ -69,6 +71,16 @@ The one-minute for clause requires the condition to persist across evaluations. 
 Use stable labels for alert identity and routing. Put the owner, severity, environment and cluster in labels; put explanation and runbook links in annotations. Changing a label can create a new alert identity and restart pending time. Do not place rapidly changing values or trace IDs in labels.
 
 ## Triage
+
+The [disposable run](../REVIEW-021-030.md) produced these instant vectors. An absent series and a numeric zero lead to different investigations.
+
+| Lab condition | Prometheus up | pg_up | stat_database collector success | First check |
+|---|---:|---:|---:|---|
+| Healthy | 1 | 1 | 1 | Confirm expected database series |
+| Exporter stopped | 0 | Absent | Absent | Check the target and exporter listener |
+| Exporter using an invalid role | 1 | 0 | Absent | Check authentication and the configured identity |
+
+The last row can also arise from other database connection failures. Confirm the reason with an independent authenticated probe and restricted diagnostics.
 
 | Alert | First checks | Intended next action |
 |---|---|---|

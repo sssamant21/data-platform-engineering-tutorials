@@ -1,6 +1,6 @@
 # Lab 025 — Monitoring and Alert Acceptance
 
-Audience: DBRE/SRE. PostgreSQL 18. Detailed static re-review 2026-12-22; native monitoring tools and live stack execution pending.
+Audience: DBRE/SRE. PostgreSQL 18. [Partial PostgreSQL 18.7 test results and remaining checks](../REVIEW-021-030.md)
 [Chapter](../chapters/025-prometheus-grafana-and-actionable-alert-acceptance.md) · [Guarded launcher](../scripts/025-monitoring-lab.py) · [Receiver](../scripts/025-lab-alert-receiver.py) · [Assets](../monitoring/025/prometheus.yml) · [Offline tests](../validation/test_ch025_monitoring.py)
 
 ## Scope and prerequisites
@@ -60,6 +60,8 @@ python3 postgresql/scripts/025-monitoring-lab.py exporter healthy
 ~~~
 
 The launcher requires the native-check receipt, unchanged config copies, exact version receipt and verified primary epoch. It launches only the selected fixed command with an allowlisted environment; ambient PG, DATA_SOURCE, proxy and exporter configuration cannot redirect it. It replaces itself with the service so Ctrl+C stops that terminal's owned process. Never use broad process-name kills or stop PostgreSQL.
+
+**Protect exporter diagnostics.** Use the supplied connection parameters unchanged. With exporter v0.20.1, the former space-separated `options` value produced a malformed connection string error that included the disposable password. The launcher now supplies both PostgreSQL settings as separate URI parameters. A password file alone cannot prevent a downstream tool from logging a credential. Keep raw logs private. If a credential appears, stop the affected run, restrict and sanitize the evidence, retire the exposed credential and start with a fresh fixture.
 
 The exporter uses one observer DSN, DATA_SOURCE_PASS_FILE, connect_timeout=3, statement_timeout=3000 and default_transaction_read_only=on. The legacy default metric queries are disabled while the legacy health gauges remain registered. Only the stat_database modern collector is enabled; all 25 other tagged-source collectors, including roles, settings and statio_user_tables, are explicitly disabled. A five-second modern collector context does not bound its connection setup or every legacy/network operation. Review all actual emitted series before accepting the contract.
 

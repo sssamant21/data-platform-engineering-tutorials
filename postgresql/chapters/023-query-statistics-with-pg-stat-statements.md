@@ -1,7 +1,7 @@
 # 023 — Query Statistics with pg_stat_statements
 
 Audience: DBRE and SRE only. PostgreSQL 18 baseline.
-Status: detailed technical and implementation review complete; live PostgreSQL execution pending.
+[Partial PostgreSQL 18.7 test results and remaining checks](../REVIEW-021-030.md)
 Estimated duration: 60 minutes.
 
 [Previous: Statistics Windows](022-statistics-views-resets-and-measurement-windows.md) · [Hands-on lab](../labs/023-query-statistics-with-pg-stat-statements-lab.md) · [Master plan](../MASTER-PLAN.md)
@@ -19,6 +19,8 @@ The server must preload pg_stat_statements through shared_preload_libraries. Add
 Query identifiers must be calculated. Core compute_query_id auto/on works with the loaded module; an external provider has its own semantics. Verify effective settings on a fresh connection and check that the function can actually read statistics.
 
 Collection spans databases on that server even when the SQL interface exists in only one database. Filter dbid and userid deliberately. Installing the extension in a monitoring database does not confine server collection to it.
+
+Separate the account that inspects server configuration from the account generating the workload. A permission error reading a restricted setting (SQLSTATE 42501) says nothing about whether the extension is loaded. In the lab, the observer checks the preload list and the application verifies the same primary start time. This works for a startup-only parameter. Session-specific settings still need checks on the workload connection.
 
 In production, inventory the existing preload list and preserve its libraries. Confirm matching server-major extension packages, parameter-group mechanisms for managed services, restart ownership, maintenance impact and rollback. A missing or incompatible library can prevent startup. Do not overwrite an existing list with a one-library example.
 

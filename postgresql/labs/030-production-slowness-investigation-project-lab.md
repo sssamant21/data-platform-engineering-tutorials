@@ -2,7 +2,7 @@
 
 **Environment:** Chapter 004 disposable PostgreSQL 18 primary, ops_lab, port 55432. Run from repository root as the non-root OS lab owner on Linux. Use the original PG_LAB_ROOT, psql 18, Python 3, lab_admin, lab_app and lab_observer (pg_monitor). Exclusive operator control is required: no concurrent fixture DDL, data, role, server or other workload changes.
 
-**Resource budget:** 20,000 synthetic rows, eight serial requests per phase, one timed holder and bounded observers. No global tuning, resets, production faults, broad signals, cache flushes or server restarts. Actual runtime verification remains pending.
+**Resource budget:** 20,000 synthetic rows, eight serial requests per phase, one timed holder and bounded observers. No global tuning, resets, production faults, broad signals, cache flushes or server restarts. [Partial PostgreSQL 18.7 test results and remaining checks](../REVIEW-021-030.md)
 
 [Controller](../scripts/030-project-lab.py) · [Request classifier](../scripts/030-request-probe.py) · [Setup](../scripts/030-project-setup.sql) · [Observer](../scripts/030-project-observer.sql) · [Plan](../scripts/030-project-plan.sql) · [RCA template](../templates/030-slowness-investigation-report.md) · [Regression tests](../validation/test_ch030_project.py)
 
