@@ -2,7 +2,7 @@
 
 [Start here](README.md) · [Curriculum](MASTER-LAYOUT.md) · [Audit results](REVIEW.md)
 
-Reviewed on 2026-12-23 for [draft PR #52](https://github.com/sssamant21/data-platform-engineering-tutorials/pull/52).
+Reviewed on 2026-12-23 for [PR #52](https://github.com/sssamant21/data-platform-engineering-tutorials/pull/52).
 
 | Scope | State | Evidence or remaining work |
 | --- | --- | --- |
@@ -10,7 +10,7 @@ Reviewed on 2026-12-23 for [draft PR #52](https://github.com/sssamant21/data-pla
 | Repository structure | Checked | Numbering, titles, part assignments, references and local navigation |
 | Offline checks | Partial execution | Syntax checks and the Chapter 12 in-memory exercise. See the review for coverage |
 | Live qualification | Pending | Exact versions, clients, Redis Software, Operator, recovery and resilience exercises |
-| Publication | Pending | Review and authorize the release, integrate the track with Pages and verify deployed routes |
+| Publication | Approved for GitHub Pages | [Redis Enterprise website](https://sssamant21.github.io/data-platform-engineering-tutorials/redis-enterprise/) · [Build and deployment history](https://github.com/sssamant21/data-platform-engineering-tutorials/actions/workflows/sql-tutorials-pages.yml) |
 | Production acceptance | Service-specific | Complete the [Chapter 80 decision record](80-redis-enterprise-final-production-readiness-acceptance-project.md) using current evidence |
 
 ## Maintaining this track
