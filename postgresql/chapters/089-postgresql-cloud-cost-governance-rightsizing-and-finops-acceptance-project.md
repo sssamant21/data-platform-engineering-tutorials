@@ -35,6 +35,8 @@ Capture current billing by resource and month:
 
 Cloud prices vary by provider, region, billing model, tier and contract. **Do not invent prices**; record actual provider billing source, date, currency, effective discounts and tax treatment.
 
+For shared infrastructure, allocate each line once. If a $300 shared monitoring bill is split 60/40 by measured usage, assign $180 and $120. Reconcile allocated plus unassigned amounts to the source bill. Record the allocation rule, exclusions, credits and rounding. A lower internal allocation can shift spend to another team while the organization pays the same total. Check whether unused committed capacity can actually be reassigned or retired.
+
 ## 4. Baseline and workload capacity
 
 Measure 30–90 days of usage when available, including peaks and seasonal events. Correlate business throughput with CPU, memory, cache, connection pools, p95/p99 latency, disk IOPS/latency, WAL bytes, replication lag, backup time and disk headroom.
@@ -47,7 +49,7 @@ Cost per 1M successful transactions =
   successful monthly business transactions) × 1,000,000
 ```
 
-Use consistent scope and time windows; exclude failed/retried transactions from the successful transaction denominator and document attribution limitations.
+Use an application completion event keyed by business operation ID. Count a successful retry once and retain the cost of all attempts. One order may commit multiple PostgreSQL transactions. Background work and other services can commit too. Never substitute pg_stat_database.xact_commit for successful orders. With zero completions the unit cost is undefined. Keep the workload mix, service boundary and reporting window consistent.
 
 ## 5. Rightsizing candidates
 
@@ -65,18 +67,21 @@ Do not propose deleting production replicas, weakening backup retention, disabli
 
 ## 6. Scenario economics
 
-For each candidate calculate:
+For a steady workload with an immediate cutover, include every recurring charge once in each option. Put incremental staffing or licensing outside the six Chapter 086 billing categories in other operations only when those costs are absent elsewhere.
 
 ```text
-Baseline monthly TCO = compute + storage + IOPS/throughput
-                     + backups/WAL + network + monitoring/support
-Candidate monthly TCO = same cost categories under candidate
-Gross monthly savings = baseline TCO - candidate TCO
-Net first-year benefit = 12 × gross monthly savings
-                       - migration cost - incremental operating cost
-Simple payback months = one-time migration cost / gross monthly savings
-                        (only when gross monthly savings > 0)
+Monthly TCO = compute + storage + IOPS/throughput + backup/WAL
+            + network + monitoring/support + other operations
+Net monthly savings = baseline monthly TCO - candidate monthly TCO
+Net first-year benefit = 12 × net monthly savings - one-time migration cost
+Simple payback months = one-time migration cost / net monthly savings
 ```
+
+Payback applies only to positive net savings. Zero transition cost gives immediate payback when savings are positive. For staged changes use monthly cash flows including dual running, migration and commitment expiry. Identify when cumulative savings cover transition costs.
+
+### Worked example with synthetic USD amounts
+
+A $1,000 monthly baseline includes $600 compute and $400 storage. Moving to $450 compute saves $150 on the provider bill. An extra $50 monthly operating expense leaves $100 net savings. With $300 migration cost, payback is three months and first-year benefit is $900. At two million completed operations per month, cost per million falls from $500 to $450. If the smaller instance misses p99, reject it even with these savings.
 
 Treat discounts, reservations, amortization, one-time engineering cost and uncertainty explicitly. A storage tier change can shift spend between GiB and provisioned IOPS; compare the **full bill**.
 
@@ -107,6 +112,10 @@ A single-node `pgbench` pass is insufficient for production HA acceptance.
 
 Some cloud volume downgrades or instance migrations require replacement/copy, not in-place rollback. Document the actual provider limitation and data synchronization boundary.
 
+### Reconcile the first complete billing cycle
+
+Keep the original forecast. Compare the actual bill with the estimated cost of the unchanged design at the same observed demand, period length and pricing terms. Separate volume, rate, credits, allocation and architecture effects. Report the raw invoice delta separately. For example, if the previous invoice was $1,000, the unchanged design would now cost $1,100 and the new invoice is $970, the bill fell $30. Estimated avoided spend is $130. Subtract $50 incremental monthly operations to estimate $80 net benefit versus the forecast of $100. Investigate the $20 shortfall. The unchanged design is an estimate even after an invoice arrives.
+
 ## 9. Anti-patterns and incident risks
 
 - Downsizing from average CPU alone: ignores burst and memory/cache pressure.
@@ -123,7 +132,14 @@ Use [089 FinOps capstone lab](../labs/089-postgresql-cloud-cost-governance-right
 
 **PASS requires:** documented billing inputs, reproducible scenario calculations, peak-load validation, HA/DR acceptance, storage/WAL headroom, approved change/rollback, independent signoff and post-billing savings verification. Runtime validation pending.
 
+### Decision sequence
+
+Require FIN01–11 and FIN14–15 before recommending rollout. A failed reliability gate rejects the option. Missing evidence defers the decision. A separate approved change is required for execution. Check FIN16 after the change, reconcile FIN12 after a complete cycle, then complete FIN13 only after independent review of all other gates. Keep rejected and deferred options in the record.
+
 ## References
+
+- https://www.finops.org/framework/capabilities/unit-economics/
+- https://www.finops.org/framework/capabilities/allocation/
 
 - https://www.postgresql.org/docs/18/monitoring-stats.html
 - https://www.postgresql.org/docs/18/pgbench.html

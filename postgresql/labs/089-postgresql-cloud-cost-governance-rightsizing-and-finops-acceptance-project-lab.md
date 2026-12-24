@@ -10,9 +10,31 @@ Use a disposable PostgreSQL 18 lab for performance tests and approved read-only 
 
 Run [089 capacity preflight SQL](../labs/sql/089-finops-capacity-preflight.sql) and capture timestamp, statistics reset and cluster role. Collect 30–90 days of host CPU, memory, disk latency/IOPS, peak TPS, application p95/p99, replication lag, backup and WAL metrics where available. Mark missing external data NOT VERIFIED.
 
+Collect fresh samples for each endpoint and record stable node identity. Reject deltas across resets, restarts, role changes or decreasing counters. Count cluster-wide WAL once per node. The table ranking may scan many objects even with LIMIT. Schedule it separately on large catalogs. Reconcile hidden or excluded databases and treat incomplete statistics as unknown. The SQL cannot establish cloud charges or completed business requests.
+
 ## 3. Model three candidates
 
 Populate [089 scenario model](../labs/finops/089-rightsizing-scenario-model.csv) for baseline, smaller compute, storage tier change and retention/index optimization. Use real prices when authorized; otherwise clearly label values as hypothetical. Include HA standby, snapshots, archive/WAL, monitoring, network and one-time migration costs.
+
+Copy the CSV to a private working file named scenarios.csv. Keep all four scenario names. Enter six monthly billing categories, other monthly operations, one-time migration and the same positive count of successful business operations in every row. Enter zero for unchanged baseline migration and confirmed zero costs. Leave unknown costs unresolved until evidence is available. Use monthly USD amounts and document exchange rates for conversions. Run from the repository root with Python 3.10 or newer.
+
+```bash
+python3 postgresql/labs/finops/test_rightsizing_089.py
+python3 postgresql/labs/finops/rightsizing_089.py scenarios.csv
+```
+
+The [calculator](finops/rightsizing_089.py) recomputes the outputs and prints them without editing the CSV or granting approval. Copy the four derived fields into the working model and record cost per million in the memo. The [tests](finops/test_rightsizing_089.py) use the template and synthetic amounts.
+
+For an offline exercise use two million completions per row. Set all other numeric inputs to zero except the following amounts. These examples assume the specified costs can actually be reduced.
+
+| Scenario | Compute | Storage | Other operations | Migration | Expected monthly savings | Expected year-one net |
+|---|---:|---:|---:|---:|---:|---:|
+| baseline | 600 | 400 | 0 | 0 | 0 | 0 |
+| smaller_compute | 450 | 400 | 50 | 300 | 100 | 900 |
+| storage_tier_change | 600 | 350 | 50 | 120 | 0 | -120 |
+| retention_optimization | 600 | 400 | 25 | 200 | -25 | -500 |
+
+Confirm that only smaller_compute has a positive savings rate. Retention in this example leaves provisioned storage unchanged. Repeat with low, base and high demand in separate files, holding workload and service targets equal across candidates within each file.
 
 ## 4. Workload validation
 
@@ -28,7 +50,9 @@ Complete [089 decision memo](../labs/acceptance/089-finops-decision-memo.md): ec
 
 ## 7. Post-change verification tabletop
 
-Define an observation window and one complete billing-cycle reconciliation. Document how to compare actual invoiced savings against modeled savings and how to rollback if p99, error budget, replication or RPO/RTO regresses.
+Define an observation window and one complete billing-cycle reconciliation. Document how to compare actual invoiced savings against modeled savings and how to roll back if p99, error budget, replication or RPO/RTO regresses.
+
+Use the chapter reconciliation example to calculate the $30 invoice decrease, $130 estimated avoided spend and $80 estimated recurring net savings. Record the source of each input and explain why the three figures differ. An invoice cannot verify the hypothetical unchanged design. A tabletop exercise leaves realized savings unverified.
 
 ## 8. Acceptance
 

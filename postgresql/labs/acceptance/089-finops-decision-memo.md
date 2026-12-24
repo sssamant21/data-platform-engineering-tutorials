@@ -20,11 +20,23 @@
 - Total monthly cost and confidence:
 
 ## Scenario analysis
-| Candidate | Monthly TCO | Gross savings | One-time cost | First-year net | SLO | HA/DR | Decision |
+| Candidate | Monthly TCO | Net monthly savings | One-time cost | First-year net | SLO | HA/DR | Decision |
 |---|---:|---:|---:|---:|---|---|---|
 | Baseline | | | | | | | |
-| Candidate A | | | | | | | |
-| Candidate B | | | | | | | |
+| Smaller compute | | | | | | | |
+| Storage tier | | | | | | | |
+| Retention optimization | | | | | | | |
+
+## Economics and reconciliation
+- Recurring operations, licensing and allocation rule
+- Commitment utilization, credits, taxes and conversion assumptions
+- Successful business operation definition, count and cost per million
+- Payback by candidate and sensitivity to demand
+- Prior and current invoice totals and raw difference
+- Estimated unchanged design cost at observed demand
+- Estimated avoided spend, extra operating cost and net variance from forecast
+- Evidence source, billing period and unresolved differences
+- Rollout recommendation and separate final acceptance result
 
 ## Reliability and operations
 - Representative peak-load evidence:
