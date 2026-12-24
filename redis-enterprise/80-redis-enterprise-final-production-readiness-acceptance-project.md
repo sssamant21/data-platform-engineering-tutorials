@@ -1,8 +1,8 @@
-# Chapter 80 --- Redis Enterprise Final Production Readiness & Acceptance Project
+# Chapter 80 — Redis Enterprise Final Production Readiness & Acceptance Project
 
-**Status:** Canonical\
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 13 --- Production Projects & Final Acceptance\
+**Part:** Part 13 — Production Projects & Final Acceptance\
 **Level:** Advanced → Final Production Readiness, Go/No-Go & Operational
 Acceptance Capstone\
 **Audience:** SREs, DBREs, Redis Administrators, Platform Engineers,
@@ -15,7 +15,7 @@ Active-Active, Kubernetes, security, observability, FinOps, governance,
 incident readiness, failure testing, evidence collection, exceptions,
 go/no-go decision, operational handoff, and production acceptance
 
-------------------------------------------------------------------------
+---
 
 # 1. Objective
 
@@ -60,56 +60,40 @@ and supported in production?
 
 By the end, you should be able to:
 
--   define production acceptance scope;
--   identify service owners and operational responsibilities;
--   validate architecture;
--   validate workload and data model;
--   validate keys, TTLs, structures, and eviction behavior;
--   validate client integration;
--   validate performance and capacity;
--   validate memory headroom;
--   validate shard/node placement;
--   validate persistence and HA;
--   validate backup and restore;
--   validate RPO and RTO;
--   validate regional DR/Active-Active where applicable;
--   validate Kubernetes operations where applicable;
--   validate security and credential rotation;
--   validate observability and alerting;
--   validate incident readiness;
--   validate FinOps and ownership;
--   validate configuration governance;
--   execute final failure exercises;
--   manage exceptions;
--   make evidence-based go/no-go decisions;
--   complete operational handoff;
+-   define production acceptance scope.
+-   identify service owners and operational responsibilities.
+-   validate architecture.
+-   validate workload and data model.
+-   validate keys, TTLs, structures, and eviction behavior.
+-   validate client integration.
+-   validate performance and capacity.
+-   validate memory headroom.
+-   validate shard/node placement.
+-   validate persistence and HA.
+-   validate backup and restore.
+-   validate RPO and RTO.
+-   validate regional DR/Active-Active where applicable.
+-   validate Kubernetes operations where applicable.
+-   validate security and credential rotation.
+-   validate observability and alerting.
+-   validate incident readiness.
+-   validate FinOps and ownership.
+-   validate configuration governance.
+-   execute final failure exercises.
+-   manage exceptions.
+-   make evidence-based go/no-go decisions.
+-   complete operational handoff.
 -   sign off production readiness.
 
-------------------------------------------------------------------------
+---
 
 # 2. Production Readiness Principle
 
-Production readiness is not:
+A readiness decision applies to a named service, release, configuration, workload and set of failure scenarios. It expires when the supporting evidence no longer represents that scope. Completing this tutorial establishes learning progress. A production launch requires a separate decision by the accountable owners.
 
-``` text
-a checklist completed once
-```
+---
 
-It is:
-
-``` text
-evidence
-+
-tested controls
-+
-clear ownership
-+
-repeatable operations
-```
-
-------------------------------------------------------------------------
-
-# Part 1 --- Acceptance Scope
+# Part 1 — Acceptance Scope
 
 ## 3. Define the Service
 
@@ -129,9 +113,9 @@ SRE/DBRE owner
 security owner
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 2 --- Criticality
+# Part 2 — Criticality
 
 ## 4. Classify
 
@@ -148,9 +132,9 @@ RTO
 
 Use organizational standards.
 
-------------------------------------------------------------------------
+---
 
-# Part 3 --- Acceptance Boundary
+# Part 3 — Acceptance Boundary
 
 ## 5. Include
 
@@ -170,41 +154,35 @@ Kubernetes/cloud
 DR
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 4 --- Acceptance Evidence
+# Part 4 — Acceptance Evidence
 
 ## 6. Rule
 
-For every important requirement, record:
+Create a control register before collecting results. Assign a stable ID, domain, applicability, threshold, observation window, required test method and accountable owner to every control. Freeze the review scope and record the release and configuration revisions. For each result, attach a sanitized evidence reference, timestamp, observed value, reviewer and expiry or revalidation trigger.
 
-``` text
-requirement
-expected
-actual
-evidence
-owner
-status
-```
+A design review can establish ownership. A tabletop can establish that responders know a procedure. Neither demonstrates live failover timing. Record the method explicitly so a reviewer can judge what the evidence supports.
 
-------------------------------------------------------------------------
+---
 
-# Part 5 --- Status Values
+# Part 5 — Status Values
 
 ## 7. Use
 
-``` text
-PASS
-FAIL
-CONDITIONAL
-NOT APPLICABLE
-```
+| Result | Meaning | Decision rule for this project |
+| --- | --- | --- |
+| PASS | Current evidence satisfies the requirement | Retain evidence |
+| FAIL | A required check missed its target | Block and retest |
+| UNKNOWN | Evidence missing, stale, contradictory or out of scope | Block until resolved |
+| CONDITIONAL | A known gap has a valid permitted exception | Require conditional sign-off |
+| N/A | The control does not apply to the approved design | Require documented justification |
 
-Do not mark unknown as PASS.
+Start untested controls at UNKNOWN. A missing integration test is not grounds for N/A. Preserve the original failed result when recording a conditional disposition. An empty checklist box never establishes a pass.
 
-------------------------------------------------------------------------
+---
 
-# Part 6 --- Architecture Review
+# Part 6 — Architecture Review
 
 ## 8. Document
 
@@ -224,9 +202,9 @@ backup
 DR
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 7 --- Dependency Map
+# Part 7 — Dependency Map
 
 ## 9. Include
 
@@ -242,9 +220,9 @@ monitoring
 identity provider
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 8 --- Single Points of Failure
+# Part 8 — Single Points of Failure
 
 ## 10. Identify
 
@@ -262,9 +240,9 @@ single network path
 
 Determine whether each is acceptable or mitigated.
 
-------------------------------------------------------------------------
+---
 
-# Part 9 --- Failure Domains
+# Part 9 — Failure Domains
 
 ## 11. Validate
 
@@ -279,9 +257,9 @@ region
 
 resilience.
 
-------------------------------------------------------------------------
+---
 
-# Part 10 --- Architecture Ownership
+# Part 10 — Architecture Ownership
 
 ## 12. Required
 
@@ -289,9 +267,9 @@ Every major component needs an owner.
 
 Unknown ownership is an operational risk.
 
-------------------------------------------------------------------------
+---
 
-# Part 11 --- Workload Inventory
+# Part 11 — Workload Inventory
 
 ## 13. Record
 
@@ -307,9 +285,9 @@ batch jobs
 seasonality
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 12 --- Critical Commands
+# Part 12 — Critical Commands
 
 ## 14. Identify
 
@@ -327,9 +305,9 @@ FT.SEARCH
 EVAL
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 13 --- Command Complexity
+# Part 13 — Command Complexity
 
 ## 15. Review
 
@@ -342,9 +320,9 @@ tested
 monitored
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 14 --- Key Naming
+# Part 14 — Key Naming
 
 ## 16. Validate
 
@@ -358,9 +336,9 @@ predictability
 
 without exposing sensitive data unnecessarily.
 
-------------------------------------------------------------------------
+---
 
-# Part 15 --- Key Distribution
+# Part 15 — Key Distribution
 
 ## 17. Validate
 
@@ -373,9 +351,9 @@ hash-tag concentration
 shard skew
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 16 --- Big Keys
+# Part 16 — Big Keys
 
 ## 18. Measure
 
@@ -391,9 +369,9 @@ streams
 JSON documents
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 17 --- Unbounded Structures
+# Part 17 — Unbounded Structures
 
 ## 19. Reject Unless Controlled
 
@@ -407,9 +385,9 @@ archival
 
 design.
 
-------------------------------------------------------------------------
+---
 
-# Part 18 --- TTL Strategy
+# Part 18 — TTL Strategy
 
 ## 20. Validate
 
@@ -422,18 +400,18 @@ jitter where appropriate
 expiration behavior
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 19 --- TTL Storm
+# Part 19 — TTL Storm
 
 ## 21. Test
 
 Ensure large synchronized expiration does not create unacceptable
 CPU/latency impact.
 
-------------------------------------------------------------------------
+---
 
-# Part 20 --- Eviction
+# Part 20 — Eviction
 
 ## 22. Validate
 
@@ -442,9 +420,9 @@ Eviction policy must match workload semantics.
 An eviction policy that is safe for cache may be unsafe for
 authoritative data.
 
-------------------------------------------------------------------------
+---
 
-# Part 21 --- Cache Semantics
+# Part 21 — Cache Semantics
 
 ## 23. Validate
 
@@ -458,9 +436,9 @@ invalidation
 stale-data tolerance
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 22 --- Data Ownership
+# Part 22 — Data Ownership
 
 ## 24. Define
 
@@ -480,9 +458,9 @@ vector store
 
 Recovery strategy depends on this answer.
 
-------------------------------------------------------------------------
+---
 
-# Part 23 --- RedisJSON
+# Part 23 — RedisJSON
 
 ## 25. If Used
 
@@ -497,9 +475,9 @@ Search integration
 memory cost
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 24 --- Search
+# Part 24 — Search
 
 ## 26. If Used
 
@@ -516,9 +494,9 @@ write amplification
 rebuild procedure
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 25 --- Vector Search
+# Part 25 — Vector Search
 
 ## 27. If Used
 
@@ -536,9 +514,9 @@ memory
 embedding version
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 26 --- Streams
+# Part 26 — Streams
 
 ## 28. If Used
 
@@ -552,9 +530,9 @@ recovery
 growth
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 27 --- Lua / Functions
+# Part 27 — Lua / Functions
 
 ## 29. If Used
 
@@ -567,23 +545,17 @@ failure behavior
 deployment/versioning
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 28 --- Transactions
+# Part 28 — Transactions
 
 ## 30. If Used
 
-Validate:
+Verify the application checks every EXEC result. Redis transactions serialize execution, but an execution-time error in one queued command does not roll back successful commands. Distinguish an aborted WATCH transaction from an unknown outcome after a connection loss. Reconcile side effects before replaying a write. Check multi-key placement requirements on the actual database.
 
-``` text
-atomicity requirement
-WATCH conflicts
-retry behavior
-```
+---
 
-------------------------------------------------------------------------
-
-# Part 29 --- Client Library
+# Part 29 — Client Library
 
 ## 31. Record
 
@@ -594,9 +566,9 @@ version
 support status
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 30 --- Endpoint Usage
+# Part 30 — Endpoint Usage
 
 ## 32. Validate
 
@@ -612,9 +584,9 @@ shard IP
 
 unless explicitly required/supported.
 
-------------------------------------------------------------------------
+---
 
-# Part 31 --- TLS Client
+# Part 31 — TLS Client
 
 ## 33. Validate
 
@@ -625,9 +597,9 @@ protocol compatibility
 rotation behavior
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 32 --- Authentication
+# Part 32 — Authentication
 
 ## 34. Validate
 
@@ -635,9 +607,9 @@ Each service uses approved identity/credential.
 
 No default/shared credential without explicit acceptance.
 
-------------------------------------------------------------------------
+---
 
-# Part 33 --- Connection Pool
+# Part 33 — Connection Pool
 
 ## 35. Validate
 
@@ -650,27 +622,17 @@ connection lifetime
 
 against total connection budget.
 
-------------------------------------------------------------------------
+---
 
-# Part 34 --- Connection Budget
+# Part 34 — Connection Budget
 
 ## 36. Calculate
 
-Approximate:
+Count every simultaneously active client process and pool. In a synthetic rollout, 12 replicas plus 4 surge replicas each run two processes with a maximum of 20 connections per process. Add 40 connections for other consumers. The peak budget is (12 + 4) × 2 × 20 + 40 = 680 connections. A tested limit of 650 is short by 30. Verify endpoint distribution, overlapping old pools, file descriptors and connection creation rate during failover.
 
-``` text
-application replicas
-x
-connections per replica
-+
-admin/monitoring/other clients
-```
+---
 
-Test deployment/reconnect bursts.
-
-------------------------------------------------------------------------
-
-# Part 35 --- Timeouts
+# Part 35 — Timeouts
 
 ## 37. Separate
 
@@ -684,9 +646,9 @@ pool wait timeout
 
 Tune against SLO.
 
-------------------------------------------------------------------------
+---
 
-# Part 36 --- Retries
+# Part 36 — Retries
 
 ## 38. Validate
 
@@ -699,18 +661,18 @@ jitter
 idempotency awareness
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 37 --- Retry Amplification
+# Part 37 — Retry Amplification
 
 ## 39. Test
 
 Ensure a Redis slowdown does not cause clients to multiply load
 uncontrollably.
 
-------------------------------------------------------------------------
+---
 
-# Part 38 --- Reconnect Storm
+# Part 38 — Reconnect Storm
 
 ## 40. Test
 
@@ -723,9 +685,9 @@ credential rotation
 network interruption
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 39 --- Pipelining
+# Part 39 — Pipelining
 
 ## 41. Validate
 
@@ -738,9 +700,9 @@ latency
 failure blast radius
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 40 --- Serialization
+# Part 40 — Serialization
 
 ## 42. Validate
 
@@ -753,9 +715,9 @@ compatibility
 compression if used
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 41 --- Client Observability
+# Part 41 — Client Observability
 
 ## 43. Require
 
@@ -769,9 +731,9 @@ timeouts
 retries
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 42 --- Performance Baseline
+# Part 42 — Performance Baseline
 
 ## 44. Record
 
@@ -788,17 +750,17 @@ memory
 network
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 43 --- Peak Load
+# Part 43 — Peak Load
 
 ## 45. Test
 
 Qualification should include expected peak plus approved safety margin.
 
-------------------------------------------------------------------------
+---
 
-# Part 44 --- Workload Fidelity
+# Part 44 — Workload Fidelity
 
 ## 46. Test Realistically
 
@@ -814,28 +776,25 @@ TTL
 Search/vector behavior
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 45 --- Saturation Knee
+# Part 45 — Saturation Knee
 
 ## 47. Identify
 
-Determine where increasing load causes disproportionate latency/error
-growth.
+Compare offered demand, achieved throughput, P99, timeouts, error rate and queue growth at each approved load step. Record the highest repeatable passing step. If the safety ceiling is reached before a knee appears, report the tested range and keep the knee unknown. Never extrapolate an untested maximum or continue through an abort condition.
 
-Production target should remain safely below it.
+---
 
-------------------------------------------------------------------------
-
-# Part 46 --- Burst
+# Part 46 — Burst
 
 ## 48. Test
 
 Validate short traffic spikes.
 
-------------------------------------------------------------------------
+---
 
-# Part 47 --- Soak
+# Part 47 — Soak
 
 ## 49. Test
 
@@ -848,9 +807,9 @@ connection leaks
 background-work effects
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 48 --- Failure Under Load
+# Part 48 — Failure Under Load
 
 ## 50. Test
 
@@ -864,9 +823,9 @@ maintenance
 
 where approved.
 
-------------------------------------------------------------------------
+---
 
-# Part 49 --- Performance Regression Gate
+# Part 49 — Performance Regression Gate
 
 ## 51. Define
 
@@ -881,24 +840,17 @@ resource cost
 
 to baseline.
 
-------------------------------------------------------------------------
+---
 
-# Part 50 --- Capacity Model
+# Part 50 — Capacity Model
 
 ## 52. Include
 
-``` text
-dataset
-overhead
-replication
-fragmentation/headroom
-growth
-failure-state headroom
-```
+Separate the all-RAM database limit from node and container capacity. Redis Software's database memory limit covers primary and replica shards together. Starting with 100 GB of measured primary-only memory and one equally sized replica gives approximately 200 GB across copies before additional allowances. Starting with an already replicated 200 GB limit does not justify doubling it again. Reconcile observed overhead, growth, recovery work and platform reserves without counting the same bytes twice. For tiered deployments, qualify RAM and flash separately.
 
-------------------------------------------------------------------------
+---
 
-# Part 51 --- Memory Layers
+# Part 51 — Memory Layers
 
 ## 53. Understand
 
@@ -910,17 +862,17 @@ container
 node
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 52 --- Fragmentation
+# Part 52 — Fragmentation
 
 ## 54. Validate
 
 Track both ratio and absolute bytes.
 
-------------------------------------------------------------------------
+---
 
-# Part 53 --- Growth Rate
+# Part 53 — Growth Rate
 
 ## 55. Measure
 
@@ -932,27 +884,27 @@ GB/week
 keys/day
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 54 --- Capacity Risk Date
+# Part 54 — Capacity Risk Date
 
 ## 56. Forecast
 
 Estimate when projected usage reaches operational threshold.
 
-------------------------------------------------------------------------
+---
 
-# Part 55 --- N+1 / N-1
+# Part 55 — N+1 / N-1
 
 ## 57. Validate
 
-Cluster must retain required service after expected component failure.
+Test each required component loss and the subsequent rebuild. Project the workload onto eligible survivors and check per-node constraints as well as totals. In Chapter 76, 75,000 requests/s produces a healthy P99 of 3 ms and 0.03% errors. During N−1 the same demand produces 9 ms and 0.18% errors. Both exceed the lab limits of 5 ms and 0.1%. Record FAIL for required failure-state capacity even though the healthy result passed.
 
-Do not size only for steady healthy state.
+If 70,000 requests/s is the highest repeatable degraded pass and policy reserves 20% of tested capacity, plan for at most 56,000 requests/s under that policy. Requalify after remediation.
 
-------------------------------------------------------------------------
+---
 
-# Part 56 --- Shard Sizing
+# Part 56 — Shard Sizing
 
 ## 58. Redis-Specific
 
@@ -960,19 +912,17 @@ Use Redis Enterprise/product/workload requirements.
 
 Do not import Elasticsearch shard-size rules.
 
-------------------------------------------------------------------------
+---
 
-# Part 57 --- Shard Count
+# Part 57 — Shard Count
 
 ## 59. Validate
 
-Too few shards can limit distribution.
+Check the deployed clustering rules before approving a topology change. In the Redis Software workflow in reference 2, clustering cannot be disabled after enablement and the shard count cannot be reduced in place. Increases must be multiples of the current count, subject to limits. For example, three can become six. A rollback plan that assumes six can return directly to three is invalid.
 
-Too many shards can increase overhead/operational complexity.
+---
 
-------------------------------------------------------------------------
-
-# Part 58 --- Placement
+# Part 58 — Placement
 
 ## 60. Validate
 
@@ -986,9 +936,9 @@ capacity
 hotspot
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 59 --- Rebalancing
+# Part 59 — Rebalancing
 
 ## 61. Test/Document
 
@@ -1001,33 +951,25 @@ monitoring
 stop conditions
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 60 --- Scale Out
+# Part 60 — Scale Out
 
 ## 62. Define
 
 Capacity thresholds that trigger expansion before emergency.
 
-------------------------------------------------------------------------
+---
 
-# Part 61 --- Scale In
+# Part 61 — Scale In
 
 ## 63. Require
 
-Proof that remaining capacity can handle:
+Distinguish infrastructure removal from Redis topology changes. The documented Kubernetes Operator workflow does not support decreasing the Redis Enterprise Cluster (REC) node count. Do not reduce spec.nodes or directly scale the generated StatefulSet. Worker removal requires separate proof of schedulability, zone-compatible storage, quorum and peak load after failure. If a smaller REC is needed, qualify a supported migration and cutover.
 
-``` text
-normal
-peak
-failure
-```
+---
 
-conditions.
-
-------------------------------------------------------------------------
-
-# Part 62 --- Persistence
+# Part 62 — Persistence
 
 ## 64. Validate
 
@@ -1039,9 +981,9 @@ recovery needs
 performance
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 63 --- Persistence Impact
+# Part 63 — Persistence Impact
 
 ## 65. Test
 
@@ -1054,9 +996,9 @@ memory
 storage
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 64 --- HA
+# Part 64 — HA
 
 ## 66. Validate
 
@@ -1067,9 +1009,9 @@ failover
 client reconnect
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 65 --- Failover
+# Part 65 — Failover
 
 ## 67. Measure
 
@@ -1082,9 +1024,9 @@ connection behavior
 data behavior
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 66 --- Backup
+# Part 66 — Backup
 
 ## 68. Validate
 
@@ -1098,17 +1040,17 @@ owner
 last success
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 67 --- Restore
+# Part 67 — Restore
 
 ## 69. Mandatory
 
-A backup is not production-ready until restore has been demonstrated.
+For a backup-dependent service, require a timed restore into an empty, isolated, compatible database. Independently verify the target database and cluster IDs. Redis Software import erases existing destination data. Preserve the source and compare restored records with an independent ledger. For a disposable cache whose approved recovery strategy is a rebuild, document why backup restore is out of scope and test rebuild time, source protection and correctness instead.
 
-------------------------------------------------------------------------
+---
 
-# Part 68 --- Restore Validation
+# Part 68 — Restore Validation
 
 ## 70. Confirm
 
@@ -1121,25 +1063,25 @@ Search/JSON/vector/stream behavior
 
 as applicable.
 
-------------------------------------------------------------------------
+---
 
-# Part 69 --- RPO
+# Part 69 — RPO
 
 ## 71. Validate Empirically
 
-Measure from restore/DR exercise.
+Record the approved recovery point objective (RPO) and the observed gap between disruption and the latest verified contiguous recovery point. Check all required partitions against acknowledged writes. Missing coverage is UNKNOWN unless a verified failure already determines the outcome. Document clock uncertainty and marker spacing. Backup frequency alone cannot establish this result.
 
-------------------------------------------------------------------------
+---
 
-# Part 70 --- RTO
+# Part 70 — RTO
 
 ## 72. Validate Empirically
 
-Measure end-to-end business restoration, not only Redis process startup.
+Compare the recovery time objective (RTO) with elapsed time from service disruption through successful business validation. Record detection and declaration separately. In Chapter 79 the 24-minute restoration passes a 30-minute time objective. The seven-minute recovery gap exceeds a five-minute point objective. Keep the two results separate and block a recovery-dependent launch.
 
-------------------------------------------------------------------------
+---
 
-# Part 71 --- DR
+# Part 71 — DR
 
 ## 73. Validate
 
@@ -1152,9 +1094,9 @@ application routing
 data recovery
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 72 --- DR Runbook
+# Part 72 — DR Runbook
 
 ## 74. Require
 
@@ -1169,52 +1111,34 @@ rejoin
 failback
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 73 --- Failback
+# Part 73 — Failback
 
 ## 75. Separate
 
-Failback requires its own:
+For a single-writer service, prove the former writer is fenced before transferring authority. DNS changes alone cannot establish that existing writers stopped. Never send writes to a live Replica Of destination. Restarting a stopped synchronization can flush the destination. Preserve divergent data and confirm the source before resynchronizing. Once the new writer has acknowledged changes, reconcile those writes before any reversal.
 
-``` text
-readiness
-change
-validation
-rollback
-```
+---
 
-------------------------------------------------------------------------
-
-# Part 74 --- Active-Active
+# Part 74 — Active-Active
 
 ## 76. If Used
 
-Validate:
+Redis Active-Active does not automatically redirect application connections on regional failure or return. Demonstrate routing, remaining regional capacity, visibility of writes from each origin and convergence after rejoin. Verify business invariants with conflicting updates. Evaluate single-writer fencing separately for any component that still needs exclusive ownership.
 
-``` text
-CRDT semantics
-conflict behavior
-WAN
-regional capacity
-routing
-convergence
-rejoin
-failback
-```
+---
 
-------------------------------------------------------------------------
-
-# Part 75 --- Business Invariants
+# Part 75 — Business Invariants
 
 ## 77. Critical
 
 Do not assume eventual convergence automatically preserves all business
 invariants.
 
-------------------------------------------------------------------------
+---
 
-# Part 76 --- Regional Cutover
+# Part 76 — Regional Cutover
 
 ## 78. Test
 
@@ -1228,17 +1152,17 @@ application
 data
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 77 --- Kubernetes
+# Part 77 — Kubernetes
 
 ## 79. If Used
 
 Production acceptance includes both Redis and Kubernetes.
 
-------------------------------------------------------------------------
+---
 
-# Part 78 --- Operator
+# Part 78 — Operator
 
 ## 80. Validate
 
@@ -1250,9 +1174,9 @@ reconciliation
 CRD compatibility
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 79 --- REC / REDB
+# Part 79 — REC / REDB
 
 ## 81. Validate
 
@@ -1264,17 +1188,17 @@ ownership
 GitOps
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 80 --- RERC / REAADB
+# Part 80 — RERC / REAADB
 
 ## 82. If Used
 
 Validate exact deployed Active-Active resources and status.
 
-------------------------------------------------------------------------
+---
 
-# Part 81 --- Scheduling
+# Part 81 — Scheduling
 
 ## 83. Validate
 
@@ -1286,9 +1210,9 @@ affinity
 requests
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 82 --- Kubernetes Memory
+# Part 82 — Kubernetes Memory
 
 ## 84. Validate
 
@@ -1300,9 +1224,9 @@ node memory
 OOM behavior
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 83 --- Kubernetes Storage
+# Part 83 — Kubernetes Storage
 
 ## 85. Validate
 
@@ -1315,9 +1239,9 @@ capacity
 performance
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 84 --- Kubernetes Network
+# Part 84 — Kubernetes Network
 
 ## 86. Validate
 
@@ -1330,18 +1254,17 @@ CNI
 LB
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 85 --- PDB
+# Part 85 — PDB
 
 ## 87. Validate
 
-Ensure voluntary maintenance cannot unintentionally exceed resilience
-design.
+A PodDisruptionBudget constrains requests through the eviction API. It cannot prevent involuntary loss or prove storage eligibility. In Chapter 78, one eviction is permitted but the replacement cannot attach its zonal volume on the available workers. Hold maintenance until eligible capacity, Redis health and the current budget have been verified.
 
-------------------------------------------------------------------------
+---
 
-# Part 86 --- Node Maintenance
+# Part 86 — Node Maintenance
 
 ## 88. Test/Tabletop
 
@@ -1355,9 +1278,9 @@ uncordon
 validate
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 87 --- Kubernetes Upgrade
+# Part 87 — Kubernetes Upgrade
 
 ## 89. Validate
 
@@ -1372,17 +1295,17 @@ CNI
 CSI
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 88 --- GitOps
+# Part 88 — GitOps
 
 ## 90. Validate
 
 Define source of truth and avoid controller ownership conflicts.
 
-------------------------------------------------------------------------
+---
 
-# Part 89 --- Security Architecture
+# Part 89 — Security Architecture
 
 ## 91. Validate
 
@@ -1398,9 +1321,9 @@ admin access
 audit
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 90 --- Least Privilege
+# Part 90 — Least Privilege
 
 ## 92. Validate
 
@@ -1414,34 +1337,26 @@ resources
 
 where supported.
 
-------------------------------------------------------------------------
+---
 
-# Part 91 --- Shared Credentials
+# Part 91 — Shared Credentials
 
 ## 93. Gate
 
 Shared/default production credentials require remediation or explicit
 approved exception.
 
-------------------------------------------------------------------------
+---
 
-# Part 92 --- Credential Rotation
+# Part 92 — Credential Rotation
 
 ## 94. Test
 
-Validate:
+Use the supported workflow for the identity owner. Redis Software allows password overlap for supported named users through the REST API. This excludes the default user. Resetting a password in the Cluster Manager UI replaces the user's other passwords. Verify the loaded version and a new connection without fallback for each consumer, including scheduled jobs and DR clients. Test allowed and denied operations. Confirm retirement and address pooled sessions. Chapter 77's READY_FOR_REVIEW result still requires a reviewer.
 
-``` text
-new credential
-consumer rollout
-fresh connection
-old credential revocation
-rollback
-```
+---
 
-------------------------------------------------------------------------
-
-# Part 93 --- Certificate Rotation
+# Part 93 — Certificate Rotation
 
 ## 95. Test
 
@@ -1454,34 +1369,34 @@ fresh TLS connections
 expiry monitoring
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 94 --- Network Security
+# Part 94 — Network Security
 
 ## 96. Validate
 
 Only approved sources can reach production Redis endpoints.
 
-------------------------------------------------------------------------
+---
 
-# Part 95 --- Public Exposure
+# Part 95 — Public Exposure
 
 ## 97. Gate
 
 Unapproved public exposure is a production blocker.
 
-------------------------------------------------------------------------
+---
 
-# Part 96 --- Management Access
+# Part 96 — Management Access
 
 ## 98. Validate
 
 Administrative interfaces require stronger restriction and attributable
 access.
 
-------------------------------------------------------------------------
+---
 
-# Part 97 --- Secrets
+# Part 97 — Secrets
 
 ## 99. Validate
 
@@ -1494,9 +1409,9 @@ tickets
 images
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 98 --- Break Glass
+# Part 98 — Break Glass
 
 ## 100. Test
 
@@ -1509,9 +1424,9 @@ tested
 rotated after use
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 99 --- Version / Vulnerability
+# Part 99 — Version / Vulnerability
 
 ## 101. Validate
 
@@ -1524,9 +1439,9 @@ clients
 Kubernetes
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 100 --- Observability
+# Part 100 — Observability
 
 ## 102. Minimum
 
@@ -1545,9 +1460,9 @@ replication
 storage
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 101 --- Client Metrics
+# Part 101 — Client Metrics
 
 ## 103. Require
 
@@ -1562,9 +1477,9 @@ retries
 connect failures
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 102 --- Dashboards
+# Part 102 — Dashboards
 
 ## 104. Validate
 
@@ -1577,9 +1492,9 @@ which node/shard?
 what changed?
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 103 --- Alerts
+# Part 103 — Alerts
 
 ## 105. Every Alert Needs
 
@@ -1591,9 +1506,9 @@ runbook
 escalation
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 104 --- Alert Quality
+# Part 104 — Alert Quality
 
 ## 106. Test
 
@@ -1605,9 +1520,9 @@ notification reaches owner
 runbook works
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 105 --- Synthetic Monitoring
+# Part 105 — Synthetic Monitoring
 
 ## 107. Validate
 
@@ -1622,9 +1537,9 @@ PING
 representative operation
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 106 --- Logging
+# Part 106 — Logging
 
 ## 108. Validate
 
@@ -1639,9 +1554,9 @@ redacted
 
 according to policy.
 
-------------------------------------------------------------------------
+---
 
-# Part 107 --- Change Correlation
+# Part 107 — Change Correlation
 
 ## 109. Require
 
@@ -1656,9 +1571,9 @@ upgrade
 maintenance
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 108 --- Incident Ownership
+# Part 108 — Incident Ownership
 
 ## 110. Define
 
@@ -1670,9 +1585,9 @@ Kubernetes/cloud SME
 security escalation
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 109 --- Incident Runbooks
+# Part 109 — Incident Runbooks
 
 ## 111. Require
 
@@ -1689,34 +1604,34 @@ data recovery
 regional failure
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 110 --- Evidence-First Triage
+# Part 110 — Evidence-First Triage
 
 ## 112. Validate
 
 Operators know what to capture before restart.
 
-------------------------------------------------------------------------
+---
 
-# Part 111 --- Game Day
+# Part 111 — Game Day
 
 ## 113. Require
 
 Production readiness should include controlled resilience exercises
 appropriate to service criticality.
 
-------------------------------------------------------------------------
+---
 
-# Part 112 --- RPO / RTO Game Day
+# Part 112 — RPO / RTO Game Day
 
 ## 114. Measure
 
-Do not rely only on design values.
+Keep the exercise mode, approved objectives, actual observations and any abort reason together. An aborted test cannot establish a pass. A tabletop establishes decision readiness only. Where a timed test is required, retain UNKNOWN until an applicable exercise provides evidence. Escalate observed failures even if the drill also had missing evidence.
 
-------------------------------------------------------------------------
+---
 
-# Part 113 --- Post-Incident Process
+# Part 113 — Post-Incident Process
 
 ## 115. Validate
 
@@ -1729,17 +1644,17 @@ owners
 retest
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 114 --- Blameless Operations
+# Part 114 — Blameless Operations
 
 ## 116. Standard
 
 Focus on system/process conditions and controls.
 
-------------------------------------------------------------------------
+---
 
-# Part 115 --- FinOps
+# Part 115 — FinOps
 
 ## 117. Validate
 
@@ -1756,9 +1671,9 @@ backup
 observability
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 116 --- Ownership / Allocation
+# Part 116 — Ownership / Allocation
 
 ## 118. Record
 
@@ -1771,9 +1686,9 @@ environment
 tenant where applicable
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 117 --- Right-Sizing
+# Part 117 — Right-Sizing
 
 ## 119. Validate
 
@@ -1786,9 +1701,9 @@ failure headroom
 performance margin
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 118 --- Memory Efficiency
+# Part 118 — Memory Efficiency
 
 ## 120. Review
 
@@ -1801,9 +1716,9 @@ unbounded structures
 index/vector overhead
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 119 --- Nonproduction Cost
+# Part 119 — Nonproduction Cost
 
 ## 121. Review
 
@@ -1816,18 +1731,18 @@ duplicate environments
 unused capacity
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 120 --- Cost Guardrail
+# Part 120 — Cost Guardrail
 
 ## 122. Rule
 
 Every optimization must preserve approved reliability/security
 objectives unless those objectives are formally changed.
 
-------------------------------------------------------------------------
+---
 
-# Part 121 --- Governance
+# Part 121 — Governance
 
 ## 123. Validate
 
@@ -1845,9 +1760,9 @@ observability
 versions
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 122 --- Configuration Source of Truth
+# Part 122 — Configuration Source of Truth
 
 ## 124. Define
 
@@ -1861,9 +1776,9 @@ configuration management
 
 where applicable.
 
-------------------------------------------------------------------------
+---
 
-# Part 123 --- Drift
+# Part 123 — Drift
 
 ## 125. Detect
 
@@ -1878,36 +1793,25 @@ backup
 versions
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 124 --- Exceptions
+# Part 124 — Exceptions
 
 ## 126. Require
 
-Every exception needs:
+For a known exception-eligible gap, bind an exception ID to the exact service, release, control and deviation. Record the risk, tested compensating control, owner, authorized approver, monitoring, remediation deadline and expiry in UTC. Document who can withdraw approval. A waiver for a different release cannot silently carry forward.
 
-``` text
-requirement
-reason
-risk
-mitigation
-owner
-approver
-expiry
-```
+---
 
-------------------------------------------------------------------------
-
-# Part 125 --- Exception Expiry
+# Part 125 — Exception Expiry
 
 ## 127. Important
 
-An exception without expiry can become permanent undocumented
-architecture.
+At the expiry instant, an unresolved exception ceases to support conditional acceptance. Reopen the control and notify the accountable owner. Require remediation evidence or a new authorized review. Do not let an automated scorecard shut down a running service.
 
-------------------------------------------------------------------------
+---
 
-# Part 126 --- Operational Documentation
+# Part 126 — Operational Documentation
 
 ## 128. Require
 
@@ -1924,18 +1828,18 @@ security
 capacity
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 127 --- Knowledge Transfer
+# Part 127 — Knowledge Transfer
 
 ## 129. Validate
 
 Operations team should be able to support service without relying on one
 individual.
 
-------------------------------------------------------------------------
+---
 
-# Part 128 --- On-Call Access
+# Part 128 — On-Call Access
 
 ## 130. Test
 
@@ -1949,9 +1853,9 @@ Kubernetes/cloud
 runbooks
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 129 --- Maintenance Window
+# Part 129 — Maintenance Window
 
 ## 131. Define
 
@@ -1965,9 +1869,9 @@ stop condition
 validation
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 130 --- Change Classification
+# Part 130 — Change Classification
 
 ## 132. Separate
 
@@ -1982,9 +1886,9 @@ emergency
 
 according to organizational process.
 
-------------------------------------------------------------------------
+---
 
-# Part 131 --- Production Readiness Scorecard
+# Part 131 — Production Readiness Scorecard
 
 ## 133. Dimensions
 
@@ -2007,63 +1911,90 @@ FinOps
 governance
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 132 --- Do Not Average Critical Failures Away
+# Part 132 — Do Not Average Critical Failures Away
 
 ## 134. Example
 
-A strong performance score cannot compensate for:
+Use the worst applicable result within each domain. An unwaived failure blocks approval even if other evidence is unknown. Otherwise, unknown evidence blocks approval before any conditional disposition. A domain is N/A only if every control is explicitly excluded. Keep all individual findings visible, including blocked or expired exceptions.
 
-``` text
-restore never tested
-unapproved public exposure
-no credential rotation
-no failure-state capacity
-```
+---
 
-------------------------------------------------------------------------
-
-# Part 133 --- Blocker
+# Part 133 — Blocker
 
 ## 135. Definition
 
 A blocker is a failed control that makes production risk unacceptable
 under organizational policy.
 
-------------------------------------------------------------------------
+---
 
-# Part 134 --- Conditional Acceptance
+# Part 134 — Conditional Acceptance
 
 ## 136. Use Carefully
 
-May be appropriate when:
+A conditional decision requires a known, measured gap that policy permits the approver to accept. For example, a missing automated cost allocation report might be covered by a tested manual monthly review with an owner and expiry. Missing recovery evidence, unapproved public exposure and failed required capacity tests remain blockers in this exercise.
 
-``` text
-risk understood
-mitigation exists
-owner assigned
-expiry defined
-approver accepts
-```
+---
 
-------------------------------------------------------------------------
-
-# Part 135 --- Go Decision
+# Part 135 — Go Decision
 
 ## 137. Requires
 
-``` text
-all blockers closed
-critical evidence available
-exceptions approved
-owners ready
-rollback/recovery ready
+Run a review against the frozen control inventory, verify current evidence, confirm operational ownership and obtain authorized sign-off. The offline Python example below screens the 14 domain summaries. Its sample policy permits a conditional FinOps reporting gap and permits DR or Kubernetes exclusions only when independently justified. Replace this illustrative policy with the service's approved rules before use.
+
+A reviewer first validates evidence scope, freshness, exception authority and mitigation effectiveness. Supply only reviewed summaries. Evidence IDs are opaque references. Times are integer UTC seconds. The function cannot verify an artifact's contents or approve a deployment.
+
+```python
+DOMAINS = frozenset("""
+architecture workload client performance capacity ha recovery dr
+kubernetes security observability incident finops governance
+""".split())
+
+def screen(rows, now):
+    if type(now) is not int or now < 0:
+        raise ValueError("Invalid review time")
+    if type(rows) is not dict or set(rows) != DOMAINS:
+        return "NO-GO"
+    decision = "GO"
+    for domain, row in rows.items():
+        if type(row) is not dict:
+            return "NO-GO"
+        evidence = row.get("evidence")
+        until = row.get("valid_until")
+        if (type(evidence) is not str or not evidence.strip()
+                or type(until) is not int or now >= until):
+            return "NO-GO"
+        status = row.get("status")
+        if status == "PASS":
+            continue
+        if status == "N/A" and domain in ("dr", "kubernetes"):
+            if row.get("scope_approved") is True:
+                continue
+        if status == "CONDITIONAL" and domain == "finops":
+            expiry = row.get("exception_until")
+            if (row.get("gap") == "allocation_report"
+                    and row.get("exception_approved") is True
+                    and type(expiry) is int and now < expiry):
+                decision = "CONDITIONAL GO"
+                continue
+        return "NO-GO"
+    return decision
+
+# Synthetic fixture only. Real assessments start with UNKNOWN.
+example = {d: dict(status="PASS", evidence="lab-" + d, valid_until=2000)
+           for d in DOMAINS}
+example["capacity"]["status"] = "FAIL"
+example["recovery"]["status"] = "FAIL"
+print(screen(example, 1000))  # NO-GO
 ```
 
-------------------------------------------------------------------------
+Review the underlying register to identify every blocker. A GO recommendation cannot substitute for the acceptance record, signed handoff or change authorization.
 
-# Part 136 --- No-Go Decision
+---
+
+# Part 136 — No-Go Decision
 
 ## 138. Examples
 
@@ -2076,9 +2007,9 @@ unknown ownership
 unacceptable failure test
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 137 --- Acceptance Sign-Off
+# Part 137 — Acceptance Sign-Off
 
 ## 139. Suggested Roles
 
@@ -2092,9 +2023,9 @@ architecture
 business/service owner
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 138 --- Evidence Repository
+# Part 138 — Evidence Repository
 
 ## 140. Store
 
@@ -2112,25 +2043,17 @@ sign-off
 
 in approved system.
 
-------------------------------------------------------------------------
+---
 
-# Part 139 --- Evidence Freshness
+# Part 139 — Evidence Freshness
 
 ## 141. Important
 
-Old evidence may no longer prove current state after:
+Set a review deadline for each artifact and identify changes that invalidate it early. Use the earliest applicable deadline for each domain summary. A materially changed client pool, storage topology or security policy requires a new assessment of affected controls even before that date. Preserve the prior record for audit.
 
-``` text
-upgrade
-architecture change
-major workload change
-region change
-security change
-```
+---
 
-------------------------------------------------------------------------
-
-# Part 140 --- Revalidation Triggers
+# Part 140 — Revalidation Triggers
 
 ## 142. Examples
 
@@ -2144,31 +2067,25 @@ new Kubernetes platform
 major security change
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 141 --- Periodic Review
+# Part 141 — Periodic Review
 
 ## 143. Production Readiness Continues
 
 Reassess on organizational cadence.
 
-------------------------------------------------------------------------
+---
 
-# Part 142 --- Final Lab Environment
+# Part 142 — Final Lab Environment
 
 ## 144. Scope
 
-Use a representative nonproduction/staging environment where possible.
+Use an isolated representative nonproduction environment, synthetic data and a unique run ID under `tutorial:chapter80:`. Establish the target, rate and duration caps, recovery owner, independent stop mechanism and measurable abort criteria before any disruptive test. Stop on unexpected scope, integrity risk, lost telemetry or unsafe resource use. Where a required live test cannot be performed, retain UNKNOWN and document the next action.
 
-Synthetic Redis keys:
+---
 
-``` text
-tutorial:chapter80:*
-```
-
-------------------------------------------------------------------------
-
-# Part 143 --- Lab 1: Architecture Acceptance
+# Part 143 — Lab 1: Architecture Acceptance
 
 ## 145. Exercise
 
@@ -2183,9 +2100,9 @@ ownership map
 
 Identify any single point of failure.
 
-------------------------------------------------------------------------
+---
 
-# Part 144 --- Lab 2: Data / Workload Acceptance
+# Part 144 — Lab 2: Data / Workload Acceptance
 
 ## 146. Exercise
 
@@ -2201,9 +2118,9 @@ hot keys/shards
 
 Document risks.
 
-------------------------------------------------------------------------
+---
 
-# Part 145 --- Lab 3: Client Acceptance
+# Part 145 — Lab 3: Client Acceptance
 
 ## 147. Exercise
 
@@ -2220,9 +2137,9 @@ fresh connection
 failover reconnect
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 146 --- Lab 4: Performance / Capacity Acceptance
+# Part 146 — Lab 4: Performance / Capacity Acceptance
 
 ## 148. Exercise
 
@@ -2238,9 +2155,9 @@ soak
 
 Identify saturation knee and headroom.
 
-------------------------------------------------------------------------
+---
 
-# Part 147 --- Lab 5: HA Acceptance
+# Part 147 — Lab 5: HA Acceptance
 
 ## 149. Exercise
 
@@ -2252,9 +2169,9 @@ node/shard disruption
 
 Measure application impact and recovery.
 
-------------------------------------------------------------------------
+---
 
-# Part 148 --- Lab 6: Backup / Restore Acceptance
+# Part 148 — Lab 6: Backup / Restore Acceptance
 
 ## 150. Exercise
 
@@ -2268,9 +2185,9 @@ RTO
 data validation
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 149 --- Lab 7: Security Acceptance
+# Part 149 — Lab 7: Security Acceptance
 
 ## 151. Exercise
 
@@ -2285,9 +2202,9 @@ old credential revocation
 network restriction
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 150 --- Lab 8: Kubernetes Acceptance
+# Part 150 — Lab 8: Kubernetes Acceptance
 
 ## 152. If Applicable
 
@@ -2303,9 +2220,9 @@ PDB
 node maintenance
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 151 --- Lab 9: Incident Acceptance
+# Part 151 — Lab 9: Incident Acceptance
 
 ## 153. Exercise
 
@@ -2321,109 +2238,99 @@ recovery
 validation
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 152 --- Lab 10: Go/No-Go Review
+# Part 152 — Lab 10: Go/No-Go Review
 
 ## 154. Exercise
 
-Present:
+Use the synthetic fixture in section 137 and trace each finding to the earlier project that produced it.
 
-``` text
-PASS
-FAIL
-CONDITIONAL
-N/A
-```
+| Domain | Evidence | Disposition | Next action |
+| --- | --- | --- | --- |
+| Capacity | Chapter 76 degraded P99 of 9 ms against 5 ms | FAIL | Requalify at the required peak during rebuild |
+| Recovery | Chapter 79 gap of 420 s against 300 s | FAIL | Improve recovery coverage and repeat the restore |
+| Security | Chapter 77 offline consumer checks only | UNKNOWN for live rotation | Attach actual fresh-session and retirement evidence |
+| Kubernetes | Chapter 78 tabletop only | UNKNOWN for live maintenance | Verify replacement placement and application health |
 
-for every acceptance domain.
+The example decision is **NO-GO**. The scenarios are synthetic and describe no customer deployment. For a separate logic test, copy the fixture and model successful retests for both failures. Check that UNKNOWN still blocks approval. Then test a valid reporting exception and its expiry. Never edit real findings to simulate success.
 
-Make final decision with evidence.
+---
 
-------------------------------------------------------------------------
-
-# Part 153 --- Final Failure Scenario 1: Peak Load + Node Failure
+# Part 153 — Final Failure Scenario 1: Peak Load + Node Failure
 
 ## 155. Goal
 
 Prove failure-state capacity under realistic load.
 
-------------------------------------------------------------------------
+---
 
-# Part 154 --- Final Failure Scenario 2: Redis Latency + Retry Amplification
+# Part 154 — Final Failure Scenario 2: Redis Latency + Retry Amplification
 
 ## 156. Goal
 
 Prove clients do not turn a small slowdown into a larger outage.
 
-------------------------------------------------------------------------
+---
 
-# Part 155 --- Final Failure Scenario 3: Memory Growth
+# Part 155 — Final Failure Scenario 3: Memory Growth
 
 ## 157. Goal
 
 Prove monitoring and capacity thresholds detect risk before emergency.
 
-------------------------------------------------------------------------
+---
 
-# Part 156 --- Final Failure Scenario 4: Network Path Failure
+# Part 156 — Final Failure Scenario 4: Network Path Failure
 
 ## 158. Goal
 
 Prove layered DNS/TCP/TLS/network diagnosis and safe recovery.
 
-------------------------------------------------------------------------
+---
 
-# Part 157 --- Final Failure Scenario 5: Credential Rotation Failure
+# Part 157 — Final Failure Scenario 5: Credential Rotation Failure
 
 ## 159. Goal
 
 Prove stale consumers can be detected and recovered safely.
 
-------------------------------------------------------------------------
+---
 
-# Part 158 --- Final Failure Scenario 6: Kubernetes Node Maintenance
+# Part 158 — Final Failure Scenario 6: Kubernetes Node Maintenance
 
 ## 160. Goal
 
 Prove PDB, placement, capacity, storage, and Redis failover work
 together.
 
-------------------------------------------------------------------------
+---
 
-# Part 159 --- Final Failure Scenario 7: Backup Restore
+# Part 159 — Final Failure Scenario 7: Backup Restore
 
 ## 161. Goal
 
 Prove recovery data and timing meet objectives.
 
-------------------------------------------------------------------------
+---
 
-# Part 160 --- Final Failure Scenario 8: Regional Failure
+# Part 160 — Final Failure Scenario 8: Regional Failure
 
 ## 162. Goal
 
-Prove or tabletop:
+Use a tabletop to verify declaration authority, routing decisions, rejoin and communications. If regional recovery is required, separately measure secondary capacity, verified write safety, recovery gap and elapsed service recovery in a controlled exercise. A tabletop cannot establish those measurements.
 
-``` text
-declaration
-secondary capacity
-traffic shift
-RPO/RTO
-rejoin
-```
+---
 
-------------------------------------------------------------------------
-
-# Part 161 --- Final Failure Scenario 9: Monitoring Failure
+# Part 161 — Final Failure Scenario 9: Monitoring Failure
 
 ## 163. Goal
 
 Prove there is not one unrecognized observability dependency.
 
-------------------------------------------------------------------------
+---
 
-# Part 162 --- Final Failure Scenario 10: Operator Error
+# Part 162 — Final Failure Scenario 10: Operator Error
 
 ## 164. Goal
 
@@ -2436,34 +2343,30 @@ reconciliation
 audit
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 163 --- Troubleshooting / Acceptance Matrix
+# Part 163 — Troubleshooting / Acceptance Matrix
 
 ## 165. Common Failure
 
-  Finding                             Production Decision
-  ----------------------------------- ------------------------------------------
-  no tested restore                   blocker for recovery-dependent workload
-  capacity fails N-1                  blocker until mitigated
-  unapproved public exposure          security blocker
-  shared credential without control   remediate/approved exception
-  P99 fails SLO at peak               performance blocker
-  unknown service owner               operational blocker
-  no runbook for critical failure     readiness gap
-  unsupported version                 compatibility/security review required
-  DR target untested                  conditional/blocker based on criticality
-  alert has no owner                  operational gap
+| Finding | Example decision | Evidence needed to reopen review |
+| --- | --- | --- |
+| Required restore untested | NO-GO | Verified isolated restore and business checks |
+| N−1 or peak SLO failure | NO-GO | Passing workload and recovery retest |
+| Unapproved public exposure | NO-GO | Corrected exposure and verified access paths |
+| Stale rotation consumer | NO-GO | Fresh new-only session for each consumer |
+| Missing owner or unsupported release | NO-GO | Recorded ownership or supported version review |
+| Required DR timing unknown | NO-GO | Timed recovery exercise |
+| Reporting gap with active permitted exception | CONDITIONAL GO if all other gates pass | Approved mitigation, monitoring and expiry |
 
-Actual classification follows organizational policy.
+Follow the organization's approved decision policy. Keep the signed production decision separate from the tutorial review.
 
-------------------------------------------------------------------------
+---
 
-# Part 164 --- Runbook 1: Production Readiness Review
+# Part 164 — Runbook 1: Production Readiness Review
 
 ## 166. Procedure
 
-``` text
 1. define scope/criticality.
 2. collect architecture/owners.
 3. review workload/data/client.
@@ -2472,15 +2375,13 @@ Actual classification follows organizational policy.
 6. review security/observability/operations.
 7. execute required tests.
 8. record gaps and decision.
-```
 
-------------------------------------------------------------------------
+---
 
-# Part 165 --- Runbook 2: Performance Acceptance
+# Part 165 — Runbook 2: Performance Acceptance
 
 ## 167. Procedure
 
-``` text
 1. define workload.
 2. capture baseline.
 3. run step/peak/burst/soak.
@@ -2489,15 +2390,13 @@ Actual classification follows organizational policy.
 6. compare SLO.
 7. calculate headroom.
 8. approve/remediate.
-```
 
-------------------------------------------------------------------------
+---
 
-# Part 166 --- Runbook 3: Recovery Acceptance
+# Part 166 — Runbook 3: Recovery Acceptance
 
 ## 168. Procedure
 
-``` text
 1. define RPO/RTO.
 2. verify backup.
 3. restore isolated target.
@@ -2506,15 +2405,13 @@ Actual classification follows organizational policy.
 6. measure RPO/RTO.
 7. document gaps.
 8. retest after remediation.
-```
 
-------------------------------------------------------------------------
+---
 
-# Part 167 --- Runbook 4: Security Acceptance
+# Part 167 — Runbook 4: Security Acceptance
 
 ## 169. Procedure
 
-``` text
 1. review trust boundaries.
 2. review identities/ACL.
 3. validate TLS.
@@ -2523,15 +2420,13 @@ Actual classification follows organizational policy.
 6. test fresh connection/revocation.
 7. review audit/break-glass.
 8. close/accept findings.
-```
 
-------------------------------------------------------------------------
+---
 
-# Part 168 --- Runbook 5: Kubernetes Acceptance
+# Part 168 — Runbook 5: Kubernetes Acceptance
 
 ## 170. Procedure
 
-``` text
 1. inventory CRDs/versions.
 2. validate Operator/reconciliation.
 3. validate scheduling/capacity.
@@ -2540,15 +2435,13 @@ Actual classification follows organizational policy.
 6. validate PDB/maintenance.
 7. validate backup/upgrade.
 8. approve/remediate.
-```
 
-------------------------------------------------------------------------
+---
 
-# Part 169 --- Runbook 6: Incident Readiness Acceptance
+# Part 169 — Runbook 6: Incident Readiness Acceptance
 
 ## 171. Procedure
 
-``` text
 1. validate alerts.
 2. validate ownership/escalation.
 3. validate evidence collection.
@@ -2557,15 +2450,13 @@ Actual classification follows organizational policy.
 6. review communication/runbooks.
 7. assign corrective actions.
 8. retest failures.
-```
 
-------------------------------------------------------------------------
+---
 
-# Part 170 --- Runbook 7: Exception Review
+# Part 170 — Runbook 7: Exception Review
 
 ## 172. Procedure
 
-``` text
 1. identify failed requirement.
 2. document risk.
 3. identify mitigation.
@@ -2574,15 +2465,13 @@ Actual classification follows organizational policy.
 6. obtain authorized approval.
 7. monitor condition.
 8. remediate before expiry.
-```
 
-------------------------------------------------------------------------
+---
 
-# Part 171 --- Runbook 8: Final Go/No-Go
+# Part 171 — Runbook 8: Final Go/No-Go
 
 ## 173. Procedure
 
-``` text
 1. review all acceptance domains.
 2. verify blockers closed.
 3. verify exceptions approved.
@@ -2591,11 +2480,10 @@ Actual classification follows organizational policy.
 6. verify rollback/recovery.
 7. record GO / CONDITIONAL GO / NO-GO.
 8. preserve sign-off/evidence.
-```
 
-------------------------------------------------------------------------
+---
 
-# Part 172 --- Final Readiness Record
+# Part 172 — Final Readiness Record
 
 ## 174. Template
 
@@ -2616,13 +2504,19 @@ Review date:
 Reviewer(s):
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 173 --- Acceptance Evidence Template
+# Part 173 — Acceptance Evidence Template
 
 ## 175. Template
 
 ``` text
+Control ID:
+Artifact revision:
+Observed at (UTC):
+Valid until (UTC):
+Test method:
+Reviewer:
 Domain:
 Requirement:
 Expected:
@@ -2635,9 +2529,9 @@ Remediation:
 Due:
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 174 --- Exception Template
+# Part 174 — Exception Template
 
 ## 176. Template
 
@@ -2654,28 +2548,32 @@ Monitoring:
 Remediation plan:
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 175 --- Go/No-Go Template
+# Part 175 — Go/No-Go Template
 
 ## 177. Template
 
 ``` text
-Architecture: PASS/FAIL/CONDITIONAL/N/A
-Workload/Data: PASS/FAIL/CONDITIONAL/N/A
-Client: PASS/FAIL/CONDITIONAL/N/A
-Performance: PASS/FAIL/CONDITIONAL/N/A
-Capacity: PASS/FAIL/CONDITIONAL/N/A
-HA: PASS/FAIL/CONDITIONAL/N/A
-Backup/Recovery: PASS/FAIL/CONDITIONAL/N/A
-DR: PASS/FAIL/CONDITIONAL/N/A
-Kubernetes: PASS/FAIL/CONDITIONAL/N/A
-Security: PASS/FAIL/CONDITIONAL/N/A
-Observability: PASS/FAIL/CONDITIONAL/N/A
-Incident Readiness: PASS/FAIL/CONDITIONAL/N/A
-FinOps: PASS/FAIL/CONDITIONAL/N/A
-Governance: PASS/FAIL/CONDITIONAL/N/A
+Architecture: PASS/FAIL/UNKNOWN/CONDITIONAL/N/A
+Workload/Data: PASS/FAIL/UNKNOWN/CONDITIONAL/N/A
+Client: PASS/FAIL/UNKNOWN/CONDITIONAL/N/A
+Performance: PASS/FAIL/UNKNOWN/CONDITIONAL/N/A
+Capacity: PASS/FAIL/UNKNOWN/CONDITIONAL/N/A
+HA: PASS/FAIL/UNKNOWN/CONDITIONAL/N/A
+Backup/Recovery: PASS/FAIL/UNKNOWN/CONDITIONAL/N/A
+DR: PASS/FAIL/UNKNOWN/CONDITIONAL/N/A
+Kubernetes: PASS/FAIL/UNKNOWN/CONDITIONAL/N/A
+Security: PASS/FAIL/UNKNOWN/CONDITIONAL/N/A
+Observability: PASS/FAIL/UNKNOWN/CONDITIONAL/N/A
+Incident Readiness: PASS/FAIL/UNKNOWN/CONDITIONAL/N/A
+FinOps: PASS/FAIL/UNKNOWN/CONDITIONAL/N/A
+Governance: PASS/FAIL/UNKNOWN/CONDITIONAL/N/A
 
+Release and configuration revision:
+Evidence register and review deadline:
+Unknowns and owners:
+Approved exclusions:
 Open blockers:
 Approved exceptions:
 Decision:
@@ -2683,143 +2581,143 @@ Approvers:
 Date:
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 176 --- Final Production Acceptance Checklist
+# Part 176 — Final Production Acceptance Checklist
 
 ## 178. Architecture
 
--   [ ] current architecture documented;
--   [ ] dependencies documented;
--   [ ] owners assigned;
--   [ ] failure domains documented;
--   [ ] single points of failure reviewed;
+-   [ ] current architecture documented.
+-   [ ] dependencies documented.
+-   [ ] owners assigned.
+-   [ ] failure domains documented.
+-   [ ] single points of failure reviewed.
 -   [ ] versions/support status documented.
 
 ## 179. Workload / Data
 
--   [ ] workload baseline documented;
--   [ ] peak workload documented;
--   [ ] command mix reviewed;
--   [ ] big keys reviewed;
--   [ ] hot keys/shards reviewed;
--   [ ] TTL strategy reviewed;
--   [ ] unbounded structures controlled;
--   [ ] eviction semantics correct;
+-   [ ] workload baseline documented.
+-   [ ] peak workload documented.
+-   [ ] command mix reviewed.
+-   [ ] big keys reviewed.
+-   [ ] hot keys/shards reviewed.
+-   [ ] TTL strategy reviewed.
+-   [ ] unbounded structures controlled.
+-   [ ] eviction semantics correct.
 -   [ ] advanced data capabilities validated where used.
 
 ## 180. Client
 
--   [ ] supported client/version;
--   [ ] supported endpoint;
--   [ ] TLS validated;
--   [ ] authentication validated;
--   [ ] connection budget reviewed;
--   [ ] timeouts reviewed;
--   [ ] retries bounded with backoff/jitter;
--   [ ] reconnect storm tested;
+-   [ ] supported client/version.
+-   [ ] supported endpoint.
+-   [ ] TLS validated.
+-   [ ] authentication validated.
+-   [ ] connection budget reviewed.
+-   [ ] timeouts reviewed.
+-   [ ] retries bounded with backoff/jitter.
+-   [ ] reconnect storm tested.
 -   [ ] client metrics available.
 
 ## 181. Performance / Capacity
 
--   [ ] normal baseline captured;
--   [ ] peak test passed;
--   [ ] burst test passed;
--   [ ] soak test passed;
--   [ ] saturation knee identified;
--   [ ] failure-under-load tested;
--   [ ] memory headroom validated;
--   [ ] fragmentation reviewed;
--   [ ] growth forecast available;
--   [ ] N-1/failure-state capacity passed;
+-   [ ] normal baseline captured.
+-   [ ] peak test passed.
+-   [ ] burst test passed.
+-   [ ] soak test passed.
+-   [ ] saturation knee or tested range documented.
+-   [ ] failure-under-load tested.
+-   [ ] memory headroom validated.
+-   [ ] fragmentation reviewed.
+-   [ ] growth forecast available.
+-   [ ] N-1/failure-state capacity passed.
 -   [ ] scaling thresholds documented.
 
 ## 182. HA / Recovery / DR
 
--   [ ] replica placement validated;
--   [ ] failover tested;
--   [ ] client recovery tested;
--   [ ] persistence validated;
--   [ ] backup monitored;
--   [ ] restore tested;
--   [ ] RPO measured;
--   [ ] RTO measured;
--   [ ] DR runbook reviewed;
--   [ ] secondary capacity validated;
--   [ ] failback documented;
+-   [ ] replica placement validated.
+-   [ ] failover tested.
+-   [ ] client recovery tested.
+-   [ ] persistence validated.
+-   [ ] backup monitored.
+-   [ ] restore tested.
+-   [ ] RPO measured.
+-   [ ] RTO measured.
+-   [ ] DR runbook reviewed.
+-   [ ] secondary capacity validated.
+-   [ ] failback documented.
 -   [ ] Active-Active semantics validated where used.
 
 ## 183. Kubernetes
 
--   [ ] CRDs/version inventory complete;
--   [ ] Operator healthy;
--   [ ] REC/REDB status healthy;
--   [ ] RERC/REAADB healthy where applicable;
--   [ ] scheduling/failure domains reviewed;
--   [ ] resources reviewed;
--   [ ] storage reviewed;
--   [ ] network reviewed;
--   [ ] PDB reviewed;
--   [ ] node maintenance tested/tabletopped;
--   [ ] GitOps ownership defined;
+-   [ ] CRDs/version inventory complete.
+-   [ ] Operator healthy.
+-   [ ] REC/REDB status healthy.
+-   [ ] RERC/REAADB healthy where applicable.
+-   [ ] scheduling/failure domains reviewed.
+-   [ ] resources reviewed.
+-   [ ] storage reviewed.
+-   [ ] network reviewed.
+-   [ ] PDB reviewed.
+-   [ ] node maintenance tested/tabletopped.
+-   [ ] GitOps ownership defined.
 -   [ ] upgrade compatibility reviewed.
 
 ## 184. Security
 
--   [ ] trust boundaries documented;
--   [ ] identities inventoried;
--   [ ] least privilege reviewed;
--   [ ] TLS required/validated;
--   [ ] certificate expiry monitored;
--   [ ] credential rotation tested;
--   [ ] certificate rotation tested;
--   [ ] network access restricted;
--   [ ] no unapproved public exposure;
--   [ ] secrets stored appropriately;
--   [ ] break-glass tested;
--   [ ] vulnerability/version posture reviewed;
+-   [ ] trust boundaries documented.
+-   [ ] identities inventoried.
+-   [ ] least privilege reviewed.
+-   [ ] TLS required/validated.
+-   [ ] certificate expiry monitored.
+-   [ ] credential rotation tested.
+-   [ ] certificate rotation tested.
+-   [ ] network access restricted.
+-   [ ] no unapproved public exposure.
+-   [ ] secrets stored appropriately.
+-   [ ] break-glass tested.
+-   [ ] vulnerability/version posture reviewed.
 -   [ ] audit evidence available.
 
 ## 185. Observability / Incident
 
--   [ ] application metrics available;
--   [ ] Redis metrics available;
--   [ ] infrastructure/Kubernetes metrics available;
--   [ ] dashboards reviewed;
--   [ ] alerts tested;
--   [ ] alert owners assigned;
--   [ ] runbooks linked;
--   [ ] change correlation available;
--   [ ] incident roles defined;
--   [ ] evidence-first triage practiced;
--   [ ] game day completed;
+-   [ ] application metrics available.
+-   [ ] Redis metrics available.
+-   [ ] infrastructure/Kubernetes metrics available.
+-   [ ] dashboards reviewed.
+-   [ ] alerts tested.
+-   [ ] alert owners assigned.
+-   [ ] runbooks linked.
+-   [ ] change correlation available.
+-   [ ] incident roles defined.
+-   [ ] evidence-first triage practiced.
+-   [ ] game day completed.
 -   [ ] corrective actions tracked/retested.
 
 ## 186. FinOps / Governance
 
--   [ ] major cost drivers known;
--   [ ] ownership/cost allocation available;
--   [ ] right-sizing reviewed;
--   [ ] orphan/unused resources reviewed;
--   [ ] optimization preserves resilience;
--   [ ] standards documented;
--   [ ] source of truth defined;
--   [ ] drift detection available;
--   [ ] exceptions documented with expiry;
--   [ ] operational documentation current;
+-   [ ] major cost drivers known.
+-   [ ] ownership/cost allocation available.
+-   [ ] right-sizing reviewed.
+-   [ ] orphan/unused resources reviewed.
+-   [ ] optimization preserves resilience.
+-   [ ] standards documented.
+-   [ ] source of truth defined.
+-   [ ] drift detection available.
+-   [ ] exceptions documented with expiry.
+-   [ ] operational documentation current.
 -   [ ] knowledge transfer complete.
 
 ## 187. Final Decision
 
--   [ ] all blockers closed;
--   [ ] conditional items have approved exceptions;
--   [ ] evidence is current;
--   [ ] on-call access verified;
--   [ ] rollback/recovery verified;
--   [ ] service owner accepts operational model;
+-   [ ] all blockers closed.
+-   [ ] conditional items have approved exceptions.
+-   [ ] evidence is current.
+-   [ ] on-call access verified.
+-   [ ] rollback/recovery verified.
+-   [ ] service owner accepts operational model.
 -   [ ] final GO/CONDITIONAL GO/NO-GO recorded.
 
-------------------------------------------------------------------------
+---
 
 # 188. Knowledge Validation
 
@@ -2857,7 +2755,7 @@ Date:
 30. What makes production readiness a continuous practice rather than a
     one-time checklist?
 
-------------------------------------------------------------------------
+---
 
 # 189. Final Hands-On Acceptance
 
@@ -2869,7 +2767,7 @@ Date:
 -   [ ] Completed client integration review.
 -   [ ] Completed performance baseline.
 -   [ ] Completed peak/burst/soak tests.
--   [ ] Identified saturation knee.
+-   [ ] Recorded saturation knee or tested range.
 -   [ ] Completed failure-under-load test.
 -   [ ] Completed memory/capacity forecast.
 -   [ ] Validated N-1/failure-state capacity.
@@ -2897,68 +2795,13 @@ Date:
 -   [ ] Recorded final go/no-go decision.
 -   [ ] Preserved acceptance evidence.
 
-------------------------------------------------------------------------
+---
 
 # 190. Cleanup
 
-Remove only disposable Chapter 80 validation resources.
+Stop synthetic traffic and fault injection. Verify write authority and synchronization before restoring routes. Revoke temporary identities and privileges through the owning system. Retire only verified disposable resources after checking storage consequences. Remove exact run-owned keys from the creation log or allow their TTLs to expire. Preserve sanitized evidence and confirm that normal service, replication, storage and monitoring have recovered.
 
-For synthetic Redis keys:
-
-``` text
-tutorial:chapter80:*
-```
-
-use controlled:
-
-``` text
-SCAN
-+
-UNLINK
-```
-
-Never use:
-
-``` text
-FLUSHDB
-FLUSHALL
-```
-
-on shared environments.
-
-Remove/revert approved temporary:
-
-``` text
-test identities
-test credentials
-test certificates
-test NetworkPolicies
-load generators
-fault injection
-test databases
-test Kubernetes resources
-traffic changes
-temporary monitoring
-```
-
-through correct ownership mechanisms.
-
-Confirm:
-
-``` text
-no test privilege remains
-no synthetic fault remains
-normal traffic restored
-Redis healthy
-replication healthy
-storage healthy
-Kubernetes healthy
-security posture restored
-application SLO normal
-evidence preserved
-```
-
-------------------------------------------------------------------------
+---
 
 # 191. Final Key Takeaways
 
@@ -3009,17 +2852,17 @@ evidence preserved
 21. Governance requires source of truth, drift detection, ownership,
     standards, and time-bounded exceptions.
 22. A production exception is a risk decision with an owner, approver,
-    mitigation, and expiry---not a permanent shortcut.
+    mitigation, and expiry.
 23. A GO decision requires blockers closed, evidence current, owners
     ready, and rollback/recovery prepared.
 24. Production readiness must be revalidated after meaningful
     architecture, workload, platform, version, regional, or security
     changes.
 25. Completing the tutorial is not the end of Redis Enterprise
-    engineering; it establishes a repeatable framework for safely
+    engineering. It establishes a repeatable framework for safely
     operating the platform throughout its production lifecycle.
 
-------------------------------------------------------------------------
+---
 
 # 192. References
 
@@ -3028,44 +2871,36 @@ security controls, backup/restore behavior, Active-Active semantics,
 Kubernetes requirements, and upgrade procedures against the exact
 deployed versions and current official vendor/platform documentation.
 
-Recommended reference areas:
+1. [Redis Software memory limits](https://redis.io/docs/latest/operate/rs/databases/memory-performance/memory-limit/)
+2. [Database clustering](https://redis.io/docs/latest/operate/rs/databases/durability-ha/clustering/)
+3. [Redis Software database import](https://redis.io/docs/latest/operate/rs/databases/import-export/import-data/)
+4. [Replica Of synchronization](https://redis.io/docs/latest/operate/rs/databases/import-export/replica-of/)
+5. [Active-Active disaster recovery](https://redis.io/docs/latest/operate/rs/databases/active-active/disaster-recovery/)
+6. [Password rotation](https://redis.io/docs/latest/operate/rs/security/access-control/manage-passwords/rotate-passwords/)
+7. [Database TLS](https://redis.io/docs/latest/operate/rs/security/encryption/tls/enable-tls/)
+8. [Redis Operator architecture](https://redis.io/docs/latest/operate/kubernetes/architecture/)
+9. [Kubernetes cluster sizing and scaling](https://redis.io/docs/latest/operate/kubernetes/recommendations/sizing-on-kubernetes/)
+10. [Redis Operator upgrade order](https://redis.io/docs/latest/operate/kubernetes/upgrade/)
+11. [Redis benchmarks](https://redis.io/docs/latest/operate/oss_and_stack/management/optimization/benchmarks/)
+12. [Resource usage metrics](https://redis.io/docs/latest/operate/rs/references/metrics/resource-usage/)
+13. [Redis transactions](https://redis.io/docs/latest/develop/using-commands/transactions/)
+14. [Kubernetes disruptions](https://kubernetes.io/docs/concepts/workloads/pods/disruptions/)
+15. [Google SRE incident management](https://sre.google/sre-book/managing-incidents/)
+16. [FinOps Foundation unit economics](https://www.finops.org/framework/capabilities/unit-economics/)
 
--   Redis Enterprise architecture
--   Redis Enterprise databases, shards, proxies, and placement
--   Redis Enterprise high availability
--   Redis Enterprise persistence
--   Redis Enterprise backup and restore
--   Redis Enterprise monitoring
--   Redis Enterprise security, ACLs, TLS, certificates, and users
--   Redis Enterprise Active-Active
--   Redis Enterprise Auto Tiering / Flex
--   RedisJSON
--   Redis Search
--   Redis vector search
--   Redis Streams
--   Redis client documentation
--   Redis command complexity
--   Redis SLOWLOG / command statistics
--   Redis Enterprise Kubernetes Operator
--   REC / REDB / RERC / REAADB documentation
--   Kubernetes scheduling
--   Kubernetes storage / CSI
--   Kubernetes Services / EndpointSlices / DNS / NetworkPolicy
--   Kubernetes PodDisruptionBudgets and node maintenance
--   Kubernetes RBAC and security
--   organizational SLO standards
--   organizational security standards
--   organizational backup and disaster-recovery standards
--   organizational incident-management standards
--   organizational change-management standards
--   organizational production-readiness standards
+### Related project chapters
 
-------------------------------------------------------------------------
+- [Chapter 75 — Regional DR and failback](75-redis-enterprise-business-continuity-regional-dr-failback-project.md)
+- [Chapter 76 — Performance and capacity](76-redis-enterprise-performance-capacity-engineering-project.md)
+- [Chapter 77 — Security and credential rotation](77-redis-enterprise-security-hardening-credential-rotation-project.md)
+- [Chapter 78 — Kubernetes operations](78-redis-enterprise-kubernetes-production-operations-project.md)
+- [Chapter 79 — Incident and recovery game day](79-redis-enterprise-incident-recovery-resilience-game-day-project.md)
+
+---
 
 # 193. Tutorial Completion
 
-**Redis Enterprise Production Engineering Tutorial: 80 / 80 chapters
-complete.**
+**All 80 chapters have completed static content review on the draft branch.** Live exercises, repository-wide audit and publication approval remain separate. Unchecked acceptance items require service-specific evidence.
 
 The completed learning path now spans:
 
@@ -3100,9 +2935,7 @@ production projects
 final operational acceptance
 ```
 
-The next step after this chapter is not another chapter.
-
-It is a **full 80-chapter repository audit** to verify:
+The next step is a **full 80-chapter repository audit** covering the following areas.
 
 ``` text
 01-80 numbering
@@ -3119,5 +2952,3 @@ references
 downloadable files
 GitHub repository state
 ```
-
-before declaring the tutorial repository itself complete.
