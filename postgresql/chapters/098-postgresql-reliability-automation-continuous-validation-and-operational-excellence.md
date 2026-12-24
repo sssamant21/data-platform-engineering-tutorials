@@ -38,7 +38,7 @@ Each control needs an owner, collection frequency, target, evidence location, la
 
 - **Read-only by default:** SQL uses catalog/statistics views and no mutation.
 - **Least privilege:** monitoring identity has only necessary permissions; use approved `pg_monitor` where required.
-- **Timeouts:** `PGOPTIONS` sets statement and lock timeouts before connecting; the runner also sets a connection timeout and limits the process wait.
+- **Timeouts:** The runner supplies session settings through `PGOPTIONS` at connection startup. Statement timing begins when the server receives the command, and `lock_timeout` applies to each lock acquisition. Neither bounds DNS resolution or connection establishment. The client connection timeout and outer job deadline serve separate purposes.
 - **Idempotency:** reruns create new timestamped evidence, not conflicting database changes.
 - **Separation:** evidence collector cannot approve or execute production failover.
 - **Failure transparency:** nonzero exit, missing output, stale evidence and authentication errors are FAIL/UNKNOWN, never silent success.
@@ -113,5 +113,10 @@ Use [Chapter 098 lab](../labs/098-postgresql-reliability-automation-continuous-v
 - <https://www.postgresql.org/docs/18/runtime-config-client.html>
 - <https://www.postgresql.org/docs/18/continuous-archiving.html>
 - <https://www.postgresql.org/docs/18/high-availability.html>
+
+### Additional primary sources
+
+- [PostgreSQL 18 · pg_monitor](https://www.postgresql.org/docs/18/predefined-roles.html)
+- [PostgreSQL 18 · connection options and timeout](https://www.postgresql.org/docs/18/libpq-connect.html)
 
 [Previous · 097](097-postgresql-production-incident-simulation-root-cause-analysis-and-corrective-actions.md) · [Course index](../README.md) · [Lab 098](../labs/098-postgresql-reliability-automation-continuous-validation-and-operational-excellence-lab.md) · [Next · 099 — PostgreSQL Enterprise Reliability Engineering and Operational Acceptance Project](099-postgresql-enterprise-reliability-engineering-and-operational-acceptance-project.md)

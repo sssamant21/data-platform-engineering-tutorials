@@ -122,4 +122,8 @@ Acceptance requires a phase-by-phase diagnosis, correlated timestamps, valid res
 
 - [PostgreSQL 18 EXPLAIN options](https://www.postgresql.org/docs/18/sql-explain.html)
 
+### Additional primary sources
+
+- [PostgreSQL 18 · pg_backend_memory_contexts](https://www.postgresql.org/docs/18/view-pg-backend-memory-contexts.html)
+
 [Previous · 028](028-planner-estimates-statistics-and-extended-statistics.md) · [Course index](../README.md) · [Lab 029](../labs/029-cpu-memory-io-and-wait-event-diagnosis-lab.md) · [Next · 030 — Production Slowness Investigation Project](030-production-slowness-investigation-project.md)

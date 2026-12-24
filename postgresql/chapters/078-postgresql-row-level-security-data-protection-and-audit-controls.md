@@ -164,4 +164,9 @@ Run [tenant session checks](../labs/sql/078-tenant-tests.sql) under each login.
 - <https://www.postgresql.org/docs/18/app-psql.html>
 - <https://github.com/pgaudit/pgaudit>
 
+### Additional primary sources
+
+- [PostgreSQL 18 · pg_namespace](https://www.postgresql.org/docs/18/catalog-pg-namespace.html)
+- [PostgreSQL 18 · pg_policies](https://www.postgresql.org/docs/18/view-pg-policies.html)
+
 [Previous · 077](077-postgresql-authentication-pg-hba-conf-tls-and-connection-security.md) · [Course index](../README.md) · [Lab 078](../labs/078-postgresql-row-level-security-data-protection-and-audit-controls-lab.md) · [Next · 079 — PostgreSQL Encryption, Secrets Management and Security Hardening](079-postgresql-encryption-secrets-management-and-security-hardening.md)

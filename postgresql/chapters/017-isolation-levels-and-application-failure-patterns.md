@@ -160,4 +160,8 @@ Helper fixture tests validate orchestration, not PostgreSQL SSI. Real concurrenc
 - [Psycopg libpq transaction status](https://www.psycopg.org/psycopg3/docs/api/pq.html)
 - [Psycopg connection API](https://www.psycopg.org/psycopg3/docs/api/connections.html)
 
+### Additional primary sources
+
+- [PostgreSQL 18 · pg_blocking_pids](https://www.postgresql.org/docs/18/functions-info.html)
+
 [Previous · 016](016-mvcc-snapshots-and-tuple-visibility.md) · [Course index](../README.md) · [Lab 017](../labs/017-isolation-levels-and-failure-patterns-lab.md) · [Next · 018 — Locks, Blocking Chains and Deadlocks](018-locks-blocking-chains-and-deadlocks.md)

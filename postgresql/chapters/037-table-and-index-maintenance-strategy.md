@@ -88,4 +88,9 @@ Run the [maintenance strategy lab](../labs/037-table-and-index-maintenance-strat
 - [Progress reporting](https://www.postgresql.org/docs/18/progress-reporting.html)
 - [Relation size functions](https://www.postgresql.org/docs/18/functions-admin.html)
 
+### Additional primary sources
+
+- [PostgreSQL 18 · pg_postmaster_start_time, pg_get_indexdef](https://www.postgresql.org/docs/18/functions-info.html)
+- [PostgreSQL 18 · pg_constraint](https://www.postgresql.org/docs/18/catalog-pg-constraint.html)
+
 [Previous · 036](036-autovacuum-tuning-freeze-and-wraparound-incident-response.md) · [Course index](../README.md) · [Lab 037](../labs/037-table-and-index-maintenance-strategy-lab.md) · [Next · 038 — Table Partitioning Fundamentals and Operational Tradeoffs](038-table-partitioning-fundamentals-and-operational-tradeoffs.md)

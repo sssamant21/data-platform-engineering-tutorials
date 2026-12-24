@@ -130,4 +130,8 @@ Use [Chapter 096 lab](../labs/096-postgresql-enterprise-incident-response-escala
 - <https://www.postgresql.org/docs/18/continuous-archiving.html>
 - <https://www.postgresql.org/docs/18/high-availability.html>
 
+### Additional primary sources
+
+- [PostgreSQL 18 · pg_stat_statements](https://www.postgresql.org/docs/18/pgstatstatements.html)
+
 [Previous · 095](095-postgresql-enterprise-reliability-and-operational-readiness-review.md) · [Course index](../README.md) · [Lab 096](../labs/096-postgresql-enterprise-incident-response-escalation-and-operational-command-lab.md) · [Next · 097 — PostgreSQL Production Incident Simulation, Root Cause Analysis and Corrective Actions](097-postgresql-production-incident-simulation-root-cause-analysis-and-corrective-actions.md)

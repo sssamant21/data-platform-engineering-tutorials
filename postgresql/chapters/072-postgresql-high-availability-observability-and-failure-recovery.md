@@ -47,7 +47,8 @@ Divide successful logical writes completed within the agreed deadline by eligibl
 Run [072 HA observability SQL](../labs/sql/072-ha-observability-inspect.sql) on each node with role-appropriate monitoring privileges:
 
 ```sql
-SELECT pg_is_in_recovery() AS is_standby, clock_timestamp() AS inspected_at;
+-- Recovery includes PITR. A false result alone cannot prove writer authority.
+SELECT pg_is_in_recovery() AS in_recovery, clock_timestamp() AS inspected_at;
 
 SELECT application_name,state,sync_state,
        sent_lsn,write_lsn,flush_lsn,replay_lsn,

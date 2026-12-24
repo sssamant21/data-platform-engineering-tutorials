@@ -15,7 +15,7 @@ A slow application request may spend its time waiting for a pool connection, est
 
 PostgreSQL can emit stderr, CSV, JSON, syslog and platform-specific destinations. CSV/JSON output requires logging_collector. Without it, stderr goes to the configured process supervisor, container stream or pg_ctl redirection. Do not assume pg_current_logfile points to a usable file when the collector is off.
 
-Record physical source, database, destination, collection path, timezone and access boundary. pg_current_logfile('jsonlog') identifies a current collector file when that destination is active. current_logfiles tracks collector destinations; it is not an inventory of every external logging sink.
+Record physical source, database, destination, collection path, timezone and access boundary. For an authorized observer, `pg_current_logfile('jsonlog')` returns the current JSON log path. A NULL result can mean the collector is off or that the JSON destination is absent. A permission error is a separate outcome. Check `logging_collector` and `log_destination` before diagnosing an outage. current_logfiles tracks collector destinations; it is not an inventory of every external logging sink.
 
 For production, verify delivery, rotation, disk capacity, retention, ingestion lag and access controls. Structured output simplifies parsing but does not guarantee central delivery. Logging throughput itself can become a bottleneck; collector backlog can affect server work.
 
@@ -109,5 +109,10 @@ The lab generates a fast success, slow success and timeout with three bounded re
 - [psql command and exit status](https://www.postgresql.org/docs/18/app-psql.html)
 - [PostgreSQL 18 JSON log implementation](https://github.com/postgres/postgres/blob/REL_18_STABLE/src/backend/utils/error/jsonlog.c)
 - [pg_ctl startup/restoration behavior](https://www.postgresql.org/docs/18/app-pg-ctl.html)
+
+### Additional primary sources
+
+- [PostgreSQL 18 · pg_current_logfile](https://www.postgresql.org/docs/18/functions-info.html)
+- [PostgreSQL 18 · pg_stat_statements](https://www.postgresql.org/docs/18/pgstatstatements.html)
 
 [Previous · 023](023-query-statistics-with-pg-stat-statements.md) · [Course index](../README.md) · [Lab 024](../labs/024-logs-slow-statements-and-application-traces-lab.md) · [Next · 025 — Prometheus, Grafana and Actionable Alert Acceptance](025-prometheus-grafana-and-actionable-alert-acceptance.md)

@@ -141,4 +141,8 @@ The view reads files currently on disk. A clean parse cannot establish what the 
 - [SSL support](https://www.postgresql.org/docs/18/ssl-tcp.html)
 - [libpq SSL](https://www.postgresql.org/docs/18/libpq-ssl.html)
 
+### Additional primary sources
+
+- [PostgreSQL 18 · pg_roles](https://www.postgresql.org/docs/18/view-pg-roles.html)
+
 [Previous · 051](051-postgresql-security-architecture-roles-and-privilege-boundaries.md) · [Course index](../README.md) · [Lab 052](../labs/052-postgresql-authentication-pg-hba-conf-and-tls-security-lab.md) · [Next · 053 — PostgreSQL Row-Level Security and Secure Application Access](053-postgresql-row-level-security-and-secure-application-access.md)

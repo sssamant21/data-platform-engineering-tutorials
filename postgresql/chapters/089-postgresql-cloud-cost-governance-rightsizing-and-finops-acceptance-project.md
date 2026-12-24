@@ -41,7 +41,7 @@ For shared infrastructure, allocate each line once. If a $300 shared monitoring 
 
 Measure 30–90 days of usage when available, including peaks and seasonal events. Correlate business throughput with CPU, memory, cache, connection pools, p95/p99 latency, disk IOPS/latency, WAL bytes, replication lag, backup time and disk headroom.
 
-Use `pg_stat_database`, `pg_stat_wal`, `pg_stat_user_tables` and `pg_stat_replication` as database inputs; obtain host metrics and billing externally. Use timestamped deltas and account for statistics resets.
+Use `pg_stat_database`, `pg_stat_wal`, `pg_stat_user_tables` and `pg_stat_replication` as database inputs; obtain host metrics and billing externally. Use timestamped deltas for cumulative counters such as WAL bytes only across uninterrupted collection windows. Report gauges such as current connections directly. Treat live and dead tuple counts as estimates.
 
 ```text
 Cost per 1M successful transactions =

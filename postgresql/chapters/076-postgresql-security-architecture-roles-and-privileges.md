@@ -144,4 +144,8 @@ Run the [login checks](../labs/sql/076-security-login-tests.sql) once per applic
 - <https://www.postgresql.org/docs/18/sql-set-role.html>
 - <https://www.postgresql.org/docs/18/ddl-schemas.html>
 
+### Additional primary sources
+
+- [PostgreSQL 18 · pg_auth_members](https://www.postgresql.org/docs/18/catalog-pg-auth-members.html)
+
 [Previous · 075](075-postgresql-high-availability-and-disaster-recovery-acceptance-project.md) · [Course index](../README.md) · [Lab 076](../labs/076-postgresql-security-architecture-roles-and-privileges-lab.md) · [Next · 077 — PostgreSQL Authentication, pg_hba.conf, TLS and Connection Security](077-postgresql-authentication-pg-hba-conf-tls-and-connection-security.md)

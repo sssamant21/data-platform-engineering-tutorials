@@ -195,4 +195,11 @@ Repeat both age rankings, check for remaining lagging databases and confirm norm
 - [Prepared transactions](https://www.postgresql.org/docs/18/view-pg-prepared-xacts.html)
 - [Table storage parameters](https://www.postgresql.org/docs/18/sql-createtable.html)
 
+### Additional primary sources
+
+- [PostgreSQL 18 · pg_size_pretty, pg_total_relation_size](https://www.postgresql.org/docs/18/functions-admin.html)
+- [PostgreSQL 18 · pg_blocking_pids](https://www.postgresql.org/docs/18/functions-info.html)
+- [PostgreSQL 18 · pg_namespace](https://www.postgresql.org/docs/18/catalog-pg-namespace.html)
+- [PostgreSQL 18 · pg_settings](https://www.postgresql.org/docs/18/view-pg-settings.html)
+
 [Previous · 035](035-vacuum-autovacuum-and-index-cleanup.md) · [Course index](../README.md) · [Lab 036](../labs/036-autovacuum-tuning-freeze-and-wraparound-incident-response-lab.md) · [Next · 037 — Table and Index Maintenance Strategy](037-table-and-index-maintenance-strategy.md)

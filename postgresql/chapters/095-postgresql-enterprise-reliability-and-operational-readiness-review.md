@@ -119,4 +119,8 @@ Use [Chapter 095 lab](../labs/095-postgresql-enterprise-reliability-and-operatio
 - <https://www.postgresql.org/docs/18/routine-vacuuming.html>
 - <https://www.postgresql.org/docs/18/client-authentication.html>
 
+### Additional primary sources
+
+- [PostgreSQL 18 · pg_stat_statements](https://www.postgresql.org/docs/18/pgstatstatements.html)
+
 [Previous · 094](094-postgresql-multi-region-disaster-recovery-simulation-and-acceptance-project.md) · [Course index](../README.md) · [Lab 095](../labs/095-postgresql-enterprise-reliability-and-operational-readiness-review-lab.md) · [Next · 096 — PostgreSQL Enterprise Incident Response, Escalation and Operational Command](096-postgresql-enterprise-incident-response-escalation-and-operational-command.md)

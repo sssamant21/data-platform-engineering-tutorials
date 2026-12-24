@@ -76,7 +76,7 @@ The high case can cross between months four and five. With two months for delive
 
 Estimate demand from peak concurrency, query CPU time, batch schedules and connection pooling. `max_connections` is a ceiling, not a throughput target. Reducing instance memory can shrink effective OS page cache and worsen disk I/O even if `shared_buffers` is unchanged.
 
-Check memory amplification: per-session `work_mem` can be used by multiple sort/hash nodes and parallel workers; never estimate total memory as `work_mem × max_connections` alone. Account for shared_buffers, maintenance_work_mem, autovacuum workers, WAL buffers, background workers, OS cache and safety margin.
+Check memory amplification: `work_mem` is a base limit per operation. Several sorts can each use it, parallel workers can each allocate memory, and a hash operation can use `work_mem × hash_mem_multiplier`. Never estimate total memory as `work_mem × max_connections` alone. Account for shared_buffers, maintenance_work_mem, autovacuum workers, WAL buffers, background workers, OS cache and safety margin.
 
 ## 7. Storage, WAL and IOPS
 

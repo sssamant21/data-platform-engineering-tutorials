@@ -102,6 +102,8 @@ Manage rules and dashboards as reviewed artifacts. Re-run relevant unit and live
 
 ## Official references
 
+- [postgres_exporter v0.20.1 · database metric names and counter types](https://github.com/prometheus-community/postgres_exporter/blob/v0.20.1/collector/pg_stat_database.go)
+
 - [Pinned postgres_exporter documentation](https://github.com/prometheus-community/postgres_exporter/blob/v0.20.1/README.md)
 - [Pinned exporter registration and flags](https://github.com/prometheus-community/postgres_exporter/blob/v0.20.1/cmd/postgres_exporter/main.go)
 - [Pinned modern collector status and timeout](https://github.com/prometheus-community/postgres_exporter/blob/v0.20.1/collector/collector.go)

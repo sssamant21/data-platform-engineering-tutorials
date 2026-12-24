@@ -43,7 +43,8 @@ The interval fields measure how long recent WAL took to reach each stage and for
 ## 4. Standby-side metrics
 
 ```sql
-SELECT pg_is_in_recovery() AS is_standby,
+-- Recovery includes PITR. A false result alone cannot prove writer authority.
+SELECT pg_is_in_recovery() AS in_recovery,
        pg_last_wal_receive_lsn() AS received_lsn,
        pg_last_wal_replay_lsn() AS replayed_lsn,
        pg_wal_lsn_diff(pg_last_wal_receive_lsn(),pg_last_wal_replay_lsn())

@@ -146,4 +146,9 @@ Avoid forcing planner settings globally or adding indexes without measured benef
 - [Prepared statement counters](https://www.postgresql.org/docs/18/view-pg-prepared-statements.html)
 - [Partition tree functions](https://www.postgresql.org/docs/18/functions-admin.html)
 
+### Additional primary sources
+
+- [PostgreSQL 18 · pg_stat_user_tables](https://www.postgresql.org/docs/18/monitoring-stats.html)
+- [PostgreSQL 18 · pg_inherits](https://www.postgresql.org/docs/18/catalog-pg-inherits.html)
+
 [Previous · 038](038-table-partitioning-fundamentals-and-operational-tradeoffs.md) · [Course index](../README.md) · [Lab 039](../labs/039-partition-pruning-indexes-and-query-performance-lab.md) · [Next · 040 — Partition Lifecycle, Retention and Recovery Project](040-partition-lifecycle-retention-and-recovery-project.md)

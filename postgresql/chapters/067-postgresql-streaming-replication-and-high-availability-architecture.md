@@ -85,7 +85,8 @@ FROM pg_replication_slots WHERE restart_lsn IS NOT NULL;
 On the standby:
 
 ```sql
-SELECT pg_is_in_recovery() AS standby,
+-- Recovery includes PITR. A false result alone cannot prove writer authority.
+SELECT pg_is_in_recovery() AS in_recovery,
        pg_last_wal_receive_lsn() AS receive_lsn,
        pg_last_wal_replay_lsn() AS replay_lsn,
        pg_last_xact_replay_timestamp() AS last_replayed_commit_or_abort;

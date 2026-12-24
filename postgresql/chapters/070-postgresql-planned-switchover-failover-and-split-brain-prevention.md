@@ -56,7 +56,8 @@ A standby with low replay lag is not automatically eligible. Check timeline, rep
 Use [Chapter 070 inspection SQL](../labs/sql/070-ha-preflight.sql). On primary:
 
 ```sql
-SELECT pg_is_in_recovery() AS is_standby,
+-- Recovery includes PITR. A false result alone cannot prove writer authority.
+SELECT pg_is_in_recovery() AS in_recovery,
        pg_current_wal_flush_lsn() AS durable_lsn;
 SELECT application_name,state,sync_state,sent_lsn,write_lsn,flush_lsn,replay_lsn
 FROM pg_stat_replication;
@@ -67,7 +68,8 @@ FROM pg_replication_slots;
 On standby:
 
 ```sql
-SELECT pg_is_in_recovery() AS is_standby,
+-- Recovery includes PITR. A false result alone cannot prove writer authority.
+SELECT pg_is_in_recovery() AS in_recovery,
        pg_last_wal_receive_lsn() AS receive_lsn,
        pg_last_wal_replay_lsn() AS replay_lsn;
 ```
@@ -154,5 +156,9 @@ Use one observer clock for interruption and recovery. If writes stop at 10:00:00
 - <https://www.postgresql.org/docs/18/functions-info.html>
 - <https://www.postgresql.org/docs/18/runtime-config-wal.html>
 - <https://www.postgresql.org/docs/18/view-pg-prepared-xacts.html>
+
+### Additional primary sources
+
+- [PostgreSQL 18 · pg_replication_slots](https://www.postgresql.org/docs/18/view-pg-replication-slots.html)
 
 [Previous · 069](069-postgresql-synchronous-replication-and-commit-durability.md) · [Course index](../README.md) · [Lab 070](../labs/070-postgresql-planned-switchover-failover-and-split-brain-prevention-lab.md) · [Next · 071 — PostgreSQL HA Automation, Leader Election and Failover Orchestration](071-postgresql-ha-automation-leader-election-and-failover-orchestration.md)

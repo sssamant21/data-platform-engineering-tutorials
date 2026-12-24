@@ -26,7 +26,7 @@ Design repeatable, safe PostgreSQL maintenance workflows that include scheduling
 ## 3. Scheduling architectures
 
 - **Systemd timer/cron:** simple self-managed hosts; define OS identity, working directory, log delivery and host-failure handling.
-- **Kubernetes CronJob:** specify `concurrencyPolicy: Forbid`, `startingDeadlineSeconds`, deadlines, job history, scoped ServiceAccount, resources and secret injection. Forbid is a scheduler policy, not a distributed database-wide mutex.
+- **Kubernetes CronJob:** specify `concurrencyPolicy: Forbid`, `startingDeadlineSeconds`, deadlines, job history, scoped ServiceAccount, resources and secret injection. `Forbid` applies to jobs created by that same CronJob. Another CronJob or a manual invocation can still overlap. Design the database operation to be idempotent and enforce coordination at the target.
 - **pg_cron:** optional extension, subject to version/provider availability and extension security review. Confirm worker/database configuration and restart requirements.
 - **Airflow/Argo/enterprise scheduler:** dependency DAGs, approval gates, retry policy and central observability.
 - **Managed PostgreSQL:** prefer provider-supported maintenance/backup operations and respect control-plane constraints.
@@ -59,7 +59,8 @@ An independent scheduler, a manual command using another key, or a newly promote
 Use [084 read-only inspection SQL](../labs/sql/084-maintenance-preflight.sql) to inspect database identity, recovery state, transaction age, autovacuum activity, dead tuples, replication slots, WAL archiving and progress views.
 
 ```sql
-SELECT pg_is_in_recovery() AS is_standby;
+-- Recovery includes PITR. A false result alone cannot prove writer authority.
+SELECT pg_is_in_recovery() AS in_recovery;
 SELECT datname,age(datfrozenxid) AS xid_age
 FROM pg_database ORDER BY xid_age DESC;
 SELECT schemaname,relname,n_live_tup,n_dead_tup,
@@ -148,5 +149,10 @@ Use [Chapter 084 lab](../labs/084-postgresql-maintenance-automation-scheduling-a
 - <https://www.postgresql.org/docs/18/sql-reindex.html>
 - <https://www.postgresql.org/docs/18/monitoring-stats.html>
 - <https://www.postgresql.org/docs/18/explicit-locking.html>
+
+### Additional primary sources
+
+- [Kubernetes CronJob concurrency and missed starts](https://kubernetes.io/docs/concepts/workloads/controllers/cron-jobs/)
+- [pg_cron project configuration](https://github.com/citusdata/pg_cron)
 
 [Previous · 083](083-postgresql-configuration-management-infrastructure-as-code-and-drift-detection.md) · [Course index](../README.md) · [Lab 084](../labs/084-postgresql-maintenance-automation-scheduling-and-operational-runbooks-lab.md) · [Next · 085 — PostgreSQL Production Operations, Change Management and Reliability Acceptance Project](085-postgresql-production-operations-change-management-and-reliability-acceptance-project.md)

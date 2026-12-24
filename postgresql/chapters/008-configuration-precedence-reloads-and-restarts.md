@@ -109,7 +109,7 @@ ALTER SYSTEM SET log_min_duration_statement='1000ms';
 SELECT pg_reload_conf();
 ~~~
 
-The reload function signals configuration reload; its true result is not confirmation that every requested value has become effective. Compare `pg_conf_load_time()` and `pg_postmaster_start_time()` with the baseline, inspect both requested and running values, and check logs. Reload timestamps alone do not establish acceptance. `log_min_duration_statement = 1000` ms logs statements meeting the threshold, potentially including sensitive SQL text; consider additional log volume and privacy. Inspect a fresh session, pg_settings and logs afterward.
+The reload function signals configuration reload; its true result is not confirmation that every requested value has become effective. Compare `pg_conf_load_time()` and `pg_postmaster_start_time()` with the baseline, inspect both requested and running values, and check logs. A session that was already connected reports when it processed the reload. A new session reports the postmaster’s reload time. Compare effective settings in both sessions before accepting the change. `log_min_duration_statement = 1000` ms logs statements meeting the threshold, potentially including sensitive SQL text; consider additional log volume and privacy. Inspect a fresh session, pg_settings and logs afterward.
 
 ALTER SYSTEM RESET removes that named override. It does not universally restore all sources. A lower-priority file, command-line option or login default may then become effective.
 
@@ -213,5 +213,9 @@ Complete the lab with before/change/rollback evidence and successful replication
 - [pg_db_role_setting](https://www.postgresql.org/docs/18/catalog-pg-db-role-setting.html)
 - [postgres command and -C](https://www.postgresql.org/docs/18/app-postgres.html)
 - [libpq environment variables](https://www.postgresql.org/docs/18/libpq-envars.html)
+
+### Additional primary sources
+
+- [PostgreSQL 18 · pg_conf_load_time, pg_postmaster_start_time](https://www.postgresql.org/docs/18/functions-info.html)
 
 [Previous · 007](007-initialization-checksums-locale-and-encoding.md) · [Course index](../README.md) · [Lab 008](../labs/008-configuration-precedence-reload-restart-lab.md) · [Next · 009 — systemd, Startup, Shutdown and Crash Recovery](009-systemd-startup-shutdown-and-crash-recovery.md)

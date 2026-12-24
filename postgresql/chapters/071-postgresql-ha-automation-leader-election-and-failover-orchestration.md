@@ -77,7 +77,8 @@ For a normal Patroni primary cluster, configure the writer check to require HTTP
 Example read-only PostgreSQL verification:
 
 ```sql
-SELECT pg_is_in_recovery() AS is_standby, clock_timestamp() AS checked_at;
+-- Recovery includes PITR. A false result alone cannot prove writer authority.
+SELECT pg_is_in_recovery() AS in_recovery, clock_timestamp() AS checked_at;
 SELECT application_name,state,sync_state,flush_lsn,replay_lsn
 FROM pg_stat_replication;
 ```
@@ -144,5 +145,9 @@ Use the [Chapter 071 lab](../labs/071-postgresql-ha-automation-leader-election-a
 - <https://etcd.io/docs/v3.6/op-guide/failures/>
 - <https://etcd.io/docs/v3.6/tasks/operator/how-to-check-cluster-status/>
 - <https://www.postgresql.org/docs/18/monitoring-stats.html>
+
+### Additional primary sources
+
+- [PostgreSQL 18 · pg_is_in_recovery](https://www.postgresql.org/docs/18/functions-admin.html)
 
 [Previous · 070](070-postgresql-planned-switchover-failover-and-split-brain-prevention.md) · [Course index](../README.md) · [Lab 071](../labs/071-postgresql-ha-automation-leader-election-and-failover-orchestration-lab.md) · [Next · 072 — PostgreSQL High Availability Observability and Failure Recovery](072-postgresql-high-availability-observability-and-failure-recovery.md)

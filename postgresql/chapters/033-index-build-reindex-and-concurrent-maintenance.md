@@ -127,4 +127,11 @@ Acceptance evidence: baseline and final definitions, progress observations, exac
 - [psql error handling](https://www.postgresql.org/docs/18/app-psql.html)
 - [SQLSTATE error codes](https://www.postgresql.org/docs/18/errcodes-appendix.html)
 
+### Additional primary sources
+
+- [PostgreSQL 18 · pg_cancel_backend, pg_terminate_backend, pg_relation_size, pg_size_pretty](https://www.postgresql.org/docs/18/functions-admin.html)
+- [PostgreSQL 18 · pg_blocking_pids, pg_get_indexdef, pg_get_userbyid](https://www.postgresql.org/docs/18/functions-info.html)
+- [PostgreSQL 18 · pg_namespace](https://www.postgresql.org/docs/18/catalog-pg-namespace.html)
+- [PostgreSQL 18 · pg_constraint](https://www.postgresql.org/docs/18/catalog-pg-constraint.html)
+
 [Previous · 032](032-composite-partial-expression-and-covering-indexes.md) · [Course index](../README.md) · [Lab 033](../labs/033-index-build-reindex-and-concurrent-maintenance-lab.md) · [Next · 034 — Index Bloat, Usage and Lifecycle Decisions](034-index-bloat-usage-and-lifecycle-decisions.md)

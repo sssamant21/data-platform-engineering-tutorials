@@ -71,6 +71,8 @@ A dead row estimate is insufficient to measure bloat. Compare relation growth wi
 
 Reclaim choice must be justified by a measurable storage or performance benefit. Never blanket-reindex or force VACUUM FULL in production as routine cleanup.
 
+**Before considering pg_repack**, verify that the installed client and extension support your PostgreSQL major version. A full-table repack needs exclusive locks at the beginning and end. In the project’s documented 1.5.3 behavior, lock conflicts can lead to query cancellation after the wait timeout and termination of remaining sessions after twice that interval. For a non-disruptive rehearsal use `--no-kill-backend` with a bounded `--wait-timeout` on a disposable copy. Check for skipped tables and measure lock waits and peak disk use. This option still allows lock waits. Stop if the installed version or conflict policy is unclear.
+
 ## 7. Partitioning and retention
 
 Partition large time-series tables when pruning and lifecycle operations justify the complexity. Design partition keys, indexes, constraints, future partition creation, and retention automation before ingest.
@@ -137,5 +139,9 @@ Use [Chapter 088 lab](../labs/088-postgresql-storage-growth-retention-and-lifecy
 - <https://www.postgresql.org/docs/18/sql-vacuum.html>
 - <https://www.postgresql.org/docs/18/ddl-partitioning.html>
 - <https://www.postgresql.org/docs/18/monitoring-stats.html>
+
+### Additional primary sources
+
+- [pg_repack project manual · lock conflicts and wait options](https://reorg.github.io/pg_repack/)
 
 [Previous · 087](087-postgresql-workload-forecasting-performance-baselines-and-capacity-stress-testing.md) · [Course index](../README.md) · [Lab 088](../labs/088-postgresql-storage-growth-retention-and-lifecycle-optimization-lab.md) · [Next · 089 — PostgreSQL Cloud Cost Governance, Rightsizing and FinOps Acceptance Project](089-postgresql-cloud-cost-governance-rightsizing-and-finops-acceptance-project.md)

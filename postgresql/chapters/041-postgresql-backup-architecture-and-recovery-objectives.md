@@ -118,4 +118,8 @@ For a single-table accidental deletion, restoring a separate copy and selectivel
 - [pg_restore](https://www.postgresql.org/docs/18/app-pgrestore.html)
 - [pg_basebackup](https://www.postgresql.org/docs/18/app-pgbasebackup.html)
 
+### Additional primary sources
+
+- [PostgreSQL 18 · pg_settings](https://www.postgresql.org/docs/18/view-pg-settings.html)
+
 [Previous · 040](040-partition-lifecycle-retention-and-recovery-project.md) · [Course index](../README.md) · [Lab 041](../labs/041-postgresql-backup-architecture-and-recovery-objectives-lab.md) · [Next · 042 — Logical Backups with pg_dump, pg_restore and pg_dumpall](042-logical-backups-with-pg_dump-pg_restore-and-pg_dumpall.md)

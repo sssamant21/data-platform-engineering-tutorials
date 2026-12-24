@@ -1,6 +1,6 @@
 # PostgreSQL DBRE/SRE Tutorial Progress
 
-[Course index](README.md) · [Module guide](MASTER-PLAN.md)
+[Course index](README.md) · [Module guide](MASTER-PLAN.md) · [Technical reference review](REFERENCE-REVIEW.md)
 
 All 100 chapters have undergone content review. The execution column records 96 pending labs and four partially tested labs (097–100). No full lab certification is claimed. Offline tests and local simulations cover only the checks listed.
 

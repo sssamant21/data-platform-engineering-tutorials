@@ -99,4 +99,11 @@ Run [Chapter 032 lab](../labs/032-composite-partial-expression-and-covering-inde
 - [Temporary table lifetime](https://www.postgresql.org/docs/18/sql-createtable.html)
 - [VACUUM](https://www.postgresql.org/docs/18/sql-vacuum.html)
 
+### Additional primary sources
+
+- [PostgreSQL 18 · pg_relation_size](https://www.postgresql.org/docs/18/functions-admin.html)
+- [PostgreSQL 18 · pg_stat_user_indexes, pg_stat_user_tables](https://www.postgresql.org/docs/18/monitoring-stats.html)
+- [PostgreSQL 18 · pg_index](https://www.postgresql.org/docs/18/catalog-pg-index.html)
+- [PostgreSQL 18 · pg_indexes](https://www.postgresql.org/docs/18/view-pg-indexes.html)
+
 [Previous · 031](031-b-tree-and-other-index-types-operational-tradeoffs.md) · [Course index](../README.md) · [Lab 032](../labs/032-composite-partial-expression-and-covering-indexes-lab.md) · [Next · 033 — Index Build, Reindex and Concurrent Maintenance](033-index-build-reindex-and-concurrent-maintenance.md)
