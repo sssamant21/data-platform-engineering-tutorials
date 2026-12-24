@@ -1102,7 +1102,7 @@ shutdown/failover behavior.
 
 ## 79. Purpose
 
-A PodDisruptionBudget (PDB) constrains voluntary disruption through the eviction API. Direct deletion and involuntary node failure can bypass this protection. A PDB cannot validate Redis quorum, replica freshness, storage attachment or client availability. Check every affected workload on the worker.
+A PodDisruptionBudget (PDB) constrains voluntary disruption through the eviction API. Direct deletion and involuntary node failure can bypass this protection. An [involuntary outage](https://kubernetes.io/docs/concepts/workloads/pods/disruptions/) still counts against the budget. With three selected pods, `minAvailable: 2` and only two healthy pods, the budget blocks voluntary eviction of another healthy pod. Check `unhealthyPodEvictionPolicy` separately for an unhealthy pod. Inspect `status.disruptionsAllowed` before a drain and verify Redis redundancy separately. A PDB cannot validate Redis quorum, replica freshness, storage attachment or client availability. Check every affected workload on the worker.
 
 ---
 

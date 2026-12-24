@@ -485,6 +485,8 @@ Inspect the effective policy, advertised endpoints and observed connection
 distribution. Do not infer a policy from node count or change proxy
 placement as a diagnostic shortcut.
 
+Before converting a node to [quorum-only service](https://redis.io/docs/latest/operate/rs/clusters/quorum-node/), check **every database** for the all-nodes proxy policy. A single database using that policy binds an endpoint on every node and blocks conversion even if the candidate hosts no shards. Verify both shard and endpoint inventory before planning a change.
+
 ---
 
 # Part 23 — Proxy Saturation

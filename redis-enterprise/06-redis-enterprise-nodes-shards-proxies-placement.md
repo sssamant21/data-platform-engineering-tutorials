@@ -322,6 +322,8 @@ placement.
 
 Redis Software normally runs one multithreaded proxy process on each node. The database's endpoint proxy policy determines which proxies are active/bound (single, all primary-shard nodes, or all nodes). An active endpoint need not be colocated with a primary. More bindings can reduce cross-node hops and distribute traffic but add connections and resource load. Check endpoint policy and actual bound listeners rather than counting every proxy process as an active endpoint.
 
+Before converting a node to [quorum-only service](https://redis.io/docs/latest/operate/rs/clusters/quorum-node/), check **every database** for the all-nodes proxy policy. A single database using that policy binds an endpoint on every node and blocks conversion even if the candidate hosts no shards. Verify both shard and endpoint inventory before planning a change.
+
 ------------------------------------------------------------------------
 
 ## 12. Why Clients Should Not Track Shard Locations

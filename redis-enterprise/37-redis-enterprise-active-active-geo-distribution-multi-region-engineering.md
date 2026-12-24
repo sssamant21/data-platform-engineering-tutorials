@@ -741,13 +741,15 @@ Inspect each source-to-destination path using the labels present in the deployed
 
 | Metric | Interpretation |
 | --- | --- |
-| `database_syncer_current_status` | 0 in sync, 1 out of sync |
+| `database_syncer_current_status` | 0 in sync. Investigate nonzero values using the deployed mapping below. |
 | `database_syncer_dst_connectivity_state` | 1 connected, 0 disconnected |
 | `database_syncer_lag_ms` | Source-to-destination lag in milliseconds |
 | `database_syncer_dst_repl_offset` | Last acknowledged replication position in bytes |
 | `database_syncer_rdb_transferred` and `database_syncer_rdb_size` | Full-sync bytes transferred and source RDB size |
 
-A connected path may still be catching up. Treat missing series as unknown and verify the monitoring version before creating alerts. Check each direction separately and compare with section 63. A successful marker read covers one key and path.
+The [v2 metric table](https://redis.io/docs/latest/operate/rs/references/metrics/prometheus-metrics-v2/) labels 1 as out of sync. The [migration guide](https://redis.io/docs/latest/operate/rs/monitoring/metrics_stream_engine/prometheus-metrics-v1-to-v2/) assigns 1 to syncing and 2 to out of sync. Both use 0 for in sync. Before paging on a specific code, check the exporter HELP text and observe a controlled transition on the installed release. Treat missing series as unknown. Compare lag and a client visibility probe for the affected direction.
+
+A connected path may still be catching up. Check each direction separately and compare with section 63. A successful marker read covers one key and path.
 
 ------------------------------------------------------------------------
 

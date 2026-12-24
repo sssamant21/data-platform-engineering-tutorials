@@ -681,7 +681,7 @@ PDBs can limit simultaneous voluntary disruption.
 
 They do not guarantee application availability by themselves.
 
-A PodDisruptionBudget (PDB) constrains voluntary evictions through the Eviction API. Direct deletion, workload-controller rollouts and kubelet pressure evictions can bypass this protection. A PDB cannot prevent a worker crash. Check every affected workload on the node.
+A PodDisruptionBudget (PDB) constrains voluntary evictions through the Eviction API. Direct deletion, workload-controller rollouts and kubelet pressure evictions can bypass this protection. A PDB cannot prevent a worker crash. An [involuntary outage](https://kubernetes.io/docs/concepts/workloads/pods/disruptions/) still counts against the budget. Check `status.disruptionsAllowed` before a drain and verify Redis redundancy separately. Check every affected workload on the node.
 
 ------------------------------------------------------------------------
 

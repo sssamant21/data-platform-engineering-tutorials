@@ -7,6 +7,7 @@ Reviewed on 2026-12-23 for [PR #52](https://github.com/sssamant21/data-platform-
 | Scope | State | Evidence or remaining work |
 | --- | --- | --- |
 | Static content review | 80 of 80 | Chapter files 01–80 across 13 curriculum parts |
+| Technical source checks | Selected claims in 80 chapters | [Chapter-by-chapter evidence](REVIEW.md#technical-reference-checks) and limits of the review |
 | Repository structure | Checked | Numbering, titles, part assignments, references and local navigation |
 | Offline checks | Partial execution | Syntax checks and the Chapter 12 in-memory exercise. See the review for coverage |
 | Live qualification | Pending | Exact versions, clients, Redis Software, Operator, recovery and resilience exercises |
