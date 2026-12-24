@@ -4,7 +4,7 @@
 
 All 100 chapters have undergone content review. The execution column records 96 pending labs and four partially tested labs (097–100). No full lab certification is claimed. Offline tests and local simulations cover only the checks listed.
 
-**Repository** means the chapter is available in this source tree. The 100-chapter course has no dedicated Pages route in the current deployment workflow. The separate enterprise site covers 20 chapters.
+**Repository** means the chapter is available in this source tree. The shared build targets the [100-chapter website](https://sssamant21.github.io/data-platform-engineering-tutorials/postgresql/). The separate enterprise site covers 20 chapters.
 
 | Chapter | Content | Review | Lab execution | Publication |
 |---|---|---|---|---|
@@ -111,7 +111,7 @@ All 100 chapters have undergone content review. The execution column records 96 
 
 ## Publication audit — 2026-12-24
 
-**Decision** — Ready for editorial review of the source and local preview. The 100-chapter course still needs integration into the shared Pages build. Technical certification remains open.
+**Decision** — The shared Pages build includes the 100-chapter course and checks its rendered links before upload. Technical certification remains open.
 
 | Check | Evidence and scope |
 |---|---|
@@ -137,6 +137,7 @@ python tools/check_preview.py
 
 - [x] Reconcile the module guide, index, lab numbers, source links and execution status.
 - [x] Check rendered links and offline test results on the draft.
-- [ ] Add the 100-chapter route to the shared build, include referenced helpers and templates, and preserve the existing SQL, PostgreSQL Enterprise, MongoDB, Snowflake and Redis routes.
-- [ ] Review the combined artifact and approve deployment. Verify public chapter, lab and download routes against the deployed revision.
+- [x] Add the 100-chapter route to the shared build, include referenced helpers and templates, and preserve the existing SQL, PostgreSQL Enterprise, MongoDB, Snowflake and Redis routes.
+- [x] Review the combined build before deployment.
+- [ ] After each deployment, verify public chapter, lab and download routes against the deployed revision.
 - [ ] Track operational qualification separately. Retain environment-specific test results and independent review before claiming technical acceptance.

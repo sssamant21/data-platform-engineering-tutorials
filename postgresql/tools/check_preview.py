@@ -1,8 +1,8 @@
 """Build the 100-chapter track in temporary storage and verify rendered navigation.
 
-Requires mkdocs-material==9.6.23 and PyYAML. No deployment or database access.
+Requires mkdocs-material==9.6.23 and PyYAML. An optional output directory receives the verified site.
 """
-import re
+import argparse
 import shutil
 import subprocess
 import sys
@@ -55,8 +55,25 @@ def build(work):
             text = text.replace(f"]({target})", f"]({SOURCE}{target})")
         file.write_text(text, encoding="utf-8")
     # MkDocs excludes templates by default, including the Chapter 030 report.
-    config = dict(site_name="PostgreSQL 18 for DBRE and SRE teams", theme={"name": "material"},
-                  plugins=[], exclude_docs="!/templates/**", validation={"links": {"anchors": "warn"}},
+    nav = [{"Course index": "README.md"}, {"Module guide": "MASTER-PLAN.md"},
+           {"Validation tracker": "PROGRESS.md"}]
+    chapters = sorted((docs / "chapters").glob("*.md"))
+    labs = sorted((docs / "labs").glob("*.md"))
+    modules = [line[3:] for line in (docs / "README.md").read_text(encoding="utf-8").splitlines()
+               if line.startswith("## ") and line[3:5].isdigit()]
+    if len(modules) != 20 or len(chapters) != 100 or len(labs) != 100:
+        raise ValueError("Incomplete course navigation")
+    for i, module in enumerate(modules):
+        entries = []
+        for j in range(i * 5, i * 5 + 5):
+            lesson = chapters[j]
+            title = lesson.read_text(encoding="utf-8").splitlines()[0].split(" — ", 1)[1]
+            entries.append({f"{j+1:03} · {title}": lesson.relative_to(docs).as_posix()})
+            entries.append({f"Lab {j+1:03}": labs[j].relative_to(docs).as_posix()})
+        nav.append({module: entries})
+    config = dict(nav=nav, site_url="https://sssamant21.github.io/data-platform-engineering-tutorials/postgresql/",
+                  site_name="PostgreSQL 18 for DBRE and SRE teams", theme={"name": "material"},
+                  plugins=["search"], exclude_docs="!/templates/**", validation={"links": {"anchors": "warn"}},
                   markdown_extensions=["tables", "fenced_code", "sane_lists"])
     (work / "mkdocs.yml").write_text(yaml.safe_dump(config), encoding="utf-8")
     subprocess.run([sys.executable, "-m", "mkdocs", "build", "--strict"], cwd=work, check=True)
@@ -99,7 +116,12 @@ def check(site):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", nargs="?", type=Path, help="New destination for the verified site")
+    args = parser.parse_args()
     with TemporaryDirectory() as temp:
         work = Path(temp).resolve()
         build(work)
         check(work / "site")
+        if args.output:
+            shutil.copytree(work / "site", args.output)

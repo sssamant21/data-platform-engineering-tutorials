@@ -5,7 +5,7 @@ on:
     branches: [main]
     paths:
       - 'sql-tutorials/**'
-      - 'postgresql/postgresql-dbre-sre-enterprise-learning-path/**'
+      - 'postgresql/**'
       - 'mongodb-enterprise/**'
       - 'snowflake/**'
       - 'redis-enterprise/**'
@@ -190,6 +190,10 @@ jobs:
           test -f website-build/sql-tutorials/index.html
           test -f website-build/postgresql-enterprise/index.html
           test -f website-build/mongodb-enterprise/index.html
+          # Publish the reference course alongside the separate enterprise track.
+          python ../postgresql/tools/check_preview.py website-build/postgresql
+          test -s website-build/postgresql/index.html
+          test -s website-build/postgresql/PROGRESS/index.html
           # Build Redis in its own directory and verify every chapter before deployment.
           python ../redis-enterprise/tools/build_preview.py website-build/redis-enterprise
           test -f website-build/redis-enterprise/index.html
@@ -198,7 +202,7 @@ jobs:
             route=$(basename "$chapter" .md)
             test -s "website-build/redis-enterprise/$route/index.html"
           done
-          printf '%s\n' '<!doctype html><meta charset="utf-8"><title>Data Platform Engineering Tutorials</title><h1>Data Platform Engineering Tutorials</h1><p><a href="sql-tutorials/">SQL Engineering tutorials</a></p><p><a href="postgresql-enterprise/">PostgreSQL Enterprise DBRE/SRE learning path</a></p><p><a href="mongodb-enterprise/">MongoDB Enterprise 8.0 DBRE/SRE learning path</a></p><p><a href="snowflake/">Snowflake Production Tutorials</a></p><p><a href="redis-enterprise/">Redis Enterprise Production Engineering</a></p>' > website-build/index.html
+          printf '%s\n' '<!doctype html><meta charset="utf-8"><title>Data Platform Engineering Tutorials</title><h1>Data Platform Engineering Tutorials</h1><p><a href="sql-tutorials/">SQL Engineering tutorials</a></p><p><a href="postgresql/">PostgreSQL 18 DBRE/SRE — 100 chapters and labs</a></p><p><a href="postgresql-enterprise/">PostgreSQL Enterprise DBRE/SRE learning path</a></p><p><a href="mongodb-enterprise/">MongoDB Enterprise 8.0 DBRE/SRE learning path</a></p><p><a href="snowflake/">Snowflake Production Tutorials</a></p><p><a href="redis-enterprise/">Redis Enterprise Production Engineering</a></p>' > website-build/index.html
       - uses: actions/upload-pages-artifact@v3
         with:
           path: sql-tutorials/website-build
