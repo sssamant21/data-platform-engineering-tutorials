@@ -80,7 +80,8 @@ ALTER TABLE app.orders SET (
   autovacuum_vacuum_scale_factor = 0.02,
   autovacuum_vacuum_threshold = 1000
 );
--- Rollback after approval: ALTER TABLE app.orders RESET
+-- Only if both settings were inherited before this change, after approval:
+-- ALTER TABLE app.orders RESET
 -- (autovacuum_vacuum_scale_factor, autovacuum_vacuum_threshold);
 ```
 
@@ -142,7 +143,7 @@ ORDER BY age(c.relfrozenxid) DESC LIMIT 30;
 
 [Chapter 035 lab](../labs/035-vacuum-autovacuum-and-index-cleanup-lab.md) creates a disposable table, generates bounded churn, records autovacuum settings, runs a targeted VACUUM with automatic index cleanup, restores the initial table options and removes the fixture. An optional second session observes progress. It cannot reliably force autovacuum to run on demand or demonstrate real wraparound risk; those require separately designed environments.
 
-**Acceptance:** explain VACUUM versus VACUUM FULL; capture before/after dead-tuple estimates and sizes; identify long-snapshot risk; document safe per-table threshold rollback; verify cleanup. **Validation** — PostgreSQL 18 reference review and offline checks completed. Live verification remains pending.
+**Acceptance:** explain VACUUM versus VACUUM FULL; capture before/after dead-tuple estimates and sizes; identify long-snapshot risk; document safe per-table threshold rollback; verify cleanup. [PostgreSQL 18.7 results and remaining checks](../REVIEW-031-040.md)
 
 ## PostgreSQL 18 references
 

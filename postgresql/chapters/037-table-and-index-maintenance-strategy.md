@@ -74,7 +74,7 @@ Use EXPLAIN without execution for initial inspection. EXPLAIN ANALYZE runs the s
 
 Run the [maintenance strategy lab](../labs/037-table-and-index-maintenance-strategy-lab.md). Explain whether the observed estimate error warrants a statistics refresh, what vacuum accomplished and what evidence would justify a rebuild or rewrite. A decision to defer is valid when the evidence is insufficient.
 
-**Validation** — PostgreSQL 18 reference review and offline tests completed. Live execution and operator sign-off remain pending.
+[PostgreSQL 18.7 results and remaining checks](../REVIEW-031-040.md)
 
 ## PostgreSQL 18 references
 

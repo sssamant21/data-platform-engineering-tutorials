@@ -59,6 +59,8 @@ INCLUDE columns are payload, not search keys. B-tree uniqueness applies to key c
 
 For `SELECT tenant_id, created_at, amount` with a tenant filter and time ordering, the covering index contains every requested value. Adding `id` changes that conclusion. A separate primary key does not automatically put its value into secondary B-trees. An index-only scan still visits the heap for tuples on pages without an all-visible bit. VACUUM can mark eligible pages all-visible, and later writes can clear those bits. Record a missing Heap Fetches field as unavailable.
 
+In the PostgreSQL 18.7 lab, the covering plan showed an index-only scan both before and after vacuum. Heap fetches fell from 20 to zero. Adding a projected column missing from the index changed the node to an ordinary index scan. Inspect the node and the heap fetch count together.
+
 ## 6. Design and lifecycle matrix
 
 | Design | Read benefit | Principal operational risk |
@@ -83,7 +85,7 @@ Run [Chapter 032 lab](../labs/032-composite-partial-expression-and-covering-inde
 - Document storage, write, WAL, locking, rollback and maintenance risks.
 - Never treat one synthetic execution as a production performance guarantee.
 
-**Validation** — PostgreSQL 18 reference review and offline fixture, SQL structure and evidence checks completed. Live plans, catalog observations and cleanup remain unverified.
+[PostgreSQL 18.7 results and remaining checks](../REVIEW-031-040.md)
 
 ## Official PostgreSQL 18 references
 

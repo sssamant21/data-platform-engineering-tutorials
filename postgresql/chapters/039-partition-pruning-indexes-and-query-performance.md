@@ -1,6 +1,6 @@
 # Chapter 039 — Partition Pruning, Indexes and Query Performance
 
-**Audience:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status** — Static review complete. Runtime verification pending
+**Audience:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18
 
 ## 1. Objectives
 
@@ -50,12 +50,14 @@ The first query can prune to February and still choose a sequential scan because
 
 A custom plan can use current bind values when planning. A generic plan is reusable and can prune at execution. For a parameterized statement in PostgreSQL 18 auto mode, the first five executions normally use custom plans. PostgreSQL then compares their average estimated cost with the generic alternative. This cost comparison does not measure client latency.
 
-The plan_cache_mode setting applies when executing a cached statement. Use one session and one prepared statement. Inside the lab transaction, SET LOCAL bounds the diagnostic settings to that transaction.
+The plan_cache_mode setting applies when executing a cached statement. Use one session and one prepared statement. Run this block inside the open fixture transaction. Record SHOW plan_cache_mode before the comparison. Rolling back to the savepoint restores the previous mode even when the session started with a forced plan. The prepared statement belongs to the session, so deallocate it explicitly.
 
 ~~~sql
+SHOW plan_cache_mode;
 PREPARE monthly(timestamptz,timestamptz) AS
 SELECT event_id FROM ch039.events WHERE event_time >= $1 AND event_time < $2;
 
+SAVEPOINT monthly_plan_modes;
 SET LOCAL plan_cache_mode = force_custom_plan;
 EXPLAIN (ANALYZE, BUFFERS, SETTINGS, TIMING OFF)
 EXECUTE monthly('2026-02-01 00:00:00+00','2026-03-01 00:00:00+00');
@@ -68,8 +70,10 @@ EXECUTE monthly('2026-01-01 00:00:00+00','2026-02-01 00:00:00+00');
 
 SELECT name, custom_plans, generic_plans
 FROM pg_prepared_statements WHERE name='monthly';
+ROLLBACK TO SAVEPOINT monthly_plan_modes;
+RELEASE SAVEPOINT monthly_plan_modes;
 DEALLOCATE monthly;
-SET LOCAL plan_cache_mode = auto;
+SHOW plan_cache_mode;
 ~~~
 
 The counters record how often each kind of plan was chosen in this session. They cannot establish whether pruning occurred. Match the February plans first, then inspect whether January parameters change the executed leaf. A generic plan's first execution can include plan construction. Compare repeated executions under representative parameter distributions before recommending a change. EXPLAIN with GENERIC_PLAN alone shows a hypothetical parameterized plan and cannot be combined with ANALYZE.
@@ -131,9 +135,11 @@ Avoid forcing planner settings globally or adding indexes without measured benef
 
 [Chapter 039 lab](../labs/039-partition-pruning-indexes-and-query-performance-lab.md) compares bounded/unbounded predicates, local index behavior, forced generic/custom plans, and statistics refresh. It does not alter production planner settings.
 
-**Pass:** explain plan-time vs execution-time pruning, capture actual child scans and buffers, compare local index paths, and justify a safe optimization with a rollback plan. **Validation** — PostgreSQL 18 references and offline checks reviewed. Live plans and timing remain pending.
+**Pass:** explain plan-time vs execution-time pruning, capture actual child scans and buffers, compare local index paths, and justify a safe optimization with a rollback plan. [PostgreSQL 18.7 results and remaining checks](../REVIEW-031-040.md)
 
 ## Official references
+
+- [SET LOCAL and savepoint rollback](https://www.postgresql.org/docs/18/sql-set.html)
 
 - [Partition pruning](https://www.postgresql.org/docs/18/ddl-partitioning.html)
 - [EXPLAIN](https://www.postgresql.org/docs/18/sql-explain.html)

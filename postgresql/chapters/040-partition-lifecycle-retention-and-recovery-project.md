@@ -70,7 +70,7 @@ For a trusted custom-format archive, inspect the contents with pg_restore --list
 | Attachment fails | Preserve the standalone table. Inspect constraints, default rows, bounds, locks and index compatibility. |
 | Queries regress after recovery | Compare executed leaves, estimates, local indexes, planning time and buffers against baseline. |
 
-**Acceptance** — Deliver a decision record with retention authority, exact partition identity, dependency review, before/after counts, recovery evidence, unresolved risks and the disposal decision. Static review and synthetic tests are complete. Live PostgreSQL operations and independent recovery acceptance remain pending.
+**Acceptance** — Deliver a decision record with retention authority, exact partition identity, dependency review, before/after counts, recovery evidence, unresolved risks and the disposal decision. [PostgreSQL 18.7 results and remaining checks](../REVIEW-031-040.md)
 
 ## PostgreSQL 18 references
 

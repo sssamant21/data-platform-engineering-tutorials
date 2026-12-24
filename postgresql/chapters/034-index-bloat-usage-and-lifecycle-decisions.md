@@ -115,7 +115,7 @@ Avoid automatic thresholds such as “reindex at 20% bloat” or “drop after 3
 
 **Acceptance:** evidence includes sample timestamps and reset identity, definitions/dependencies, plan comparisons, storage deltas, a justified decision per index, and a rollback record. Runtime performance results must be measured on a real PostgreSQL 18 instance.
 
-**Validation** — Reference review, fixture arithmetic and synthetic evidence checks completed. PostgreSQL 18 runtime execution remains pending.
+[PostgreSQL 18.7 results and remaining checks](../REVIEW-031-040.md)
 
 ## Official PostgreSQL 18 references
 

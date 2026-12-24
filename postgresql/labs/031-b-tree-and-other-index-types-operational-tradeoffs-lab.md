@@ -95,8 +95,6 @@ If any phase fails, times out, or lacks a verified receipt, stop. Inspect the at
 - Fixture counts, index definitions and state, size/correlation observations and actual plan row counts pass their checks.
 - The decision matrix distinguishes observed evidence, optional diagnostics and untested production claims.
 
-**Execution status:** offline controller and structural review only. PostgreSQL 18 runtime evidence has not been collected.
-
-[Back to Chapter 031](../chapters/031-b-tree-and-other-index-types-operational-tradeoffs.md)
+[PostgreSQL 18.7 results and remaining checks](../REVIEW-031-040.md)
 
 [Return to Chapter 031](../chapters/031-b-tree-and-other-index-types-operational-tradeoffs.md) · [Course index](../README.md)

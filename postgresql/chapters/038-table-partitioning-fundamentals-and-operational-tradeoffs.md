@@ -1,6 +1,6 @@
 # Chapter 038 — Table Partitioning Fundamentals and Operational Tradeoffs
 
-**Audience:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status** — Static review complete. Runtime verification pending
+**Audience:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18
 
 ## 1. Learning outcomes
 
@@ -120,7 +120,7 @@ For an interrupted concurrent detach, check `pg_inherits.inhdetachpending` for t
 
 [Chapter 038 hands-on lab](../labs/038-table-partitioning-fundamentals-and-operational-tradeoffs-lab.md) builds three monthly partitions, inserts synthetic rows, checks partition routing, compares plans and performs a non-destructive detach/reattach exercise in an isolated schema.
 
-**Acceptance:** explain bounds, missing-partition behavior, constraint restrictions, pruning evidence, per-leaf maintenance and safe retention decisions. **Validation:** static review only; PostgreSQL 18 execution pending.
+**Acceptance:** explain bounds, missing-partition behavior, constraint restrictions, pruning evidence, per-leaf maintenance and safe retention decisions. [PostgreSQL 18.7 results and remaining checks](../REVIEW-031-040.md)
 
 ## Official references
 
