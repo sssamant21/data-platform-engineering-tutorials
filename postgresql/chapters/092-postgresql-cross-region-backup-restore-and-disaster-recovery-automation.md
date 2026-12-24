@@ -10,28 +10,13 @@ Design and verify an independent cross-region PostgreSQL recovery capability tha
 
 ## 2. Recovery architecture
 
-```text
-Region A: PostgreSQL primary
-  ├─ physical base backups
-  ├─ continuous WAL archive
-  └─ immutable metadata / backup manifest
-             |
-     encrypted cross-region copy
-             v
-Region B: isolated object storage + independent IAM/KMS
-  ├─ base backup generations
-  ├─ complete WAL chain + timeline history
-  ├─ catalog / retention / integrity evidence
-  └─ automated isolated restore environment
-             |
-     controlled DR restore and validation
-             v
-Region B: restored PostgreSQL candidate (quarantined)
-             |
-      fencing + writer authority gate
-             v
-      approved application cutover
-```
+| Stage | Required evidence |
+|---|---|
+| Source backup | Physical generation, system identifier, timeline and WAL range |
+| Remote copy | Durable objects, manifest, required WAL and history files accessible to the DR identity |
+| Independent restore | Decryption and isolated recovery without source-region services |
+| Target validation | Server log identifying the target, earlier records present and later changes absent |
+| Service recovery | Independent fencing, approved writer authority and measured application recovery |
 
 A replica is not a backup. Logical replication and ordinary replication may propagate destructive changes; independently retained backups and WAL enable recovery to an earlier point.
 
@@ -55,6 +40,10 @@ PostgreSQL WAL archive must preserve exact files and timeline history, be idempo
 
 `pg_verifybackup` verifies backup manifest and file integrity but is **not** a substitute for starting PostgreSQL and validating recovered application data.
 
+Use the matching major version of pg_verifybackup and pg_waldump for WAL checks. PostgreSQL 18 WAL verification requires plain format. The manifest's WAL ranges cover recovery of the backup itself. Verification does not check all later segments needed for a future PITR target. Protect the original manifest independently and validate a fresh copy before editing its configuration.
+
+For incremental backups, retain the full ancestor and every required intermediate. Verify each input independently. Use pg_combinebackup with the full backup first and dependent incrementals in order, then verify the reconstructed full backup before startup. A valid dependency relationship alone cannot establish file integrity.
+
 ## 5. Cross-region storage and independence
 
 Protect recovery copies from primary-region failures and credential compromise:
@@ -73,6 +62,10 @@ Choose a recovery target using `recovery_target_time`, `recovery_target_lsn`, or
 
 **Do not overwrite a running primary or point a restored node at production write traffic.** Restore into a new isolated data directory/instance. Promote or expose writes only after authoritative-writer fencing and DR approval.
 
+Select a backup completed before the target. Choose one target type and validate the timeline against its ancestry. The default timeline selection follows the latest available branch, which may differ from the incident branch. For time targets record an explicit UTC offset. The inclusive setting applies to time, LSN and transaction ID targets. Named points must be unique because replay stops at the first matching name.
+
+For read-only validation set hot_standby on and recovery_target_action to pause. Without hot standby the pause action behaves as shutdown. Disable automatic promotion because concurrent promotion can override the pause. Confirm the target in server logs and require an actual paused state. Resuming replay at a recovery target can end recovery and expose a writable server. If archive recovery ends before the configured target is reached, PostgreSQL shuts down with a fatal error.
+
 ## 7. Automated restore verification
 
 An automation pipeline should:
@@ -80,8 +73,8 @@ An automation pipeline should:
 2. Verify object inventory, manifest, checksums, decryption and IAM access.
 3. Allocate a disposable isolated recovery environment.
 4. Restore base backup and WAL to the approved target.
-5. Start PostgreSQL and check recovery completion, version and timeline.
-6. Run SQL consistency and application smoke tests against synthetic/approved data.
+5. Start PostgreSQL and confirm the expected target action, version and timeline.
+6. Check the recovery boundary and run application reads while paused. Reserve writes for a separately authorized isolated writable phase.
 7. Measure elapsed time and last durable transaction recovered.
 8. Store redacted evidence and alert on failure or missing runs.
 9. Tear down test resources after evidence retention, without deleting source backups.
@@ -121,7 +114,7 @@ Define base backup retention, incremental dependency chains, WAL retention, immu
 
 **Restore:** use a new isolated target, capture commands and UTC times, verify recovery to the chosen point.
 
-**Validate:** SQL, data consistency, roles/extensions, app read/write in isolation, security and monitoring.
+**Validate:** SQL, data consistency, roles/extensions, application reads while paused, security and monitoring.
 
 **Cutover:** require explicit approval and old-primary fencing before routing authoritative writes.
 
@@ -134,6 +127,10 @@ Use [Chapter 092 lab](../labs/092-postgresql-cross-region-backup-restore-and-dis
 **PASS requires:** independent backup/WAL copy, accessible keys, verified manifest, successful isolated restore, documented recovered point, measured RPO/RTO, application validation and safe writer fencing before any cutover. Runtime validation pending.
 
 ## References
+
+- https://www.postgresql.org/docs/18/app-pgcombinebackup.html
+- https://www.postgresql.org/docs/18/functions-admin.html
+- https://www.postgresql.org/docs/18/monitoring-stats.html
 
 - https://www.postgresql.org/docs/18/continuous-archiving.html
 - https://www.postgresql.org/docs/18/app-pgbasebackup.html
