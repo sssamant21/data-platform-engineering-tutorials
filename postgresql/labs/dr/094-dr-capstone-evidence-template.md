@@ -3,7 +3,8 @@
 **Status:** NOT EXECUTED
 
 ## Governance
-- Exercise ID, date, ticket:
+- Exercise ID, SIM scenario, evidence mode, date and ticket:
+- Fault removal owner, hard deadline and independent management path:
 - Incident commander and independent observer:
 - DBRE, SRE, application and security owners:
 - Primary and DR region:
@@ -21,22 +22,36 @@
 ## Incident timeline
 | UTC timestamp | Event | Action/decision | Evidence |
 |---|---|---|---|
-| | | | |
+| | Fault injected | | |
+| | Service disrupted | | |
+| | Alert received | | |
+| | Incident declared | | |
+| | Fence independently confirmed | | |
+| | Recovery operation requested | | |
+| | Outcome and timeline confirmed | | |
+| | Application accepted | | |
+| | Protection restored | | |
 
 ## Safety and recovery
 - Original writer fenced independently:
 - Direct and pooled old-writer paths rejected:
-- Promotion/restore method and operator:
+- Controller term, fence freshness and restart protection:
+- Promotion or restore method, unique operation ID and outcome:
+- PITR target, pause state, earlier and later marker checks:
 - New writer identity:
-- Recovered transaction marker:
-- Observed RPO and uncertainty:
-- Observed RTO:
+- Independent ledger, last contiguous checkpoint and clock uncertainty:
+- Missing acknowledged IDs, ambiguous outcomes and disposition:
+- Recovery point age in seconds versus RPO:
+- Service disruption to acceptance in seconds versus RTO:
+- Detection, fencing and restore intervals separately:
 - Application read/write and p95/p99:
 - Backup and replica protection restored:
 - Former primary quarantined and rejoined as standby:
 
 ## Decision
-- Mandatory gates failed / NOT VERIFIED:
+- Separate return switchover evidence:
+- Scenario outcome versus expected behavior:
+- Mandatory CAP gates failed or NOT VERIFIED:
 - Corrective actions with owners and deadlines:
 - Independent signoff:
 - Final status: PASS / CONDITIONAL / FAIL / NOT VERIFIED

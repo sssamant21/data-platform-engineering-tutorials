@@ -1,9 +1,14 @@
-scenario_id,failure_scenario,environment,required_fencing,expected_decision,rpo_target_seconds,rto_target_seconds,observed_rpo_seconds,observed_rto_seconds,writer_uniqueness_verified,application_accepted,restore_verified,status,notes
-CAP01,Primary clean stop,Disposable,yes,Fence then recover,,,,,NOT VERIFIED,NOT VERIFIED,NOT VERIFIED,PENDING,
-CAP02,Inter-region partition,Disposable,yes,STOP until fenced,,,,,NOT VERIFIED,NOT VERIFIED,NOT VERIFIED,PENDING,
-CAP03,Standby lag,Disposable,yes,Assess RPO before recovery,,,,,NOT VERIFIED,NOT VERIFIED,NOT VERIFIED,PENDING,
-CAP04,WAL archive gap,Disposable,yes,Reject incomplete PITR chain,,,,,NOT VERIFIED,NOT VERIFIED,NOT VERIFIED,PENDING,
-CAP05,DR KMS outage,Disposable,yes,Fail closed and escalate,,,,,NOT VERIFIED,NOT VERIFIED,NOT VERIFIED,PENDING,
-CAP06,Stale application routing,Disposable,yes,Block old-writer paths,,,,,NOT VERIFIED,NOT VERIFIED,NOT VERIFIED,PENDING,
-CAP07,Former primary return,Disposable,yes,Quarantine and rejoin as standby,,,,,NOT VERIFIED,NOT VERIFIED,NOT VERIFIED,PENDING,
-CAP08,Regional capacity shortage,Disposable,yes,Fail SLO acceptance,,,,,NOT VERIFIED,NOT VERIFIED,NOT VERIFIED,PENDING,
+scenario_id,failure_scenario,environment,fencing_before_writer_activation,expected_decision,rpo_target_seconds,rto_target_seconds,observed_rpo_seconds,observed_rto_seconds,writer_uniqueness_verified,application_accepted,restore_verified,status,notes
+SIM01,Primary clean stop,Disposable,yes,Verify all promotion gates before recovery,,,,,NOT VERIFIED,NOT VERIFIED,NOT VERIFIED,PENDING,
+SIM02,Inter-region partition,Disposable,yes,STOP until fenced,,,,,NOT VERIFIED,NOT VERIFIED,NOT VERIFIED,PENDING,
+SIM03,Standby lag,Disposable,yes,Assess RPO before recovery,,,,,NOT VERIFIED,NOT VERIFIED,NOT VERIFIED,PENDING,
+SIM04,WAL archive gap,Disposable,yes,Reject incomplete PITR chain,,,,,NOT VERIFIED,NOT VERIFIED,NOT VERIFIED,PENDING,
+SIM05,DR KMS outage,Disposable,yes,Fail closed and escalate,,,,,NOT VERIFIED,NOT VERIFIED,NOT VERIFIED,PENDING,
+SIM06,Stale application routing,Disposable,yes,Block old-writer paths,,,,,NOT VERIFIED,NOT VERIFIED,NOT VERIFIED,PENDING,
+SIM07,Former primary return,Disposable,yes,Quarantine and rejoin as standby,,,,,NOT VERIFIED,NOT VERIFIED,NOT VERIFIED,PENDING,
+SIM08,Regional capacity shortage,Disposable,yes,Fail SLO acceptance,,,,,NOT VERIFIED,NOT VERIFIED,NOT VERIFIED,PENDING,
+SIM09,Promotion timeout,Disposable,yes,Hold traffic and reconcile original request,,,,,NOT VERIFIED,NOT VERIFIED,NOT VERIFIED,PENDING,
+SIM10,Conflicting writer claims,Tabletop,yes,Contain both sides and preserve evidence,,,,,NOT VERIFIED,NOT VERIFIED,NOT VERIFIED,PENDING,
+SIM11,Transaction gap,Tabletop,yes,Reject integrity acceptance and investigate,,,,,NOT VERIFIED,NOT VERIFIED,NOT VERIFIED,PENDING,
+SIM12,Planned return,Disposable,yes,Recheck gates and validate reverse switchover,,,,,NOT VERIFIED,NOT VERIFIED,NOT VERIFIED,PENDING,
+SIM13,Isolated PITR,Disposable,yes,Read only at verified paused target,,,,,NOT VERIFIED,NOT VERIFIED,NOT VERIFIED,PENDING,No writer activation
