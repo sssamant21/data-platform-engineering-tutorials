@@ -19,6 +19,9 @@ Evidence location and access policy:
 | Listener exposure | Chapter 015 OS listener and interface inventory | Pending | |
 | Intended production source | Actual allowed-source path and authenticated operation | Pending | |
 | Forbidden production source | Controlled network denial with identity/path recorded | Pending | |
+| Core local audit probe | New matched PID/role/token log events, exact 42501, temporary rollback verified | Pending | |
+| Successful connection/disconnection | Fresh intended login, correlation and restoration of logging baseline | Pending | |
+| Optional pgAudit coverage (if required) | Matching installed/preloaded version, actual event classes, scoped settings and rollback | Pending | |
 | Audit event coverage | Required actors/classes/objects, success/denial and expected gaps | Pending | |
 | Delivery/retrieval | Central event correlation, ingestion lag and protected retrieval | Pending | |
 | Retention/access | Approved retention, log access and secret-exposure review | Pending | |
@@ -27,7 +30,7 @@ Evidence location and access policy:
 
 Event ledger:
 
-| Token/time | Login / execution role | Endpoint/source | Expected event | Observed local record | Observed central record | Result |
+| Token/time | Session/PID; login / execution role | Endpoint/server-visible source | Expected event and SQLSTATE | Observed local record / byte window | Observed central record | Transaction outcome / result |
 |---|---|---|---|---|---|---|
 
 Keep secret values, password verifiers, private keys and sensitive query payloads out of this report.
@@ -38,4 +41,4 @@ Accepted exceptions with owner/expiry:
 Required follow-up tests:
 Reviewer rationale:
 
-A local log, a successful readiness check or a stored certificate is insufficient to mark its corresponding end-to-end gate Pass. Not applicable requires a deployment-specific reason; it must not hide a required unexecuted test.
+For a forbidden-source test, record the authorized source, endpoint, DNS/IP, network-control decision and observed failure separately from HBA denial. A timeout alone is inconclusive. For each evidence item record the version, test time, reviewer and protected retrieval reference; do not attach raw sensitive logs. A local log, a successful readiness check or a stored certificate is insufficient to mark its corresponding end-to-end gate Pass. Not applicable requires a deployment-specific reason; it must not hide a required unexecuted test.

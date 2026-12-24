@@ -12,3 +12,8 @@ FAIL10,Old primary quarantine,yes,Former writer cannot restart writable,,NOT VER
 FAIL11,Safe rejoin,yes,Old primary rebuilt as standby,,NOT VERIFIED,
 FAIL12,Measured RPO RTO,yes,Recovery objectives met,,NOT VERIFIED,
 FAIL13,Independent signoff,yes,DBRE SRE and app owners approve,,PENDING,
+FAIL14,Stale evidence,yes,Changed identity or grant blocks progression,,NOT VERIFIED,
+FAIL15,Ambiguous promotion,yes,Timeout reconciled without duplicate promotion,,NOT VERIFIED,
+FAIL16,Divergent histories,yes,Both sides isolated and evidence preserved before reconciliation,,NOT VERIFIED,
+FAIL17,Unknown loss,yes,Unbounded exposure blocks promotion,,NOT VERIFIED,
+FAIL18,Recovery protection,yes,New timeline archive and isolated restore verified,,NOT VERIFIED,

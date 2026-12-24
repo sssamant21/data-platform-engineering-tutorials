@@ -1,6 +1,6 @@
 # Chapter 099 — PostgreSQL Enterprise Reliability Engineering and Operational Acceptance Project
 
-**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** Authored; runtime validation pending
+**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** Preflight tested on PostgreSQL 18.7. Operational acceptance pending.
 
 ## 1. Capstone objective
 
@@ -47,7 +47,7 @@ A single-host disposable lab validates workflow only; it cannot demonstrate cros
 | Observability | Tested paging, SLO dashboard, diagnostic access | Monitoring exercise |
 | Incident response | IC, timeline, escalation, mitigation, application acceptance | Incident simulation |
 | Operational automation | Read-only collection, fail-closed errors, drift checks | Collector run and negative tests |
-| Governance | Owners, runbooks, COA closure, rollback, signoff | ORR decision record |
+| Governance | Owners, runbooks, corrective action review, rollback, signoff | ORR decision record |
 
 ## 5. Project phases
 
@@ -61,7 +61,13 @@ Run approved representative traffic against a nonproduction environment. Measure
 
 ### Phase 3 — HA and recovery acceptance
 
-Verify fencing and one authoritative writer before promotion. Demonstrate controlled failover, application recovery, backup chain integrity and isolated PITR. Measure actual RPO/RTO using durable transaction markers and incident timeline; mark UNKNOWN if evidence is insufficient.
+Allow at most one writer throughout the drill. A temporary period with zero writers is safe for consistency but counts toward downtime. Before promotion, require independent confirmation that the old primary cannot accept writes or restart as writer. A failed connection alone proves neither. Stop if fencing is uncertain. After promotion verify exactly one writer, client routing, a committed application write and readback, and continued exclusion of the former primary. Rejoin it only through the approved standby rebuild or rewind procedure.
+
+Verify independent backup and WAL continuity in an isolated restore. Check markers read-only at a confirmed paused recovery target. Test writes only after recovery ends on the isolated copy, with external integrations disabled.
+
+For regional DR, compare the disruption time with the last contiguous recovered checkpoint from an independent record of acknowledged commits. Measure elapsed time from disruption to validated application restoration. Compare both durations with approved RPO and RTO, then reconcile missing, duplicate and inconsistent transactions separately. Missing timestamps, clock uncertainty that affects the verdict or incomplete reconciliation leave the affected gate UNKNOWN.
+
+For example, a verified checkpoint at 11:59:45 UTC, disruption at 12:00:00 and validated service at 12:08:00 on the same day give a 15-second recovery point gap and eight minutes of downtime. Both meet targets of 30 seconds and ten minutes. An unexplained missing critical payment still blocks acceptance.
 
 ### Phase 4 — Security and data safety
 
@@ -77,14 +83,13 @@ Aggregate all mandatory controls into [099 scorecard](../labs/acceptance/099-ent
 
 ## 6. Acceptance logic
 
-```text
-GO:
-  Every mandatory gate PASS with current evidence and independent signoff.
-CONDITIONAL GO:
-  All mandatory gates PASS; only approved noncritical gaps remain.
-NO-GO:
-  Any mandatory gate FAIL, UNKNOWN, PENDING or NOT VERIFIED.
-```
+Apply these rules in order to a frozen copy of the scorecard.
+
+1. **NO-GO** if any of REL01–REL16 is missing, duplicated or lacks a current, independently reviewed PASS. This includes FAIL, UNKNOWN, PENDING, NOT VERIFIED, stale results, scope mismatches and tabletop substitutes for required exercises. Missing approvals and unresolved critical findings also block acceptance.
+2. **CONDITIONAL GO** only if every mandatory gate passes and every remaining finding is noncritical, with documented approval, compensating control, accountable owner, due date, expiry and scheduled retest. Otherwise record NO-GO. Reopen the decision at expiry or material change.
+3. **GO** when all gates pass and no findings remain open. Close a corrective action only after independent review of repeat-test evidence.
+
+Freeze the evidence before collecting REL16 signatures. The independent reviewer must be distinct from the operator. Record the decision after signatures and repeat review if the evidence changes.
 
 If application SLO or data correctness cannot be measured, the project cannot be accepted as production ready.
 
@@ -99,21 +104,22 @@ Each gate needs a source, UTC observation time, expected result, actual result, 
 - Primary failure with ambiguous fencing: **STOP/NO-GO**.
 - Application p99 above SLO under DR load: **NO-GO**.
 - Monitoring misses backup failures: **NO-GO** until detection corrected.
-- Noncritical documentation formatting gap with approved owner: may qualify for CONDITIONAL GO.
-- COA marked complete without repeat-test evidence: remains OPEN.
+- A minor formatting issue may qualify for CONDITIONAL GO under all conditions in section 6.
+- Corrective action marked complete without repeat-test evidence: remains OPEN.
 
 ## 9. Lab and final handoff
 
 Follow [Chapter 099 lab](../labs/099-postgresql-enterprise-reliability-engineering-and-operational-acceptance-project-lab.md). The final package includes SQL evidence, a test scenario matrix, acceptance scorecard, remediation register and decision memo. Maintain an operating cadence for weekly reliability review, monthly risk closure, scheduled restore drills and periodic HA/DR exercises.
 
-**Runtime validation pending.** An authored chapter and lab do not mean the acceptance criteria have been executed.
+**Test scope** — The SQL preflight ran on a standalone PostgreSQL 18.7 instance. All service acceptance gates remain unverified.
 
 ## References
 
-- https://www.postgresql.org/docs/18/monitoring-stats.html
-- https://www.postgresql.org/docs/18/high-availability.html
-- https://www.postgresql.org/docs/18/continuous-archiving.html
-- https://www.postgresql.org/docs/18/routine-vacuuming.html
-- https://www.postgresql.org/docs/18/client-authentication.html
+- <https://www.postgresql.org/docs/18/monitoring-stats.html>
+- <https://www.postgresql.org/docs/18/high-availability.html>
+- <https://www.postgresql.org/docs/18/continuous-archiving.html>
+- <https://www.postgresql.org/docs/18/warm-standby-failover.html>
+- <https://www.postgresql.org/docs/18/runtime-config-client.html>
+- <https://www.postgresql.org/docs/18/client-authentication.html>
 
-**Next:** Chapter 100 — PostgreSQL End-to-End Production Reliability and Recovery Final Capstone.
+[Previous · 098](098-postgresql-reliability-automation-continuous-validation-and-operational-excellence.md) · [Course index](../README.md) · [Lab 099](../labs/099-postgresql-enterprise-reliability-engineering-and-operational-acceptance-project-lab.md) · [Next · 100 — PostgreSQL End-to-End Production Reliability and Recovery Final Capstone](100-postgresql-end-to-end-production-reliability-and-recovery-final-capstone.md)

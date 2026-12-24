@@ -1,3 +1,4 @@
-setting,expected_setting,scope,environment,owner,change_ticket,apply_requirement,notes
-log_min_duration_statement,1000,cluster,disposable-lab,DBRE,LAB-083,reload,Example milliseconds only; adjust to approved lab baseline
-statement_timeout,0,cluster,disposable-lab,DBRE,LAB-083,context-dependent,Example only
+node,database,login,name,expected_setting,unit,expected_source,environment,owner,change_ticket,apply_requirement,reason
+192.0.2.83:5432,ch083_lab,ch083_app,work_mem,4,MB,configuration file,disposable-lab,DBRE,LAB-083,reload,Lab memory example
+192.0.2.83:5432,ch083_lab,ch083_app,statement_timeout,2,s,configuration file,disposable-lab,DBRE,LAB-083,reload,Bound lab statements
+192.0.2.83:5432,ch083_lab,ch083_app,shared_buffers,128,MB,configuration file,disposable-lab,DBRE,LAB-083,restart,Observe only

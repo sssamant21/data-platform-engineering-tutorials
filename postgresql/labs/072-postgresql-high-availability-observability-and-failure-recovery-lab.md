@@ -2,42 +2,55 @@
 
 **PostgreSQL 18 · Disposable HA topology · Runtime pending**
 
-## 1. Environment and safety
+## 1. Prepare a safe drill
 
-Use an isolated PostgreSQL 18 HA cluster with a supported orchestrator, quorum-backed DCS, tested fencing and a lab-only proxy/application endpoint. Ensure all nodes and DCS voters are disposable. Do not stop production instances, remove production DCS voters, partition production networks or change live routing.
+Use the [Chapter 071 topology and safety checks](071-postgresql-ha-automation-leader-election-and-failover-orchestration-lab.md), isolated monitoring receiver, independent observer, tested fencing, recovery channel, backup and automatic restoration deadlines. Record the approved loss, interruption, alert delivery, freshness and free-space budgets. Without these controls perform only offline exercises and mark live gates NOT VERIFIED. Never inject faults against production.
 
-## 2. Baseline telemetry
+## 2. Collect baseline evidence
 
-On every PostgreSQL node run:
+From the postgresql tutorial directory run the [inspection SQL](sql/072-ha-observability-inspect.sql) in separate sessions for every verified direct TLS service. Set NODE_SERVICE to the appropriate monitoring profile. Require full visibility into statistics and test the role before the drill.
 
-```bash
-psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres -f postgresql/labs/sql/072-ha-observability-inspect.sql
-```
+~~~bash
+psql -X "service=${NODE_SERVICE:?}" -f labs/sql/072-ha-observability-inspect.sql
+~~~
 
-Label outputs with node, UTC time and role. Capture Patroni leader state, DCS quorum/member health, fencing status, proxy writer backend, application probe, backup freshness, WAL archive status and active alerts.
+Record UTC, node and instance start, system identity, role, timeline, expected direct peers, primary lock, quorum, fencing, routing, archive state and alert heartbeat. Compare sender reply_time and receiver last_msg_receipt_time against observed feedback cadence and clock uncertainty. On the primary, use primary_flush and the expected physical sender's flush_lsn and replay_lsn. Resample if readings are out of order or stale.
 
-## 3. Synthetic application transaction
+## 3. Practice classifying a stream
 
-Create a disposable test table on the elected leader and issue unique, idempotent test writes through the **lab-only** writer endpoint. Measure success rate, latency and read-after-write verification. Never use a production application table.
+Save this synthetic example as samples.json. Run `python3 scripts/replica_072.py samples.json` with the [offline classifier](../scripts/replica_072.py). Expect NO_REPLAY_PROGRESS+GROWING because durable receipt advances while replay stays fixed.
 
-## 4. Replica degradation
+~~~json
+{
+  "before": {"t":100,"stream":"A-B-run1-tli3","state":"streaming","primary":"0/100","flush":"0/100","replay":"0/100"},
+  "after":  {"t":110,"stream":"A-B-run1-tli3","state":"streaming","primary":"0/300","flush":"0/300","replay":"0/100"},
+  "now":112,"budget":15
+}
+~~~
 
-In the lab, stop one standby using the orchestrator-supported procedure. Observe sender/receiver state, WAL LSN lag, slot retained WAL, application behavior and alert routing. Restore standby, confirm replay catch-up and record time to recovery.
+Use integer seconds on one clock. Budget limits both the sampling interval and age of the latest observation. Change the stream label on restart, branch or upstream change. Set state to absent only after a successful complete inventory query finds no expected sender. Use unknown for failed scrapes or stale feedback. Never carry forward old values as a fresh sample. The classifier describes two observations and cannot prove the cause, application freshness or promotion eligibility.
 
-## 5. Control-plane degradation
+## 4. Verify alert delivery and recovery
 
-Stop one of three etcd voters. Confirm quorum remains and no unexpected leader change occurs. Restore the voter. In a separate fencing-verified lab, simulate quorum loss and confirm the safe outcome is no competing writable leader. If fencing cannot be independently demonstrated, mark the partition/quorum test NOT VERIFIED.
+Use the [Chapter 070 marker workflow](070-postgresql-planned-switchover-failover-and-split-brain-prevention-lab.md) through the isolated writer proxy. Capture baseline success, latency, unique IDs and fresh reads. For every case save the original observation, rule transition, notification receipt and acknowledgment, recovery evidence and resolved notification. Run one fault at a time and restore the baseline between cases.
 
-## 6. Application routing fault
+| Case | Exercise and expected evidence |
+|---|---|
+| Idle | Pause test writes. If positions align and streams stay fresh, an old replay timestamp alone must not page. |
+| Collector failure | Suppress one lab scrape source with a timed restoration. Require a missing-data alert while independent database checks stay healthy. |
+| Disconnected replica | Stop an asynchronous standby through the lab manager. Detect the missing expected sender even without lag values. Restore it before WAL or disk limits and verify replay through a fresh marker. |
+| Synchronous wait | Use the [Chapter 069 bounded drill](069-postgresql-synchronous-replication-and-commit-durability-lab.md) in a separate compatible fixture. Match the writer PID and IPC/SyncRep sample to latency. Reconcile the original ID after recovery. |
+| DCS | Follow Chapter 071 for a single voter outage and separately for lost majority. Distinguish a Raft election from a database promotion. Capture failsafe decisions and independent exclusion evidence. |
+| Routing | Remove the writer from a disposable proxy pool with timed restoration. Verify failed requests and stale session handling. Test wrong-backend detection using a synthetic mismatched route observation. Record simulated evidence separately from real routing. |
+| Primary outage | Use the controller's supported lab harness. Record restart or replacement. For a replacement verify exclusion before promotion, lock ownership, timeline ancestry, new routing and reconnection. |
+| Archive alert | Replay a synthetic archive failure into the test receiver. Verify alert routing separately from actual archive retrieval and recovery. |
 
-Configure a lab-only proxy backend mismatch or block access to the elected leader. Confirm the synthetic application probe fails, the alert fires and routing can be safely restored. Verify stale connections are drained.
+Stop traffic and escalate on suspected dual writers or uncertain exclusion. Avoid another promotion while a previous request is unresolved. Do not extend a fault to satisfy an alert persistence window. Record an unobserved transition as unverified.
 
-## 7. Primary failure and service recovery
+## 5. Close the incident
 
-Use the HA manager's supported failure injection, not an ad-hoc pg_promote. Collect the incident timeline: detection, fencing, leader election, promotion, routing, application recovery and redundancy restoration. Verify exactly one writable primary, reconcile ambiguous commit IDs and restore the former primary as a standby.
+Verify one authorized writer, sustained successful client writes and reads, reconciled transaction IDs and restored replica count. Verify managed rejoin, slots, synchronous policy and proxy pools. Restore a known backup on separate isolated storage through the new timeline to a recorded post-cutover marker. Confirm the marker and document the latest recovery point actually tested.
 
-## 8. Backup continuity and closure
+Measure detection, notification delay, service interruption and time to restored redundancy separately. Attach evidence and an owner to each [scorecard](acceptance/072-ha-observability-scorecard.csv) row. Simulations cannot satisfy live fault or recovery gates. Leave unexecuted gates pending or NOT VERIFIED.
 
-After failover, verify backup jobs, archive command health, replication slots, timeline changes and the latest restorable point. Complete [072 scorecard](../labs/acceptance/072-ha-observability-scorecard.csv), attach logs and alert evidence, and leave the lab at its baseline.
-
-**Runtime:** pending. A failed application probe or missing fencing evidence means no acceptance PASS.
+[Return to Chapter 072](../chapters/072-postgresql-high-availability-observability-and-failure-recovery.md) · [Course index](../README.md)

@@ -1,10 +1,14 @@
 \set ON_ERROR_STOP on
-SELECT pg_is_in_recovery() AS in_recovery,current_setting('server_version') AS version;
-SELECT system_identifier FROM pg_control_system();
-SELECT pg_last_wal_receive_lsn() AS receive_lsn,
- pg_last_wal_replay_lsn() AS replay_lsn,
- pg_wal_lsn_diff(pg_last_wal_receive_lsn(),pg_last_wal_replay_lsn()) AS receive_replay_gap_bytes,
- pg_last_xact_replay_timestamp() AS last_replayed_commit;
-SELECT status,latest_end_lsn,latest_end_time,sender_host,slot_name FROM pg_stat_wal_receiver;
-SELECT datname,confl_lock,confl_snapshot,confl_bufferpin,confl_deadlock
-FROM pg_stat_database_conflicts;
+-- Reuse Chapter 049's PostgreSQL 18 role, pause, receiver and timeline checks.
+\ir 049-standby.sql
+BEGIN READ ONLY;
+SET LOCAL search_path = pg_catalog;
+SET LOCAL statement_timeout = '10s';
+SELECT 1 / CASE WHEN pg_is_in_recovery() THEN 1 ELSE 0 END AS still_standby \gset
+SELECT c.datname,d.stats_reset,c.confl_tablespace,c.confl_lock,c.confl_snapshot,
+       c.confl_bufferpin,c.confl_deadlock,c.confl_active_logicalslot
+FROM pg_stat_database_conflicts c JOIN pg_stat_database d USING (datid)
+ORDER BY c.datname;
+SELECT clock_timestamp() AS finished_at,pg_last_wal_replay_lsn() AS final_sample_lsn,
+       pg_get_wal_replay_pause_state() AS final_pause_state;
+COMMIT;

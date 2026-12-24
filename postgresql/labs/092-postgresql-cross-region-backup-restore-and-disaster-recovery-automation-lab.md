@@ -10,28 +10,83 @@ Use a disposable PostgreSQL 18 cluster and isolated restore target. Never restor
 
 Run [092 recovery preflight SQL](../labs/sql/092-cross-region-recovery-preflight.sql). Record version, system identity through approved administration tooling, WAL/archive settings, slots, archiver status, backup policy, UTC time, recovery objectives and owner approvals.
 
-## 3. Base backup and archive
+Treat archive configuration flags and archiver counters as diagnostics. They cannot establish remote object durability. Use the authorized DR reader to verify actual objects. Redact addresses, object locations and identifiers before sharing.
 
-In an isolated self-managed test, configure a durable test WAL archive and use a supported backup manager or `pg_basebackup` with required replication permissions. Verify backup completion, manifest and WAL segment inventory. Record backup generation and recovery chain in [092 manifest](../labs/dr/092-backup-recovery-chain-manifest.csv).
+## 3. Establish a recoverable boundary
 
-## 4. Cross-region copy simulation
+Use a fresh disposable self-managed source with continuous archiving, no custom tablespaces and no timeline changes during this exercise. Choose a unique run suffix and replace r001 throughout. Run each statement separately with autocommit enabled and stop on errors. Restrict administrative functions to the authorized lab operator.
 
-Copy backup and WAL to a separate test storage account/bucket or failure domain. Verify checksum/inventory parity, encryption and independent restore credentials. If using a single-host simulation, mark regional-independence acceptance NOT VERIFIED.
+```sql
+CREATE TABLE public.ch092_marker (
+  marker text PRIMARY KEY, created_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+```
 
-## 5. Recovery point rehearsal
+Take a full plain-format PostgreSQL 18 base backup with streamed WAL and a manifest using the approved backup identity. Wait for successful completion before creating any markers. Record start, end, system identifier, timeline and backup ID in the [chain manifest](dr/092-backup-recovery-chain-manifest.csv). Switch segments so the target requires WAL beyond the backup.
 
-Write unique transaction markers, record UTC timestamps and select a point before a disposable test change. Restore into a **new** PostgreSQL 18 instance using the documented backup manager or PostgreSQL recovery configuration with `restore_command` and `recovery.signal`. Never overwrite original data.
+```sql
+SELECT pg_switch_wal();
+INSERT INTO public.ch092_marker(marker) VALUES ('r001_before');
+SELECT pg_create_restore_point('ch092_r001') AS target_lsn;
+INSERT INTO public.ch092_marker(marker) VALUES ('r001_after');
+SELECT marker FROM public.ch092_marker ORDER BY marker;
+SELECT pg_switch_wal();
+```
 
-## 6. Verification
+Record both acknowledged inserts, the returned LSN and the source query showing both rows. The final switch lets archiving process the segment. It does not confirm delivery.
 
-Run `pg_verifybackup` when a compatible manifest is available, then start the restored server and verify data/roles/extensions, selected transaction markers and application smoke tests. Measure restore elapsed time and recoverable transaction gap. Manifest validation alone is not sufficient.
+## 4. Verify the remote copy
+
+Wait for independent retrieval of the backup, required timeline history and contiguous WAL through the final switch. Compare object versions, sizes and integrity evidence with the protected source inventory. Fail on a missing or conflicting object. Verify decryption with the DR identity while source access is blocked. A local simulation leaves regional independence NOT VERIFIED.
+
+On the isolated host stage a fresh plain copy under a run-specific directory. Verify the untouched copy with matching PostgreSQL 18 tools before changing any configuration. For example, run the following from the private staging directory.
+
+```bash
+pg_verifybackup ./r001/base
+```
+
+Stop on a nonzero exit. Keep the verified original immutable and prepare a separate working copy. Check symlinks, configuration includes, postgresql.auto.conf, sockets, archive destinations, background workers and external jobs. Block production egress, disable outbound archiving and prevent automatic promotion. Do not reuse a source data path or allow access to production tablespaces.
+
+## 5. Recover to the named point
+
+Use the working copy only. Configure a tested restore_command that fetches the requested %f from the approved DR inventory into %p and returns success only on a complete verified copy. Return nonzero for unavailable files. Preserve recovery logs and impose an outer deadline. Create recovery.signal in the working data directory and confirm standby.signal is absent. Remove conflicting target overrides from the working configuration. For this same-timeline fixture use these settings.
+
+```conf
+hot_standby = on
+archive_mode = off
+recovery_target_timeline = 'current'
+recovery_target_name = 'ch092_r001'
+recovery_target_action = 'pause'
+```
+
+Start on an isolated endpoint. Wait for the server log naming the restore point and confirming the pause. Readiness alone is insufficient. If the server exits, unexpectedly becomes writable or misses the deadline, stop the drill and quarantine the copy.
+
+## 6. Verify the recovered state
+
+Connect directly to the verified restore endpoint and the original fixture database in a fresh session. Run the following read-only checks.
+
+```sql
+SELECT pg_is_in_recovery() AS recovering,
+       CASE WHEN pg_is_in_recovery() THEN pg_get_wal_replay_pause_state() END AS state,
+       pg_last_wal_replay_lsn() AS replay_lsn;
+SELECT count(*) AS total,
+       count(*) FILTER (WHERE marker='r001_before') AS earlier,
+       count(*) FILTER (WHERE marker='r001_after') AS later
+FROM public.ch092_marker;
+```
+
+Require recovering true, state paused and counts (1, 1, 0). Reconcile the log target, timeline and replay evidence. Both rows indicate overshoot or an incorrect endpoint. Zero rows indicate that the earlier marker is missing. Run read-only application checks and verify expected roles and extensions. Leave the server paused until controlled shutdown. Do not resume replay to conduct a write test.
+
+For example, disruption at 12:00:00 UTC with a verified recovery point at 11:59:40 gives a 20-second recovery point age. Restore from 12:01 to 12:07 takes 360 seconds. If validated application service returns at 12:09, end-to-end recovery took 540 seconds. Deliberately excluding the later fixture row demonstrates PITR precision. This alone cannot measure actual data loss or service recovery.
 
 ## 7. Failure injection
 
-On disposable copies only, simulate a missing WAL segment, denied KMS/decryption permission or incomplete archive copy. Verify that the automation fails closed, alerts, and preserves evidence; do not mark the backup usable.
+Use separate disposable copies and a fresh destination for each run. Withhold the required post-backup segment containing the restore point from a test inventory. Confirm no alternate cache or source stream can supply it. Base verification can still pass. Require a blocked restore, an alert and no writable service. Repeat with a test identity denied decryption. Preserve redacted evidence and never change production keys or source objects.
 
 ## 8. Runbook and acceptance
 
-Complete [092 restore runbook](../labs/dr/092-isolated-restore-automation-runbook.md) and [092 scorecard](../labs/acceptance/092-cross-region-recovery-scorecard.csv). Promotion and application cutover are tabletop-only unless independent fencing is tested in an approved isolated topology.
+Complete the [restore runbook](dr/092-isolated-restore-automation-runbook.md) and [scorecard](acceptance/092-cross-region-recovery-scorecard.csv). Keep write acceptance, fencing, application cutover and service RTO unverified unless separately exercised under Chapter 091 controls.
 
-**Runtime:** pending.
+**Runtime pending.**
+
+[Return to Chapter 092](../chapters/092-postgresql-cross-region-backup-restore-and-disaster-recovery-automation.md) · [Course index](../README.md)

@@ -1,0 +1,112 @@
+{
+  "run": "synthetic-050",
+  "kind": "tabletop",
+  "ha": {
+    "rpo_limit_s": 300,
+    "rto_limit_s": 900,
+    "disruption": "2026-12-01T10:00:00Z",
+    "detected": "2026-12-01T10:03:00Z",
+    "fenced": "2026-12-01T10:06:00Z",
+    "promoted": "2026-12-01T10:08:00Z",
+    "recovered_through": "2026-12-01T09:58:00Z",
+    "reopened": "2026-12-01T10:16:00Z"
+  },
+  "pitr": {
+    "rpo_limit_s": 300,
+    "rto_limit_s": 3600,
+    "disruption": "2026-12-02T10:00:00Z",
+    "detected": "2026-12-02T10:02:00Z",
+    "recovered_through": "2026-12-02T09:57:00Z",
+    "reopened": null
+  },
+  "checks": {
+    "manifest": {
+      "result": "pass",
+      "ref": "example-manifest"
+    },
+    "wal_chain": {
+      "result": "pass",
+      "ref": "example-wal_chain"
+    },
+    "isolated": {
+      "result": "pass",
+      "ref": "example-isolated"
+    },
+    "named_target": {
+      "result": "pass",
+      "ref": "example-named_target"
+    },
+    "orders_checked": {
+      "result": "pass",
+      "ref": "example-orders_checked"
+    },
+    "late_order_reviewed": {
+      "result": "pass",
+      "ref": "example-late_order_reviewed"
+    },
+    "independent_fence": {
+      "result": "pass",
+      "ref": "example-independent_fence"
+    },
+    "single_writer": {
+      "result": "pass",
+      "ref": "example-single_writer"
+    },
+    "candidate_review": {
+      "result": "pass",
+      "ref": "example-candidate_review"
+    },
+    "approval": {
+      "result": "pass",
+      "ref": "example-approval"
+    },
+    "promotion": {
+      "result": "pass",
+      "ref": "example-promotion"
+    },
+    "application_probe": {
+      "result": "pass",
+      "ref": "example-application_probe"
+    },
+    "branch_verified": {
+      "result": "pass",
+      "ref": "example-branch_verified"
+    },
+    "streaming": {
+      "result": "pass",
+      "ref": "example-streaming"
+    },
+    "probe_replayed": {
+      "result": "pass",
+      "ref": "example-probe_replayed"
+    },
+    "ha_ledger": {
+      "result": "pass",
+      "ref": "example-ha_ledger"
+    },
+    "pitr_ledger": {
+      "result": "pass",
+      "ref": "example-pitr_ledger"
+    },
+    "ha_service": {
+      "result": "pass",
+      "ref": "example-ha_service"
+    },
+    "pitr_service": {
+      "result": "pending",
+      "ref": null
+    },
+    "alerts": {
+      "result": "pass",
+      "ref": "example-alerts"
+    },
+    "runbooks": {
+      "result": "pass",
+      "ref": "example-runbooks"
+    },
+    "audit_review": {
+      "result": "pass",
+      "ref": "example-audit_review"
+    }
+  }
+}

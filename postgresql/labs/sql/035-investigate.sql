@@ -1,28 +1,58 @@
 \set ON_ERROR_STOP on
-\timing on
-\echo '1. Baseline'
-SELECT current_database(), now() AS observed_at;
-SELECT stats_reset FROM pg_stat_database WHERE datname=current_database();
-SELECT relname, n_live_tup, n_dead_tup, last_vacuum, last_autovacuum FROM pg_stat_user_tables WHERE relid='ch035.events'::regclass;
-SELECT pg_relation_size('ch035.events'::regclass) AS heap_bytes, pg_indexes_size('ch035.events'::regclass) AS indexes_bytes;
-\echo '2. Autovacuum settings and lab-only per-table override'
-SELECT name,setting,unit,source FROM pg_settings WHERE name IN ('autovacuum','autovacuum_vacuum_threshold','autovacuum_vacuum_scale_factor','autovacuum_freeze_max_age') ORDER BY name;
+CREATE TEMP VIEW lab_guard AS
+SELECT EXISTS (SELECT FROM pg_namespace n JOIN pg_class t ON t.relnamespace=n.oid
+ WHERE n.oid=:ns AND n.nspname='ch035' AND t.oid=:tbl AND t.relname='events'
+ AND n.nspowner=current_user::regrole AND t.relowner=current_user::regrole
+ AND t.relkind='r' AND t.relpersistence='p' AND pg_backend_pid()=:worker
+ AND obj_description(n.oid,'pg_namespace')=:'tag' AND obj_description(t.oid,'pg_class')=:'tag')
+ AND (SELECT count(*)=3 AND bool_and(i.indisvalid AND i.indisready AND i.indislive
+ AND c.relnamespace=:ns AND c.relowner=current_user::regrole AND c.relkind='i'
+ AND ((c.oid=:pk AND c.relname='events_pkey' AND i.indisprimary)
+ OR (c.oid=:cust AND c.relname='events_customer_idx' AND i.indkey::text='2')
+ OR (c.oid=:status_oid AND c.relname='events_status_idx' AND i.indkey::text='3')))
+ FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid WHERE i.indrelid=:tbl) AS ok;
+CREATE TEMP VIEW lab_sample AS
+SELECT json_build_object(
+ 'tag',:'tag','pid',pg_backend_pid(),'start',extract(epoch FROM pg_postmaster_start_time()),
+ 'db',d.datid::bigint,'table_oid',c.oid::bigint,'at',extract(epoch FROM statement_timestamp()),
+ 'reset',d.stats_reset,'guard',g.ok,'options',c.reloptions,'estimate',c.reltuples,
+ 'heap',pg_relation_size(c.oid),'indexes',pg_indexes_size(c.oid),
+ 'db_xid',age(b.datfrozenxid),'db_mxid',mxid_age(b.datminmxid),
+ 'table_xid',age(c.relfrozenxid),'table_mxid',mxid_age(c.relminmxid),
+ 'live',s.n_live_tup,'dead',s.n_dead_tup,'updates',s.n_tup_upd,'hot',s.n_tup_hot_upd,
+ 'deletes',s.n_tup_del,'vacuum',s.last_vacuum,'autovacuum',s.last_autovacuum,
+ 'manual_count',s.vacuum_count,'auto_count',s.autovacuum_count,'analyze',s.last_analyze,
+ 'truth',(SELECT json_build_array(count(*),count(*) FILTER(WHERE status='open'),
+  count(*) FILTER(WHERE status='updated' AND length(payload)=97),
+  count(*) FILTER(WHERE id BETWEEN 20001 AND 30000)) FROM ch035.events),
+ 'oldest',(SELECT json_build_array(a.pid,a.backend_start,a.xact_start,a.backend_xmin::text)
+  FROM pg_stat_activity a WHERE a.datid=d.datid AND a.pid<>pg_backend_pid()
+  AND a.xact_start IS NOT NULL ORDER BY a.xact_start LIMIT 1)) AS sample
+FROM pg_class c JOIN pg_stat_user_tables s ON s.relid=c.oid
+CROSS JOIN pg_temp.lab_guard g CROSS JOIN pg_stat_database d
+JOIN pg_database b ON b.oid=d.datid WHERE c.oid=:tbl AND d.datname=current_database();
+\echo settings
+SELECT json_object_agg(name,setting) FROM pg_settings WHERE name IN
+ ('track_counts','autovacuum','autovacuum_vacuum_threshold','autovacuum_vacuum_scale_factor',
+ 'autovacuum_vacuum_max_threshold','autovacuum_vacuum_insert_threshold',
+ 'autovacuum_vacuum_insert_scale_factor','autovacuum_analyze_threshold',
+ 'autovacuum_analyze_scale_factor','autovacuum_freeze_max_age','autovacuum_multixact_freeze_max_age');
+\echo baseline
+SELECT sample FROM pg_temp.lab_sample;
+SELECT 1 / CASE WHEN ok THEN 1 ELSE 0 END AS target_ok FROM pg_temp.lab_guard \gset
 ALTER TABLE ch035.events SET (autovacuum_vacuum_scale_factor=0.02, autovacuum_vacuum_threshold=1000);
-SELECT reloptions FROM pg_class WHERE oid='ch035.events'::regclass;
-\echo '3. Bounded churn'
-UPDATE ch035.events SET status='updated', payload=payload || 'x' WHERE id BETWEEN 1 AND 20000;
+\echo tuned
+SELECT sample FROM pg_temp.lab_sample;
+BEGIN;
+UPDATE ch035.events SET status='updated',payload=payload||'x' WHERE id BETWEEN 1 AND 20000;
 DELETE FROM ch035.events WHERE id BETWEEN 20001 AND 30000;
-SELECT pg_stat_clear_snapshot();
-SELECT relname,n_live_tup,n_dead_tup,n_tup_upd,n_tup_hot_upd FROM pg_stat_user_tables WHERE relid='ch035.events'::regclass;
-\echo '4. VACUUM progress snapshot (may be empty)'
-SELECT pid, phase, heap_blks_total, heap_blks_scanned, index_vacuum_count FROM pg_stat_progress_vacuum WHERE relid='ch035.events'::regclass;
-\echo '5. Targeted maintenance'
-VACUUM (VERBOSE, ANALYZE, INDEX_CLEANUP AUTO) ch035.events;
-SELECT pg_stat_clear_snapshot();
-SELECT relname,n_live_tup,n_dead_tup,last_vacuum,last_autovacuum FROM pg_stat_user_tables WHERE relid='ch035.events'::regclass;
-SELECT pg_relation_size('ch035.events'::regclass) AS heap_bytes, pg_indexes_size('ch035.events'::regclass) AS indexes_bytes;
-\echo '6. Transaction age and lab setting rollback'
-SELECT datname,age(datfrozenxid) AS xid_age,mxid_age(datminmxid) AS multixact_age FROM pg_database WHERE datname=current_database();
-SELECT age(relfrozenxid) AS table_xid_age,mxid_age(relminmxid) AS table_multixact_age FROM pg_class WHERE oid='ch035.events'::regclass;
+COMMIT;
+\echo churn
+SELECT sample FROM pg_temp.lab_sample;
+SELECT 1 / CASE WHEN ok THEN 1 ELSE 0 END AS vacuum_ok FROM pg_temp.lab_guard \gset
+VACUUM (VERBOSE, ANALYZE, INDEX_CLEANUP AUTO, TRUNCATE FALSE) ch035.events;
+\echo vacuumed
+SELECT sample FROM pg_temp.lab_sample;
 ALTER TABLE ch035.events RESET (autovacuum_vacuum_scale_factor, autovacuum_vacuum_threshold);
-SELECT reloptions FROM pg_class WHERE oid='ch035.events'::regclass;
+\echo restored
+SELECT sample FROM pg_temp.lab_sample;

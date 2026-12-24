@@ -1,6 +1,6 @@
 # Chapter 098 — PostgreSQL Reliability Automation, Continuous Validation and Operational Excellence
 
-**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** Authored; runtime validation pending
+**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** Linux collector tested. Operational acceptance pending
 
 ## 1. Mission
 
@@ -10,13 +10,14 @@ Build a safe, repeatable PostgreSQL reliability validation system that collects 
 
 ## 2. Reliability control loop
 
-```text
-Service inventory -> scheduled evidence collection -> evaluate gates
-        ^                                         |
-        |                                    PASS / WARN / FAIL / UNKNOWN
-        |                                         |
-        +---- independent review <- corrective actions <- alert/owner
-```
+| State | Criteria | Response |
+|---|---|---|
+| PASS | Current, complete evidence satisfies the approved control | Retain the result until expiry or a material change |
+| WARN | Evidence shows a defined warning threshold crossed | Notify the owner and investigate the trend |
+| FAIL | A measured requirement is breached | Escalate and preserve evidence |
+| UNKNOWN | Evidence is absent, stale, incomplete or from the wrong endpoint | Alert on the evidence gap and block dependent approval |
+
+A collector failure and a service failure are distinct. A missed run fails the collection requirement and leaves current service health unknown. Keep prior confirmed breaches open until resolved.
 
 Each control needs an owner, collection frequency, target, evidence location, last verified time and escalation. Treat missing metrics as UNKNOWN rather than PASS.
 
@@ -37,36 +38,40 @@ Each control needs an owner, collection frequency, target, evidence location, la
 
 - **Read-only by default:** SQL uses catalog/statistics views and no mutation.
 - **Least privilege:** monitoring identity has only necessary permissions; use approved `pg_monitor` where required.
-- **Timeouts:** `PGOPTIONS` sets statement and lock timeouts before connecting; automation has bounded execution.
+- **Timeouts:** `PGOPTIONS` sets statement and lock timeouts before connecting; the runner also sets a connection timeout and limits the process wait.
 - **Idempotency:** reruns create new timestamped evidence, not conflicting database changes.
 - **Separation:** evidence collector cannot approve or execute production failover.
 - **Failure transparency:** nonzero exit, missing output, stale evidence and authentication errors are FAIL/UNKNOWN, never silent success.
 - **Data minimization:** do not store query literals, secrets, connection strings or PII in published artifacts.
-- **Environment allowlist:** explicitly specify target database; production runs require existing authorization.
+- **Environment allowlist** — enforce approved endpoint, database, identity and network access in the job configuration. The script checks inputs but cannot establish authorization.
 - **Retention:** store evidence securely with audit controls and expiry policy.
 
 ## 5. Read-only SQL controls
 
 Run [098 reliability validation SQL](../labs/sql/098-reliability-validation.sql) against PostgreSQL 18. It samples database health, activity, autovacuum, replication, slots and archive. Interpret counters using `stats_reset` and multiple time samples; a single snapshot cannot establish rates or SLO compliance.
 
+A non-superuser login can still have powerful memberships. Review inherited grants and effective permissions separately. A successful collection may have restricted visibility or empty views. Check the expected role and replication topology before evaluating stream health. Never interpret a missing receiver as zero lag. Separate server restarts and statistics resets before computing counter deltas. The ssl setting alone cannot establish connection encryption.
+
 Not all metrics are available from SQL. Integrate application telemetry, cloud host metrics, backup/restore tool logs, IAM/KMS probes and independent regional monitoring.
 
 ## 6. PowerShell evidence runner
 
-Use [098 PowerShell runner](../labs/scripts/098-run-reliability-validation.ps1) on Windows/PowerShell with `psql` on PATH. It requires explicit target connection, validates prerequisites, applies connection/statement timeouts, executes read-only SQL and writes timestamped evidence with exit code. Credentials should come from approved environment/secret manager or `pgpass`; never embed passwords in scripts.
-
-Example:
+Use the [PowerShell runner](../labs/scripts/098-run-reliability-validation.ps1) as a child process with trusted PostgreSQL 18 client tools on PATH. Provision a private output directory first. Use a restricted passfile or approved secret provider. This example assumes a verified local lab and runs from the repository root.
 
 ```powershell
 $env:PGHOST = "127.0.0.1"
 $env:PGPORT = "5432"
 $env:PGDATABASE = "postgres"
 $env:PGUSER = "monitor"
-# Provide credentials through approved secret handling.
-.\postgresql\labs\scripts\098-run-reliability-validation.ps1 -SqlPath ".\postgresql\labs\sql\098-reliability-validation.sql" -OutputDirectory ".\evidence\pg098"
+pwsh -NoProfile -NonInteractive -File ./postgresql/labs/scripts/098-run-reliability-validation.ps1 -SqlPath ./postgresql/labs/sql/098-reliability-validation.sql -OutputDirectory ./evidence/pg098
+if ($LASTEXITCODE -ne 0) { throw "Collection failed. Health UNKNOWN." }
 ```
 
-The runner does not evaluate all enterprise readiness gates; it is an evidence collection component, not a certification engine.
+The runner requires one explicit host, numeric port, simple database name and login. It rejects PGSERVICE and PGHOSTADDR overrides. For remote deployments enforce certificate and hostname validation on the intended endpoint. The process uses a five-second connection timeout, 15-second statement timeout, three-second lock timeout and a 60-second wait for psql after sending the script. Configure a separate scheduler deadline for the entire job including startup and filesystem operations.
+
+The runner reads the SQL once, normalizes CRLF to LF, verifies its UTF-8 SHA-256 digest and sends the same text to psql. Review SQL and the pinned digest together when making changes. Protect the runner itself through code review and deployment access controls. A read-only transaction alone does not constrain arbitrary psql client commands.
+
+Only a zero exit and a nonempty report bracketed by both expected markers permit a final file. The runner writes a unique partial file and renames it within the directory. Ignore partial files and investigate abandoned ones. Raw client errors are excluded from reports. Use restricted server logs and the reported failure stage for investigation. Evidence includes operational identifiers and must remain private.
 
 ## 7. CI/CD and scheduling
 
@@ -96,13 +101,17 @@ Feed incident and RCA corrective actions into automated checks. For each action 
 
 Use [Chapter 098 lab](../labs/098-postgresql-reliability-automation-continuous-validation-and-operational-excellence-lab.md), [SQL checks](../labs/sql/098-reliability-validation.sql), [PowerShell runner](../labs/scripts/098-run-reliability-validation.ps1), [validation schedule](../labs/automation/098-reliability-validation-schedule.csv) and [acceptance scorecard](../labs/acceptance/098-reliability-automation-scorecard.csv).
 
-**PASS:** collector runs safely with evidence, errors fail closed, owners and alerts are defined, restore/DR validation is independently verified, and corrective actions are regression-tested. Runtime validation pending.
+**PASS:** collector runs safely with evidence, errors fail closed, owners and alerts are defined, restore/DR validation is independently verified, and corrective actions are regression-tested. Linux collector tested. Windows and operational acceptance pending.
 
 ## References
 
-- https://www.postgresql.org/docs/18/monitoring-stats.html
-- https://www.postgresql.org/docs/18/runtime-config-client.html
-- https://www.postgresql.org/docs/18/continuous-archiving.html
-- https://www.postgresql.org/docs/18/high-availability.html
+- <https://www.postgresql.org/docs/18/app-psql.html>
+- <https://www.postgresql.org/docs/18/libpq-envars.html>
+- <https://www.postgresql.org/docs/18/libpq-ssl.html>
 
-**Next:** Chapter 099 — PostgreSQL Enterprise Reliability Engineering and Operational Acceptance Project.
+- <https://www.postgresql.org/docs/18/monitoring-stats.html>
+- <https://www.postgresql.org/docs/18/runtime-config-client.html>
+- <https://www.postgresql.org/docs/18/continuous-archiving.html>
+- <https://www.postgresql.org/docs/18/high-availability.html>
+
+[Previous · 097](097-postgresql-production-incident-simulation-root-cause-analysis-and-corrective-actions.md) · [Course index](../README.md) · [Lab 098](../labs/098-postgresql-reliability-automation-continuous-validation-and-operational-excellence-lab.md) · [Next · 099 — PostgreSQL Enterprise Reliability Engineering and Operational Acceptance Project](099-postgresql-enterprise-reliability-engineering-and-operational-acceptance-project.md)

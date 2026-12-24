@@ -1,0 +1,239 @@
+rule_files:
+- 059-alerts.example.yml
+evaluation_interval: 1m
+tests:
+- name: persistent then clear
+  interval: 1m
+  input_series:
+  - series: up{environment="lab",cluster="pg",instance="p1",job="pgbouncer"}
+    values: 1 1 1 1 1 1 1 1
+  - series: ch059_expected_pool{environment="lab",cluster="pg",instance="p1",database="app",user="a"}
+    values: 1 1 1 1 1 1 1 1
+  - series: pgbouncer_pools_cl_waiting{environment="lab",cluster="pg",instance="p1",job="pgbouncer",database="app",user="a"}
+    values: 1 1 1 1 1 1 0 0
+  alert_rule_test:
+  - eval_time: 4m
+    alertname: PoolQueuePersistent
+    exp_alerts: []
+  - eval_time: 5m
+    alertname: PoolQueuePersistent
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+        environment: lab
+        cluster: pg
+        instance: p1
+        database: app
+        user: a
+      exp_annotations:
+        summary: Inspect pool waits, transaction ages and application latency
+  - eval_time: 6m
+    alertname: PoolQueuePersistent
+    exp_alerts: []
+  - eval_time: 5m
+    alertname: PoolQueueMetricMissing
+    exp_alerts: []
+- name: one spike
+  interval: 1m
+  input_series:
+  - series: up{environment="lab",cluster="pg",instance="p1",job="pgbouncer"}
+    values: 1 1 1 1 1 1 1 1
+  - series: ch059_expected_pool{environment="lab",cluster="pg",instance="p1",database="app",user="a"}
+    values: 1 1 1 1 1 1 1 1
+  - series: pgbouncer_pools_cl_waiting{environment="lab",cluster="pg",instance="p1",job="pgbouncer",database="app",user="a"}
+    values: 0 1 0 0 0 0 0 0
+  alert_rule_test:
+  - eval_time: 6m
+    alertname: PoolQueuePersistent
+    exp_alerts: []
+- name: alternating users
+  interval: 1m
+  input_series:
+  - series: up{environment="lab",cluster="pg",instance="p1",job="pgbouncer"}
+    values: 1 1 1 1 1 1 1 1
+  - series: ch059_expected_pool{environment="lab",cluster="pg",instance="p1",database="app",user="a"}
+    values: 1 1 1 1 1 1 1 1
+  - series: ch059_expected_pool{environment="lab",cluster="pg",instance="p1",database="app",user="b"}
+    values: 1 1 1 1 1 1 1 1
+  - series: pgbouncer_pools_cl_waiting{environment="lab",cluster="pg",instance="p1",job="pgbouncer",database="app",user="a"}
+    values: 1 1 1 0 0 0 0 0
+  - series: pgbouncer_pools_cl_waiting{environment="lab",cluster="pg",instance="p1",job="pgbouncer",database="app",user="b"}
+    values: 0 0 0 1 1 1 1 1
+  alert_rule_test:
+  - eval_time: 5m
+    alertname: PoolQueuePersistent
+    exp_alerts: []
+  - eval_time: 7m
+    alertname: PoolQueuePersistent
+    exp_alerts: []
+- name: failed scrape with stale positive gauge
+  interval: 1m
+  input_series:
+  - series: ch059_expected_pool{environment="lab",cluster="pg",instance="p1",database="app",user="a"}
+    values: 1 1 1 1 1 1 1 1
+  - series: up{environment="lab",cluster="pg",instance="p1",job="pgbouncer"}
+    values: 0 0 0 0 0 0 0 0
+  - series: pgbouncer_pools_cl_waiting{environment="lab",cluster="pg",instance="p1",job="pgbouncer",database="app",user="a"}
+    values: 1 1 1 1 1 1 1 1
+  alert_rule_test:
+  - eval_time: 2m
+    alertname: PoolTargetUnavailable
+    exp_alerts: []
+  - eval_time: 3m
+    alertname: PoolTargetUnavailable
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+        environment: lab
+        cluster: pg
+        instance: p1
+      exp_annotations:
+        summary: Check target discovery, exporter health and credentials
+  - eval_time: 5m
+    alertname: PoolQueuePersistent
+    exp_alerts: []
+  - eval_time: 5m
+    alertname: PoolQueueMetricMissing
+    exp_alerts: []
+- name: target removed
+  interval: 1m
+  input_series:
+  - series: ch059_expected_pool{environment="lab",cluster="pg",instance="p1",database="app",user="a"}
+    values: 1 1 1 1 1 1 1 1
+  - series: up{environment="lab",cluster="pg",instance="p1",job="pgbouncer"}
+    values: 1 stale _ _ _ _ _ _
+  alert_rule_test:
+  - eval_time: 3m
+    alertname: PoolTargetUnavailable
+    exp_alerts: []
+  - eval_time: 4m
+    alertname: PoolTargetUnavailable
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+        environment: lab
+        cluster: pg
+        instance: p1
+      exp_annotations:
+        summary: Check target discovery, exporter health and credentials
+- name: one missing pool
+  interval: 1m
+  input_series:
+  - series: up{environment="lab",cluster="pg",instance="p1",job="pgbouncer"}
+    values: 1 1 1 1 1 1 1 1
+  - series: ch059_expected_pool{environment="lab",cluster="pg",instance="p1",database="app",user="a"}
+    values: 1 1 1 1 1 1 1 1
+  - series: pgbouncer_pools_cl_waiting{environment="lab",cluster="pg",instance="p1",job="pgbouncer",database="app",user="a"}
+    values: 0 0 0 0 0 0 0 0
+  - series: ch059_expected_pool{environment="lab",cluster="pg",instance="p1",database="app",user="b"}
+    values: 1 1 1 1 1 1 1 1
+  alert_rule_test:
+  - eval_time: 2m
+    alertname: PoolQueueMetricMissing
+    exp_alerts: []
+  - eval_time: 3m
+    alertname: PoolQueueMetricMissing
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+        environment: lab
+        cluster: pg
+        instance: p1
+        database: app
+        user: b
+      exp_annotations:
+        summary: Compare pool inventory, SHOW POOLS and exported labels
+  - eval_time: 3m
+    alertname: PoolTargetUnavailable
+    exp_alerts: []
+- name: metric disappears then returns
+  interval: 1m
+  input_series:
+  - series: up{environment="lab",cluster="pg",instance="p1",job="pgbouncer"}
+    values: 1 1 1 1 1 1 1 1
+  - series: ch059_expected_pool{environment="lab",cluster="pg",instance="p1",database="app",user="a"}
+    values: 1 1 1 1 1 1 1 1
+  - series: pgbouncer_pools_cl_waiting{environment="lab",cluster="pg",instance="p1",job="pgbouncer",database="app",user="a"}
+    values: 1 stale _ _ _ 1 1 1
+  alert_rule_test:
+  - eval_time: 4m
+    alertname: PoolQueueMetricMissing
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+        environment: lab
+        cluster: pg
+        instance: p1
+        database: app
+        user: a
+      exp_annotations:
+        summary: Compare pool inventory, SHOW POOLS and exported labels
+  - eval_time: 5m
+    alertname: PoolQueueMetricMissing
+    exp_alerts: []
+  - eval_time: 6m
+    alertname: PoolQueuePersistent
+    exp_alerts: []
+- name: no inventory
+  interval: 1m
+  input_series:
+  - series: up{environment="lab",cluster="pg",instance="p1",job="pgbouncer"}
+    values: 1 1 1 1 1 1 1 1
+  - series: pgbouncer_pools_cl_waiting{environment="lab",cluster="pg",instance="p1",job="pgbouncer",database="app",user="a"}
+    values: 0 0 0 0 0 0 0 0
+  alert_rule_test:
+  - eval_time: 3m
+    alertname: PoolInventoryAbsent
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+      exp_annotations:
+        summary: Restore independent pool inventory before interpreting missing pools
+- name: scrape recovers
+  interval: 1m
+  input_series:
+  - series: ch059_expected_pool{environment="lab",cluster="pg",instance="p1",database="app",user="a"}
+    values: 1 1 1 1 1 1 1 1
+  - series: pgbouncer_pools_cl_waiting{environment="lab",cluster="pg",instance="p1",job="pgbouncer",database="app",user="a"}
+    values: 0 0 0 0 0 0 0 0
+  - series: up{environment="lab",cluster="pg",instance="p1",job="pgbouncer"}
+    values: 0 0 0 0 1 1 1 1
+  alert_rule_test:
+  - eval_time: 3m
+    alertname: PoolTargetUnavailable
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+        environment: lab
+        cluster: pg
+        instance: p1
+      exp_annotations:
+        summary: Check target discovery, exporter health and credentials
+  - eval_time: 4m
+    alertname: PoolTargetUnavailable
+    exp_alerts: []
+  - eval_time: 4m
+    alertname: PoolQueueMetricMissing
+    exp_alerts: []
+- name: zero queue
+  interval: 1m
+  input_series:
+  - series: up{environment="lab",cluster="pg",instance="p1",job="pgbouncer"}
+    values: 1 1 1 1 1 1 1 1
+  - series: ch059_expected_pool{environment="lab",cluster="pg",instance="p1",database="app",user="a"}
+    values: 1 1 1 1 1 1 1 1
+  - series: pgbouncer_pools_cl_waiting{environment="lab",cluster="pg",instance="p1",job="pgbouncer",database="app",user="a"}
+    values: 0 0 0 0 0 0 0 0
+  alert_rule_test:
+  - eval_time: 6m
+    alertname: PoolQueuePersistent
+    exp_alerts: []
+  - eval_time: 6m
+    alertname: PoolTargetUnavailable
+    exp_alerts: []
+  - eval_time: 6m
+    alertname: PoolQueueMetricMissing
+    exp_alerts: []
+  - eval_time: 6m
+    alertname: PoolInventoryAbsent
+    exp_alerts: []

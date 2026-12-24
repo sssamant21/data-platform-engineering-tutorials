@@ -1,5 +1,5 @@
 -- PG18 read-only observer, preferably lab_observer with pg_monitor.
--- Scope: Chapter 017 fixtures and two actor labels; no session query text.
+-- Execute through 017-isolation-lab.py observe. Scope: tagged fixture/actors; no query text.
 \set ON_ERROR_STOP on
 BEGIN READ ONLY;
 SET LOCAL statement_timeout='5s';
@@ -15,11 +15,11 @@ SELECT pid,application_name,state,backend_xid,backend_xmin,
        wait_event_type,wait_event,clock_timestamp()-xact_start AS transaction_age,
        pg_blocking_pids(pid) AS blocking_pids
 FROM pg_stat_activity
-WHERE datname=current_database() AND application_name IN ('chapter017-A','chapter017-B')
+WHERE datname=current_database() AND application_name IN (:'lab_token' || '-a', :'lab_token' || '-b') AND usename='lab_app'
 ORDER BY application_name,pid;
 SELECT pid,locktype,mode,granted,relation::regclass AS relation,page,tuple
 FROM pg_locks WHERE pid IN
  (SELECT pid FROM pg_stat_activity WHERE datname=current_database()
-  AND application_name IN ('chapter017-A','chapter017-B'))
+  AND application_name IN (:'lab_token' || '-a', :'lab_token' || '-b') AND usename='lab_app')
 ORDER BY pid,locktype,mode;
 COMMIT;

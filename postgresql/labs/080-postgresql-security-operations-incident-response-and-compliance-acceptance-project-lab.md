@@ -1,41 +1,75 @@
-# Chapter 080 — Security Operations, Incident Response and Compliance Acceptance Lab
+# Chapter 080 — Security Operations and Incident Response Acceptance Lab
 
-**PostgreSQL 18 · Disposable security capstone · Runtime pending**
+**PostgreSQL 18 · Disposable fixtures · Runtime pending**
 
-## 1. Prerequisites and safety
+## 1. Prepare the assessment
 
-Use an isolated PostgreSQL 18 cluster and lab identities from Chapters 076–079, or equivalent fresh disposable fixtures. Enable an approved log collector and separate redacted evidence storage. Assign incident commander, DBRE, security, application and evidence recorder roles. Do not test credential compromise, privilege changes or TLS downgrade on production.
+Use independent, fresh fixtures for Chapters 076–079. Several exercises own their own schema, login and cleanup lifecycle. Run this chapter's checks before each fixture is retired. Use synthetic data, restricted log collection and a separate evidence store. Record versions, scope, authorization, owners, clock uncertainty, response deadlines, rollback, independent administration and recovery targets. Never inject faults into production.
 
-## 2. Preflight
+From the postgresql tutorial directory run [inspection SQL](sql/080-security-incident-inspect.sql) in a fresh authorized session per fixture before and after each case. Set ADMIN_SERVICE to a verified direct TLS service. Require appropriate access to HBA and monitoring views. A provider restriction leaves a gap that requires equivalent external evidence.
 
-Record system inventory, incident contacts, approved RPO/RTO, secret/certificate rotation procedure, backup decryption/restore plan and change rollback. Run [080 read-only SQL](../labs/sql/080-security-incident-inspect.sql) as an authorized administrator. Capture UTC baseline and role membership.
+~~~bash
+psql -X "service=${ADMIN_SERVICE:?}" -f labs/sql/080-security-incident-inspect.sql
+~~~
 
-## 3. Scenario A — Failed authentication
+Restrict raw output. HBA inventory reflects files on disk. Confirm active behavior with fresh sessions. This script reports policy metadata only. Review full expressions securely in Chapter 078. Capture UTC time, database and instance identity with each snapshot.
 
-From a lab-only client, attempt login with an incorrect secret. Confirm PostgreSQL logs and central collector capture timestamp, source and role without exposing the attempted password. Verify authorized application connections continue to succeed.
+## 2. Authentication and privilege incidents
 
-## 4. Scenario B — Privilege drift
+**A — Authentication.** Use the [Chapter 077 controls](077-postgresql-authentication-pg-hba-conf-tls-and-connection-security-lab.md) to correlate one rejected disposable login and a successful authorized connection with the receiver. Check the actual rejection reason and independently confirm that no secret reached the evidence pack. Use synthetic alert inputs for a repeated-failure scenario.
 
-In the disposable lab only, use an approved admin to grant an unnecessary privilege to a test identity. Detect the drift via role/ACL inspection, preserve before/after evidence and revoke the lab-only grant. Verify application CRUD remains functional and prohibited DDL remains denied.
+**B — Privilege drift.** Use the empty administrator-owned app.other_creator control table in the [Chapter 076 fixture](076-postgresql-security-architecture-roles-and-privileges-lab.md). Verify the dedicated analyst has schema access, control_read false and expected_read true. Confirm no existing direct SELECT grant. Stop if these conditions differ. Use the verified ch076_lab administrator with a second recovery session. Apply only this approved test change.
 
-## 5. Scenario C — Tenant isolation
+~~~sql
+GRANT SELECT ON app.other_creator TO ch076_analyst_login;
+~~~
 
-Connect independently as two nonprivileged tenant roles. Attempt cross-tenant SELECT, INSERT, UPDATE and DELETE against the Chapter 078 fixture. Verify denials and audit events. If any cross-tenant data is exposed, mark FAIL, stop and preserve evidence.
+Capture the drift alert and rerun inspection. Require control_read true. Immediately restore the original grant state even if detection fails.
 
-## 6. Scenario D — Secret and TLS recovery
+~~~sql
+REVOKE SELECT ON app.other_creator FROM ch076_analyst_login;
+~~~
 
-Rotate a disposable credential through a controlled channel, validate new connections and rejection of the old secret. Test `sslmode=verify-full` with trusted and untrusted certificates. Never disable production TLS to test an insecure path.
+Require control_read false again. Run fresh analyst and application login tests from Chapter 076. Verify expected denials and permitted CRUD. Investigate any surviving access path and keep the fixture isolated.
 
-## 7. Scenario E — Audit collector outage
+## 3. Tenant isolation and credential containment
 
-Simulate a lab-only collector interruption, confirm an alert, restore delivery and identify any evidence gap. Record detection-to-recovery time and whether events were buffered or lost.
+**C — Isolation.** Run both independent [Chapter 078 login tests](078-postgresql-row-level-security-data-protection-and-audit-controls-lab.md). Each tenant sees its sole seed and modifies its own probe. Targeting hidden rows with UPDATE or DELETE must affect zero rows. A cross-tenant INSERT or reassignment must produce 42501 for the intended policy reason. Verify column denial separately. Stop and mark FAIL on cross-tenant exposure. Preserve redacted evidence and independently check both seeds.
 
-## 8. Scenario F — Encrypted backup restore
+**D — Rotation.** Follow the [Chapter 079 workflow](079-postgresql-encryption-secrets-management-and-security-hardening-lab.md). Verify a fresh authorized connection, the retired version's rejection on the same authentication path, pool recycling and existing session disposition. Test the trusted TLS path and distinct wrong-host and untrusted-CA errors. Record effective containment time separately from approval time. Never restore an exposed secret.
 
-Restore a copy of encrypted lab backup into an isolated target using separately governed key access. Verify a transaction marker, key recovery, integrity and restore duration. Do not revoke or delete real KMS keys.
+## 4. Audit delivery interruption
 
-## 9. Incident closure
+**E — Delivery.** Use an isolated test receiver with an independent heartbeat and timed restoration. Keep source logging active. Generate one uniquely labeled synthetic event before, during and after a bounded interruption of the lab forwarding path. Record the alert, delivery recovery, queue drain and clearance. Save one source record per probe independently. Filter the receiver export to the same test stream and event type. Preserve duplicates. Use receipt time from the destination, since copied source timestamps cannot establish delivery delay.
 
-Build a UTC timeline with detection, approval, containment, investigation, recovery, validation and follow-up actions. Complete [080 acceptance scorecard](../labs/acceptance/080-security-acceptance-scorecard.csv) and [incident evidence template](../labs/acceptance/080-security-incident-evidence-template.md). Obtain signoff only for executed controls.
+Use the following example as source.csv. Use receiver.csv with the same columns and actual arrival times. Use only opaque run IDs and synthetic labels. UTC timestamps have one-second precision. Separate the three stages by at least one second.
 
-**Runtime:** pending; simulated controls and missing provider evidence remain NOT VERIFIED.
+~~~csv
+run_id,event_id,utc
+lab080,before-001,2026-01-01T10:00:00Z
+lab080,during-001,2026-01-01T10:00:10Z
+lab080,after-001,2026-01-01T10:00:20Z
+~~~
+
+Example receiver.csv with a delayed event.
+
+~~~csv
+run_id,event_id,utc
+lab080,before-001,2026-01-01T10:00:01Z
+lab080,after-001,2026-01-01T10:00:21Z
+lab080,during-001,2026-01-01T10:00:42Z
+~~~
+
+~~~bash
+python3 scripts/audit_delivery_080.py source.csv receiver.csv 30
+~~~
+
+The [offline comparison](../scripts/audit_delivery_080.py) flags during-001 because 32 seconds exceeds this illustrative 30-second budget. Replace it with the approved threshold. Exit 0 means no discrepancies in the supplied sample, 1 indicates findings and 2 indicates invalid input. The earliest receipt determines delay. Investigate missing, unexpected, duplicated, late or clock-conflicting records separately. Record the observation cutoff. A missing event may still be queued. Incomplete source logs or uncertain clocks prevent a definitive claim. Synthetic comparisons alone cannot verify coverage of actual database events.
+
+## 5. Restore and close
+
+**F — Encrypted recovery.** Use Chapter 079's independent recovery identity and isolated target. Verify a known marker after replay, historical key access, WAL continuity and integrity. Never disable a key to simulate loss. Compare approved objectives with the supported recovery point and sustained application recovery. A restore duration alone cannot establish end-to-end RTO.
+
+Complete the [scorecard](acceptance/080-security-acceptance-scorecard.csv) and [incident evidence record](acceptance/080-security-incident-evidence-template.md). Document containment, residual risks, failed attempts and owners. Leave unexecuted or tabletop-only controls NOT VERIFIED. Obtain human signoff only for evidenced results. Retire isolated fixtures after preserving evidence.
+
+[Return to Chapter 080](../chapters/080-postgresql-security-operations-incident-response-and-compliance-acceptance-project.md) · [Course index](../README.md)

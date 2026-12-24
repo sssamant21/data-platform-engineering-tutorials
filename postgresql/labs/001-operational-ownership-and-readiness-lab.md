@@ -38,13 +38,13 @@ Record host, port, database, environment label, deployment type, server/client v
 
 ~~~bash
 pg_isready -t 5
-psql -X -v ON_ERROR_STOP=1   -c "SELECT current_database(), current_user, pg_is_in_recovery();"
+psql -X -v ON_ERROR_STOP=1   -c "SELECT current_database(), session_user, current_user, pg_is_in_recovery();"
 ~~~
 
 Expected pattern for a reachable lab server:
 
 - pg_isready reports “accepting connections” and exits with status 0.
-- psql returns your explicit database and authorized role.
+- psql returns your explicit database, session role and effective role. Investigate unexpected differences before continuing.
 - pg_is_in_recovery() is false for a typical standalone instance or primary and true for an instance in recovery.
 
 Interpretation: the first result is endpoint readiness; the second proves this role can connect and execute this particular SQL. Neither proves a business transaction or recovery capability.
@@ -54,11 +54,12 @@ Record unexpected failures rather than silently changing the endpoint or role.
 ## 3. Collect the baseline
 
 ~~~bash
-mkdir -p evidence/chapter001
-psql -X -v ON_ERROR_STOP=1   -f postgresql/scripts/001-first-response-snapshot.sql   > evidence/chapter001/baseline.txt
+umask 077
+mkdir -p evidence && mkdir -m 700 evidence/chapter001 && \
+  psql -X -v ON_ERROR_STOP=1   -f postgresql/scripts/001-first-response-snapshot.sql   > evidence/chapter001/baseline.txt
 ~~~
 
-Check the command's exit status immediately:
+Create the fresh, private evidence directory first; if it already exists, choose a fresh directory and adjust the paths below rather than overwriting earlier evidence. Check the psql exit status immediately:
 
 ~~~bash
 echo $?
@@ -73,13 +74,13 @@ Identify these six facts:
 3. Server start timestamp.
 4. Connection distribution by database, role and application.
 5. Selected configuration values and their units.
-6. Database footprint and cumulative counter reset timestamps.
+6. Current database footprint and cumulative counter reset timestamps.
 
 Do not calculate throughput from a single cumulative sample. Do not call database size “free disk space.”
 
 ## 4. Controlled observation exercise
 
-Open **Terminal A** using the same lab endpoint and authorized role. Run:
+Open **Terminal A** using the same disposable lab endpoint and authorized role. Check `SHOW track_activities;`, `SHOW statement_timeout;`, and `SHOW transaction_timeout;`. For this observation to work, activity tracking must be enabled and the effective timeouts must be disabled or longer than 30 seconds. If policy permits, ask the lab administrator for suitable lab-only defaults or shorten the sleep and observation window together. Do not alter production settings for the exercise. Run:
 
 ~~~bash
 PGAPPNAME=chapter001-workload psql -X -v ON_ERROR_STOP=1   -c "SELECT pg_sleep(30);"
@@ -101,7 +102,7 @@ Let the session finish normally. Repeat the query: the short-lived connection sh
 
 ## 5. Demonstrate a workload timeout
 
-On the disposable lab:
+On the disposable lab, confirm the transaction timeout is disabled or longer than 500 ms so the intended statement timeout is the first relevant timeout:
 
 ~~~bash
 PGAPPNAME=chapter001-timeout psql -X -v ON_ERROR_STOP=1   -c "SET statement_timeout = '500ms'; SELECT pg_sleep(2);"
@@ -171,7 +172,7 @@ Example conclusion: “The endpoint accepted connections and SELECT 1 succeeded.
 
 - Confirm both short-lived exercise sessions have exited.
 - Close any remaining lab psql connections with backslash-q.
-- Keep the evidence pack locally; review it before sharing. Metadata can expose internal endpoint and account names.
+- Keep the private evidence pack locally; review it before sharing. Metadata can expose internal endpoint and account names.
 - If these environment variables were introduced only for this lab, clear them:
 
 ~~~bash
@@ -196,3 +197,5 @@ If your shell already had connection settings before the exercise, restore the p
 **Evidence files:** baseline.txt, ownership.md and your incident-style observation.
 
 **Completion rule:** reading this lab is not a lab pass. Record the environment and actual output when executed.
+
+[Return to Chapter 001](../chapters/001-postgresql-responsibilities-for-dbre-and-sre.md) · [Course index](../README.md)

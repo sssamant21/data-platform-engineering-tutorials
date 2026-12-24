@@ -11,3 +11,7 @@ RLS09,Audit configuration,yes,Connection and error audit controls reviewed,,PEND
 RLS10,Audit evidence,yes,Redacted events captured and retained,,PENDING,,
 RLS11,Pool identity,yes,Untrusted session variable not sole identity boundary,,PENDING,,
 RLS12,Lab cleanup,yes,Disposable resources safely removed,,PENDING,,
+RLS13,Own-row CRUD,yes,Both logins complete own-row CRUD with exact counts,,PENDING,,
+RLS14,Hidden-row update,yes,Each login updates zero rows for the opposite tenant,,PENDING,,
+RLS15,Owner FORCE comparison,yes,Owner sees two rows before FORCE and zero after,,PENDING,,
+RLS16,pgAudit coverage,no,Version and configured event classes verified at destination,,NOT VERIFIED,,

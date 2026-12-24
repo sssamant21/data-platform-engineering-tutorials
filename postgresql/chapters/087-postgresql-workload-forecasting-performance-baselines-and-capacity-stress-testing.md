@@ -30,8 +30,10 @@ Use application traces, pooler metrics, `pg_stat_statements` where approved, `pg
 ```text
 Expected peak TPS = current measured peak TPS × demand growth factor
 Scenario peak TPS = expected peak TPS × event/burst factor
-Required capacity = scenario peak TPS + explicitly approved headroom
+Required capacity = scenario peak TPS / (1 - reserved capacity fraction)
 ```
+
+For 800 successful operations/s, a growth factor of 1.25 and a burst factor of 1.2 imply 1,200 operations/s. To keep 20% of capacity unused under that burst, demonstrate at least 1,500 operations/s at the approved latency and error limits. Adding 20% gives 1,440 and leaves only 16.7% unused. Keep the reserve between zero inclusive and one exclusive. Convert business operations into database transactions using the measured transaction mix before comparing with a benchmark.
 
 Model low/base/high demand, new tenants, data backfills, scheduled jobs and simultaneous failures. Avoid extrapolating throughput linearly with vCPU count: locks, I/O, shared cache, connection overhead and serial bottlenecks can dominate.
 
@@ -52,15 +54,9 @@ A benchmark without representative data and arrival patterns is a microbenchmark
 
 ## 5. Baseline and pgbench
 
-`pgbench` is bundled with PostgreSQL client tools and can run its standard transaction mix or a custom script. Run only against a **disposable** database:
+Use the [guarded setup and phase commands](../labs/087-postgresql-workload-forecasting-performance-baselines-and-capacity-stress-testing-lab.md) with PostgreSQL 18 client tools on an isolated instance. Initialization can drop existing pgbench tables. The default TPC-B-like workload updates one branch row per transaction. At scale 10 there are only ten such rows, so 32 clients can mostly measure branch contention. Use at least scale 32 for this ramp, with 3.2 million initial account rows. If storage is insufficient, reduce the maximum concurrency and document the narrower test.
 
-```bash
-createdb ch087_lab
-pgbench -i -s 10 ch087_lab
-pgbench -c 4 -j 2 -T 120 -P 10 -r ch087_lab
-```
-
-Use an approved test role, explicit host/port and secure authentication in real environments. `-s 10` initializes a moderate synthetic dataset; it is **not** representative of production by itself. For custom workload scripts, use `-f` and verify that the transaction mix and data distributions match the application. Report `pgbench` TPS alongside errors, latency and host metrics.
+The default mix is synthetic. Validate production behavior separately with reviewed custom scripts, realistic skew and per-operation telemetry. Keep the generator CPU, network and log volume under observation. A saturated client host can produce a false server plateau.
 
 ## 6. Controlled ramp and saturation
 
@@ -86,7 +82,7 @@ These numbers are **illustrative**, not universal production limits. Keep datase
 - **Memory pressure:** temp spill, swap/OOM, reduced page cache; inspect sort/hash and concurrency.
 - **WAL/replication:** high WAL bytes/s, archive failures, lag and slot retention; capacity may be limited by recovery objectives before primary TPS saturates.
 
-A throughput plateau with rising p99 latency signals the saturation knee. Report the **last passing phase** as sustainable tested capacity, subject to workload representativeness.
+A throughput plateau with rising p99 suggests a saturation knee. Check generator saturation, lock waits and resource metrics before assigning cause. Compare repeated steady-state phases only. If 8 clients pass, 16 breach p99 and 4 later recover, the highest passing ramp level is 8. Report its measured successful TPS and uncertainty. If all levels pass, report a tested lower bound with the knee unobserved. Never force an overload to complete a chart. A failed recovery blocks a capacity recommendation.
 
 ## 8. Queueing and latency
 
@@ -95,6 +91,8 @@ Little's Law provides an approximate relationship for stable systems:
 ```text
 Average in-flight work L = arrival rate λ × average response time W
 ```
+
+At 1,000 completions/s and a mean of 20 ms across the same stable observation boundary, average in-flight work is 20. Substituting p99 or counting pooled idle connections would give a misleading result.
 
 It does not replace tail-latency measurement or prove stability during bursts. Closed-loop load generators may self-throttle as latency rises and understate overload risk; consider controlled arrival-rate tests for production-like traffic.
 
@@ -114,14 +112,14 @@ Compare baseline and candidate configurations at the **same workload**, dataset 
 
 Use [Chapter 087 lab](../labs/087-postgresql-workload-forecasting-performance-baselines-and-capacity-stress-testing-lab.md), [metrics inspection SQL](../labs/sql/087-workload-baseline-inspect.sql), [load test plan](../labs/performance/087-load-test-plan.csv), and [acceptance scorecard](../labs/acceptance/087-workload-capacity-scorecard.csv).
 
-**PASS requires:** representative workload and dataset, repeatable runs, timestamped database/host metrics, measured latency/error/throughput, documented saturation point, safe abort/recovery and approved capacity headroom. Runtime validation pending.
+**PASS requires:** representative workload and dataset, repeatable runs, timestamped database/host metrics, measured latency/error/throughput, documented saturation evidence or explicit tested lower bound, safe abort/recovery and approved capacity headroom. Runtime validation pending.
 
 ## References
 
-- https://www.postgresql.org/docs/18/pgbench.html
-- https://www.postgresql.org/docs/18/monitoring-stats.html
-- https://www.postgresql.org/docs/18/using-explain.html
-- https://www.postgresql.org/docs/18/runtime-config-resource.html
-- https://www.postgresql.org/docs/18/warm-standby.html
+- <https://www.postgresql.org/docs/18/pgbench.html>
+- <https://www.postgresql.org/docs/18/monitoring-stats.html>
+- <https://www.postgresql.org/docs/18/using-explain.html>
+- <https://www.postgresql.org/docs/18/runtime-config-resource.html>
+- <https://www.postgresql.org/docs/18/warm-standby.html>
 
-**Next:** Chapter 088 — PostgreSQL Storage Growth, Retention and Lifecycle Optimization.
+[Previous · 086](086-postgresql-capacity-forecasting-cost-optimization-and-finops.md) · [Course index](../README.md) · [Lab 087](../labs/087-postgresql-workload-forecasting-performance-baselines-and-capacity-stress-testing-lab.md) · [Next · 088 — PostgreSQL Storage Growth, Retention and Lifecycle Optimization](088-postgresql-storage-growth-retention-and-lifecycle-optimization.md)

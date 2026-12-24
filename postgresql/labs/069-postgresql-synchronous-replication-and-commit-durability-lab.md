@@ -1,102 +1,86 @@
 # Chapter 069 — Synchronous Replication and Commit Durability Lab
 
-**PostgreSQL 18 · Disposable primary + two standbys · Runtime pending**
+**PostgreSQL 18 · Disposable primary and two direct physical standbys · Runtime pending**
 
-## 1. Safety and preflight
+## 1. Establish an independent recovery path
 
-Use three disposable PostgreSQL 18 nodes with isolated PGDATA, separate ports, a verified backup and administrator access. Complete Chapter 067 primary/standby setup first. Ensure `application_name=standby_a` and `application_name=standby_b` are set on standby connections. Do not test blocking commits or stop standbys in production.
+Extend [Chapter 067](067-postgresql-streaming-replication-and-high-availability-architecture-lab.md) with two separate standby hosts and fresh storage. Use unique primary_conninfo application names standby_a and standby_b. Require fsync on all nodes, a verified backup, monitored WAL capacity, no other workload and no automatic promotion. Keep a separate primary administrator connection and out-of-band service controls open. Never run this drill on shared infrastructure.
 
-On the primary run:
+Use a fresh ch069_lab database on the primary with a trusted public schema and a direct, TLS-verified psql service named lab069. Use separate verified services for standby reads. From the provisioning inventory set LAB_ID, LAB_IP and LAB_PORT to the primary system identifier, literal IP and port. Confirm them against pg_control_system(), inet_server_addr() and inet_server_port(). Stop on a mismatch.
 
-```bash
-psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres -f postgresql/labs/sql/069-synchronous-replication-inspect.sql
-```
+From the postgresql tutorial directory run [inspection SQL](sql/069-synchronous-replication-inspect.sql) with monitoring privileges.
 
-Record `pg_stat_replication` and `pg_stat_activity` baseline. Confirm both standbys are streaming.
+~~~bash
+psql -X "service=lab069" -f labs/sql/069-synchronous-replication-inspect.sql
+~~~
 
-## 2. Fixture and baseline
+Require two streaming rows with the expected names and addresses. Verify both receivers in recovery, caught up and reading from this primary. Confirm the initial synchronous_standby_names is empty. Record its source, file and effective value. Require an isolated, reloadable lab configuration file under your control. Save its exact original contents and rehearse restoration. Stop if another configuration source overrides it. ALTER SYSTEM RESET removes an override and cannot reconstruct its previous value.
 
-On the disposable primary:
+## 2. Prepare and measure one commit
 
-```sql
-CREATE DATABASE ch069_lab;
-```
+On the verified primary create a fresh fixture once. Stop if it already exists.
 
-Connect to ch069_lab:
-
-```sql
+~~~sql
 CREATE TABLE public.commit_probe (
-  event_id text PRIMARY KEY,
+  event_id uuid PRIMARY KEY,
   created_at timestamptz NOT NULL DEFAULT clock_timestamp()
 );
-SET synchronous_commit = local;
-INSERT INTO public.commit_probe(event_id) VALUES ('baseline-001');
-```
+~~~
 
-Use client timing (`\timing on`) and capture latency over multiple transactions. A single commit time is not a reliable percentile.
+Verify the fixture reaches both readers. In Bash set MODE=local and POLICY='' for the baseline. Reuse this [single-write command](sql/069-commit-probe.sql) with the mode and exact effective policy for each subsequent case. Save stdout and stderr including warnings.
 
-## 3. Configure synchronous candidates
+~~~bash
+psql -X "service=lab069" -v expected_id="${LAB_ID:?}" -v expected_ip="${LAB_IP:?}" \
+  -v expected_port="${LAB_PORT:?}" -v confirm=isolated069 \
+  -v mode="${MODE:?}" -v policy="${POLICY?}" -f labs/sql/069-commit-probe.sql
+~~~
 
-In an authorized lab administrator session on the primary:
+Record the writer PID, generated event_id and COMMIT timing in the [scorecard](monitoring/069-commit-durability-scorecard.csv). For healthy latency comparisons, keep topology and workload stable, warm up first, then collect equal sample counts per mode. Time only COMMIT. Sort successful timings and take the value at one-based rank ceil(p × count) for p = 0.50, 0.95 and 0.99. Report warnings, errors and timeouts separately. Small runs are smoke tests. Leave unreliable percentiles blank.
 
-```sql
-ALTER SYSTEM SET synchronous_standby_names = 'FIRST 1 (standby_a, standby_b)';
-SELECT pg_reload_conf();
-```
+For one healthy mode at a time, put one reviewed successful COMMIT duration in milliseconds per line in timings.txt. Run the [percentile helper](../scripts/commit_latency_069.py) with `python3 scripts/commit_latency_069.py < timings.txt`. It computes ranks only. Keep raw logs and count failed attempts separately.
 
-Verify the effective setting and that an eligible standby has `sync_state='sync'`. Record any pending-restart state and configuration precedence; if an external config manager owns the setting, change it through that manager instead.
+## 3. Select a standby and compare modes
 
-## 4. Compare acknowledgment levels
+In the lab primary configuration file set just this policy.
 
-Run the following separately in a client session, recording p50/p95/p99 over repeated small transactions:
+~~~conf
+synchronous_standby_names = 'FIRST 1 (standby_a, standby_b)'
+~~~
 
-```sql
-SET synchronous_commit = remote_write;
-INSERT INTO public.commit_probe(event_id) VALUES ('remote-write-001');
-SET synchronous_commit = on;
-INSERT INTO public.commit_probe(event_id) VALUES ('sync-on-001');
-SET synchronous_commit = remote_apply;
-INSERT INTO public.commit_probe(event_id) VALUES ('remote-apply-001');
-```
+After each edit run `SELECT pg_reload_conf();` in the admin session. Inspect settings again. A reload request alone proves nothing about the effective value. Require standby_a streaming as sync and standby_b streaming as potential. Set `POLICY='FIRST 1 (standby_a, standby_b)'` in Bash.
 
-Repeat with unique IDs to build useful latency samples. Capture standby `write_lsn`, `flush_lsn` and `replay_lsn`.
+Run the probe separately with MODE=remote_write, MODE=on and MODE=remote_apply. Record sender write, flush and replay positions before and after each test, keyed by standby. On each reader run the following in a fresh autocommit session with psql variable id set to the printed UUID.
 
-## 5. Controlled standby outage
+~~~sql
+SELECT pg_is_in_recovery(), pg_last_wal_receive_lsn(), pg_last_wal_replay_lsn(),
+       EXISTS (SELECT FROM public.commit_probe WHERE event_id = :'id'::uuid) AS visible;
+~~~
 
-**Lab only:** stop the selected synchronous standby using the lab's normal service manager. Verify whether the remaining eligible standby takes over under FIRST 1. To demonstrate a blocked commit, ensure no eligible synchronous standby is available, then in a dedicated session:
+With stable selection and clean remote_apply success, require immediate visibility on A. B may lag. For on, durable flush suffices. For remote_write, an OS write suffices. Fast replay can make all three reads succeed. Record this as visibility evidence only. Invalidate comparisons if selection changed during a sample.
 
-```sql
-SET synchronous_commit = on;
-SET statement_timeout = '5s';
-INSERT INTO public.commit_probe(event_id) VALUES ('outage-test-001');
-```
+## 4. Exercise priority fallback and a missing acknowledgment
 
-Observe `SyncRep` waits from another session. After the timeout, **do not blindly retry**: inspect whether the transaction committed locally. Restart a standby and confirm replication catches up. A canceled or timed-out synchronous commit can have an ambiguous client-visible outcome.
+Stop A through its disposable service manager. Wait for B to become streaming and sync. Run one MODE=on probe and verify B receives the row. This is a change of acknowledgment source. The primary stays in place.
 
-## 6. Quorum experiment
+Before removing B, arrange independent automatic service restoration within 30 seconds and verify disk headroom. Skip the outage if either safeguard is unavailable. Run the inspection query repeatedly in a separate autocommit session. Stop B, confirm zero candidates and issue exactly one MODE=on probe. Match the writer PID to IPC/SyncRep. Restore B immediately after observation, then A. Verify both catch up. If the wait was missed, mark it unobserved.
 
-With both standbys healthy, set `synchronous_standby_names='ANY 2 (standby_a, standby_b)'` in the lab and verify `sync_state='quorum'`. Stop one standby and observe the impact using a bounded timeout. Restore both standbys.
+The 10-second statement timeout is a cancellation request. A synchronous wait can end with a warning after local commit. A client disconnect also leaves the outcome uncertain. Retain the UUID and diagnostics. Reconnect to the verified primary and query the event_id in a new snapshot after the writer finishes. Check both readers again after catch-up. Local presence alone cannot prove remote acknowledgment. Never rerun the probe as a retry because it creates a new key. Reconcile the original business key before any retry.
 
-## 7. Rollback
+## 5. Compare quorum behavior
 
-```sql
-ALTER SYSTEM RESET synchronous_standby_names;
-SELECT pg_reload_conf();
-```
+With both standbys healthy, replace the policy with `synchronous_standby_names = 'ANY 2 (standby_a, standby_b)'`. Reload, verify both streaming as quorum and set `POLICY='ANY 2 (standby_a, standby_b)'`. Run a healthy MODE=on probe. Repeat the guarded outage procedure for A alone. B may still show quorum, yet one acknowledgment cannot satisfy two. Observe the waiting PID, restore A immediately and reconcile the UUID. Abort all further experiments on unexpected errors or capacity pressure.
 
-Confirm the prior effective value is restored (configuration precedence can override ALTER SYSTEM). Reset session-level `synchronous_commit` and verify writes and both standbys. Do not leave lab clients blocked.
+## 6. Restore and verify even after an interrupted run
 
-## 8. Acceptance
+Restart both standbys. Restore the saved file exactly and reload. Verify the original effective setting and source, both streams, absence of blocked writers and reader catch-up. Releasing a wait by relaxing the policy does not prove the missing acknowledgment occurred. Run one final local probe with POLICY='' and verify both copies. Retain evidence before retiring the disposable cluster.
 
-| Gate | Expected | Status |
-|---|---|---|
-| Both standbys connected | Streaming and named correctly | Pending |
-| FIRST 1 selection | Eligible sync standby selected | Pending |
-| remote_write/on/remote_apply | Latency and LSN evidence | Pending |
-| Standby outage | Blocking/fallback behavior observed | Pending |
-| Ambiguous commit handling | Idempotent reconciliation documented | Pending |
-| Quorum mode | ANY 2 requires two acknowledgments | Pending |
-| Rollback | Original effective configuration restored | Pending |
-| Production isolation | No production endpoints changed | Pending |
+| Gate | Status |
+|---|---|
+| Identity, baseline, rollback and independent recovery controls | Pending |
+| Effective modes, timings, LSN samples and fresh reads | Pending |
+| FIRST fallback and zero-candidate wait | Pending |
+| ANY 2 healthy and one-candidate wait | Pending |
+| Original UUIDs reconciled and warnings reviewed | Pending |
+| Configuration restored and write path healthy | Pending |
 
-**Runtime:** pending.
+[Return to Chapter 069](../chapters/069-postgresql-synchronous-replication-and-commit-durability.md) · [Course index](../README.md)

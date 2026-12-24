@@ -12,9 +12,9 @@ groups:
           cluster: chapter004
         annotations:
           summary: "Exporter HTTP scrape failed; inspect the collection path."
-          runbook_url: "https://github.com/sssamant21/datastores-tutorials/blob/main/postgresql/chapters/025-prometheus-grafana-and-actionable-alert-acceptance.md#triage"
+          runbook_url: "https://github.com/sssamant21/data-platform-engineering-tutorials/blob/main/postgresql/chapters/025-prometheus-grafana-and-actionable-alert-acceptance.md#triage"
       - alert: PgDatabaseProbeFailed
-        expr: (pg_up{job="postgres-lab"} == 0) and on(job, instance) (up{job="postgres-lab"} == 1)
+        expr: (up{job="postgres-lab"} == 1) and on(job, instance) (pg_up{job="postgres-lab"} == 0)
         for: 1m
         labels:
           severity: warning
@@ -23,9 +23,16 @@ groups:
           cluster: chapter004
         annotations:
           summary: "Exporter is reachable but its database connection failed."
-          runbook_url: "https://github.com/sssamant21/datastores-tutorials/blob/main/postgresql/chapters/025-prometheus-grafana-and-actionable-alert-acceptance.md#triage"
+          runbook_url: "https://github.com/sssamant21/data-platform-engineering-tutorials/blob/main/postgresql/chapters/025-prometheus-grafana-and-actionable-alert-acceptance.md#triage"
       - alert: PgCollectionError
-        expr: (pg_exporter_last_scrape_error{job="postgres-lab"} == 1) and on(job, instance) (pg_up{job="postgres-lab"} == 1) and on(job, instance) (up{job="postgres-lab"} == 1)
+        expr: |
+          (up{job="postgres-lab"} == 1)
+          and on(job, instance) (pg_up{job="postgres-lab"} == 1)
+          and on(job, instance) (
+            (pg_exporter_last_scrape_error{job="postgres-lab"} == 1)
+            or on(job, instance)
+            (pg_scrape_collector_success{job="postgres-lab",collector="stat_database"} == 0)
+          )
         for: 1m
         labels:
           severity: warning
@@ -33,10 +40,45 @@ groups:
           environment: lab
           cluster: chapter004
         annotations:
-          summary: "Database connection succeeded but metric collection reported an error."
-          runbook_url: "https://github.com/sssamant21/datastores-tutorials/blob/main/postgresql/chapters/025-prometheus-grafana-and-actionable-alert-acceptance.md#triage"
+          summary: "Database connection succeeded but a required collection path reported an error."
+          runbook_url: "https://github.com/sssamant21/data-platform-engineering-tutorials/blob/main/postgresql/chapters/025-prometheus-grafana-and-actionable-alert-acceptance.md#triage"
       - alert: PgMetricMissing
-        expr: (up{job="postgres-lab"} == 1) unless on(job, instance) pg_up{job="postgres-lab"}
+        expr: |
+          (
+            (up{job="postgres-lab"} == 1)
+            unless on(job, instance) (
+              (pg_up{job="postgres-lab"} == 0) or on(job, instance) (pg_up{job="postgres-lab"} == 1)
+            )
+          )
+          or on(job, instance) (
+            (
+              (up{job="postgres-lab"} == 1)
+              and on(job, instance) (pg_up{job="postgres-lab"} == 1)
+            )
+            unless on(job, instance) (
+              (
+                (pg_exporter_last_scrape_error{job="postgres-lab"} == 0)
+                or on(job, instance) (pg_exporter_last_scrape_error{job="postgres-lab"} == 1)
+              )
+              and on(job, instance) (
+                (pg_scrape_collector_success{job="postgres-lab",collector="stat_database"} == 0)
+                or on(job, instance) (pg_scrape_collector_success{job="postgres-lab",collector="stat_database"} == 1)
+              )
+            )
+          )
+          or on(job, instance) (
+            (
+              (up{job="postgres-lab"} == 1)
+              and on(job, instance) (pg_up{job="postgres-lab"} == 1)
+              and on(job, instance) (pg_exporter_last_scrape_error{job="postgres-lab"} == 0)
+              and on(job, instance) (pg_scrape_collector_success{job="postgres-lab",collector="stat_database"} == 1)
+            )
+            unless on(job, instance) (
+              pg_stat_database_numbackends{job="postgres-lab",datname="ops_lab"}
+              and on(job, instance) pg_stat_database_xact_commit{job="postgres-lab",datname="ops_lab"}
+              and on(job, instance) pg_stat_database_xact_rollback{job="postgres-lab",datname="ops_lab"}
+            )
+          )
         for: 1m
         labels:
           severity: warning
@@ -44,8 +86,8 @@ groups:
           environment: lab
           cluster: chapter004
         annotations:
-          summary: "Successful HTTP scrape lacks the required database connection metric."
-          runbook_url: "https://github.com/sssamant21/datastores-tutorials/blob/main/postgresql/chapters/025-prometheus-grafana-and-actionable-alert-acceptance.md#triage"
+          summary: "Successful scrape lacks valid required connection, collector-status or ops_lab metrics."
+          runbook_url: "https://github.com/sssamant21/data-platform-engineering-tutorials/blob/main/postgresql/chapters/025-prometheus-grafana-and-actionable-alert-acceptance.md#triage"
       - alert: PgTargetMissing
         expr: absent_over_time(up{job="postgres-lab",instance="127.0.0.1:9187"}[2m])
         for: 1m
@@ -56,4 +98,4 @@ groups:
           cluster: chapter004
         annotations:
           summary: "The expected static lab target has no scrape samples."
-          runbook_url: "https://github.com/sssamant21/datastores-tutorials/blob/main/postgresql/chapters/025-prometheus-grafana-and-actionable-alert-acceptance.md#triage"
+          runbook_url: "https://github.com/sssamant21/data-platform-engineering-tutorials/blob/main/postgresql/chapters/025-prometheus-grafana-and-actionable-alert-acceptance.md#triage"

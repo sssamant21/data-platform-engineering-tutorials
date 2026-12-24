@@ -1,6 +1,6 @@
 # Chapter 100 — PostgreSQL End-to-End Production Reliability and Recovery Final Capstone
 
-**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** Authored; runtime validation pending
+**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** Local preflight and PITR tested. Operational acceptance pending.
 
 ## 1. Final capstone mission
 
@@ -54,11 +54,11 @@ Run [100 read-only SQL](../labs/sql/100-final-capstone-preflight.sql), then coll
 
 ### Phase 3 — Backup and restore
 
-Produce a physical backup and WAL archive chain, copy it to an independent destination and perform isolated PITR. Verify recovered transaction markers and application read/write behavior. A backup job success alone is insufficient.
+Produce a physical backup and WAL archive chain, copy it to an independent destination and perform isolated PITR. At a paused target, confirm the expected timeline and target in the logs and check transaction markers read-only. Test writes only after recovery ends on the isolated copy with outbound integrations disabled. A backup job success alone is insufficient.
 
 ### Phase 4 — Inject an incident
 
-Choose one bounded disposable fault: lock contention, connection exhaustion, replica lag, archive interruption or clean primary failure. Record exact UTC start, customer/application impact, detection and escalation. Do not inject unapproved faults into production.
+For the incident response exercise, choose one bounded disposable fault from lock contention, connection exhaustion, replica lag, archive interruption or clean primary failure. Record exact UTC start, customer/application impact, detection and escalation. Do not inject unapproved faults into production.
 
 ### Phase 5 — Incident command and diagnosis
 
@@ -66,11 +66,11 @@ Assign incident commander, DBRE, SRE, communications owner and scribe. Capture a
 
 ### Phase 6 — Recovery decision
 
-If failover is needed, independently prove old-writer fencing before promotion. If recovery from backup is needed, use an isolated PITR target and verify WAL completeness and transaction integrity. **STOP** when fencing, backup integrity or data-loss exposure cannot be established.
+Maintain at most one writer for the service. Zero writers during transition counts toward downtime. Before promotion require independent evidence that the former primary cannot take writes or restart as writer. Loss of connectivity alone cannot establish this. If recovery from backup is needed, use an isolated PITR target and verify WAL completeness and transaction integrity. **STOP** when fencing, backup integrity or data-loss exposure cannot be established.
 
 ### Phase 7 — Application recovery
 
-Confirm a single authoritative writer; validate critical application reads/writes, durable transaction markers, constraints, pool routing, throughput, p95/p99 and errors. Measure RTO from incident start to application acceptance. Measure RPO using recovered committed transaction evidence; otherwise record UNKNOWN.
+Confirm a single authoritative writer; validate critical application reads/writes, durable transaction markers, constraints, pool routing, throughput, p95/p99 and errors. Compare measured recovery time and recovery point gap with the approved objectives in section 5.
 
 ### Phase 8 — Restore protection and failback
 
@@ -86,13 +86,18 @@ Complete [100 exercise matrix](../labs/acceptance/100-final-capstone-exercise-ma
 
 ## 5. Recovery metrics and measurement
 
-```text
-MTTD = incident detection UTC - fault UTC
-MTTA = on-call acknowledgement UTC - alert UTC
-RTO  = application acceptance UTC - incident start UTC
-RPO  = age of most recent committed transaction missing after recovery
-       relative to the incident boundary
-```
+RTO and RPO are approved objectives. Measure the following for each run with synchronized clocks, recording UTC timestamps and clock uncertainty. Calculate means such as MTTD and MTTA only over comparable incidents with a stated sample size.
+
+| Observation | Calculation |
+|---|---|
+| Detection delay | First detection minus fault onset |
+| Acknowledgement delay | On-call acknowledgement minus alert dispatch |
+| Recovery time | Validated application restoration minus service disruption |
+| Recovery point gap | Disruption minus the timestamp of the last verified contiguous business checkpoint at or before disruption |
+
+Use an independent ledger of acknowledged commits and periodic checkpoints. Reconcile every expected ID, including in-flight outcomes, duplicates and transaction invariants. A later surviving ID cannot bridge an earlier gap. Sparse checkpoints give a conservative bound. Report UNKNOWN when the evidence cannot establish compliance, including when clock uncertainty spans the limit. Recovery time includes detection and routing delays after disruption. Stop the clock only when the agreed application checks and observation window pass.
+
+**Example.** Checkpoints through 11:59:40 UTC are intact. Acknowledged payments at 11:59:45 and 11:59:59 are missing when service fails at 12:00:00. Application acceptance at 12:07:00 gives seven minutes of downtime and a 20-second checkpoint gap. Using the newest missing payment would suggest only one second. Even with targets of ten minutes and 30 seconds, unexplained missing critical payments block acceptance.
 
 Do not treat WAL lag bytes or `pg_last_xact_replay_timestamp()` age as proof of time-based RPO. Idle standbys may have stale replay timestamps while fully caught up. Correlate LSNs, workload and transaction markers.
 
@@ -115,7 +120,11 @@ Do not treat WAL lag bytes or `pg_last_xact_replay_timestamp()` age as proof of 
 | Operations | Backup/replica protection restored, runbooks and owners |
 | Acceptance | Independent DBRE/SRE/application/security/business signoff |
 
-**GO** only when all mandatory gates PASS with evidence. **CONDITIONAL GO** only for noncritical, approved gaps with all mandatory gates PASS. **NO-GO** for any mandatory FAIL, UNKNOWN or NOT VERIFIED.
+Use the 16 scorecard rows as the complete checklist. The table above groups related controls. Apply Chapter 099's decision rules to the frozen scope.
+
+- **NO-GO** if any required gate is missing, duplicated, failed, pending, unknown, unverified or lacks current evidence and independent review. A tabletop cannot satisfy a runtime gate. Unresolved critical risks or missing approvals also block acceptance.
+- **CONDITIONAL GO** requires all mandatory gates to pass. Each open finding must be noncritical and have approval, a compensating control, an owner, a due date, an expiry and a scheduled retest. Otherwise record NO-GO. Reassess at expiry or material change.
+- **GO** requires every gate to pass and no open findings. Require independent retest evidence for closure.
 
 ## 7. Failure-mode decision examples
 
@@ -129,7 +138,7 @@ Do not treat WAL lag bytes or `pg_last_xact_replay_timestamp()` age as proof of 
 
 ## 8. Project deliverables
 
-The completed lab must provide a reproducible environment description, UTC incident timeline, SQL and infrastructure evidence, measured application impact, recovery record, RPO/RTO, security checks, restore proof, RCA/COA tracker, automated checks, independent signoff and an operations handoff plan.
+The completed lab must provide a reproducible environment description, UTC incident timeline, SQL and infrastructure evidence, measured application impact, recovery record, RPO/RTO, security checks, restore proof, RCA and corrective action tracker, automated checks, independent signoff and an operations handoff plan.
 
 The tutorial repository supplies the *instructions and templates*. Production certification requires an actual approved execution and retained evidence.
 
@@ -141,10 +150,14 @@ The tutorial repository supplies the *instructions and templates*. Production ce
 
 ## 10. References
 
-- https://www.postgresql.org/docs/18/high-availability.html
-- https://www.postgresql.org/docs/18/continuous-archiving.html
-- https://www.postgresql.org/docs/18/monitoring-stats.html
-- https://www.postgresql.org/docs/18/explicit-locking.html
-- https://www.postgresql.org/docs/18/client-authentication.html
+- <https://www.postgresql.org/docs/18/high-availability.html>
+- <https://www.postgresql.org/docs/18/continuous-archiving.html>
+- <https://www.postgresql.org/docs/18/monitoring-stats.html>
+- <https://www.postgresql.org/docs/18/functions-admin.html>
+- <https://www.postgresql.org/docs/18/warm-standby-failover.html>
+- <https://www.postgresql.org/docs/18/functions-info.html>
+- <https://www.postgresql.org/docs/18/client-authentication.html>
 
 **Series status:** Final chapter (100/100). Runtime acceptance pending.
+
+[Previous · 099](099-postgresql-enterprise-reliability-engineering-and-operational-acceptance-project.md) · [Course index](../README.md) · [Lab 100](../labs/100-postgresql-end-to-end-production-reliability-and-recovery-final-capstone-lab.md) · [Validation status](../PROGRESS.md)

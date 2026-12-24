@@ -33,7 +33,7 @@ Do not conflate login ability, object ownership, membership and effective privil
 | `ch076_app_login` | LOGIN | Application connection | Member of runtime bundle only |
 | `ch076_readonly` | NOLOGIN | SELECT bundle | No writes or DDL |
 | `ch076_analyst_login` | LOGIN | Analyst connection | Member of read-only bundle |
-| `ch076_monitor_login` | LOGIN | Monitoring | Narrowly scoped predefined monitoring role |
+| `ch076_monitor_login` | LOGIN | Monitoring | Cluster-wide monitoring visibility requiring review |
 
 Prefer dedicated identities for applications, migrations, operators and automation. Use a separate migration identity that can `SET ROLE` to the owner when explicitly authorized. Avoid using `postgres` for routine application traffic.
 
@@ -45,10 +45,12 @@ Illustrative membership:
 
 ```sql
 GRANT ch076_app_rw TO ch076_app_login
-  WITH INHERIT TRUE, SET FALSE, ADMIN FALSE;
+  WITH SET FALSE;
 ```
 
-The login inherits CRUD but cannot `SET ROLE ch076_app_rw` or grant membership. Review version-specific syntax and permissions before using in a production environment.
+For this new membership the login has the INHERIT attribute, so the membership inherits privileges by default. ADMIN defaults to false and we explicitly disable SET. An existing grant retains omitted options. Changing the login attribute later does not rewrite existing membership options.
+
+Check every path. A second chain with SET enabled at each step could still permit a role switch. Use pg_has_role with MEMBER for membership, USAGE for immediately available privileges and SET for the ability to switch. Keep inherited privilege bundles free of owned objects. SET FALSE alone cannot prevent use of inherited owner rights. Never give the application membership in the migration owner.
 
 ## 5. Database, schema and object boundaries
 
@@ -57,11 +59,10 @@ PostgreSQL authorization is hierarchical but **not transitive**: database `CONNE
 ```sql
 GRANT CONNECT ON DATABASE ch076_lab TO ch076_app_rw;
 GRANT USAGE ON SCHEMA app TO ch076_app_rw;
-GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA app TO ch076_app_rw;
-GRANT USAGE,SELECT ON ALL SEQUENCES IN SCHEMA app TO ch076_app_rw;
+GRANT SELECT,INSERT,UPDATE,DELETE ON app.orders TO ch076_app_rw;
 ```
 
-For a read-only bundle, grant CONNECT, schema USAGE and table SELECT. Sequence access is needed for certain insert patterns; `USAGE` on a sequence permits `nextval`. Do not grant `CREATE` on the application schema to runtime identities.
+For a read-only bundle, grant CONNECT, schema USAGE and table SELECT. The lab uses an identity column on orders. PostgreSQL generates its value without granting the caller direct nextval access. In contrast, future_orders calls nextval explicitly in a default expression. Grant USAGE on that sequence to the writer. SELECT alone cannot advance a sequence. Do not grant `CREATE` on the application schema to runtime identities.
 
 ## 6. Ownership and default privileges
 
@@ -75,14 +76,18 @@ ALTER DEFAULT PRIVILEGES FOR ROLE ch076_owner IN SCHEMA app
 GRANT SELECT ON TABLES TO ch076_readonly;
 
 ALTER DEFAULT PRIVILEGES FOR ROLE ch076_owner IN SCHEMA app
-GRANT USAGE,SELECT ON SEQUENCES TO ch076_app_rw;
+GRANT USAGE ON SEQUENCES TO ch076_app_rw;
 ```
 
 Apply existing-object grants separately and audit both. Default privileges are scoped to the creating role and optionally schema; verify each migration tool's effective `current_user`.
 
+The example assumes every future owner-created table and sequence in app belongs to the same access class. Put sensitive tables in a separate protected schema or grant per object. Global defaults and schema-specific additions combine. A schema-level revoke cannot cancel a global grant. The lab's second creator demonstrates that the effective creator matters even within one schema.
+
 ## 7. PUBLIC and search_path risks
 
 `PUBLIC` means all roles. Review database `CONNECT` and `TEMP`, schema `CREATE`, function `EXECUTE`, and extension ownership. In PostgreSQL 18, newly initialized databases normally have the `public` schema owned by `pg_database_owner`; defaults may differ in upgraded or customized databases. **Audit rather than assume**. Do not allow untrusted roles to create objects in schemas appearing on privileged `search_path`. Use schema-qualified objects and safe `search_path` for `SECURITY DEFINER` functions.
+
+By default PUBLIC normally receives database CONNECT and TEMPORARY and function EXECUTE. Revoking an individual grant cannot cancel access inherited through PUBLIC or another role. Reconnect when testing CONNECT. Existing sessions can remain active. For privileged functions use a fixed path such as `pg_catalog, trusted_app, pg_temp` where only trusted principals can create objects in trusted_app. Revoke PUBLIC execution and grant only intended callers in the same transaction as creation.
 
 ## 8. Predefined monitoring roles
 
@@ -98,7 +103,7 @@ SELECT has_table_privilege('ch076_app_login','app.orders','SELECT');
 SELECT has_table_privilege('ch076_analyst_login','app.orders','INSERT');
 ```
 
-Avoid trusting grants alone: test access with real nonprivileged login sessions. Object owner and superuser behavior can bypass ordinary ACL restrictions.
+Test with real nonprivileged logins. Ownership conveys authority to alter and drop objects and to regrant privileges. An owner can revoke its own ordinary data privileges. Superusers bypass normal permission checks. Effective table privileges alone cannot prove row visibility under row-level security.
 
 ## 10. Operational security runbook
 
@@ -115,14 +120,28 @@ Avoid trusting grants alone: test access with real nonprivileged login sessions.
 
 Use [Chapter 076 lab](../labs/076-postgresql-security-architecture-roles-and-privileges-lab.md), [role fixture SQL](../labs/sql/076-security-role-fixture.sql), [inspection SQL](../labs/sql/076-security-roles-and-privileges-inspect.sql) and [acceptance scorecard](../labs/acceptance/076-security-access-scorecard.csv).
 
+Run the [login checks](../labs/sql/076-security-login-tests.sql) once per application, analyst and monitor identity.
+
 **PASS requires:** application CRUD without DDL; analyst SELECT without writes; owner separation; correct future-object privileges; no unwanted PUBLIC CREATE; controlled monitoring access; auditable membership options; and cleanup. Runtime validation pending.
 
 ## References
 
-- https://www.postgresql.org/docs/18/user-manag.html
-- https://www.postgresql.org/docs/18/role-membership.html
-- https://www.postgresql.org/docs/18/ddl-priv.html
-- https://www.postgresql.org/docs/18/sql-alterdefaultprivileges.html
-- https://www.postgresql.org/docs/18/predefined-roles.html
+- <https://www.postgresql.org/docs/18/user-manag.html>
+- <https://www.postgresql.org/docs/18/role-membership.html>
+- <https://www.postgresql.org/docs/18/ddl-priv.html>
+- <https://www.postgresql.org/docs/18/sql-alterdefaultprivileges.html>
+- <https://www.postgresql.org/docs/18/predefined-roles.html>
 
-**Next:** Chapter 077 — PostgreSQL Authentication, pg_hba.conf, TLS and Connection Security.
+- <https://www.postgresql.org/docs/18/sql-grant.html>
+- <https://www.postgresql.org/docs/18/functions-info.html>
+- <https://www.postgresql.org/docs/18/sql-createfunction.html>
+- <https://www.postgresql.org/docs/18/app-psql.html>
+- <https://www.postgresql.org/docs/18/sql-createrole.html>
+- <https://www.postgresql.org/docs/18/sql-revoke.html>
+- <https://www.postgresql.org/docs/18/ddl-identity-columns.html>
+- <https://www.postgresql.org/docs/18/functions-sequence.html>
+- <https://www.postgresql.org/docs/18/errcodes-appendix.html>
+- <https://www.postgresql.org/docs/18/sql-set-role.html>
+- <https://www.postgresql.org/docs/18/ddl-schemas.html>
+
+[Previous · 075](075-postgresql-high-availability-and-disaster-recovery-acceptance-project.md) · [Course index](../README.md) · [Lab 076](../labs/076-postgresql-security-architecture-roles-and-privileges-lab.md) · [Next · 077 — PostgreSQL Authentication, pg_hba.conf, TLS and Connection Security](077-postgresql-authentication-pg-hba-conf-tls-and-connection-security.md)

@@ -1,54 +1,43 @@
--- PG18, disposable Chapter 004 primary only. Run from ops_lab as lab_admin.
--- The lab guide's OS marker/data-directory guard is required first.
--- No passwords in this file. Configure the two LOGIN passwords with \password.
+-- PG18 disposable Chapter 004 primary; run through 011-role-session.sh ops-admin.
+-- Capture stdout as the private identities.txt receipt; no passwords here.
 \set ON_ERROR_STOP on
 SET statement_timeout='10s';
 SET lock_timeout='1s';
-DO $guard$
-BEGIN
-  IF current_user <> 'lab_admin' OR current_database() <> 'ops_lab'
-     OR pg_is_in_recovery()
-     OR current_setting('server_version_num')::integer/10000 <> 18 THEN
-    RAISE EXCEPTION 'Wrong lab identity/database/role/version';
-  END IF;
-  IF EXISTS (SELECT FROM pg_roles WHERE rolname IN
-       ('c011_owner','c011_reader','c011_writer','c011_runtime','c011_deploy'))
-     OR EXISTS (SELECT FROM pg_database WHERE datname='c011_db') THEN
-    RAISE EXCEPTION 'Chapter 011 names occupied; do not overwrite them';
-  END IF;
-END
-$guard$;
+SELECT 1 / CASE WHEN session_user='lab_admin' AND current_user='lab_admin'
+  AND current_database()='ops_lab' AND NOT pg_is_in_recovery()
+  AND host(inet_server_addr())='127.0.0.1' AND inet_server_port()=55432
+  AND current_setting('server_version_num')::int / 10000=18
+  AND NOT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname IN
+     ('c011_owner','c011_reader','c011_writer','c011_runtime','c011_deploy'))
+  AND NOT EXISTS (SELECT FROM pg_catalog.pg_database WHERE datname='c011_db')
+  THEN 1 ELSE 0 END AS names_guard \gset
 
 BEGIN;
-CREATE ROLE c011_owner NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
-CREATE ROLE c011_reader NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
-CREATE ROLE c011_writer NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
-CREATE ROLE c011_runtime LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
-CREATE ROLE c011_deploy LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+CREATE ROLE c011_owner NOLOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+CREATE ROLE c011_reader NOLOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+CREATE ROLE c011_writer NOLOGIN INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+CREATE ROLE c011_runtime LOGIN INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+CREATE ROLE c011_deploy LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
 GRANT c011_reader TO c011_writer WITH INHERIT TRUE, SET FALSE, ADMIN FALSE;
 GRANT c011_writer TO c011_runtime WITH INHERIT TRUE, SET FALSE, ADMIN FALSE;
 GRANT c011_owner TO c011_deploy WITH INHERIT FALSE, SET TRUE, ADMIN FALSE;
 COMMIT;
 
--- CREATE DATABASE cannot run in a transaction.
-CREATE DATABASE c011_db OWNER c011_owner TEMPLATE template0;
+-- CREATE DATABASE cannot run in a transaction. Do not admit connections
+-- until the new database's default PUBLIC grants have been removed.
+CREATE DATABASE c011_db OWNER c011_owner TEMPLATE template0 ALLOW_CONNECTIONS false;
 REVOKE ALL ON DATABASE c011_db FROM PUBLIC;
 GRANT CONNECT ON DATABASE c011_db TO c011_runtime,c011_deploy,lab_observer;
-\connect c011_db
-SET statement_timeout='10s';
-SET lock_timeout='1s';
-BEGIN;
-REVOKE ALL ON SCHEMA public FROM PUBLIC;
-SET LOCAL ROLE c011_owner;
-CREATE SCHEMA c011_data AUTHORIZATION c011_owner;
-REVOKE ALL ON SCHEMA c011_data FROM PUBLIC;
-GRANT USAGE ON SCHEMA c011_data TO c011_reader;
-ALTER DEFAULT PRIVILEGES FOR ROLE c011_owner IN SCHEMA c011_data
-  GRANT SELECT ON TABLES TO c011_reader;
-ALTER DEFAULT PRIVILEGES FOR ROLE c011_owner IN SCHEMA c011_data
-  GRANT INSERT,UPDATE ON TABLES TO c011_writer;
-ALTER DEFAULT PRIVILEGES FOR ROLE c011_owner IN SCHEMA c011_data
-  GRANT USAGE ON SEQUENCES TO c011_writer;
-CREATE TABLE c011_data.jobs(id bigserial PRIMARY KEY,payload text NOT NULL);
-INSERT INTO c011_data.jobs(payload) VALUES ('owner-fixture');
-COMMIT;
+ALTER DATABASE c011_db ALLOW_CONNECTIONS true;
+
+-- Six OIDs in this order; the guarded second connection checks the receipt.
+SELECT d.oid, o.oid, rd.oid, w.oid, r.oid, m.oid
+FROM pg_catalog.pg_database d
+JOIN pg_catalog.pg_roles o ON o.oid=d.datdba AND o.rolname='c011_owner'
+CROSS JOIN pg_catalog.pg_roles rd
+CROSS JOIN pg_catalog.pg_roles w
+CROSS JOIN pg_catalog.pg_roles r
+CROSS JOIN pg_catalog.pg_roles m
+WHERE d.datname='c011_db' AND NOT d.datistemplate AND d.datallowconn
+  AND rd.rolname='c011_reader' AND w.rolname='c011_writer'
+  AND r.rolname='c011_runtime' AND m.rolname='c011_deploy';

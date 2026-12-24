@@ -1,39 +1,55 @@
 # Chapter 078 — Row-Level Security, Data Protection and Audit Controls Lab
 
-**PostgreSQL 18 · Disposable lab only · Runtime pending**
+**PostgreSQL 18 · Disposable cluster only · Runtime pending**
 
-## 1. Safety
+## 1. Prepare the environment
 
-Use a disposable PostgreSQL 18 instance. The fixture creates cluster-wide LOGIN roles and a dedicated `ch078_lab` database. Never run in production. Roles have no stored passwords in the fixture; provision lab credentials securely outside Git before testing separate client sessions.
+Provision a fresh, administrator-owned ch078_lab database on a dedicated private PostgreSQL 18 cluster. Use synthetic data and restrict authentication before creating cluster-wide logins. Configure direct TLS-verified psql services lab078_admin, ch078_tenant_a and ch078_tenant_b targeting this database. Each tenant service must authenticate as its namesake. Verify the cluster system identifier, server IP and port independently and set LAB_ID, LAB_IP and LAB_PORT. Keep credentials outside the scripts and evidence.
 
-## 2. Setup
+Set up an isolated log receiver. Agree on the permitted event types, retention, redaction and evidence owner. Capture connection and permission error events with UTC, database, authenticated role, backend PID and session identifier. Review parameter and statement logging separately because SQL literals can still appear even with parameter logging disabled.
 
-As a lab administrator, run:
+## 2. Create and inspect the fixture
 
-```bash
-psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres -f postgresql/labs/sql/078-rls-fixture.sql
-```
+From the postgresql directory use a dedicated lab superuser for the [fixture](sql/078-rls-fixture.sql) and [inspection](sql/078-rls-and-audit-inspect.sql).
 
-Inspect policies with [078 read-only SQL](../labs/sql/078-rls-and-audit-inspect.sql).
+~~~bash
+set -eu
+psql -X "service=lab078_admin" -v expected_id="${LAB_ID:?}" -v confirm=disposable078 \
+  -f labs/sql/078-rls-fixture.sql
+psql -X "service=lab078_admin" -f labs/sql/078-rls-and-audit-inspect.sql
+~~~
 
-## 3. Tenant isolation
+The fixture refuses existing names and commits setup only after checking the NOLOGIN owner under SET LOCAL ROLE. Before FORCE expect two visible rows with RLS inactive for the owner. After FORCE expect zero with RLS active. The administrator can still verify one seed per tenant. Neither tenant may own the table, inherit the owner, bypass RLS or switch into the other tenant. Inspect memberships as in [Chapter 076](076-postgresql-security-architecture-roles-and-privileges-lab.md). Confirm all four policies, both enforcement flags and the effective column grants.
 
-Connect as `ch078_tenant_a` using a real client login. Verify SELECT returns only tenant A rows, INSERT of an A row succeeds, INSERT of a B row fails, UPDATE cannot move A row into B, DELETE cannot remove B rows. Repeat as `ch078_tenant_b`. Check SQLSTATE, result row counts and request IDs.
+Use temporary credentials or certificate mappings as described in [Chapter 077](077-postgresql-authentication-pg-hba-conf-tls-and-connection-security-lab.md). The fixture stores no passwords.
 
-## 4. Owner and privileged bypass
+## 3. Exercise both tenant logins
 
-As the authorized administrator, document table owner and `relforcerowsecurity`. Confirm neither tenant is the owner nor has `BYPASSRLS`. Use a separate **lab-only** test to show the difference between owner bypass and `FORCE ROW LEVEL SECURITY`; do not grant BYPASSRLS to tenant roles.
+Run the [session tests](sql/078-tenant-tests.sql) in fresh psql processes. Capture output and error streams securely.
 
-## 5. Column and audit controls
+~~~bash
+set -eu
+for login in ch078_tenant_a ch078_tenant_b
+do
+  psql -X "service=$login" -v login="$login" -v expected_ip="${LAB_IP:?}" \
+    -v expected_port="${LAB_PORT:?}" -f labs/sql/078-tenant-tests.sql
+done
+~~~
 
-Attempt to SELECT the sensitive `secret_note` column as a tenant; access must be denied while allowed columns remain readable. Inspect `log_connections`, `log_disconnections` and `log_statement` settings. If pgaudit is available, configure it in the disposable lab following its installation requirements and capture redacted audit events. If unavailable, mark pgaudit-specific coverage NOT VERIFIED.
+Require each login's completion message and zero exit. The script checks one correct seed, inserts a unique own-row probe, updates and deletes it once each, and requires zero rows affected for UPDATE and DELETE targeting the other tenant. Cross-tenant INSERT, reassignment of a visible row and the private column query must each yield 42501. The column query uses LIMIT 0 to avoid returning values even if grants drift. Check the error reasons too. The first two should identify a row security violation and the third a permission denial. An unrelated error is a failed test.
 
-## 6. Pooling risk tabletop
+The script uses savepoints for expected failures and rolls back the transaction. Identity values can still advance. Repeat admin inspection to confirm both original seeds remain. Do not use rolled-back writes as proof of durable audit history.
 
-Explain why setting `app.tenant_id` from an untrusted SQL client is not a secure identity boundary. Document an approved alternative and verify transaction pool context cleanup if a pooler is part of the lab.
+## 4. Verify delivery and identity reuse
 
-## 7. Acceptance and cleanup
+Match the emitted probe UUID, UTC window, session identity and PID to records at the receiver. Verify allowed activity with the approved audit source, permission errors in server logs and final rollback in the client transcript. Record actual row counts outside statement logs. Check that retained records exclude secrets and private field values. A local configuration query alone cannot prove delivery.
 
-Complete [078 scorecard](../labs/acceptance/078-rls-audit-scorecard.csv). Preserve redacted logs and test results. Clean up only the disposable database and lab roles after reviewing dependencies; do not run blanket cleanup against shared clusters.
+For optional pgAudit coverage use a PostgreSQL 18-compatible build, include pgaudit in shared_preload_libraries through the lab configuration manager and restart under the lab runbook. Install the extension in the test database before enabling the required audit classes. Check the effective configuration, repeat the tests and verify the intended events downstream. If unavailable, keep that gate NOT VERIFIED. If service policy requires pgAudit, missing coverage blocks acceptance.
 
-**Runtime:** pending.
+For a pooler repeat A, B, A through the actual application path, including an aborted transaction and connection reuse. Record session_user and current_user and require only the correct seed after each handoff. A shared effective login requires its own trusted mapping and different test design. Direct sessions alone cannot verify a pool.
+
+## 5. Close the drill
+
+Complete the [scorecard](acceptance/078-rls-audit-scorecard.csv) with redacted evidence, scope and owner. Mark skipped controls NOT VERIFIED. Preserve failures before retesting. Retire the entire disposable cluster and revoke temporary access. Dropping only the database leaves cluster-wide logins behind.
+
+[Return to Chapter 078](../chapters/078-postgresql-row-level-security-data-protection-and-audit-controls.md) · [Course index](../README.md)

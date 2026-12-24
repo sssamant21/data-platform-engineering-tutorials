@@ -1,4 +1,4 @@
--- PG18 disposable Chapter 004 primary; ops_lab as lab_admin.
+-- Run only through 017-isolation-lab.py provision with a generated lab_token.
 \set ON_ERROR_STOP on
 BEGIN;
 SET LOCAL statement_timeout='5s';
@@ -15,8 +15,11 @@ BEGIN
 END
 $guard$;
 CREATE SCHEMA c017_iso AUTHORIZATION lab_admin;
+COMMENT ON SCHEMA c017_iso IS :'lab_token';
 CREATE TABLE c017_iso.counter(id integer PRIMARY KEY,units integer NOT NULL CHECK(units>=0));
 CREATE TABLE c017_iso.roster(id integer PRIMARY KEY,on_call boolean NOT NULL);
+COMMENT ON TABLE c017_iso.counter IS :'lab_token';
+COMMENT ON TABLE c017_iso.roster IS :'lab_token';
 INSERT INTO c017_iso.counter VALUES (1,100);
 INSERT INTO c017_iso.roster VALUES (1,true),(2,true);
 GRANT USAGE ON SCHEMA c017_iso TO lab_app,lab_observer;

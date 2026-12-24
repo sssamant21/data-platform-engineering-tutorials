@@ -34,33 +34,49 @@ WHERE a.datname=current_database();
 
 For TLS termination at a proxy, inspect **both** client-to-proxy and proxy-to-PostgreSQL legs. Do not silently downgrade to `sslmode=require` after certificate failures.
 
+SHOW ssl reports server capability. Match a fresh connection by PID and check the actual client trust policy. A Unix socket has no TLS session. A physical WAL sender can have a null database name, so the database-filtered example above cannot inventory replication. Use the full inspection script to review senders on each upstream server and check receiver-side verification independently.
+
 ## 4. Encryption at rest
 
 Evaluate data directory, WAL, temporary files, snapshots, crash dumps and replica volumes. Encrypt disks/volumes and backups with keys governed independently from the database administrator. Document cloud KMS/Key Vault policy, key rotation, revocation, recovery and disaster-region availability. Storage encryption does not replace SQL permissions, RLS or column controls.
 
 For highly sensitive fields, application-side envelope encryption can reduce plaintext exposure inside the database; assess indexing/queryability, key access, rotation and application error paths. `pgcrypto` offers cryptographic functions but does not transparently encrypt all PostgreSQL storage, and server-side decryption can expose plaintext to database processes.
 
+### Build a storage inventory
+
+Map each primary and replica data directory, separate WAL mount, user tablespace, temporary tablespace and spill location to its actual backing device. Check swap, crash dumps, exports, log destinations and snapshot copies separately. For each store record the resource identifier, encryption setting, authorized decrypt identity, key reference and observation date. A volume setting cannot establish how a copied logical dump is protected. A mounted encrypted disk still exposes data to an authorized database or host process.
+
 ## 5. Backup encryption and key recovery
 
 Encrypt backup artifacts and copied WAL, including cross-region copies. Restrict decrypt permissions and maintain key version/identifier metadata. Test an isolated restore using the exact key path required after loss of the primary region. Verify backup integrity, WAL archive continuity, key availability, restore duration and retention. A backup whose decryption key cannot be recovered is **not** an accepted backup.
+
+Key rotation can change which key protects new writes while older artifacts still depend on previous material. Check the storage provider's exact rewrap or re-encryption behavior. Before retiring a key, map every retained backup, snapshot and archived WAL segment to a recoverable key reference. Restore samples from both sides of the rotation. Never disable a live key to demonstrate a missing-key scenario.
+
+For supported physical backups with a manifest, use pg_verifybackup against the accessible backup in the appropriate format. Separately start an isolated recovery from a copy, replay through a known post-backup marker and verify application data. Record the identity used for retrieval and decryption. A manifest check cannot establish regional key access or successful startup.
 
 ## 6. Secrets management
 
 Use a managed secret store or approved vault with separate application, migration, replication, monitoring and backup identities. Avoid plaintext passwords in Git, container images, IaC state, URLs, terminal history and incident logs. Prefer short-lived or automatically rotated credentials where supported, and limit secret-reader permissions to the relevant workload identity.
 
-Credential rotation sequence:
+### Choose a rotation method
 
-1. Inventory dependencies: app pools, HA manager, replicas, exporters, jobs and backup agents.
-2. Provision the new secret through a controlled channel; validate authentication in a fresh session.
-3. Coordinate deployment and pool reconnection; observe failures and old-session persistence.
-4. Revoke old credentials after confirming consumers migrated; record evidence.
-5. Verify secret version, ownership, expiration, alerting and rollback procedure.
+Inventory application pools, replicas, monitoring, migration jobs and backup agents. Confirm independent administration, a delivery plan and recovery credentials. Separate planned renewal from emergency revocation.
 
-For zero-downtime rotation, use **two distinct login roles** or provider-specific rotation workflows when appropriate; `ALTER ROLE ... PASSWORD` replaces one password verifier and does not support overlapping passwords for the same role.
+| Method | Sequence | Verification |
+|---|---|---|
+| Single LOGIN | Stage the new secret securely, coordinate a cutover window, replace the verifier and activate the new consumer version | Fresh connections must use the replacement immediately. A failed rollout can interrupt new logins. |
+| Two LOGIN roles | Give a new identity the reviewed runtime bundle, validate it, migrate consumers, drain old sessions and retire the old login | Verify equivalent grants, HBA, identity-dependent policies and application behavior before switching. |
+| Managed rotation | Follow the service's version and activation semantics | Verify the effective login and client refresh directly. |
+
+PostgreSQL keeps one password verifier per login. Changing password_encryption only affects subsequent password assignments. Use the secure interactive procedure in Chapter 077 when rotating manually. Test rejection through a password-authenticated route. Certificate-only or peer authentication cannot establish that a password was retired.
+
+Existing sessions can continue after password replacement or NOLOGIN. Compare pool inventory and backend start times before and after recycling. Match actual workload identities and verify fresh connections. If a secret may be compromised, use a new recovery credential and the incident response plan. Never restore a suspected exposed password.
 
 ## 7. Certificate and key rotation
 
 Maintain separate inventories for TLS private keys, CA roots, storage encryption keys and backup encryption keys. A TLS leaf certificate rotation is different from a CA rotation; distribute new trust before replacing the certificate when possible. Validate client hostname verification, replication links, proxy connectivity and rollback. Plan for key compromise: revoke access, rotate credentials, re-encrypt where necessary and assess historical snapshot/backup exposure.
+
+A reload can retain the previous TLS configuration after a certificate error. Inspect server diagnostics and compare the certificate actually served on fresh connections with the expected leaf fingerprint. For a planned CA transition, test the old leaf, distribute overlapping trust, deploy the new leaf and then remove the obsolete root after every dependency has migrated. For a compromised CA use the emergency trust-removal procedure. Existing TLS sessions cannot confirm the new chain.
 
 ## 8. Host, container and managed-service hardening
 
@@ -77,6 +93,8 @@ Maintain separate inventories for TLS private keys, CA roots, storage encryption
 ## 9. Security posture inspection
 
 Use [079 read-only inspection SQL](../labs/sql/079-encryption-secrets-hardening-inspect.sql) for SSL, logging, password encryption, role capabilities, preload libraries and extension inventory. Complement SQL with **external evidence** for storage encryption, KMS policies, secret store access, backup encryption, firewall, OS patches and filesystem permissions. SQL cannot prove those controls.
+
+For a privileged routine, review its owner, effective EXECUTE grants and function-local search_path. Use only trusted writable-by-admin schemas and place pg_temp last. A configured path is a review starting point. Inspect nested calls, dynamic SQL and schema CREATE rights separately. Never export full routine bodies, user mappings or arbitrary configuration values into a shared audit report.
 
 ## 10. Hardening runbook
 
@@ -96,11 +114,18 @@ Use [Chapter 079 lab](../labs/079-postgresql-encryption-secrets-management-and-s
 
 ## References
 
-- https://www.postgresql.org/docs/18/ssl-tcp.html
-- https://www.postgresql.org/docs/18/libpq-ssl.html
-- https://www.postgresql.org/docs/18/auth-password.html
-- https://www.postgresql.org/docs/18/encryption-options.html
-- https://www.postgresql.org/docs/18/pgcrypto.html
-- https://www.postgresql.org/docs/18/predefined-roles.html
+- <https://www.postgresql.org/docs/18/ssl-tcp.html>
+- <https://www.postgresql.org/docs/18/libpq-ssl.html>
+- <https://www.postgresql.org/docs/18/auth-password.html>
+- <https://www.postgresql.org/docs/18/encryption-options.html>
+- <https://www.postgresql.org/docs/18/pgcrypto.html>
+- <https://www.postgresql.org/docs/18/predefined-roles.html>
 
-**Next:** Chapter 080 — PostgreSQL Security Operations, Incident Response and Compliance Acceptance Project.
+- <https://www.postgresql.org/docs/18/functions-info.html>
+- <https://www.postgresql.org/docs/18/sql-alterrole.html>
+- <https://www.postgresql.org/docs/18/sql-createfunction.html>
+- <https://www.postgresql.org/docs/18/app-pgverifybackup.html>
+- <https://www.postgresql.org/docs/18/monitoring-stats.html>
+- <https://www.postgresql.org/docs/18/catalog-pg-proc.html>
+
+[Previous · 078](078-postgresql-row-level-security-data-protection-and-audit-controls.md) · [Course index](../README.md) · [Lab 079](../labs/079-postgresql-encryption-secrets-management-and-security-hardening-lab.md) · [Next · 080 — PostgreSQL Security Operations, Incident Response and Compliance Acceptance Project](080-postgresql-security-operations-incident-response-and-compliance-acceptance-project.md)

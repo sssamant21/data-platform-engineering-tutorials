@@ -3,6 +3,9 @@
 **Status:** NOT EXECUTED
 
 ## Service and exercise
+
+- Scope ID, run ID, matrix version, evidence location and expiry:
+- Exercise mode, clock source, uncertainty and abort limits:
 - Service, cluster, environment, PostgreSQL version:
 - Primary / DR topology and independent failure domains:
 - Business, application, DBRE and SRE owners:
@@ -29,9 +32,12 @@
 - New authoritative writer:
 - Single-writer and routing verification:
 - Recovery method and backup/WAL chain:
-- Recovered transaction markers:
-- Observed RPO / UNKNOWN:
-- Observed RTO / UNKNOWN:
+- PITR target, timeline, pause state, included and excluded IDs, post-recovery commit:
+- Independent ledger, last contiguous checkpoint and missing or duplicate IDs:
+- Fault, detection, alert dispatch, acknowledgement and disruption UTC:
+- Validated application restoration UTC and observation window:
+- Recovery point gap vs RPO / UNKNOWN:
+- Recovery duration vs RTO / UNKNOWN:
 - Application transaction and data reconciliation:
 - Application SLO after recovery:
 - Replica, backup and archive protection restored:
@@ -40,7 +46,7 @@
 ## RCA, automation and governance
 - Confirmed trigger, mechanism and contributing conditions:
 - Detection and response gaps:
-- Corrective actions, owners and regression tests:
+- Finding IDs, severity, corrective actions, owners, deadlines, retest evidence and reviewer:
 - Automated collector and negative test evidence:
 - Unverified mandatory gates:
 - Independent review and signoff:

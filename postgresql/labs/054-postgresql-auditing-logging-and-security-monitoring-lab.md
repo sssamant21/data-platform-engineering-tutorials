@@ -1,54 +1,53 @@
 # Chapter 054 — Auditing, Logging and Security Monitoring Lab
 
-**PostgreSQL 18 · Disposable instance · Runtime validation pending.**
+**PostgreSQL 18 · Live execution pending**
 
-## 1. Safety
+Can you find evidence of a privilege change after the transaction has rolled back? Follow the event from the database to the alert and record what each stage proves. Review [Chapter 054](../chapters/054-postgresql-auditing-logging-and-security-monitoring.md) first.
 
-Use a dedicated PostgreSQL 18 lab instance and an isolated `ch054_lab` database. The exercise creates test objects and roles only in the lab. Preserve server log files and keep passwords out of shell history. No automatic pgAudit installation or server logging reconfiguration is performed.
+## 1. Prepare the exercise
 
-## 2. Inspect logging configuration
+Use the reserved Chapter 004 disposable Linux primary as its non-root OS owner. Keep PG_LAB_ROOT exported and credentials.pgpass private. Use Python 3.11+ and psql 18. The runner uses lab_admin on ops_lab at 127.0.0.1 port 55432. It uses loopback SCRAM with TLS disabled. Never use it on a shared or production server. Reserve the ch054 schema and cluster-wide ch054_auditor role name. Confirm there are no concurrent changes or custom event triggers with external side effects.
 
-```powershell
-psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres -f postgresql/labs/sql/054-inspect.sql
-```
+Before the run, locate the authoritative server log or provider stream. Arrange read access and set a delivery time objective. Use synthetic data only. If pgAudit is in scope, prepare ROLE and DDL coverage as described in the chapter. The runner does not install extensions or change persistent settings.
 
-Record logging collector status, destinations, log prefix, connection logging, statement/error logging, log timezone, pending restarts and pgAudit availability.
+## 2. Generate evidence
 
-## 3. Generate controlled audit events
+Run the offline tests from the repository root. They simulate SQL output and failures.
 
-Create a new disposable `ch054_lab` database using a lab administrator:
+~~~bash
+python3 -m unittest discover -s postgresql/tests -p test_054_audit.py
+~~~
 
-```powershell
-psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres -c "CREATE DATABASE ch054_lab"
-psql -X -v ON_ERROR_STOP=1 -U postgres -d ch054_lab -f postgresql/labs/sql/054-events.sql
-```
+On the reserved primary, run the [event generator](../scripts/054-audit-lab.py).
 
-The script refuses to run outside `ch054_lab` and refuses role collisions. It generates a lab role, GRANT/REVOKE, CREATE TABLE and ALTER TABLE events.
+~~~bash
+python3 postgresql/scripts/054-audit-lab.py --reserved-disposable-lab
+~~~
 
-**Important:** events appear in server logs only if the relevant native/pgAudit logging settings were enabled before execution. Re-run events after enabling a documented, approved lab configuration if needed.
+The [transaction](sql/054-events.sql) checks the primary identity and rejects collisions. It includes a [read-only snapshot](sql/054-inspect.sql) before raising log_statement from none to ddl for this transaction only. Broader settings stay in effect. The drill creates a NOLOGIN role, schema and table, adds a column, grants schema usage and grants then revokes table SELECT. It checks effective privileges after both changes and rolls back. Run the SQL through the wrapper so the server identity and cleanup checks apply.
 
-## 4. Negative and correlation tests
+## 3. Reconcile local evidence
 
-- Attempt one login with a deliberately incorrect lab credential; verify server log capture and source attribution.
-- Execute one known lab DDL change; verify its timestamp, role, database and session ID.
-- If pgAudit is installed, validate configured ROLE and DDL audit classes and their event records.
-- Verify log collection reaches the central store; record ingestion delay.
-- Confirm authorized lab DDL does not create a high-severity unauthorized-change incident.
+Open the printed private directory. Require a zero exit code and empty checks.err. The first line of checks.out contains the settings snapshot, timestamp, backend PID and unique application tag. The following lines must be grant-ok, revoke-ok and rollback-ok. The runner writes generation.json only after a fresh connection confirms the role and schema are gone.
 
-## 5. Evidence worksheet
+Use the timestamp, cluster, PID and session identifier to find the matching records. Use the tag when available. Native ddl logging may omit transaction control statements. The SQL checks document the observed rollback and final state. Finding the GRANT text alone cannot establish durable access.
 
-| Event | Expected evidence | Observed | Pass/Fail |
-|---|---|---|---|
-| Failed login | SQLSTATE, user, source, time | | |
-| CREATE ROLE | Role change audit | | |
-| GRANT/REVOKE | Privilege change audit | | |
-| CREATE/ALTER TABLE | DDL audit | | |
-| TLS session | pg_stat_ssl and connection metadata | | |
-| Collector delivery | Central event and timestamp | | |
-| Audit retention | Policy and access controls | | |
+On failure preserve diagnostics, confirm the session closed and inspect the reserved names before retrying. Never remove an existing role or schema to clear a collision. Retain evidence under the lab retention policy.
 
-## 6. Cleanup
+## 4. Verify each remaining stage
 
-After verifying `ch054_lab` is dedicated and all sessions are closed, drop the lab database from `postgres`, then drop `ch054_auditor` if it has no dependencies. Do not run blanket `DROP OWNED` on shared databases. Retain audit evidence according to policy.
+Record a timestamp, sanitized evidence reference, expected result, observed result and status for each row. Leave untested checks pending. Mark optional coverage out of scope only with a documented reason.
 
-**Acceptance:** traceable security events and a verified pipeline. **Runtime:** pending.
+| Stage | Verification |
+| --- | --- |
+| Native events | Locate CREATE ROLE, CREATE SCHEMA, CREATE TABLE, ALTER TABLE, both GRANTs and REVOKE in the same session. Distinguish executed commands from text embedded in other statements. |
+| pgAudit | Match ROLE and DDL records independently of native statement lines. Check command, session, statement and substatement identifiers and available DDL object details. One command may emit several records. |
+| Failed authentication | In a separate authorized lab test use one disposable account and one incorrect password via a secure prompt. Confirm a server-side rejection with source, attempted user, time and SQLSTATE. A client timeout proves nothing about authentication. |
+| TLS | Use a separate TLS-enabled lab connection with certificate and hostname verification. Inspect ssl, version and cipher in pg_stat_ssl for its own pg_backend_pid(). The runner's plaintext loopback connection cannot pass this check. |
+| Central delivery | Match the source records and destination records using session and event identifiers. Compare ingestion time with source time on synchronized clocks. Investigate gaps, duplicates and delays beyond the agreed objective. |
+| Alert routing | Replay sanitized events in a test rule environment with and without matching change approval. Require the unapproved case to reach the test responder and retain evidence for the approved case. |
+| Retention | Check restricted read access, archive retrieval and expiry using a dated test record. Document any untested retention interval. |
+
+Keep generation, capture, delivery and detection results separate. A successful local run leaves the other stages pending.
+
+[Return to Chapter 054](../chapters/054-postgresql-auditing-logging-and-security-monitoring.md) · [Course index](../README.md)

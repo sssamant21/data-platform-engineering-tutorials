@@ -14,3 +14,6 @@ INC12,Database recovery,yes,Replication WAL archive and backup healthy,,NOT VERI
 INC13,Incident timeline,yes,UTC decisions and evidence preserved,,PENDING,
 INC14,Post incident review,yes,Blameless findings and action owners assigned,,PENDING,
 INC15,Independent signoff,yes,DBRE SRE and app owner approve,,PENDING,
+INC16,Target safety,yes,Blocker identity and owning transaction verified before mitigation,,NOT VERIFIED,
+INC17,Command transfer,yes,Escalation and accepted handoff recorded with UTC times,,NOT VERIFIED,
+INC18,Outcome reconciliation,yes,Ambiguous results checked before retry and committed state confirmed,,NOT VERIFIED,

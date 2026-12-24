@@ -1,237 +1,100 @@
 # Lab 027 — Estimated Plans, Execution and Side Effects
 
 Audience: DBRE/SRE. PostgreSQL 18; Chapter 004 disposable primary only.
-Status: authored/static reviewed; runtime plan execution pending.
+Status: authored/static reviewed; actual PostgreSQL execution pending.
 
-[Chapter](../chapters/027-explain-and-explain-analyze-safely.md) · [Fixed read plan](../scripts/027-read-plan.sql) · [Known write/rollback](../scripts/027-write-plan-rollback.sql) · [Offline summary](../scripts/027-plan-summary.py)
+[Chapter](../chapters/027-explain-and-explain-analyze-safely.md) · [Controller](../scripts/027-plan-lab.py) · [Read modes](../scripts/027-read-plan.sql) · [Write modes](../scripts/027-write-plan-rollback.sql) · [Offline summary](../scripts/027-plan-summary.py) · [Regression tests](../validation/test_ch027_plan_lab.py)
 
-## Scope
+## 1. Provision a disposable fixture
 
-Create a small fixture with 20,000 synthetic rows and a separate sequence-backed mutation probe. Capture one fixed correlated read in estimated/executed modes, inspect loops, demonstrate planning lock waits and observe rollback's sequence limitation.
-
-No arbitrary application query, external function, foreign table, production write, global planner setting or cache flush is part of this lab. No server restart or statistics reset is required.
-
-## 1. Guard and provision
-
-In repository root, as the non-root Chapter 004 owner:
+Run from repository root as the non-root Chapter 004 owner, with PG_LAB_ROOT set to the original isolated lab root. Use only one operator, no other application/DDL activity against this fixture and no concurrent maintenance or restart. Python 3 and PostgreSQL 18 psql are required. Do not invoke the internal SQL files directly.
 
 ~~~bash
-set -euo pipefail
-test -n "$PG_LAB_ROOT"
-[[ "$(id -u)" != 0 ]] || exit 2
-[[ "$PG_LAB_ROOT" =~ ^/tmp/postgresql-dbre-lab\.[A-Za-z0-9]+$ ]] || exit 2
-[[ -d "$PG_LAB_ROOT" && ! -L "$PG_LAB_ROOT" && -O "$PG_LAB_ROOT" ]] || exit 2
-[[ "$(cat "$PG_LAB_ROOT/LAB_MARKER")" == postgresql18-dbre-sre-disposable ]] || exit 2
-[[ "$(psql --version)" =~ PostgreSQL\)\ 18\. ]] || exit 2
-unset PGOPTIONS PGSERVICE PGSERVICEFILE PGPASSWORD PGHOSTADDR PGDATABASE PGTARGETSESSIONATTRS
-export PGPASSFILE="$PG_LAB_ROOT/credentials.pgpass"
-export PGCONNECT_TIMEOUT=3 PGSSLMODE=disable PGGSSENCMODE=disable
-admin() {
-  PGAPPNAME=c027_control PGOPTIONS='-c statement_timeout=5s -c lock_timeout=1s' \
-    psql -X -w -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 55432 -U lab_admin -d ops_lab "$@"
-}
-app() {
-  PGAPPNAME=c027_app PGOPTIONS='-c statement_timeout=3s -c lock_timeout=500ms -c transaction_timeout=5s' \
-    psql -X -w -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 55432 -U lab_app -d ops_lab "$@"
-}
-[[ "$(admin -Atc 'SHOW data_directory')" == "$PG_LAB_ROOT/primary" ]] || exit 2
-[[ "$(admin -Atc 'SELECT pg_is_in_recovery()')" == f ]] || exit 2
-[[ "$(admin -Atc "SELECT current_setting('server_version_num')::int BETWEEN 180000 AND 189999")" == t ]] || exit 2
+python3 postgresql/scripts/027-plan-lab.py provision
 ~~~
 
-Provision once:
+The controller uses explicit IPv4, port 55432, ops_lab, SCRAM credentials, clean libpq environment and the shared Chapter 012 primary identity checks. The same SQL session verifies role, server-start identity, exact version and database OID before dispatch. Provisioning creates a tagged schema with 20,000 synthetic rows, one group index and a separate sequence-backed mutation table. The subsequent guard verifies the recorded schema and relation OIDs, owners, catalog signature and tags; it rejects unexpected triggers, rules, inheritance or row security. These checks assume exclusive operator control, not a security boundary against concurrent administrators.
+
+The private evidence directory is created exclusively at PG_LAB_ROOT/evidence-027 with mode 0700. Artifacts are mode 0600 using exclusive file creation. A prior run, existing schema, changed fixture or uncertain provisioning is a stop condition, not permission to overwrite. No passwords are printed.
+
+## 2. Compare estimated and executed plans
 
 ~~~bash
-admin <<'SQL'
-BEGIN;
-CREATE SCHEMA c027_plans AUTHORIZATION lab_admin;
-CREATE TABLE c027_plans.items (id integer PRIMARY KEY, grp integer, payload text);
-INSERT INTO c027_plans.items
-SELECT i,i%100,repeat('x',128) FROM generate_series(1,20000) AS g(i);
-CREATE INDEX items_grp_idx ON c027_plans.items(grp);
-CREATE SEQUENCE c027_plans.probe_seq START 1 CACHE 1;
-CREATE TABLE c027_plans.mutation_probe (
-  id bigint PRIMARY KEY DEFAULT nextval('c027_plans.probe_seq'),
-  payload text
-);
-ALTER SEQUENCE c027_plans.probe_seq OWNED BY c027_plans.mutation_probe.id;
-GRANT USAGE ON SCHEMA c027_plans TO lab_app;
-GRANT SELECT ON c027_plans.items TO lab_app;
-GRANT SELECT,INSERT ON c027_plans.mutation_probe TO lab_app;
-GRANT USAGE,SELECT ON SEQUENCE c027_plans.probe_seq TO lab_app;
-COMMIT;
-ANALYZE c027_plans.items;
-SQL
+python3 postgresql/scripts/027-plan-lab.py estimated
+python3 postgresql/scripts/027-plan-lab.py executed
+python3 postgresql/scripts/027-plan-lab.py repeat
 ~~~
 
-Existing schema is a precondition failure; investigate instead of overwriting it. Fixtures have no user triggers, foreign tables or custom functions. nextval is the deliberately reviewed nontransactional effect. Never print credentials.
+Consult each action's verified receipt, raw plan JSON and summary JSON in the private evidence directory. The separate attempt/result receipts and captured stdout/stderr document dispatch and psql exit; only the verified receipt establishes that the controller's expected evidence checks passed. A failed/partial capture is not a plan. Do not share raw evidence without review.
 
-## 2. Capture estimated and executed read plans
+The fixed query returns three outer IDs and counts a three-ID range for each. Compare estimated and actual output per invocation; locate the correlated subplan and interpret its loops. If a node averages three rows over three loops, approximately nine output rows traverse that node, not nine additional business rows. The controller checks the root cardinality but does not require a particular access path or exact inner loops.
 
-Use private files and exclusive creation:
+ANALYZE executes the statement inside a read-only transaction. TIMING OFF avoids per-node clock measurement, not execution or all overhead. BUFFERS remains measured. Repeat evidence can differ with buffer/OS cache and concurrent host load; no cache flush or restart is permitted. Never add parent and child inclusive buffers/times. LIMIT can stop producers early and changes the query; it does not bound aggregate, join or sort input universally.
+
+## 3. Demonstrate a planning lock timeout
+
+Open a second terminal as the same lab owner with the same PG_LAB_ROOT and repository root. Start the fixed holder (admin only because it owns the table):
 
 ~~~bash
-umask 077
-evidence="$PG_LAB_ROOT/c027-evidence"
-[[ ! -L "$evidence" ]] || exit 2
-mkdir -p -m 700 "$evidence"
-[[ -d "$evidence" && -O "$evidence" ]] || exit 2
-capture_read() {
-  local mode="$1" name="$2"
-  [[ "$mode" == estimated || "$mode" == executed ]] || return 2
-  [[ "$name" =~ ^[A-Za-z0-9_-]{1,32}$ ]] || return 2
-  (
-    set -o noclobber
-    PGAPPNAME=c027_read PGOPTIONS='-c statement_timeout=3s -c lock_timeout=500ms -c transaction_timeout=5s' \
-      timeout --kill-after=2s 8s psql -X -w -qAt -v ON_ERROR_STOP=1 -v mode="$mode" \
-      -h 127.0.0.1 -p 55432 -U lab_app -d ops_lab \
-      -f postgresql/scripts/027-read-plan.sql > "$evidence/$name.json"
-  )
-}
-capture_read estimated estimated
-capture_read executed executed
-python3 postgresql/scripts/027-plan-summary.py "$evidence/estimated.json" > "$evidence/estimated-summary.json"
-python3 postgresql/scripts/027-plan-summary.py "$evidence/executed.json" > "$evidence/executed-summary.json"
+python3 postgresql/scripts/027-plan-lab.py holder
 ~~~
 
-The script uses one fixed correlated SELECT in an explicit read-only transaction with local statement/lock budgets. Estimated output should have no actual row/loop observations. Executed output should have actual observations, buffer fields and an Execution Time summary despite TIMING OFF.
-
-The query returns three outer IDs, each counting a three-ID inner range. Locate its correlated subplan: repeated inner work should have loops reflecting those outer invocations. Node choice can differ by platform/version/settings; do not assert a particular scan algorithm.
-
-Check actual rows per loop against Plan Rows before multiplying by loops. A repeated inner scan averaging three rows over three loops represents about nine output rows across invocations. Do not add that to the outer result as nine additional business rows.
-
-Raw JSON includes expressions and object names. The summary omits those strings, but it does not make the original file safe to share unrestricted.
-
-## 3. Repeat with honest measurement boundaries
+It obtains ACCESS EXCLUSIVE NOWAIT, rechecks fixture identity, prints HOLDER_READY and holds for 30 seconds before rolling back. When ready, promptly run this in the original terminal:
 
 ~~~bash
-capture_read executed executed-repeat
-python3 postgresql/scripts/027-plan-summary.py "$evidence/executed-repeat.json" > "$evidence/repeat-summary.json"
+python3 postgresql/scripts/027-plan-lab.py locked-estimate
 ~~~
 
-Compare estimates, rows, loops and buffer observations. Timing may change with cache state and scheduling. Do not flush OS/PostgreSQL caches or restart the server for this exercise.
+The expected 500 ms lock failure is accepted only when psql returns its script-error exit code, the same-session guard succeeded, verbose SQLSTATE is exactly 55P03 and the same PID/backend-start pair owns the granted lock on the exact fixture relation before and after. The failed capture remains private diagnostics; no plan file is created. Other errors and client deadlines are not success.
 
-TIMING OFF removes per-node timing fields, not execution or all instrumentation overhead. Parent buffer observations can include children; do not total every node. The summary keeps them per node and does not manufacture an exclusive-work ranking.
-
-A root LIMIT changes query semantics and may stop producers early. Explain why adding LIMIT 1 to an aggregate/sort is not a general resource cap. Keep the supplied query unchanged so the before/after contract remains comparable.
-
-## 4. Plain EXPLAIN can wait for locks
-
-In a second guarded terminal, open a disposable admin holder:
+After the holder finishes successfully:
 
 ~~~bash
-PGAPPNAME=c027_holder \
-PGOPTIONS='-c statement_timeout=30s -c lock_timeout=1s -c transaction_timeout=90s -c idle_in_transaction_session_timeout=60s' \
-  psql -X -w -h 127.0.0.1 -p 55432 -U lab_admin -d ops_lab
+python3 postgresql/scripts/027-plan-lab.py recovered
 ~~~
 
-In that terminal:
+Verify a fresh estimated plan. If holder timing, permissions or identity checks fail, stop and inspect; do not alter receipts or force the expected result. Recreating the demonstration requires a fresh disposable lab, not replaying a prior action.
 
-~~~sql
-BEGIN;
-LOCK TABLE c027_plans.items IN ACCESS EXCLUSIVE MODE;
-~~~
-
-In O, capture the expected failure without claiming the partial file is a plan:
+## 4. Observe rollback and sequence behavior
 
 ~~~bash
-if capture_read estimated locked-estimate; then
-  echo "Unexpected success while incompatible lock is held"; exit 2
-else
-  echo "Expected bounded lock failure; preserve the client error and partial file"
-fi
+python3 postgresql/scripts/027-plan-lab.py write-estimate
+python3 postgresql/scripts/027-plan-lab.py write-execute
 ~~~
 
-Expect 55P03 after the read-plan script's 500 ms lock budget. Plain EXPLAIN must access/lock the relation for planning even though it does not execute its scan.
+The known INSERT RETURNING uses a dedicated sequence. Both modes require an untouched fixture (zero rows, last_value=1, is_called=false), confirmed again in the SQL transaction. Estimated planning leaves this state unchanged. Analyzed execution uses one sequence value; rollback leaves zero rows and last_value=1, is_called=true. This is the first value consumed, not a change of the numeric last_value to 2.
 
-In the holder ROLLBACK and \q. Capture a new estimated plan under a new filename and verify successful parsing. If the holder timed out first, diagnose ordering and repeat; do not force the expected result by editing evidence.
+The mutation attempt receipt is created exclusively **before** execution. A timeout, process crash or lost acknowledgement is not proof that no sequence value was consumed. Never rerun or remove the receipt. Inspect private evidence and use a fresh disposable lab if needed. Do not call nextval to check the state. Review WAL and buffer observations without requiring a fixed WAL byte count or plan node type. Rollback does not undo sequence advancement, generated WAL, resource work or external effects.
 
-## 5. A rolled-back analyzed insert still consumes a sequence value
-
-First verify the isolated mutation probe is untouched:
+## 5. Verify read-only and generic-plan boundaries
 
 ~~~bash
-app -c 'SELECT count(*) FROM c027_plans.mutation_probe;'
-app -c 'SELECT last_value,is_called FROM c027_plans.probe_seq;'
-app <<'SQL'
-BEGIN;
-SET LOCAL statement_timeout='3s';
-SET LOCAL lock_timeout='500ms';
-EXPLAIN (ANALYZE FALSE)
-INSERT INTO c027_plans.mutation_probe(payload) VALUES ('synthetic-estimate');
-ROLLBACK;
-SELECT last_value,is_called FROM c027_plans.probe_seq;
-SQL
+python3 postgresql/scripts/027-plan-lab.py read-only-negative
+python3 postgresql/scripts/027-plan-lab.py generic
+python3 postgresql/scripts/027-plan-lab.py prepared-custom
+python3 postgresql/scripts/027-plan-lab.py prepared-generic
 ~~~
 
-Expected: table count 0; sequence last_value 1/is_called false before and after this plain estimated INSERT. nextval is volatile and is not the constant-folding function used by this statement. This observation does not establish that every unreviewed expression is harmless during planning.
+The first action executes EXPLAIN ANALYZE SELECT nextval on the non-temporary sequence inside READ ONLY. It must return exact SQLSTATE 25006 and the mutation state must be unchanged. The failed transaction is rolled back on psql disconnect; the controller verifies state in a fresh guarded app session. Read-only is not a sandbox for external side effects.
 
-Now execute only the known insert/rollback script:
+GENERIC_PLAN estimates the parameter-independent query with a typed predicate inferred from grp; it cannot be combined with ANALYZE. The prepared modes explicitly PREPARE a typed integer lookup and use SET LOCAL plan_cache_mode to force custom/generic estimates of the same lookup, then DEALLOCATE and roll back. These estimates do not reproduce the driver's automatic plan choice or measure execution. The group distribution is uniform; do not expect a meaningful runtime difference.
+
+## 6. Offline checks and cleanup
+
+The regression suite uses synthetic plans and mocked controller behavior, not a live server.
 
 ~~~bash
-(
-  set -o noclobber
-  app -qAt -f postgresql/scripts/027-write-plan-rollback.sql > "$evidence/write-rollback.json"
-)
-python3 postgresql/scripts/027-plan-summary.py "$evidence/write-rollback.json" > "$evidence/write-summary.json"
-app -c 'SELECT count(*) FROM c027_plans.mutation_probe;'
-app -c 'SELECT last_value,is_called FROM c027_plans.probe_seq;'
+python3 -m unittest discover -s postgresql/validation -p test_ch027_plan_lab.py -v
 ~~~
 
-Expected: count remains 0 after rollback, but sequence last_value 1/is_called true. The analyzed INSERT actually used the first sequence value. Do not call nextval again before recording evidence: that would advance it further.
-
-Inspect WAL/buffer observations in the restricted raw plan. Rollback did not undo generation of work. No exact WAL-byte count or elapsed time is prescribed.
-
-This is a fixture-only demonstration, not permission to analyze a production INSERT with unknown triggers/defaults. Deferred commit-time effects and external calls are not necessarily modeled or reversed by this transaction.
-
-## 6. Read-only failure and generic-plan boundaries
-
-In a fresh interactive app connection with verbose errors, try:
-
-~~~sql
-\set VERBOSITY verbose
-\set ON_ERROR_STOP off
-\set ON_ERROR_ROLLBACK off
-BEGIN READ ONLY;
-EXPLAIN (ANALYZE TRUE) SELECT nextval('c027_plans.probe_seq');
-ROLLBACK;
-~~~
-
-Expected: read-only sequence-write error, commonly SQLSTATE 25006. Recover the explicit transaction with rollback. This guard is useful for reviewed local statements; it is not a universal external-side-effect sandbox.
-
-For estimated generic planning, run:
-
-~~~sql
-BEGIN READ ONLY;
-SET LOCAL statement_timeout='3s';
-SET LOCAL lock_timeout='500ms';
-EXPLAIN (GENERIC_PLAN TRUE)
-SELECT id FROM c027_plans.items WHERE grp=$1;
-ROLLBACK;
-~~~
-
-The parameter type is inferred from grp. GENERIC_PLAN cannot be combined with ANALYZE. Optionally PREPARE a typed fixture lookup and inspect EXPLAIN EXECUTE in the same connection; deallocate it before quitting. A literal test does not automatically reproduce a production driver's generic/custom-plan choice.
-
-## 7. Offline summary cases and cleanup
-
-Use clearly labeled synthetic JSON outside live evidence. Verify missing actual fields remain not_measured, zero loops become not_executed and positive actual output with zero estimated rows is explicit rather than a divided-by-zero ratio.
-
-Test a repeated node, nested buffer counts, unknown additional fields and a literal marker in Filter/Output/Relation Name. The marker must be absent from summary output. Malformed/nonfinite numbers, incomplete actual row/loop pairs, multiple documents and excessive plan depth must fail. This tests parsing, not database statement safety.
-
-Close holders and app sessions. In O:
+After all actors have exited, clean up:
 
 ~~~bash
-admin -c "SELECT pid,backend_start,application_name,state FROM pg_stat_activity WHERE datname='ops_lab' AND application_name IN ('c027_holder','c027_read','c027_app');"
-admin <<'SQL'
-BEGIN;
-DROP TABLE c027_plans.mutation_probe;
-DROP TABLE c027_plans.items;
-DROP SCHEMA c027_plans;
-COMMIT;
-SELECT to_regnamespace('c027_plans') IS NULL AS fixture_removed;
-SQL
+python3 postgresql/scripts/027-plan-lab.py cleanup
 ~~~
 
-Require no fixture actors and fixture_removed true. The owned sequence is removed with mutation_probe. Resolve remaining locks through their owners before retrying bounded cleanup. No planner/server/role settings need restoration.
+Cleanup verifies exact recorded fixture metadata, no tagged active actors, obtains both table locks NOWAIT, rechecks identity, drops only the two known tables (including the owned sequence) and schema without CASCADE, then checks schema absence. Failed/uncertain cleanup requires inspection and owner-led recovery; no automatic retries. Preserve evidence. No server-wide settings were changed.
 
-Acceptance requires estimated/executed/repeated capture, loop interpretation, bounded planning-lock failure and recovery, empty table with advanced sequence, read-only error recovery and scoped cleanup. Static/helper tests do not verify actual PostgreSQL plans, performance or side-effect behavior.
+Acceptance: verified estimated/executed/repeat and recovered plans, correct row/loop explanation, matching holder and exact lock SQLSTATE, write estimate and one analyzed rollback with sequence advancement, read-only rejection with unchanged state, generic and prepared estimates, and verified cleanup. Offline checks alone do not establish actual PostgreSQL behavior.
+
+[Return to Chapter 027](../chapters/027-explain-and-explain-analyze-safely.md) · [Course index](../README.md)

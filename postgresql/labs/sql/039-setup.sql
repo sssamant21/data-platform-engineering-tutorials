@@ -1,5 +1,14 @@
 \set ON_ERROR_STOP on
-SELECT current_database(),current_user,current_setting('server_version');
+BEGIN;
+SET LOCAL search_path=pg_catalog;
+SET LOCAL timezone='UTC';
+SET LOCAL DateStyle='ISO, YMD';
+SET LOCAL enable_partition_pruning=on;
+SET LOCAL constraint_exclusion=off;
+SET LOCAL max_parallel_workers_per_gather=0;
+SET LOCAL max_parallel_maintenance_workers=0;
+SET LOCAL maintenance_work_mem='16MB';
+SET LOCAL jit=off;
 CREATE SCHEMA ch039;
 CREATE TABLE ch039.events (
  event_id bigint NOT NULL,
@@ -14,10 +23,7 @@ CREATE TABLE ch039.events_2026_02 PARTITION OF ch039.events
  FOR VALUES FROM ('2026-02-01 00:00:00+00') TO ('2026-03-01 00:00:00+00');
 CREATE TABLE ch039.events_2026_03 PARTITION OF ch039.events
  FOR VALUES FROM ('2026-03-01 00:00:00+00') TO ('2026-04-01 00:00:00+00');
-CREATE INDEX events_tenant_time_idx ON ch039.events(tenant_id,event_time DESC);
 INSERT INTO ch039.events(event_id,event_time,tenant_id,payload)
 SELECT g, timestamptz '2026-01-01 00:00:00+00'+(g-1)*interval '1 minute',
  g%100,md5(g::text)
 FROM generate_series(1,120000) g;
-ANALYZE ch039.events;
-SELECT tableoid::regclass AS partition_name,count(*) FROM ch039.events GROUP BY 1 ORDER BY 1;

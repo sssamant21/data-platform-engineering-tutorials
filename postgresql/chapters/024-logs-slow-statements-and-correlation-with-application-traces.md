@@ -1,7 +1,7 @@
 # 024 — Logs, Slow Statements and Correlation with Application Traces
 
 Audience: DBRE and SRE only. PostgreSQL 18 baseline.
-Status: authored/static reviewed; PostgreSQL logging and client execution pending.
+Status: detailed static re-review 2026-12-22; PostgreSQL logging and client execution pending.
 
 [Previous: Query Statistics](023-query-statistics-with-pg-stat-statements.md) · [Hands-on correlation lab](../labs/024-logs-slow-statements-and-application-traces-lab.md) · [Master plan](../MASTER-PLAN.md)
 
@@ -19,7 +19,7 @@ Record physical source, database, destination, collection path, timezone and acc
 
 For production, verify delivery, rotation, disk capacity, retention, ingestion lag and access controls. Structured output simplifies parsing but does not guarantee central delivery. Logging throughput itself can become a bottleneck; collector backlog can affect server work.
 
-The lab temporarily starts the disposable primary with JSON logging and a dedicated relative log directory. Existing configuration files are preserved and original Chapter 004 startup is restored afterward.
+`logging_collector` requires restart; other settings have their own contexts. The lab uses the Chapter 004 controller’s explicitly confirmed primary-only restart/restore modes. It verifies the original logging settings and replication topology, writes a new private relative log directory, and keeps both standbys running. These are lab-only options, not production defaults.
 
 ## Choose the event policy
 
@@ -37,7 +37,7 @@ Choose thresholds from operational goals and volume, with an explicit temporary-
 
 Duration thresholds override sampling for statements above the full-logging threshold. When statement-category logging and duration logging are combined, statement text and duration may appear in separate records; use session identity rather than searching for one convenient combined line.
 
-Canceled and failed statements need error evidence. A query that fails before completion is not guaranteed to appear as a completed slow statement. Preserve the original SQLSTATE instead of interpreting a later failed-transaction error as the cause.
+Canceled and failed statements need error evidence. SQLSTATE 57014 indicates query cancellation, not specifically a statement timeout; inspect the original diagnostic under restricted access to distinguish timeout from user cancellation. A query that fails before completion is not guaranteed to appear as a completed slow statement. Preserve the original SQLSTATE instead of interpreting a later failed-transaction error as the cause.
 
 ## Interpret protocol and time boundaries
 
@@ -95,9 +95,9 @@ Avoid attributing elapsed time to CPU, storage or locking without supporting evi
 
 Acceptance for a logging change includes a known synthetic event arriving at the approved destination, correct timezone/source identity, a recoverable session join, measured ingestion delay and reviewed exposure. Test malformed/partial records, duplicate delivery and unknown future JSON fields.
 
-Keep the raw event and the extracted summary linked through source/session/line identity. Record missing matches and ambiguity; do not choose a convenient match silently. Recovery evidence should show the application outcome, database evidence and return of the relevant latency/error signal.
+A logging collector is not a durable delivery acknowledgment; crashes, power loss and file-write errors can still lose records. Keep the raw event and the extracted summary linked through source/session/line identity. Record missing matches and ambiguity; do not choose a convenient match silently. Recovery evidence should show the application outcome, database evidence and return of the relevant latency/error signal.
 
-The lab generates a fast success, slow success and timeout using fresh dedicated sessions. Its trace-shaped JSON is an educational client record, not an OpenTelemetry SDK export or a production pool simulation. Offline parser checks do not verify actual PostgreSQL delivery.
+The lab generates a fast success, slow success and timeout with three bounded read-only sessions in the existing `ops_lab` database. The trace join requires exact application tag, PID, session ID and a common authenticated primary epoch; a verified source label and preserved raw file establish provenance, not cryptographic authenticity. Its trace-shaped JSON is an educational client record, not an OpenTelemetry SDK export or a production pool simulation. Offline parser checks do not verify actual PostgreSQL delivery.
 
 ## Official references
 
@@ -106,6 +106,8 @@ The lab generates a fast success, slow success and timeout using fresh dedicated
 - [Activity/session metadata](https://www.postgresql.org/docs/18/monitoring-stats.html)
 - [SET and SET LOCAL](https://www.postgresql.org/docs/18/sql-set.html)
 - [OpenTelemetry database client spans](https://opentelemetry.io/docs/specs/semconv/db/database-spans/)
+- [psql command and exit status](https://www.postgresql.org/docs/18/app-psql.html)
+- [PostgreSQL 18 JSON log implementation](https://github.com/postgres/postgres/blob/REL_18_STABLE/src/backend/utils/error/jsonlog.c)
 - [pg_ctl startup/restoration behavior](https://www.postgresql.org/docs/18/app-pg-ctl.html)
 
-Next: Chapter 025 — Prometheus, Grafana and Actionable Alert Acceptance.
+[Previous · 023](023-query-statistics-with-pg-stat-statements.md) · [Course index](../README.md) · [Lab 024](../labs/024-logs-slow-statements-and-application-traces-lab.md) · [Next · 025 — Prometheus, Grafana and Actionable Alert Acceptance](025-prometheus-grafana-and-actionable-alert-acceptance.md)

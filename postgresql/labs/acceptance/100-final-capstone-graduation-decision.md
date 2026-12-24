@@ -1,6 +1,6 @@
 # Chapter 100 — Final Capstone Graduation and Operational Acceptance
 
-**Publication status:** 100 chapters authored and published after index update.
+**Publication status:** Verify separately against the deployed revision.
 **Runtime status:** NOT EXECUTED / NOT VERIFIED.
 
 ## Content completion
@@ -24,10 +24,14 @@
 - Protection restored:
 
 ## Decision
+
+- Frozen scorecard revision, scope ID, evidence expiry and run IDs:
+- Independent reviewer distinct from operator, signature and UTC time:
+- Decision authority and UTC time:
 - GO / CONDITIONAL GO / NO-GO:
 - Justification:
 - Failed or NOT VERIFIED mandatory gates:
-- Noncritical exceptions, owners and deadlines:
+- Noncritical exceptions, approval, compensating controls, owners, deadlines, expiry and retest:
 - Re-execution plan:
 - DBRE signoff:
 - SRE signoff:
@@ -35,4 +39,4 @@
 - Security signoff:
 - Business signoff:
 
-**Policy:** Content publication is separate from hands-on technical certification. Never mark unexecuted tests PASS. Any mandatory gate without adequate evidence means NO-GO.
+**Policy:** Content publication is separate from hands-on technical certification. Never mark unexecuted tests PASS. Require exactly one reviewed PASS for each of FINAL01–FINAL16. Apply Chapter 100 section 6. Default to NO-GO for incomplete evidence or overdue exceptions.

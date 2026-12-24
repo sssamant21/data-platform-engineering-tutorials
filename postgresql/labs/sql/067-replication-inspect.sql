@@ -13,8 +13,9 @@ SELECT application_name,client_addr,state,sync_state,
 FROM pg_stat_replication;
 SELECT slot_name,slot_type,active,restart_lsn,wal_status,safe_wal_size
 FROM pg_replication_slots;
-SELECT status,receive_start_lsn,latest_end_lsn
+SELECT status,sender_host,sender_port,received_tli,written_lsn,flushed_lsn,receive_start_lsn,latest_end_lsn
 FROM pg_stat_wal_receiver;
 SELECT pg_last_wal_receive_lsn() AS receive_lsn,
  pg_last_wal_replay_lsn() AS replay_lsn,
- pg_last_xact_replay_timestamp() AS last_replayed_commit;
+ pg_last_xact_replay_timestamp() AS last_replayed_commit_or_abort;
+

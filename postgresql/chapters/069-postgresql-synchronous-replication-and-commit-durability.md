@@ -25,7 +25,7 @@ Primary WAL generation + local WAL handling
                  COMMIT acknowledged
 ```
 
-**Important:** Acknowledgment semantics depend on both `synchronous_commit` and `synchronous_standby_names`. Without a configured eligible synchronous standby, remote acknowledgment modes do not establish remote durability. Local `synchronous_commit=off` can acknowledge before local WAL is durably flushed, risking recent transactions on crash. Synchronous replication is not a replacement for backups, PITR, fencing or safe HA election.
+**Important:** Acknowledgment semantics depend on both `synchronous_commit` and `synchronous_standby_names`. For a logged write with an empty `synchronous_standby_names`, all modes except `off` wait for local flush only. With a nonempty policy and too few eligible acknowledgments, `remote_write`, `on` and `remote_apply` can wait indefinitely. PostgreSQL does not automatically downgrade these commits to local durability. Local `synchronous_commit=off` can acknowledge before local WAL is durably flushed, risking recent transactions on crash. Synchronous replication is not a replacement for backups, PITR, fencing or safe HA election.
 
 ## 3. synchronous_commit levels
 
@@ -35,11 +35,15 @@ Primary WAL generation + local WAL handling
 | `local` | Local WAL flush | Local durability without waiting for standby |
 | `remote_write` | Local flush plus standby WAL written to operating system, when synchronous standby configured | Lower remote wait; standby OS crash may lose not-yet-flushed WAL |
 | `on` | Local flush plus required standby WAL flush, when configured | Stronger remote durability; network/standby availability affects commits |
-| `remote_apply` | Required standby WAL replay, when configured | Supports immediate standby read visibility; potentially greater latency |
+| `remote_apply` | Local flush plus required standby durable flush and replay, when configured | Supports immediate standby read visibility; potentially greater latency |
+
+Assume fsync is enabled and storage honors flush requests. The setting at commit governs the transaction. Use `SET LOCAL` inside an explicit transaction to avoid changing a later pool user's policy. A read-only transaction is a poor test because it may have no commit WAL to wait for.
 
 A standby acknowledgment does not mean independent protection against operator error, corruption, or split-brain. Durability guarantees are conditional on configured replication topology and failure assumptions.
 
 ## 4. Selecting synchronous standbys
+
+Choose **one** policy on the primary.
 
 ```conf
 # Priority-based: first eligible standby from ordered list
@@ -50,6 +54,10 @@ synchronous_standby_names = 'ANY 2 (standby_a, standby_b)'
 ```
 
 `application_name` in each standby's `primary_conninfo` identifies the standby. A priority-based policy selects the highest-priority connected eligible standby; quorum mode waits for the configured number of acknowledgments. Design for zone failure and network partition. `ANY 2` with only one available standby will block transactions using remote synchronous commit modes.
+
+Names are case-insensitive. Give each directly connected standby a unique name and verify its address. A cascading standby cannot directly acknowledge the upstream primary. Under FIRST 1, expect `sync` for the selected member and `potential` for the eligible replacement. Under ANY 2, `quorum` identifies candidates. One remaining quorum row cannot satisfy a two-member requirement.
+
+**Read routing example.** With ANY 1 and remote_apply, A can acknowledge while B still lags. A new snapshot on A can see the commit. A connection routed to B or a pre-existing repeatable-read snapshot may miss it. Use the writer for dependent reads when the acknowledging member is unknown. After failover, confirm the chosen successor includes the required writes.
 
 ## 5. Read-only inspection
 
@@ -77,6 +85,8 @@ FROM pg_stat_wal_receiver;
 
 Use [069 diagnostic SQL](../labs/sql/069-synchronous-replication-inspect.sql) for an extended inspection. `write_lag`, `flush_lag` and `replay_lag` are not continuous wall-clock backlog measures; they may be NULL on idle systems. Correlate them with WAL LSN progression, application commit latency and wait events.
 
+For physical replication, write_lsn reports a standby OS write, flush_lsn reports durable WAL and replay_lsn reports application of WAL. These positions can coincide by the time you sample them. Later visibility alone cannot establish which stage delayed a particular COMMIT. Capture the effective setting in the writer transaction because SHOW in a monitor describes the monitor's own session.
+
 ## 6. Establish a safe baseline
 
 1. Deploy a disposable PostgreSQL 18 primary and at least two standbys, with distinct PGDATA and endpoints.
@@ -100,7 +110,7 @@ Use [069 diagnostic SQL](../labs/sql/069-synchronous-replication-inspect.sql) fo
 | Standby lost after acknowledgment | Failure domain and flush mode | Review durability assumption and restore/reseed plan |
 | Application retries duplicate writes | Ambiguous commit outcome | Use idempotent transaction keys and reconcile state |
 
-Monitor `pg_stat_activity.wait_event='SyncRep'`, synchronous candidate count, per-standby state, WAL bytes behind, commit latency percentiles, transaction timeouts, replication slot WAL retention, network failures, and primary/standby disk. Alert on absence of required standbys before write unavailability occurs.
+Match both `wait_event_type='IPC'` and `wait_event='SyncRep'` for remote confirmation. `LWLock/SyncRep` instead indicates contention over shared synchronization state. Monitor writer wait duration, synchronous candidate count, per-standby state, WAL bytes behind, commit latency percentiles, transaction timeouts, replication slot WAL retention, network failures, and primary/standby disk. Alert on absence of required standbys before write unavailability occurs.
 
 ## 8. Availability versus durability decision
 
@@ -123,9 +133,13 @@ Complete [Chapter 069 lab](../labs/069-postgresql-synchronous-replication-and-co
 
 ## References
 
-- https://www.postgresql.org/docs/18/warm-standby.html#SYNCHRONOUS-REPLICATION
-- https://www.postgresql.org/docs/18/runtime-config-wal.html
-- https://www.postgresql.org/docs/18/runtime-config-replication.html
-- https://www.postgresql.org/docs/18/monitoring-stats.html
+- <https://www.postgresql.org/docs/18/warm-standby.html#SYNCHRONOUS-REPLICATION>
+- <https://www.postgresql.org/docs/18/runtime-config-wal.html>
+- <https://www.postgresql.org/docs/18/runtime-config-replication.html>
+- <https://www.postgresql.org/docs/18/monitoring-stats.html>
 
-**Next:** Chapter 070 — PostgreSQL Planned Switchover, Failover and Split-Brain Prevention.
+- <https://www.postgresql.org/docs/18/sql-altersystem.html>
+- <https://www.postgresql.org/docs/18/runtime-config-client.html>
+- <https://www.postgresql.org/docs/18/sql-set.html>
+
+[Previous · 068](068-postgresql-replication-slots-wal-retention-and-lag-management.md) · [Course index](../README.md) · [Lab 069](../labs/069-postgresql-synchronous-replication-and-commit-durability-lab.md) · [Next · 070 — PostgreSQL Planned Switchover, Failover and Split-Brain Prevention](070-postgresql-planned-switchover-failover-and-split-brain-prevention.md)

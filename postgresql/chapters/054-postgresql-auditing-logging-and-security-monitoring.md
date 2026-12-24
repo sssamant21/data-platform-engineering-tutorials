@@ -1,6 +1,6 @@
 # Chapter 054 — PostgreSQL Auditing, Logging and Security Monitoring
 
-**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status:** Authored; runtime validation pending
+**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status:** Static review complete · Live execution pending
 
 ## 1. Mission
 
@@ -8,17 +8,9 @@ Build a defensible PostgreSQL security observability program: collect authentica
 
 ## 2. Security telemetry architecture
 
-```text
-Clients -> PostgreSQL authentication / authorization / SQL
-                         |
-                server logging collector
-                         |
-                log files / syslog / journald
-                         |
-                agent -> secure central store -> detections / dashboards
-                         |
-                retention + access control + incident evidence
-```
+Start with a question. If an alert reports GRANT SELECT, did the account gain lasting access? A statement log can show an attempt. Even a successful GRANT can be reversed by a later REVOKE or transaction rollback. Correlate errors and transaction outcomes with independent before-and-after privilege checks. Current access alone cannot reconstruct a past exposure.
+
+Choose the route that matches the deployment. PostgreSQL can send stderr through a service manager or use its logging collector for files. CSV and JSON file output require the collector. Syslog is a separate destination. Forward records to restricted central storage and preserve the cluster ID, source timestamps and ingestion times. If several routes carry the same event, account for duplicates before counting incidents.
 
 PostgreSQL server logs and pgAudit provide **different** kinds of evidence. Native logs can report failed authentication, connection lifecycle, statements and errors according to settings. pgAudit provides structured session/object audit entries for configured statement classes, but requires an installed compatible extension and carefully selected scope. Neither replaces host, network, IAM or application audit logs.
 
@@ -37,6 +29,10 @@ PostgreSQL server logs and pgAudit provide **different** kinds of evidence. Nati
 | `log_checkpoints` | Checkpoint activity | Operational correlation |
 | `log_timezone` | Consistent timestamps | Prefer UTC |
 
+PostgreSQL 18 lets log_connections select receipt, authentication, authorization and setup_durations. The compatibility value on selects the first three. A receipt only shows that a connection reached the server. For a rejected login, check the server error, SQLSTATE and source. Test changes using a fresh connection.
+
+For text output, a useful log_line_prefix is `%m [%p] %c %l %u@%d %a %r %e `. It includes a session identifier (%c), per-session line number (%l) and SQLSTATE (%e). Parse native fields for JSON or CSV. A client can supply application_name, and a pool may hide the end user. Verify attribution with trusted application and proxy records.
+
 Prefer structured `jsonlog` or `csvlog` where supported and compatible with the log pipeline. When using `stderr` text logs, ensure prefixes include time, PID, user, database, application and session identifiers. For forensic reliability, synchronize clocks and retain source metadata.
 
 ## 4. Read-only configuration audit
@@ -47,7 +43,8 @@ FROM pg_settings
 WHERE name IN (
  'logging_collector','log_destination','log_line_prefix','log_connections',
  'log_disconnections','log_min_error_statement','log_min_duration_statement',
- 'log_statement','log_lock_waits','log_checkpoints','log_timezone',
+ 'log_statement','log_min_messages','log_parameter_max_length',
+ 'log_parameter_max_length_on_error','log_lock_waits','log_checkpoints','log_timezone',
  'shared_preload_libraries'
 )
 ORDER BY name;
@@ -56,21 +53,26 @@ SELECT extname,extversion FROM pg_extension WHERE extname='pgaudit';
 SELECT name,setting,source FROM pg_settings WHERE name LIKE 'pgaudit.%' ORDER BY name;
 ```
 
-Do not assume pgAudit is available merely because it is listed in a tutorial. It must be installed for the correct PostgreSQL major version, included in `shared_preload_libraries` (requires restart), and `CREATE EXTENSION pgaudit` must be performed as required by the pgAudit release and deployment method.
+Read the effective values for this connection. Check role and database overrides using a representative login. A pending restart indicates a configuration change awaiting restart. An empty extension query describes only this database. Check package availability, preload state, extension version and actual event output independently.
 
 ## 5. pgAudit scope and tradeoffs
 
 Common pgAudit session audit classes include `READ`, `WRITE`, `FUNCTION`, `ROLE`, `DDL`, `MISC`, and `MISC_SET` (consult the installed pgAudit release for exact options). Object auditing can narrow coverage using role-based object permissions. Audit volume can grow dramatically for high-throughput queries, and logged statements/parameters may include sensitive data.
 
-**Example policy for a disposable test instance only:**
+### Configure a disposable pilot
+
+1. Install a PostgreSQL 18 compatible pgAudit build. Preserve every existing shared_preload_libraries entry when adding pgaudit. Restart through the platform's maintenance procedure and check the active list.
+2. Run `CREATE EXTENSION pgaudit` in each target database before enabling pgaudit.log. The event triggers add object information for DDL. Preloading alone can produce records with incomplete DDL details.
+3. Start with the following pilot scope after installation. Reconnect and verify effective settings and representative events.
 
 ```conf
-shared_preload_libraries = 'pgaudit'
 pgaudit.log = 'role,ddl'
-pgaudit.log_catalog = off
+pgaudit.log_parameter = off
 ```
 
-The `shared_preload_libraries` setting must preserve other existing libraries, and a server restart is required when changing it. Do not blindly overwrite this list. pgAudit's actual configuration is usually applied using supported GUC mechanisms after installation; validate in your environment.
+ROLE covers privilege and role changes. DDL covers other schema changes. This scope leaves ordinary SELECT and data writes outside session audit coverage. Object auditing uses a designated audit role's privileges to select relations and operations. Test new relations and changes to those grants.
+
+Native log_parameter_max_length and log_parameter_max_length_on_error control bind values on different logging paths. Zero suppresses the respective bind values. SQL literals, error details and separate audit records may still expose data. Test with synthetic values, restrict raw access and review every destination.
 
 ## 6. Security events to monitor
 
@@ -99,7 +101,7 @@ For every alert, define baseline, severity, environment, identity, source, time 
 | Symptom | Likely cause | Response |
 |---|---|---|
 | No audit entries | pgAudit not loaded, wrong scope, collector failure | Check preload, extension, GUC and pipeline |
-| Excessive audit volume | Broad READ/WRITE/all logging | Reduce scope, sample where appropriate, capacity-plan |
+| Excessive audit volume | Broad READ/WRITE/all logging | Preserve mandatory events, scale delivery and narrow optional coverage with approval |
 | Missing client identity | Pooler or incomplete log prefix | Correlate proxy/application identity |
 | Audit events arrive late | Collector backpressure | Check queue, disk and ingest delay |
 | Authentication errors spike | Credential rotation, attack or bad rollout | Correlate sources and recent changes |
@@ -110,17 +112,20 @@ For every alert, define baseline, severity, environment, identity, source, time 
 
 Define event coverage, required retention, central log delivery SLO, alert response owner, least-privilege access and evidence integrity. Pilot changes in a lab, measure event volume and performance, then roll out gradually. Rollback should restore previous GUCs and pipeline routing without deleting existing audit evidence. Log setting changes may require reload or restart depending on `pg_settings.context`.
 
+A slow collector can block backends under load. Monitor write latency, free space, forwarding backlog and the age of the last expected test event. Rotation alone does not enforce retention. Verify retrieval and expiry against policy.
+
 ## 10. Hands-on lab
 
-The [Chapter 054 lab](../labs/054-postgresql-auditing-logging-and-security-monitoring-lab.md) includes a read-only logging audit, lab-only DDL and role events, controlled failed-authentication tests, a pgAudit availability check and an evidence worksheet. It does not modify production logging or install pgAudit automatically.
+The [Chapter 054 lab](../labs/054-postgresql-auditing-logging-and-security-monitoring-lab.md) generates transactional role and DDL events with a temporary logging setting. Check server logs, pgAudit records, alert routing and downstream delivery separately.
 
 **Acceptance:** required security events are observable, correctly attributed, delivered centrally and retained; alert tests distinguish authorized from suspicious changes. **Runtime:** pending.
 
 ## Official references
 
 - [Error reporting and logging](https://www.postgresql.org/docs/18/runtime-config-logging.html)
+- [Effective configuration](https://www.postgresql.org/docs/18/view-pg-settings.html)
 - [Monitoring statistics](https://www.postgresql.org/docs/18/monitoring-stats.html)
 - [pgAudit project](https://github.com/pgaudit/pgaudit)
 - [Database roles](https://www.postgresql.org/docs/18/user-manag.html)
 
-**Next:** Chapter 055 — PostgreSQL Security Hardening and Access Control Acceptance Lab.
+[Previous · 053](053-postgresql-row-level-security-and-secure-application-access.md) · [Course index](../README.md) · [Lab 054](../labs/054-postgresql-auditing-logging-and-security-monitoring-lab.md) · [Next · 055 — PostgreSQL Security Hardening and Access Control Acceptance Lab](055-postgresql-security-hardening-and-access-control-acceptance-lab.md)

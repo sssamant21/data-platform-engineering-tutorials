@@ -1,41 +1,76 @@
 # Chapter 081 — Extensions, Compatibility and Operational Lifecycle Lab
 
-**PostgreSQL 18 · Disposable lab only · Runtime pending**
+**PostgreSQL 18 · Isolated lab · Runtime pending**
 
-## 1. Prerequisites
+## 1. Scope and inventory
 
-Use a disposable PostgreSQL 18 instance and a lab database. Have administrator access for installing server-side extension packages where required, a fresh backup, and a separate restore target. Do not install unknown extensions or run upgrade scripts in production.
+Use an isolated PostgreSQL 18 cluster, a fresh ch081_lab database, a second recovery cluster and protected disposable storage. Allow only reviewed extension packages. Verify independent backup recovery before changes. Use direct TLS service profiles with protected credentials. Lab service lab081_writer must connect to the approved extension installer with database CREATE and access to pg_control_system(). Confirm the database has no untrusted creators, default grants or concurrent DDL. Keep production services out of the exercise.
 
-## 2. Inventory
+Run the [inventory](sql/081-extension-lifecycle-inspect.sql) in each database on relevant nodes. From the postgresql directory in Bash, set NODE_SERVICE to the verified profile.
 
-Run [081 read-only SQL](../labs/sql/081-extension-lifecycle-inspect.sql) in **each database**. Record PostgreSQL version, installed extensions, available versions, dependencies, preload settings, and OS package versions from outside SQL. Complete [compatibility matrix](../labs/acceptance/081-extension-compatibility-matrix.csv).
+~~~bash
+psql -X "service=${NODE_SERVICE:?}" -f labs/sql/081-extension-lifecycle-inspect.sql
+~~~
 
-## 3. Safe installation
+Record node, database, OS package, PostgreSQL build, SQL version, preload settings, restart state and vendor evidence in the [matrix](acceptance/081-extension-compatibility-matrix.csv). Add one row per deployment. Reconcile the same data on physical standbys and DR hosts. Keep a missing package, unsupported build or skipped rehearsal NOT VERIFIED. Verify pg_stat_statements separately when required. The pg_trgm exercise cannot establish preload readiness.
 
-Create a disposable database and use a supported built-in/contrib extension such as `pg_trgm`, if available:
+## 2. Privilege boundary and installation
 
-```sql
-CREATE EXTENSION IF NOT EXISTS pg_trgm;
-SELECT extname,extversion FROM pg_extension WHERE extname='pg_trgm';
-SELECT similarity('postgres','postgress');
-```
+Before installation, verify pg_trgm availability and the approved starting version. On a separate empty disposable database, use a real unprivileged login with schema CREATE in a dedicated empty schema but without database CREATE or elevated memberships. In a transaction attempt CREATE EXTENSION pg_trgm in that schema. Require SQLSTATE 42501 for the intended privilege failure and roll back even on unexpected success. An existing extension or missing package invalidates this check.
 
-If unavailable, record NOT VERIFIED rather than installing an unapproved binary. Confirm only authorized roles can create extensions.
+Set CLUSTER_ID, LAB_IP and LAB_PORT from independent inventory and START_VERSION to the approved installable label. Verify the package supports the functions and index class in this fixture. Use a fresh database for each run.
 
-## 4. Dependency and upgrade checks
+~~~bash
+set -eu
+args=(-X "service=lab081_writer" -v cluster_id="${CLUSTER_ID:?}" -v server_ip="${LAB_IP:?}" -v port="${LAB_PORT:?}" -v confirm=isolated081)
+psql "${args[@]}" -v action=install -v expected_version="${START_VERSION:?}" -f labs/sql/081-lifecycle.sql
+~~~
 
-Inspect `pg_depend` and `pg_extension_update_paths('pg_trgm')`. If a supported update path to a different available version exists, rehearse `ALTER EXTENSION pg_trgm UPDATE TO 'approved_version'` **only in the lab**. If not, document that no meaningful update was executed; do not mark an upgrade PASS.
+The [transactional script](sql/081-lifecycle.sql) creates protected schemas, sample rows and a GIN index. It runs [verification SQL](sql/081-verify.sql) before committing. Repeat the inventory. Find gin_trgm_ops among extension members and app081.documents_trgm among external dependents. The two-row check tests results and metadata. Measure plans and latency separately using representative data and the actual application role.
 
-## 5. Backup/restore and compatibility
+## 3. Preserve and prove rollback
 
-Create a logical backup of the disposable database. Restore to a separate target with the matching extension package installed; validate `pg_extension` version and sample queries. For a major-upgrade rehearsal, check extension binary support on the target PostgreSQL version and use `pg_upgrade --check` in a disposable cluster.
+Choose a new protected directory, a fresh empty database on the isolated restore cluster and a verified lab081_restore service. Provision required owner and grantee roles and matching packages first. Review the archive's extension creation command and package default. Use only trusted archives because restores can execute code.
 
-## 6. Failure and rollback exercise
+~~~bash
+umask 077
+work=$(mktemp -d)
+pg_dump --format=custom --file="$work/pre.dump" --dbname="service=lab081_writer"
+pg_restore --list "$work/pre.dump" > "$work/contents.txt"
+pg_restore --single-transaction --dbname="service=lab081_restore" "$work/pre.dump"
+psql -X "service=lab081_restore" -v expected_version="$START_VERSION" -f labs/sql/081-verify.sql
+~~~
 
-Simulate a missing extension package on a disposable restore target, capture the expected failure, install the supported package, and retry. Document the rollback method: not every extension supports downgrade. Confirm the backup and restore path before approving an update.
+Check ownership and grants too. If the restored version differs, stop. Reconstruct a compatible target using the approved historical package and restore into a new empty database. Preserve the pre-change archive. Restoring a baseline can discard later writes, so document the freeze or reconciliation plan before relying on rollback.
 
-## 7. Acceptance and cleanup
+## 4. Review and rehearse an update
 
-Complete [081 scorecard](../labs/acceptance/081-extension-lifecycle-scorecard.csv). Record SQL output, package versions, UTC timestamps, approvals and application smoke-test results. Drop only the disposable database after preserving evidence.
+On the writer inspect the actual source and every candidate route.
 
-**Runtime:** pending; unsupported or skipped extension upgrades remain NOT VERIFIED.
+~~~sql
+SELECT u.source,u.target,u.path
+FROM pg_extension e
+JOIN pg_extension_update_paths('pg_trgm') u ON u.source=e.extversion
+WHERE e.extname='pg_trgm' ORDER BY u.target;
+~~~
+
+Select only a distinct vendor-supported target with a non-null path. Review every script and record the exact returned string as APPROVED_PATH. If no supported move exists, skip the update and leave EXT07 NOT VERIFIED. Never infer the next version by sorting. In the same Bash session run the following only after rollback verification.
+
+~~~bash
+psql "${args[@]}" -v action=update -v source_version="$START_VERSION" \
+  -v expected_version="${TARGET_VERSION:?}" -v approved_path="${APPROVED_PATH:?}" \
+  -f labs/sql/081-lifecycle.sql
+psql -X "service=lab081_writer" -v expected_version="$TARGET_VERSION" -f labs/sql/081-verify.sql
+~~~
+
+Require success in both sessions. Recheck grants, dependencies, query plans, representative application operations, replica replay and standby library loading. Repeat backup and restore into another empty target at the approved new version. For major upgrades use the target pg_upgrade --check with matching libraries on a separate disposable pair. Capture compatibility reports and any required follow-up scripts. A precheck cannot substitute for an actual upgrade rehearsal.
+
+## 5. Failure, retirement and cleanup
+
+On a separate disposable restore target provisioned without the extension package, confirm restore fails for the expected missing extension. Never remove libraries from a running system for this drill. Provision a compatible clean target, retry and verify the restored version and data.
+
+On a disposable restored clone only, as extension owner, begin a transaction and attempt `DROP EXTENSION pg_trgm RESTRICT`. Require a dependency error identifying the application index. Roll back immediately whether or not the statement succeeds. Investigate unexpected success. Never add CASCADE. Verify the index and extension again.
+
+Complete the [scorecard](acceptance/081-extension-lifecycle-scorecard.csv) with redacted logs and owner decisions. Mark unexecuted controls NOT VERIFIED. Retire disposable environments through the lab provisioner after preserving recovery evidence.
+
+[Return to Chapter 081](../chapters/081-postgresql-extensions-compatibility-and-operational-lifecycle.md) · [Course index](../README.md)

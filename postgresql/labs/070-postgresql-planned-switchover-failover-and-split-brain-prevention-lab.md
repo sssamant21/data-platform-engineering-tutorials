@@ -1,61 +1,76 @@
 # Chapter 070 — Planned Switchover, Failover and Split-Brain Prevention Lab
 
-**PostgreSQL 18 · Isolated HA lab · Runtime pending**
+**PostgreSQL 18 · Isolated HA environment · Runtime pending**
 
-## 1. Environment and stop conditions
+## 1. Decide whether the drill can run
 
-Provision at least two disposable PostgreSQL 18 nodes, a tested HA manager with quorum-backed leader selection and a lab-only writer endpoint. Use independent storage and a dedicated application test database. The lab **must not** touch production endpoints, PGDATA, DCS or cloud fencing controls.
+Use disposable nodes A and B on separate storage, a lab-only HA controller with quorum, independent fencing, a dedicated writer endpoint and verified recovery backup. Record the instance IDs, addresses, system identifier, current leader term, recovery objectives and service owner. Document the installed manager's switchover, status, fencing and abort procedures. Assign one operator and an independent observer. Use a separate fresh lab for each scenario.
 
-**STOP if:** old-primary fencing is not proven, the leader identity is ambiguous, the standby is behind beyond the approved RPO, or two nodes are writable.
+If the controller cannot enforce fencing before promotion, run a tabletop only. Mark live gates NOT VERIFIED. Stop on lost quorum, uncertain fencing, identity drift, competing writers or a candidate outside the approved loss policy. Keep clients blocked and escalate. Do not try writing to the isolated node to prove the fence.
 
-## 2. Preflight
+## 2. Build an external record
 
-Run [070-ha-preflight.sql](../labs/sql/070-ha-preflight.sql) against both nodes, labeling each result with node identity. Capture HA manager leader state, DCS quorum, replication LSNs, timeline, backup health, WAL archiving, replication slots, writer routing, and client sessions.
+Run [preflight SQL](sql/070-ha-preflight.sql) on both direct endpoints in fresh monitoring sessions with access to control and statistics functions. Match both to inventory. The shared system identifier establishes cluster lineage only. Compare the receiver upstream, addresses and manager timeline history. The last checkpoint timeline can lag promotion. Require a healthy direct stream, unpaused replay, working archiving and adequate disk. Check the synchronous policy that would be effective on B if A were offline.
 
-Create a lab-only database and a marker table on the current primary:
+In a fresh lab070 database on the verified leader create the fixture once. Stop on any name collision.
 
-```sql
-CREATE TABLE IF NOT EXISTS public.ch070_marker (
-  id text PRIMARY KEY,
-  created_at timestamptz NOT NULL DEFAULT clock_timestamp()
+~~~sql
+CREATE TABLE public.ch070_marker (
+    id uuid PRIMARY KEY,
+    created_at timestamptz NOT NULL DEFAULT clock_timestamp()
 );
-INSERT INTO public.ch070_marker(id) VALUES ('before-switchover')
-ON CONFLICT DO NOTHING;
-```
+~~~
 
-Verify marker replication to standby before proceeding.
+Use a TLS-verified psql service lab070_writer targeting the lab writer route with session affinity. Set CLUSTER_ID, LEADER_IP and LEADER_PORT independently from trusted inventory and current controller state. Use a new UUID for each intended transaction. Before submitting it, record the UUID as unknown in an external CSV named ledger.csv with header `id,outcome`. Keep timestamps, operation IDs, term and raw client output separately.
 
-## 3. Planned switchover
+From the postgresql tutorial directory run the [marker probe](sql/070-marker.sql) for one recorded EVENT_ID. This script checks the backend identity inside the transaction. The controller must independently establish write authority.
 
-1. Announce lab maintenance and pause application writes/background jobs.
-2. Confirm no active write transactions and that standby replay has caught up to the agreed primary LSN.
-3. Invoke the HA manager's **documented switchover API**, not an ad-hoc promotion. Record its exact command for the installed HA manager.
-4. Prove the old primary is demoted/fenced before enabling writes on the new primary.
-5. Verify exactly one node returns `pg_is_in_recovery()=false`; the other is stopped or in recovery.
-6. Confirm writer endpoint resolves to the new primary and a new marker is committed.
-7. Verify the former primary rejoined as a standby and catches up.
+~~~bash
+psql -X "service=lab070_writer" -v confirm=isolated070 \
+  -v cluster_id="${CLUSTER_ID:?}" -v leader_ip="${LEADER_IP:?}" \
+  -v leader_port="${LEADER_PORT:?}" -v event_id="${EVENT_ID:?}" \
+  -f labs/sql/070-marker.sql
+~~~
 
-## 4. Unplanned failover simulation
+Change that ledger entry to ack only on clean COMMIT acknowledgment. Preserve warnings, disconnects and ambiguous outcomes for investigation. Never retry an uncertain operation with another ID. If the barrier sample is missing, stop and reconcile before continuing. Record multiple acknowledged writes before each exercise.
 
-1. Start from a healthy two-node lab and verify backups.
-2. Simulate primary failure through the HA manager's supported **lab-only** failure injection.
-3. Verify the fencing mechanism's result from an independent control plane.
-4. Wait for orchestrated promotion of the eligible standby; record decision time and new timeline.
-5. Validate writer routing, test marker and transaction idempotency; record RPO/RTO.
-6. Restore the old node **only after fencing and reconciliation**. Use pg_rewind or fresh base backup as required by the documented HA workflow.
+## 3. Planned A to B switchover
 
-**If no quorum/fencing implementation is available:** perform a tabletop exercise only, mark failover/fencing NOT VERIFIED, and do not claim runtime acceptance.
+1. Start the observer clock and freeze all writers except the designated marker session. Drain pools and jobs. Investigate every remaining transaction and prepared transaction. Keep the freeze enforced externally.
+2. Commit one fresh final marker and record the returned barrier. In a new direct B session set psql variables id and barrier to the exact returned values and run the query below. Require all four results true on the same verified branch. Missing values, paused replay or another business write invalidate the check.
+3. Request one managed switchover. Capture the operation ID and ordered controller events for final catch-up, A fenced against writes and restart, then B promoted. Verify the fence independently against A's instance ID. A timeout means the operation may still be running. Keep routing closed, inspect its status and never issue a second request while uncertain.
+4. Require one authorized writer, the expected new term and timeline ancestry, B out of recovery, and the final marker present on B. Verify A remains fenced or has rejoined safely in recovery. Confirm the effective synchronous policy has enough eligible responders before testing writes.
+5. Recycle clients and check the writer route with traffic still gated. Update the expected leader address and port from the control plane. Commit a new canary through that route and read it back through a fresh application connection. Record elapsed time to restored service.
 
-## 5. Split-brain prevention exercise
+~~~sql
+SELECT pg_is_in_recovery() AS standby,
+       pg_last_wal_receive_lsn() >= :'barrier'::pg_lsn AS received,
+       pg_last_wal_replay_lsn() >= :'barrier'::pg_lsn AS replayed,
+       EXISTS (SELECT FROM public.ch070_marker WHERE id = :'id'::uuid) AS visible;
+~~~
 
-Simulate a network partition only in an isolated lab that supports fencing. Confirm the minority/old leader cannot accept writes and that quorum elects at most one writable leader. Never simulate a partition in production to test fencing.
+## 4. Unplanned failure and partition
 
-## 6. Rollback and rejoin
+On a fresh baseline, log each attempted probe externally. Use only the controller's supported lab failure injection. Stop submissions on failure and record the first failed application request. Do not assume a final flush barrier is available. Require authoritative quorum, independent fencing evidence and candidate eligibility before promotion. Capture the operation record and repeat the leader, routing, canary and reconciliation checks above. Document any unknown exposure.
 
-Restore lab writer routing, confirm old/new roles, WAL archiving, replication slots and standby catch-up. Test a new transaction through the application endpoint. Document whether pg_rewind prerequisites are met; do not execute pg_rewind on a running primary.
+For a separate partition rehearsal require an independent recovery channel and automatic restoration of lab connectivity. Verify the minority loses write authority before a replacement serves traffic. If isolation cannot be proven, leave routing closed. Preserve evidence from both branches if divergence is suspected.
 
-## 7. Acceptance
+## 5. Reconcile and rejoin
 
-Complete [070-ha-failover-scorecard.csv](../labs/acceptance/070-ha-failover-scorecard.csv). Mandatory gates include old-primary fencing, single writer, healthy promotion, application endpoint switch, commit reconciliation, measured RPO/RTO, rejoin and backup continuity.
+After recovery has stabilized, export all rows from the verified leader in psql using the same working directory.
 
-**Runtime:** pending.
+~~~sql
+\copy (SELECT id FROM public.ch070_marker ORDER BY id) TO 'recovered.csv' WITH (FORMAT csv, HEADER true)
+~~~
+
+Run `python3 scripts/reconcile_070.py ledger.csv recovered.csv`. The [offline comparison](../scripts/reconcile_070.py) exits nonzero for missing acknowledged IDs, uncertain outcomes, unexpected rows or invalid input. Resolve every discrepancy against the application audit trail. A clean comparison covers only the recorded workload. Report the observed interruption separately from the time to restore redundancy.
+
+Before promotion, abort only with controller confirmation that A remains sole leader and no operation is pending. After promotion keep B authoritative. Preserve A's divergent data and follow the [chapter rejoin checks](../chapters/070-postgresql-planned-switchover-failover-and-split-brain-prevention.md) before managed rewind or rebuild. Verify A in recovery, following B and replaying new writes. Test archive retrieval, backup continuity, slot consumers and monitoring. Returning to A requires another controlled switchover.
+
+## 6. Acceptance
+
+Complete the [scorecard](acceptance/070-ha-failover-scorecard.csv) with evidence references and owners. Record separate results for each scenario. Missing proof leaves the affected gate unverified. A comparison result alone cannot certify fencing, RPO or overall readiness.
+
+**Runtime pending.**
+
+[Return to Chapter 070](../chapters/070-postgresql-planned-switchover-failover-and-split-brain-prevention.md) · [Course index](../README.md)

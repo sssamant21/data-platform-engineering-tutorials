@@ -18,20 +18,32 @@
 - WAL/archive and backup status:
 - Application p95/p99, throughput and error rate:
 - Target RPO/RTO:
-- Transaction marker IDs and timestamps:
+- Independent ledger reference and clock uncertainty:
+- Collector freshness limit and external alert destination:
+- Fault removal owner and deadline:
+- Transaction marker IDs and acknowledgment timestamps:
 
 ## Timeline
 | UTC time | Event | Evidence | Decision |
 |---|---|---|---|
-| | | | |
+| | Service disruption | | |
+| | Detection and alert delivery | | |
+| | Incident declaration | | |
+| | Independent fence verification | | |
+| | Promotion or restore milestone | | |
+| | Routing and application acceptance | | |
+| | Protection restored | | |
 
 ## Recovery and safety
 - Original writer fenced (evidence):
 - New writer identity:
 - Application routes checked:
-- Recovered transaction marker:
-- Measured RPO:
-- Measured RTO:
+- Last contiguous verified checkpoint and evidence:
+- Missing acknowledged IDs and uncertain outcomes:
+- Consistency decision and reconciliation owner:
+- Recovery point age in seconds versus RPO:
+- Disruption to validated service in seconds versus RTO:
+- Alert acknowledgment and resolution timestamps:
 - Backup/archive restored:
 - HA reestablished:
 - Failback/quarantine evidence:

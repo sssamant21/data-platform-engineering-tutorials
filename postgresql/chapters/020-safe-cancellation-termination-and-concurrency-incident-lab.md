@@ -1,7 +1,7 @@
 # 020 — Safe Cancellation, Termination and Concurrency Incident Lab
 
-Audience: DBRE and SRE only. PostgreSQL 18 baseline.
-Status: authored/static reviewed; PostgreSQL execution pending.
+Audience: DBRE and SRE only. PostgreSQL 18 baseline. Allow 60–90 minutes for the integrated lab, with the incident phases prepared before starting transactions.
+Status: detailed technical and safety review complete; PostgreSQL execution pending.
 
 [Previous: Transaction Timeouts](019-long-transactions-idle-sessions-and-transaction-timeouts.md) · [Hands-on incident lab](../labs/020-safe-cancellation-termination-and-concurrency-incident-lab.md) · [Master plan](../MASTER-PLAN.md)
 
@@ -38,7 +38,7 @@ Do not use an operating-system kill as the normal runbook. In particular, SIGKIL
 
 ## Establish authority separately from visibility
 
-An observer with pg_monitor can diagnose; monitoring privileges alone do not authorize signaling every backend. Function privileges, target-role membership and predefined signaling roles determine what the caller may do. pg_signal_backend does not permit signaling superuser backends. PostgreSQL 18 also has a distinct pg_signal_autovacuum_worker capability; this lab does not grant it.
+An observer with pg_monitor can diagnose; monitoring privileges alone do not authorize signaling every backend. Function privileges, target-role membership and predefined signaling roles determine what the caller may do. Membership in pg_signal_backend alone does not permit signaling superuser backends. PostgreSQL 18 also has a distinct pg_signal_autovacuum_worker capability; this lab does not grant it.
 
 Grant operational roles through approved access management rather than making the monitoring account a superuser. Review role membership, function grants and service scope. The lab uses the existing disposable lab_admin for actuation and lab_observer for metadata; it makes no new privilege grants.
 
@@ -48,7 +48,7 @@ A production authorization should name the affected service, target transaction,
 
 Capture time, server identity, database, PID, backend_start, role, state, xact_start, query_start, state_change and wait events. Capture direct blocking edges and inspect upstream nodes before choosing a target. Query text is excluded from the supplied collector; application identifiers and sanitized traces usually provide the first correlation.
 
-pg_blocking_pids includes conflicting holders and conflicting requests ahead in the queue. Parallel execution can produce repeated client-visible PIDs; deduplicate edges. A blocker of zero represents a prepared transaction. Never call a signaling function on zero or invent a replacement PID.
+pg_blocking_pids includes conflicting holders and conflicting requests ahead in the queue. Parallel execution can produce repeated client-visible PIDs and apparent self-edges; deduplicate edges and investigate self-edges rather than assuming a deadlock. A blocker of zero represents a prepared transaction. Never call a signaling function on zero or invent a replacement PID.
 
 The [scoped lab snapshot](../scripts/020-concurrency-incident-snapshot.sql) limits actor enumeration before requesting blocker information. Edges can point outside that actor set. Treat those as boundaries requiring investigation, not permission to act on unreviewed sessions. Graph cycles and changing observations require diagnosis; PostgreSQL deadlock detection is a separate mechanism.
 
@@ -56,9 +56,16 @@ Activity and lock observations are not an atomic photograph. Take fresh bounded 
 
 ## Verify one target immediately before acting
 
-The [lab signal script](../scripts/020-reviewed-session-signal.sql) requires an explicit action, confirmation, target PID/start time, state, query start and application label. It fixes the database to ops_lab, role to lab_app and backend type to client backend; it excludes self and superuser targets. Cancellation additionally requires active state. It refuses an identity or state mismatch by producing no signal row.
+The [guarded Python helper](../scripts/020-incident-lab.py) and [reviewed signal SQL](../scripts/020-reviewed-session-signal.sql) separate evidence gathering from actuation. Each run provisions a tagged fixture and three uniquely labeled actor sessions. The disposable primary's identity, server version, database, role, local endpoint, fixture ownership and original HBA are checked; each administrative connection is guarded before its command.
 
-The helper is deliberately scoped to this disposable lab. It is not a generic production auto-remediation tool. Its application label is a guardrail, not authenticated identity. Its shell caller verifies the Chapter 004 directory before any connection; SQL does not independently verify that filesystem marker.
+1. **Preview:** choose only one allowed lab action. Capture PID, backend_start, query_start, xact_start, state_change, role, state, wait event, labels and the expected blocking graph. No signaling function is called. A private review ID expires after 30 seconds; the SQL preview also records a server-clock epoch.
+2. **Signal:** after reviewing, explicitly confirm that ID once. The helper consumes the ID before dispatch and the SQL rechecks the exact identity, fixture, every actor's captured identity/state/wait/blockers, required fixture locks and the server-clock 30-second deadline. A fourth matching-label row is a refusal, not a truncated candidate set. A changed graph or target returns no row; there is no signal. No automatic escalation or retry.
+3. **Recheck:** examine an old review without signaling, including after transaction recovery, to demonstrate why stale evidence cannot be reused.
+4. **Verify:** pair the acknowledgement with the original backend/transaction identity and, for active cancellation and termination, a fresh, correlated server diagnostic. Check the surviving graph and application separately.
+
+Ordinary cancellation is restricted to active waiter B. Termination is restricted to idle root blocker A with B waiting on it. The separate idle-cancel-demo is permitted only for A with B and C outside transactions; it demonstrates that an acknowledged idle cancel does not close a transaction. It is not a mitigation recommendation. Duplicate actor labels, external blockers and prepared-transaction blockers cause review refusal. Repeated blocker PIDs are deduplicated.
+
+The helper is deliberately scoped to this disposable lab. Labels and local private review records are guardrails, not authenticated application identity or an independent authorization boundary. Execute the SQL only through the helper; the filesystem marker and one-use review are enforced by the helper; expiry is checked by both the helper and SQL. The database signaling API itself does not enforce either.
 
 Even combined filters and a single signaling SELECT cannot eliminate the race between observation and a PID-based signaling API. backend_start helps detect PID reuse before the call, but the API itself accepts no backend generation or query token. query_start narrows the chance of canceling subsequent work; it cannot make that race impossible. If work changes rapidly, use the application's own cancellation contract or coordinated connection ownership.
 
@@ -71,6 +78,8 @@ After cancellation, confirm that the intended wait or execution stopped and the 
 After termination, confirm the original PID/backend_start pair disappeared. Application names can survive automatic reconnection. Compare connection identities, discard stale pool entries, recreate required session settings and assess reconnect/retry pressure.
 
 Validate data with application-specific invariants. The lab uses rollback-only fixture mutations so its expected final balances remain 100 and 200. Production requests may involve external side effects or an uncertain COMMIT outcome. Do not assume that connection loss proves a request was uncommitted; reconcile durable request IDs before retrying.
+
+For PostgreSQL 18's exact server diagnostics, a correlated ERROR “canceling statement due to user request” maps to SQLSTATE 57014; FATAL “terminating connection due to administrator command” maps to 57P01. A statement timeout can also produce 57014, so check the reason, not merely the code. Client libraries may not surface the FATAL directly; distinguish observed codes from source-mapped diagnostics.
 
 A positive termination wait describes process termination, not restored application availability, completed replica replay or vacuum recovery. Check the affected request path, queue depth, latency, error rate and resource trend. Maintain controlled admission while recovery capacity is limited.
 
@@ -99,4 +108,9 @@ The integrated lab requires you to cancel a middle waiter, show that the upstrea
 - [Error codes](https://www.postgresql.org/docs/18/errcodes-appendix.html)
 - [Prepared transaction recovery](https://www.postgresql.org/docs/18/sql-rollback-prepared.html)
 
-Next: Chapter 021 — Database SLIs, SLOs and Error Budgets.
+- [psql and error handling](https://www.postgresql.org/docs/18/app-psql.html)
+- [Client connection and timeout settings](https://www.postgresql.org/docs/18/runtime-config-client.html)
+- [pg_locks](https://www.postgresql.org/docs/18/view-pg-locks.html)
+- [PostgreSQL 18 server interrupt handling (source)](https://github.com/postgres/postgres/blob/REL_18_STABLE/src/backend/tcop/postgres.c)
+
+[Previous · 019](019-long-transactions-idle-sessions-and-transaction-timeouts.md) · [Course index](../README.md) · [Lab 020](../labs/020-safe-cancellation-termination-and-concurrency-incident-lab.md) · [Next · 021 — Database SLIs, SLOs and Error Budgets](021-database-slis-slos-and-error-budgets.md)

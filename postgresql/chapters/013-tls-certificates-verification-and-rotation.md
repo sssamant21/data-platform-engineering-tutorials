@@ -1,10 +1,10 @@
-# Chapter 013 — TLS Certificates, Verification and Rotation
+# 013 — TLS Certificates, Verification and Rotation
 
 **Audience:** DBRE and SRE teams only. **Baseline:** PostgreSQL 18 on Linux; lab OpenSSL 3.x.
 **Duration:** 90–120 minutes. **Prerequisites:** Chapters 004, 008, 009 and 012.
 **Status:** Authored and statically reviewed; PostgreSQL execution pending.
 
-[Master plan](../MASTER-PLAN.md) · [Previous chapter](012-pg-hba-conf-authentication-and-connection-diagnosis.md) · [Hands-on lab](../labs/013-tls-certificates-verification-and-rotation-lab.md) · [Certificate generator](../scripts/013-generate-lab-certificates.sh) · [Served-certificate probe](../scripts/013-tls-peer-probe.py) · [Inspection SQL](../scripts/013-tls-inspection.sql)
+[Master plan](../MASTER-PLAN.md) · [Previous chapter](012-pg-hba-conf-authentication-and-connection-diagnosis.md) · [Hands-on lab](../labs/013-tls-certificates-verification-and-rotation-lab.md) · [Certificate generator](../scripts/013-generate-lab-certificates.sh) · [Served-certificate probe](../scripts/013-tls-peer-probe.py) · [Inspection SQL](../scripts/013-tls-inspection.sql) · [Guarded lab helper](../scripts/013-tls-lab.py)
 
 ## 1. Operational problem and objectives
 
@@ -31,11 +31,11 @@ ssl_ca_file on the server validates client certificates. It does not distribute 
 
 Record issuer/chain, subject alternative names (SANs), serial, validity, SHA-256 fingerprint, algorithm, file ownership, consumers and renewal owner. Include primary/standby endpoints, proxies and poolers that terminate TLS.
 
-The SAN must cover the hostname or IP the client verifies. Service aliases and direct node names can require different certificates or SAN entries. Routing traffic to a new hostname does not make the old certificate valid for it.
+Issue the certificate with a SAN covering the hostname or IP that clients verify. Libpq has compatibility fallback rules for certificates without suitable SAN entries, but a new deployment should not rely on common-name fallback. Service aliases and direct node names can require different certificates or SAN entries. Routing traffic to a new hostname does not make the old certificate valid for it.
 
-The server certificate file starts with the leaf and may include intermediates in chain order. Clients normally receive the root through their trust store. Keep CA signing keys away from database hosts in production; the lab's private local CA is only an exercise fixture.
+The server certificate file starts with the leaf and may include intermediates in chain order. The server sends the configured chain, without requiring the root to be sent. Clients normally receive the root through their trust store. Keep CA signing keys away from database hosts in production; the lab's private local CA is only an exercise fixture.
 
-A server-owned private key is normally 0600 on Unix. PostgreSQL also supports a documented root-owned/group-readable arrangement. Verify the server account can traverse parent directories and read the key. Handle key backups and deployment artifacts under the approved secret policy.
+A server-owned private key must deny group/world access (for example 0600) on Unix. PostgreSQL also permits root-owned 0640-style keys with approved read access for the server's group. Verify the server account can traverse parent directories and read the key. Handle key backups and deployment artifacts under the approved secret policy.
 
 Offline checks include:
 
@@ -43,13 +43,13 @@ Offline checks include:
 openssl x509 -in "$TLS013/leaf-v1.crt" -noout \
   -subject -issuer -serial -dates -ext subjectAltName -fingerprint -sha256
 openssl x509 -in "$TLS013/leaf-v1.crt" -checkend 86400 -noout
-openssl verify -CAfile "$TLS013/ca.crt" -purpose sslserver \
+openssl verify -no-CApath -no-CAstore -CAfile "$TLS013/ca.crt" -purpose sslserver \
   -verify_hostname postgresql-lab.invalid "$TLS013/leaf-v1.crt"
 ~~~
 
 Run after lab preparation. checkend's exit status flags expiry within the selected window; choose production lead time from issuance/distribution/rollback needs rather than the lab's one-day example.
 
-Compare certificate/key public components with a key-type-independent method. A readable certificate, valid chain and correct SAN do not prove the private key matches.
+Compare certificate/key public components with a key-type-independent method, not RSA modulus alone. For PEM certificates and private keys, convert their public components to DER and compare the SHA-256 digests. Verify serverAuth, chain, hostname/IP and the validity window for each replacement and rollback candidate. A readable certificate, valid chain and correct SAN do not prove the private key matches.
 
 ## 4. Client verification modes
 
@@ -61,35 +61,35 @@ Compare certificate/key public components with a key-type-independent method. A 
 | verify-ca | Requires TLS and trusted chain |
 | verify-full | Adds hostname/IP verification |
 
-For compatibility, require can perform CA verification when a root certificate file exists. Set verification explicitly instead of relying on that implicit behavior. Other drivers have their own option names and trust-store semantics; test the exact application driver/version.
+For compatibility, require performs CA verification like verify-ca if a root certificate file exists. Set verification explicitly instead of relying on that implicit behavior. Other drivers have their own option names and trust-store semantics; test the exact application driver/version.
 
 When host and hostaddr are both supplied, libpq can use hostaddr as the network target while host supplies the identity for verification and credential lookup. The lab uses a reserved .invalid DNS name with an explicit loopback address, avoiding DNS/hosts-file changes.
 
-GSS encryption can take precedence in some client configurations. The exercise explicitly disables it to make the observed TLS transport unambiguous. Unix-domain sockets do not use PostgreSQL TLS; a socket login does not validate remote TLS.
+PostgreSQL 17+ libpq offers direct TLS negotiation as an option for supported TLS modes and servers. This exercise explicitly uses the traditional PostgreSQL SSLRequest (sslnegotiation=postgres), not direct TLS. GSS encryption can take precedence in some client configurations. The exercise explicitly disables it to make the observed TLS transport unambiguous. Unix-domain sockets do not use PostgreSQL TLS; a socket login does not validate remote TLS.
 
 ## 5. Availability and enforcement are separate
 
-ssl=on makes TLS available on the PostgreSQL TCP endpoint. It does not reject plaintext by itself. Enforce the complete HBA policy and run negative connection tests.
+ssl=on with a valid certificate/key and a TLS-capable server makes TLS available on the PostgreSQL TCP endpoint. It does not reject plaintext by itself. Enforce the complete HBA policy and run negative connection tests.
 
-For this lab, an early hostnossl reject blocks plaintext for lab_app/ops_lab. The original host SCRAM rule still admits that identity through TLS. Production can use explicit hostssl allows and narrowly reviewed rejects, but must review every overlapping rule.
+For this lab, an early hostnossl reject blocks plaintext for lab_app/ops_lab. The original host SCRAM rule still admits that identity through TLS. Production can use explicit hostssl allows and narrowly reviewed rejects, but must review every overlapping rule, including GSS encryption if enabled. HBA first-match behavior, not the order of separate allow/reject examples, determines the effective policy.
 
 Choose minimum protocol versions and cipher policy against approved client compatibility and the installed OpenSSL/PostgreSQL build. Avoid copying universal cipher strings between deployments.
 
-pg_stat_ssl shows negotiated protocol/cipher for a session. Its client_dn/issuer_dn describe client certificate information, not the server leaf fingerprint. Observe the actual served leaf during a fresh handshake to prove renewal.
+pg_stat_ssl shows negotiated protocol/cipher for a session; pg_stat_gssapi distinguishes GSS encryption. Neither view proves that the client used verify-full; confirm actual driver settings and a controlled wrong-name/wrong-trust test. Its client_dn/issuer_dn describe client certificate information, not the server leaf fingerprint. Observe the actual served leaf during a fresh handshake to prove renewal.
 
-The supplied peer probe performs PostgreSQL SSLRequest negotiation at fixed loopback port 55432, validates name/chain with Python SSL and compares the returned leaf's DER fingerprint. It does not authenticate or execute SQL. Closing before database startup can produce a startup-disconnect log; correlate it with the known probe.
+The supplied peer probe performs PostgreSQL SSLRequest negotiation at fixed loopback port 55432, validates name/chain with Python SSL using only the lab CA, and compares the returned leaf's DER SHA-256 fingerprint. It brackets the handshake with administrator verification of the same primary start identity. It does not authenticate or execute SQL. Closing before database startup can produce a startup-disconnect log; correlate it with the known probe.
 
 ## 6. Rotate a leaf with evidence
 
 1. Inventory endpoints, trust stores, current pair and intended names. Preserve a valid previous pair and rollback authority.
 2. Obtain the replacement through the approved CA. Validate SAN, dates, chain, usage, key match and permissions offline.
-3. Stage the complete matching pair through the deployment owner. Prevent a reload between certificate and corresponding key changes.
+3. Stage the complete matching pair through the deployment owner. Prevent a reload between certificate and corresponding key changes. The disposable lab uses ALTER SYSTEM as separate commands, with verified disk/loaded state, a protected baseline backup and guarded restoration of only its own overrides. These edits are not atomic as a group. In production prefer the owning configuration/secret distribution system; do not overwrite shared auto.conf or race its writer.
 4. Reload through the authorized lifecycle owner and inspect logs.
 5. Prove a fresh handshake returns the new fingerprint/serial, then test authenticated SQL and a representative application operation.
 6. Observe client reconnects and let retained sessions drain under the deployment policy.
 7. Retain evidence and retire the prior secret pair after its rollback window closes.
 
-On the Linux baseline, certificate/key files are read at startup and reload. A reload error can retain the old loaded SSL configuration, even when disk/settings evidence describes a new proposal. A successful signal result is insufficient. Startup can fail when referenced files are invalid.
+On the Linux baseline, certificate/key files are read at startup and reload. If PostgreSQL cannot reload the new SSL files on Linux, it logs the error and continues using the old SSL configuration. The setting values and disk contents alone do not certify the served certificate. A successful signal result is insufficient. Startup can fail when referenced files are invalid.
 
 Existing sessions do not renegotiate onto the new leaf because configuration reloads. Expiry/revocation normally affects new validation/handshakes; it does not automatically terminate all existing sessions. Include reconnect behavior in acceptance.
 
@@ -99,7 +99,7 @@ Passphrase-protected keys require an operational passphrase command and applicab
 
 Replacing a CA differs from renewing a leaf under the same trusted CA. Distribute a reviewed client trust bundle with old/new roots first, verify compatibility, rotate server chains, reconnect clients, then remove old trust after the migration window. Include every alternate endpoint and pool.
 
-For client certificates, plan server-side trust overlap, client renewal, identity mapping and revocation separately. cert authentication and SCRAM with clientcert verification have different semantics. An encrypted login alone does not establish mutual TLS.
+For client certificates, plan server-side trust overlap, client renewal, identity mapping and revocation separately. The cert method uses a client certificate for authentication; on hostssl password-method rules, clientcert=verify-ca or verify-full can impose an additional client certificate requirement. verify-full also checks client identity (with configured mapping where applicable), whereas verify-ca validates trust. These are independent of the client's server verify-full setting. An encrypted login alone does not establish mutual TLS.
 
 The lab proves same-CA leaf/key rotation. It does not implement CA overlap, intermediate-chain renewal, CRL/OCSP policy or mutual TLS acceptance.
 
@@ -124,7 +124,7 @@ Monitor expiry, unexpected issuer/fingerprint, reload errors, verification failu
 
 ## 9. Acceptance and references
 
-Pass requires verified encrypted SCRAM, correctly classified wrong-CA/name failures, plaintext rejection, v1→v2 served-leaf evidence, retained-session/reconnect behavior, rollback and original-lab restoration. PostgreSQL runtime evidence remains pending until execution.
+Pass requires verified encrypted SCRAM, correctly classified wrong-CA/name failures, plaintext rejection, v1→v2 served-leaf evidence, retained-session/reconnect behavior, rollback and original-lab restoration. Negative connection attempts must fail for the specific intended cause, not DNS, password lookup, listener or SQL errors. A raw peer handshake and a subsequent authenticated session are distinct observations; verify both. PostgreSQL runtime evidence remains pending until execution.
 
 - [Server TLS](https://www.postgresql.org/docs/18/ssl-tcp.html)
 - [Libpq verification](https://www.postgresql.org/docs/18/libpq-ssl.html)
@@ -135,4 +135,17 @@ Pass requires verified encrypted SCRAM, correctly classified wrong-CA/name failu
 - [OpenSSL x509](https://docs.openssl.org/3.0/man1/openssl-x509/)
 - [Python SSL](https://docs.python.org/3/library/ssl.html)
 
-**Next:** Chapter 014 — Secrets Rotation and Service Account Lifecycle.
+- [Libpq connection parameters](https://www.postgresql.org/docs/18/libpq-connect.html)
+- [Libpq environment variables](https://www.postgresql.org/docs/18/libpq-envars.html)
+- [Certificate authentication](https://www.postgresql.org/docs/18/auth-cert.html)
+- [Session statistics](https://www.postgresql.org/docs/18/monitoring-stats.html)
+- [ALTER SYSTEM](https://www.postgresql.org/docs/18/sql-altersystem.html)
+- [File settings inspection](https://www.postgresql.org/docs/18/view-pg-file-settings.html)
+- [Session and server identity](https://www.postgresql.org/docs/18/functions-info.html)
+- [Reload signaling](https://www.postgresql.org/docs/18/functions-admin.html)
+- [psql](https://www.postgresql.org/docs/18/app-psql.html)
+- [Password files](https://www.postgresql.org/docs/18/libpq-pgpass.html)
+- [OpenSSL verify](https://docs.openssl.org/3.0/man1/openssl-verify/)
+- [OpenSSL pkey](https://docs.openssl.org/3.0/man1/openssl-pkey/)
+
+[Previous · 012](012-pg-hba-conf-authentication-and-connection-diagnosis.md) · [Course index](../README.md) · [Lab 013](../labs/013-tls-certificates-verification-and-rotation-lab.md) · [Next · 014 — Secrets Rotation and Service Account Lifecycle](014-secrets-rotation-and-service-account-lifecycle.md)

@@ -1,2 +1,3 @@
-schema,partition_name,partition_bounds,oldest_event_date,newest_event_date,estimated_rows,retention_policy,legal_hold,archive_verified,restore_verified,downstream_approved,change_ticket,action,owner,status,notes
-public,example_partition,,,,,NOT SET,UNKNOWN,NOT VERIFIED,NOT VERIFIED,NOT VERIFIED,,NONE,,NOT APPROVED,Example only; do not execute
+environment,database_name,parent_table,schema,partition_name,partition_oid,partition_bounds,cutoff_exclusive,oldest_event_date,newest_event_date,exact_rows,retention_policy,legal_hold,archive_verified,restore_verified,downstream_approved,change_ticket,action,owner,status,notes,evidence_reference,reviewed_utc
+disposable,ch088_lab,ch088_demo.events,ch088_demo,jan,,[2026-01-01 to 2026-02-01),2026-02-01,2026-01-01,2026-01-31,2,Illustrative only,UNKNOWN,NOT VERIFIED,NOT VERIFIED,NOT VERIFIED,,NONE,,NOT APPROVED,Age eligible only,,
+disposable,ch088_lab,ch088_demo.events,ch088_demo,feb,,[2026-02-01 to 2026-03-01),2026-02-01,2026-02-01,2026-02-28,2,Illustrative only,UNKNOWN,NOT VERIFIED,NOT VERIFIED,NOT VERIFIED,,NONE,,NOT APPROVED,Inside retention window,,

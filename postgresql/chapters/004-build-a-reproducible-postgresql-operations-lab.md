@@ -9,7 +9,7 @@ A useful operations lab must let another engineer reproduce the same topology, i
 This chapter creates **three PostgreSQL 18 instances** on a single disposable Linux host: a primary and two asynchronous streaming standbys. Each has a separate data directory, port and log.
 
 **Audience:** DBRE/SRE only.  
-**Prerequisites:** Chapters 001–003, PostgreSQL 18 server binaries and Python 3 installed, Bash and a non-root lab OS account.  
+**Prerequisites:** Chapters 001–003, PostgreSQL 18 server binaries (including postgres) and Python 3 installed, Bash, Linux util-linux/coreutils (`flock`, `realpath`, `stat`, `readlink`) and a non-root lab OS account.  
 **Estimated effort:** 60–90 minutes.  
 **Scope:** local development and failure exercises, not a production deployment template.
 
@@ -50,6 +50,7 @@ export PATH="/usr/lib/postgresql/18/bin:$PATH"
 Verify the tools:
 
 ~~~bash
+postgres --version
 initdb --version
 pg_ctl --version
 psql --version
@@ -75,7 +76,9 @@ The script:
 6. Starts the primary and creates the ops_lab database and lab roles.
 7. Takes two sequential streamed base backups and writes standby configuration.
 8. Overrides each copied standby's port and starts it.
-9. Verifies server roles and a replicated probe row.
+9. Confirms each server's process, data directory, port and shared physical system identifier, then verifies distinct asynchronous senders and a replicated probe row.
+
+The script removes inherited PostgreSQL environment overrides inside its own process, uses a private lock to serialize lab control actions, and refuses unexpected startup paths or listeners. Run client exercises in a dedicated lab shell as described in the lab.
 
 Setup refuses to overwrite an existing PG_LAB_ROOT. Do not delete another lab or data directory to work around that guard.
 
@@ -92,7 +95,7 @@ The directory is deliberately transient: /tmp can be cleaned by the OS or reboot
 
 The lab's owning OS account can read all its generated credentials. This is appropriate for a single-operator disposable exercise, not a production secrets architecture.
 
-credentials.pgpass has mode 0600. Replication uses the physical-replication password-file match and a passfile reference in the standby connection configuration. Passwords are not printed or placed in process arguments.
+credentials.pgpass has mode 0600. Replication uses the physical-replication password-file match and a passfile reference in the standby connection configuration. Passwords are not intentionally printed or placed in process arguments. Configuration and diagnostic logs remain sensitive: a failed bootstrap or database error can expose details, so inspect and redact before sharing.
 
 The script restricts TCP listeners to loopback. It explicitly disables TLS for this local lab; do not expose the ports remotely or copy that choice into production. Production TLS, access controls and rotation are covered in later chapters.
 
@@ -106,7 +109,7 @@ Streaming the backup needs more than one WAL sender connection. The configured s
 
 The lab uses asynchronous replication. Local synchronous_commit=on does not by itself require remote acknowledgement because no synchronous standby policy is set.
 
-No persistent replication slots are created. wal_keep_size offers limited retention for brief interruptions; it is not a guarantee that a stopped standby can always catch up. If required WAL has been recycled, rebuild that standby using the later documented procedure or recreate this entire disposable lab.
+`--no-slot` is intentional with `max_replication_slots=0`; the streaming backup uses no temporary or permanent replication slot. WAL availability still matters while bootstrapping and catching up. wal_keep_size offers limited retention for brief interruptions; it is not a guarantee that a stopped standby can always catch up. If required WAL has been recycled, rebuild that standby using the later documented procedure or recreate this entire disposable lab.
 
 Long-term backup, archiving, PITR, synchronous replication, promotion, fencing and rejoin are separate chapters. Do not promote either standby as part of this setup.
 
@@ -114,12 +117,13 @@ Long-term backup, archiving, PITR, synchronous replication, promotion, fencing a
 
 The verification command checks:
 
-- Primary recovery state is false.
-- Both standby recovery states are true.
-- Two named senders are streaming.
-- A new token written to the designated probe table is visible on both standbys.
+- The local parent processes, data paths, loopback addresses and ports match the marked lab.
+- Primary recovery state is false and both standby recovery states are true.
+- Both readers have the same physical system identifier as the primary, as expected of base-backup replicas; this alone does not prove their freshness.
+- Exactly two sender rows exist, with one streaming asynchronous sender for each expected name; duplicate or unexpected names do not pass.
+- A fresh random token written to the designated probe table is visible on both standbys.
 
-It polls up to 30 attempts rather than assuming immediate visibility. Connection timeouts are bounded separately, so total failure duration can exceed 30 seconds.
+It polls up to 30 attempts rather than assuming immediate visibility. Each diagnostic connection and statement is bounded separately (5-second connection and statement timeouts, 1-second lock timeout), so total failure duration can exceed 30 seconds; a connection or SQL error fails the verification rather than being reported as healthy.
 
 A successful check proves replication of that probe under the observed conditions. It does not prove an RPO/RTO objective, no data loss during failover or protection from host/storage failure.
 
@@ -129,11 +133,11 @@ Verification **writes one probe row on the primary**. It is not a read-only prod
 
 Use the script's start/stop actions only for this marked lab. Stops use fast shutdown: existing transactions can be rolled back and clients disconnected, followed by a clean server shutdown.
 
-Start is idempotent for already running lab instances and reruns verification. It does not automatically repair a broken standby, undo promotion or migrate incompatible binaries.
+Start recognizes already running, identity-checked lab instances and reruns verification. It validates effective data/configuration/HBA/ident paths, port, local listener and socket directory before starting; intentional topology changes require a separately reviewed procedure. It does not automatically repair a broken standby, undo promotion or migrate incompatible binaries.
 
 If setup fails, retain the printed lab root and logs. Stop any started instances using that root. Investigate before attempting another fresh setup.
 
-Destroy requires an explicit environment flag, validates the owned directory and marker, stops instances and refuses nested mounts before deleting the lab root. Destruction is irreversible for these disposable data files; recreate them from source rather than expecting recovery.
+Destroy requires an explicit environment flag, validates the canonical owned mode-0700 root and marker, rejects symlinked node directories and any mount at/beneath the root, serializes control actions and prechecks all known postmaster PID identities before stopping. It refuses unresolved PID files or an unexpected live PostgreSQL process, rechecks mounts after stopping, and prevents recursive deletion across filesystems. These controls assume a private, single-operator Linux lab in the same PID and mount namespaces, not a sandbox resistant to hostile concurrent modifications. Stop and investigate if a guard refuses an action; do not remove a PID file or weaken a guard to bypass it. Destruction is irreversible for these disposable data files; recreate them from source rather than expecting recovery.
 
 ## 10. Monitoring and troubleshooting
 
@@ -158,7 +162,7 @@ Complete the linked lab and retain versions, topology, two replication rows, pro
 
 Authorship and static validation do not constitute executed acceptance. Mark lab verified only with actual runtime evidence.
 
-**Next:** Chapter 005 — psql, System Catalogs and Safe Administrative SQL.
+
 
 ## 12. Official references
 
@@ -169,3 +173,8 @@ Authorship and static validation do not constitute executed acceptance. Mark lab
 - [Replication settings](https://www.postgresql.org/docs/18/runtime-config-replication.html)
 - [Password files](https://www.postgresql.org/docs/18/libpq-pgpass.html)
 - [Authentication rules](https://www.postgresql.org/docs/18/auth-pg-hba-conf.html)
+- [PostgreSQL 18 connection environment variables](https://www.postgresql.org/docs/18/libpq-envars.html)
+- [PostgreSQL 18 monitoring and replication statistics](https://www.postgresql.org/docs/18/monitoring-stats.html)
+- [PostgreSQL 18 control-data functions](https://www.postgresql.org/docs/18/functions-info.html)
+
+[Previous · 003](003-linux-networking-and-storage-prerequisites.md) · [Course index](../README.md) · [Lab 004](../labs/004-reproducible-postgresql-operations-lab.md) · [Next · 005 — psql, System Catalogs and Safe Administrative SQL](005-psql-system-catalogs-and-safe-administrative-sql.md)

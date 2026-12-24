@@ -1,6 +1,6 @@
 # Chapter 045 — Point-in-Time Recovery and Disaster Recovery Lab
 
-**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status:** Authored; runtime verification pending
+**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status:** Static review complete · Live execution pending
 
 ## 1. Mission
 
@@ -14,33 +14,31 @@ A service stores critical order records. After a known-good base backup and veri
 
 **Important:** a timestamp sampled before a transaction is not proof of the exact commit boundary. Record UTC timestamps, WAL LSNs, application markers and logs. If possible, use a PostgreSQL named restore point or an independently verified LSN/transaction boundary for precise drills. Do not claim zero loss without measuring the recovered commit state.
 
-## 3. Architecture
+## 3. What replay must prove
 
-```text
-Disposable PG18 primary
-   |-- pg_basebackup + backup_manifest --> protected base backup
-   |-- continuous WAL archive ----------> protected WAL + timeline history
-   |-- before marker -> incident marker -> unwanted transaction
-                                               |
-                              isolated restore PG18 instance
-                              base backup + restore_command
-                              recovery.signal + target
-                                               |
-                              replay -> pause -> verify -> promote only if approved
-```
+The full backup finishes **before** the synthetic schema exists. Replaying archived WAL must therefore reconstruct the orders and the known-good marker. A second marker commits in the same transaction as the simulated incident. A legitimate order arrives afterward. That last order makes the cost of a whole-cluster rewind visible.
 
-A backup manifest can verify file integrity, but only a successful restore/replay and application validation demonstrates recoverability.
+| Source event in commit order | Expected at the named point |
+|---|---|
+| Create 1,000 valid orders with IDs 1 through 1000 | All present with original amounts |
+| Commit the before marker, then write a unique named restore point | Before marker present and replay paused at the named record |
+| Change orders 1 through 100 to corrupted and insert the after marker | Both changes absent |
+| Accept order 1001 for 12.34 | Absent and listed for reconciliation |
+
+The original amounts run from 0.01 through 9.99, followed by 0.00 for order 1000. The sum is 4,995.00. Swapping two amounts preserves that total, so the checker compares every ID, status and amount. The incident source totals 5,007.34 across 1,001 orders.
 
 ## 4. Recovery objectives and measurement
 
 | Objective | Example target | Evidence |
 |---|---|---|
-| RPO | 5 minutes | Last good committed event recovered versus incident/recovery decision time |
-| RTO | 60 minutes | Detection + authorization + provisioning + restore + replay + validation + cutover |
+| RPO | 5 minutes | Compare the agreed disruption reference with the latest continuously recovered good commits |
+| RTO | 60 minutes | Elapsed time from service disruption through validated reopening |
 | Retention | 7 days PITR window | Base backup + uninterrupted WAL and history |
 | Integrity | No unapproved corrupt updates | Row-level verification and business invariants |
 
-These are **illustrative** targets. Document the workload, failure domain and actual achieved values. A PITR target before the bad transaction may intentionally exclude legitimate transactions committed afterward; plan reconciliation.
+**Worked tabletop.** At 10:00 UTC service is suspended. An independent ledger confirms complete recovery through 09:57. An unwanted update committed at 09:58 and a valid order arrived at 09:59. The conservative gap is three minutes, within the example five-minute objective. The missing order still needs reconciliation. If validated traffic resumes at 11:08, the outage lasted 68 minutes and exceeded the example RTO by eight minutes.
+
+Report gaps as unknown without reliable commit evidence. The lab records WAL positions after commits. Those observations cannot be converted directly into elapsed data loss. A pause for inspection gives a time to validation. End-to-end RTO stays open until service actually resumes.
 
 ## 5. Preflight and readiness gates
 
@@ -54,50 +52,43 @@ Run [preflight SQL](../labs/sql/045-preflight.sql) read-only on the disposable p
 
 ## 6. Drill sequence
 
-### A. Prepare test data and a base backup
+### A. Establish the backup and source identity
 
-Run [fixture SQL](../labs/sql/045-fixture.sql) on the disposable primary. Create and verify a physical base backup while continuous WAL archiving is enabled. Verify backup files and WAL retention before introducing the incident.
+Follow the [hands-on lab](../labs/045-point-in-time-recovery-and-disaster-recovery-lab.md) in order. Confirm working archival before making a fresh full backup with Chapter 043. Preserve its protected integrity.json and backup_manifest. The source must stay on one timeline without restarting. Use a new, private backup location outside live PGDATA.
 
-```bash
-pg_basebackup -h 127.0.0.1 -p 5432 -U backup_user -D /secure/lab/ch045-base -Fp -Xs -P
-pg_verifybackup /secure/lab/ch045-base
-```
+### B. Establish the recovery boundary
 
-The destination must be new, empty and outside a live PGDATA. Use approved credentials and protected storage. If the base backup finishes before the marker, it can be used to replay through that marker and toward the chosen recovery target.
+After successful backup verification, the [fixture](../labs/sql/045-fixture.sql) checks the disposable primary, opens a session-specific guard and creates the synthetic orders. It includes the [marker script](../labs/sql/045-good-marker.sql) and [incident script](../labs/sql/045-incident.sql) in the same session. Keep autocommit enabled so each intended transaction completes separately.
 
-### B. Establish a known-good boundary
+A unique name identifies the WAL record written by pg_create_restore_point after the good marker commits. The incident and the late order commit separately afterward. A WAL switch requests completion of the segment. Wait for durable archive delivery and check the inventory before attempting recovery.
 
-Run [good-marker SQL](../labs/sql/045-good-marker.sql), then capture the committed marker and UTC time. Ensure the WAL containing the marker has been archived. For a precise exercise, record a named restore point using `pg_create_restore_point` on a suitable primary after the marker commits and verify that WAL is archived. The named restore point is a server-side WAL record and requires appropriate privileges; the lab script does not create one automatically.
+### C. Recover in isolation
 
-### C. Simulate the incident
+Restore a working copy on an independent host with read-only archive access. Verify storage mappings, ownership, configuration includes and postgresql.auto.conf. Fence source storage, outbound archive writes, jobs and replication. Stop if standby.signal or competing target settings are present. Create recovery.signal in the isolated working copy only.
 
-On the disposable primary **only**, run [incident SQL](../labs/sql/045-incident.sql). It marks test rows as `corrupted` and commits. Record incident time, affected row count, and the approximate observed WAL LSN. Preserve evidence; do not repeat the operation against a shared system.
-
-### D. Restore to an isolated cluster
-
-1. Copy the verified base backup to an **empty, isolated** PGDATA on a separate PostgreSQL 18 instance, with correct ownership and tablespace paths.
-2. Configure a tested `restore_command` to fetch WAL from the protected archive.
-3. Set `recovery_target_time` to an approved point after the good marker but before the incident commit, or select a verified named restore point/LSN; set `recovery_target_action='pause'`.
-4. Create `recovery.signal` in the isolated restored PGDATA. Start PostgreSQL and monitor logs until the requested target is reached.
-5. Validate before promotion. Do not open application writes or promote automatically.
-6. If the target is wrong or a WAL segment is missing, stop, preserve logs and restart the rehearsal from a clean restore—not by improvising on production.
+Use a previously tested retrieval program. The example path and target name are placeholders. The current timeline setting assumes no branch change since backup.
 
 ```conf
-# Illustrative settings for the isolated restore instance only
-restore_command = 'cp /secure/lab/wal-archive/%f %p'
-recovery_target_time = 'REPLACE_WITH_APPROVED_UTC_TIMESTAMP'
+restore_command = '/opt/site/bin/restore-wal "%f" "%p"'
+hot_standby = on
+recovery_target_name = 'REPLACE_WITH_EXACT_RECORDED_NAME'
+recovery_target_timeline = 'current'
 recovery_target_action = 'pause'
 ```
 
-The `restore_command` shown assumes a POSIX isolated lab host and a fully populated local archive; adapt to the actual tested storage system. Do not use the placeholder timestamp literally.
+Start the isolated copy. Require logs showing retrieval from the intended archive and a stop at the named point. Confirm actual paused state before collecting [read-only evidence](../labs/sql/045-verify.sql). A pause request can precede the actual stop. Do not call pg_wal_replay_resume at the target because it ends recovery. Never promote in this exercise.
 
-### E. Verify and decide
+### D. Select the recovery strategy
 
-Run [verification SQL](../labs/sql/045-verify.sql) against the recovered instance **while queries are permitted at the paused recovery point**. Confirm the good marker exists, corrupt rows are absent, expected row counts match and application invariants hold. Document timeline, achieved RPO/RTO and any legitimate post-target transactions needing reconciliation. Only then consider controlled promotion and cutover.
+If the source remains trustworthy and the impact is limited to those 100 orders, compare the recovered rows with current versions. Reconcile only confirmed unwanted changes under approval. Preserve legitimate updates, including order 1001. If the source has failed, plan a full cutover and reconstruct later legitimate transactions from an independent ledger. Check for duplicates and conflicting versions before any replay.
 
 ## 7. Disaster recovery cutover plan
 
-**Decision:** business owner approves recovered state and expected data loss. **Fence:** prevent split-brain writes and stop competing primary traffic. **Provision:** establish isolated target credentials, extensions, roles, DNS and networking. **Validate:** checks, query latency, replica topology, job state, sequence values and application smoke tests. **Cutover:** switch application connections under change control; monitor errors and data freshness. **Rollback:** preserve the original source and logs; define a reconciliation strategy rather than assuming reverse failover is trivial.
+1. Have the business owner review missing transactions, reconciliation and residual loss. Obtain the change decision before switching traffic.
+2. Fence writers, background jobs and competing primaries. Verify the fence independently.
+3. Check credentials, extensions, roles, sequences, application behavior, latency, replication and backup readiness. Preserve the original source and logs.
+4. Record the point at which the recovered service accepts writes. Monitor errors, freshness and duplicate orders.
+5. If checks fail before new writes, reassess the preserved source under the same fencing controls. After new writes, stop traffic and reconcile divergent transactions before any return. Switching DNS alone cannot undo those writes.
 
 ## 8. Failure drills and troubleshooting
 
@@ -116,13 +107,15 @@ Run [verification SQL](../labs/sql/045-verify.sql) against the recovered instanc
 
 Record base backup manifest, archive continuity proof, recovery target, restore logs, row-level validation, actual recovered timestamp/LSN, measured RPO/RTO, security controls, approval, stop conditions and post-incident actions.
 
-**Pass:** isolated recovery reaches a verified point, preserves good records, excludes test corruption and documents realistic cutover/reconciliation. **Runtime status:** not executed; PostgreSQL 18 PITR drill pending.
+**Drill acceptance** requires archive replay to the named point, a verified paused copy, exact original orders, application checks and a written decision for order 1001. Service cutover and end-to-end recovery objectives require separate evidence. Live PostgreSQL 18 execution remains pending.
 
 ## Official references
 
 - [Continuous archiving and PITR](https://www.postgresql.org/docs/18/continuous-archiving.html)
 - [pg_basebackup](https://www.postgresql.org/docs/18/app-pgbasebackup.html)
 - [pg_verifybackup](https://www.postgresql.org/docs/18/app-pgverifybackup.html)
+- [Restore points and recovery control](https://www.postgresql.org/docs/18/functions-admin.html)
+- [psql script processing](https://www.postgresql.org/docs/18/app-psql.html)
 - [Recovery target settings](https://www.postgresql.org/docs/18/runtime-config-wal.html#RUNTIME-CONFIG-WAL-RECOVERY-TARGET)
 
-**Next:** Chapter 046 — Backup Monitoring, Restore Validation and Recovery Automation.
+[Previous · 044](044-wal-archiving-restore-commands-and-pitr-foundations.md) · [Course index](../README.md) · [Lab 045](../labs/045-point-in-time-recovery-and-disaster-recovery-lab.md) · [Next · 046 — Backup Monitoring, Restore Validation and Recovery Automation](046-backup-monitoring-restore-validation-and-recovery-automation.md)

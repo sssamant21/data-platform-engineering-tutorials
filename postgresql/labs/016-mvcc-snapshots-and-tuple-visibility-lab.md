@@ -4,71 +4,55 @@
 **Duration:** 75–100 minutes; three terminals.
 **Runtime verification:** Pending.
 
-[Chapter](../chapters/016-mvcc-snapshots-and-tuple-visibility.md) · [Existing setup](004-reproducible-postgresql-operations-lab.md) · [Provisioning](../scripts/016-provision-mvcc-lab.sql) · [Inspection](../scripts/016-mvcc-inspection.sql)
+[Chapter](../chapters/016-mvcc-snapshots-and-tuple-visibility.md) · [Existing setup](004-reproducible-postgresql-operations-lab.md) · [Guarded helper](../scripts/016-mvcc-lab.py) · [Provisioning](../scripts/016-provision-mvcc-lab.sql) · [Inspection](../scripts/016-mvcc-inspection.sql)
 
 Terminal A is the reader, B the writer, C the observer/administrator. All connect to the same primary, so replica lag is not part of the experiment. The isolated c016_mvcc schema is the only data scope changed.
 
-## 1. Guard and functions in every terminal
+## 1. Guard and provision the fixture
 
-Export the existing PG_LAB_ROOT printed by Chapter 004. Run from the repository's postgresql directory:
-
-~~~bash
-: "${PG_LAB_ROOT:?Export the Chapter 004 disposable lab root}"
-[[ "$(id -u)" != 0 ]] || exit 2
-[[ "$PG_LAB_ROOT" =~ ^/tmp/postgresql-dbre-lab\.[A-Za-z0-9]+$ ]] || exit 2
-[[ -d "$PG_LAB_ROOT" && ! -L "$PG_LAB_ROOT" && -O "$PG_LAB_ROOT" ]] || exit 2
-[[ "$(cat "$PG_LAB_ROOT/LAB_MARKER")" == postgresql18-dbre-sre-disposable ]] || exit 2
-[[ "$(psql --version)" =~ PostgreSQL\)\ 18\. ]] || exit 2
-unset PGOPTIONS PGSERVICE PGSERVICEFILE PGPASSWORD PGHOSTADDR PGDATABASE PGTARGETSESSIONATTRS
-export PGPASSFILE="$PG_LAB_ROOT/credentials.pgpass"
-export PGCONNECT_TIMEOUT=5 PGSSLMODE=disable PGGSSENCMODE=disable
-lab_sql() {
-  PGAPPNAME=chapter016-control PGOPTIONS='-c statement_timeout=10s -c lock_timeout=1s' \
-    psql -X -w -v ON_ERROR_STOP=1 \
-    -h 127.0.0.1 -p 55432 -U lab_admin -d ops_lab "$@"
-}
-mvcc_reader() {
-  PGAPPNAME=chapter016-reader psql -X -w -v ON_ERROR_STOP=1 \
-    -h 127.0.0.1 -p 55432 -U lab_app -d ops_lab "$@"
-}
-mvcc_writer() {
-  PGAPPNAME=chapter016-writer psql -X -w -v ON_ERROR_STOP=1 \
-    -h 127.0.0.1 -p 55432 -U lab_app -d ops_lab "$@"
-}
-mvcc_observe() {
-  PGAPPNAME=chapter016-observer psql -X -w -v ON_ERROR_STOP=1 \
-    -h 127.0.0.1 -p 55432 -U lab_observer -d ops_lab \
-    -f scripts/016-mvcc-inspection.sql
-}
-[[ "$(lab_sql -Atc 'SHOW data_directory')" == "$PG_LAB_ROOT/primary" ]] || exit 2
-[[ "$(lab_sql -Atc 'SELECT pg_is_in_recovery()')" == f ]] || exit 2
-~~~
+Run from the repository's `postgresql/` directory in all terminals, as the non-root lab owner. Export the **same** existing `PG_LAB_ROOT` printed by Chapter 004. Complete Chapter 015 restoration first. Reserve this disposable primary exclusively for the exercise; no concurrent DDL or configuration changes.
 
 Terminal C only:
 
 ~~~bash
+: "${PG_LAB_ROOT:?Export the Chapter 004 disposable lab root}"
 bash scripts/004-operations-lab.sh verify
-lab_sql -f scripts/016-provision-mvcc-lab.sql
-mvcc_observe
+python3 scripts/016-mvcc-lab.py provision
+python3 scripts/016-mvcc-lab.py observe
 ~~~
 
-Expected rows (1,100) and (2,200). Provisioning rejects an occupied schema. lab_app receives DML only on this new fixture; its existing public.lab_probe grants are unchanged.
+The helper verifies the private lab root/marker, original HBA, PG18 client, authenticated primary endpoint, data/HBA path, role and start epoch. Every subsequent psql command includes the identity/fixture guard in that same session. A private run token in `evidence-016/run.json` tags the schema/table and session labels; the helper refuses occupied, unconfirmed, cleaned or restarted runs. It never prints the credential file.
+
+Expected rows (1,100) and (2,200). The app login receives only SELECT, UPDATE and DELETE on the new fixture; the observer receives SELECT with its existing pg_monitor membership. No changes to public.lab_probe. Reader and observer default to read-only; statements/locks and idle-in-transaction periods are bounded (5s/1s/10min). Keep each step within the idle limit. If a session disconnects or psql reports an error, stop and reconcile rather than silently creating another snapshot. A failed provisioning leaves private evidence for diagnosis; do not overwrite or delete an unknown schema.
 
 ## 2. Read Committed: uncommitted writer stays hidden
 
-Terminal A starts mvcc_reader; at its psql prompt:
+Terminal A (a separate interactive shell with the same lab root):
+
+~~~bash
+python3 scripts/016-mvcc-lab.py reader
+~~~
+
+Enter the following SQL in psql (the exact prompt may differ):
 
 ~~~sql
 SET statement_timeout='5s';
 SET lock_timeout='1s';
 BEGIN ISOLATION LEVEL READ COMMITTED;
-SELECT pg_backend_pid(),pg_current_snapshot()::text;
+SELECT pg_backend_pid(),current_setting('transaction_isolation') AS isolation,
+       current_setting('transaction_read_only') AS read_only,pg_current_snapshot()::text;
 SELECT id,value,xmin::text,xmax::text,ctid FROM c016_mvcc.probe ORDER BY id;
 ~~~
 
 Expected ID 1 value 100. Leave the transaction open.
 
-Terminal B starts mvcc_writer:
+Terminal B (a third interactive shell with the same lab root):
+
+~~~bash
+python3 scripts/016-mvcc-lab.py writer
+~~~
+
+Enter the following SQL in psql:
 
 ~~~sql
 SET statement_timeout='5s';
@@ -88,20 +72,21 @@ SELECT id,value,xmin::text,xmax::text,ctid FROM c016_mvcc.probe WHERE id=1;
 
 Expected 100 promptly: no dirty read and no row-update wait for this plain SELECT. Do not add FOR UPDATE.
 
-Terminal C runs mvcc_observe. Record writer backend_xid/state and reader state. Read Committed may release its statement horizon while idle; do not require its backend_xmin to remain populated.
-
-As a separate bounded writer-conflict check in C:
+Terminal C runs the observer: 
 
 ~~~bash
-if lab_sql -v VERBOSITY=verbose \
-  -c "SET statement_timeout='5s'; SET lock_timeout='1s'; UPDATE c016_mvcc.probe SET value=value+1 WHERE id=1;"; then
-  echo 'FAIL: second writer unexpectedly completed; check the intended open writer transaction.'
-else
-  echo 'Require SQLSTATE 55P03 from lock_timeout, not a connection/syntax error.'
-fi
+python3 scripts/016-mvcc-lab.py observe
 ~~~
 
-Expected lock timeout while B holds the row update. This command's failed implicit transaction commits no change. Other error codes are not a pass.
+Record writer backend_xid/state and reader state. Read Committed may release its statement horizon while idle; do not require its backend_xmin to remain populated.
+
+As a separate bounded writer-conflict check in C, while B is still holding the row update:
+
+~~~bash
+python3 scripts/016-mvcc-lab.py conflict
+~~~
+
+Require the helper's exact SQLSTATE 55P03, lock-timeout diagnostic and fixture tuple-lock context. The helper also requires the tagged writer to be idle in an open transaction with an assigned XID before attempting the probe. A table-lock timeout or different diagnostic is inconclusive, not a pass. The probe runs a same-role UPDATE inside an explicit BEGIN/ROLLBACK; if the writer unexpectedly finishes first, the probe rolls back and reports failure, never a committed increment. The original writer's transaction must remain open until the expected timeout. If the conflict fails, stop; do not commit B merely to move on.
 
 Terminal B:
 
@@ -150,7 +135,9 @@ Terminal A:
 
 ~~~sql
 BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;
-SELECT pg_current_snapshot()::text AS held_snapshot;
+SELECT current_setting('transaction_isolation') AS isolation,
+       current_setting('transaction_read_only') AS read_only,
+       pg_current_snapshot()::text AS held_snapshot;
 SELECT id,value,xmin::text,xmax::text,ctid FROM c016_mvcc.probe ORDER BY id;
 ~~~
 
@@ -180,9 +167,9 @@ Expected stable snapshot and both old rows (1,110),(2,200). Tuple xmax may now b
 Terminal C:
 
 ~~~bash
-mvcc_observe
-lab_sql -c 'VACUUM (VERBOSE,ANALYZE) c016_mvcc.probe;'
-mvcc_observe
+python3 scripts/016-mvcc-lab.py observe
+python3 scripts/016-mvcc-lab.py vacuum
+python3 scripts/016-mvcc-lab.py observe
 ~~~
 
 Record A's backend_xmin and transaction age, and the actual verbose vacuum output. Run VACUUM outside a transaction block. Ordinary VACUUM can run alongside this plain reader, but cannot remove versions still needed by the retained snapshot.
@@ -211,8 +198,8 @@ Expected only (1,140). Ending the reader did not undo B's committed update/delet
 Terminal C:
 
 ~~~bash
-lab_sql -c 'VACUUM (VERBOSE,ANALYZE) c016_mvcc.probe;'
-mvcc_observe
+python3 scripts/016-mvcc-lab.py vacuum
+python3 scripts/016-mvcc-lab.py observe
 ~~~
 
 Record released reader horizon and new vacuum output. Old versions are now eligible for reclamation if no other relevant horizon retains them. Do not require relation file size to shrink or n_dead_tup to become exactly zero immediately.
@@ -236,33 +223,27 @@ If the reader sees a new value too early, check that its first snapshot preceded
 
 If VACUUM cannot run, confirm Terminal C used its standalone command and the correct administrative role. An empty pg_stat_progress_vacuum view after a tiny vacuum is not proof it did not run.
 
-The inspector samples only the three named exercise sessions, limits slot/prepared listings and reports counts. It is not a complete production incident inventory. Query text is omitted.
+The inspector samples only this run's tagged reader/writer/observer/conflict sessions and expected login roles, limits slot/prepared listings and distinguishes current-database versus cluster prepared-transaction counts. An application name is client-controlled; correlate the observed PID, role, endpoint and transaction age rather than treating a label as identity proof. It is not a complete production incident inventory. Query text is omitted.
 
 ## 7. Cleanup
 
-In A and B, finish any open transaction with ROLLBACK and exit with \q. Before cleanup, inspect whether any exercise sessions remain in a transaction:
+In A and B finish any open transaction with ROLLBACK (if necessary) and exit psql with `\q`. Do not use COMMIT for unexpected pending work. End both sessions, not just their transactions. Terminal C:
 
 ~~~bash
-lab_sql -c "SELECT pid,application_name,state,xact_start FROM pg_stat_activity
-WHERE application_name IN ('chapter016-reader','chapter016-writer')
-AND xact_start IS NOT NULL;"
+python3 scripts/016-mvcc-lab.py observe
 ~~~
 
-Require no remaining exercise transaction. Drop only the isolated fixture:
+Require no active experiment reader/writer/conflict session. Then:
 
 ~~~bash
-lab_sql <<'SQL'
-BEGIN;
-SET LOCAL statement_timeout='5s';
-SET LOCAL lock_timeout='1s';
-DROP TABLE c016_mvcc.probe;
-DROP SCHEMA c016_mvcc;
-COMMIT;
-SELECT count(*) AS remaining_exercise_schemas FROM pg_namespace WHERE nspname='c016_mvcc';
-SQL
+python3 scripts/016-mvcc-lab.py cleanup
 bash scripts/004-operations-lab.sh verify
 ~~~
 
-Expected zero schemas and original primary/two-standby/probe success. A lock timeout during cleanup is a reason to inspect the remaining session, not add CASCADE or terminate unrelated clients.
+The helper checks the original primary epoch and private provision marker, verifies the owner and run token on both schema and table, takes a bounded ACCESS EXCLUSIVE lock, rechecks identity and absence of tagged sessions, and drops only the two tagged fixture objects without CASCADE. The cleanup is transactional. Expected fixture_removed=1 and original primary/two-standby/probe success. Lock timeout or unexpected ownership/objects means stop and investigate, not terminate unrelated clients or force a drop.
 
-Keep sanitized evidence of actual row/snapshot/horizon behavior. Execution remains pending until the multi-session sequence is run.
+A primary restart or ambiguous provisioning/cleanup deliberately blocks automatic progression. Inspect the protected run marker and actual objects with the lab owner before recovering; a new disposable Chapter 004 root is the clean path for a full rerun.
+
+Keep sanitized evidence of actual row/snapshot/horizon behavior, client SQLSTATE and VACUUM output. Execution remains pending until the multi-session sequence is run.
+
+[Return to Chapter 016](../chapters/016-mvcc-snapshots-and-tuple-visibility.md) · [Course index](../README.md)

@@ -1,0 +1,26 @@
+{
+  "exercise": "synthetic-049",
+  "mode": "planned",
+  "former": "A",
+  "candidate": "B",
+  "system_id": "123456789",
+  "old_timeline": 7,
+  "fence_confirmed": true,
+  "decision_recorded": true,
+  "reference_lsn": "0/5000000",
+  "before": {
+    "node": "B", "system_id": "123456789", "timeline": 7,
+    "recovery": true, "pause": "not paused", "replay_lsn": "0/5000000",
+    "good_marker": true
+  },
+  "after": {
+    "node": "B", "system_id": "123456789", "timeline": 9,
+    "parent": 7, "fork_lsn": "0/5000080", "recovery": false,
+    "writers": ["B"], "write_probe": true, "probe_flush_lsn": "0/6000000"
+  },
+  "rejoined": {
+    "node": "A", "system_id": "123456789", "timeline": 9,
+    "recovery": true, "upstream": "B", "receiver": "streaming",
+    "pause": "not paused", "replay_lsn": "0/6000100", "probe_visible": true
+  }
+}

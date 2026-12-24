@@ -32,7 +32,7 @@ Record physical source, database, role, exact version, schema/statistics state, 
 
 For a reviewed read against known fixture tables, use an explicit read-only transaction, short lock/statement budgets and SET LOCAL settings. For a deliberately reviewed write experiment, use an isolated fixture and rollback; do not promote that recipe into permission to test arbitrary production writes.
 
-The [read-plan script](../scripts/027-read-plan.sql) accepts only estimated or executed mode and contains one fixed fixture query. The [write-plan script](../scripts/027-write-plan-rollback.sql) executes one known fixture insert inside rollback. Neither accepts arbitrary SQL input.
+The [fixed lab controller](../scripts/027-plan-lab.py) verifies the disposable primary, PostgreSQL version, database, role and tagged fixture identity before dispatching the internal [read-plan script](../scripts/027-read-plan.sql) or [write-plan script](../scripts/027-write-plan-rollback.sql). Read modes include estimated, executed, generic and prepared estimates; write modes compare one estimated and one analyzed insert inside rollback. Neither accepts arbitrary SQL input. The controller is not a general production query runner.
 
 Timeouts bound waiting/execution imperfectly: statement timeout is not a full connection/pool deadline, and a canceled explicit transaction needs recovery. Session closure rolls back outstanding transactional work, but does not undo all side effects. Plan capture failures may produce partial files; record failure and do not parse them as a valid plan.
 
@@ -40,14 +40,14 @@ Timeouts bound waiting/execution imperfectly: statement timeout is not a full co
 
 | Field | Meaning | Common misinterpretation |
 |---|---|---|
-| Startup/total cost | Planner cost units for one node invocation | Treating cost as milliseconds |
+| Startup/total cost | Estimated cost to first row / all rows in planner units | Treating cost as milliseconds |
 | Plan Rows | Estimated output rows per invocation | Treating it as table size or rows examined |
 | Actual Rows and Loops | Observed average rows per execution and execution count | Ignoring repeated inner work |
 | Actual times | Instrumented node elapsed times | Adding parent and child inclusive times |
 | Rows removed/filter/recheck | Work discarded at an indicated condition | Assuming every count is a global total |
 | Planning/Execution Time | Server planning/execution summaries | Treating them as full application latency |
 
-For a repeated node, actual rows × loops gives approximate output across invocations; averages/rounding and parallel reporting need care. Compare estimated rows with observed rows at the same per-invocation level. A node with zero loops was not executed; its zero rows do not demonstrate a bad cardinality estimate.
+For a repeated node, actual rows × loops gives approximate output across invocations; PostgreSQL 18 can report fractional average actual rows in JSON; averages/rounding and parallel reporting need care. Compare estimated rows with observed rows at the same per-invocation level. A node with zero loops was not executed; its zero rows do not demonstrate a bad cardinality estimate.
 
 Read the tree and dependencies. Parent observations often include child work. Summing all node times or buffer counts double-counts. A nested-loop inner scan with modest per-loop cost can accumulate significant repeated work; that does not automatically make nested loops wrong.
 
@@ -87,13 +87,13 @@ EXPLAIN ANALYZE has profiling overhead and discards ordinary results. It does no
 
 Application drivers may use prepared statements and choose generic or custom plans. A literal SQL test can therefore differ from the application even with the same apparent predicate.
 
-Use EXPLAIN EXECUTE in a reviewed equivalent prepared-statement context when needed. Inspect the current role, search_path, parameter types, data skew and session settings. GENERIC_PLAN gives an estimate independent of particular parameter values; it is not a prediction of every custom execution.
+Use EXPLAIN EXECUTE in a reviewed equivalent prepared-statement context when needed. Under plan_cache_mode=auto, PostgreSQL ordinarily starts with five custom executions and compares their average estimated cost with a generic plan; forcing either mode in a local experiment does not prove which plan the driver normally selects. Inspect the current role, search_path, parameter types, data skew and session settings. GENERIC_PLAN gives an estimate independent of particular parameter values; it is not a prediction of every custom execution.
 
 Avoid forcing a planner GUC globally just to reproduce one candidate plan. If a local experiment changes plan_cache_mode or planner switches, use SET LOCAL where applicable, record it and verify restoration. More detailed estimate/statistics work follows in Chapter 028.
 
 ## Store evidence without inventing a diagnosis
 
-The [offline JSON summary helper](../scripts/027-plan-summary.py) emits numeric row/loop/cost/buffer observations and node types without filters, outputs or relation names. It explicitly marks unexecuted and missing-execution cases. It does not rank exclusive node time, add buffer totals or choose an index.
+The [offline JSON summary helper](../scripts/027-plan-summary.py) emits numeric row/loop/cost/timing/buffer/WAL observations and node types without filters, outputs or relation names. Version 2 adds local-buffer, WAL and planning-buffer fields, with integer validation for counters and bounded input/structure. Planning buffers are separate from executor observations. It explicitly marks unexecuted and missing-execution cases. It does not rank exclusive node time, add buffer totals or choose an index.
 
 Its approximate row products are explanatory fields, not exact business row counts. The raw source remains sensitive; an output allowlist does not sanitize the original file or establish that the supplied SQL was safe.
 
@@ -101,7 +101,7 @@ Retain estimated and executed plans with source/version/role/settings/time conte
 
 ## Acceptance and official references
 
-Complete estimated versus executed capture, repeated-loop interpretation, a bounded lock-wait failure, a rolled-back insert with sequence advancement and fixture cleanup. Do not assert a fixed scan node or timing number across hosts.
+Complete estimated versus executed capture, repeated-loop interpretation, SQLSTATE 55P03 under an independently identified held lock followed by recovery, a single-use rolled-back insert with sequence advancement, SQLSTATE 25006 for read-only sequence access, generic/custom estimates and fixture cleanup. Do not assert a fixed scan node or timing number across hosts.
 
 - [PostgreSQL 18 EXPLAIN options](https://www.postgresql.org/docs/18/sql-explain.html)
 - [Reading execution plans](https://www.postgresql.org/docs/18/using-explain.html)
@@ -110,4 +110,9 @@ Complete estimated versus executed capture, repeated-loop interpretation, a boun
 - [Function volatility and constant folding](https://www.postgresql.org/docs/18/xfunc-volatility.html)
 - [Timeouts and read-only settings](https://www.postgresql.org/docs/18/runtime-config-client.html)
 
-Next: Chapter 028 — Planner Estimates, Statistics and Extended Statistics.
+- [LOCK privilege and mode rules](https://www.postgresql.org/docs/18/sql-lock.html)
+- [Transaction read-only semantics](https://www.postgresql.org/docs/18/sql-set-transaction.html)
+- [psql exit status and error verbosity](https://www.postgresql.org/docs/18/app-psql.html)
+- [SQLSTATE error codes](https://www.postgresql.org/docs/18/errcodes-appendix.html)
+
+[Previous · 026](026-performance-triage-and-evidence-collection.md) · [Course index](../README.md) · [Lab 027](../labs/027-explain-and-explain-analyze-safely-lab.md) · [Next · 028 — Planner Estimates, Statistics and Extended Statistics](028-planner-estimates-statistics-and-extended-statistics.md)

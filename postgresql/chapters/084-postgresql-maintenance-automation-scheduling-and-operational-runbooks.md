@@ -48,6 +48,12 @@ Each job must declare:
 
 A PostgreSQL advisory lock is **session-scoped** when acquired with `pg_try_advisory_lock`. It is released when the session ends. For external scripts, do not acquire a lock in one short-lived `psql` process and expect it to protect another process. Keep the lock-owning session alive for the protected operation or use a properly designed external distributed lock.
 
+### What the lab lock protects
+
+The [execution script](../labs/sql/084-maintenance-run.sql) acquires a session advisory lock on the pair `(84084, 1)` before capturing counters. Every participating runner must use the same pair in the same database on the same server. Keep a direct backend connection throughout. Transaction pooling can leave a session lock behind on one backend while another performs the work. A transaction-level lock would expire before the standalone vacuum.
+
+An independent scheduler, a manual command using another key, or a newly promoted server can bypass this coordination. Fence the former writer and reconcile in-flight work before resuming scheduling. Freeze fixture DDL during the exercise because a name can be rebound between statements.
+
 ## 5. Safe preflight SQL
 
 Use [084 read-only inspection SQL](../labs/sql/084-maintenance-preflight.sql) to inspect database identity, recovery state, transaction age, autovacuum activity, dead tuples, replication slots, WAL archiving and progress views.
@@ -74,6 +80,8 @@ VACUUM (ANALYZE, VERBOSE) public.ch084_events;
 
 `VACUUM` cannot run inside a transaction block. It can consume IO and generate WAL. For wraparound, inspect `age(datfrozenxid)`, `age(relfrozenxid)`, long transactions and autovacuum blockers; do not simply disable autovacuum or raise freeze thresholds.
 
+PostgreSQL 18 can skip unauthorized tables with a warning. Grant the lab login only the required schema access and table `MAINTAIN` privilege on the fixture. This privilege also permits other maintenance operations, so keep it away from unrelated tables. The runner checks the privilege before vacuuming and compares manual `vacuum_count` and `analyze_count` for the same relation OID afterward. Autovacuum has separate counters. Missing or delayed statistics, a reset or an unexpected OID require investigation. Prevent other manual maintenance during the test because these counters are shared across sessions.
+
 ## 7. Index maintenance runbook
 
 Check index size, usage, validity and bloat evidence before acting. `REINDEX INDEX CONCURRENTLY` reduces blocking compared with nonconcurrent reindex but can take much longer, require additional disk and wait on transactions; it cannot run in a transaction block. Review version and object restrictions, and handle failed/invalid index artifacts with a tested procedure.
@@ -97,6 +105,12 @@ Use a two-stage workflow: discover and report candidate partitions, then execute
 | Job deadline exceeded | Stop or cancel safely; inspect state | Resume only after idempotency check |
 | Partial partition operation | Reconcile catalog/state | No blind rerun |
 | Monitoring gap | Mark result NOT VERIFIED | Do not mark job successful |
+
+### Example schedule and stop policy
+
+For a lab rehearsal, schedule one run at 02:00 UTC with a window ending at 02:10. Skip starts after 02:01, set an outer deadline of 180 seconds and disable automatic retries. The runner allows five seconds for connection setup, three seconds per lock acquisition and 120 seconds per SQL statement. These limits do not cap total wall time. Configure the scheduler to supervise the process tree and alert on a missed start, an unverified result or an overrun.
+
+If the client dies, check the server for surviving work using the recorded login, database, backend start time and progress views. Confirm the session identity before requesting cancellation under the incident procedure. Recheck the lock and counters after the backend exits. Completed vacuum work cannot be undone with SQL rollback. Record partial effects and obtain a fresh window before a manual rerun.
 
 ## 10. Observability and SLOs
 
@@ -124,10 +138,15 @@ Use [Chapter 084 lab](../labs/084-postgresql-maintenance-automation-scheduling-a
 
 ## References
 
-- https://www.postgresql.org/docs/18/routine-vacuuming.html
-- https://www.postgresql.org/docs/18/sql-vacuum.html
-- https://www.postgresql.org/docs/18/sql-reindex.html
-- https://www.postgresql.org/docs/18/monitoring-stats.html
-- https://www.postgresql.org/docs/18/explicit-locking.html
+- <https://www.postgresql.org/docs/18/app-psql.html>
+- <https://www.postgresql.org/docs/18/functions-admin.html#FUNCTIONS-ADVISORY-LOCKS>
+- <https://www.postgresql.org/docs/18/functions-info.html>
+- <https://www.postgresql.org/docs/18/runtime-config-client.html>
 
-**Next:** Chapter 085 — PostgreSQL Production Operations, Change Management and Reliability Acceptance Project.
+- <https://www.postgresql.org/docs/18/routine-vacuuming.html>
+- <https://www.postgresql.org/docs/18/sql-vacuum.html>
+- <https://www.postgresql.org/docs/18/sql-reindex.html>
+- <https://www.postgresql.org/docs/18/monitoring-stats.html>
+- <https://www.postgresql.org/docs/18/explicit-locking.html>
+
+[Previous · 083](083-postgresql-configuration-management-infrastructure-as-code-and-drift-detection.md) · [Course index](../README.md) · [Lab 084](../labs/084-postgresql-maintenance-automation-scheduling-and-operational-runbooks-lab.md) · [Next · 085 — PostgreSQL Production Operations, Change Management and Reliability Acceptance Project](085-postgresql-production-operations-change-management-and-reliability-acceptance-project.md)

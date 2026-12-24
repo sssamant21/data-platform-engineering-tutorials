@@ -30,7 +30,7 @@ Security is shared among DBA/DBRE, SRE/platform, application, IAM/security, back
 
 | Scenario | Signal | Safe response | Acceptance |
 |---|---|---|---|
-| Repeated invalid login | Authentication errors from unexpected source | Restrict source, rotate affected lab secret | Authorized clients continue working |
+| Repeated invalid login | Authentication errors from unexpected source | Confirm source and deployment history, contain verified exposure | Authorized clients continue working |
 | Excessive application role privileges | Unexpected CREATEROLE/CREATE/BYPASSRLS or broad grants | Review dependencies, revoke only approved lab grants | App CRUD works, unauthorized DDL denied |
 | Tenant isolation failure | Cross-tenant row visible | Suspend affected lab access, preserve query/role/policy evidence | RLS negative tests pass |
 | Stolen application secret | Secret exposure in simulated evidence | Revoke/rotate credential, reconnect pools | Old credential rejected |
@@ -65,7 +65,11 @@ Rotate affected credentials/certificates, restore least-privilege grants, correc
 
 Document root causes and contributing conditions without blame. Assign corrective actions, owners and deadlines; update runbooks, alerts, access reviews, deployment controls and recovery drills.
 
-## 5. Compliance evidence: controls, not certifications
+### Worked example — failures after a rotation
+
+An exporter starts reporting authentication failures immediately after rotation while application reads still succeed. Correlate the deployment time, failed role, observed source, authentication method and secret version references. A stale exporter is one hypothesis. Check for unexpected sources and successful access during the same interval before narrowing the incident. Correct the exporter configuration, recycle its pool and verify a new backend and resumed metrics. Preserve the original alert, the failed authentication event and the recovery observation separately. No single event establishes compromise.
+
+## 5. Compliance evidence and scope
 
 Map each technical control to an organizational policy or relevant regulatory framework as applicable; do not claim HIPAA, SOC 2, PCI DSS or ISO certification from this lab. Evidence should be scoped to a system, date, owner and test result.
 
@@ -82,9 +86,25 @@ Map each technical control to an organizational policy or relevant regulatory fr
 
 **Never attach secrets, tokens, private keys, raw sensitive rows or unredacted customer information** to compliance evidence.
 
+Use NIST SP 800-61 Rev. 3 and CSF 2.0 as organizing references. Governance assigns decision authority. Inventory and protection establish scope and safeguards. Detection, response and recovery produce evidence for the exercise. Record the actual organizational control ID, expected result, evidence period, assessor and exceptions. A successful lab covers only the tested environment and period.
+
+Keep original records in restricted storage under the applicable retention policy. Record source, collector, clock uncertainty, acquisition time, custodian, integrity verification and each transfer. Use separately redacted copies for review. Preserve gaps and conflicting timestamps explicitly. If collection delays urgent containment, prioritize limiting harm and record the evidence that could not be obtained.
+
 ## 6. Monitoring and response thresholds
 
 Monitor repeated failed logins by role/source, unexpected privilege grants, login from new network locations, TLS policy violations, audit collector failures, backup/key access anomalies and RLS policy changes. Set thresholds from baseline and risk appetite; avoid assuming all failed logins are malicious. Alert routing and response ownership must be tested.
+
+### Interpret observations before acting
+
+| Observation | What to check next |
+|---|---|
+| Unexpected role membership | Compare effective inherited access and SET paths, object ownership and PUBLIC grants. Recheck from the actual login after remediation. |
+| Unexpected tenant access | Confirm the effective identity, RLS flags, policies, owner privileges and pool handoff. Isolate affected access while preserving evidence. |
+| Authentication configuration changed | Match the ordered HBA file inventory to fresh session logs. The files on disk can differ from the loaded rules. |
+| Encrypted backend | Verify client hostname and trust policy on every hop. A server TLS flag cannot prove client verification. |
+| Collector resumes | Compare a bounded source inventory with received events. A healthy heartbeat alone cannot establish completeness. |
+
+Measure detection delay from the first known event to the alert and containment delay from the alert to effective restriction. For an event at 09:00 UTC, alert at 09:02 and verified containment at 09:07, these are two and five minutes respectively. Record restoration and validation separately. Where the initial event is unknown, label the first observed event as a lower bound on duration.
 
 ## 7. Production safety rules
 
@@ -99,7 +119,9 @@ Monitor repeated failed logins by role/source, unexpected privilege grants, logi
 
 A security capstone **PASS** requires: authorized access preserved; unauthorized access denied; privilege escalation blocked; tenant isolation enforced; secret rotation and TLS verified; audit events captured and delivered; backup encryption and isolated restore verified; incident timeline and containment evidence recorded; rollback tested; and security/DBRE/application signoff.
 
-A **FAIL** is mandatory for confirmed cross-tenant access, dual uncontrolled privileged paths, missing essential containment, or inability to recover encrypted backups. **NOT VERIFIED** applies to skipped tests, missing provider evidence or tabletop-only simulations.
+A **FAIL** is mandatory for confirmed cross-tenant access, uncontrolled privileged access, missing essential containment, or inability to recover encrypted backups. **NOT VERIFIED** applies to skipped tests, missing provider evidence or tabletop-only simulations.
+
+An observed failure takes precedence over missing evidence elsewhere. A blocked prerequisite prevents dependent gates from passing. Preserve failed attempts when recording a retest. Review every mandatory row and its original evidence before signing. No automated comparison can certify compliance.
 
 ## 9. Hands-on project
 
@@ -109,11 +131,16 @@ Use [Chapter 080 execution lab](../labs/080-postgresql-security-operations-incid
 
 ## References
 
-- https://www.postgresql.org/docs/18/auth-pg-hba-conf.html
-- https://www.postgresql.org/docs/18/ddl-rowsecurity.html
-- https://www.postgresql.org/docs/18/runtime-config-logging.html
-- https://www.postgresql.org/docs/18/monitoring-stats.html
-- https://www.postgresql.org/docs/18/predefined-roles.html
-- https://www.nist.gov/cyberframework
+- <https://www.postgresql.org/docs/18/auth-pg-hba-conf.html>
+- <https://www.postgresql.org/docs/18/ddl-rowsecurity.html>
+- <https://www.postgresql.org/docs/18/runtime-config-logging.html>
+- <https://www.postgresql.org/docs/18/monitoring-stats.html>
+- <https://www.postgresql.org/docs/18/predefined-roles.html>
+- <https://www.nist.gov/cyberframework>
 
-**Next:** Chapter 081 — PostgreSQL Extensions, Compatibility and Operational Lifecycle.
+- <https://www.postgresql.org/docs/18/view-pg-hba-file-rules.html>
+- <https://www.postgresql.org/docs/18/functions-info.html>
+- <https://www.postgresql.org/docs/18/sql-createpolicy.html>
+- <https://csrc.nist.gov/pubs/sp/800/61/r3/final>
+
+[Previous · 079](079-postgresql-encryption-secrets-management-and-security-hardening.md) · [Course index](../README.md) · [Lab 080](../labs/080-postgresql-security-operations-incident-response-and-compliance-acceptance-project-lab.md) · [Next · 081 — PostgreSQL Extensions, Compatibility and Operational Lifecycle](081-postgresql-extensions-compatibility-and-operational-lifecycle.md)

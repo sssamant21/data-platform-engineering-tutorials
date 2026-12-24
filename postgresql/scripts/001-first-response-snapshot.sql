@@ -5,11 +5,13 @@
 \pset pager off
 SET statement_timeout = '5s';
 SET lock_timeout = '1s';
+SET search_path = pg_catalog, pg_temp;
 
 \echo '=== Identity and instance ==='
 SELECT clock_timestamp() AT TIME ZONE 'UTC' AS captured_at_utc,
        current_database() AS database_name,
-       current_user AS session_role,
+       session_user AS session_role,
+       current_user AS effective_role,
        inet_server_addr() AS server_address,
        inet_server_port() AS server_port,
        current_setting('server_version') AS server_version,
@@ -27,15 +29,15 @@ WHERE name IN ('max_connections', 'superuser_reserved_connections',
 ORDER BY name;
 
 \echo '=== Client sessions: ordinary roles can have limited detail visibility ==='
-SELECT datname, usename, application_name, state,
+SELECT datname, usename, application_name, COALESCE(state, 'unknown') AS activity_state,
        wait_event_type, wait_event, count(*) AS sessions
 FROM pg_stat_activity
 WHERE backend_type = 'client backend'
-GROUP BY datname, usename, application_name, state, wait_event_type, wait_event
+GROUP BY datname, usename, application_name, COALESCE(state, 'unknown'), wait_event_type, wait_event
 ORDER BY sessions DESC, datname, usename
 LIMIT 30;
 
-\echo '=== Non-idle client activity, without query text ==='
+\echo '=== Known non-idle client activity, without query text ==='
 SELECT pid, datname, usename, application_name, state,
        clock_timestamp() - xact_start AS transaction_age,
        clock_timestamp() - query_start AS query_age,
@@ -43,17 +45,21 @@ SELECT pid, datname, usename, application_name, state,
 FROM pg_stat_activity
 WHERE backend_type = 'client backend'
   AND pid <> pg_backend_pid()
-  AND state IS DISTINCT FROM 'idle'
+  AND state IS NOT NULL
+  AND state NOT IN ('idle', 'disabled')
 ORDER BY xact_start NULLS LAST, query_start NULLS LAST
 LIMIT 20;
 
-\echo '=== Database footprints: not filesystem free space ==='
-SELECT datname, pg_size_pretty(pg_database_size(oid)) AS database_size
-FROM pg_database
-WHERE datallowconn
-  AND has_database_privilege(oid, 'CONNECT')
-ORDER BY pg_database_size(oid) DESC
-LIMIT 20;
+\echo '=== Current database footprint: not filesystem free space ==='
+-- This targeted call may still be expensive on a large database. Omit it if
+-- collection cost is unacceptable; use a pre-collected capacity metric instead.
+WITH footprint AS MATERIALIZED (
+  SELECT current_database() AS database_name,
+         pg_database_size(current_database()) AS database_size_bytes
+)
+SELECT database_name, database_size_bytes,
+       pg_size_pretty(database_size_bytes) AS database_size
+FROM footprint;
 
 \echo '=== Database counters: rate calculations require another sample ==='
 SELECT datname, numbackends, xact_commit, xact_rollback,

@@ -21,7 +21,8 @@ PostgreSQL minor releases within one major version use compatible data directori
 
 ## 3. Preflight inventory
 
-Collect:
+Collect the following evidence in the isolated rehearsal.
+
 - Exact source/target PostgreSQL major and minor versions, OS, architecture, package repositories and provider restrictions.
 - All databases, roles, privileges, tablespaces, collation providers/versions, locales and encoding.
 - Extensions and native libraries on every server; `shared_preload_libraries`, background workers and version support.
@@ -36,20 +37,14 @@ Run [082 preflight SQL](../labs/sql/082-upgrade-preflight.sql) in each relevant 
 
 ### pg_upgrade
 
-Appropriate when source/target are supported by `pg_upgrade`, downtime is acceptable and extension requirements are satisfied. Requires both old and new PostgreSQL installations, separate data directories and a cleanly shut down old cluster. Read the official version-specific upgrade documentation.
+Run the target version of pg_upgrade with both binary installations and distinct data directories. A compatibility check can inspect a running source with appropriate ports. The actual migration requires clean shutdown. The [lab](../labs/082-postgresql-version-upgrades-compatibility-testing-and-rollback-planning-lab.md) uses a stopped PostgreSQL 17 copy and a freshly initialized PostgreSQL 18 target. Repeat the check with the exact transfer option intended for migration.
 
-```bash
-# Illustrative only: adapt actual binary/data paths and port options.
-# Run as the PostgreSQL OS account in a disposable rehearsal.
-<new-bin>/pg_upgrade \
-  --old-bindir=<old-bin> \
-  --new-bindir=<new-bin> \
-  --old-datadir=<old-data> \
-  --new-datadir=<new-data> \
-  --check
-```
+### PostgreSQL 18 preparation
 
-Replace placeholders before execution. Do not run against live production clusters. Test the actual `pg_upgrade` mode and tablespace layout; link mode and clone mode have different storage/rollback characteristics. In link mode, starting the new cluster can make reuse of the old cluster unsafe. Preserve a separate restorable backup regardless of mode.
+- Compare data_checksums on both clusters. PostgreSQL 18 initdb enables them by default. If the restored source has checksums off, initialize the **empty** target with --no-data-checksums for this rehearsal. Plan any checksum conversion separately. Never run initdb on the source.
+- Match compatible encoding, locale provider, locale and build settings. Review release notes for every intervening major and applicable minor release. Reconcile configuration changes explicitly.
+- Install target-major libraries, control files and external dependencies on all relevant nodes. Leave extension SQL definitions to pg_upgrade. Follow the generated action list before accessing affected objects.
+- Inspect physical standbys, logical replication and external CDC separately. Physical slots need a recreation plan. For logical topology migration through pg_upgrade, old participants must be at least version 17. Older publisher slots are silently ignored. Review the [logical upgrade prerequisites](https://www.postgresql.org/docs/18/logical-replication-upgrade.html) including drained changes, usable slots, target capacity, plugins and subscription state. Record the ordered pause and resume procedure before any change.
 
 ### Logical migration
 
@@ -74,7 +69,9 @@ Useful for smaller databases, reorganization or version leaps where direct physi
 | Observability | Metrics, exporter queries, logs, alerts and dashboards functional |
 | Capacity | CPU, memory, disk, WAL and temporary space within approved limits |
 
-For PostgreSQL 18, assess changed defaults and behavior against the **actual source version**, not only release highlights.
+Compare recorded and actual collation versions for databases and named collations. Identify affected dependencies and rebuild them under the intended provider before refreshing version metadata. REFRESH VERSION updates the record without verifying the rebuild. Check ordering and uniqueness on representative text.
+
+PostgreSQL 18 pg_upgrade normally transfers most optimizer statistics. Follow its generated instructions for missing and cumulative statistics. The usual sequence is `vacuumdb --all --analyze-in-stages --missing-stats-only` followed by `vacuumdb --all --analyze-only` against the verified target. Budget for this load and compare plans again after collection.
 
 ## 6. Production-grade rehearsal
 
@@ -100,13 +97,19 @@ For PostgreSQL 18, assess changed defaults and behavior against the **actual sou
 | Stage | Rollback feasibility | Required decision |
 |---|---|---|
 | Before write freeze | Straightforward abort | Cancel change and leave source authoritative |
-| After freeze, before target writes | Potentially return to untouched source, method-dependent | Verify old cluster safety and routing |
-| After target accepts writes | Old source is stale | Do **not** simply redirect clients; reconcile or reverse-migrate writes |
-| After pg_upgrade link-mode new-cluster start | Old cluster reuse may be unsafe | Restore from independent backup or use planned forward recovery |
+| Copy, clone or copy-file-range before target business writes | Old data remains independent | Isolate target and verify source consistency and sole write authority first |
+| Link before post-upgrade target startup | Once linking starts the old control file can have a .old suffix | Use the documented recovery procedure only after confirming the new cluster never started after linking |
+| Link after post-upgrade target startup | Shared files make the old directory unsafe even before client traffic | Restore the independent backup or recover forward |
+| Swap after the destructive transfer boundary | Original files may already have moved | Treat the old cluster as unsafe once pg_upgrade reports that boundary. Restore from backup if uncertain |
+| Any method after target business writes | Old source lacks those changes | Freeze writes and reconcile through a tested return path or recover forward |
 | After logical cutover | Requires supported reverse replication or migration | Validate schema/sequence/DDL and transaction consistency |
 | Corruption, missing extension or failed DR | Recovery procedure, not simple rollback | Restore verified backup and WAL; meet RPO/RTO |
 
 **Never promise zero-data-loss rollback after the target has accepted writes unless a tested reverse data path proves it.** Preserve an immutable evidence timeline of last source commit, first target commit and routing changes.
+
+### Worked cutover decision
+
+A 45-minute window reserves 12 minutes for a tested abort and 5 minutes for validation. The latest decision for that abort is minute 28, provided the method still permits it. If transfer takes another 20 minutes at minute 25, reassess immediately. A link-mode target already started at minute 20 has lost the simple restart option regardless of the clock. Keep traffic gated while authority or write history is uncertain.
 
 ## 9. Failure modes
 
@@ -126,10 +129,17 @@ A PASS requires version and extension compatibility, clean preflight, tested app
 
 ## References
 
-- https://www.postgresql.org/docs/18/upgrading.html
-- https://www.postgresql.org/docs/18/pgupgrade.html
-- https://www.postgresql.org/docs/18/logical-replication.html
-- https://www.postgresql.org/docs/18/release.html
-- https://www.postgresql.org/docs/18/sql-alterextension.html
+- <https://www.postgresql.org/docs/18/upgrading.html>
+- <https://www.postgresql.org/docs/18/pgupgrade.html>
+- <https://www.postgresql.org/docs/18/logical-replication.html>
+- <https://www.postgresql.org/docs/18/release.html>
+- <https://www.postgresql.org/docs/18/sql-alterextension.html>
 
-**Next:** Chapter 083 — PostgreSQL Configuration Management, Infrastructure as Code and Drift Detection.
+- <https://www.postgresql.org/docs/18/app-initdb.html>
+- <https://www.postgresql.org/docs/18/logical-replication-restrictions.html>
+- <https://www.postgresql.org/docs/18/sql-altercollation.html>
+- <https://www.postgresql.org/docs/18/release-18.html>
+- <https://www.postgresql.org/docs/18/app-pgdump.html>
+- <https://www.postgresql.org/docs/18/catalog-pg-database.html>
+
+[Previous · 081](081-postgresql-extensions-compatibility-and-operational-lifecycle.md) · [Course index](../README.md) · [Lab 082](../labs/082-postgresql-version-upgrades-compatibility-testing-and-rollback-planning-lab.md) · [Next · 083 — PostgreSQL Configuration Management, Infrastructure as Code and Drift Detection](083-postgresql-configuration-management-infrastructure-as-code-and-drift-detection.md)

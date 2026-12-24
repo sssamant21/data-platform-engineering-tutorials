@@ -8,7 +8,9 @@
 - DBRE and SRE owner:
 - Security / platform reviewer:
 - Change or launch ticket:
-- Review UTC date:
+- Review UTC timestamp and exact scope revision:
+- Evidence validity policy and earliest expiry:
+- Independent control reviewer and decision chair:
 - Approved SLO and error budget:
 - Approved RPO/RTO:
 
@@ -23,6 +25,9 @@
 - Security and IAM/TLS:
 - Alert paging and runbooks:
 - Change/rollback and IaC:
+- Retention, legal holds and downstream approvals:
+- Single-writer evidence and restored backup protection:
+- Failed, stale, incomplete or superseded gate IDs:
 
 ## Risk summary
 | Risk ID | Mandatory gate | Severity | Owner | Deadline | Decision |
@@ -33,12 +38,14 @@
 - GO / CONDITIONAL GO / NO-GO:
 - Justification:
 - Mandatory gates not verified:
-- Compensating controls for noncritical gaps:
+- Noncritical exception IDs, controls, residual risk and approving authority:
+- Exception expiry, stop condition and action if overdue:
 - Next review and retest:
 - DBRE approval:
 - SRE approval:
 - Application approval:
 - Security approval:
 - Business owner approval:
+- Independent review timestamp and signed record reference:
 
-**NO-GO** for unverified mandatory safety, security, backup/restore, writer fencing or SLO gates. Do not store secrets or sensitive customer evidence in this file.
+**NO-GO** for any mandatory gate without a verified pass. An exception cannot override a mandatory gate. Do not store secrets or sensitive customer evidence in this file.

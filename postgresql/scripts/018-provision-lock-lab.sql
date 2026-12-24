@@ -1,4 +1,4 @@
--- PG18 disposable Chapter 004 primary, ops_lab as lab_admin.
+-- Run only through 018-lock-lab.py provision with a generated lab_token.
 \set ON_ERROR_STOP on
 BEGIN;
 SET LOCAL statement_timeout='5s';
@@ -15,7 +15,9 @@ BEGIN
 END
 $guard$;
 CREATE SCHEMA c018_locks AUTHORIZATION lab_admin;
+COMMENT ON SCHEMA c018_locks IS :'lab_token';
 CREATE TABLE c018_locks.probe(id integer PRIMARY KEY,quantity integer NOT NULL);
+COMMENT ON TABLE c018_locks.probe IS :'lab_token';
 INSERT INTO c018_locks.probe VALUES (1,100),(2,200);
 GRANT USAGE ON SCHEMA c018_locks TO lab_app,lab_observer;
 GRANT SELECT,UPDATE ON c018_locks.probe TO lab_app;

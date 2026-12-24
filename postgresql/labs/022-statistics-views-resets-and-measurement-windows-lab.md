@@ -1,102 +1,53 @@
 # Lab 022 — Statistics Caching, Resets and Valid Windows
 
-Audience: DBRE/SRE. PostgreSQL 18. Live execution pending.
-[Chapter](../chapters/022-statistics-views-resets-and-measurement-windows.md) · [JSON collector](../scripts/022-database-statistics-snapshot.sql) · [Delta helper](../scripts/022-statistics-window-delta.py)
+Audience: DBRE/SRE. PostgreSQL 18. Detailed review complete; live execution pending.
+Estimated duration: 60 minutes.
+
+[Chapter](../chapters/022-statistics-views-resets-and-measurement-windows.md) · [Guarded lab helper](../scripts/022-statistics-lab.py) · [JSON collector](../scripts/022-database-statistics-snapshot.sql) · [Delta helper](../scripts/022-statistics-window-delta.py)
 
 ## Scope and safety
 
-Create a separate database c022_stats on the Chapter 004 disposable primary. Only this new database's statistics are deliberately reset. Do not reset ops_lab, shared counters or a production database.
+Create a separate database c022_stats on the Chapter 004 disposable primary. Only this newly created database's statistics are deliberately reset. Never reset ops_lab, shared counters or a production database. Use an exclusive, trusted lab operator: concurrent database DDL (including rename/drop/recreate) is outside this lab's safety boundary.
 
-Use operator O and observer M. Run from repository root or adjust script paths. Keep observations below the five-minute comparison gap. Do not restart or crash the cluster to learn reset arithmetic: offline fixtures cover those invalid boundaries.
+Use operator O and observer M, running from the repository's postgresql directory. Keep comparisons within five minutes. Offline fixtures cover restart and other incompatible boundaries; do not restart or crash the cluster merely to demonstrate statistics arithmetic.
 
-## 1. Guard the cluster and create an isolated database
+## 1. Guard the cluster and provision the isolated database
 
-In O, use the non-root Chapter 004 owner and exported PG_LAB_ROOT:
-
-~~~bash
-set -euo pipefail
-test -n "$PG_LAB_ROOT"
-[[ "$(id -u)" != 0 ]] || exit 2
-[[ "$PG_LAB_ROOT" =~ ^/tmp/postgresql-dbre-lab\.[A-Za-z0-9]+$ ]] || exit 2
-[[ -d "$PG_LAB_ROOT" && ! -L "$PG_LAB_ROOT" && -O "$PG_LAB_ROOT" ]] || exit 2
-[[ "$(cat "$PG_LAB_ROOT/LAB_MARKER")" == postgresql18-dbre-sre-disposable ]] || exit 2
-[[ "$(psql --version)" =~ PostgreSQL\)\ 18\. ]] || exit 2
-unset PGOPTIONS PGSERVICE PGSERVICEFILE PGPASSWORD PGHOSTADDR PGDATABASE PGTARGETSESSIONATTRS
-export PGPASSFILE="$PG_LAB_ROOT/credentials.pgpass"
-export PGCONNECT_TIMEOUT=5 PGSSLMODE=disable PGGSSENCMODE=disable
-admin() {
-  PGAPPNAME=c022_control PGOPTIONS='-c statement_timeout=5s -c lock_timeout=1s' \
-    psql -X -w -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 55432 -U lab_admin -d ops_lab "$@"
-}
-admin22() {
-  PGAPPNAME=c022_control PGOPTIONS='-c statement_timeout=5s -c lock_timeout=1s' \
-    psql -X -w -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 55432 -U lab_admin -d c022_stats "$@"
-}
-[[ "$(admin -Atc 'SHOW data_directory')" == "$PG_LAB_ROOT/primary" ]] || exit 2
-[[ "$(admin -Atc 'SELECT pg_is_in_recovery()')" == f ]] || exit 2
-[[ "$(admin -Atc "SELECT current_setting('server_version_num')::int BETWEEN 180000 AND 189999")" == t ]] || exit 2
-[[ "$(admin -Atc 'SHOW track_counts')" == on ]] || exit 2
-~~~
-
-Provision once in O:
+Start the Chapter 004 disposable cluster under its non-root Linux owner and export PG_LAB_ROOT in both terminals. Restore the original HBA and finish previous fixtures. In O:
 
 ~~~bash
-admin -c 'CREATE DATABASE c022_stats OWNER lab_admin;'
-admin22 <<'SQL'
-BEGIN;
-CREATE SCHEMA c022_metrics AUTHORIZATION lab_admin;
-CREATE TABLE c022_metrics.probe (id integer PRIMARY KEY, value integer NOT NULL);
-INSERT INTO c022_metrics.probe SELECT i, 0 FROM generate_series(1,100) AS g(i);
-GRANT USAGE ON SCHEMA c022_metrics TO lab_app, lab_observer;
-GRANT SELECT, UPDATE ON c022_metrics.probe TO lab_app;
-GRANT SELECT ON c022_metrics.probe TO lab_observer;
-COMMIT;
-ANALYZE c022_metrics.probe;
-SQL
+python3 scripts/022-statistics-lab.py provision
+python3 scripts/022-statistics-lab.py inspect
+python3 scripts/022-statistics-lab.py values
 ~~~
 
-An existing database/schema is a precondition failure. Investigate ownership and a prior attempt rather than automatically dropping it. The Chapter 004 passfile has wildcard database entries, so no new password file is required. Do not print credentials.
+The helper reuses Chapter 012's guarded SCRAM connection prerequisites, verifies the primary/version/start epoch, server endpoint and connected role/database, and requires track_counts on. The newly created database (template0, owner lab_admin) receives a unique run tag, restricted CONNECT grants and a private OID receipt. The table and schema also carry the tag. Verify that the target has no other sessions and values are 100|0|0|0 (row count, sum, min, max).
+
+Creation is not transactional as a whole because CREATE DATABASE must be issued outside a transaction. Existing databases/evidence or incomplete creation are refusals: inspect unexpected state with the lab owner; never delete a receipt to bypass the guard. The helper does not grant new cluster-wide roles or print credentials.
 
 ## 2. Capture a bounded baseline
 
-In O define:
+In O:
 
 ~~~bash
-umask 077
 evidence="$PG_LAB_ROOT/c022-evidence"
-[[ ! -L "$evidence" ]] || exit 2
-mkdir -p -m 700 "$evidence"
-[[ -d "$evidence" && -O "$evidence" ]] || exit 2
-capture22() {
-  local name="$1"
-  [[ "$name" =~ ^[A-Za-z0-9_-]+\.json$ ]] || return 2
-  (
-    set -o noclobber
-    PGAPPNAME=c022_collector PGOPTIONS='-c statement_timeout=5s -c lock_timeout=1s' \
-      psql -X -w -qAt -v ON_ERROR_STOP=1 -v source_id=chapter004-primary-55432 \
-      -h 127.0.0.1 -p 55432 -U lab_observer -d c022_stats \
-      -f postgresql/scripts/022-database-statistics-snapshot.sql > "$evidence/$name"
-  )
-}
-capture22 before.json
+python3 scripts/022-statistics-lab.py capture before.json
 python3 -m json.tool "$evidence/before.json"
 ~~~
 
-The collector returns one JSON document; quiet/unaligned/tuples-only psql output is required. Existing filenames are refused. A failed collection can leave a partial file; retain it as failed evidence and use another basename rather than treating it as a zero sample.
+The helper verifies the exact run and database in the same session as the read-only collector, then validates a single complete schema-v2 JSON document before exclusive owner-only capture. Existing filenames are refused. No partial output is accepted as a zero sample. The collector reads no fixture rows and resets no statistics.
 
-Identify database name/OID, endpoint, source_id, postmaster start, stats_reset, snapshot_at, sampled_at and track_counts. numbackends is a point gauge. The collector reads no fixture rows and does not reset statistics.
+Identify source_id, database name/OID, endpoint, postmaster start, stats_reset, snapshot_at, sampled_at, track_counts and stats_fetch_consistency. numbackends is a point gauge, including collection-related activity. A NULL stats_reset is reported as an unrecorded marker, not proof of uninterrupted counting.
 
 ## 3. Demonstrate a cached observer
 
-In M repeat only the guard/export/function block, not provisioning. Open an interactive monitoring connection:
+Open M with the same lab root:
 
 ~~~bash
-PGAPPNAME=c022_cached_observer \
-PGOPTIONS='-c statement_timeout=5s -c transaction_timeout=120s -c idle_in_transaction_session_timeout=120s' \
-  psql -X -w -h 127.0.0.1 -p 55432 -U lab_observer -d c022_stats
+python3 scripts/022-statistics-lab.py observer
 ~~~
 
-In M:
+The session is guarded before accepting commands, read-only, and has bounded statement, transaction and idle-in-transaction limits. In M:
 
 ~~~sql
 \pset pager off
@@ -107,137 +58,196 @@ FROM pg_stat_user_tables
 WHERE schemaname='c022_metrics' AND relname='probe';
 ~~~
 
-Record the first value. In O run a fresh application connection:
+Record relid and the first count. In O run a separate guarded application session:
 
 ~~~bash
-PGAPPNAME=c022_workload PGOPTIONS='-c statement_timeout=5s -c lock_timeout=1s -c transaction_timeout=15s' \
-  psql -X -w -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 55432 -U lab_app -d c022_stats <<'SQL'
-SHOW track_counts;
-BEGIN;
-UPDATE c022_metrics.probe SET value=value+1;
-COMMIT;
-SQL
+python3 scripts/022-statistics-lab.py workload
 ~~~
 
-Expect track_counts on and UPDATE 100. Wait briefly for publication. In M, without ending its observer transaction, repeat the same SELECT: it should return the cached value. Then:
+Require 100 committed updates. The application session exits; work may become visible to other backends only after publication. In M, without ending the observer transaction:
 
 ~~~sql
+SELECT relid, n_tup_upd
+FROM pg_stat_user_tables
+WHERE schemaname='c022_metrics' AND relname='probe';
 SELECT pg_stat_clear_snapshot();
 SELECT relid, n_tup_upd
 FROM pg_stat_user_tables
 WHERE schemaname='c022_metrics' AND relname='probe';
+~~~
+
+Require the original value before the clear and the same relid with the published increase of 100 after the clear. If the new value is not yet visible, allow a short, bounded wait and clear/re-read again (at most three additional attempts within the 120-second observer limit); if still absent, record the inconclusive outcome rather than force a reset. A fresh transaction can diagnose publication separately, but it does not by itself prove the cache demonstration.
+
+In M:
+
+~~~sql
 COMMIT;
 \q
 ~~~
 
-The fresh access should show the published updates. If it does not, use a new short transaction and a bounded recheck; do not repeatedly reset counters to force the expected result. Stay within M's two-minute guards.
-
-Clearing the snapshot changed the observer's cache, not the database's accumulated history. No reset function was used in this step.
+Clearing the snapshot changes only the observer's cached statistics, not cumulative server counters.
 
 ## 4. Calculate an ordinary interval
 
 In O:
 
 ~~~bash
-capture22 after.json
-python3 postgresql/scripts/022-statistics-window-delta.py \
+python3 scripts/022-statistics-lab.py capture after.json
+python3 scripts/022-statistics-window-delta.py \
   "$evidence/before.json" "$evidence/after.json"
 ~~~
 
-Expect valid true, a positive elapsed interval and nonnegative counter deltas. Transactions from collectors, control connections and background work contribute: do not assert exactly one new xact_commit for the UPDATE transaction.
+Require valid true, positive elapsed snapshot seconds, same database/source/reset markers and nonnegative counter deltas. Check reset_marker_status: two NULL markers can pass the observed-compatibility checks but are not proof of continuity. Workload, collectors and control sessions contribute to counts, so do not assert exactly one new xact_commit.
 
-Inspect numbackends_points. A change there is not a counter reset and should not be divided into a transaction rate. If block-access deltas are both zero, interval_buffer_hit_ratio is null. PostgreSQL buffer hits/misses do not prove disk latency or application SLO compliance.
+Inspect the numbackends point pair and the interval buffer hit ratio. If no block-access events occurred, the ratio is null. A buffer miss is not necessarily a physical disk read, and neither statistic proves an application SLO.
 
-If the observation took more than 300 seconds, the helper refuses the gap. Start a fresh pair for the intended short window, or explicitly choose a larger maximum with an explanation of the lost temporal resolution.
+The evaluator refuses v1 files, malformed/duplicate JSON, invalid endpoint or identity, stale/overlapping collection timestamps and gaps exceeding 300 seconds. For a slower exercise, take a fresh baseline and repeat the controlled measurement instead of editing timestamps; if choosing a larger gap, explain the lost temporal resolution.
 
-## 5. Compare current-transaction statistics
+## 5. Compare current-transaction statistics and committed values
 
-Open a new lab_app connection to c022_stats with the same bounded workload options. Inside it:
+In O:
 
-~~~sql
-BEGIN;
-UPDATE c022_metrics.probe SET value=value+1 WHERE id<=5;
-SELECT relid, n_tup_upd
-FROM pg_stat_xact_user_tables
-WHERE schemaname='c022_metrics' AND relname='probe';
-ROLLBACK;
+~~~bash
+python3 scripts/022-statistics-lab.py xact
+python3 scripts/022-statistics-lab.py values
 ~~~
 
-The transaction-local view should show its own five updates before transaction completion. The rollback undoes the row values; operational statistics are not a count of surviving business changes. Quit this connection.
+The guarded lab_app command sequence updates five rows inside an explicit transaction, queries pg_stat_xact_user_tables in that same transaction, requires five updates and rolls back. The separate read-only value check should report 100|100|1|1 after exactly one committed workload phase.
 
-Do not use tuple statistics as a substitute for application correctness. Verify actual values with an authorized fixture query only when needed, outside the metadata collector.
+Tuple counters track work, not surviving business changes. A rolled-back update does not increment the actual committed row values. Do not use statistics to substitute for the application correctness check.
 
 ## 6. Reset only the newly created database
 
-In O, first capture and verify the exact target:
+Close the observer and any other target database clients. In O:
 
 ~~~bash
-capture22 pre-reset.json
-[[ "$(admin22 -Atc 'SELECT current_database()')" == c022_stats ]] || exit 2
-admin22 -c "SELECT pg_stat_reset() WHERE current_database()='c022_stats' AND NOT pg_is_in_recovery();"
-admin22 -c 'ANALYZE c022_metrics.probe;'
-capture22 post-reset.json
+python3 scripts/022-statistics-lab.py inspect
+python3 scripts/022-statistics-lab.py capture pre-reset.json
+python3 -m json.tool "$evidence/pre-reset.json"
 ~~~
 
-This is an explicit lab administrative mutation. The reset cannot restore old counters by ROLLBACK. ANALYZE addresses the reset's maintenance-counter implications for this fixture; the database will be dropped at cleanup.
-
-Compare across the reset and capture the expected refusal without letting shell errexit hide the result:
+Require no target sessions and inspect the exact OID, run source, primary start/reset marker and sample time. This is an irreversible lab-only administrative action; do not run it if there is any doubt about the target. The helper consumes an exclusive attempt marker before dispatch, checks the recent sample (within 300 seconds), exact target identity, unchanged reset marker and absence of other target sessions in the fixed reset statement.
 
 ~~~bash
-if python3 postgresql/scripts/022-statistics-window-delta.py \
+python3 scripts/022-statistics-lab.py reset pre-reset.json --confirm yes
+python3 scripts/022-statistics-lab.py capture post-reset.json
+~~~
+
+The helper requires an acknowledgement and analyzes the sole user fixture. Acknowledgement alone is not reset evidence: compare the captured reset timestamp. Production database-wide ANALYZE is recommended after a database reset to address maintenance counter implications, but this lab has one user fixture and will drop the isolated database. Never replay a reset after refusal or uncertain outcome.
+
+Require an actual changed stats_reset (new non-NULL marker), even if later work has already refilled counters. Compare:
+
+~~~bash
+if python3 scripts/022-statistics-window-delta.py \
   "$evidence/pre-reset.json" "$evidence/post-reset.json"; then
-  echo "Unexpected continuity across reset"; exit 2
+  echo "FAIL: reset boundary accepted" >&2
+  exit 2
 else
-  echo "Expected rejected window; inspect the JSON reason"
+  echo "Expected refusal; inspect the JSON reason."
 fi
 ~~~
 
-Required: valid false with changed stats_reset. Counter decreases can also invalidate a window; they are not a replacement for the reset marker. Even if work has refilled the counters above their old values, this reset boundary remains invalid.
+The returned JSON must be valid false specifically because stats_reset changed, not because a file is missing or an unrelated guard failed. Do not call pg_stat_reset_shared.
 
-Do not call pg_stat_reset_shared or reset ops_lab to reproduce the example.
-
-## 7. Start a new epoch and test offline boundaries
+## 7. Start a new epoch
 
 Treat post-reset.json as the new baseline. In O:
 
 ~~~bash
-admin22 -c 'SELECT sum(value) FROM c022_metrics.probe;'
-capture22 new-epoch.json
-python3 postgresql/scripts/022-statistics-window-delta.py \
+python3 scripts/022-statistics-lab.py values
+python3 scripts/022-statistics-lab.py capture new-epoch.json
+python3 scripts/022-statistics-window-delta.py \
   "$evidence/post-reset.json" "$evidence/new-epoch.json"
 ~~~
 
-Expect a valid same-epoch interval. If timestamps do not advance sufficiently, collect a fresh sample instead of editing them.
+Require valid true, same non-NULL reset marker, unchanged physical source and a positive snapshot interval. If time did not advance, collect another sample with a new name. Never change raw evidence to manufacture passing output.
 
-For offline exercises, copy samples to a separate temporary directory and clearly label them synthetic. Change source_id, recovery role, database OID or postmaster_start in one copy and verify refusal. Keep counters increasing but alter stats_reset to prove reset detection does not depend on a decrease. Decrease one counter without changing markers and verify refusal.
+## 8. Exercise offline boundaries
 
-Also try repeated snapshot timestamps, reversed sample times, an excessive gap, missing counters and a zero-access valid interval. Never modify the live evidence files to force a passing result. The helper cannot discover an unrecorded table-only reset from the database reset marker; explain how an administrative reset log or a new object baseline would cover that limitation.
-
-## 8. Cleanup and acceptance
-
-Close M and all lab_app connections; stop no servers. In O:
+In a separate temporary directory, create synthetic schema-v2 files using Python. The following does not access the database.
 
 ~~~bash
-admin -c "SELECT pid,backend_start,application_name,state FROM pg_stat_activity WHERE datname='c022_stats';"
+offline="$(mktemp -d)"
+python3 - "$offline" <<'PY'
+import copy, json, sys
+from pathlib import Path
+p = Path(sys.argv[1])
+fields = ("xact_commit", "xact_rollback", "blks_read", "blks_hit",
+          "temp_files", "temp_bytes", "deadlocks")
+base = {
+    "schema_version": 2, "source_id": "synthetic-node-a",
+    "server_addr": "127.0.0.1", "server_port": 55432, "server_version_num": 180007,
+    "postmaster_start": "2026-01-01T00:00:00Z", "in_recovery": False,
+    "database_oid": 12345, "database_name": "synthetic",
+    "track_counts": "on", "stats_fetch_consistency": "snapshot",
+    "stats_reset": "2026-01-01T00:01:00Z",
+    "snapshot_at": "2026-01-01T00:02:00Z", "sampled_at": "2026-01-01T00:02:00.001Z",
+    "counters": dict.fromkeys(fields, 0), "gauges": {"numbackends": 2}
+}
+after = copy.deepcopy(base)
+after.update(snapshot_at="2026-01-01T00:02:10Z", sampled_at="2026-01-01T00:02:10.001Z")
+after["counters"].update(xact_commit=120, blks_read=100, blks_hit=900)
+after["gauges"]["numbackends"] = 1
+def write(name, row):
+    (p / name).write_text(json.dumps(row), encoding="utf-8")
+write("before.json", base)
+write("after.json", after)
+for field, value in (
+    ("source_id", "synthetic-node-b"), ("database_oid", 12346),
+    ("in_recovery", True), ("postmaster_start", "2026-01-01T00:00:01Z"),
+    ("stats_reset", "2026-01-01T00:02:05Z"), ("schema_version", 1),
+    ("sampled_at", "2026-01-01T00:02:30Z")
+):
+    changed = copy.deepcopy(after)
+    changed[field] = value
+    write(field + ".json", changed)
+zero = copy.deepcopy(after)
+zero["counters"] = dict(base["counters"])
+write("zero-access.json", zero)
+PY
+python3 scripts/022-statistics-window-delta.py "$offline/before.json" "$offline/after.json"
+python3 scripts/022-statistics-window-delta.py "$offline/before.json" "$offline/zero-access.json"
+for invalid in source_id database_oid in_recovery postmaster_start stats_reset schema_version sampled_at; do
+  if python3 scripts/022-statistics-window-delta.py "$offline/before.json" "$offline/$invalid.json"; then
+    echo "FAIL: accepted incompatible $invalid" >&2
+    exit 2
+  fi
+done
 ~~~
 
-Required: zero sessions. Resolve remaining clients through their own terminals. Then:
+Expected: compatible interval 10 seconds, commit rate 12/s, interval buffer hit ratio 0.9, and numbackends from 2 to 1. Zero accesses give a null ratio. Each incompatible example must exit 2 with the corresponding reason, even though counters are increasing. Separately try a counter decrease, duplicate JSON key, malformed timestamp, a repeated snapshot and an excessive gap.
+
+Run the repository's [offline regression tests](../validation/test_ch022_statistics_windows.py) from the postgresql directory:
 
 ~~~bash
-admin -c 'DROP DATABASE c022_stats;'
-admin -c "SELECT NOT EXISTS (SELECT 1 FROM pg_database WHERE datname='c022_stats') AS fixture_database_removed;"
+python3 -m unittest discover -s validation -p test_ch022_statistics_windows.py
 ~~~
 
-DROP DATABASE runs from ops_lab, outside an explicit transaction, and has no FORCE option. If connections or locks remain, resolve their ownership before retrying. Preserve evidence files; source-server counters outside the isolated database were not deliberately reset. Session-only consistency settings end with the connections.
+Explain what cannot be detected solely from database samples: table-only resets, changes to tracking in other sessions, undisclosed node replacement or clock adjustments, and missing work not yet published. Use inventory, administrative audit evidence and monitoring pipeline health to cover those limitations.
+
+## 9. Cleanup and acceptance
+
+Close all target sessions. In O:
+
+~~~bash
+python3 scripts/022-statistics-lab.py inspect
+python3 scripts/022-statistics-lab.py cleanup --confirm yes
+~~~
+
+Require zero sessions before cleanup. The helper validates the same isolated database's name/OID/owner/tag and primary identity from ops_lab, checks absence of sessions, and issues the standalone DROP DATABASE without FORCE (a newly connected client causes refusal). It verifies absence of both the recorded OID and name. The trusted exclusive lab operator must prevent concurrent database rename/drop/recreate; the precheck and standalone DROP are not atomic. Never use this helper for production cleanup.
+
+Keep private evidence; run the Chapter 004 verification procedure afterward. No shared or existing ops_lab statistics were deliberately reset.
 
 | Required evidence | Acceptance |
 |---|---|
-| Cached observer | Same value before cache clear; updated value after fresh access |
-| Ordinary interval | Compatible identity/markers; valid nonnegative deltas |
-| Transaction-local view | Five own updates visible before rollback |
-| Scoped reset | New c022_stats reset marker; cross-reset interval refused |
-| New epoch | Valid comparison from the post-reset baseline |
-| Offline incompatibilities | Reset, restart/source/role/time/schema problems refused |
-| Cleanup | No c022_stats sessions; fixture_database_removed true |
+| Cached observer | Same count before clear; published +100 after clear for same relid |
+| Ordinary interval | Compatible identity and observed markers; nonnegative deltas |
+| Transaction-local view | Five own updates visible before rollback, committed value unchanged |
+| Scoped reset | Exact isolated target acknowledged; new reset marker; cross-reset window specifically refused |
+| New epoch | Valid comparison from new baseline |
+| Offline incompatibilities | Reset/restart/source/role/time/schema problems refused; arithmetic correct |
+| Cleanup | No target sessions; exact tagged database OID/name absent |
 
-Retain exact server version, raw JSON, comparison outputs and reasons for rejected windows. Offline arithmetic and syntax review do not verify PostgreSQL publication/cache/reset behavior.
+Offline arithmetic, mocked guard checks and syntax review do not establish actual PostgreSQL cache/publication/reset behavior.
+
+[Return to Chapter 022](../chapters/022-statistics-views-resets-and-measurement-windows.md) · [Course index](../README.md)

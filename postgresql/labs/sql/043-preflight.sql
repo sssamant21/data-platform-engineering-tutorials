@@ -1,6 +1,16 @@
 \set ON_ERROR_STOP on
-SELECT current_database(),current_user,current_setting('server_version') AS version;
-SELECT name,setting,unit FROM pg_settings WHERE name IN ('wal_level','max_wal_senders','max_replication_slots','archive_mode','full_page_writes') ORDER BY name;
-SELECT slot_name,slot_type,active,restart_lsn FROM pg_replication_slots;
-SELECT archived_count,last_archived_time,failed_count,last_failed_time FROM pg_stat_archiver;
-SELECT pid,phase,backup_total,backup_streamed FROM pg_stat_progress_basebackup;
+SELECT json_build_object(
+ 'system_id', (SELECT system_identifier::text FROM pg_control_system()),
+ 'wal_level', current_setting('wal_level'),
+ 'full_page_writes', current_setting('full_page_writes'),
+ 'slots', current_setting('max_replication_slots')::int,
+ 'free_senders_estimate', current_setting('max_wal_senders')::int -
+    (SELECT count(*) FROM pg_stat_replication),
+ 'role_ready', EXISTS (SELECT FROM pg_roles WHERE rolname='lab_repl'
+                       AND rolcanlogin AND rolreplication AND NOT rolsuper),
+ 'extra_tablespaces', (SELECT count(*) FROM pg_tablespace
+                       WHERE spcname NOT IN ('pg_default','pg_global')),
+ 'archive_mode', current_setting('archive_mode'),
+ 'active_backups', (SELECT count(*) FROM pg_stat_progress_basebackup),
+ 'database_bytes', (SELECT sum(pg_database_size(oid)) FROM pg_database)
+);

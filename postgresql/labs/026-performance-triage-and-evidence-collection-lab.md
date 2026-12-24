@@ -1,97 +1,90 @@
 # Lab 026 — Performance Triage Evidence
 
-Audience: DBRE/SRE. PostgreSQL 18. Runtime execution pending.
-[Chapter](../chapters/026-performance-triage-and-evidence-collection.md) · [Collector](../scripts/026-collect-lab-triage.sh) · [Snapshot SQL](../scripts/026-triage-snapshot.sql)
+Audience: DBRE/SRE. PostgreSQL 18. Detailed static re-review 2026-12-22; live execution pending.
+[Chapter](../chapters/026-performance-triage-and-evidence-collection.md) · [Collector](../scripts/026-collect-lab-triage.sh) · [Guarded fixture helper](../scripts/026-triage-lab.py) · [Snapshot SQL](../scripts/026-triage-snapshot.sql) · [Offline tests](../validation/test_ch026_triage.py)
 
 ## Scenario and boundaries
 
-Use Chapter 004's primary, existing credentials and roles. You will distinguish an idle transaction, a lock-waiting request, a slow active sleep and a strong relation lock. Collect baseline/incident/recovery bundles and write one evidence-based hypothesis.
+Use the verified Chapter 004 primary, existing roles and credentials on a private single-operator non-root lab host. Distinguish an idle transaction, a lock-waiting request, an active sleep and a strong relation lock. Collect baseline/incident/recovery bundles, then write one evidence-based hypothesis.
 
-No server restart, statistics reset, configuration change, broad session termination or arbitrary EXPLAIN ANALYZE is required. Every fixture mutation is rolled back; the collector itself uses metadata-only reads.
+No server restart, statistics reset, configuration change, broad session termination or arbitrary EXPLAIN ANALYZE is required. Provisioning and cleanup create/remove one uniquely tagged fixture; the workload's updates and strong lock are rolled back. Collector SQL reads server metadata only, not fixture rows.
 
-Use O as operator and A/B as actors. Keep each phase below the actor timeout guards. If a wait expires while you are reading, recover the actors and repeat the phase with fresh transactions/identities.
+Use O for operator, A/B for actors. Export the same PG_LAB_ROOT from Chapter 004 in each terminal, with no concurrent lifecycle or fixture changes. Keep each phase below the actor guards (45s statement, 30s lock, 90s idle-in-transaction and 120s transaction budgets). If a wait or transaction expires, recover and record the real outcome; never fabricate a successful phase.
 
-## 1. Guard and provision
+## 1. Guard, provision and collect baseline
 
-Run from repository root as the Chapter 004 non-root owner. In O:
+In O, from repository root:
 
 ~~~bash
 set -euo pipefail
-test -n "$PG_LAB_ROOT"
-[[ "$(id -u)" != 0 ]] || exit 2
-[[ "$PG_LAB_ROOT" =~ ^/tmp/postgresql-dbre-lab\.[A-Za-z0-9]+$ ]] || exit 2
-[[ -d "$PG_LAB_ROOT" && ! -L "$PG_LAB_ROOT" && -O "$PG_LAB_ROOT" ]] || exit 2
-[[ "$(cat "$PG_LAB_ROOT/LAB_MARKER")" == postgresql18-dbre-sre-disposable ]] || exit 2
-[[ "$(psql --version)" =~ PostgreSQL\)\ 18\. ]] || exit 2
-unset PGOPTIONS PGSERVICE PGSERVICEFILE PGPASSWORD PGHOSTADDR PGDATABASE PGTARGETSESSIONATTRS
-export PGPASSFILE="$PG_LAB_ROOT/credentials.pgpass"
-export PGCONNECT_TIMEOUT=5 PGSSLMODE=disable PGGSSENCMODE=disable
-admin() {
-  PGAPPNAME=c026_control PGOPTIONS='-c statement_timeout=5s -c lock_timeout=1s' \
-    psql -X -w -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 55432 -U lab_admin -d ops_lab "$@"
-}
-actor() {
-  PGAPPNAME="$1" PGOPTIONS='-c statement_timeout=40s -c lock_timeout=30s -c transaction_timeout=90s -c idle_in_transaction_session_timeout=60s' \
-    psql -X -w -h 127.0.0.1 -p 55432 -U lab_app -d ops_lab
-}
-[[ "$(admin -Atc 'SHOW data_directory')" == "$PG_LAB_ROOT/primary" ]] || exit 2
-[[ "$(admin -Atc 'SELECT pg_is_in_recovery()')" == f ]] || exit 2
-[[ "$(admin -Atc "SELECT current_setting('server_version_num')::int BETWEEN 180000 AND 189999")" == t ]] || exit 2
+umask 077
+python3 postgresql/scripts/026-triage-lab.py provision
+bash postgresql/scripts/026-collect-lab-triage.sh --help
 ~~~
 
-Provision once:
+The helper reuses Chapter 012's private path/passfile and SCRAM identity checks, captures the exact primary epoch, database OID and server version, and gates SQL in the same authenticated session. Provisioning creates c026_triage.probe with one row (id 1, value 100), grants narrowly scoped fixture privileges, tags schema/table with a unique run token, and verifies their OIDs. The private provision-attempt.json and run.json receipts prevent reuse or automatic cleanup of unknown objects. Existing schema or attempt is a refusal; investigate rather than using DROP CASCADE or overwriting evidence.
+
+Collect baseline:
 
 ~~~bash
-admin <<'SQL'
-BEGIN;
-CREATE SCHEMA c026_triage AUTHORIZATION lab_admin;
-CREATE TABLE c026_triage.probe (id integer PRIMARY KEY, value integer NOT NULL);
-INSERT INTO c026_triage.probe VALUES (1,100);
-GRANT USAGE ON SCHEMA c026_triage TO lab_app,lab_observer;
-GRANT SELECT,UPDATE ON c026_triage.probe TO lab_app;
-GRANT SELECT ON c026_triage.probe TO lab_observer;
-COMMIT;
-SQL
-bash postgresql/scripts/026-collect-lab-triage.sh --help
-baseline_bundle="$(bash postgresql/scripts/026-collect-lab-triage.sh baseline)"
+capture_phase() {
+  local path
+  if path="$(bash postgresql/scripts/026-collect-lab-triage.sh "$1")"; then
+    printf '%s\n' "$path"
+  else
+    printf 'Capture incomplete; retained bundle if allocated: %s\n' "$path" >&2
+    return 1
+  fi
+}
+baseline_bundle="$(capture_phase baseline)"
 python3 -m json.tool "$baseline_bundle/manifest.json"
 python3 -m json.tool "$baseline_bundle/database.json"
 ~~~
 
-Existing schema is a precondition failure. Investigate previous ownership; do not drop it automatically. The collector independently guards its primary endpoint and private passfile.
+Require database_valid true, execution outcome exited with exit_code 0 and validation PASSED. Optional host observations can be absent, clipped or unsuccessful; that is unknown, not zero demand. The capture_phase function prints the retained bundle path to stderr on failure. If the command exits nonzero (and the guarded operator shell exits under set -e), reopen O with the verified root, recover any owned actors promptly, and inspect the private manifest and diagnostics; do not continue using it as a valid sample. The bundle contains the verified source receipt and optional current run token; compare equal source, epoch, version, database OID and run token in all the lab phases.
 
-Evidence directories are unique per invocation and private. A manifest records SQL execution/validation and optional host-command statuses. Optional process observations can be empty or unavailable; that is not zero database load.
+## 2. Observe the idle transaction
 
-## 2. Observe an idle transaction
+In A and B (separate interactive terminals, repository root):
 
-In A and B, run only the guard/export/function block from step 1. Open A with actor c026_A and B with actor c026_B. In each:
+~~~bash
+# A
+python3 postgresql/scripts/026-triage-lab.py a
+~~~
+
+~~~bash
+# B
+python3 postgresql/scripts/026-triage-lab.py b
+~~~
+
+Each actor is lab_app, has a uniquely tagged application_name, and must pass the same-connection PG18 identity and fixture OID/tag gate before accepting interactive commands. Do not change user, database, session tag or timeout settings after the guard. These are restricted disposable-lab sessions, not a SQL sandbox. In each psql session:
 
 ~~~sql
 \set VERBOSITY verbose
 \set ON_ERROR_STOP off
 \set ON_ERROR_ROLLBACK off
 \pset pager off
-SELECT pg_backend_pid(),backend_start
+SELECT pg_backend_pid(), backend_start, application_name
 FROM pg_stat_activity WHERE pid=pg_backend_pid();
 ~~~
 
-Record both original PID/start pairs. In A:
+Record A/B PID, backend_start and run tags. In A:
 
 ~~~sql
 BEGIN;
 UPDATE c026_triage.probe SET value=101 WHERE id=1;
 ~~~
 
-Leave A at its prompt. In O:
+Leave A idle at its prompt. In O:
 
 ~~~bash
-held_bundle="$(bash postgresql/scripts/026-collect-lab-triage.sh held-transaction)"
+held_bundle="$(capture_phase held-transaction)"
 python3 -m json.tool "$held_bundle/database.json"
 ~~~
 
-Expected: A idle in transaction, with nonzero transaction/idle age and no active_age. The fixture's uncommitted value does not establish a consumer-visible update. Do not label the last-query age as active execution.
+Require A's original identity, state idle in transaction, nonnegative transaction_age_ms and idle_age_ms and null active_age_ms. An uncommitted value is not consumer-visible. query_start is the last query's start for an idle session, not a running duration.
 
-## 3. Observe a blocked request and recover it
+## 3. Observe a blocked request and owner rollback
 
 In B:
 
@@ -100,117 +93,126 @@ BEGIN;
 UPDATE c026_triage.probe SET value=102 WHERE id=1;
 ~~~
 
-While B is waiting, O collects promptly:
+While B is waiting, O promptly captures:
 
 ~~~bash
-blocked_bundle="$(bash postgresql/scripts/026-collect-lab-triage.sh blocked-request)"
+blocked_bundle="$(capture_phase blocked-request)"
 python3 -m json.tool "$blocked_bundle/database.json"
 ~~~
 
-Required: B active with Lock wait and blocker_pids including A; A remains idle in transaction with its recorded identity. Look at cohort/blocker clipping fields before claiming the graph is complete.
+Require B's original PID/start and tag, active state with Lock wait, blocker_status LOOKUP_NONEMPTY and A's PID in blocker_pids. Confirm A's original PID/start/tag and open idle transaction in the same cohort. Look at selected_session_count, session_cohort_clipped, blocker_lookup_count, distinct_blocker_count and blocker_ids_clipped. If A is not visible, the lookup is skipped/empty or the identity changed, the direct chain is not established; obtain fresh bounded evidence, not a stale PID intervention. Even a complete-looking cohort is not atomic.
 
-Write the initial hypothesis: request B is delayed acquiring a lock held by A's open transaction. Evidence supports this wait mechanism. It does not explain why the application left A open; that needs an application transaction/trace review.
+Write the initial hypothesis: B is delayed acquiring a lock associated with A's open transaction. Confirm it with the controlled one-row workload and B's progress after A's rollback. The cause of the open application transaction would require application/trace evidence in production.
 
-Have A ROLLBACK. B's UPDATE should complete, then B ROLLBACK. In O:
+In A issue ROLLBACK. B's UPDATE should complete (confirm the actual result and absence of SQLSTATE error), then B ROLLBACK. In O:
 
 ~~~bash
-recovered_bundle="$(bash postgresql/scripts/026-collect-lab-triage.sh recovered)"
-admin -c 'SELECT value FROM c026_triage.probe WHERE id=1;'
+recovered_bundle="$(capture_phase recovered)"
+python3 -m json.tool "$recovered_bundle/database.json"
+python3 postgresql/scripts/026-triage-lab.py data
 ~~~
 
-Expect no B lock wait and value 100. The recovery action was owner rollback; no administrative cancellation/termination was used. If B got 55P03/57014 first, explicitly roll it back, retain the real error and repeat with a new phase.
+Require original B idle with no open transaction or lock wait, and A idle outside a transaction. The guarded observer data check verifies that the exact fixture's value is 100 only when tagged actors have no open transaction. The recovery action was owner rollback; no administrative cancellation/termination. If B got SQLSTATE 55P03 or 57014 first, roll it back explicitly, record the real error and use fresh identities/evidence if you repeat. A recovered SQL statement is not a recovered consumer SLO.
 
-## 4. Observe active work without claiming CPU saturation
+## 4. Observe active work without implying CPU saturation
 
-In A, outside any transaction block:
+In A, outside a transaction:
 
 ~~~sql
 SELECT pg_sleep(20);
 ~~~
 
-During the sleep, O collects:
+In O, while sleep is still active:
 
 ~~~bash
-sleep_bundle="$(bash postgresql/scripts/026-collect-lab-triage.sh active-sleep)"
+sleep_bundle="$(capture_phase active-sleep)"
 python3 -m json.tool "$sleep_bundle/database.json"
 ~~~
 
-Expect active state and a sleep-related wait, commonly Timeout/PgSleep. The active age is meaningful for the current statement. A slow active statement is not necessarily an expensive CPU computation.
+Require original A active and the PG18 Timeout/PgSleep wait while the sleep runs. The active age now describes the current statement; blocker_status is NOT_OBSERVED_LOCK_WAIT, not proof that no other lock exists. A slow active statement is not necessarily CPU-intensive. Verify that the observed statement completed before progressing.
 
-Review processes.txt and vmstat.txt with their exit statuses. ps percentages can be lifetime averages; vmstat's first line is a different baseline from later interval lines. They describe the collector's host/namespace, not an automatically identified cloud storage device or cgroup.
+Review optional host files with their manifest outcome, exit code, truncation and capture windows. ps percentages can be lifetime averages and include other visible postgres clusters; vmstat's initial line has a different baseline from interval lines. df describes the filesystem of the primary data directory, not every WAL/tablespace device, IOPS or storage latency. Data is limited to the collector namespace and is not automatically mapped to a container cgroup or cloud disk.
 
-Let the sleep finish. Do not artificially consume CPU, fill disk or cause OOM to reproduce resource pressure. State which additional interval CPU/storage/memory signals a real resource hypothesis would need.
+Do not artificially exhaust CPU, fill disk or cause OOM. List independent interval CPU/throttling, storage/device and memory/cgroup evidence that would support a real hypothesis.
 
-## 5. Prove collection does not read the locked fixture
+## 5. Prove collection does not read the strongly locked fixture
 
-Quit A's lab_app connection. Open a new bounded admin actor in A's shell:
+Quit A after confirming the sleep ended. Open the named strong-lock actor in a fresh interactive terminal:
 
 ~~~bash
-PGAPPNAME=c026_strong_lock \
-PGOPTIONS='-c statement_timeout=40s -c lock_timeout=2s -c transaction_timeout=90s -c idle_in_transaction_session_timeout=60s' \
-  psql -X -w -h 127.0.0.1 -p 55432 -U lab_admin -d ops_lab
+python3 postgresql/scripts/026-triage-lab.py strong
 ~~~
 
-In this disposable admin actor:
+This remains lab_app. The role's UPDATE grant on the exact tagged fixture is sufficient for ACCESS EXCLUSIVE under PostgreSQL 18; no interactive superuser session or additional grant is needed. In that actor:
 
 ~~~sql
-SELECT pg_backend_pid(),backend_start
+SELECT pg_backend_pid(), backend_start, application_name
 FROM pg_stat_activity WHERE pid=pg_backend_pid();
 BEGIN;
-LOCK TABLE c026_triage.probe IN ACCESS EXCLUSIVE MODE;
+LOCK TABLE c026_triage.probe IN ACCESS EXCLUSIVE MODE NOWAIT;
+SELECT mode, granted FROM pg_locks
+WHERE pid=pg_backend_pid()
+  AND relation='c026_triage.probe'::regclass
+  AND mode='AccessExclusiveLock';
 ~~~
 
-O now runs:
+Require the exact granted AccessExclusiveLock and record the actor PID/start/tag. NOWAIT refuses if another owner holds a conflicting lock; roll back and resolve the actor rather than forcing it. In O while the lock is held:
 
 ~~~bash
-strong_bundle="$(bash postgresql/scripts/026-collect-lab-triage.sh strong-lock)"
+strong_bundle="$(capture_phase strong-lock)"
 python3 -m json.tool "$strong_bundle/manifest.json"
+python3 -m json.tool "$strong_bundle/database.json"
 ~~~
 
-Required: metadata collection succeeds without waiting on c026_triage.probe. The initial collector never reads fixture rows, estimates table size or executes application SQL. Do not add a fixture SELECT as a “health check” during this held lock.
-
-Roll back the admin actor and quit it. This phase exercises collector availability under a relation lock, not a production permission policy.
+Require a valid metadata capture and matching strong-lock actor still in its open transaction. Confirm the strong actor's lock is still granted, then ROLLBACK and quit it. This demonstrates metadata capture while that relation lock is held, not a guarantee that metadata inspection never waits on catalog/lock-manager resources. The collector never reads fixture rows, runs arbitrary application SQL or estimates relation size. Do not run the fixture data check during the held lock.
 
 ## 6. Interpret evidence limits and partial capture
 
-Review the bundle structure:
-
 | Artifact | Meaning |
 |---|---|
-| database.json | One bounded metadata snapshot with source/time/context |
-| database.exit | psql/process execution status |
-| database.validation_exit | Basic JSON/identity validation status |
-| filesystem/vmstat/processes text | Optional local host observations |
-| Per-command exit/stderr files | Explicit unavailable/error evidence |
-| manifest.json | Phase label, completion time, source and statuses |
+| database.json | Version 2 validated metadata, written only after all execution/identity/schema checks pass |
+| database.stdout / database.stderr | Restricted raw psql output, including the initial same-session guard and any diagnostics |
+| filesystem.txt, vmstat.txt, processes.txt and corresponding stderr | Optional bounded host evidence |
+| manifest.json | Version 2, label/run token, source/epoch/OID/version, phase and per-command UTC time windows, outcomes, exit codes, truncation, validation status and SHA-256 digests |
 
-A SQL failure can leave an empty/partial database.json. The wrapper returns a nonzero exit and still retains the bundle after a guarded identity check. Do not use that file as a successful zero-activity sample.
+Check the manifest even when optional data files exist. A deadline, nonzero exit, spawn failure, unavailable utility, clipped output or failed validation is explicit; an unvalidated database capture never has database.json. Execution and validation status are distinct. Retained stream bytes are capped at 512 KiB; collection commands are time-bounded, but the cap is not a host memory quota or arbitrary-command sandbox. Retain all files privately (0600) inside the unique 0700 bundle, including application_name/role metadata and raw diagnostic text; never paste unchecked raw files into a public ticket.
 
-The session list is capped at 50; blocker lists are bounded. Query text and parameters are absent. The collector can still include application_name and role names, so keep bundles private and review sharing.
+The activity cohort is limited to 50 sessions, prioritized for active lock waits then older transactions. The collector makes at most ten direct blocker calls only for observed active Lock waiters and retains at most 20 distinct blocker IDs per lookup.
 
-For optional window analysis, use Chapter 022's collector/delta helper before and after an approved observation. Do not subtract nested fields from this snapshot across an unchecked restart/reset. If pg_stat_statements is unavailable after Chapter 023's restoration, record that fact; do not preload/restart it just to make this evidence pack look complete.
+| blocker_status | Interpretation |
+|---|---|
+| NOT_OBSERVED_LOCK_WAIT | No blocker call was made for this session; IDs are null |
+| SKIPPED_BUDGET | Lock waiter was observed but lookup budget was exhausted; IDs are null |
+| LOOKUP_EMPTY_OR_CHANGED | Lookup returned no blockers at that moment; IDs are an empty array |
+| LOOKUP_NONEMPTY | Direct IDs observed, possibly clipped; PID zero can mean a prepared transaction |
 
-Use a labeled synthetic failed-capture manifest to discuss unknown evidence, or run offline orchestration fixtures. Do not remove real permissions, corrupt credentials or disable tracking merely to force a partial result.
+Lookups and activity observation are not an atomic graph. Duplicate parallel-worker IDs are deduplicated before the distinct cap; an absent upstream row remains unresolved. Use a fresh targeted Chapter 018/020 graph/identity check if a decision requires it; do not call pg_blocking_pids in a tight polling loop. Snapshot-mode statistics use a separate statistics_snapshot_at clock; missing timing is not zero. The validator checks millisecond ages against the activity observation clock. Query IDs and cumulative bigint counters are exact decimal strings (query ID signed, counters nonnegative); null query IDs are unavailable.
 
-## 7. Write the triage decision and clean up
+For interval counter analysis, capture through Chapter 022's dedicated collector/delta helper, not by feeding this different v2 schema directly into that helper. Preserve before/after identity, reset markers, sample times and tracking conditions. If pg_stat_statements is unavailable after Chapter 023 restoration, note that fact; never preload/restart or reset statistics for the evidence pack.
 
-Produce a short record: affected operation, observation window, verified source, stable A/B identities, lock evidence, owner rollback, recovered request/data state and remaining uncertainty. Separate facts from hypotheses.
+Use labeled synthetic partial evidence and offline orchestration fixtures to discuss incomplete capture. Do not corrupt real credentials or disable statistics to simulate a collection failure.
 
-Explicitly reject these unsupported conclusions: “active means CPU saturated,” “buffer misses equal physical reads,” “filesystem utilization proves IOPS saturation,” and “one recovered SQL statement proves the service SLO recovered.”
+## 7. Clean up and record the triage decision
 
-Close B and any other lab actors with ROLLBACK and \q. O checks:
+Close any remaining A/B/strong actors with ROLLBACK where applicable and the psql quit command. In O:
 
 ~~~bash
-admin -c "SELECT pid,backend_start,application_name,state FROM pg_stat_activity WHERE datname='ops_lab' AND application_name IN ('c026_A','c026_B','c026_strong_lock');"
-admin <<'SQL'
-BEGIN;
-DROP TABLE c026_triage.probe;
-DROP SCHEMA c026_triage;
-COMMIT;
-SELECT to_regnamespace('c026_triage') IS NULL AS fixture_removed;
-SQL
+python3 postgresql/scripts/026-triage-lab.py data
+python3 postgresql/scripts/026-triage-lab.py cleanup
 ~~~
 
-Required: no actors, fixture_removed true. Resolve owners before retrying bounded cleanup. No server/role defaults or statistics need restoration.
+Cleanup requires the original run source and database/schema/table OIDs, fixture tags and ownership, no tagged actor connections, and a bounded exclusive fixture lock. It rechecks identity under that lock, drops only the exact table/schema without CASCADE in one transaction, verifies the schema is absent, and records a private cleanup receipt. Unexpected dependencies, waiting sessions, missing receipt or changed epoch are a stop-and-investigate condition. No statistics, server settings or roles were modified.
 
-Acceptance requires real baseline/held/blocked/sleep/strong-lock/recovery evidence, explicit collection status, final value 100, scoped cleanup and a defensible triage narrative. Static checks and mocked orchestration do not verify PostgreSQL wait/publication behavior.
+Produce a short incident narrative with impact and observation window, verified source/actor identities, lock mechanism, owner rollback and B's recovery, final value 100, metadata capture under the strong lock, evidence limits and residual uncertainty. Reject unsupported conclusions that active means CPU saturation, buffer misses equal physical reads, filesystem utilization proves IOPS saturation or a successful lab statement proves real service SLO recovery.
+
+Acceptance requires observed baseline, held-transaction, blocked-request, recovered, active-sleep and strong-lock phases; matching identities; validated database evidence, real client outcomes, final value 100, checked cleanup receipt and a defensible triage narrative. Offline checks do not verify live PostgreSQL activity/wait visibility, lock behavior, statistics publication or workload recovery.
+
+## Offline regression tests
+
+~~~bash
+python3 -m unittest discover -s postgresql/validation -p 'test_ch026_triage.py' -v
+~~~
+
+These are synthetic schema/identity/clock/budget and mocked orchestration checks. They do not connect to PostgreSQL.
+
+[Return to Chapter 026](../chapters/026-performance-triage-and-evidence-collection.md) · [Course index](../README.md)

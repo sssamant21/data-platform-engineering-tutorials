@@ -1,6 +1,6 @@
 # Chapter 041 — PostgreSQL Backup Architecture and Recovery Objectives
 
-**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status:** Draft; lab validation pending
+**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status:** Static review complete · Live lab pending
 
 ## 1. Mission and learning outcomes
 
@@ -27,19 +27,7 @@ A streaming replica is not a substitute for independent backups: logical corrupt
 
 ## 3. Backup architecture
 
-```text
-PostgreSQL primary
-  |-- physical base backup (pg_basebackup or managed backup tooling)
-  |-- continuous WAL archive -> durable independent storage
-  |-- logical exports (pg_dump/pg_dumpall) for object-level portability
-  |-- streaming replicas for availability, not independent recovery history
-                       |
-                  restore rehearsal
-                       |
-                isolated restore target
-                       |
-             integrity + application validation
-```
+Keep three recovery paths distinct. Use physical backups and archived WAL for cluster recovery, logical exports for selective recovery, and replicas for availability. Rehearse each path on an isolated target and validate application behavior before opening traffic.
 
 **Physical:** captures a cluster-level data directory, requires compatible PostgreSQL binaries/environment and the WAL needed for consistency and requested PITR. `pg_basebackup` provides a base backup; the archive chain must cover the required recovery window.
 
@@ -52,20 +40,31 @@ PostgreSQL primary
 PostgreSQL records changes in WAL. Physical PITR requires a valid base backup and an uninterrupted sequence of WAL files through the recovery target. In self-managed deployments, review `wal_level`, `archive_mode`, `archive_command` or `archive_library`, archiver health and storage durability.
 
 ```sql
-SELECT name,setting,unit,source
+-- Archive commands may contain secrets. Export only configuration status.
+SELECT name, CASE WHEN name = 'archive_command' THEN
+  CASE WHEN setting IS NULL THEN 'unknown' WHEN setting = '' THEN 'empty' ELSE 'set' END
+  ELSE setting END AS value, unit, source
 FROM pg_settings
 WHERE name IN ('wal_level','archive_mode','archive_command',
-               'archive_timeout','max_wal_senders','wal_keep_size')
+               'archive_library','archive_timeout','max_wal_senders','wal_keep_size')
 ORDER BY name;
 
 SELECT archived_count,last_archived_wal,last_archived_time,
-       failed_count,last_failed_wal,last_failed_time
+       failed_count,last_failed_wal,last_failed_time,stats_reset
 FROM pg_stat_archiver;
 ```
 
 Archive success counters alone cannot prove every required WAL segment is present. Validate storage manifests, archive continuity and restoration from the actual archive location. A failing archive may eventually fill local WAL storage; watch disk headroom and slot retention.
 
-PITR is performed on an isolated restored physical cluster using the appropriate `restore_command`, recovery target and recovery signal mechanism. Do not attempt PITR directly on a running production primary or assume an exact wall-clock target corresponds to a known committed transaction without verification.
+Use wal_level of replica or logical and enable archiving with one working mechanism. A nonempty command alone proves nothing. Archiving normally ships completed segments. On a quiet system, archive_timeout can shorten the wait for a switch after changes, but transfer delays and failures still count toward exposure. wal_keep_size supplies local retention for replication and cannot repair a missing archive segment.
+
+Choose a base backup that finished before the desired point. Preserve its prerequisites, including parent backups for an incremental chain, WAL from the backup start through the target and relevant timeline history. Retain the anchor backup even when it predates the retention window. If a segment is missing, seek a verified copy or another complete chain. Never skip a gap. Protect configuration files, external keys, extension binaries and tablespace mappings separately. WAL replay cannot reconstruct configuration edits.
+
+For a supported physical backup with a manifest, pg_verifybackup checks files and, where supported, the WAL needed for backup consistency. A later recovery target still needs its own archive continuity check and restore drill.
+
+PITR is performed on an isolated restored physical cluster using the appropriate `restore_command`, recovery target and recovery.signal file and explicit timeline selection. Do not attempt PITR directly on a running production primary or assume an exact wall-clock target corresponds to a known committed transaction without verification.
+
+Before starting the isolated copy, disable unintended outbound connections and prevent writes to the source archive. Confirm replay reached the intended point using recovery logs and known good and bad transaction markers. Stop if the target is unreachable or the markers disagree.
 
 ## 5. Recovery design worksheet
 
@@ -74,7 +73,11 @@ PITR is performed on an isolated restored physical cluster using the appropriate
 | Example critical database | 15 min | 60 min | Base backup + WAL archive | Monthly isolated PITR drill | DBRE |
 | Example noncritical dataset | 24 h | 4 h | Daily logical export | Scheduled restore test | Data team |
 
-These targets are **illustrative**, not promises. Calculate observed recovery time as detection + authorization + provision + restore + WAL replay + integrity/application validation + traffic cutover. Test worst-case database size and cross-region transfer speed. Capture achieved recovery timestamp/LSN to measure actual RPO.
+Measure from service disruption to validated service reopening. Include detection, authorization, provisioning, transfer, restore, replay, checks and cutover. Use elapsed wall time so overlapping work counts once. Exercise representative data volumes and transfer rates.
+
+**Worked drill.** Service fails at 10:00 UTC. An external commit ledger confirms all writes through 09:52 were recovered and the first missing write committed at 09:53. The conservative recovery gap is eight minutes, within the 15-minute objective. Traffic resumes after validation at 11:06. The 66-minute outage misses the 60-minute objective by six minutes, even if restore took only 20 minutes. Record both outcomes separately.
+
+An LSN measures WAL position. It cannot by itself establish elapsed data loss. Use time-correlated commit evidence and check for missing earlier transactions. Without reliable markers, report the gap as unknown. For logical dumps, use snapshot time or a conservative start bound. Writes committed during the export can be absent even when the file completes just before failure.
 
 ## 6. Retention, security and resilience
 
@@ -99,18 +102,20 @@ For a single-table accidental deletion, restoring a separate copy and selectivel
 
 ## 8. Hands-on lab
 
-[Chapter 041 lab](../labs/041-postgresql-backup-architecture-and-recovery-objectives-lab.md) creates an isolated fixture, takes a custom-format logical dump, restores into a second schema/database context, validates rows and records measured restore duration. Physical backup and PITR are designed as a separate exercise requiring a disposable cluster with WAL archiving configured.
+[Chapter 041 lab](../labs/041-postgresql-backup-architecture-and-recovery-objectives-lab.md) creates an isolated fixture, takes a custom-format schema dump, restores into a different database on the same lab primary, validates every fixture column and both indexes and records measured restore duration. Physical backup and PITR are designed as a separate exercise requiring a disposable cluster with WAL archiving configured.
 
-**Acceptance:** explain recovery method by failure type; calculate RPO/RTO; identify WAL archive continuity risks; demonstrate an independent logical restore and verify counts; document access controls and retention.
+**Acceptance:** explain recovery method by failure type; calculate RPO/RTO; identify WAL archive continuity risks; demonstrate a separate logical restore and reconcile the fixture; document access controls and retention.
 
 **Runtime validation:** pending. No claim of an executed backup/restore test.
 
 ## Official references
 
+- [Physical backup verification](https://www.postgresql.org/docs/18/app-pgverifybackup.html)
+- [Archiver statistics](https://www.postgresql.org/docs/18/monitoring-stats.html#MONITORING-PG-STAT-ARCHIVER-VIEW)
 - [Backup and restore](https://www.postgresql.org/docs/18/backup.html)
 - [Continuous archiving and PITR](https://www.postgresql.org/docs/18/continuous-archiving.html)
 - [pg_dump](https://www.postgresql.org/docs/18/app-pgdump.html)
 - [pg_restore](https://www.postgresql.org/docs/18/app-pgrestore.html)
 - [pg_basebackup](https://www.postgresql.org/docs/18/app-pgbasebackup.html)
 
-**Next:** Chapter 042 — Logical Backups with pg_dump, pg_restore and pg_dumpall.
+[Previous · 040](040-partition-lifecycle-retention-and-recovery-project.md) · [Course index](../README.md) · [Lab 041](../labs/041-postgresql-backup-architecture-and-recovery-objectives-lab.md) · [Next · 042 — Logical Backups with pg_dump, pg_restore and pg_dumpall](042-logical-backups-with-pg_dump-pg_restore-and-pg_dumpall.md)

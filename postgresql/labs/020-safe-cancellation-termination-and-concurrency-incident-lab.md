@@ -1,200 +1,201 @@
 # Lab 020 — Safe Intervention in a Concurrency Incident
 
 Audience: DBRE/SRE. PostgreSQL 18; Chapter 004 disposable primary.
-Status: authored/static reviewed; runtime verification pending.
+Status: detailed technical and safety review complete; live execution pending.
+Estimated duration: 60–90 minutes, with incident phases prepared before opening transactions.
 
-[Chapter](../chapters/020-safe-cancellation-termination-and-concurrency-incident-lab.md) · [Snapshot](../scripts/020-concurrency-incident-snapshot.sql) · [Signal helper](../scripts/020-reviewed-session-signal.sql)
+[Chapter](../chapters/020-safe-cancellation-termination-and-concurrency-incident-lab.md) · [Guarded helper](../scripts/020-incident-lab.py) · [Snapshot](../scripts/020-concurrency-incident-snapshot.sql) · [Reviewed signal SQL](../scripts/020-reviewed-session-signal.sql) · [Provision SQL](../scripts/020-provision-incident-lab.sql)
 
-## Scenario and bounds
+## Scenario and safety
 
-A holds row 1. B holds row 2 and waits on row 1. C waits on row 2. You will inspect the chain, cancel B, verify A remains, reject stale targeting, then terminate the specifically reviewed idle holder A in a second phase.
+A holds row 1. B holds row 2 and waits on row 1. C waits on row 2. Inspect the chain, cancel B, confirm that A remains, reject stale evidence, demonstrate idle cancellation, then terminate the specifically reviewed root blocker A in a second phase.
 
-Expected final values are row 1 = 100 and row 2 = 200. Every fixture mutation is rolled back. Use four terminals A, B, C and O. O acts as operator; actors use lab_app. No service restart, OS kill, prepared transaction or global configuration change is part of this lab.
+Every fixture mutation is rolled back; the expected final values are row 1 = 100 and row 2 = 200. Use four terminals A, B, C and O. O is the operator; actors use lab_app, observation uses lab_observer, and only the existing disposable lab_admin can actuate. No OS kill, restart, prepared transaction or global setting change is required.
 
-The 90-second lock budget, 120-second statement budget and 180-second transaction/inactivity budgets are guardrails, not production recommendations. Prepare O's helper before creating waits. If a budget expires while you are reading, recover actors and recreate the phase. Never signal a previously captured target without reviewing fresh evidence.
+Actor budgets are 90 seconds for lock waits, 120 seconds for statements, and 180 seconds for transactions and idle-in-transaction time. These are lab guardrails, not production values. Read the entire phase before starting. If a budget expires or a session changes, stop, recover the actors and rebuild the phase with fresh evidence. Never extend a transaction merely to preserve an example.
 
-## 1. Guard the disposable cluster
+## 1. Provision the verified disposable fixture
 
-Start the Chapter 004 lab as its non-root owner. Finish earlier fixture cleanup. In each terminal run:
+From the repository's postgresql directory, with the Chapter 004 PG_LAB_ROOT set in every terminal, use Python 3 and the PostgreSQL 18 client. Restore the original HBA and finish earlier fixture cleanup. The helper refuses an unverified primary, changed HBA, restarted primary, conflicting fixture, and missing private run marker. Do not run its SQL scripts directly.
 
-~~~bash
-set -euo pipefail
-test -n "$PG_LAB_ROOT"
-[[ "$(id -u)" != 0 ]] || exit 2
-[[ "$PG_LAB_ROOT" =~ ^/tmp/postgresql-dbre-lab\.[A-Za-z0-9]+$ ]] || exit 2
-[[ -d "$PG_LAB_ROOT" && ! -L "$PG_LAB_ROOT" && -O "$PG_LAB_ROOT" ]] || exit 2
-[[ "$(cat "$PG_LAB_ROOT/LAB_MARKER")" == postgresql18-dbre-sre-disposable ]] || exit 2
-[[ "$(psql --version)" =~ PostgreSQL\)\ 18\. ]] || exit 2
-unset PGOPTIONS PGSERVICE PGSERVICEFILE PGPASSWORD PGHOSTADDR PGDATABASE PGTARGETSESSIONATTRS
-export PGPASSFILE="$PG_LAB_ROOT/credentials.pgpass"
-export PGCONNECT_TIMEOUT=5 PGSSLMODE=disable PGGSSENCMODE=disable
-admin() {
-  PGAPPNAME=c020_control PGOPTIONS='-c statement_timeout=8s -c lock_timeout=1s -c timezone=UTC' \
-    psql -X -w -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 55432 -U lab_admin -d ops_lab "$@"
-}
-actor() {
-  PGAPPNAME="$1" PGOPTIONS='-c statement_timeout=120s -c lock_timeout=90s -c transaction_timeout=180s -c idle_in_transaction_session_timeout=180s -c idle_session_timeout=0 -c timezone=UTC' \
-    psql -X -w -h 127.0.0.1 -p 55432 -U lab_app -d ops_lab
-}
-snapshot() {
-  PGAPPNAME=c020_observer PGOPTIONS='-c statement_timeout=5s -c lock_timeout=1s' \
-    psql -X -w -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 55432 \
-    -U lab_observer -d ops_lab -f postgresql/scripts/020-concurrency-incident-snapshot.sql
-}
-[[ "$(admin -Atc 'SHOW data_directory')" == "$PG_LAB_ROOT/primary" ]] || exit 2
-[[ "$(admin -Atc 'SELECT pg_is_in_recovery()')" == f ]] || exit 2
-[[ "$(admin -Atc "SELECT current_setting('server_version_num')::int BETWEEN 180000 AND 189999")" == t ]] || exit 2
-~~~
-
-Run from repository root or adjust the two script paths. Do not expose passfile contents. The SQL signal helper cannot validate a filesystem marker by itself; always use this guarded connection path.
-
-In O, provision:
+In O:
 
 ~~~bash
-admin <<'SQL'
-BEGIN;
-CREATE SCHEMA c020_incident AUTHORIZATION lab_admin;
-CREATE TABLE c020_incident.balance (id integer PRIMARY KEY, value integer NOT NULL);
-INSERT INTO c020_incident.balance VALUES (1,100),(2,200);
-GRANT USAGE ON SCHEMA c020_incident TO lab_app, lab_observer;
-GRANT SELECT, UPDATE ON c020_incident.balance TO lab_app;
-GRANT SELECT ON c020_incident.balance TO lab_observer;
-COMMIT;
-SQL
+python3 scripts/020-incident-lab.py provision
+python3 scripts/020-incident-lab.py data
 ~~~
 
-Existing schema is a failed precondition: investigate rather than overwrite it.
+Expect exactly two baseline rows. Provision is intentionally not idempotent: do not delete evidence to bypass a refusal. If provisioning was interrupted, inspect the fixture and Chapter 004 environment before starting a new disposable cluster.
 
-## 2. Prepare reviewed actuation
-
-In O define this helper. It accepts only cancel or terminate and prompts for the exact fields from the latest snapshot. Do not enter arbitrary PIDs.
+Open each actor independently:
 
 ~~~bash
-reviewed_signal() {
-  local requested_action="$1"
-  local reviewed_pid reviewed_start reviewed_state reviewed_query_start reviewed_app
-  case "$requested_action" in cancel|terminate) ;; *) return 2 ;; esac
-  read -r -p "Reviewed PID: " reviewed_pid
-  read -r -p "Reviewed backend_start, including UTC offset: " reviewed_start
-  read -r -p "Reviewed state: " reviewed_state
-  read -r -p "Reviewed query_start, including UTC offset: " reviewed_query_start
-  read -r -p "Reviewed application_name: " reviewed_app
-  admin -v action="$requested_action" -v confirm=yes \
-    -v target_pid="$reviewed_pid" -v target_start="$reviewed_start" \
-    -v target_state="$reviewed_state" -v target_query_start="$reviewed_query_start" \
-    -v target_app="$reviewed_app" \
-    -f postgresql/scripts/020-reviewed-session-signal.sql
-}
+# Terminal A
+python3 scripts/020-incident-lab.py a
 ~~~
 
-Calling this helper represents your explicit decision for that one reviewed lab actor. There is no automatic selection or escalation. Bad input, state changes or identity mismatches do not broaden its filters. Zero rows means no matching signal call; a permission error is not permission to grant yourself broader privileges.
+~~~bash
+# Terminal B
+python3 scripts/020-incident-lab.py b
+~~~
 
-A returned signal_result true still needs follow-up observation. A false result, warning or administrative timeout requires inspection before another action. Signals cannot be undone by rolling back the administrative connection.
+~~~bash
+# Terminal C
+python3 scripts/020-incident-lab.py c
+~~~
 
-## 3. Build the three-session chain
-
-Open A with actor c020_A, B with actor c020_B and C with actor c020_C. In each:
+In each actor, record the backend identity and effective limits before opening a transaction:
 
 ~~~sql
-\set VERBOSITY verbose
-\set ON_ERROR_STOP off
-\set ON_ERROR_ROLLBACK off
-\pset pager off
-SELECT pg_backend_pid(), backend_start
+SELECT pg_backend_pid() AS pid, backend_start, application_name
 FROM pg_stat_activity WHERE pid=pg_backend_pid();
-SHOW statement_timeout;
 SHOW lock_timeout;
+SHOW statement_timeout;
 SHOW transaction_timeout;
 SHOW idle_in_transaction_session_timeout;
+SHOW idle_session_timeout;
 ~~~
 
-Keep each original PID/start-time pair. Interactive expected errors must not be hidden by automatic savepoint recovery. Setup and operator scripts retain ON_ERROR_STOP.
+Expect distinct run-specific suffixes -a, -b, -c and the stated budgets (idle_session_timeout is 0). Do not change application_name, error-handling settings except as explicitly shown, or session timeouts. Do not reconnect automatically if a session exits. The helper uses psql -X with ON_ERROR_STOP enabled by default and a same-session guard before reading commands.
 
-In A:
+## 2. Build the three-actor blocking chain
+
+A:
 
 ~~~sql
 BEGIN;
 UPDATE c020_incident.balance SET value=101 WHERE id=1;
 ~~~
 
-Leave A at its prompt. In B:
+Leave A idle inside its transaction.
+
+B:
 
 ~~~sql
 BEGIN;
 UPDATE c020_incident.balance SET value=201 WHERE id=2;
+\set ON_ERROR_STOP off
 UPDATE c020_incident.balance SET value=102 WHERE id=1;
 ~~~
 
-B's second UPDATE waits. In C:
+The final UPDATE waits. The bounded error-handling override is necessary to retain this psql process after the intended cancellation; do not issue unrelated SQL while it is off. In O confirm B is waiting on A:
+
+~~~bash
+python3 scripts/020-incident-lab.py observe
+~~~
+
+C:
 
 ~~~sql
 BEGIN;
 UPDATE c020_incident.balance SET value=202 WHERE id=2;
 ~~~
 
-C waits. Run snapshot in O. Required evidence: A idle in transaction, B active with Lock wait and direct blocker A, C active with Lock wait and direct blocker B. Labels alone are insufficient; correlate recorded backend identities.
+In O:
 
-Do not run SELECT on the fixture from O. Metadata inspection must remain available even when application relations are locked.
+~~~bash
+python3 scripts/020-incident-lab.py observe
+~~~
 
-If you see a zero blocker or an edge outside these three actors, stop actuation and investigate. The lab contains no prepared transaction and no legitimate external blocker.
+Expected graph: C → B → A, one distinct actor per label, A idle in transaction, B and C active with Lock wait events. Check exact PIDs/start times and fixture locks. Stop for extra blockers, duplicate labels, prepared-transaction PID zero, cycles, missing actors, or changed state. The snapshot captures successive observations, not an atomic graph. Do not query fixture data while transactions are active.
 
-## 4. Cancel the middle waiter
+## 3. Cancel the middle waiter, not the root
 
-In O, review B's latest row and run reviewed_signal cancel, entering B's identity, active state and query_start. Record result and timestamp.
+In O, review the candidate. This does not send a signal.
 
-Expected: B reports 57014. Its failed transaction abort releases the row-2 lock, allowing C's UPDATE to complete; C can now be idle in its own transaction. Do not expect C's uncommitted value to be durable.
+~~~bash
+python3 scripts/020-incident-lab.py preview cancel b
+~~~
 
-In B:
+Inspect the JSON (action, target label and PID/start/query/xact/state-change times, state, wait event, blockers, full actor_graph) against the observed graph. Compare every actor's PID and backend_start with the original terminal receipts. Confirm only after deciding B is the intended waiter. The review ID is single-use and expires after 30 seconds, enforced again by server-side SQL before actuation; these commands intentionally require the actual displayed ID and are not an automatic pipeline.
+
+~~~bash
+read -r -p 'Enter the freshly reviewed B ID: ' REVIEW_B
+python3 scripts/020-incident-lab.py signal "$REVIEW_B" --confirm yes
+~~~
+
+A matched true acknowledgement is not proof of cancellation or recovery. If no match, false, warning, timeout or uncertain result, stop and observe; never retry the same ID. Obtain a new preview only after a new decision.
+
+B should receive the cancellation diagnostic, typically SQLSTATE 57014. Immediately after the waiting UPDATE ends:
 
 ~~~sql
+\echo cancel_sqlstate :SQLSTATE
+\set ON_ERROR_STOP on
+~~~
+
+Require the user-request cancellation reason, not statement or lock timeout. B's explicit transaction is now failed. Demonstrate the secondary error, then recover:
+
+~~~sql
+\set ON_ERROR_STOP off
 SELECT 1;
+\echo failed_transaction_sqlstate :SQLSTATE
+\set ON_ERROR_STOP on
 ROLLBACK;
 ~~~
 
-Expect 25P02 then successful rollback. In C issue ROLLBACK.
+Expect 25P02 for SELECT 1, then successful rollback. PostgreSQL can release locks during transaction abort before explicit ROLLBACK, so C may progress before B issues ROLLBACK. Once C returns UPDATE 1, roll C back:
 
-Run snapshot again. A should still be idle in transaction holding its row-1 change. B and C are no longer waiting. Canceling B did not close A's transaction.
-
-For a deliberate stale-target test, invoke reviewed_signal cancel with B's original captured fields from its canceled UPDATE. Expect zero rows because B's state/query_start changed. Capture that refusal. Never relax the filters to make stale targeting succeed.
-
-Have A ROLLBACK. O can now safely check:
-
-~~~bash
-admin -c 'SELECT id,value FROM c020_incident.balance ORDER BY id;'
+~~~sql
+ROLLBACK;
 ~~~
 
-Expect 100 and 200. If another timeout fired first, retain its SQLSTATE and rebuild this phase in fresh transactions.
+If C receives any error or exits, the phase has not passed; stop and inspect. A must remain idle in its original transaction. In O:
 
-## 5. Idle cancellation is not transaction closure
+~~~bash
+python3 scripts/020-incident-lab.py observe
+python3 scripts/020-incident-lab.py verify "$REVIEW_B"
+python3 scripts/020-incident-lab.py recheck "$REVIEW_B"
+~~~
 
-In A start a fresh transaction:
+Require B's original PID/start pair outside a transaction, a fresh server ERROR correlated by original PID and unique application label, no remaining blockers from B/C, and A still idle inside its transaction. The helper maps the exact PostgreSQL 18 user-request diagnostic to 57014; record the client SQLSTATE separately. The old review must show stale/no match, not another actuation. Do not replay it.
+
+In A:
+
+~~~sql
+ROLLBACK;
+~~~
+
+In O:
+
+~~~bash
+python3 scripts/020-incident-lab.py data
+~~~
+
+Require (1,100) and (2,200).
+
+## 4. Demonstrate why idle cancellation is not transaction recovery
+
+In A, start a new transaction:
 
 ~~~sql
 BEGIN;
 UPDATE c020_incident.balance SET value=111 WHERE id=1;
 ~~~
 
-Run snapshot. A is idle in transaction. reviewed_signal cancel with its fresh idle identity refuses to act because cancellation in this helper requires active state.
+B and C must be idle outside transactions. Observe in O:
 
-For this one controlled demonstration, run admin in O's shell to open the guarded interactive admin connection. Copy A's exact PID/start/query timestamps from the fresh snapshot into the following psql variables. Replace each placeholder; do not leave angle-bracket text:
-
-~~~sql
-\set a_pid '<reviewed A PID>'
-\set a_start '<reviewed A backend_start with offset>'
-\set a_query_start '<reviewed A query_start with offset>'
-SELECT pg_cancel_backend(a.pid) AS idle_cancel_signal_sent
-FROM pg_stat_activity a
-WHERE a.pid=:'a_pid'::integer
-  AND a.backend_start=:'a_start'::timestamptz
-  AND a.query_start=:'a_query_start'::timestamptz
-  AND a.datname='ops_lab' AND a.usename='lab_app'
-  AND a.application_name='c020_A'
-  AND a.backend_type='client backend'
-  AND a.state='idle in transaction'
-  AND a.pid<>pg_backend_pid();
+~~~bash
+python3 scripts/020-incident-lab.py observe
 ~~~
 
-This exception demonstrates server behavior only; it is not the production procedure. True reports signal delivery. Quit O's interactive connection with \q to return to its shell. Collect again without commands in A: its transaction should remain open. Do not use idle cancellation as a rollback substitute.
+An ordinary preview for cancel a is intentionally refused. The separately named demonstration is allowed only under the explicit idle-A, idle-B, idle-C graph.
+
+~~~bash
+python3 scripts/020-incident-lab.py preview idle-cancel-demo a
+~~~
+
+After reviewing A's exact identity and original transaction:
+
+~~~bash
+read -r -p 'Enter the freshly reviewed idle demonstration ID: ' REVIEW_IDLE
+python3 scripts/020-incident-lab.py signal "$REVIEW_IDLE" --confirm yes
+python3 scripts/020-incident-lab.py verify "$REVIEW_IDLE"
+python3 scripts/020-incident-lab.py observe
+~~~
+
+Expect a true signal-delivery acknowledgement but A is still waiting for client input in the same transaction. In PostgreSQL 18 a query-cancel interrupt while reading the next command does not close that idle transaction. This is not permission to use idle cancellation as mitigation. If anything differs, stop the lab and investigate, not escalate automatically.
+
+## 5. Terminate only the reviewed idle root blocker
 
 In B:
 
@@ -203,50 +204,64 @@ BEGIN;
 UPDATE c020_incident.balance SET value=112 WHERE id=1;
 ~~~
 
-B waits, proving A still retains the conflicting lock. Prepare the next action promptly within the phase budgets.
-
-## 6. Terminate the specifically reviewed holder
-
-Review a fresh snapshot of A and B. Select A based on its ownership and impact; record why owner rollback is deliberately unavailable in this exercise.
-
-In O call reviewed_signal terminate using A's fresh idle state and exact identity. The SQL helper uses a three-second termination wait, under its eight-second administrative statement budget.
-
-Expected: A's original backend exits; B's UPDATE completes after A's uncommitted change rolls back. A may only discover FATAL 57P01 on its next command and interactive psql may reconnect. A connection labeled c020_A with a different PID/start is a replacement. Quit it.
-
-B issues ROLLBACK. O verifies A's original PID/start pair is absent using snapshot, then checks fixture values: 100 and 200.
-
-Do not retry a production request merely because its session was lost. This controlled fixture did not COMMIT; a real disconnect during COMMIT has an uncertain client-visible outcome.
-
-## 7. Cleanup and acceptance
-
-ROLLBACK and \q in B and C; quit all surviving or reconnected A sessions. In O:
+In O, observe and review:
 
 ~~~bash
-admin -c "SELECT pid,backend_start,application_name,state FROM pg_stat_activity WHERE datname='ops_lab' AND application_name IN ('c020_A','c020_B','c020_C');"
+python3 scripts/020-incident-lab.py observe
+python3 scripts/020-incident-lab.py preview terminate a
 ~~~
 
-Required: zero actors. Resolve any remaining actor through its terminal. Then:
+Require B → A, A idle inside the same transaction and C idle outside a transaction. In this lab the owner is deliberately unavailable to finish A's transaction. In production first use owner-directed recovery where feasible and obtain the required authorization.
 
 ~~~bash
-admin <<'SQL'
-BEGIN;
-DROP TABLE c020_incident.balance;
-DROP SCHEMA c020_incident;
-COMMIT;
-SELECT to_regnamespace('c020_incident') IS NULL AS fixture_removed;
-SQL
+read -r -p 'Enter the freshly reviewed A termination ID: ' REVIEW_A
+python3 scripts/020-incident-lab.py signal "$REVIEW_A" --confirm yes
+python3 scripts/020-incident-lab.py verify "$REVIEW_A"
 ~~~
 
-A remaining lock can cause bounded cleanup failure. Resolve its owner and retry; never add broad termination to cleanup.
+The SQL uses a positive 3000 ms termination wait. Verification requires the original PID/backend_start pair to be absent, regardless of any new connection, and the fresh FATAL administrative-termination server diagnostic mapped to 57P01. If the client reports a connection error instead of 57P01, retain that distinction. Do not claim a client code you did not see.
 
-| Evidence | Acceptance |
-|---|---|
-| Initial graph | B waits on A; C waits on B; matching PID/start pairs |
-| Cancel B | 57014; B needs rollback; C progresses; A remains |
-| Stale identity | No signal row; no unintended backend affected |
-| Idle cancel | A remains idle in transaction; B subsequently blocks |
-| Terminate A | Original backend absent; B progresses; replacement distinguished |
-| Correctness | Both final fixture values unchanged |
-| Cleanup | No actors; fixture_removed true |
+B's waiting update should complete with UPDATE 1. B:
 
-Add an incident note with impact, target, decision, operator, action result, verification and preventive change. Retain sanitized metadata and SQLSTATEs. Static review alone does not mark this lab verified; production acceptance also requires real driver/pool recovery evidence.
+~~~sql
+ROLLBACK;
+~~~
+
+A's original psql process may already have exited; if it is still awaiting input, issue only the following harmless connection probe:
+
+~~~sql
+SELECT 1;
+~~~
+
+Expect a disconnected-session error or administrative FATAL, not successful work on the original connection. If psql reconnects, treat it as a different backend, quit and do not retry application SQL. Optionally open a fresh guarded A session after the old process exits, compare PID/backend_start and quit; a reused application label is not the old session. In O:
+
+~~~bash
+python3 scripts/020-incident-lab.py observe
+python3 scripts/020-incident-lab.py data
+~~~
+
+Require no remaining blocking edges and exactly (1,100), (2,200). Do not infer application-wide availability from signal results or fixture recovery alone.
+
+## 6. Cleanup and acceptance
+
+Exit all surviving actors with psql's \q; if an actor is in a transaction, explicitly roll it back first. Do not terminate arbitrary sessions for cleanup. In O:
+
+~~~bash
+python3 scripts/020-incident-lab.py cleanup
+~~~
+
+Cleanup acquires a bounded lock, checks fixture identity and absence of tagged sessions, drops only the tagged table and schema without CASCADE, and verifies removal. A refusal means inspect, not force. Run the original Chapter 004 verification procedure after cleanup. Keep private evidence under the lab root; do not commit logs, credentials, raw SQL or generated run files.
+
+Acceptance requires:
+
+- Three unique actors and the exact initial C → B → A wait graph.
+- B's confirmed cancellation with 57014 and correct reason, followed by 25P02 and explicit recovery; original A remains.
+- A stale review is rejected in read-only recheck; expired/consumed IDs cannot dispatch again. The final SQL refuses any changed full-graph receipt or server-clock expiry, including a delay opening the signaling connection.
+- Idle cancellation acknowledgement leaves A's original transaction alive.
+- A termination correlates original PID/start disappearance with the fresh FATAL; B progresses and rolls back.
+- Final balances, graph and scoped cleanup verified; unexpected timeout/reconnect/signal outcomes are not counted as pass.
+- Distinguish client-observed SQLSTATE from the server diagnostic's source-mapped SQLSTATE.
+
+The lab is runtime-pending until these outcomes are observed on a real PostgreSQL 18 disposable instance. Static and mocked helper checks cannot prove backend signaling, lock timing, client behavior or recovery.
+
+[Return to Chapter 020](../chapters/020-safe-cancellation-termination-and-concurrency-incident-lab.md) · [Course index](../README.md)

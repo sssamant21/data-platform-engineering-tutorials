@@ -1,8 +1,8 @@
 # 019 — Long Transactions, Idle Sessions and Transaction Timeouts
 
-Audience: DBRE and SRE. Baseline: PostgreSQL 18. Status: authored and statically reviewed; runtime lab verification pending.
+**Audience:** DBRE/SRE. **Baseline:** PostgreSQL 18. **Duration:** 75–100 minutes. **Prerequisites:** Chapters 004 and 016–018. **Status:** Authored and statically reviewed; runtime lab verification pending.
 
-[Previous: Locks and Deadlocks](018-locks-blocking-chains-and-deadlocks.md) · [Lab](../labs/019-long-transactions-idle-sessions-and-timeouts-lab.md) · [Master plan](../MASTER-PLAN.md)
+[Previous: Locks and Deadlocks](018-locks-blocking-chains-and-deadlocks.md) · [Lab](../labs/019-long-transactions-idle-sessions-and-timeouts-lab.md) · [Master plan](../MASTER-PLAN.md) · [Guarded helper](../scripts/019-timeout-lab.py) · [Provisioning SQL](../scripts/019-provision-timeout-lab.sql) · [Inspection](../scripts/019-transaction-age-inspection.sql)
 
 ## Operational outcome
 
@@ -19,15 +19,15 @@ A connection can be inexpensive while idle outside a transaction and disruptive 
 | idle in transaction | Waiting for input with an open transaction | xact_start and state_change | Which application path failed to finish? |
 | idle in transaction (aborted) | Waiting after an error in a transaction block | state_change; inspect transaction context | Why has the client not rolled back? |
 
-Use backend_start with PID: operating systems can reuse a PID. For an idle backend, query_start describes the last statement, not an actively running query. Transaction age and idle interval answer different questions. A sequence of short statements can have a large total transaction age.
+Use backend_start with PID: operating systems can reuse a PID. For an idle backend, query_start describes the last statement, not an actively running query. Transaction age and idle interval answer different questions. An idle-in-transaction (aborted) session may have released locks and cleared xact_start even though an explicit transaction block still needs ROLLBACK; inspect actual state and lock/snapshot evidence instead of treating a NULL transaction clock as proof of successful completion. A sequence of short statements can have a large total transaction age.
 
 backend_xmin helps identify an advertised snapshot horizon; a NULL value does not prove the session has no operational impact. Read Committed does not retain the same statement snapshot between every command. A transaction can still retain locks, and an assigned transaction ID can matter independently of a snapshot. An aborted transaction needs client recovery; do not infer its remaining resources from its display label alone.
 
-The [metadata collector](../scripts/019-transaction-age-inspection.sql) reports these clocks without reading application tables or exporting query text. Run it through an approved monitoring connection with suitable visibility, such as pg_monitor in this lab. A restricted role can see incomplete information. Collect a few bounded samples rather than continuously scanning every backend.
+The [metadata collector](../scripts/019-transaction-age-inspection.sql) reports these clocks for the tagged lab actors without reading application tables or exporting query text. Its sample is not a complete cluster inventory. Run it through an approved monitoring connection with suitable visibility, such as pg_monitor in this lab. A restricted role can see incomplete information. Collect a few bounded samples rather than continuously scanning every backend.
 
 ## Diagnose the service effect
 
-Connect age to evidence: blocked request count, oldest relevant snapshot, dead-tuple trend, vacuum progress, connection occupancy and application deadlines. One long transaction is not automatically an incident. Establish the expected transaction duration for this service and whether the backend is preventing useful work.
+Relate transaction age to evidence: blocked request count, oldest relevant snapshot, dead-tuple trend, vacuum progress, connection occupancy and application deadlines. One long transaction is not automatically an incident. Establish the expected transaction duration for this service and whether the backend is preventing useful work.
 
 Investigate application request IDs through approved observability channels. Query text can contain credentials or customer data and is unnecessary for the first metadata snapshot. application_name is a correlation aid supplied by clients, not a trusted identity.
 
@@ -45,7 +45,7 @@ Old snapshots can prevent vacuum from removing versions still needed by readers.
 
 Zero disables each setting. Use explicit units. transaction_timeout was introduced in PostgreSQL 17; older servers need a different policy. Prepared transactions are excluded from this timeout and need separate ownership and monitoring.
 
-A lock budget does not cap overall statement duration. Repeated acquisitions can consume multiple lock budgets. Set a lock budget below the statement budget when you want a distinguishable lock error. transaction_timeout can end a transaction while a statement is active. When it is less than or equal to statement_timeout or idle_in_transaction_session_timeout, the longer competing timeout is ignored. Do not model all settings as independent timers that always produce separate errors.
+A lock budget applies separately to each lock acquisition attempt, not overall statement duration. Repeated acquisitions can consume multiple lock budgets. When both are nonzero, a lock timeout greater than or equal to the statement timeout is generally pointless: the statement timer can fire first. An equal/shorter transaction timeout also changes which timeout is effective. transaction_timeout can end a transaction while a statement is active. When it is less than or equal to statement_timeout or idle_in_transaction_session_timeout, the longer competing timeout is ignored. Do not model all settings as independent timers that always produce separate errors.
 
 Server timeout coverage begins in server processing. Connection establishment, pool queuing and portions of the end-to-end request lie outside these budgets. Client deadlines must include those costs and leave enough time to receive an error and recover. Choose numbers from the service latency objective, observed work and operational exceptions; the lab values intentionally accelerate failures.
 
@@ -53,7 +53,7 @@ Server timeout coverage begins in server processing. Connection establishment, p
 
 After a canceled statement inside an explicit transaction, the usual transaction block remains failed until ROLLBACK. Subsequent ordinary commands return 25P02. A savepoint can support deliberate local recovery, but applications must implement that contract. An autocommit statement failure does not leave a surrounding explicit transaction block open.
 
-After session termination, the original connection cannot be reused. Discard it from the pool, reconnect if appropriate, and rebuild required session state. Interactive psql may reconnect automatically after detecting failure: compare backend PID and backend_start before claiming a transaction or setting survived. The client may discover an idle timeout only on its next operation.
+After session termination, the original connection cannot be reused. Discard it from the pool, reconnect if appropriate, and rebuild required session state. An interactive psql session may attempt to reconnect after detecting failure: compare backend PID and backend_start before claiming a transaction or setting survived. A noninteractive psql process exits when the connection goes bad; its process status does not encode PostgreSQL SQLSTATE. For idle failures, the client may report only a socket error. The lab correlates a fresh, tagged server FATAL diagnostic against the PostgreSQL 18 source's error-code mapping rather than claiming a client SQLSTATE was returned when it was not. The client may discover an idle timeout only on its next operation.
 
 A timed-out uncommitted transaction is rolled back. That does not justify replaying an arbitrary request after every lost connection. If connection loss occurs around COMMIT, the client may not know whether it committed. Resolve outcome through idempotency keys or application reconciliation before retrying. External API side effects do not roll back with PostgreSQL.
 
@@ -78,7 +78,49 @@ ALTER ROLE service_role IN DATABASE service_db
 
 Role/database defaults take effect on new connections, without a server reload. SET ROLE does not apply the target role's login defaults. Inspect effective SHOW values on a real fresh service connection, including connection startup options. SHOW in the observer reports the observer's values, not another backend's session overrides.
 
-Before changing defaults, record existing pg_db_role_setting entries at the exact scope. Roll back to those recorded values; RESET only restores absence of an override when absence was the original state. Recycle connections in controlled batches and monitor error classes, reconnections and latency. These user-adjustable settings are operational guardrails, not security boundaries. Avoid a broad global default that accidentally captures backups, maintenance or all pooled clients.
+Before changing defaults, record existing pg_db_role_setting entries at the exact scope and treat setting values as potentially sensitive. For example, an authorized DBA may query just the relevant role/database and timeout keys without disclosing unrelated settings:
+
+~~~sql
+SELECT r.rolname, d.datname, split_part(setting,'=',1) AS name,
+       substring(setting FROM position('=' IN setting)+1) AS value
+FROM pg_db_role_setting s
+JOIN pg_roles r ON r.oid=s.setrole
+JOIN pg_database d ON d.oid=s.setdatabase
+CROSS JOIN LATERAL unnest(s.setconfig) AS u(setting)
+WHERE r.rolname='service_role' AND d.datname='service_db'
+  AND split_part(setting,'=',1) IN ('statement_timeout','lock_timeout',
+      'idle_in_transaction_session_timeout','idle_session_timeout','transaction_timeout');
+~~~
+
+Missing rows/keys indicate no override at **that exact scope**, not default zero; role-only, database-only and system defaults may still apply. Roll back to those recorded values; RESET only restores absence of an override when absence was the original state. Recycle connections in controlled batches and monitor error classes, reconnections and latency. These user-adjustable settings are operational guardrails, not security boundaries. Avoid a broad global default that accidentally captures backups, maintenance or all pooled clients.
+
+## Bounded production diagnostic sample
+
+Use an approved monitoring role in a short read-only transaction. This samples the current database, without SQL text, and calls the blocker function only for the bounded candidates with heavyweight-lock waits:
+
+~~~sql
+BEGIN READ ONLY;
+SET LOCAL statement_timeout='5s';
+WITH candidates AS MATERIALIZED (
+  SELECT pid, backend_start, usename, application_name, state,
+         xact_start, state_change, query_start, backend_xid, backend_xmin,
+         wait_event_type, wait_event
+  FROM pg_stat_activity
+  WHERE datname=current_database() AND backend_type='client backend'
+    AND pid<>pg_backend_pid()
+    AND (xact_start IS NOT NULL OR state IN ('idle in transaction',
+         'idle in transaction (aborted)'))
+  ORDER BY xact_start NULLS LAST, state_change NULLS LAST LIMIT 30
+)
+SELECT *, clock_timestamp()-xact_start AS transaction_age,
+       CASE WHEN state LIKE 'idle%' THEN clock_timestamp()-state_change END AS idle_age,
+       CASE WHEN state='active' THEN clock_timestamp()-query_start END AS active_statement_age,
+       CASE WHEN wait_event_type='Lock' THEN pg_blocking_pids(pid) END AS blocking_pids
+FROM candidates;
+COMMIT;
+~~~
+
+This is a triage sample, not automatic authorization to cancel or terminate. Collect separate lock-holder, slot, prepared-transaction and standby evidence where necessary.
 
 ## Incident workflow
 
@@ -106,5 +148,9 @@ Static review is not completion evidence. A production rollout additionally requ
 - [Role configuration defaults](https://www.postgresql.org/docs/18/sql-alterrole.html)
 - [Error codes](https://www.postgresql.org/docs/18/errcodes-appendix.html)
 - [PostgreSQL 17 release notes](https://www.postgresql.org/docs/17/release-17.html)
+- [psql exit status and SQLSTATE variables](https://www.postgresql.org/docs/18/app-psql.html)
+- [Role/database setting catalog](https://www.postgresql.org/docs/18/catalog-pg-db-role-setting.html)
+- [Logging severity and prefix](https://www.postgresql.org/docs/18/runtime-config-logging.html)
+- [PostgreSQL 18 server timeout diagnostic implementation](https://raw.githubusercontent.com/postgres/postgres/REL_18_STABLE/src/backend/tcop/postgres.c)
 
-Next: Chapter 020 — Safe Cancellation, Termination and Concurrency Incident Lab.
+[Previous · 018](018-locks-blocking-chains-and-deadlocks.md) · [Course index](../README.md) · [Lab 019](../labs/019-long-transactions-idle-sessions-and-timeouts-lab.md) · [Next · 020 — Safe Cancellation, Termination and Concurrency Incident Lab](020-safe-cancellation-termination-and-concurrency-incident-lab.md)

@@ -28,16 +28,25 @@ PostgreSQL settings can also be overridden at command line, database, role or se
 
 **Do not assume** `SHOW work_mem` in an administrator session represents a different application's role/session overrides.
 
+### Trace the effective value
+
+For settings that permit these overrides, the last assignment in file processing order wins. Includes are processed where referenced. postgresql.auto.conf follows the main file. A server command-line setting overrides file values. At login, a database default yields to a role default, which yields to a role-in-database default. Client startup options and session SET can override these defaults. SET LOCAL lasts for the current transaction.
+
+For example, the file specifies 4 MB of work_mem, an analyst role specifies 8 MB and that role in the reporting database specifies 16 MB. A fresh analyst login there gets 16 MB absent further overrides. SET ROLE in an administrator session does not reapply login defaults. Inspect the real application connection, including any pool initialization commands. The reset_val column shows what RESET would restore in that session.
+
 ## 3. Configuration categories
 
 | Category | Examples | Change behavior |
 |---|---|---|
 | Postmaster/startup | `shared_buffers`, `max_connections`, `shared_preload_libraries` | Requires server restart |
-| SIGHUP/reload | `log_min_duration_statement`, `work_mem` default | Reload for configuration-file change; scope may vary |
-| Session/user | `statement_timeout`, `search_path` | Role/database/session precedence |
+| sighup | checkpoint_timeout | Reload the configuration after file changes |
+| superuser | log_min_duration_statement | File reload or an authorized session SET by a superuser or a role granted SET |
+| user | work_mem, statement_timeout, search_path | Role/database/session precedence |
 | HA/replication | `wal_level`, `max_wal_senders`, `synchronous_standby_names` | Coordinate across topology |
 | Security | `ssl`, `password_encryption`, HBA policy | Review client and admin access |
 | Managed service | Parameter groups/provider settings | Provider-controlled apply/restart rules |
+
+A file reload can change defaults for session-settable parameters too. Check for stronger overrides. Settings with backend or superuser-backend context require new connections to pick up changed file defaults. Internal settings cannot be set directly. A pool checkout can reuse an existing backend.
 
 Always confirm the actual `pg_settings.context` and `pending_restart` on the deployed PostgreSQL version rather than relying only on generic categories.
 
@@ -50,11 +59,15 @@ WHERE name IN ('shared_buffers','max_connections','work_mem',
  'statement_timeout','log_min_duration_statement','shared_preload_libraries')
 ORDER BY name;
 
-SELECT sourcefile,sourceline,name,setting,applied,error
-FROM pg_file_settings ORDER BY sourcefile,sourceline;
+SELECT seqno,sourcefile,sourceline,name,applied,error IS NOT NULL AS has_error
+FROM pg_file_settings
+WHERE name IN ('work_mem','statement_timeout','shared_buffers') OR error IS NOT NULL
+ORDER BY seqno;
 ```
 
 `pg_file_settings` reports parsed configuration-file entries, including overridden and invalid entries; it is **not** a substitute for `pg_settings` or role/database override inspection. A failed reload can leave previously active settings in effect. `pg_reload_conf()` requests reload; check logs and effective values afterward.
+
+Read seqno across included files. An overridden entry can have applied=false and no error. Syntax errors or unknown parameters can leave all entries marked false. Review errors privately, since raw text can include sensitive values. A null sourcefile can also reflect permissions or a non-file source. Compare last load time with the deployment record. A false pending_restart flag cannot establish that files were read or that a managed-service change was applied.
 
 ## 5. IaC ownership patterns
 
@@ -70,15 +83,17 @@ Assign one authoritative owner per setting and infrastructure resource. Mixing `
 
 Use a reviewed baseline file with fields: setting, expected value, unit, scope, environment, owner, reason, change ticket, restart requirement and verification query. Do not store secrets or private keys in baseline CSVs.
 
-Example desired state:
+### Example comparison
 
-```text
-name,expected_setting,scope,owner
-log_min_duration_statement,1000,cluster,DBRE
-statement_timeout,0,cluster,DBRE
-```
+Use the [scope-specific baseline](../labs/acceptance/083-configuration-baseline.csv) and [offline comparator](../scripts/drift_083.py). The example scope is one direct endpoint, database and login. Keep the declared values and source expectations tied to the reviewed environment. Use a fresh capture per node.
 
-Values are **lab examples**, not universal production recommendations. Define environment-specific performance/security thresholds and compare normalized units before marking a mismatch.
+| Desired | Observed setting and unit | Interpretation |
+|---|---|---|
+| work_mem 4 MB | 4096 kB | Same amount. Check source separately. |
+| statement_timeout 2 s | 2000 ms | Same duration. A role override may still violate policy. |
+| shared_buffers 128 MB | 16384 units of 8kB | Same amount on an 8 KiB block build. Use the reported unit. |
+
+The comparator accepts the three named settings and exact integer units shown in its conversion tables. It flags changed sources even when amounts agree. Two different configuration files can share the same source label. Inspect sourcefile and sourceline to identify the controlling file. Never use an observed value to overwrite a declaration without review.
 
 ## 7. Drift detection workflow
 
@@ -122,10 +137,17 @@ Use [Chapter 083 lab](../labs/083-postgresql-configuration-management-infrastruc
 
 ## References
 
-- https://www.postgresql.org/docs/18/config-setting.html
-- https://www.postgresql.org/docs/18/view-pg-settings.html
-- https://www.postgresql.org/docs/18/view-pg-file-settings.html
-- https://www.postgresql.org/docs/18/sql-altersystem.html
-- https://www.postgresql.org/docs/18/catalog-pg-db-role-setting.html
+- <https://www.postgresql.org/docs/18/config-setting.html>
+- <https://www.postgresql.org/docs/18/view-pg-settings.html>
+- <https://www.postgresql.org/docs/18/view-pg-file-settings.html>
+- <https://www.postgresql.org/docs/18/sql-altersystem.html>
+- <https://www.postgresql.org/docs/18/catalog-pg-db-role-setting.html>
 
-**Next:** Chapter 084 — PostgreSQL Maintenance Automation, Scheduling and Operational Runbooks.
+- <https://www.postgresql.org/docs/18/sql-alterrole.html>
+- <https://www.postgresql.org/docs/18/sql-set.html>
+- <https://www.postgresql.org/docs/18/runtime-config-file-locations.html>
+- <https://www.postgresql.org/docs/18/runtime-config-logging.html>
+- <https://www.postgresql.org/docs/18/runtime-config-resource.html>
+- <https://www.postgresql.org/docs/18/runtime-config-wal.html>
+
+[Previous · 082](082-postgresql-version-upgrades-compatibility-testing-and-rollback-planning.md) · [Course index](../README.md) · [Lab 083](../labs/083-postgresql-configuration-management-infrastructure-as-code-and-drift-detection-lab.md) · [Next · 084 — PostgreSQL Maintenance Automation, Scheduling and Operational Runbooks](084-postgresql-maintenance-automation-scheduling-and-operational-runbooks.md)

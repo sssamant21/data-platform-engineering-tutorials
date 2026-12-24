@@ -12,7 +12,7 @@ CREATE TABLE c031_indexes.events(
  span int4range NOT NULL,
  location point NOT NULL,
  payload text NOT NULL
-);
+) USING heap;
 INSERT INTO c031_indexes.events
 SELECT i,i%10000,
  timestamp '2026-01-01'+i*interval '1 second',
@@ -22,5 +22,9 @@ SELECT i,i%10000,
 FROM generate_series(1,50000) AS s(i) ORDER BY i;
 GRANT USAGE ON SCHEMA c031_indexes TO lab_app;
 GRANT SELECT ON c031_indexes.events TO lab_app;
-COMMIT;
+COMMENT ON SCHEMA c031_indexes IS :'tag';
+COMMENT ON TABLE c031_indexes.events IS :'tag';
+COMMENT ON INDEX c031_indexes.events_pkey IS :'tag';
+SET LOCAL default_statistics_target=100;
 ANALYZE c031_indexes.events;
+COMMIT;

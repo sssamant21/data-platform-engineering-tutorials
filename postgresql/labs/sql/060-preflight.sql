@@ -1,14 +1,26 @@
 \set ON_ERROR_STOP on
-SELECT current_setting('server_version') AS version,
- current_setting('max_connections') AS max_connections,
- current_setting('superuser_reserved_connections') AS superuser_reserved,
- current_setting('reserved_connections') AS reserved_connections,
- pg_is_in_recovery() AS is_standby;
-SELECT datname,usename,application_name,state,count(*) AS sessions
-FROM pg_stat_activity GROUP BY 1,2,3,4 ORDER BY sessions DESC;
-SELECT pid,datname,usename,application_name,state,wait_event_type,wait_event,
- now()-xact_start AS transaction_age
-FROM pg_stat_activity WHERE xact_start IS NOT NULL
-ORDER BY xact_start LIMIT 20;
-SELECT datname,numbackends,xact_commit,xact_rollback,deadlocks
-FROM pg_stat_database ORDER BY numbackends DESC;
+BEGIN READ ONLY;
+SET LOCAL search_path = pg_catalog;
+SET LOCAL statement_timeout = '5s';
+SET LOCAL lock_timeout = '1s';
+SELECT clock_timestamp() AS observed_at,system_identifier,pg_postmaster_start_time(),
+ pg_backend_pid() AS observer_pid,current_database(),current_user,inet_server_addr(),
+ inet_server_port(),pg_is_in_recovery() AS is_standby,
+ current_setting('server_version') AS version,
+ current_setting('max_connections')::int AS max_connections,
+ current_setting('superuser_reserved_connections')::int AS superuser_reserved,
+ current_setting('reserved_connections')::int AS reserved_connections,
+ current_setting('max_connections')::int - current_setting('superuser_reserved_connections')::int
+ - current_setting('reserved_connections')::int AS ordinary_slots_before_headroom
+FROM pg_control_system();
+SELECT ssl,version,cipher FROM pg_stat_ssl WHERE pid=pg_backend_pid();
+SELECT datname,usename,application_name,state,count(*) AS client_sessions
+FROM pg_stat_activity WHERE backend_type='client backend'
+GROUP BY 1,2,3,4 ORDER BY client_sessions DESC,1,2,3,4;
+SELECT pid,backend_start,datname,usename,state,wait_event_type,wait_event,
+ clock_timestamp()-xact_start AS transaction_age
+FROM pg_stat_activity WHERE backend_type='client backend' AND pid<>pg_backend_pid()
+ AND xact_start IS NOT NULL ORDER BY xact_start,pid LIMIT 20;
+SELECT datname,numbackends,xact_commit,xact_rollback,deadlocks,stats_reset
+FROM pg_stat_database WHERE datname IS NOT NULL ORDER BY numbackends DESC,datname;
+ROLLBACK;

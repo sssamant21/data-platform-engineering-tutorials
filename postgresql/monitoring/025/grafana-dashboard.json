@@ -12,7 +12,7 @@
   "title": "PostgreSQL Lab — Collection Acceptance",
   "uid": "pg-lab-025",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "tags": [
     "postgresql",
     "dbre",
@@ -23,28 +23,6 @@
   "time": {
     "from": "now-15m",
     "to": "now"
-  },
-  "templating": {
-    "list": [
-      {
-        "name": "database",
-        "label": "Database",
-        "type": "query",
-        "datasource": {
-          "type": "prometheus",
-          "uid": "${DS_PROMETHEUS}"
-        },
-        "query": "label_values(pg_stat_database_numbackends{job=\"postgres-lab\"}, datname)",
-        "definition": "label_values(pg_stat_database_numbackends{job=\"postgres-lab\"}, datname)",
-        "refresh": 1,
-        "multi": false,
-        "includeAll": false,
-        "current": {
-          "text": "ops_lab",
-          "value": "ops_lab"
-        }
-      }
-    ]
   },
   "panels": [
     {
@@ -58,13 +36,13 @@
       "gridPos": {
         "x": 0,
         "y": 0,
-        "w": 8,
+        "w": 6,
         "h": 8
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "up{job=\"postgres-lab\"}",
+          "expr": "up{job=\"postgres-lab\",instance=\"127.0.0.1:9187\"}",
           "legendFormat": "{{instance}}",
           "range": false,
           "instant": true
@@ -76,7 +54,37 @@
           "decimals": 0,
           "noValue": "NO DATA",
           "color": {
-            "mode": "palette-classic"
+            "mode": "thresholds"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "DOWN",
+                  "color": "red",
+                  "index": 0
+                },
+                "1": {
+                  "text": "UP",
+                  "color": "green",
+                  "index": 1
+                }
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
           }
         },
         "overrides": []
@@ -84,7 +92,7 @@
       "options": {
         "reduceOptions": {
           "calcs": [
-            "lastNotNull"
+            "last"
           ],
           "fields": "",
           "values": false
@@ -102,15 +110,15 @@
         "uid": "${DS_PROMETHEUS}"
       },
       "gridPos": {
-        "x": 8,
+        "x": 6,
         "y": 0,
-        "w": 8,
+        "w": 6,
         "h": 8
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "pg_up{job=\"postgres-lab\"}",
+          "expr": "pg_up{job=\"postgres-lab\",instance=\"127.0.0.1:9187\"} and on(job, instance) (up{job=\"postgres-lab\",instance=\"127.0.0.1:9187\"} == 1)",
           "legendFormat": "{{instance}}",
           "range": false,
           "instant": true
@@ -122,7 +130,37 @@
           "decimals": 0,
           "noValue": "NO DATA",
           "color": {
-            "mode": "palette-classic"
+            "mode": "thresholds"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "DOWN",
+                  "color": "red",
+                  "index": 0
+                },
+                "1": {
+                  "text": "UP",
+                  "color": "green",
+                  "index": 1
+                }
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
           }
         },
         "overrides": []
@@ -130,7 +168,7 @@
       "options": {
         "reduceOptions": {
           "calcs": [
-            "lastNotNull"
+            "last"
           ],
           "fields": "",
           "values": false
@@ -141,22 +179,22 @@
     },
     {
       "id": 3,
-      "title": "Collection error (1 = error)",
+      "title": "Legacy collection error",
       "type": "stat",
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
       },
       "gridPos": {
-        "x": 16,
+        "x": 12,
         "y": 0,
-        "w": 8,
+        "w": 6,
         "h": 8
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "pg_exporter_last_scrape_error{job=\"postgres-lab\"}",
+          "expr": "pg_exporter_last_scrape_error{job=\"postgres-lab\",instance=\"127.0.0.1:9187\"} and on(job, instance) (up{job=\"postgres-lab\",instance=\"127.0.0.1:9187\"} == 1)",
           "legendFormat": "{{instance}}",
           "range": false,
           "instant": true
@@ -168,7 +206,37 @@
           "decimals": 0,
           "noValue": "NO DATA",
           "color": {
-            "mode": "palette-classic"
+            "mode": "thresholds"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "OK",
+                  "color": "green",
+                  "index": 0
+                },
+                "1": {
+                  "text": "ERROR",
+                  "color": "red",
+                  "index": 1
+                }
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
           }
         },
         "overrides": []
@@ -176,7 +244,83 @@
       "options": {
         "reduceOptions": {
           "calcs": [
-            "lastNotNull"
+            "last"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto",
+        "colorMode": "value"
+      }
+    },
+    {
+      "id": 7,
+      "title": "stat_database collector success",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 0,
+        "w": 6,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "pg_scrape_collector_success{job=\"postgres-lab\",instance=\"127.0.0.1:9187\",collector=\"stat_database\"} and on(job, instance) (up{job=\"postgres-lab\",instance=\"127.0.0.1:9187\"} == 1) and on(job, instance) (pg_up{job=\"postgres-lab\",instance=\"127.0.0.1:9187\"} == 1)",
+          "legendFormat": "{{instance}}",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "NO DATA",
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "ERROR",
+                  "color": "red",
+                  "index": 0
+                },
+                "1": {
+                  "text": "OK",
+                  "color": "green",
+                  "index": 1
+                }
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "last"
           ],
           "fields": "",
           "values": false
@@ -187,7 +331,7 @@
     },
     {
       "id": 4,
-      "title": "Internal transaction rates — not application SLIs",
+      "title": "ops_lab internal transaction rates — not application SLIs",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
@@ -202,14 +346,14 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "rate(pg_stat_database_xact_commit{job=\"postgres-lab\",datname=\"$database\"}[$__rate_interval])",
-          "legendFormat": "{{instance}}",
+          "expr": "rate(pg_stat_database_xact_commit{job=\"postgres-lab\",instance=\"127.0.0.1:9187\",datname=\"ops_lab\"}[1m]) and on(job, instance) (up{job=\"postgres-lab\",instance=\"127.0.0.1:9187\"} == 1) and on(job, instance) (pg_up{job=\"postgres-lab\",instance=\"127.0.0.1:9187\"} == 1) and on(job, instance) (pg_scrape_collector_success{job=\"postgres-lab\",instance=\"127.0.0.1:9187\",collector=\"stat_database\"} == 1)",
+          "legendFormat": "{{instance}} commits",
           "range": true,
           "instant": false
         },
         {
           "refId": "B",
-          "expr": "rate(pg_stat_database_xact_rollback{job=\"postgres-lab\",datname=\"$database\"}[$__rate_interval])",
+          "expr": "rate(pg_stat_database_xact_rollback{job=\"postgres-lab\",instance=\"127.0.0.1:9187\",datname=\"ops_lab\"}[1m]) and on(job, instance) (up{job=\"postgres-lab\",instance=\"127.0.0.1:9187\"} == 1) and on(job, instance) (pg_up{job=\"postgres-lab\",instance=\"127.0.0.1:9187\"} == 1) and on(job, instance) (pg_scrape_collector_success{job=\"postgres-lab\",instance=\"127.0.0.1:9187\",collector=\"stat_database\"} == 1)",
           "legendFormat": "{{instance}} rollbacks",
           "range": true
         }
@@ -221,6 +365,9 @@
           "noValue": "NO DATA",
           "color": {
             "mode": "palette-classic"
+          },
+          "custom": {
+            "spanNulls": false
           }
         },
         "overrides": []
@@ -237,7 +384,7 @@
     },
     {
       "id": 5,
-      "title": "Connected backends — gauge",
+      "title": "ops_lab connected backends — gauge",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
@@ -252,7 +399,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "pg_stat_database_numbackends{job=\"postgres-lab\",datname=\"$database\"}",
+          "expr": "pg_stat_database_numbackends{job=\"postgres-lab\",instance=\"127.0.0.1:9187\",datname=\"ops_lab\"} and on(job, instance) (up{job=\"postgres-lab\",instance=\"127.0.0.1:9187\"} == 1) and on(job, instance) (pg_up{job=\"postgres-lab\",instance=\"127.0.0.1:9187\"} == 1) and on(job, instance) (pg_scrape_collector_success{job=\"postgres-lab\",instance=\"127.0.0.1:9187\",collector=\"stat_database\"} == 1)",
           "legendFormat": "{{instance}}",
           "range": true,
           "instant": false
@@ -261,10 +408,13 @@
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "decimals": 2,
+          "decimals": 0,
           "noValue": "NO DATA",
           "color": {
             "mode": "palette-classic"
+          },
+          "custom": {
+            "spanNulls": false
           }
         },
         "overrides": []
@@ -296,7 +446,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "scrape_duration_seconds{job=\"postgres-lab\"}",
+          "expr": "scrape_duration_seconds{job=\"postgres-lab\",instance=\"127.0.0.1:9187\"}",
           "legendFormat": "{{instance}}",
           "range": true,
           "instant": false
@@ -309,6 +459,9 @@
           "noValue": "NO DATA",
           "color": {
             "mode": "palette-classic"
+          },
+          "custom": {
+            "spanNulls": false
           }
         },
         "overrides": []
@@ -323,5 +476,6 @@
         }
       }
     }
-  ]
+  ],
+  "description": "Fixed single-source Chapter 025 acceptance dashboard (ops_lab, 127.0.0.1:9187). No-data is not a healthy state."
 }

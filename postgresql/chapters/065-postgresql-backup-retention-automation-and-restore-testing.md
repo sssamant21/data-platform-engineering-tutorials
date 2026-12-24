@@ -1,6 +1,6 @@
 # Chapter 065 — PostgreSQL Backup Retention, Automation and Restore Testing
 
-**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** Authored; runtime validation pending
+**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** Static review complete · Live execution pending
 
 ## 1. Mission
 
@@ -8,16 +8,20 @@ Operate backups as a continuously tested recovery service. Define retention by r
 
 ## 2. Backup inventory and dependency model
 
-```text
-Backup B1 ---- required WAL chain ---- PITR window ---- Backup B2 ---- WAL ---- now
-    |                                 |
-    +-- verified manifest             +-- newer recovery base
-    +-- storage/key metadata              +-- independent verification
-```
+Suppose the service promises recovery to any instant in the last seven days. At midnight UTC on December 23 the oldest target is midnight on December 16. A backup completed at 02:00 on December 16 is too new to reach that target. Keep a usable base completed before midnight plus the required WAL, even if that base falls outside a seven-day object lifecycle rule.
 
-A retained physical base backup is usable only when its files, required WAL, timeline history, encryption keys and restore tooling remain accessible. A recovery window is the set of **actually recoverable points**, not merely the oldest backup timestamp. WAL archive cleanup must preserve the chain needed for the oldest retained usable backup and all supported PITR targets.
+| Inventory item | What to retain |
+|---|---|
+| Full physical backup | System identifier, timeline, start and end UTC, consistency LSNs, manifest, tablespace layout and verification receipt |
+| Incremental backup | Direct parent and every earlier backup required for reconstruction, manifest and tested combine procedure |
+| WAL and timeline history | Exact segment ranges, branch points, history files, verified retrieval and applicable recovery targets |
+| Logical export | Snapshot scope, format, global roles, dependency list and tested import path |
+| Storage and keys | Object version, region, digest, immutable-until date, hold status, key reference and evidence that recovery credentials work |
+| Recovery objective | Window, oldest and recent targets, intermediate branch tests, measured interruption and reconciled data loss |
 
-Inventory fields: backup_id, cluster/system identifier, timeline, backup type, start/end UTC, WAL start/end, storage URI, checksum/manifest, verification result, encryption key reference, immutable-until date, retention class, expiry date, last restore drill, measured RPO/RTO and owner. Do not put credentials or key material in inventory.
+Keep secrets outside the inventory. Track policy version, owner, inventory time and independent review. A physical system identifier alone cannot distinguish clones with divergent histories. Preserve branch identity and storage namespace.
+
+PostgreSQL 18 can use WAL summaries to create incremental backups. Retain the summaries needed for the next planned incremental or schedule a new full backup. Summaries cannot replace archived WAL for replay. To restore an incremental, reconstruct a full backup with pg_combinebackup using the required chain in order. Verify the reconstructed copy and rehearse startup and target replay.
 
 ## 3. Retention policy
 
@@ -33,42 +37,34 @@ These are **examples, not defaults**. Set retention based on RPO/RTO, audit, sto
 
 ## 4. Automation design
 
-```text
-Scheduler -> acquire singleton lease -> preflight -> backup -> verify -> upload
-                                  |                   |
-                                  +-- logs/metrics <--+
-                                         |
-                              inventory + immutable copy
-                                         |
-                         independent restore drill / alerts
-```
+Treat an automated job as a sequence of separately recorded outcomes. A failed later stage must leave the previous verified recovery path intact.
 
-Use a scheduler appropriate to the environment (systemd timer, Kubernetes CronJob, cloud scheduler, or backup product). Enforce a singleton lock, bounded runtime, retries with jitter, storage capacity checks, failure notifications, least-privilege backup role, protected secrets, TLS, checksum verification, and an immutable/offsite copy. A scheduler success status is insufficient: distinguish **backup created**, **artifact verified**, **offsite copy confirmed**, and **restore drill passed**.
+1. Acquire a lease scoped to the source and backup family. Assign an immutable run ID. Ensure an expired lease holder cannot publish over a newer run.
+2. Confirm the endpoint, permissions, storage capacity, protected credentials and time budget. Write into a private, unique staging location.
+3. Check process exit status and diagnostics. Verify logical archives with an isolated restore or physical artifacts with manifest and consistency WAL checks followed by recovery testing.
+4. Transfer to protected storage. Record object versions, independently compare digests, and test retrieval using the recovery identity and keys.
+5. Publish the catalog record only after its stated checks complete. Mark pending stages explicitly. Quarantine partial results and alert on missed or failed runs.
+6. Run independent restore drills. Recompute expiration candidates from a fresh inventory and the active policy. Keep backup creation credentials separate from deletion authority.
 
-On Kubernetes, use concurrencyPolicy: Forbid, a bounded activeDeadlineSeconds, history limits, secure service account and secrets, and persistent/object storage. Consider CronJob scheduling gaps, node eviction, container restart and duplicate execution. Protect against incomplete artifacts being marked as completed.
+For Kubernetes, concurrencyPolicy set to Forbid applies to Jobs created by the same CronJob. It does not coordinate another CronJob or a manual run. Monitor skipped schedules, set startingDeadlineSeconds for late starts and jobTemplate.spec.activeDeadlineSeconds for total Job runtime. Bound retries, use persistent protected storage and make publication safe to repeat. Job history limits control Job objects, not backup retention.
 
-## 5. Example PowerShell automation (disposable logical backup)
+## 5. Rehearse an expiration decision
 
-```powershell
-$ErrorActionPreference = 'Stop'
-$stamp = (Get-Date).ToUniversalTime().ToString('yyyyMMddTHHmmssZ')
-$dir = Join-Path (Get-Location) 'backups\ch065'
-New-Item -ItemType Directory -Force -Path $dir | Out-Null
-$out = Join-Path $dir ('ch065_' + $stamp + '.dump')
-pg_dump -h localhost -U backup_user -d ch065_lab -Fc -f $out
-if ($LASTEXITCODE -ne 0) { throw 'pg_dump failed' }
-pg_restore -l $out | Out-Null
-if ($LASTEXITCODE -ne 0) { throw 'archive inspection failed' }
-Get-FileHash $out -Algorithm SHA256
-```
+Use the [synthetic inventory](../labs/retention/065-retention-decision-template.csv) and [read-only checker](../scripts/065-retention.py) in the lab. The sample models three physical recovery bases, two timelines, one shared key and separate logical copies. Each depends_on entry names an artifact required by that row.
 
-This produces a **logical** backup demonstration only; it does not test PITR or replace physical backups. Run against an isolated test database, protect credentials, check for nonempty output and restore to a fresh database before acceptance. Do not schedule this as-is for production.
+Start with the required recovery targets from the approved policy. Add unexpired, immutable and held artifacts. Follow every dependency until no new items are reached. For example, the oldest target needs inc2, which needs full1. A newer full3 on timeline 2 cannot replace that earlier recovery path. The branch target also needs history2 and both WAL ranges.
+
+A legal hold protects the held copy and its required dependencies even after normal expiration. The end of an object lock removes only that one reason for retention. Unknown status, absent evidence or missing dependencies block the report. An expired item outside all declared paths goes to manual review only.
+
+This small model relies on supplied references. It cannot discover missing segments inside a range, validate an actual branch point, inspect provider locks or prove the catalog is complete. Reconcile the plan with immutable object inventories and actual restore results before making a retention decision.
 
 ## 6. Physical backup and WAL lifecycle
 
-Recommended production process: create physical base backup with pg_basebackup or a tested backup manager; verify with pg_verifybackup where applicable; confirm archive continuity and offsite storage; execute a restore drill; then calculate candidate expiry with a dependency graph. Backup managers such as pgBackRest or Barman may manage retention and WAL dependencies; understand their retention semantics and test actual restores.
+Use the backup manager's supported retention procedure for its repository. Evaluate the union of dependencies across all protected windows, copies, consumers and timelines. A recovery point inside a window requires a usable earlier base and uninterrupted replay to the stopping boundary. A newer verified backup alone does not establish that coverage.
 
-**Deletion safety gates:** (1) inventory current, (2) valid newer recoverable base available if policy requires it, (3) no legal hold, (4) all dependent WAL/timelines preserved, (5) offsite/immutable requirements satisfied, (6) dry-run deletion report reviewed, (7) two-person approval for production deletion, (8) post-cleanup restore verification. Do not manually delete files from live pg_wal.
+Do not use a single standby's pg_archivecleanup cutoff against a shared or long-term archive. Its standby-specific cleanup use is intended for a transient staging area serving that standby. Never manually delete live pg_wal files.
+
+Before any production expiration, refresh the inventory, review hold and key status, verify offsite copies, simulate the proposed removal and test recovery using only the surviving artifacts. Identify every object version in the change record. Obtain the documented two-person production approval. Stop if the inventory or policy changes before execution. Recheck coverage and restore results afterwards. This chapter supplies no deletion command.
 
 ## 7. Observability and alerts
 
@@ -86,7 +82,7 @@ Use alert windows that account for low WAL generation, archive_timeout and backu
 
 ## 8. Restore drill schedule and evidence
 
-Perform regular isolated drills using random retained backups, including oldest supported recovery point and newest point. Test full cluster startup, required extensions/tablespaces, application queries, roles, encryption keys, timeline changes and WAL availability. Include one controlled PITR test before and after a known transaction. Record restore start/end, transfer time, replay time, validation time, achieved recovery timestamp, and RPO/RTO. A drill should not touch production routing or data.
+Schedule deterministic tests of the oldest promised target, the most recent recoverable point and both sides of relevant timeline changes. Rotate additional randomly selected retained backups. Verify all required segment ranges between sampled points. Test full cluster startup, required extensions/tablespaces, application queries, roles, encryption keys, timeline changes and WAL availability. Include one controlled PITR test before and after a known transaction. Record restore start/end, transfer time, replay time, validation time, achieved recovery timestamp, and RPO/RTO. A drill should not touch production routing or data.
 
 ## 9. Failure cases
 
@@ -97,12 +93,12 @@ Perform regular isolated drills using random retained backups, including oldest 
 | Backup and WAL in same compromised account | Shared blast radius | Separate identity, immutable/offsite copy |
 | Encryption key retired | Backups unreadable | Key retention and tested key recovery |
 | Job overlaps | Resource pressure, inconsistent inventory | Singleton lease / concurrency control |
-| Restore exceeds RTO | SLA breach | Optimize transfer, provisioning and replay |
+| Restore exceeds RTO | Recovery objective missed | Optimize transfer, provisioning and replay |
 | Oldest backup untested | Hidden dependency break | Sample oldest retained point in drill rotation |
 
 ## 10. Hands-on lab
 
-See [Chapter 065 lab](../labs/065-postgresql-backup-retention-automation-and-restore-testing-lab.md), [backup inspection SQL](../labs/sql/065-backup-inspect.sql) and [retention decision worksheet](../labs/retention/065-retention-decision-template.csv). The lab exercises a bounded logical backup and isolated restore, builds a dependency inventory and rehearses a **dry-run-only** expiry decision. Actual physical/WAL expiry is deliberately not automated.
+See [Chapter 065 lab](../labs/065-postgresql-backup-retention-automation-and-restore-testing-lab.md), [backup inspection SQL](../labs/sql/065-backup-inspect.sql) and [retention decision worksheet](../labs/retention/065-retention-decision-template.csv). The lab exercises a bounded logical backup and isolated restore using Chapter 062, builds a dependency inventory and rehearses a **dry-run-only** expiry decision. Actual physical/WAL expiry is deliberately not automated.
 
 ## 11. Acceptance
 
@@ -110,9 +106,13 @@ Require a versioned backup policy, inventory, tested artifact, verified offsite 
 
 ## Official references
 
-- https://www.postgresql.org/docs/18/backup.html
-- https://www.postgresql.org/docs/18/continuous-archiving.html
-- https://www.postgresql.org/docs/18/app-pgbasebackup.html
-- https://www.postgresql.org/docs/18/app-pgverifybackup.html
+- [PostgreSQL backup methods](https://www.postgresql.org/docs/18/backup.html)
+- [Continuous archiving and incremental backups](https://www.postgresql.org/docs/18/continuous-archiving.html)
+- [pg_basebackup](https://www.postgresql.org/docs/18/app-pgbasebackup.html)
+- [pg_verifybackup](https://www.postgresql.org/docs/18/app-pgverifybackup.html)
+- [pg_combinebackup](https://www.postgresql.org/docs/18/app-pgcombinebackup.html)
+- [Archiver statistics](https://www.postgresql.org/docs/18/monitoring-stats.html)
+- [pg_archivecleanup](https://www.postgresql.org/docs/18/pgarchivecleanup.html)
+- [Kubernetes CronJobs](https://kubernetes.io/docs/concepts/workloads/controllers/cron-jobs/)
 
-**Next:** Chapter 066 — PostgreSQL Backup and Disaster Recovery Acceptance Lab.
+[Previous · 064](064-postgresql-wal-archiving-and-point-in-time-recovery.md) · [Course index](../README.md) · [Lab 065](../labs/065-postgresql-backup-retention-automation-and-restore-testing-lab.md) · [Next · 066 — PostgreSQL Backup and Disaster Recovery Acceptance Lab](066-postgresql-backup-and-disaster-recovery-acceptance-lab.md)
