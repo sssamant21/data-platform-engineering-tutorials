@@ -1,0 +1,49 @@
+import unittest
+from measure_093 import measure, START, ACCEPTED, CHECKPOINTS
+
+
+def sample(ids="AC", end=ACCEPTED, rows=CHECKPOINTS, complete=True):
+    return measure(START, end, rows, set(ids), complete=complete)
+
+
+class DrillTests(unittest.TestCase):
+    def test_gap(self):
+        self.assertEqual(sample(), {"point_age_seconds": 20, "recovery_seconds": 510,
+                                    "known_missing": ["B"]})
+
+    def test_missing_tail(self):
+        self.assertEqual(sample("AB")["point_age_seconds"], 10)
+
+    def test_checkpoint_age_even_when_no_known_loss(self):
+        self.assertEqual(sample("ABC")["point_age_seconds"], 5)
+
+    def test_no_boundary(self):
+        self.assertIsNone(sample("BC")["point_age_seconds"])
+
+    def test_unknown_ledger(self):
+        self.assertIsNone(sample(complete=False)["point_age_seconds"])
+
+    def test_unrestored(self):
+        self.assertIsNone(sample(end=None)["recovery_seconds"])
+
+    def test_negative_duration(self):
+        self.assertRaises(ValueError, sample, end=CHECKPOINTS[0][1])
+
+    def test_missing_zone(self):
+        self.assertRaises(ValueError, sample, end=ACCEPTED[:-1])
+
+    def test_duplicate(self):
+        self.assertRaises(ValueError, sample, rows=CHECKPOINTS + [("A", START)])
+
+    def test_unknown_id(self):
+        self.assertRaises(ValueError, sample, ids="AX")
+
+    def test_reversed(self):
+        self.assertRaises(ValueError, sample, rows=CHECKPOINTS[::-1])
+
+    def test_late(self):
+        self.assertRaises(ValueError, sample, rows=CHECKPOINTS + [("D", ACCEPTED)])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -28,15 +28,25 @@ Keep alerting outside the failed region where possible; ensure metrics storage, 
 
 ## 3. SQL observability
 
-Use [093 read-only SQL](../labs/sql/093-multi-region-observability-inspect.sql) on each PostgreSQL 18 node. Distinguish `pg_stat_replication` (primary-side sender view) from `pg_stat_wal_receiver` (standby-side receiver view). Capture UTC sample time, node identity and role.
+Use [093 read-only SQL](../labs/sql/093-multi-region-observability-inspect.sql) on each PostgreSQL 18 node. Distinguish `pg_stat_replication` (direct downstream connections on a primary or cascading standby) from `pg_stat_wal_receiver` (standby-side receiver view). Capture UTC sample time, node identity and role.
 
 `pg_wal_lsn_diff` reports WAL byte distance, not elapsed RPO. Replay timestamp age may be misleading when the primary is idle. Interpret lag together with last observed transaction marker, send/receive/replay LSNs and application commit semantics.
+
+| Observation | Interpretation and next check |
+|---|---|
+| Connected and caught up, lag intervals become NULL | An idle system can clear these values. Confirm fresh samples, WAL positions and workload before classifying health. |
+| No expected receiver row | Check endpoint identity, permissions, archive-only recovery and stream connectivity. Missing telemetry must never become a zero backlog. |
+| Small flush gap but increasing replay gap | Durable WAL may await replay. Check replay pause, standby I/O and query conflicts. Investigate recovery duration and read freshness. |
+| Latest archive filename advances | Earlier segments can still be missing. Verify the remote inventory and test recovery. |
+| NULL safe_wal_size | Inspect slot status and max_slot_wal_keep_size. A lost slot and unlimited retention can both produce NULL. Check actual volume headroom separately. |
+
+Track each physical cluster, timeline and direct replication link separately. Compare sender-reported remote flush with local flush and remote replay with remote flush. The lag intervals reflect recent WAL processing, not predicted catch-up duration. Discard counter deltas across resets, restarts, role changes or decreasing counters. Recheck unexpected differences before drawing conclusions.
 
 ## 4. DR SLIs, SLOs and error budgets
 
 Recommended DR service-level indicators:
-- **Recovery time:** incident declaration to successful application service restoration.
-- **Recovery point:** newest verified committed transaction recovered relative to the incident boundary.
+- **Recovery time:** service disruption to validated application service restoration. Record detection and declaration separately.
+- **Recovery point:** age of the last contiguous verified business recovery point at disruption. Track missing acknowledged operations separately.
 - **Restore success rate:** completed verified isolated restores / scheduled restores.
 - **Backup recoverability age:** elapsed time since last *verified* recoverable backup chain.
 - **Replication freshness:** transport and replay backlog with workload context.
@@ -45,10 +55,13 @@ Recommended DR service-level indicators:
 
 Targets must be agreed with business owners; do not invent universal RPO/RTO thresholds. Maintain an error budget and escalation for missed restore exercises or untested dependencies.
 
+For example, if 20 isolated restores were due and 18 passed, one failed and one never started, success is 18/20 or 90%. A 95% exercise objective allows one missed success. The second miss exceeds the budget. Count each scheduled exercise once and preserve retry history. With no scheduled exercises report the ratio as undefined and review coverage separately.
+
 ## 5. Alert design
 
 | Alert | Example signal | Operator action |
 |---|---|---|
+| Observer stale | Independent collector misses its freshness deadline | Page the monitoring owner and block decisions requiring fresh evidence |
 | Replication disconnected | Receiver absent beyond approved window | Check network/credentials, slot/WAL |
 | WAL backlog growing | Byte backlog or slot retained bytes increase | Check receiver, I/O and disk headroom |
 | Archive failures | Failure counter rises or latest archive stale during WAL activity | Repair archive and verify PITR chain |
@@ -78,7 +91,7 @@ Do not run destructive failure injection against production without explicit cha
 
 **Inject:** execute only the approved isolated fault, record exact UTC timestamps, capture monitoring and application traces.
 
-**Recover:** follow Chapter 091 fencing gates, select standby promotion or Chapter 092 restore, record all decisions and unknown data-loss exposure.
+**Recover:** follow Chapter 091 fencing gates, select standby promotion or Chapter 092 restore, record all decisions. Stop promotion if writer authority, fencing or the loss bound is unknown.
 
 **Validate:** exactly one writer, application transactions, backup/archive, standby health, credentials, RPO/RTO and business data consistency.
 
@@ -86,17 +99,25 @@ Do not run destructive failure injection against production without explicit cha
 
 ## 8. RPO and RTO measurement
 
+RPO and RTO are approved objectives. Compare these observations with the objectives for the same service and incident.
+
 ```text
-Observed RTO = application acceptance UTC - incident start UTC
-Observed RPO = newest committed transaction absent after recovery
-               expressed as its age relative to incident boundary
+Recovery duration = validated application acceptance UTC - disruption UTC
+Recovery point age = disruption UTC - last verified contiguous checkpoint UTC
+Missing acknowledgments = acknowledged operation IDs absent from validated recovery
 ```
 
-Use unique transaction markers with durable timestamps and independent application-side evidence. Clock skew, async commit behavior and visibility gaps can affect conclusions. If the last committed transaction cannot be proven, mark RPO **UNKNOWN**, not zero.
+Use a durable independent ledger and a consistent business boundary. For concurrent services, reconcile related transactions across streams. A single maximum ID or timestamp can conceal missing work. Keep uncertain commits separate and reconcile them before retries. If evidence is incomplete, mark the recovery point UNKNOWN. A sparse marker provides only a conservative checkpoint age under the stated assumptions. It cannot establish an exact amount of lost data.
+
+### Worked drill
+
+In a serial synthetic ledger A, B and C were acknowledged at 11:59:40, 11:59:50 and 11:59:55 UTC. Service failed at 12:00:00, the incident was declared at 12:01:00 and validated service returned at 12:08:30. Recovery contains A and C but lacks B. The contiguous prefix ends at A, giving a 20-second checkpoint age and 510 seconds of downtime. Starting at declaration would omit 60 seconds.
+
+With illustrative ceilings of 30 seconds and 600 seconds, both time comparisons pass. The gap still blocks overall acceptance. A missing middle operation warrants investigation of the evidence, application consistency and recovery history. This is an injected application-level anomaly, not expected sequential physical WAL replay. Never certify a consistent recovery from timestamps alone.
 
 ## 9. Failure modes and reliability findings
 
-- Green standby connection with high replay backlog: failover may violate RPO.
+- High replay backlog on a connected standby can delay recovery even when the WAL is durable.
 - Backup job success but no verified restore: recoverability unproven.
 - Monitoring hosted only in failed region: blind DR operation.
 - Stale DNS/poolers after promotion: application downtime continues after database recovery.
@@ -116,6 +137,9 @@ Use [Chapter 093 lab](../labs/093-postgresql-multi-region-observability-dr-drill
 **PASS requires:** independently accessible telemetry, alert/runbook coverage, successful isolated restore, verified fencing and one writer, measured RPO/RTO, application recovery, failback readiness and action closure. Runtime validation pending.
 
 ## References
+
+- https://www.postgresql.org/docs/18/functions-admin.html
+- https://www.postgresql.org/docs/18/view-pg-replication-slots.html
 
 - https://www.postgresql.org/docs/18/monitoring-stats.html
 - https://www.postgresql.org/docs/18/warm-standby.html
