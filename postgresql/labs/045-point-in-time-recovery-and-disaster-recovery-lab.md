@@ -1,6 +1,6 @@
 # Chapter 045 — PITR and disaster recovery hands-on lab
 
-**PostgreSQL 18 · Reserved disposable primary and separate recovery host · Live execution pending**
+**PostgreSQL 18 · Reserved disposable primary and separate recovery host** · [Partial PostgreSQL 18.7 results and remaining checks](../REVIEW-041-050.md)
 
 ## 1. Reserve the source and inspect the archive
 

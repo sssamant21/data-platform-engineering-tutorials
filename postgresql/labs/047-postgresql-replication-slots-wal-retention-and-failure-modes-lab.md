@@ -1,6 +1,6 @@
 # Chapter 047 — Replication slots and WAL retention lab
 
-**PostgreSQL 18 · Linux · New disposable cluster only · Live validation pending**
+**PostgreSQL 18 · Linux · New disposable cluster only** · [Partial PostgreSQL 18.7 results and remaining checks](../REVIEW-041-050.md)
 
 ## 1. Choose the exercise
 

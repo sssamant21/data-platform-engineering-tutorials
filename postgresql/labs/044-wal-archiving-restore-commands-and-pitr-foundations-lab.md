@@ -1,6 +1,6 @@
 # Chapter 044 — WAL archive and recovery target lab
 
-**PostgreSQL 18 · Reserved disposable lab only · Live execution pending**
+**PostgreSQL 18 · Reserved disposable lab only** · [Partial PostgreSQL 18.7 results and remaining checks](../REVIEW-041-050.md)
 
 ## 1. Establish a usable archive before the backup
 

@@ -1,6 +1,6 @@
 # Chapter 043 — Physical Backups with pg_basebackup and Backup Manifests
 
-**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status:** Static review complete · Live verification pending
+**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status:** [Partial PostgreSQL 18.7 results and remaining checks](../REVIEW-041-050.md)
 
 ## 1. Mission
 
@@ -128,8 +128,6 @@ Alert on backup failures, last successful backup age, manifest verification fail
 ## 10. Hands-on lab
 
 [Chapter 043 lab](../labs/043-physical-backups-with-pg_basebackup-and-backup-manifests-lab.md) includes a safe preflight SQL script, a guarded physical backup runner, manifest verification, restore checklist and acceptance matrix. The lab deliberately does not automate destructive PGDATA replacement.
-
-**Runtime status:** authored; PostgreSQL 18 physical backup/restore not executed.
 
 ## Official references
 

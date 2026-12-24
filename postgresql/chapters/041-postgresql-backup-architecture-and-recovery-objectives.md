@@ -1,6 +1,6 @@
 # Chapter 041 — PostgreSQL Backup Architecture and Recovery Objectives
 
-**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status:** Static review complete · Live lab pending
+**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status:** [Partial PostgreSQL 18.7 results and remaining checks](../REVIEW-041-050.md)
 
 ## 1. Mission and learning outcomes
 
@@ -105,8 +105,6 @@ For a single-table accidental deletion, restoring a separate copy and selectivel
 [Chapter 041 lab](../labs/041-postgresql-backup-architecture-and-recovery-objectives-lab.md) creates an isolated fixture, takes a custom-format schema dump, restores into a different database on the same lab primary, validates every fixture column and both indexes and records measured restore duration. Physical backup and PITR are designed as a separate exercise requiring a disposable cluster with WAL archiving configured.
 
 **Acceptance:** explain recovery method by failure type; calculate RPO/RTO; identify WAL archive continuity risks; demonstrate a separate logical restore and reconcile the fixture; document access controls and retention.
-
-**Runtime validation:** pending. No claim of an executed backup/restore test.
 
 ## Official references
 

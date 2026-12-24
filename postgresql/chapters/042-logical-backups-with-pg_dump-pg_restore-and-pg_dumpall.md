@@ -1,6 +1,6 @@
 # Chapter 042 — Logical Backups with pg_dump, pg_restore and pg_dumpall
 
-**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status:** Static review complete · Live execution pending
+**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status:** [Partial PostgreSQL 18.7 results and remaining checks](../REVIEW-041-050.md)
 
 ## 1. Objectives
 
@@ -136,7 +136,7 @@ Review globals.sql privately. The password omission option leaves newly created 
 
 [Chapter 042 lab](../labs/042-logical-backups-with-pg_dump-pg_restore-and-pg_dumpall-lab.md) creates two disposable databases on one lab primary, restores a custom archive, checks rows, indexes and identity state, and saves globals for manual review.
 
-**Acceptance:** format selection explained, separate database restore validated, ownership/role considerations documented, restore duration measured, and no source overwrite. **Runtime status:** not executed.
+**Acceptance:** format selection explained, separate database restore validated, ownership/role considerations documented, restore duration measured, and no source overwrite.
 
 ## Official references
 

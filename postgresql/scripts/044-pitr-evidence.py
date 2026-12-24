@@ -32,7 +32,7 @@ def inventory(manifest, source, archive):
     start, end, target = map(lsn, (entry["Start-LSN"], entry["End-LSN"], source["target_lsn"]))
     check(start < end < target <= lsn(source["switch_lsn"]), "Backup must finish before target")
     point = source["point"]
-    check(re.fullmatch(r"ch044_[0-9a-f-]{36}", point)
+    check(re.fullmatch(r"ch044_[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", point)
           and source["markers"] == {"before": point, "after": point}, "Source markers")
     first, last = start // size, (target-1) // size
     check(filename(timeline, last, size) == source["segment"], "Wrong timeline or segment")

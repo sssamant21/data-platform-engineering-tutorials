@@ -41,6 +41,11 @@ class Evidence(unittest.TestCase):
         self.assertEqual(self.audit(), 3)
         api["paused"](self.source, self.copy)
 
+    def test_malformed_point_with_matching_markers(self):
+        point = "ch044_" + "-" * 36
+        self.source.update(point=point, markers={"before": point, "after": point})
+        self.assertRaises(ValueError, self.audit)
+
     def test_gap(self):
         self.files[1].unlink()
         self.assertRaises(ValueError, self.audit)

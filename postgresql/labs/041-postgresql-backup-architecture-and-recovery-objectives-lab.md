@@ -1,6 +1,6 @@
 # Chapter 041 — Backup architecture and recovery objectives lab
 
-**PostgreSQL 18 · Disposable Chapter 004 primary only · Live validation pending**
+**PostgreSQL 18 · Disposable Chapter 004 primary only** · [Partial PostgreSQL 18.7 results and remaining checks](../REVIEW-041-050.md)
 
 ## 1. Reserve the lab
 

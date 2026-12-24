@@ -1,6 +1,6 @@
 # Chapter 048 — Replication Lag, Standby Conflicts and Recovery Operations
 
-**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status:** Static review complete · Live execution pending
+**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status:** [Partial PostgreSQL 18.7 results and remaining checks](../REVIEW-041-050.md)
 
 ## 1. Mission
 
@@ -122,7 +122,7 @@ Track lag by stage (LSN bytes), WAL generation and replay rates, receiver connec
 
 [Chapter 048 lab](../labs/048-replication-lag-standby-conflicts-and-recovery-operations-lab.md) uses a bounded workload and a unique committed probe. Both Chapter 004 standbys must reach the recorded WAL positions and show the expected row presence and subsequent removal in fresh snapshots. The lab does not automate failover, termination or replication reconfiguration.
 
-**Acceptance:** distinguish lag stages; interpret conflict counters; identify a safe intervention and validate catch-up; document primary bloat and data-loss tradeoffs. **Runtime:** pending.
+**Acceptance:** distinguish lag stages; interpret conflict counters; identify a safe intervention and validate catch-up; document primary bloat and data-loss tradeoffs.
 
 ## Official references
 

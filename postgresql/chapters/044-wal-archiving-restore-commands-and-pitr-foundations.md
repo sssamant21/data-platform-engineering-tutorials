@@ -1,6 +1,6 @@
 # Chapter 044 — WAL Archiving, Restore Commands and PITR Foundations
 
-**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status:** Static review complete · Live validation pending
+**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status:** [Partial PostgreSQL 18.7 results and remaining checks](../REVIEW-041-050.md)
 
 ## 1. Mission
 
@@ -134,7 +134,7 @@ For a single-table accidental deletion, restoring a separate cluster and reconci
 
 [Chapter 044 lab](../labs/044-wal-archiving-restore-commands-and-pitr-foundations-lab.md) supplies read-only preflight SQL, a WAL-archive audit checklist, and an isolated PITR exercise. No automated destructive changes to production configuration or PGDATA are included.
 
-**Acceptance:** distinguish base backup from WAL continuity; design safe archive/restore commands; identify recovery targets and timelines; document an isolated restore rehearsal and measured RPO/RTO. **Runtime:** pending.
+**Acceptance:** distinguish base backup from WAL continuity; design safe archive/restore commands; identify recovery targets and timelines; document an isolated restore rehearsal and measured RPO/RTO.
 
 ## Official references
 

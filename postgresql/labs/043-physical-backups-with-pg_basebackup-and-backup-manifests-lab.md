@@ -1,6 +1,6 @@
 # Chapter 043 — Physical backup and manifest verification lab
 
-**Disposable Chapter 004 primary · PostgreSQL 18 · Live validation pending**
+**Disposable Chapter 004 primary · PostgreSQL 18** · [Partial PostgreSQL 18.7 results and remaining checks](../REVIEW-041-050.md)
 
 ## 1. Reserve the cluster
 

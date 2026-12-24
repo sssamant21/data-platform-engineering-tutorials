@@ -36,6 +36,14 @@ class Drill(unittest.TestCase):
                          recovering=True, state="paused", action="pause", replay_lsn="0/200001",
                          markers={"before":p}, orders=rows)
 
+    def test_non_integer_status(self):
+        for phase in ("backup", "verify"):
+            for value in (False, 0.0):
+                with self.subTest(phase=phase, value=value):
+                    self.receipt["steps"][phase]["exit"] = value
+                    self.assertRaises(ValueError, self.audit)
+            self.receipt["steps"][phase]["exit"] = 0
+
     def audit(self):
         return api["audit"](self.raw, self.receipt, self.src, self.archive)
 

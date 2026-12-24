@@ -1,6 +1,6 @@
 # Chapter 046 — Backup monitoring and restore validation lab
 
-**PostgreSQL 18 · Linux with Bash, GNU coreutils and Python 3.11 or later · Live execution pending**
+**PostgreSQL 18 · Linux with Bash, GNU coreutils and Python 3.11 or later** · [Partial PostgreSQL 18.7 results and remaining checks](../REVIEW-041-050.md)
 
 ## 1. Evaluate a stale summary offline
 

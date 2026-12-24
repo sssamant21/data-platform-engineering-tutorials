@@ -31,7 +31,8 @@ def audit(raw, receipt, src, archive):
           and receipt["primary_start"] == src["primary_start"]
           and receipt["wal_ranges"] == manifest["WAL-Ranges"], "Backup or primary mismatch")
     for phase in ("backup", "verify"):
-        check(receipt["steps"][phase]["exit"] == 0, "Incomplete backup verification")
+        status = receipt["steps"][phase]["exit"]
+        check(type(status) is int and status == 0, "Incomplete backup verification")
     entry, = manifest["WAL-Ranges"]
     timeline, size = entry["Timeline"], src["segment_bytes"]
     check(type(timeline) is int and 0 < timeline < 2**32, "Invalid timeline")

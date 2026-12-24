@@ -1,6 +1,6 @@
 # Chapter 046 — Backup Monitoring, Restore Validation and Recovery Automation
 
-**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status:** Static review complete · Live execution pending
+**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status:** [Partial PostgreSQL 18.7 results and remaining checks](../REVIEW-041-050.md)
 
 ## 1. Mission
 
@@ -104,7 +104,7 @@ The [summary checker](../scripts/046-check-evidence.py) evaluates the latest fin
 
 [Chapter 046 lab](../labs/046-backup-monitoring-restore-validation-and-recovery-automation-lab.md) provides read-only monitoring SQL, a sample evidence ledger, a safe local monitoring script and a restore-validation checklist. The Bash collector reports telemetry. The offline checker evaluates the separate ledger summary. Neither performs a restore or changes backup retention.
 
-**Acceptance:** distinguish freshness, integrity and restore success; define actionable SLOs; detect archive risk; produce auditable restore evidence; demonstrate that automation fails closed. **Live PostgreSQL execution remains pending.**
+**Acceptance:** distinguish freshness, integrity and restore success; define actionable SLOs; detect archive risk; produce auditable restore evidence; demonstrate that automation fails closed.
 
 ## Official references
 
