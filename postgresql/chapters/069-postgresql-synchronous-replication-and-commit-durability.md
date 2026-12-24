@@ -1,6 +1,6 @@
 # Chapter 069 — PostgreSQL Synchronous Replication and Commit Durability
 
-**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** Authored; runtime validation pending
+**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** [Partial PostgreSQL 18.7 results and remaining checks](../REVIEW-061-070.md)
 
 ## 1. Mission
 
@@ -130,7 +130,6 @@ Complete [Chapter 069 lab](../labs/069-postgresql-synchronous-replication-and-co
 
 **Acceptance gates:** correct standby selection, verified acknowledgment modes, measured commit latency, observed blocked-commit behavior, documented ambiguous-outcome handling, safe rollback, no production changes, and explicit business signoff on durability/availability policy.
 
-**Runtime validation pending.**
 
 ## References
 

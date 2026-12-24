@@ -1,6 +1,6 @@
 # Chapter 062 — Logical Backups with pg_dump, pg_restore and pg_dumpall Lab
 
-**PostgreSQL 18 · PowerShell and Python 3.11+ · Live execution pending**
+**PostgreSQL 18 · PowerShell and Python 3.11+** · [Partial PostgreSQL 18.7 results and remaining checks](../REVIEW-061-070.md)
 
 Restore one known schema from two archive formats. Require the same data and security behavior on both targets. The [chapter](../chapters/062-postgresql-logical-backups-with-pg-dump-pg-restore-and-pg-dumpall.md) covers full-database, plain SQL and selective recovery separately.
 

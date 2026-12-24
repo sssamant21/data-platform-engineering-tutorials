@@ -1,6 +1,6 @@
 # Chapter 064 — WAL Archiving and PITR Lab
 
-**PostgreSQL 18 · Disposable Linux hosts · Live execution pending**
+**PostgreSQL 18 · Disposable Linux hosts** · [Partial PostgreSQL 18.7 results and remaining checks](../REVIEW-061-070.md)
 
 Recover exactly one of two post-backup changes. Keep the original source available for comparison. The [chapter](../chapters/064-postgresql-wal-archiving-and-point-in-time-recovery.md) explains why both commits and the WAL around them matter.
 

@@ -50,7 +50,7 @@ def review(stream, timing, run, rpo, rto, window):
             and timing["run_id"]==run,"Wrong timing record")
     incident,through,first,target,start,second = [timestamp(timing[k]) for k in TIMES]
     require(first<target<start<=second<=incident,"Invalid historical recovery boundary")
-    require(through<=incident,"Recovery point after incident")
+    require(second<=through<=incident,"Verified point must cover the second acknowledgment and precede or equal the incident")
     gap=incident-through
     require(gap<=timedelta(seconds=rpo),"Recovery point objective missed")
     require(all(type(timing[k]) is int and timing[k]>=0 for k in CLOCKS),"Invalid monotonic clock")

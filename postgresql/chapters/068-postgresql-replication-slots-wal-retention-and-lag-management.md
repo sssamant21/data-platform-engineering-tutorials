@@ -1,6 +1,6 @@
 # Chapter 068 — PostgreSQL Replication Slots, WAL Retention and Lag Management
 
-**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** Authored; runtime validation pending
+**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** [Partial PostgreSQL 18.7 results and remaining checks](../REVIEW-061-070.md)
 
 ## 1. Mission
 
@@ -129,7 +129,7 @@ Monitor pg_wal disk utilization, WAL bytes/sec, slot retained bytes, slot age/in
 
 Use [Chapter 068 lab](../labs/068-postgresql-replication-slots-wal-retention-and-lag-management-lab.md), [inspection SQL](../labs/sql/068-slot-and-lag-inspect.sql) and [WAL budget worksheet](../labs/monitoring/068-wal-capacity-worksheet.csv). The lab creates a disposable physical slot, observes retained WAL under bounded writes, checks consumer ownership and performs a dry-run recovery decision. A temporary slot expires when its dedicated session exits. The lab does not simulate a disconnected persistent consumer.
 
-**Acceptance:** correct slot/consumer mapping, WAL retention calculation, alerts and recovery decision documented, no production WAL removed, consumer impact evaluated. Runtime pending.
+**Acceptance:** correct slot/consumer mapping, WAL retention calculation, alerts and recovery decision documented, no production WAL removed, consumer impact evaluated.
 
 ## References
 

@@ -71,6 +71,10 @@ class Review(unittest.TestCase):
     def test_wrong_timing_run(self): self.reject(run_id="old")
     def test_no_offset(self): self.reject(incident_utc="2026-12-23T10:00:00")
     def test_gap(self): self.reject(verified_through_utc="2026-12-23T09:54:59.999999Z")
+    def test_first_marker_alone_is_insufficient(self):
+        # The gap meets the five-minute objective, but the second write is missing.
+        self.reject(second_ack="2026-12-23T09:55:01Z")
+
     def test_future(self): self.reject(verified_through_utc="2026-12-23T10:00:01Z")
     def test_early_target(self): self.reject(target_utc=self.t["first_ack"])
     def test_late_target(self): self.reject(target_utc=self.t["second_start"])

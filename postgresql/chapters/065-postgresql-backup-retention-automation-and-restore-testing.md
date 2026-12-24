@@ -1,6 +1,6 @@
 # Chapter 065 — PostgreSQL Backup Retention, Automation and Restore Testing
 
-**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** Static review complete · Live execution pending
+**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** [Partial PostgreSQL 18.7 results and remaining checks](../REVIEW-061-070.md)
 
 ## 1. Mission
 
@@ -102,7 +102,7 @@ See [Chapter 065 lab](../labs/065-postgresql-backup-retention-automation-and-res
 
 ## 11. Acceptance
 
-Require a versioned backup policy, inventory, tested artifact, verified offsite copy, WAL dependency analysis, protected keys, timed isolated restore within RTO, achieved RPO, a non-destructive retention dry run and an on-call alert response. **Runtime pending; no recovery acceptance claimed.**
+Require a versioned backup policy, inventory, tested artifact, verified offsite copy, WAL dependency analysis, protected keys, timed isolated restore within RTO, achieved RPO, a non-destructive retention dry run and an on-call alert response. Full recovery acceptance remains open.
 
 ## Official references
 

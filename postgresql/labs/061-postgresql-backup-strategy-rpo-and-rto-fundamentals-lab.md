@@ -1,6 +1,6 @@
 # Chapter 061 — Backup Strategy, RPO and RTO Fundamentals Lab
 
-**PostgreSQL 18 · Isolated logical restore · Live execution pending**
+**PostgreSQL 18 · Isolated logical restore** · [Partial PostgreSQL 18.7 results and remaining checks](../REVIEW-061-070.md)
 
 Use [Chapter 061](../chapters/061-postgresql-backup-strategy-rpo-and-rto-fundamentals.md) to distinguish a logical snapshot from a complete service recovery. The experiment asks which rows remain after restoring a dump taken before a third write.
 

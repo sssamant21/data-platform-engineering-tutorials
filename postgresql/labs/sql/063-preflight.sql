@@ -19,7 +19,7 @@ SELECT current_setting('max_wal_senders')::int - (SELECT count(*) FROM pg_stat_r
  current_setting('max_replication_slots')::int - (SELECT count(*) FROM pg_replication_slots)
  AS estimated_free_slots;
 -- Fixed disposable profile. The estimates do not reserve capacity.
-SELECT 1 / CASE WHEN system_identifier::text=:'expected_id'
+SELECT coalesce(system_identifier::text=:'expected_id'
  AND current_setting('server_version_num')::int / 10000=18 AND NOT pg_is_in_recovery()
  AND current_setting('wal_level') IN ('replica','logical')
  AND current_setting('full_page_writes')='on'
@@ -29,6 +29,10 @@ SELECT 1 / CASE WHEN system_identifier::text=:'expected_id'
  AND NOT EXISTS (SELECT FROM pg_tablespace WHERE spcname NOT IN ('pg_default','pg_global'))
  AND current_setting('max_wal_senders')::int >= (SELECT count(*)+2 FROM pg_stat_replication)
  AND current_setting('max_replication_slots')::int > (SELECT count(*) FROM pg_replication_slots)
- THEN 1 ELSE 0 END AS eligible \gset
+ ,false) AS eligible FROM pg_control_system() \gset
+\if :eligible
+\else
+DO $$ BEGIN RAISE EXCEPTION 'Chapter 063 preflight failed. Check source identity, TLS, replication role, tablespaces and capacity.'; END $$;
+\endif
 ROLLBACK;
 SELECT 'preflight-ok';

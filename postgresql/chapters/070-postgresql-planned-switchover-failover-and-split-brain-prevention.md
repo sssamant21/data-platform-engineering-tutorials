@@ -1,6 +1,6 @@
 # Chapter 070 — PostgreSQL Planned Switchover, Failover and Split-Brain Prevention
 
-**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** Authored; runtime validation pending
+**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** [Partial PostgreSQL 18.7 results and remaining checks](../REVIEW-061-070.md)
 
 ## 1. Mission
 
@@ -143,7 +143,6 @@ Use one observer clock for interruption and recovery. If writes stop at 10:00:00
 
 **PASS** requires: old primary fenced before new writes, exactly one writable primary, documented promotion authority, verified endpoint switch, test transaction correctness, no unexplained WAL/timeline divergence, measured RPO/RTO, restored redundancy and successful rollback/rejoin rehearsal. If the lab lacks a real fencing/DCS implementation, mark automated failover and fencing **NOT VERIFIED**, not PASS.
 
-**Runtime validation pending.**
 
 ## References
 

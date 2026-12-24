@@ -1,6 +1,6 @@
 # Chapter 069 — Synchronous Replication and Commit Durability Lab
 
-**PostgreSQL 18 · Disposable primary and two direct physical standbys · Runtime pending**
+**PostgreSQL 18 · Disposable primary and two direct physical standbys** · [Partial PostgreSQL 18.7 results and remaining checks](../REVIEW-061-070.md)
 
 ## 1. Establish an independent recovery path
 

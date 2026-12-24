@@ -1,6 +1,6 @@
 # Chapter 070 — Planned Switchover, Failover and Split-Brain Prevention Lab
 
-**PostgreSQL 18 · Isolated HA environment · Runtime pending**
+**PostgreSQL 18 · Isolated HA environment** · [Partial PostgreSQL 18.7 results and remaining checks](../REVIEW-061-070.md)
 
 ## 1. Decide whether the drill can run
 
@@ -71,6 +71,5 @@ Before promotion, abort only with controller confirmation that A remains sole le
 
 Complete the [scorecard](acceptance/070-ha-failover-scorecard.csv) with evidence references and owners. Record separate results for each scenario. Missing proof leaves the affected gate unverified. A comparison result alone cannot certify fencing, RPO or overall readiness.
 
-**Runtime pending.**
 
 [Return to Chapter 070](../chapters/070-postgresql-planned-switchover-failover-and-split-brain-prevention.md) · [Course index](../README.md)

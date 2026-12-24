@@ -1,6 +1,6 @@
 # Chapter 067 — PostgreSQL Streaming Replication and High Availability Architecture
 
-**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** Authored; runtime validation pending
+**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** [Partial PostgreSQL 18.7 results and remaining checks](../REVIEW-061-070.md)
 
 ## 1. Mission
 
@@ -131,7 +131,7 @@ Do not issue pg_promote() against a live production standby solely because the p
 
 See [Chapter 067 lab](../labs/067-postgresql-streaming-replication-and-high-availability-architecture-lab.md) and [replication inspection SQL](../labs/sql/067-replication-inspect.sql). The lab creates a disposable primary/standby, validates replay, observes lag and documents failover safety without promoting a live production server.
 
-**Acceptance:** standby in recovery, primary sees streaming sender, WAL receive/replay progress, test data appears on standby, WAL budget and slot policy are recorded and HA/fencing responsibilities are documented. Runtime validation pending.
+**Acceptance:** standby in recovery, primary sees streaming sender, WAL receive/replay progress, test data appears on standby, WAL budget and slot policy are recorded and HA/fencing responsibilities are documented.
 
 ## References
 

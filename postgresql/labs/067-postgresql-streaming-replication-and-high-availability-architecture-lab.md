@@ -1,6 +1,6 @@
 # Chapter 067 — Streaming Replication and HA Architecture Lab
 
-**PostgreSQL 18 · Isolated lab only · Runtime pending**
+**PostgreSQL 18 · Isolated lab only** · [Partial PostgreSQL 18.7 results and remaining checks](../REVIEW-061-070.md)
 
 ## 1. Safety and prerequisites
 
@@ -82,6 +82,5 @@ Document the required DCS/quorum, fencing, promotion, routing, old-primary rejoi
 
 The backup's temporary slot ends with the backup. Check the gap before startup against available WAL and rebuild from a new backup if required WAL is missing. Record all evidence before retiring both disposable hosts through the lab provisioning system.
 
-**Runtime:** pending.
 
 [Return to Chapter 067](../chapters/067-postgresql-streaming-replication-and-high-availability-architecture.md) · [Course index](../README.md)

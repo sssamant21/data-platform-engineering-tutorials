@@ -1,6 +1,6 @@
 # Chapter 066 — Backup and Disaster Recovery Acceptance Lab
 
-**PostgreSQL 18 · Isolated Linux lab · Live acceptance pending**
+**PostgreSQL 18 · Isolated Linux lab** · [Partial PostgreSQL 18.7 results and remaining checks](../REVIEW-061-070.md)
 
 Use the [chapter](../chapters/066-postgresql-backup-and-disaster-recovery-acceptance-lab.md) and a private copy of the [12-gate scorecard](acceptance/066-dr-acceptance-scorecard.csv). Every gate is mandatory. Treat regional failover separately. Never perform these injections on production, shared archives or the sole recovery copy.
 
@@ -64,6 +64,14 @@ psql -X -w -v ON_ERROR_STOP=1 -d 'service=ch066_clone' -v expected_id="${SOURCE_
 The [paused assertions](sql/066-paused.sql) require the run marker, first event and original payload, with no second event. Record the replay position and compare the logs with the archived timeline. Keep this clone read-only and stop it after evidence collection.
 
 For DR11 use a different verified copy. Use the separately recorded safe_target_utc between second_ack and incident_utc. Verify that the logs and restored state actually establish this boundary before using it for verified_through_utc. If timestamp resolution is insufficient, use independently verified transaction or WAL evidence. Require both markers and the reference row, plus journal reconciliation. Record the latest verified safe point separately. A later replay that reproduces the deletion is unsuitable for service. Never reuse the historical assertion script for this different expected state.
+
+After stopping the historical copy, configure the second copy with the later target and repeat the endpoint and log checks. Set SAFE_TARGET_UTC, SECOND_ACK and INCIDENT_UTC from the same incident record. Run the [later boundary check](sql/066-safe.sql) on that paused copy.
+
+~~~bash
+psql -X -w -v ON_ERROR_STOP=1 -d 'service=ch066_clone' -v expected_id="${SOURCE_ID:?required}" -v run_id="${RUN_ID:?required}" -v timeline="${TIMELINE:?required}" -v target_utc="${SAFE_TARGET_UTC:?required}" -v second_ack="${SECOND_ACK:?required}" -v incident_utc="${INCIDENT_UTC:?required}" -f postgresql/labs/sql/066-safe.sql
+~~~
+
+The second marker’s stored description says “must be absent” because it describes the earlier exercise. At the later target that row must be present. An intact reference row demonstrates that the subsequent deletion has not replayed. A paused copy cannot establish service recovery time.
 
 ## 5. Complete the remaining gates
 
