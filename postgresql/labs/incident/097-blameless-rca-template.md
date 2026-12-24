@@ -15,12 +15,16 @@
 | | | | |
 
 ## Technical analysis
+- Baseline and retest run IDs:
+- Blocker and waiter identity, timing and SQLSTATE:
+- Committed balances before and after each run:
 - Confirmed trigger:
 - Failure mechanism:
 - Contributing technical/system conditions:
 - Detection and escalation gaps:
 - Mitigation and why it worked:
-- Alternative hypotheses considered:
+- Single changed variable and controls held constant:
+- Alternative hypotheses and evidence for or against each:
 - Unknowns and limitations:
 - Data integrity/recovery checks:
 
@@ -30,7 +34,7 @@
 - Organizational/systemic improvements:
 
 ## Corrective actions
-Link to `097-corrective-action-tracker.csv`. Every action requires owner, due date, acceptance test, evidence and reviewer.
+Use the [corrective action tracker](097-corrective-action-tracker.csv). Every action requires owner, due date, acceptance test, evidence and reviewer.
 
 ## Signoff
 - DBRE reviewer:

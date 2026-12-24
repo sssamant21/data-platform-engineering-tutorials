@@ -1,6 +1,6 @@
 # Chapter 097 — PostgreSQL Production Incident Simulation, Root Cause Analysis and Corrective Actions
 
-**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** Authored; runtime validation pending
+**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** PostgreSQL 18.7 lock drill verified. Application and incident command acceptance pending.
 
 ## 1. Mission
 
@@ -12,17 +12,14 @@ Rehearse a complete production-style PostgreSQL incident, from alert to applicat
 
 A transaction holds a row lock while a second application transaction attempts to update the same record. Waiting requests accumulate, client pools saturate, and p95/p99 latency and errors rise. This is a **simulated hypothesis** until supported by SQL and application evidence. The initiating long transaction is not automatically the root cause; missing transaction timeouts, retry storms, pool sizing, weak alerting and workflow design may contribute.
 
-```text
-Long transaction -> blocked writes -> request queue -> pool pressure
-                                              |
-                                     p99 latency + errors
-                                              |
-                                 alert -> incident command
-                                              |
-                         diagnose -> bounded mitigation -> verify
-                                              |
-                             RCA -> COA -> retest -> signoff
-```
+| Claim | Evidence needed |
+|---|---|
+| B waited for A | Timestamped blocker relationship and lock wait |
+| B reached its lock timeout | Client error message, SQLSTATE and elapsed time |
+| The pool saturated | Pool utilization, queue depth and connection acquisition delay |
+| Customers experienced timeouts | Correlated request traces, eligible request count and observed failures |
+
+The database drill covers the first two claims. Treat the remaining claims as hypotheses until the corresponding telemetry is available.
 
 ## 3. Learning outcomes
 
@@ -41,35 +38,11 @@ Assign incident commander, DBRE lead, SRE/application lead, communications owner
 
 ## 5. Reproducible lab design
 
-Use PostgreSQL 18 and two `psql` sessions connected to a **disposable** database. Create an isolated test table:
+Use the [three-session exercise](../labs/097-postgresql-production-incident-simulation-root-cause-analysis-and-corrective-actions-lab.md) on a fresh disposable PostgreSQL 18 writer. A holds an uncommitted update, B attempts a conflicting update with a ten-second lock timeout, and C observes both sessions. A remains connected while the team changes one factor in the retest, the duration of its open transaction.
 
-```sql
-CREATE SCHEMA IF NOT EXISTS incident097;
-CREATE TABLE IF NOT EXISTS incident097.accounts (
-  id bigint PRIMARY KEY,
-  balance numeric(12,2) NOT NULL
-);
-INSERT INTO incident097.accounts(id,balance)
-VALUES (1,100.00) ON CONFLICT (id) DO NOTHING;
-```
+A row update commonly waits on the transaction ID of the current holder. Look for a Lock wait and confirm A appears in the blocker list for B. A missing tuple lock in pg_locks does not rule out row contention. Lock records and session counts measure different things. The report groups cluster-wide lock records separately from clients in the current database.
 
-Session A:
-
-```sql
-BEGIN;
-UPDATE incident097.accounts SET balance=balance+1 WHERE id=1;
--- Keep the transaction open temporarily in the disposable lab.
-```
-
-Session B:
-
-```sql
-SET lock_timeout='5s';
-UPDATE incident097.accounts SET balance=balance+2 WHERE id=1;
--- Expect lock timeout while A holds the row lock.
-```
-
-Session C runs [097 read-only diagnostic SQL](../labs/sql/097-incident-rca-inspect.sql) while B waits. Record PID, blocker, wait event, query age, transaction age, timestamp and application impact. In Session A, use `ROLLBACK` to release the test lock; verify B's outcome and that a new test write succeeds. Never terminate unknown production sessions.
+When A is idle in transaction, query_start describes the last statement. Use transaction age and state age to understand the open transaction. The report displays query age only for active statements. It limits the sample to 60 rows and calls pg_blocking_pids only for lock waiters. Restricted visibility, rapid state changes and sampling limits can hide relationships. Record uncertainty and avoid tight polling.
 
 ## 6. Detection and diagnosis workflow
 
@@ -97,11 +70,17 @@ Separate:
 
 Use counterfactual checks: would the incident still occur if the long transaction ended promptly, or if pool retries were bounded? Do not attribute human fault without evidence.
 
+### Worked finding
+
+In the controlled run, B waited for A's transaction and returned a lock timeout. When A rolled back before B started, the same B statement succeeded. The experiment supports an open transaction as the immediate blocking mechanism. It does not establish why a real application would leave that transaction open. To test a suspected external API call inside a transaction, compare trace spans with transaction boundaries and replay the same request with the external call outside the transaction, preserving business consistency.
+
+A lock timeout limits each acquisition attempt. A statement timeout bounds the statement. An idle-in-transaction timeout disconnects a session waiting for a client command within a transaction. It cannot bound an actively running statement.
+
 ## 8. Corrective and preventive actions
 
 | Action type | Example | Acceptance test |
 |---|---|---|
-| Prevention | Bound transaction lifetime with approved `idle_in_transaction_session_timeout` policy | Long idle transactions terminated in disposable test without application regression |
+| Prevention | Limit idle time inside transactions with an approved `idle_in_transaction_session_timeout` policy | Long idle transactions terminated in disposable test without application regression |
 | Prevention | Shorten transaction scope in application code | No sustained blocker under peak workload |
 | Protection | Bounded pool sizes and retry jitter | No cascading retry storm in load test |
 | Detection | Alert on blocked critical transactions and app p99 | Alert fires within policy and pages correct owner |
@@ -113,6 +92,8 @@ Avoid deploying timeouts blindly: they can abort legitimate work. Validate with 
 ## 9. RCA evidence and publication
 
 Use [RCA template](../labs/incident/097-blameless-rca-template.md), [incident event timeline](../labs/incident/097-incident-simulation-timeline.csv) and [COA tracker](../labs/incident/097-corrective-action-tracker.csv). Preserve original evidence, anonymize SQL samples and customer details, and explicitly label simulated values.
+
+A corrective action is ready for closure only when its baseline, changed behavior, acceptance threshold, rollback plan, retest result and independent review are recorded. A shorter timeout can reduce wait duration while increasing failed requests. Compare successful business operations and retry volume before claiming improvement.
 
 ## 10. Acceptance gates
 
@@ -129,6 +110,10 @@ Use [RCA template](../labs/incident/097-blameless-rca-template.md), [incident ev
 Use [097 scorecard](../labs/acceptance/097-incident-rca-scorecard.csv). An authored RCA without an executed drill is **NOT VERIFIED**.
 
 ## 11. References
+
+- https://www.postgresql.org/docs/18/functions-info.html
+- https://www.postgresql.org/docs/18/view-pg-locks.html
+- https://www.postgresql.org/docs/18/errcodes-appendix.html
 
 - https://www.postgresql.org/docs/18/monitoring-stats.html
 - https://www.postgresql.org/docs/18/explicit-locking.html
