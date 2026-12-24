@@ -1,8 +1,10 @@
-# Chapter 56 --- Redis Enterprise Search & Query Architecture, Indexing & Operations
+# Chapter 56 — Redis Enterprise Search & Query Architecture, Indexing & Operations
 
-**Status:** Canonical\
+[← Previous · 55](55-redis-enterprise-redisjson-data-modeling-document-engineering.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 57 →](57-redis-enterprise-vector-search-embeddings-semantic-retrieval-engineering.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 10 --- Migration, Data Services & Advanced Capabilities\
+**Part:** Part 10 — Migration, Data Services & Advanced Capabilities\
 **Level:** Advanced → Production Search Engineering\
 **Audience:** Developers, SREs, DBREs, Platform Engineers, Redis
 Administrators, Application Architects\
@@ -53,41 +55,27 @@ schema ownership
 
 By the end of this chapter, you should be able to:
 
--   explain Redis Search architecture;
--   choose HASH or JSON source models;
--   design key prefixes;
--   create search schemas;
--   choose TEXT, TAG, NUMERIC, and GEO fields;
--   write representative queries;
--   design sorting and pagination;
--   understand indexing/write amplification;
--   estimate index memory;
--   benchmark indexed workloads;
--   manage index lifecycle;
--   plan schema changes and rebuilds;
--   troubleshoot missing or slow results;
--   instrument Search;
+-   explain Redis Search architecture.
+-   choose HASH or JSON source models.
+-   design key prefixes.
+-   create search schemas.
+-   choose TEXT, TAG, NUMERIC, and GEO fields.
+-   write representative queries.
+-   design sorting and pagination.
+-   understand indexing/write amplification.
+-   estimate index memory.
+-   benchmark indexed workloads.
+-   manage index lifecycle.
+-   plan schema changes and rebuilds.
+-   troubleshoot missing or slow results.
+-   instrument Search.
 -   define production runbooks and acceptance criteria.
 
 ------------------------------------------------------------------------
 
 # 2. Core Production Principle
 
-Do not index fields because they exist.
-
-Index fields because a real application query requires them.
-
-A good Search design begins with:
-
-``` text
-query requirements
-```
-
-not:
-
-``` text
-document fields
-```
+Start with a query the application must answer. For a catalog, ask which active electronics fall within a price range and which fields the caller needs. Index only the fields needed for retrieval, filtering and ordering.
 
 ------------------------------------------------------------------------
 
@@ -95,22 +83,9 @@ document fields
 
 ## 3. Logical Model
 
-``` text
-Redis key
-   |
-HASH or JSON
-   |
-index definition
-   |
-indexed fields
-   |
-query
-   |
-results
-```
+A prefix and source type select candidate keys. The schema tells Redis which values to extract. A text index maps terms to document IDs. Tag and numeric indexes support filters. Search combines matching IDs, orders results and retrieves requested fields from the source documents.
 
-The source object and the index are related but operationally distinct
-concerns.
+On a distributed Redis Software database, a coordinator can send work to several shards and merge local results. A slow shard can delay the entire request. Compare client latency with per-shard CPU, document distribution and memory before scaling.
 
 ------------------------------------------------------------------------
 
@@ -138,24 +113,7 @@ application metadata discovery
 
 ## 5. Avoid Unnecessary Indexing
 
-If access is always:
-
-``` text
-GET exact-key
-```
-
-a secondary Search index may add cost without benefit.
-
-Similarly, Redis Search is not automatically a replacement for every:
-
-``` text
-relational query
-analytics engine
-data warehouse
-full enterprise search platform
-```
-
-Choose based on workload.
+For an exact key, use the command appropriate to its type, such as `GET` for a string, `HGET` for one hash field or `JSON.GET` for a JSON path. Compare those costs with maintaining an index. Evaluate joins and long analytical scans separately.
 
 ------------------------------------------------------------------------
 
@@ -216,19 +174,16 @@ This helps prevent accidental indexing of unrelated keys.
 
 ## 9. Safety
 
-Use:
+Use an exclusive, disposable database with synthetic data. Match the cluster and database IDs, endpoint and port against the lab inventory. Confirm Search with dialect 2, plus JSON support for sections 30–32. Record server and client versions. Skip unsupported exercises and mark them pending.
 
-``` text
-tutorial:chapter56:product:<id>
-```
+Enter one line at a time in an authenticated interactive redis-cli session with TLS, trusted CA and hostname verification. Use the approved secret prompt and client certificate if required. Separate index administration, fixture writes and read-only queries. Keep credentials out of transcripts.
 
-Use a dedicated lab index name such as:
+Reserve both prefixes `tutorial:chapter56:product:` and `tutorial:chapter56:jsonproduct:` with exclusive access. Verify an empty database and check the index and alias inventory before writing. Both names below must be unused.
 
-``` text
-idx:tutorial:chapter56:product
-```
+- `idx:tutorial:chapter56:product`
+- `idx:tutorial:chapter56:jsonproduct`
 
-Never point a lab index at broad production prefixes.
+Record each successful create and its expected contents in the run log. Stop on permission errors, unexpected replies, competing writers or existing objects. HSET can overwrite existing fields. A prefix alone provides no access control.
 
 ------------------------------------------------------------------------
 
@@ -254,15 +209,13 @@ This directly informs the index schema.
 
 ## 11. Example
 
-  Field      Query Requirement   Candidate Type
-  ---------- ------------------- ----------------
-  name       full-text search    TEXT
-  category   exact/filter        TAG
-  status     exact/filter        TAG
-  price      range/sort          NUMERIC
-  location   radius              GEO
-
-Use exact capabilities supported by the deployed version.
+| Field | Query requirement | Type |
+| --- | --- | --- |
+| name | Word search | TEXT |
+| category | Category filter | TAG |
+| status | Availability filter | TAG |
+| price | Range and ordering | NUMERIC SORTABLE |
+| location | Optional radius filter outside this fixture | GEO |
 
 ------------------------------------------------------------------------
 
@@ -299,6 +252,8 @@ north-america
 Do not use TEXT when exact categorical filtering is the real
 requirement.
 
+TAG matching is case-insensitive by default. Use `CASESENSITIVE` when required. HASH tags split on commas by default. A JSON string containing a comma stays one tag unless a separator is configured. For multiple JSON tags, consider indexing an array with `$.categories[*] AS category TAG`.
+
 ------------------------------------------------------------------------
 
 # Part 11 --- NUMERIC Fields
@@ -323,10 +278,7 @@ score
 
 ## 15. Purpose
 
-GEO supports location-based query use cases where available and
-appropriate.
-
-Validate coordinate format and application semantics.
+Store longitude before latitude, for example `-73.99,40.73`. With a `location GEO` field, `@location:[-73.99 40.73 5 km]` selects points within five kilometers. Test a known point inside and outside the radius. The product fixture omits location.
 
 ------------------------------------------------------------------------
 
@@ -360,25 +312,15 @@ price
 
 ## 18. Create
 
-``` bash
-redis-cli HSET tutorial:chapter56:product:1001 \
-  name "Wireless Headphones" \
-  category "electronics" \
-  status "active" \
-  price "199.99"
+```redis
+HSET tutorial:chapter56:product:1001 name "Wireless Headphones" category "electronics" status "active" price "199.99"
 
-redis-cli HSET tutorial:chapter56:product:1002 \
-  name "Mechanical Keyboard" \
-  category "electronics" \
-  status "active" \
-  price "129.99"
+HSET tutorial:chapter56:product:1002 name "Mechanical Keyboard" category "electronics" status "active" price "129.99"
 
-redis-cli HSET tutorial:chapter56:product:1003 \
-  name "Standing Desk" \
-  category "office" \
-  status "inactive" \
-  price "499.99"
+HSET tutorial:chapter56:product:1003 name "Standing Desk" category "office" status "inactive" price "499.99"
 ```
+
+Expect four newly added fields per key. Stop on any other reply. The ID suffixes below refer to these three hashes.
 
 ------------------------------------------------------------------------
 
@@ -388,15 +330,8 @@ redis-cli HSET tutorial:chapter56:product:1003 \
 
 A representative command may look like:
 
-``` bash
-redis-cli FT.CREATE idx:tutorial:chapter56:product \
-  ON HASH \
-  PREFIX 1 "tutorial:chapter56:product:" \
-  SCHEMA \
-  name TEXT \
-  category TAG \
-  status TAG \
-  price NUMERIC SORTABLE
+```redis
+FT.CREATE idx:tutorial:chapter56:product ON HASH PREFIX 1 "tutorial:chapter56:product:" SCHEMA name TEXT category TAG status TAG price NUMERIC SORTABLE
 ```
 
 Validate syntax against the exact deployed Redis Search version.
@@ -407,20 +342,11 @@ Validate syntax against the exact deployed Redis Search version.
 
 ## 20. FT.INFO
 
-Use the supported index information command:
-
-``` bash
-redis-cli FT.INFO idx:tutorial:chapter56:product
+```redis
+FT.INFO idx:tutorial:chapter56:product
 ```
 
-Inspect:
-
-``` text
-document count
-field/schema information
-index size/memory indicators
-indexing status/errors where exposed
-```
+Check the HASH type, exact prefix and all four schema fields. Existing matches are scanned in the background by default. Poll at a bounded interval, for example every two seconds for up to one minute in this small lab. Require `indexing` equal to 0, `percent_indexed` equal to 1 where reported, `num_docs` equal to 3 and zero indexing failures. Inspect index and field errors using the deployed reply format. Stop on timeout or discrepancies. Verify IDs as well as counts.
 
 ------------------------------------------------------------------------
 
@@ -428,11 +354,11 @@ indexing status/errors where exposed
 
 ## 21. Example
 
-``` bash
-redis-cli FT.SEARCH idx:tutorial:chapter56:product 'headphones'
+```redis
+FT.SEARCH idx:tutorial:chapter56:product "@name:headphones" NOCONTENT LIMIT 0 10 DIALECT 2
 ```
 
-Validate expected product.
+Expect only 1001. `NOCONTENT` returns document IDs without their fields.
 
 ------------------------------------------------------------------------
 
@@ -440,11 +366,11 @@ Validate expected product.
 
 ## 22. Example
 
-``` bash
-redis-cli FT.SEARCH idx:tutorial:chapter56:product '@category:{electronics}'
+```redis
+FT.SEARCH idx:tutorial:chapter56:product "@category:{electronics}" NOCONTENT LIMIT 0 10 DIALECT 2
 ```
 
-TAG escaping rules matter for special characters.
+Expect 1001 and 1002 in either order.
 
 ------------------------------------------------------------------------
 
@@ -452,10 +378,11 @@ TAG escaping rules matter for special characters.
 
 ## 23. Example
 
-``` bash
-redis-cli FT.SEARCH idx:tutorial:chapter56:product \
-'@category:{electronics} @status:{active}'
+```redis
+FT.SEARCH idx:tutorial:chapter56:product "@category:{electronics} @status:{active}" NOCONTENT LIMIT 0 10 DIALECT 2
 ```
+
+Whitespace combines these filters with AND. Expect 1001 and 1002. Repeat with `inactive` and expect zero matches.
 
 ------------------------------------------------------------------------
 
@@ -463,19 +390,11 @@ redis-cli FT.SEARCH idx:tutorial:chapter56:product \
 
 ## 24. Example
 
-``` bash
-redis-cli FT.SEARCH idx:tutorial:chapter56:product \
-'@price:[100 250]'
+```redis
+FT.SEARCH idx:tutorial:chapter56:product "@price:[100 250]" NOCONTENT LIMIT 0 10 DIALECT 2
 ```
 
-Expected:
-
-``` text
-Keyboard
-Headphones
-```
-
-based on the lab data.
+Both bounds are inclusive. Expect the set {1001, 1002}. This query makes no ordering guarantee.
 
 ------------------------------------------------------------------------
 
@@ -483,13 +402,11 @@ based on the lab data.
 
 ## 25. Example
 
-``` bash
-redis-cli FT.SEARCH idx:tutorial:chapter56:product \
-'@category:{electronics}' \
-SORTBY price ASC
+```redis
+FT.SEARCH idx:tutorial:chapter56:product "@category:{electronics}" RETURN 2 name price SORTBY price ASC LIMIT 0 10 DIALECT 2
 ```
 
-Only rely on sorting behavior supported by the defined schema/version.
+Expect Mechanical Keyboard (129.99) followed by Wireless Headphones (199.99).
 
 ------------------------------------------------------------------------
 
@@ -497,15 +414,11 @@ Only rely on sorting behavior supported by the defined schema/version.
 
 ## 26. Bound Results
 
-Use bounded result windows.
-
-Example:
-
-``` bash
-redis-cli FT.SEARCH idx:tutorial:chapter56:product '*' LIMIT 0 10
+```redis
+FT.SEARCH idx:tutorial:chapter56:product "*" NOCONTENT SORTBY price ASC LIMIT 0 2 DIALECT 2
 ```
 
-Do not request enormous result sets casually.
+Expect 1002 then 1001. Change to `LIMIT 2 2` for the remaining 1003. The first argument is the zero-based offset. The second caps returned rows. A small response can still require substantial work.
 
 ------------------------------------------------------------------------
 
@@ -520,16 +433,19 @@ Design UI/API pagination intentionally.
 
 Benchmark realistic page depths.
 
+Prices are unique only in this fixture. Use a unique sortable key for deterministic paging on a static dataset or implement an explicit tie-breaker in a supported multi-field ordering strategy. Concurrent changes can still move rows between requests. Offset pages provide no snapshot.
+
 ------------------------------------------------------------------------
 
 # Part 25 --- Count-Only Queries
 
 ## 28. Where Supported
 
-If only a count is required, use supported query options that avoid
-returning unnecessary documents.
+```redis
+FT.SEARCH idx:tutorial:chapter56:product "@status:{active}" LIMIT 0 0 DIALECT 2
+```
 
-Validate exact syntax/version.
+Expect a count of two with no documents. Counting a broad match can still be expensive.
 
 ------------------------------------------------------------------------
 
@@ -547,17 +463,18 @@ client parsing
 response memory
 ```
 
+In section 25, `RETURN 2 name price` projects two fields per result. The document ID is separate. Verify that category and status are absent from the returned fields.
+
 ------------------------------------------------------------------------
 
 # Part 27 --- JSON Lab Data
 
 ## 30. Example
 
-If RedisJSON and Search integration are available:
+If JSON is supported, create the document only if absent. Require `OK` before continuing.
 
-``` bash
-redis-cli JSON.SET tutorial:chapter56:jsonproduct:2001 '$' \
-'{"name":"Running Shoes","category":"sports","status":"active","price":89.99}'
+```redis
+JSON.SET tutorial:chapter56:jsonproduct:2001 $ '{"name":"Running Shoes","category":"sports","status":"active","price":89.99}' NX
 ```
 
 ------------------------------------------------------------------------
@@ -566,19 +483,18 @@ redis-cli JSON.SET tutorial:chapter56:jsonproduct:2001 '$' \
 
 ## 31. Concept
 
-A JSON index maps JSONPath expressions to Search field aliases.
-
-Example structure:
-
-``` text
-$.name      -> name
-$.category  -> category
-$.status    -> status
-$.price     -> price
+```redis
+FT.CREATE idx:tutorial:chapter56:jsonproduct ON JSON PREFIX 1 tutorial:chapter56:jsonproduct: SCHEMA $.name AS name TEXT $.category AS category TAG $.status AS status TAG $.price AS price NUMERIC SORTABLE
+FT.INFO idx:tutorial:chapter56:jsonproduct
 ```
 
-Use exact `FT.CREATE ... ON JSON` syntax from the deployed product
-documentation.
+Apply section 20’s readiness checks with type JSON, the JSON prefix, the four paths and one document. Query by the aliases assigned with `AS`.
+
+```redis
+FT.SEARCH idx:tutorial:chapter56:jsonproduct "@category:{sports} @price:[80 90]" NOCONTENT LIMIT 0 10 DIALECT 2
+```
+
+Expect only `tutorial:chapter56:jsonproduct:2001`. Verify the HASH index still has three documents.
 
 ------------------------------------------------------------------------
 
@@ -768,18 +684,13 @@ explicit.
 
 ## 42. Do Not Concatenate Unsafely
 
-User input should not be blindly inserted into query syntax.
+Keep the query grammar, fields and ordering in application code. Validate finite numeric bounds in the same units as the schema and reject reversed ranges. Pass values as separate command arguments. Single quotes here preserve the parameter names in the interactive console.
 
-Use:
-
-``` text
-validation
-escaping
-parameterization where supported
-query-building library
+```redis
+FT.SEARCH idx:tutorial:chapter56:product '@price:[$lo $hi]' NOCONTENT LIMIT 0 10 PARAMS 4 lo 100 hi 250 DIALECT 2
 ```
 
-according to the selected client/version.
+`PARAMS 4` counts the two names and their two values. Expect the same IDs as section 24. Allowlist categorical values and apply context-specific escaping for free text. Derive tenant scope from authenticated identity and enforce access separately.
 
 ------------------------------------------------------------------------
 
@@ -832,11 +743,13 @@ filter + sort
 
 ## 46. Separate Workload
 
-Redis Search supports aggregation capabilities in supported versions.
+Count products by category. `LOAD` fetches the non-sortable category from each matching hash before grouping.
 
-Aggregation can be more expensive than simple lookup/filter queries.
+```redis
+FT.AGGREGATE idx:tutorial:chapter56:product "*" LOAD 1 @category GROUPBY 1 @category REDUCE COUNT 0 AS products LIMIT 0 10 DIALECT 2
+```
 
-Treat complex aggregations as a separate performance class.
+Expect electronics with two products and office with one, in either order. The final limit bounds output groups. Loading and grouping still process the matching input. Benchmark this workload separately.
 
 ------------------------------------------------------------------------
 
@@ -961,6 +874,8 @@ Retire v1 after the rollback window.
 
 Use only where supported and capacity allows both indexes temporarily.
 
+Where aliases are supported, register a stable read alias with `FT.ALIASADD` pointing at v1. Verify clients use that alias. Replay a fixed set of queries against both physical indexes and compare IDs, counts, projected fields, ordering and latency. Resolve unexpected differences before using `FT.ALIASUPDATE` to point the alias at v2. If errors or latency exceed the agreed threshold, restore the v1 mapping and compatible client configuration. Keep source writes compatible with both schemas throughout rollback.
+
 ------------------------------------------------------------------------
 
 # Part 51 --- Dual Index Capacity
@@ -981,21 +896,15 @@ may coexist.
 
 Capacity must account for temporary peak memory.
 
+For example, 8 GiB of source data plus 2 GiB for v1 and 3 GiB for v2 requires 13 GiB before overhead on one complete copy. One full replica brings this subtotal to 26 GiB across the deployment. Check placement and peak usage per node, including build buffers, fragmentation, persistence and recovery headroom. Avoid counting replication twice.
+
 ------------------------------------------------------------------------
 
 # Part 52 --- Index Drop
 
 ## 55. Caution
 
-Understand whether an index-drop operation removes:
-
-``` text
-only index metadata
-```
-
-or can also delete underlying documents depending on command options.
-
-Never execute destructive options without explicit validation.
+`FT.DROPINDEX` removes the index and keeps the underlying keys by default. The `DD` option deletes indexed documents and can also remove data needed by other indexes. During an incomplete build it may delete only a subset. Never use `DD` for index retirement in this lab. Confirm the physical name, owner, dependencies and rollback window first.
 
 ------------------------------------------------------------------------
 
@@ -1095,6 +1004,8 @@ broad queries
 deep pages
 high QPS
 ```
+
+Verify that a caller cannot broaden the authorized tenant scope through query parameters. Test with two synthetic tenants and deny the request when identity or scope is missing. Include tenant and authorization scope in cache keys.
 
 ------------------------------------------------------------------------
 
@@ -1293,6 +1204,8 @@ representative traffic exists.
 
 Define stop conditions.
 
+For sections 74–83, use a separate disposable copy for each experiment. Record baseline latency, error rate, memory reserve and expected IDs. Set maximum duration, QPS, concurrency and page depth in advance. Stop at the first SLO breach, unexpected eviction, replication alert or loss of reserve. Remove load, recover the baseline and verify the fixture before continuing. Require a separately approved failover plan for section 83.
+
 ------------------------------------------------------------------------
 
 # Part 71 --- Failure Scenario 1
@@ -1410,18 +1323,18 @@ Measure errors, P99, reconnects, and recovery.
 
 ## 84. Common Problems
 
-  Symptom                   Investigate
-  ------------------------- --------------------------------------------
-  document not found        prefix, schema, field/path, index state
-  exact filter wrong        TEXT vs TAG, escaping
-  numeric filter wrong      source type, schema type
-  query slow                selectivity, sort, page depth, result size
-  writes slow               number of indexes/fields, persistence, CPU
-  memory high               index size, sortable fields, source data
-  JSON fields missing       JSONPath/schema evolution
-  one tenant impacts all    query QPS/complexity, isolation
-  rebuild impacts latency   CPU/memory/headroom
-  failover errors           client reconnect, timeout, retry
+| Symptom | Investigate |
+| --- | --- |
+| document not found | prefix, schema, field/path, index state |
+| exact filter wrong | TEXT vs TAG, escaping |
+| numeric filter wrong | source type, schema type |
+| query slow | selectivity, sort, page depth, result size |
+| writes slow | number of indexes/fields, persistence, CPU |
+| memory high | index size, sortable fields, source data |
+| JSON fields missing | JSONPath/schema evolution |
+| one tenant impacts all | query QPS/complexity, isolation |
+| rebuild impacts latency | CPU/memory/headroom |
+| failover errors | client reconnect, timeout, retry |
 
 ------------------------------------------------------------------------
 
@@ -1637,51 +1550,51 @@ Old-index retirement:
 
 ## 96. Architecture
 
--   [ ] Search use case justified;
--   [ ] HASH/JSON source documented;
--   [ ] key prefix scoped;
--   [ ] query requirements documented;
+-   [ ] Search use case justified.
+-   [ ] HASH/JSON source documented.
+-   [ ] key prefix scoped.
+-   [ ] query requirements documented.
 -   [ ] index owner assigned.
 
 ## 97. Schema
 
--   [ ] TEXT fields justified;
--   [ ] TAG fields justified;
--   [ ] NUMERIC fields justified;
--   [ ] GEO fields justified where used;
--   [ ] sortable fields justified;
--   [ ] JSON paths validated;
+-   [ ] TEXT fields justified.
+-   [ ] TAG fields justified.
+-   [ ] NUMERIC fields justified.
+-   [ ] GEO fields justified where used.
+-   [ ] sortable fields justified.
+-   [ ] JSON paths validated.
 -   [ ] schema versioning/change plan defined.
 
 ## 98. Performance
 
--   [ ] query classes benchmarked;
--   [ ] P50/P95/P99 recorded;
--   [ ] selectivity tested;
--   [ ] page depth tested;
--   [ ] mixed reads/writes tested;
--   [ ] indexed write cost measured;
--   [ ] index-build impact tested;
+-   [ ] query classes benchmarked.
+-   [ ] P50/P95/P99 recorded.
+-   [ ] selectivity tested.
+-   [ ] page depth tested.
+-   [ ] mixed reads/writes tested.
+-   [ ] indexed write cost measured.
+-   [ ] index-build impact tested.
 -   [ ] failover-under-load tested.
 
 ## 99. Capacity
 
--   [ ] source memory measured;
--   [ ] index memory measured;
--   [ ] replication/headroom included;
--   [ ] growth forecasted;
--   [ ] dual-index migration capacity validated;
+-   [ ] source memory measured.
+-   [ ] index memory measured.
+-   [ ] replication/headroom included.
+-   [ ] growth forecasted.
+-   [ ] dual-index migration capacity validated.
 -   [ ] stop conditions defined.
 
 ## 100. Operations
 
--   [ ] index metrics monitored;
--   [ ] query metrics monitored;
--   [ ] client errors classified;
--   [ ] rebuild runbook tested;
--   [ ] schema-change runbook tested;
--   [ ] backup/recovery Search validation defined;
--   [ ] ten failure scenarios completed;
+-   [ ] index metrics monitored.
+-   [ ] query metrics monitored.
+-   [ ] client errors classified.
+-   [ ] rebuild runbook tested.
+-   [ ] schema-change runbook tested.
+-   [ ] backup/recovery Search validation defined.
+-   [ ] ten failure scenarios completed.
 -   [ ] eight production runbooks reviewed.
 
 ------------------------------------------------------------------------
@@ -1761,27 +1674,16 @@ Old-index retirement:
 
 # 103. Cleanup
 
-Inspect the lab index before removal:
+Stop lab clients and recheck the database ID, exclusive reservation and run log. Inspect each recorded physical index using `FT.INFO`. Compare the prefix, source type, fields and document IDs with the fixture. Stop if ownership is uncertain or an alias or another client depends on the index.
 
-``` bash
-redis-cli FT.INFO idx:tutorial:chapter56:product
+Run only the line for each verified index created by this run. Skip the second if JSON was skipped. Require `OK` for each removal.
+
+```redis
+FT.DROPINDEX idx:tutorial:chapter56:product
+FT.DROPINDEX idx:tutorial:chapter56:jsonproduct
 ```
 
-Remove only the confirmed Chapter 56 lab index using the exact supported
-index-drop command and safe options for the deployed version.
-
-Be especially careful with options that can delete underlying documents.
-
-List Chapter 56 keys:
-
-``` bash
-redis-cli --scan --pattern 'tutorial:chapter56:*'
-```
-
-Review matches and remove confirmed disposable keys with `UNLINK`.
-
-Never use `FLUSHDB` or `FLUSHALL` against a shared or production
-database.
+Check that the indexes are absent and the source keys remain. Compare the three recorded hashes (1001, 1002 and 1003) and optional JSON document (2001) against sections 18 and 30. Only while exclusive ownership still holds, remove each verified disposable key individually with `UNLINK` using its full recorded name. Require one removal per key and verify absence. Stop on any mismatch. Never expand a wildcard into a deletion list.
 
 ------------------------------------------------------------------------
 
@@ -1821,33 +1723,26 @@ database.
 
 # 105. References
 
-Validate commands, field capabilities, query syntax, JSON integration,
-lifecycle behavior, and metrics against the exact deployed Redis/Redis
-Enterprise version and current official Redis documentation.
+Check command and reply compatibility against the deployed Redis Software release.
 
-Recommended documentation areas:
-
--   Redis Search / Query Engine
--   FT.CREATE
--   FT.SEARCH
--   FT.INFO
--   FT.DROPINDEX
--   FT.AGGREGATE
--   RedisJSON integration
--   Search field types
--   query syntax
--   pagination and sorting
--   Redis Enterprise observability
--   Redis Enterprise sizing
--   Redis Enterprise backup/restore
--   Redis client libraries
+- [FT.CREATE](https://redis.io/docs/latest/commands/ft.create/)
+- [FT.SEARCH](https://redis.io/docs/latest/commands/ft.search/)
+- [FT.INFO](https://redis.io/docs/latest/commands/ft.info/)
+- [FT.AGGREGATE](https://redis.io/docs/latest/commands/ft.aggregate/)
+- [FT.DROPINDEX](https://redis.io/docs/latest/commands/ft.dropindex/)
+- [FT.ALIASADD](https://redis.io/docs/latest/commands/ft.aliasadd/)
+- [FT.ALIASUPDATE](https://redis.io/docs/latest/commands/ft.aliasupdate/)
+- [HSET](https://redis.io/docs/latest/commands/hset/)
+- [JSON.SET](https://redis.io/docs/latest/commands/json.set/)
+- [Indexing JSON documents](https://redis.io/docs/latest/develop/ai/search-and-query/indexing/)
+- [Query syntax](https://redis.io/docs/latest/develop/ai/search-and-query/advanced-concepts/query_syntax/)
+- [Tag fields](https://redis.io/docs/latest/develop/ai/search-and-query/advanced-concepts/tags/)
 
 ------------------------------------------------------------------------
 
 # Next Chapter
 
-**Chapter 57 --- Redis Enterprise Vector Search, Embeddings & Semantic
-Retrieval Engineering**
+[Chapter 57 — Redis Enterprise Vector Search, Embeddings & Semantic Retrieval Engineering](57-redis-enterprise-vector-search-embeddings-semantic-retrieval-engineering.md)
 
 Chapter 57 will cover vector-search architecture, embeddings, vector
 dimensions and distance metrics, HNSW/FLAT awareness, metadata filters,

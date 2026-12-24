@@ -1,8 +1,10 @@
-# Chapter 24 --- Redis Distributed Locks, Leases & Coordination Patterns
+# Chapter 24 — Redis Distributed Locks, Leases & Coordination Patterns
 
-**Status:** Canonical\
+[← Previous · 23](23-redis-lua-scripting-server-side-atomic-logic.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 25 →](25-redis-rate-limiting-quotas-traffic-protection.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 2 --- Caching & Application Engineering\
+**Part:** Part 3 — Application Reliability & Command Engineering\
 **Level:** Intermediate → Production Distributed Coordination
 Engineering\
 **Audience:** Developers, SREs, DBREs, Platform Engineers, Redis
@@ -60,25 +62,9 @@ By the end, you should be able to:
 
 # 2. Core Production Principle
 
-A lock is a coordination mechanism.
+Start with the consequence of overlapping work. Two workers refreshing a product page may waste a source read. Two workers submitting a payment can cause a second charge. Use a lease to reduce redundant work where overlap is tolerable. Protect irreversible effects at the system that commits them.
 
-It is not magic.
-
-A production design must answer:
-
-``` text
-Who owns the lock?
-How long is ownership valid?
-How is ownership proven?
-What happens when the owner pauses?
-What happens when the lease expires?
-Can the old owner keep working?
-Can the downstream system reject stale owners?
-What happens when Redis is unavailable?
-What happens during failover?
-```
-
-If these questions are unanswered, the lock design is incomplete.
+This chapter models one writable Redis authority. All contenders must resolve the same tenant, resource, database and key. A random run identifier isolates the lab only. Independent writable regions cannot establish global exclusion by checking local key absence.
 
 ------------------------------------------------------------------------
 
@@ -106,21 +92,15 @@ lock:cache-loader:product:42
 
 ## 4. SET NX
 
-A basic lock acquisition uses:
+The command template is `SET <resource-key> <fresh-owner-token> NX PX 5000`. Redis checks absence and installs the value with a five-second expiry in one command. Separate creation and expiry leave a crash window.
 
-``` redis
-SET lock-key unique-token NX EX 30
-```
+| Observation | Decision |
+|---|---|
+| OK within budget | Start only work that fits the remaining budget |
+| Nil for this plain NX request | No grant. Retry only within the contention budget |
+| Lost reply, exception or late success | Do no work. The key might exist. Stop and reconcile |
 
-Meaning:
-
-``` text
-SET value
-only if key does not exist
-expire after 30 seconds
-```
-
-The condition and TTL are applied as part of one Redis command.
+Disable transparent retries throughout the request path. A successful SET followed by a lost reply and a replay can look like contention.
 
 ------------------------------------------------------------------------
 
@@ -161,21 +141,7 @@ validly renewed.
 
 ## 7. Value
 
-The lock value should identify the owner instance/acquisition uniquely.
-
-Example:
-
-``` text
-6deed33c-...-unique-token
-```
-
-Do not use:
-
-``` text
-locked
-```
-
-for ownership-sensitive release.
+Generate a fresh unpredictable token per acquisition attempt, for example `secrets.token_hex(16)` in Python. Keep it private. A reused worker ID allows a delayed release from a previous lease to match a later one. Use a separate correlation ID for diagnostics. Restrict key access and redact command arguments in logs and traces.
 
 ------------------------------------------------------------------------
 
@@ -183,14 +149,7 @@ for ownership-sensitive release.
 
 ## 8. Plain DEL
 
-Unsafe:
-
-``` redis
-DEL lock-key
-```
-
-A client can accidentally delete a lock that now belongs to someone
-else.
+Never send an unconditional `DEL` for a lease. Even a client-side GET followed by DEL leaves time for another grant between commands.
 
 ------------------------------------------------------------------------
 
@@ -221,15 +180,19 @@ Client A has now deleted Client B's valid lock.
 
 ## 10. Lua
 
-``` lua
-if redis.call("GET", KEYS[1]) == ARGV[1] then
-    return redis.call("DEL", KEYS[1])
-end
+Save this as `lease24.lua`. Both operations execute the comparison and mutation within one script. The lab fixes renewal at five seconds to exclude invalid durations, including zero, which could delete a key. The length check bounds the value fetched. A wrong data type raises an error and stops the caller.
 
-return 0
+```lua
+if #KEYS ~= 1 or #ARGV ~= 2 or #ARGV[1] ~= 32
+   or not string.match(ARGV[1], "^[a-f0-9]+$") then return -1 end
+local op = ARGV[2]
+if op ~= "release" and op ~= "renew" then return -1 end
+if redis.call("PTTL", KEYS[1]) <= 0
+   or redis.call("STRLEN", KEYS[1]) ~= 32
+   or redis.call("GET", KEYS[1]) ~= ARGV[1] then return 0 end
+if op == "release" then return redis.call("DEL", KEYS[1]) end
+return redis.call("PEXPIRE", KEYS[1], 5000)
 ```
-
-Only the current owner can release.
 
 ------------------------------------------------------------------------
 
@@ -237,14 +200,7 @@ Only the current owner can release.
 
 ## 11. Return
 
-Example:
-
-``` text
-1 -> lock released by owner
-0 -> caller no longer owns lock
-```
-
-If release returns `0`, do not assume the lock is still yours.
+Pass one declared key, the original 32-character lowercase hexadecimal token and the operation name. A reply of `1` confirms that operation at execution time. A reply of `0` means no usable match, including a missing key, persistent key or exhausted TTL. A reply of `-1` signals malformed input. Stop on errors or unknown replies. Never follow a failed release with unconditional deletion.
 
 ------------------------------------------------------------------------
 
@@ -322,20 +278,7 @@ Never extend a lock merely because the key exists.
 
 ## 16. Lua
 
-``` lua
-if redis.call("GET", KEYS[1]) == ARGV[1] then
-    return redis.call("PEXPIRE", KEYS[1], ARGV[2])
-end
-
-return 0
-```
-
-Return:
-
-``` text
-1 -> renewed
-0 -> ownership lost
-```
+Invoke the script in §10 with `renew`. It checks ownership and resets the remaining TTL to 5,000 ms in one execution. Renewal does not add five seconds to the previous expiry. Never recreate a missing lease in the renewal path.
 
 ------------------------------------------------------------------------
 
@@ -343,24 +286,9 @@ Return:
 
 ## 17. Do Not Renew at the Last Millisecond
 
-If:
+Record monotonic time immediately before sending SET. For a five-second lease with an illustrative 500 ms margin, stop by start + 4.5 seconds. A 300 ms round trip leaves at most 4.2 seconds. Include scheduling, network and clock uncertainty in the margin. Suspend, clock jumps, failover and eviction can invalidate timing assumptions.
 
-``` text
-lease = 30s
-```
-
-renew substantially before expiration.
-
-The exact renewal threshold depends on:
-
-``` text
-network latency
-Redis latency
-scheduler pauses
-runtime GC
-process load
-failure detection
-```
+Renew early. Require a confirmed success before the old deadline and compute the new budget from the renewal request start. If either deadline has passed, stop. Cap renewal count and total work time independently. Check the budget before each protected step. A pause after the check can still cause a stale write.
 
 ------------------------------------------------------------------------
 
@@ -368,14 +296,7 @@ failure detection
 
 ## 18. Critical Rule
 
-If renewal fails or ownership cannot be proven:
-
-``` text
-stop assuming ownership
-```
-
-The worker should leave the protected critical section as safely as the
-application permits.
+On failed, late or ambiguous renewal, stop issuing protected requests immediately. Attempt cancellation where supported and reconcile in-flight operations by business operation ID. A delayed renewal may have extended the key even after the client stopped. Do not resume that lease on a late reply.
 
 ------------------------------------------------------------------------
 
@@ -481,11 +402,11 @@ This protects the resource from stale owners.
 
 ## 23. Downstream Enforcement
 
-A fencing token is useful only when the protected resource can validate
-ordering.
+For one write per grant, atomically require `incoming > stored_floor`, advance the durable per-resource floor and apply the mutation in the same transaction. Check the affected row count. Every writer must use this path. Preserve the floor through restore and resource recreation. Authenticate the grant so a caller cannot invent a high number.
 
-If the downstream system blindly accepts all writes, simply generating a
-number in Redis does not solve the stale-owner problem.
+Equal fences are rejected here. For several writes per grant, define a within-grant sequence and deduplicate business operation IDs across grants. Reconcile ambiguous commits before repeating an effect.
+
+There is a gap between B receiving 42 and the resource observing 42. While the stored floor is 40, A can still write with 41. If that is unacceptable, serialize grant registration and mutation at the authority and validate the current grant and its validity there on each write.
 
 ------------------------------------------------------------------------
 
@@ -493,17 +414,7 @@ number in Redis does not solve the stale-owner problem.
 
 ## 24. Concept
 
-A monotonically increasing Redis counter can generate sequence values:
-
-``` redis
-INCR tutorial:chapter24:fence-sequence
-```
-
-The lock acquisition protocol must associate the resulting sequence with
-the granted lease.
-
-Production design must validate atomicity requirements and failure
-semantics.
+A Redis INCR counter orders increments while its state survives. If a worker pauses after acquiring a lease and asks for its number after a successor, the stale worker can receive the larger number. Bind the sequence to the successful grant at the authority. Never fetch a new number to rescue an expired grant.
 
 ------------------------------------------------------------------------
 
@@ -511,19 +422,9 @@ semantics.
 
 ## 25. Atomicity
 
-A robust protocol may need:
+Serialize the eligibility check, durable sequence allocation and grant record in one authoritative transaction. Return the bound grant only after commit. Gaps are acceptable. Reuse or regression after a restart, eviction, failover, overflow or restore breaks ordering.
 
-``` text
-check lock availability
-create lease
-allocate fencing number
-return ownership data
-```
-
-as one bounded atomic operation.
-
-Lua/server-side logic can implement such a protocol when all required
-state is correctly colocated.
+A colocated Redis script can prevent interleaving on one primary. It cannot roll back earlier changes on a later command error or guarantee survival of a promoted replica. Use a durable authority with verified recovery semantics for strict ordering. Section 61 models the grant without creating a disposable Redis counter.
 
 ------------------------------------------------------------------------
 
@@ -700,16 +601,7 @@ Review the coordination model rather than simply scaling Redis.
 
 ## 35. Cache Use Case
 
-Chapter 15 uses lock-like coordination to ensure:
-
-``` text
-one source loader per cache key
-```
-
-This is different from using a lock as a strict correctness boundary for
-irreversible external operations.
-
-Risk level matters.
+Chapter 15 uses coordination to reduce duplicate source loads per cache key. After acquiring, recheck the cache. Bound source concurrency even when Redis fails. If a stale refresh could overwrite fresher data, condition publication on the source version.
 
 ------------------------------------------------------------------------
 
@@ -759,10 +651,7 @@ For best-effort cache refresh, fallback behavior may differ.
 
 ## 38. Uncertainty
 
-If an owner cannot renew because Redis is unreachable, it cannot safely
-assume its lease remains valid indefinitely.
-
-Design a clear lease-loss policy.
+Treat loss of renewal confirmation as lease loss. Stop new protected work and reconcile outstanding effects. A new connection provides no proof about earlier requests.
 
 ------------------------------------------------------------------------
 
@@ -811,14 +700,9 @@ may continue.
 
 ## 42. Validate Architecture
 
-Lock correctness assumptions depend on the Redis deployment,
-replication, failover behavior, durability requirements, and timing.
+Suppose primary P acknowledges A's lease and fails before replication. A promoted replica without that key can accept B immediately. A may still have local time remaining. WAIT can improve replication confidence but cannot guarantee strong consistency across failover.
 
-Do not assume that every Redis topology provides the same coordination
-guarantees.
-
-Validate against the exact Redis Enterprise deployment and vendor
-guidance.
+Check Redis Software replication settings, routing and recovery behavior. Eviction can remove a volatile lock early. Isolate lease state from evictable cache data and handle write rejection under memory pressure. A no-eviction policy alone cannot prevent failover loss. Test these cases separately before relying on a deployment.
 
 ------------------------------------------------------------------------
 
@@ -902,15 +786,7 @@ This can avoid distributed lock complexity.
 
 ## 47. Natural Serialization
 
-If work can be routed by entity:
-
-``` text
-entity 1001 -> partition X
-```
-
-a queue/stream architecture may serialize updates naturally.
-
-A separate lock may not be necessary.
+Routing the same entity to one partition helps order delivery. Require ordered processing and handle replay, consumer replacement and outstanding work after rebalance. Enforce idempotency at the destination.
 
 ------------------------------------------------------------------------
 
@@ -958,14 +834,7 @@ redis_lock_release_not_owner_total
 
 ## 51. Fencing Metrics
 
-Where used:
-
-``` text
-fencing_token_issued_total
-stale_fencing_token_rejected_total
-```
-
-Avoid using individual lock keys as unbounded metric labels.
+Measure grants, rejected stale writes, ambiguous outcomes and deadline exhaustion. Use bounded labels such as operation and outcome. Exclude raw keys, resource IDs, tokens and payloads.
 
 ------------------------------------------------------------------------
 
@@ -992,195 +861,87 @@ Do not alert on every normal lock contention event.
 
 ## 53. Objectives
 
-You will:
-
-1.  acquire a lock with `SET NX`;
-2.  generate unique tokens;
-3.  use a TTL lease;
-4.  release safely;
-5.  reproduce old-owner release race;
-6.  renew safely;
-7.  simulate renewal loss;
-8.  add bounded retries;
-9.  add backoff/jitter;
-10. implement fencing-token acquisition;
-11. reject stale downstream work;
-12. inject failures;
-13. clean up safely.
+Run the offline fencing model in §61 first. The optional Redis exercise tests conditional acquisition, foreign-token rejection, renewal and release. The failure scenarios are separate simulations. Record each as simulated, observed live or pending.
 
 ------------------------------------------------------------------------
 
 ## 54. Prerequisites
 
-``` bash
-python -m pip install redis
-```
+For the offline model use Python 3 with assertions enabled. For live work use only an approved disposable single-writer database and the [Chapter 11 connection helper](11-ttl-expiration-cache-freshness-engineering.md) in `ttl_connection.py`. Verify the endpoint, trusted CA, hostname, scoped ACL, bounded timeouts, approved redis-py version and disabled retries. Allow the helper's connection checks and SET, EVAL, PTTL, STRLEN, GET, DEL and PEXPIRE on the isolated lab namespace where applicable. Skip live work if these conditions cannot be met.
 
-Windows CMD:
-
-``` cmd
-set REDIS_HOST=localhost
-set REDIS_PORT=6379
-set REDIS_PASSWORD=
-```
-
-PowerShell:
-
-``` powershell
-$env:REDIS_HOST="localhost"
-$env:REDIS_PORT="6379"
-$env:REDIS_PASSWORD=""
-```
-
-Linux/macOS:
-
-``` bash
-export REDIS_HOST=localhost
-export REDIS_PORT=6379
-export REDIS_PASSWORD=''
-```
+Save §10 beside the Python file. The example uses one renewal, no external side effects and a one-second acquisition decision budget. A blocking call may return after that budget. The client discards a late grant. Only confirmed contention permits another attempt.
 
 ------------------------------------------------------------------------
 
 # Part 49 --- Python Lock Lab
 
-## 55. Create `chapter24_lock_lab.py`
+## 55. Create `lab24.py`
 
-``` python
-import os
-import random
-import time
-import uuid
+The helper below tests expected replies, including deliberate foreign-token requests. Only a timely owner renewal supplies a new deadline. No protected work follows release.
 
-import redis
+```python
+from secrets import token_hex
+from pathlib import Path
+from random import uniform
+from time import monotonic, sleep
 
-HOST = os.getenv("REDIS_HOST", "localhost")
-PORT = int(os.getenv("REDIS_PORT", "6379"))
-PASSWORD = os.getenv("REDIS_PASSWORD") or None
-
-r = redis.Redis(
-    host=HOST,
-    port=PORT,
-    password=PASSWORD,
-    decode_responses=True,
-)
-
-LOCK_KEY = "tutorial:chapter24:lock:resource-1001"
-FENCE_KEY = "tutorial:chapter24:fence-sequence"
-
-RELEASE_SCRIPT = """
-if redis.call("GET", KEYS[1]) == ARGV[1] then
-    return redis.call("DEL", KEYS[1])
-end
-
-return 0
-"""
-
-RENEW_SCRIPT = """
-if redis.call("GET", KEYS[1]) == ARGV[1] then
-    return redis.call("PEXPIRE", KEYS[1], ARGV[2])
-end
-
-return 0
-"""
+SCRIPT = Path(__file__).with_name("lease24.lua").read_text(encoding="utf-8")
 
 
-def acquire_lock(ttl_ms=10000):
-    token = str(uuid.uuid4())
-
-    acquired = r.set(
-        LOCK_KEY,
-        token,
-        nx=True,
-        px=ttl_ms,
-    )
-
-    if not acquired:
-        return None
-
-    return token
-
-
-def release_lock(token):
-    return r.eval(
-        RELEASE_SCRIPT,
-        1,
-        LOCK_KEY,
-        token,
-    )
-
-
-def renew_lock(token, ttl_ms=10000):
-    return r.eval(
-        RENEW_SCRIPT,
-        1,
-        LOCK_KEY,
-        token,
-        ttl_ms,
-    )
-
-
-def acquire_with_retry(
-    ttl_ms=10000,
-    max_attempts=5,
-):
-    for attempt in range(1, max_attempts + 1):
-        token = acquire_lock(ttl_ms)
-
-        if token:
-            return {
-                "token": token,
-                "attempt": attempt,
-            }
-
-        if attempt == max_attempts:
+def acquire(client, key):
+    cutoff = monotonic() + 1.0
+    for attempt in range(4):
+        token = token_hex(16).encode()
+        start = monotonic()
+        if start >= cutoff:
             break
-
-        base = min(
-            0.05 * (2 ** (attempt - 1)),
-            1.0,
-        )
-
-        delay = random.uniform(
-            base / 2,
-            base,
-        )
-
-        time.sleep(delay)
-
+        result = client.set(key, token, nx=True, px=5000)
+        now = monotonic()
+        if result is True and now < cutoff:
+            return token, start + 4.5
+        if result is not None or now >= cutoff:
+            raise RuntimeError("Late or unexpected reply")
+        if attempt < 3:
+            sleep(min(cutoff - now, uniform(0, 0.05 * 2**attempt)))
     return None
 
 
+def check(client, key, token, op, deadline, expected):
+    start = monotonic()
+    if start >= deadline:
+        raise RuntimeError("Lease budget exhausted")
+    reply = client.eval(SCRIPT, 1, key, token, op)
+    if monotonic() >= deadline or reply != expected:
+        raise RuntimeError("Stop and reconcile")
+    return start + 4.5
+
+
+def run(client):
+    key = "tutorial:chapter24:" + token_hex(16)
+    grant = acquire(client, key)
+    if grant is None:
+        raise RuntimeError("No grant")
+    owner, end = grant
+    other = token_hex(16).encode()
+    if other == owner:
+        raise RuntimeError("Token collision")
+    check(client, key, other, "release", end, 0)
+    check(client, key, other, "renew", end, 0)
+    sleep(1)
+    end = check(client, key, owner, "renew", end, 1)
+    check(client, key, owner, "release", end, 1)
+    print("Both foreign operations rejected. Owner renewed and released.")
+
+
 if __name__ == "__main__":
-    print("PING:", r.ping())
-
-    token = acquire_lock()
-
-    print(
-        "Acquired:",
-        bool(token),
-    )
-
-    if token:
-        print(
-            "Token:",
-            token,
-        )
-
-        print(
-            "Renew:",
-            renew_lock(token),
-        )
-
-        print(
-            "Wrong-owner release:",
-            release_lock("wrong-token"),
-        )
-
-        print(
-            "Owner release:",
-            release_lock(token),
-        )
+    from ttl_connection import connect_approved
+    client = connect_approved("DISPOSABLE LEASE LAB")
+    try:
+        run(client)
+    except Exception:
+        raise SystemExit("Inconclusive. Stop, isolate and reconcile.") from None
+    finally:
+        client.close()
 ```
 
 ------------------------------------------------------------------------
@@ -1189,20 +950,7 @@ if __name__ == "__main__":
 
 ## 56. Execute
 
-``` bash
-python chapter24_lock_lab.py
-```
-
-Expected pattern:
-
-``` text
-PING: True
-Acquired: True
-Token: ...
-Renew: 1
-Wrong-owner release: 0
-Owner release: 1
-```
+On the approved lab endpoint run `python lab24.py`. Expect “Both foreign operations rejected. Owner renewed and released.” Any other outcome is inconclusive. Stop, check sanitized diagnostics and follow §94.
 
 ------------------------------------------------------------------------
 
@@ -1210,19 +958,7 @@ Owner release: 1
 
 ## 57. Two Clients
 
-Run two processes simultaneously.
-
-Only one should successfully acquire the same lock at a time.
-
-The other should:
-
-``` text
-fail acquisition
-or
-wait using bounded retry
-```
-
-depending on the test.
+Use a fake client with a shared virtual clock and a single key. Let A acquire at zero and hold for five seconds. Start B at 100 ms. Return nil on each occupied SET. Expect at most four attempts, fresh tokens and no work for B. Independent launches of §55 intentionally use different keys.
 
 ------------------------------------------------------------------------
 
@@ -1230,31 +966,7 @@ depending on the test.
 
 ## 58. Reproduce
 
-Client A:
-
-``` text
-acquire 2-second lease
-sleep 3 seconds
-```
-
-Client B after expiry:
-
-``` text
-acquire same lock
-```
-
-Then Client A attempts:
-
-``` text
-release with token-A
-```
-
-Expected:
-
-``` text
-release = 0
-Client B's token remains
-```
+Advance the simulated clock to six seconds and let B acquire the expired key. Submit A's original token to the release script through the test harness. Require zero and verify that B's value and expiry are unchanged. A real worker should already have stopped.
 
 ------------------------------------------------------------------------
 
@@ -1262,25 +974,7 @@ Client B's token remains
 
 ## 59. Renew Before Expiry
 
-Acquire:
-
-``` text
-TTL = 5 seconds
-```
-
-Renew at:
-
-``` text
-~2 seconds
-```
-
-Verify:
-
-``` redis
-PTTL tutorial:chapter24:lock:resource-1001
-```
-
-The TTL should extend if ownership is still valid.
+In the simulator renew a five-second grant at two seconds. Expect a new expiry near second seven and a conservative local deadline at 6.5 seconds. For live diagnostics, PTTL on the exact run key is a snapshot in milliseconds. It cannot establish ownership.
 
 ------------------------------------------------------------------------
 
@@ -1288,57 +982,54 @@ The TTL should extend if ownership is still valid.
 
 ## 60. Old Token
 
-Allow lock A to expire.
-
-Acquire as B.
-
-Attempt renewal using token A.
-
-Expected:
-
-``` text
-0
-```
-
-The stale owner must not regain ownership by renewal.
+Repeat §58 with renewal. Expect zero and no change to B. Separately delay a successful renewal reply past A's old deadline. The worker must stop even if Redis applied the extension.
 
 ------------------------------------------------------------------------
 
 # Part 55 --- Fencing Lab
 
-## 61. Simplified Acquisition Script
+## 61. Offline grant and fencing model
 
-For a disposable lab, use one script to acquire a lease and allocate a
-fencing sequence.
+Save as `model24.py` and run `python model24.py`. Calls are serialized, time is synthetic and grants are trusted. The sequence and expiry belong to the grant service. The write method models a separate resource that sees only submitted fences. This process has no persistence, authentication or concurrency control.
 
-``` lua
-if redis.call("EXISTS", KEYS[1]) == 1 then
-    return nil
-end
+```python
+class Authority:
+    def __init__(self):
+        self.sequence = self.until = self.floor = 0
+        self.value = None
 
-local fence = redis.call("INCR", KEYS[2])
+    def grant(self, now):
+        if now < self.until:
+            return None
+        self.sequence += 1
+        self.until = now + 5
+        return self.sequence
 
-redis.call(
-    "PSETEX",
-    KEYS[1],
-    ARGV[2],
-    ARGV[1]
-)
+    def write(self, fence, value):
+        if fence <= self.floor:
+            return False
+        self.floor, self.value = fence, value
+        return True
 
-return fence
+
+db = Authority()
+a = db.grant(0)
+assert db.grant(4) is None
+b = db.grant(6)
+assert (a, b) == (1, 2)
+assert db.write(b, "new")
+assert not db.write(a, "stale")
+assert not db.write(b, "duplicate")
+assert db.value == "new"
+
+gap = Authority()
+old = gap.grant(0)
+new = gap.grant(6)
+assert gap.write(old, "late")  # No higher fence seen by this resource yet.
+assert gap.write(new, "current")
+assert not gap.write(old, "late again")
+print("Contention, replay, stale write and ordering gap verified.")
 ```
-
-Arguments:
-
-``` text
-KEYS[1] = lock key
-KEYS[2] = fencing counter
-ARGV[1] = unique owner token
-ARGV[2] = lease TTL ms
-```
-
-In clustered deployments, both keys must satisfy valid key-placement
-requirements for the atomic script.
 
 ------------------------------------------------------------------------
 
@@ -1346,16 +1037,7 @@ requirements for the atomic script.
 
 ## 62. Hash Tag Example
 
-For a resource-specific fencing sequence:
-
-``` text
-tutorial:chapter24:{resource-1001}:lock
-tutorial:chapter24:{resource-1001}:fence
-```
-
-This can place the related keys in the same Redis Cluster slot.
-
-Do not blindly create one global hash tag for all resources.
+For a Redis Cluster placement exercise compare `tutorial:chapter24:{resource-1001}:lock` and `tutorial:chapter24:{resource-1001}:fence`. The shared hash tag selects the same slot under standard Redis Cluster hashing. Verify the actual database hashing policy. Colocation enables a local multi-key operation and provides no durability guarantee.
 
 ------------------------------------------------------------------------
 
@@ -1363,32 +1045,7 @@ Do not blindly create one global hash tag for all resources.
 
 ## 63. Model
 
-A downstream resource tracks:
-
-``` text
-last_fencing_token
-```
-
-Operation:
-
-``` python
-def downstream_write(
-    fencing_token,
-    value,
-):
-    global last_fencing_token
-
-    if fencing_token < last_fencing_token:
-        return False
-
-    last_fencing_token = fencing_token
-
-    # Apply value.
-    return True
-```
-
-Production enforcement must happen in the actual authoritative
-downstream system.
+Read the two assertions involving the old grant in the second scenario. The resource first accepts fence 1 because its floor is zero. After fence 2 commits, the same old request fails. A floor orders observed writes. It cannot independently detect lease expiry.
 
 ------------------------------------------------------------------------
 
@@ -1396,18 +1053,7 @@ downstream system.
 
 ## 64. Scenario
 
-``` text
-A gets fence 10
-A pauses
-
-B gets fence 11
-B writes -> accepted
-
-A resumes
-A writes with fence 10 -> rejected
-```
-
-This demonstrates why fencing protects beyond lock-key ownership.
+Expect “Contention, replay, stale write and ordering gap verified.” Explain why accepting an equal fence would allow a duplicate in this one-write model. Record the authoritative check required if no post-expiry writes are acceptable.
 
 ------------------------------------------------------------------------
 
@@ -1415,39 +1061,19 @@ This demonstrates why fencing protects beyond lock-key ownership.
 
 ## 65. Failure 1 --- Owner Crash
 
-Acquire lock, then terminate owner without release.
-
-Expected:
-
-``` text
-lease expires
-new owner eventually acquires
-```
-
-Measure recovery delay.
+Use a local simulator for §§65–74. Do not disrupt a service or generate live load. Stop scheduling A after grant. At 4.9 seconds B is busy. At 5.1 seconds B can acquire. Record the recovery delay.
 
 ------------------------------------------------------------------------
 
 ## 66. Failure 2 --- Lease Too Short
 
-Set lease shorter than normal work duration.
-
-Expected:
-
-``` text
-ownership expires during work
-second owner may acquire
-```
-
-This is a correctness warning.
+Model seven seconds of work against a five-second grant. Confirm A stops by its local deadline and B can acquire after expiry. Record any outstanding effects.
 
 ------------------------------------------------------------------------
 
 ## 67. Failure 3 --- Lease Too Long
 
-Use an excessively long lease and terminate owner.
-
-Observe slow recovery.
+Change the simulated TTL from five to sixty seconds and crash immediately. Compare the time to the next eligible grant.
 
 ------------------------------------------------------------------------
 
@@ -1478,17 +1104,7 @@ safe renewal returns 0
 
 ## 70. Failure 6 --- Retry Storm
 
-Run many contenders with immediate retry.
-
-Observe:
-
-``` text
-Redis request rate
-failed acquisition rate
-latency
-```
-
-Then add exponential backoff and jitter.
+Compare four simulated waiters making four attempts each with and without jitter. Record the peak attempts in each 10 ms bucket. Jitter can spread retries even when total attempts are unchanged.
 
 ------------------------------------------------------------------------
 
@@ -1505,31 +1121,13 @@ downstream work.
 
 ## 72. Failure 8 --- Redis Unavailable During Renewal
 
-In a disposable environment, interrupt Redis connectivity before
-renewal.
-
-Expected application behavior:
-
-``` text
-ownership becomes uncertain
-worker follows lease-loss policy
-```
+Drop the renewal response in the simulator both before and after applying the extension. Both cases must stop new work. Only the latter changes the server expiry.
 
 ------------------------------------------------------------------------
 
 ## 73. Failure 9 --- Hot Lock
 
-Run many workers against one resource lock.
-
-Measure:
-
-``` text
-wait time
-attempts
-success rate
-retry exhaustion
-Redis load
-```
+Compare four simulated contenders sharing a resource with four using independent resources. Record winners, waits and exhausted budgets. Measure server load separately in an approved performance test.
 
 ------------------------------------------------------------------------
 
@@ -1583,19 +1181,7 @@ scheduler/GC pauses
 
 ## 77. Lock Cannot Be Acquired
 
-Check:
-
-``` text
-current token
-PTTL
-owner health
-lease duration
-contention
-retry policy
-```
-
-Do not delete an unknown owner's lock manually without understanding the
-consequences.
+Check scoped PTTL, owner health through a separate correlation ID, contention and retry budgets. A value of -2 means absent at observation time, -1 means persistent and zero means no usable time remains. A positive value does not identify the owner. Escalate unexpected persistent keys. Never copy tokens into tickets or force-delete an unknown lease.
 
 ------------------------------------------------------------------------
 
@@ -1676,52 +1262,19 @@ idempotency
 
 ## 83. Runbook --- Duplicate Worker Execution
 
-``` text
-1. Identify resource/job.
-2. Identify all workers.
-3. Inspect current lock token.
-4. Inspect TTL.
-5. Check acquisition timestamps.
-6. Check renewal logs.
-7. Check process pauses.
-8. Determine whether old owner continued after lease loss.
-9. Validate fencing/idempotency.
-10. Correct protocol and retest.
-```
+Pause new dispatch for the affected resource. Correlate worker IDs, acquisition times, renewal outcomes, pauses and failover events. Reconcile effects against the authoritative operation ledger. Test the repair with overlapping attempts before resuming.
 
 ------------------------------------------------------------------------
 
 ## 84. Runbook --- Stuck Lock
 
-``` text
-1. Read lock key safely.
-2. Check PTTL.
-3. Identify owner if metadata exists.
-4. Confirm owner health.
-5. Confirm lease should expire.
-6. Avoid arbitrary DEL.
-7. Follow approved recovery procedure.
-8. Validate next acquisition.
-9. Check excessively long TTL.
-10. Add prevention/alerting.
-```
+Inspect scoped PTTL and sanitized worker metadata. Check for unintended renewal loops or persistent keys. Quiesce affected workers and follow approved incident recovery. Confirm normal reacquisition and monitoring before resuming.
 
 ------------------------------------------------------------------------
 
 ## 85. Runbook --- Renewal Failure
 
-``` text
-1. Capture renewal result/error.
-2. Check current lock token.
-3. Check PTTL.
-4. Check Redis connectivity.
-5. Check Redis latency.
-6. Determine whether ownership is lost.
-7. Stop protected work if policy requires.
-8. Prevent stale downstream writes.
-9. Recover/reacquire only through normal protocol.
-10. Validate lease-loss handling.
-```
+Stop new protected requests immediately. Record the outcome and elapsed budget without secrets. Check connectivity, latency and scheduler pauses. Verify downstream rejection and reconcile uncertain effects before starting any new grant.
 
 ------------------------------------------------------------------------
 
@@ -1782,11 +1335,12 @@ Max acquisition attempts:
 Acquisition deadline:
 Backoff:
 Jitter:
+Lost reply and late success handling:
 Lease-loss behavior:
 Release script:
 Renewal script:
 Fencing required?:
-Fencing storage:
+Fence recovery and high-water mark storage:
 Downstream enforcement:
 Redis topology:
 Failover assumptions:
@@ -1813,7 +1367,7 @@ Runtime pause allowance:
 Safety margin:
 Selected lease:
 Renewal threshold:
-Maximum renewal failures:
+Maximum renewal count and total runtime:
 ```
 
 Do not derive lease duration from one average measurement.
@@ -1871,6 +1425,7 @@ Only then choose the coordination mechanism.
 -   [ ] Fencing evaluated for correctness-sensitive work.
 -   [ ] Downstream fencing enforcement tested where required.
 -   [ ] External operation idempotency reviewed.
+-   [ ] Lost replies, late successes and fence recovery tested.
 -   [ ] Production runbooks validated.
 
 ------------------------------------------------------------------------
@@ -1932,7 +1487,7 @@ You should be able to answer:
 -   [ ] Added exponential backoff.
 -   [ ] Added jitter.
 -   [ ] Reviewed lease sizing.
--   [ ] Implemented simplified fencing acquisition.
+-   [ ] Modeled grant-bound sequence allocation offline.
 -   [ ] Reviewed cluster key placement.
 -   [ ] Simulated downstream fencing.
 -   [ ] Rejected stale fencing token.
@@ -1948,35 +1503,7 @@ You should be able to answer:
 
 # 94. Lab Cleanup
 
-Discover:
-
-``` bash
-redis-cli --scan --pattern 'tutorial:chapter24:*'
-```
-
-Delete only confirmed Chapter 24 training keys in bounded batches with
-`UNLINK`.
-
-Examples:
-
-``` redis
-UNLINK tutorial:chapter24:lock:resource-1001
-UNLINK tutorial:chapter24:fence-sequence
-UNLINK tutorial:chapter24:{resource-1001}:lock
-UNLINK tutorial:chapter24:{resource-1001}:fence
-```
-
-Do not use:
-
-``` redis
-FLUSHDB
-FLUSHALL
-```
-
-against a shared or production database.
-
-Do not manually delete an active production lock simply because it
-appears old. Follow the ownership/recovery runbook.
+The model exits with only in-memory state. The live success path releases the exact owned key. On errors, stop all lab activity, isolate the run and allow the TTL to expire after the last possible mutation. A delayed SET or renewal may execute after timeout. Verify absence through approved scoped diagnostics if the exact key is available. Otherwise have the lab owner verify disposal of the isolated environment. Never sweep a prefix, delete a successor or reset a fencing sequence.
 
 ------------------------------------------------------------------------
 
@@ -2018,39 +1545,23 @@ appears old. Follow the ownership/recovery runbook.
 
 # 96. References
 
-Validate exact behavior and architecture against the Redis, Redis
-Enterprise, and client-library versions deployed.
+- [Distributed locks and failure assumptions](https://redis.io/docs/latest/develop/clients/patterns/distributed-locks/)
+- [SET options and replies](https://redis.io/docs/latest/commands/set/)
+- [PEXPIRE](https://redis.io/docs/latest/commands/pexpire/)
+- [PTTL return values](https://redis.io/docs/latest/commands/pttl/)
+- [WAIT and replication limits](https://redis.io/docs/latest/commands/wait/)
+- [Redis Lua API](https://redis.io/docs/latest/develop/programmability/lua-api/)
+- [Redis Cluster hash slots](https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/)
+- [Key eviction](https://redis.io/docs/latest/develop/reference/eviction/)
+- [Redis Software replication](https://redis.io/docs/latest/operate/rs/databases/durability-ha/replication/)
 
-Recommended official Redis documentation areas:
-
--   `SET`
--   `GET`
--   `DEL`
--   `UNLINK`
--   `EXPIRE`
--   `PEXPIRE`
--   `PTTL`
--   `INCR`
--   Redis programmability / Lua
--   Redis distributed-locking guidance
--   Redis Cluster
--   Redis Cluster hash tags
--   Redis latency monitoring
--   Redis Enterprise high availability and failover documentation
--   Redis Enterprise monitoring
--   redis-py locking/scripting behavior
-
-Distributed coordination is a correctness-sensitive design area. A Redis
-lease can be appropriate for many workloads, but its guarantees depend
-on ownership protocol, lease timing, topology, client behavior, failure
-modes, and---when stale work is dangerous---downstream fencing or
-equivalent authoritative protection.
+Continue to [Chapter 25 — Redis Rate Limiting, Quotas & Traffic Protection](25-redis-rate-limiting-quotas-traffic-protection.md).
 
 ------------------------------------------------------------------------
 
 # Next Chapter
 
-**Chapter 25 --- Redis Rate Limiting, Quotas & Traffic Protection**
+[Chapter 25 — Redis Rate Limiting, Quotas & Traffic Protection](25-redis-rate-limiting-quotas-traffic-protection.md)
 
 Chapter 25 will cover:
 

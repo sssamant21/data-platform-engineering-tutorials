@@ -1,8 +1,10 @@
-# Chapter 57 --- Redis Enterprise Vector Search, Embeddings & Semantic Retrieval Engineering
+# Chapter 57 — Redis Enterprise Vector Search, Embeddings & Semantic Retrieval Engineering
 
-**Status:** Canonical\
+[← Previous · 56](56-redis-enterprise-search-query-architecture-indexing-operations.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 58 →](58-redis-enterprise-vector-search-performance-capacity-retrieval-quality-engineering.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 10 --- Migration, Data Services & Advanced Capabilities\
+**Part:** Part 10 — Migration, Data Services & Advanced Capabilities\
 **Level:** Advanced → AI Retrieval / Production Search Engineering\
 **Audience:** AI Engineers, Developers, SREs, DBREs, Platform Engineers,
 Redis Administrators, Application Architects\
@@ -48,9 +50,9 @@ embedding model
    |
 query vector
    |
-Redis Vector Search
+authorized filter + Redis KNN search
    |
-metadata filter / hybrid search
+verify result access
    |
 top-K context
    |
@@ -82,51 +84,29 @@ recovery
 
 By the end of this chapter, you should be able to:
 
--   explain vector-search architecture;
--   define embedding contracts;
--   choose vector dimensions and storage types;
--   choose a similarity metric;
--   understand FLAT and HNSW tradeoffs;
--   build vector schemas;
--   ingest vector documents;
--   execute KNN retrieval;
--   combine vector and metadata filters;
--   design hybrid lexical/vector retrieval;
--   measure recall and latency;
--   estimate vector/index memory;
--   manage embedding-model upgrades;
--   plan re-embedding;
--   integrate retrieval with RAG safely;
--   troubleshoot vector-search failures;
+-   explain vector-search architecture.
+-   define embedding contracts.
+-   choose vector dimensions and storage types.
+-   choose a similarity metric.
+-   understand FLAT and HNSW tradeoffs.
+-   build vector schemas.
+-   ingest vector documents.
+-   execute KNN retrieval.
+-   combine vector and metadata filters.
+-   design hybrid lexical/vector retrieval.
+-   measure recall and latency.
+-   estimate vector/index memory.
+-   manage embedding-model upgrades.
+-   plan re-embedding.
+-   integrate retrieval with RAG safely.
+-   troubleshoot vector-search failures.
 -   define production runbooks and acceptance gates.
 
 ------------------------------------------------------------------------
 
 # 2. Core Production Principle
 
-A vector has meaning only relative to the model and transformation that
-created it.
-
-Treat this as a contract:
-
-``` text
-embedding model
-+
-model version
-+
-preprocessing
-+
-dimension
-+
-numeric type
-+
-distance metric
-=
-vector compatibility contract
-```
-
-Do not mix incompatible embeddings in the same retrieval population
-without an explicit design.
+Version the document encoder, query encoder, prompts, preprocessing, chunking, normalization, dimension, numeric format and distance metric together. Some models use different instructions for documents and questions. Use the pair the model supports. Equal dimensions alone cannot establish compatibility.
 
 ------------------------------------------------------------------------
 
@@ -201,43 +181,9 @@ capability.
 
 # Part 4 --- Raw Vector Memory
 
-## 6. Approximation
+## 6. Raw payload size
 
-For `FLOAT32`:
-
-``` text
-raw vector bytes
-≈
-dimension × 4
-```
-
-Example:
-
-``` text
-1536 × 4
-=
-6144 bytes
-≈ 6 KB/vector
-```
-
-For one million vectors:
-
-``` text
-~6 GB
-```
-
-of raw vector payload alone.
-
-This excludes:
-
-``` text
-key/document overhead
-metadata
-index structures
-replication
-allocator overhead
-headroom
-```
+Each FLOAT32 component occupies four bytes. A 1,536-dimensional vector occupies exactly 6,144 bytes (6 KiB). One million such vectors occupy 6,144,000,000 bytes, about 5.72 GiB. This counts only one copy of the packed values. Budget separately for keys, source text, metadata, vector indexes, replication, allocator overhead and operating reserve.
 
 ------------------------------------------------------------------------
 
@@ -245,19 +191,15 @@ headroom
 
 ## 7. Purpose
 
-A vector index needs a distance/similarity metric supported by the
-product.
+Redis ranks smaller vector distances first. Match the retrieval metric to the encoder.
 
-Common concepts include:
+| Redis metric | Distance | Interpretation |
+| --- | --- | --- |
+| COSINE | 1 − dot(u,v) / (‖u‖ × ‖v‖) | Direction matters. Reject zero vectors. |
+| L2 | Sum of squared coordinate differences | Redis returns squared Euclidean distance. |
+| IP | 1 − dot(u,v) | Magnitude matters. Negative distances are possible. |
 
-``` text
-cosine
-L2 / Euclidean
-inner product
-```
-
-The correct metric depends on the embedding model and application
-design.
+For unit vectors, L2 is twice cosine distance and IP equals cosine distance. Rankings then agree aside from rounding and ties. Recalibrate thresholds when changing metrics.
 
 ------------------------------------------------------------------------
 
@@ -299,8 +241,8 @@ Conceptually:
   "content": "Steps for resetting a user password...",
   "category": "support",
   "tenant": "acme",
-  "embedding_model": "model-v1",
-  "embedding": [ ... ]
+  "model": "v1",
+  "embedding": [1.0, 0.0, 0.0, 0.0]
 }
 ```
 
@@ -360,17 +302,9 @@ Do not put sensitive document text into key names.
 
 ## 14. Safety
 
-Use:
+Use a dedicated empty, single-shard, in-memory lab database with Search, FLAT, FLOAT32 and dialect 2. Match its cluster ID, database ID and endpoint to approved inventory. Record the Redis Software, Search and redis-py versions. Reserve exclusive access and verify that the prefix `tutorial:chapter57:doc:` and index or alias `idx:tutorial:chapter57:vector` are unused. Stop on ambiguity or competing writes.
 
-``` text
-tutorial:chapter57:doc:<id>
-```
-
-and an isolated lab index:
-
-``` text
-idx:tutorial:chapter57:vector
-```
+Run the Python blocks in order in one session. Supply three preconfigured redis-py clients named `admin`, `writer` and `reader` for that same database, scoped respectively to index management, fixture writes and queries. Use authenticated TLS with CA and hostname verification, bounded timeouts, binary responses and RESP2. Obtain credentials through your secret manager. Never substitute a default localhost connection. Record each successful creation for cleanup. Use only synthetic data.
 
 ------------------------------------------------------------------------
 
@@ -378,18 +312,7 @@ idx:tutorial:chapter57:vector
 
 ## 15. HASH or JSON
 
-Vector fields can be associated with supported source structures such as
-HASH or JSON depending on the deployed product capabilities.
-
-Choose based on:
-
-``` text
-document model
-metadata
-application updates
-Search schema
-client support
-```
+For HASH, write packed vector bytes as the value of the embedding field. For JSON, store a numeric array and index its path with `$.embedding AS embedding VECTOR ...` under `ON JSON`. Both forms use a binary query parameter for the KNN example. Avoid converting packed bytes to a string representation.
 
 ------------------------------------------------------------------------
 
@@ -397,24 +320,7 @@ client support
 
 ## 16. Concept
 
-A FLAT vector search approach conceptually compares the query against
-the candidate vector population more directly.
-
-Advantages can include:
-
-``` text
-high exactness
-simple recall behavior
-```
-
-Tradeoff:
-
-``` text
-search cost grows with vector population
-```
-
-Use exact vendor documentation for algorithm behavior and supported
-configuration.
+FLAT evaluates distances exhaustively over eligible vectors. It provides an exact reference for this small, static, single-shard lab. Work grows with candidate count and dimension. Establish this baseline before judging an approximate index.
 
 ------------------------------------------------------------------------
 
@@ -464,20 +370,9 @@ Do not choose HNSW merely because it is commonly used.
 
 ## 19. Definition
 
-Recall measures whether approximate search returns the relevant
-neighbors expected from a trusted reference.
+For each query, compute exact top-K IDs E over the same authorized snapshot, filters, metric and vectors. Compare the approximate top-K IDs A using `ANN recall@K = |A ∩ E| / |E|`. If fewer than K candidates qualify, use that smaller reference count. Report empty reference sets separately and require empty results. Resolve ties at the cutoff consistently or use a tie-aware comparison. Report the mean across eligible queries and break it down by filter selectivity.
 
-Conceptually:
-
-``` text
-recall@K
-=
-relevant expected neighbors returned
-/
-relevant expected neighbors
-```
-
-Define the exact evaluation method for your application.
+Human relevance is a separate measurement. Even perfect agreement with FLAT can reproduce an encoder’s poor ranking.
 
 ------------------------------------------------------------------------
 
@@ -503,18 +398,7 @@ Production qualification must evaluate both.
 
 ## 21. Awareness
 
-HNSW implementations expose parameters that influence:
-
-``` text
-graph connectivity
-construction effort
-memory
-recall
-```
-
-Use exact Redis documentation for the deployed version.
-
-Do not copy tuning values from unrelated datasets.
+HNSW connects nearby vectors in a graph. `M` controls graph connectivity. `EF_CONSTRUCTION` controls candidate exploration while building the graph. Increasing either can raise build cost. Measure memory, ingestion throughput and recall after each rebuild. Verify product-specific restrictions before applying these settings.
 
 ------------------------------------------------------------------------
 
@@ -522,18 +406,7 @@ Do not copy tuning values from unrelated datasets.
 
 ## 22. Awareness
 
-Supported runtime parameters can affect how much work approximate search
-performs.
-
-Benchmark:
-
-``` text
-latency
-recall
-CPU
-```
-
-together.
+`EF_RUNTIME` controls the HNSW search candidate list. Compare values at fixed K, data, filters and concurrency. Record recall, P99 and CPU. Selective filters can trigger a brute-force plan, masking the effect of graph tuning. On distributed deployments, verify per-shard candidate limits and compare with an exact global baseline before attributing recall loss to HNSW.
 
 ------------------------------------------------------------------------
 
@@ -558,27 +431,22 @@ This schema must match the embedding pipeline exactly.
 
 # Part 22 --- Example Schema Concept
 
-## 24. Pseudocode
+## 24. Create the exact baseline
 
-A representative Search index may conceptually include:
+Create the index once with the administration client. A successful create returns OK. Stop on an error, including an existing name.
 
-``` text
-title      TEXT
-category   TAG
-tenant     TAG
-model      TAG
-embedding  VECTOR HNSW
+```python
+index = "idx:tutorial:chapter57:vector"
+prefix = "tutorial:chapter57:doc:"
+admin.execute_command(
+    "FT.CREATE", index, "ON", "HASH", "PREFIX", 1, prefix,
+    "SCHEMA", "title", "TEXT", "category", "TAG", "tenant", "TAG",
+    "model", "TAG", "embedding", "VECTOR", "FLAT", 6,
+    "TYPE", "FLOAT32", "DIM", 4, "DISTANCE_METRIC", "COSINE",
+)
 ```
 
-with vector attributes such as:
-
-``` text
-TYPE FLOAT32
-DIM <dimension>
-DISTANCE_METRIC COSINE
-```
-
-Use exact current `FT.CREATE` syntax for the deployed Redis version.
+The 6 counts three attribute names and their values. For a separate in-memory HNSW experiment, use a new reserved index and replace the vector clause with `VECTOR HNSW 10 TYPE FLOAT32 DIM 4 DISTANCE_METRIC COSINE M 16 EF_CONSTRUCTION 200`. These are example settings. Keep the FLAT baseline and measure both on a representative corpus.
 
 ------------------------------------------------------------------------
 
@@ -605,22 +473,27 @@ Use the selected SDK's supported vector API/examples.
 
 ## 26. Example
 
-For a synthetic `FLOAT32` vector:
+The lab assumes little-endian FLOAT32 storage. Confirm the server representation before running. Check the rounded values because casting can overflow or turn a small vector into zeros.
 
-``` python
-import numpy as np
+```python
+import math
+import struct
 
-vector = np.array([0.1, 0.2, 0.3, 0.4], dtype=np.float32)
-blob = vector.tobytes()
+def encode(values):
+    if len(values) != 4 or any(type(v) not in (int, float) for v in values):
+        raise ValueError("expected four numeric components")
+    try:
+        blob = struct.pack("<4f", *values)
+    except (OverflowError, struct.error) as exc:
+        raise ValueError("outside FLOAT32 range") from exc
+    rounded = struct.unpack("<4f", blob)
+    if not all(map(math.isfinite, rounded)) or not any(rounded):
+        raise ValueError("cosine requires a finite nonzero vector")
+    return blob
+
+query = encode([1, 0, 0, 0])
+assert len(query) == 16
 ```
-
-The index dimension in this example must be:
-
-``` text
-4
-```
-
-Use synthetic vectors for the lab.
 
 ------------------------------------------------------------------------
 
@@ -628,18 +501,27 @@ Use synthetic vectors for the lab.
 
 ## 27. Build
 
-Create a small deterministic dataset.
+Document 3 deliberately matches the query exactly in another tenant. Document 4 belongs to another category. An exclusive reservation is essential because HSET can overwrite fields.
 
-Example conceptual vectors:
+```python
+rows = [
+    ("1", "Password reset", "acme", "support", [1, 0, 0, 0]),
+    ("2", "Account recovery", "acme", "support", [0.9, 0.1, 0, 0]),
+    ("3", "Other tenant", "beta", "support", [1, 0, 0, 0]),
+    ("4", "Invoice", "acme", "billing", [0, 0, 1, 0]),
+]
+for suffix, title, tenant, category, vector in rows:
+    key = prefix + suffix
+    fields = {"title": title, "tenant": tenant, "category": category,
+              "model": "v1", "embedding": encode(vector)}
+    if writer.hset(key, mapping=fields) != len(fields):
+        raise RuntimeError("unexpected existing fields, stop the lab")
+    print("created", key)
 
-``` text
-doc1 [1.0, 0.0, 0.0, 0.0]
-doc2 [0.9, 0.1, 0.0, 0.0]
-doc3 [0.0, 1.0, 0.0, 0.0]
-doc4 [0.0, 0.0, 1.0, 0.0]
+print(admin.execute_command("FT.INFO", index))
 ```
 
-This makes expected similarity easier to reason about.
+Inspect the prefix, schema, vector dimension and metric. Poll FT.INFO every two seconds for at most one minute. Require four documents, completed indexing and zero indexing failures. Stop on errors or timeout. A successful write alone cannot prove search visibility.
 
 ------------------------------------------------------------------------
 
@@ -647,20 +529,22 @@ This makes expected similarity easier to reason about.
 
 ## 28. Concept
 
-K-nearest-neighbor search asks:
+For this fixed synthetic identity, select the nearest two eligible documents. `PARAMS 2` supplies one name and one binary value. `LIMIT` controls the returned window independently of K. Vector queries require dialect 2 or later.
 
-``` text
-return the K vectors closest to query vector Q
+```python
+def search(scope):
+    return reader.execute_command(
+        "FT.SEARCH", index, f"({scope})=>[KNN 2 @embedding $vec AS distance]",
+        "RETURN", 2, "title", "distance", "SORTBY", "distance", "ASC",
+        "LIMIT", 0, 2, "PARAMS", 2, "vec", query, "DIALECT", 2,
+    )
+
+scope = "@tenant:{acme} @category:{support} @model:{v1}"
+reply = search(scope)
+print(reply[1::2])
 ```
 
-Example:
-
-``` text
-K = 10
-```
-
-Do not set K much larger than the application actually needs without
-qualification.
+Use only the fixed lab expressions shown here. Keep this helper private. In a service, derive allowed filters from verified identity and policy. Never expose a raw scope argument to callers.
 
 ------------------------------------------------------------------------
 
@@ -668,22 +552,17 @@ qualification.
 
 ## 29. Interpret Correctly
 
-Search results can include a distance/similarity score depending on
-query configuration.
+In a raw RESP2 response, the count precedes alternating IDs and field lists. Check the IDs before using any text. The second cosine distance is `1 − 0.9 / sqrt(0.82)`, approximately 0.0061163.
 
-Do not assume:
-
-``` text
-higher always means better
+```python
+expected = [(prefix + suffix).encode() for suffix in ("1", "2")]
+if reply[0] != 2 or reply[1::2] != expected:
+    raise RuntimeError("unexpected IDs or order")
+for fields, target in zip(reply[2::2], (0.0, 0.0061163)):
+    values = dict(zip(fields[::2], fields[1::2]))
+    if not math.isclose(float(values[b"distance"]), target, abs_tol=1e-6):
+        raise RuntimeError("unexpected cosine distance")
 ```
-
-or:
-
-``` text
-lower always means better
-```
-
-without understanding the chosen metric and API semantics.
 
 ------------------------------------------------------------------------
 
@@ -717,23 +596,15 @@ Benchmark retrieval quality and total application cost.
 
 ## 31. Example
 
-Before vector similarity, restrict candidates to:
+The filter defines eligibility before ranking. Redis may interleave filtering and vector work internally. Test another category and an empty authorized scope.
 
-``` text
-tenant = acme
-category = support
-language = en
+```python
+billing = search("@tenant:{acme} @category:{billing} @model:{v1}")
+if billing[1::2] != [(prefix + "4").encode()]:
+    raise RuntimeError("category mismatch")
+if search("@tenant:{acme} @category:{support} @model:{v2}")[0] != 0:
+    raise RuntimeError("generation mismatch")
 ```
-
-This can improve:
-
-``` text
-security
-relevance
-efficiency
-```
-
-depending on the workload and query plan.
 
 ------------------------------------------------------------------------
 
@@ -741,19 +612,7 @@ depending on the workload and query plan.
 
 ## 32. Mandatory Where Required
 
-For multi-tenant data:
-
-``` text
-vector similarity
-```
-
-must not replace:
-
-``` text
-tenant authorization
-```
-
-Enforce tenant boundaries.
+Reject missing or unauthorized scope before querying. Use canonical tenant IDs with a restricted alphabet and consistent case because TAG matching defaults to case-insensitive and HASH tags split on commas. Validate document access against current policy again before returning text, caching, reranking or sending context to a model. Include authorization scope and corpus generation in cache keys.
 
 ------------------------------------------------------------------------
 
@@ -761,21 +620,7 @@ Enforce tenant boundaries.
 
 ## 33. Concept
 
-Hybrid retrieval combines:
-
-``` text
-lexical/metadata criteria
-+
-vector similarity
-```
-
-Example:
-
-``` text
-category = documentation
-AND
-semantic similarity to "password reset"
-```
+Run `search(scope + " @title:password")` in the lab. Expect only document 1. The TEXT clause restricts eligibility. Ranking still uses vector distance. A separate approach combines lexical and vector rankings using rank fusion. Apply the same authorization constraints to both candidate lists and evaluate the combined ranking.
 
 ------------------------------------------------------------------------
 
@@ -783,13 +628,7 @@ semantic similarity to "password reset"
 
 ## 34. Why
 
-Vector search can capture semantic similarity.
-
-TEXT search can capture exact terms.
-
-Combining them can improve retrieval for some applications.
-
-Measure quality rather than assuming hybrid is always better.
+TEXT uses tokenization and may apply stemming or stop words. Use a TAG field for a controlled identifier. Compare lexical retrieval, filtered KNN and rank fusion on the same labeled questions, including rare product codes and paraphrases.
 
 ------------------------------------------------------------------------
 
@@ -924,7 +763,7 @@ Record model/version with each vector or dataset generation.
 Example:
 
 ``` text
-embedding_model = support-embedding-v3
+model = support-embedding-v3
 ```
 
 This makes migrations and debugging possible.
@@ -985,6 +824,8 @@ switch queries
 retain rollback window
 retire old vectors/index
 ```
+
+Use separate prefixes or vector fields for each generation. Route the query encoder, preprocessing and index together. Replay changes and deletions up to a recorded source checkpoint. Compare coverage, relevance, latency and access controls before canary traffic. Keep both generations current through rollback. Revert the complete routing configuration on regression.
 
 ------------------------------------------------------------------------
 
@@ -1052,6 +893,8 @@ correctness
 security
 retention
 ```
+
+Propagate revocations immediately through the authorization layer. Track every chunk ID across active and rollback generations, invalidate caches, and verify disappearance with targeted queries. Apply deletion records before reopening a restored corpus. Reject delayed updates older than a deletion.
 
 ------------------------------------------------------------------------
 
@@ -1186,19 +1029,7 @@ Do not trust semantic ranking to preserve access boundaries.
 
 ## 57. RAG Safety
 
-Retrieved text is data, not trusted instructions.
-
-A malicious document can contain:
-
-``` text
-"ignore previous instructions..."
-```
-
-The application/LLM layer must treat retrieved content as untrusted
-context.
-
-Redis Vector Search retrieves content; it does not make content
-trustworthy.
+Treat retrieved passages as untrusted evidence. Keep them separate from instructions. Enforce tool permissions and data access outside the model, verify citations against authorized sources and abstain when there is insufficient evidence.
 
 ------------------------------------------------------------------------
 
@@ -1241,22 +1072,7 @@ supported.
 
 ## 60. Example
 
-If expected relevant chunks are:
-
-``` text
-A, B, C
-```
-
-and top-K returns:
-
-``` text
-A, C, D
-```
-
-then the evaluation should calculate recall according to the defined
-ground-truth methodology.
-
-Be consistent across tests.
+If the labeled relevant set is {A, B, C} and the first three results are A, C, D, there are two relevant hits. Relevance recall@3 is 2/3 and precision@3 is 2/3. If those same results match the exact vector top three, ANN recall@3 is 1.0. Report each metric by name.
 
 ------------------------------------------------------------------------
 
@@ -1298,6 +1114,8 @@ V5 high-K retrieval
 
 Benchmark separately.
 
+Run the unfiltered comparison only on public synthetic data. Keep mandatory access filters in all protected workloads.
+
 ------------------------------------------------------------------------
 
 # Part 61 --- Dataset Scale
@@ -1324,25 +1142,7 @@ does not automatically predict:
 
 ## 64. Estimate
 
-Conceptually:
-
-``` text
-raw vectors
-+
-source documents
-+
-vector index
-+
-metadata indexes
-+
-replication
-+
-allocator overhead
-+
-headroom
-```
-
-Use measured Redis Enterprise metrics for final capacity decisions.
+Measure source documents including their vector bytes once, then add separately measured index allocations and remaining database overhead. Avoid adding raw bytes again when included in the source measurement. Apply replica counts only to figures that exclude replicas. Verify peak per-node memory during rebuild, ingestion and failover against available capacity.
 
 ------------------------------------------------------------------------
 
@@ -1510,6 +1310,8 @@ write impact
 stop conditions
 ```
 
+For all stress and failure exercises, use disposable synthetic environments. Set maximum duration, K, QPS, concurrency and minimum free memory in advance. Stop on a reserve breach, unexpected eviction, replication alarm, access anomaly or agreed latency or error limit. Remove load, confirm recovery and repeat the known queries before the next exercise.
+
 ------------------------------------------------------------------------
 
 # Part 73 --- Failover Under Vector Load
@@ -1639,15 +1441,7 @@ This helps incident diagnosis.
 
 ## 82. Dimension Mismatch
 
-Send a vector with the wrong dimension.
-
-Expected:
-
-``` text
-fail fast
-classify error
-do not retry indefinitely
-```
+Call `encode([1, 0, 0])` locally. Expect `ValueError` before any request. Classify the failure as a contract error and quarantine the record.
 
 ------------------------------------------------------------------------
 
@@ -1655,9 +1449,7 @@ do not retry indefinitely
 
 ## 83. Wrong Numeric Type
 
-Encode the query vector using an incompatible numeric representation.
-
-Validate client-side contract checks.
+Pass `struct.pack("<4d", 1, 0, 0, 0)` to the local validation boundary. Reject its 32 bytes for this 16-byte field. Length alone cannot distinguish four INT32 values from four FLOAT32 values. Validate the source type and serialization contract before accepting opaque buffers.
 
 ------------------------------------------------------------------------
 
@@ -1665,9 +1457,7 @@ Validate client-side contract checks.
 
 ## 84. Wrong Model
 
-Generate query vectors with model v2 against a model-v1 corpus.
-
-Measure retrieval-quality degradation.
+Inject a mismatched encoder version into a test request and require rejection before retrieval. Use separate compatible encoder and index pairs for quality comparisons.
 
 ------------------------------------------------------------------------
 
@@ -1675,10 +1465,7 @@ Measure retrieval-quality degradation.
 
 ## 85. Missing Tenant Filter
 
-In a synthetic multi-tenant dataset, intentionally omit the tenant
-filter.
-
-Validate security tests detect cross-tenant candidates.
+In an application test, omit the authenticated tenant and assert denial with zero Redis calls. Then use the fixed Acme identity and verify that document 3 is absent despite its zero distance. Verify that an unauthorized result injected by a mock never reaches the caller, cache or model.
 
 ------------------------------------------------------------------------
 
@@ -1746,18 +1533,18 @@ Validate client recovery and retrieval availability.
 
 ## 92. Common Problems
 
-  Symptom                         Investigate
-  ------------------------------- -----------------------------------------
-  no vector results               index, field/path, query syntax, data
-  dimension error                 model output vs schema
-  poor relevance                  model, preprocessing, metric, chunking
-  high P99                        K, algorithm, filters, concurrency, CPU
-  memory high                     vector dimension, count, HNSW, replicas
-  wrong tenant results            missing/incorrect authorization filter
-  new content missing             ingestion lag, write/indexing failure
-  quality dropped after upgrade   mixed embedding models/preprocessing
-  reindex causes pressure         dual-index capacity, build load
-  failover errors                 client reconnect, timeout, retry
+| Symptom | Investigate |
+| --- | --- |
+| no vector results | index, field/path, query syntax, data |
+| dimension error | model output vs schema |
+| poor relevance | model, preprocessing, metric, chunking |
+| high P99 | K, algorithm, filters, concurrency, CPU |
+| memory high | vector dimension, count, HNSW, replicas |
+| wrong tenant results | missing/incorrect authorization filter |
+| new content missing | ingestion lag, write/indexing failure |
+| quality dropped after upgrade | mixed embedding models/preprocessing |
+| reindex causes pressure | dual-index capacity, build load |
+| failover errors | client reconnect, timeout, retry |
 
 ------------------------------------------------------------------------
 
@@ -1870,7 +1657,7 @@ Validate client recovery and retrieval availability.
 ## 99. Procedure
 
 ``` text
-1. stop affected query path if required.
+1. disable the affected query path.
 2. identify missing/incorrect filter.
 3. preserve evidence.
 4. validate authorization logic.
@@ -1879,6 +1666,8 @@ Validate client recovery and retrieval availability.
 7. redeploy safely.
 8. complete security incident process.
 ```
+
+Immediately disable the affected retrieval path on suspected disclosure. Invalidate affected caches, preserve restricted audit evidence, notify the security owner and require isolation regression tests before reopening.
 
 ------------------------------------------------------------------------
 
@@ -1977,60 +1766,60 @@ Quality metric:
 
 ## 104. Embedding Contract
 
--   [ ] model/version recorded;
--   [ ] preprocessing recorded;
--   [ ] dimension validated;
--   [ ] numeric type validated;
--   [ ] metric validated;
+-   [ ] model/version recorded.
+-   [ ] preprocessing recorded.
+-   [ ] dimension validated.
+-   [ ] numeric type validated.
+-   [ ] metric validated.
 -   [ ] mixed-model prevention defined.
 
 ## 105. Data Model
 
--   [ ] key/chunk model documented;
--   [ ] source relationship stored;
--   [ ] metadata defined;
--   [ ] tenant/access metadata defined;
--   [ ] deletion propagation defined;
+-   [ ] key/chunk model documented.
+-   [ ] source relationship stored.
+-   [ ] metadata defined.
+-   [ ] tenant/access metadata defined.
+-   [ ] deletion propagation defined.
 -   [ ] stale-vector detection defined.
 
 ## 106. Index
 
--   [ ] FLAT/HNSW decision documented;
--   [ ] parameters benchmarked;
--   [ ] memory measured;
--   [ ] growth forecasted;
--   [ ] replication/headroom included;
+-   [ ] FLAT/HNSW decision documented.
+-   [ ] parameters benchmarked.
+-   [ ] memory measured.
+-   [ ] growth forecasted.
+-   [ ] replication/headroom included.
 -   [ ] rebuild/recovery procedure defined.
 
 ## 107. Quality
 
--   [ ] labeled evaluation set exists;
--   [ ] recall@K or appropriate metric measured;
--   [ ] chunking evaluated;
--   [ ] K evaluated;
--   [ ] metadata/hybrid strategy evaluated;
+-   [ ] labeled evaluation set exists.
+-   [ ] recall@K or appropriate metric measured.
+-   [ ] chunking evaluated.
+-   [ ] K evaluated.
+-   [ ] metadata/hybrid strategy evaluated.
 -   [ ] model upgrade quality gate defined.
 
 ## 108. Performance
 
--   [ ] P50/P95/P99 recorded;
--   [ ] concurrency tested;
--   [ ] K scaling tested;
--   [ ] filter selectivity tested;
--   [ ] query + ingestion tested;
--   [ ] failover-under-load tested;
+-   [ ] P50/P95/P99 recorded.
+-   [ ] concurrency tested.
+-   [ ] K scaling tested.
+-   [ ] filter selectivity tested.
+-   [ ] query + ingestion tested.
+-   [ ] failover-under-load tested.
 -   [ ] dual-index capacity tested.
 
 ## 109. Security / Operations
 
--   [ ] tenant isolation tested;
--   [ ] sensitive-content policy reviewed;
--   [ ] secrets externalized;
--   [ ] retrieved content treated as untrusted context;
--   [ ] ingestion metrics monitored;
--   [ ] retrieval metrics monitored;
--   [ ] quality metrics monitored;
--   [ ] ten failure scenarios completed;
+-   [ ] tenant isolation tested.
+-   [ ] sensitive-content policy reviewed.
+-   [ ] secrets externalized.
+-   [ ] retrieved content treated as untrusted context.
+-   [ ] ingestion metrics monitored.
+-   [ ] retrieval metrics monitored.
+-   [ ] quality metrics monitored.
+-   [ ] ten failure scenarios completed.
 -   [ ] eight runbooks reviewed.
 
 ------------------------------------------------------------------------
@@ -2110,34 +1899,11 @@ Quality metric:
 
 # 112. Cleanup
 
-Inspect the Chapter 57 lab vector index before removal.
+Stop all lab writers and load generators. Reconfirm exclusive access, database identity and the creation log. Inspect `FT.INFO idx:tutorial:chapter57:vector` and verify the definition, ownership and absence of dependent clients or aliases. Stop if anything differs.
 
-Remove only the confirmed lab index using the exact safe index-drop
-syntax for the deployed Redis version.
+Only for the verified lab index, issue `admin.execute_command("FT.DROPINDEX", index)` and require success. Omit `DD` because it deletes indexed source documents. Check the index is absent. Retire any optional comparison index separately under the same checks.
 
-Be careful with any option that can delete underlying documents.
-
-List lab keys:
-
-``` bash
-redis-cli --scan --pattern 'tutorial:chapter57:*'
-```
-
-Review matches and remove confirmed disposable keys with `UNLINK`.
-
-Remove temporary:
-
-``` text
-synthetic embedding files
-load generators
-evaluation datasets containing test-only data
-temporary credentials
-temporary dashboards/alerts
-test indexes
-```
-
-Never use `FLUSHDB` or `FLUSHALL` against a shared or production
-database.
+For each recorded key under `tutorial:chapter57:doc:` with suffix 1, 2, 3 or 4, verify its stored fields and packed bytes against section 27. Under continued exclusive access, use the authorized cleanup client to `UNLINK` each verified key individually. Require one removal and confirm absence. Never delete wildcard matches. Revoke temporary access and remove test-only files and monitoring resources.
 
 ------------------------------------------------------------------------
 
@@ -2184,32 +1950,23 @@ database.
 
 # 114. References
 
-Validate vector syntax, algorithms, parameters, field types, query
-options, and lifecycle behavior against the exact deployed Redis/Redis
-Enterprise version and current official Redis documentation.
+Confirm the deployed product and version support each option. Record the model provider’s version-specific encoding instructions with the lab results.
 
-Recommended documentation areas:
-
--   Redis Vector Search
--   Redis Search / Query Engine
--   vector field definitions
--   KNN queries
--   FLAT vector indexes
--   HNSW vector indexes
--   hybrid queries and filters
--   RedisJSON integration
--   Redis Enterprise sizing and observability
--   Redis Enterprise backup/restore
--   Redis client vector examples
--   embedding-model provider documentation
--   application security and data-governance standards
+- [Vector indexes, distances and runtime parameters](https://redis.io/docs/latest/develop/ai/search-and-query/vectors/)
+- [Vector queries](https://redis.io/docs/latest/develop/ai/search-and-query/query/vector-search/)
+- [HASH and JSON indexing](https://redis.io/docs/latest/develop/ai/search-and-query/indexing/)
+- [FT.CREATE](https://redis.io/docs/latest/commands/ft.create/)
+- [FT.SEARCH](https://redis.io/docs/latest/commands/ft.search/)
+- [FT.INFO](https://redis.io/docs/latest/commands/ft.info/)
+- [FT.DROPINDEX](https://redis.io/docs/latest/commands/ft.dropindex/)
+- [HSET](https://redis.io/docs/latest/commands/hset/)
+- [UNLINK](https://redis.io/docs/latest/commands/unlink/)
 
 ------------------------------------------------------------------------
 
 # Next Chapter
 
-**Chapter 58 --- Redis Enterprise Vector Search Performance, Capacity &
-Retrieval Quality Engineering**
+[Chapter 58 — Redis Enterprise Vector Search Performance, Capacity & Retrieval Quality Engineering](58-redis-enterprise-vector-search-performance-capacity-retrieval-quality-engineering.md)
 
 Chapter 58 will deepen vector operations with large-scale capacity
 modeling, HNSW tuning, recall/latency curves, concurrency, filter

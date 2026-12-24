@@ -1,94 +1,21 @@
-# Redis Enterprise Production Engineering — Status
+# Redis Enterprise validation status
 
-**Updated:** 2026-10-10
-**Curriculum target:** 80 chapters
-**Content progress:** 80/80
-**Repository progress:** 80/80
-**Remaining:** 0
-**Status:** COMPLETE
+[Start here](README.md) · [Curriculum](MASTER-LAYOUT.md) · [Audit results](REVIEW.md)
 
-## Completion State
+Reviewed on 2026-12-23 for [PR #52](https://github.com/sssamant21/data-platform-engineering-tutorials/pull/52).
 
-The Redis Enterprise Production Engineering curriculum is complete through Chapter 80.
+| Scope | State | Evidence or remaining work |
+| --- | --- | --- |
+| Static content review | 80 of 80 | Chapter files 01–80 across 13 curriculum parts |
+| Technical source checks | Selected claims in 80 chapters | [Chapter-by-chapter evidence](REVIEW.md#technical-reference-checks) and limits of the review |
+| Repository structure | Checked | Numbering, titles, part assignments, references and local navigation |
+| Offline checks | Partial execution | Syntax checks and the Chapter 12 in-memory exercise. See the review for coverage |
+| Live qualification | Pending | Exact versions, clients, Redis Software, Operator, recovery and resilience exercises |
+| Publication | Approved for GitHub Pages | [Redis Enterprise website](https://sssamant21.github.io/data-platform-engineering-tutorials/redis-enterprise/) · [Build and deployment history](https://github.com/sssamant21/data-platform-engineering-tutorials/actions/workflows/sql-tutorials-pages.yml) |
+| Production acceptance | Service-specific | Complete the [Chapter 80 decision record](80-redis-enterprise-final-production-readiness-acceptance-project.md) using current evidence |
 
-| Range | State |
-|---|---|
-| 01–10 | COMPLETE — Foundations & Architecture |
-| 11–20 | COMPLETE — Caching & Application Engineering |
-| 21–30 | COMPLETE — Application Reliability & Command Engineering |
-| 31–38 | COMPLETE — Messaging, Persistence, HA, Geo & Security |
-| 39–44 | COMPLETE — Observability, Reliability, Change & Governance |
-| 45–47 | COMPLETE — Platform, Cloud & Database Service Operations |
-| 48–51 | COMPLETE — Production Operations & Integrated Project |
-| 52–60 | COMPLETE — Migration, Data Services & Advanced Capabilities |
-| 61–68 | COMPLETE — Advanced Kubernetes, Active-Active & Platform Engineering |
-| 69–75 | COMPLETE — Advanced Operations, FinOps & Resilience |
-| 76–80 | COMPLETE — Production Projects & Final Acceptance |
+## Maintaining this track
 
-## Repository Reconciliation
+Update the curriculum and adjacent links whenever a chapter moves. Recheck every example affected by a product or API change. Repeat the offline checks before review and record live evidence separately with the tested version, topology, date and owner.
 
-Repository sequence verified through Chapter 80.
-
-Final missing repository gaps were closed on 2026-10-10:
-- Chapter 73 — Redis Enterprise Cost Optimization & FinOps Engineering
-- Chapter 77 — Redis Enterprise Security Hardening & Credential-Rotation Project
-- Chapter 78 — Redis Enterprise Kubernetes Production Operations Project
-
-Previously reconciled structural corrections remain in place:
-- Chapter 42 — Upgrades, Maintenance & Change Engineering
-- Chapter 44 — Governance, Standards & Operational Readiness Engineering
-- Chapter 47 — Database Lifecycle, Provisioning & Configuration Engineering
-- Chapter 51 — End-to-End Production Engineering Project
-
-## Canonical Standard
-
-The tutorial uses the production-engineering pattern established by the canonical chapters:
-
-- concepts and architecture;
-- internal/operational behavior;
-- commands and examples;
-- hands-on labs;
-- expected results;
-- controlled failure scenarios;
-- troubleshooting;
-- production considerations;
-- operational runbooks;
-- validation questions and acceptance checklists;
-- safe cleanup;
-- exact-version vendor-documentation validation.
-
-## Lab Safety
-
-Use development, test, staging, or dedicated training databases for write/failure exercises. Production exercises should be read-only unless explicitly reviewed and approved.
-
-Routine tutorial cleanup must not use `FLUSHDB` or `FLUSHALL` on shared environments. Use isolated namespaces and controlled `SCAN` + `UNLINK` where appropriate.
-
-## Validation Note
-
-Tutorial completion does not mean every exercise has been executed against every production environment. Environment-specific production validation still requires the exact deployed Redis Enterprise version/topology, supported client versions, certificates, scoped identities, change approval, and approved maintenance/failure-testing windows.
-
-## Maintenance Review Notes
-
-The curriculum is complete. Future maintenance may still improve overlap and depth without changing the 80-chapter completion state. Known review candidates include:
-
-- Chapters 11 and 19 — TTL/expiration topics;
-- Chapters 13 and 20 — invalidation/consistency topics;
-- Chapters 21 and 27 — pipelining/batching topics;
-- selected shorter chapters may be expanded during future editorial review.
-
-These are editorial optimization items, not missing chapters.
-
-## Progress
-
-```text
-Content complete:    80 / 80
-Repository complete: 80 / 80
-Remaining:            0
-Status:               COMPLETE
-```
-
-## Final Chapter
-
-**Chapter 80 — Redis Enterprise Final Production Readiness & Acceptance Project**
-
-The curriculum now ends with an evidence-based production go/no-go framework covering architecture, workload design, clients, performance, capacity, HA, backup/recovery, DR, Kubernetes, security, observability, incident readiness, FinOps, governance, failure testing, exceptions, and operational sign-off.
+Keep pending checks visible. A tabletop can confirm the decision process. Only a timed recovery exercise can demonstrate the recovery objective.

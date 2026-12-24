@@ -1,8 +1,10 @@
-# Chapter 28 --- Redis Serialization, Compression & Value-Size Engineering
+# Chapter 28 — Redis Serialization, Compression & Value-Size Engineering
 
-**Status:** Canonical\
+[← Previous · 27](27-redis-pipelining-batching-high-throughput-command-engineering.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 29 →](29-redis-key-naming-namespaces-keyspace-design.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 2 --- Caching & Application Engineering\
+**Part:** Part 3 — Application Reliability & Command Engineering\
 **Level:** Intermediate → Production Data Representation Engineering\
 **Audience:** Developers, SREs, DBREs, Platform Engineers, Redis
 Administrators\
@@ -43,7 +45,7 @@ By the end, you should be able to:
 
 -   Explain serialization overhead.
 -   Measure encoded value size.
--   Compare JSON with compact/binary representations.
+-   Compare JSON formatting and compression, and assess binary alternatives.
 -   Design versioned cache payloads.
 -   Prevent incompatible readers/writers.
 -   Decide when compression is useful.
@@ -62,24 +64,9 @@ By the end, you should be able to:
 
 # 2. Core Production Principle
 
-Do not optimize Redis value representation from assumptions.
+Choose the representation against a measured workload. Record the serialized byte length, framed value length, Redis allocation, network traffic, client CPU and end-to-end latency separately. Compression can lower network traffic while raising decode latency on the busiest read path.
 
-Measure:
-
-``` text
-encoded bytes
-Redis memory
-network bytes
-serialization latency
-deserialization latency
-compression latency
-decompression latency
-hit ratio
-request latency
-```
-
-The smallest payload is not automatically the best payload if producing
-it consumes excessive CPU or increases operational complexity.
+The examples use binary-safe Redis strings containing application JSON. Redis sees the encoded bytes. Parsing, schema validation and compression run in the application. Redis hashes provide a different access model for independent fields.
 
 ------------------------------------------------------------------------
 
@@ -141,26 +128,7 @@ Large nested JSON values can become expensive Redis objects.
 
 ## 6. Potential Benefits
 
-Compact formats may reduce:
-
-``` text
-stored bytes
-network bytes
-parse overhead
-```
-
-depending on format and workload.
-
-Tradeoffs include:
-
-``` text
-less human readability
-schema/tooling requirements
-compatibility complexity
-debugging complexity
-```
-
-Benchmark the actual application format.
+Compare the same logical record and verify round trips before timing. A compact binary format may eliminate repeated field names or reduce numeric overhead. Include schema distribution, unknown fields, integer ranges, timestamps and language bindings in compatibility tests. The lab compares JSON formatting and compression. A binary serialization comparison requires its own representative fixtures.
 
 ------------------------------------------------------------------------
 
@@ -168,21 +136,13 @@ Benchmark the actual application format.
 
 ## 7. Payload Contract
 
-Cached data should have a version when representation may evolve.
+A schema version identifies the structure and meaning of fields. For this lab the decoded document has exactly these four fields.
 
-Example envelope:
-
-``` json
-{
-  "schema_version": 2,
-  "payload": {
-    "customer_id": 1001,
-    "status": "active"
-  }
-}
+```json
+{"schema_version":1,"customer_id":1001,"status":"active","note":"café"}
 ```
 
-A reader can then distinguish known and unknown representations.
+The reader rejects unknown fields under version 1. Adding a field requires a compatible reader rollout or a new version. Keep a separate source revision for freshness decisions. Schema version 3 can still contain older business data than a version 2 entry.
 
 ------------------------------------------------------------------------
 
@@ -241,18 +201,9 @@ temporary duplicate memory
 
 ## 10. Migration
 
-A migration can use:
+Read v3 first. Only an actual miss is eligible for the normal v2 fallback. Treat unsupported data, malformed data, permission failures and timeouts as distinct outcomes. Validate identity, source revision, deletion status and freshness before accepting v2. When these cannot be established, use an approved bounded source read or return unavailable.
 
-``` text
-read v3
-if missing:
-    read v2
-    transform
-    optionally populate v3
-```
-
-Bound migration traffic so it does not create a source or Redis load
-spike.
+Coalesce concurrent refreshes for the same resource. Limit fallback QPS, conversion concurrency and write-back bytes. Include fallback latency in the request budget.
 
 ------------------------------------------------------------------------
 
@@ -260,15 +211,9 @@ spike.
 
 ## 11. Caution
 
-Writing both formats can support migration, but creates:
+Dual writes can fail independently. Update or invalidate both namespaces for changes and deletions. Monitor lag and disagreement by source revision. A fallback reader must never overwrite a newer value or resurrect a deleted record. Use a source revision guard with the mutation at the authority, or skip opportunistic write-back.
 
-``` text
-extra Redis operations
-extra memory
-consistency complexity
-```
-
-Use for a bounded migration period.
+Retain old readers during rollback testing. Budget peak memory for both populations plus headroom and set a retirement date for the old representation.
 
 ------------------------------------------------------------------------
 
@@ -276,18 +221,7 @@ Use for a bounded migration period.
 
 ## 12. Application Bytes
 
-Measure serialized payload bytes before sending them.
-
-Python:
-
-``` python
-encoded = json.dumps(
-    obj,
-    separators=(",", ":"),
-).encode("utf-8")
-
-print(len(encoded))
-```
+Measure the length of the final UTF-8 byte sequence. For example, `len("é")` is one code point and `len("é".encode("utf-8"))` is two bytes. Whitespace, escaping and the codec header also contribute. In §47 compare len(raw) with len(value) after framing. Neither includes Redis protocol framing.
 
 ------------------------------------------------------------------------
 
@@ -295,14 +229,9 @@ print(len(encoded))
 
 ## 13. `MEMORY USAGE`
 
-Redis can report approximate memory consumed by a key:
+For a known string key, STRLEN reports stored bytes and returns zero for both an absent key and an empty string. MEMORY USAGE estimates the allocation attributable to a key and its value, including overhead. A missing key returns nil. Support depends on the endpoint and permissions.
 
-``` redis
-MEMORY USAGE tutorial:chapter28:item:1
-```
-
-Stored memory is not necessarily equal to raw payload bytes because
-Redis has internal representation and allocator overhead.
+For nested values the default sample count is five. SAMPLES 0 examines all nested values and can be expensive. Prefer bounded samples of known keys. Do not equate the sum of key estimates with process RSS or provisioned capacity.
 
 ------------------------------------------------------------------------
 
@@ -341,17 +270,7 @@ Consider whether the data model should support more selective access.
 
 ## 16. Partial Fields
 
-For appropriate models:
-
-``` redis
-HSET customer:1001 name "A" status "active"
-HGET customer:1001 status
-```
-
-may avoid retrieving an entire serialized object.
-
-This is a data-model decision, not a universal replacement for
-serialized values.
+Model frequently accessed fields in a Redis hash when independent reads justify the extra structure. HGET of status can transfer six bytes for the value active. Compare that with fetching and decoding the complete document. A nil HGET result can mean either a missing field or missing key. Define update consistency and expiry for the object before splitting it.
 
 ------------------------------------------------------------------------
 
@@ -402,28 +321,7 @@ implementation complexity
 
 ## 19. Do Not Compress Everything
 
-Tiny values may become:
-
-``` text
-same size
-larger
-slower
-```
-
-after compression metadata and CPU overhead.
-
-Use a measured threshold.
-
-Example policy:
-
-``` text
-if serialized_size >= 8 KB:
-    consider compression
-else:
-    store uncompressed
-```
-
-The threshold must come from benchmarks, not this example.
+Use two gates. First, skip compression below a measured size. Second, keep the compressed representation only when its complete stored size saves enough bytes. The example tries gzip at 1,024 raw bytes and requires at least 10% savings including the three-byte marker. These are illustrative choices. A failed attempt still consumed CPU.
 
 ------------------------------------------------------------------------
 
@@ -431,25 +329,9 @@ The threshold must come from benchmarks, not this example.
 
 ## 20. Formula
 
-``` text
-compression ratio
-=
-compressed bytes / original bytes
-```
+Define the retained fraction as compressed bytes divided by original bytes. For 25 KiB from 100 KiB the fraction is 0.25, the savings are 75% and the original-to-compressed ratio is 4:1. Report which convention you use. Skip division for an empty input.
 
-Example:
-
-``` text
-original = 100 KB
-compressed = 25 KB
-ratio = 0.25
-```
-
-Savings:
-
-``` text
-75%
-```
+Compare framed bytes when deciding what to store. For a dataset calculate total stored bytes divided by total baseline bytes. An unweighted mean of per-record fractions gives tiny and large records equal influence.
 
 ------------------------------------------------------------------------
 
@@ -523,19 +405,9 @@ Do not introduce a codec that operational tooling cannot support.
 
 ## 24. Self-Describing Payload
 
-A compact header can identify representation.
+The lab reserves three prefix bytes. J1: means UTF-8 JSON using envelope version 1. G1: means a single gzip member containing the same JSON. The inner schema_version is independent. These are local application conventions. The zlib benchmark produces a different wrapper and has no accepted storage marker here.
 
-Concept:
-
-``` text
-magic
-format version
-codec
-compression
-payload
-```
-
-This allows readers to reject unsupported formats cleanly.
+A recognized prefix identifies a decoding path. It cannot authenticate a writer. Restrict writers and verify the expected business identity after decoding.
 
 ------------------------------------------------------------------------
 
@@ -543,24 +415,7 @@ This allows readers to reject unsupported formats cleanly.
 
 ## 25. Invalid Payload
 
-Possible causes:
-
-``` text
-application bug
-partial migration
-manual modification
-wrong codec assumption
-unexpected old format
-```
-
-On decode failure:
-
-``` text
-do not crash-loop
-record bounded telemetry
-invalidate/rebuild if safe
-fall back to source if allowed
-```
+Separate malformed data from an unsupported codec or schema. Emit a bounded reason code and reader version. Avoid payloads, raw keys, IDs and full parser errors in telemetry. Prevent a corrupt hot key from triggering a source request per reader. Bound fallback and alert on rising failure rates.
 
 ------------------------------------------------------------------------
 
@@ -568,17 +423,7 @@ fall back to source if allowed
 
 ## 26. Recovery
 
-For a derived cache, corrupt data can often be:
-
-``` text
-deleted
-reloaded from authoritative source
-```
-
-For Redis used as authoritative state, deletion is not an acceptable
-generic recovery strategy.
-
-Know the role of the database.
+For a derived cache, replace only after verifying that the examined entry is still current. A delayed unconditional delete can remove another worker's repair. Prefer a guarded refresh or expiry. For authoritative Redis data preserve evidence under access controls and use the approved recovery procedure.
 
 ------------------------------------------------------------------------
 
@@ -586,10 +431,9 @@ Know the role of the database.
 
 ## 27. Untrusted Formats
 
-Avoid unsafe deserialization mechanisms that can execute arbitrary code
-when payloads are untrusted or mutable by unintended actors.
+Avoid executable object deserializers for untrusted data. Limit stored bytes before accepting a value and cap decompressed output independently. A length check after an unrestricted GET cannot recover bandwidth or memory already spent. For a bounded string read use GETRANGE from zero through the limit inclusively to obtain at most one extra byte for overflow detection.
 
-Prefer well-defined data formats with validation.
+A JSON byte cap alone cannot bound object allocations, parser depth or CPU precisely. For untrusted inputs apply structural and resource limits before materializing arbitrary nested data. The flat-schema lab checks shape after parsing and catches recursion errors. It is a teaching example for controlled writers.
 
 ------------------------------------------------------------------------
 
@@ -597,17 +441,7 @@ Prefer well-defined data formats with validation.
 
 ## 28. After Decode
 
-Validate important fields:
-
-``` text
-schema version
-required fields
-types
-bounds
-business identifiers
-```
-
-A syntactically valid payload can still be semantically invalid.
+Reject duplicate JSON names, malformed UTF-8, nonfinite numbers and unexpected types. In Python, true decoded as True can compare equal to 1. Require an exact integer type for numeric identifiers and versions. Compare the decoded identifier with the requested record and enforce tenant scope separately. Limit byte lengths after encoding.
 
 ------------------------------------------------------------------------
 
@@ -615,17 +449,16 @@ A syntactically valid payload can still be semantically invalid.
 
 ## 29. Define Them
 
-Distinguish:
+| Observation | Interpretation |
+|---|---|
+| GET returns nil | Missing key |
+| Explicit supported null envelope | Cached null if the contract permits it |
+| Verified negative marker | Authoritative absence for the marker lifetime |
+| Invalid bytes or fields | Corrupt or incompatible data |
+| Unrecognized version | Reader compatibility problem |
+| Request error | Availability or access failure |
 
-``` text
-cache miss
-cached null
-not found
-decode failure
-unsupported version
-```
-
-These states should not collapse into one ambiguous result.
+GETRANGE returns empty bytes for a missing key or an empty range. Never infer a definite miss from that alone. The optional lab expects a confirmed nonempty fixture and treats any mismatch as inconclusive.
 
 ------------------------------------------------------------------------
 
@@ -633,18 +466,7 @@ These states should not collapse into one ambiguous result.
 
 ## 30. Explicit Marker
 
-Example:
-
-``` json
-{
-  "schema_version": 1,
-  "state": "NOT_FOUND"
-}
-```
-
-Use a short TTL according to Chapter 19 guidance.
-
-Do not confuse source failure with authoritative not-found.
+A separate negative-cache contract could use `{"schema_version":1,"state":"NOT_FOUND"}` with a short TTL. The positive-record decoder in §47 intentionally rejects this shape. Use a separate namespace or tagged union and invalidate the marker when the record is created. Never cache a source timeout as absence.
 
 ------------------------------------------------------------------------
 
@@ -652,11 +474,7 @@ Do not confuse source failure with authoritative not-found.
 
 ## 31. Compression Ordering
 
-When both are required, compression is generally meaningful before
-encryption because encrypted output is intentionally high entropy.
-
-Security design must follow organizational requirements; do not weaken
-encryption to improve compression.
+Where approved, compress before encryption. Avoid compressing secrets together with attacker-controlled input when output length can be observed. Keep verified transport encryption enabled and follow the data classification policy. Compression does not provide confidentiality.
 
 ------------------------------------------------------------------------
 
@@ -664,15 +482,7 @@ encryption to improve compression.
 
 ## 32. Chapter 27 Connection
 
-Pipeline response memory is approximately influenced by:
-
-``` text
-number of values
-×
-encoded/compressed value size
-```
-
-Large uncompressed values can make a seemingly modest pipeline huge.
+Budget for both the encoded batch and its decoded working set. Sixteen 2 KiB values that each expand to 32 KiB can produce 512 KiB of JSON before object allocation. Include concurrent batches and retained results. Apply [Chapter 27's batch limits](27-redis-pipelining-batching-high-throughput-command-engineering.md) and bound decode concurrency.
 
 ------------------------------------------------------------------------
 
@@ -805,46 +615,19 @@ A fast Redis command can still produce a slow cache read.
 
 ## 41. Memory
 
-Estimate:
-
-``` text
-entry_count
-×
-average Redis memory per entry
-```
-
-Use representative `MEMORY USAGE` samples rather than raw JSON bytes
-alone.
+Stratify by value family, size and representation. Multiply the count in each group by its mean measured key allocation and sum the results. For example, 100,000 entries averaging 2,048 bytes require about 195.3 MiB in key allocations. Add allowances for replication, migration overlap, fragmentation, buffers, growth and operational headroom according to the deployment.
 
 ------------------------------------------------------------------------
 
 ## 42. Network
 
-Estimate:
-
-``` text
-reads/sec × average response bytes
-+
-writes/sec × average request bytes
-```
-
-Then include replication and other infrastructure traffic separately
-where relevant.
+Estimate read requests, read replies, write requests and acknowledgements separately. Weight by access frequency. Saving 1,000 reply bytes on each of 5,000 reads/s removes about 5 MB/s of application payload. Measure protocol, TLS, replication and persistence costs independently.
 
 ------------------------------------------------------------------------
 
 ## 43. Client CPU
 
-Benchmark:
-
-``` text
-serialize/sec
-deserialize/sec
-compress/sec
-decompress/sec
-```
-
-under realistic concurrency.
+Estimate CPU demand from measured CPU seconds per operation multiplied by operations per second. At 5,000 decodes/s and 80 microseconds of CPU per decode, decoding alone consumes about 0.4 CPU core on average. Wall-clock samples in §47 include scheduling effects. Profile process CPU under representative concurrency before sizing.
 
 ------------------------------------------------------------------------
 
@@ -852,36 +635,13 @@ under realistic concurrency.
 
 ## 44. Objectives
 
-You will:
-
-1.  serialize representative JSON;
-2.  compare pretty vs. compact JSON;
-3.  measure Redis memory;
-4.  compress values;
-5.  calculate compression ratio;
-6.  benchmark codec latency;
-7.  test compression thresholds;
-8.  implement a versioned envelope;
-9.  simulate an unsupported schema;
-10. simulate corrupt compressed data;
-11. compare full-object and hash-field access;
-12. clean up safely.
+Run the codec benchmark and rejection checks offline. Then use the optional Redis exercise to compare stored bytes, key allocation and a single hash field. Treat migration, load and failure scenarios as separate tests. Record which results were measured, simulated or deferred.
 
 ------------------------------------------------------------------------
 
 ## 45. Prerequisites
 
-``` bash
-python -m pip install redis
-```
-
-This lab uses Python standard-library:
-
-``` text
-json
-gzip
-zlib
-```
+The offline files require Python 3.9 or newer with assertions enabled. They use only the standard library. Record the Python and zlib versions. The examples use reproducible synthetic data and contain no customer records.
 
 ------------------------------------------------------------------------
 
@@ -889,29 +649,9 @@ zlib
 
 ## 46. Variables
 
-Windows CMD:
+The offline lab needs no Redis configuration. For §54 use the [Chapter 11 connection helper](11-ttl-expiration-cache-freshness-engineering.md) as `ttl_connection.py`. Confirm a disposable single-writer database, certificate-matching hostname, CA, scoped ACL, interactive password, binary replies, finite socket timeouts and disabled retries.
 
-``` cmd
-set REDIS_HOST=localhost
-set REDIS_PORT=6379
-set REDIS_PASSWORD=
-```
-
-PowerShell:
-
-``` powershell
-$env:REDIS_HOST="localhost"
-$env:REDIS_PORT="6379"
-$env:REDIS_PASSWORD=""
-```
-
-Linux/macOS:
-
-``` bash
-export REDIS_HOST=localhost
-export REDIS_PORT=6379
-export REDIS_PASSWORD=''
-```
+Verify support for the connection checks, SET, GETRANGE, MEMORY USAGE, PTTL, EVAL, EXISTS, HSET, PEXPIRE and HGET. Restrict keys to the lab namespace. Skip live work if the endpoint or permissions are unsuitable. A failed expiry after hash creation can leave a persistent key. Check permissions before the run.
 
 ------------------------------------------------------------------------
 
@@ -919,220 +659,152 @@ export REDIS_PASSWORD=''
 
 ## 47. Create `chapter28_value_engineering_lab.py`
 
-``` python
+The encoder accepts a flat, bounded schema. The reader accepts only two explicit markers and checks identity. The benchmark uses level 6 for both compression wrappers.
+
+```python
 import gzip
 import json
-import os
-import statistics
-import time
 import zlib
+from math import ceil
+from random import Random
+from time import perf_counter_ns
 
-import redis
-
-HOST = os.getenv("REDIS_HOST", "localhost")
-PORT = int(os.getenv("REDIS_PORT", "6379"))
-PASSWORD = os.getenv("REDIS_PASSWORD") or None
-
-r = redis.Redis(
-    host=HOST,
-    port=PORT,
-    password=PASSWORD,
-    decode_responses=False,
-)
-
-PREFIX = b"tutorial:chapter28:"
+RAW = 32768
+STORED = 16384
+THRESHOLD = 1024
+PLAIN, GZIP = b"J1:", b"G1:"
 
 
-def make_record():
-    return {
-        "schema_version": 1,
-        "customer_id": 1001,
-        "status": "active",
-        "name": "Example Customer",
-        "tags": [
-            "healthcare",
-            "production",
-            "redis",
-            "cache",
-        ],
-        "description":
-            "Redis Enterprise value engineering "
-            * 200,
-        "preferences": {
-            "language": "en",
-            "timezone": "America/New_York",
-            "notifications": True,
-        },
-    }
+class Unsupported(ValueError):
+    pass
 
 
-def compact_json(obj):
-    return json.dumps(
-        obj,
-        separators=(",", ":"),
-        ensure_ascii=False,
-    ).encode("utf-8")
+def invalid(*_):
+    raise ValueError("invalid payload")
 
 
-def pretty_json(obj):
-    return json.dumps(
-        obj,
-        indent=2,
-        ensure_ascii=False,
-    ).encode("utf-8")
+def unique(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            invalid()
+        result[key] = value
+    return result
 
 
-def ratio(
-    compressed,
-    original,
-):
-    return (
-        len(compressed)
-        / len(original)
-    )
+def validate(obj):
+    if type(obj) is not dict or type(obj.get("schema_version")) is not int:
+        invalid()
+    if obj["schema_version"] != 1:
+        raise Unsupported("schema")
+    if obj.keys() != {"schema_version", "customer_id", "status", "note"}:
+        invalid()
+    ident, status, note = obj["customer_id"], obj["status"], obj["note"]
+    if type(ident) is not int or not 1 <= ident <= 999999:
+        invalid()
+    if status not in ("active", "inactive"):
+        invalid()
+    if type(note) is not str or len(note) > RAW or len(note.encode("utf-8")) > RAW:
+        invalid()
+    return obj
 
 
-def benchmark(
-    func,
-    value,
-    iterations=1000,
-):
-    samples = []
-
-    for _ in range(iterations):
-        start = time.perf_counter()
-        func(value)
-        samples.append(
-            time.perf_counter() - start
-        )
-
-    return {
-        "avg_us":
-            statistics.mean(samples)
-            * 1_000_000,
-        "p95_us":
-            sorted(samples)[
-                int(len(samples) * 0.95) - 1
-            ]
-            * 1_000_000,
-    }
+def compact(obj):
+    raw = json.dumps(validate(obj), separators=(",", ":"), ensure_ascii=False,
+                     allow_nan=False).encode("utf-8")
+    if len(raw) > RAW:
+        invalid()
+    return raw
 
 
-record = make_record()
+def pack(raw):
+    return gzip.compress(raw, compresslevel=6, mtime=0)
 
-pretty = pretty_json(record)
-compact = compact_json(record)
-gzip_value = gzip.compress(compact)
-zlib_value = zlib.compress(compact)
 
-print("PING:", r.ping())
-print()
-print("VALUE SIZES")
-print("pretty JSON:", len(pretty))
-print("compact JSON:", len(compact))
-print("gzip:", len(gzip_value))
-print("zlib:", len(zlib_value))
-print(
-    "gzip ratio:",
-    round(
-        ratio(gzip_value, compact),
-        3,
-    ),
-)
-print(
-    "zlib ratio:",
-    round(
-        ratio(zlib_value, compact),
-        3,
-    ),
-)
+def encode(obj):
+    raw = compact(obj)
+    value = PLAIN + raw
+    if len(raw) >= THRESHOLD:
+        candidate = GZIP + pack(raw)
+        if len(candidate) * 10 <= len(value) * 9:
+            value = candidate
+    if len(value) > STORED:
+        invalid()
+    return value
 
-r.set(
-    PREFIX + b"pretty",
-    pretty,
-)
 
-r.set(
-    PREFIX + b"compact",
-    compact,
-)
+def inflate(data, wbits=31):
+    stream = zlib.decompressobj(wbits)
+    try:
+        raw = stream.decompress(data, RAW + 1)
+    except zlib.error:
+        raise ValueError("corrupt stream") from None
+    if len(raw) > RAW or not stream.eof or stream.unused_data or stream.unconsumed_tail:
+        invalid()
+    return raw
 
-r.set(
-    PREFIX + b"gzip",
-    gzip_value,
-)
 
-r.set(
-    PREFIX + b"zlib",
-    zlib_value,
-)
+def parse(raw):
+    try:
+        obj = json.loads(raw.decode("utf-8"), object_pairs_hook=unique,
+                         parse_constant=invalid, parse_float=invalid)
+        return validate(obj)
+    except Unsupported:
+        raise
+    except (ValueError, RecursionError):
+        raise ValueError("invalid JSON or fields") from None
 
-print()
-print("REDIS MEMORY USAGE")
 
-for name in [
-    b"pretty",
-    b"compact",
-    b"gzip",
-    b"zlib",
-]:
-    key = PREFIX + name
+def decode(value, expected_id):
+    if type(value) is not bytes or not 3 <= len(value) <= STORED:
+        invalid()
+    tag, body = value[:3], value[3:]
+    if tag == GZIP:
+        body = inflate(body)
+    elif tag != PLAIN:
+        raise Unsupported("codec")
+    obj = parse(body)
+    if type(expected_id) is not int or obj["customer_id"] != expected_id:
+        invalid()
+    return obj
 
-    print(
-        key.decode(),
-        r.memory_usage(key),
-    )
 
-print()
-print("CODEC BENCHMARK")
+def record(note):
+    return dict(schema_version=1, customer_id=1001, status="active", note=note)
 
-print(
-    "json encode:",
-    benchmark(
-        compact_json,
-        record,
-    ),
-)
 
-print(
-    "json decode:",
-    benchmark(
-        json.loads,
-        compact,
-    ),
-)
+def p95_us(fn):
+    fn()
+    times = []
+    for _ in range(100):
+        start = perf_counter_ns()
+        fn()
+        times.append(perf_counter_ns() - start)
+    return sorted(times)[ceil(0.95 * len(times)) - 1] / 1000
 
-print(
-    "gzip compress:",
-    benchmark(
-        gzip.compress,
-        compact,
-    ),
-)
 
-print(
-    "gzip decompress:",
-    benchmark(
-        gzip.decompress,
-        gzip_value,
-    ),
-)
+def run():
+    rng = Random(28)
+    print("kind pretty raw gzip zlib stored tag gzip/raw")
+    for n in (32, 1024, 8192):
+        for kind, note in (("repeat", "é" * n), ("hex", rng.randbytes(n).hex())):
+            obj = record(note)
+            pretty = json.dumps(obj, indent=2, ensure_ascii=False).encode()
+            raw = compact(obj)
+            gz, zl, value = pack(raw), zlib.compress(raw, 6), encode(obj)
+            if decode(value, 1001) != obj or inflate(gz) != raw or inflate(zl, 15) != raw:
+                raise RuntimeError("round trip failed")
+            print(kind, len(pretty), len(raw), len(gz), len(zl), len(value),
+                  value[:3], round(len(gz) / len(raw), 3))
+            print("p95 us", {name: p95_us(fn) for name, fn in (
+                ("serialize", lambda: compact(obj)), ("parse", lambda: parse(raw)),
+                ("gzip", lambda: pack(raw)), ("gunzip", lambda: inflate(gz)),
+                ("zlib", lambda: zlib.compress(raw, 6)), ("unzlib", lambda: inflate(zl, 15)),
+                ("encode", lambda: encode(obj)), ("decode", lambda: decode(value, 1001)))})
 
-print(
-    "zlib compress:",
-    benchmark(
-        zlib.compress,
-        compact,
-    ),
-)
 
-print(
-    "zlib decompress:",
-    benchmark(
-        zlib.decompress,
-        zlib_value,
-    ),
-)
+if __name__ == "__main__":
+    run()
 ```
 
 ------------------------------------------------------------------------
@@ -1141,20 +813,16 @@ print(
 
 ## 48. Execute
 
-``` bash
-python chapter28_value_engineering_lab.py
-```
+Run `python chapter28_value_engineering_lab.py`. Expect six size rows, each followed by timing data. Each timing includes one discarded warm-up and 100 measured calls. The nearest-rank p95 is the 95th sorted observation. Serialization and parsing include field validation. End-to-end encode and decode include the selected codec path. Do not add overlapping measurements.
 
-Record:
+Example from an offline Python 3.12.16 run with the same raw length in both rows follows. Exact compressed sizes can vary by runtime.
 
-``` text
-raw bytes
-compressed bytes
-Redis MEMORY USAGE
-codec latency
-```
+| Note | Compact bytes | gzip bytes | zlib bytes | Stored bytes including G1: |
+|---|---:|---:|---:|---:|
+| Repeated Unicode | 2,115 | 97 | 85 | 100 |
+| Seeded hexadecimal text | 2,115 | 1,241 | 1,229 | 1,244 |
 
-Do not assume your results match other workloads.
+Both rows pass the savings gate. The different results at equal size show why the content mix matters. Redis allocation and network performance require separate measurements.
 
 ------------------------------------------------------------------------
 
@@ -1162,29 +830,7 @@ Do not assume your results match other workloads.
 
 ## 49. Test Multiple Sizes
 
-Generate payloads around:
-
-``` text
-100 B
-1 KB
-4 KB
-8 KB
-16 KB
-64 KB
-256 KB
-1 MB
-```
-
-For each size record:
-
-``` text
-compressed ratio
-compression time
-decompression time
-Redis memory
-```
-
-Select a threshold from observed tradeoffs.
+The two note generators produce equal UTF-8 lengths for each n. Hex encoding introduces redundancy, so the seeded text is still compressible. Add representative sanitized fixtures to an approved performance study. Keep oversize tests separate from the storage contract. Do not raise the decoder limits merely to fit large inputs.
 
 ------------------------------------------------------------------------
 
@@ -1192,30 +838,7 @@ Select a threshold from observed tradeoffs.
 
 ## 50. Example
 
-``` python
-def encode_value(
-    obj,
-    threshold=8192,
-):
-    raw = compact_json(obj)
-
-    if len(raw) >= threshold:
-        return (
-            b"G1:"
-            + gzip.compress(raw)
-        )
-
-    return b"J1:" + raw
-```
-
-Here:
-
-``` text
-J1 = JSON schema/codec marker
-G1 = gzip-compressed JSON marker
-```
-
-This is a lab convention, not a Redis standard.
+The stored cap is 16 KiB including the marker. The raw JSON cap is 32 KiB. Input larger than the raw cap is rejected even if it would compress well. A candidate above the stored cap after the policy decision is rejected. A service may bypass derived caching for such a record under its documented fallback policy.
 
 ------------------------------------------------------------------------
 
@@ -1223,34 +846,7 @@ This is a lab convention, not a Redis standard.
 
 ## 51. Example
 
-``` python
-def decode_value(value):
-    if value.startswith(b"J1:"):
-        raw = value[3:]
-
-    elif value.startswith(b"G1:"):
-        raw = gzip.decompress(
-            value[3:]
-        )
-
-    else:
-        raise ValueError(
-            "unsupported codec"
-        )
-
-    obj = json.loads(raw)
-
-    if obj.get(
-        "schema_version"
-    ) != 1:
-        raise ValueError(
-            "unsupported schema"
-        )
-
-    return obj
-```
-
-Readers should fail explicitly on unknown formats.
+Call decode(value, expected_id) only after handling the Redis result. It checks stored size, selects a decoder, parses UTF-8 JSON, validates fields and verifies identity. The inflate helper uses a gzip wrapper with wbits 31 and requests at most RAW + 1 bytes. It rejects overflow, an unfinished stream, unconsumed input and trailing data including a second member. No unbounded flush is needed. The zlib benchmark uses wbits 15 separately.
 
 ------------------------------------------------------------------------
 
@@ -1258,24 +854,47 @@ Readers should fail explicitly on unknown formats.
 
 ## 52. Invalid Compressed Payload
 
-``` python
-bad = b"G1:not-valid-gzip"
+Save as `check28.py` beside §47 and run `python check28.py`. Expect “Codec and schema checks passed”.
 
-try:
-    decode_value(bad)
-except Exception as exc:
-    print(
-        "expected decode failure:",
-        type(exc).__name__,
-    )
-```
+```python
+from chapter28_value_engineering_lab import (
+    RAW, STORED, THRESHOLD, GZIP, PLAIN, Unsupported, compact, decode,
+    encode, pack, record,
+)
 
-Production handling should distinguish:
 
-``` text
-decode failure
-cache miss
-source failure
+def reject(value, error=ValueError):
+    try:
+        decode(value, 1001)
+    except ValueError as exc:
+        if type(exc) is error:
+            return
+    raise AssertionError("wrong failure category")
+
+
+small = record("café")
+large = record("abc" * 3000)
+for obj, marker in ((small, PLAIN), (large, GZIP)):
+    stored = encode(obj)
+    assert stored.startswith(marker) and decode(stored, 1001) == obj
+
+base = len(compact(record("")))
+for n in (THRESHOLD - 1, THRESHOLD, RAW):
+    obj = record("a" * (n - base))
+    assert len(compact(obj)) == n
+    assert encode(obj)[:3] == (PLAIN if n < THRESHOLD else GZIP)
+    assert decode(encode(obj), 1001) == obj
+
+gz = encode(large)
+for value in (None, b"", b"J1:\xff", b"J1:null", b"J1:[]", b"G1:bad",
+              gz[:-1], gz + b"x", gz + gz[3:], PLAIN + b"x" * STORED,
+              GZIP + pack(b"x" * (RAW + 1)), b'J1:{"schema_version":true}',
+              PLAIN + compact(small).replace(b"1001", b"1002"),
+              PLAIN + compact(small).replace(b"{", b'{"status":"active",')):
+    reject(value)
+reject(b"X1:{}", Unsupported)
+reject(b'J1:{"schema_version":999}', Unsupported)
+print("Codec and schema checks passed")
 ```
 
 ------------------------------------------------------------------------
@@ -1284,16 +903,7 @@ source failure
 
 ## 53. Test
 
-Store:
-
-``` json
-{
-  "schema_version": 999,
-  "customer_id": 1001
-}
-```
-
-Confirm the reader does not silently interpret it as schema version 1.
+The last two tests require the Unsupported exception for an unknown marker and an unsupported schema. The boolean schema example must fail as malformed. Count the two failure classes separately. Never delete a newer writer's payload merely because an older reader cannot understand it.
 
 ------------------------------------------------------------------------
 
@@ -1301,16 +911,58 @@ Confirm the reader does not silently interpret it as schema version 1.
 
 ## 54. Partial Read
 
-``` redis
-HSET tutorial:chapter28:customer:1001 status active name "Example Customer"
-HGET tutorial:chapter28:customer:1001 status
+Save as `live28.py`. Run `python live28.py` only after §46. Equal-length suffixes reduce key-length bias. Both string encodings must decode to the same object. The hash contains only status and note, so compare its field transfer separately from whole-record storage.
+
+```python
+from secrets import token_hex
+from chapter28_value_engineering_lab import (
+    GZIP, PLAIN, STORED, compact, decode, pack, record,
+)
+
+HASH = """
+if redis.call('EXISTS', KEYS[1]) ~= 0 then return 0 end
+redis.call('HSET', KEYS[1], 'status', 'active', 'note', ARGV[1])
+return redis.call('PEXPIRE', KEYS[1], 60000)
+"""
+
+
+def measure(client):
+    run = "tutorial:chapter28:" + token_hex(16) + ":"
+    print("Synthetic prefix", run)
+    obj = record("é" * 1024)
+    raw = compact(obj)
+    for suffix, value in (("j", PLAIN + raw), ("g", GZIP + pack(raw))):
+        key = run + suffix
+        if client.set(key, value, nx=True, ex=60) is not True:
+            raise RuntimeError("collision or unconfirmed create")
+        data = client.getrange(key, 0, STORED)
+        if data != value or decode(data, 1001) != obj:
+            raise RuntimeError("read mismatch")
+        used = client.memory_usage(key)
+        if type(used) is not int or used <= 0 or client.pttl(key) <= 0:
+            raise RuntimeError("invalid measurement")
+        print(suffix, "value bytes", len(data), "key allocation", used)
+    key = run + "h"
+    if client.eval(HASH, 1, key, obj["note"].encode()) != 1:
+        raise RuntimeError("hash setup failed")
+    status = client.hget(key, "status")
+    if status != b"active" or client.pttl(key) <= 0:
+        raise RuntimeError("hash check failed")
+    print("status payload bytes", len(status))
+
+
+if __name__ == "__main__":
+    from ttl_connection import connect_approved
+    client = connect_approved("DISPOSABLE CODEC LAB")
+    try:
+        measure(client)
+    except Exception:
+        raise SystemExit("Inconclusive. Stop and check exact run keys.") from None
+    finally:
+        client.close()
 ```
 
-Compare the bytes transferred with retrieving a large whole-object JSON
-value when only `status` is needed.
-
-Do not infer that hashes are always better; model according to access
-patterns.
+Expect 2,118 plain framed bytes and six status bytes. Compare the measured compressed length and allocation on your deployment. HGET payload size excludes framing and request bytes. The script serializes hash creation and expiry. A runtime error can leave earlier writes applied.
 
 ------------------------------------------------------------------------
 
@@ -1318,22 +970,9 @@ patterns.
 
 ## 55. v2 to v3
 
-Concept:
+This is a design exercise. The executable reader supports business schema 1 only. Model v2 at source revision 41 with ten seconds of freshness remaining. If conversion takes two seconds, v3 can inherit at most eight seconds, further limited by its own policy. Never grant a fresh full TTL on fallback. Reject expired, persistent or unverifiable entries under this policy.
 
-``` text
-GET customer:v3:1001
-
-if miss:
-    GET customer:v2:1001
-    decode v2
-    transform to v3
-    SET customer:v3:1001
-```
-
-Measure migration fallback rate.
-
-Avoid allowing every cache miss to perform expensive conversion without
-bounds.
+Now let revision 42 or a deletion arrive during conversion. Require the authoritative revision check to prevent publishing 41. NX alone cannot detect a deletion when the key is absent. If no safe guard exists, skip write-back. Canary the new path, cap conversion traffic, measure version disagreement and verify rollback before retiring v2.
 
 ------------------------------------------------------------------------
 
@@ -1341,65 +980,31 @@ bounds.
 
 ## 56. Failure 1 --- Oversized JSON
 
-Create a deeply/repetitively populated test object in a disposable
-namespace.
-
-Observe:
-
-``` text
-serialized bytes
-Redis memory
-read latency
-decode CPU
-```
+Use local fixtures for §§56–65. Encoding record("a" * RAW) must fail because the JSON fields and syntax also consume bytes. Compare with the exact RAW boundary in §52.
 
 ------------------------------------------------------------------------
 
 ## 57. Failure 2 --- Compress Tiny Values
 
-Compress many tiny payloads.
-
-Observe whether:
-
-``` text
-bytes saved
-```
-
-justify CPU and framing overhead.
+Compare the first two small rows from §48. Even if gzip saves bytes on one tiny example, both use J1: under this policy. Record the CPU spent on a diagnostic compression attempt separately.
 
 ------------------------------------------------------------------------
 
 ## 58. Failure 3 --- Incompressible Data
 
-Test random/already-compressed bytes.
-
-Observe poor compression ratio.
-
-Do not spend CPU compressing data that does not benefit.
+Compare `len(pack(Random(28).randbytes(8192)))` with 8,192. In the example environment gzip produced 8,215 bytes. This binary experiment exercises the compressor alone. Arbitrary binary input is outside the JSON contract.
 
 ------------------------------------------------------------------------
 
 ## 59. Failure 4 --- Corrupt Payload
 
-Store malformed data under a lab key.
-
-Confirm:
-
-``` text
-bounded error
-telemetry
-safe fallback
-```
-
-instead of crash loops.
+Use the truncated, trailing-data and duplicate-member samples in §52. Verify bounded rejection. Model a single coalesced fallback and emit a reason code without logging the payload.
 
 ------------------------------------------------------------------------
 
 ## 60. Failure 5 --- Unknown Schema
 
-Store an unsupported schema version.
-
-Confirm the reader rejects it explicitly.
+Use the schema 999 fixture. Require an unsupported-version outcome with no write or deletion.
 
 ------------------------------------------------------------------------
 
@@ -1416,59 +1021,25 @@ Use versioned envelope/key migration.
 
 ## 62. Failure 7 --- Large Pipeline Responses
 
-Pipeline many large values.
-
-Observe:
-
-``` text
-client memory
-network
-batch latency
-```
-
-Connect this result to Chapter 27.
+Model the sixteen-value expansion in §32. Double the number of simultaneous batches and confirm that decoded JSON alone can reach 1 MiB. Add the cost of retained objects before setting a concurrency cap.
 
 ------------------------------------------------------------------------
 
 ## 63. Failure 8 --- Hot Big Value
 
-Repeatedly read one large value.
-
-Observe:
-
-``` text
-network
-client CPU
-Redis traffic
-```
-
-Connect this result to Chapter 18.
+Use the byte-rate calculation in §33. Compare a six-byte status reply with a full 1 MB document at the same request rate. Include the cost of maintaining the hash separately.
 
 ------------------------------------------------------------------------
 
 ## 64. Failure 9 --- Compression CPU Saturation
 
-Increase compression concurrency in a disposable application test.
-
-Observe client CPU and request latency.
-
-Compression can move the bottleneck from network to application CPU.
+Using §43, double per-decode CPU from 80 to 160 microseconds at 5,000 reads/s. The modeled cost rises to 0.8 core. Confirm actual saturation and tail latency only with an approved load test.
 
 ------------------------------------------------------------------------
 
 ## 65. Failure 10 --- Migration Storm
 
-Simulate many readers missing v3 and falling back to v2 simultaneously.
-
-Observe:
-
-``` text
-extra Redis reads
-conversion CPU
-write-back traffic
-```
-
-Bound migration concurrency and pre-warm where appropriate.
+Model 100 concurrent misses on the same v3 key. Independent fallback can add 100 v2 reads and conversions. A shared in-flight refresh can coalesce them while it runs. Test different keys separately and cap aggregate concurrency. Track rejected work, conversion failures and stale-write prevention.
 
 ------------------------------------------------------------------------
 
@@ -1696,7 +1267,8 @@ Serialization format:
 Schema version:
 Codec version:
 Compression:
-Compression threshold:
+Compression threshold and minimum savings:
+Stored and decoded byte caps:
 Average raw bytes:
 P95 raw bytes:
 P99 raw bytes:
@@ -1719,27 +1291,14 @@ Owner:
 
 ## 80. Record
 
-  -------------------------------------------------------------------------------
-  Payload    Raw bytes   Compressed      Ratio   Compress   Decompress      Redis
-                              bytes                   P95          P95     memory
-  --------- ---------- ------------ ---------- ---------- ------------ ----------
-  1 KB                                                                 
+Use one row per size, data family, codec and version. Record sample count, compression level, host CPU and concurrency. Use a shared baseline when calculating savings.
 
-  4 KB                                                                 
+| Family | Raw bytes | Framed bytes | Stored/raw | Encode p95 µs | Decode p95 µs | Redis allocation |
+|---|---:|---:|---:|---:|---:|---:|
+| Repeated Unicode | 2,115 | 100 | 0.047 | Measure locally | Measure locally | Pending |
+| Hex text | 2,115 | 1,244 | 0.588 | Measure locally | Measure locally | Pending |
 
-  8 KB                                                                 
-
-  16 KB                                                                
-
-  64 KB                                                                
-
-  256 KB                                                               
-
-  1 MB                                                                 
-  -------------------------------------------------------------------------------
-
-Use production-like data, not repeated-character-only synthetic
-payloads.
+These illustrative fractions include the marker. The printed gzip/raw column excludes it. The optional live exercise measures only the repeated Unicode fixture.
 
 ------------------------------------------------------------------------
 
@@ -1817,6 +1376,7 @@ CPU/latency cost exceeds savings
 -   [ ] Mixed-version deployment tested.
 -   [ ] Migration traffic bounded.
 -   [ ] Observability available.
+-   [ ] Oversize, identity mismatch and malformed-stream handling tested.
 -   [ ] Production runbooks validated.
 
 ------------------------------------------------------------------------
@@ -1894,34 +1454,7 @@ You should be able to answer:
 
 # 88. Lab Cleanup
 
-Discover:
-
-``` bash
-redis-cli --scan --pattern 'tutorial:chapter28:*'
-```
-
-Delete only confirmed Chapter 28 training keys in bounded batches using
-`UNLINK`.
-
-Examples:
-
-``` redis
-UNLINK tutorial:chapter28:pretty
-UNLINK tutorial:chapter28:compact
-UNLINK tutorial:chapter28:gzip
-UNLINK tutorial:chapter28:zlib
-UNLINK tutorial:chapter28:customer:1001
-```
-
-Do not use:
-
-``` redis
-KEYS tutorial:chapter28:*
-FLUSHDB
-FLUSHALL
-```
-
-against a shared or production database.
+The offline files do not connect to Redis. The optional live run closes its client and sets a 60-second lifetime on each synthetic key. After the last possible write, wait for expiry and verify PTTL returns -2 on the exact recorded prefix plus each of j, g and h. A value of -1 indicates a persistent key. If an operation timed out or the script failed, stop and reconcile only those keys with the disposable database owner. Do not replay uncertain writes or sweep a namespace.
 
 ------------------------------------------------------------------------
 
@@ -1963,29 +1496,32 @@ against a shared or production database.
 
 # 90. References
 
-Validate exact memory, data-type, client, serialization, and compression
-behavior against the Redis, Redis Enterprise, and application-library
-versions deployed.
+- [MEMORY USAGE](https://redis.io/docs/latest/commands/memory-usage/)
+- [STRLEN](https://redis.io/docs/latest/commands/strlen/)
+- [GETRANGE](https://redis.io/docs/latest/commands/getrange/)
+- [SET](https://redis.io/docs/latest/commands/set/)
+- [HGET](https://redis.io/docs/latest/commands/hget/)
+- [HSET](https://redis.io/docs/latest/commands/hset/)
+- [PTTL](https://redis.io/docs/latest/commands/pttl/)
+- [Redis strings](https://redis.io/docs/latest/develop/data-types/strings/)
+- [Redis hashes](https://redis.io/docs/latest/develop/data-types/hashes/)
+- [Pipelining](https://redis.io/docs/latest/develop/using-commands/pipelining/)
+- [Python JSON parsing and encoding](https://docs.python.org/3/library/json.html)
+- [Python gzip](https://docs.python.org/3/library/gzip.html)
+- [Python zlib stream limits](https://docs.python.org/3/library/zlib.html)
+- [Python timing functions](https://docs.python.org/3/library/time.html)
+- [RFC 8259 — JSON](https://www.rfc-editor.org/rfc/rfc8259.html)
+- [EXISTS](https://redis.io/docs/latest/commands/exists/)
+- [PEXPIRE](https://redis.io/docs/latest/commands/pexpire/)
+- [Redis Lua scripting](https://redis.io/docs/latest/develop/programmability/eval-intro/)
 
-Recommended official Redis documentation areas:
-
--   `MEMORY USAGE`
--   Redis strings
--   Redis hashes
--   Redis memory optimization
--   Redis pipelining
--   Redis latency monitoring
--   Redis Enterprise monitoring
--   Redis Enterprise memory management
-
-Also validate the official documentation for whichever serialization and
-compression libraries your application actually uses.
+Continue to [Chapter 29 — Redis Key Naming, Namespaces & Keyspace Design](29-redis-key-naming-namespaces-keyspace-design.md).
 
 ------------------------------------------------------------------------
 
 # Next Chapter
 
-**Chapter 29 --- Redis Key Naming, Namespaces & Keyspace Design**
+[Chapter 29 — Redis Key Naming, Namespaces & Keyspace Design](29-redis-key-naming-namespaces-keyspace-design.md)
 
 Chapter 29 will cover:
 

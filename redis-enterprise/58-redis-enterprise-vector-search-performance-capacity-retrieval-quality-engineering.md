@@ -1,8 +1,10 @@
-# Chapter 58 --- Redis Enterprise Vector Search Performance, Capacity & Retrieval Quality Engineering
+# Chapter 58 — Redis Enterprise Vector Search Performance, Capacity & Retrieval Quality Engineering
 
-**Status:** Canonical\
+[← Previous · 57](57-redis-enterprise-vector-search-embeddings-semantic-retrieval-engineering.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 59 →](59-redis-enterprise-modules-capabilities-lifecycle-compatibility-engineering.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 10 --- Migration, Data Services & Advanced Capabilities\
+**Part:** Part 10 — Migration, Data Services & Advanced Capabilities\
 **Level:** Advanced → Production Vector Performance Engineering\
 **Audience:** AI Engineers, SREs, DBREs, Platform Engineers, Redis
 Administrators, Performance Engineers, Application Architects\
@@ -16,7 +18,7 @@ production acceptance
 
 # 1. Objective
 
-Chapter 57 established how vector retrieval works.
+[Chapter 57](57-redis-enterprise-vector-search-embeddings-semantic-retrieval-engineering.md) established how vector retrieval works.
 
 This chapter answers the next production question:
 
@@ -49,22 +51,22 @@ retrieval quality
 
 By the end of this chapter, you should be able to:
 
--   construct a vector capacity model;
--   estimate raw vector memory;
--   measure real index overhead;
--   establish retrieval-quality ground truth;
--   create recall/latency curves;
--   qualify FLAT and HNSW;
--   tune approximate-search behavior safely;
--   test K scaling;
--   test query concurrency;
--   test metadata-filter selectivity;
--   measure ingestion/query contention;
--   test hot-tenant behavior;
--   forecast corpus growth;
--   validate N-1 capacity;
--   test failover under vector load;
--   run soak and regression tests;
+-   construct a vector capacity model.
+-   estimate raw vector memory.
+-   measure real index overhead.
+-   establish retrieval-quality ground truth.
+-   create recall/latency curves.
+-   qualify FLAT and HNSW.
+-   tune approximate-search behavior safely.
+-   test K scaling.
+-   test query concurrency.
+-   test metadata-filter selectivity.
+-   measure ingestion/query contention.
+-   test hot-tenant behavior.
+-   forecast corpus growth.
+-   validate N-1 capacity.
+-   test failover under vector load.
+-   run soak and regression tests.
 -   define vector SLOs and go-live gates.
 
 ------------------------------------------------------------------------
@@ -134,37 +136,17 @@ delete/sec
 
 Without this contract, capacity results are difficult to reuse.
 
+Use only an isolated, disposable lab with synthetic data. Verify cluster and database IDs against inventory, authenticated TLS, scoped access and exclusive ownership before loading. Reserve a fresh run prefix such as `tutorial:chapter58:r001:` and a separate index name per configuration. Record every created key, index and topology change. Stop on conflicts. Agree on section 70 limits and a rollback owner before any load or fault exercise.
+
+Start with Chapter 57’s four-vector correctness check in its own namespace. For the capacity run, adapt the schema to the actual dimension, representation and run prefix. Generate a reproducible corpus with realistic vector neighborhoods, tenant skew, metadata and document sizes. Keep queries separate from indexed documents. The four-vector example cannot establish throughput.
+
 ------------------------------------------------------------------------
 
 # Part 3 --- Raw Vector Memory
 
 ## 5. Formula
 
-For `FLOAT32`:
-
-``` text
-raw_vector_bytes
-=
-vector_count × dimension × 4
-```
-
-Example:
-
-``` text
-10,000,000 vectors
-× 768 dimensions
-× 4 bytes
-=
-30,720,000,000 bytes
-```
-
-Approximately:
-
-``` text
-30.72 GB decimal
-```
-
-before index and document overhead.
+A packed FLOAT32 vector uses `dimension × 4` bytes. Ten million 768-dimensional vectors require `10,000,000 × 768 × 4 = 30,720,000,000` bytes, or 30.72 GB (28.61 GiB), for one raw copy. A JSON array may occupy a different amount of source memory.
 
 ------------------------------------------------------------------------
 
@@ -190,29 +172,7 @@ Use the exact supported type and representation.
 
 ## 7. Concept
 
-Production memory is closer to:
-
-``` text
-raw vectors
-+
-vector index structures
-+
-source documents
-+
-metadata indexes
-+
-key/object overhead
-+
-allocator overhead
-+
-replication
-+
-migration/rebuild overhead
-+
-operational headroom
-```
-
-Do not size from raw vector bytes alone.
+Count each allocation once. The source HASH can already include the full embedding. A vector index may store another copy plus graph structures. Sum disjoint source and index measurements or measure their combined increase. Adding raw payload to a measurement that already contains it inflates the estimate. Keep database allocation, process resident memory and host capacity in separate columns.
 
 ------------------------------------------------------------------------
 
@@ -220,18 +180,18 @@ Do not size from raw vector bytes alone.
 
 ## 8. Prefer Measurement
 
-Load a representative sample.
+Use the same memory metric and scope throughout. For an in-memory lab, measure a stable primary-only footprint at each stage. Use matching isolated runs for different schemas, with the same corpus, insertion order and empty baseline. Keep unrelated workloads out.
 
-Measure:
+| Stage | Illustrative bytes | What is included |
+| --- | ---: | --- |
+| B | 200,000,000 | Empty baseline |
+| S | 3,800,000,000 | One million source hashes including embeddings |
+| V | 7,200,000,000 | Same source plus vector-only index |
+| F | 7,700,000,000 | Same source plus one combined vector and metadata index |
 
-``` text
-memory before
-memory after source documents
-memory after vector index
-memory after metadata indexes
-```
+The source increment is 3,600 bytes/vector. The vector-only index adds 3,400. The incremental cost of the combined schema is approximately 500 more. Use `(F − B) / 1,000,000 = 7,500` bytes/vector for this illustrative workload. Repeat at several sizes and retain the spread.
 
-Derive empirical bytes/vector for the chosen configuration.
+At each indexed stage inspect `FT.INFO` for the exact physical index. Check schema, completed indexing, expected document count and zero indexing failures. Confirm representative IDs and vector coverage separately, especially for multi-vector documents. Record `vector_index_sz_mb` where exposed as a diagnostic subset of the footprint. Track transient peak memory separately from settled usage.
 
 ------------------------------------------------------------------------
 
@@ -259,20 +219,7 @@ Observe whether bytes/vector remains stable.
 
 ## 10. Physical Capacity
 
-If the deployment keeps redundant copies, account for physical memory
-and network requirements.
-
-Do not confuse:
-
-``` text
-logical dataset size
-```
-
-with:
-
-``` text
-cluster resource requirement
-```
+One primary and one full replica give two physical copies. Apply that multiplier only to a primary-only measurement. Check the deployed database memory limit semantics and whether dashboard totals already include replicas. Validate peak usage on each node using shard placement, host overhead, persistence and recovery requirements. Aggregate spare memory may be on the wrong nodes.
 
 ------------------------------------------------------------------------
 
@@ -280,18 +227,7 @@ cluster resource requirement
 
 ## 11. Blue/Green
 
-During re-embedding or index migration:
-
-``` text
-v1 vectors/index
-+
-v2 vectors/index
-```
-
-may coexist.
-
-This can temporarily approach 2× vector/index footprint plus operational
-overhead.
+Measure the shared source once, then add the old and new generation-specific fields, keys and indexes, plus peak build buffers. Different dimensions or chunk sizes can make the new generation larger than the old one. A fixed doubling rule can underestimate peak demand.
 
 ------------------------------------------------------------------------
 
@@ -319,15 +255,7 @@ Do not run steady state at the measured saturation boundary.
 
 ## 13. Quality Reference
 
-Before tuning approximate search, define a reference result set.
-
-Possible approach for a manageable evaluation corpus:
-
-``` text
-exact/reference retrieval
-```
-
-then compare approximate results against it.
+Freeze document IDs, authorized filters, metric, preprocessing, query vectors and corpus snapshot. Compute exact top-K for each query using exhaustive distances over every eligible vector or a verified FLAT reference. For sharded retrieval merge sufficient candidates from every shard and verify against a global reference. A sample of queries can probe the full corpus. A smaller reference corpus changes the neighbors and must also be used by the candidate.
 
 ------------------------------------------------------------------------
 
@@ -355,17 +283,29 @@ Do not tune against only easy examples.
 
 ## 15. Example
 
-For each evaluation query:
+For each nonempty exact result E and returned list A at the same K, compute `|set(A) ∩ set(E)| / |E|`. If fewer than K qualify, use that smaller reference size. Average per query, then report by tenant and filter class. Reject duplicate IDs and unauthorized results. Resolve tied distances with a documented tie policy. Check zero-eligible queries separately. Keep timeouts and failed queries visible in availability and completion metrics.
 
-``` text
-reference top-K
-vs
-candidate top-K
+This offline Python example checks one completed request at a time. Inputs are already truncated to K. In a real benchmark, validate authorization independently from the index.
+
+```python
+def ann_recall(exact, returned, allowed, k):
+    if type(k) is not int or k < 1:
+        raise ValueError("invalid K")
+    for ids in (exact, returned):
+        if len(ids) > k or len(set(ids)) != len(ids):
+            raise ValueError("invalid result list")
+        if not set(ids) <= allowed:
+            raise PermissionError("outside authorized scope")
+    if not exact:
+        if returned:
+            raise ValueError("unexpected match")
+        return None
+    return len(set(exact) & set(returned)) / len(exact)
+
+assert ann_recall(["a", "b", "c"], ["a", "c", "d"], set("abcd"), 3) == 2/3
+assert ann_recall(["a"], ["a"], {"a"}, 10) == 1
+assert ann_recall([], [], set(), 10) is None
 ```
-
-Calculate recall using the team's defined methodology.
-
-Aggregate across the evaluation set.
 
 ------------------------------------------------------------------------
 
@@ -386,6 +326,8 @@ RAG answer quality
 
 Use metrics that map to user value.
 
+ANN recall measures agreement with exact vector ranking. Measure semantic relevance independently with human labels. For example, if the first relevant hit is third, its reciprocal rank is 1/3. Assign zero when no relevant hit appears in the evaluated window. Average over a fixed labeled query set to obtain MRR.
+
 ------------------------------------------------------------------------
 
 # Part 15 --- Latency Distribution
@@ -400,6 +342,8 @@ P99.9 where needed
 ```
 
 Do not qualify vector search using average latency alone.
+
+Record units, sample counts and measurement windows. Use a monotonic clock and capture scheduled arrival, dispatch and completion. Report queue delay and end-to-end latency. Combine raw observations or compatible histograms before computing percentiles. Averaging node P99 values loses the distribution. Report timeouts, partial responses and dropped work alongside successful-request latency.
 
 ------------------------------------------------------------------------
 
@@ -460,16 +404,7 @@ CPU
 
 ## 21. Tradeoff
 
-Construction parameters can influence:
-
-``` text
-graph quality
-build cost
-memory
-future recall
-```
-
-Do not tune construction only for build speed.
+For an in-memory HNSW experiment, hold the dataset and insertion order constant. Vary `M` (graph connectivity) and `EF_CONSTRUCTION` (candidate exploration during graph construction) one at a time. Rebuild each variant. Compare build duration, peak and settled memory, ingestion rate and recall at the same runtime settings. Check release and database type restrictions first.
 
 ------------------------------------------------------------------------
 
@@ -477,15 +412,7 @@ Do not tune construction only for build speed.
 
 ## 22. Tradeoff
 
-Increasing approximate-search effort can improve recall while
-increasing:
-
-``` text
-CPU
-latency
-```
-
-Test multiple supported values.
+Sweep `EF_RUNTIME` on one HNSW index at fixed K, QPS and filters. Increasing the candidate list can improve recall and increase CPU and latency. On distributed deployments, record shard count, skew and `$SHARD_K_RATIO` where supported. Reducing per-shard candidates can omit global neighbors. Keep these settings fixed while testing HNSW search effort.
 
 ------------------------------------------------------------------------
 
@@ -493,13 +420,15 @@ Test multiple supported values.
 
 ## 23. Example
 
-  Config     Search Effort   Recall@10   P99   CPU   Index Memory
-  -------- --------------- ----------- ----- ----- --------------
-  A                    low                         
-  B                 medium                         
-  C                   high                         
+These synthetic values demonstrate a decision at K=10 under identical load. They are teaching examples only. Assume recall ≥ 0.95, P99 ≤ 20 ms and maximum node CPU ≤ 75%, with all other gates satisfied.
 
-Use the actual parameter names supported by the deployed version.
+| Run | EF_RUNTIME | ANN recall@10 | P99 ms | Peak node CPU | Decision |
+| --- | ---: | ---: | ---: | ---: | --- |
+| A | 20 | 0.91 | 9 | 48% | Recall too low |
+| B | 50 | 0.96 | 15 | 62% | Meets example gates |
+| C | 100 | 0.98 | 24 | 78% | Latency and CPU too high |
+
+For the Chapter 57 HNSW variant, replace the KNN clause with `[KNN 10 @embedding $vec EF_RUNTIME 50 AS distance]`. Preserve the authorized filter, binary parameter, ascending distance sort and dialect 2. Set `LIMIT 0 10`. Run against a larger corpus with at least ten eligible documents. Repeat each configuration and report variation before selecting one.
 
 ------------------------------------------------------------------------
 
@@ -527,6 +456,8 @@ response bytes
 quality
 downstream cost
 ```
+
+Set the returned window explicitly to `LIMIT 0 K` with the actual integer substituted. The default page can truncate results above ten. Recompute exact neighbors at each K. Reject excessive K at the application boundary.
 
 ------------------------------------------------------------------------
 
@@ -563,6 +494,8 @@ Example:
 concurrent query workers.
 
 Hold each step long enough for stable measurements.
+
+As a starting protocol, warm up for two minutes, measure for five minutes and repeat three times per safe step. Extend windows if rates drift or tail samples are sparse. A fixed worker pool issues fewer requests when responses slow. Add a bounded scheduled-arrival run at the target QPS and record scheduling delays, unsent requests and client saturation.
 
 ------------------------------------------------------------------------
 
@@ -602,6 +535,8 @@ of the corpus.
 Filtered vector behavior can depend on product/version/query execution.
 
 Measure it.
+
+Define selectivity here as the fraction of the corpus eligible after all filters. Redis can evaluate distances directly for a small filtered set or search candidates in batches and apply filters. The execution path may change between workloads. Record eligible counts and observed behavior. Keep tenant and access filters mandatory for protected data.
 
 ------------------------------------------------------------------------
 
@@ -724,6 +659,8 @@ query bytes ≈ dimension × 4
 
 At high QPS and high dimensions, query-vector traffic is measurable.
 
+At 768 dimensions and 2,000 queries/s, binary vectors alone contribute 6,144,000 bytes/s (6.144 MB/s) before protocol, TLS, replies or internal traffic.
+
 ------------------------------------------------------------------------
 
 # Part 34 --- Result Payload
@@ -770,6 +707,9 @@ A RAG retrieval budget might conceptually be:
 embedding:       40 ms
 Redis retrieval: 15 ms
 reranking:       30 ms
+
+These are sequential stage budgets. The sum of three measured P99s generally differs from end-to-end P99. Measure the full path per request, including queueing, network time, retries and parsing.
+
 ----------------------
 retrieval total: 85 ms
 ```
@@ -802,6 +742,8 @@ indexed vectors/sec
 ```
 
 The slowest stage controls pipeline throughput.
+
+Normalize units before comparing stages. At five chunks per document, 100 documents/s requires 500 chunks/s. If embedding sustains 400 chunks/s, backlog grows by 100 chunks/s before retries. Measure time from source change to verified retrieval separately from write acknowledgements.
 
 ------------------------------------------------------------------------
 
@@ -997,18 +939,7 @@ according to the service's resilience objective.
 
 ## 53. Procedure
 
-In approved nonproduction:
-
-``` text
-run peak representative load
-record baseline
-remove approved capacity
-measure P99/recall/errors/resources
-restore
-measure recovery
-```
-
-Retrieval quality should remain correct even if latency changes.
+In an approved isolated environment, verify healthy replication, placement, quorum, recovery access and capacity to restore the baseline. Record normal peak-load metrics. Use the approved platform runbook to simulate one specified failure domain. Stop additional fault injection immediately on a safety breach. Restore topology, verify replication and repeat known queries, including negative access checks. Compare degraded and recovered intervals separately against their agreed targets.
 
 ------------------------------------------------------------------------
 
@@ -1094,6 +1025,8 @@ Sample retrieval quality under representative load and after operational
 events.
 
 Correctness should not silently change.
+
+For a changing corpus, evaluate against a consistent snapshot or versioned reference at the same ingestion checkpoint. Track stale or missing writes separately. A timeout or partial result cannot count as an ordinary successful quality sample.
 
 ------------------------------------------------------------------------
 
@@ -1254,16 +1187,9 @@ months of headroom
 
 ## 68. Approximation
 
-``` text
-future_vectors
-=
-current_vectors
-+
-(net_vectors_per_day × days)
-```
+Use `future vectors = current vectors + days × (daily additions − daily removals)`. Count chunks after deduplication. A replacement that removes its old chunk has zero net growth but still consumes ingestion capacity.
 
-Then apply measured total bytes/vector and redundancy/headroom
-assumptions.
+Using section 8’s illustrative slope, ten million vectors with 30,000 additions and 10,000 removals per day reach 11.8 million in 90 days. The variable primary footprint becomes 88.5 GB decimal. With one full replica it becomes 177 GB. Reserving 25% of provisioned capacity for free space gives `177 / 0.75 = 236 GB` for that variable component alone. This example excludes fixed baselines, migration peaks and host overhead. Add applicable costs before applying the final reserve and test node placement.
 
 ------------------------------------------------------------------------
 
@@ -1301,6 +1227,8 @@ replication unhealthy
 query quality unexpected
 ```
 
+Set numeric thresholds, observation windows and a hard duration cap before starting. Stop immediately on unauthorized results, unexpected eviction or loss of replication outside the approved fault. Halt the generator, pause ingestion, restore approved topology and verify the baseline before resuming. If a safety limit intervenes first, report the highest tested passing rate and leave saturation unknown.
+
 ------------------------------------------------------------------------
 
 # Part 69 --- Test Evidence
@@ -1331,11 +1259,13 @@ corpus version
 
 ## 72. Example
 
-    QPS   K   Concurrency   Recall@10   P99   Max CPU   Memory   Errors
-  ----- --- ------------- ----------- ----- --------- -------- --------
-                                                               
-                                                               
-                                                               
+Illustrative 60-second measurement after warm-up, with one attempt per request and no dropped arrivals. Count requests by arrival window and wait for all outcomes.
+
+| Offered QPS | K | Scheduled | Successful | Timeouts | Other errors | Successful QPS | Failure rate |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 500 | 10 | 30,000 | 29,940 | 45 | 15 | 499 | 0.20% |
+
+Divide successful requests by 60 seconds and failed requests by scheduled requests. At a 0.1% failure ceiling this run fails even if successful requests meet latency and recall targets. Attach percentile histograms, recall by class, peak per-node resources and ingestion lag to the same run ID.
 
 ------------------------------------------------------------------------
 
@@ -1449,18 +1379,18 @@ Run mixed query/ingestion/churn long enough to detect drift.
 
 ## 83. Common Problems
 
-  Symptom                        Investigate
-  ------------------------------ ---------------------------------------------
-  high P99                       K, concurrency, search effort, CPU, filters
-  low recall                     model, metric, algorithm tuning, corpus
-  memory higher than model       HNSW/index overhead, metadata, replicas
-  query slows during ingestion   CPU/memory/network contention
-  one tenant hurts others        traffic skew, isolation, limits
-  rebuild takes too long         corpus size, build settings, resources
-  failover misses SLO            N-1 capacity, client reconnect
-  soak memory grows              churn, fragmentation, duplicate vectors
-  benchmark differs from prod    workload/model/filter distribution
-  quality regressed              corpus/model/preprocessing/index change
+| Symptom | Investigate |
+| --- | --- |
+| high P99 | K, concurrency, search effort, CPU, filters |
+| low recall | model, metric, algorithm tuning, corpus |
+| memory higher than model | HNSW/index overhead, metadata, replicas |
+| query slows during ingestion | CPU/memory/network contention |
+| one tenant hurts others | traffic skew, isolation, limits |
+| rebuild takes too long | corpus size, build settings, resources |
+| failover misses SLO | N-1 capacity, client reconnect |
+| soak memory grows | churn, fragmentation, duplicate vectors |
+| benchmark differs from prod | workload/model/filter distribution |
+| quality regressed | corpus/model/preprocessing/index change |
 
 ------------------------------------------------------------------------
 
@@ -1730,54 +1660,56 @@ security PASS
 recovery PASS
 ```
 
+Record each gate as pending, passed or failed with the measurement window, target, result, owner and evidence link. The list above describes required outcomes. An untested gate stays pending.
+
 ------------------------------------------------------------------------
 
 # Part 96 --- Production Acceptance
 
 ## 98. Capacity
 
--   [ ] raw vector memory calculated;
--   [ ] source memory measured;
--   [ ] vector-index memory measured;
--   [ ] metadata-index memory measured;
--   [ ] replication included;
--   [ ] migration/rebuild overhead included;
--   [ ] headroom defined;
+-   [ ] raw vector memory calculated.
+-   [ ] source memory measured.
+-   [ ] vector-index memory measured.
+-   [ ] metadata-index memory measured.
+-   [ ] replication included.
+-   [ ] migration/rebuild overhead included.
+-   [ ] headroom defined.
 -   [ ] growth forecast completed.
 
 ## 99. Quality
 
--   [ ] evaluation corpus versioned;
--   [ ] ground truth defined;
--   [ ] recall measured;
--   [ ] hard queries included;
--   [ ] metadata-filter quality tested;
--   [ ] model/preprocessing versions pinned;
+-   [ ] evaluation corpus versioned.
+-   [ ] ground truth defined.
+-   [ ] recall measured.
+-   [ ] hard queries included.
+-   [ ] metadata-filter quality tested.
+-   [ ] model/preprocessing versions pinned.
 -   [ ] regression threshold defined.
 
 ## 100. Performance
 
--   [ ] FLAT/reference baseline tested where practical;
--   [ ] HNSW configuration benchmarked;
--   [ ] recall-latency curve produced;
--   [ ] K scaling tested;
--   [ ] concurrency tested;
--   [ ] saturation knee identified;
--   [ ] filter selectivity tested;
--   [ ] hybrid queries tested where used;
+-   [ ] FLAT/reference baseline tested where practical.
+-   [ ] HNSW configuration benchmarked.
+-   [ ] recall-latency curve produced.
+-   [ ] K scaling tested.
+-   [ ] concurrency tested.
+-   [ ] saturation knee identified.
+-   [ ] filter selectivity tested.
+-   [ ] hybrid queries tested where used.
 -   [ ] client/end-to-end latency measured.
 
 ## 101. Operations
 
--   [ ] ingestion throughput tested;
--   [ ] query + ingestion tested;
--   [ ] re-embedding load tested;
--   [ ] index build/rebuild timed;
--   [ ] N-1 tested;
--   [ ] failover tested;
--   [ ] soak completed;
--   [ ] burst completed;
--   [ ] regression suite stored;
+-   [ ] ingestion throughput tested.
+-   [ ] query + ingestion tested.
+-   [ ] re-embedding load tested.
+-   [ ] index build/rebuild timed.
+-   [ ] N-1 tested.
+-   [ ] failover tested.
+-   [ ] soak completed.
+-   [ ] burst completed.
+-   [ ] regression suite stored.
 -   [ ] stop conditions documented.
 
 ------------------------------------------------------------------------
@@ -1859,33 +1791,9 @@ recovery PASS
 
 # 104. Cleanup
 
-Remove only confirmed Chapter 58 test indexes using the exact safe
-index-drop procedure supported by the deployed version.
+Stop load and ingestion, remove fault rules and restore the approved topology. Verify quorum, replica health, placement, memory reserve and known-query results. Retain sanitized run evidence.
 
-List isolated lab keys:
-
-``` bash
-redis-cli --scan --pattern 'tutorial:chapter58:*'
-```
-
-Review and remove confirmed disposable keys with `UNLINK`.
-
-Remove temporary:
-
-``` text
-load generators
-evaluation artifacts containing synthetic data
-temporary vector indexes
-test dashboards
-test alerts
-failure-injection rules
-temporary topology changes
-```
-
-Restore any capacity removed during approved N-1/failover tests.
-
-Never use `FLUSHDB` or `FLUSHALL` against a shared or production
-database.
+Reconfirm database identity and exclusive ownership against the section 4 log. Verify each physical index with `FT.INFO`, including prefix, schema and dependencies. For each confirmed disposable index, use `FT.DROPINDEX` with its exact name and omit `DD` to preserve source keys. Verify removal. Use `UNLINK` individually only for unchanged, run-owned keys from the manifest. Stop on ownership uncertainty or an unexpected reply. Remove temporary credentials, generators and test alerts. Confirm the original baseline again.
 
 ------------------------------------------------------------------------
 
@@ -1927,33 +1835,23 @@ database.
 
 # 106. References
 
-Validate vector algorithms, tuning parameters, metrics, query behavior,
-memory reporting, and operational procedures against the exact deployed
-Redis/Redis Enterprise version and current official Redis documentation.
+Verify feature availability, memory accounting and parameter support for the exact deployment.
 
-Recommended documentation areas:
-
--   Redis Vector Search
--   Redis Query Engine
--   FLAT vector indexes
--   HNSW vector indexes
--   KNN queries
--   filtered vector search
--   hybrid search
--   vector index memory/capacity guidance
--   Redis Enterprise observability
--   Redis Enterprise high availability
--   Redis Enterprise sizing
--   Redis Enterprise backup/restore
--   Redis client vector APIs
--   embedding-model evaluation guidance
+- [Vector algorithms, tuning and filtering](https://redis.io/docs/latest/develop/ai/search-and-query/vectors/)
+- [Vector query examples](https://redis.io/docs/latest/develop/ai/search-and-query/query/vector-search/)
+- [FT.INFO](https://redis.io/docs/latest/commands/ft.info/)
+- [FT.SEARCH](https://redis.io/docs/latest/commands/ft.search/)
+- [FT.DROPINDEX](https://redis.io/docs/latest/commands/ft.dropindex/)
+- [UNLINK](https://redis.io/docs/latest/commands/unlink/)
+- [Redis Software monitoring](https://redis.io/docs/latest/operate/rs/monitoring/)
+- [Database replication](https://redis.io/docs/latest/operate/rs/databases/durability-ha/replication/)
+- [Hardware requirements](https://redis.io/docs/latest/operate/rs/installing-upgrading/install/plan-deployment/hardware-requirements/)
 
 ------------------------------------------------------------------------
 
 # Next Chapter
 
-**Chapter 59 --- Redis Enterprise Modules / Capabilities Lifecycle &
-Compatibility Engineering**
+[Chapter 59 — Redis Enterprise Modules / Capabilities Lifecycle & Compatibility Engineering](59-redis-enterprise-modules-capabilities-lifecycle-compatibility-engineering.md)
 
 Chapter 59 will cover Redis capability inventory, module/feature
 dependencies, version compatibility, client compatibility, feature

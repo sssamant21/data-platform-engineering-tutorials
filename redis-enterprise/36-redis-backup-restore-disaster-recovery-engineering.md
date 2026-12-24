@@ -1,8 +1,10 @@
-# Chapter 36 --- Redis Backup, Restore & Disaster Recovery Engineering
+# Chapter 36 — Redis Backup, Restore & Disaster Recovery Engineering
 
-**Status:** Canonical\
+[← Previous · 35](35-redis-replication-high-availability-failover-engineering.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 37 →](37-redis-enterprise-active-active-geo-distribution-multi-region-engineering.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 4 --- Persistence, Availability & Data Protection\
+**Part:** Part 4 — Messaging, Persistence, HA & Geo\
 **Level:** Advanced → Production Data Protection & Disaster Recovery
 Engineering\
 **Audience:** SREs, DBREs, Platform Engineers, Redis Administrators,
@@ -79,27 +81,9 @@ By the end, you should be able to:
 
 # 2. Core Production Principle
 
-A backup is useful only if it can be restored.
+A completed job proves only that the backup workflow reported success. Test whether a recovery identity can retrieve and decrypt the complete artifact set, restore it into a compatible isolated database, and pass application checks within the agreed time. Record separate evidence for each step.
 
-This:
-
-``` text
-backup completed successfully
-```
-
-does not prove this:
-
-``` text
-production can be recovered successfully
-```
-
-Production readiness requires both:
-
-``` text
-backup success
-+
-restore validation
-```
+**Import warning.** Standard Redis Software import erases existing target content. Use a new, empty recovery database. Active-Active import has separate merge and flush semantics. Merging can add imported numeric counters to existing values, so repeating an import can change results. The exercises below cover standard databases only.
 
 ------------------------------------------------------------------------
 
@@ -208,14 +192,7 @@ Document the authoritative source explicitly.
 
 ## 10. Recovery Point Objective
 
-RPO asks:
-
-``` text
-How much data can the business tolerate losing?
-```
-
-If backup occurs every 24 hours, the backup-only recovery point may be
-many hours old.
+The recovery point objective (RPO) defines the maximum acceptable loss of recent history, usually in units of time. Agree on the reference event for each scenario. For sudden site loss, compare the outage time with the last recoverable business state available outside the site. For logical corruption, establish a safe cutoff before the first bad change and separately account for valid later operations.
 
 ------------------------------------------------------------------------
 
@@ -237,27 +214,9 @@ Restore time includes more than reading the backup.
 
 ## 12. Components
 
-``` text
-RTO
-=
-incident detection
-+
-recovery decision
-+
-backup selection
-+
-infrastructure preparation
-+
-restore
-+
-validation
-+
-application cutover
-+
-stabilization
-```
+RTO is the agreed recovery time target. On one observer clock, measure elapsed time from the defined disruption to sustained application service with validation complete. Record detection, decision, selection, provisioning, transfer, loading, checks, routing and stabilization as separate milestones. Parallel phases can overlap.
 
-Measure the whole workflow.
+If an outage begins at 09:00, import finishes at 09:35 and service passes its stability criterion at 09:52, observed recovery takes 52 minutes. A 45-minute RTO is missed by seven minutes even though import finished within the target.
 
 ------------------------------------------------------------------------
 
@@ -265,17 +224,9 @@ Measure the whole workflow.
 
 ## 13. RPO-Driven
 
-Backup frequency should be based on required recovery point, not
-convenience.
+Redis Software documents scheduled intervals of 1, 4, 12 and 24 hours. Inspect **Databases → selected database → Configuration → Durability** for the configured schedule and destination. Use Export for an on-demand copy. Check each database separately.
 
-Example:
-
-``` text
-RPO = 1 hour
-backup every 24 hours
-```
-
-is incompatible unless another protection mechanism satisfies the RPO.
+An hourly job alone can miss a one-hour RPO. Suppose the 09:00 capture is available remotely at 09:15 and the 10:00 capture arrives at 10:15. At 10:14 the newest off-site copy is already 74 minutes old. Allow for capture duration, transfer, validation, failed runs and detection. If the required interval is shorter than supported, evaluate an independent replay source or another tested recovery mechanism.
 
 ------------------------------------------------------------------------
 
@@ -355,16 +306,13 @@ cost
 
 ## 18. At Rest
 
-Backups may contain sensitive application data.
-
-Use approved encryption for backup storage.
+Verify encryption on actual backup objects, staging disks and restored volumes. Record key identifiers and access policy references without secret values. In a regional drill, verify that the recovery identity can decrypt an approved sample without relying on access to the failed region. Retain key access for the full restore horizon.
 
 ------------------------------------------------------------------------
 
 ## 19. In Transit
 
-Protect backup transfers according to organizational security
-requirements and product capabilities.
+Use an approved encrypted transfer method with certificate or host identity verification. Test the actual source and destination routes. Keep credentials and signed URLs out of logs, tickets and evidence. A successful transfer alone cannot establish how it was protected.
 
 ------------------------------------------------------------------------
 
@@ -420,20 +368,9 @@ Validate product/storage compatibility and retention requirements.
 
 ## 23. Record
 
-For every backup:
+Create an independently protected inventory for each backup run. Record the cluster and database IDs, source version and modules, shard map, run ID, capture interval per shard where available, completion time, remote availability time, object versions, sizes, integrity evidence and retention dates.
 
-``` text
-database
-timestamp
-backup ID
-source topology
-Redis/product version
-size
-location
-status
-checksum/integrity metadata
-retention expiration
-```
+Redis Software scheduled backups use compressed RDB files. Clustered databases produce a file per shard. Compare the files with the expected shard inventory at capture. Reject missing, duplicate, unexpected or mixed-run artifacts. Filename prefixes alone are unsafe identifiers because long database names can be truncated. A complete set still needs application consistency checks across shards.
 
 ------------------------------------------------------------------------
 
@@ -458,16 +395,7 @@ last successful backup age
 
 ## 25. Critical Metric
 
-A job can report "healthy" while no successful backup has completed
-recently.
-
-Alert on:
-
-``` text
-age of last successful backup
-```
-
-not only job failure.
+Track last job completion, latest usable capture time and age of the latest verified off-site recovery point separately. Alert when no verified point exists, its age approaches the RPO or the current job is too late to finish in budget. A newly copied old backup retains its original data age.
 
 ------------------------------------------------------------------------
 
@@ -508,18 +436,7 @@ backup malfunction
 
 ## 28. Do Not Automatically Choose Newest
 
-Suppose:
-
-``` text
-10:00 application corruption begins
-11:00 backup
-12:00 backup
-13:00 incident detected
-```
-
-The newest backup may already contain corruption.
-
-You may need a pre-10:00 recovery point.
+Suppose corruption begins at 10:00 and is detected at 13:00. Backups captured at 11:00 and 12:00 may contain the error. Select the newest verified set entirely before the unsafe interval. If the error could have started at 09:40, move the cutoff to 09:40. Treat a capture spanning the boundary as suspect. Preserve later copies for investigation and reconciliation.
 
 ------------------------------------------------------------------------
 
@@ -546,23 +463,7 @@ Then choose the restore point.
 
 ## 30. Safer Pattern
 
-Where architecture permits:
-
-``` text
-backup
-  |
-  v
-isolated recovery Redis
-  |
-  v
-validate
-  |
-  v
-controlled cutover
-```
-
-Avoid overwriting the only production copy before validating the
-recovery point.
+Provision a fresh database with a distinct ID and isolated endpoint. Block production clients, consumers, webhooks and outbound jobs. Verify target identity, emptiness, version compatibility, storage access and capacity independently before import. Use an identity scoped to the recovery environment. A failed import leaves the target untrusted. Preserve the logs, diagnose the cause and use a fresh isolated target for another attempt.
 
 ------------------------------------------------------------------------
 
@@ -632,17 +533,7 @@ state.
 
 ## 35. Scenario
 
-At 14:00:
-
-``` redis
-DEL customer:1001
-```
-
-Deletion persists and replicates.
-
-At 15:00 the mistake is discovered.
-
-A backup from before 14:00 may contain the old value.
+At 14:00 an application mistakenly deletes a customer record. The deletion persists and propagates to replicas. At 15:00 the owner confirms the mistake. Recover the last valid state before 14:00 and check whether any subsequent legitimate deletion, correction or retention rule supersedes it.
 
 ------------------------------------------------------------------------
 
@@ -650,17 +541,7 @@ A backup from before 14:00 may contain the old value.
 
 ## 36. Prefer Minimal Scope When Safe
 
-Instead of replacing the entire current database, a safer recovery may
-be:
-
-``` text
-restore backup into isolated Redis
-extract only required key/data
-validate
-write corrected data to production
-```
-
-This avoids rolling back unrelated valid changes.
+Restore into isolation and compare the historical value, type, expiry and dependent records with current authoritative state. Obtain approval for the exact correction. Use an application-level conditional write that rejects concurrent changes. An absent key alone cannot prove that restoring it is appropriate. Preserve the pre-change state and verify related indexes, downstream effects and application reads. Escalate if the operation spans records that must change together.
 
 ------------------------------------------------------------------------
 
@@ -713,15 +594,7 @@ Otherwise the recovery target can move while restoration is underway.
 
 ## 40. Post-Backup Changes
 
-If an authoritative source or event log exists, recovery may use:
-
-``` text
-restore backup
-+
-replay valid changes after backup
-```
-
-This requires a tested replay design.
+Identify the last included event or checkpoint for each partition. Replay only validated changes beyond that boundary, in order, with duplicate protection. Exclude the corrupting event and review dependent events. Stop on gaps, ambiguous ordering or unknown downstream effects. Compare the reconstructed result with an independent ledger before reopening writes. A scheduled RDB set alone does not provide arbitrary point-in-time replay.
 
 ------------------------------------------------------------------------
 
@@ -761,10 +634,9 @@ Coordinate with security/application owners.
 
 ## 43. Expiring Data
 
-Understand how backup/restore handles expiration metadata for the
-deployed product/version.
+Redis records expiry as an absolute timestamp. Time passes while a backup is in storage. A key written at 09:00 with one hour of life can already be absent after a 10:15 restore. Do not grant it a fresh hour. Verify source and target clock agreement and test the actual import path.
 
-Validate with actual restore tests.
+For modern Redis, PTTL returns milliseconds remaining, −1 for a persistent key and −2 for an absent key. Compare against the independently recorded expiry deadline. A missing key before its deadline needs investigation. Confirm that expired sessions cannot authorize access.
 
 ------------------------------------------------------------------------
 
@@ -801,17 +673,7 @@ support the required modules and compatible versions.
 
 ## 46. Target Sizing
 
-Recovery target must have sufficient:
-
-``` text
-memory
-disk
-network
-CPU
-connections
-```
-
-for restored state and post-recovery workload.
+Measure resident memory after loading representative data, including data structures, modules, replication, buffers and operational headroom. Compressed RDB size cannot predict required RAM. Check storage, CPU, connections and bandwidth under recovery traffic. For Redis Software export, verify free local staging space on the hosting nodes and capacity at the destination. Export can fail at either stage.
 
 ------------------------------------------------------------------------
 
@@ -819,19 +681,7 @@ for restored state and post-recovery workload.
 
 ## 47. RTO Dependency
 
-Restore time depends on:
-
-``` text
-backup size
-backup storage throughput
-network
-target storage
-CPU
-dataset load behavior
-validation time
-```
-
-Measure it.
+A 120 GiB backup over a path sustaining 200 MiB/s requires approximately 120 × 1,024 / 200 = 614.4 seconds for transfer alone. If the recovery objective is ten minutes, this path already exceeds it. Measure decryption, decompression, loading, validation and client recovery as well. Use observed aggregate throughput during parallel restores.
 
 ------------------------------------------------------------------------
 
@@ -1012,21 +862,9 @@ Define recovery order.
 
 ## 58. Sequence
 
-Typical conceptual flow:
+For a single-writer DR design, the incident commander authorizes activation. Fence the old site from writes, including background clients and existing connections. If exclusive authority cannot be established, keep the recovery target isolated and escalate.
 
-``` text
-declare DR
-freeze/redirect writes
-prepare target
-restore
-validate
-update routing
-start application
-validate business flow
-monitor
-```
-
-Exact procedure depends on architecture.
+Restore and reconcile the target. Confirm security controls, capacity, persistence, replicas and backup configuration. Require technical and business approval before changing routing. Send a limited traffic sample, observe errors and latency, then expand only while the acceptance criteria hold. Keep a timestamped record of the first write accepted on the new side.
 
 ------------------------------------------------------------------------
 
@@ -1034,17 +872,7 @@ Exact procedure depends on architecture.
 
 ## 59. Often Forgotten
 
-After primary site returns, define:
-
-``` text
-how data is synchronized
-which side is authoritative
-how writes are frozen
-how routing moves back
-how rollback works
-```
-
-Failback can be as risky as failover.
+Before the recovered site accepts writes, reversing routing may be safe if the old site is healthy and authoritative. After any writes, a routing reversal alone risks losing or diverging data. Keep one writer, preserve both histories and synchronize the original site from the current authority. Quiesce writes for final reconciliation, validate the result and obtain cutover approval. Verify client routing and backup protection after failback.
 
 ------------------------------------------------------------------------
 
@@ -1191,23 +1019,7 @@ temporary restore space
 
 ## 68. Approximation
 
-Without deduplication/compression effects:
-
-``` text
-storage
-≈
-average backup size
-× retained backup count
-```
-
-Then add:
-
-``` text
-growth
-temporary files
-metadata
-safety margin
-```
+If one complete backup averages 20 GiB, 30 distinct retained backups require 600 GiB. A second full regional copy brings the total to 1,200 GiB before growth, staging, metadata and version retention. Count unique retained objects across tiers and include the space held by deletion protection. Size temporary restore space separately.
 
 ------------------------------------------------------------------------
 
@@ -1234,9 +1046,7 @@ Do not optimize backup cost without considering recovery objectives.
 
 ## 70. Safety
 
-Use a disposable Redis environment and approved backup destination.
-
-Never overwrite production as a training exercise.
+Use a fresh, exclusive standard Redis Software source and a distinct, empty recovery database. Record both cluster/database IDs and TLS endpoints. Use a verified authenticated console, synthetic data, restricted credentials and an approved nonproduction destination. Do not use production connectivity, external consumers or Active-Active targets. Stop on unexpected replies, identity mismatch, uncertain permissions, inadequate space or missing evidence.
 
 ------------------------------------------------------------------------
 
@@ -1244,17 +1054,14 @@ Never overwrite production as a training exercise.
 
 ## 71. Create
 
-``` redis
-SET tutorial:chapter36:customer:1001 '{"name":"Alice","tier":"gold"}'
-SET tutorial:chapter36:customer:1002 '{"name":"Bob","tier":"silver"}'
-SET tutorial:chapter36:config:version 7
-INCR tutorial:chapter36:counter
-```
+On the empty **source lab** only, run each command once. Require OK for every write. A nil reply indicates a collision. Stop and investigate instead of overwriting existing values.
 
-Add TTL data:
-
-``` redis
-SET tutorial:chapter36:session:abc active EX 3600
+```redis
+SET tutorial:chapter36:customer:1001 '{"name":"Alice","tier":"gold"}' NX
+SET tutorial:chapter36:customer:1002 '{"name":"Bob","tier":"silver"}' NX
+SET tutorial:chapter36:config:version 7 NX
+SET tutorial:chapter36:counter 1 NX
+SET tutorial:chapter36:session:abc active EX 3600 NX
 ```
 
 ------------------------------------------------------------------------
@@ -1263,14 +1070,18 @@ SET tutorial:chapter36:session:abc active EX 3600
 
 ## 72. Validation
 
-``` redis
-MGET tutorial:chapter36:customer:1001 tutorial:chapter36:customer:1002
+Record exact values and expiry outside the source. Use individual reads so different hash slots are safe.
+
+```redis
+GET tutorial:chapter36:customer:1001
+GET tutorial:chapter36:customer:1002
 GET tutorial:chapter36:config:version
 GET tutorial:chapter36:counter
-TTL tutorial:chapter36:session:abc
+GET tutorial:chapter36:session:abc
+PTTL tutorial:chapter36:session:abc
 ```
 
-Save expected results outside Redis.
+Expect both original JSON strings, 7, 1 and active. Confirm the four persistent keys each return −1 from PTTL. Require a positive session lifetime close to 3,600,000 ms. On a synchronized observer, record Unix milliseconds immediately before and after the PTTL request. Estimate the original expiry as the midpoint plus the returned milliseconds. Retain that integer for section 83. Verify the combined timing and clock uncertainty fits the two-second lab allowance. Otherwise defer the timing check.
 
 ------------------------------------------------------------------------
 
@@ -1278,21 +1089,9 @@ Save expected results outside Redis.
 
 ## 73. Product-Supported Procedure
 
-Create a backup using the supported Redis Enterprise/Redis deployment
-mechanism.
+Quiesce source writes. In Redis Software Cluster Manager choose the **source** under Databases, open Configuration, select the actions menu and choose Export. Verify the approved storage destination and unique run location, then export once.
 
-Record:
-
-``` text
-backup ID
-timestamp
-size
-location
-duration
-status
-```
-
-Do not invent a generic backup command if the product workflow differs.
+Wait for completion and compare all resulting shard files with the section 23 inventory. Verify the recovery identity can read and decrypt the intended object versions. Record the capture bounds and completion separately. Keep the source unchanged until checks succeed. If a capture timestamp is unknown, retain that uncertainty.
 
 ------------------------------------------------------------------------
 
@@ -1300,13 +1099,15 @@ Do not invent a generic backup command if the product workflow differs.
 
 ## 74. Changes
 
-``` redis
-SET tutorial:chapter36:config:version 8
+Reconfirm the exclusive source ID and baseline values. On this disposable source only, create two valid changes and one synthetic mistake.
+
+```redis
+SET tutorial:chapter36:config:version 8 XX
 INCR tutorial:chapter36:counter
 DEL tutorial:chapter36:customer:1001
 ```
 
-Record the exact timeline.
+Expect OK, 2 and 1 respectively. Record timestamps and read back version 8, counter 2 and the absent first customer. Stop on an uncertain outcome. Never retry the increment blindly.
 
 ------------------------------------------------------------------------
 
@@ -1314,10 +1115,9 @@ Record the exact timeline.
 
 ## 75. Procedure
 
-Restore the backup into a separate disposable Redis target where
-supported.
+**Standard import erases existing target data.** Verify the recovery database has a different identity from the source, is empty, and has no application writers. Stop if any check fails.
 
-Do not overwrite the source lab database yet.
+In Cluster Manager select the **recovery target** under Databases, open Configuration, then actions → Import. Supply the verified file set from one export using the supported storage workflow. Confirm the target and every source object before starting. If the interface cannot represent the entire set, use the documented multi-source import workflow for that release or defer. Record completion status and any warnings. Keep traffic blocked.
 
 ------------------------------------------------------------------------
 
@@ -1325,16 +1125,7 @@ Do not overwrite the source lab database yet.
 
 ## 76. Check
 
-On the restored target:
-
-``` redis
-GET tutorial:chapter36:customer:1001
-GET tutorial:chapter36:config:version
-GET tutorial:chapter36:counter
-TTL tutorial:chapter36:session:abc
-```
-
-Compare with the pre-backup baseline.
+Repeat section 72 on the isolated target. Expect both customers, version 7 and counter 1. Check the session against its original expiry with section 83. Recheck that the separate source still holds version 8, counter 2 and the deletion. Validate the import run and shard inventory independently. Five example keys alone cannot establish complete database recovery.
 
 ------------------------------------------------------------------------
 
@@ -1342,16 +1133,13 @@ Compare with the pre-backup baseline.
 
 ## 77. Recover One Deleted Key
 
-From the isolated restored target:
+Verify that the restored first customer is the exact persistent string from section 71. Confirm the source key is still absent and no legitimate change supersedes the lab deletion. On the exclusive **source lab** only, run this conditional insertion once.
 
-1.  read `tutorial:chapter36:customer:1001`;
-2.  validate the value;
-3.  verify production/current state still requires recovery;
-4.  write only that value back to the source lab database;
-5.  validate.
+```redis
+SET tutorial:chapter36:customer:1001 '{"name":"Alice","tier":"gold"}' NX
+```
 
-This demonstrates targeted recovery without rolling back unrelated
-changes.
+Require OK. On nil or timeout, stop and reconcile. Verify both customer values, version 8 and counter 2 on the source. This procedure applies only to the persistent synthetic string. It would discard expiry or type information for other kinds of records.
 
 ------------------------------------------------------------------------
 
@@ -1386,7 +1174,7 @@ target preparation time
 restore duration
 validation duration
 cutover simulation
-total RTO
+elapsed time to stable service versus RTO
 ```
 
 ------------------------------------------------------------------------
@@ -1395,15 +1183,7 @@ total RTO
 
 ## 80. Calculate
 
-``` text
-backup age
-=
-current time
--
-last successful backup timestamp
-```
-
-Compare with RPO.
+For a readiness check, subtract the latest verified usable capture time from the current time. For an incident, use the agreed reference event instead of the current clock. Record the age of the oldest required shard capture as a conservative measure of exposure. If a complete usable set cannot be established, report recovery coverage as unknown.
 
 ------------------------------------------------------------------------
 
@@ -1411,11 +1191,37 @@ Compare with RPO.
 
 ## 81. Simulate Corruption
 
-Create several backup/checkpoint timestamps around a simulated bad
-change.
+Use integer minutes from midnight UTC on one day. A bad change begins at 10:00 (600). Shard A was captured at 09:10 (550), shard B at 09:15 (555). The oldest required capture is 50 minutes behind the incident, exceeding a 45-minute target.
 
-Practice selecting the last known-good point rather than automatically
-choosing the newest.
+The offline worksheet assumes an independently verified inventory from **one database and one run**. Mark a file verified only after identity, integrity, availability and content checks. Use the strict cutoff for this corruption scenario. Reject uncertain intervals crossing it before entering the data.
+
+```python
+def evaluate(expected, files, incident, cutoff, target):
+    # Times are integer minutes from one UTC origin.
+    if any(type(n) is not int or n < 0 for n in (incident, cutoff, target)):
+        raise ValueError("invalid time or objective")
+    if not expected or cutoff > incident:
+        raise ValueError("invalid inventory or cutoff")
+    seen = set()
+    captures = []
+    for shard, capture, verified in files:
+        if shard in seen or verified is not True:
+            raise ValueError("duplicate or unverified file")
+        if type(capture) is not int or not 0 <= capture < cutoff:
+            raise ValueError("unknown or unsafe capture")
+        seen.add(shard)
+        captures.append(capture)
+    if seen != expected:
+        raise ValueError("shard inventory mismatch")
+    age = incident - min(captures)
+    return age, age <= target
+
+
+print(evaluate({"A", "B"}, [("A", 550, True), ("B", 555, True)],
+               incident=600, cutoff=600, target=45))
+```
+
+Expected output is `(50, False)`. Repeat with a missing shard, a duplicate and a capture at the cutoff. Each must raise an error. This calculation screens time exposure only. Independently reconcile cross-shard business invariants and later valid writes.
 
 ------------------------------------------------------------------------
 
@@ -1441,46 +1247,64 @@ Without affecting production:
 
 ## 83. Python
 
-``` python
-import os
-import redis
+Use the [Chapter 11 connection helper](./11-ttl-expiration-cache-freshness-engineering.md) as `ttl_connection.py` with its documented TLS and ACL settings. Confirm the recovery target independently. Permit PING, GET and PTTL with data access restricted to the synthetic prefix. Enter the original expiry estimate from section 72. Run against a quiescent restored target.
 
-r = redis.Redis(
-    host=os.getenv("REDIS_HOST", "localhost"),
-    port=int(os.getenv("REDIS_PORT", "6379")),
-    password=os.getenv("REDIS_PASSWORD") or None,
-    decode_responses=True,
-)
+```python
+from time import time_ns
 
-expected = {
-    "tutorial:chapter36:config:version": "7",
+PREFIX = "tutorial:chapter36:"
+EXPECTED = {
+    "customer:1001": b'{"name":"Alice","tier":"gold"}',
+    "customer:1002": b'{"name":"Bob","tier":"silver"}',
+    "config:version": b"7",
+    "counter": b"1",
 }
 
-failed = False
 
-for key, value in expected.items():
-    actual = r.get(key)
+def now_ms():
+    return time_ns() // 1_000_000
 
-    print(
-        key,
-        "expected=",
-        value,
-        "actual=",
-        actual,
-    )
 
-    if actual != value:
-        failed = True
+def validate(client, expiry_ms, clock=now_ms):
+    if type(expiry_ms) is not int or expiry_ms <= 0:
+        raise ValueError("invalid baseline expiry")
+    for suffix, expected in EXPECTED.items():
+        key = PREFIX + suffix
+        if client.get(key) != expected or client.pttl(key) != -1:
+            raise ValueError("persistent fixture mismatch: " + suffix)
 
-if failed:
-    raise SystemExit(
-        "Restore validation failed"
-    )
+    session = PREFIX + "session:abc"
+    start = clock()
+    value = client.get(session)
+    ttl = client.pttl(session)
+    end = clock()
+    margin = 2000
+    if end < start or end - start > margin or type(ttl) is not int:
+        raise ValueError("invalid timing or reply")
+    if start > expiry_ms + margin:
+        if value is not None or ttl != -2:
+            raise ValueError("expired session still present")
+    elif end < expiry_ms - margin:
+        if value != b"active" or not (
+            expiry_ms - end - margin <= ttl <= expiry_ms - start + margin
+        ):
+            raise ValueError("unexpected session value or expiry")
+    else:
+        raise ValueError("expiry boundary uncertain, repeat after expiry")
 
-print("Restore validation passed")
+
+if __name__ == "__main__":
+    from ttl_connection import connect_approved
+    expiry = int(input("Source baseline expiry in Unix milliseconds: "))
+    client = connect_approved("DISPOSABLE CH36 RESTORE TARGET")
+    try:
+        validate(client, expiry)
+    finally:
+        client.close()
+    print("Five fixture checks passed")
 ```
 
-Expand with application-specific golden checks.
+The two-second allowance is illustrative. A failed read, wrong type, unexpected expiry or uncertain boundary blocks acceptance. Preserve the failure and investigate. If the request overlaps expiry, check again after the boundary. A late check can confirm absence but cannot prove that the session was restored before it expired. Run a separate pre-expiry test for that claim. The success message covers only these fixtures.
 
 ------------------------------------------------------------------------
 
@@ -1496,9 +1320,7 @@ Verify alerting and backup-age monitoring.
 
 ## 85. Failure 2 --- Stale Backup
 
-Prevent successful backup long enough to exceed the lab RPO.
-
-Verify that backup age, not merely scheduler health, raises concern.
+Use section 81 with a simulated age above the target. Exercise the alert with a synthetic timestamp while the scheduler reports success. Keep real backup schedules enabled.
 
 ------------------------------------------------------------------------
 
@@ -1512,9 +1334,7 @@ Verify validation catches the bad state.
 
 ## 87. Failure 4 --- Missing Backup Permission
 
-Remove lab restore permission from the recovery identity.
-
-Verify the runbook identifies the access dependency.
+Use a dedicated test identity without access to the synthetic backup. Confirm the isolated preflight denies retrieval, record the redacted error and stop before import. Repeat with the approved lab recovery identity. Leave existing access policies intact.
 
 ------------------------------------------------------------------------
 
@@ -1698,86 +1518,56 @@ Optimize the actual bottleneck.
 
 ## 102. Runbook --- Backup Failure
 
-``` text
-1. Confirm failed backup.
-2. Identify last successful backup.
-3. Calculate current backup age.
-4. Compare with RPO.
-5. Check destination health/capacity.
-6. Check credentials/network.
-7. Correct failure.
-8. Run approved replacement backup.
-9. Verify success and integrity.
-10. Document RPO exposure.
-```
+1. Identify the failed database, run and affected shards.
+2. Find the last complete usable set for each required failure domain.
+3. Measure exposure from capture time and escalate any projected RPO breach.
+4. Check local staging, destination capacity, connectivity, credentials and key access.
+5. Correct the failure and run one approved replacement backup.
+6. Verify all artifacts, remote availability and recovery access. Document the gap and schedule a validation restore.
 
 ------------------------------------------------------------------------
 
 ## 103. Runbook --- Accidental Key Deletion
 
-``` text
-1. Identify deleted key/data.
-2. Determine deletion time.
-3. Freeze conflicting changes if needed.
-4. Select pre-deletion backup.
-5. Restore into isolated target.
-6. Validate required value.
-7. Confirm current production state.
-8. Restore only required data where safe.
-9. Validate application behavior.
-10. Document incident and prevention.
-```
+1. Confirm the deletion time, ownership and authority to recover the record.
+2. Preserve evidence and prevent conflicting changes.
+3. Restore a verified pre-deletion set to an isolated target.
+4. Validate the historical type, value, dependencies, expiry and later changes.
+5. Apply the approved conditional correction only if current state still permits it.
+6. Verify application behavior and related data. Record the result and prevention actions.
 
 ------------------------------------------------------------------------
 
 ## 104. Runbook --- Whole Database Recovery
 
-``` text
-1. Declare recovery owner.
-2. Establish last-known-good time.
-3. Select backup.
-4. Protect current state/evidence.
-5. Prepare recovery target.
-6. Restore backup.
-7. Run technical validation.
-8. Run business/application validation.
-9. Execute controlled cutover.
-10. Monitor and preserve rollback path.
-```
+1. Assign a recovery owner, preserve current state and fence affected writes.
+2. Establish the safe cutoff, inventory and possible loss. Obtain owner approval.
+3. Verify a fresh isolated target and import the complete validated set.
+4. Reconcile valid later changes and verify technical and business checks.
+5. Apply section 58 cutover controls. Stop if authority or validation is unclear.
+6. Monitor stability, record elapsed time and protect the post-cutover history.
 
 ------------------------------------------------------------------------
 
 ## 105. Runbook --- Regional/Site DR
 
-``` text
-1. Declare DR according to policy.
-2. Assign incident/recovery roles.
-3. Confirm primary-site state.
-4. Prepare secondary environment.
-5. Retrieve valid off-site backup.
-6. Restore and validate Redis.
-7. Validate network/secrets/application.
-8. Execute controlled routing cutover.
-9. Run business smoke tests.
-10. Monitor and record achieved RPO/RTO.
-```
+1. Declare DR, assign roles and establish exclusive write authority.
+2. Confirm recovery-region access to data, keys, identity, network and configuration.
+3. Restore the verified off-site set into isolation and reconcile subsequent changes.
+4. Test application dependencies, business flows and protection in the recovery region.
+5. Obtain approval and follow section 58 for staged routing and monitoring.
+6. Record exposure, application recovery and unresolved gaps. Use section 59 for any reversal.
 
 ------------------------------------------------------------------------
 
 ## 106. Runbook --- DR Failback
 
-``` text
-1. Confirm original site is stable.
-2. Decide authoritative data source.
-3. Plan write freeze/synchronization.
-4. Prepare original environment.
-5. Transfer/restore current state safely.
-6. Validate original environment.
-7. Schedule controlled routing change.
-8. Cut traffic back.
-9. Validate business flows.
-10. Restore normal backup/DR posture.
-```
+1. Confirm the original site is healthy and identify the current authoritative writer.
+2. Rebuild the isolated original environment using the authoritative data.
+3. Freeze writes for the final delta and verify consistency before routing changes.
+4. Confirm the previous writer is fenced. Obtain approval and shift traffic in stages.
+5. Validate business operations, monitor convergence and re-establish backup and DR coverage.
+6. If checks fail, preserve both histories and follow section 59 before reversing traffic.
 
 ------------------------------------------------------------------------
 
@@ -1803,7 +1593,7 @@ Restore identity:
 Delete protection:
 Average backup size:
 Backup growth:
-Last successful backup:
+Last verified complete capture and off-site availability:
 Last restore test:
 Observed restore duration:
 Expected RTO:
@@ -1829,7 +1619,7 @@ Modules:
 Network:
 DNS:
 TLS:
-Secrets:
+Secret references only:
 Application configuration:
 Recovery order:
 Expected RPO:
@@ -1849,23 +1639,7 @@ Owners:
 
 ## 109. Evidence
 
-``` text
-test date
-database
-backup ID
-backup timestamp
-backup size
-target
-restore start
-restore complete
-technical validation
-business validation
-cutover simulation
-observed RPO
-observed RTO
-issues
-remediation owner
-```
+Record the drill date, mode (live or simulated), owner, source and target IDs, backup run, shard files, capture bounds, integrity results and off-site availability. Include the failure reference time, selection rationale, import timeline, validation results, unresolved writes, first successful transaction, stable service time, cutover and failback decisions, RPO/RTO comparisons and remediation owners. Redact customer data, credentials and signed URLs.
 
 ------------------------------------------------------------------------
 
@@ -1873,15 +1647,7 @@ remediation owner
 
 ## 110. Formula
 
-Approximate backup-only recovery exposure:
-
-``` text
-incident time
--
-selected valid backup time
-```
-
-Compare with the required RPO.
+Backup-only exposure is the interval from the selected verified recovery point to the agreed failure event. For multiple shards use section 81 and verify consistency separately. When replay advances recovery, record the last continuous verified business checkpoint after replay. Missing evidence or unexplained gaps prevent a pass. For delayed corruption, report the detection delay and any valid intervening work still requiring reconciliation.
 
 ------------------------------------------------------------------------
 
@@ -2001,6 +1767,8 @@ Repeat after significant topology or backup-system changes.
 
 ## 115. Lab Completion
 
+Record live, simulated, failed, deferred or inapplicable for each exercise. Keep unexecuted live checks open.
+
 -   [ ] Created Chapter 36 test dataset.
 -   [ ] Recorded baseline values.
 -   [ ] Created a supported backup.
@@ -2037,34 +1805,7 @@ Repeat after significant topology or backup-system changes.
 
 # 116. Lab Cleanup
 
-Discover only Chapter 36 keys:
-
-``` bash
-redis-cli --scan --pattern 'tutorial:chapter36:*'
-```
-
-Review all matches.
-
-Delete confirmed lab keys in bounded batches:
-
-``` redis
-UNLINK <confirmed-key>
-```
-
-Delete disposable recovery environments and lab backup artifacts only
-according to the approved test-retention procedure.
-
-Do not delete production backups as lab cleanup.
-
-Do not use:
-
-``` redis
-KEYS tutorial:chapter36:*
-FLUSHDB
-FLUSHALL
-```
-
-against a shared or production database.
+Stop test clients, remove simulated faults and retain sanitized evidence. Verify ownership and retention rules against the resource inventory before retiring the exclusive lab databases and temporary identities. Let the approved lifecycle policy handle backup artifacts, including immutable copies. Do not delete shared objects or production backups. Confirm normal schedules and monitoring remain healthy.
 
 ------------------------------------------------------------------------
 
@@ -2107,31 +1848,22 @@ against a shared or production database.
 
 # 118. References
 
-Validate exact backup, restore, retention, and disaster-recovery
-behavior against the deployed Redis Enterprise/Redis version,
-infrastructure platform, security policy, and backup-storage service.
+Match these official Redis references to the deployed release. Check the storage provider's documentation separately for authorization, key availability and retention controls.
 
-Recommended official documentation areas:
-
--   Redis Enterprise backup and restore
--   Redis Enterprise database backup
--   Redis Enterprise recovery procedures
--   Redis Enterprise high availability
--   Redis Enterprise Active-Active / geo-distributed capabilities where
-    applicable
--   Redis Enterprise monitoring
--   Redis persistence
--   Redis replication
--   Cloud object-storage security and retention documentation
--   Kubernetes persistent-storage and disaster-recovery guidance where
-    applicable
+- [Redis Software scheduled backups](https://redis.io/docs/latest/operate/rs/databases/import-export/schedule-backups/)
+- [Redis Software on-demand export and temporary storage](https://redis.io/docs/latest/operate/rs/databases/import-export/export-data/)
+- [Redis Software import and Active-Active behavior](https://redis.io/docs/latest/operate/rs/databases/import-export/import-data/)
+- [Expiration and clock behavior](https://redis.io/docs/latest/commands/expire/)
+- [PTTL return values](https://redis.io/docs/latest/commands/pttl/)
+- [SET conditions and expiry](https://redis.io/docs/latest/commands/set/)
+- [GET replies](https://redis.io/docs/latest/commands/get/)
+- [Redis Open Source persistence and backups](https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/)
 
 ------------------------------------------------------------------------
 
 # Next Chapter
 
-**Chapter 37 --- Redis Enterprise Active-Active, Geo-Distribution &
-Multi-Region Engineering**
+[Chapter 37 — Redis Enterprise Active-Active, Geo-Distribution & Multi-Region Engineering](37-redis-enterprise-active-active-geo-distribution-multi-region-engineering.md)
 
 Chapter 37 will cover:
 

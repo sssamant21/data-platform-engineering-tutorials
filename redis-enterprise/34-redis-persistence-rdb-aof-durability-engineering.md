@@ -1,8 +1,10 @@
-# Chapter 34 --- Redis Persistence: RDB, AOF & Durability Engineering
+# Chapter 34 — Redis Persistence: RDB, AOF & Durability Engineering
 
-**Status:** Canonical\
+[← Previous · 33](33-redis-streams-reliability-retry-dlq-recovery-engineering.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 35 →](35-redis-replication-high-availability-failover-engineering.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 4 --- Persistence, Availability & Data Protection\
+**Part:** Part 4 — Messaging, Persistence, HA & Geo\
 **Level:** Intermediate → Production Redis Durability Engineering\
 **Audience:** Developers, SREs, DBREs, Platform Engineers, Redis
 Administrators\
@@ -142,18 +144,17 @@ depending on architecture.
 
 ## 7. Main Mechanisms
 
-Redis commonly supports:
+Start with the product and database type.
 
-``` text
-RDB snapshots
-AOF
-```
+| Deployment | Persistence choices to verify |
+| --- | --- |
+| Redis Software, standard database | None, AOF with fsync every write or every second, or snapshots every 1, 6 or 12 hours |
+| Redis Software, Active-Active | AOF is the supported persistence mechanism. Snapshot persistence is unsupported. |
+| Standalone Redis Open Source | RDB, AOF, both, or neither. Inspect startup configuration and runtime state. |
 
-Deployments can use one, both, or neither depending on architecture and
-product configuration.
+In Redis Software, inspect **Databases → selected database → Configuration → Durability** with read access. Record the version, database ID, replication and persistence policy. With replication, persistence normally runs on replicas. Check for dual persistence and identify the actual writing shards before investigating storage. Auto Tiering flash alone provides no restart guarantee.
 
-Redis Enterprise persistence capabilities/settings must be validated
-against the deployed product version and database configuration.
+All server configuration examples and background commands below target **standalone Redis Open Source**. For Redis Software use supported management views, shard telemetry and approved platform procedures.
 
 ------------------------------------------------------------------------
 
@@ -199,23 +200,9 @@ Exact behavior depends on workload and version.
 
 ## 10. Snapshot Gap
 
-If snapshots occur periodically, writes after the last successful
-snapshot may not be represented in that snapshot.
+A background RDB save captures the dataset as of the fork. Suppose the child starts at 12:00, finishes at 12:02 and Redis crashes at 12:05. If this is the newest usable artifact, five minutes of changes are exposed, including writes made while the child ran. Using completion time would suggest only three minutes.
 
-Example:
-
-``` text
-12:00 snapshot
-12:05 crash
-```
-
-Potential recovery point:
-
-``` text
-12:00
-```
-
-if no newer persistence mechanism exists.
+A failed or delayed save can leave a much older recovery point. Track the age of the latest **usable capture** against the recovery objective and verify it using known writes.
 
 ------------------------------------------------------------------------
 
@@ -235,19 +222,7 @@ recovery-point distance.
 
 ## 12. Configuration
 
-Redis supports snapshot configuration based on changes/time criteria and
-administrative commands.
-
-Inspect the actual deployment rather than assuming defaults.
-
-Example discovery:
-
-``` redis
-CONFIG GET save
-```
-
-Whether `CONFIG` is allowed depends on permissions/product
-configuration.
+On standalone Redis Open Source, inspect `CONFIG GET save` in an authorized session. A rule such as `900 1` requires both elapsed time and at least one change. Any configured rule can trigger a save. An empty rule list disables scheduled saves. An explicit background save is still possible. Check the Redis Software database policy separately.
 
 ------------------------------------------------------------------------
 
@@ -255,25 +230,7 @@ configuration.
 
 ## 13. Background Snapshot
 
-In traditional Redis:
-
-``` redis
-BGSAVE
-```
-
-requests a background RDB save.
-
-Do not run persistence commands casually in production.
-
-Evaluate:
-
-``` text
-memory headroom
-fork behavior
-storage I/O
-existing persistence operation
-latency sensitivity
-```
+In the standalone lab, `BGSAVE` requests a background snapshot. A start reply only confirms initiation. Check operation conflicts, free memory, disk space and latency first. Follow section 59 to establish that this specific save succeeded.
 
 ------------------------------------------------------------------------
 
@@ -309,10 +266,7 @@ Heavy write workloads during persistence can increase memory pressure.
 
 ## 16. Headroom
 
-Do not size Redis memory so tightly that persistence/fork/COW activity
-has no safe headroom.
-
-Observe real workload behavior.
+Measure peak resident memory for the workload, available memory under the container or host limit, and additional private pages during a save. Count shared pages once. A small hot set can dirty fewer distinct pages than the same write rate spread across a large dataset. If a 16 GiB limit already covers 13 GiB in use, a measured 4 GiB incremental peak exceeds the limit by 1 GiB even before reserve.
 
 ------------------------------------------------------------------------
 
@@ -331,23 +285,7 @@ Track persistence/fork metrics supported by the deployed Redis version.
 
 ## 18. Append-Only File
 
-AOF records write operations in an append-oriented persistence log.
-
-Conceptually:
-
-``` text
-SET
-HSET
-INCR
-DEL
-...
-  |
-  v
-AOF
-```
-
-Redis can replay the persisted operation history/state representation
-during recovery.
+An append-only file (AOF) records changes needed to reconstruct the dataset. Redis Open Source 7+ uses a manifest that orders the base, when present, and incremental files. The base can use RDB encoding. Preserve a consistent set through a supported backup procedure. A single segment or a live file-by-file copy during rewrite may be unusable. Rewriting also discards redundant history, so the AOF cannot serve as an audit trail.
 
 ------------------------------------------------------------------------
 
@@ -374,24 +312,7 @@ Validate exact options for the deployed Redis/Redis Enterprise version.
 
 ## 20. Tradeoff
 
-Conceptually:
-
-``` text
-fsync each write
-```
-
-Potential advantage:
-
-``` text
-small durability window
-```
-
-Potential cost:
-
-``` text
-higher storage latency sensitivity
-lower write throughput
-```
+On standalone Redis with normal fsync behavior, Redis waits for synchronization before acknowledging writes. Multiple commands can share a sync. Measure tail latency under load and check any setting that suppresses fsync during background work. This acknowledgement alone cannot protect against losing the storage device or failing over to a stale replica.
 
 ------------------------------------------------------------------------
 
@@ -399,17 +320,7 @@ lower write throughput
 
 ## 21. Tradeoff
 
-Conceptually:
-
-``` text
-fsync approximately every second
-```
-
-This often balances durability and performance.
-
-A failure can still expose a small recent-write loss window.
-
-Do not describe it as zero-loss durability.
+Redis schedules background synchronization roughly once per second. An acknowledged update may still be buffered. Redis Software documents possible loss of about one to two seconds under this policy. Storage stalls and failure scope matter, so avoid promising a hard one-second bound. Measure your own failure scenarios.
 
 ------------------------------------------------------------------------
 
@@ -467,27 +378,15 @@ Persistence file size and load time can affect recovery.
 
 ## 25. Simplified Comparison
 
-  -----------------------------------------------------------------------
-  Area                    RDB                     AOF
-  ----------------------- ----------------------- -----------------------
-  Model                   Point-in-time snapshot  Append-oriented write
-                                                  persistence
+| Area | RDB | AOF |
+| --- | --- | --- |
+| Recovery point | Latest usable snapshot capture | Latest recoverable persisted changes |
+| I/O | Bursts during saves | Ongoing appends and periodic rewrite |
+| Recovery | Load snapshot | Load base if present and replay increments |
+| Capacity | Old and in-progress snapshots | Active set, replacement base and new increments |
+| Risks | Missed saves, fork and copy-on-write | Delayed fsync, rewrite costs and storage errors |
 
-  Durability window       Depends on snapshot     Depends on fsync policy
-                          timing                  
-
-  Continuous write I/O    Lower between snapshots Ongoing
-
-  File growth             Snapshot-sized          Can grow until
-                                                  rewritten/compacted
-
-  Recovery                Load snapshot           Load/replay persisted
-                                                  AOF representation
-
-  Operational concern     Fork/COW/snapshot I/O   Write/fsync/rewrite I/O
-  -----------------------------------------------------------------------
-
-This is conceptual. Benchmark the deployed implementation.
+Benchmark with the intended dataset, write mix and storage tier.
 
 ------------------------------------------------------------------------
 
@@ -495,20 +394,7 @@ This is conceptual. Benchmark the deployed implementation.
 
 ## 26. RDB + AOF
 
-Some Redis deployments can use both persistence mechanisms.
-
-Do not assume that enabling more persistence automatically produces the
-best production outcome.
-
-Measure:
-
-``` text
-latency
-I/O
-recovery
-memory headroom
-storage capacity
-```
+When both are enabled at startup, standalone Redis normally loads the AOF to reconstruct the dataset. A successful restart with both enabled therefore cannot independently validate an RDB file. Use separate instances for the two tests. Redis Software dual persistence concerns where copies are persisted across primary and replica shards.
 
 ------------------------------------------------------------------------
 
@@ -536,24 +422,7 @@ AOF rewrite creates a more compact representation.
 
 ## 28. Background Rewrite
 
-Traditional Redis provides:
-
-``` redis
-BGREWRITEAOF
-```
-
-Do not trigger it casually in production.
-
-Understand:
-
-``` text
-current rewrite state
-memory headroom
-fork/COW
-disk space
-disk throughput
-latency
-```
+In the standalone lab, `BGREWRITEAOF` can start a rewrite or schedule it behind a save. Redis 7+ continues logging changes to a new incremental file while a child builds a replacement base. Redis switches manifests when the new set is ready. Check for completion and success before interpreting file sizes. A rewrite failure and an append failure require separate diagnosis.
 
 ------------------------------------------------------------------------
 
@@ -635,14 +504,7 @@ Alert before reaching critical utilization.
 
 ## 34. Safety Behavior
 
-Redis persistence configurations may influence behavior when background
-saves fail.
-
-Validate exact settings such as write-stop behavior for the deployed
-version/product.
-
-Never disable a safety mechanism merely to clear an alert without
-understanding the durability impact.
+On standalone Redis, scheduled snapshots and `stop-writes-on-bgsave-error yes` can cause writes to fail with `MISCONF` after a failed background save. Check the full error, logs and persistence status. AOF write errors can also block writes. Contain client retries, preserve evidence, repair the underlying problem and verify recovery before resuming traffic. Keep protective settings in place.
 
 ------------------------------------------------------------------------
 
@@ -669,10 +531,7 @@ recovery time
 
 ## 36. Different Tests
 
-A clean shutdown may persist state differently from an abrupt
-process/host failure.
-
-Test the failure modes relevant to the production design.
+A graceful stop can write a final RDB or flush AOF data. A process crash can leave the operating system's page cache intact. Power loss, volume loss and failover exercise different paths. Record exactly which event occurred and which storage survived.
 
 ------------------------------------------------------------------------
 
@@ -680,16 +539,7 @@ Test the failure modes relevant to the production design.
 
 ## 37. Recovery Planning
 
-Persistence files can become unusable due to:
-
-``` text
-storage corruption
-partial writes
-filesystem failure
-operator error
-```
-
-The recovery plan must include independent backups where required.
+Preserve the original files, logs and manifest. Isolate traffic and take a consistent copy before any repair attempt. A truncated final AOF command differs from corruption in the middle. Check startup warnings and use version-matched diagnostics on a copy. Repair may discard subsequent writes. Require explicit approval for any loss, compare with an independent restore and reconcile acknowledged operations before returning service.
 
 ------------------------------------------------------------------------
 
@@ -697,17 +547,7 @@ The recovery plan must include independent backups where required.
 
 ## 38. Example
 
-Application accidentally executes:
-
-``` redis
-DEL important:key
-```
-
-Redis can persist that deletion perfectly.
-
-Persistence has preserved the wrong state.
-
-A historical backup may be needed to recover the prior value.
+If an application deletes the wrong customer record, the next snapshot can omit it and the AOF can replay the deletion. Recover the historical value from a verified, isolated restore and reconcile later valid changes before considering a production correction.
 
 ------------------------------------------------------------------------
 
@@ -858,15 +698,7 @@ validated reason otherwise.
 
 ## 48. `INFO persistence`
 
-A primary discovery command is:
-
-``` redis
-INFO persistence
-```
-
-Fields vary by Redis version.
-
-Review the deployed version's output.
+On standalone Redis, inspect `INFO persistence` alongside `INFO server` for process identity and `INFO stats` for fork timing. Capture timestamped samples before, during and after the operation. Missing fields are unknown. For Redis Software verify policy, events and persistent storage health across all relevant shards through supported monitoring. A single endpoint reply cannot establish cluster-wide health.
 
 ------------------------------------------------------------------------
 
@@ -874,16 +706,7 @@ Review the deployed version's output.
 
 ## 49. Watch
 
-Typical concepts include:
-
-``` text
-last save time
-save in progress
-last background save status
-last save duration
-changes since last save
-fork/COW metrics
-```
+Check `rdb_bgsave_in_progress`, `rdb_last_bgsave_status`, `rdb_last_bgsave_time_sec`, `rdb_last_cow_size` and, where exposed, `rdb_saves`. The change count `rdb_changes_since_last_save` is neither bytes nor a reliable count of lost writes. `LASTSAVE` has second resolution and starts with a timestamp even on a fresh process. Use operation-specific evidence.
 
 ------------------------------------------------------------------------
 
@@ -891,18 +714,7 @@ fork/COW metrics
 
 ## 50. Watch
 
-Typical concepts include:
-
-``` text
-AOF enabled
-rewrite in progress
-last rewrite status
-AOF size
-base size
-fsync status/delay
-```
-
-Exact field names vary by version.
+Separate append health (`aof_enabled`, `aof_last_write_status`) from rewrite state (`aof_rewrite_in_progress`, `aof_rewrite_scheduled`, `aof_rewrites`, `aof_last_bgrewrite_status`). Compare `aof_current_size` to `aof_base_size`. Track increases in `aof_delayed_fsync` within a single process lifetime. An unchanged counter cannot certify a particular write.
 
 ------------------------------------------------------------------------
 
@@ -966,25 +778,7 @@ filesystem headroom
 
 ## 54. Conceptual
 
-Do not use:
-
-``` text
-disk capacity = current AOF size
-```
-
-Instead account for:
-
-``` text
-current persistence
-+
-rewrite/snapshot temporary space
-+
-growth
-+
-other files
-+
-safety margin
-```
+For one filesystem, assume 30 GiB active AOF, 18 GiB replacement base, 4 GiB concurrent increments and 8 GiB other files. Peak usage is 60 GiB. To keep 25% free at peak, provision at least 60 / 0.75 = **80 GiB**. A 70 GiB volume falls short of that reserve by 10 GiB of provisioned capacity. Include staging and future growth if applicable. Validate actual peak usage on every persistence node.
 
 ------------------------------------------------------------------------
 
@@ -992,17 +786,30 @@ safety margin
 
 ## 55. Evidence
 
-For each production persistence policy, record:
+Record the dataset, release, policy, topology, failure scope, time of interruption, recovered source and time application checks pass. Measure elapsed time on an independent monotonic observer through reconnect, data checks and successful application operations. Compare this interval with the recovery time objective (RTO).
 
-``` text
-test date
-dataset size
-persistence mode
-failure type
-recovery point
-recovery time
-data validation result
+Keep an external ledger of unique immutable markers and acknowledgement times. Exclude TTLs, evictions and concurrent mutations. Reconcile every marker and value after recovery. A timeout leaves an uncertain outcome. Use this offline check only after verifying values and completing the inventory.
+
+```python
+def assess(acked, recovered, uncertain, elapsed_ms, target_ms):
+    """Use sets of unique immutable marker IDs, with values verified."""
+    if any(type(n) is not int or n < 0 for n in (elapsed_ms, target_ms)):
+        raise ValueError("use nonnegative integer milliseconds")
+    if not acked or acked & uncertain or recovered - (acked | uncertain):
+        raise ValueError("incomplete or inconsistent marker inventory")
+    missing = acked - recovered
+    return {
+        "missing_acks": sorted(missing),
+        "unresolved_at_failure": sorted(uncertain),
+        "rto_met": elapsed_ms <= target_ms,
+        "all_acks_present": not missing,
+    }
+
+
+print(assess({1, 2, 3}, {1, 3, 4}, {4}, 4200, 5000))
 ```
+
+Marker 2 is missing even though marker 3 survived. Marker 4 was recovered despite its uncertain reply. The 4.2-second recovery meets a 5-second RTO but fails a zero-loss requirement. To evaluate a time-based RPO, identify the latest continuous verified point before any gap using the external timeline. Sparse markers only bound the interval. Report insufficient evidence if the bound cannot establish compliance.
 
 ------------------------------------------------------------------------
 
@@ -1010,11 +817,9 @@ data validation result
 
 ## 56. Safety
 
-Use only a disposable Redis instance.
+Use fresh, exclusive standalone Redis Open Source 7+ instances with synthetic data, persistent lab volumes, bounded resources and an approved reset procedure. Confirm identity, TLS hostname and CA, ACL user, version and volume before any operation. Keep the administrative session separate from the application writer. Use an authenticated interactive console for Redis command blocks. Stop on any unexpected reply, resource alarm, missing prerequisite or unclear target. Never inject failures on shared infrastructure.
 
-Do not change production persistence configuration for this lab.
-
-Do not simulate disk-full conditions on shared infrastructure.
+For Redis Software, review the database configuration and monitoring only in this exercise. Record server-only exercises as deferred unless a separate platform drill is approved.
 
 ------------------------------------------------------------------------
 
@@ -1022,21 +827,19 @@ Do not simulate disk-full conditions on shared infrastructure.
 
 ## 57. Commands
 
-Where permitted:
+Record the standalone baseline in the administrative session.
 
-``` redis
+```redis
+INFO server
+INFO persistence
 CONFIG GET save
 CONFIG GET appendonly
 CONFIG GET appendfsync
+CONFIG GET no-appendfsync-on-rewrite
+CONFIG GET stop-writes-on-bgsave-error
 ```
 
-Also:
-
-``` redis
-INFO persistence
-```
-
-Record the baseline.
+Record process run ID, storage identity and policy. For the manual RDB exercise provision AOF off and scheduled saves off at startup. Use an empty dedicated data directory with no other writers, replicas or save jobs.
 
 ------------------------------------------------------------------------
 
@@ -1044,17 +847,12 @@ Record the baseline.
 
 ## 58. Commands
 
-``` redis
-SET tutorial:chapter34:key1 value1
-SET tutorial:chapter34:key2 value2
-INCR tutorial:chapter34:counter
-```
+Use only on the empty RDB lab instance. Require both writes to return OK and verify both values. Stop on collision.
 
-Verify:
-
-``` redis
-MGET tutorial:chapter34:key1 tutorial:chapter34:key2
-GET tutorial:chapter34:counter
+```redis
+SET tutorial:chapter34:rdb:1 first NX
+SET tutorial:chapter34:rdb:2 second NX
+MGET tutorial:chapter34:rdb:1 tutorial:chapter34:rdb:2
 ```
 
 ------------------------------------------------------------------------
@@ -1063,27 +861,7 @@ GET tutorial:chapter34:counter
 
 ## 59. Disposable Instance
 
-If RDB is enabled and appropriate for the lab:
-
-``` redis
-BGSAVE
-```
-
-Then inspect:
-
-``` redis
-INFO persistence
-```
-
-Wait for completion.
-
-Record:
-
-``` text
-last save status
-duration
-changes since save
-```
+Record the baseline save count and run ID. Confirm no save or rewrite is active. Issue `BGSAVE` once. Poll `INFO persistence` once per second for up to 60 seconds for this tiny lab. Require the same process, one new save, `rdb_bgsave_in_progress=0`, `rdb_last_bgsave_status=ok` and matching completion logs. A quick save can finish between polls. If counts are unavailable, require unambiguous start and completion logs for this request. Stop on errors, ambiguous evidence or timeout. Record duration and COW bytes.
 
 ------------------------------------------------------------------------
 
@@ -1091,13 +869,7 @@ changes since save
 
 ## 60. Procedure
 
-1.  Write known data.
-2.  Complete a snapshot.
-3.  Record values.
-4.  Restart the disposable Redis instance.
-5.  Reconnect.
-6.  Validate the values.
-7.  Measure recovery time.
+Through the lab supervisor, restart using the same volume and configuration. Confirm the new process identity, RDB loading in logs, both exact values from section 58 and successful application access. Record elapsed time as in section 55. Check whether shutdown produced another snapshot. If so, record the artifact actually tested.
 
 ------------------------------------------------------------------------
 
@@ -1105,18 +877,9 @@ changes since save
 
 ## 61. Concept
 
-On a disposable snapshot-only instance:
+Repeat sections 57–59 on a new instance. After successful capture, write a third marker with `SET tutorial:chapter34:rdb:3 third NX` and verify OK and the value. Confirm the save count remains unchanged. Use an approved lab process-crash mechanism that skips graceful shutdown and retains the volume. Restart and check the recovery source.
 
-1.  complete snapshot;
-2.  write additional test keys;
-3.  simulate an abrupt failure using your lab platform;
-4.  restart;
-5.  compare recovered state.
-
-The exact outcome depends on configuration and shutdown/failure
-mechanism.
-
-Never perform destructive crash testing on shared systems.
+Expect the first two markers and an absent third marker. If the third survives, investigate shutdown saves, another capture, AOF or target mismatch. If either earlier marker is absent, stop and investigate the volume and startup logs. Defer this exercise when crash isolation cannot be guaranteed.
 
 ------------------------------------------------------------------------
 
@@ -1124,18 +887,7 @@ Never perform destructive crash testing on shared systems.
 
 ## 62. Separate Disposable Instance
 
-Use a disposable Redis configured for AOF according to the installed
-Redis version.
-
-Discover:
-
-``` redis
-CONFIG GET appendonly
-CONFIG GET appendfsync
-INFO persistence
-```
-
-Do not modify a production database.
+Use another fresh standalone instance with AOF enabled and scheduled RDB saves disabled. Repeat the section 57 discovery. Record the actual fsync policy and verify healthy appends with no pending rewrite. Use a separate run for each policy.
 
 ------------------------------------------------------------------------
 
@@ -1143,12 +895,15 @@ Do not modify a production database.
 
 ## 63. Generate
 
-``` bash
-redis-cli SET tutorial:chapter34:aof:key value
-redis-cli INCR tutorial:chapter34:aof:counter
+In the authenticated AOF lab console, require OK and the exact value.
+
+```redis
+SET tutorial:chapter34:aof:1 first NX
+GET tutorial:chapter34:aof:1
+INFO persistence
 ```
 
-Inspect persistence metrics.
+Record the acknowledgement externally. A read confirms current visibility only.
 
 ------------------------------------------------------------------------
 
@@ -1156,11 +911,7 @@ Inspect persistence metrics.
 
 ## 64. Procedure
 
-1.  write known values;
-2.  confirm AOF persistence health;
-3.  restart disposable Redis;
-4.  validate values;
-5.  measure restart/recovery time.
+Perform a controlled lab restart with the original AOF volume and policy. Verify the startup source, exact marker value and application readiness. Measure recovery as in section 55. For a separate authorized crash drill, use a fresh instance and individually recorded unique markers. A clean restart or a process crash with zero observed loss cannot establish power-loss durability.
 
 ------------------------------------------------------------------------
 
@@ -1168,33 +919,9 @@ Inspect persistence metrics.
 
 ## 65. Disposable Only
 
-Generate repeated updates:
+Use section 66 first and record the final key, expected value and persistence metrics. Confirm disk and memory headroom, no concurrent background operation and healthy appends. From the standalone administrative session request `BGREWRITEAOF` once.
 
-``` bash
-for i in $(seq 1 10000); do
-  redis-cli SET tutorial:chapter34:rewrite "$i" >/dev/null
-done
-```
-
-Inspect AOF size.
-
-If safe in the lab:
-
-``` redis
-BGREWRITEAOF
-```
-
-Observe:
-
-``` text
-rewrite status
-AOF size before
-AOF size after
-duration
-CPU
-disk
-memory
-```
+Poll at one-second intervals for at most 60 seconds in this small lab. Require the same run ID, one new rewrite confirmed by counter and logs, both scheduled and active flags clear, and successful last rewrite and append statuses. Stop on ambiguity, errors or timeout. Record elapsed time, peak disk and COW usage. Small files may grow due to encoding overhead. Repeat section 64 and verify the rewrite key still contains `100`.
 
 ------------------------------------------------------------------------
 
@@ -1202,44 +929,41 @@ memory
 
 ## 66. Script
 
-``` python
-import os
-import time
-import redis
+Save the [Chapter 11 connection helper](./11-ttl-expiration-cache-freshness-engineering.md) as `ttl_connection.py` alongside this script. Use its documented redis-py environment, approved TLS host, port, CA and username. Grant the writer PING and only GET and SET on the dedicated lab prefix. The script claims a random key and performs 100 replacements, checking each value. It relies on exclusive ownership for the updates. The deadline limits starting another iteration. An in-flight call can finish later.
 
-r = redis.Redis(
-    host=os.getenv(
-        "REDIS_HOST",
-        "localhost",
-    ),
-    port=int(
-        os.getenv(
-            "REDIS_PORT",
-            "6379",
-        )
-    ),
-    password=(
-        os.getenv("REDIS_PASSWORD")
-        or None
-    ),
-    decode_responses=True,
-)
+```python
+from secrets import token_hex
+from time import monotonic, sleep
 
-for i in range(100000):
-    r.set(
-        f"tutorial:chapter34:"
-        f"write:{i % 1000}",
-        str(i),
-    )
 
-    if i % 10000 == 0:
-        print(
-            "writes:",
-            i,
-        )
+def generate(client, run):
+    key = f"tutorial:chapter34:{run}:rewrite"
+    deadline = monotonic() + 30
+    for i in range(101):
+        if monotonic() >= deadline:
+            raise TimeoutError("write budget exhausted")
+        # Claim an unused key, then update only in this exclusive lab.
+        if client.set(key, str(i), nx=(i == 0), xx=(i != 0)) is not True:
+            raise RuntimeError("collision or missing key")
+        if client.get(key) != str(i).encode():
+            raise RuntimeError("read-back mismatch")
+        if i < 100:
+            sleep(0.05)
+    return key, 101
+
+
+if __name__ == "__main__":
+    from ttl_connection import connect_approved
+    client = connect_approved("DISPOSABLE CH34 LAB")
+    try:
+        run = token_hex(12)
+        print("run", run, flush=True)
+        print("key and acknowledged writes", generate(client, run))
+    finally:
+        client.close()
 ```
 
-Use only on an isolated test instance.
+On interruption or timeout, reconcile the printed run ID before another attempt. This workload demonstrates overwrites. It cannot quantify lost history or guarantee enough load to expose COW pressure.
 
 ------------------------------------------------------------------------
 
@@ -1247,22 +971,7 @@ Use only on an isolated test instance.
 
 ## 67. Monitor
 
-In another terminal:
-
-``` bash
-redis-cli INFO persistence
-```
-
-Also monitor the host/container:
-
-``` text
-memory
-CPU
-disk latency
-IOPS
-throughput
-filesystem utilization
-```
+Sample `INFO persistence` through the approved standalone observer session. Correlate with memory, CPU, disk latency, IOPS, throughput and filesystem usage. Capture a baseline and the peak during the operation. If sampling misses the operation, report the gap.
 
 ------------------------------------------------------------------------
 
@@ -1339,24 +1048,13 @@ AOF behavior
 
 ## 72. Failure 3 --- High Write Rate During Snapshot
 
-Run the write generator while snapshotting.
-
-Observe:
-
-``` text
-COW
-memory
-latency
-snapshot duration
-```
+Use the bounded writer to test instrumentation. If the workload and save do not overlap, record the case as unobserved. For high-rate testing use a separately approved workload profile with explicit rate, duration, memory and latency limits. Stop at the first limit breach and record COW bytes, latency and snapshot duration.
 
 ------------------------------------------------------------------------
 
 ## 73. Failure 4 --- High Write Rate During AOF Rewrite
 
-Run writes while rewriting AOF.
-
-Observe persistence and resource behavior.
+Apply the same bounds as section 72 during a separate rewrite. Capture overlapping timestamps, peak disk usage, delayed fsync deltas, write status and final value. Mark the high-rate case pending if only the small writer ran.
 
 ------------------------------------------------------------------------
 
@@ -1392,17 +1090,13 @@ Document the failure risk.
 
 ## 78. Failure 9 --- Logical Deletion
 
-Delete a lab key and allow persistence to capture the deletion.
-
-Demonstrate why persistence does not replace historical backup.
+Use an independently backed-up synthetic marker on an exclusive instance. Confirm the backup by restoring to an isolated target first. Remove only that owned marker in the original lab, complete a fresh save or durable append, restart and verify absence. Compare with the earlier restored copy.
 
 ------------------------------------------------------------------------
 
 ## 79. Failure 10 --- Recovery Exceeds RTO
 
-Create a sufficiently large disposable dataset to measure restart time.
-
-Compare observed recovery with the target RTO.
+Use a capped dataset and an agreed test objective. Measure through application readiness. If a real breach cannot be safely reproduced, use the section 55 example with a 4,000 ms target to model a 200 ms overrun. Label that result simulated.
 
 ------------------------------------------------------------------------
 
@@ -1559,7 +1253,7 @@ whether backup/replica protection exists
 
 ``` text
 1. Confirm AOF state.
-2. Check last fsync/rewrite status.
+2. Check append status, delayed fsync counters, rewrite status and logs.
 3. Check disk capacity/latency.
 4. Check Redis logs.
 5. Protect available durable state.
@@ -1782,6 +1476,8 @@ You should be able to answer:
 
 ## 99. Lab Completion
 
+Record passed, failed, deferred or inapplicable with evidence for each item. Keep simulated results separate from live tests.
+
 -   [ ] Inspected persistence configuration.
 -   [ ] Captured `INFO persistence`.
 -   [ ] Created known lab data.
@@ -1812,44 +1508,15 @@ You should be able to answer:
 
 # 100. Lab Cleanup
 
-Discover only Chapter 34 data keys:
-
-``` bash
-redis-cli --scan --pattern 'tutorial:chapter34:*'
-```
-
-Review all matches.
-
-Delete confirmed lab keys in bounded batches:
-
-``` redis
-UNLINK <confirmed-key>
-```
-
-Do not manually delete persistence files merely as lab cleanup.
-
-Do not use:
-
-``` redis
-KEYS tutorial:chapter34:*
-FLUSHDB
-FLUSHALL
-```
-
-against a shared or production database.
-
-Restore disposable lab configuration or destroy the disposable instance
-after completing persistence tests.
+Preserve sanitized logs, validation results and resource IDs. Verify ownership against the lab inventory, then retire only the dedicated instances and volumes through the lab supervisor. When retention is required, leave artifacts under the approved retention policy. Never delete persistence files or perform a prefix-wide cleanup. Stop if ownership is unclear.
 
 ------------------------------------------------------------------------
 
 # 101. Key Takeaways
 
-1.  Redis persistence provides restart durability; it is not the same as
-    HA or backup.
+1.  Redis persistence supports restart recovery. Plan HA and backup separately.
 2.  RDB captures point-in-time snapshots.
-3.  Snapshot frequency determines the potential RDB-only recovery-point
-    gap.
+3.  The latest usable snapshot capture determines the RDB recovery point.
 4.  AOF persists write operations in an append-oriented form.
 5.  AOF durability depends heavily on fsync policy.
 6.  Stronger fsync durability can increase sensitivity to storage
@@ -1888,32 +1555,22 @@ after completing persistence tests.
 
 # 102. References
 
-Validate persistence behavior against the exact Redis, Redis Enterprise,
-operating-system, storage, and client versions deployed.
+Match the documentation to the installed release and record any differences.
 
-Recommended official Redis documentation areas:
-
--   Redis persistence
--   RDB snapshots
--   AOF
--   AOF rewrite
--   `BGSAVE`
--   `BGREWRITEAOF`
--   `INFO persistence`
--   `CONFIG GET`
--   Redis latency monitoring
--   Redis memory administration
--   Redis Enterprise persistence
--   Redis Enterprise database configuration
--   Redis Enterprise monitoring
--   Redis Enterprise backup and restore
+- [Redis Software database persistence and replication placement](https://redis.io/docs/latest/operate/rs/databases/configure/database-persistence/)
+- [Redis Open Source persistence, recovery and multipart AOF](https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/)
+- [INFO fields and units](https://redis.io/docs/latest/commands/info/)
+- [BGSAVE](https://redis.io/docs/latest/commands/bgsave/)
+- [BGREWRITEAOF](https://redis.io/docs/latest/commands/bgrewriteaof/)
+- [CONFIG GET](https://redis.io/docs/latest/commands/config-get/)
+- [LASTSAVE](https://redis.io/docs/latest/commands/lastsave/)
+- [SHUTDOWN and final persistence](https://redis.io/docs/latest/commands/shutdown/)
 
 ------------------------------------------------------------------------
 
 # Next Chapter
 
-**Chapter 35 --- Redis Replication, High Availability & Failover
-Engineering**
+[Chapter 35 — Redis Replication, High Availability & Failover Engineering](35-redis-replication-high-availability-failover-engineering.md)
 
 Chapter 35 will cover:
 

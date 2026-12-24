@@ -1,8 +1,10 @@
-# Chapter 52 --- Redis Enterprise Data Migration, Import/Export & Cutover Engineering
+# Chapter 52 — Redis Enterprise Data Migration, Import/Export & Cutover Engineering
 
-**Status:** Canonical\
+[← Previous · 51](51-redis-enterprise-end-to-end-production-engineering-project.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 53 →](53-redis-enterprise-client-sdk-compatibility-application-integration-engineering.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 10 --- Migration, Data Services & Advanced Capabilities\
+**Part:** Part 10 — Migration, Data Services & Advanced Capabilities\
 **Level:** Advanced → Production Migration Engineering\
 **Audience:** SREs, DBREs, Platform Engineers, Redis Administrators,
 Application Owners, Migration Engineers\
@@ -18,9 +20,9 @@ A production Redis migration is not simply copying keys. It must
 preserve application behavior while controlling data loss, downtime,
 capacity risk, security risk, and rollback complexity.
 
-``` text
+```text
 discover -> classify -> compatibility -> capacity/network sizing
--> migration method -> initial copy -> change handling
+-> migration method -> freeze or capture boundary -> initial copy -> reconciliation
 -> validation -> cutover -> stabilization -> source retirement
 ```
 
@@ -52,7 +54,7 @@ end-of-life infrastructure.
 
 Record:
 
-``` text
+```text
 source cluster/database
 target cluster/database
 environment
@@ -66,11 +68,13 @@ RPO/RTO
 owners
 ```
 
+Record the immutable source and target cluster identifiers and database UIDs alongside the assigned endpoints. Verify both independently. A matching database name or DNS alias is insufficient. Define the recovery point objective (RPO), recovery time objective (RTO) and planned write interruption separately. For example, an approved ten-minute write pause does not authorize ten minutes of data loss.
+
 ## 5. Source-of-Truth Classification
 
 Classify the Redis workload:
 
-``` text
+```text
 rebuildable cache
 session/state
 rate-limit state
@@ -81,6 +85,14 @@ mixed workload
 ```
 
 A rebuildable cache may be safer to repopulate than to copy.
+
+| Workload | Preferred starting point | Acceptance question |
+|---|---|---|
+| Rebuildable profile cache | Warm from the authoritative store | Can the origin sustain the refill within its budget? |
+| Sessions | Preserve absolute expiry or require reauthentication | Can an expired or revoked session become valid again? |
+| Rate counters | Keep each client on one authority through its window | Could routing changes grant another quota? |
+| Streams | Coordinate producer and consumer checkpoints | Can pending work be recovered without duplicate effects? |
+| Authoritative state | Consistent snapshot plus a proven write boundary | Can every required committed mutation be accounted for? |
 
 ## 6. Consumer Inventory
 
@@ -105,16 +117,16 @@ not prove equal usable capacity.
 
 ## 9. Compatibility Matrix
 
-  Area               Source   Target   Compatible?   Action
-  ------------------ -------- -------- ------------- --------
-  Redis version                                      
-  Data types                                         
-  Modules/features                                   
-  Persistence                                        
-  Eviction                                           
-  TLS/auth                                           
-  Clients                                            
-  Commands                                           
+| Area | Source | Target | Evidence required | Result |
+|---|---|---|---|---|
+| Engine and database version | — | — | Supported direction and import format | PENDING |
+| Data types | — | — | Round-trip values and expiry | PENDING |
+| Modules and indexes | — | — | Feature compatibility and query parity | PENDING |
+| Persistence | — | — | Recovery test | PENDING |
+| Eviction | — | — | Pressure and policy checks | PENDING |
+| TLS and access | — | — | Verified certificate and permissions | PENDING |
+| Clients | — | — | Reconnect and routing tests | PENDING |
+| Commands | — | — | Product support and ACLs | PENDING |
 
 ## 10. Version Compatibility
 
@@ -136,11 +148,15 @@ JSON/document data, and Search/index capabilities where used.
 Classify persistent, short-, medium-, and long-TTL keys. A migration can
 accidentally remove, reset, extend, or prematurely expire TTLs.
 
+Classify TTLs using a common observation time. PTTL reports remaining milliseconds, −1 for a persistent key and −2 for an absent key. A zero or near-zero remaining lifetime is a boundary case. Passing zero as a relative RESTORE TTL creates a persistent key. Skip expired records and investigate unexpected absence.
+
 ## 13. Remaining TTL
 
 If a source key has 300 seconds remaining and copying takes 240 seconds,
 assigning a fresh 300-second TTL at the target changes business
 behavior. Preserve remaining TTL semantics where required.
+
+With synchronized clocks and no intervening update, the example leaves roughly 60 seconds. On supported versions use PEXPIRETIME to obtain the Unix deadline in milliseconds and RESTORE with ABSTTL to preserve that deadline. Validate clock synchronization before transfer. A separate read of the payload and expiry is safe only under the exercise’s write freeze or an equivalent consistency mechanism.
 
 ## 14. Streams
 
@@ -148,11 +164,15 @@ Review entries, consumer groups, last-delivered IDs, pending entries,
 consumers, and retention. Copying entries alone may not reproduce all
 operational state.
 
+Pause or coordinate both producers and consumers. Group acknowledgements and claims mutate state even when producers are idle. Compare stream IDs, last-delivered positions, pending IDs, ownership, oldest pending age and downstream effects. Reconcile missing entries from an authoritative log. Never acknowledge work solely to make pending counts match.
+
 ## 15. Search / Index Metadata
 
 Inventory index definitions, schema, prefixes, field types, options, and
 indexing state. Copying underlying data does not necessarily recreate
 target-side index configuration.
+
+Where supported, use FT.INFO to inspect index definitions, document counts and indexing progress. Compare representative queries, filters and ordering after indexing completes. Confirm that the selected method preserves the required metadata or schedule a rebuild.
 
 ------------------------------------------------------------------------
 
@@ -184,12 +204,14 @@ growth.
 
 ## 20. Transfer Estimate
 
-``` text
+```text
 migration time ≈ bytes to transfer / effective throughput
 ```
 
 This is only a starting point. Small-key overhead, TLS, CPU, target
 writes, retries, persistence, and validation matter.
+
+Assume 120 GiB of actual transfer bytes at a sustained 80 MiB/s. The copy takes 120 × 1,024 ÷ 80 = 1,536 seconds, or 25 minutes 36 seconds. This already exceeds a ten-minute offline write window. Budget separately for serial export, import, recovery, validation and reconnect steps. Do not double-count phases that overlap.
 
 ## 21. Small-Key Effect
 
@@ -213,17 +235,25 @@ conditions.
 
 ## 24. Offline
 
-``` text
+```text
 stop writes -> final state -> copy/import -> validate -> switch
 ```
 
 Simpler consistency model, but requires downtime.
 
+**Redis Software file-based rehearsal**
+
+1. Confirm release and data-type compatibility. Record both cluster IDs and database UIDs. Take the required recovery copy and verify access. Disable application routing to a fresh, empty destination.
+2. Stop writers, scheduled jobs and consumer-group mutations. Drain in-flight requests and establish the final source checkpoint. Expiration continues while writes are stopped.
+3. In Cluster Manager, select the verified source database and use its export action to write to an approved storage location. Track the operation to completion. For a clustered database, collect the complete set of shard files from that export. Record file names, sizes, operation ID and access controls.
+4. **Import erases all existing destination data.** Have a second operator verify the isolated target and complete file set. Stop on ambiguity. Use the target database’s import action with all required files from the same export. Do not mix snapshots or submit one replacement import per shard.
+5. Check terminal status, application invariants, TTLs and target configuration. Database permissions, endpoint certificates, eviction settings and backup schedules require their own validation. Keep target writes disabled until section 48 passes.
+
 ## 25. Online
 
-``` text
-writes continue -> initial copy -> capture/replay changes
--> catch up -> validate -> cutover
+```text
+establish capture and snapshot boundary -> copy while recording changes
+-> replay -> fence source writes -> final checkpoint -> verify -> switch
 ```
 
 Lower downtime, greater consistency complexity.
@@ -234,11 +264,15 @@ Naive source+target writes can partially succeed, time out ambiguously,
 reorder, or duplicate under retries. Do not introduce dual write
 casually.
 
+A successful source write followed by a target timeout is ambiguous. Blindly repeating an increment can overcount. Reconcile using stable operation IDs, explicit ordering and an authoritative log. Keep one writer per mutable record throughout this standard migration.
+
 ## 27. Change Capture
 
 Use product-supported migration/replication, application-mediated
 capture, or an approved event/replay mechanism appropriate to the exact
 platform.
+
+Record the snapshot’s relationship to the change log before accepting the initial copy. Changes must cover deletes, expiry updates and any state changes relevant to the workload. Keep the capture history longer than the worst-case copy, outage and replay duration. If a required interval is missing, stop and obtain a new consistent baseline. A scan alone cannot reconstruct deleted keys.
 
 ## 28. Rebuildable Cache
 
@@ -250,6 +284,8 @@ source system is protected from a miss storm.
 
 Where possible, migrate by service, tenant, prefix, database, region, or
 traffic percentage.
+
+Use waves only for independently routable ownership units. Preserve multi-key invariants and transactions. Randomly splitting writes for the same session or counter between two databases can create inconsistent state.
 
 ## 30. Canary
 
@@ -265,6 +301,8 @@ latency, errors, and capacity.
 Do not use `KEYS *` for large production migration discovery. Prefer
 supported migration tooling and bounded `SCAN` where appropriate.
 
+SCAN can repeat keys and can return an empty batch before the cursor reaches zero. COUNT is a hint. MATCH filters returned keys without guaranteeing a bounded total scan. Check the proxy and topology scope and impose time, load and retry limits.
+
 ## 32. DUMP / RESTORE
 
 Redis `DUMP` and `RESTORE` can support controlled key-level exercises,
@@ -272,11 +310,11 @@ but are not automatically the correct large-scale Redis Enterprise
 migration solution. Validate compatibility, binary handling, TTL,
 throughput, and topology behavior.
 
+DUMP returns opaque binary data without the expiration deadline. A single-key RESTORE normally rejects an existing destination key unless replacement is requested. This differs from whole-database import. Avoid replacement during this exercise. Check the target release’s serialized format and feature support. The current command matrix limits Active-Active RESTORE to module keys. Use the supported Active-Active workflow for regional data.
+
 ## 33. MIGRATE
 
-Redis provides `MIGRATE` in supported contexts. Confirm exact Redis
-Enterprise support and operational implications before designing around
-it.
+The Redis command compatibility table marks `MIGRATE` unsupported for both standard and Active-Active databases in Redis Software and Redis Cloud. Exclude it from this project. Select an approved export/import or online migration mechanism for the deployed versions.
 
 ------------------------------------------------------------------------
 
@@ -284,34 +322,80 @@ it.
 
 ## 34. Synthetic Source Keys
 
-``` bash
-redis-cli SET tutorial:chapter52:string:1 "migration-test" EX 600
-redis-cli HSET tutorial:chapter52:hash:1 name "lab" version "1"
-redis-cli SADD tutorial:chapter52:set:1 a b c
-redis-cli ZADD tutorial:chapter52:zset:1 10 a 20 b
+Use two distinct, disposable, standard Redis Software databases with Redis 7 or later compatible commands and synchronized clocks. Independently verify cluster identities and database UIDs. Confirm the exact keys below are absent at both endpoints. Keep other writers and eviction out of this exercise. The names are reserved for this run only.
+
+Enter these commands in the authenticated, TLS-verified **source** console. Stop on any unexpected result. Expect OK, 2, 3 and 2 respectively.
+
+```redis
+SET tutorial:chapter52:run01:string migration-test NX EX 600
+HSET tutorial:chapter52:run01:hash name lab version 1
+SADD tutorial:chapter52:run01:set a b c
+ZADD tutorial:chapter52:run01:zset 10 a 20 b
 ```
+
+Only the string expires. The three persistent collections must appear in the lab manifest. The Python exercise below copies only the string. Use a separate, fresh destination for the full file-based rehearsal in section 24 to validate all four keys.
 
 ## 35. TTL
 
-``` bash
-redis-cli TTL tutorial:chapter52:string:1
+```redis
+PTTL tutorial:chapter52:run01:string
+PEXPIRETIME tutorial:chapter52:run01:string
 ```
 
-Record the remaining TTL.
+Expect a positive remaining duration of at most 600,000 ms and an absolute Unix deadline in milliseconds. Record the latter. If the key expires, stop this trial. Never recreate it from an old payload with a new lifetime.
 
 ## 36. Binary Export Awareness
 
-``` bash
-redis-cli DUMP tutorial:chapter52:string:1
-```
+Save this as `copy52.py` in the [Chapter 11 TLS helper](./11-ttl-expiration-cache-freshness-engineering.md) environment. The helper uses binary responses and requires interactive authorization. Restrict the migration identities to PING and the exact lab key. Permit PEXPIRETIME and GET on both sides, DUMP on the source, and EXISTS and RESTORE on the destination. Use the separate fixture identity for section 34.
 
-Binary output is expected. Real automation should use a client/library
-that handles binary payloads safely.
+```python
+import os
+from time import time_ns
+
+KEY = "tutorial:chapter52:run01:string"
+EXPECTED = b"migration-test"
+
+
+def copy_fixture(source, target, clock=time_ns):
+    if source is target or target.exists(KEY) != 0:
+        raise RuntimeError("target conflict")
+    deadline = source.execute_command("PEXPIRETIME", KEY)
+    if type(deadline) is not int or deadline <= 0:
+        raise RuntimeError("expected an expiring source key")
+    if source.get(KEY) != EXPECTED:
+        raise RuntimeError("unexpected source value")
+    payload = source.dump(KEY)
+    if type(payload) is not bytes or not payload:
+        raise RuntimeError("missing binary payload")
+    if source.execute_command("PEXPIRETIME", KEY) != deadline:
+        raise RuntimeError("source changed")
+    if deadline - clock() // 1_000_000 <= 5000:
+        raise RuntimeError("insufficient lifetime")
+    target.execute_command("RESTORE", KEY, deadline, payload, "ABSTTL")
+    if (target.execute_command("PEXPIRETIME", KEY) != deadline
+            or target.get(KEY) != EXPECTED):
+        raise RuntimeError("target verification failed")
+
+
+def connect(side):
+    from ttl_connection import connect_approved
+    for field in ("HOST", "PORT", "CA", "USER"):
+        os.environ["REDIS_" + field] = os.environ[side + "_" + field]
+    return connect_approved("DISPOSABLE CH52 " + side)
+
+
+if __name__ == "__main__":
+    from contextlib import closing
+    with closing(connect("SOURCE")) as src, closing(connect("TARGET")) as dst:
+        copy_fixture(src, dst)
+    print("Verified the synthetic string and original expiry")
+```
 
 ## 37. Restore Principle
 
-For disposable lab keys, test restore behavior while preserving the
-appropriate remaining TTL. Do not blindly reset the original full TTL.
+Set SOURCE_HOST, SOURCE_PORT, SOURCE_CA and SOURCE_USER and the corresponding TARGET variables in a dedicated shell. Use actual database endpoints and trusted CA files. Run `python3 copy52.py` interactively and verify each prompt. The object identity check cannot detect two different clients pointing to the same database. Verify the endpoint mapping separately.
+
+This lab uses a five-second margin for a tiny synthetic record. Rechecking the deadline cannot detect a value change that preserves the deadline. Keep the source frozen. The script deliberately omits REPLACE. A competing target write should cause a collision. If a timeout leaves the result uncertain, inspect the target value and deadline before any retry. Treat missing output or partial completion as unverified.
 
 ------------------------------------------------------------------------
 
@@ -329,6 +413,8 @@ Validate type, value/cardinality, and TTL for important key families.
 
 Run application-level reads and writes against the target.
 
+Before cutover, confine test writes to disposable keys outside the migrated business set. Keep background jobs and external side effects disabled. A successful application write to live target state changes the rollback decision.
+
 ## 41. Business Validation
 
 Where appropriate, validate meaningful outcomes such as session loading,
@@ -336,15 +422,18 @@ cache behavior, rate limiting, and Stream consumer recovery.
 
 ## 42. Bounded Collection Checks
 
-Examples:
+After the whole-database exercise, run these commands on both verified consoles. Restrict reads to the small synthetic fixtures.
 
-``` bash
-redis-cli HLEN tutorial:chapter52:hash:1
-redis-cli SCARD tutorial:chapter52:set:1
-redis-cli ZCARD tutorial:chapter52:zset:1
+```redis
+HLEN tutorial:chapter52:run01:hash
+HGET tutorial:chapter52:run01:hash version
+SCARD tutorial:chapter52:run01:set
+SISMEMBER tutorial:chapter52:run01:set b
+ZCARD tutorial:chapter52:run01:zset
+ZSCORE tutorial:chapter52:run01:zset b
 ```
 
-Avoid retrieving enormous collections merely for validation.
+Expect 2, the string 1, 3, membership 1, 2 and score 20. Repeat PEXPIRETIME for the string if it is still live. Compare original deadlines and account for elapsed time.
 
 ## 43. Stream Validation
 
@@ -357,17 +446,18 @@ Prefer counts, type distributions, key-family counts, bounded samples,
 application tests, and safely designed checksums/hashes rather than
 reading every value.
 
+For authoritative data, agree on a complete reconciliation mechanism such as a durable per-partition ledger. Equal counts and passing samples cannot prove that every write was applied. Record permitted differences and obtain approval for each one.
+
 ## 45. Reconciliation
 
-  Category            Source   Target   Difference Accepted?
-  ----------------- -------- -------- ------------ -----------
-  keys                                             
-  memory                                           
-  expiring keys                                    
-  persistent keys                                  
-  streams                                          
+| Check | Source | Target | Decision |
+|---|---|---|---|
+| Persistent fixtures | Three | Three | Verify type and contents |
+| Expiring string | Deadline D | Same D or absent after D | Reject a renewed lifetime |
+| Memory | Measured bytes | Measured bytes | Explain differences in layout and overhead |
+| Stream state if used | Group and pending IDs | Matched or reconciled | Require downstream evidence |
 
-Explain every accepted difference.
+A zero difference in key counts can hide a missing key and an unexpected extra key. Record both exceptions.
 
 ------------------------------------------------------------------------
 
@@ -394,13 +484,16 @@ network, and security changes.
 
 ## 48. Final Delta
 
-For online migration, minimize and record source-target lag immediately
-before cutover.
+For the standard single-writer migration, prevent source mutations using the tested application or platform control. Drain in-flight requests and stop automatic retries, background jobs and consumer mutations. Verify that a stale client cannot write to the source. Record the final committed position for every partition. Apply and verify changes through those positions before granting target write access.
+
+Example — partition A is complete through 104 and B through 208. The target reports A=104 and B=209, but B lacks operation 207. Hold the switch. A high observed position cannot establish contiguous application. Investigate the extra operation and reconcile both discrepancies. Never use a low lag reading alone as the release decision.
 
 ## 49. DNS
 
 Plan DNS TTL, client caching, connection pools, old connections, and
 rollback. DNS change does not instantly reconnect every client.
+
+Drain or recycle old pools in controlled groups. Verify actual connections by cluster and UID. Keep the old write path fenced even when a stale client can still resolve its address.
 
 ## 50. Endpoint / Credential
 
@@ -411,12 +504,14 @@ validate the new credential before retiring the old one.
 
 Example:
 
-``` text
+```text
 5% -> 25% -> 50% -> 100%
 ```
 
 At each stage inspect application P99/errors and target CPU, memory,
 connections, network, evictions, and replication.
+
+Apply percentages to reads with proven consistency or to independent ownership units. Route all writes for a given unit to its designated writer. After new writes, do not serve stale source reads unless the service contract explicitly allows them.
 
 ## 52. Stop Conditions
 
@@ -424,13 +519,15 @@ Define data mismatch, excessive P99/errors, target pressure, unhealthy
 replication, connection failure, or source overload thresholds before
 the window.
 
+On an unexplained value mismatch, a capture gap, competing writers or lost telemetry, stop expansion and protect both copies. Record the checkpoint, current writer, observed impact and decision owner. Recheck the [Chapter 48 release gates](./48-redis-enterprise-production-readiness-operational-acceptance-go-live-engineering.md) before resuming.
+
 ------------------------------------------------------------------------
 
 # Part 11 --- Rollback
 
 ## 53. Required Questions
 
-``` text
+```text
 Can clients return to source?
 Did target accept writes?
 How are target-only writes reconciled?
@@ -448,6 +545,13 @@ reversal.
 
 Document when rollback changes into roll-forward or explicit data
 reconciliation.
+
+| State | Safe next decision |
+|---|---|
+| Source still authoritative, target only staged | Stop the migration worker, isolate the target and verify the source path. |
+| Source fenced, no target business write possible | Confirm both sides are quiescent and checkpoints match before restoring source ownership. |
+| Target writes occurred or their outcome is unknown | Hold reversal. Preserve both histories and fence writers before reconciliation or use the approved forward recovery plan. |
+| Target writes reconciled and validated | Reconfirm single-writer ownership, obtain approval and restore traffic in stages. |
 
 ------------------------------------------------------------------------
 
@@ -490,6 +594,8 @@ checkpoint, and operator. Never log sensitive values.
 
 Long migrations should resume safely where the migration mechanism
 supports checkpointing.
+
+Persist a checkpoint only after confirmed application of its changes. Store migration ID, partition, last contiguous position, source snapshot ID and observed target outcome. If the worker fails after applying a change but before saving progress, replay must be safe.
 
 ## 62. Idempotency
 
@@ -555,25 +661,28 @@ cross-region bandwidth/egress, quotas, and storage.
 For online migration, effective copy/change-transfer rate must exceed
 ongoing source change rate to reduce lag.
 
+Use the same units and count only committed, useful replay work. With a backlog of 900,000 operations, 4,000 incoming changes/s and 5,500 applied changes/s, net drain is 1,500/s. At steady rates catch-up takes 600 seconds. If apply capacity drops to 4,000/s, backlog cannot shrink while writes continue. After fencing writes, measure the actual final drain time separately.
+
 ------------------------------------------------------------------------
 
 # Part 15 --- Failure Injection
 
 ## 74. Ten Scenarios
 
-1.  network interruption;
-2.  target memory pressure;
-3.  migration credential failure;
-4.  TLS trust failure;
-5.  short-TTL keys;
-6.  concurrent source writes;
-7.  large key;
-8.  migration worker failure;
-9.  application cutover to invalid endpoint;
-10. post-cutover target failure.
+Begin with a tabletop review. Use only an isolated lab with synthetic data, a recovery owner, a time limit and explicit stop conditions for live drills. Record detection, data impact, mitigation and recovery evidence for each row.
 
-For each scenario capture detection, expected behavior, recovery, data
-impact, and evidence.
+| Scenario | Expected response and verification |
+|---|---|
+| Network interruption | Pause transfer and reconcile the last attempted operation before resuming. |
+| Target memory pressure | Throttle ingestion. Hold on eviction or rejected writes and verify affected keys. |
+| Migration credential failure | Stop repeated authentication attempts and verify a fresh authorized connection. |
+| TLS trust failure | Fail closed. Check the CA chain and hostname before reconnecting. |
+| Short TTL | Skip expired keys and verify that no persistent copy appears. |
+| Concurrent source writes | Check capture coverage and replay ordering, including deletion. |
+| Large key | Bound concurrency and compare transfer duration with the worker deadline. |
+| Worker failure | Resume from the confirmed checkpoint and test duplicate handling. |
+| Invalid endpoint | Stop the ramp and verify database identity, DNS and client pool refresh. |
+| Target failure after writes | Preserve both histories and apply section 55 before any routing reversal. |
 
 ------------------------------------------------------------------------
 
@@ -581,34 +690,18 @@ impact, and evidence.
 
 ## 75. Common Problems
 
-  ------------------------------------------------------------------------
-  Symptom                             Investigate
-  ----------------------------------- ------------------------------------
-  migration slow                      network, source/target CPU, key
-                                      size/count, TLS
-
-  target key count low                expiry, errors, eviction, writes,
-                                      filtering
-
-  TTL mismatch                        copy/restore semantics, duration
-
-  application errors                  endpoint, TLS, auth, client
-                                      compatibility
-
-  target latency high                 ingestion, persistence, shard skew,
-                                      connections
-
-  lag not decreasing                  write rate vs transfer rate
-
-  memory pressure                     sizing, large keys, eviction,
-                                      replication
-
-  Stream behavior wrong               group/PEL state, method support
-
-  Search incomplete                   index/schema/configuration/rebuild
-
-  rollback unsafe                     target-only writes/divergence
-  ------------------------------------------------------------------------
+| Symptom | First checks |
+|---|---|
+| Slow copy | Effective bandwidth, key sizes, TLS CPU and target ingestion |
+| Missing keys | Expiration deadlines, filters, eviction and rejected writes |
+| TTL mismatch | Unit conversion, clock skew and persistent-key handling |
+| Application errors | Endpoint identity, certificate, credentials and command support |
+| High target latency | Replication, persistence, connection churn and hot shards |
+| Flat lag | Compare committed apply rate with incoming mutations |
+| Memory pressure | Replica accounting, large objects and operational reserve |
+| Incorrect stream behavior | Pending IDs, consumer offsets and delivery history |
+| Incomplete search | Index schema, prefixes, progress and query parity |
+| Unsafe rollback | Uncertain commits, target-only writes and competing writers |
 
 ------------------------------------------------------------------------
 
@@ -627,24 +720,19 @@ procedure.
 
 ## 78. Offline Migration
 
-Announce window → recovery point → stop writes → copy/import → validate
-→ switch → smoke test → monitor.
+Announce the approved window. Verify recovery access, stop and drain source writes, then export the final state. Follow section 24 for the destructive import safeguards. Validate data and clients before enabling the target writer. Monitor both endpoints.
 
 ## 79. Online Migration
 
-Initial copy → change capture → catch up → validate → cutover gate →
-final sync → switch → hypercare.
+Establish change capture and a consistent snapshot boundary before copying. Transfer the baseline while retaining changes. Replay in order, validate and fence the source. Confirm the final positions under section 48 before designating the target writer. Stop if history or evidence is incomplete.
 
 ## 80. Cutover
 
-Go/no-go → final state/sync → routing change → reconnect validation →
-application validation → Redis validation → monitor stop conditions.
+The release owner reviews the final checkpoint, safety thresholds and recovery options. Verify that the previous writer is fenced, switch routing under the approved plan and confirm fresh connections to the target. Verify writes and reads, application errors, replication and source traffic before increasing the cohort.
 
 ## 81. Rollback
 
-Stop progression → determine target writes/divergence → protect both
-states → execute pre-approved rollback if safe → reconcile → validate →
-preserve evidence.
+Freeze the ramp. Verify writer ownership and preserve both histories. If any target-only writes are possible, reconcile them before authorizing source writes. If reconciliation is unsafe, keep the old path fenced and escalate to the recovery owner. Verify application invariants and a single writer after recovery.
 
 ## 82. Post-Cutover
 
@@ -653,9 +741,7 @@ Streams/Search, alerts, and source traffic.
 
 ## 83. Source Decommission
 
-Confirm rollback window/clients/retention → preserve required backup →
-approval → remove database → cleanup dependencies → update
-inventory/cost.
+Use the [Chapter 47 retirement controls](./47-redis-enterprise-database-lifecycle-provisioning-configuration-engineering.md). Verify observation and rollback windows have closed, clients have moved, required backups are usable and approvals are current. Verify source identity again before removal. Keep monitoring active until removal and dependent service health are confirmed.
 
 ------------------------------------------------------------------------
 
@@ -663,7 +749,7 @@ inventory/cost.
 
 ## 84. Migration Plan
 
-``` text
+```text
 Migration:
 Owner:
 Source:
@@ -677,7 +763,11 @@ Connections:
 RPO/RTO:
 Downtime:
 Migration method:
+Snapshot boundary and capture start:
 Delta method:
+Final contiguous position per partition:
+Writer fencing mechanism and verification:
+Reconciliation owner:
 Validation:
 Cutover:
 Stop conditions:
@@ -688,7 +778,7 @@ Decommission:
 
 ## 85. Compatibility
 
-``` text
+```text
 Source version:
 Target version:
 Client versions:
@@ -705,7 +795,7 @@ Remediation:
 
 ## 86. Rollback
 
-``` text
+```text
 Trigger:
 Decision owner:
 Source writable state:
@@ -829,22 +919,9 @@ Point of no return:
 
 # 93. Cleanup
 
-List only Chapter 52 lab keys:
+Stop lab workers and confirm no outstanding operations. Let expiring fixtures age out. After the approved observation period, verify the cluster, database UID and exact manifest-owned persistent keys on each disposable endpoint. Remove only the approved fixtures or retire the isolated lab database through section 83. A prefix match alone cannot establish ownership.
 
-``` bash
-redis-cli --scan --pattern 'tutorial:chapter52:*'
-```
-
-Review matches and remove only confirmed disposable keys with `UNLINK`.
-
-Remove temporary migration credentials, firewall rules, test endpoints,
-workers, load generators, dashboards, alerts, and restore targets.
-
-Do not remove source data until the approved observation/rollback period
-has ended.
-
-Never use `FLUSHDB` or `FLUSHALL` against a shared or production
-database.
+Remove dedicated credentials, temporary network changes, endpoints and restore targets after dependent checks. Preserve required backups and redacted evidence. Keep source retirement separate from test cleanup.
 
 ------------------------------------------------------------------------
 
@@ -885,19 +962,25 @@ database.
 
 # 95. References
 
-Validate migration procedures against the exact deployed Redis
-Enterprise source and target versions and current official Redis
-documentation, including migration/import-export, replication/HA,
-Active-Active, persistence, backup/restore, security/TLS, Kubernetes,
-SCAN/DUMP/RESTORE/MIGRATE, Streams, Search/JSON, client libraries, and
-cloud networking.
+Check support against the deployed product and release. The following Redis documentation covers the commands and workflows used in this chapter.
 
-------------------------------------------------------------------------
+- [DUMP](https://redis.io/docs/latest/commands/dump/)
+- [RESTORE and ABSTTL](https://redis.io/docs/latest/commands/restore/)
+- [MIGRATE compatibility](https://redis.io/docs/latest/commands/migrate/)
+- [PEXPIRETIME](https://redis.io/docs/latest/commands/pexpiretime/)
+- [PTTL](https://redis.io/docs/latest/commands/pttl/)
+- [SCAN](https://redis.io/docs/latest/commands/scan/)
+- [XPENDING](https://redis.io/docs/latest/commands/xpending/)
+- [FT.INFO](https://redis.io/docs/latest/commands/ft.info/)
+- [Import data and destination replacement](https://redis.io/docs/latest/operate/rs/databases/import-export/import-data/)
+- [Export data and shard files](https://redis.io/docs/latest/operate/rs/databases/import-export/export-data/)
+- [Scheduled backups](https://redis.io/docs/latest/operate/rs/databases/import-export/schedule-backups/)
+- [Database replication](https://redis.io/docs/latest/operate/rs/databases/durability-ha/replication/)
+- [Redis Software command compatibility](https://redis.io/docs/latest/operate/rs/references/compatibility/commands/)
 
 # Next Chapter
 
-**Chapter 53 --- Redis Enterprise Client SDK Compatibility & Application
-Integration Engineering**
+[Chapter 53 — Redis Enterprise Client SDK Compatibility & Application Integration Engineering](./53-redis-enterprise-client-sdk-compatibility-application-integration-engineering.md)
 
 Chapter 53 will cover client selection/versioning, connection lifecycle,
 TLS/authentication, pooling, timeouts, retry safety, topology/failover

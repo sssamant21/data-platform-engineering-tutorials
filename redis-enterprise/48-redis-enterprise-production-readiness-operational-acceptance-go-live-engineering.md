@@ -1,8 +1,10 @@
-# Chapter 48 --- Redis Enterprise Production Readiness, Operational Acceptance & Go-Live Engineering
+# Chapter 48 — Redis Enterprise Production Readiness, Operational Acceptance & Go-Live Engineering
 
-**Status:** Canonical\
+[← Previous · 47](47-redis-enterprise-database-lifecycle-provisioning-configuration-engineering.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 49 →](49-redis-enterprise-incident-management-rca-corrective-action-engineering.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 8 --- Production Operations, Governance & Reliability\
+**Part:** Part 8 — Production Operations\
 **Level:** Advanced → Production Readiness & Operational Acceptance
 Engineering\
 **Audience:** SREs, DBREs, Platform Engineers, Redis Administrators,
@@ -19,41 +21,15 @@ collection, and production sign-off
 
 # 1. Objective
 
-A Redis Enterprise deployment should not become production-ready simply
-because:
+A successful PING confirms a basic exchange on one connection. It leaves unanswered whether the application can serve peak traffic, survive a failure and recover the right data.
 
-``` text
-the database exists
-and
-PING works
-```
+This chapter applies the [Chapter 44 operational readiness review](./44-redis-enterprise-governance-standards-operational-readiness-engineering.md) to the service provisioned in [Chapter 47](./47-redis-enterprise-database-lifecycle-provisioning-configuration-engineering.md). Separate three decisions.
 
-Production readiness means the complete service can survive expected
-operational conditions.
-
-A useful acceptance model is:
-
-``` text
-architecture
-   +
-capacity
-   +
-availability
-   +
-recovery
-   +
-security
-   +
-observability
-   +
-application behavior
-   +
-operational runbooks
-   +
-failure testing
-   =
-production readiness
-```
+| Decision | Decision owner in this example | Evidence |
+|---|---|---|
+| Ready for a launch review | Technical reviewer | Current acceptance results for the proposed release |
+| Authorized to move traffic | Change authority | Approved window, named operators, stop rules and recovery plan |
+| Accepted into normal operations | Service and on-call owners | Stable service through the agreed observation period and completed handoff |
 
 By the end of this chapter, you should be able to:
 
@@ -79,20 +55,7 @@ By the end of this chapter, you should be able to:
 
 # 2. Core Production Principle
 
-Production readiness is not:
-
-``` text
-we think it should work
-```
-
-It is:
-
-``` text
-we tested it
-we measured it
-we documented it
-we know how to recover it
-```
+Bind evidence to the application build, Redis Software version, cluster identity, database UID, topology, client configuration and workload. Record the test date, expected threshold, observed result, evidence link and reviewer. If any material assumption changes, reopen the affected checks. All thresholds below are illustrative service policies.
 
 ------------------------------------------------------------------------
 
@@ -102,7 +65,7 @@ we know how to recover it
 
 Document:
 
-``` text
+```text
 Redis cluster/platform
 Redis database
 applications
@@ -128,7 +91,7 @@ users.
 
 Identify:
 
-``` text
+```text
 Redis/platform owner
 application owner
 infrastructure owner
@@ -149,7 +112,7 @@ Do not launch an unowned dependency.
 
 Record:
 
-``` text
+```text
 business criticality
 user impact
 data criticality
@@ -161,6 +124,8 @@ support hours
 
 Readiness depth should reflect service criticality.
 
+Define the recovery point objective (RPO) as the maximum acceptable window of lost data. Define the recovery time objective (RTO) as the maximum time from disruption to validated service recovery. Specify each per failure scenario and assign an owner to confirm application correctness.
+
 ------------------------------------------------------------------------
 
 # Part 4 --- Architecture Diagram
@@ -169,7 +134,7 @@ Readiness depth should reflect service criticality.
 
 The diagram should show:
 
-``` text
+```text
 applications
 Redis endpoints
 Redis topology
@@ -190,7 +155,7 @@ external dependencies
 
 For each workload:
 
-``` text
+```text
 source
 Redis operation
 key pattern
@@ -205,7 +170,7 @@ fallback/source of truth
 
 ## 8. Record
 
-``` text
+```text
 application/service
 command mix
 ops/sec
@@ -225,7 +190,7 @@ batch windows
 
 Is Redis used as:
 
-``` text
+```text
 cache
 session store
 queue/stream
@@ -245,13 +210,15 @@ Recovery and data-loss expectations differ by use case.
 
 For cache workloads:
 
-``` text
+```text
 What system can rebuild Redis?
 How long does rebuild take?
 What happens during cache loss?
 ```
 
 For authoritative workloads, recovery requirements are stricter.
+
+For a cache, measure origin saturation during a cold start and bound refill concurrency. For sessions, verify expiry and revocation following a restore. For Streams, exercise pending message recovery and duplicate processing. For a rate limiter, test the agreed behavior when counters are unavailable.
 
 ------------------------------------------------------------------------
 
@@ -261,7 +228,7 @@ For authoritative workloads, recovery requirements are stricter.
 
 Validate:
 
-``` text
+```text
 key naming
 namespace
 tenant isolation
@@ -279,7 +246,7 @@ large-key risk
 
 Measure:
 
-``` text
+```text
 P50
 P95
 P99
@@ -298,7 +265,7 @@ Large values affect memory, network, and latency.
 
 Check:
 
-``` text
+```text
 which keys expire
 TTL distribution
 jitter where appropriate
@@ -315,7 +282,7 @@ retention requirements
 
 Validate appropriate protections such as:
 
-``` text
+```text
 TTL jitter
 single-flight
 refresh-ahead
@@ -331,7 +298,7 @@ stale serving where appropriate
 
 Document:
 
-``` text
+```text
 who invalidates
 when
 failure behavior
@@ -347,7 +314,7 @@ recovery from missed invalidation
 
 Record:
 
-``` text
+```text
 client library
 version
 TLS configuration
@@ -367,7 +334,7 @@ jitter
 
 Clients should have bounded:
 
-``` text
+```text
 connect timeout
 command/read timeout
 ```
@@ -382,7 +349,7 @@ Avoid indefinite waits.
 
 Retries should be:
 
-``` text
+```text
 bounded
 operation-aware
 backed off
@@ -392,6 +359,8 @@ observable
 
 Unlimited immediate retries can amplify incidents.
 
+A timed-out write might already have succeeded. For example, repeating an increment can double a counter. Reconcile the outcome or use an approved deduplication design before replay. Fit pool wait, connection establishment, attempts and backoff inside the caller’s overall deadline.
+
 ------------------------------------------------------------------------
 
 # Part 17 --- Connection Pool
@@ -400,7 +369,7 @@ Unlimited immediate retries can amplify incidents.
 
 Calculate:
 
-``` text
+```text
 maximum application instances
 ×
 workers
@@ -409,6 +378,8 @@ pool size
 ```
 
 Include autoscaling.
+
+Count independently instantiated pools. If 30 instances each run four workers with one 12-connection pool per worker, the ceiling is 1,440. Six extra instances during deployment raise it to 1,728. Adding 72 monitoring and operational connections yields 1,800. A shared process-wide pool should be counted once per process. Recalculate for clients with additional per-node pools.
 
 ------------------------------------------------------------------------
 
@@ -427,7 +398,7 @@ uncontrolled reconnect storm.
 
 Confirm:
 
-``` text
+```text
 service identity
 least privilege
 secret source
@@ -443,7 +414,7 @@ ownership
 
 Confirm:
 
-``` text
+```text
 TLS enabled where required
 certificate trusted
 hostname verified
@@ -459,7 +430,7 @@ rotation process tested
 
 Document:
 
-``` text
+```text
 application subnet/network
 Redis subnet/network
 routes
@@ -476,13 +447,15 @@ private connectivity
 
 Check:
 
-``` text
+```text
 hostname
 resolver path
 TTL
 client caching
 failover behavior
 ```
+
+A DNS update affects future lookups. Existing connections may remain pinned to an old backend. Measure the interval through a fresh lookup, verified TLS handshake, authentication and successful application request.
 
 ------------------------------------------------------------------------
 
@@ -492,7 +465,7 @@ failover behavior
 
 Capture:
 
-``` text
+```text
 peak ops/sec
 P95/P99
 CPU
@@ -511,7 +484,7 @@ shard distribution
 
 Document:
 
-``` text
+```text
 30-day forecast
 90-day forecast
 growth assumptions
@@ -525,10 +498,7 @@ new workload
 
 ## 27. Validate
 
-At minimum, validate the required N-1 scenario.
-
-Where business requirements justify it, validate selected N-2 or
-zone-failure scenarios.
+Define the failed unit explicitly. Test the loss of one node (N−1) and any required whole-zone or multiple-node loss separately. Document which shards and endpoints are affected, whether quorum survives and whether a replacement can be placed. A node test cannot establish zone resilience.
 
 ------------------------------------------------------------------------
 
@@ -536,15 +506,7 @@ zone-failure scenarios.
 
 ## 28. Required
 
-After failover, the service must be able to:
-
-``` text
-serve traffic
-reconnect clients
-rebuild redundancy
-```
-
-simultaneously.
+Measure the time to restore service and the time to restore full redundancy separately. Validate client traffic during promotion, reconnect and replica rebuild. If replacement infrastructure is required, include provisioning and attachment time in the redundancy target. Do not start the next disruption while redundancy is degraded.
 
 ------------------------------------------------------------------------
 
@@ -554,7 +516,7 @@ simultaneously.
 
 Check:
 
-``` text
+```text
 memory
 CPU
 traffic distribution
@@ -573,7 +535,7 @@ Use Redis Enterprise guidance appropriate to the deployment.
 
 The test should reproduce:
 
-``` text
+```text
 command mix
 value sizes
 connections
@@ -592,7 +554,7 @@ replication
 
 Run long enough to expose:
 
-``` text
+```text
 memory growth
 connection leaks
 fragmentation
@@ -608,13 +570,15 @@ backup interaction
 
 Measure:
 
-``` text
+```text
 errors
 P99
 reconnect
 time to service recovery
 time to redundancy recovery
 ```
+
+Compare the same request classes and rates before, during and after failure. A drop in successful traffic can make latency look better while customers are seeing more errors. Retain attempted, completed and failed request counts together.
 
 ------------------------------------------------------------------------
 
@@ -624,7 +588,7 @@ time to redundancy recovery
 
 Confirm:
 
-``` text
+```text
 replication healthy
 failure domains correct
 promotion capacity sufficient
@@ -639,11 +603,13 @@ client recovery works
 
 Do not accept:
 
-``` text
+```text
 configured for multi-zone
 ```
 
 without verifying actual component placement.
+
+Map each primary shard, its replica, the Redis nodes, physical failure domains and database endpoints. Check actual placement again after recovery. Verify that the surviving nodes can carry the busiest shard and that application clients can reconnect.
 
 ------------------------------------------------------------------------
 
@@ -653,7 +619,7 @@ without verifying actual component placement.
 
 Validate:
 
-``` text
+```text
 policy
 performance impact
 storage capacity
@@ -669,13 +635,13 @@ restart recovery
 
 Do not accept only:
 
-``` text
+```text
 backup configured
 ```
 
 Require evidence of:
 
-``` text
+```text
 successful recent backup
 backup age
 retention
@@ -693,13 +659,15 @@ A backup is not operationally proven until restore has been tested.
 
 Record:
 
-``` text
+```text
 backup selected
 restore target
 restore duration
 validation
 RTO
 ```
+
+Redis Software import erases existing destination contents. Use a new isolated target, verify both cluster and database identities independently and keep production routes disconnected. Confirm the complete backup set, expected expiry behavior, representative records and application invariants before recording success.
 
 ------------------------------------------------------------------------
 
@@ -709,7 +677,7 @@ RTO
 
 For workloads requiring DR, document:
 
-``` text
+```text
 DR location
 data availability
 network
@@ -729,7 +697,7 @@ failback
 
 The documented RPO must match:
 
-``` text
+```text
 persistence
 backup
 replication
@@ -746,7 +714,7 @@ Do not publish an RPO unsupported by the architecture.
 
 Measure:
 
-``` text
+```text
 detection
 decision
 restore/failover
@@ -757,6 +725,8 @@ validation
 
 End-to-end RTO is more than Redis startup time.
 
+**Worked drill.** A failure occurs at 10:00 UTC. The latest contiguous recovered write checkpoint is 09:57, Redis responds at 10:06, the application meets the recovery criteria at 10:12 and redundancy returns at 10:22. With verified one-minute checkpoints and no later recovered writes, the loss window is three minutes. Service recovery takes 12 minutes and redundancy recovery takes 22 minutes. Against limits of five, ten and thirty minutes respectively, the service recovery check fails. A successful early PING cannot close it.
+
 ------------------------------------------------------------------------
 
 # Part 39 --- Security Baseline
@@ -765,7 +735,7 @@ End-to-end RTO is more than Redis startup time.
 
 Confirm:
 
-``` text
+```text
 identities
 roles
 least privilege
@@ -784,7 +754,7 @@ break-glass
 
 Review:
 
-``` text
+```text
 human users
 service identities
 automation identities
@@ -803,6 +773,8 @@ Remove unnecessary test access.
 Verify the service can rotate Redis credentials without unacceptable
 outage.
 
+Test a fresh connection using the new credential. After authorized retirement, confirm the old credential is denied on a fresh connection. Inspect long-lived pools separately. Never record credentials or full connection strings in evidence.
+
 ------------------------------------------------------------------------
 
 # Part 42 --- Certificate Rotation
@@ -811,7 +783,7 @@ outage.
 
 Verify:
 
-``` text
+```text
 new trust
 deployment
 application reload/reconnect
@@ -826,7 +798,7 @@ old certificate retirement
 
 Monitor:
 
-``` text
+```text
 application
 client
 Redis database
@@ -845,13 +817,15 @@ storage
 
 Track at least:
 
-``` text
+```text
 P50
 P95
 P99
 ```
 
 Do not rely on averages.
+
+Measure client-visible time from request start through retries. Compute percentiles from the underlying observations or compatible histogram buckets. Averaging pod p99 values can hide a slow cohort. Capture timeout counts separately when the histogram covers successful calls only.
 
 ------------------------------------------------------------------------
 
@@ -861,7 +835,7 @@ Do not rely on averages.
 
 Track:
 
-``` text
+```text
 timeouts
 connection errors
 authentication errors
@@ -877,7 +851,7 @@ retry rate
 
 Track:
 
-``` text
+```text
 CPU
 memory
 connections
@@ -894,7 +868,7 @@ shard distribution
 
 Track as applicable:
 
-``` text
+```text
 replication
 failover
 persistence
@@ -910,7 +884,7 @@ Active-Active
 
 For every critical alert:
 
-``` text
+```text
 condition
 severity
 owner
@@ -928,13 +902,15 @@ Test that the alert reaches the intended responder.
 
 Examples:
 
-``` text
+```text
 availability
 latency
 error rate
 ```
 
 SLOs should reflect user experience.
+
+Example service level indicator (SLI) — the fraction of eligible logical requests completed correctly within 100 ms. Count a timeout once as a bad request, even if several attempts occurred. A 99.9% service level objective (SLO) over 30 days allows 1,000 bad requests out of 1,000,000. A short rollout window supports a stage decision only. It cannot establish compliance over 30 days.
 
 ------------------------------------------------------------------------
 
@@ -944,7 +920,7 @@ SLOs should reflect user experience.
 
 Create a go-live dashboard containing:
 
-``` text
+```text
 application traffic
 P99
 errors
@@ -964,7 +940,7 @@ infrastructure
 
 Validate:
 
-``` text
+```text
 operator/version compatibility
 CRDs
 pod placement
@@ -977,6 +953,8 @@ secrets
 monitoring
 ```
 
+For operator-managed databases, compare the intended resource revision with actual reconciliation and shard placement. A PodDisruptionBudget can restrict voluntary evictions through the Eviction API. It cannot prevent worker loss or prove Redis recovery. Use Chapter 45 for the platform drills.
+
 ------------------------------------------------------------------------
 
 # Part 52 --- Cloud Infrastructure Readiness
@@ -985,7 +963,7 @@ monitoring
 
 Confirm:
 
-``` text
+```text
 VM sizing
 zones
 network
@@ -1004,7 +982,7 @@ replacement capacity
 
 For persistence/recovery paths measure:
 
-``` text
+```text
 capacity
 IOPS
 throughput
@@ -1019,7 +997,7 @@ latency
 
 Verify quotas will not block:
 
-``` text
+```text
 node replacement
 scale-out
 disk expansion
@@ -1034,7 +1012,7 @@ network allocation
 
 Production automation should have:
 
-``` text
+```text
 least privilege
 idempotency
 timeouts
@@ -1053,7 +1031,7 @@ audit evidence
 
 Confirm:
 
-``` text
+```text
 state protected
 plan reviewed
 drift understood
@@ -1077,7 +1055,7 @@ emergency changes are handled.
 
 At minimum, have runbooks for:
 
-``` text
+```text
 high latency
 connection failure
 memory pressure
@@ -1098,7 +1076,7 @@ Adapt to the architecture.
 
 ## 61. A Runbook Must Answer
 
-``` text
+```text
 symptom
 impact
 checks
@@ -1126,7 +1104,7 @@ Exercise it in a safe environment.
 
 Document:
 
-``` text
+```text
 application team
 Redis/platform
 cloud/platform
@@ -1146,7 +1124,7 @@ with current contact mechanisms.
 
 Know how to collect:
 
-``` text
+```text
 version
 topology
 timeline
@@ -1177,7 +1155,7 @@ Reduce the number of moving variables.
 
 Document:
 
-``` text
+```text
 date/time
 owners
 steps
@@ -1196,7 +1174,7 @@ communications
 
 Where architecture allows:
 
-``` text
+```text
 small traffic
 validate
 increase
@@ -1206,6 +1184,8 @@ full traffic
 
 This reduces blast radius.
 
+For a canary, route a small, representative cohort to the candidate and retain a comparable control group on the current release. An example ramp is 1%, 10%, 50% and 100%. Define sample minimums and observation windows before launch. Check candidate results separately from fleet totals. At full rollout compare against the recorded baseline. Shared Redis saturation can affect both groups. Monitor absolute service limits throughout.
+
 ------------------------------------------------------------------------
 
 # Part 66 --- Stop Conditions
@@ -1214,7 +1194,7 @@ This reduces blast radius.
 
 Examples:
 
-``` text
+```text
 P99 exceeds approved limit
 error rate exceeds limit
 replication unhealthy
@@ -1224,6 +1204,8 @@ unexpected data behavior
 
 Use service-specific thresholds.
 
+Stop immediately on suspected data corruption, unauthorized access or a critical availability breach. Pause expansion on missing evidence, a stale dashboard or an inconclusive sample. A hold never authorizes another traffic increase. Section 107 provides an offline decision exercise.
+
 ------------------------------------------------------------------------
 
 # Part 67 --- Rollback
@@ -1232,7 +1214,7 @@ Use service-specific thresholds.
 
 Rollback must specify:
 
-``` text
+```text
 trigger
 owner
 steps
@@ -1252,13 +1234,15 @@ validation
 If Redis receives writes after cutover, understand what rollback means
 for:
 
-``` text
+```text
 data consistency
 sessions
 cache
 queues/streams
 source of truth
 ```
+
+If the target has accepted writes, identify the authoritative writer and last confirmed synchronization boundary. Control writes using the approved application procedure, reconcile changes and verify sessions, counters or stream positions before routing back. If consistency cannot be established, keep the ramp stopped and escalate. Do not create two independent writers by reversing DNS alone.
 
 ------------------------------------------------------------------------
 
@@ -1280,7 +1264,7 @@ Define a period of increased observation.
 
 Monitor:
 
-``` text
+```text
 traffic
 P99
 errors
@@ -1301,7 +1285,7 @@ Assign responders and handoff times.
 
 Avoid ambiguous:
 
-``` text
+```text
 someone will watch it
 ```
 
@@ -1313,13 +1297,15 @@ someone will watch it
 
 Examples:
 
-``` text
+```text
 stable SLO
 no critical alerts
 capacity within expected range
 no unexplained errors
 runbooks proven
 ```
+
+Agree on a minimum observation period covering the relevant peak and scheduled background activity. If a critical incident occurs, reassess the observation window. Record a handoff to the receiving on-call team with active risks, alert routes and owners before ending hypercare.
 
 ------------------------------------------------------------------------
 
@@ -1329,7 +1315,7 @@ runbooks proven
 
 Keep:
 
-``` text
+```text
 architecture
 test results
 capacity report
@@ -1352,7 +1338,7 @@ in the approved documentation system.
 
 If a requirement is not met, document:
 
-``` text
+```text
 gap
 risk
 business impact
@@ -1361,6 +1347,8 @@ owner
 due date
 approval
 ```
+
+Follow the Chapter 44 example policy. Missing ownership, unresolved data handling restrictions, insufficient failure capacity and missed recovery objectives block launch. For eligible deviations, require an independent approver, tested compensating control, responsible owner, remediation deadline and expiry. Recheck at launch and at handoff. An expired exception reopens the gap.
 
 ------------------------------------------------------------------------
 
@@ -1382,7 +1370,7 @@ Do not silently downgrade blockers.
 
 Depending on workload criticality:
 
-``` text
+```text
 no tested restore
 no failover validation
 insufficient N-1 capacity
@@ -1401,7 +1389,7 @@ unsupported platform/version
 
 Review:
 
-``` text
+```text
 blockers
 exceptions
 test results
@@ -1420,7 +1408,7 @@ Do not make the meeting a status-only discussion.
 
 ## 80. Example
 
-``` text
+```text
 application owner
 Redis/platform owner
 SRE/operations
@@ -1437,29 +1425,17 @@ Use organizational policy.
 
 ## 81. Categories
 
-Use:
+Use the eleven areas in section 121. Record each underlying control separately before summarizing the area.
 
-``` text
-Architecture
-Application
-Capacity
-HA
-Recovery
-Security
-Observability
-Infrastructure
-Operations
-Launch
-```
+| Status | Required interpretation |
+|---|---|
+| PASS | Current, scoped evidence meets the criterion. |
+| PASS WITH EXCEPTION | An eligible deviation has valid risk acceptance under section 76. Preserve the original test result. |
+| FAIL | Evidence demonstrates a missed requirement without a valid exception. |
+| PENDING | Evidence is missing, stale, inconclusive or outside the proposed scope. |
+| N/A | A reviewer documented why the control does not apply. |
 
-Mark each:
-
-``` text
-PASS
-PASS WITH EXCEPTION
-FAIL
-N/A
-```
+A required FAIL or PENDING means NO-GO. A blank row is PENDING. An N/A without an approved rationale is also PENDING. Record exceptions separately in the Chapter 44 review. Only the change authority can issue GO after all required checks and approvals are current.
 
 ------------------------------------------------------------------------
 
@@ -1469,13 +1445,13 @@ N/A
 
 Avoid declaring:
 
-``` text
+```text
 92% ready
 ```
 
 if the missing 8% is:
 
-``` text
+```text
 restore testing
 or
 failover capacity
@@ -1492,6 +1468,8 @@ Critical controls should be gates, not averaged scores.
 Test representative failures before production or through an approved
 game-day program.
 
+Sections 84–95 describe twelve separate drills. Start with tabletop review. Run live faults only in an authorized, isolated environment using synthetic data, a recovery owner, a maximum duration, an independent recovery path and explicit stop limits. Verify baseline health before each exercise. Stop on unexpected impact and restore normal conditions before continuing. A tabletop result cannot close a required live test.
+
 ------------------------------------------------------------------------
 
 # Part 82 --- Failure 1: Redis Node Failure
@@ -1500,7 +1478,7 @@ game-day program.
 
 Measure:
 
-``` text
+```text
 detection
 failover
 application errors
@@ -1524,12 +1502,14 @@ Confirm retry/backoff/jitter prevent amplification.
 
 Observe:
 
-``` text
+```text
 eviction/OOM behavior
 alerts
 application impact
 runbook
 ```
+
+Use a bounded disposable dataset. Distinguish keys evicted by policy, a write rejected at the database memory limit and a host process terminated by the operating system. Do not intentionally exhaust shared host memory.
 
 ------------------------------------------------------------------------
 
@@ -1548,6 +1528,8 @@ Confirm monitoring detects skew and the team knows the mitigation path.
 Block a disposable client's path in nonproduction.
 
 Confirm layered troubleshooting.
+
+Restrict the fault to the disposable client and preserve administrative access. Use an unaffected control client, restore the rule at the time limit and verify recovery with a new connection.
 
 ------------------------------------------------------------------------
 
@@ -1624,7 +1606,7 @@ client.
 
 Collect:
 
-``` text
+```text
 architecture
 workload
 capacity
@@ -1643,7 +1625,7 @@ runbooks
 
 Create a diagram showing:
 
-``` text
+```text
 client
 DNS
 network
@@ -1663,7 +1645,7 @@ Identify every dependency owner.
 
 Verify:
 
-``` text
+```text
 TLS
 authentication
 pooling
@@ -1684,7 +1666,7 @@ Run representative peak load.
 
 Record:
 
-``` text
+```text
 ops/sec
 P95
 P99
@@ -1701,10 +1683,7 @@ errors
 
 ## 100. Test
 
-Through the supported Redis Enterprise/platform procedure, remove one
-approved failure component.
-
-Verify the service meets the intended SLO.
+Use a preapproved simulation of the required component loss in an isolated environment. Confirm current backups or the approved rebuild path, quorum, redundant placement and spare capacity before starting. Observe client outcomes against the drill thresholds. Do not delete a database, volume or operator resource to demonstrate failover.
 
 ------------------------------------------------------------------------
 
@@ -1712,9 +1691,7 @@ Verify the service meets the intended SLO.
 
 ## 101. Continue
 
-Keep load running until redundancy is restored.
-
-Measure recovery time and resource pressure.
+Continue representative traffic only while the approved safety limits hold. If the time or impact limit is reached, stop the test load, initiate recovery and record the failed or incomplete result. Track client recovery and restoration of redundancy independently.
 
 ------------------------------------------------------------------------
 
@@ -1724,7 +1701,7 @@ Measure recovery time and resource pressure.
 
 Record:
 
-``` text
+```text
 last successful backup
 age
 size
@@ -1743,7 +1720,7 @@ Restore into an isolated target.
 
 Validate:
 
-``` text
+```text
 data
 TTL where relevant
 application smoke
@@ -1758,7 +1735,7 @@ duration
 
 Test:
 
-``` text
+```text
 least privilege
 TLS trust
 wrong credential failure
@@ -1773,7 +1750,7 @@ secret redaction
 
 Verify:
 
-``` text
+```text
 alert fires
 notification arrives
 owner recognizes it
@@ -1798,7 +1775,7 @@ Record missing steps.
 
 Run:
 
-``` text
+```text
 prechecks
 traffic ramp
 validation
@@ -1809,6 +1786,51 @@ hypercare
 
 without production users.
 
+**Offline canary exercise.** Assume an approved launch and a healthy control group. Review one candidate cohort over a continuous window. The sample policy requires at least ten minutes and 10,000 eligible logical requests, with no more than 0.5% failures and successful-request p99 at most 100 ms. Count timeouts as failures. A critical incident takes priority over all other inputs.
+
+Save as `canary48.py` and run with Python 3. The function checks only these illustrative stage limits. It has no access to Redis or traffic controls.
+
+```python
+from math import isfinite
+
+
+def stage(minutes, requests, failures, p99_ms, *, fresh, critical):
+    if critical is True:
+        return "STOP"
+    if critical is not False or fresh is not True:
+        return "HOLD"
+    if any(type(x) is not int or x < 0 for x in (minutes, requests, failures)):
+        return "HOLD"
+    if requests == 0 or failures > requests:
+        return "HOLD"
+    if failures * 200 > requests:
+        return "STOP"
+    if type(p99_ms) not in (int, float) or p99_ms < 0:
+        return "HOLD"
+    if type(p99_ms) is float and not isfinite(p99_ms):
+        return "HOLD"
+    if p99_ms > 100:
+        return "STOP"
+    if minutes < 10 or requests < 10000:
+        return "HOLD"
+    return "REVIEW"
+
+
+if __name__ == "__main__":
+    for row in [(10, 10000, 50, 100), (10, 10000, 51, 90),
+                (10, 9000, 10, 90), (10, 10000, 20, 101)]:
+        print(stage(*row, fresh=True, critical=False))
+```
+
+| Expected result in order | Interpretation |
+|---|---|
+| REVIEW | Both limits are met exactly. Review the control group, Redis health and all remaining gates before any increase. |
+| STOP | 51 of 10,000 requests failed, or 0.51%. Freeze the ramp and assess impact. |
+| HOLD | Too few requests. Keep the stage unchanged and gather evidence within the approved window. |
+| STOP | The p99 exceeds the limit despite a low error rate. |
+
+The exercise stops on an observed breach even during sampling. HOLD pauses expansion. If visibility is lost, use the approved telemetry-loss procedure and time limit. Never keep an unobservable canary running indefinitely. Record the decision, evidence, operator and next review time. No output grants production authorization.
+
 ------------------------------------------------------------------------
 
 # Part 106 --- Troubleshooting Readiness Gaps
@@ -1817,7 +1839,7 @@ without production users.
 
 If peak workload is unknown:
 
-``` text
+```text
 do not guess
 ```
 
@@ -1829,8 +1851,7 @@ collect representative load evidence before sign-off.
 
 ## 109. Gap
 
-A configured backup without restore evidence should be treated as an
-unresolved recovery risk.
+If recovery depends on backups, mark the restore control PENDING until an isolated restore is verified. A missed objective is FAIL. If all required state can be rebuilt, record the approved backup exclusion and test the rebuild against the service recovery objective.
 
 ------------------------------------------------------------------------
 
@@ -1838,17 +1859,7 @@ unresolved recovery risk.
 
 ## 110. Gap
 
-If the service fails SLO after one required failure-domain loss, either:
-
-``` text
-add capacity
-change topology
-reduce workload
-or
-obtain explicit accepted-risk decision
-```
-
-based on organizational policy.
+Under the Chapter 44 example policy, insufficient capacity after a required loss blocks launch. Add capacity, change placement or formally revise the supported workload with the service owner. Retest the approved scope under failure and recovery load. An untested workaround cannot close the blocker.
 
 ------------------------------------------------------------------------
 
@@ -1891,13 +1902,13 @@ Resolve compatibility before production where required.
 
 ## 115. Procedure
 
-``` text
-1. Confirm approved change.
-2. Review open blockers.
+```text
+1. Confirm release identity, change scope, window and decision authority.
+2. Record NO-GO for any blocker or pending required evidence.
 3. Review accepted exceptions.
 4. Confirm Redis health.
 5. Confirm capacity/N-1.
-6. Confirm backup/restore evidence.
+6. Confirm restore or approved rebuild evidence.
 7. Confirm security.
 8. Confirm dashboards/alerts.
 9. Confirm rollback and owners.
@@ -1910,14 +1921,14 @@ Resolve compatibility before production where required.
 
 ## 116. Procedure
 
-``` text
+```text
 1. Capture pre-launch baseline.
 2. Enable first traffic stage.
 3. Check P99/errors.
 4. Check Redis CPU/memory/connections.
 5. Check replication.
 6. Compare stop conditions.
-7. Increase traffic only if healthy.
+7. Require sufficient samples, current telemetry and explicit stage approval.
 8. Repeat validation.
 9. Reach full traffic.
 10. Enter hypercare.
@@ -1929,13 +1940,13 @@ Resolve compatibility before production where required.
 
 ## 117. Procedure
 
-``` text
+```text
 1. Confirm rollback trigger.
 2. Stop traffic increase.
 3. Preserve evidence.
 4. Assess Redis writes/data implications.
-5. Execute approved routing/application rollback.
-6. Validate previous path.
+5. Stop if write ownership is uncertain. Reconcile before routing back.
+6. Verify the previous path and execute only the authorized recovery plan.
 7. Validate data consistency.
 8. Monitor errors/P99.
 9. Communicate status.
@@ -1948,7 +1959,7 @@ Resolve compatibility before production where required.
 
 ## 118. Procedure
 
-``` text
+```text
 1. Confirm user impact.
 2. Freeze unrelated changes.
 3. Capture launch timeline.
@@ -1967,12 +1978,12 @@ Resolve compatibility before production where required.
 
 ## 119. Procedure
 
-``` text
-1. Describe unmet requirement.
+```text
+1. Check eligibility under section 76. Reject nonwaivable gaps.
 2. Quantify impact/risk.
-3. Define temporary mitigation.
+3. Test the compensating control and record the result.
 4. Assign owner.
-5. Set due date.
+5. Set remediation deadline, expiry and escalation reminder.
 6. Obtain required approval.
 7. Track evidence.
 8. Revalidate after remediation.
@@ -1986,7 +1997,7 @@ Resolve compatibility before production where required.
 
 ## 120. Procedure
 
-``` text
+```text
 1. Review hypercare metrics.
 2. Review incidents/alerts.
 3. Confirm capacity assumptions.
@@ -2005,34 +2016,31 @@ Resolve compatibility before production where required.
 
 ## 121. Template
 
-  Area             Status   Evidence   Exception   Owner
-  ---------------- -------- ---------- ----------- -------
-  Architecture                                     
-  Workload                                         
-  Client                                           
-  Capacity                                         
-  HA                                               
-  Recovery                                         
-  Security                                         
-  Observability                                    
-  Infrastructure                                   
-  Operations                                       
-  Go-Live                                          
+Use one copy for each release. Expand each area into its required controls using section 125. Apply the status definitions in section 81. Keep evidence for failures and excluded controls as well as successful tests.
 
-Allowed status:
+| Area | Status | Evidence or criterion | Exception or rationale | Owner |
+|---|---|---|---|---|
+| Architecture | PENDING | Placement and dependency map | | |
+| Workload | PENDING | Peak and value distribution | | |
+| Client | PENDING | Timeout, retry and reconnect results | | |
+| Capacity | PENDING | Required loss and rebuild margins | | |
+| HA | PENDING | Promotion and redundancy timings | | |
+| Recovery | PENDING | Data checks and recovery objectives | | |
+| Security | PENDING | Access, trust and rotation tests | | |
+| Observability | PENDING | Alert receipt and acknowledgement | | |
+| Infrastructure | PENDING | Placement, storage and quota evidence | | |
+| Operations | PENDING | Runbook rehearsal and escalation | | |
+| Go-Live | PENDING | Rollout and recovery rehearsal | | |
 
-``` text
-PASS
-PASS WITH EXCEPTION
-FAIL
-N/A
-```
+Replace each criterion with a link to reviewed evidence and record the reviewer and UTC timestamp. Keep the final release authorization separate from this technical scorecard.
 
 ------------------------------------------------------------------------
 
 # Part 120 --- Go-Live Checklist
 
 ## 122. Before Launch
+
+Apply section 81 to every checklist. Leave untested items open. Record approved exclusions and deviations in the scorecard. Use the checklists as prompts, with the scorecard as the decision record.
 
 -   [ ] Architecture approved.
 -   [ ] Owners confirmed.
@@ -2048,8 +2056,8 @@ N/A
 -   [ ] N-1 passed.
 -   [ ] Failover under load passed.
 -   [ ] Recovery under load passed.
--   [ ] Backup current.
--   [ ] Restore tested.
+-   [ ] Backup current where required.
+-   [ ] Restore or approved rebuild tested.
 -   [ ] RPO/RTO evidence available.
 -   [ ] Security review passed.
 -   [ ] Access review completed.
@@ -2099,10 +2107,12 @@ N/A
 
 ## 124. Sign-Off Record
 
-``` text
+```text
 Service:
 Environment:
-Redis database:
+Release / configuration revision:
+Cluster / database UID:
+Evidence revision and UTC review time:
 Business owner:
 Application owner:
 Redis/platform owner:
@@ -2115,9 +2125,14 @@ RPO:
 RTO:
 Availability/SLO:
 Readiness result:
-Open exceptions:
+Decision authority / GO or NO-GO / time:
+Open exceptions and expiries:
+Stage decisions and stop events:
+Post-cutover write ownership:
 Hypercare window:
-Final acceptance date:
+Exit criteria and observed results:
+Receiving owner / remaining actions:
+Final acceptance decision and date:
 ```
 
 ------------------------------------------------------------------------
@@ -2158,8 +2173,8 @@ Final acceptance date:
 -   [ ] Soak test passed.
 -   [ ] Failover-under-load passed.
 -   [ ] Persistence validated where used.
--   [ ] Backup evidence current.
--   [ ] Restore test passed.
+-   [ ] Backup evidence current where required.
+-   [ ] Restore or approved rebuild test passed.
 -   [ ] DR tested where required.
 -   [ ] RPO evidence passed.
 -   [ ] RTO evidence passed.
@@ -2267,9 +2282,9 @@ Final acceptance date:
 
 # 128. Lab Cleanup
 
-Remove only disposable Chapter 48 test resources:
+Inventory disposable Chapter 48 resources before cleanup.
 
-``` text
+```text
 test database
 test application
 test identities
@@ -2280,26 +2295,9 @@ temporary network policies
 test backup/restore targets
 ```
 
-Remove isolated Redis lab keys:
+Prefer expiring synthetic markers and let them expire. Avoid unscoped scans and deletion by prefix. Reconcile any unexpected persistent key with the test owner. Apply Chapter 47 retirement checks before removing a database or restore target. Verify the cluster identity, database UID, dependencies and retention decision. Remove only resources documented as created by the exercise.
 
-``` bash
-redis-cli --scan --pattern 'tutorial:chapter48:*'
-```
-
-Review matches before:
-
-``` redis
-UNLINK <confirmed-key>
-```
-
-Never use:
-
-``` redis
-FLUSHDB
-FLUSHALL
-```
-
-against a shared or production database.
+Restore normal network policies and alert routes. Confirm healthy client traffic, redundancy and monitoring. Record cleanup evidence and any remaining owner actions.
 
 Retain readiness evidence required by organizational policy.
 
@@ -2348,29 +2346,21 @@ Validate all Redis Enterprise behavior, supported architectures, client
 requirements, HA, backup, security, Kubernetes, cloud, and operational
 procedures against the exact deployed product versions.
 
-Recommended reference areas:
-
--   Redis Enterprise architecture
--   Redis Enterprise database configuration
--   Redis Enterprise high availability
--   Redis Enterprise persistence
--   Redis Enterprise backup and restore
--   Redis Enterprise Active-Active
--   Redis Enterprise security and TLS
--   Redis Enterprise monitoring
--   Redis Enterprise Kubernetes
--   Redis Enterprise sizing and performance
--   Redis client documentation
--   Cloud provider compute/network/storage documentation
--   Organizational SLO, incident, change, security, DR, and
-    production-readiness standards
-
-------------------------------------------------------------------------
+- [Redis Software replication](https://redis.io/docs/latest/operate/rs/databases/durability-ha/replication/)
+- [Rack-zone awareness](https://redis.io/docs/latest/operate/rs/clusters/configure/rack-zone-awareness/)
+- [Database persistence](https://redis.io/docs/latest/operate/rs/databases/configure/database-persistence/)
+- [Scheduled backups](https://redis.io/docs/latest/operate/rs/databases/import-export/schedule-backups/)
+- [Import and destination data loss](https://redis.io/docs/latest/operate/rs/databases/import-export/import-data/)
+- [Database-only access](https://redis.io/docs/latest/operate/rs/security/access-control/create-db-roles/)
+- [Google SRE Workbook — Implementing SLOs](https://sre.google/workbook/implementing-slos/)
+- [Google SRE Workbook — Canarying Releases](https://sre.google/workbook/canarying-releases/)
+- [Redis Software monitoring](https://redis.io/docs/latest/operate/rs/monitoring/)
+- [Encryption in Redis Software](https://redis.io/docs/latest/operate/rs/security/encryption/)
+- [Redis PING](https://redis.io/docs/latest/commands/ping/)
 
 # Next Chapter
 
-**Chapter 49 --- Redis Enterprise Incident Management, RCA & Corrective
-Action Engineering**
+[Chapter 49 — Redis Enterprise Incident Management, RCA & Corrective Action Engineering](./49-redis-enterprise-incident-management-rca-corrective-action-engineering.md)
 
 Chapter 49 will cover:
 

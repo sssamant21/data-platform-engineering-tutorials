@@ -1,8 +1,10 @@
-# Chapter 60 --- Redis Enterprise Auto Tiering / Flex Architecture & Operations
+# Chapter 60 — Redis Enterprise Auto Tiering / Flex Architecture & Operations
 
-**Status:** Canonical\
+[← Previous · 59](59-redis-enterprise-modules-capabilities-lifecycle-compatibility-engineering.md) · [Curriculum](MASTER-LAYOUT.md) · [Next · 61 →](61-redis-enterprise-kubernetes-operator-architecture-reconciliation.md)
+
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 10 --- Migration, Data Services & Advanced Capabilities\
+**Part:** Part 10 — Migration, Data Services & Advanced Capabilities\
 **Level:** Advanced → Production Infrastructure & Capacity Engineering\
 **Audience:** SREs, DBREs, Platform Engineers, Redis Administrators,
 Cloud Engineers, Performance Engineers, Application Architects\
@@ -15,97 +17,24 @@ production acceptance
 
 # 1. Objective
 
-Redis is widely associated with memory-speed access.
+A tiered database uses DRAM for fast access and locally attached flash to expand capacity. Redis Software has two implementations. Auto Tiering, previously called Redis on Flash, retains key names in RAM and can move values to flash. Its successor, Flex, can move both keys and values. Redis promotes data when it is accessed and uses recency to select colder objects under pressure.
 
-For very large datasets, keeping the entire dataset in DRAM can become
-expensive.
+| Design choice | Auto Tiering | Flex |
+| --- | --- | --- |
+| Key placement | All names stay in RAM | Names can move to flash with values |
+| Storage engine | RocksDB or Speedb | Speedb |
+| RAM use | Fills available RAM before offloading | Adjusts placement with database utilization |
+| Sizing risk | Many keys can exhaust RAM | Underestimating flash space or a changing hot set |
 
-Redis Enterprise Auto Tiering, historically associated with Redis on
-Flash concepts and referred to in some product/service contexts as Flex,
-is designed to allow a larger portion of data to reside on flash storage
-while keeping performance-sensitive structures and frequently accessed
-data in memory according to the product architecture.
-
-Conceptually:
-
-``` text
-application
-   |
-Redis Enterprise
-   |
-   +-- DRAM
-   |    |
-   |    +-- hot / frequently accessed data
-   |    +-- metadata / structures required by architecture
-   |
-   +-- flash
-        |
-        +-- colder value data
-        +-- larger dataset capacity
-```
-
-The engineering goal is not:
-
-``` text
-replace RAM with cheap disk
-```
-
-The goal is:
-
-``` text
-use RAM and flash deliberately
-while preserving the application's required latency,
-throughput, resilience, and recovery behavior.
-```
-
-By the end of this chapter, you should be able to:
-
--   explain Auto Tiering architecture;
--   distinguish logical dataset size from RAM requirement;
--   define the working set;
--   identify suitable and unsuitable workloads;
--   qualify flash devices;
--   build RAM/flash capacity models;
--   benchmark hot and cold access;
--   measure latency distributions;
--   test changing working sets;
--   understand persistence interactions;
--   plan HA and N-1 capacity;
--   test flash/device failure behavior;
--   scale and rebalance safely;
--   monitor tiering health;
--   troubleshoot performance regressions;
--   define production runbooks and acceptance gates.
+By the end of this chapter you should be able to identify the implementation, measure the working set, estimate per-node RAM and flash needs, compare latency under different access patterns and verify recovery after a failure.
 
 ------------------------------------------------------------------------
 
 # 2. Core Production Principle
 
-Auto Tiering is a capacity/performance tradeoff.
+Choose a design that meets the application's throughput, latency, cost and recovery targets. Begin by recording the Redis Software cluster build, Redis database version and configured implementation separately.
 
-Do not evaluate it only by:
-
-``` text
-How much DRAM can we save?
-```
-
-Evaluate:
-
-``` text
-cost
-+
-P99 latency
-+
-throughput
-+
-working-set behavior
-+
-flash endurance/performance
-+
-HA
-+
-recovery
-```
+The [implementation comparison](https://redis.io/docs/latest/operate/rs/flex/) lists Auto Tiering for Redis database versions through 7.2, both implementations for 7.4 and Flex for 8.x. The [current Flex deployment guide](https://redis.io/docs/latest/operate/rs/flex/plan/) specifies Redis Software 8.0.2-17 or later and Redis database 8.2 or later for new deployments. For an older installation, verify the exact release documentation and upgrade path before planning a migration. The engine name alone cannot distinguish the two implementations.
 
 ------------------------------------------------------------------------
 
@@ -166,24 +95,7 @@ Working-set definition must match application behavior.
 
 ## 6. Formula
 
-``` text
-working_set_ratio
-=
-active_data
-/
-total_dataset
-```
-
-Example:
-
-``` text
-100 GB / 1 TB
-=
-10%
-```
-
-This is a workload characteristic, not automatically the correct RAM
-percentage.
+Measure unique bytes accessed during the chosen window divided by total logical bytes in the same snapshot. Using decimal units, 100 GB / 1,000 GB = 10%. Count a repeatedly read object once for footprint and every time for traffic. Keep the fraction of distinct keys, fraction of bytes and fraction of requests separate. A small set of large objects can dominate bytes. Track both per shard and across the database.
 
 ------------------------------------------------------------------------
 
@@ -203,6 +115,8 @@ batch-driven scans
 ```
 
 Tiering benefits depend heavily on access distribution.
+
+Use sanitized application traces with stable opaque IDs, sizes and access timestamps. Aggregate by time window and tenant. A full key scan cannot establish which objects clients read. Report sampling gaps and changes in object size.
 
 ------------------------------------------------------------------------
 
@@ -244,12 +158,7 @@ Qualification is required.
 
 ## 10. Not Generic Swap
 
-Auto Tiering is not the same as operating-system swap.
-
-Do not design Redis memory pressure around enabling OS swap.
-
-Use Redis Enterprise's supported architecture and vendor sizing
-guidance.
+Redis manages tier placement inside the database. A movement to flash keeps the object available through its key. At the total database memory limit, the configured eviction policy can remove keys or reject writes. Track actual key evictions and failed writes separately from tier movement. Keep OS swap out of the design.
 
 ------------------------------------------------------------------------
 
@@ -275,11 +184,7 @@ failure behavior
 
 ## 12. Validate
 
-In cloud or virtualized environments, validate the exact storage
-class/device type supported and recommended for the Redis Enterprise
-version and deployment model.
-
-Do not assume any SSD is equivalent.
+For self-managed Flex, use locally attached SSDs dedicated to the flash tier. Redis recommends NVMe. NAS, SAN and AWS EBS are unsupported as the Flex data tier. Keep persistence, binaries and backup destinations separate. Confirm the instance exposes the expected local devices and document what happens to them during host replacement.
 
 ------------------------------------------------------------------------
 
@@ -306,17 +211,7 @@ Average device latency is insufficient.
 
 ## 14. Requirement
 
-Estimate expected flash access rate.
-
-Compare:
-
-``` text
-required IOPS
-vs
-sustained device IOPS
-```
-
-with headroom.
+Estimate initial demand from a measured workload. At 20,000 reads/s and a measured 95% RAM hit rate for those reads, roughly 1,000 reads/s require work beyond RAM. Device IOPS can differ because of caching, batching, read amplification, compaction and background writes. Measure actual device operations alongside application requests.
 
 ------------------------------------------------------------------------
 
@@ -340,21 +235,15 @@ High-write workloads require an endurance review.
 
 Use provider/device specifications and Redis guidance.
 
+Compare the device’s rated write endurance with observed physical writes. For example, 3 TB of device writes per day on a 2 TB drive equals 1.5 drive writes per day. Include maintenance and compaction. If device counters already include amplification, avoid multiplying by it again.
+
 ------------------------------------------------------------------------
 
 # Part 15 --- Local vs Network Storage
 
 ## 17. Architecture
 
-Latency and failure characteristics differ between:
-
-``` text
-local NVMe
-network-attached block storage
-cloud managed disks
-```
-
-Use only supported configurations.
+Record the mapping from each Redis node to its flash device, filesystem, controller and physical failure domain. Check available space, device health and sustained latency before placing shards. Run destructive media benchmarks only on empty, separately reserved test devices. Never run raw write tests against a database volume.
 
 ------------------------------------------------------------------------
 
@@ -381,25 +270,7 @@ growth/day
 
 ## 19. More Than Hot Values
 
-Do not assume:
-
-``` text
-RAM = hot data only
-```
-
-The product architecture may require memory for:
-
-``` text
-keys
-metadata
-data structures
-indexes
-buffers
-overhead
-hot values
-```
-
-Use exact Redis Enterprise sizing guidance.
+Budget hot values, resident keys and metadata, indexes, replication buffers, allocator overhead and host reserves. For Auto Tiering, budget every key name even if its value is cold. For Flex, measure memory at realistic fill levels. Below 50% database utilization, Flex can use up to half of configured RAM for hot data. Above that level it populates the tiers in proportion to the configured split. A lightly populated test can misrepresent full-database latency.
 
 ------------------------------------------------------------------------
 
@@ -407,10 +278,14 @@ Use exact Redis Enterprise sizing guidance.
 
 ## 20. More Than Cold Values
 
-Flash capacity planning should include supported product overhead and
-operational headroom.
+The configured flash share describes logical placement. The physical device also needs room for writes and storage-engine amplification.
 
-Do not size flash to exactly equal raw source bytes.
+| Implementation | Redis Software flash planning guidance |
+| --- | --- |
+| Auto Tiering | Provide at least the full database size, including its RAM share. |
+| Flex | Plan approximately three times the sum of peak Flex memory limits attributed to the node. |
+
+Use [database memory limits](https://redis.io/docs/latest/operate/rs/databases/memory-performance/memory-limit/) and confirm the actual shard placement. Evaluate both normal and recovery layouts. Never apply the Flex multiplier only to the cold bytes.
 
 ------------------------------------------------------------------------
 
@@ -418,16 +293,7 @@ Do not size flash to exactly equal raw source bytes.
 
 ## 21. Physical Capacity
 
-HA replicas affect:
-
-``` text
-RAM
-flash
-network
-recovery
-```
-
-Include redundancy in the physical capacity model.
+One full replica creates a second copy. Include both primary and replica placements when calculating each node’s assigned limits. If a database metric already includes replication, avoid multiplying it again. Measure replication backlog, recovery buffers and network traffic separately.
 
 ------------------------------------------------------------------------
 
@@ -435,21 +301,7 @@ Include redundancy in the physical capacity model.
 
 ## 22. Separate Concept
 
-Auto Tiering and persistence are different concerns.
-
-Tiering answers:
-
-``` text
-where active database data resides
-```
-
-Persistence answers:
-
-``` text
-how durable/recoverable state is maintained
-```
-
-Do not confuse flash tiering with backup.
+Tiering controls active data placement. A local Flex device can be lost with the host. Choose a supported persistence policy for restart recovery, replication for availability and independent backups for recovery from loss or logical corruption. Test each path against the required recovery point and time. Replication can propagate accidental deletions.
 
 ------------------------------------------------------------------------
 
@@ -468,15 +320,7 @@ Validate backup/restore for the exact deployment.
 
 ## 24. Environment
 
-Auto Tiering labs should be performed only in:
-
-``` text
-approved nonproduction Redis Enterprise environment
-```
-
-with supported flash resources.
-
-Do not attempt to emulate production tiering by manipulating OS swap.
+Use an approved, isolated Redis Software lab. Verify cluster and database IDs, endpoint, TLS trust, authenticated identity, storage mapping, replication health and a recovery owner. Reserve an exclusive, unused prefix such as `tutorial:chapter60:r001:` and log every key created. Use synthetic data and a bounded generator with client timeouts. Stop on conflicts. Record the original topology and section 72 limits before traffic begins. The offline calculation below requires no Redis connection.
 
 ------------------------------------------------------------------------
 
@@ -511,19 +355,7 @@ memory
 
 ## 26. Compare
 
-Enable/configure tiering according to supported procedures.
-
-Run the same workload.
-
-Compare:
-
-``` text
-latency
-throughput
-CPU
-flash I/O
-RAM
-```
+Provision a separate supported tiered target and match the baseline’s logical dataset, shard count where feasible, replication, persistence, client placement and offered load. Record unavoidable differences. Check that flash usage is measurable before interpreting a run. Hold the access sequence fixed and vary one parameter at a time. Record successful throughput, dropped arrivals, errors, timeout counts, P50/P95/P99, RAM hit ratio, CPU and device I/O. Use a consistent warm-up and measurement window across repeated runs.
 
 ------------------------------------------------------------------------
 
@@ -531,13 +363,7 @@ RAM
 
 ## 27. Scenario
 
-Create a synthetic workload where:
-
-``` text
-10% keys receive 90% traffic
-```
-
-Measure steady-state P99.
+Use one million equal-size synthetic keys numbered 1 through 1,000,000. For each block of 1,000 reads, sample 900 uniformly from keys 1–100,000 and 100 from the remainder. Shuffle with a recorded seed and reuse the trace for both targets. Report P99 separately for each group and overall. Size the dataset to exercise both tiers within the approved limits. If it fits entirely in RAM, record that limitation.
 
 ------------------------------------------------------------------------
 
@@ -557,19 +383,7 @@ This can expose the cost of a large active working set.
 
 ## 29. Scenario
 
-Phase 1:
-
-``` text
-keys 1-100k hot
-```
-
-Phase 2:
-
-``` text
-keys 900k-1M hot
-```
-
-Observe latency while the active set changes.
+Switch the 90% traffic group from keys 1–100,000 to 900,001–1,000,000, inclusive. Each group contains exactly 100,000 keys. Draw remaining traffic from its complement. Keep the request rate constant. Capture the worst one-minute P99, minimum RAM hit ratio and time to recover to the agreed steady range.
 
 ------------------------------------------------------------------------
 
@@ -587,6 +401,8 @@ P95
 P99
 device I/O
 ```
+
+Label these reads cold candidates until tier metrics confirm flash activity. A key’s age alone cannot prove residency. Avoid forcing a cache flush to manufacture the test.
 
 ------------------------------------------------------------------------
 
@@ -615,6 +431,8 @@ Compare:
 or application-representative value sizes.
 
 Larger values can increase flash/network throughput requirements.
+
+Redis advises keeping Flex objects small, preferably no larger than 10 KB, because a whole value can move between tiers. Use 100 KB as an intentional stress case. Compare fixed key count with fixed total bytes to separate object-size effects from capacity pressure.
 
 ------------------------------------------------------------------------
 
@@ -724,19 +542,35 @@ other tenant latency
 
 ## 39. Concept
 
-A production sizing worksheet should include:
+**Worked Flex example** — use decimal GB throughout. Assume the placement plan assigns four 50 GB shard copies to one node, including any replicas already placed there. Use a 20% RAM split as a starting experiment.
 
-``` text
-logical data
-RAM requirement
-flash requirement
-replicas
-growth
-maintenance/rebalance overhead
-failure headroom
+| Quantity | Normal layout | Recovery layout |
+| --- | ---: | ---: |
+| Shard copies on this node | 4 | 6 |
+| Assigned peak limits | 200 GB | 300 GB |
+| Configured RAM share | 40 GB | 60 GB |
+| Logical flash share | 160 GB | 240 GB |
+| Approximate physical flash plan | 600 GB | 900 GB |
+| Initial shard CPU budget | 4 vCPUs | 6 vCPUs |
+
+The recovery layout assumes two extra copies move here. Verify feasibility against actual placement constraints. Redis uses 50 GB per shard and at least one vCPU per 50 GB shard as Flex planning units. Account separately for system services, additional CPU under load, non-Flex workloads and free RAM for recovery. A device with 700 GB usable would cover the normal estimate and fall short by 200 GB during recovery.
+
+```python
+def flex_node(copies, ram_percent):
+    """Illustrative 50 GB shard copies using decimal GB."""
+    if type(copies) is not int or copies < 1:
+        raise ValueError("positive integer copy count required")
+    if type(ram_percent) is not int or not 0 < ram_percent < 100:
+        raise ValueError("expected a whole percentage between 0 and 100")
+    peak = copies * 50
+    ram = peak * ram_percent / 100
+    return ram, peak - ram, 3 * peak
+
+assert flex_node(4, 20) == (40, 160, 600)
+assert flex_node(6, 20) == (60, 240, 900)
 ```
 
-Use vendor-supported sizing methods for final values.
+The function checks arithmetic inputs only. Confirm allowable settings and physical requirements for the release before provisioning.
 
 ------------------------------------------------------------------------
 
@@ -744,20 +578,7 @@ Use vendor-supported sizing methods for final values.
 
 ## 40. Formula
 
-``` text
-future_data
-=
-current_data
-+
-(net_growth_per_day × days)
-```
-
-Forecast both:
-
-``` text
-RAM pressure
-flash capacity
-```
+Project logical data with `current bytes + net bytes per day × days`. For example, 1,000 GB plus 4 GB/day for 90 days reaches 1,360 GB. Convert this forecast to peak provisioned limits with measured overhead and growth reserve. Repeat section 39 for the resulting per-node placement. Recalculate the hot footprint independently.
 
 ------------------------------------------------------------------------
 
@@ -792,19 +613,7 @@ forecasted exhaustion
 
 ## 43. Monitor
 
-Track relevant supported metrics for:
-
-``` text
-used capacity
-read IOPS
-write IOPS
-throughput
-latency
-queueing
-errors
-```
-
-using infrastructure and Redis Enterprise telemetry.
+Collect synchronized database, shard, node and device measurements. At the database and shard levels, capture RAM hit ratio, used RAM, used flash and operation latency. At the node level, track free flash and memory reserve. From device telemetry, collect read/write IOPS, bytes/s, queue depth, latency percentiles, errors and wear. Record metric units, collection interval and whether replicas are included.
 
 ------------------------------------------------------------------------
 
@@ -830,10 +639,7 @@ Do not assume Redis CPU is always the bottleneck.
 
 ## 45. Symptoms
 
-Track Redis Enterprise memory metrics and product-specific tiering
-indicators.
-
-Avoid relying on host free-memory alone.
+RAM hit ratio describes the share of requests served from RAM. Values in RAM describes object residency. For example, 10% of values can account for 90% of requests. Compare both measures at the same scope. Redis Software’s Used RAM metric includes replication when enabled. For Auto Tiering, rising RAM overhead with very few values resident can indicate key-name pressure.
 
 ------------------------------------------------------------------------
 
@@ -958,6 +764,8 @@ shard skew
 
 Scale the constrained resource rather than guessing.
 
+If CPU and flash capacity allow, test a higher RAM share when misses dominate latency. Add shards or nodes when throughput, placement or CPU constrain growth. Lowering the RAM share can accommodate more data while increasing P99. Recheck working-set shifts, peak limits and N-1 after the change.
+
 ------------------------------------------------------------------------
 
 # Part 51 --- N-1 Capacity
@@ -980,20 +788,7 @@ Include both RAM and flash.
 
 ## 54. Nonproduction
 
-Run representative peak workload.
-
-Remove approved capacity according to test procedure.
-
-Measure:
-
-``` text
-P99
-errors
-RAM
-flash I/O
-CPU
-recovery
-```
+In an approved nonproduction drill, confirm quorum, replica separation, device health and a tested restoration procedure. Map the worst credible single failure and verify the projected post-failure resources before starting. Use the supported platform procedure for that failure only. Record errors, reconnects, P99, RAM, flash, CPU and network through promotion and resynchronization. Restore capacity, confirm replica health and validate known keys before declaring recovery.
 
 ------------------------------------------------------------------------
 
@@ -1112,23 +907,17 @@ Persistence operations may interact with system resources.
 
 Include persistence behavior in production-like benchmarks.
 
+For legacy Auto Tiering, account for persistence activity on both primary and replica when configured. Review the Redis Software replication guidance for sequential synchronization during recovery. Bound concurrent rebuilds to available memory and I/O. Verify a restore in a separate compatible database before accepting the backup policy.
+
 ------------------------------------------------------------------------
 
 # Part 61 --- Query/Search Workloads
 
 ## 63. Advanced Capabilities
 
-If tiered data also uses:
+Check the [Flex feature matrix](https://redis.io/docs/latest/operate/rs/flex/plan/) before planning a combined workload. It lists standard data types, JSON and probabilistic structures as supported. Active-Active and time series are excluded. Redis Search on Flex is documented as a preview. Treat preview eligibility and production approval as separate decisions.
 
-``` text
-Search
-JSON
-Vector Search
-```
-
-qualify the combined workload.
-
-Do not extrapolate from simple `GET` benchmarks.
+The [Search on Flex guide](https://redis.io/docs/latest/operate/rs/flex/search/) specifies Redis Software 8.2.6 or later, Redis database 8.8 or later and a new Flex database with Search enabled at creation. It cannot be toggled on an existing database. The guide calls for a RAM share of at least 20%. Recheck the exact release before use. The preview restricts import and Replica Of sources to Flex databases and excludes cold restart for flash-resident keys. Require replication and a verified recovery design.
 
 ------------------------------------------------------------------------
 
@@ -1136,12 +925,7 @@ Do not extrapolate from simple `GET` benchmarks.
 
 ## 64. Capacity
 
-Vector indexes can be memory-intensive.
-
-Validate the exact product architecture/support for combining vector
-workloads with tiering.
-
-Measure actual memory and latency.
+The documented Search on Flex preview supports HNSW with FLOAT32 or FLOAT16. Specify `M`, `EF_CONSTRUCTION`, `EF_RUNTIME` and `RERANK` explicitly. FLAT and SVS-VAMANA are unsupported there. Keep the [Chapter 57](57-redis-enterprise-vector-search-embeddings-semantic-retrieval-engineering.md) exact reference on a separate in-memory target. Compare identical authorized queries and snapshots. Include index RAM use, flash I/O, build time, recall and P99 in the result.
 
 ------------------------------------------------------------------------
 
@@ -1213,16 +997,7 @@ Record each phase separately.
 
 ## 69. Procedure
 
-After an approved reset/restart/recovery state, run representative
-traffic.
-
-Measure time until:
-
-``` text
-P99 stabilizes
-working set stabilizes
-device I/O stabilizes
-```
+Begin from a supported recovery or initialization state. Exclude unsupported cold restart paths, particularly the Search preview restriction in section 63. Use the same bounded trace and report time until P99, RAM hit ratio and device activity stabilize for the agreed observation window. Check application correctness throughout.
 
 ------------------------------------------------------------------------
 
@@ -1280,6 +1055,8 @@ device queueing unsafe
 replication unhealthy
 ```
 
+Assign numeric limits, a maximum run duration, a sampling window and a stop owner. Stop immediately on unexpected eviction, failed correctness checks, device errors or unexpected replication loss. Halt load and fault injection, restore topology and verify the baseline. Do not increase traffic to find saturation after a stop condition.
+
 ------------------------------------------------------------------------
 
 # Part 71 --- SLO
@@ -1303,16 +1080,15 @@ Capacity alerts support the SLO but are not the SLO itself.
 
 ## 74. Example
 
-  ----------------------------------------------------------------------------------
-  Test        Working   Read/Write       P99     Ops/s     Flash     Flash       RAM
-                  Set                                       IOPS   Latency 
-  --------- --------- ------------ --------- --------- --------- --------- ---------
-  hot                                                                      
+Illustrative results only. Assume 20,000 offered reads/s and a 10 ms P99 ceiling in every one-minute window. The table shows the worst window for each test.
 
-  uniform                                                                  
+| Access pattern | RAM hit ratio | P99 ms | Successful reads/s | Read IOPS | Device P99 ms | Latency decision |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| Stable hot set | 95% | 4 | 20,000 | 1,200 | 1.1 | Pass |
+| Uniform | 24% | 18 | 20,000 | 16,000 | 6.0 | Fail |
+| Shifted hot set | 62% | 13 | 20,000 | 8,100 | 4.2 | Fail |
 
-  shifted                                                                  
-  ----------------------------------------------------------------------------------
+The same throughput hides two latency failures. If the shifted workload is required, repeat with more RAM or a different layout before approval. Report timing, errors and recovery intervals alongside this table.
 
 ------------------------------------------------------------------------
 
@@ -1374,9 +1150,7 @@ Measure flash throughput and response latency.
 
 ## 79. Batch Scan
 
-Run a bounded scan/read job against synthetic data.
-
-Observe impact on normal application traffic.
+Use a rate-limited manifest of synthetic IDs. Compare a key enumeration phase with a separate bounded value-read phase. Listing keys alone does not reproduce the cost of fetching their values. Stop at the section 72 limits.
 
 ------------------------------------------------------------------------
 
@@ -1444,18 +1218,18 @@ Measure performance impact.
 
 ## 86. Common Problems
 
-  Symptom                   Investigate
-  ------------------------- ---------------------------------------------
-  P99 suddenly high         working-set shift, flash latency, CPU
-  average OK/P99 bad        cold reads, device tail latency
-  flash IOPS high           active set, scans, tenant skew
-  flash latency high        device saturation, queueing
-  RAM pressure              working set, metadata, shard placement
-  one node slow             shard skew, device health
-  batch hurts API           scan workload, working-set disruption
-  failover misses SLO       N-1 capacity, recovery load
-  rebalance hurts traffic   network/I/O/headroom
-  cost high                 RAM ratio, dataset growth, architecture fit
+| Symptom | Investigate |
+| --- | --- |
+| P99 suddenly high | working-set shift, flash latency, CPU |
+| average OK/P99 bad | cold reads, device tail latency |
+| flash IOPS high | active set, scans, tenant skew |
+| flash latency high | device saturation, queueing |
+| RAM pressure | working set, metadata, shard placement |
+| one node slow | shard skew, device health |
+| batch hurts API | scan workload, working-set disruption |
+| failover misses SLO | N-1 capacity, recovery load |
+| rebalance hurts traffic | network/I/O/headroom |
+| cost high | RAM ratio, dataset growth, architecture fit |
 
 ------------------------------------------------------------------------
 
@@ -1670,58 +1444,58 @@ Errors:
 
 ## 98. Architecture
 
--   [ ] Auto Tiering use case justified;
--   [ ] workload suitability reviewed;
--   [ ] working set measured;
--   [ ] access distribution measured;
--   [ ] unsupported OS-swap design avoided;
+-   [ ] Auto Tiering use case justified.
+-   [ ] workload suitability reviewed.
+-   [ ] working set measured.
+-   [ ] access distribution measured.
+-   [ ] unsupported OS-swap design avoided.
 -   [ ] product/version support verified.
 
 ## 99. Capacity
 
--   [ ] logical dataset measured;
--   [ ] RAM requirement sized using supported guidance;
--   [ ] flash requirement sized;
--   [ ] replication included;
--   [ ] growth forecasted;
--   [ ] working-set growth forecasted;
--   [ ] maintenance/rebalance headroom included;
+-   [ ] logical dataset measured.
+-   [ ] RAM requirement sized using supported guidance.
+-   [ ] flash requirement sized.
+-   [ ] replication included.
+-   [ ] growth forecasted.
+-   [ ] working-set growth forecasted.
+-   [ ] maintenance/rebalance headroom included.
 -   [ ] N-1 validated.
 
 ## 100. Flash
 
--   [ ] storage class supported;
--   [ ] IOPS qualified;
--   [ ] throughput qualified;
--   [ ] P95/P99 latency qualified;
--   [ ] endurance reviewed;
--   [ ] device monitoring enabled;
+-   [ ] storage class supported.
+-   [ ] IOPS qualified.
+-   [ ] throughput qualified.
+-   [ ] P95/P99 latency qualified.
+-   [ ] endurance reviewed.
+-   [ ] device monitoring enabled.
 -   [ ] failure procedure documented.
 
 ## 101. Performance
 
--   [ ] all-memory/reference baseline captured where practical;
--   [ ] tiered baseline captured;
--   [ ] hot-set test completed;
--   [ ] uniform-access test completed;
--   [ ] working-set-shift test completed;
--   [ ] cold/warm access compared;
--   [ ] value-size test completed;
--   [ ] read/write mixes tested;
--   [ ] batch workload tested;
+-   [ ] all-memory/reference baseline captured where practical.
+-   [ ] tiered baseline captured.
+-   [ ] hot-set test completed.
+-   [ ] uniform-access test completed.
+-   [ ] working-set-shift test completed.
+-   [ ] cold/warm access compared.
+-   [ ] value-size test completed.
+-   [ ] read/write mixes tested.
+-   [ ] batch workload tested.
 -   [ ] soak/burst tests completed.
 
 ## 102. Resilience / Operations
 
--   [ ] persistence interaction tested;
--   [ ] backup impact tested;
--   [ ] failover tested;
--   [ ] N-1 tested;
--   [ ] recovery measured;
--   [ ] rebalance tested;
--   [ ] maintenance runbook reviewed;
--   [ ] scale runbook reviewed;
--   [ ] ten failure scenarios completed;
+-   [ ] persistence interaction tested.
+-   [ ] backup impact tested.
+-   [ ] failover tested.
+-   [ ] N-1 tested.
+-   [ ] recovery measured.
+-   [ ] rebalance tested.
+-   [ ] maintenance runbook reviewed.
+-   [ ] scale runbook reviewed.
+-   [ ] ten failure scenarios completed.
 -   [ ] eight runbooks reviewed.
 
 ------------------------------------------------------------------------
@@ -1802,41 +1576,9 @@ Errors:
 
 # 105. Cleanup
 
-Auto Tiering labs may involve infrastructure-level changes.
+Stop load and scheduled batch jobs. Remove fault simulations through the approved procedure and restore the original node and shard layout. Verify cluster health, redundancy and storage health. Reconfirm the lab database ID and exclusive ownership. Remove only unchanged synthetic objects from the creation manifest, using bounded individual `UNLINK` operations where supported. Stop on unexpected replies. Monitor pending reclamation and device activity before comparing capacity with the baseline.
 
-Restore the nonproduction environment to its approved baseline.
-
-Remove only confirmed synthetic lab keys:
-
-``` bash
-redis-cli --scan --pattern 'tutorial:chapter60:*'
-```
-
-Review and remove disposable keys with `UNLINK`.
-
-Remove temporary:
-
-``` text
-load generators
-failure simulations
-temporary dashboards
-temporary alerts
-synthetic batch jobs
-temporary storage test resources
-```
-
-Verify:
-
-``` text
-cluster healthy
-replication healthy
-node capacity restored
-device health normal
-P99 returned to baseline
-```
-
-Never use `FLUSHDB` or `FLUSHALL` against a shared or production
-database.
+Verify ordinary reads, P99, replication and device latency after cleanup. Remove temporary credentials, alerts, dashboards and test resources once the owner confirms recovery. Preserve sanitized run evidence.
 
 ------------------------------------------------------------------------
 
@@ -1878,32 +1620,26 @@ database.
 
 # 107. References
 
-Validate product naming, supported architectures, RAM/flash ratios,
-storage requirements, persistence behavior, metrics, and operational
-procedures against the exact deployed Redis/Redis Enterprise version and
-current official Redis documentation.
+Confirm the exact cluster and database release before using these references.
 
-Recommended documentation areas:
-
--   Redis Enterprise Auto Tiering
--   Redis on Flash / historical terminology where applicable
--   Redis Enterprise hardware requirements
--   Redis Enterprise storage requirements
--   Redis Enterprise sizing
--   Redis Enterprise memory architecture
--   Redis Enterprise high availability
--   Redis Enterprise persistence
--   Redis Enterprise backup/restore
--   Redis Enterprise cluster scaling and rebalancing
--   Redis Enterprise observability
--   cloud-provider storage performance documentation
+- [Flex architecture and implementation comparison](https://redis.io/docs/latest/operate/rs/flex/)
+- [Flex and Auto Tiering](https://redis.io/docs/latest/operate/rs/databases/flash/)
+- [Flex deployment planning](https://redis.io/docs/latest/operate/rs/flex/plan/)
+- [Database memory limits](https://redis.io/docs/latest/operate/rs/databases/memory-performance/memory-limit/)
+- [Tiering metrics](https://redis.io/docs/latest/operate/rs/references/metrics/auto-tiering/)
+- [Search on Flex preview](https://redis.io/docs/latest/operate/rs/flex/search/)
+- [Benchmarking Auto Tiering](https://redis.io/docs/latest/operate/rs/references/memtier-benchmark/)
+- [Hardware requirements](https://redis.io/docs/latest/operate/rs/installing-upgrading/install/plan-deployment/hardware-requirements/)
+- [Scaling Flex](https://redis.io/docs/latest/operate/rs/flex/scale/)
+- [Replication](https://redis.io/docs/latest/operate/rs/databases/durability-ha/replication/)
+- [Persistence](https://redis.io/docs/latest/operate/rs/databases/configure/database-persistence/)
+- [Backups](https://redis.io/docs/latest/operate/rs/databases/import-export/schedule-backups/)
 
 ------------------------------------------------------------------------
 
 # Next Chapter
 
-**Chapter 61 --- Redis Enterprise Kubernetes Operator Architecture &
-Reconciliation**
+[Chapter 61 — Redis Enterprise Kubernetes Operator Architecture & Reconciliation](61-redis-enterprise-kubernetes-operator-architecture-reconciliation.md)
 
 Chapter 61 will begin Part 11 and cover the Redis Enterprise Kubernetes
 Operator control loop, CRDs, REC/REDB resource relationships,
