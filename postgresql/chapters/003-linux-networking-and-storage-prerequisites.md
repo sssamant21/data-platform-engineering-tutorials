@@ -241,6 +241,8 @@ Complete the [readiness lab](../labs/003-linux-network-storage-readiness-lab.md)
 
 ## 10. Official references
 
+- [PostgreSQL password-file permissions and selection](https://www.postgresql.org/docs/18/libpq-pgpass.html)
+
 - [PostgreSQL 18 kernel resources](https://www.postgresql.org/docs/18/kernel-resources.html)
 - [Connections and authentication settings](https://www.postgresql.org/docs/18/runtime-config-connection.html)
 - [Cluster creation and ownership](https://www.postgresql.org/docs/18/creating-cluster.html)

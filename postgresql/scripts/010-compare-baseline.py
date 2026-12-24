@@ -85,6 +85,9 @@ def validate_setting(row):
             raise ValueError(f"{name}: unexpected unit")
         if name in {"shared_buffers", "work_mem"} and not row["unit"]:
             raise ValueError(f"{name}: missing normalized unit")
+        expected_unit = {"shared_buffers": "8kB", "work_mem": "kB"}.get(name)
+        if expected_unit and row["unit"] != expected_unit:
+            raise ValueError(f"{name}: unexpected normalized unit for Chapter 004")
     elif row["unit"]:
         raise ValueError(f"{name}: unexpected unit")
     if name in {"fsync", "full_page_writes"} and row["setting"] not in {"on", "off"}:

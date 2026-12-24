@@ -96,14 +96,15 @@ INSERT INTO chapter002_lab.chapter002_wal_demo
 SELECT n, repeat('x',100)
 FROM generate_series(1,1000) AS n;
 SELECT count(*) AS rows_loaded FROM chapter002_lab.chapter002_wal_demo;
-SELECT pg_current_wal_insert_lsn() AS after_lsn,
-       pg_wal_lsn_diff(pg_current_wal_insert_lsn(), :'before_lsn'::pg_lsn)
+SELECT pg_current_wal_insert_lsn() AS after_lsn \gset
+SELECT :'after_lsn'::pg_lsn AS after_lsn,
+       pg_wal_lsn_diff(:'after_lsn'::pg_lsn, :'before_lsn'::pg_lsn)
        AS instance_wal_position_delta_bytes;
 SELECT pg_relation_filepath('chapter002_lab.chapter002_wal_demo'::regclass),
        pg_size_pretty(pg_total_relation_size('chapter002_lab.chapter002_wal_demo'::regclass));
 ~~~
 
-Expected: 1,000 rows and a positive WAL insertion-position delta. If a statement fails, stop; autocommit means an earlier CREATE or INSERT may already have committed. Do not assume a later failure undoes earlier statements. The exact delta varies. It measures instance-wide WAL movement between observations, including other sessions and background activity, not just these rows. It is not the on-disk size of retained WAL and does not establish replica replay progress.
+Expected: 1,000 rows and a positive WAL insertion-position delta. If a statement fails, stop; autocommit means an earlier CREATE or INSERT may already have committed. Do not assume a later failure undoes earlier statements. The displayed ending LSN and the subtraction use the same captured value. Two separate calls can observe different positions on a busy server. The exact delta varies. It measures instance-wide WAL movement between observations, including other sessions and background activity, not just these rows. It is not the on-disk size of retained WAL and does not establish replica replay progress.
 
 No CHECKPOINT, WAL switch, stats reset or durability-setting changes are needed.
 

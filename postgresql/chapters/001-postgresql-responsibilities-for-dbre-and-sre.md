@@ -98,6 +98,11 @@ Do not put passwords into command-line URLs or evidence files. Use an approved c
 Example Bash setup:
 
 ~~~bash
+# Use a fresh dedicated Bash shell. Stop on inherited routing overrides.
+if [[ -n "${PGHOSTADDR:-}${PGSERVICE:-}${PGOPTIONS:-}" ]]; then
+  echo 'Review the inherited connection settings before proceeding.' >&2
+  exit 1
+fi
 export PGHOST=127.0.0.1
 export PGPORT=5432
 export PGDATABASE=postgres
@@ -111,7 +116,7 @@ psql -X -v ON_ERROR_STOP=1 -c "SELECT current_database(), session_user, current_
 
 `session_user` normally identifies the role that initiated the session; `current_user` is the effective role used for privilege checks and can change after SET ROLE. Record both; neither replaces the approved endpoint and environment inventory.
 
-Replace the role and endpoint. An already provisioned disposable instance is required; these commands do not install a server.
+Use a dedicated lab shell and review the entire block before running it. Replace the role and endpoint. When both host and hostaddr are present, libpq uses the address for the network connection. A service profile can supply additional defaults. Use the approved connection procedure if these settings are required. An already provisioned disposable instance is required; these commands do not install a server.
 
 pg_isready reports whether an endpoint accepts connection attempts. Its success does not demonstrate that the supplied login is valid or that an application transaction succeeds. An authenticated SQL connection and a representative operation are separate checks.
 
@@ -127,7 +132,7 @@ psql -X -v ON_ERROR_STOP=1   -f postgresql/scripts/001-first-response-snapshot.s
 |---|---|---|
 | pg_is_in_recovery() = true | The instance is in recovery, commonly a physical standby | That replay is current or promotion is safe |
 | pg_is_in_recovery() = false | The instance is not in recovery | That clients reach the intended primary or all writes are allowed |
-| transaction_read_only = on | The current transaction/session is read-only | The full topology or the application role's permissions |
+| probe_transaction_read_only = on | The diagnostic transaction requested read-only mode | The normal session default or application write permissions |
 | Client backend count | Current direct client sessions on this instance | Active business users or effective pool demand |
 | wait_event_type = Lock | A backend is waiting on a lock-related event | The owner and business impact without further investigation |
 | Recent server start time | The current instance started recently | Why it restarted or whether a failover happened |
@@ -173,7 +178,7 @@ Use “unknown — owner and due date” where evidence is missing. Do not repor
 
 **Verification:** confirm that the diagnostic connection closes and that persistent configuration was not changed. Validate the service through its actual client path.
 
-This chapter's SQL only reads metadata and changes session-local diagnostic settings (timeouts and catalog search path). Closing the session restores those session settings; no persistent rollback is required. Production mitigations such as cancellation, role changes, restart or failover require the corresponding later runbook.
+The snapshot opens its own read-only transaction and caps diagnostic timeouts without increasing a shorter active limit. Use a fresh psql process. The local settings expire at transaction end. The reported probe read-only flag describes this transaction. It cannot establish whether an application can write. Production mitigations such as cancellation, role changes, restart or failover require the corresponding later runbook.
 
 ## 10. Monitoring and alert ownership
 
@@ -196,7 +201,7 @@ Each alert needs a responding owner, urgency, measurement window and runbook. Ch
 | psql connects to the wrong database | Implicit/default connection values | Explicit PGDATABASE and current_database() |
 | Monitoring fields are null | Restricted visibility or no applicable value | Role membership and documented view semantics |
 | Connection times out | Routing, network, endpoint or server admission | Resolve endpoint and check authorized network path |
-| Read-only session reported | Standby or session/database/role configuration | Recovery state and transaction_read_only |
+| Unexpected read-only application transaction | Recovery or a session, database or role setting | Inspect the affected application connection independently of the read-only probe |
 | No replication rows | No attached sender on that instance or wrong node | Topology record; do not conclude replication is healthy |
 | High idle connection count | Pool behavior or oversized client concurrency | Pool settings and per-service connection ownership |
 | Counters differ between samples unexpectedly | Reset, restart or measurement mismatch | stats_reset, server start time and sample interval |
@@ -210,6 +215,10 @@ You pass when another engineer can identify the target, interpret the snapshot, 
 
 
 ## 13. Official references
+
+- [Connection parameter precedence and host addresses](https://www.postgresql.org/docs/18/libpq-connect.html)
+- [Client environment defaults](https://www.postgresql.org/docs/18/libpq-envars.html)
+- [Read-only transaction behavior](https://www.postgresql.org/docs/18/sql-set-transaction.html)
 
 - [PostgreSQL 18 monitoring and statistics](https://www.postgresql.org/docs/18/monitoring-stats.html)
 - [PostgreSQL 18 predefined roles](https://www.postgresql.org/docs/18/predefined-roles.html)

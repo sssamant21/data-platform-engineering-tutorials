@@ -96,7 +96,7 @@ An unapplied entry may be superseded, invalid or otherwise not applicable. Read 
 
 A syntax error or unknown parameter can prevent the configuration file set from being applied; a bad individual value can leave only that setting unapplied. A valid change to a postmaster-context setting can also appear as unapplied with an error because it cannot take effect until restart. Do not treat every non-null error as a syntax error, or every `pending_restart` as permission to restart. For the lab's one planned `shared_buffers` change, correlate the exact file value, context, old running value, pending flag, startup configuration parse and logs; stop for any unrelated or unexplained error.
 
-The view is privileged by default. Use an authorized administrative connection for file diagnostics; do not give monitoring users broad privileges simply to avoid an access error.
+The view is privileged by default. The standard Chapter 004 observer can inspect settings through pg_monitor but cannot query pg_file_settings. An access error leaves file intent unknown. Use an authorized administrative connection for file diagnostics; do not give monitoring users broad privileges simply to avoid an access error.
 
 ## 6. ALTER SYSTEM versus session defaults
 

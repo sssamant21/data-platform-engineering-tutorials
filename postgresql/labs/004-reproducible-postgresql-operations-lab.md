@@ -4,7 +4,7 @@
 
 ## Objective and prerequisites
 
-Create a primary and two physical streaming standbys on an isolated Linux host. Use Bash, Python 3, Linux util-linux/coreutils (`flock`, `realpath`, `stat`, `readlink`) and PostgreSQL 18 postgres, initdb, pg_ctl, psql and pg_basebackup binaries. Record the exact versions. Run as a non-root lab OS user.
+Create a primary and two physical streaming standbys on an isolated Linux host. Use Bash, Python 3, Linux util-linux/coreutils (`flock`, `realpath`, `stat`, `readlink`) and PostgreSQL 18 postgres, initdb, pg_ctl, psql and pg_basebackup binaries. Record the exact versions. Run as a non-root lab OS user. The host must permit both loopback TCP and creation of Unix-domain sockets in the private lab directory. If socket creation fails, stop and inspect the host policy. Do not expose the cluster on a public interface.
 
 The script uses loopback ports 55432–55434 and a unique private directory under /tmp. Existing system PostgreSQL services are not altered. Do not run this script against production or expose its listeners remotely.
 

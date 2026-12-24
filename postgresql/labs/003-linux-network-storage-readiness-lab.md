@@ -65,17 +65,27 @@ Record each layer separately: resolution, listener/reachability, authentication 
 
 ## 4. Deliberate client-configuration mismatch
 
-This optional exercise changes only one client attempt. On the disposable Linux lab client, run `ss -H -ltn 'sport = :1'` first. Proceed only if it succeeds and returns no listeners; otherwise skip this exercise and record why. The subshell removes inherited host-address and service-profile overrides so the deliberate probe stays on loopback. It also avoids supplying a password or password-file credential to the intentionally invalid endpoint. It does not modify the shell's original configuration or any server setting.
+This optional exercise changes only one client attempt. On the disposable Linux lab client, first check for a listener on port 1. Skip the exercise if the check fails, reports any warning or lists a listener. Some restricted hosts print a netlink permission warning even when ss exits with status zero. The subshell removes inherited host-address and service-profile overrides so the deliberate probe stays on loopback. It also avoids supplying a password or password-file credential to the intentionally invalid endpoint. It does not modify the shell's original configuration or any server setting.
 
 ~~~bash
 (
+  listeners=$(ss -H -ltn 'sport = :1' 2>&1) || { echo 'SKIP: listener check failed' >&2; exit 3; }
+  if [[ -n "$listeners" ]]; then
+    echo 'SKIP: listener present or inspection incomplete' >&2
+    exit 3
+  fi
   unset PGHOSTADDR PGSERVICE PGSERVICEFILE PGPASSWORD
-  PGPASSFILE=/dev/null pg_isready -h 127.0.0.1 -p 1 -d postgres -U chapter003_probe -t 2
-  printf 'Readiness exit code: %s\n' "$?"
+  umask 077
+  empty_pass=$(mktemp) || exit 1
+  trap 'rm -f -- "$empty_pass"' EXIT
+  rc=0
+  PGPASSFILE="$empty_pass" pg_isready -h 127.0.0.1 -p 1 -d postgres -U chapter003_probe -t 2 || rc=$?
+  printf 'Readiness exit code: %s\n' "$rc"
+  test "$rc" -eq 2
 )
 ~~~
 
-Expected on the selected lab client: no response and exit status 2. Exit 3 means no attempt was made, not an expected connectivity failure. If a listener appears, stop and record it; do not classify it as a database failure or modify it.
+Expected on the selected lab client: no response and exit status 2. The wrapper exits 3 before probing when inspection is inconclusive. If pg_isready itself reports 3, no valid attempt was made. Neither qualifies as a successful negative test. If a listener appears, stop and record it; do not classify it as a database failure or modify it.
 
 Run the correct endpoint probe again:
 

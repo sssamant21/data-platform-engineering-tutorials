@@ -105,6 +105,8 @@ If setup fails during bootstrap, protected temporary password/SQL files can rema
 
 pg_basebackup takes a physical copy over the replication protocol. The lab uses -X stream so required WAL is included, and -R to create standby.signal and connection configuration.
 
+Each of the two sequential backups requests a checkpoint. The default spread mode can make setup appear idle before copying starts. Inspect the primary log and backup progress before diagnosing a stall. The verification polling budget starts only after both backups and standby starts.
+
 Streaming the backup needs more than one WAL sender connection. The configured sender capacity supports the small sequential bootstrap plus connected standbys.
 
 The lab uses asynchronous replication. Local synchronous_commit=on does not by itself require remote acknowledgement because no synchronous standby policy is set.

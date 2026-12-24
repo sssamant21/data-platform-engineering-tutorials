@@ -2,6 +2,8 @@
 
 [Course index](README.md) · [Validation tracker](PROGRESS.md)
 
+[Deeper section review and test evidence for Chapters 001–010](REVIEW-001-010.md)
+
 ## Scope
 
 This review covers one selected technical claim in each of the 100 chapters against the linked primary source. It started from the published revision `23cb31d`. Each row records the supported interpretation after corrections. The review also checked named PostgreSQL functions, catalogs and views for gaps in chapter references. A name match helps locate a source but does not prove an entire procedure.

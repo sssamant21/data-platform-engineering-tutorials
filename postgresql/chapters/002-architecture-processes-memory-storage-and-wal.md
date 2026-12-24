@@ -135,7 +135,7 @@ Use an approved observer with CONNECT and suitable monitoring privileges; pg_mon
 
 Expected output includes instance identity (session and effective role), backend groups, settings with units, current-database counters, WAL counters and checkpoint counters. For auxiliary processes, activity state can be inapplicable; for other sessions, it may be hidden. Treat the `unknown` group accordingly.
 
-WAL and checkpoint statistics are cumulative. Read them with stats_reset and elapsed time. A high lifetime count is not automatically an incident. In PostgreSQL 18, `num_timed` and `num_requested` include skipped checkpoints; use `num_done` for completed checkpoints. Inspect `restartpoints_done` separately on a standby. Checkpoint/restartpoint write and sync counters are cumulative time in milliseconds, not per-operation latency. Compare deltas over matching observation windows and verify `stats_reset` has not changed. Live statistics can lag updates, and observations inside a long transaction can reuse snapshots. Use fresh autocommit queries.
+Use a fresh psql process for each snapshot. The script starts a read-only transaction and applies local timeout caps, retaining stricter positive limits. WAL and checkpoint statistics are cumulative. Read them with stats_reset and elapsed time. A high lifetime count is not automatically an incident. In PostgreSQL 18, `num_timed` and `num_requested` include skipped checkpoints; use `num_done` for completed checkpoints. Inspect `restartpoints_done` separately on a standby. Checkpoint/restartpoint write and sync counters are cumulative time in milliseconds, not per-operation latency. Compare deltas over matching observation windows and verify `stats_reset` has not changed. Live statistics can lag updates, and observations inside a long transaction can reuse snapshots. Use fresh autocommit queries.
 
 PostgreSQL 18 exposes pg_stat_checkpointer separately; it was introduced in PostgreSQL 17, and the PostgreSQL 18 view includes num_done and slru_written. Older major versions have different view layouts. The included snapshot is specifically for PostgreSQL 18. Managed services may restrict settings, host access or available extensions. Use the deployed version's documentation when applying this model to production.
 
@@ -152,6 +152,9 @@ Pass the linked lab by identifying backend behavior, memory settings and logical
 
 
 ## 10. Official references
+
+- [PostgreSQL 18 diagnostic timeouts](https://www.postgresql.org/docs/18/runtime-config-client.html)
+- [Read-only transactions](https://www.postgresql.org/docs/18/sql-set-transaction.html)
 
 - [Architecture](https://www.postgresql.org/docs/18/tutorial-arch.html)
 - [Resource consumption](https://www.postgresql.org/docs/18/runtime-config-resource.html)
