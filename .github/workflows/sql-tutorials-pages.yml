@@ -1,4 +1,4 @@
-name: SQL and PostgreSQL Enterprise Tutorials website
+name: Data Platform Engineering Tutorials website
 on:
   workflow_dispatch:
   push:
@@ -8,6 +8,7 @@ on:
       - 'postgresql/postgresql-dbre-sre-enterprise-learning-path/**'
       - 'mongodb-enterprise/**'
       - 'snowflake/**'
+      - 'redis-enterprise/**'
       - '.github/workflows/sql-tutorials-pages.yml'
 permissions:
   contents: read
@@ -189,7 +190,15 @@ jobs:
           test -f website-build/sql-tutorials/index.html
           test -f website-build/postgresql-enterprise/index.html
           test -f website-build/mongodb-enterprise/index.html
-          printf '%s\\n' '<!doctype html><meta charset="utf-8"><title>Data Platform Engineering Tutorials</title><h1>Data Platform Engineering Tutorials</h1><p><a href="sql-tutorials/">SQL Engineering tutorials</a></p><p><a href="postgresql-enterprise/">PostgreSQL Enterprise DBRE/SRE learning path</a></p><p><a href="mongodb-enterprise/">MongoDB Enterprise 8.0 DBRE/SRE learning path</a></p><p><a href="snowflake/">Snowflake Production Tutorials</a></p>' > website-build/index.html
+          # Build Redis in its own directory and verify every chapter before deployment.
+          python ../redis-enterprise/tools/build_preview.py website-build/redis-enterprise
+          test -f website-build/redis-enterprise/index.html
+          test -f website-build/redis-enterprise/MASTER-LAYOUT/index.html
+          for chapter in ../redis-enterprise/[0-9][0-9]-*.md; do
+            route=$(basename "$chapter" .md)
+            test -s "website-build/redis-enterprise/$route/index.html"
+          done
+          printf '%s\n' '<!doctype html><meta charset="utf-8"><title>Data Platform Engineering Tutorials</title><h1>Data Platform Engineering Tutorials</h1><p><a href="sql-tutorials/">SQL Engineering tutorials</a></p><p><a href="postgresql-enterprise/">PostgreSQL Enterprise DBRE/SRE learning path</a></p><p><a href="mongodb-enterprise/">MongoDB Enterprise 8.0 DBRE/SRE learning path</a></p><p><a href="snowflake/">Snowflake Production Tutorials</a></p><p><a href="redis-enterprise/">Redis Enterprise Production Engineering</a></p>' > website-build/index.html
       - uses: actions/upload-pages-artifact@v3
         with:
           path: sql-tutorials/website-build
