@@ -6,41 +6,73 @@
 
 Use a dedicated disposable PostgreSQL 18 instance. Install matching `pgbench` client tools and secure test credentials. Record CPU, memory, disk, IOPS, network, PostgreSQL version, connection pooler, test host and storage limits. Never run the example stress profile against production.
 
-## 2. Initialize the workload
+Before initialization, fill in the [plan](performance/087-load-test-plan.csv) with approved limits and an owner. Include minimum successful TPS, p95/p99, errors, skipped demand, generator and server CPU, memory, free space, lag, observation periods and recovery deadline. Set an independent process deadline and arrange a second observer with live telemetry. Missing controls block the test. The offline analyzer cannot stop an active run.
+
+## 2. Initialize once
+
+Have the lab administrator provision an empty ch087_lab owned by a dedicated non-superuser ch087_runner. Use a private passfile and a dedicated local instance without forwarding. Verify the port against your lab inventory and ensure space for scale 32, WAL, logs and history. Run in a clean PowerShell process from the repository root. Never reuse an existing database.
 
 ```powershell
-createdb -h localhost -U postgres ch087_lab
-pgbench -h localhost -U postgres -i -s 10 ch087_lab
+$ErrorActionPreference = 'Stop'
+if ($env:PGHOSTADDR -or $env:PGSERVICE) { throw 'Use a clean direct connection' }
+$env:PGCONNECT_TIMEOUT = '5'
+$conn = @('-h','127.0.0.1','-p','5432','-U','ch087_runner')
+$check = @"
+SELECT current_database()='ch087_lab' AND current_user='ch087_runner'
+ AND current_setting('is_superuser')='off' AND NOT pg_is_in_recovery()
+ AND current_setting('server_version_num')::int / 10000 = 18
+ AND NOT EXISTS (SELECT FROM pg_class WHERE relname LIKE 'pgbench%')
+ AND NOT EXISTS (SELECT FROM pg_stat_user_tables);
+"@
+$ok = & psql @conn -X -w -At -d ch087_lab -c $check
+if ($LASTEXITCODE -ne 0 -or $ok -cne 't') { throw 'Refusing initialization' }
+& pgbench @conn -i -s 32 ch087_lab
+if ($LASTEXITCODE -ne 0) { throw 'Initialization failed' }
 ```
 
-Use a test identity with the required permissions. Record dataset size and table/index statistics.
+Initialization can replace benchmark tables. Keep the endpoint exclusive throughout. Disable interactive input in unattended jobs and never log credentials.
 
-## 3. Capture baseline
+## 3. Capture evidence
 
-Run [087 inspection SQL](../labs/sql/087-workload-baseline-inspect.sql) before and after each phase. Save UTC sample timestamps and `stats_reset`. Collect host CPU, memory, disk I/O and application/pgbench latency externally.
+Run [inspection SQL](sql/087-workload-baseline-inspect.sql) before and after each phase in fresh connections. Sample activity and resource usage during the run too. Save UTC times, node identity, resets and role. Discard deltas across restarts, resets, role changes or decreasing counters. Database commits include observer activity. Use pgbench successful transactions for benchmark TPS and compare cluster WAL deltas separately.
 
-## 4. Execute controlled phases
+## 4. Execute one approved phase at a time
 
-Complete [087 load test plan](../labs/performance/087-load-test-plan.csv). Example:
+Start with warmup. For each subsequent approved row set the phase, clients, duration and unique repetition ID from the plan. Keep two threads and the same workload throughout. Store logs on a monitored client volume. Preserve stdout, stderr and actual start and end times separately.
 
 ```powershell
-pgbench -h localhost -U postgres -c 4 -j 2 -T 120 -P 10 -r ch087_lab
-pgbench -h localhost -U postgres -c 8 -j 2 -T 120 -P 10 -r ch087_lab
-pgbench -h localhost -U postgres -c 16 -j 4 -T 120 -P 10 -r ch087_lab
+$phase = 'warmup'
+$clients = 2
+$seconds = 60
+$run = "ch087-$phase-r1"
+if (Test-Path $run) { throw 'Choose a fresh run ID' }
+New-Item -ItemType Directory -Path $run | Out-Null
+Push-Location $run
+try {
+    & pgbench @conn -n -c $clients -j 2 -T $seconds -P 10 -r -l --log-prefix=txn ch087_lab
+    if ($LASTEXITCODE -ne 0) { throw 'Run incomplete. Stop escalation.' }
+} finally {
+    Pop-Location
+}
+python postgresql/labs/performance/latency_087.py $run
+if ($LASTEXITCODE -ne 0) { throw 'Incomplete evidence' }
 ```
 
-Add 32 clients only when prior phases pass and headroom remains. Run a warmup and recovery phase. Stop immediately if the approved disk, latency, error, memory or replication thresholds are breached.
+Here -n skips automatic pre-run vacuum and history truncation. History, cache and dead rows evolve across phases. Restore an identical clean fixture before each independent series and repeat the same warmup. Run at least three series for this exercise and report the spread. Stop increasing load at the first failed gate. Stop the generator immediately on a hard limit or loss of monitoring. Confirm its sessions drain. The duration option alone cannot guarantee a hard deadline.
 
-## 5. Analyze saturation
+## 5. Analyze each run
 
-Compare TPS, average/p95/p99 latency where supported by your measurement tooling, error rate, active backends, waits, WAL generation, temp bytes, host I/O and CPU. `pgbench` summary does not automatically provide every percentile; capture per-transaction latency logs or use a validated load-test telemetry pipeline. Identify the highest phase that passed **all** gates.
+The [analyzer](performance/latency_087.py) expects exactly two raw worker logs from one default-script run with no sampling, aggregation or retries. Run [its tests](performance/test_latency_087.py) with Python 3.10 or newer. It sorts all successful latencies in memory, so budget client RAM or use a validated streaming telemetry pipeline for large runs.
 
-## 6. Recovery and HA tabletop
+- Reconcile successful, failed and skipped counts with the captured summary. Reject an incomplete run even if some logs parse.
+- Pool both workers within one run. For percentile p select the one-based rank ceil(p × successes / 100) and divide microseconds by 1,000 for milliseconds. Never average worker percentiles.
+- Attempt error percentage uses failures divided by successes plus failures. Unserved percentage includes failures and skips over all scheduled outcomes. Report late completions separately against the SLO.
+- In a separate approved arrival-rate experiment add `--rate=100 --latency-limit=200` before the database name only if 100 TPS and 200 ms are safe illustrative settings. The rate covers all clients. Latency includes schedule lag. The limit can skip late starts and does not cancel running SQL. Record schedule lag and skips even when successful p99 looks healthy.
 
-Stop load; verify that connection counts, latency, WAL archive and replication lag return to baseline. Document how backups, autovacuum and failover would change headroom. Do not claim HA acceptance from a single-node lab.
+## 6. Recovery and decision
 
-## 7. Acceptance
+After load stops, check active sessions, WAL archive progress, replica lag, disk and memory against approved ranges before applying the four-client recovery probe. Compare its latency, errors and TPS with the four-client baseline within the declared deadline. After a hard abort require clearance before resuming. If recovery stalls, keep load off, preserve evidence and escalate to the owner.
 
-Complete [087 scorecard](../labs/acceptance/087-workload-capacity-scorecard.csv). Include command line, client host, UTC timestamps, data size, repetitions, results, failures and capacity recommendation. Mark missing real-world traffic representativeness and external metrics NOT VERIFIED.
+Complete the [scorecard](acceptance/087-workload-capacity-scorecard.csv). Exclude warmup and recovery from the ramp ranking. Report the highest repeatable passing level and the first failing gate, or state that saturation was not observed. Mark untested failover, representative traffic and external metrics NOT VERIFIED. A single-node synthetic run cannot establish production readiness.
 
-**Runtime:** pending.
+**Runtime pending.**
