@@ -12,10 +12,14 @@ Perform an enterprise-grade operational readiness review (ORR) for a PostgreSQL 
 
 Define the exact database cluster, application, environment, cloud region, version, data classification, RPO/RTO, SLO, service owner, DBA/DBRE, SRE, security, platform and business approver. Include direct and indirect dependencies: poolers, DNS, IAM, KMS, secrets, storage, monitoring, backups, CDC and upstream/downstream applications.
 
-Use three decision states:
-- **GO:** all mandatory gates pass with current evidence.
-- **CONDITIONAL GO:** only approved noncritical gaps remain with explicit compensating controls and deadlines.
-- **NO-GO:** any mandatory safety, recoverability, security or application SLO gate fails or lacks adequate evidence.
+Use these decisions in order. A mandatory failure or evidence gap always takes precedence.
+
+1. **NO-GO** if any mandatory gate lacks a current independently verified pass, a material risk is unresolved, an exception is invalid or required signoff is missing.
+2. **CONDITIONAL GO** only when all mandatory gates pass and each remaining noncritical finding has an approved compensating control, owner, deadline, expiry and retest plan.
+3. **GO** when all mandatory gates pass, all findings are closed and reviewers sign the decision.
+
+A gate marked NOT VERIFIED records missing proof. A FAIL records a control that did not meet its objective. Both block launch. An expired exception requires a new decision before proceeding.
+
 
 ## 3. Architecture and ownership
 
@@ -43,15 +47,28 @@ Run [095 ORR SQL](../labs/sql/095-enterprise-readiness-preflight.sql) with an ap
 
 Collect timestamped snapshots and use statistics-reset-aware comparisons. A healthy snapshot cannot establish a 30-day availability target.
 
+### Interpret the evidence
+
+- A long-lived pooled connection can be healthy. Compare transaction age with active query age and investigate old idle transactions separately. The report lists up to 20 client sessions, prioritizing open transactions.
+- The ssl setting shows server capability. The TLS query samples current TCP client sessions in this database and excludes the observer. No matching rows means no sample. Confirm client certificate and hostname verification settings, enforcement rules and both sides of a pooler separately. Review restricted visibility before interpreting missing values.
+- The largest 25 tables are a diagnostic sample. Ranking may size every table, so schedule it outside frequent collection on large catalogs. Total relation bytes already include indexes and TOAST.
+- Compare counters only across matching endpoints, roles and reset times. A NULL safe_wal_size can indicate a lost slot or unlimited retention. Check wal_status, configuration and physical disk space. An archiver success does not establish remote WAL continuity.
+
 ## 6. Service level and performance acceptance
 
 Define application SLIs for availability, successful business transactions, p95/p99 latency, error rate and saturation. Verify peak and burst workloads, maintenance overlap, batch ingestion, connection pool limits and resource pressure. Review `pg_stat_statements` if enabled, slow query logs, lock contention, temp files, WAL and storage latency.
 
 Reject average-only capacity assessments. Confirm failure-mode performance with one node/zone unavailable where applicable.
 
+### Worked error budget
+
+Suppose a 30-day request-based SLO requires 99.95% success. With 2,000,000 eligible requests, the budget allows 1,000 failures. At 1,200 failures the service achieves 99.94% and exceeds the budget by 200. Define retries, exclusions and eligible outcomes before collecting data. Under this example's mandatory SLO rule the decision is NO-GO even if current CPU and latency look healthy. A time-based availability objective needs a separate duration calculation.
+
 ## 7. Backup, HA and DR acceptance
 
 Require a recent **successful isolated restore** and tested application recovery. Verify retention, WAL archiving, PITR target, immutable/independent backup copies and decryption access. For HA/DR, prove fencing, one authoritative writer, application routing and measured RPO/RTO. Unexecuted restore or failover tests are **NOT VERIFIED**, not PASS.
+
+Use the [Chapter 094 acceptance project](094-postgresql-multi-region-disaster-recovery-simulation-and-acceptance-project.md) for recovery evidence. Permit a short interval with no writer during fencing. Require at most one authoritative writer throughout and exactly one when service resumes. Measure from disruption to application acceptance. Use the last contiguous verified recovery point and reconcile missing or uncertain business operations. Read-only PITR evidence alone cannot satisfy application write recovery.
 
 ## 8. Security and compliance
 
@@ -71,6 +88,8 @@ Each finding must record:
 
 Prioritize risks by customer impact and recovery difficulty. Never silently waive mandatory security, data-loss or writer-safety gates.
 
+Tie each evidence item to the reviewed deployment revision and a UTC validity interval. Set expiry using the approved control policy before the meeting. Invalidate affected evidence after a material change even if its date is still current. Use an independent reviewer who can inspect the underlying artifacts. A different name in a CSV cannot establish independence.
+
 ## 11. ORR workflow
 
 1. Register service scope, owners, approved SLO/RPO/RTO and architecture.
@@ -89,6 +108,10 @@ Use [Chapter 095 lab](../labs/095-postgresql-enterprise-reliability-and-operatio
 **PASS:** mandatory controls verified by current evidence, owners and independent approval. **Runtime validation pending.**
 
 ## References
+
+- https://www.postgresql.org/docs/18/view-pg-replication-slots.html
+- https://www.postgresql.org/docs/18/libpq-ssl.html
+- https://www.postgresql.org/docs/18/functions-admin.html
 
 - https://www.postgresql.org/docs/18/monitoring-stats.html
 - https://www.postgresql.org/docs/18/continuous-archiving.html

@@ -10,9 +10,22 @@ Select an approved disposable PostgreSQL 18 cluster or an existing environment f
 
 Run [095 preflight SQL](../labs/sql/095-enterprise-readiness-preflight.sql). Supplement with cloud/host CPU, memory, disk, IOPS, connection pool metrics, app p95/p99, backup inventory, isolated restore results, IAM/TLS controls, incident history and IaC configuration.
 
+Run the SQL in a fresh connection for each approved database and endpoint. Record collector permissions, missing fields and the reviewed IaC revision. Compare a normal and a peak interval. Redact identities and use access-controlled evidence references. If the inspection times out, mark the affected checks incomplete and investigate before retrying.
+
 ## 3. Review readiness
 
 Populate [095 readiness scorecard](../labs/acceptance/095-enterprise-readiness-scorecard.csv). Every mandatory gate needs evidence, an owner and a reviewer. Mark untested HA, restore or security controls NOT VERIFIED rather than PASS.
+
+Work on a private copy. Supply an accountable owner and a different independent reviewer for each row. Use explicit UTC timestamps. Collection may equal review time. Expiry must be later than review time. Preserve the gate IDs and mandatory flags.
+
+From the repository root, run the [offline checker](acceptance/check_orr_095.py) and [tests](acceptance/test_orr_095.py) with Python 3.10 or newer.
+
+```bash
+python3 postgresql/labs/acceptance/test_orr_095.py
+python3 postgresql/labs/acceptance/check_orr_095.py postgresql/labs/acceptance/095-enterprise-readiness-scorecard.csv 2026-12-23T12:00:00Z v1
+```
+
+The blank template must exit 1 with 19 blockers. For a review, replace the path, illustrative review time and revision with your actual inputs. A zero exit confirms structural checks only. Verify the evidence, control descriptions, reviewer authority, risk register and signatures manually. Any incomplete or failed run blocks approval.
 
 ## 4. Simulate the ORR meeting
 
@@ -22,12 +35,25 @@ Review capacity pressure, failed backup, replica lag, unbounded WAL slot, certif
 
 For each gap complete [095 risk register](../labs/acceptance/095-enterprise-risk-register.csv), including severity, impact, remediation, deadline, compensating controls and retest.
 
+The supplied RISK-001 is a fictional missing restore test mapped to ORR08. Replace it with actual findings in the working copy. Verify a fresh isolated restore before closing that gap. A planned drill or a manager's exception cannot clear it.
+
 ## 6. Decide
 
 Complete [095 decision record](../labs/acceptance/095-enterprise-readiness-decision-record.md). NO-GO when a mandatory gate fails or lacks evidence. CONDITIONAL GO is only for explicitly approved noncritical risks.
 
+### Meeting exercise
+
+Assume all unmentioned checks have current, independently reviewed evidence.
+
+| Case | Decision | Reason |
+|---|---|---|
+| Backup completed but no isolated restore | NO-GO | ORR08 is unverified |
+| Every row passes the checker but the service changed regions after the drill | NO-GO | Revalidate affected recovery and dependency evidence |
+| A noncritical diagram label is outdated, with approved temporary errata, owner, expiry and retest date | CONDITIONAL GO | Topology and all mandatory controls remain verified |
+| All findings closed, evidence current and required approvals recorded | GO | Preserve the signed decision and schedule review |
+
 ## 7. Acceptance
 
-Obtain independent DBRE, SRE, application and security review. Do not claim production readiness solely from a disposable lab or checklist.
+Obtain independent DBRE, SRE, application, security and business review. Do not claim production readiness solely from a disposable lab or checklist.
 
 **Runtime:** pending.

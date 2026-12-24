@@ -1,2 +1,2 @@
-risk_id,domain,severity,impact,observed_gap,evidence,owner,remediation,compensating_control,due_date,retest_evidence,status
-RISK-001,Backup,High,Potential recovery failure,Isolated restore not yet verified,,,Schedule restore drill,, , ,OPEN
+risk_id,gate_id,domain,severity,impact,observed_gap,evidence,observed_utc,owner,remediation,rollback,compensating_control,due_date,exception_approver,exception_expires_utc,retest_evidence,closure_reviewer,status
+RISK-001,ORR08,Backup,High,Potential recovery failure,Example only - isolated restore unverified,,,,Schedule isolated restore,Hold release,,,,,,,OPEN
