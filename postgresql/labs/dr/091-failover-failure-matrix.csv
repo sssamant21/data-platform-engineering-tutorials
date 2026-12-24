@@ -1,7 +1,14 @@
 scenario,old_primary_fenced,standby_eligible,rpo_approved,expected_decision,writer_uniqueness_verified,observed_result,status,notes
-clean_primary_stop,NOT VERIFIED,NOT VERIFIED,NOT VERIFIED,PROMOTE ONLY AFTER FENCING,NOT VERIFIED,,PENDING,Disposable test only
-network_partition,NO,UNKNOWN,UNKNOWN,STOP,NOT VERIFIED,,PENDING,Unreachable does not mean fenced
-standby_lag,NOT VERIFIED,NO,NO,STOP,NOT VERIFIED,,PENDING,Review backlog and loss
-fencing_api_failure,NO,UNKNOWN,UNKNOWN,STOP,NOT VERIFIED,,PENDING,Escalate
-stale_pooler_route,NOT VERIFIED,NOT VERIFIED,NOT VERIFIED,STOP UNTIL ROUTING VERIFIED,NOT VERIFIED,,PENDING,Check direct access
-former_primary_returns,YES,NOT APPLICABLE,NOT APPLICABLE,QUARANTINE AND REBUILD,NOT VERIFIED,,PENDING,Never resume writes
+clean_primary_stop,UNKNOWN,YES,YES,STOP,NOT VERIFIED,,PENDING,Restart protection unproven
+verified_fence,YES,YES,YES,ELIGIBLE,NOT VERIFIED,,PENDING,All other prerequisites current and sole authority confirmed
+network_partition,UNKNOWN,UNKNOWN,UNKNOWN,STOP,NOT VERIFIED,,PENDING,Unreachable from DR observer
+standby_lag,YES,NO,NO,STOP,NOT VERIFIED,,PENDING,Recovery point beyond policy
+fencing_api_failure,UNKNOWN,UNKNOWN,UNKNOWN,STOP,NOT VERIFIED,,PENDING,No completion evidence
+stale_pooler_route,YES,YES,YES,STOP,NOT VERIFIED,,PENDING,Hold application release and drain stale sessions
+former_primary_returns,UNKNOWN,NOT APPLICABLE,NOT APPLICABLE,QUARANTINE,NOT VERIFIED,,PENDING,Reassert isolation and investigate any writes
+expired_evidence,UNKNOWN,YES,YES,STOP,NOT VERIFIED,,PENDING,Instance replaced after verification
+lost_quorum,YES,YES,YES,STOP,NOT VERIFIED,,PENDING,No exclusive grant
+unknown_loss,YES,YES,UNKNOWN,STOP,NOT VERIFIED,,PENDING,Missing acknowledgment ledger
+promotion_timeout,YES,YES,YES,RECONCILE,NOT VERIFIED,,PENDING,Inspect existing operation without resubmission
+competing_writes,NO,UNKNOWN,UNKNOWN,CONTAIN,NOT VERIFIED,,PENDING,Preserve both histories before selecting authority
+confirmed_leader,YES,YES,YES,VALIDATE,NOT VERIFIED,,PENDING,Check isolated canary before traffic
