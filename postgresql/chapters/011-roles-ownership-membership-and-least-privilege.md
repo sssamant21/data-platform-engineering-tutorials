@@ -2,7 +2,7 @@
 
 **Audience:** DBRE and SRE teams only. **Baseline:** PostgreSQL 18.
 **Duration:** 90–120 minutes with the lab. **Prerequisites:** Chapters 004, 005 and 010.
-**Status:** Authored and reviewed statically; PostgreSQL execution pending.
+**Status** · [Partial PostgreSQL 18.7 test results and remaining checks](../REVIEW-011-020.md)
 
 [Master plan](../MASTER-PLAN.md) · [Previous chapter](010-configuration-drift-and-baseline-acceptance.md) · [Hands-on lab](../labs/011-roles-ownership-membership-least-privilege-lab.md) · [Read-only inventory](../scripts/011-role-access-inspection.sql) · [Runtime checks](../scripts/011-runtime-acceptance.sql) · [Guarded session helper](../scripts/011-role-session.sh)
 

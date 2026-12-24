@@ -3,7 +3,7 @@
 **Audience:** DBRE and SRE teams only. **Baseline:** PostgreSQL 18.
 **Duration:** 90–120 minutes; four lab terminals.
 **Prerequisites:** Chapters 004, 005, 016 and 017.
-**Status:** Authored and statically reviewed; PostgreSQL lock/deadlock execution pending.
+**Status** · [Partial PostgreSQL 18.7 test results and remaining checks](../REVIEW-011-020.md)
 
 [Master plan](../MASTER-PLAN.md) · [Previous chapter](017-isolation-levels-and-application-failure-patterns.md) · [Hands-on lab](../labs/018-locks-blocking-chains-and-deadlocks-lab.md) · [Guarded lab helper](../scripts/018-lock-lab.py) · [Provisioning](../scripts/018-provision-lock-lab.sql) · [Reset](../scripts/018-reset-lock-lab.sql) · [Inspection](../scripts/018-lock-chain-inspection.sql)
 
@@ -126,7 +126,10 @@ For a short, read-only production sample in the current database, select at most
 
 ~~~sql
 BEGIN READ ONLY;
-SET LOCAL statement_timeout='5s';
+-- Cap each statement at five seconds while preserving any tighter limit.
+SELECT pg_catalog.set_config('statement_timeout',
+       LEAST(NULLIF(setting::integer, 0), 5000)::text || 'ms', true)
+FROM pg_catalog.pg_settings WHERE name = 'statement_timeout';
 WITH waiters AS MATERIALIZED (
   SELECT pid, backend_start, usename, application_name, xact_start
   FROM pg_stat_activity
@@ -149,7 +152,7 @@ Monitor blocked-session count, duration, root transaction age, lock timeout/dead
 
 ## 10. Acceptance and references
 
-Pass requires C→B→A observed, root release followed by intermediate release, queued strong-lock convoy, deliberate NOWAIT/SKIP LOCKED behavior, a 40P01 deadlock victim with one valid survivor, and successful consistent-order execution. Actual PostgreSQL execution remains pending.
+Pass requires C→B→A observed, root release followed by intermediate release, queued strong-lock convoy, deliberate NOWAIT/SKIP LOCKED behavior, a 40P01 deadlock victim with one valid survivor, and successful consistent-order execution. Full lab acceptance remains pending.
 
 - [Explicit locking and deadlocks](https://www.postgresql.org/docs/18/explicit-locking.html)
 - [pg_locks](https://www.postgresql.org/docs/18/view-pg-locks.html)

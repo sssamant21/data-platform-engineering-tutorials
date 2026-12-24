@@ -2,7 +2,7 @@
 
 **Audience:** DBRE/SRE. **Baseline:** Chapter 004 PostgreSQL 18 Linux lab.
 **Duration:** 90–120 minutes; four terminals.
-**Runtime execution:** Pending.
+**Status** · [Partial PostgreSQL 18.7 test results and remaining checks](../REVIEW-011-020.md)
 
 [Chapter](../chapters/018-locks-blocking-chains-and-deadlocks.md) · [Setup](004-reproducible-postgresql-operations-lab.md) · [Guarded helper](../scripts/018-lock-lab.py) · [Provisioning](../scripts/018-provision-lock-lab.sql) · [Reset](../scripts/018-reset-lock-lab.sql) · [Inspector](../scripts/018-lock-chain-inspection.sql)
 
@@ -304,7 +304,7 @@ python3 scripts/018-lock-lab.py cleanup
 bash scripts/004-operations-lab.sh verify
 ~~~
 
-Require fixture_removed=1 and original primary/two-standby/probe success. The cleanup transaction acquires a bounded exclusive lock, checks both object owner/token markers and absence of tagged sessions, then drops only the table/schema without CASCADE. No global timeout, password, HBA policy or listener changed. Keep sanitized schedules, PIDs/backend starts, lock edges, exact client SQLSTATEs, private correlated log event and final row outcomes. Runtime execution remains pending.
+Require fixture_removed=1 and original primary/two-standby/probe success. The cleanup transaction acquires a bounded exclusive lock, checks both object owner/token markers and absence of tagged sessions, then drops only the table/schema without CASCADE. No global timeout, password, HBA policy or listener changed. Keep sanitized schedules, PIDs/backend starts, lock edges, exact client SQLSTATEs, private correlated log event and final row outcomes. Full lab acceptance remains pending.
 
 If interrupted or a timeout fires, stop issuing business commands, explicitly roll all actors back and inspect before resetting. Do not add CASCADE or terminate unrelated sessions to force cleanup.
 

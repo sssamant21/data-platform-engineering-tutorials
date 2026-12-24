@@ -1,7 +1,7 @@
 # Lab 020 — Safe Intervention in a Concurrency Incident
 
 Audience: DBRE/SRE. PostgreSQL 18; Chapter 004 disposable primary.
-Status: detailed technical and safety review complete; live execution pending.
+**Status** · [Partial PostgreSQL 18.7 test results and remaining checks](../REVIEW-011-020.md)
 Estimated duration: 60–90 minutes, with incident phases prepared before opening transactions.
 
 [Chapter](../chapters/020-safe-cancellation-termination-and-concurrency-incident-lab.md) · [Guarded helper](../scripts/020-incident-lab.py) · [Snapshot](../scripts/020-concurrency-incident-snapshot.sql) · [Reviewed signal SQL](../scripts/020-reviewed-session-signal.sql) · [Provision SQL](../scripts/020-provision-incident-lab.sql)
@@ -262,6 +262,6 @@ Acceptance requires:
 - Final balances, graph and scoped cleanup verified; unexpected timeout/reconnect/signal outcomes are not counted as pass.
 - Distinguish client-observed SQLSTATE from the server diagnostic's source-mapped SQLSTATE.
 
-The lab is runtime-pending until these outcomes are observed on a real PostgreSQL 18 disposable instance. Static and mocked helper checks cannot prove backend signaling, lock timing, client behavior or recovery.
+Full lab acceptance remains pending until these outcomes are observed on a real PostgreSQL 18 disposable instance. Static and mocked helper checks cannot prove backend signaling, lock timing, client behavior or recovery.
 
 [Return to Chapter 020](../chapters/020-safe-cancellation-termination-and-concurrency-incident-lab.md) · [Course index](../README.md)

@@ -3,7 +3,7 @@
 **Audience:** DBRE and SRE teams only. **Baseline:** PostgreSQL 18.
 **Duration:** 75–100 minutes with three lab terminals.
 **Prerequisites:** Chapters 002, 004, 005 and 011.
-**Status:** Authored and statically reviewed; PostgreSQL execution pending.
+**Status** · [Partial PostgreSQL 18.7 test results and remaining checks](../REVIEW-011-020.md)
 
 [Master plan](../MASTER-PLAN.md) · [Previous chapter](015-audit-logging-network-isolation-and-security-acceptance.md) · [Hands-on lab](../labs/016-mvcc-snapshots-and-tuple-visibility-lab.md) · [Guarded lab helper](../scripts/016-mvcc-lab.py) · [Provisioning SQL](../scripts/016-provision-mvcc-lab.sql) · [Inspection SQL](../scripts/016-mvcc-inspection.sql)
 
@@ -108,7 +108,10 @@ For a bounded production investigation, use an authorized monitoring role and a 
 
 ~~~sql
 BEGIN READ ONLY;
-SET LOCAL statement_timeout = '5s';
+-- Cap each statement at five seconds while preserving any tighter limit.
+SELECT pg_catalog.set_config('statement_timeout',
+       LEAST(NULLIF(setting::integer, 0), 5000)::text || 'ms', true)
+FROM pg_catalog.pg_settings WHERE name = 'statement_timeout';
 SELECT pid, usename, application_name, state,
        clock_timestamp() - xact_start AS transaction_age,
        backend_xid, backend_xmin, age(backend_xmin) AS xmin_age_xids,

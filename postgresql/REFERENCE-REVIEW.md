@@ -2,7 +2,7 @@
 
 [Course index](README.md) · [Validation tracker](PROGRESS.md)
 
-[Deeper section review and test evidence for Chapters 001–010](REVIEW-001-010.md)
+[Deeper section review and test evidence for Chapters 001–010](REVIEW-001-010.md) · [Chapters 011–020](REVIEW-011-020.md)
 
 ## Scope
 

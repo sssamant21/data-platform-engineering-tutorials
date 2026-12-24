@@ -2,7 +2,7 @@
 
 **Audience:** DBRE/SRE. **Baseline:** disposable Chapter 004 PostgreSQL 18 primary.
 **Duration:** 75–100 minutes; three terminals.
-**Runtime verification:** Pending.
+**Status** · [Partial PostgreSQL 18.7 test results and remaining checks](../REVIEW-011-020.md)
 
 [Chapter](../chapters/016-mvcc-snapshots-and-tuple-visibility.md) · [Existing setup](004-reproducible-postgresql-operations-lab.md) · [Guarded helper](../scripts/016-mvcc-lab.py) · [Provisioning](../scripts/016-provision-mvcc-lab.sql) · [Inspection](../scripts/016-mvcc-inspection.sql)
 
@@ -244,6 +244,6 @@ The helper checks the original primary epoch and private provision marker, verif
 
 A primary restart or ambiguous provisioning/cleanup deliberately blocks automatic progression. Inspect the protected run marker and actual objects with the lab owner before recovering; a new disposable Chapter 004 root is the clean path for a full rerun.
 
-Keep sanitized evidence of actual row/snapshot/horizon behavior, client SQLSTATE and VACUUM output. Execution remains pending until the multi-session sequence is run.
+Keep sanitized evidence of actual row/snapshot/horizon behavior, client SQLSTATE and VACUUM output. Full lab acceptance remains pending.
 
 [Return to Chapter 016](../chapters/016-mvcc-snapshots-and-tuple-visibility.md) · [Course index](../README.md)

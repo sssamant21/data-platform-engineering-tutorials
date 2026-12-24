@@ -1,7 +1,7 @@
 # Lab 012 — HBA, Authentication and Connection Diagnosis
 
 **Audience:** DBRE/SRE. **Baseline:** Chapter 004 PostgreSQL 18 Linux/WSL2 lab.
-**Duration:** 75–100 minutes. **Runtime verification:** pending; no live PostgreSQL execution.
+**Duration:** 75–100 minutes. **Status** · [Partial PostgreSQL 18.7 test results and remaining checks](../REVIEW-011-020.md)
 
 [Chapter](../chapters/012-pg-hba-conf-authentication-and-connection-diagnosis.md) · [Lab setup](004-reproducible-postgresql-operations-lab.md) · [Lab controller](../scripts/004-operations-lab.sh) · [Guarded HBA and connection helper](../scripts/012-hba-lab.py) · [Inspection SQL](../scripts/012-authentication-inspection.sql)
 
@@ -113,7 +113,7 @@ cat "$PG_LAB_ROOT/evidence-012/missing.txt" "$PG_LAB_ROOT/evidence-012/missing.t
 cat "$PG_LAB_ROOT/evidence-012/wrong.txt" "$PG_LAB_ROOT/evidence-012/wrong.txt.stderr"
 ~~~
 
-The helper returns 0 only when each intended psql result is observed: exit 2 with no password supplied (client failure), exit 2 with password authentication failed for lab_app (server failure), then fresh correct SCRAM authentication and target check. Every negative attempt is bracketed by authenticated admin probes confirming the same primary start identity. A refused port, timeout, wrong database, unexpected successful login or unknown diagnostic stops the procedure. The diagnostic classifier is intentionally scoped to the C-locale PG18 lab; do not generalize its English strings to all drivers and locales.
+The helper returns 0 only when each intended psql result is observed: exit 2 with no password supplied (client failure), exit 2 with password authentication failed for lab_app (server failure), then fresh correct SCRAM authentication and target check. Every negative attempt is bracketed by authenticated admin probes confirming the same primary start identity. A refused port, timeout, wrong database, unexpected successful login or unknown diagnostic stops the procedure. On a failed password exchange, libpq may append a line identifying the password file. Only the exact path of the verified wrong-password fixture is accepted for this probe. Redact the path before sharing evidence. The diagnostic classifier is intentionally scoped to the C-locale PG18 lab; do not generalize its English strings to all drivers and locales.
 
 Neither command rotates a real credential. Review protected logs without copying passfiles or enabling shell tracing. On unexpected results, restore/verify the original file before proceeding.
 

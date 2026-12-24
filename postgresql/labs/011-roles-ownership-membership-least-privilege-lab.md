@@ -1,7 +1,7 @@
 # Lab 011 — Roles, Ownership, Membership and Least Privilege
 
 **Audience:** DBRE/SRE. **Environment:** disposable Chapter 004 PostgreSQL 18 primary and two standbys.
-**Duration:** 90–120 minutes. **Runtime verification:** pending; commands below have not been executed on PostgreSQL.
+**Duration:** 90–120 minutes. **Status** · [Partial PostgreSQL 18.7 test results and remaining checks](../REVIEW-011-020.md)
 
 [Chapter](../chapters/011-roles-ownership-membership-and-least-privilege.md) · [Lab controller](../scripts/004-operations-lab.sh) · [Existing lab setup](004-reproducible-postgresql-operations-lab.md) · [Provisioning](../scripts/011-provision-lab.sql) · [Object setup](../scripts/011-provision-objects.sql) · [Runtime acceptance](../scripts/011-runtime-acceptance.sql) · [Inventory](../scripts/011-role-access-inspection.sql) · [Guarded session helper](../scripts/011-role-session.sh)
 

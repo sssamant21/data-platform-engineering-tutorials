@@ -1,6 +1,6 @@
 # 019 — Long Transactions, Idle Sessions and Transaction Timeouts
 
-**Audience:** DBRE/SRE. **Baseline:** PostgreSQL 18. **Duration:** 75–100 minutes. **Prerequisites:** Chapters 004 and 016–018. **Status:** Authored and statically reviewed; runtime lab verification pending.
+**Audience:** DBRE/SRE. **Baseline:** PostgreSQL 18. **Duration:** 75–100 minutes. **Prerequisites:** Chapters 004 and 016–018. **Status** · [Partial PostgreSQL 18.7 test results and remaining checks](../REVIEW-011-020.md)
 
 [Previous: Locks and Deadlocks](018-locks-blocking-chains-and-deadlocks.md) · [Lab](../labs/019-long-transactions-idle-sessions-and-timeouts-lab.md) · [Master plan](../MASTER-PLAN.md) · [Guarded helper](../scripts/019-timeout-lab.py) · [Provisioning SQL](../scripts/019-provision-timeout-lab.sql) · [Inspection](../scripts/019-transaction-age-inspection.sql)
 
@@ -100,7 +100,10 @@ Use an approved monitoring role in a short read-only transaction. This samples t
 
 ~~~sql
 BEGIN READ ONLY;
-SET LOCAL statement_timeout='5s';
+-- Cap each statement at five seconds while preserving any tighter limit.
+SELECT pg_catalog.set_config('statement_timeout',
+       LEAST(NULLIF(setting::integer, 0), 5000)::text || 'ms', true)
+FROM pg_catalog.pg_settings WHERE name = 'statement_timeout';
 WITH candidates AS MATERIALIZED (
   SELECT pid, backend_start, usename, application_name, state,
          xact_start, state_change, query_start, backend_xid, backend_xmin,

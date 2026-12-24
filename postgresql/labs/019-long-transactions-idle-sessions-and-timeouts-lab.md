@@ -1,6 +1,6 @@
 # Lab 019 — Transaction Age and Timeout Recovery
 
-**Audience:** DBRE/SRE. **Baseline:** PostgreSQL 18, disposable Chapter 004 primary. **Duration:** 75–100 minutes. **Runtime verification:** Pending.
+**Audience:** DBRE/SRE. **Baseline:** PostgreSQL 18, disposable Chapter 004 primary. **Duration:** 75–100 minutes. **Status** · [Partial PostgreSQL 18.7 test results and remaining checks](../REVIEW-011-020.md)
 
 [Chapter](../chapters/019-long-transactions-idle-sessions-and-transaction-timeouts.md) · [Setup](004-reproducible-postgresql-operations-lab.md) · [Guarded helper](../scripts/019-timeout-lab.py) · [Provisioning](../scripts/019-provision-timeout-lab.sql) · [Metadata inspector](../scripts/019-transaction-age-inspection.sql)
 

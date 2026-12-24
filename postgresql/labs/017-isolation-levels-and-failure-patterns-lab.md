@@ -1,7 +1,7 @@
 # Lab 017 — Isolation Levels and Application Failure Patterns
 
 **Audience:** DBRE/SRE. **Baseline:** Chapter 004 PostgreSQL 18 Linux lab.
-**Duration:** 90–120 minutes. **Concurrency execution:** Pending.
+**Duration:** 90–120 minutes. **Status** · [Partial PostgreSQL 18.7 test results and remaining checks](../REVIEW-011-020.md)
 
 [Chapter](../chapters/017-isolation-levels-and-application-failure-patterns.md) · [Setup](004-reproducible-postgresql-operations-lab.md) · [Guarded helper](../scripts/017-isolation-lab.py) · [Provisioning](../scripts/017-provision-isolation-lab.sql) · [Reset](../scripts/017-reset-isolation-lab.sql) · [Observer](../scripts/017-isolation-inspection.sql) · [Retry pattern](../scripts/017-transaction-retry-pattern.py) · [Retry tests](../scripts/017-test-transaction-retry-pattern.py)
 
@@ -316,6 +316,6 @@ bash scripts/004-operations-lab.sh verify
 
 Require fixture_removed=1 and original primary/two-standby/probe success. The cleanup transaction checks the ownership and unique token on the schema and both tables under bounded locks and refuses active experiment sessions. It never uses CASCADE or terminates unrelated clients. If lock timeout, unknown objects, a restarted primary or incomplete marker is observed, stop and inspect protected evidence; use a fresh disposable root for a full rerun.
 
-No global/default isolation setting, role attribute, password or HBA policy changed. Real lab execution remains pending.
+No global/default isolation setting, role attribute, password or HBA policy changed. Full lab acceptance remains pending.
 
 [Return to Chapter 017](../chapters/017-isolation-levels-and-application-failure-patterns.md) · [Course index](../README.md)
