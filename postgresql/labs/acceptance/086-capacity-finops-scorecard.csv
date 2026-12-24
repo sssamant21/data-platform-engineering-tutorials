@@ -12,3 +12,5 @@ CAP10,Cost comparison,yes,Total monthly costs and migration costs compared,,PEND
 CAP11,Rightsizing safety,yes,Peak app SLO and RPO RTO preserved,,NOT VERIFIED,,
 CAP12,Rollout and rollback,yes,Approved scaling plan and rollback documented,,PENDING,,
 CAP13,FinOps signoff,yes,DBRE SRE finance and application approve,,PENDING,,
+CAP14,Runway,yes,Earliest breach compared with delivery and validation lead time,,PENDING,,
+CAP15,Cost reconciliation,yes,Billed scope checked for duplication and first-year net savings reconciled,,PENDING,,

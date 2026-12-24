@@ -8,17 +8,7 @@ Build an evidence-driven PostgreSQL capacity and cost forecast covering compute,
 
 ## 2. Capacity model
 
-```text
-Business demand / tenants / queries / ingest
-                |
-       Workload profile and growth
-                |
- CPU + memory + connections + disk + IOPS + network
-                |
- Replicas + WAL archive + backups + recovery capacity
-                |
- Cost forecast + SLO/RPO/RTO + decision thresholds
-```
+Start with the demand driver, such as orders per second or bytes ingested per tenant. Measure what each unit consumes under representative concurrency. Translate those measurements into resource requirements during normal operation, maintenance and failover. Price each feasible design over the same period.
 
 Separate **allocated capacity**, **used capacity**, **peak demand**, **sustained demand** and **growth rate**. A single daily average hides bursts and cannot justify a production downsize.
 
@@ -55,6 +45,8 @@ WHERE NOT pg_is_in_recovery();
 
 The WAL LSN query is for primaries; a standby requires replay/receive LSNs. `pg_stat_wal.wal_bytes` is cumulative and needs two timestamped samples with reset detection for a rate. SQL statistics can be reset; account for counter discontinuities.
 
+Record a stable node identifier and role alongside each sample. Sample cluster-wide counters once per node. Repeating a WAL measurement in five databases does not create five independent WAL streams. The inspection script limits database sizes to visible, connectable targets and ranks only the largest 25 user tables per database. Reconcile missing targets and restricted statistics with an authorized observer. On large catalogs even a top-25 ranking may size every relation. Schedule the inventory separately from frequent counter sampling.
+
 ## 5. Forecasting methodology
 
 For a measured quantity `S0` and average monthly growth `g`:
@@ -70,6 +62,16 @@ Choose linear vs compound based on observed growth, not convenience. Model low/b
 
 **Illustrative only:** 2 TiB used, 8% monthly compound growth and 20% reserved headroom on 4 TiB allocated gives 3.2 TiB usable. Forecast reaches the usable threshold around month 7 (2 × 1.08^7 ≈ 3.43 TiB). Real planning must include free-space requirements for vacuum, reindex, replication and restore.
 
+The [offline calculator](../labs/finops/capacity_086.py) compares monthly checkpoints. Values beyond the limit represent unconstrained demand.
+
+| Monthly compound growth | Month 3 TiB | Month 6 TiB | Month 12 TiB | First checkpoint at or above 3.2 TiB |
+|---|---:|---:|---:|---:|
+| 4% | 2.250 | 2.531 | 3.202 | 12 |
+| 8% | 2.519 | 3.174 | 5.036 | 7 |
+| 12% | 2.810 | 3.948 | 7.792 | 5 |
+
+The high case can cross between months four and five. With two months for delivery and one month for validation, begin by month one to finish by month four. Use finer intervals for short runways. Include scheduled bulk loads on their actual dates and compare previous forecasts with actual usage before extending the horizon.
+
 ## 6. CPU and memory rightsizing
 
 Estimate demand from peak concurrency, query CPU time, batch schedules and connection pooling. `max_connections` is a ceiling, not a throughput target. Reducing instance memory can shrink effective OS page cache and worsen disk I/O even if `shared_buffers` is unchanged.
@@ -78,12 +80,14 @@ Check memory amplification: per-session `work_mem` can be used by multiple sort/
 
 ## 7. Storage, WAL and IOPS
 
-Plan separate capacities for live data, indexes, TOAST, dead tuples/bloat, temp files, WAL, replication slots, backups and maintenance scratch space. Monitor p95/p99 disk latency and I/O queue depth alongside query latency. For storage autoscaling, verify maximum volume size, IOPS/throughput ceilings, provider limits and scaling lead time.
+Budget by filesystem or billed volume. PostgreSQL total relation size already includes indexes, TOAST and allocated space occupied by dead rows. Use table and index sizes to explain that total. Adding them again overstates demand. Database sizes can span tablespaces. Reconcile volume usage with concurrent temporary files, local WAL and incremental maintenance scratch space. Avoid charging the same scratch space twice if already included in the reserve. Monitor p95/p99 disk latency and I/O queue depth alongside query latency. For storage autoscaling, verify maximum volume size, IOPS/throughput ceilings, provider limits and scaling lead time.
 
 ```text
 WAL retention exposure ≈ WAL generation rate × consumer outage duration
 Total WAL headroom must cover slots, archiving delay, burst traffic and recovery margin
 ```
+
+Multiple slots can require overlapping WAL segments. Inspect the oldest relevant restart LSN per primary and compare its distance with actual pg_wal usage. Summing slot distances double-counts shared segments. Check slot status and archive backlog separately. A finite max_slot_wal_keep_size is enforced at checkpoint time and can leave a consumer unable to resume. NULL safe_wal_size gives no numeric runway. Inspect wal_status and configuration before interpreting it.
 
 A stalled logical slot can retain WAL and exhaust disk. Do not drop production slots solely to reduce cost without CDC/data-loss analysis.
 
@@ -120,6 +124,8 @@ Monthly cost =
 
 Prices are cloud-, region-, service-, tier- and contract-specific. Record billing source/date, currency, assumptions, utilization and uncertainty. Distinguish marginal savings from one-time migration effort and outage risk. Use [086 cost model CSV](../labs/finops/086-capacity-cost-model.csv) to capture scenarios; values are placeholders until real billing inputs are supplied.
 
+For a steady monthly baseline of $1,000 and a proposed $900 with $300 in migration costs, monthly savings are $100. Simple payback is three months and first-year net savings are $900. These synthetic totals assume immediate cutover and constant monthly rates. For partial periods and commitments, model actual cash flows. Reduced used bytes save money only when the billable quantity or tier falls. Include each replica once and avoid adding bundled services twice.
+
 ## 11. Capacity incident runbook
 
 **Detect:** identify exhausted resource and rate of change, confirm application impact and estimate time-to-limit.
@@ -139,6 +145,10 @@ Use [Chapter 086 lab](../labs/086-postgresql-capacity-forecasting-cost-optimizat
 **PASS requires:** timestamped multi-window measurements, defensible low/base/high forecasts, verified billing assumptions, HA/DR headroom, approved SLO/RPO/RTO gates, scenario economics and a safe rollout/rollback plan. Runtime validation pending.
 
 ## References
+
+- https://www.postgresql.org/docs/18/functions-admin.html
+- https://www.postgresql.org/docs/18/view-pg-replication-slots.html
+- https://www.postgresql.org/docs/18/runtime-config-replication.html
 
 - https://www.postgresql.org/docs/18/monitoring-stats.html
 - https://www.postgresql.org/docs/18/diskusage.html
