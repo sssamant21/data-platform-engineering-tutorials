@@ -2,7 +2,8 @@
 
 ## Initial notification
 - Incident ID / severity:
-- UTC start:
+- Service disruption UTC and detection UTC:
+- Notification UTC and response deadline:
 - Affected service and customer impact:
 - Confirmed facts:
 - Unknowns:
@@ -19,8 +20,16 @@
 - Escalation required:
 - Next update time:
 
+## Escalation and handoff
+- Trigger, recipient and page time:
+- Acknowledgment time or next escalation:
+- Outgoing and incoming commanders:
+- Accepted handoff UTC and outstanding decisions:
+- Next update owner and UTC deadline:
+
 ## Recovery update
-- UTC recovery time:
+- Validated service restoration UTC and observation window:
+- Timed-out requests reconciled and outstanding uncertainty:
 - Application read/write and SLO validation:
 - Database and replica health:
 - Backup/archive protection:
@@ -28,6 +37,7 @@
 - Incident commander approval:
 
 ## Post-incident follow-up
+- Protection restored UTC and operational closure UTC:
 - PIR owner and due date:
 - Evidence link:
 - Corrective actions, owners and dates:
