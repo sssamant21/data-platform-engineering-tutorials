@@ -1,8 +1,8 @@
-# Chapter 75 --- Redis Enterprise Business Continuity, Regional DR & Failback Project
+# Chapter 75 — Redis Enterprise Business Continuity, Regional DR & Failback Project
 
-**Status:** Canonical\
+**Status:** Static review complete, live validation pending\
 **Track:** Redis Enterprise / Redis Software Production Engineering\
-**Part:** Part 12 --- Advanced Operations, FinOps & Resilience\
+**Part:** Part 12 — Advanced Operations, FinOps & Resilience\
 **Level:** Advanced → Production Business Continuity & Regional Disaster
 Recovery Project\
 **Audience:** SREs, DBREs, Redis Administrators, Platform Engineers,
@@ -14,7 +14,7 @@ restore, regional recovery, traffic cutover, capacity qualification,
 application/data validation, rejoin, failback, DR game day, runbooks,
 evidence, and production acceptance
 
-------------------------------------------------------------------------
+---
 
 # 1. Objective
 
@@ -59,27 +59,27 @@ concepts from the preceding Redis Enterprise chapters.
 
 By the end, you should be able to:
 
--   classify Redis workloads by business criticality;
--   define business continuity requirements;
--   create a dependency map;
--   define and measure RPO;
--   define and measure RTO;
--   choose an appropriate DR pattern;
--   qualify secondary-region capacity;
--   validate backup and restore;
--   validate replication-based recovery;
--   build regional traffic failover;
--   define disaster declaration gates;
--   execute emergency failover;
--   validate application and data after recovery;
--   rejoin a recovered region safely;
--   execute staged failback;
--   run a DR exercise;
--   collect audit evidence;
--   measure actual recovery timelines;
+-   classify Redis workloads by business criticality.
+-   define business continuity requirements.
+-   create a dependency map.
+-   define and measure RPO.
+-   define and measure RTO.
+-   choose an appropriate DR pattern.
+-   qualify secondary-region capacity.
+-   validate backup and restore.
+-   validate replication-based recovery.
+-   build regional traffic failover.
+-   define disaster declaration gates.
+-   execute emergency failover.
+-   validate application and data after recovery.
+-   rejoin a recovered region safely.
+-   execute staged failback.
+-   run a DR exercise.
+-   collect audit evidence.
+-   measure actual recovery timelines.
 -   complete production acceptance.
 
-------------------------------------------------------------------------
+---
 
 # 2. Core Production Principle
 
@@ -87,9 +87,9 @@ A disaster recovery design is valid only when the organization can
 demonstrate that the service can recover within the required business
 objectives.
 
-------------------------------------------------------------------------
+---
 
-# Part 1 --- Business Service Definition
+# Part 1 — Business Service Definition
 
 ## 3. Start Above Redis
 
@@ -105,9 +105,9 @@ business impact
 
 Do not begin only with infrastructure.
 
-------------------------------------------------------------------------
+---
 
-# Part 2 --- Redis Data Classification
+# Part 2 — Redis Data Classification
 
 ## 4. Categories
 
@@ -123,9 +123,9 @@ event/workflow state
 
 Recovery requirements differ.
 
-------------------------------------------------------------------------
+---
 
-# Part 3 --- Disposable Cache
+# Part 3 — Disposable Cache
 
 ## 5. Characteristics
 
@@ -141,9 +141,9 @@ cache warming
 
 rather than zero data loss.
 
-------------------------------------------------------------------------
+---
 
-# Part 4 --- Rebuildable State
+# Part 4 — Rebuildable State
 
 ## 6. Characteristics
 
@@ -158,9 +158,9 @@ rebuild duration
 source-system capacity
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 5 --- Durable State
+# Part 5 — Durable State
 
 ## 7. Characteristics
 
@@ -177,24 +177,17 @@ RTO
 validation
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 6 --- Coordination State
+# Part 6 — Coordination State
 
 ## 8. Examples
 
-``` text
-locks
-leases
-rate-limit state
-leader coordination
-```
+Treat locks, leases and leader elections separately from cached values. An old worker may still be running after its lease expires. Require the protected downstream service to reject stale ownership tokens using a durable authority that cannot roll back with the restored dataset. If exclusive ownership cannot be proved, pause coordination-dependent jobs and reconcile outstanding work before resuming.
 
-Recovery semantics matter as much as bytes.
+---
 
-------------------------------------------------------------------------
-
-# Part 7 --- Event / Workflow State
+# Part 7 — Event / Workflow State
 
 ## 9. Examples
 
@@ -207,9 +200,9 @@ idempotency
 duplicate handling
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 8 --- Business Impact Analysis
+# Part 8 — Business Impact Analysis
 
 ## 10. Record
 
@@ -223,9 +216,9 @@ impact after 4 hours
 data-loss tolerance
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 9 --- Criticality Tier
+# Part 9 — Criticality Tier
 
 ## 11. Example
 
@@ -240,9 +233,9 @@ Tier 3
 
 Use your actual standard.
 
-------------------------------------------------------------------------
+---
 
-# Part 10 --- RPO
+# Part 10 — RPO
 
 ## 12. Definition
 
@@ -262,9 +255,9 @@ does not mean backups merely run every five minutes.
 
 The recovery mechanism must demonstrate that objective.
 
-------------------------------------------------------------------------
+---
 
-# Part 11 --- RTO
+# Part 11 — RTO
 
 ## 13. Definition
 
@@ -274,28 +267,17 @@ Recovery Time Objective:
 maximum acceptable time to restore required service
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 12 --- RTO Clock
+# Part 12 — RTO Clock
 
 ## 14. Define Start
 
-Possible T0:
+For this project T0 is the start of business service disruption. Record detection and declaration separately. Starting the clock at declaration hides earlier downtime. If the onset is uncertain, report the last known good and first known bad times and show the resulting range. Use synchronized UTC clocks and record clock uncertainty.
 
-``` text
-actual failure
-monitoring detection
-incident declaration
-DR declaration
-```
+---
 
-Choose one and document it.
-
-Otherwise RTO measurements become meaningless.
-
-------------------------------------------------------------------------
-
-# Part 13 --- Recovery Timeline
+# Part 13 — Recovery Timeline
 
 ## 15. Model
 
@@ -313,24 +295,17 @@ T7 business validation complete
 Business RTO should normally end at meaningful service restoration, not
 merely Redis process startup.
 
-------------------------------------------------------------------------
+---
 
-# Part 14 --- Detection Time
+# Part 14 — Detection Time
 
 ## 16. Component
 
-``` text
-MTTD
-```
+Detection delay for this event is T1 minus T0. Mean time to detect (MTTD) averages multiple events. Track individual delays as well as averages to expose outliers.
 
-can consume a large part of RTO.
+---
 
-Improve monitoring before assuming faster infrastructure recovery solves
-the problem.
-
-------------------------------------------------------------------------
-
-# Part 15 --- Decision Time
+# Part 15 — Decision Time
 
 ## 17. Component
 
@@ -344,9 +319,9 @@ what evidence is required
 who owns traffic cutover
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 16 --- Dependency Map
+# Part 16 — Dependency Map
 
 ## 18. Build
 
@@ -366,9 +341,9 @@ certificate authority
 monitoring
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 17 --- External Dependencies
+# Part 17 — External Dependencies
 
 ## 19. Include
 
@@ -383,9 +358,9 @@ artifact registry
 Kubernetes control plane
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 18 --- Dependency Failure
+# Part 18 — Dependency Failure
 
 ## 20. Question
 
@@ -394,9 +369,9 @@ unavailable?
 
 If the answer is no, the DR design may contain a hidden dependency.
 
-------------------------------------------------------------------------
+---
 
-# Part 19 --- DR Patterns
+# Part 19 — DR Patterns
 
 ## 21. Common Concepts
 
@@ -410,9 +385,9 @@ Active-Active
 rebuild-from-source
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 20 --- Backup / Restore
+# Part 20 — Backup / Restore
 
 ## 22. Characteristics
 
@@ -425,9 +400,9 @@ validate
 route traffic
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 21 --- Warm Standby
+# Part 21 — Warm Standby
 
 ## 23. Characteristics
 
@@ -439,9 +414,9 @@ restore/sync
 application activation
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 22 --- Hot Standby
+# Part 22 — Hot Standby
 
 ## 24. Characteristics
 
@@ -449,32 +424,17 @@ Secondary environment is closer to production readiness.
 
 Higher cost, potentially lower RTO.
 
-------------------------------------------------------------------------
+---
 
-# Part 23 --- Active-Active
+# Part 23 — Active-Active
 
 ## 25. Characteristics
 
-Multiple regions can actively serve writes depending on supported
-architecture and application semantics.
+Redis Active-Active permits writes at multiple participating databases and uses conflict-free replicated data types for eventual convergence. Application connections need a separately designed failover and failback path (reference 2). Test how clients handle stale reads, concurrent changes and reconnects. Convergence alone cannot enforce an application invariant such as a single redemption across regions.
 
-This changes the recovery problem from:
+---
 
-``` text
-restore service
-```
-
-toward:
-
-``` text
-reroute traffic and recover failed region
-```
-
-but introduces conflict and multi-region complexity.
-
-------------------------------------------------------------------------
-
-# Part 24 --- Rebuild From Source
+# Part 24 — Rebuild From Source
 
 ## 26. Cache Pattern
 
@@ -489,27 +449,24 @@ protect source
 
 may be safer than restoring old cache contents.
 
-------------------------------------------------------------------------
+---
 
-# Part 25 --- Pattern Selection
+# Part 25 — Pattern Selection
 
 ## 27. Inputs
 
-Choose based on:
+| Workload | Candidate strategy | Deciding test |
+| --- | --- | --- |
+| Rebuildable catalog cache | Rebuild from the authoritative store | Can the source tolerate a cold start? |
+| Durable state with a long recovery window | Backup and isolated import | Can a verified recovery point be restored and validated in time? |
+| Single-writer regional service | Replica Of with a tested authority transfer | Can old writers be fenced and replication lag bounded? |
+| Concurrent regional updates | Active-Active for supported data types | Can the application tolerate concurrent updates and delayed visibility? |
 
-``` text
-data classification
-RPO
-RTO
-cost
-regional availability
-application semantics
-operational maturity
-```
+Local shard high availability handles a different failure scope. Verify independent regional dependencies and keep recoverable backups for logical corruption that can propagate to another region.
 
-------------------------------------------------------------------------
+---
 
-# Part 26 --- Recovery Architecture Record
+# Part 26 — Recovery Architecture Record
 
 ## 28. Document
 
@@ -525,18 +482,18 @@ RPO
 RTO
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 27 --- Secondary Capacity
+# Part 27 — Secondary Capacity
 
 ## 29. Requirement
 
 The recovery environment must handle the expected failed-region
 workload.
 
-------------------------------------------------------------------------
+---
 
-# Part 28 --- Full-Capacity Standby
+# Part 28 — Full-Capacity Standby
 
 ## 30. Benefit
 
@@ -544,9 +501,9 @@ Fast recovery because capacity already exists.
 
 Cost is higher.
 
-------------------------------------------------------------------------
+---
 
-# Part 29 --- Reduced-Capacity Standby
+# Part 29 — Reduced-Capacity Standby
 
 ## 31. Risk
 
@@ -561,25 +518,17 @@ storage provisioning
 Redis scaling
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 30 --- Failure-State Capacity
+# Part 30 — Failure-State Capacity
 
 ## 32. Formula Concept
 
-``` text
-secondary capacity
->=
-expected failover peak
-+
-recovery overhead
-+
-safety headroom
-```
+Add the surviving region's own peak, displaced traffic, recovery work and reserve on a common time basis. For example, 30,000 local requests/s plus 50,000 redirected requests/s requires 80,000 requests/s. With an illustrative reserve of 20% of demand, require 96,000 requests/s at the agreed latency and error targets during synchronization. A measured 90,000 requests/s under those conditions fails. Repeat after losing the largest required failure domain. Measure CPU, memory, storage and network separately.
 
-------------------------------------------------------------------------
+---
 
-# Part 31 --- Capacity Dimensions
+# Part 31 — Capacity Dimensions
 
 ## 33. Validate
 
@@ -592,9 +541,9 @@ connections
 shard placement
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 32 --- N-1 Capacity
+# Part 32 — N-1 Capacity
 
 ## 34. Stronger Test
 
@@ -603,9 +552,9 @@ node failure?
 
 Business requirement determines whether this is mandatory.
 
-------------------------------------------------------------------------
+---
 
-# Part 33 --- Data Protection Inventory
+# Part 33 — Data Protection Inventory
 
 ## 35. Record
 
@@ -620,9 +569,9 @@ encryption
 last restore test
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 34 --- Backup Is Not DR
+# Part 34 — Backup Is Not DR
 
 ## 36. Important
 
@@ -640,9 +589,9 @@ people
 runbooks
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 35 --- Backup RPO
+# Part 35 — Backup RPO
 
 ## 37. Measure
 
@@ -652,45 +601,25 @@ point.
 
 Measure actual successful recovery points.
 
-------------------------------------------------------------------------
+---
 
-# Part 36 --- Restore RTO
+# Part 36 — Restore RTO
 
 ## 38. Measure
 
-``` text
-restore RTO
-=
-provision
-+
-data retrieval
-+
-restore
-+
-Redis startup
-+
-validation
-+
-traffic activation
-```
+Compare measured elapsed time against the recovery time objective. Budget the longest dependent path through provisioning, retrieval, import, service readiness, routing and business checks. Parallel activities overlap. Include detection and declaration once. Record each phase's start and end so that a slow restore can be distinguished from a delayed traffic decision.
 
-------------------------------------------------------------------------
+---
 
-# Part 37 --- Restore Throughput
+# Part 37 — Restore Throughput
 
 ## 39. Formula
 
-``` text
-restore time
-≈
-data size / effective restore throughput
-```
+At 250 decimal MB/s, importing 600 decimal GB takes approximately 600,000 / 250 = 2,400 seconds, or 40 minutes. Use measured effective throughput for the same data representation. If detection and provisioning take 12 minutes and subsequent validation and routing take 11 minutes, the serial path takes 63 minutes and misses a 60-minute target. Include index readiness and client recovery in the measured timeline.
 
-plus operational overhead.
+---
 
-------------------------------------------------------------------------
-
-# Part 38 --- Large Dataset
+# Part 38 — Large Dataset
 
 ## 40. Concern
 
@@ -699,9 +628,9 @@ long.
 
 Test realistic dataset size.
 
-------------------------------------------------------------------------
+---
 
-# Part 39 --- Backup Repository
+# Part 39 — Backup Repository
 
 ## 41. DR Dependency
 
@@ -713,33 +642,28 @@ are credentials available?
 is network path available?
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 40 --- Backup Encryption
+# Part 40 — Backup Encryption
 
 ## 42. Security
 
 Recovery operators must be able to decrypt through approved mechanisms
 without embedding secrets in runbooks.
 
-------------------------------------------------------------------------
+---
 
-# Part 41 --- Restore Validation
+# Part 41 — Restore Validation
 
 ## 43. Verify
 
-``` text
-Redis available
-expected key/data sample
-TTL semantics
-application reads/writes
-JSON/Search/Vector behavior if used
-Streams/workflow state if used
-```
+**Redis Software database import erases existing destination content** (reference 1). Use a new, isolated, compatible database with no application traffic. Verify cluster and database IDs independently, check the backup manifest and all required shard files, and confirm repository access from the recovery region. Reject an ambiguous target or incomplete set. Preserve the source and any divergent data.
 
-------------------------------------------------------------------------
+After import completes, verify configuration, access controls, TLS, representative records, expiry, application reads and isolated synthetic writes. Exercise Search, vector and Streams behavior where used. A data import does not establish that the entire service configuration has been restored.
 
-# Part 42 --- Key Count
+---
+
+# Part 42 — Key Count
 
 ## 44. Caution
 
@@ -747,20 +671,17 @@ Key count alone is not proof of correct recovery.
 
 Validate business-critical behavior.
 
-------------------------------------------------------------------------
+---
 
-# Part 43 --- TTL Recovery
+# Part 43 — TTL Recovery
 
 ## 45. Validate
 
-Understand how backup/restore affects expiration semantics for your
-exact Redis Enterprise mechanism.
+Redis expiry uses absolute timestamps. Create test records that should expire before and after recovery, plus a persistent control. Record expected deadlines and clock offsets. Verify that expired records do not reappear, live records have the expected remaining lifetime within clock tolerance and the persistent control remains. Separate these tests from recovery markers.
 
-Test it.
+---
 
-------------------------------------------------------------------------
-
-# Part 44 --- Search Recovery
+# Part 44 — Search Recovery
 
 ## 46. Validate
 
@@ -773,9 +694,9 @@ expected documents searchable
 latency acceptable
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 45 --- Vector Recovery
+# Part 45 — Vector Recovery
 
 ## 47. Validate
 
@@ -788,41 +709,34 @@ representative KNN works
 retrieval quality acceptable
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 46 --- Streams Recovery
+# Part 46 — Streams Recovery
 
 ## 48. Validate
 
-For Streams:
+In an isolated restored database, compare stream IDs, group position and the pending entries list against the producer and consumer ledger. Example read-only checks for a pre-created lab stream and group follow.
 
-``` text
-stream entries
-consumer groups
-pending work
-application idempotency
+```redis
+XINFO GROUPS tutorial:chapter75:run42:orders
+XPENDING tutorial:chapter75:run42:orders workers
 ```
 
-as applicable to recovery mechanism.
+A zero pending count does not prove that all events were processed. Check undelivered work and external side effects. Reconcile missing groups and ambiguous acknowledgments before replay, using application idempotency keys to prevent duplicate effects.
 
-------------------------------------------------------------------------
+---
 
-# Part 47 --- Replication-Based DR
+# Part 47 — Replication-Based DR
 
 ## 49. Measure
 
-Monitor:
+For Redis Software Replica Of, record the source, destination, synchronization state, lag and last verified marker. Treat the destination as read-only and enforce that restriction. Never send application writes to a database that is still a Replica Of destination. A Synced state can still have lag.
 
-``` text
-replication health
-lag/delay
-network
-secondary capacity
-```
+**Data replacement hazard.** Configuring a destination replaces existing data. Restarting a stopped Replica Of synchronization flushes the destination and starts over (reference 3). Preserve divergent writes first. Do not use restart as a generic recovery step. A stopped sync is insufficient evidence of a safe writable role.
 
-------------------------------------------------------------------------
+---
 
-# Part 48 --- RPO and Replication
+# Part 48 — RPO and Replication
 
 ## 50. Important
 
@@ -837,20 +751,17 @@ because replication exists.
 Failure timing, network partition, application semantics, and product
 guarantees matter.
 
-------------------------------------------------------------------------
+---
 
-# Part 49 --- Active-Active RPO
+# Part 49 — Active-Active RPO
 
 ## 51. Semantics
 
-Active-Active changes data-loss/conflict considerations.
+Evaluate each originating region separately. Record acknowledged operations in an independent ledger. During isolation compare the surviving region's view with that ledger, then repeat after synchronization. Distinguish temporarily invisible writes from confirmed loss. Test application invariants and the data type's conflict semantics. Do not apply a single-writer promotion procedure to Active-Active members.
 
-Validate application invariants and convergence behavior from Chapters
-65--67.
+---
 
-------------------------------------------------------------------------
-
-# Part 50 --- Traffic Management
+# Part 50 — Traffic Management
 
 ## 52. Inventory
 
@@ -864,9 +775,9 @@ service discovery
 application configuration
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 51 --- DNS TTL
+# Part 51 — DNS TTL
 
 ## 53. Impact
 
@@ -879,9 +790,9 @@ application DNS behavior
 existing connections
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 52 --- Existing Connections
+# Part 52 — Existing Connections
 
 ## 54. Important
 
@@ -890,9 +801,9 @@ connections.
 
 Client reconnect behavior is part of RTO.
 
-------------------------------------------------------------------------
+---
 
-# Part 53 --- Client Configuration
+# Part 53 — Client Configuration
 
 ## 55. Validate
 
@@ -908,9 +819,9 @@ jitter
 DNS refresh
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 54 --- Secret Availability
+# Part 54 — Secret Availability
 
 ## 56. DR
 
@@ -918,9 +829,9 @@ Secondary region must have approved access to required credentials.
 
 Do not depend on an inaccessible primary-region secret path.
 
-------------------------------------------------------------------------
+---
 
-# Part 55 --- Certificate Availability
+# Part 55 — Certificate Availability
 
 ## 57. DR
 
@@ -936,9 +847,9 @@ rotation
 
 in secondary environment.
 
-------------------------------------------------------------------------
+---
 
-# Part 56 --- Network Readiness
+# Part 56 — Network Readiness
 
 ## 58. Validate
 
@@ -953,9 +864,9 @@ DNS
 
 before disaster.
 
-------------------------------------------------------------------------
+---
 
-# Part 57 --- Synthetic DR Probe
+# Part 57 — Synthetic DR Probe
 
 ## 59. Recommended
 
@@ -971,9 +882,9 @@ authenticated PING/test
 
 according to security policy.
 
-------------------------------------------------------------------------
+---
 
-# Part 58 --- Disaster Declaration
+# Part 58 — Disaster Declaration
 
 ## 60. Define Authority
 
@@ -987,9 +898,9 @@ traffic owner
 Redis owner
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 59 --- Declaration Criteria
+# Part 59 — Declaration Criteria
 
 ## 61. Examples
 
@@ -1002,9 +913,9 @@ critical dependency unavailable
 
 Use service-specific criteria.
 
-------------------------------------------------------------------------
+---
 
-# Part 60 --- Avoid Premature Failover
+# Part 60 — Avoid Premature Failover
 
 ## 62. Risk
 
@@ -1017,19 +928,17 @@ conflicts
 operational confusion
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 61 --- Avoid Late Failover
+# Part 61 — Avoid Late Failover
 
 ## 63. Risk
 
-Waiting too long consumes the RTO budget.
+For a 60-minute objective, a tested 35-minute recovery path and a 5-minute contingency, the latest planned decision is 20 minutes after T0. Begin readiness checks immediately. Escalate if the remaining budget becomes inadequate. An approaching deadline never proves that a stale copy is safe to serve.
 
-Practice decision-making.
+---
 
-------------------------------------------------------------------------
-
-# Part 62 --- Failover Gate
+# Part 62 — Failover Gate
 
 ## 64. Check
 
@@ -1043,38 +952,34 @@ traffic mechanism ready
 data state understood
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 63 --- Emergency Failover Sequence
+# Part 63 — Emergency Failover Sequence
 
 ## 65. Concept
 
-``` text
-declare
-stabilize/isolate primary as needed
-validate secondary
-activate application dependencies
-shift traffic
-validate service
-monitor
-```
+For a single-writer service, label the original region A and the recovery region B.
 
-Exact steps depend on architecture.
+1. Start the timeline, declare through the incident authority and freeze conflicting automation.
+2. Verify B's capacity, dependencies and recovery point. Escalate unknown or excessive loss to the business owner.
+3. Fence A, including workers, scheduled jobs, direct clients and pooled connections. Verify enforcement independently.
+4. Use a tested, release-specific procedure to establish B as the sole writable authority. For Replica Of, verify B is no longer a replication destination before enabling writes. If this transition has not been qualified, use a tested alternative or keep writes paused.
+5. Validate a synthetic transaction on B. Ramp traffic to B while A remains fenced. Confirm acknowledgments, error rates and business outcomes.
+6. Record restoration time and residual risk. Rebuild protection for B before declaring normal redundancy.
 
-------------------------------------------------------------------------
+For Active-Active, follow sections 25, 51 and 109 instead of transferring exclusive write authority.
 
-# Part 64 --- Write Fencing
+---
+
+# Part 64 — Write Fencing
 
 ## 66. Important
 
-Where split-brain/dual-writer risk exists, define how old-region writes
-are prevented or handled.
+A DNS change affects future lookups. Existing sockets, cached addresses and background processes can bypass it. Use a pretested control independent of the failed region, such as an enforced writer lease or network isolation covering existing and new connections. Check from independent client paths and retain control-plane evidence. A timeout from the recovery region cannot prove isolation. If the old writer might still accept mutations, keep new writes blocked and invoke the approved degraded-service plan.
 
-Application and architecture semantics matter.
+---
 
-------------------------------------------------------------------------
-
-# Part 65 --- Partial Failover
+# Part 65 — Partial Failover
 
 ## 67. Option
 
@@ -1082,9 +987,9 @@ Some services may move independently.
 
 Dependency mapping must prove whether partial failover is safe.
 
-------------------------------------------------------------------------
+---
 
-# Part 66 --- Full Regional Failover
+# Part 66 — Full Regional Failover
 
 ## 68. Complexity
 
@@ -1099,9 +1004,9 @@ traffic management
 
 Sequence matters.
 
-------------------------------------------------------------------------
+---
 
-# Part 67 --- Application Startup
+# Part 67 — Application Startup
 
 ## 69. Avoid Storm
 
@@ -1116,9 +1021,9 @@ retries
 
 Use backoff/jitter and controlled scaling.
 
-------------------------------------------------------------------------
+---
 
-# Part 68 --- Cache Cold Start
+# Part 68 — Cache Cold Start
 
 ## 70. Risk
 
@@ -1133,9 +1038,9 @@ rate limiting
 staged traffic
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 69 --- Traffic Ramp
+# Part 69 — Traffic Ramp
 
 ## 71. Safer
 
@@ -1150,25 +1055,17 @@ full traffic
 
 rather than immediate 100%.
 
-------------------------------------------------------------------------
+---
 
-# Part 70 --- Failover Stop Conditions
+# Part 70 — Failover Stop Conditions
 
 ## 72. Define
 
-Examples:
+Stop increasing traffic on any data mismatch, uncertain write ownership, breached service threshold or unsafe source load. Record the active writer and last acknowledged operation. Preserve evidence and stabilize the current safe path. Follow section 90 before reversing traffic. Define thresholds and observation periods before the exercise.
 
-``` text
-Redis P99 exceeds threshold
-application errors exceed threshold
-secondary CPU/memory unsafe
-source systems overload
-data validation fails
-```
+---
 
-------------------------------------------------------------------------
-
-# Part 71 --- Business Validation
+# Part 71 — Business Validation
 
 ## 73. Required
 
@@ -1187,9 +1084,9 @@ event processing
 
 depending on service.
 
-------------------------------------------------------------------------
+---
 
-# Part 72 --- Technical Validation
+# Part 72 — Technical Validation
 
 ## 74. Redis
 
@@ -1204,9 +1101,9 @@ P99 acceptable
 errors normal
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 73 --- Data Validation
+# Part 73 — Data Validation
 
 ## 75. Define Before Disaster
 
@@ -1220,22 +1117,41 @@ business invariants
 recent write checks
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 74 --- RPO Measurement
+# Part 74 — RPO Measurement
 
 ## 76. Synthetic Marker
 
-In a DR exercise, write timestamped synthetic markers at controlled
-intervals.
+Write sequential markers on representative partitions. Keep an independent log of acknowledgments, sequence numbers and UTC times outside the failed region. For each series, verify the contiguous recovered prefix against the ledger. If 101 and 103 survive but 102 is missing, investigate the gap before accepting 103. Check actual business records too. Marker cadence and clock uncertainty limit precision.
 
-After recovery, determine newest successfully recovered marker.
+The offline Python example uses integer UTC epoch seconds. Supply the last verified contiguous checkpoint at or before disruption. A missing checkpoint produces UNKNOWN. The gap is a proxy for the tested series, not proof of loss across the whole database.
 
-This provides empirical recovery-point evidence.
+```python
+def recovery(failure, checkpoint, validated, rpo, rto):
+    values = (failure, validated, rpo, rto)
+    if any(type(x) is not int or x < 0 for x in values):
+        raise ValueError("Use nonnegative integer seconds")
+    if validated < failure:
+        raise ValueError("Validation precedes disruption")
+    if checkpoint is not None and (
+        type(checkpoint) is not int or not 0 <= checkpoint <= failure
+    ):
+        raise ValueError("Invalid checkpoint")
+    gap = None if checkpoint is None else failure - checkpoint
+    elapsed = validated - failure
+    point = "UNKNOWN" if gap is None else ("PASS" if gap <= rpo else "FAIL")
+    return gap, elapsed, point, "PASS" if elapsed <= rto else "FAIL"
 
-------------------------------------------------------------------------
+print(recovery(3600, 3180, 6120, 300, 3600))
+# (420, 2520, 'FAIL', 'PASS')
+```
 
-# Part 75 --- RTO Measurement
+In the example the marker gap is seven minutes against a five-minute target. Business recovery takes 42 minutes against a 60-minute target. The time objective passes while the recovery point check fails. Treat missing evidence or uncertainty spanning a threshold as unresolved.
+
+---
+
+# Part 75 — RTO Measurement
 
 ## 77. Record Timestamps
 
@@ -1250,9 +1166,9 @@ T6 application ready
 T7 business validation passed
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 76 --- Recovery Evidence
+# Part 76 — Recovery Evidence
 
 ## 78. Preserve
 
@@ -1268,9 +1184,9 @@ RPO result
 RTO result
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 77 --- Incident Communication
+# Part 77 — Incident Communication
 
 ## 79. Cadence
 
@@ -1286,9 +1202,9 @@ risk
 next checkpoint
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 78 --- Stakeholders
+# Part 78 — Stakeholders
 
 ## 80. Include
 
@@ -1304,9 +1220,9 @@ support/customer communication
 
 as applicable.
 
-------------------------------------------------------------------------
+---
 
-# Part 79 --- Region Recovery
+# Part 79 — Region Recovery
 
 ## 81. After Outage
 
@@ -1314,34 +1230,26 @@ Do not send traffic back merely because infrastructure is reachable.
 
 Requalification is required.
 
-------------------------------------------------------------------------
+---
 
-# Part 80 --- Rejoin Gate
+# Part 80 — Rejoin Gate
 
 ## 82. Validate
 
-``` text
-infrastructure healthy
-Redis healthy
-network healthy
-certificates/credentials healthy
-data synchronization/recovery complete
-capacity healthy
-application dependencies healthy
-```
+Keep A isolated from application traffic. Preserve its historical data for reconciliation. For a single writer, identify B as authoritative and rebuild A from B using a supported, tested path. Never point a newly configured replica at stale A to refresh B. For Active-Active, verify membership and synchronization through the product's recovery workflow. In either case check dependencies, authentication, capacity, data and health before routing clients.
 
-------------------------------------------------------------------------
+---
 
-# Part 81 --- Zero-Traffic Soak
+# Part 81 — Zero-Traffic Soak
 
 ## 83. Recommended
 
 Where possible, allow recovered region to remain synchronized and
 observed before user traffic returns.
 
-------------------------------------------------------------------------
+---
 
-# Part 82 --- Rejoin Data Validation
+# Part 82 — Rejoin Data Validation
 
 ## 84. Validate
 
@@ -1354,9 +1262,9 @@ TTL
 Search/Vector/Streams behavior
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 83 --- Failback
+# Part 83 — Failback
 
 ## 85. Definition
 
@@ -1364,9 +1272,9 @@ Failback is a separate production change.
 
 Do not treat it as automatic cleanup after incident.
 
-------------------------------------------------------------------------
+---
 
-# Part 84 --- Why Fail Back?
+# Part 84 — Why Fail Back?
 
 ## 86. Reasons
 
@@ -1381,9 +1289,9 @@ operational standard
 
 Sometimes remaining in the recovered region temporarily is safer.
 
-------------------------------------------------------------------------
+---
 
-# Part 85 --- Failback Gate
+# Part 85 — Failback Gate
 
 ## 87. Require
 
@@ -1397,24 +1305,17 @@ change approved
 rollback defined
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 86 --- Staged Failback
+# Part 86 — Staged Failback
 
 ## 88. Pattern
 
-``` text
-synthetic
-canary
-small traffic
-observe
-increase
-full traffic
-```
+For a single writer, test A without customer mutations. Keep all writes on B during read-only canaries if the consistency model allows them. To transfer authority, pause writes, drain in-flight work, verify the final acknowledged checkpoint on A and fence B. Establish A as the only writable endpoint using the tested procedure. Track the first accepted write. Ramp clients while keeping all mutations on A. For Active-Active, stage routing by cohort and check convergence and application invariants.
 
-------------------------------------------------------------------------
+---
 
-# Part 87 --- Failback Stop Conditions
+# Part 87 — Failback Stop Conditions
 
 ## 89. Examples
 
@@ -1427,25 +1328,19 @@ replication degradation
 capacity issue
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 88 --- Failback Rollback
+# Part 88 — Failback Rollback
 
 ## 90. Plan
 
-If canary fails:
+Before A accepts any new writes, a failed read-only canary can return to B if B remains healthy and authoritative. If authority has already changed, verify fencing and restore one writer through the approved transition first.
 
-``` text
-return traffic to known-good region
-stabilize
-investigate
-```
+After A accepts writes, assume B may be stale. Stop the ramp, preserve A's acknowledged writes, reconcile uncertain requests and verify B has caught up before any reverse handoff. If uncertain, keep one safe writer or pause writes. For Active-Active, verify the destination's visibility and conflict behavior before redirecting a cohort.
 
-Do not continue because the maintenance window is closing.
+---
 
-------------------------------------------------------------------------
-
-# Part 89 --- Post-Failback
+# Part 89 — Post-Failback
 
 ## 91. Validate
 
@@ -1459,9 +1354,9 @@ errors
 capacity
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 90 --- DR Exercise Types
+# Part 90 — DR Exercise Types
 
 ## 92. Progression
 
@@ -1474,9 +1369,9 @@ controlled traffic failover
 full game day
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 91 --- Tabletop
+# Part 91 — Tabletop
 
 ## 93. Purpose
 
@@ -1492,9 +1387,9 @@ communication
 
 without production disruption.
 
-------------------------------------------------------------------------
+---
 
-# Part 92 --- Component Test
+# Part 92 — Component Test
 
 ## 94. Examples
 
@@ -1505,9 +1400,9 @@ validate TLS
 test secondary endpoint
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 93 --- Controlled Failover
+# Part 93 — Controlled Failover
 
 ## 95. Purpose
 
@@ -1515,9 +1410,9 @@ Test real traffic mechanics with bounded blast radius.
 
 Requires approval.
 
-------------------------------------------------------------------------
+---
 
-# Part 94 --- Game Day
+# Part 94 — Game Day
 
 ## 96. Goal
 
@@ -1535,9 +1430,9 @@ failback
 
 end to end.
 
-------------------------------------------------------------------------
+---
 
-# Part 95 --- Game-Day Safety
+# Part 95 — Game-Day Safety
 
 ## 97. Define
 
@@ -1550,9 +1445,9 @@ rollback
 communications
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 96 --- Fault Injection
+# Part 96 — Fault Injection
 
 ## 98. Never Improvise
 
@@ -1560,9 +1455,9 @@ Use approved nonproduction or controlled production methods.
 
 Do not create uncontrolled destructive regional failures.
 
-------------------------------------------------------------------------
+---
 
-# Part 97 --- DR Test Data
+# Part 97 — DR Test Data
 
 ## 99. Namespace
 
@@ -1574,23 +1469,17 @@ tutorial:chapter75:*
 
 for synthetic validation where appropriate.
 
-------------------------------------------------------------------------
+---
 
-# Part 98 --- Synthetic Marker
+# Part 98 — Synthetic Marker
 
 ## 100. Example
 
-Conceptually:
+Use a unique run ID and sequence, for example `tutorial:chapter75:run42:east:000101`. Create each marker once, with an expiry beyond the entire drill and evidence collection period. Record uncertain write outcomes separately. Verify marker placement across the intended shards and avoid a common hash tag that would concentrate all markers on one slot.
 
-``` text
-tutorial:chapter75:rpo:<timestamp>
-```
+---
 
-Write known values during an exercise.
-
-------------------------------------------------------------------------
-
-# Part 99 --- Synthetic Business Transaction
+# Part 99 — Synthetic Business Transaction
 
 ## 101. Better
 
@@ -1605,9 +1494,9 @@ expire
 
 according to workload semantics.
 
-------------------------------------------------------------------------
+---
 
-# Part 100 --- Capacity Exercise
+# Part 100 — Capacity Exercise
 
 ## 102. Test
 
@@ -1623,9 +1512,9 @@ P95/P99
 
 on secondary.
 
-------------------------------------------------------------------------
+---
 
-# Part 101 --- Source Protection Exercise
+# Part 101 — Source Protection Exercise
 
 ## 103. Cache DR
 
@@ -1633,9 +1522,9 @@ Test cold-cache behavior.
 
 Confirm source system does not overload.
 
-------------------------------------------------------------------------
+---
 
-# Part 102 --- Connection Storm Exercise
+# Part 102 — Connection Storm Exercise
 
 ## 104. Test
 
@@ -1649,9 +1538,9 @@ backoff
 jitter
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 103 --- DNS Exercise
+# Part 103 — DNS Exercise
 
 ## 105. Measure
 
@@ -1664,26 +1553,26 @@ application refresh time
 existing connection drain
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 104 --- Secret Recovery Exercise
+# Part 104 — Secret Recovery Exercise
 
 ## 106. Test
 
 Confirm secondary application can retrieve approved credentials without
 primary-region dependency.
 
-------------------------------------------------------------------------
+---
 
-# Part 105 --- Certificate Exercise
+# Part 105 — Certificate Exercise
 
 ## 107. Test
 
 Validate TLS from application path to secondary endpoint.
 
-------------------------------------------------------------------------
+---
 
-# Part 106 --- Backup Restore Exercise
+# Part 106 — Backup Restore Exercise
 
 ## 108. Measure
 
@@ -1695,27 +1584,17 @@ Redis ready
 application validation
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 107 --- Active-Active Exercise
+# Part 107 — Active-Active Exercise
 
 ## 109. Where Applicable
 
-Test:
+In an isolated exercise, redirect clients from one Active-Active member to another. Measure connection recovery, stale reads and visibility of writes from each origin. Restore connectivity, monitor synchronization and verify business outcomes before moving a small client cohort back. Stop on unresolved divergence or saturation. Use the supported member recovery procedure if a region must be rebuilt.
 
-``` text
-regional traffic loss
-surviving region
-convergence
-rejoin
-staged failback
-```
+---
 
-using Chapters 65--67 semantics.
-
-------------------------------------------------------------------------
-
-# Part 108 --- Failure Scenario 1: Primary Region Unavailable
+# Part 108 — Failure Scenario 1: Primary Region Unavailable
 
 ## 110. Exercise
 
@@ -1729,17 +1608,17 @@ traffic shift
 business validation
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 109 --- Failure Scenario 2: Redis Healthy, DNS Broken
+# Part 109 — Failure Scenario 2: Redis Healthy, DNS Broken
 
 ## 111. Exercise
 
 Show why infrastructure health alone does not equal service recovery.
 
-------------------------------------------------------------------------
+---
 
-# Part 110 --- Failure Scenario 3: Secondary Under-Sized
+# Part 110 — Failure Scenario 3: Secondary Under-Sized
 
 ## 112. Tabletop/Test
 
@@ -1747,25 +1626,25 @@ Model or generate approved failover load.
 
 Validate capacity gate prevents unsafe cutover.
 
-------------------------------------------------------------------------
+---
 
-# Part 111 --- Failure Scenario 4: Backup Repository Unreachable
+# Part 111 — Failure Scenario 4: Backup Repository Unreachable
 
 ## 113. Exercise
 
 Determine alternate recovery path and whether RTO can still be met.
 
-------------------------------------------------------------------------
+---
 
-# Part 112 --- Failure Scenario 5: Credentials Missing
+# Part 112 — Failure Scenario 5: Credentials Missing
 
 ## 114. Exercise
 
 Validate secret-management dependency and escalation.
 
-------------------------------------------------------------------------
+---
 
-# Part 113 --- Failure Scenario 6: Cold Cache Overloads Source
+# Part 113 — Failure Scenario 6: Cold Cache Overloads Source
 
 ## 115. Test
 
@@ -1779,9 +1658,9 @@ rate limit
 source protection
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 114 --- Failure Scenario 7: Dual Writers
+# Part 114 — Failure Scenario 7: Dual Writers
 
 ## 116. Tabletop
 
@@ -1789,27 +1668,25 @@ Model old region returning while clients still write there.
 
 Validate fencing/conflict strategy.
 
-------------------------------------------------------------------------
+---
 
-# Part 115 --- Failure Scenario 8: Region Rejoins Unsynchronized
+# Part 115 — Failure Scenario 8: Region Rejoins Unsynchronized
 
 ## 117. Exercise
 
 Ensure traffic remains blocked until rejoin gate passes.
 
-------------------------------------------------------------------------
+---
 
-# Part 116 --- Failure Scenario 9: Failback Canary Fails
+# Part 116 — Failure Scenario 9: Failback Canary Fails
 
 ## 118. Exercise
 
-Return canary traffic to known-good region.
+Exercise two branches. First, fail a read-only canary while B is authoritative and return the cohort to B. Then simulate a write acknowledged only in A. Demonstrate that rollback is blocked until the write is reconciled and the authority transfer is safe.
 
-Demonstrate failback rollback.
+---
 
-------------------------------------------------------------------------
-
-# Part 117 --- Failure Scenario 10: DR Runbook Has Stale Dependency
+# Part 117 — Failure Scenario 10: DR Runbook Has Stale Dependency
 
 ## 119. Exercise
 
@@ -1826,83 +1703,67 @@ during tabletop.
 
 Update runbook and automate validation where possible.
 
-------------------------------------------------------------------------
+---
 
-# Part 118 --- Troubleshooting Matrix
+# Part 118 — Troubleshooting Matrix
 
 ## 120. Common Problems
 
-  Symptom                                Investigate
-  -------------------------------------- --------------------------------------------------
-  secondary Redis healthy but app down   DNS/network/TLS/credentials
-  failover slow                          detection/decision/DNS/connections
-  RPO missed                             backup/replication lag/recovery point
-  RTO missed                             restore/capacity/dependencies/decision
-  secondary overloaded                   insufficient failure-state capacity
-  app cannot authenticate                secret/cert/ACL
-  cache recovery overloads source        cold start/warming/rate limit
-  data mismatch                          recovery point/replication/application semantics
-  region rejoin unstable                 synchronization/capacity/network
-  failback causes errors                 traffic ramp/client/data/dependencies
+| Symptom | Investigate |
+| --- | --- |
+| secondary Redis healthy but app down | DNS/network/TLS/credentials |
+| failover slow | detection/decision/DNS/connections |
+| RPO missed | backup/replication lag/recovery point |
+| RTO missed | restore/capacity/dependencies/decision |
+| secondary overloaded | insufficient failure-state capacity |
+| app cannot authenticate | secret/cert/ACL |
+| cache recovery overloads source | cold start/warming/rate limit |
+| data mismatch | recovery point/replication/application semantics |
+| region rejoin unstable | synchronization/capacity/network |
+| failback causes errors | traffic ramp/client/data/dependencies |
 
-------------------------------------------------------------------------
+---
 
-# Part 119 --- Runbook 1: Regional Disaster Declaration
+# Part 119 — Runbook 1: Regional Disaster Declaration
 
 ## 121. Procedure
 
-``` text
-1. confirm impact.
-2. identify failed dependencies.
-3. estimate primary recovery time.
-4. compare remaining RTO budget.
-5. validate secondary readiness.
-6. obtain required authority.
-7. declare DR.
-8. start recovery timeline.
-```
+1. Start the timeline at the earliest evidenced service impact.
+2. Identify affected dependencies and estimate repair time.
+3. Compare remaining time with the tested recovery path.
+4. Validate the secondary and report recovery point uncertainty.
+5. Obtain the required declaration decision and record its time.
+6. Assign the traffic and write-authority owners before cutover.
 
-------------------------------------------------------------------------
+---
 
-# Part 120 --- Runbook 2: Backup / Restore Recovery
+# Part 120 — Runbook 2: Backup / Restore Recovery
 
 ## 122. Procedure
 
-``` text
-1. select valid recovery point.
-2. validate secondary infrastructure.
-3. validate repository/credentials.
-4. restore using supported process.
-5. validate Redis/data.
-6. activate application.
-7. shift traffic.
-8. measure RPO/RTO.
-```
+1. Validate the recovery point, file set and repository access.
+2. Verify an empty isolated target and perform section 43 checks.
+3. Validate recovered records, configuration and application behavior.
+4. Enforce write ownership before customer activation using section 65 where applicable.
+5. Ramp traffic and record the recovery gap and elapsed time.
 
-------------------------------------------------------------------------
+---
 
-# Part 121 --- Runbook 3: Regional Traffic Failover
+# Part 121 — Runbook 3: Regional Traffic Failover
 
 ## 123. Procedure
 
-``` text
-1. validate secondary Redis/application.
-2. confirm capacity.
-3. confirm TLS/credentials/network.
-4. isolate/fence old path if required.
-5. shift traffic through approved mechanism.
-6. monitor clients/P99/errors.
-7. validate business journeys.
-8. communicate completion.
-```
+1. Identify the topology and confirm capacity, connectivity and credentials.
+2. Execute the appropriate section 65 or 109 procedure.
+3. Monitor old connections, data correctness, latency and errors at every stage.
+4. Hold or stop under section 72. Communicate verified business restoration and remaining risk.
 
-------------------------------------------------------------------------
+---
 
-# Part 122 --- Runbook 4: Cold Cache Recovery
+# Part 122 — Runbook 4: Cold Cache Recovery
 
 ## 124. Procedure
 
-``` text
 1. validate source capacity.
 2. enable request coalescing/rate limits.
 3. warm critical keys.
@@ -1911,49 +1772,35 @@ Update runbook and automate validation where possible.
 6. increase traffic gradually.
 7. stop if source overloads.
 8. reach steady state.
-```
 
-------------------------------------------------------------------------
+---
 
-# Part 123 --- Runbook 5: Rejoin Recovered Region
+# Part 123 — Runbook 5: Rejoin Recovered Region
 
 ## 125. Procedure
 
-``` text
-1. restore infrastructure.
-2. validate Redis.
-3. restore replication/convergence.
-4. validate network/security.
-5. keep user traffic disabled.
-6. validate data/application.
-7. soak.
-8. approve failback readiness.
-```
+1. Keep user traffic disabled in the returning region.
+2. Preserve divergent data and identify the authoritative recovery path.
+3. Follow section 82 and verify synchronization, dependencies and business invariants.
+4. Observe under synthetic traffic before approving failback readiness.
 
-------------------------------------------------------------------------
+---
 
-# Part 124 --- Runbook 6: Failback
+# Part 124 — Runbook 6: Failback
 
 ## 126. Procedure
 
-``` text
-1. confirm failback gate.
-2. establish synthetic validation.
-3. send canary traffic.
-4. monitor SLO/data/capacity.
-5. increase traffic in stages.
-6. stop/rollback on threshold.
-7. complete full traffic shift.
-8. validate and close change.
-```
+1. Confirm the section 87 gate and assign a decision owner.
+2. Follow section 88 for the deployed topology. Record write authority at every stage.
+3. Stop on section 89 conditions and apply the appropriate section 90 branch.
+4. Verify traffic distribution, replication, business journeys and protection before closing.
 
-------------------------------------------------------------------------
+---
 
-# Part 125 --- Runbook 7: DR Test
+# Part 125 — Runbook 7: DR Test
 
 ## 127. Procedure
 
-``` text
 1. define scenario.
 2. define expected RPO/RTO.
 3. approve scope/blast radius.
@@ -1962,15 +1809,13 @@ Update runbook and automate validation where possible.
 6. execute runbooks.
 7. collect evidence.
 8. document gaps/actions.
-```
 
-------------------------------------------------------------------------
+---
 
-# Part 126 --- Runbook 8: RPO/RTO Miss
+# Part 126 — Runbook 8: RPO/RTO Miss
 
 ## 128. Procedure
 
-``` text
 1. preserve timeline.
 2. identify delay/data-loss component.
 3. classify detection/decision/technical gap.
@@ -1979,11 +1824,10 @@ Update runbook and automate validation where possible.
 6. update architecture/runbook.
 7. retest.
 8. update demonstrated capability.
-```
 
-------------------------------------------------------------------------
+---
 
-# Part 127 --- Business Continuity Template
+# Part 127 — Business Continuity Template
 
 ## 129. Record
 
@@ -2003,9 +1847,9 @@ Redis owner:
 Network owner:
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 128 --- Dependency Template
+# Part 128 — Dependency Template
 
 ## 130. Record
 
@@ -2020,9 +1864,9 @@ Recovery method:
 Primary-region dependency?:
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 129 --- DR Readiness Template
+# Part 129 — DR Readiness Template
 
 ## 131. Record
 
@@ -2041,9 +1885,9 @@ Last test:
 Result:
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 130 --- DR Timeline Template
+# Part 130 — DR Timeline Template
 
 ## 132. Record
 
@@ -2061,9 +1905,9 @@ Recovered data point:
 Measured RPO:
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 131 --- Failback Template
+# Part 131 — Failback Template
 
 ## 133. Record
 
@@ -2080,9 +1924,9 @@ Approver:
 Completion:
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 132 --- Project Phase 1: Discovery
+# Part 132 — Project Phase 1: Discovery
 
 ## 134. Deliverables
 
@@ -2096,9 +1940,9 @@ RPO/RTO matrix
 ownership matrix
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 133 --- Project Phase 2: Architecture
+# Part 133 — Project Phase 2: Architecture
 
 ## 135. Deliverables
 
@@ -2113,9 +1957,9 @@ security design
 capacity design
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 134 --- Project Phase 3: Recovery Engineering
+# Part 134 — Project Phase 3: Recovery Engineering
 
 ## 136. Deliverables
 
@@ -2129,9 +1973,9 @@ data validation
 traffic cutover
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 135 --- Project Phase 4: Rejoin / Failback
+# Part 135 — Project Phase 4: Rejoin / Failback
 
 ## 137. Deliverables
 
@@ -2146,9 +1990,9 @@ full failback
 rollback
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 136 --- Project Phase 5: Exercise
+# Part 136 — Project Phase 5: Exercise
 
 ## 138. Deliverables
 
@@ -2162,9 +2006,9 @@ controlled failover where approved
 failback
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 137 --- Project Phase 6: Evidence
+# Part 137 — Project Phase 6: Evidence
 
 ## 139. Deliverables
 
@@ -2181,9 +2025,9 @@ issues
 corrective actions
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 138 --- Project Phase 7: Remediation
+# Part 138 — Project Phase 7: Remediation
 
 ## 140. Prioritize
 
@@ -2198,9 +2042,9 @@ remediation
 retest
 ```
 
-------------------------------------------------------------------------
+---
 
-# Part 139 --- DR Scorecard
+# Part 139 — DR Scorecard
 
 ## 141. Avoid Single Green
 
@@ -2220,66 +2064,66 @@ people
 
 A green Redis cluster does not make the entire DR system green.
 
-------------------------------------------------------------------------
+---
 
-# Part 140 --- Production Acceptance
+# Part 140 — Production Acceptance
 
 ## 142. Business Requirements
 
--   [ ] business service identified;
--   [ ] Redis data classified;
--   [ ] criticality defined;
--   [ ] RPO approved;
--   [ ] RTO approved;
--   [ ] disaster authority defined;
+-   [ ] business service identified.
+-   [ ] Redis data classified.
+-   [ ] criticality defined.
+-   [ ] RPO approved.
+-   [ ] RTO approved.
+-   [ ] disaster authority defined.
 -   [ ] application/Redis/network owners identified.
 
 ## 143. Architecture
 
--   [ ] primary region documented;
--   [ ] secondary region documented;
--   [ ] DR pattern documented;
--   [ ] dependency map complete;
--   [ ] traffic mechanism documented;
--   [ ] secret/certificate dependencies documented;
--   [ ] failure-state capacity qualified;
+-   [ ] primary region documented.
+-   [ ] secondary region documented.
+-   [ ] DR pattern documented.
+-   [ ] dependency map complete.
+-   [ ] traffic mechanism documented.
+-   [ ] secret/certificate dependencies documented.
+-   [ ] failure-state capacity qualified.
 -   [ ] data protection documented.
 
 ## 144. Recovery
 
--   [ ] backup success monitored where used;
--   [ ] restore tested where used;
--   [ ] replication monitored where used;
--   [ ] secondary endpoint tested;
--   [ ] DNS/traffic failover tested;
--   [ ] client reconnect tested;
--   [ ] application validation defined;
--   [ ] data validation defined;
+-   [ ] backup success monitored where used.
+-   [ ] restore tested where used.
+-   [ ] replication monitored where used.
+-   [ ] secondary endpoint tested.
+-   [ ] DNS/traffic failover tested.
+-   [ ] client reconnect tested.
+-   [ ] application validation defined.
+-   [ ] data validation defined.
 -   [ ] synthetic RPO marker tested.
 
 ## 145. Rejoin / Failback
 
--   [ ] recovered-region gate defined;
--   [ ] zero-traffic soak defined;
--   [ ] synchronization validation defined;
--   [ ] failback canary defined;
--   [ ] failback stop conditions defined;
+-   [ ] recovered-region gate defined.
+-   [ ] zero-traffic soak defined.
+-   [ ] synchronization validation defined.
+-   [ ] failback canary defined.
+-   [ ] failback stop conditions defined.
 -   [ ] failback rollback defined.
 
 ## 146. Operational Readiness
 
--   [ ] eight runbooks reviewed;
--   [ ] ten failure scenarios completed;
--   [ ] tabletop completed;
--   [ ] restore exercise completed;
--   [ ] regional exercise completed where approved;
--   [ ] measured RPO documented;
--   [ ] measured RTO documented;
--   [ ] gaps assigned owners;
--   [ ] corrective actions retested;
+-   [ ] eight runbooks reviewed.
+-   [ ] ten failure scenarios completed.
+-   [ ] tabletop completed.
+-   [ ] restore exercise completed.
+-   [ ] regional exercise completed where approved.
+-   [ ] measured RPO documented.
+-   [ ] measured RTO documented.
+-   [ ] gaps assigned owners.
+-   [ ] corrective actions retested.
 -   [ ] final production acceptance completed.
 
-------------------------------------------------------------------------
+---
 
 # 147. Knowledge Validation
 
@@ -2317,7 +2161,7 @@ A green Redis cluster does not make the entire DR system green.
 29. Why is failback a separate production change?
 30. What must pass before Redis business continuity is production-ready?
 
-------------------------------------------------------------------------
+---
 
 # 148. Hands-On Acceptance Checklist
 
@@ -2355,62 +2199,13 @@ A green Redis cluster does not make the entire DR system green.
 -   [ ] Completed DR project evidence.
 -   [ ] Completed production acceptance.
 
-------------------------------------------------------------------------
+---
 
 # 149. Cleanup
 
-Remove only disposable Chapter 75 test resources.
+Stop test traffic and fault injection. Verify which region is authoritative before changing routes. Keep the approved serving path until failback is authorized. Revoke temporary access and retire only disposable infrastructure through its owner. Expire markers or remove exact keys from the verified run ledger in the isolated test database. Never delete a shared prefix. Preserve sanitized evidence and confirm service health, replication, capacity and write ownership.
 
-For synthetic Redis keys:
-
-``` text
-tutorial:chapter75:*
-```
-
-use controlled:
-
-``` text
-SCAN
-+
-UNLINK
-```
-
-Do not use:
-
-``` text
-FLUSHDB
-FLUSHALL
-```
-
-on shared environments.
-
-Remove or revert:
-
-``` text
-temporary DNS records
-temporary traffic weights
-temporary test credentials
-temporary load generators
-temporary failure injection
-temporary DR test infrastructure
-```
-
-only through approved ownership/change procedures.
-
-Confirm:
-
-``` text
-normal production traffic path restored
-no accidental dual writers
-replication/convergence healthy
-normal application SLO
-normal Redis capacity
-test data removed
-temporary privileges removed
-DR evidence preserved
-```
-
-------------------------------------------------------------------------
+---
 
 # 150. Key Takeaways
 
@@ -2418,7 +2213,7 @@ DR evidence preserved
     not only the Redis cluster.
 2.  Redis data classification determines the appropriate recovery
     mechanism.
-3.  RPO defines acceptable data-loss exposure; RTO defines acceptable
+3.  RPO defines acceptable data-loss exposure. RTO defines acceptable
     recovery time.
 4.  RTO measurement needs explicit start and business-service completion
     points.
@@ -2441,7 +2236,7 @@ DR evidence preserved
 15. Secondary-region credentials and TLS dependencies must be validated
     before disaster.
 16. Disaster declaration authority and criteria should be predefined.
-17. Premature failover can create dual writers and traffic flapping;
+17. Premature failover can create dual writers and traffic flapping.
     late failover can consume the RTO budget.
 18. Cold-cache recovery requires source-system protection.
 19. Synthetic markers provide empirical RPO evidence.
@@ -2456,7 +2251,7 @@ DR evidence preserved
     capacity, tested dependencies, validated data/application behavior,
     practiced runbooks, and corrective-action retesting.
 
-------------------------------------------------------------------------
+---
 
 # 151. References
 
@@ -2465,33 +2260,24 @@ Active-Active, cluster, database, Kubernetes, and traffic-management
 procedures against the exact deployed versions and current official
 documentation.
 
-Recommended documentation areas:
+1. [Import data into a database](https://redis.io/docs/latest/operate/rs/databases/import-export/import-data/)
+2. [Active-Active disaster recovery strategies](https://redis.io/docs/latest/operate/rs/databases/active-active/disaster-recovery/)
+3. [Replica Of synchronization and restart behavior](https://redis.io/docs/latest/operate/rs/databases/import-export/replica-of/)
+4. [Active-Active geo-distribution](https://redis.io/docs/latest/operate/rs/databases/active-active/)
+5. [Active-Active syncer](https://redis.io/docs/latest/operate/rs/databases/active-active/syncer/)
+6. [Create a Replica Of database](https://redis.io/docs/latest/operate/rs/databases/import-export/replica-of/create/)
+7. [Export database data](https://redis.io/docs/latest/operate/rs/databases/import-export/export-data/)
+8. [Redis expiration semantics](https://redis.io/docs/latest/commands/expire/)
+9. [XPENDING](https://redis.io/docs/latest/commands/xpending/)
+10. [XINFO GROUPS](https://redis.io/docs/latest/commands/xinfo-groups/)
 
--   Redis Enterprise backup and restore
--   Redis Enterprise persistence
--   Redis Enterprise high availability
--   Redis Enterprise Active-Active
--   Redis Enterprise cluster and database architecture
--   Redis Enterprise database endpoints
--   Redis Enterprise security and TLS
--   Redis Enterprise REST API / CLI
--   Redis Enterprise observability
--   Redis Enterprise Kubernetes Operator
--   Kubernetes disaster recovery
--   Kubernetes storage/CSI
--   cloud DNS and global traffic management
--   cloud network and load balancing
--   organizational incident management
--   organizational business continuity
--   organizational RPO/RTO standards
--   organizational disaster declaration and communication policy
+---
 
-------------------------------------------------------------------------
+[Previous chapter — Configuration drift and audit automation](74-redis-enterprise-configuration-drift-compliance-audit-automation.md)
 
 # Next Chapter
 
-**Chapter 76 --- Redis Enterprise Performance & Capacity Engineering
-Project**
+[Chapter 76 — Redis Enterprise Performance & Capacity Engineering Project](76-redis-enterprise-performance-capacity-engineering-project.md)
 
 Chapter 76 begins Part 13 and will integrate workload characterization,
 baselines, latency distributions, throughput, command complexity,
