@@ -23,14 +23,27 @@
 - Alert and log readiness:
 - Stop conditions and escalation:
 
+## Decision record
+
+- Writer identity, routing and fencing evidence
+- Approved revision, configuration owner and concurrent edits freeze
+- Prior auto.conf entry present or absent, exact approved threshold and unit
+- Baseline, changed and restored values by endpoint, database and login
+- Reload request times, observed load times, redacted log review and deadline
+- Last safe reversal time and measured recovery duration against RTO
+- Restore point, recovered transactions and measured loss against RPO
+- SLO limits, observation windows, traffic mix, counts and measurement source
+- Fixture OID, row totals and manual vacuum and analyze counters before and after
+- Alert receipt, acknowledgement time and responder
+
 ## Execution timeline (UTC)
 | UTC time | Step | Expected | Observed | Decision | Evidence |
 |---|---|---|---|---|---|
-| | Preflight | All gates pass | | | |
+| | Preflight | Readiness gates pass | | | |
 | | Config change | Approved setting active | | | |
 | | Maintenance | Targeted job complete | | | |
 | | Postchecks | DB and app healthy | | | |
-| | Rollback rehearsal | Original state restored | | | |
+| | Rollback rehearsal | Original configuration restored | | | |
 
 ## Acceptance
 - DB availability and error rate:

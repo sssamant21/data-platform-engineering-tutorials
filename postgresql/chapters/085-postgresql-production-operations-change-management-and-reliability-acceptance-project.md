@@ -10,21 +10,7 @@ A successful SQL command is **not** sufficient for acceptance. Prove the change 
 
 ## 2. Operational change lifecycle
 
-```text
-Change request and risk classification
-                |
-Inventory -> baseline -> compatibility -> backup/restore preflight
-                |
-   Approval + maintenance window + communications
-                |
-     Dry run / staged rollout / execution
-                |
-  Database + application + HA/DR verification
-                |
-        PASS / ROLLBACK / RECOVER
-                |
-     Evidence, ownership and post-review
-```
+The commander confirms scope and recovery options before authorizing a rehearsal. The executor records each action and its effect. The verifier compares the result with the approved baseline. If a gate fails, stop at the last known safe point and use the decision matrix in section 6.
 
 Define a change commander, executor, independent verifier, application owner, security reviewer (if relevant), and rollback decision-maker. Separate duties when required by policy.
 
@@ -61,6 +47,8 @@ All critical gates must be assessed before execution:
 
 Capture [085 operational inspection SQL](../labs/sql/085-production-change-preflight.sql) output in every relevant database and node. Review the IaC diff, extension compatibility and planned maintenance SQL. Verify independent backup recovery and stakeholder availability.
 
+Keep three records for configuration changes. The controller revision describes intent. The ordered file entries show what a reload would read. The effective session value shows what a particular login actually uses. A database, role or client override can hide a file change. A null source path can also reflect limited visibility. Never reconstruct the previous file entry from a single session.
+
 ### 5.2 Dry run
 
 Rehearse the exact change on a disposable environment with representative data and the same version/extension packages. Record elapsed time, lock waits, resource impact, replica behavior, application errors and postchecks. Simulate a failure and validate the rollback decision.
@@ -93,6 +81,10 @@ Record change duration, database and application availability, p95/p99 latency, 
 
 An alert should fire on failed postchecks or missing evidence, not merely on process exit status. Require a separate verifier to confirm the final application result.
 
+### Worked decision
+
+Suppose the approved lab limit is p95 at or below 200 ms for each five-minute interval with at least 500 requests. A baseline of 160 ms followed by 230 ms over 600 comparable requests breaches the limit. Stop the rollout and invoke the agreed reversal. With only 20 requests the result is NOT VERIFIED. Hold the rollout and revert before the window closes if evidence remains insufficient. Record the request mix, sample size and measurement source. Do not average per-host percentiles.
+
 ## 8. Operational runbooks
 
 **Abort:** stop further changes, preserve evidence, notify owners, verify original state, and record reason.
@@ -115,7 +107,17 @@ The lab combines an approved **reloadable** setting change, targeted maintenance
 
 **PASS requires** completed readiness gates, tested change, independent verification, measured application/DB health, recovery evidence and signoff. **NOT VERIFIED** means not executed, missing external evidence or tabletop-only. Runtime validation pending.
 
+### Scoring the rehearsal
+
+Before the integrated change, require OPS01–07 and OPS13 to pass. Run OPS08–12 only within that authorization. Check OPS16–18 against the execution evidence before independent review and signoff (OPS14–15). An isolated exercise can teach individual steps while full acceptance remains blocked. A successful reversal proves the recovery step only. Preserve any failed change result.
+
 ## References
+
+- https://www.postgresql.org/docs/18/view-pg-file-settings.html
+- https://www.postgresql.org/docs/18/view-pg-settings.html
+- https://www.postgresql.org/docs/18/sql-altersystem.html
+- https://www.postgresql.org/docs/18/functions-admin.html
+- https://www.postgresql.org/docs/18/sql-vacuum.html
 
 - https://www.postgresql.org/docs/18/pgupgrade.html
 - https://www.postgresql.org/docs/18/sql-alterextension.html

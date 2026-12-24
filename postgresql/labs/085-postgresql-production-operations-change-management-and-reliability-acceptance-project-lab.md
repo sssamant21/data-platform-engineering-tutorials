@@ -12,7 +12,7 @@ Run [085 preflight SQL](../labs/sql/085-production-change-preflight.sql). Record
 
 ## 3. Change plan
 
-Create a ticket describing the disposable lab database, intended config change, targeted table maintenance, risk, start/end UTC, abort criteria, rollback owner and application smoke tests. Complete [085 change evidence template](../labs/acceptance/085-change-evidence-template.md).
+Use a fresh disposable database named `ch085_lab` on a dedicated local instance with synthetic traffic only. Connect directly with `psql -X -w -v ON_ERROR_STOP=1`. Confirm endpoint, database, login, PostgreSQL 18 and writer identity before setup and after each reconnect. Stop on unknown identity or restricted visibility. Create a ticket describing the disposable lab database, intended config change, targeted table maintenance, risk, start/end UTC, abort criteria, rollback owner and application smoke tests. Complete [085 change evidence template](../labs/acceptance/085-change-evidence-template.md).
 
 ## 4. Disposable fixture
 
@@ -27,24 +27,98 @@ SELECT CASE WHEN g % 2 = 0 THEN 'new' ELSE 'done' END
 FROM generate_series(1,1000) AS g;
 ```
 
-Record count and representative application reads/writes.
+Run setup once as the lab fixture owner. Before and after the rehearsal run this smoke test through the approved lab client with SELECT and UPDATE on the fixture. Expect 1,000 rows, 500 new orders, one returned probe and no persisted probe. Keep concurrent writers off this fixture.
+
+```sql
+SELECT count(*), count(*) FILTER (WHERE status = 'new') FROM public.ch085_orders;
+BEGIN;
+SET LOCAL lock_timeout = '2s';
+SET LOCAL statement_timeout = '5s';
+UPDATE public.ch085_orders SET status = 'probe' WHERE id = 1 RETURNING id, status;
+ROLLBACK;
+SELECT status FROM public.ch085_orders WHERE id = 1; -- done
+```
+
+The rolled-back update tests statement execution. Separately confirm committed writes and read-back with the application owner's synthetic transaction and cleanup procedure.
 
 ## 5. Controlled change
 
-In the disposable lab only, capture original value **and source** of `log_min_duration_statement`. Apply a reviewed temporary logging change with `ALTER SYSTEM SET log_min_duration_statement='500ms'`, request `SELECT pg_reload_conf();`, and verify effective value, `source`, `pending_restart` and logs. If the setting is owned by a provider/operator, do not use ALTER SYSTEM; use its supported controller.
+### 5.1 Session rehearsal
 
-Then perform targeted `VACUUM (ANALYZE) public.ch085_orders;` as a **separate top-level command** outside a transaction block. Verify table statistics, row count, read/write behavior and latency.
+Use a dedicated lab login authorized to SET this parameter. In one connection, simulate a policy that requires 500 ms. A higher threshold misses statements the policy intends to capture.
 
-## 6. Simulated failure and rollback
+```sql
+SHOW log_min_duration_statement;
+BEGIN;
+SET LOCAL log_min_duration_statement = '500ms';
+SELECT setting, unit, source FROM pg_settings WHERE name = 'log_min_duration_statement';
+SET LOCAL log_min_duration_statement = '2s';
+SELECT setting, unit, source FROM pg_settings WHERE name = 'log_min_duration_statement';
+ROLLBACK;
+SHOW log_min_duration_statement;
+```
 
-Introduce an intentionally unacceptable *lab-only* logging threshold in a separate approved rehearsal, detect drift and revert through the same configuration owner. If the original setting was set through `ALTER SYSTEM`, restore its original value; otherwise reset the lab override and reload. Confirm application connectivity and no pending restart. Do not run uncontrolled restarts or delete any data.
+Expect 500 then 2000 in ms with session source and the initial value after rollback. Record the deviation and test notification receipt. This exercise alone cannot pass the reload or HA gates.
+
+### 5.2 Integrated rehearsal
+
+Require the chapter readiness gates before proceeding. Reserve time for reversal. Freeze other configuration edits, verify no unapplied changes and check logging capacity and access controls. A reload can apply unrelated settings. For managed or operator-owned instances, use the controller's approved revision and reversal workflow throughout. Record equivalent controller evidence. Skip the file commands there.
+
+On a dedicated self-managed instance, have an authorized administrator run the following restricted inspection before, after and following reversal. Keep the results private. Never grant broad file access to the application.
+
+```sql
+SELECT count(*) FILTER (WHERE error IS NOT NULL) AS file_errors
+FROM pg_file_settings;
+SELECT seqno, right(replace(sourcefile, chr(92), '/'), length('/postgresql.auto.conf')) = '/postgresql.auto.conf' AS in_auto_conf,
+       setting, applied, error IS NOT NULL AS has_error
+FROM pg_file_settings
+WHERE name = 'log_min_duration_statement' ORDER BY seqno;
+SELECT pg_conf_load_time(), setting, unit, source, pending_restart
+FROM pg_settings WHERE name = 'log_min_duration_statement';
+```
+
+Require zero file errors. Save the exact prior auto.conf value with its unit or confirmed absence, even if another source wins. Stop on ambiguous entries, masked settings, unknown ownership, an already effective 500 ms threshold or a missing reversal plan. An earlier duplicate may show applied=false because a later entry supersedes it. File inspection alone cannot prove activation.
+
+Run each statement separately in autocommit mode using the authorized configuration identity. Never use a transaction wrapper or a combined psql -c string.
+
+```sql
+ALTER SYSTEM SET log_min_duration_statement = '500ms';
+SELECT pg_reload_conf();
+```
+
+A true result indicates signal delivery. Within the approved deadline, check the load timestamp, server logs and the effective setting in fresh direct and application connections. Require 500 ms, expected source and no pending restart for this setting. Recycle test pool connections if required. On mismatch, timeout or a failed reload request, stop and reconcile the persistent entry immediately using section 6. Even a failed reload can leave a change on disk.
+
+### 5.3 Targeted maintenance
+
+Connect as fixture owner with no competing DDL or manual maintenance. Use a single direct session with autocommit enabled. Execute only when the privilege check is true and the baseline row exists.
+
+```sql
+SET lock_timeout = '3s';
+SET statement_timeout = '60s';
+SELECT has_table_privilege('public.ch085_orders','MAINTAIN');
+SELECT relid, vacuum_count, analyze_count FROM pg_stat_user_tables
+WHERE relid = 'public.ch085_orders'::regclass;
+VACUUM (ANALYZE) public.ch085_orders;
+```
+
+Repeat the counter query in fresh transactions within the observation deadline. Require the same OID and increases in both manual counters. Investigate warnings or missing statistics before retrying. Repeat the smoke tests and measure latency. Completed vacuum work persists after the configuration reversal.
+
+## 6. Failure and rollback
+
+Restore the baseline even after a successful rehearsal. Recheck ownership and compare the current file to the expected change before editing. Escalate competing edits to the controller owner. Never overwrite them blindly.
+
+- If the entry was absent and this rehearsal added it, run `ALTER SYSTEM RESET log_min_duration_statement;` as a standalone command.
+- If it existed, use standalone `ALTER SYSTEM SET` with the recorded original literal. A reset would discard that override.
+- For managed configuration, restore the prior approved revision and observe reconciliation.
+
+For self-managed changes request `SELECT pg_reload_conf();` again. Repeat section 5.2 checks against the original file entry, effective value, unit and source. Check fresh application sessions and logs, repeat the smoke tests and escalate unresolved drift before the deadline. Do not use RESET ALL.
 
 ## 7. Independent verification
 
-Have a second reviewer compare the before/after SQL, app SLO, backup restore evidence, alert delivery and config source. Validate there are no lingering changes or failed maintenance steps.
+Have a second reviewer compare the before/after SQL, application SLOs, isolated restore evidence, test alert receipt and configuration source. Verify that every failed step has an explicit disposition.
 
 ## 8. Acceptance and closure
 
-Complete [085 scorecard](../labs/acceptance/085-production-operations-scorecard.csv), record any NOT VERIFIED items, change timeline, rollback decision, owners and follow-up actions. Do not mark production readiness PASS based only on a single-node disposable lab.
+Complete the [scorecard](acceptance/085-production-operations-scorecard.csv). Record evidence and owner for every PASS. Mark observed failures FAIL and incomplete or unexecuted gates NOT VERIFIED at closure. Any mandatory result other than PASS blocks acceptance. Retire the disposable environment after evidence review.
 
-**Runtime:** pending.
+**Runtime pending.**
