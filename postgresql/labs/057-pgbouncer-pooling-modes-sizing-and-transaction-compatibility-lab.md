@@ -1,6 +1,6 @@
 # Chapter 057 — PgBouncer Pooling Modes, Sizing and Transaction Compatibility Lab
 
-**PostgreSQL 18 · Live validation pending**
+**PostgreSQL 18** · [Partial PostgreSQL 18.7 results and remaining checks](../REVIEW-051-060.md)
 
 The [chapter](../chapters/057-pgbouncer-pooling-modes-sizing-and-transaction-compatibility.md) asks whether a transaction can finish cleanly on one backend and the same client continue on another. First check capacity offline. Then use two persistent psql clients to force reassignment.
 

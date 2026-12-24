@@ -1,6 +1,6 @@
 # Chapter 053 — PostgreSQL Row-Level Security and Secure Application Access
 
-**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status:** Static review complete · Live execution pending
+**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status:** [Partial PostgreSQL 18.7 results and remaining checks](../REVIEW-051-060.md)
 
 ## 1. Mission
 
@@ -115,7 +115,7 @@ Inspect `pg_policies`, `pg_class.relrowsecurity`, `pg_class.relforcerowsecurity`
 
 The [Chapter 053 lab](../labs/053-postgresql-row-level-security-and-secure-application-access-lab.md) uses a rollback-only transaction on the reserved Chapter 004 primary. It checks two mapped identities, an unmapped identity, a forced owner and both original rows. Separate login and application pool tests remain necessary.
 
-**Acceptance:** tenant A cannot read, insert, update or delete tenant B rows; policy violations are rejected; application roles cannot change mapping or bypass RLS; pooled context risks are documented. **Runtime:** pending.
+**Acceptance:** tenant A cannot read, insert, update or delete tenant B rows; policy violations are rejected; application roles cannot change mapping or bypass RLS; pooled context risks are documented.
 
 ## Official references
 

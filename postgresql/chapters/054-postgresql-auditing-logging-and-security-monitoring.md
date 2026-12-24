@@ -1,6 +1,6 @@
 # Chapter 054 — PostgreSQL Auditing, Logging and Security Monitoring
 
-**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status:** Static review complete · Live execution pending
+**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status:** [Partial PostgreSQL 18.7 results and remaining checks](../REVIEW-051-060.md)
 
 ## 1. Mission
 
@@ -118,7 +118,7 @@ A slow collector can block backends under load. Monitor write latency, free spac
 
 The [Chapter 054 lab](../labs/054-postgresql-auditing-logging-and-security-monitoring-lab.md) generates transactional role and DDL events with a temporary logging setting. Check server logs, pgAudit records, alert routing and downstream delivery separately.
 
-**Acceptance:** required security events are observable, correctly attributed, delivered centrally and retained; alert tests distinguish authorized from suspicious changes. **Runtime:** pending.
+**Acceptance:** required security events are observable, correctly attributed, delivered centrally and retained; alert tests distinguish authorized from suspicious changes.
 
 ## Official references
 

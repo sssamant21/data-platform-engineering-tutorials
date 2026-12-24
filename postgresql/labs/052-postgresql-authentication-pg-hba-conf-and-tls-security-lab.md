@@ -1,6 +1,6 @@
 # Chapter 052 — Authentication, pg_hba.conf and TLS security lab
 
-**PostgreSQL 18 · Dedicated loopback server only · Live execution pending**
+**PostgreSQL 18 · Dedicated loopback server only** · [Partial PostgreSQL 18.7 results and remaining checks](../REVIEW-051-060.md)
 
 ## 1. Prepare an independent instance
 

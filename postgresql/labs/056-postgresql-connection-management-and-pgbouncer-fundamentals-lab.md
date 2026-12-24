@@ -1,6 +1,6 @@
 # Chapter 056 — Connection Management and PgBouncer Fundamentals Lab
 
-**PostgreSQL 18 · Dedicated PgBouncer · Live validation pending**
+**PostgreSQL 18 · Dedicated PgBouncer** · [Partial PostgreSQL 18.7 results and remaining checks](../REVIEW-051-060.md)
 
 ## 1. Prepare a bounded test
 

@@ -38,7 +38,8 @@ BEGIN
        OR has_schema_privilege(r.oid,'ch055','CREATE')
        OR has_schema_privilege(r.oid,'public','CREATE')
        OR has_database_privilege(r.oid,current_database(),'CREATE')
-       OR has_table_privilege(r.oid,orders_id,'TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
+       OR has_table_privilege(r.oid,orders_id,'TRUNCATE,TRIGGER,MAINTAIN')
+       OR has_any_column_privilege(r.oid,orders_id,'REFERENCES')
        OR (right(runtime_name,6)='reader' AND
            (has_any_column_privilege(r.oid,orders_id,'INSERT,UPDATE')
             OR has_table_privilege(r.oid,orders_id,'DELETE'))))

@@ -1,6 +1,6 @@
 # Chapter 058 — Connection Pool Saturation, Timeouts and Recovery Lab
 
-**PostgreSQL 18 · Isolated PgBouncer · Live validation pending**
+**PostgreSQL 18 · Isolated PgBouncer** · [Partial PostgreSQL 18.7 results and remaining checks](../REVIEW-051-060.md)
 
 The [chapter](../chapters/058-postgresql-connection-pool-saturation-timeouts-and-recovery.md) distinguishes a request waiting for a backend from a statement waiting inside PostgreSQL. Here the same two clients produce both conditions without changing application data.
 

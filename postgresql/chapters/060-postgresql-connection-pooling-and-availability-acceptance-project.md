@@ -1,6 +1,6 @@
 # Chapter 060 — PostgreSQL Connection Pooling and Availability Acceptance Project
 
-**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 and versioned PgBouncer · **Status:** Static review complete · Live acceptance pending
+**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 and versioned PgBouncer · **Status:** [Partial PostgreSQL 18.7 results and remaining checks](../REVIEW-051-060.md)
 
 ## 1. Mission
 
@@ -135,8 +135,6 @@ Award each category 20 points only after verifying all related evidence. An unre
 ## 12. Hands-on lab
 
 See [Chapter 060 lab](../labs/060-postgresql-connection-pooling-and-availability-acceptance-project-lab.md), [preflight SQL](../labs/sql/060-preflight.sql) [idempotency fixture SQL](../labs/sql/060-fixture.sql) and [reconciliation checker](../scripts/060-reconcile.py). These are safe starting materials, not an executed acceptance result.
-
-**Runtime status:** pending.
 
 ## References
 

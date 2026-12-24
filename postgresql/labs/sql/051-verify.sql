@@ -52,7 +52,10 @@ SELECT json_build_object('member',r.rolname,'group',g.rolname,'inherit',m.inheri
 FROM pg_auth_members m JOIN pg_roles r ON r.oid=m.member JOIN pg_roles g ON g.oid=m.roleid
 WHERE r.rolname IN ('ch051_reader','ch051_writer') ORDER BY r.rolname;
 SELECT json_build_object('creator',defaclrole::regrole::text,'schema',defaclnamespace::regnamespace::text,
- 'kind',defaclobjtype,'grants',defaclacl::text) FROM pg_default_acl
+ 'kind',defaclobjtype,'grants',(SELECT json_agg(json_build_array(g.grantee::regrole::text,
+    g.privilege_type,g.is_grantable,g.grantor::regrole::text)
+    ORDER BY g.grantee::regrole::text COLLATE "C",g.privilege_type COLLATE "C")
+    FROM aclexplode(defaclacl) AS g)) FROM pg_default_acl
 WHERE defaclrole='ch051_owner'::regrole AND defaclnamespace='ch051'::regnamespace AND defaclobjtype='r';
 
 SET LOCAL ROLE ch051_reader;

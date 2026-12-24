@@ -1,6 +1,6 @@
 # Chapter 059 — PostgreSQL Connection Pool Monitoring, Capacity and Alerting
 
-**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 and versioned PgBouncer · **Status:** Static review complete · Native rule and live validation pending
+**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 and versioned PgBouncer · **Status:** [Partial PostgreSQL 18.7 results and remaining checks](../REVIEW-051-060.md)
 
 ## 1. Mission
 
@@ -137,7 +137,7 @@ Use targeted cancellation/termination only after confirming process ownership an
 
 The [Chapter 059 lab](../labs/059-postgresql-connection-pool-monitoring-capacity-and-alerting-lab.md) includes SQL baseline collection, PgBouncer administrative snapshots, dashboard design, sample alert rules, synthetic short-lived queue tests and an alert acceptance worksheet.
 
-**Acceptance:** all three layers observable, capacity denominators correct, alerts distinguish sustained from transient pressure, on-call runbooks actionable and missing telemetry detected. **Runtime:** pending.
+**Acceptance:** all three layers observable, capacity denominators correct, alerts distinguish sustained from transient pressure, on-call runbooks actionable and missing telemetry detected.
 
 ## References
 

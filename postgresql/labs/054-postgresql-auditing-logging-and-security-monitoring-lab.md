@@ -1,6 +1,6 @@
 # Chapter 054 — Auditing, Logging and Security Monitoring Lab
 
-**PostgreSQL 18 · Live execution pending**
+**PostgreSQL 18** · [Partial PostgreSQL 18.7 results and remaining checks](../REVIEW-051-060.md)
 
 Can you find evidence of a privilege change after the transaction has rolled back? Follow the event from the database to the alert and record what each stage proves. Review [Chapter 054](../chapters/054-postgresql-auditing-logging-and-security-monitoring.md) first.
 

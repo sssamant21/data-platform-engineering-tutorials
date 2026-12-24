@@ -1,6 +1,6 @@
 # Chapter 059 — Connection Pool Monitoring, Capacity and Alerting Lab
 
-**PostgreSQL 18 · PgBouncer and Prometheus sandbox · Native rules and live checks pending**
+**PostgreSQL 18 · PgBouncer and Prometheus sandbox** · [Partial PostgreSQL 18.7 results and remaining checks](../REVIEW-051-060.md)
 
 ## 1. Define the test boundary
 

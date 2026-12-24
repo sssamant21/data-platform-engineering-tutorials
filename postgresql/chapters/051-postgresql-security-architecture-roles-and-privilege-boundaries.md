@@ -1,6 +1,6 @@
 # Chapter 051 — PostgreSQL Security Architecture, Roles and Privilege Boundaries
 
-**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status:** Static review complete · Live validation pending
+**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status:** [Partial PostgreSQL 18.7 results and remaining checks](../REVIEW-051-060.md)
 
 ## 1. Learning outcomes
 
@@ -150,7 +150,7 @@ A comma-separated privilege list in has_table_privilege returns true when **any*
 
 The [Chapter 051 lab](../labs/051-postgresql-security-architecture-roles-and-privilege-boundaries-lab.md) creates five roles and a schema inside one transaction. It checks the effective privilege matrix, runs successful and denied statements as the runtime roles, rolls back and checks cleanup from a new connection. Independent authentication, production search paths and RLS policies require separate tests.
 
-**Acceptance:** app reader can SELECT but not INSERT; writer can DML but not CREATE/DROP; owner can migrate; default privileges cover future tables; no SUPERUSER/BYPASSRLS for runtime identities. **Runtime:** pending.
+**Acceptance:** app reader can SELECT but not INSERT; writer can DML but not CREATE/DROP; owner can migrate; default privileges cover future tables; no SUPERUSER/BYPASSRLS for runtime identities.
 
 ## References
 
