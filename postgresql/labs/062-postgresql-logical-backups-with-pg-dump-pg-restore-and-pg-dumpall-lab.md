@@ -78,3 +78,5 @@ Review required roles, memberships, tablespace paths and credential provisioning
 ## 6. Record scope and cleanup
 
 Record custom and directory results independently. Keep separate evidence for reader logins, globals review, ownership, access rights, dependency inventory, offsite retrieval and full service recovery. Leave untested gates pending. A one-table exercise cannot establish parallel throughput, RPO or RTO. Preserve protected artifacts before disposing of the dedicated environments. The runner does not drop databases or remove backups.
+
+[Return to Chapter 062](../chapters/062-postgresql-logical-backups-with-pg-dump-pg-restore-and-pg-dumpall.md) · [Course index](../README.md)

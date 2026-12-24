@@ -121,3 +121,5 @@ The [read-only assertions](sql/064-paused.sql) require active recovery, actual p
 Stop the identified isolated clone while paused using the approved host service procedure. Verify process exit and listener closure. Preserve private evidence, including archive integrity, source and clone rows, target logs, transfer and replay duration, application checks, cleanup and unresolved issues. Recheck source archiving and storage health. Never remove live WAL or required archive dependencies.
 
 Record each gate separately as passed, failed or pending. A later writable recovery, production routing, retention coverage and end-to-end RPO/RTO require separate evidence.
+
+[Return to Chapter 064](../chapters/064-postgresql-wal-archiving-and-point-in-time-recovery.md) · [Course index](../README.md)

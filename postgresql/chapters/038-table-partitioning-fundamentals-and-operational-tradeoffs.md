@@ -135,4 +135,4 @@ For an interrupted concurrent detach, check `pg_inherits.inhdetachpending` for t
 - [Index creation](https://www.postgresql.org/docs/18/sql-createindex.html)
 - [Updates and row movement](https://www.postgresql.org/docs/18/sql-update.html)
 
-**Next:** Chapter 039 — Partition Pruning, Indexes and Query Performance.
+[Previous · 037](037-table-and-index-maintenance-strategy.md) · [Course index](../README.md) · [Lab 038](../labs/038-table-partitioning-fundamentals-and-operational-tradeoffs-lab.md) · [Next · 039 — Partition Pruning, Indexes and Query Performance](039-partition-pruning-indexes-and-query-performance.md)

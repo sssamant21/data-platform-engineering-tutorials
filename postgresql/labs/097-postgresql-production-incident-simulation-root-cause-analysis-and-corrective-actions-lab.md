@@ -98,3 +98,5 @@ Use the [corrective action tracker](incident/097-corrective-action-tracker.csv) 
 On PostgreSQL 18.7 with three local connections and a non-superuser fixture owner, the observer saw B waiting on transactionid with A as blocker. B returned 55P03 with a lock timeout. The committed balances were 100.00 after mitigation and 102.00 after retest. The reversible probe returned 103.00 and left 102.00 committed. The server was stopped after testing. Application load, incident command, paging and independent signoff remain unverified.
 
 End open test transactions with rollback. Disconnect all sessions and retire only the dedicated lab environment after evidence capture. Avoid schema-wide cascading deletion.
+
+[Return to Chapter 097](../chapters/097-postgresql-production-incident-simulation-root-cause-analysis-and-corrective-actions.md) · [Course index](../README.md)

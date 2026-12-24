@@ -120,3 +120,5 @@ Retain baseline, temporary/restored settings and epoch receipts, client records,
 Propose production thresholds, sampling, retention, disk/collector/ingestion health, source and clock identity, restricted access, SQL/bind-value exposure control and expiry for temporary changes. Describe how application traces carry context without leaking tags across pooled requests.
 
 Acceptance requires the observed client/server outcomes, private evidence, unchanged baseline settings and sources, no fixture objects and healthy replication. Offline tests do not certify live PostgreSQL delivery, log shutdown/rotation, topology recovery or production driver/pool behavior.
+
+[Return to Chapter 024](../chapters/024-logs-slow-statements-and-correlation-with-application-traces.md) · [Course index](../README.md)

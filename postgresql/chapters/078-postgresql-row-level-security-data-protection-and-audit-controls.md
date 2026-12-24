@@ -151,18 +151,17 @@ Run [tenant session checks](../labs/sql/078-tenant-tests.sql) under each login.
 
 ## References
 
-- https://www.postgresql.org/docs/18/ddl-rowsecurity.html
-- https://www.postgresql.org/docs/18/sql-createpolicy.html
-- https://www.postgresql.org/docs/18/runtime-config-logging.html
-- https://www.postgresql.org/docs/18/monitoring-stats.html
-- https://www.pgaudit.org/
+- <https://www.postgresql.org/docs/18/ddl-rowsecurity.html>
+- <https://www.postgresql.org/docs/18/sql-createpolicy.html>
+- <https://www.postgresql.org/docs/18/runtime-config-logging.html>
+- <https://www.postgresql.org/docs/18/monitoring-stats.html>
+- <https://www.pgaudit.org/>
 
-- https://www.postgresql.org/docs/18/sql-grant.html
-- https://www.postgresql.org/docs/18/functions-info.html
-- https://www.postgresql.org/docs/18/sql-createview.html
-- https://www.postgresql.org/docs/18/sql-altertable.html
-- https://www.postgresql.org/docs/18/app-psql.html
-- https://github.com/pgaudit/pgaudit
+- <https://www.postgresql.org/docs/18/sql-grant.html>
+- <https://www.postgresql.org/docs/18/functions-info.html>
+- <https://www.postgresql.org/docs/18/sql-createview.html>
+- <https://www.postgresql.org/docs/18/sql-altertable.html>
+- <https://www.postgresql.org/docs/18/app-psql.html>
+- <https://github.com/pgaudit/pgaudit>
 
-**Next:** Chapter 079 — PostgreSQL Encryption, Secrets Management and Security Hardening.
-
+[Previous · 077](077-postgresql-authentication-pg-hba-conf-tls-and-connection-security.md) · [Course index](../README.md) · [Lab 078](../labs/078-postgresql-row-level-security-data-protection-and-audit-controls-lab.md) · [Next · 079 — PostgreSQL Encryption, Secrets Management and Security Hardening](079-postgresql-encryption-secrets-management-and-security-hardening.md)

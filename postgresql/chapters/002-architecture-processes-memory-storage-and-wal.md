@@ -149,7 +149,7 @@ Verify that collection ends and leaves no open transaction. Correlate findings w
 
 Pass the linked lab by identifying backend behavior, memory settings and logical storage, demonstrating a small logged write on a disposable primary, and explaining why its WAL delta cannot be attributed exclusively to that session.
 
-**Next:** [Chapter 003 — Linux, Networking and Storage Prerequisites](003-linux-networking-and-storage-prerequisites.md).
+
 
 ## 10. Official references
 
@@ -161,3 +161,5 @@ Pass the linked lab by identifying backend behavior, memory settings and logical
 - [WAL settings and commit policy](https://www.postgresql.org/docs/18/runtime-config-wal.html)
 - [Monitoring and statistics](https://www.postgresql.org/docs/18/monitoring-stats.html)
 - [PostgreSQL 18 WAL and object-size functions](https://www.postgresql.org/docs/18/functions-admin.html)
+
+[Previous · 001](001-postgresql-responsibilities-for-dbre-and-sre.md) · [Course index](../README.md) · [Lab 002](../labs/002-postgresql-architecture-inspection-lab.md) · [Next · 003 — Linux, Networking and Storage Prerequisites](003-linux-networking-and-storage-prerequisites.md)

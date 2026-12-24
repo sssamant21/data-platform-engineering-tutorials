@@ -41,3 +41,5 @@ The cleanup marker must confirm that the temporary table disappeared. The runner
 **Status** — Offline review only. Live PostgreSQL 18 execution remains pending.
 
 [Return to Chapter 032](../chapters/032-composite-partial-expression-and-covering-indexes.md)
+
+[Return to Chapter 032](../chapters/032-composite-partial-expression-and-covering-indexes.md) · [Course index](../README.md)

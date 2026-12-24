@@ -73,3 +73,5 @@ The [synthetic samples](../tests/057-samples.json) should yield 100 transactions
 Define concurrency, duration, latency, error and queue thresholds before load testing. Use Chapter 056's bounded queue exercise first. Compare equal workloads on the direct and pooled paths. Record live cl_waiting, maxwait, backend peaks, failures and application p95/p99. Stop on growing backlog, unexpected disconnects, resource pressure or any security failure. Test recovery on the isolated stack and reconcile uncertain commits before retries.
 
 Restore the previous routing and configuration through a controlled drain. Verify fresh logins, both TLS hops, queue drain, backend limits and application behavior. Preserve sanitized timestamps, versions, traces and observations. Score capacity, reassignment, driver compatibility, security, latency and rollback separately. Leave missing evidence pending.
+
+[Return to Chapter 057](../chapters/057-pgbouncer-pooling-modes-sizing-and-transaction-compatibility.md) · [Course index](../README.md)

@@ -110,4 +110,4 @@ The lab checks the expected fixture contents, catalog identity, access methods, 
 - [Monitoring statistics](https://www.postgresql.org/docs/18/monitoring-stats.html)
 - [Index-only scans](https://www.postgresql.org/docs/18/indexes-index-only-scans.html)
 
-**Next:** Chapter 032 — Composite, Partial, Expression and Covering Indexes.
+[Previous · 030](030-production-slowness-investigation-project.md) · [Course index](../README.md) · [Lab 031](../labs/031-b-tree-and-other-index-types-operational-tradeoffs-lab.md) · [Next · 032 — Composite, Partial, Expression and Covering Indexes](032-composite-partial-expression-and-covering-indexes.md)

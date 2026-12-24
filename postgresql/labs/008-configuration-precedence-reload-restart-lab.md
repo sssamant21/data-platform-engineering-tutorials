@@ -342,3 +342,5 @@ If interrupted mid-lab: stop, record the successful commands from each evidence 
 | Evidence | Actual values, versions, timings and limitations retained |
 
 Static review does not establish actual configuration activation. Mark lab verified only after executing these checks successfully.
+
+[Return to Chapter 008](../chapters/008-configuration-precedence-reloads-and-restarts.md) · [Course index](../README.md)

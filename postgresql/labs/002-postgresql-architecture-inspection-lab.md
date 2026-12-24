@@ -135,3 +135,5 @@ Close sessions and restore prior shell connection settings. Retain baseline.txt 
 **Troubleshooting:** read-only errors → confirm primary and role; permission errors → approved schema/observer review; missing process → verify same endpoint and timing; zero or unexpected WAL delta → confirm completed logged writes and same instance; snapshot error → record the exact view/privilege mismatch and match documentation to the deployed version.
 
 Authorship alone is not successful lab execution.
+
+[Return to Chapter 002](../chapters/002-architecture-processes-memory-storage-and-wal.md) · [Course index](../README.md)

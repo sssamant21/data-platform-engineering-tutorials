@@ -51,3 +51,5 @@ For a pooler repeat A, B, A through the actual application path, including an ab
 ## 5. Close the drill
 
 Complete the [scorecard](acceptance/078-rls-audit-scorecard.csv) with redacted evidence, scope and owner. Mark skipped controls NOT VERIFIED. Preserve failures before retesting. Retire the entire disposable cluster and revoke temporary access. Dropping only the database leaves cluster-wide logins behind.
+
+[Return to Chapter 078](../chapters/078-postgresql-row-level-security-data-protection-and-audit-controls.md) · [Course index](../README.md)

@@ -54,3 +54,5 @@ Keep A isolated from application traffic. Preserve divergent evidence before man
 Independently restore a pre-cutover backup copy into a fresh isolated target with no external jobs or live archive writes. Retrieve timeline history and required WAL through the known post-promotion marker. Verify that row and application consistency. Record the backup ID, recovery target, timeline, restored marker and elapsed time. Restore duration alone cannot establish application RTO.
 
 Complete the [scorecard](acceptance/074-cross-region-dr-scorecard.csv) per scenario. Preserve timestamps, approvals and evidence references. Mark physical separation and unexecuted recovery gates NOT VERIFIED.
+
+[Return to Chapter 074](../chapters/074-postgresql-cross-region-replication-dr-cutover-and-failback.md) · [Course index](../README.md)

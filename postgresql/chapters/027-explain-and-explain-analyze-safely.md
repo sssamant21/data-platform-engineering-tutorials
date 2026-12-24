@@ -115,4 +115,4 @@ Complete estimated versus executed capture, repeated-loop interpretation, SQLSTA
 - [psql exit status and error verbosity](https://www.postgresql.org/docs/18/app-psql.html)
 - [SQLSTATE error codes](https://www.postgresql.org/docs/18/errcodes-appendix.html)
 
-Next: [Chapter 028 — Planner Estimates, Statistics and Extended Statistics](028-planner-estimates-statistics-and-extended-statistics.md).
+[Previous · 026](026-performance-triage-and-evidence-collection.md) · [Course index](../README.md) · [Lab 027](../labs/027-explain-and-explain-analyze-safely-lab.md) · [Next · 028 — Planner Estimates, Statistics and Extended Statistics](028-planner-estimates-statistics-and-extended-statistics.md)

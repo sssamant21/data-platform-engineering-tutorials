@@ -151,4 +151,4 @@ See [Chapter 060 lab](../labs/060-postgresql-connection-pooling-and-availability
 - [PgBouncer configuration](https://www.pgbouncer.org/config.html)
 - [PgBouncer usage](https://www.pgbouncer.org/usage.html)
 
-**Next:** Chapter 061 — PostgreSQL Backup Strategy, RPO and RTO Fundamentals.
+[Previous · 059](059-postgresql-connection-pool-monitoring-capacity-and-alerting.md) · [Course index](../README.md) · [Lab 060](../labs/060-postgresql-connection-pooling-and-availability-acceptance-project-lab.md) · [Next · 061 — PostgreSQL Backup Strategy, RPO and RTO Fundamentals](061-postgresql-backup-strategy-rpo-and-rto-fundamentals.md)

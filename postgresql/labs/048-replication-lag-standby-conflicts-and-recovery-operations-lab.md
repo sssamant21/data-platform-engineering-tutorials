@@ -59,3 +59,5 @@ python3 -m unittest discover -s postgresql/tests -p test_048_replay.py
 ~~~
 
 The offline suite uses mocked psql responses and synthetic positions. Live acceptance requires reviewed samples, the two-standby receipt and the incident analysis. Conflict injection, explicit replay pause and resume, failover and sustained-load benchmarking remain outside this exercise.
+
+[Return to Chapter 048](../chapters/048-replication-lag-standby-conflicts-and-recovery-operations.md) · [Course index](../README.md)

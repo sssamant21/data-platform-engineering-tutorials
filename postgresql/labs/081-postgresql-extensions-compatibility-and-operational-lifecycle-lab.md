@@ -72,3 +72,5 @@ On a separate disposable restore target provisioned without the extension packag
 On a disposable restored clone only, as extension owner, begin a transaction and attempt `DROP EXTENSION pg_trgm RESTRICT`. Require a dependency error identifying the application index. Roll back immediately whether or not the statement succeeds. Investigate unexpected success. Never add CASCADE. Verify the index and extension again.
 
 Complete the [scorecard](acceptance/081-extension-lifecycle-scorecard.csv) with redacted logs and owner decisions. Mark unexecuted controls NOT VERIFIED. Retire disposable environments through the lab provisioner after preserving recovery evidence.
+
+[Return to Chapter 081](../chapters/081-postgresql-extensions-compatibility-and-operational-lifecycle.md) · [Course index](../README.md)

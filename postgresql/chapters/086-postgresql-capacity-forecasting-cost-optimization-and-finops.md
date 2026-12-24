@@ -146,14 +146,14 @@ Use [Chapter 086 lab](../labs/086-postgresql-capacity-forecasting-cost-optimizat
 
 ## References
 
-- https://www.postgresql.org/docs/18/functions-admin.html
-- https://www.postgresql.org/docs/18/view-pg-replication-slots.html
-- https://www.postgresql.org/docs/18/runtime-config-replication.html
+- <https://www.postgresql.org/docs/18/functions-admin.html>
+- <https://www.postgresql.org/docs/18/view-pg-replication-slots.html>
+- <https://www.postgresql.org/docs/18/runtime-config-replication.html>
 
-- https://www.postgresql.org/docs/18/monitoring-stats.html
-- https://www.postgresql.org/docs/18/diskusage.html
-- https://www.postgresql.org/docs/18/runtime-config-resource.html
-- https://www.postgresql.org/docs/18/warm-standby.html
-- https://www.postgresql.org/docs/18/routine-vacuuming.html
+- <https://www.postgresql.org/docs/18/monitoring-stats.html>
+- <https://www.postgresql.org/docs/18/diskusage.html>
+- <https://www.postgresql.org/docs/18/runtime-config-resource.html>
+- <https://www.postgresql.org/docs/18/warm-standby.html>
+- <https://www.postgresql.org/docs/18/routine-vacuuming.html>
 
-**Next:** Chapter 087 — PostgreSQL Workload Forecasting, Performance Baselines and Capacity Stress Testing.
+[Previous · 085](085-postgresql-production-operations-change-management-and-reliability-acceptance-project.md) · [Course index](../README.md) · [Lab 086](../labs/086-postgresql-capacity-forecasting-cost-optimization-and-finops-lab.md) · [Next · 087 — PostgreSQL Workload Forecasting, Performance Baselines and Capacity Stress Testing](087-postgresql-workload-forecasting-performance-baselines-and-capacity-stress-testing.md)

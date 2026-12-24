@@ -77,3 +77,5 @@ Require verified.json for this run. Inspect both archive manifests, transfer evi
 ## 5. Acceptance record
 
 For every gate record policy version, inventory timestamp, owner, expected result, observed result and sanitized evidence. Track offline decisions, scheduler overlap, failed publication, logical restore, independent copy retrieval, key recovery, PITR boundaries, alert delivery and recovery objectives separately. Missing evidence stays pending. A failed or unknown dependency blocks expiration. Preserve evidence before retiring the disposable environment.
+
+[Return to Chapter 065](../chapters/065-postgresql-backup-retention-automation-and-restore-testing.md) · [Course index](../README.md)

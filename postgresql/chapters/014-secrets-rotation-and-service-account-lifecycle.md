@@ -161,4 +161,4 @@ The lab passes when real restricted logins can execute the expected read, prove 
 - [CREATE DATABASE](https://www.postgresql.org/docs/18/sql-createdatabase.html)
 - [ALTER DATABASE](https://www.postgresql.org/docs/18/sql-alterdatabase.html)
 
-**Next:** [Chapter 015 — Audit Logging, Network Isolation and Security Acceptance](015-audit-logging-network-isolation-and-security-acceptance.md).
+[Previous · 013](013-tls-certificates-verification-and-rotation.md) · [Course index](../README.md) · [Lab 014](../labs/014-secrets-rotation-and-service-account-lifecycle-lab.md) · [Next · 015 — Audit Logging, Network Isolation and Security Acceptance](015-audit-logging-network-isolation-and-security-acceptance.md)

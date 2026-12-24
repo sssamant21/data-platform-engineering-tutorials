@@ -237,7 +237,7 @@ Choose alert windows and thresholds from the service objective and measured envi
 
 Complete the [readiness lab](../labs/003-linux-network-storage-readiness-lab.md). Passing requires an evidence-backed inventory and assigned gaps; full load qualification comes later.
 
-**Next:** [Chapter 004 — Build a Reproducible PostgreSQL Operations Lab](004-build-a-reproducible-postgresql-operations-lab.md).
+
 
 ## 10. Official references
 
@@ -255,3 +255,5 @@ Complete the [readiness lab](../labs/003-linux-network-storage-readiness-lab.md)
 - [systemd resource controls](https://www.freedesktop.org/software/systemd/man/latest/systemd.resource-control.html)
 - [Linux ss manual](https://man7.org/linux/man-pages/man8/ss.8.html)
 - [Linux findmnt manual](https://man7.org/linux/man-pages/man8/findmnt.8.html)
+
+[Previous · 002](002-architecture-processes-memory-storage-and-wal.md) · [Course index](../README.md) · [Lab 003](../labs/003-linux-network-storage-readiness-lab.md) · [Next · 004 — Build a Reproducible PostgreSQL Operations Lab](004-build-a-reproducible-postgresql-operations-lab.md)

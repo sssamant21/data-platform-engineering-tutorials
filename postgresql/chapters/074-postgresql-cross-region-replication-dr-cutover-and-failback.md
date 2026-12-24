@@ -146,15 +146,14 @@ Use [Chapter 074 lab](../labs/074-postgresql-cross-region-replication-dr-cutover
 
 ## References
 
-- https://www.postgresql.org/docs/18/warm-standby.html
-- https://www.postgresql.org/docs/18/warm-standby-failover.html
-- https://www.postgresql.org/docs/18/continuous-archiving.html
-- https://www.postgresql.org/docs/18/app-pgrewind.html
-- https://www.postgresql.org/docs/18/functions-admin.html
-- https://www.postgresql.org/docs/18/monitoring-stats.html
-- https://www.postgresql.org/docs/18/view-pg-replication-slots.html
-- https://www.postgresql.org/docs/18/app-pgbasebackup.html
-- https://patroni.readthedocs.io/en/latest/standby_cluster.html
+- <https://www.postgresql.org/docs/18/warm-standby.html>
+- <https://www.postgresql.org/docs/18/warm-standby-failover.html>
+- <https://www.postgresql.org/docs/18/continuous-archiving.html>
+- <https://www.postgresql.org/docs/18/app-pgrewind.html>
+- <https://www.postgresql.org/docs/18/functions-admin.html>
+- <https://www.postgresql.org/docs/18/monitoring-stats.html>
+- <https://www.postgresql.org/docs/18/view-pg-replication-slots.html>
+- <https://www.postgresql.org/docs/18/app-pgbasebackup.html>
+- <https://patroni.readthedocs.io/en/latest/standby_cluster.html>
 
-**Next:** Chapter 075 — PostgreSQL High Availability and Disaster Recovery Acceptance Project.
-
+[Previous · 073](073-postgresql-multi-zone-high-availability-and-disaster-recovery-design.md) · [Course index](../README.md) · [Lab 074](../labs/074-postgresql-cross-region-replication-dr-cutover-and-failback-lab.md) · [Next · 075 — PostgreSQL High Availability and Disaster Recovery Acceptance Project](075-postgresql-high-availability-and-disaster-recovery-acceptance-project.md)

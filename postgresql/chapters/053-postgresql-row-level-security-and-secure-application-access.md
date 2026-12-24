@@ -127,4 +127,4 @@ The [Chapter 053 lab](../labs/053-postgresql-row-level-security-and-secure-appli
 - [Privilege and row security functions](https://www.postgresql.org/docs/18/functions-info.html)
 - [Role attributes](https://www.postgresql.org/docs/18/role-attributes.html)
 
-**Next:** Chapter 054 — PostgreSQL Auditing, Logging and Security Monitoring.
+[Previous · 052](052-postgresql-authentication-pg-hba-conf-and-tls-security.md) · [Course index](../README.md) · [Lab 053](../labs/053-postgresql-row-level-security-and-secure-application-access-lab.md) · [Next · 054 — PostgreSQL Auditing, Logging and Security Monitoring](054-postgresql-auditing-logging-and-security-monitoring.md)

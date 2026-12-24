@@ -71,3 +71,5 @@ Record SQLSTATE when available and the specific libpq diagnostic otherwise. Auth
 Rotate the lab secret interactively and update the protected passfile. Confirm a new session works and one fresh connection using the retired secret fails. Existing sessions may persist. Replace the leaf certificate using the supported service procedure, verify the served fingerprint changed and repeat full verification. If replacing the CA, deploy overlapping trust before switching and retire old trust only after clients migrate.
 
 Restore the original lab configuration through the independent admin route while network isolation remains enforced. Check errors and fresh approved access. Keep redacted evidence in the [scorecard](acceptance/077-authentication-tls-scorecard.csv). Retire the disposable cluster and temporary credentials. Mark skipped or ambiguous cases NOT VERIFIED.
+
+[Return to Chapter 077](../chapters/077-postgresql-authentication-pg-hba-conf-tls-and-connection-security.md) · [Course index](../README.md)

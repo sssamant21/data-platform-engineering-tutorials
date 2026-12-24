@@ -127,15 +127,15 @@ Use [Chapter 088 lab](../labs/088-postgresql-storage-growth-retention-and-lifecy
 
 ## References
 
-- https://www.postgresql.org/docs/18/functions-admin.html
-- https://www.postgresql.org/docs/18/sql-altertable.html
-- https://www.postgresql.org/docs/18/catalog-pg-inherits.html
-- https://www.postgresql.org/docs/18/view-pg-replication-slots.html
+- <https://www.postgresql.org/docs/18/functions-admin.html>
+- <https://www.postgresql.org/docs/18/sql-altertable.html>
+- <https://www.postgresql.org/docs/18/catalog-pg-inherits.html>
+- <https://www.postgresql.org/docs/18/view-pg-replication-slots.html>
 
-- https://www.postgresql.org/docs/18/diskusage.html
-- https://www.postgresql.org/docs/18/routine-vacuuming.html
-- https://www.postgresql.org/docs/18/sql-vacuum.html
-- https://www.postgresql.org/docs/18/ddl-partitioning.html
-- https://www.postgresql.org/docs/18/monitoring-stats.html
+- <https://www.postgresql.org/docs/18/diskusage.html>
+- <https://www.postgresql.org/docs/18/routine-vacuuming.html>
+- <https://www.postgresql.org/docs/18/sql-vacuum.html>
+- <https://www.postgresql.org/docs/18/ddl-partitioning.html>
+- <https://www.postgresql.org/docs/18/monitoring-stats.html>
 
-**Next:** Chapter 089 — PostgreSQL Cloud Cost Governance, Rightsizing and FinOps Acceptance Project.
+[Previous · 087](087-postgresql-workload-forecasting-performance-baselines-and-capacity-stress-testing.md) · [Course index](../README.md) · [Lab 088](../labs/088-postgresql-storage-growth-retention-and-lifecycle-optimization-lab.md) · [Next · 089 — PostgreSQL Cloud Cost Governance, Rightsizing and FinOps Acceptance Project](089-postgresql-cloud-cost-governance-rightsizing-and-finops-acceptance-project.md)

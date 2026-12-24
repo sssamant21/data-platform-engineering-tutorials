@@ -53,3 +53,5 @@ For each index, document the proposed action, supporting evidence, unresolved qu
 Cleanup checks identities and restored state under a NOWAIT exclusive table lock before restricted drops. Evidence validation runs after the SQL session, so a failed check can occur after successful cleanup. On interruption, preserve the run tag and logs, verify whether the backend is still active, and inspect remaining objects with the [Chapter 033 recovery guidance](../chapters/033-index-build-reindex-and-concurrent-maintenance.md). Avoid blind retries and forced deletion. If the target cannot be reconciled, follow Chapter 004 disposable-instance teardown after verifying its identity.
 
 **Runtime status** — PostgreSQL 18 execution pending. Offline tests use synthetic evidence.
+
+[Return to Chapter 034](../chapters/034-index-bloat-usage-and-lifecycle-decisions.md) · [Course index](../README.md)

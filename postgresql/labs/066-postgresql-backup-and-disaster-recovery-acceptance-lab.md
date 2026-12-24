@@ -104,3 +104,5 @@ The [checker](../scripts/066-dr-review.py) tests structure, gate completeness, t
 ## 7. Shutdown
 
 Preserve the evidence bundle, isolate failed candidates and shut down only the identified lab processes. Verify listener closure, source archive health and retention protection. Never remove required WAL or backups during cleanup.
+
+[Return to Chapter 066](../chapters/066-postgresql-backup-and-disaster-recovery-acceptance-lab.md) · [Course index](../README.md)

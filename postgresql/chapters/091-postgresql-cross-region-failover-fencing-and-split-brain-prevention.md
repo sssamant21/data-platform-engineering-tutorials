@@ -121,13 +121,13 @@ Use [Chapter 091 lab](../labs/091-postgresql-cross-region-failover-fencing-and-s
 
 ## References
 
-- https://www.postgresql.org/docs/18/functions-admin.html
-- https://www.postgresql.org/docs/18/warm-standby.html
+- <https://www.postgresql.org/docs/18/functions-admin.html>
+- <https://www.postgresql.org/docs/18/warm-standby.html>
 
-- https://www.postgresql.org/docs/18/warm-standby-failover.html
-- https://www.postgresql.org/docs/18/monitoring-stats.html
-- https://www.postgresql.org/docs/18/app-pg-ctl.html
-- https://www.postgresql.org/docs/18/app-pgrewind.html
-- https://www.postgresql.org/docs/18/high-availability.html
+- <https://www.postgresql.org/docs/18/warm-standby-failover.html>
+- <https://www.postgresql.org/docs/18/monitoring-stats.html>
+- <https://www.postgresql.org/docs/18/app-pg-ctl.html>
+- <https://www.postgresql.org/docs/18/app-pgrewind.html>
+- <https://www.postgresql.org/docs/18/high-availability.html>
 
-**Next:** Chapter 092 — PostgreSQL Cross-Region Backup, Restore and Disaster Recovery Automation.
+[Previous · 090](090-postgresql-multi-region-architecture-geo-replication-and-disaster-recovery-design.md) · [Course index](../README.md) · [Lab 091](../labs/091-postgresql-cross-region-failover-fencing-and-split-brain-prevention-lab.md) · [Next · 092 — PostgreSQL Cross-Region Backup, Restore and Disaster Recovery Automation](092-postgresql-cross-region-backup-restore-and-disaster-recovery-automation.md)

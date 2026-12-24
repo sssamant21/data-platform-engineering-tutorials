@@ -150,12 +150,14 @@ The tutorial repository supplies the *instructions and templates*. Production ce
 
 ## 10. References
 
-- https://www.postgresql.org/docs/18/high-availability.html
-- https://www.postgresql.org/docs/18/continuous-archiving.html
-- https://www.postgresql.org/docs/18/monitoring-stats.html
-- https://www.postgresql.org/docs/18/functions-admin.html
-- https://www.postgresql.org/docs/18/warm-standby-failover.html
-- https://www.postgresql.org/docs/18/functions-info.html
-- https://www.postgresql.org/docs/18/client-authentication.html
+- <https://www.postgresql.org/docs/18/high-availability.html>
+- <https://www.postgresql.org/docs/18/continuous-archiving.html>
+- <https://www.postgresql.org/docs/18/monitoring-stats.html>
+- <https://www.postgresql.org/docs/18/functions-admin.html>
+- <https://www.postgresql.org/docs/18/warm-standby-failover.html>
+- <https://www.postgresql.org/docs/18/functions-info.html>
+- <https://www.postgresql.org/docs/18/client-authentication.html>
 
 **Series status:** Final chapter (100/100). Runtime acceptance pending.
+
+[Previous · 099](099-postgresql-enterprise-reliability-engineering-and-operational-acceptance-project.md) · [Course index](../README.md) · [Lab 100](../labs/100-postgresql-end-to-end-production-reliability-and-recovery-final-capstone-lab.md) · [Validation status](../PROGRESS.md)

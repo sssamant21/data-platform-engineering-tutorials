@@ -79,3 +79,5 @@ python3 -m unittest discover -s postgresql/tests -p test_052_tls.py
 ~~~
 
 The suite stubs psql and checks the connection arguments, session results and failure handling. With OpenSSL available it also creates disposable self-signed certificates, checks a matching name, rejects a wrong name and rejects an unrelated trust root. It deletes the temporary files on exit. This local check does not negotiate a PostgreSQL connection. Require separate evidence for live HBA matching, TLS, channel-bound SCRAM, rejected controls and rollback.
+
+[Return to Chapter 052](../chapters/052-postgresql-authentication-pg-hba-conf-and-tls-security.md) · [Course index](../README.md)

@@ -407,3 +407,5 @@ Create a private acceptance.md with observed results and terminal A's actual PID
 | Restoration | Only owned fixture removed, no leftover exercise sessions, original topology healthy |
 
 Report observed elapsed interruption/recovery measurements as lab results, not production RTO or host-loss RPO. Systemd inspection alone does not verify its lifecycle behavior. If interrupted, inspect logs/status and reconcile actual fixtures before any cleanup; do not improvise promotion. Static review is not runtime verification.
+
+[Return to Chapter 009](../chapters/009-systemd-startup-shutdown-and-crash-recovery.md) · [Course index](../README.md)

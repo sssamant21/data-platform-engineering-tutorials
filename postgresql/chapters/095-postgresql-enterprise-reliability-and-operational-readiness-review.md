@@ -109,14 +109,14 @@ Use [Chapter 095 lab](../labs/095-postgresql-enterprise-reliability-and-operatio
 
 ## References
 
-- https://www.postgresql.org/docs/18/view-pg-replication-slots.html
-- https://www.postgresql.org/docs/18/libpq-ssl.html
-- https://www.postgresql.org/docs/18/functions-admin.html
+- <https://www.postgresql.org/docs/18/view-pg-replication-slots.html>
+- <https://www.postgresql.org/docs/18/libpq-ssl.html>
+- <https://www.postgresql.org/docs/18/functions-admin.html>
 
-- https://www.postgresql.org/docs/18/monitoring-stats.html
-- https://www.postgresql.org/docs/18/continuous-archiving.html
-- https://www.postgresql.org/docs/18/high-availability.html
-- https://www.postgresql.org/docs/18/routine-vacuuming.html
-- https://www.postgresql.org/docs/18/client-authentication.html
+- <https://www.postgresql.org/docs/18/monitoring-stats.html>
+- <https://www.postgresql.org/docs/18/continuous-archiving.html>
+- <https://www.postgresql.org/docs/18/high-availability.html>
+- <https://www.postgresql.org/docs/18/routine-vacuuming.html>
+- <https://www.postgresql.org/docs/18/client-authentication.html>
 
-**Next:** Chapter 096 — PostgreSQL Enterprise Incident Response, Escalation and Operational Command.
+[Previous · 094](094-postgresql-multi-region-disaster-recovery-simulation-and-acceptance-project.md) · [Course index](../README.md) · [Lab 095](../labs/095-postgresql-enterprise-reliability-and-operational-readiness-review-lab.md) · [Next · 096 — PostgreSQL Enterprise Incident Response, Escalation and Operational Command](096-postgresql-enterprise-incident-response-escalation-and-operational-command.md)

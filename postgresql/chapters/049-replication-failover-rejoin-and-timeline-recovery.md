@@ -114,4 +114,4 @@ Monitor leader identity, fencing status, WAL replay LSN, timeline transitions, s
 - [Streaming replication](https://www.postgresql.org/docs/18/warm-standby.html)
 - [Recovery configuration](https://www.postgresql.org/docs/18/runtime-config-wal.html)
 
-**Next:** Chapter 050 — High Availability and Disaster Recovery Acceptance Project.
+[Previous · 048](048-replication-lag-standby-conflicts-and-recovery-operations.md) · [Course index](../README.md) · [Lab 049](../labs/049-replication-failover-rejoin-and-timeline-recovery-lab.md) · [Next · 050 — High Availability and Disaster Recovery Acceptance Project](050-high-availability-and-disaster-recovery-acceptance-project.md)

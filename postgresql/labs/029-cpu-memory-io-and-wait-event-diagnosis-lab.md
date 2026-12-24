@@ -105,3 +105,5 @@ python3 -m unittest discover -s postgresql/validation -p 'test_ch029_resources.p
 Offline regression tests exercise validation and mocked dispatch; they do not verify live server or host behavior. Live acceptance requires explanation of actual per-phase evidence, scope and reset checks, reported missing observations, a safe response and confirmed cleanup.
 
 [Return to chapter](../chapters/029-cpu-memory-io-and-wait-event-diagnosis.md)
+
+[Return to Chapter 029](../chapters/029-cpu-memory-io-and-wait-event-diagnosis.md) · [Course index](../README.md)

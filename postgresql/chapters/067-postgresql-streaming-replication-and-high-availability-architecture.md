@@ -134,14 +134,14 @@ See [Chapter 067 lab](../labs/067-postgresql-streaming-replication-and-high-avai
 
 ## References
 
-- https://www.postgresql.org/docs/18/warm-standby.html
-- https://www.postgresql.org/docs/18/runtime-config-replication.html
-- https://www.postgresql.org/docs/18/monitoring-stats.html
-- https://www.postgresql.org/docs/18/app-pgbasebackup.html
+- <https://www.postgresql.org/docs/18/warm-standby.html>
+- <https://www.postgresql.org/docs/18/runtime-config-replication.html>
+- <https://www.postgresql.org/docs/18/monitoring-stats.html>
+- <https://www.postgresql.org/docs/18/app-pgbasebackup.html>
 
-- https://www.postgresql.org/docs/18/functions-info.html
-- https://www.postgresql.org/docs/18/warm-standby-failover.html
-- https://www.postgresql.org/docs/18/runtime-config-wal.html
-- https://www.postgresql.org/docs/18/functions-admin.html
+- <https://www.postgresql.org/docs/18/functions-info.html>
+- <https://www.postgresql.org/docs/18/warm-standby-failover.html>
+- <https://www.postgresql.org/docs/18/runtime-config-wal.html>
+- <https://www.postgresql.org/docs/18/functions-admin.html>
 
-**Next:** Chapter 068 — PostgreSQL Replication Slots, WAL Retention and Lag Management.
+[Previous · 066](066-postgresql-backup-and-disaster-recovery-acceptance-lab.md) · [Course index](../README.md) · [Lab 067](../labs/067-postgresql-streaming-replication-and-high-availability-architecture-lab.md) · [Next · 068 — PostgreSQL Replication Slots, WAL Retention and Lag Management](068-postgresql-replication-slots-wal-retention-and-lag-management.md)

@@ -193,7 +193,7 @@ Monitor reload errors, restart timing, startup failures, changed application lat
 
 Complete the lab with before/change/rollback evidence and successful replication verification. Lab execution must be recorded separately from static review.
 
-**Next:** [Chapter 009 — systemd, Startup, Shutdown and Crash Recovery](009-systemd-startup-shutdown-and-crash-recovery.md).
+
 
 ## 11. Official references
 
@@ -213,3 +213,5 @@ Complete the lab with before/change/rollback evidence and successful replication
 - [pg_db_role_setting](https://www.postgresql.org/docs/18/catalog-pg-db-role-setting.html)
 - [postgres command and -C](https://www.postgresql.org/docs/18/app-postgres.html)
 - [libpq environment variables](https://www.postgresql.org/docs/18/libpq-envars.html)
+
+[Previous · 007](007-initialization-checksums-locale-and-encoding.md) · [Course index](../README.md) · [Lab 008](../labs/008-configuration-precedence-reload-restart-lab.md) · [Next · 009 — systemd, Startup, Shutdown and Crash Recovery](009-systemd-startup-shutdown-and-crash-recovery.md)

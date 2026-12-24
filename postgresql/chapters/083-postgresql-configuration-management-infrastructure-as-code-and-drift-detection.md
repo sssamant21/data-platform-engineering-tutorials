@@ -137,18 +137,17 @@ Use [Chapter 083 lab](../labs/083-postgresql-configuration-management-infrastruc
 
 ## References
 
-- https://www.postgresql.org/docs/18/config-setting.html
-- https://www.postgresql.org/docs/18/view-pg-settings.html
-- https://www.postgresql.org/docs/18/view-pg-file-settings.html
-- https://www.postgresql.org/docs/18/sql-altersystem.html
-- https://www.postgresql.org/docs/18/catalog-pg-db-role-setting.html
+- <https://www.postgresql.org/docs/18/config-setting.html>
+- <https://www.postgresql.org/docs/18/view-pg-settings.html>
+- <https://www.postgresql.org/docs/18/view-pg-file-settings.html>
+- <https://www.postgresql.org/docs/18/sql-altersystem.html>
+- <https://www.postgresql.org/docs/18/catalog-pg-db-role-setting.html>
 
-- https://www.postgresql.org/docs/18/sql-alterrole.html
-- https://www.postgresql.org/docs/18/sql-set.html
-- https://www.postgresql.org/docs/18/config-file-locations.html
-- https://www.postgresql.org/docs/18/runtime-config-logging.html
-- https://www.postgresql.org/docs/18/runtime-config-resource.html
-- https://www.postgresql.org/docs/18/runtime-config-wal.html
+- <https://www.postgresql.org/docs/18/sql-alterrole.html>
+- <https://www.postgresql.org/docs/18/sql-set.html>
+- <https://www.postgresql.org/docs/18/runtime-config-file-locations.html>
+- <https://www.postgresql.org/docs/18/runtime-config-logging.html>
+- <https://www.postgresql.org/docs/18/runtime-config-resource.html>
+- <https://www.postgresql.org/docs/18/runtime-config-wal.html>
 
-**Next:** Chapter 084 — PostgreSQL Maintenance Automation, Scheduling and Operational Runbooks.
-
+[Previous · 082](082-postgresql-version-upgrades-compatibility-testing-and-rollback-planning.md) · [Course index](../README.md) · [Lab 083](../labs/083-postgresql-configuration-management-infrastructure-as-code-and-drift-detection-lab.md) · [Next · 084 — PostgreSQL Maintenance Automation, Scheduling and Operational Runbooks](084-postgresql-maintenance-automation-scheduling-and-operational-runbooks.md)

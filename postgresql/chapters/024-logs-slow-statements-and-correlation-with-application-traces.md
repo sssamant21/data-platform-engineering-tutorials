@@ -110,4 +110,4 @@ The lab generates a fast success, slow success and timeout with three bounded re
 - [PostgreSQL 18 JSON log implementation](https://github.com/postgres/postgres/blob/REL_18_STABLE/src/backend/utils/error/jsonlog.c)
 - [pg_ctl startup/restoration behavior](https://www.postgresql.org/docs/18/app-pg-ctl.html)
 
-Next: Chapter 025 — Prometheus, Grafana and Actionable Alert Acceptance.
+[Previous · 023](023-query-statistics-with-pg-stat-statements.md) · [Course index](../README.md) · [Lab 024](../labs/024-logs-slow-statements-and-application-traces-lab.md) · [Next · 025 — Prometheus, Grafana and Actionable Alert Acceptance](025-prometheus-grafana-and-actionable-alert-acceptance.md)

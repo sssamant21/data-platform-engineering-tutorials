@@ -74,3 +74,5 @@ The tests use synthetic LSNs and mocked PostgreSQL commands. They do not execute
 | Invalidated logical slot | How will the CDC owner reconcile missing and duplicate changes? |
 
 Live acceptance requires the reserved slot observation, rollback, confirmed session cleanup, shutdown and reviewed logs. Persistent-slot invalidation and real consumer catch-up remain tabletop scenarios.
+
+[Return to Chapter 047](../chapters/047-postgresql-replication-slots-wal-retention-and-failure-modes.md) · [Course index](../README.md)

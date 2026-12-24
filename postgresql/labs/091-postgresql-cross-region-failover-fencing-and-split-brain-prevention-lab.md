@@ -73,3 +73,5 @@ Preserve the old primary, inspect timeline divergence and choose a supported rew
 Complete [091 scorecard](../labs/acceptance/091-failover-fencing-scorecard.csv). A tabletop alone is NOT VERIFIED for actual fencing and single-writer enforcement.
 
 **Runtime:** pending.
+
+[Return to Chapter 091](../chapters/091-postgresql-cross-region-failover-fencing-and-split-brain-prevention.md) · [Course index](../README.md)

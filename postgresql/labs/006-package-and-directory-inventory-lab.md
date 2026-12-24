@@ -270,3 +270,5 @@ Pass when:
 Troubleshooting: missing candidate → supported repository/OS review; wrong PATH → selected major directory; unexpected cluster → inventory before action; restricted path → authorized reader; invalid mount → stop and engage platform owner.
 
 Static authoring checks do not certify actual package installation or running PostgreSQL.
+
+[Return to Chapter 006](../chapters/006-installation-packages-and-directory-layout.md) · [Course index](../README.md)

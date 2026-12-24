@@ -331,3 +331,5 @@ The helper's strict C-locale error patterns were reviewed against the PostgreSQL
 - [Libpq connection diagnostics](https://github.com/postgres/postgres/blob/REL_18_STABLE/src/interfaces/libpq/fe-connect.c)
 
 **Next:** [Chapter 013 — TLS Certificates, Verification and Rotation](../chapters/013-tls-certificates-verification-and-rotation.md).
+
+[Return to Chapter 012](../chapters/012-pg-hba-conf-authentication-and-connection-diagnosis.md) · [Course index](../README.md)

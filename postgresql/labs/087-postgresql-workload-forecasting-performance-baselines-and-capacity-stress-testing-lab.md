@@ -76,3 +76,5 @@ After load stops, check active sessions, WAL archive progress, replica lag, disk
 Complete the [scorecard](acceptance/087-workload-capacity-scorecard.csv). Exclude warmup and recovery from the ramp ranking. Report the highest repeatable passing level and the first failing gate, or state that saturation was not observed. Mark untested failover, representative traffic and external metrics NOT VERIFIED. A single-node synthetic run cannot establish production readiness.
 
 **Runtime pending.**
+
+[Return to Chapter 087](../chapters/087-postgresql-workload-forecasting-performance-baselines-and-capacity-stress-testing.md) · [Course index](../README.md)

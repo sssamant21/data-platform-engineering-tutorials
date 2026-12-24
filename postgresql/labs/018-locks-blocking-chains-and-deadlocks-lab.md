@@ -307,3 +307,5 @@ bash scripts/004-operations-lab.sh verify
 Require fixture_removed=1 and original primary/two-standby/probe success. The cleanup transaction acquires a bounded exclusive lock, checks both object owner/token markers and absence of tagged sessions, then drops only the table/schema without CASCADE. No global timeout, password, HBA policy or listener changed. Keep sanitized schedules, PIDs/backend starts, lock edges, exact client SQLSTATEs, private correlated log event and final row outcomes. Runtime execution remains pending.
 
 If interrupted or a timeout fires, stop issuing business commands, explicitly roll all actors back and inspect before resetting. Do not add CASCADE or terminate unrelated sessions to force cleanup.
+
+[Return to Chapter 018](../chapters/018-locks-blocking-chains-and-deadlocks.md) · [Course index](../README.md)

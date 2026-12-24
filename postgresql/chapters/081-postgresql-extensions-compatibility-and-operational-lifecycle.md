@@ -138,18 +138,17 @@ Use [Chapter 081 lab](../labs/081-postgresql-extensions-compatibility-and-operat
 
 ## References
 
-- https://www.postgresql.org/docs/18/extend-extensions.html
-- https://www.postgresql.org/docs/18/sql-createextension.html
-- https://www.postgresql.org/docs/18/sql-alterextension.html
-- https://www.postgresql.org/docs/18/view-pg-available-extension-versions.html
-- https://www.postgresql.org/docs/18/pgupgrade.html
+- <https://www.postgresql.org/docs/18/extend-extensions.html>
+- <https://www.postgresql.org/docs/18/sql-createextension.html>
+- <https://www.postgresql.org/docs/18/sql-alterextension.html>
+- <https://www.postgresql.org/docs/18/view-pg-available-extension-versions.html>
+- <https://www.postgresql.org/docs/18/pgupgrade.html>
 
-- https://www.postgresql.org/docs/18/catalog-pg-depend.html
-- https://www.postgresql.org/docs/18/pgtrgm.html
-- https://www.postgresql.org/docs/18/app-pgdump.html
-- https://www.postgresql.org/docs/18/app-pgrestore.html
-- https://www.postgresql.org/docs/18/pgstatstatements.html
-- https://www.postgresql.org/docs/18/logical-replication-restrictions.html
+- <https://www.postgresql.org/docs/18/catalog-pg-depend.html>
+- <https://www.postgresql.org/docs/18/pgtrgm.html>
+- <https://www.postgresql.org/docs/18/app-pgdump.html>
+- <https://www.postgresql.org/docs/18/app-pgrestore.html>
+- <https://www.postgresql.org/docs/18/pgstatstatements.html>
+- <https://www.postgresql.org/docs/18/logical-replication-restrictions.html>
 
-**Next:** Chapter 082 — PostgreSQL Version Upgrades, Compatibility Testing and Rollback Planning.
-
+[Previous · 080](080-postgresql-security-operations-incident-response-and-compliance-acceptance-project.md) · [Course index](../README.md) · [Lab 081](../labs/081-postgresql-extensions-compatibility-and-operational-lifecycle-lab.md) · [Next · 082 — PostgreSQL Version Upgrades, Compatibility Testing and Rollback Planning](082-postgresql-version-upgrades-compatibility-testing-and-rollback-planning.md)

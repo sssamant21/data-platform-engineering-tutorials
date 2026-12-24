@@ -138,15 +138,15 @@ Use [Chapter 084 lab](../labs/084-postgresql-maintenance-automation-scheduling-a
 
 ## References
 
-- https://www.postgresql.org/docs/18/app-psql.html
-- https://www.postgresql.org/docs/18/functions-admin.html#FUNCTIONS-ADVISORY-LOCKS
-- https://www.postgresql.org/docs/18/functions-info.html
-- https://www.postgresql.org/docs/18/runtime-config-client.html
+- <https://www.postgresql.org/docs/18/app-psql.html>
+- <https://www.postgresql.org/docs/18/functions-admin.html#FUNCTIONS-ADVISORY-LOCKS>
+- <https://www.postgresql.org/docs/18/functions-info.html>
+- <https://www.postgresql.org/docs/18/runtime-config-client.html>
 
-- https://www.postgresql.org/docs/18/routine-vacuuming.html
-- https://www.postgresql.org/docs/18/sql-vacuum.html
-- https://www.postgresql.org/docs/18/sql-reindex.html
-- https://www.postgresql.org/docs/18/monitoring-stats.html
-- https://www.postgresql.org/docs/18/explicit-locking.html
+- <https://www.postgresql.org/docs/18/routine-vacuuming.html>
+- <https://www.postgresql.org/docs/18/sql-vacuum.html>
+- <https://www.postgresql.org/docs/18/sql-reindex.html>
+- <https://www.postgresql.org/docs/18/monitoring-stats.html>
+- <https://www.postgresql.org/docs/18/explicit-locking.html>
 
-**Next:** Chapter 085 — PostgreSQL Production Operations, Change Management and Reliability Acceptance Project.
+[Previous · 083](083-postgresql-configuration-management-infrastructure-as-code-and-drift-detection.md) · [Course index](../README.md) · [Lab 084](../labs/084-postgresql-maintenance-automation-scheduling-and-operational-runbooks-lab.md) · [Next · 085 — PostgreSQL Production Operations, Change Management and Reliability Acceptance Project](085-postgresql-production-operations-change-management-and-reliability-acceptance-project.md)

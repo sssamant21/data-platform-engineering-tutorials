@@ -115,4 +115,4 @@ Require a versioned backup policy, inventory, tested artifact, verified offsite 
 - [pg_archivecleanup](https://www.postgresql.org/docs/18/pgarchivecleanup.html)
 - [Kubernetes CronJobs](https://kubernetes.io/docs/concepts/workloads/controllers/cron-jobs/)
 
-**Next:** Chapter 066 — PostgreSQL Backup and Disaster Recovery Acceptance Lab.
+[Previous · 064](064-postgresql-wal-archiving-and-point-in-time-recovery.md) · [Course index](../README.md) · [Lab 065](../labs/065-postgresql-backup-retention-automation-and-restore-testing-lab.md) · [Next · 066 — PostgreSQL Backup and Disaster Recovery Acceptance Lab](066-postgresql-backup-and-disaster-recovery-acceptance-lab.md)

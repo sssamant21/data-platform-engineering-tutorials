@@ -119,15 +119,15 @@ Use [Chapter 090 DR design lab](../labs/090-postgresql-multi-region-architecture
 
 ## References
 
-- https://www.postgresql.org/docs/18/runtime-config-wal.html
-- https://www.postgresql.org/docs/18/warm-standby-failover.html
-- https://www.postgresql.org/docs/18/functions-admin.html
+- <https://www.postgresql.org/docs/18/runtime-config-wal.html>
+- <https://www.postgresql.org/docs/18/warm-standby-failover.html>
+- <https://www.postgresql.org/docs/18/functions-admin.html>
 
-- https://www.postgresql.org/docs/18/warm-standby.html
-- https://www.postgresql.org/docs/18/high-availability.html
-- https://www.postgresql.org/docs/18/logical-replication.html
-- https://www.postgresql.org/docs/18/monitoring-stats.html
-- https://www.postgresql.org/docs/18/app-pgbasebackup.html
-- https://www.postgresql.org/docs/18/app-pgrewind.html
+- <https://www.postgresql.org/docs/18/warm-standby.html>
+- <https://www.postgresql.org/docs/18/high-availability.html>
+- <https://www.postgresql.org/docs/18/logical-replication.html>
+- <https://www.postgresql.org/docs/18/monitoring-stats.html>
+- <https://www.postgresql.org/docs/18/app-pgbasebackup.html>
+- <https://www.postgresql.org/docs/18/app-pgrewind.html>
 
-**Next:** Chapter 091 — PostgreSQL Cross-Region Failover, Fencing and Split-Brain Prevention.
+[Previous · 089](089-postgresql-cloud-cost-governance-rightsizing-and-finops-acceptance-project.md) · [Course index](../README.md) · [Lab 090](../labs/090-postgresql-multi-region-architecture-geo-replication-and-disaster-recovery-design-lab.md) · [Next · 091 — PostgreSQL Cross-Region Failover, Fencing and Split-Brain Prevention](091-postgresql-cross-region-failover-fencing-and-split-brain-prevention.md)

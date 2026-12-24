@@ -54,3 +54,5 @@ Use the supported backup system to create encrypted lab backups before and after
 ## 6. Close and score
 
 Complete the [checklist](acceptance/079-security-hardening-checklist.csv). Record actual resource coverage and evidence for each gate. A simulated inventory cannot establish secret-store enforcement or disaster-region key availability. Leave absent or untested controls NOT VERIFIED. Preserve redacted results, retire lab clients and dispose of temporary credentials and test resources through the approved lab workflow.
+
+[Return to Chapter 079](../chapters/079-postgresql-encryption-secrets-management-and-security-hardening.md) · [Course index](../README.md)

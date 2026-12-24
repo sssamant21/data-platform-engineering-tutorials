@@ -172,4 +172,4 @@ This curriculum intentionally targets PostgreSQL 18; verify minor builds and pro
 - [SET session configuration](https://www.postgresql.org/docs/18/sql-set.html)
 - [System information functions](https://www.postgresql.org/docs/18/functions-info.html)
 
-**Next:** [Chapter 011 — Roles, Ownership, Membership and Least Privilege](011-roles-ownership-membership-and-least-privilege.md).
+[Previous · 009](009-systemd-startup-shutdown-and-crash-recovery.md) · [Course index](../README.md) · [Lab 010](../labs/010-configuration-drift-and-baseline-acceptance-lab.md) · [Next · 011 — Roles, Ownership, Membership and Least Privilege](011-roles-ownership-membership-and-least-privilege.md)

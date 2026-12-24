@@ -131,4 +131,4 @@ Avoid automatic thresholds such as “reindex at 20% bloat” or “drop after 3
 - [Index catalog](https://www.postgresql.org/docs/18/catalog-pg-index.html)
 - [CREATE INDEX](https://www.postgresql.org/docs/18/sql-createindex.html)
 
-**Next:** Chapter 035 — VACUUM, Autovacuum and Index Cleanup.
+[Previous · 033](033-index-build-reindex-and-concurrent-maintenance.md) · [Course index](../README.md) · [Lab 034](../labs/034-index-bloat-usage-and-lifecycle-decisions-lab.md) · [Next · 035 — VACUUM, Autovacuum and Index Cleanup](035-vacuum-autovacuum-and-index-cleanup.md)

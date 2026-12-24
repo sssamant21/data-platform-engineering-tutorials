@@ -131,17 +131,16 @@ Use [Chapter 080 execution lab](../labs/080-postgresql-security-operations-incid
 
 ## References
 
-- https://www.postgresql.org/docs/18/auth-pg-hba-conf.html
-- https://www.postgresql.org/docs/18/ddl-rowsecurity.html
-- https://www.postgresql.org/docs/18/runtime-config-logging.html
-- https://www.postgresql.org/docs/18/monitoring-stats.html
-- https://www.postgresql.org/docs/18/predefined-roles.html
-- https://www.nist.gov/cyberframework
+- <https://www.postgresql.org/docs/18/auth-pg-hba-conf.html>
+- <https://www.postgresql.org/docs/18/ddl-rowsecurity.html>
+- <https://www.postgresql.org/docs/18/runtime-config-logging.html>
+- <https://www.postgresql.org/docs/18/monitoring-stats.html>
+- <https://www.postgresql.org/docs/18/predefined-roles.html>
+- <https://www.nist.gov/cyberframework>
 
-- https://www.postgresql.org/docs/18/view-pg-hba-file-rules.html
-- https://www.postgresql.org/docs/18/functions-info.html
-- https://www.postgresql.org/docs/18/sql-createpolicy.html
-- https://csrc.nist.gov/pubs/sp/800/61/r3/final
+- <https://www.postgresql.org/docs/18/view-pg-hba-file-rules.html>
+- <https://www.postgresql.org/docs/18/functions-info.html>
+- <https://www.postgresql.org/docs/18/sql-createpolicy.html>
+- <https://csrc.nist.gov/pubs/sp/800/61/r3/final>
 
-**Next:** Chapter 081 — PostgreSQL Extensions, Compatibility and Operational Lifecycle.
-
+[Previous · 079](079-postgresql-encryption-secrets-management-and-security-hardening.md) · [Course index](../README.md) · [Lab 080](../labs/080-postgresql-security-operations-incident-response-and-compliance-acceptance-project-lab.md) · [Next · 081 — PostgreSQL Extensions, Compatibility and Operational Lifecycle](081-postgresql-extensions-compatibility-and-operational-lifecycle.md)

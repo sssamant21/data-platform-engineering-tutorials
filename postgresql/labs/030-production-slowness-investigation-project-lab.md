@@ -99,3 +99,5 @@ python3 -m unittest discover -s postgresql/validation -p 'test_ch030_project.py'
 The offline tests use synthetic plans, classifications and mocked control flow. They cannot establish live blocking, request timing, plan estimates or actual recovery. Full acceptance requires verified runtime phase receipts, matching failed-request edge, correct results, separate statistics and rollback comparison, scoped cleanup and a reviewed human incident report.
 
 [Return to chapter](../chapters/030-production-slowness-investigation-project.md)
+
+[Return to Chapter 030](../chapters/030-production-slowness-investigation-project.md) · [Course index](../README.md)

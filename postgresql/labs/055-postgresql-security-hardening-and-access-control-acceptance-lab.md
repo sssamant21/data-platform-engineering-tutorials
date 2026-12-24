@@ -59,3 +59,5 @@ python3 -m unittest discover -s postgresql/tests -p test_055_security.py
 ~~~
 
 The checker rejects missing items, duplicate keys, mismatched identifiers and incomplete results. It cannot inspect the referenced records or authenticate a reviewer. A reviewer must reconcile the source evidence with the target and run, score all five categories and sign the decision. Leave the score pending while evidence is missing. A lab result grants no production authorization.
+
+[Return to Chapter 055](../chapters/055-postgresql-security-hardening-and-access-control-acceptance-lab.md) · [Course index](../README.md)

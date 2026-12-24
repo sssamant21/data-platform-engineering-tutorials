@@ -55,3 +55,5 @@ python3 -m unittest discover -s postgresql/tests -p test_043_physical.py
 The offline tests simulate commands and manifests. Explain why a changed source identifier, missing WAL range or verifier error must prevent an integrity receipt. Describe the extra archive evidence needed for recovery after the base backup ends.
 
 Record backup integrity, independent startup, data reconciliation and recovery objectives separately. Require all applicable evidence before claiming a recovery drill passed. This runner performs only backup and integrity checks.
+
+[Return to Chapter 043](../chapters/043-physical-backups-with-pg_basebackup-and-backup-manifests.md) · [Course index](../README.md)

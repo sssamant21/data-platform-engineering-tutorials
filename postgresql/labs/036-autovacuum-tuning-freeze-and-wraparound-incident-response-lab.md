@@ -55,3 +55,5 @@ For live progress, use the [chapter’s progress query](../chapters/036-autovacu
 The SQL verifies the tagged schema, table and index identities, restored options and row count under an exclusive NOWAIT lock. Restricted drops remove the fixture. The runner checks recorded evidence after the session. An unverified run can therefore have already removed its schema. Preserve logs and verify backend and object state before further action. Avoid blind retries and cascading drops.
 
 **Acceptance** — Five verified samples, matching original options, confirmed schema removal and a completed human decision worksheet. Live execution and incident response remain unverified.
+
+[Return to Chapter 036](../chapters/036-autovacuum-tuning-freeze-and-wraparound-incident-response.md) · [Course index](../README.md)

@@ -127,4 +127,4 @@ Acceptance evidence: baseline and final definitions, progress observations, exac
 - [psql error handling](https://www.postgresql.org/docs/18/app-psql.html)
 - [SQLSTATE error codes](https://www.postgresql.org/docs/18/errcodes-appendix.html)
 
-**Next:** Chapter 034 — Index Bloat, Usage and Lifecycle Decisions.
+[Previous · 032](032-composite-partial-expression-and-covering-indexes.md) · [Course index](../README.md) · [Lab 033](../labs/033-index-build-reindex-and-concurrent-maintenance-lab.md) · [Next · 034 — Index Bloat, Usage and Lifecycle Decisions](034-index-bloat-usage-and-lifecycle-decisions.md)

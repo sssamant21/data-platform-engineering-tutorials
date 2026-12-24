@@ -293,3 +293,5 @@ The strict failure patterns are based on the PostgreSQL 18 stable libpq implemen
 - [Connection diagnostic prefix](https://github.com/postgres/postgres/blob/REL_18_STABLE/src/interfaces/libpq/fe-connect.c)
 
 **Next:** [Chapter 014 — Secrets Rotation and Service Account Lifecycle](../chapters/014-secrets-rotation-and-service-account-lifecycle.md).
+
+[Return to Chapter 013](../chapters/013-tls-certificates-verification-and-rotation.md) · [Course index](../README.md)

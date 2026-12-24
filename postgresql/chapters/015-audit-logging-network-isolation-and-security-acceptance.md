@@ -132,4 +132,4 @@ Mark every gate Pass, Fail, Pending or Not applicable with a reason and reviewer
 - [TLS](https://www.postgresql.org/docs/18/ssl-tcp.html)
 - [Monitoring statistics](https://www.postgresql.org/docs/18/monitoring-stats.html)
 
-**Next:** [Chapter 016 — MVCC, Snapshots and Tuple Visibility](016-mvcc-snapshots-and-tuple-visibility.md).
+[Previous · 014](014-secrets-rotation-and-service-account-lifecycle.md) · [Course index](../README.md) · [Lab 015](../labs/015-audit-network-isolation-security-acceptance-lab.md) · [Next · 016 — MVCC, Snapshots and Tuple Visibility](016-mvcc-snapshots-and-tuple-visibility.md)

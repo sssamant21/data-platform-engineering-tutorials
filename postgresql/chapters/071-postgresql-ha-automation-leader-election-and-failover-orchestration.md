@@ -133,17 +133,16 @@ Use the [Chapter 071 lab](../labs/071-postgresql-ha-automation-leader-election-a
 
 ## References
 
-- https://www.postgresql.org/docs/18/warm-standby-failover.html
-- https://www.postgresql.org/docs/18/app-pgrewind.html
-- https://patroni.readthedocs.io/en/latest/rest_api.html
-- https://patroni.readthedocs.io/en/latest/dcs_failsafe_mode.html
-- https://patroni.readthedocs.io/en/latest/replication_modes.html
-- https://patroni.readthedocs.io/en/latest/dynamic_configuration.html
-- https://patroni.readthedocs.io/en/latest/watchdog.html
-- https://patroni.readthedocs.io/en/latest/patronictl.html
-- https://etcd.io/docs/v3.6/op-guide/failures/
-- https://etcd.io/docs/v3.6/tasks/operator/how-to-check-cluster-status/
-- https://www.postgresql.org/docs/18/monitoring-stats.html
+- <https://www.postgresql.org/docs/18/warm-standby-failover.html>
+- <https://www.postgresql.org/docs/18/app-pgrewind.html>
+- <https://patroni.readthedocs.io/en/latest/rest_api.html>
+- <https://patroni.readthedocs.io/en/latest/dcs_failsafe_mode.html>
+- <https://patroni.readthedocs.io/en/latest/replication_modes.html>
+- <https://patroni.readthedocs.io/en/latest/dynamic_configuration.html>
+- <https://patroni.readthedocs.io/en/latest/watchdog.html>
+- <https://patroni.readthedocs.io/en/latest/patronictl.html>
+- <https://etcd.io/docs/v3.6/op-guide/failures/>
+- <https://etcd.io/docs/v3.6/tasks/operator/how-to-check-cluster-status/>
+- <https://www.postgresql.org/docs/18/monitoring-stats.html>
 
-**Next:** Chapter 072 — PostgreSQL High Availability Observability and Failure Recovery.
-
+[Previous · 070](070-postgresql-planned-switchover-failover-and-split-brain-prevention.md) · [Course index](../README.md) · [Lab 071](../labs/071-postgresql-ha-automation-leader-election-and-failover-orchestration-lab.md) · [Next · 072 — PostgreSQL High Availability Observability and Failure Recovery](072-postgresql-high-availability-observability-and-failure-recovery.md)

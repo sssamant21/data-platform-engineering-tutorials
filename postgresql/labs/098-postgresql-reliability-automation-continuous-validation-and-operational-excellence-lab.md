@@ -59,3 +59,5 @@ For each scheduled control define its freshness deadline, escalation owner and m
 Complete [098 scorecard](../labs/acceptance/098-reliability-automation-scorecard.csv). A successful SQL collector run does not certify backup recoverability, HA or production readiness.
 
 **Full operational acceptance remains pending.**
+
+[Return to Chapter 098](../chapters/098-postgresql-reliability-automation-continuous-validation-and-operational-excellence.md) · [Course index](../README.md)

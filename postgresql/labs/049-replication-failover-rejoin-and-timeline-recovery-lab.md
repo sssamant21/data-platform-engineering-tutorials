@@ -86,3 +86,5 @@ Require recovery on A, a streaming receiver from B on the intended branch, no re
 - Record RPO using independent committed transactions and RTO from disruption to validated reopening. Leave them unknown if the evidence is unavailable.
 
 Preserve evidence before retiring the disposable pair. Live failover and rejoin remain pending until these records exist.
+
+[Return to Chapter 049](../chapters/049-replication-failover-rejoin-and-timeline-recovery.md) · [Course index](../README.md)

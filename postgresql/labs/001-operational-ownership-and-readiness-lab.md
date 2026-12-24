@@ -197,3 +197,5 @@ If your shell already had connection settings before the exercise, restore the p
 **Evidence files:** baseline.txt, ownership.md and your incident-style observation.
 
 **Completion rule:** reading this lab is not a lab pass. Record the environment and actual output when executed.
+
+[Return to Chapter 001](../chapters/001-postgresql-responsibilities-for-dbre-and-sre.md) · [Course index](../README.md)

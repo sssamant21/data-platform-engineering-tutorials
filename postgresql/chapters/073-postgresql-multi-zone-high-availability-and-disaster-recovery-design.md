@@ -136,16 +136,15 @@ Use [Chapter 073 lab](../labs/073-postgresql-multi-zone-high-availability-and-di
 
 ## References
 
-- https://www.postgresql.org/docs/18/warm-standby.html
-- https://www.postgresql.org/docs/18/warm-standby-failover.html
-- https://www.postgresql.org/docs/18/continuous-archiving.html
-- https://www.postgresql.org/docs/18/runtime-config-replication.html
-- https://www.postgresql.org/docs/18/runtime-config-wal.html
-- https://www.postgresql.org/docs/18/monitoring-stats.html
-- https://www.postgresql.org/docs/18/view-pg-replication-slots.html
-- https://patroni.readthedocs.io/en/latest/replication_modes.html
-- https://patroni.readthedocs.io/en/latest/dcs_failsafe_mode.html
-- https://etcd.io/docs/v3.6/op-guide/failures/
+- <https://www.postgresql.org/docs/18/warm-standby.html>
+- <https://www.postgresql.org/docs/18/warm-standby-failover.html>
+- <https://www.postgresql.org/docs/18/continuous-archiving.html>
+- <https://www.postgresql.org/docs/18/runtime-config-replication.html>
+- <https://www.postgresql.org/docs/18/runtime-config-wal.html>
+- <https://www.postgresql.org/docs/18/monitoring-stats.html>
+- <https://www.postgresql.org/docs/18/view-pg-replication-slots.html>
+- <https://patroni.readthedocs.io/en/latest/replication_modes.html>
+- <https://patroni.readthedocs.io/en/latest/dcs_failsafe_mode.html>
+- <https://etcd.io/docs/v3.6/op-guide/failures/>
 
-**Next:** Chapter 074 — PostgreSQL Cross-Region Replication, DR Cutover and Failback.
-
+[Previous · 072](072-postgresql-high-availability-observability-and-failure-recovery.md) · [Course index](../README.md) · [Lab 073](../labs/073-postgresql-multi-zone-high-availability-and-disaster-recovery-design-lab.md) · [Next · 074 — PostgreSQL Cross-Region Replication, DR Cutover and Failback](074-postgresql-cross-region-replication-dr-cutover-and-failback.md)

@@ -106,3 +106,5 @@ The checker evaluates supplied observations only. Preserve the original errors, 
 ## 7. Decide and restore
 
 Explain why canceling an idle holder cannot release its lock, why terminating a waiter leaves the blocker and why the queued client has no assigned backend to cancel. Prefer cooperative rollback. Restore previous settings and routing through a controlled drain. Recheck administrative access, effective pool mode, fresh requests and headroom. Record lock attribution, statement attribution, queue expiry, recovery and restoration separately. Leave any unobserved gate pending.
+
+[Return to Chapter 058](../chapters/058-postgresql-connection-pool-saturation-timeouts-and-recovery.md) · [Course index](../README.md)

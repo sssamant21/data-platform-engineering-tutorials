@@ -145,4 +145,4 @@ The [Chapter 056 lab](../labs/056-postgresql-connection-management-and-pgbouncer
 - [libpq connection options](https://www.postgresql.org/docs/18/libpq-connect.html)
 - [PgBouncer usage](https://www.pgbouncer.org/usage.html)
 
-**Next:** Chapter 057 — PgBouncer Pooling Modes, Sizing and Transaction Compatibility.
+[Previous · 055](055-postgresql-security-hardening-and-access-control-acceptance-lab.md) · [Course index](../README.md) · [Lab 056](../labs/056-postgresql-connection-management-and-pgbouncer-fundamentals-lab.md) · [Next · 057 — PgBouncer Pooling Modes, Sizing and Transaction Compatibility](057-pgbouncer-pooling-modes-sizing-and-transaction-compatibility.md)

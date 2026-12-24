@@ -67,3 +67,5 @@ Remove the injected fault using the recovery channel. Restore original etcd memb
 Confirm one authorized writer and two healthy followers. Reconcile the ledger against the recovered database. Measure interruption from the first failed application request to sustained successful service and record time to restored redundancy separately. Compare missing acknowledged writes and unresolved outcomes with the approved recovery objectives. Unknown exposure remains unverified.
 
 Complete the [scorecard](acceptance/071-ha-automation-scorecard.csv) with run IDs, evidence references, owners and decisions. Record separate evidence for each tested profile. All runtime gates begin pending.
+
+[Return to Chapter 071](../chapters/071-postgresql-ha-automation-leader-election-and-failover-orchestration.md) · [Course index](../README.md)

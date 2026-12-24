@@ -72,3 +72,5 @@ Before promotion, abort only with controller confirmation that A remains sole le
 Complete the [scorecard](acceptance/070-ha-failover-scorecard.csv) with evidence references and owners. Record separate results for each scenario. Missing proof leaves the affected gate unverified. A comparison result alone cannot certify fencing, RPO or overall readiness.
 
 **Runtime pending.**
+
+[Return to Chapter 070](../chapters/070-postgresql-planned-switchover-failover-and-split-brain-prevention.md) · [Course index](../README.md)

@@ -131,4 +131,4 @@ Track lag by stage (LSN bytes), WAL generation and replay rates, receiver connec
 - [Hot standby](https://www.postgresql.org/docs/18/hot-standby.html)
 - [Replication settings](https://www.postgresql.org/docs/18/runtime-config-replication.html)
 
-**Next:** Chapter 049 — Replication Failover, Rejoin and Timeline Recovery.
+[Previous · 047](047-postgresql-replication-slots-wal-retention-and-failure-modes.md) · [Course index](../README.md) · [Lab 048](../labs/048-replication-lag-standby-conflicts-and-recovery-operations-lab.md) · [Next · 049 — Replication Failover, Rejoin and Timeline Recovery](049-replication-failover-rejoin-and-timeline-recovery.md)

@@ -165,3 +165,5 @@ Pass when:
 **Troubleshooting:** access denied → record authorization boundary; missing command → approved alternative or owned gap; unknown service unit → runtime discovery; unexpected mount → stop and escalate; wrong-port success → unexpected listener, not a lab pass.
 
 **Evidence:** readiness.md plus timestamped command results. Reading the lab alone is not execution verification.
+
+[Return to Chapter 003](../chapters/003-linux-networking-and-storage-prerequisites.md) · [Course index](../README.md)

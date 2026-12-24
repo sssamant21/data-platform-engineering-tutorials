@@ -243,3 +243,5 @@ After destruction, close the dedicated lab shell. Start a separate appropriately
 | Cleanup | Lab retained stopped or destroyed using guarded procedure |
 
 If a check fails, the lab is not verified. Static code checks are recorded separately from runtime execution.
+
+[Return to Chapter 004](../chapters/004-build-a-reproducible-postgresql-operations-lab.md) · [Course index](../README.md)

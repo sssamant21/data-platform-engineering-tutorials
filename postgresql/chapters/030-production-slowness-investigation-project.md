@@ -113,4 +113,4 @@ Run the [project lab](../labs/030-production-slowness-investigation-project-lab.
 - [System information and blocking PIDs](https://www.postgresql.org/docs/18/functions-info.html)
 - [Owner-visible collected extended statistics](https://www.postgresql.org/docs/18/view-pg-stats-ext.html)
 
-**Next:** [Chapter 031 — B-tree and Other Index Types: Operational Tradeoffs](031-b-tree-and-other-index-types-operational-tradeoffs.md).
+[Previous · 029](029-cpu-memory-io-and-wait-event-diagnosis.md) · [Course index](../README.md) · [Lab 030](../labs/030-production-slowness-investigation-project-lab.md) · [Next · 031 — B-tree and Other Index Types: Operational Tradeoffs](031-b-tree-and-other-index-types-operational-tradeoffs.md)

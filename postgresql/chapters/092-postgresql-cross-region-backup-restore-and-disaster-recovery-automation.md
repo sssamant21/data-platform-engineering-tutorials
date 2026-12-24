@@ -128,14 +128,14 @@ Use [Chapter 092 lab](../labs/092-postgresql-cross-region-backup-restore-and-dis
 
 ## References
 
-- https://www.postgresql.org/docs/18/app-pgcombinebackup.html
-- https://www.postgresql.org/docs/18/functions-admin.html
-- https://www.postgresql.org/docs/18/monitoring-stats.html
+- <https://www.postgresql.org/docs/18/app-pgcombinebackup.html>
+- <https://www.postgresql.org/docs/18/functions-admin.html>
+- <https://www.postgresql.org/docs/18/monitoring-stats.html>
 
-- https://www.postgresql.org/docs/18/continuous-archiving.html
-- https://www.postgresql.org/docs/18/app-pgbasebackup.html
-- https://www.postgresql.org/docs/18/app-pgverifybackup.html
-- https://www.postgresql.org/docs/18/runtime-config-wal.html
-- https://www.postgresql.org/docs/18/warm-standby.html
+- <https://www.postgresql.org/docs/18/continuous-archiving.html>
+- <https://www.postgresql.org/docs/18/app-pgbasebackup.html>
+- <https://www.postgresql.org/docs/18/app-pgverifybackup.html>
+- <https://www.postgresql.org/docs/18/runtime-config-wal.html>
+- <https://www.postgresql.org/docs/18/warm-standby.html>
 
-**Next:** Chapter 093 — PostgreSQL Multi-Region Observability, DR Drills and Reliability Testing.
+[Previous · 091](091-postgresql-cross-region-failover-fencing-and-split-brain-prevention.md) · [Course index](../README.md) · [Lab 092](../labs/092-postgresql-cross-region-backup-restore-and-disaster-recovery-automation-lab.md) · [Next · 093 — PostgreSQL Multi-Region Observability, DR Drills and Reliability Testing](093-postgresql-multi-region-observability-dr-drills-and-reliability-testing.md)

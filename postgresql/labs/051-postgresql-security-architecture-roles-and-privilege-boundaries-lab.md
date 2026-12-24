@@ -54,3 +54,5 @@ python3 -m unittest discover -s postgresql/tests -p test_051_roles.py
 ~~~
 
 The suite uses synthetic evidence and a mocked psql process. It checks membership options, missing results, collisions and the cleanup decision. It does not run SQL. For live authorization acceptance, retain the actual role matrix, successful and denied statement results, default ACL and rollback receipt. Explain how a migration under the wrong creator can leave a new table inaccessible.
+
+[Return to Chapter 051](../chapters/051-postgresql-security-architecture-roles-and-privilege-boundaries.md) · [Course index](../README.md)

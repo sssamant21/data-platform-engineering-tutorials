@@ -317,3 +317,5 @@ bash scripts/004-operations-lab.sh verify
 Require fixture_removed=1 and original primary/two-standby/probe success. The cleanup transaction checks the ownership and unique token on the schema and both tables under bounded locks and refuses active experiment sessions. It never uses CASCADE or terminates unrelated clients. If lock timeout, unknown objects, a restarted primary or incomplete marker is observed, stop and inspect protected evidence; use a fresh disposable root for a full rerun.
 
 No global/default isolation setting, role attribute, password or HBA policy changed. Real lab execution remains pending.
+
+[Return to Chapter 017](../chapters/017-isolation-levels-and-application-failure-patterns.md) · [Course index](../README.md)

@@ -138,12 +138,12 @@ Use [Chapter 093 lab](../labs/093-postgresql-multi-region-observability-dr-drill
 
 ## References
 
-- https://www.postgresql.org/docs/18/functions-admin.html
-- https://www.postgresql.org/docs/18/view-pg-replication-slots.html
+- <https://www.postgresql.org/docs/18/functions-admin.html>
+- <https://www.postgresql.org/docs/18/view-pg-replication-slots.html>
 
-- https://www.postgresql.org/docs/18/monitoring-stats.html
-- https://www.postgresql.org/docs/18/warm-standby.html
-- https://www.postgresql.org/docs/18/continuous-archiving.html
-- https://www.postgresql.org/docs/18/high-availability.html
+- <https://www.postgresql.org/docs/18/monitoring-stats.html>
+- <https://www.postgresql.org/docs/18/warm-standby.html>
+- <https://www.postgresql.org/docs/18/continuous-archiving.html>
+- <https://www.postgresql.org/docs/18/high-availability.html>
 
-**Next:** Chapter 094 — PostgreSQL Multi-Region Disaster Recovery Simulation and Acceptance Project.
+[Previous · 092](092-postgresql-cross-region-backup-restore-and-disaster-recovery-automation.md) · [Course index](../README.md) · [Lab 093](../labs/093-postgresql-multi-region-observability-dr-drills-and-reliability-testing-lab.md) · [Next · 094 — PostgreSQL Multi-Region Disaster Recovery Simulation and Acceptance Project](094-postgresql-multi-region-disaster-recovery-simulation-and-acceptance-project.md)

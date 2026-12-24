@@ -85,3 +85,5 @@ Exit 1 indicates FAIL or PENDING. Exit 2 indicates invalid input. Exit 0 means R
 ## 6. Close the exercise
 
 Discuss an archive gap, slot abandonment, standby conflict, failed fence and interrupted rewind. For each, record the signal, stop decision, responsible team and safe recovery action. Preserve protected evidence before retiring either lab. Assign corrective actions and retest dates. Keep the capstone open whenever any mandatory result is failed, unknown or unreviewed.
+
+[Return to Chapter 050](../chapters/050-high-availability-and-disaster-recovery-acceptance-project.md) · [Course index](../README.md)

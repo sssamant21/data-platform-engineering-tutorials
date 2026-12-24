@@ -115,11 +115,11 @@ Follow [Chapter 099 lab](../labs/099-postgresql-enterprise-reliability-engineeri
 
 ## References
 
-- https://www.postgresql.org/docs/18/monitoring-stats.html
-- https://www.postgresql.org/docs/18/high-availability.html
-- https://www.postgresql.org/docs/18/continuous-archiving.html
-- https://www.postgresql.org/docs/18/warm-standby-failover.html
-- https://www.postgresql.org/docs/18/runtime-config-client.html
-- https://www.postgresql.org/docs/18/client-authentication.html
+- <https://www.postgresql.org/docs/18/monitoring-stats.html>
+- <https://www.postgresql.org/docs/18/high-availability.html>
+- <https://www.postgresql.org/docs/18/continuous-archiving.html>
+- <https://www.postgresql.org/docs/18/warm-standby-failover.html>
+- <https://www.postgresql.org/docs/18/runtime-config-client.html>
+- <https://www.postgresql.org/docs/18/client-authentication.html>
 
-**Next:** Chapter 100 — PostgreSQL End-to-End Production Reliability and Recovery Final Capstone.
+[Previous · 098](098-postgresql-reliability-automation-continuous-validation-and-operational-excellence.md) · [Course index](../README.md) · [Lab 099](../labs/099-postgresql-enterprise-reliability-engineering-and-operational-acceptance-project-lab.md) · [Next · 100 — PostgreSQL End-to-End Production Reliability and Recovery Final Capstone](100-postgresql-end-to-end-production-reliability-and-recovery-final-capstone.md)

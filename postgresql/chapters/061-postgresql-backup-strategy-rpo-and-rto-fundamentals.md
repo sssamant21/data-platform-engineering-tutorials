@@ -123,4 +123,4 @@ The logical exercise covers one synthetic schema. End-to-end acceptance also req
 - [pg_combinebackup](https://www.postgresql.org/docs/18/app-pgcombinebackup.html)
 - [pg_verifybackup](https://www.postgresql.org/docs/18/app-pgverifybackup.html)
 
-**Next:** Chapter 062 — PostgreSQL Logical Backups with pg_dump, pg_restore and pg_dumpall.
+[Previous · 060](060-postgresql-connection-pooling-and-availability-acceptance-project.md) · [Course index](../README.md) · [Lab 061](../labs/061-postgresql-backup-strategy-rpo-and-rto-fundamentals-lab.md) · [Next · 062 — PostgreSQL Logical Backups with pg_dump, pg_restore and pg_dumpall](062-postgresql-logical-backups-with-pg-dump-pg-restore-and-pg-dumpall.md)

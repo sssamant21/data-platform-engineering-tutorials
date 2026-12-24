@@ -146,13 +146,13 @@ Runtime validation remains pending.
 
 ## References
 
-- https://www.postgresql.org/docs/18/functions-admin.html
-- https://www.postgresql.org/docs/18/app-pg-ctl.html
-- https://www.postgresql.org/docs/18/runtime-config-wal.html
-- https://www.postgresql.org/docs/18/high-availability.html
-- https://www.postgresql.org/docs/18/warm-standby-failover.html
-- https://www.postgresql.org/docs/18/continuous-archiving.html
-- https://www.postgresql.org/docs/18/monitoring-stats.html
-- https://www.postgresql.org/docs/18/app-pgrewind.html
+- <https://www.postgresql.org/docs/18/functions-admin.html>
+- <https://www.postgresql.org/docs/18/app-pg-ctl.html>
+- <https://www.postgresql.org/docs/18/runtime-config-wal.html>
+- <https://www.postgresql.org/docs/18/high-availability.html>
+- <https://www.postgresql.org/docs/18/warm-standby-failover.html>
+- <https://www.postgresql.org/docs/18/continuous-archiving.html>
+- <https://www.postgresql.org/docs/18/monitoring-stats.html>
+- <https://www.postgresql.org/docs/18/app-pgrewind.html>
 
-**Next:** Chapter 095 — PostgreSQL Enterprise Reliability and Operational Readiness Review.
+[Previous · 093](093-postgresql-multi-region-observability-dr-drills-and-reliability-testing.md) · [Course index](../README.md) · [Lab 094](../labs/094-postgresql-multi-region-disaster-recovery-simulation-and-acceptance-project-lab.md) · [Next · 095 — PostgreSQL Enterprise Reliability and Operational Readiness Review](095-postgresql-enterprise-reliability-and-operational-readiness-review.md)

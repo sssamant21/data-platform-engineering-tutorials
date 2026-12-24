@@ -100,3 +100,5 @@ Run the offline reconciliation tests separately.
 ~~~bash
 python3 -m unittest discover -s postgresql/tests -p test_060_reconcile.py
 ~~~
+
+[Return to Chapter 060](../chapters/060-postgresql-connection-pooling-and-availability-acceptance-project.md) · [Course index](../README.md)

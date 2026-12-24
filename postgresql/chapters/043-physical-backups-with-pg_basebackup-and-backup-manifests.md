@@ -142,4 +142,4 @@ Alert on backup failures, last successful backup age, manifest verification fail
 - [Backup progress](https://www.postgresql.org/docs/18/progress-reporting.html)
 - [Backup manifest file format](https://www.postgresql.org/docs/18/backup-manifest-format.html)
 
-**Next:** Chapter 044 — WAL Archiving, Restore Commands and PITR Foundations.
+[Previous · 042](042-logical-backups-with-pg_dump-pg_restore-and-pg_dumpall.md) · [Course index](../README.md) · [Lab 043](../labs/043-physical-backups-with-pg_basebackup-and-backup-manifests-lab.md) · [Next · 044 — WAL Archiving, Restore Commands and PITR Foundations](044-wal-archiving-restore-commands-and-pitr-foundations.md)

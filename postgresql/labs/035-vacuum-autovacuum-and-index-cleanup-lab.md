@@ -53,3 +53,5 @@ Cleanup checks the tagged schema, table, index identities, options and remaining
 [Return to Chapter 035](../chapters/035-vacuum-autovacuum-and-index-cleanup.md)
 
 **Runtime status** — Offline checks only. Actual vacuum output, index cleanup, worker timing, progress and cleanup remain unverified.
+
+[Return to Chapter 035](../chapters/035-vacuum-autovacuum-and-index-cleanup.md) · [Course index](../README.md)

@@ -162,7 +162,7 @@ Complete the linked lab and retain versions, topology, two replication rows, pro
 
 Authorship and static validation do not constitute executed acceptance. Mark lab verified only with actual runtime evidence.
 
-**Next:** [Chapter 005 — psql, System Catalogs and Safe Administrative SQL](005-psql-system-catalogs-and-safe-administrative-sql.md).
+
 
 ## 12. Official references
 
@@ -176,3 +176,5 @@ Authorship and static validation do not constitute executed acceptance. Mark lab
 - [PostgreSQL 18 connection environment variables](https://www.postgresql.org/docs/18/libpq-envars.html)
 - [PostgreSQL 18 monitoring and replication statistics](https://www.postgresql.org/docs/18/monitoring-stats.html)
 - [PostgreSQL 18 control-data functions](https://www.postgresql.org/docs/18/functions-info.html)
+
+[Previous · 003](003-linux-networking-and-storage-prerequisites.md) · [Course index](../README.md) · [Lab 004](../labs/004-reproducible-postgresql-operations-lab.md) · [Next · 005 — psql, System Catalogs and Safe Administrative SQL](005-psql-system-catalogs-and-safe-administrative-sql.md)

@@ -264,7 +264,7 @@ For this disposable lab, leave newly installed binaries available for later chap
 
 Complete the inventory lab and record package provenance and live path mapping. Actual installation/runtime evidence is required before marking lab verified.
 
-**Next:** [Chapter 007 — Initialization, Checksums, Locale and Encoding](007-initialization-checksums-locale-and-encoding.md).
+
 
 ## 11. Official references
 
@@ -286,3 +286,5 @@ Complete the inventory lab and record package provenance and live path mapping. 
 - [PostgreSQL 18 available extensions](https://www.postgresql.org/docs/18/view-pg-available-extensions.html)
 - [PostgreSQL 18 libpq environment variables](https://www.postgresql.org/docs/18/libpq-envars.html)
 - [PostgreSQL 18 client session timeouts](https://www.postgresql.org/docs/18/runtime-config-client.html)
+
+[Previous · 005](005-psql-system-catalogs-and-safe-administrative-sql.md) · [Course index](../README.md) · [Lab 006](../labs/006-package-and-directory-inventory-lab.md) · [Next · 007 — Initialization, Checksums, Locale and Encoding](007-initialization-checksums-locale-and-encoding.md)

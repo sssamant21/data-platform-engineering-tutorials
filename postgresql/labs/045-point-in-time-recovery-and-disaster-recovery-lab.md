@@ -102,3 +102,5 @@ python3 -m unittest discover -s postgresql/tests -p test_045_dr.py
 ~~~
 
 Discuss why a same-total amount swap, a missing segment and a pause request without a confirmed stop must fail. Preserve evidence before stopping the isolated copy through its own administration procedure and retiring the disposable source through Chapter 004. This exercise does not switch traffic.
+
+[Return to Chapter 045](../chapters/045-point-in-time-recovery-and-disaster-recovery-lab.md) · [Course index](../README.md)

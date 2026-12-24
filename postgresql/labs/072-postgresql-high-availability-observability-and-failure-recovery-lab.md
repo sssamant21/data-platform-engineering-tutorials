@@ -52,3 +52,5 @@ Stop traffic and escalate on suspected dual writers or uncertain exclusion. Avoi
 Verify one authorized writer, sustained successful client writes and reads, reconciled transaction IDs and restored replica count. Verify managed rejoin, slots, synchronous policy and proxy pools. Restore a known backup on separate isolated storage through the new timeline to a recorded post-cutover marker. Confirm the marker and document the latest recovery point actually tested.
 
 Measure detection, notification delay, service interruption and time to restored redundancy separately. Attach evidence and an owner to each [scorecard](acceptance/072-ha-observability-scorecard.csv) row. Simulations cannot satisfy live fault or recovery gates. Leave unexecuted gates pending or NOT VERIFIED.
+
+[Return to Chapter 072](../chapters/072-postgresql-high-availability-observability-and-failure-recovery.md) · [Course index](../README.md)

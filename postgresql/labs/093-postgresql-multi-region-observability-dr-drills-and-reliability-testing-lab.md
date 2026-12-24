@@ -46,3 +46,5 @@ Expect point_age_seconds 20, recovery_seconds 510 and known_missing containing B
 Complete [093 evidence template](../labs/dr/093-dr-drill-evidence-template.md) and [093 scorecard](../labs/acceptance/093-multi-region-reliability-scorecard.csv). Assign owners and due dates to failed gates; retest before signoff.
 
 **Runtime:** pending.
+
+[Return to Chapter 093](../chapters/093-postgresql-multi-region-observability-dr-drills-and-reliability-testing.md) · [Course index](../README.md)

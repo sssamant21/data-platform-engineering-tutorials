@@ -55,3 +55,5 @@ Quarantine former primary. Evaluate timeline divergence and supported rewind/res
 Complete [094 evidence template](../labs/dr/094-dr-capstone-evidence-template.md) and [094 scorecard](../labs/acceptance/094-dr-capstone-scorecard.csv). Grade each scenario against its expected behavior. Apply the chapter decision rules to the full scorecard. An observed mandatory breach is FAIL. Missing evidence is NOT VERIFIED. Neither result permits full acceptance. Record the scenario ID, owner and evidence reference for every claimed pass.
 
 **Runtime:** pending.
+
+[Return to Chapter 094](../chapters/094-postgresql-multi-region-disaster-recovery-simulation-and-acceptance-project.md) · [Course index](../README.md)

@@ -350,3 +350,5 @@ Expect CLEANUP|1 and exit 0. DROP DATABASE is not transactional with DROP ROLE; 
 This exercise does not certify production authentication/TLS, RLS, SECURITY DEFINER functions, credential rotation or other databases. Until real PostgreSQL evidence exists, the lab remains pending, regardless of static review.
 
 **Next:** [Chapter 012 — pg_hba.conf, Authentication and Connection Diagnosis](../chapters/012-pg-hba-conf-authentication-and-connection-diagnosis.md).
+
+[Return to Chapter 011](../chapters/011-roles-ownership-membership-and-least-privilege.md) · [Course index](../README.md)

@@ -113,4 +113,4 @@ The integrated lab requires you to cancel a middle waiter, show that the upstrea
 - [pg_locks](https://www.postgresql.org/docs/18/view-pg-locks.html)
 - [PostgreSQL 18 server interrupt handling (source)](https://github.com/postgres/postgres/blob/REL_18_STABLE/src/backend/tcop/postgres.c)
 
-Next: [Chapter 021 — Database SLIs, SLOs and Error Budgets](021-database-slis-slos-and-error-budgets.md).
+[Previous · 019](019-long-transactions-idle-sessions-and-transaction-timeouts.md) · [Course index](../README.md) · [Lab 020](../labs/020-safe-cancellation-termination-and-concurrency-incident-lab.md) · [Next · 021 — Database SLIs, SLOs and Error Budgets](021-database-slis-slos-and-error-budgets.md)

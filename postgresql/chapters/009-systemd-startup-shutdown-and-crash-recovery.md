@@ -167,4 +167,4 @@ The chapter's lab passes only when evidence shows bounded smart shutdown, fast s
 - [PostgreSQL 18: administrative functions](https://www.postgresql.org/docs/18/functions-admin.html)
 - [PostgreSQL 18: system and transaction information functions](https://www.postgresql.org/docs/18/functions-info.html)
 
-**Next:** [Chapter 010 — Configuration Drift and Baseline Acceptance](010-configuration-drift-and-baseline-acceptance.md).
+[Previous · 008](008-configuration-precedence-reloads-and-restarts.md) · [Course index](../README.md) · [Lab 009](../labs/009-service-lifecycle-and-crash-recovery-lab.md) · [Next · 010 — Configuration Drift and Baseline Acceptance](010-configuration-drift-and-baseline-acceptance.md)

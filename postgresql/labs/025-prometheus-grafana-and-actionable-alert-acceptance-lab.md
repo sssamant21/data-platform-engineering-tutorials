@@ -188,3 +188,5 @@ python3 -m unittest discover -s postgresql/validation -p 'test_ch025_monitoring.
 ~~~
 
 The structural YAML test uses PyYAML 6.x (install from an approved source if needed; the test explicitly skips when absent). These tests exercise safe command/environment construction, receiver payload validation and delivery pairing and inspect the structural consistency of the rule/dashboard assets. They do not implement a PromQL evaluator.
+
+[Return to Chapter 025](../chapters/025-prometheus-grafana-and-actionable-alert-acceptance.md) · [Course index](../README.md)

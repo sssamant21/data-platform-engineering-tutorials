@@ -124,4 +124,4 @@ Complete the linked lab: activate preloading, demonstrate literal normalization,
 - [DROP DATABASE](https://www.postgresql.org/docs/18/sql-dropdatabase.html)
 - [PostgreSQL 18 psql command-mode exit handling (source)](https://github.com/postgres/postgres/blob/REL_18_STABLE/src/bin/psql/startup.c)
 
-Next: [Chapter 024 — Logs, Slow Statements and Correlation with Application Traces](024-logs-slow-statements-and-correlation-with-application-traces.md).
+[Previous · 022](022-statistics-views-resets-and-measurement-windows.md) · [Course index](../README.md) · [Lab 023](../labs/023-query-statistics-with-pg-stat-statements-lab.md) · [Next · 024 — Logs, Slow Statements and Correlation with Application Traces](024-logs-slow-statements-and-correlation-with-application-traces.md)

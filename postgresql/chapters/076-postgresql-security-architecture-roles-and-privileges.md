@@ -126,23 +126,22 @@ Run the [login checks](../labs/sql/076-security-login-tests.sql) once per applic
 
 ## References
 
-- https://www.postgresql.org/docs/18/user-manag.html
-- https://www.postgresql.org/docs/18/role-membership.html
-- https://www.postgresql.org/docs/18/ddl-priv.html
-- https://www.postgresql.org/docs/18/sql-alterdefaultprivileges.html
-- https://www.postgresql.org/docs/18/predefined-roles.html
+- <https://www.postgresql.org/docs/18/user-manag.html>
+- <https://www.postgresql.org/docs/18/role-membership.html>
+- <https://www.postgresql.org/docs/18/ddl-priv.html>
+- <https://www.postgresql.org/docs/18/sql-alterdefaultprivileges.html>
+- <https://www.postgresql.org/docs/18/predefined-roles.html>
 
-- https://www.postgresql.org/docs/18/sql-grant.html
-- https://www.postgresql.org/docs/18/functions-info.html
-- https://www.postgresql.org/docs/18/sql-createfunction.html
-- https://www.postgresql.org/docs/18/app-psql.html
-- https://www.postgresql.org/docs/18/sql-createrole.html
-- https://www.postgresql.org/docs/18/sql-revoke.html
-- https://www.postgresql.org/docs/18/ddl-identity-columns.html
-- https://www.postgresql.org/docs/18/functions-sequence.html
-- https://www.postgresql.org/docs/18/errcodes-appendix.html
-- https://www.postgresql.org/docs/18/sql-set-role.html
-- https://www.postgresql.org/docs/18/ddl-schemas.html
+- <https://www.postgresql.org/docs/18/sql-grant.html>
+- <https://www.postgresql.org/docs/18/functions-info.html>
+- <https://www.postgresql.org/docs/18/sql-createfunction.html>
+- <https://www.postgresql.org/docs/18/app-psql.html>
+- <https://www.postgresql.org/docs/18/sql-createrole.html>
+- <https://www.postgresql.org/docs/18/sql-revoke.html>
+- <https://www.postgresql.org/docs/18/ddl-identity-columns.html>
+- <https://www.postgresql.org/docs/18/functions-sequence.html>
+- <https://www.postgresql.org/docs/18/errcodes-appendix.html>
+- <https://www.postgresql.org/docs/18/sql-set-role.html>
+- <https://www.postgresql.org/docs/18/ddl-schemas.html>
 
-**Next:** Chapter 077 — PostgreSQL Authentication, pg_hba.conf, TLS and Connection Security.
-
+[Previous · 075](075-postgresql-high-availability-and-disaster-recovery-acceptance-project.md) · [Course index](../README.md) · [Lab 076](../labs/076-postgresql-security-architecture-roles-and-privileges-lab.md) · [Next · 077 — PostgreSQL Authentication, pg_hba.conf, TLS and Connection Security](077-postgresql-authentication-pg-hba-conf-tls-and-connection-security.md)

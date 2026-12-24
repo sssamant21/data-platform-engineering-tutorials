@@ -51,3 +51,5 @@ python3 postgresql/scripts/037-maintenance.py cleanup --reviewed-tag "$reviewed_
 The [cleanup transaction](sql/037-cleanup.sql) requires the same server start and saved identity. Under an exclusive NOWAIT table lock it checks the catalog and remaining row contents before restricted drops. Confirm cleanup.verified exists in the evidence directory. On failure, preserve the evidence, inspect the backend and remaining objects, and reconcile any changes before further DDL. Avoid blind retries and cascading removal.
 
 **Acceptance** — Four checked samples, eight plans, a written decision and a separate cleanup confirmation. Live PostgreSQL execution and operator review remain pending.
+
+[Return to Chapter 037](../chapters/037-table-and-index-maintenance-strategy.md) · [Course index](../README.md)

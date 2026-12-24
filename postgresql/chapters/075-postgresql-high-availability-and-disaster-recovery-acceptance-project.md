@@ -136,14 +136,13 @@ The [offline scorecard checker](../scripts/check_075.py) detects incomplete reco
 
 ## References
 
-- https://www.postgresql.org/docs/18/warm-standby-failover.html
-- https://www.postgresql.org/docs/18/continuous-archiving.html
-- https://www.postgresql.org/docs/18/app-pgrewind.html
-- https://www.postgresql.org/docs/18/functions-admin.html
-- https://www.postgresql.org/docs/18/monitoring-stats.html
-- https://www.postgresql.org/docs/18/runtime-config-wal.html
-- https://patroni.readthedocs.io/en/latest/dcs_failsafe_mode.html
-- https://etcd.io/docs/v3.6/op-guide/failures/
+- <https://www.postgresql.org/docs/18/warm-standby-failover.html>
+- <https://www.postgresql.org/docs/18/continuous-archiving.html>
+- <https://www.postgresql.org/docs/18/app-pgrewind.html>
+- <https://www.postgresql.org/docs/18/functions-admin.html>
+- <https://www.postgresql.org/docs/18/monitoring-stats.html>
+- <https://www.postgresql.org/docs/18/runtime-config-wal.html>
+- <https://patroni.readthedocs.io/en/latest/dcs_failsafe_mode.html>
+- <https://etcd.io/docs/v3.6/op-guide/failures/>
 
-**Next:** Chapter 076 — PostgreSQL Security Architecture, Roles and Privileges.
-
+[Previous · 074](074-postgresql-cross-region-replication-dr-cutover-and-failback.md) · [Course index](../README.md) · [Lab 075](../labs/075-postgresql-high-availability-and-disaster-recovery-acceptance-project-lab.md) · [Next · 076 — PostgreSQL Security Architecture, Roles and Privileges](076-postgresql-security-architecture-roles-and-privileges.md)

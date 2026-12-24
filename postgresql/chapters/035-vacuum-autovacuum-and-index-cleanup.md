@@ -157,4 +157,4 @@ ORDER BY age(c.relfrozenxid) DESC LIMIT 30;
 - [Prepared transactions](https://www.postgresql.org/docs/18/view-pg-prepared-xacts.html)
 - [Table storage parameters](https://www.postgresql.org/docs/18/sql-createtable.html)
 
-**Next:** Chapter 036 — Autovacuum Tuning, Freeze and Wraparound Incident Response.
+[Previous · 034](034-index-bloat-usage-and-lifecycle-decisions.md) · [Course index](../README.md) · [Lab 035](../labs/035-vacuum-autovacuum-and-index-cleanup-lab.md) · [Next · 036 — Autovacuum Tuning, Freeze and Wraparound Incident Response](036-autovacuum-tuning-freeze-and-wraparound-incident-response.md)

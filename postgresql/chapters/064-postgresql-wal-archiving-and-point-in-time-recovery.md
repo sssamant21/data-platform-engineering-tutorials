@@ -96,4 +96,4 @@ Require protected base and archive evidence, actual retrieval of post-backup WAL
 - [Cluster identity](https://www.postgresql.org/docs/18/functions-info.html)
 - [psql scripting](https://www.postgresql.org/docs/18/app-psql.html)
 
-**Next:** Chapter 065 — PostgreSQL Backup Retention, Automation and Restore Testing.
+[Previous · 063](063-postgresql-physical-backups-with-pg-basebackup-and-backup-verification.md) · [Course index](../README.md) · [Lab 064](../labs/064-postgresql-wal-archiving-and-point-in-time-recovery-lab.md) · [Next · 065 — PostgreSQL Backup Retention, Automation and Restore Testing](065-postgresql-backup-retention-automation-and-restore-testing.md)

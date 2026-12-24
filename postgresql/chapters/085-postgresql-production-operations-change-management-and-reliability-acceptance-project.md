@@ -113,16 +113,16 @@ Before the integrated change, require OPS01–07 and OPS13 to pass. Run OPS08–
 
 ## References
 
-- https://www.postgresql.org/docs/18/view-pg-file-settings.html
-- https://www.postgresql.org/docs/18/view-pg-settings.html
-- https://www.postgresql.org/docs/18/sql-altersystem.html
-- https://www.postgresql.org/docs/18/functions-admin.html
-- https://www.postgresql.org/docs/18/sql-vacuum.html
+- <https://www.postgresql.org/docs/18/view-pg-file-settings.html>
+- <https://www.postgresql.org/docs/18/view-pg-settings.html>
+- <https://www.postgresql.org/docs/18/sql-altersystem.html>
+- <https://www.postgresql.org/docs/18/functions-admin.html>
+- <https://www.postgresql.org/docs/18/sql-vacuum.html>
 
-- https://www.postgresql.org/docs/18/pgupgrade.html
-- https://www.postgresql.org/docs/18/sql-alterextension.html
-- https://www.postgresql.org/docs/18/config-setting.html
-- https://www.postgresql.org/docs/18/routine-vacuuming.html
-- https://www.postgresql.org/docs/18/monitoring-stats.html
+- <https://www.postgresql.org/docs/18/pgupgrade.html>
+- <https://www.postgresql.org/docs/18/sql-alterextension.html>
+- <https://www.postgresql.org/docs/18/config-setting.html>
+- <https://www.postgresql.org/docs/18/routine-vacuuming.html>
+- <https://www.postgresql.org/docs/18/monitoring-stats.html>
 
-**Next:** Chapter 086 — PostgreSQL Capacity Forecasting, Cost Optimization and FinOps.
+[Previous · 084](084-postgresql-maintenance-automation-scheduling-and-operational-runbooks.md) · [Course index](../README.md) · [Lab 085](../labs/085-postgresql-production-operations-change-management-and-reliability-acceptance-project-lab.md) · [Next · 086 — PostgreSQL Capacity Forecasting, Cost Optimization and FinOps](086-postgresql-capacity-forecasting-cost-optimization-and-finops.md)

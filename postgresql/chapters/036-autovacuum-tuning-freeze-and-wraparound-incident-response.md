@@ -195,4 +195,4 @@ Repeat both age rankings, check for remaining lagging databases and confirm norm
 - [Prepared transactions](https://www.postgresql.org/docs/18/view-pg-prepared-xacts.html)
 - [Table storage parameters](https://www.postgresql.org/docs/18/sql-createtable.html)
 
-**Next:** Chapter 037 — Table and Index Maintenance Strategy.
+[Previous · 035](035-vacuum-autovacuum-and-index-cleanup.md) · [Course index](../README.md) · [Lab 036](../labs/036-autovacuum-tuning-freeze-and-wraparound-incident-response-lab.md) · [Next · 037 — Table and Index Maintenance Strategy](037-table-and-index-maintenance-strategy.md)

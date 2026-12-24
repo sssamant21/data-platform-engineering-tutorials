@@ -170,3 +170,5 @@ bash scripts/004-operations-lab.sh verify
 The controller requires c023_queries absent, verifies temporary runtime and original on-disk settings, then restarts the primary without temporary options. It verifies empty preload, compute_query_id auto, the two streaming standbys and replicated probe. No manual deletion of internal stats files is needed. Other lab clients must remain closed during restoration.
 
 Acceptance requires actual activation and restoration evidence, normalized family call deltas, text-free completed snapshots, exact timeout with no sleep call increment, scoped reset boundary and new-baseline recovery, database removal and replication health. Offline tests and source review do not establish runtime behavior.
+
+[Return to Chapter 023](../chapters/023-query-statistics-with-pg-stat-statements.md) · [Course index](../README.md)

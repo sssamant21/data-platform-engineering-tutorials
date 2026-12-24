@@ -87,3 +87,5 @@ python3 -m unittest discover -s postgresql/tests -p test_044_pitr.py
 These tests use synthetic evidence and sparse files. Explain why a missing middle segment, a pause request still in progress or both rows present must fail. Never delete real WAL for a drill.
 
 Record archive continuity, target logs, row checks and application validation separately. Record elapsed restore and validation times. Measure RPO against independent committed-write evidence and RTO through validated reopening. A paused drill leaves service reopening untested. Protect retained evidence before retiring the disposable lab. No live recovery result is claimed here.
+
+[Return to Chapter 044](../chapters/044-wal-archiving-restore-commands-and-pitr-foundations.md) · [Course index](../README.md)

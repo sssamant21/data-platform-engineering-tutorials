@@ -130,3 +130,5 @@ bash scripts/004-operations-lab.sh verify
 Compare before/after logging values and sources, HBA disk state/error count, application admission and topology. Require no persistent core objects or overrides. Retain only sanitized, protected evidence in the report. If the optional track changed deployment configuration, confirm its independent rollback and lifecycle results.
 
 Complete the report with Chapters 011–015 evidence. Core local results do not establish global audit coverage, production TLS, secret-store adoption, firewall paths, central delivery, retention or regulatory compliance. Every unexecuted mandatory gate remains Pending.
+
+[Return to Chapter 015](../chapters/015-audit-logging-network-isolation-and-security-acceptance.md) · [Course index](../README.md)

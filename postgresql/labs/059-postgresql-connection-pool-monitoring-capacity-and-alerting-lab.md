@@ -69,3 +69,5 @@ For notification testing, replay the same fixture patterns through an isolated m
 ## 6. Close the exercise
 
 Record each gate as passed, failed or pending with timestamps and sanitized evidence. Require source reconciliation, correct denominators, native rule tests, transient suppression, per-pool detection, missing telemetry detection, dashboard verification, test delivery and recovery. Restore previous routes and rules, remove sandbox fixtures, verify dashboard freshness and confirm no open test alerts. A successful offline test cannot confirm real notification delivery.
+
+[Return to Chapter 059](../chapters/059-postgresql-connection-pool-monitoring-capacity-and-alerting.md) · [Course index](../README.md)

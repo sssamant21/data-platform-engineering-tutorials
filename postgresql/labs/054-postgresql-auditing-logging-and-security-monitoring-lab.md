@@ -49,3 +49,5 @@ Record a timestamp, sanitized evidence reference, expected result, observed resu
 | Retention | Check restricted read access, archive retrieval and expiry using a dated test record. Document any untested retention interval. |
 
 Keep generation, capture, delivery and detection results separate. A successful local run leaves the other stages pending.
+
+[Return to Chapter 054](../chapters/054-postgresql-auditing-logging-and-security-monitoring.md) · [Course index](../README.md)

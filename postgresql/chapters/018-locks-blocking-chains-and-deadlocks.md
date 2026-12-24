@@ -162,4 +162,4 @@ Pass requires C→B→A observed, root release followed by intermediate release,
 - [psql SQLSTATE and expected error handling](https://www.postgresql.org/docs/18/app-psql.html)
 - [Administrative signaling functions](https://www.postgresql.org/docs/18/functions-admin.html)
 
-**Next:** [Chapter 019 — Long Transactions, Idle Sessions and Transaction Timeouts](019-long-transactions-idle-sessions-and-transaction-timeouts.md).
+[Previous · 017](017-isolation-levels-and-application-failure-patterns.md) · [Course index](../README.md) · [Lab 018](../labs/018-locks-blocking-chains-and-deadlocks-lab.md) · [Next · 019 — Long Transactions, Idle Sessions and Transaction Timeouts](019-long-transactions-idle-sessions-and-transaction-timeouts.md)

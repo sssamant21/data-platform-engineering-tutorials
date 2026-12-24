@@ -148,4 +148,4 @@ Pass requires verified encrypted SCRAM, correctly classified wrong-CA/name failu
 - [OpenSSL verify](https://docs.openssl.org/3.0/man1/openssl-verify/)
 - [OpenSSL pkey](https://docs.openssl.org/3.0/man1/openssl-pkey/)
 
-**Next:** [Chapter 014 — Secrets Rotation and Service Account Lifecycle](014-secrets-rotation-and-service-account-lifecycle.md).
+[Previous · 012](012-pg-hba-conf-authentication-and-connection-diagnosis.md) · [Course index](../README.md) · [Lab 013](../labs/013-tls-certificates-verification-and-rotation-lab.md) · [Next · 014 — Secrets Rotation and Service Account Lifecycle](014-secrets-rotation-and-service-account-lifecycle.md)

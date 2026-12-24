@@ -116,10 +116,10 @@ Use [Chapter 087 lab](../labs/087-postgresql-workload-forecasting-performance-ba
 
 ## References
 
-- https://www.postgresql.org/docs/18/pgbench.html
-- https://www.postgresql.org/docs/18/monitoring-stats.html
-- https://www.postgresql.org/docs/18/using-explain.html
-- https://www.postgresql.org/docs/18/runtime-config-resource.html
-- https://www.postgresql.org/docs/18/warm-standby.html
+- <https://www.postgresql.org/docs/18/pgbench.html>
+- <https://www.postgresql.org/docs/18/monitoring-stats.html>
+- <https://www.postgresql.org/docs/18/using-explain.html>
+- <https://www.postgresql.org/docs/18/runtime-config-resource.html>
+- <https://www.postgresql.org/docs/18/warm-standby.html>
 
-**Next:** Chapter 088 — PostgreSQL Storage Growth, Retention and Lifecycle Optimization.
+[Previous · 086](086-postgresql-capacity-forecasting-cost-optimization-and-finops.md) · [Course index](../README.md) · [Lab 087](../labs/087-postgresql-workload-forecasting-performance-baselines-and-capacity-stress-testing-lab.md) · [Next · 088 — PostgreSQL Storage Growth, Retention and Lifecycle Optimization](088-postgresql-storage-growth-retention-and-lifecycle-optimization.md)

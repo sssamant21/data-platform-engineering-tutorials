@@ -140,4 +140,4 @@ See [Chapter 055 acceptance lab](../labs/055-postgresql-security-hardening-and-a
 - [Row security](https://www.postgresql.org/docs/18/ddl-rowsecurity.html)
 - [Logging](https://www.postgresql.org/docs/18/runtime-config-logging.html)
 
-**Next:** Chapter 056 — PostgreSQL Connection Management and PgBouncer Fundamentals.
+[Previous · 054](054-postgresql-auditing-logging-and-security-monitoring.md) · [Course index](../README.md) · [Lab 055](../labs/055-postgresql-security-hardening-and-access-control-acceptance-lab.md) · [Next · 056 — PostgreSQL Connection Management and PgBouncer Fundamentals](056-postgresql-connection-management-and-pgbouncer-fundamentals.md)

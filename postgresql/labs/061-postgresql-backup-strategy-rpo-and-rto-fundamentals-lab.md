@@ -67,3 +67,5 @@ Use a disposable physical restore to check records immediately before and after 
 ## 5. Close the drill
 
 Do not rerun over existing objects. Preserve required evidence under the approved retention policy. Dispose of the dedicated infrastructure only after confirming ownership and dependencies. The runner never drops a database, deletes WAL or removes backup files.
+
+[Return to Chapter 061](../chapters/061-postgresql-backup-strategy-rpo-and-rto-fundamentals.md) · [Course index](../README.md)

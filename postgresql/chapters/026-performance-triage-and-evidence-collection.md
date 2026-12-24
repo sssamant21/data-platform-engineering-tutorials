@@ -117,4 +117,4 @@ Acceptance requires bounded collection status, interpretable partial evidence, a
 - [Using EXPLAIN](https://www.postgresql.org/docs/18/using-explain.html)
 - [EXPLAIN execution behavior](https://www.postgresql.org/docs/18/sql-explain.html)
 
-Next: Chapter 027 — EXPLAIN and EXPLAIN ANALYZE Safely.
+[Previous · 025](025-prometheus-grafana-and-actionable-alert-acceptance.md) · [Course index](../README.md) · [Lab 026](../labs/026-performance-triage-and-evidence-collection-lab.md) · [Next · 027 — EXPLAIN and EXPLAIN ANALYZE Safely](027-explain-and-explain-analyze-safely.md)

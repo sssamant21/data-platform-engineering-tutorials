@@ -99,4 +99,4 @@ Run [Chapter 032 lab](../labs/032-composite-partial-expression-and-covering-inde
 - [Temporary table lifetime](https://www.postgresql.org/docs/18/sql-createtable.html)
 - [VACUUM](https://www.postgresql.org/docs/18/sql-vacuum.html)
 
-**Next:** Chapter 033 — Index Build, Reindex and Concurrent Maintenance.
+[Previous · 031](031-b-tree-and-other-index-types-operational-tradeoffs.md) · [Course index](../README.md) · [Lab 032](../labs/032-composite-partial-expression-and-covering-indexes-lab.md) · [Next · 033 — Index Build, Reindex and Concurrent Maintenance](033-index-build-reindex-and-concurrent-maintenance.md)

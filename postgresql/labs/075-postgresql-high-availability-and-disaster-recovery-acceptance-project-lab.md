@@ -52,3 +52,5 @@ python3 scripts/check_075.py assessment.csv
 ~~~
 
 The [checker](../scripts/check_075.py) returns nonzero for incomplete, invalid or failed assessments. READY FOR HUMAN REVIEW means the supplied fields passed structural and numerical checks. Reviewers still verify the raw timestamps, ledger, signed limits, authentic approvals and independence of the tested environment. No command awards acceptance.
+
+[Return to Chapter 075](../chapters/075-postgresql-high-availability-and-disaster-recovery-acceptance-project.md) · [Course index](../README.md)

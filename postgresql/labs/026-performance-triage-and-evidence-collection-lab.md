@@ -214,3 +214,5 @@ python3 -m unittest discover -s postgresql/validation -p 'test_ch026_triage.py' 
 ~~~
 
 These are synthetic schema/identity/clock/budget and mocked orchestration checks. They do not connect to PostgreSQL.
+
+[Return to Chapter 026](../chapters/026-performance-triage-and-evidence-collection.md) · [Course index](../README.md)

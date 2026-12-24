@@ -54,3 +54,5 @@ For an isolated restore, use copies on fresh storage with no production routes, 
 ## 6. Restore and score
 
 Rejoin former writers through managed rewind or rebuild only after preserving divergent data. Verify one writer, all voters, replica catch-up, pool reconnection, slots, archiving and backup continuity. Failback requires a separate controlled switchover. Complete the [scorecard](acceptance/073-multi-zone-dr-scorecard.csv) for each profile with run ID, evidence, owner and outcome. Keep physical zone independence and regional DR unverified when only simulated.
+
+[Return to Chapter 073](../chapters/073-postgresql-multi-zone-high-availability-and-disaster-recovery-design.md) · [Course index](../README.md)

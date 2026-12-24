@@ -71,3 +71,5 @@ The [offline comparison](../scripts/audit_delivery_080.py) flags during-001 beca
 **F — Encrypted recovery.** Use Chapter 079's independent recovery identity and isolated target. Verify a known marker after replay, historical key access, WAL continuity and integrity. Never disable a key to simulate loss. Compare approved objectives with the supported recovery point and sustained application recovery. A restore duration alone cannot establish end-to-end RTO.
 
 Complete the [scorecard](acceptance/080-security-acceptance-scorecard.csv) and [incident evidence record](acceptance/080-security-incident-evidence-template.md). Document containment, residual risks, failed attempts and owners. Leave unexecuted or tabletop-only controls NOT VERIFIED. Obtain human signoff only for evidenced results. Retire isolated fixtures after preserving evidence.
+
+[Return to Chapter 080](../chapters/080-postgresql-security-operations-incident-response-and-compliance-acceptance-project.md) · [Course index](../README.md)

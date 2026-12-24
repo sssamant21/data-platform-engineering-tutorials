@@ -59,3 +59,5 @@ Use the chapter reconciliation example to calculate the $30 invoice decrease, $1
 Complete [089 scorecard](../labs/acceptance/089-finops-acceptance-scorecard.csv). Do not mark actual savings PASS until measured billing evidence exists. Record NOT VERIFIED for unexecuted production change or resilience tests.
 
 **Runtime:** pending.
+
+[Return to Chapter 089](../chapters/089-postgresql-cloud-cost-governance-rightsizing-and-finops-acceptance-project.md) · [Course index](../README.md)

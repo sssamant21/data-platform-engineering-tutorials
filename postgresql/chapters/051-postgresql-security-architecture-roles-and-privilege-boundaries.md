@@ -166,4 +166,4 @@ The [Chapter 051 lab](../labs/051-postgresql-security-architecture-roles-and-pri
 - [Role membership](https://www.postgresql.org/docs/18/role-membership.html)
 - [ALTER DEFAULT PRIVILEGES](https://www.postgresql.org/docs/18/sql-alterdefaultprivileges.html)
 
-**Next:** Chapter 052 — PostgreSQL Authentication, pg_hba.conf and TLS Security.
+[Previous · 050](050-high-availability-and-disaster-recovery-acceptance-project.md) · [Course index](../README.md) · [Lab 051](../labs/051-postgresql-security-architecture-roles-and-privilege-boundaries-lab.md) · [Next · 052 — PostgreSQL Authentication, pg_hba.conf and TLS Security](052-postgresql-authentication-pg-hba-conf-and-tls-security.md)

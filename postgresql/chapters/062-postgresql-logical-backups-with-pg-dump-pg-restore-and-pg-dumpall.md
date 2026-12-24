@@ -147,4 +147,4 @@ The [Chapter 062 lab](../labs/062-postgresql-logical-backups-with-pg-dump-pg-res
 - [pg_restore](https://www.postgresql.org/docs/18/app-pgrestore.html)
 - [pg_dumpall](https://www.postgresql.org/docs/18/app-pg-dumpall.html)
 
-**Next:** Chapter 063 — PostgreSQL Physical Backups with pg_basebackup and Backup Verification.
+[Previous · 061](061-postgresql-backup-strategy-rpo-and-rto-fundamentals.md) · [Course index](../README.md) · [Lab 062](../labs/062-postgresql-logical-backups-with-pg-dump-pg-restore-and-pg-dumpall-lab.md) · [Next · 063 — PostgreSQL Physical Backups with pg_basebackup and Backup Verification](063-postgresql-physical-backups-with-pg-basebackup-and-backup-verification.md)

@@ -118,4 +118,4 @@ Record base backup manifest, archive continuity proof, recovery target, restore 
 - [psql script processing](https://www.postgresql.org/docs/18/app-psql.html)
 - [Recovery target settings](https://www.postgresql.org/docs/18/runtime-config-wal.html#RUNTIME-CONFIG-WAL-RECOVERY-TARGET)
 
-**Next:** Chapter 046 — Backup Monitoring, Restore Validation and Recovery Automation.
+[Previous · 044](044-wal-archiving-restore-commands-and-pitr-foundations.md) · [Course index](../README.md) · [Lab 045](../labs/045-point-in-time-recovery-and-disaster-recovery-lab.md) · [Next · 046 — Backup Monitoring, Restore Validation and Recovery Automation](046-backup-monitoring-restore-validation-and-recovery-automation.md)

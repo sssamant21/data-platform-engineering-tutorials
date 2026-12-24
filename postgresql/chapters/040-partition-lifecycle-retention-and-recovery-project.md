@@ -84,4 +84,4 @@ For a trusted custom-format archive, inspect the contents with pg_restore --list
 - [pg_dump](https://www.postgresql.org/docs/18/app-pgdump.html)
 - [pg_restore](https://www.postgresql.org/docs/18/app-pgrestore.html)
 
-**Next:** Chapter 041 — PostgreSQL Backup Architecture and Recovery Objectives.
+[Previous · 039](039-partition-pruning-indexes-and-query-performance.md) · [Course index](../README.md) · [Lab 040](../labs/040-partition-lifecycle-retention-and-recovery-project-lab.md) · [Next · 041 — PostgreSQL Backup Architecture and Recovery Objectives](041-postgresql-backup-architecture-and-recovery-objectives.md)

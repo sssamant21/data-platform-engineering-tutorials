@@ -69,3 +69,5 @@ Collect a second sample after a normal observation interval. Compare archiver co
 ## 5. Acceptance
 
 Demonstrate a failed restore, stale backup, wrong system ID and missing evidence using the offline suite. Document the incident owner and response for each. Separately require live samples, archive inventory, isolated recovery logs and application evidence for operational acceptance. The offline suite uses a stand-in for psql and synthetic records. It cannot establish live recoverability.
+
+[Return to Chapter 046](../chapters/046-backup-monitoring-restore-validation-and-recovery-automation.md) · [Course index](../README.md)

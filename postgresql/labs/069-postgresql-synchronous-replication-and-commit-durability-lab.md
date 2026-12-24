@@ -82,3 +82,5 @@ Restart both standbys. Restore the saved file exactly and reload. Verify the ori
 | ANY 2 healthy and one-candidate wait | Pending |
 | Original UUIDs reconciled and warnings reviewed | Pending |
 | Configuration restored and write path healthy | Pending |
+
+[Return to Chapter 069](../chapters/069-postgresql-synchronous-replication-and-commit-durability.md) · [Course index](../README.md)

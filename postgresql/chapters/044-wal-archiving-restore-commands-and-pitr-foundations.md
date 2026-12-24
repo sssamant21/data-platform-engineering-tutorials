@@ -145,4 +145,4 @@ For a single-table accidental deletion, restoring a separate cluster and reconci
 - [Archiver statistics](https://www.postgresql.org/docs/18/monitoring-stats.html)
 - [pg_basebackup](https://www.postgresql.org/docs/18/app-pgbasebackup.html)
 
-**Next:** Chapter 045 — Point-in-Time Recovery and Disaster Recovery Lab.
+[Previous · 043](043-physical-backups-with-pg_basebackup-and-backup-manifests.md) · [Course index](../README.md) · [Lab 044](../labs/044-wal-archiving-restore-commands-and-pitr-foundations-lab.md) · [Next · 045 — Point-in-Time Recovery and Disaster Recovery Lab](045-point-in-time-recovery-and-disaster-recovery-lab.md)

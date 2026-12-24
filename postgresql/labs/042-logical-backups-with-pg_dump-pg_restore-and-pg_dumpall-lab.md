@@ -50,3 +50,5 @@ Explain which checks reject a changed archive, a missing index and an identity s
 Require verified.json, reviewed inventory and diagnostics, matching results, a globals review and separate dump, restore and validation timings. Record the limits of a same-cluster exercise. This drill leaves cross-host recovery, permission fidelity, parallel and alternative formats, and end-to-end RPO and RTO unverified.
 
 On failure, preserve evidence and inspect both databases. A timeout can leave committed work. Never reuse the names by deleting unfamiliar databases. After review, protect retained evidence outside the disposable root and retire the reserved lab through the Chapter 004 procedure.
+
+[Return to Chapter 042](../chapters/042-logical-backups-with-pg_dump-pg_restore-and-pg_dumpall.md) · [Course index](../README.md)

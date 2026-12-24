@@ -291,3 +291,5 @@ The strict expected login diagnostics were reviewed against PostgreSQL 18 stable
 - [Role membership and dependency removal](https://github.com/postgres/postgres/blob/REL_18_STABLE/src/backend/commands/user.c)
 
 **Next:** [Chapter 015 — Audit Logging, Network Isolation and Security Acceptance](../chapters/015-audit-logging-network-isolation-and-security-acceptance.md).
+
+[Return to Chapter 014](../chapters/014-secrets-rotation-and-service-account-lifecycle.md) · [Course index](../README.md)

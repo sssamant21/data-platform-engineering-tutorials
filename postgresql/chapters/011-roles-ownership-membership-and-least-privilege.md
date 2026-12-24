@@ -182,4 +182,4 @@ This curriculum uses PostgreSQL 18; references are version-pinned rather than fo
 - [libpq environment variables](https://www.postgresql.org/docs/18/libpq-envars.html)
 - [Shared dependencies](https://www.postgresql.org/docs/18/catalog-pg-shdepend.html)
 
-**Next:** [Chapter 012 — pg_hba.conf, Authentication and Connection Diagnosis](012-pg-hba-conf-authentication-and-connection-diagnosis.md).
+[Previous · 010](010-configuration-drift-and-baseline-acceptance.md) · [Course index](../README.md) · [Lab 011](../labs/011-roles-ownership-membership-least-privilege-lab.md) · [Next · 012 — pg_hba.conf, Authentication and Connection Diagnosis](012-pg-hba-conf-authentication-and-connection-diagnosis.md)

@@ -96,3 +96,5 @@ python3 postgresql/scripts/027-plan-lab.py cleanup
 Cleanup verifies exact recorded fixture metadata, no tagged active actors, obtains both table locks NOWAIT, rechecks identity, drops only the two known tables (including the owned sequence) and schema without CASCADE, then checks schema absence. Failed/uncertain cleanup requires inspection and owner-led recovery; no automatic retries. Preserve evidence. No server-wide settings were changed.
 
 Acceptance: verified estimated/executed/repeat and recovered plans, correct row/loop explanation, matching holder and exact lock SQLSTATE, write estimate and one analyzed rollback with sequence advancement, read-only rejection with unchanged state, generic and prepared estimates, and verified cleanup. Offline checks alone do not establish actual PostgreSQL behavior.
+
+[Return to Chapter 027](../chapters/027-explain-and-explain-analyze-safely.md) · [Course index](../README.md)

@@ -426,3 +426,5 @@ Expected: zero remaining exercise databases and the expected Chapter 004 replica
 | Cleanup | Only receipt-matched databases and offline root removed; main lab intact |
 
 Actual command outputs are required before marking this lab verified. Static review is recorded separately.
+
+[Return to Chapter 007](../chapters/007-initialization-checksums-locale-and-encoding.md) · [Course index](../README.md)

@@ -245,3 +245,5 @@ The helper checks the original primary epoch and private provision marker, verif
 A primary restart or ambiguous provisioning/cleanup deliberately blocks automatic progression. Inspect the protected run marker and actual objects with the lab owner before recovering; a new disposable Chapter 004 root is the clean path for a full rerun.
 
 Keep sanitized evidence of actual row/snapshot/horizon behavior, client SQLSTATE and VACUUM output. Execution remains pending until the multi-session sequence is run.
+
+[Return to Chapter 016](../chapters/016-mvcc-snapshots-and-tuple-visibility.md) · [Course index](../README.md)

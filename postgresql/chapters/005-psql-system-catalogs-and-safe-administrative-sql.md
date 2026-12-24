@@ -214,7 +214,7 @@ For an incident, start with metadata evidence and business impact. Cancelling or
 
 Complete the lab: inventory the target, demonstrate quoting, read-only rejection, rollback and script failure handling. Verification remains separate from authorship.
 
-**Next:** [Chapter 006 — Installation, Packages and Directory Layout](006-installation-packages-and-directory-layout.md).
+
 
 ## 10. Official references
 
@@ -235,3 +235,5 @@ Complete the lab: inventory the target, demonstrate quoting, read-only rejection
 - [PostgreSQL 18 SQLSTATE codes](https://www.postgresql.org/docs/18/errcodes-appendix.html)
 - [PostgreSQL 18 information and privilege-inquiry functions](https://www.postgresql.org/docs/18/functions-info.html)
 - [PostgreSQL 18 pg_settings](https://www.postgresql.org/docs/18/view-pg-settings.html)
+
+[Previous · 004](004-build-a-reproducible-postgresql-operations-lab.md) · [Course index](../README.md) · [Lab 005](../labs/005-psql-catalogs-and-safe-sql-lab.md) · [Next · 006 — Installation, Packages and Directory Layout](006-installation-packages-and-directory-layout.md)

@@ -57,3 +57,5 @@ Assume all unmentioned checks have current, independently reviewed evidence.
 Obtain independent DBRE, SRE, application, security and business review. Do not claim production readiness solely from a disposable lab or checklist.
 
 **Runtime:** pending.
+
+[Return to Chapter 095](../chapters/095-postgresql-enterprise-reliability-and-operational-readiness-review.md) · [Course index](../README.md)

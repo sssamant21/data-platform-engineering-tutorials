@@ -54,3 +54,5 @@ Recommend one action and describe how to reverse it. Include extra storage, inge
 [Return to Chapter 039](../chapters/039-partition-pruning-indexes-and-query-performance.md)
 
 **Execution status** — Synthetic tests only. Live PostgreSQL 18 measurements remain pending.
+
+[Return to Chapter 039](../chapters/039-partition-pruning-indexes-and-query-performance.md) · [Course index](../README.md)

@@ -84,3 +84,4 @@ The backup's temporary slot ends with the backup. Check the gap before startup a
 
 **Runtime:** pending.
 
+[Return to Chapter 067](../chapters/067-postgresql-streaming-replication-and-high-availability-architecture.md) · [Course index](../README.md)

@@ -140,4 +140,4 @@ Complete the lab's cached-observer demonstration, compatible deltas, scoped rese
 - [psql guarded command sequences](https://www.postgresql.org/docs/18/app-psql.html)
 - [Server administration and snapshot information functions](https://www.postgresql.org/docs/18/functions-admin.html)
 
-Next: [Chapter 023 — Query Statistics with pg_stat_statements](023-query-statistics-with-pg-stat-statements.md).
+[Previous · 021](021-database-slis-slos-and-error-budgets.md) · [Course index](../README.md) · [Lab 022](../labs/022-statistics-views-resets-and-measurement-windows-lab.md) · [Next · 023 — Query Statistics with pg_stat_statements](023-query-statistics-with-pg-stat-statements.md)

@@ -105,13 +105,13 @@ Use [Chapter 098 lab](../labs/098-postgresql-reliability-automation-continuous-v
 
 ## References
 
-- https://www.postgresql.org/docs/18/app-psql.html
-- https://www.postgresql.org/docs/18/libpq-envars.html
-- https://www.postgresql.org/docs/18/libpq-ssl.html
+- <https://www.postgresql.org/docs/18/app-psql.html>
+- <https://www.postgresql.org/docs/18/libpq-envars.html>
+- <https://www.postgresql.org/docs/18/libpq-ssl.html>
 
-- https://www.postgresql.org/docs/18/monitoring-stats.html
-- https://www.postgresql.org/docs/18/runtime-config-client.html
-- https://www.postgresql.org/docs/18/continuous-archiving.html
-- https://www.postgresql.org/docs/18/high-availability.html
+- <https://www.postgresql.org/docs/18/monitoring-stats.html>
+- <https://www.postgresql.org/docs/18/runtime-config-client.html>
+- <https://www.postgresql.org/docs/18/continuous-archiving.html>
+- <https://www.postgresql.org/docs/18/high-availability.html>
 
-**Next:** Chapter 099 — PostgreSQL Enterprise Reliability Engineering and Operational Acceptance Project.
+[Previous · 097](097-postgresql-production-incident-simulation-root-cause-analysis-and-corrective-actions.md) · [Course index](../README.md) · [Lab 098](../labs/098-postgresql-reliability-automation-continuous-validation-and-operational-excellence-lab.md) · [Next · 099 — PostgreSQL Enterprise Reliability Engineering and Operational Acceptance Project](099-postgresql-enterprise-reliability-engineering-and-operational-acceptance-project.md)

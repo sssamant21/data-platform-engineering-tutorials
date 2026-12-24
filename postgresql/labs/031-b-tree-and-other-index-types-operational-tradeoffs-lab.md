@@ -98,3 +98,5 @@ If any phase fails, times out, or lacks a verified receipt, stop. Inspect the at
 **Execution status:** offline controller and structural review only. PostgreSQL 18 runtime evidence has not been collected.
 
 [Back to Chapter 031](../chapters/031-b-tree-and-other-index-types-operational-tradeoffs.md)
+
+[Return to Chapter 031](../chapters/031-b-tree-and-other-index-types-operational-tradeoffs.md) · [Course index](../README.md)

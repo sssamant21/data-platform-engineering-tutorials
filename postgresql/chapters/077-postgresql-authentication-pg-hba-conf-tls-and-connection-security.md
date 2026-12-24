@@ -141,18 +141,17 @@ Use [Chapter 077 lab](../labs/077-postgresql-authentication-pg-hba-conf-tls-and-
 
 ## References
 
-- https://www.postgresql.org/docs/18/auth-pg-hba-conf.html
-- https://www.postgresql.org/docs/18/auth-password.html
-- https://www.postgresql.org/docs/18/ssl-tcp.html
-- https://www.postgresql.org/docs/18/libpq-ssl.html
-- https://www.postgresql.org/docs/18/monitoring-stats.html
+- <https://www.postgresql.org/docs/18/auth-pg-hba-conf.html>
+- <https://www.postgresql.org/docs/18/auth-password.html>
+- <https://www.postgresql.org/docs/18/ssl-tcp.html>
+- <https://www.postgresql.org/docs/18/libpq-ssl.html>
+- <https://www.postgresql.org/docs/18/monitoring-stats.html>
 
-- https://www.postgresql.org/docs/18/view-pg-hba-file-rules.html
-- https://www.postgresql.org/docs/18/libpq-connect.html
-- https://www.postgresql.org/docs/18/auth-cert.html
-- https://www.postgresql.org/docs/18/runtime-config-logging.html
-- https://www.postgresql.org/docs/18/app-psql.html
-- https://www.postgresql.org/docs/18/libpq-pgpass.html
+- <https://www.postgresql.org/docs/18/view-pg-hba-file-rules.html>
+- <https://www.postgresql.org/docs/18/libpq-connect.html>
+- <https://www.postgresql.org/docs/18/auth-cert.html>
+- <https://www.postgresql.org/docs/18/runtime-config-logging.html>
+- <https://www.postgresql.org/docs/18/app-psql.html>
+- <https://www.postgresql.org/docs/18/libpq-pgpass.html>
 
-**Next:** Chapter 078 — PostgreSQL Row-Level Security, Data Protection and Audit Controls.
-
+[Previous · 076](076-postgresql-security-architecture-roles-and-privileges.md) · [Course index](../README.md) · [Lab 077](../labs/077-postgresql-authentication-pg-hba-conf-tls-and-connection-security-lab.md) · [Next · 078 — PostgreSQL Row-Level Security, Data Protection and Audit Controls](078-postgresql-row-level-security-data-protection-and-audit-controls.md)

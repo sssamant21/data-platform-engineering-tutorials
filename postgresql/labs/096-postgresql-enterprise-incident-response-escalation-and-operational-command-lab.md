@@ -88,3 +88,5 @@ Build a blameless timeline, distinguish confirmed facts from hypotheses, and ass
 Complete [096 scorecard](../labs/acceptance/096-incident-command-scorecard.csv). Mark drills not executed as NOT VERIFIED; do not infer production readiness from a tabletop.
 
 **Runtime:** pending.
+
+[Return to Chapter 096](../chapters/096-postgresql-enterprise-incident-response-escalation-and-operational-command.md) · [Course index](../README.md)

@@ -147,4 +147,4 @@ Review globals.sql privately. The password omission option leaves newly created 
 - [Sequence functions](https://www.postgresql.org/docs/18/functions-sequence.html)
 - [createdb](https://www.postgresql.org/docs/18/app-createdb.html)
 
-**Next:** Chapter 043 — Physical Backups with pg_basebackup and Backup Manifests.
+[Previous · 041](041-postgresql-backup-architecture-and-recovery-objectives.md) · [Course index](../README.md) · [Lab 042](../labs/042-logical-backups-with-pg_dump-pg_restore-and-pg_dumpall-lab.md) · [Next · 043 — Physical Backups with pg_basebackup and Backup Manifests](043-physical-backups-with-pg_basebackup-and-backup-manifests.md)

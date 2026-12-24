@@ -41,3 +41,5 @@ Complete [099 scorecard](../labs/acceptance/099-enterprise-reliability-scorecard
 Complete [099 decision memo](../labs/acceptance/099-operational-acceptance-decision.md). Apply Chapter 099 section 6. Rehearse three decisions on copies. An untested restore must block approval. All gates passed with one fully controlled minor exception permits CONDITIONAL GO. After verified closure and renewed signoff, expect GO. Schedule independent re-review.
 
 **Tested on PostgreSQL 18.7** — collection succeeded with pg_monitor and stopped without it. Service exercises remain pending.
+
+[Return to Chapter 099](../chapters/099-postgresql-enterprise-reliability-engineering-and-operational-acceptance-project.md) · [Course index](../README.md)

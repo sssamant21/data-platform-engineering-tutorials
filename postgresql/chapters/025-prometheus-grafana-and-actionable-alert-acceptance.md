@@ -116,4 +116,4 @@ Manage rules and dashboards as reviewed artifacts. Re-run relevant unit and live
 - [Grafana dashboard import](https://grafana.com/docs/grafana/latest/dashboards/build-dashboards/import-dashboards/)
 - [PostgreSQL monitoring roles](https://www.postgresql.org/docs/18/predefined-roles.html)
 
-Next: Chapter 026 — Performance Triage and Evidence Collection.
+[Previous · 024](024-logs-slow-statements-and-correlation-with-application-traces.md) · [Course index](../README.md) · [Lab 025](../labs/025-prometheus-grafana-and-actionable-alert-acceptance-lab.md) · [Next · 026 — Performance Triage and Evidence Collection](026-performance-triage-and-evidence-collection.md)

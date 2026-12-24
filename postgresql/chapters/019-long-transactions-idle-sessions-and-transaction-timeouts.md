@@ -153,4 +153,4 @@ Static review is not completion evidence. A production rollout additionally requ
 - [Logging severity and prefix](https://www.postgresql.org/docs/18/runtime-config-logging.html)
 - [PostgreSQL 18 server timeout diagnostic implementation](https://raw.githubusercontent.com/postgres/postgres/REL_18_STABLE/src/backend/tcop/postgres.c)
 
-**Next:** [Chapter 020 — Safe Cancellation, Termination and Concurrency Incident Lab](020-safe-cancellation-termination-and-concurrency-incident-lab.md).
+[Previous · 018](018-locks-blocking-chains-and-deadlocks.md) · [Course index](../README.md) · [Lab 019](../labs/019-long-transactions-idle-sessions-and-timeouts-lab.md) · [Next · 020 — Safe Cancellation, Termination and Concurrency Incident Lab](020-safe-cancellation-termination-and-concurrency-incident-lab.md)

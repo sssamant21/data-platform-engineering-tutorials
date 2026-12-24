@@ -120,4 +120,4 @@ Deliver a restricted evidence bundle with plans, summary outputs, recorded exact
 - [Routine vacuuming and analysis](https://www.postgresql.org/docs/18/routine-vacuuming.html)
 - [Explicit lock modes](https://www.postgresql.org/docs/18/explicit-locking.html)
 
-**Next:** [Chapter 029 — CPU, Memory, I/O and Wait Event Diagnosis](029-cpu-memory-io-and-wait-event-diagnosis.md).
+[Previous · 027](027-explain-and-explain-analyze-safely.md) · [Course index](../README.md) · [Lab 028](../labs/028-planner-estimates-statistics-and-extended-statistics-lab.md) · [Next · 029 — CPU, Memory, I/O and Wait Event Diagnosis](029-cpu-memory-io-and-wait-event-diagnosis.md)

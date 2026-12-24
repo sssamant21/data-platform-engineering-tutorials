@@ -145,15 +145,14 @@ Use one observer clock for interruption and recovery. If writes stop at 10:00:00
 
 ## References
 
-- https://www.postgresql.org/docs/18/warm-standby-failover.html
-- https://www.postgresql.org/docs/18/app-pg-ctl.html
-- https://www.postgresql.org/docs/18/app-pgrewind.html
-- https://www.postgresql.org/docs/18/monitoring-stats.html
+- <https://www.postgresql.org/docs/18/warm-standby-failover.html>
+- <https://www.postgresql.org/docs/18/app-pg-ctl.html>
+- <https://www.postgresql.org/docs/18/app-pgrewind.html>
+- <https://www.postgresql.org/docs/18/monitoring-stats.html>
 
-- https://www.postgresql.org/docs/18/functions-admin.html
-- https://www.postgresql.org/docs/18/functions-info.html
-- https://www.postgresql.org/docs/18/runtime-config-wal.html
-- https://www.postgresql.org/docs/18/view-pg-prepared-xacts.html
+- <https://www.postgresql.org/docs/18/functions-admin.html>
+- <https://www.postgresql.org/docs/18/functions-info.html>
+- <https://www.postgresql.org/docs/18/runtime-config-wal.html>
+- <https://www.postgresql.org/docs/18/view-pg-prepared-xacts.html>
 
-**Next:** Chapter 071 — PostgreSQL HA Automation, Leader Election and Failover Orchestration.
-
+[Previous · 069](069-postgresql-synchronous-replication-and-commit-durability.md) · [Course index](../README.md) · [Lab 070](../labs/070-postgresql-planned-switchover-failover-and-split-brain-prevention-lab.md) · [Next · 071 — PostgreSQL HA Automation, Leader Election and Failover Orchestration](071-postgresql-ha-automation-leader-election-and-failover-orchestration.md)

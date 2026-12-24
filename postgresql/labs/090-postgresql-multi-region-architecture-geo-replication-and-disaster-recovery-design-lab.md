@@ -56,3 +56,5 @@ Document how to preserve the old primary for investigation, identify timeline di
 Complete [090 scorecard](../labs/acceptance/090-multi-region-dr-scorecard.csv). Record measured promotion time, RPO evidence, application smoke tests, single-writer proof, routing and backup restore evidence. Mark regional isolation and live fencing NOT VERIFIED if not exercised.
 
 **Runtime:** pending.
+
+[Return to Chapter 090](../chapters/090-postgresql-multi-region-architecture-geo-replication-and-disaster-recovery-design.md) · [Course index](../README.md)

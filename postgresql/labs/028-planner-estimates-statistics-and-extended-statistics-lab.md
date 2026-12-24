@@ -89,3 +89,5 @@ python3 -m unittest discover -s postgresql/validation -p 'test_ch028_statistics_
 The offline tests use synthetic plans and mocked captures; they do not execute SQL. Live acceptance requires all verified phase receipts, observed estimate comparisons, explanation of limitations and cleanup confirmation. PostgreSQL 18 does not use extended statistics directly for cross-table join selectivity; an improved base-table estimate can still change downstream join choices.
 
 [Return to chapter](../chapters/028-planner-estimates-statistics-and-extended-statistics.md)
+
+[Return to Chapter 028](../chapters/028-planner-estimates-statistics-and-extended-statistics.md) · [Course index](../README.md)

@@ -139,4 +139,4 @@ This illustrative excerpt uses local TCP and assumes protected credentials and m
 - [PostgreSQL connection settings](https://www.postgresql.org/docs/18/runtime-config-connection.html)
 - [PostgreSQL SET LOCAL](https://www.postgresql.org/docs/18/sql-set.html)
 
-**Next:** Chapter 058 — PostgreSQL Connection Pool Saturation, Timeouts and Recovery.
+[Previous · 056](056-postgresql-connection-management-and-pgbouncer-fundamentals.md) · [Course index](../README.md) · [Lab 057](../labs/057-pgbouncer-pooling-modes-sizing-and-transaction-compatibility-lab.md) · [Next · 058 — PostgreSQL Connection Pool Saturation, Timeouts and Recovery](058-postgresql-connection-pool-saturation-timeouts-and-recovery.md)

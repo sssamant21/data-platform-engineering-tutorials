@@ -111,13 +111,13 @@ Use [097 scorecard](../labs/acceptance/097-incident-rca-scorecard.csv). An autho
 
 ## 11. References
 
-- https://www.postgresql.org/docs/18/functions-info.html
-- https://www.postgresql.org/docs/18/view-pg-locks.html
-- https://www.postgresql.org/docs/18/errcodes-appendix.html
+- <https://www.postgresql.org/docs/18/functions-info.html>
+- <https://www.postgresql.org/docs/18/view-pg-locks.html>
+- <https://www.postgresql.org/docs/18/errcodes-appendix.html>
 
-- https://www.postgresql.org/docs/18/monitoring-stats.html
-- https://www.postgresql.org/docs/18/explicit-locking.html
-- https://www.postgresql.org/docs/18/runtime-config-client.html
-- https://www.postgresql.org/docs/18/functions-admin.html
+- <https://www.postgresql.org/docs/18/monitoring-stats.html>
+- <https://www.postgresql.org/docs/18/explicit-locking.html>
+- <https://www.postgresql.org/docs/18/runtime-config-client.html>
+- <https://www.postgresql.org/docs/18/functions-admin.html>
 
-**Next:** Chapter 098 — PostgreSQL Reliability Automation, Continuous Validation and Operational Excellence.
+[Previous · 096](096-postgresql-enterprise-incident-response-escalation-and-operational-command.md) · [Course index](../README.md) · [Lab 097](../labs/097-postgresql-production-incident-simulation-root-cause-analysis-and-corrective-actions-lab.md) · [Next · 098 — PostgreSQL Reliability Automation, Continuous Validation and Operational Excellence](098-postgresql-reliability-automation-continuous-validation-and-operational-excellence.md)

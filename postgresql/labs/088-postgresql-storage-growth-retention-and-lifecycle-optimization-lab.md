@@ -77,3 +77,5 @@ Compare regular VACUUM, REINDEX CONCURRENTLY, VACUUM FULL and partition removal 
 Complete [088 scorecard](../labs/acceptance/088-storage-lifecycle-scorecard.csv). Verify application reads, row counts, backups and recovery expectations. Preserve logs and mark unexecuted destructive retention tests NOT VERIFIED.
 
 **Runtime:** pending.
+
+[Return to Chapter 088](../chapters/088-postgresql-storage-growth-retention-and-lifecycle-optimization.md) · [Course index](../README.md)

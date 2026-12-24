@@ -204,3 +204,5 @@ python3 scripts/021-lab-operation-probe.py cleanup
 Require no tagged actor sessions and fixture row 1|100 before cleanup. The helper obtains a bounded ACCESS EXCLUSIVE lock, rechecks the tagged fixture and absence of tagged actors, drops only this table/schema without CASCADE and verifies removal. A refusal means inspect and recover through the actor's terminal, not forced cleanup. Keep private evidence; use the Chapter 004 verification procedure afterward.
 
 Acceptance requires real baseline, slow, exact lock-timeout and recovered observations, matched CSV/receipt pairs, fixed-window calculations, offline boundary and invalid-input results, a complete SLI contract and cleanup evidence. The offline tests do not verify real PostgreSQL behavior, application availability, or production telemetry coverage.
+
+[Return to Chapter 021](../chapters/021-database-slis-slos-and-error-budgets.md) · [Course index](../README.md)

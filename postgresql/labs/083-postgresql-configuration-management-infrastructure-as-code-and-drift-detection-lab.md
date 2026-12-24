@@ -58,3 +58,5 @@ If the controller is unavailable, leave the live deployment and reload gates NOT
 Inspect shared_buffers without changing it. Document replica readiness, capacity, fencing, order of maintenance, abort conditions and post-restart connection checks. Only an authorized live drill with restart and recovery evidence satisfies the restart execution gate. Never restart solely because a comparison reports a difference.
 
 Complete the [scorecard](acceptance/083-configuration-drift-scorecard.csv). Record declared, deployed and observed state independently, with timestamps and evidence references. Preserve unexecuted scenarios as NOT VERIFIED.
+
+[Return to Chapter 083](../chapters/083-postgresql-configuration-management-infrastructure-as-code-and-drift-detection.md) · [Course index](../README.md)

@@ -133,13 +133,13 @@ Use [Chapter 068 lab](../labs/068-postgresql-replication-slots-wal-retention-and
 
 ## References
 
-- https://www.postgresql.org/docs/18/view-pg-replication-slots.html
-- https://www.postgresql.org/docs/18/runtime-config-replication.html
-- https://www.postgresql.org/docs/18/monitoring-stats.html
-- https://www.postgresql.org/docs/18/warm-standby.html
+- <https://www.postgresql.org/docs/18/view-pg-replication-slots.html>
+- <https://www.postgresql.org/docs/18/runtime-config-replication.html>
+- <https://www.postgresql.org/docs/18/monitoring-stats.html>
+- <https://www.postgresql.org/docs/18/warm-standby.html>
 
-- https://www.postgresql.org/docs/18/functions-admin.html
-- https://www.postgresql.org/docs/18/wal-configuration.html
-- https://www.postgresql.org/docs/18/logicaldecoding-explanation.html
+- <https://www.postgresql.org/docs/18/functions-admin.html>
+- <https://www.postgresql.org/docs/18/wal-configuration.html>
+- <https://www.postgresql.org/docs/18/logicaldecoding-explanation.html>
 
-**Next:** Chapter 069 — PostgreSQL Synchronous Replication and Commit Durability.
+[Previous · 067](067-postgresql-streaming-replication-and-high-availability-architecture.md) · [Course index](../README.md) · [Lab 068](../labs/068-postgresql-replication-slots-wal-retention-and-lag-management-lab.md) · [Next · 069 — PostgreSQL Synchronous Replication and Commit Durability](069-postgresql-synchronous-replication-and-commit-durability.md)

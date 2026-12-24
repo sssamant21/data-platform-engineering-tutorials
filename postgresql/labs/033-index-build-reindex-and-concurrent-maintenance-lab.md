@@ -54,3 +54,5 @@ The two secondary indexes support different parts of the query. Neither alone gu
 Stop further DDL. Preserve the printed tag, server logs and any partial output. Confirm whether the original backend is still active, then inspect the schema, table, index OIDs and constraint links using the [chapter runbook](../chapters/033-index-build-reindex-and-concurrent-maintenance.md). A timeout can leave committed objects. The runner performs no automatic retry or fallback deletion. If identity is uncertain, use the established Chapter 004 disposable-instance teardown procedure after reviewing the target.
 
 **Runtime status** — Pending PostgreSQL 18 execution. Offline tests exercise simulated evidence and SQL structure only.
+
+[Return to Chapter 033](../chapters/033-index-build-reindex-and-concurrent-maintenance.md) · [Course index](../README.md)

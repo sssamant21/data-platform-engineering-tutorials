@@ -88,3 +88,5 @@ Use separate disposable copies and a fresh destination for each run. Withhold th
 Complete the [restore runbook](dr/092-isolated-restore-automation-runbook.md) and [scorecard](acceptance/092-cross-region-recovery-scorecard.csv). Keep write acceptance, fencing, application cutover and service RTO unverified unless separately exercised under Chapter 091 controls.
 
 **Runtime pending.**
+
+[Return to Chapter 092](../chapters/092-postgresql-cross-region-backup-restore-and-disaster-recovery-automation.md) · [Course index](../README.md)

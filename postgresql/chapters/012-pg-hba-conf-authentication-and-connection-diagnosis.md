@@ -174,4 +174,4 @@ Acceptance requires expected TCP/socket logins, correct classification of missin
 - [Database privileges](https://www.postgresql.org/docs/18/ddl-priv.html)
 - [User name maps](https://www.postgresql.org/docs/18/auth-username-maps.html)
 
-**Next:** [Chapter 013 — TLS Certificates, Verification and Rotation](013-tls-certificates-verification-and-rotation.md).
+[Previous · 011](011-roles-ownership-membership-and-least-privilege.md) · [Course index](../README.md) · [Lab 012](../labs/012-hba-authentication-and-connection-diagnosis-lab.md) · [Next · 013 — TLS Certificates, Verification and Rotation](013-tls-certificates-verification-and-rotation.md)

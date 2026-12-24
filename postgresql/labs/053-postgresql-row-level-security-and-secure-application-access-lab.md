@@ -52,3 +52,5 @@ The three LOGIN roles have no passwords and their creation rolls back. This sess
 3. Repeat after a rejected write and rollback. Fail if a request inherits a failed transaction, the wrong identity or another tenant's data. Retain sanitized results and dispose of the integration environment.
 
 Keep live SQL, independent authentication and pool reuse results separate in the validation record.
+
+[Return to Chapter 053](../chapters/053-postgresql-row-level-security-and-secure-application-access.md) · [Course index](../README.md)

@@ -138,13 +138,13 @@ Require FIN01–11 and FIN14–15 before recommending rollout. A failed reliabil
 
 ## References
 
-- https://www.finops.org/framework/capabilities/unit-economics/
-- https://www.finops.org/framework/capabilities/allocation/
+- <https://www.finops.org/framework/capabilities/unit-economics/>
+- <https://www.finops.org/framework/capabilities/allocation/>
 
-- https://www.postgresql.org/docs/18/monitoring-stats.html
-- https://www.postgresql.org/docs/18/pgbench.html
-- https://www.postgresql.org/docs/18/diskusage.html
-- https://www.postgresql.org/docs/18/warm-standby.html
-- https://www.postgresql.org/docs/18/routine-vacuuming.html
+- <https://www.postgresql.org/docs/18/monitoring-stats.html>
+- <https://www.postgresql.org/docs/18/pgbench.html>
+- <https://www.postgresql.org/docs/18/diskusage.html>
+- <https://www.postgresql.org/docs/18/warm-standby.html>
+- <https://www.postgresql.org/docs/18/routine-vacuuming.html>
 
-**Next:** Chapter 090 — PostgreSQL Multi-Region Architecture, Geo-Replication and Disaster Recovery Design.
+[Previous · 088](088-postgresql-storage-growth-retention-and-lifecycle-optimization.md) · [Course index](../README.md) · [Lab 089](../labs/089-postgresql-cloud-cost-governance-rightsizing-and-finops-acceptance-project-lab.md) · [Next · 090 — PostgreSQL Multi-Region Architecture, Geo-Replication and Disaster Recovery Design](090-postgresql-multi-region-architecture-geo-replication-and-disaster-recovery-design.md)

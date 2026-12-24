@@ -235,3 +235,5 @@ Require no tagged actors, fixture_removed=1 and the original topology/probe. Cle
 | Cleanup | No actors; fixture removed; original topology healthy |
 
 Record exact server version, actor session settings, observed versus classified SQLSTATE, private evidence file and final row state. Runtime acceptance remains Pending until the experiment is actually run.
+
+[Return to Chapter 019](../chapters/019-long-transactions-idle-sessions-and-transaction-timeouts.md) · [Course index](../README.md)

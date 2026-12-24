@@ -48,3 +48,5 @@ Offline checks exercise mocked commands and evidence handling only.
 ~~~bash
 python3 -m unittest discover -s postgresql/tests -p test_041_backup.py
 ~~~
+
+[Return to Chapter 041](../chapters/041-postgresql-backup-architecture-and-recovery-objectives.md) · [Course index](../README.md)

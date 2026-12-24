@@ -157,4 +157,4 @@ Preserve timestamps, row values, tuple metadata, observed backend horizon and VA
 - [psql command sequencing and error behavior](https://www.postgresql.org/docs/18/app-psql.html)
 - [Client timeouts](https://www.postgresql.org/docs/18/runtime-config-client.html)
 
-**Next:** [Chapter 017 — Isolation Levels and Application Failure Patterns](017-isolation-levels-and-application-failure-patterns.md).
+[Previous · 015](015-audit-logging-network-isolation-and-security-acceptance.md) · [Course index](../README.md) · [Lab 016](../labs/016-mvcc-snapshots-and-tuple-visibility-lab.md) · [Next · 017 — Isolation Levels and Application Failure Patterns](017-isolation-levels-and-application-failure-patterns.md)

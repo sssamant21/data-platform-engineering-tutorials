@@ -120,4 +120,4 @@ Complete the lab with baseline, slow-success, lock-timeout and recovery samples.
 - [Client connection and timeout settings](https://www.postgresql.org/docs/18/runtime-config-client.html)
 - [PostgreSQL SQLSTATE codes](https://www.postgresql.org/docs/18/errcodes-appendix.html)
 
-Next: [Chapter 022 — Statistics Views, Resets and Measurement Windows](022-statistics-views-resets-and-measurement-windows.md).
+[Previous · 020](020-safe-cancellation-termination-and-concurrency-incident-lab.md) · [Course index](../README.md) · [Lab 021](../labs/021-database-slis-slos-and-error-budgets-lab.md) · [Next · 022 — Statistics Views, Resets and Measurement Windows](022-statistics-views-resets-and-measurement-windows.md)

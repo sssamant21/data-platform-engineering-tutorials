@@ -207,7 +207,7 @@ Complete the [hands-on lab](../labs/001-operational-ownership-and-readiness-lab.
 
 You pass when another engineer can identify the target, interpret the snapshot, explain the controlled probe failure and use your ownership record without guessing.
 
-**Next:** [Chapter 002 — Architecture: Processes, Memory, Storage and WAL](002-architecture-processes-memory-storage-and-wal.md).
+
 
 ## 13. Official references
 
@@ -219,3 +219,5 @@ You pass when another engineer can identify the target, interpret the snapshot, 
 - [PostgreSQL 18 system information functions](https://www.postgresql.org/docs/18/functions-info.html)
 - [PostgreSQL 18 object-size and administration functions](https://www.postgresql.org/docs/18/functions-admin.html)
 - [PostgreSQL 18 client connection defaults and timeouts](https://www.postgresql.org/docs/18/runtime-config-client.html)
+
+[Course index](../README.md) · [Lab 001](../labs/001-operational-ownership-and-readiness-lab.md) · [Next · 002 — Architecture: Processes, Memory, Storage and WAL](002-architecture-processes-memory-storage-and-wal.md)

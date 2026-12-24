@@ -151,4 +151,4 @@ The [Chapter 059 lab](../labs/059-postgresql-connection-pool-monitoring-capacity
 - [Prometheus staleness](https://prometheus.io/docs/prometheus/latest/querying/basics/)
 - [Prometheus alerting rules](https://prometheus.io/docs/prometheus/latest/configuration/alerting_rules/)
 
-**Next:** Chapter 060 — PostgreSQL Connection Pooling and Availability Acceptance Project.
+[Previous · 058](058-postgresql-connection-pool-saturation-timeouts-and-recovery.md) · [Course index](../README.md) · [Lab 059](../labs/059-postgresql-connection-pool-monitoring-capacity-and-alerting-lab.md) · [Next · 060 — PostgreSQL Connection Pooling and Availability Acceptance Project](060-postgresql-connection-pooling-and-availability-acceptance-project.md)

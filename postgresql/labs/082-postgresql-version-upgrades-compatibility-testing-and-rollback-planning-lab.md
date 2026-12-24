@@ -58,3 +58,5 @@ Rehearse two separate branches from fresh copies. Before target business writes,
 ## 6. Score and retire
 
 Complete the [scorecard](acceptance/082-upgrade-acceptance-scorecard.csv). Record evidence and owners for each gate. Treat alternative transfer modes as tabletop cases unless rehearsed separately with their exact flags. Preserve failed attempts, remediation and retest evidence. Leave skipped controls NOT VERIFIED. Retire lab resources through the provisioning system after signoff.
+
+[Return to Chapter 082](../chapters/082-postgresql-version-upgrades-compatibility-testing-and-rollback-planning.md) · [Course index](../README.md)

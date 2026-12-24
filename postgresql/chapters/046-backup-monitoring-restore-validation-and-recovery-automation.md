@@ -117,4 +117,4 @@ The [summary checker](../scripts/046-check-evidence.py) evaluates the latest fin
 - [Continuous archiving](https://www.postgresql.org/docs/18/continuous-archiving.html)
 - [pg_basebackup](https://www.postgresql.org/docs/18/app-pgbasebackup.html)
 
-**Next:** Chapter 047 — PostgreSQL Replication Slots, WAL Retention and Failure Modes.
+[Previous · 045](045-point-in-time-recovery-and-disaster-recovery-lab.md) · [Course index](../README.md) · [Lab 046](../labs/046-backup-monitoring-restore-validation-and-recovery-automation-lab.md) · [Next · 047 — PostgreSQL Replication Slots, WAL Retention and Failure Modes](047-postgresql-replication-slots-wal-retention-and-failure-modes.md)

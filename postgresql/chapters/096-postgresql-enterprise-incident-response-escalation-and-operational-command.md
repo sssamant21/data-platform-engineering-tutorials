@@ -120,14 +120,14 @@ Use [Chapter 096 lab](../labs/096-postgresql-enterprise-incident-response-escala
 
 ## References
 
-- https://www.postgresql.org/docs/18/functions-info.html
-- https://www.postgresql.org/docs/18/view-pg-locks.html
-- https://www.postgresql.org/docs/18/runtime-config-client.html
+- <https://www.postgresql.org/docs/18/functions-info.html>
+- <https://www.postgresql.org/docs/18/view-pg-locks.html>
+- <https://www.postgresql.org/docs/18/runtime-config-client.html>
 
-- https://www.postgresql.org/docs/18/monitoring-stats.html
-- https://www.postgresql.org/docs/18/functions-admin.html
-- https://www.postgresql.org/docs/18/explicit-locking.html
-- https://www.postgresql.org/docs/18/continuous-archiving.html
-- https://www.postgresql.org/docs/18/high-availability.html
+- <https://www.postgresql.org/docs/18/monitoring-stats.html>
+- <https://www.postgresql.org/docs/18/functions-admin.html>
+- <https://www.postgresql.org/docs/18/explicit-locking.html>
+- <https://www.postgresql.org/docs/18/continuous-archiving.html>
+- <https://www.postgresql.org/docs/18/high-availability.html>
 
-**Next:** Chapter 097 — PostgreSQL Production Incident Simulation, Root Cause Analysis and Corrective Actions.
+[Previous · 095](095-postgresql-enterprise-reliability-and-operational-readiness-review.md) · [Course index](../README.md) · [Lab 096](../labs/096-postgresql-enterprise-incident-response-escalation-and-operational-command-lab.md) · [Next · 097 — PostgreSQL Production Incident Simulation, Root Cause Analysis and Corrective Actions](097-postgresql-production-incident-simulation-root-cause-analysis-and-corrective-actions.md)

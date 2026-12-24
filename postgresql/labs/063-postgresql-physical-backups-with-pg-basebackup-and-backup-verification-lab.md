@@ -98,3 +98,5 @@ if ($LASTEXITCODE -ne 0) { throw 'Clone identity check failed' }
 | Later PITR | Separate archive retrieval and recovery-target test in Chapter 064 |
 
 For each gate record the owner, timestamp, evidence reference and result. Mark missing evidence pending. A failed mandatory gate blocks acceptance. Never infer later PITR or a service recovery objective from a backup verification receipt.
+
+[Return to Chapter 063](../chapters/063-postgresql-physical-backups-with-pg-basebackup-and-backup-verification.md) · [Course index](../README.md)

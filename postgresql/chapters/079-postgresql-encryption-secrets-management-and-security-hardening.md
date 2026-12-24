@@ -114,19 +114,18 @@ Use [Chapter 079 lab](../labs/079-postgresql-encryption-secrets-management-and-s
 
 ## References
 
-- https://www.postgresql.org/docs/18/ssl-tcp.html
-- https://www.postgresql.org/docs/18/libpq-ssl.html
-- https://www.postgresql.org/docs/18/auth-password.html
-- https://www.postgresql.org/docs/18/encryption-options.html
-- https://www.postgresql.org/docs/18/pgcrypto.html
-- https://www.postgresql.org/docs/18/predefined-roles.html
+- <https://www.postgresql.org/docs/18/ssl-tcp.html>
+- <https://www.postgresql.org/docs/18/libpq-ssl.html>
+- <https://www.postgresql.org/docs/18/auth-password.html>
+- <https://www.postgresql.org/docs/18/encryption-options.html>
+- <https://www.postgresql.org/docs/18/pgcrypto.html>
+- <https://www.postgresql.org/docs/18/predefined-roles.html>
 
-- https://www.postgresql.org/docs/18/functions-info.html
-- https://www.postgresql.org/docs/18/sql-alterrole.html
-- https://www.postgresql.org/docs/18/sql-createfunction.html
-- https://www.postgresql.org/docs/18/app-pgverifybackup.html
-- https://www.postgresql.org/docs/18/monitoring-stats.html
-- https://www.postgresql.org/docs/18/catalog-pg-proc.html
+- <https://www.postgresql.org/docs/18/functions-info.html>
+- <https://www.postgresql.org/docs/18/sql-alterrole.html>
+- <https://www.postgresql.org/docs/18/sql-createfunction.html>
+- <https://www.postgresql.org/docs/18/app-pgverifybackup.html>
+- <https://www.postgresql.org/docs/18/monitoring-stats.html>
+- <https://www.postgresql.org/docs/18/catalog-pg-proc.html>
 
-**Next:** Chapter 080 — PostgreSQL Security Operations, Incident Response and Compliance Acceptance Project.
-
+[Previous · 078](078-postgresql-row-level-security-data-protection-and-audit-controls.md) · [Course index](../README.md) · [Lab 079](../labs/079-postgresql-encryption-secrets-management-and-security-hardening-lab.md) · [Next · 080 — PostgreSQL Security Operations, Incident Response and Compliance Acceptance Project](080-postgresql-security-operations-incident-response-and-compliance-acceptance-project.md)

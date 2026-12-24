@@ -113,4 +113,4 @@ Use the [lab runbook](../labs/066-postgresql-backup-and-disaster-recovery-accept
 - [System identity](https://www.postgresql.org/docs/18/functions-info.html)
 - [Failover and fencing](https://www.postgresql.org/docs/18/warm-standby-failover.html)
 
-**Next:** Chapter 067 — PostgreSQL Streaming Replication and High Availability Architecture.
+[Previous · 065](065-postgresql-backup-retention-automation-and-restore-testing.md) · [Course index](../README.md) · [Lab 066](../labs/066-postgresql-backup-and-disaster-recovery-acceptance-lab.md) · [Next · 067 — PostgreSQL Streaming Replication and High Availability Architecture](067-postgresql-streaming-replication-and-high-availability-architecture.md)

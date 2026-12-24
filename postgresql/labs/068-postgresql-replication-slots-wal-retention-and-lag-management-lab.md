@@ -55,3 +55,5 @@ Run `python3 scripts/wal_budget_068.py` for the chapter example. Compare 300 sec
 | Archive health, consumer ownership and reseed decision reviewed | Pending |
 
 This exercise leaves persistent-slot disconnection, real CDC recovery and checkpoint invalidation untested.
+
+[Return to Chapter 068](../chapters/068-postgresql-replication-slots-wal-retention-and-lag-management.md) · [Course index](../README.md)

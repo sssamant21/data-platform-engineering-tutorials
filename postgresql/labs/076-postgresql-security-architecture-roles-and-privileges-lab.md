@@ -72,3 +72,5 @@ Repeat inspection and all three login checks in fresh sessions. Retain failures 
 ## 5. Score and retire
 
 Complete the [scorecard](acceptance/076-security-access-scorecard.csv) with redacted evidence and owners. Retire the entire isolated cluster through its provisioning workflow and invalidate temporary credentials. Removing only the database leaves cluster-wide roles behind. Mark every unexecuted gate NOT VERIFIED.
+
+[Return to Chapter 076](../chapters/076-postgresql-security-architecture-roles-and-privileges.md) · [Course index](../README.md)

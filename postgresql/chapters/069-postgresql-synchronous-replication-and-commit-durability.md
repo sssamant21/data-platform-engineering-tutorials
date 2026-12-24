@@ -133,14 +133,13 @@ Complete [Chapter 069 lab](../labs/069-postgresql-synchronous-replication-and-co
 
 ## References
 
-- https://www.postgresql.org/docs/18/warm-standby.html#SYNCHRONOUS-REPLICATION
-- https://www.postgresql.org/docs/18/runtime-config-wal.html
-- https://www.postgresql.org/docs/18/runtime-config-replication.html
-- https://www.postgresql.org/docs/18/monitoring-stats.html
+- <https://www.postgresql.org/docs/18/warm-standby.html#SYNCHRONOUS-REPLICATION>
+- <https://www.postgresql.org/docs/18/runtime-config-wal.html>
+- <https://www.postgresql.org/docs/18/runtime-config-replication.html>
+- <https://www.postgresql.org/docs/18/monitoring-stats.html>
 
-- https://www.postgresql.org/docs/18/sql-altersystem.html
-- https://www.postgresql.org/docs/18/runtime-config-client.html
-- https://www.postgresql.org/docs/18/sql-set.html
+- <https://www.postgresql.org/docs/18/sql-altersystem.html>
+- <https://www.postgresql.org/docs/18/runtime-config-client.html>
+- <https://www.postgresql.org/docs/18/sql-set.html>
 
-**Next:** Chapter 070 — PostgreSQL Planned Switchover, Failover and Split-Brain Prevention.
-
+[Previous · 068](068-postgresql-replication-slots-wal-retention-and-lag-management.md) · [Course index](../README.md) · [Lab 069](../labs/069-postgresql-synchronous-replication-and-commit-durability-lab.md) · [Next · 070 — PostgreSQL Planned Switchover, Failover and Split-Brain Prevention](070-postgresql-planned-switchover-failover-and-split-brain-prevention.md)

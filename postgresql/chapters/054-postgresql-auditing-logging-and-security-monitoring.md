@@ -128,4 +128,4 @@ The [Chapter 054 lab](../labs/054-postgresql-auditing-logging-and-security-monit
 - [pgAudit project](https://github.com/pgaudit/pgaudit)
 - [Database roles](https://www.postgresql.org/docs/18/user-manag.html)
 
-**Next:** Chapter 055 — PostgreSQL Security Hardening and Access Control Acceptance Lab.
+[Previous · 053](053-postgresql-row-level-security-and-secure-application-access.md) · [Course index](../README.md) · [Lab 054](../labs/054-postgresql-auditing-logging-and-security-monitoring-lab.md) · [Next · 055 — PostgreSQL Security Hardening and Access Control Acceptance Lab](055-postgresql-security-hardening-and-access-control-acceptance-lab.md)

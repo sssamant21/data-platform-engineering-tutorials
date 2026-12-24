@@ -249,3 +249,5 @@ Keep private evidence; run the Chapter 004 verification procedure afterward. No 
 | Cleanup | No target sessions; exact tagged database OID/name absent |
 
 Offline arithmetic, mocked guard checks and syntax review do not establish actual PostgreSQL cache/publication/reset behavior.
+
+[Return to Chapter 022](../chapters/022-statistics-views-resets-and-measurement-windows.md) · [Course index](../README.md)

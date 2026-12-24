@@ -49,3 +49,5 @@ The two databases share infrastructure. This drill covers a deterministic data-o
 [Return to Chapter 040](../chapters/040-partition-lifecycle-retention-and-recovery-project.md)
 
 **Runtime status** — Live source execution and restore remain pending.
+
+[Return to Chapter 040](../chapters/040-partition-lifecycle-retention-and-recovery-project.md) · [Course index](../README.md)

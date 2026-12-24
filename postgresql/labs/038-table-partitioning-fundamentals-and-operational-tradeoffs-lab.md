@@ -42,3 +42,5 @@ The printed private directory contains run.stdout and run.stderr. The runner wri
 On timeout or failure, retain the logs and confirm that the backend transaction has ended. If a schema exists, inspect ownership and session state before any action. Do not remove an unexpected schema.
 
 **Acceptance** — Explain the three routing snapshots, the two executed leaf sets, the late-write risk and the lock budget for a real retention change. Offline tests use synthetic evidence. Live PostgreSQL 18 execution remains pending.
+
+[Return to Chapter 038](../chapters/038-table-partitioning-fundamentals-and-operational-tradeoffs.md) · [Course index](../README.md)

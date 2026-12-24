@@ -258,3 +258,5 @@ All exercise transactions must end. No grants, persistent settings or committed 
 **Troubleshooting:** hidden metadata → check role/view semantics; syntax error on colon-variable → use psql stdin/file, not a driver or mixed -c; transaction-aborted error → ROLLBACK; empty CSV → check status and privileges; unexpected row/endpoint → stop and reconcile lab state.
 
 The chapter is authored independently of actual lab execution. Mark verified only when these checks run successfully.
+
+[Return to Chapter 005](../chapters/005-psql-system-catalogs-and-safe-administrative-sql.md) · [Course index](../README.md)

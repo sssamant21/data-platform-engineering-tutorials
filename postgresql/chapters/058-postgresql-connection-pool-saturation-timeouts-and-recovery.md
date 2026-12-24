@@ -145,4 +145,4 @@ The [Chapter 058 lab](../labs/058-postgresql-connection-pool-saturation-timeouts
 - [PgBouncer usage](https://www.pgbouncer.org/usage.html)
 - [PgBouncer configuration](https://www.pgbouncer.org/config.html)
 
-**Next:** Chapter 059 — PostgreSQL Connection Pool Monitoring, Capacity and Alerting.
+[Previous · 057](057-pgbouncer-pooling-modes-sizing-and-transaction-compatibility.md) · [Course index](../README.md) · [Lab 058](../labs/058-postgresql-connection-pool-saturation-timeouts-and-recovery-lab.md) · [Next · 059 — PostgreSQL Connection Pool Monitoring, Capacity and Alerting](059-postgresql-connection-pool-monitoring-capacity-and-alerting.md)
