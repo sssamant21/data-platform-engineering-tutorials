@@ -98,6 +98,8 @@ FROM pg_stat_wal_receiver;
 
 Compare samples on a common timeline. A growing gap between sent and written positions points toward transport or receiver writes. A growing flushed-to-replayed gap points toward apply work or conflicts. Sender feedback can be delayed. For example, a 64 MiB backlog with 12 MiB/s replay and 8 MiB/s new WAL needs roughly 16 seconds to drain if both rates hold. At equal rates the gap persists.
 
+On a cascading path, pg_stat_replication shows only directly connected standbys. Inspect the intermediate standby as well as the primary. A healthy first hop can coexist with a disconnected downstream reader.
+
 ## 8. Read replicas and consistency
 
 Read replicas can reduce primary read pressure but may return stale results. Define acceptable freshness per application operation. Long-running queries on standby can conflict with WAL replay; max_standby_streaming_delay and hot_standby_feedback involve tradeoffs, including primary bloat. Do not route read-after-write or critical financial/clinical workflows to a lagging standby without explicit consistency handling.

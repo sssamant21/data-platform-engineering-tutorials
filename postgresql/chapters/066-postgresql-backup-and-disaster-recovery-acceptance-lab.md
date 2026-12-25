@@ -53,6 +53,8 @@ Run [Chapter 066 inspection SQL](../labs/sql/066-dr-inspect.sql) and preserve it
 7. Exercise the lab application through a separately authorized writable candidate with the prior writer fenced. Measure uninterrupted recovery time and reconcile the application journal.
 8. Restore only a verified destination. Account for all accepted writes during the trial before moving the endpoint again. Preserve evidence and shut down identified test instances.
 
+For the Chapter 064 command-based archive profile, the incident script requires a configured archive_command and an empty archive_library before modifying the fixture. Verify delivery independently. Record final_flush unchanged and retrieve WAL through the segment containing the byte immediately before that position. This sample bounds the deletion commit from above. It can include other WAL.
+
 ## 6. Scenarios and pass/fail
 
 | ID | Scenario | Expected result |

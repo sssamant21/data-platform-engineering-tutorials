@@ -37,7 +37,7 @@ Change that ledger entry to ack only on clean COMMIT acknowledgment. Preserve wa
 ## 3. Planned A to B switchover
 
 1. Start the observer clock and freeze all writers except the designated marker session. Drain pools and jobs. Investigate every remaining transaction and prepared transaction. Keep the freeze enforced externally.
-2. Commit one fresh final marker and record the returned barrier. In a new direct B session set psql variables id and barrier to the exact returned values and run the query below. Require all four results true on the same verified branch. Missing values, paused replay or another business write invalidate the check.
+2. Commit one fresh final marker and record the returned barrier. In a new direct B session set psql variables id and barrier to the exact returned values and run the two statements below with autocommit enabled. Require all three position checks to be true before using the second result. The second statement takes a fresh snapshot after the replay check. Require both of its results to be true on the same verified branch. Missing values, paused replay or another business write invalidate the check.
 3. Request one managed switchover. Capture the operation ID and ordered controller events for final catch-up, A fenced against writes and restart, then B promoted. Verify the fence independently against A's instance ID. A timeout means the operation may still be running. Keep routing closed, inspect its status and never issue a second request while uncertain.
 4. Require one authorized writer, the expected new term and timeline ancestry, B out of recovery, and the final marker present on B. Verify A remains fenced or has rejoined safely in recovery. Confirm the effective synchronous policy has enough eligible responders before testing writes.
 5. Recycle clients and check the writer route with traffic still gated. Update the expected leader address and port from the control plane. Commit a new canary through that route and read it back through a fresh application connection. Record elapsed time to restored service.
@@ -45,7 +45,8 @@ Change that ledger entry to ack only on clean COMMIT acknowledgment. Preserve wa
 ~~~sql
 SELECT pg_is_in_recovery() AS standby,
        pg_last_wal_receive_lsn() >= :'barrier'::pg_lsn AS received,
-       pg_last_wal_replay_lsn() >= :'barrier'::pg_lsn AS replayed,
+       pg_last_wal_replay_lsn() >= :'barrier'::pg_lsn AS replayed;
+SELECT pg_is_in_recovery() AS still_standby,
        EXISTS (SELECT FROM public.ch070_marker WHERE id = :'id'::uuid) AS visible;
 ~~~
 

@@ -141,7 +141,7 @@ Use one observer clock for interruption and recovery. If writes stop at 10:00:00
 
 ## 11. Acceptance criteria
 
-**PASS** requires: old primary fenced before new writes, exactly one writable primary, documented promotion authority, verified endpoint switch, test transaction correctness, no unexplained WAL/timeline divergence, measured RPO/RTO, restored redundancy and successful rollback/rejoin rehearsal. If the lab lacks a real fencing/DCS implementation, mark automated failover and fencing **NOT VERIFIED**, not PASS.
+**PASS** requires: old primary fenced before promotion and kept isolated until safe rejoin, exactly one writable primary, documented promotion authority, verified endpoint switch, test transaction correctness, no unexplained WAL/timeline divergence, measured RPO/RTO, restored redundancy and successful rollback/rejoin rehearsal. If the lab lacks a real fencing/DCS implementation, mark automated failover and fencing **NOT VERIFIED**, not PASS.
 
 
 ## References

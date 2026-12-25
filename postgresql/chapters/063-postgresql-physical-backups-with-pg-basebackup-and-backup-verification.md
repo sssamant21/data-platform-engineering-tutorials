@@ -29,6 +29,8 @@ Monitor free space in source pg_wal, replication slot retention, WAL generation,
 
 For a plain backup, suppose copied files excluding WAL occupy 400 GiB. At 20 MiB/s over 30 minutes, the source generates about 35.2 GiB of WAL. Plan for at least 435.2 GiB before segment rounding, earlier required WAL, metadata, growth and safety margin. A second working copy needs its own allocation. Assess source retention separately. Compression, tablespaces and workload bursts change the calculation.
 
+If the backup source is a standby, verify that its upstream primary has full_page_writes enabled. Promotion during the copy fails the backup. With -X none, a quiet primary can also delay completion because the standby cannot force a WAL switch on the primary. Plan for these conditions before moving backup load to a replica.
+
 ## 4. Choose the backup layout and WAL method
 
 | Choice | Behavior | Operational consequence |

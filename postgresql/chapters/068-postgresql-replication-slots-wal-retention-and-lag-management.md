@@ -79,6 +79,8 @@ Do not treat restart_distance_bytes as exact pg_wal directory size: WAL recyclin
 
 Read the sender positions from left to right. A growing sent-to-write gap suggests transport or receiver write pressure. Write-to-flush points to durability latency and flush-to-replay to apply pressure. Check receiver observations on the standby and allow for delayed feedback. Use the slot's active_pid to correlate a sender where available. A missing sender row leaves the current gap unknown.
 
+For a logical slot with synced=true on a hot standby, PostgreSQL disallows manual removal and logical decoding there. Check the upstream slot and synchronization status. After promotion, verify actual slot validity and consumer progress on the new primary before restarting CDC.
+
 ## 5. Logical CDC slots
 
 A logical replication consumer may acknowledge changes later than it processes them. Confirm slot ownership, publication/subscription identity, connector offsets, source transaction volume, consumer errors and replay/checkpoint semantics. Logical slots may hold xmin/catalog_xmin horizons that affect vacuum. Dropping a slot can require a full resnapshot and duplicate/reconciliation handling; do not assume re-creation resumes exactly.

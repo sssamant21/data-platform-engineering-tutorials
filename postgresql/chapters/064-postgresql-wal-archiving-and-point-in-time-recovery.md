@@ -43,6 +43,8 @@ A completed WAL segment becomes eligible for file archiving. An old last_archive
 
 A privileged pg_switch_wal() request can close the current segment early. If no WAL has been written since the previous switch, it can do nothing. It does not wait for durable archive delivery. Verify retrieval separately under the restore identity. Record timeline and segment boundaries, file integrity and elapsed delivery time.
 
+The lab samples a flush position after each commit. This position is the exclusive end of the flushed range and can include unrelated WAL. To locate its last byte on PostgreSQL 18, the script subtracts one byte before calling pg_walfile_name. With 16 MiB segments, a flush at 0/2000000 covers bytes through 0/1FFFFFF. The unadjusted address names the following file. Preserve the original LSN for comparisons and verify the entire archive range.
+
 ## 6. Establish the recovery base
 
 Create the run-specific fixture first. Take a plain base backup with -X stream and verify its manifest and required consistency WAL. Preserve an immutable original. Only then generate the two test transactions. This ordering puts the tested changes beyond the backup's consistency point. Review the retained archive independently because bundled WAL can mask missing archive files.

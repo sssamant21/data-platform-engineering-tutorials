@@ -57,6 +57,8 @@ These are independent backups with separate snapshot times. Select the format ne
 
 By default pg_dump sets row_security to off. That setting causes an error if a policy would filter the dump and the role cannot bypass RLS. It does not grant access. Using --enable-row-security can intentionally export only visible rows. Label such a copy as partial and test restore privileges and policies separately.
 
+Check the extraction endpoint. A dump from a standby always omits data from unlogged tables and sequences. Their definitions can still appear in the archive. Compare expected data separately and arrange a primary-side export if the application needs those contents.
+
 ## 5. Inspect before restoring
 
 ~~~powershell
