@@ -142,4 +142,4 @@ At 10:03 another engineer asks whether to restart broker 4 for scheduled mainten
 - [Apache Kafka 4.1 · Producer acknowledgements and idempotence](https://kafka.apache.org/41/configuration/producer-configs/)
 - [Apache Kafka 4.1 · Eligible Leader Replicas and strict minimum ISR](https://kafka.apache.org/41/operations/eligible-leader-replicas/)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 021, Log segments, indexes and retention
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 021, Log segments, indexes and retention](021-log-segments-indexes-and-retention.md)

@@ -24,7 +24,8 @@
 | [018](018-rebuild-the-lab-from-a-clean-environment.md) | Written | Lifecycle, identity, storage and ordering reviewed | 9 simulated inventory cases and 20 event regression cases passed | Pending |
 | [019](019-topic-design-and-partition-growth.md) | Written | Kafka 4.1 operations and client settings reviewed | 18 offline calculator cases passed | Pending |
 | [020](020-replica-placement-and-in-sync-replicas.md) | Written | Kafka 4.1 rack placement, minimum ISR, acknowledgements and ELR reviewed | Offline worksheet and outage matrix checked | Pending |
-| 021–120 | Planned | Pending | Pending | Pending |
+| [021](021-log-segments-indexes-and-retention.md) | Written | Kafka 4.1 log, topic and broker documentation reviewed | 956 worksheet checks passed | Pending |
+| 022–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -155,4 +156,10 @@
 - Checked 168 offline predictions across seven nonempty ISR subsets, four minimums, three acknowledgement settings and two leader states. Verified six invalid inputs, all nine zone-loss counts and the full example output on Linux.
 - Live multi-broker failure, elections, actual producer and consumer outcomes, recovery, Windows testing and independent review remain pending.
 
-Next planned lesson — 021, Log segments, indexes and retention.
+## 021 · December 25, 2026
+
+- Reviewed sparse index lookup, segment timestamp selection, independent time and size limits, retention scans and delayed file deletion. The timestamps and segment sizes are synthetic.
+- On Linux, verified 100 offset lookups, 122 time retention checks, 729 replay positions and five invalid inputs. Matched the worksheet output to the lesson. Checked the separate size example arithmetically.
+- Live segment rolling, physical index reads, cleanup timing, disk reclamation, consumer recovery, Windows testing and independent review remain pending.
+
+Next planned lesson — 022, Compaction, tombstones and state reconstruction.
