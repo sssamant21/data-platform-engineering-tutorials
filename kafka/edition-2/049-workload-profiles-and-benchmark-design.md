@@ -159,4 +159,4 @@ Linux checks compared 500 nearest-rank calculations with independently sorted sa
 - [Apache Kafka 4.1 · Minimum in-sync replicas](https://kafka.apache.org/41/configuration/topic-configs/)
 - [HdrHistogram · Expected sampling intervals and coordinated omission](https://hdrhistogram.github.io/HdrHistogram/JavaDoc/org/HdrHistogram/Histogram.html)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 050, Producer batching and compression
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 050, Producer batching and compression](050-producer-batching-and-compression.md)

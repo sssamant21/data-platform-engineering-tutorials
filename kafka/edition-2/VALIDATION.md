@@ -53,7 +53,8 @@
 | [047](047-privacy-retention-and-audit-evidence.md) | Written | Kafka retention, compaction, Connect errors and OWASP logging reviewed | 240 field combinations and 12 register scenarios passed | Pending |
 | [048](048-rotate-a-client-identity.md) | Written | Kafka SCRAM, reauthentication, ACL matching and Strimzi user management reviewed | 87 ledger cases and 81 scenario combinations passed | Pending |
 | [049](049-workload-profiles-and-benchmark-design.md) | Written | Kafka producer settings, monitoring, ISR and sampling reviewed | 500 percentile, 100 payload, three threshold and seven invalid cases passed | Pending |
-| 050–120 | Planned | Pending | Pending | Pending |
+| [050](050-producer-batching-and-compression.md) | Written | Kafka producer settings, metrics, topic compression and Python gzip reviewed | Four local compression cases and 504 block round trips passed | Pending |
+| 051–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -354,4 +355,9 @@
 - Linux tests passed for 500 percentile samples, 100 block counts for the specified payload mix, three threshold cases and seven invalid inputs.
 - Live throughput, scheduling accuracy, delivery reconciliation, Windows execution and independent review remain pending.
 
-Next planned lesson — 050, Producer batching and compression.
+## 050 · December 25, 2026
+
+- Ran the synthetic Python gzip exercise on Linux with Python 3.12.16. Checked two payload distributions of identical sizes, 1,200 JSON values, 48 partition and size combinations, and 504 gzip block round trips per run.
+- Verified fill times, network and CPU calculations. The Kafka comparison uses fictional results. Live benchmarking, rollback, Windows execution and independent review remain pending.
+
+Next planned lesson — 051, Consumer fetch tuning and parallelism.
