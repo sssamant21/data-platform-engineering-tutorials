@@ -32,7 +32,8 @@
 | [026](026-retries-idempotence-and-ordering.md) | Written | Kafka 4.1 producer settings, session scope and batch sequences reviewed | 108 configurations, four traces and 12 CLI cases checked offline | Pending |
 | [027](027-consumer-polling-and-offset-commits.md) | Written | Java consumer API, poll settings and SQLite conflict handling reviewed | 16 restart combinations and four invalid boundaries passed | Pending |
 | [028](028-group-coordination-and-rebalancing.md) | Written | Kafka 4.1 group protocols, callbacks and CLI reviewed | 24 simulated handoff cases and eight Python CLI calls passed | Pending |
-| 029–120 | Planned | Pending | Pending | Pending |
+| [029](029-transactions-and-external-side-effects.md) | Written | Kafka 4.1 transaction API, visibility and recovery reviewed | 128 SQLite checkpoints across 32 sequences passed | Pending |
+| 030–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -211,4 +212,10 @@
 - Checked eight completion subsets under three handoff outcomes on Linux. Verified four printed examples and four invalid invocations. Tested Bash syntax, missing variables and the three inspection command argument lists with a local stand-in.
 - Live Kafka group inspection, protocol negotiation, rebalances, late database completions, Windows testing and independent review remain pending.
 
-Next planned lesson — 029, Transactions and external side effects.
+## 029 · December 25, 2026
+
+- Reviewed Kafka 4.1 offset staging, isolation, producer fencing and uncertain commit outcomes. Checked SQLite uniqueness handling for the separate mock ledger.
+- Verified 128 checkpoints across 32 four-attempt sequences using two temporary SQLite files on Linux. Checked the printed output and rejection of an unknown outcome. The simulated stream models committed visibility only.
+- The Java fragment remains uncompiled. Live Kafka transactions, broker failure, fencing, real provider integration, Windows testing and independent review remain pending.
+
+Next planned lesson — 030, Replay a failed payment workflow.

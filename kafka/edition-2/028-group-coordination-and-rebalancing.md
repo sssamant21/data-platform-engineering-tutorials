@@ -152,4 +152,4 @@ Confirm recovery by checking stable ownership across several observations, conti
 - [Apache Kafka 4.1 · Java ConsumerRebalanceListener callbacks](https://kafka.apache.org/41/javadoc/org/apache/kafka/clients/consumer/ConsumerRebalanceListener.html)
 - [Apache Kafka 4.1 · Inspecting consumer groups](https://kafka.apache.org/41/operations/basic-kafka-operations/)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 029, Transactions and external side effects
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 029, Transactions and external side effects](029-transactions-and-external-side-effects.md)
