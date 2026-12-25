@@ -180,4 +180,4 @@ The course uses Kafka 4.1.2 and Strimzi 1.0.1. The worksheet was checked on Linu
 - [Strimzi 1.0.1 · Custom authentication and OAuth integration](https://strimzi.io/docs/operators/1.0.1/deploying)
 - [IETF RFC 6750 · Bearer token handling](https://www.rfc-editor.org/rfc/rfc6750.html)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 046, ACLs and tenant isolation
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 046, ACLs and tenant isolation](046-acls-and-tenant-isolation.md)

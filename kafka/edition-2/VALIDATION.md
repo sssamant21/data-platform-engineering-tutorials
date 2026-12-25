@@ -49,7 +49,8 @@
 | [043](043-listeners-dns-and-network-policies.md) | Written | Kafka listeners, Kubernetes DNS and policy selectors, Strimzi peers and kcat reviewed | Bash syntax and 11 simulated cases passed | Pending |
 | [044](044-tls-trust-identity-and-certificate-rotation.md) | Written | Kafka TLS, Strimzi CAs and OpenSSL verification reviewed | Nine local TLS cases and two purpose checks passed | Pending |
 | [045](045-sasl-scram-and-oauth.md) | Written | Kafka SASL, Strimzi authentication and RFC 6750 reviewed | 540 timing cases and nine invalid inputs passed | Pending |
-| 046–120 | Planned | Pending | Pending | Pending |
+| [046](046-acls-and-tenant-isolation.md) | Written | Kafka ACLs, operation implications and Strimzi simple authorization reviewed | 86 model checks and wildcard regression passed | Pending |
+| 047–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -327,4 +328,9 @@
 - Compared 540 combinations with timestamp arithmetic on Linux, checked nine malformed or out-of-range inputs and matched four worked outputs.
 - Live SCRAM and OAuth, broker reauthentication, retirement, Windows execution and independent review remain pending.
 
-Next planned lesson — 046, ACLs and tenant isolation.
+## 046 · December 25, 2026
+
+- Verified 16 write cases, 64 topic-and-group combinations and six wildcard, prefix and deny cases on Linux. Adding the wildcard to the local model triggered the expected failure.
+- Checked Bash syntax and parsed the YAML fragment. Live broker authorization, cross-tenant delivery tests, Strimzi reconciliation, Windows execution and independent review remain pending.
+
+Next planned lesson — 047, Privacy, retention and audit evidence.
