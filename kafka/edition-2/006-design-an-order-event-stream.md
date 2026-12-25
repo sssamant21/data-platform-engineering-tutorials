@@ -173,4 +173,4 @@ For extra practice, revisit [cluster basics](001-what-is-apache-kafka.md), [even
 
 The provider contract, records and workload figures are synthetic. This assessment requires no live payment or Kafka activity.
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 007, Clusters, brokers and client discovery
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 007, Clusters, brokers and client discovery](007-clusters-brokers-and-client-discovery.md)

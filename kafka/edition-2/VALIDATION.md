@@ -10,7 +10,8 @@
 | [004](004-latency-throughput-and-backlog.md) | Written | Four sources checked | Offline arithmetic and Python checks passed | Pending |
 | [005](005-partial-failures-time-and-event-ordering.md) | Written | Five sources checked | Offline Python checks passed | Pending |
 | [006](006-design-an-order-event-stream.md) | Written | Five sources checked | Paper assessment and offline checks | Pending |
-| 007–120 | Planned | Pending | Pending | Pending |
+| [007](007-clusters-brokers-and-client-discovery.md) | Written | Four sources checked | Offline routing model passed | Pending |
+| 008–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -53,4 +54,10 @@
 - A one-second simulation confirmed 54,000 pending at restart, clearance in 180 more seconds and no reduction at equal rates. Re-ran the 34 embedded Python checks in Chapters 002–005 and checked relative navigation across all six lessons.
 - Part 01 has six drafts. No live Kafka, provider, independent review or publication sign-off is claimed.
 
-Next planned lesson — 007, Clusters, brokers and client discovery.
+## 007 · December 24, 2026
+
+- Reviewed producer bootstrap and metadata refresh, advertised addresses, direct partition leader routing and KRaft roles against the four Apache Kafka 4.1 references.
+- Python 3.12.16 reproduced the expected output and passed ten embedded assertions. Checked all five paper cases against the model, including a reachable leader with no available seed and a change in leadership.
+- The exercise uses supplied metadata and simulated reachability. No live network, broker election, authentication, write or Windows execution was tested. Independent review remains pending.
+
+Next planned lesson — 008, Topics, partitions and offsets.
