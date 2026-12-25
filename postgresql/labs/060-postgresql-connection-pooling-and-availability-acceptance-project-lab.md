@@ -34,6 +34,8 @@ for service in ch060_console_a ch060_console_b; do
 done
 ~~~
 
+**Optional regression exercise on isolated copies.** Before setup, have ch060_owner change its own default privileges for future tables in the disposable database. In separate fresh copies grant ch060_app one of MAINTAIN, REFERENCES, SELECT WITH GRANT OPTION or INSERT WITH GRANT OPTION. Each setup must fail with “Unexpected application privileges”. After the failed psql session closes, verify that to_regnamespace('ch060') is null. The earlier default change survives a setup rollback. Discard each test copy and return to clean defaults for the positive run.
+
 Run [setup](sql/060-fixture.sql) once. The transaction refuses an existing schema. Review object ownership and ACLs afterwards. Never clear a collision by dropping existing data.
 
 ~~~bash

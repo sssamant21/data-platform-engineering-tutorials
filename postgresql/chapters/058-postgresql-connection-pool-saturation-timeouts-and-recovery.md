@@ -66,6 +66,8 @@ A growing queue means arrival rate exceeds effective service rate over the obser
 | `idle_in_transaction_session_timeout` | PostgreSQL | Terminate idle-in-transaction sessions |
 | `transaction_timeout` | PostgreSQL 17+ | Terminate the session if an explicit or implicit transaction runs too long. Prepared transactions are exempt |
 
+In PgBouncer, query_wait_timeout=0 disables the assignment timeout. A queued request may then outlive the caller. Test the client deadline and confirm that abandoned work leaves the queue before retrying.
+
 A five-second request might allocate 500 ms to application checkout, one second to pool assignment, 2.5 seconds to a single statement and one second to cleanup and response. A 300 ms lock timeout fits inside that statement budget. This example assumes warm connections. Deduct any connection setup, extra statements and retries from the remaining request deadline. Enforce the deadline in the application. Independent timers can restart on each attempt.
 
 Keep lock_timeout shorter than an enabled statement_timeout. A transaction_timeout shorter than or equal to statement_timeout or idle_in_transaction_session_timeout takes precedence over the longer or equal setting. Session termination requires a fresh connection. A statement error in an explicit transaction generally requires rollback before reuse.

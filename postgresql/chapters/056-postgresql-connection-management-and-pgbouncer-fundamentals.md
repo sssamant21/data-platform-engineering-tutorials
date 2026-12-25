@@ -81,7 +81,7 @@ This example assumes a local TCP client, matching certificates, a protected auth
 ## 6. Key tuning controls
 
 - `default_pool_size`: default server connections per PgBouncer pool (commonly per database/user combination).
-- `min_pool_size`: prewarm server connections under documented conditions.
+- `min_pool_size`: maintains a minimum up to the pool size only when a forced user is configured for the database or a client is connected to the pool. An empty pool without a forced user can still incur connection setup on first use.
 - `reserve_pool_size` and `reserve_pool_timeout`: controlled burst capacity.
 - `max_client_conn`: accepted client sessions, **not** PostgreSQL server backend cap.
 - `max_db_connections` / `max_user_connections`: optional aggregate limits.

@@ -51,6 +51,7 @@ Use [read-only acceptance inspection SQL](../labs/sql/055-inspect.sql). Review H
 - Test reader SELECT success and INSERT/UPDATE/DELETE failure.
 - Test writer approved DML success and CREATE/DROP failure.
 - Verify application identities cannot read protected mappings, modify policies or grant themselves privilege.
+- Check for unintended delegation on the schema, table and individual columns. The metadata assertions reject grant options on schema USAGE and the application DML privileges, including grants obtained through groups. Inspect other objects and default ACLs separately.
 - Validate default privileges on tables created **after** the grant policy was configured.
 
 Do not use a superuser query as proof of application access. Use independent authenticated connections. Simulating a role in an administrator session cannot validate login, role defaults or connection routing.

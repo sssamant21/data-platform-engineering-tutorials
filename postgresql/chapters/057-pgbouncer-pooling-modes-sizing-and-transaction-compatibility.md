@@ -28,7 +28,7 @@ Transaction pooling **does not split a transaction** across servers; a transacti
 | `SET ROLE` / `SET SESSION AUTHORIZATION` | Session affinity and identity risks | Authenticate with intended role; avoid session-level identity switching |
 | Temporary tables | Persist on a particular backend; next transaction may use another | Use ON COMMIT DROP entirely within one transaction or choose session mode |
 | SQL `PREPARE` / `EXECUTE` | Session-specific state | Use supported protocol prepared statements or session mode |
-| Protocol prepared statements | Named statements require protocol tracking support and a nonzero tracking limit | Verify `max_prepared_statements`, driver and installed version |
+| Protocol prepared statements | Named statements require protocol tracking support and a nonzero tracking limit. This limit counts cached prepared statements per server connection | Verify `max_prepared_statements`, driver and installed version |
 | Session-level advisory locks | Lock remains on original backend | Use transaction-level `pg_advisory_xact_lock` |
 | `LISTEN` and `NOTIFY` | LISTEN needs a stable session. Sending NOTIFY works in transaction mode | Dedicated direct/session connection |
 | Cursors | WITHOUT HOLD works inside a transaction. WITH HOLD needs affinity | Consume before commit or use session mode |

@@ -47,11 +47,13 @@ SELECT datname,usename,application_name,state,count(*) AS sessions
 FROM pg_stat_activity WHERE backend_type='client backend' GROUP BY 1,2,3,4 ORDER BY sessions DESC;
 
 SELECT pid,datname,usename,application_name,state,wait_event_type,wait_event,
-       now()-xact_start AS xact_age
+       clock_timestamp()-xact_start AS xact_age
 FROM pg_stat_activity
 WHERE backend_type='client backend' AND pid<>pg_backend_pid()
   AND xact_start IS NOT NULL ORDER BY xact_start LIMIT 20;
 ```
+
+Use a fresh, short transaction per sample. In a long observer transaction now() remains fixed at transaction start. clock_timestamp() advances, but cached activity data can still be stale until the observer ends its transaction.
 
 Use [Chapter 059 SQL](../labs/sql/059-monitoring.sql) for a repeatable baseline. Some details of other users' sessions require monitoring privileges such as `pg_read_all_stats`; do not grant SUPERUSER to exporters.
 
@@ -140,6 +142,8 @@ The [Chapter 059 lab](../labs/059-postgresql-connection-pool-monitoring-capacity
 **Acceptance:** all three layers observable, capacity denominators correct, alerts distinguish sustained from transient pressure, on-call runbooks actionable and missing telemetry detected.
 
 ## References
+
+- [Transaction and wall-clock timestamps](https://www.postgresql.org/docs/18/functions-datetime.html)
 
 - [PostgreSQL monitoring statistics](https://www.postgresql.org/docs/18/monitoring-stats.html)
 - [PostgreSQL connection settings](https://www.postgresql.org/docs/18/runtime-config-connection.html)
