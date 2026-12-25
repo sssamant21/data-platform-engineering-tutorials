@@ -165,4 +165,4 @@ For a timeout after transmission, preserve the event ID. The broker may have app
 - [Apache Kafka 4.1 · Producer configuration, defaults and timeout constraints](https://kafka.apache.org/41/configuration/producer-configs/)
 - [Apache Kafka 4.1 · Producer monitoring metrics](https://kafka.apache.org/41/operations/monitoring/)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 026, Retries, idempotence and ordering
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 026, Retries, idempotence and ordering](026-retries-idempotence-and-ordering.md)

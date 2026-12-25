@@ -29,7 +29,8 @@
 | [023](023-tiered-storage-and-remote-reads.md) | Written | Kafka 4.1 tiering requirements and lab manifest checked | 1,506 offline classifications and four invalid calls passed | Pending |
 | [024](024-investigate-missing-history.md) | Written | Kafka 4.1 storage and consumer semantics reviewed | Four offline cases and 1,331 checkpoint combinations checked | Pending |
 | [025](025-producer-buffers-batching-and-acknowledgements.md) | Written | Kafka 4.1 producer API, configuration and monitoring reviewed | 2,240 offline batch comparisons passed | Pending |
-| 026–120 | Planned | Pending | Pending | Pending |
+| [026](026-retries-idempotence-and-ordering.md) | Written | Kafka 4.1 producer settings, session scope and batch sequences reviewed | 108 configurations, four traces and 12 CLI cases checked offline | Pending |
+| 027–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -190,4 +191,10 @@
 - Compared the offline readiness model against a separate per-partition grouping calculation on Linux for 64 partition sequences, seven linger settings and five capacities. Checked three command examples, four invalid argument cases and the sample timing arithmetic.
 - The model uses equal-sized slots and expires the earlier batch first on ties. Actual Java client scheduling, broker requests, callback latency, pressure testing, Windows execution and independent review remain pending.
 
-Next planned lesson — 026, Retries, idempotence and ordering.
+## 026 · December 25, 2026
+
+- Reviewed duplicate detection, producer session scope, client retry ordering and configuration conflicts against Kafka 4.1 documentation. The payment incident uses synthetic evidence.
+- Checked the Python model on Linux across 108 configuration combinations, four lost-reply scenarios and 12 command invocations. Verified all five lesson comparisons, the default output and explicit configuration rejection.
+- The worksheet uses fixed traces. Live Java client initialization, broker retry behavior, failure injection, payment reconciliation, Windows execution and independent review remain pending.
+
+Next planned lesson — 027, Consumer polling and offset commits.
