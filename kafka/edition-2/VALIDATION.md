@@ -31,7 +31,8 @@
 | [025](025-producer-buffers-batching-and-acknowledgements.md) | Written | Kafka 4.1 producer API, configuration and monitoring reviewed | 2,240 offline batch comparisons passed | Pending |
 | [026](026-retries-idempotence-and-ordering.md) | Written | Kafka 4.1 producer settings, session scope and batch sequences reviewed | 108 configurations, four traces and 12 CLI cases checked offline | Pending |
 | [027](027-consumer-polling-and-offset-commits.md) | Written | Java consumer API, poll settings and SQLite conflict handling reviewed | 16 restart combinations and four invalid boundaries passed | Pending |
-| 028–120 | Planned | Pending | Pending | Pending |
+| [028](028-group-coordination-and-rebalancing.md) | Written | Kafka 4.1 group protocols, callbacks and CLI reviewed | 24 simulated handoff cases and eight Python CLI calls passed | Pending |
+| 029–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -204,4 +205,10 @@
 - Tested 16 combinations of completed receipts and simulated group commits using temporary SQLite files on Linux, plus four invalid boundaries. Verified the six printed examples and the processing budget calculations.
 - The Java fragment is illustrative and uncompiled. Live Kafka commits, forced process crashes, ownership changes, Windows execution and independent review remain pending.
 
-Next planned lesson — 028, Group coordination and rebalancing.
+## 028 · December 25, 2026
+
+- Reviewed classic and consumer protocols, callback ownership rules, membership timeouts and group inspection against Kafka 4.1 documentation.
+- Checked eight completion subsets under three handoff outcomes on Linux. Verified four printed examples and four invalid invocations. Tested Bash syntax, missing variables and the three inspection command argument lists with a local stand-in.
+- Live Kafka group inspection, protocol negotiation, rebalances, late database completions, Windows testing and independent review remain pending.
+
+Next planned lesson — 029, Transactions and external side effects.

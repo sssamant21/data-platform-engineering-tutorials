@@ -141,4 +141,4 @@ Benchmark the slowest expected batches, including downstream retries and pauses,
 - [Apache Kafka 4.1 · Automatic commits, poll limits and offset reset behavior](https://kafka.apache.org/41/configuration/consumer-configs/)
 - [SQLite · UPSERT and conflict handling](https://www.sqlite.org/lang_upsert.html)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 028, Group coordination and rebalancing
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 028, Group coordination and rebalancing](028-group-coordination-and-rebalancing.md)

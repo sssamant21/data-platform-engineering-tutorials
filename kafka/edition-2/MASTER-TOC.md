@@ -114,7 +114,7 @@ Parts 17–19 are alternative cloud tracks for the final project. Choose one or 
 | 025 | [Producer buffers, batching and acknowledgements](025-producer-buffers-batching-and-acknowledgements.md) | Trace a record from serialization to broker response. |
 | 026 | [Retries, idempotence and ordering](026-retries-idempotence-and-ordering.md) | Separate a transport retry from an application resubmission. |
 | 027 | [Consumer polling and offset commits](027-consumer-polling-and-offset-commits.md) | Mark the crash windows that cause loss or replay. |
-| 028 | Group coordination and rebalancing | Explain an assignment change from consumer logs and protocol settings. |
+| 028 | [Group coordination and rebalancing](028-group-coordination-and-rebalancing.md) | Explain an assignment change from consumer logs and protocol settings. |
 | 029 | Transactions and external side effects | Define the atomic boundary of a Kafka read-process-write transaction. |
 | 030 | **Replay a failed payment workflow** | Reconcile input IDs with an idempotent mock payment ledger after restart. |
 
