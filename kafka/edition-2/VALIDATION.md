@@ -19,7 +19,8 @@
 | [013](013-build-a-disposable-kubernetes-workspace.md) | Written | Workspace sources checked | Bash and simulated checks passed | Pending |
 | [014](014-select-compatible-releases.md) | Written | Release matrix, tagged source and registry checked | Offline checker tests passed | Pending |
 | [015](015-install-the-strimzi-cluster-operator.md) | Written | Strimzi 1.0.1 and Kubernetes references reviewed | 13 simulated cases passed | Pending |
-| 016–120 | Planned | Pending | Pending | Pending |
+| [016](016-bootstrap-a-kraft-cluster.md) | Written | Tagged CRDs and official references checked | Two schemas and 18 simulated cases passed | Pending |
+| 017–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -118,4 +119,10 @@
 - Exercised the actual shell transformations with eight selected upstream YAML fixtures, parsed the rendered objects and tested the Deployment checks with jq. Substituted Git retrieval, prerequisites and Kubernetes responses. All 13 scenarios passed, covering plan, install, verify, missing confirmation, failed prerequisites, source mismatch, existing resources, failed dry run, CRD wait, rollout and an incorrect watch setting.
 - Full checkout, live server validation, installation, image pulls, RBAC behavior, event inspection, Windows execution and independent security review remain pending. Kafka reconciliation requires the Chapter 016 resources.
 
-Next planned lesson — 016, Bootstrap a KRaft cluster.
+## 016 · December 25, 2026
+
+- Compared the single-node design with the Strimzi 1.0.1 example at 833dbbd4fc745678f11ad96ed66571704cd73cd0. Parsed both YAML documents and checked them against the v1 OpenAPI schemas with a Draft 4 validator and a field-name walk. Kubernetes admission and operator logic require live tests.
+- Verified Bash syntax, the 60-minute schedule and manifest checksum. Eighteen fixture-based cases covered plan, create, verify, missing confirmation, failed operator prerequisite, existing resources, failed dry run, edited input, timeout, stale generation, false readiness, wrong metadata version, cluster ID mismatch, missing role, absent Pod, pending claim, incorrect port and unavailable endpoint.
+- No live Docker, kind or kubectl tools were available. Actual image startup, PVC binding, operator reconciliation, Topic Operator health, network access, Windows execution and independent review remain pending. The single-node design offers no failover.
+
+Next planned lesson — 017, Create a topic and exchange keyed events.

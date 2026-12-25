@@ -153,4 +153,4 @@ Record the time, namespace, operator image, rollout status, served versions and 
 
 The exercise uses the tagged release files. Testing so far covers offline transformations and simulated commands. Live installation and security review remain pending.
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 016, Bootstrap a KRaft cluster
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 016, Bootstrap a KRaft cluster](016-bootstrap-a-kraft-cluster.md)
