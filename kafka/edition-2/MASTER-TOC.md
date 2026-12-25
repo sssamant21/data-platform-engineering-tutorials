@@ -96,7 +96,7 @@ Parts 17–19 are alternative cloud tracks for the final project. Choose one or 
 
 | Chapter | Lesson | What you will demonstrate |
 |---|---|---|
-| 019 | Topic design and partition growth | Size a topic and show how expansion can change key placement. |
+| 019 | [Topic design and partition growth](019-topic-design-and-partition-growth.md) | Size a topic and show how expansion can change key placement. |
 | 020 | Replica placement and in-sync replicas | Predict write availability from ISR size, minimum ISR and acknowledgements. |
 | 021 | Log segments, indexes and retention | Explain why a record can outlive its configured retention interval. |
 | 022 | Compaction, tombstones and state reconstruction | Rebuild a customer view from a compacted log example. |

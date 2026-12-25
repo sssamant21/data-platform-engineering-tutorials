@@ -216,4 +216,4 @@ A practical pass requires at least **8/10**, two evidenced runs and no unresolve
 - [Kubernetes · Volume lifecycle and reclaim policies](https://kubernetes.io/docs/concepts/storage/persistent-volumes/)
 - [Apache Kafka · Partition ordering](https://kafka.apache.org/41/getting-started/introduction/)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 019, Topic design and partition growth
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 019, Topic design and partition growth](019-topic-design-and-partition-growth.md)

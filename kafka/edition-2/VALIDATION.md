@@ -22,7 +22,8 @@
 | [016](016-bootstrap-a-kraft-cluster.md) | Written | Tagged CRDs and official references checked | Two schemas and 18 simulated cases passed | Pending |
 | [017](017-create-a-topic-and-exchange-keyed-events.md) | Written | Tagged Kafka CLI and Strimzi schema checked | 20 simulated cases passed | Pending |
 | [018](018-rebuild-the-lab-from-a-clean-environment.md) | Written | Lifecycle, identity, storage and ordering reviewed | 9 simulated inventory cases and 20 event regression cases passed | Pending |
-| 019–120 | Planned | Pending | Pending | Pending |
+| [019](019-topic-design-and-partition-growth.md) | Written | Kafka 4.1 operations and client settings reviewed | 18 offline calculator cases passed | Pending |
+| 020–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -141,4 +142,10 @@
 - Passed nine simulated inventory tests and reran the 20 simulated Chapter 017 event scenarios. The inventory helper is read-only. It cannot establish ownership or identify every external dependency.
 - Live Docker, kind, Strimzi and Kafka execution, teardown, clean rebuild, Windows testing and independent review remain pending.
 
-Next planned lesson — 019, Topic design and partition growth.
+## 019 · December 25, 2026
+
+- Checked expansion, existing record placement, keyed routing assumptions and the latest offset reset hazard against Apache Kafka 4.1 documentation. The four hash fixtures come from Chapter 009.
+- Ran 18 Python calculator cases on Linux covering routing, capacity thresholds, worker limits, hot keys, preserved counts and invalid inputs. Compared the default output with the lesson and checked both alternative runs.
+- The rates are teaching examples. Live expansion, consumer position checks, throughput benchmarking, replay, Windows execution and independent review remain pending.
+
+Next planned lesson — 020, Replica placement and in-sync replicas.
