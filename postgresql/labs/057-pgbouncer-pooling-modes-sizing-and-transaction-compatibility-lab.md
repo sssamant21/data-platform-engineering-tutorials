@@ -53,7 +53,7 @@ Each SQL assertion uses division by zero to stop on an unexpected result. Any SQ
 ## 4. Compare modes and drivers
 
 - **Session control.** Use a separate session alias with two server slots. With A still connected after commit, B must have a different PID. A must retain its PID and start time across transactions. Do not use the transaction-mode move assertion for this control.
-- **Statement control.** On a separate statement alias, test a single autocommit SELECT and verify explicit BEGIN is rejected by the pooler. Distinguish the expected error from authentication or transport failure.
+- **Statement control.** On a separate statement alias, test a single autocommit SELECT and verify explicit BEGIN is rejected by the pooler. Record the successful SELECT first. A client may report only a closed TLS connection after BEGIN. Match the client, alias and timestamp to the PgBouncer log entry rejecting transaction blocks in statement mode. A disconnect alone is inconclusive.
 - **Driver compatibility.** Repeat the reassignment sequence in the actual application driver. Prepare a named protocol query with a bound synthetic value, execute it on the first backend, then reuse the same client handle with a different value on the second. Verify both results, backend change and driver traces. Record max_prepared_statements and automatic prepare thresholds. SQL PREPARE does not exercise protocol tracking.
 - **Application checks.** Exercise tenant isolation after rollback and retry, listener behavior and required session features. Route incompatible operations through an appropriate dedicated mode and retest. The two clients above share a role and cannot prove tenant isolation.
 

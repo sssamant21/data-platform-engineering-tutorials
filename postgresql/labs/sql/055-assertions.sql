@@ -25,6 +25,10 @@ BEGIN
  WHERE n.nspname='ch055' AND c.relname='orders' AND c.relkind='r'
  AND c.relrowsecurity AND c.relforcerowsecurity AND EXISTS
    (SELECT FROM pg_policy p WHERE p.polrelid=c.oid AND p.polpermissive);
+ IF EXISTS (
+   SELECT FROM pg_class c JOIN pg_roles owner_role ON owner_role.oid=c.relowner
+   WHERE c.oid=orders_id AND owner_role.rolcanlogin
+ ) THEN RAISE EXCEPTION 'Expected a NOLOGIN owner for ch055.orders'; END IF;
  FOREACH runtime_name IN ARRAY ARRAY['ch055_a_reader','ch055_a_writer','ch055_b_reader','ch055_b_writer'] LOOP
    SELECT oid INTO STRICT runtime_id FROM pg_roles WHERE rolname=runtime_name AND rolcanlogin;
    IF EXISTS (
