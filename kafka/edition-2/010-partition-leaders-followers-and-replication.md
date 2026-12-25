@@ -210,4 +210,4 @@ If a leader fails, the active KRaft controller coordinates selection of an eligi
 - [Apache Kafka 4.1 · Replication health metrics](https://kafka.apache.org/41/operations/monitoring/)
 - [Apache Kafka 4.1 · Eligible Leader Replicas](https://kafka.apache.org/41/operations/eligible-leader-replicas/)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 011, Consumer groups and independent replay
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 011, Consumer groups and independent replay](011-consumer-groups-and-independent-replay.md)

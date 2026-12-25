@@ -14,7 +14,8 @@
 | [008](008-topics-partitions-and-offsets.md) | Written | Four sources checked | Offline snapshot checks passed | Pending |
 | [009](009-keys-and-partition-selection.md) | Written | Six sources checked | Java and Python routing checks passed | Pending |
 | [010](010-partition-leaders-followers-and-replication.md) | Written | Five sources checked | Offline replication checks passed | Pending |
-| 011–120 | Planned | Pending | Pending | Pending |
+| [011](011-consumer-groups-and-independent-replay.md) | Written | Four sources checked | Offline group and replay checks passed | Pending |
+| 012–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -81,4 +82,10 @@
 - Python 3.12.16 reproduced the expected output and passed ten assertions. All six paper snapshots matched the Python fixtures. Checked the 60-minute section total.
 - The model assumes stable ISR membership, replication factor three, minimum ISR two and acks=all. Live broker failures, election timing, Windows execution and independent review remain unverified.
 
-Next planned lesson — 011, Consumer groups and independent replay.
+## 011 · December 24, 2026
+
+- Reviewed automatic assignment, independent group progress, the classic range assignor, rebalancing and offset reset behavior against four Apache Kafka 4.1 references.
+- Python 3.12.16 reproduced the printed output and passed ten embedded assertions. Checked the five scaling rows, six partition snapshots and worked answers. Across 600 combinations of 1–30 partitions and 1–20 readers, the single-topic model assigned each partition once, balanced counts within one and produced the expected idle count.
+- This is an offline model with consecutive visible offsets. Live coordinator behavior, replay load, Windows execution and independent review remain unverified.
+
+Next planned lesson — 012, Read a Kafka metadata snapshot.
