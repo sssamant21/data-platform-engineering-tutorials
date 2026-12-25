@@ -15,6 +15,7 @@ SELECT coalesce(current_setting('server_version_num')::int / 10000 = 18
  AND NOT has_schema_privilege('app077','CREATE')
  AND NOT has_schema_privilege('public','CREATE')
  AND NOT has_table_privilege('app077.probe','INSERT,UPDATE,DELETE,TRUNCATE')
+ AND NOT has_any_column_privilege('app077.probe','INSERT,UPDATE,REFERENCES')
  AND EXISTS (SELECT FROM app077.probe WHERE id=77), false) AS verified \gset
 \if :verified
 \echo Expected direct TLS session and sample permissions observed

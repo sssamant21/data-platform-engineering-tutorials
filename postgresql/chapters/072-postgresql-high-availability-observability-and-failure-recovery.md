@@ -98,6 +98,8 @@ A lost majority prevents a new etcd-backed election. Distinguish a renewal failu
 | Telemetry stale or missing | Expected series absent or older than the collection budget | High | Check collector health, permissions and independent observations |
 | Replica backlog growing | Sustained gap growth threatens freshness | High | Isolate transport, flush or replay delay |
 
+When `safe_wal_size` is NULL, check `wal_status`, `invalidation_reason` and `max_slot_wal_keep_size`. A lost slot and an unlimited retention setting can both yield NULL. In the latter case, estimate disk headroom independently. With 60 GiB of usable free space above the reserve and sustained net growth of 10 MiB/s, the reserve is about 102 minutes away. Recalculate after changes in generation or cleanup.
+
 Page immediately on suspected dual writers. For performance signals define evaluation, persistence and recovery windows. Test firing and resolved notifications at a lab receiver. Capture the original sample, rule transition, notification receipt and acknowledgment times. Keep a separate heartbeat for the alert pipeline.
 
 Route alerts to named owners with deduplication, inhibition and escalation. Use multiple observations and failure-domain context to avoid paging on idle replication timestamps. Alerts should link directly to runbooks.

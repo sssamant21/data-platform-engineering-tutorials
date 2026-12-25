@@ -104,6 +104,8 @@ Monitor repeated failed logins by role/source, unexpected privilege grants, logi
 | Encrypted backend | Verify client hostname and trust policy on every hop. A server TLS flag cannot prove client verification. |
 | Collector resumes | Compare a bounded source inventory with received events. A healthy heartbeat alone cannot establish completeness. |
 
+For the analyst drift exercise, compare table SELECT with access to any column. A table-level REVOKE also revokes corresponding column grants along that grant path. The analyst may still inherit column access through another role. If either check stays true, keep the gate open and trace the grant through PUBLIC, direct permissions and inherited roles.
+
 Measure detection delay from the first known event to the alert and containment delay from the alert to effective restriction. For an event at 09:00 UTC, alert at 09:02 and verified containment at 09:07, these are two and five minutes respectively. Record restoration and validation separately. Where the initial event is unknown, label the first observed event as a lower bound on duration.
 
 ## 7. Production safety rules
@@ -130,6 +132,8 @@ Use [Chapter 080 execution lab](../labs/080-postgresql-security-operations-incid
 **Runtime validation pending.**
 
 ## References
+
+- <https://www.postgresql.org/docs/18/sql-revoke.html>
 
 - <https://www.postgresql.org/docs/18/auth-pg-hba-conf.html>
 - <https://www.postgresql.org/docs/18/ddl-rowsecurity.html>

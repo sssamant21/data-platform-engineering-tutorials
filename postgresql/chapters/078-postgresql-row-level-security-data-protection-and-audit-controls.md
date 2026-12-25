@@ -34,8 +34,8 @@ SQL privileges determine which operations and columns a role can use. RLS then r
 - Policies are command-specific (`SELECT`, `INSERT`, `UPDATE`, `DELETE`, `ALL`) and may target roles.
 - Permissive policies are OR-combined; restrictive policies are AND-combined, but at least one applicable permissive policy is required.
 - Table owners normally bypass RLS unless `FORCE ROW LEVEL SECURITY` is enabled. Superusers and roles with `BYPASSRLS` bypass it regardless; do not use these as application accounts.
-- Referential-integrity checks and certain internal operations may bypass RLS to preserve database integrity; do not treat RLS as a complete inference-proof isolation boundary.
-- `TRUNCATE` and `REFERENCES` are not controlled by row security; deny these privileges to tenant accounts.
+- Referential integrity checks, including primary key, unique and foreign key checks, bypass RLS to preserve database integrity; do not treat RLS as a complete inference-proof isolation boundary.
+- `TRUNCATE` and `REFERENCES` are not controlled by row security; deny these privileges to tenant accounts. Check REFERENCES at column level as well. A foreign key constraint can reveal whether a value exists outside the visible rows.
 
 ### What a denial looks like
 

@@ -17,6 +17,7 @@ ORDER BY name;
 SELECT extname,extversion FROM pg_extension WHERE extname='pgaudit';
 SELECT rolname, pg_has_role(oid,'ch078_owner','MEMBER') AS owner_member,
  has_table_privilege(oid,'app.tenant_orders','TRUNCATE,REFERENCES') AS broad_rights,
+ has_any_column_privilege(oid,'app.tenant_orders','REFERENCES') AS can_reference,
  has_column_privilege(oid,'app.tenant_orders','secret_note','SELECT,INSERT,UPDATE') AS secret_access,
  has_column_privilege(oid,'app.tenant_orders','order_ref','SELECT') AS permitted_read
 FROM pg_roles WHERE rolname IN ('ch078_tenant_a','ch078_tenant_b') ORDER BY rolname;

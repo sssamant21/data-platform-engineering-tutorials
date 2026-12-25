@@ -98,7 +98,7 @@ Restore a **copy** of a verified backup with WAL into an isolated target. Valida
 
 ### Worked decision
 
-Suppose writes fail at 14:00:00 UTC, promotion finishes at 14:00:30, and sustained read/write service resumes at 14:01:20. The observed interruption is 80 seconds. A 60-second RTO is missed even though promotion took 30 seconds. Record time to restored redundancy independently.
+Suppose writes fail at 14:00:00 UTC, promotion finishes at 14:00:30, and sustained read/write service resumes at 14:01:20. The observed interruption is 80 seconds. If the last failed probe was at 14:01:15 and the first sustained success was at 14:01:20, service may have returned anywhere in that five-second interval. For a fixed start and a 78-second target, the observations alone cannot establish a pass. Record the conservative upper bound and the sampling interval. A 60-second RTO is missed even though promotion took 30 seconds. Record time to restored redundancy independently.
 
 For a time-based RPO, subtract the proven continuous recovery point from the incident boundary. If complete evidence establishes recovery through 13:59:45 only, the exposure window is 15 seconds. Record the affected IDs separately. Use zero only with proof of complete coverage. If requests 101 and 103 survive but acknowledged request 102 is absent, investigate the gap and withhold acceptance even if 103 is recent. Distinguish approved, explained loss from an unexplained discrepancy.
 

@@ -19,7 +19,7 @@ psql -X "service=lab078_admin" -v expected_id="${LAB_ID:?}" -v confirm=disposabl
 psql -X "service=lab078_admin" -f labs/sql/078-rls-and-audit-inspect.sql
 ~~~
 
-The fixture refuses existing names and commits setup only after checking the NOLOGIN owner under SET LOCAL ROLE. Before FORCE expect two visible rows with RLS inactive for the owner. After FORCE expect zero with RLS active. The administrator can still verify one seed per tenant. Neither tenant may own the table, inherit the owner, bypass RLS or switch into the other tenant. Inspect memberships as in [Chapter 076](076-postgresql-security-architecture-roles-and-privileges-lab.md). Confirm all four policies, both enforcement flags and the effective column grants.
+The fixture refuses existing names and commits setup only after checking the NOLOGIN owner under SET LOCAL ROLE. Before FORCE expect two visible rows with RLS inactive for the owner. After FORCE expect zero with RLS active. The administrator can still verify one seed per tenant. Neither tenant may own the table, inherit the owner, bypass RLS or switch into the other tenant. Require both broad_rights and can_reference to be false for each tenant. Inspect memberships as in [Chapter 076](076-postgresql-security-architecture-roles-and-privileges-lab.md). Confirm all four policies, both enforcement flags and the effective column grants.
 
 Use temporary credentials or certificate mappings as described in [Chapter 077](077-postgresql-authentication-pg-hba-conf-tls-and-connection-security-lab.md). The fixture stores no passwords.
 

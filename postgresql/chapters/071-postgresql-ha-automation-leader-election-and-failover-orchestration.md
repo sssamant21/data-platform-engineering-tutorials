@@ -56,6 +56,8 @@ Patroni agents coordinate leader state via DCS and manage PostgreSQL start, stop
 
 Define RPO, RTO, failover eligibility, maximum lag, synchronous mode, DCS availability, fencing mechanism, failover cooldown and operational approvals before deploying automation. Patroni supports options such as `maximum_lag_on_failover`, `synchronous_mode`, `synchronous_mode_strict` and `watchdog`; exact settings and safety depend on installed Patroni version. Do not blindly copy a sample configuration to production.
 
+If a backend stops waiting for synchronous replication after local commit, other sessions may already see the change. A promotion can still lose it. Reconcile these requests separately even in strict mode.
+
 A strict synchronous policy can block writes when no eligible synchronous replica exists. A non-strict policy may favor availability with data-loss exposure. Document this tradeoff with application owners.
 
 ### Lease timing and candidate eligibility
@@ -66,7 +68,7 @@ In asynchronous mode, maximum_lag_on_failover is a byte threshold against a samp
 
 ### Coordination failure and enforcement
 
-With failsafe_mode disabled, failure to renew the lock beyond the retry budget normally causes the primary to demote. A stalled agent may be unable to stop PostgreSQL. In watchdog required mode a candidate that cannot activate its watchdog must refuse leadership. Verify actual reset timing and restart isolation independently. A configured device alone proves neither.
+With failsafe_mode disabled, failure to renew the lock beyond the retry budget normally causes the primary to demote. A stalled agent may be unable to stop PostgreSQL. In watchdog required mode a candidate that cannot activate its watchdog must refuse leadership. Verify actual reset timing and restart isolation independently. A configured device alone proves neither. For example, a 30-second TTL with a five-second safety margin gives a 25-second watchdog timeout. Subtract a 10-second loop interval and 10 seconds of retries. Only five seconds remain for disconnecting clients under those timing assumptions. Capture actual reset and lease timestamps, including any delay between lock renewal and feeding the device.
 
 With failsafe_mode enabled, a qualifying DCS communication failure can allow the **existing** primary to continue only if all other members recorded in the failsafe topology acknowledge it through Patroni REST. A conflicting lock value or version cannot be overridden this way. A missing acknowledgment requires demotion. This exception grants no authority to elect a replacement without the DCS. Distinguish a primary isolated from etcd but still connected to its peers from one isolated from both.
 
@@ -133,6 +135,8 @@ Monitor leader changes, DCS health/quorum, lease renewal failures, watchdog/fenc
 Use the [Chapter 071 lab](../labs/071-postgresql-ha-automation-leader-election-and-failover-orchestration-lab.md), [inspection SQL](../labs/sql/071-ha-automation-inspect.sql) and [HA acceptance scorecard](../labs/acceptance/071-ha-automation-scorecard.csv). **An untested fencing or quorum gate is NOT VERIFIED, not PASS.** Runtime validation pending.
 
 ## References
+
+- <https://etcd.io/docs/v3.6/learning/api/>
 
 - <https://www.postgresql.org/docs/18/warm-standby-failover.html>
 - <https://www.postgresql.org/docs/18/app-pgrewind.html>

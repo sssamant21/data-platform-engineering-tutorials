@@ -103,6 +103,8 @@ SELECT has_table_privilege('ch076_app_login','app.orders','SELECT');
 SELECT has_table_privilege('ch076_analyst_login','app.orders','INSERT');
 ```
 
+A table privilege check alone misses column-only grants. Use `has_any_column_privilege` to detect whether even one column is available, then `has_column_privilege` to locate it. A comma-separated privilege list tests whether **any** listed right is present. Check each required right separately when all must be present.
+
 Test with real nonprivileged logins. Ownership conveys authority to alter and drop objects and to regrant privileges. An owner can revoke its own ordinary data privileges. Superusers bypass normal permission checks. Effective table privileges alone cannot prove row visibility under row-level security.
 
 ## 10. Operational security runbook

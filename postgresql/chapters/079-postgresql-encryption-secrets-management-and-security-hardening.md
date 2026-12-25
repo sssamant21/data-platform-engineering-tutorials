@@ -52,7 +52,7 @@ Encrypt backup artifacts and copied WAL, including cross-region copies. Restrict
 
 Key rotation can change which key protects new writes while older artifacts still depend on previous material. Check the storage provider's exact rewrap or re-encryption behavior. Before retiring a key, map every retained backup, snapshot and archived WAL segment to a recoverable key reference. Restore samples from both sides of the rotation. Never disable a live key to demonstrate a missing-key scenario.
 
-For supported physical backups with a manifest, use pg_verifybackup against the accessible backup in the appropriate format. Separately start an isolated recovery from a copy, replay through a known post-backup marker and verify application data. Record the identity used for retrieval and decryption. A manifest check cannot establish regional key access or successful startup.
+For supported physical backups with a manifest, use pg_verifybackup against the accessible backup in the appropriate format. PostgreSQL 18 can check a tar backup with `--no-parse-wal`. Record that WAL parsing was skipped. To include WAL parsing, use a properly extracted plain backup with the required WAL and the matching major version of the verification tools. Separately start an isolated recovery from a copy, replay through a known post-backup marker and verify application data. Record the identity used for retrieval and decryption. A manifest check cannot establish regional key access or successful startup.
 
 ## 6. Secrets management
 
@@ -69,6 +69,8 @@ Inventory application pools, replicas, monitoring, migration jobs and backup age
 | Managed rotation | Follow the service's version and activation semantics | Verify the effective login and client refresh directly. |
 
 PostgreSQL keeps one password verifier per login. Changing password_encryption only affects subsequent password assignments. Use the secure interactive procedure in Chapter 077 when rotating manually. Test rejection through a password-authenticated route. Certificate-only or peer authentication cannot establish that a password was retired.
+
+`VALID UNTIL` expires a password. A certificate or other non-password method can still admit the role. Verify every permitted authentication route when retiring a login.
 
 Existing sessions can continue after password replacement or NOLOGIN. Compare pool inventory and backend start times before and after recycling. Match actual workload identities and verify fresh connections. If a secret may be compromised, use a new recovery credential and the incident response plan. Never restore a suspected exposed password.
 
@@ -113,6 +115,8 @@ Use [Chapter 079 lab](../labs/079-postgresql-encryption-secrets-management-and-s
 **PASS requires:** encrypted and identity-verified connections; independently evidenced storage/backup encryption; working secret and TLS rotation; secure privileges; backup decryption/restore; and safe rollback. Mark cloud/OS controls NOT VERIFIED if only SQL was inspected. Runtime validation pending.
 
 ## References
+
+- <https://www.postgresql.org/docs/18/sql-createrole.html>
 
 - <https://www.postgresql.org/docs/18/ssl-tcp.html>
 - <https://www.postgresql.org/docs/18/libpq-ssl.html>

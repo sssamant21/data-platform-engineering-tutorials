@@ -53,7 +53,9 @@ A synchronous standby in another AZ can reduce acknowledged-transaction loss on 
 
 ### Worked example with three zones
 
-A hosts the primary. B and C each host one direct standby. All three zones have one etcd voter. Assume logged writes, fsync on, durable storage, synchronous_commit=on and no policy change during the outage. The examples describe effective PostgreSQL settings. Let the HA manager own any changes.
+A hosts the primary. B and C each host one direct standby. All three zones have one etcd voter. Assume logged writes, fsync on, durable storage, synchronous_commit=on and no policy change during the outage. Give B and C distinct replication application names. PostgreSQL does not enforce uniqueness. Match each connection to its actual node and zone before counting it toward a zone-loss guarantee. Two acknowledgments from one zone leave a shared failure risk.
+
+The examples describe effective PostgreSQL settings. Let the HA manager own any changes.
 
 | Loss | Surviving voters | ANY 1 (b, c) | ANY 2 (b, c) |
 |---|---|---|---|
@@ -125,7 +127,7 @@ Use [Chapter 073 lab](../labs/073-postgresql-multi-zone-high-availability-and-di
 
 - Failure domains and shared dependencies inventoried.
 - Loss of one simulated AZ retains quorum, when architecture claims it should.
-- Old primary fenced before any new writer accepts traffic.
+- Verify exclusion of the former primary and its restart paths before replacement promotion.
 - At most one authoritative writer throughout. Zero writers is safe during uncertainty. Restored service requires exactly one.
 - In-region HA RPO/RTO measured; cross-region DR RPO/RTO measured separately.
 - Regional backup/PITR and credentials independently recoverable.

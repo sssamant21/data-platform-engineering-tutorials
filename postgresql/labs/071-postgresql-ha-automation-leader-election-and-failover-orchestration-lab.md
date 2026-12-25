@@ -16,10 +16,13 @@ From the postgresql tutorial directory use the installed clients with protected 
 patronictl -c "${CONFIG:?}" list "${SCOPE:?}"
 patronictl -c "$CONFIG" show-config "$SCOPE"
 etcdctl --endpoints="${ENDPOINTS:?}" --write-out=table endpoint status
+etcdctl --endpoints="$ENDPOINTS" --write-out=json endpoint status
 etcdctl --endpoints="$ENDPOINTS" endpoint health
 psql -X "service=${NODE_SERVICE:?}" -f labs/sql/071-ha-automation-inspect.sql
 curl --silent --show-error --max-time 3 --output /dev/null --write-out '%{http_code}\n' "${PRIMARY_CHECK:?}"
 ~~~
+
+Read the cluster and member IDs from each JSON response header. Preserve 64-bit integers when comparing them with inventory. Normalize hexadecimal and decimal representations before declaring a mismatch. Stop on an unexpected cluster ID.
 
 Record versions, member IDs, etcd cluster ID, voter and learner roles, successful quorum operations, Patroni leader and lock revision, timeline ancestry, synchronous mode, maximum lag, check_timeline, nofailover, primary_start_timeout, failsafe_mode, peer membership and watchdog activation on every candidate. Keep credentials and raw configuration private. An endpoint status response alone does not prove a majority can commit. An etcd Raft term is separate from a Patroni lock revision.
 
