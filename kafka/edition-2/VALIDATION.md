@@ -36,7 +36,8 @@
 | [030](030-replay-a-failed-payment-workflow.md) | Written | Kafka recovery and SQLite duplicate handling reviewed | 13 offline command cases passed | Pending |
 | [031](031-controller-roles-and-quorum-membership.md) | Written | Kafka 4.1 KRaft roles, membership and discovery reviewed | 1,032 offline voter scenarios passed | Pending |
 | [032](032-metadata-records-snapshots-and-epochs.md) | Written | Kafka 4.1 snapshot operations, KIP-630 and KIP-595 reviewed | Six replay boundaries and 60 fault placements passed | Pending |
-| 033–120 | Planned | Pending | Pending | Pending |
+| [033](033-quorum-elections-and-majority-loss.md) | Written | Kafka 4.1 quorum rules, KIP-595 and outage behavior reviewed | 5,312 offline connectivity cases passed | Pending |
+| 034–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -239,4 +240,10 @@
 - Tested six replay boundaries and 60 fault placements on synthetic records under Linux. Verified example output, invalid ranges and the inspection command arguments with local stand-ins.
 - Live snapshot decoding, controller catch-up, quorum recovery, Windows execution and independent review remain pending.
 
-Next planned lesson — 033, Quorum elections and majority loss.
+## 033 · December 25, 2026
+
+- Reviewed election voting, leader isolation and the distinction between metadata changes and existing partition traffic. The incident is synthetic.
+- Tested 5,312 labeled connectivity scenarios for three and five voters on Linux, plus six malformed inputs. Verified the displayed output and compared one surviving voter with three isolated voters.
+- The worksheet assumes symmetric connectivity groups. Live elections, network faults, ISR changes, actual broker traffic, Windows testing and independent review remain pending.
+
+Next planned lesson — 034, Inspect quorum health.

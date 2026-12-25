@@ -163,4 +163,4 @@ An older snapshot can be normal on a quiet cluster. Check whether new committed 
 - [Apache Kafka KIP-630 · Snapshot identity and follower recovery](https://cwiki.apache.org/confluence/spaces/KAFKA/pages/158864763/KIP-630+Kafka+Raft+Snapshot)
 - [Apache Kafka KIP-595 · Leader epochs and log reconciliation](https://cwiki.apache.org/confluence/spaces/KAFKA/pages/148647470/KIP-595+A+Raft+Protocol+for+the+Metadata+Quorum)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 033, Quorum elections and majority loss
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 033, Quorum elections and majority loss](033-quorum-elections-and-majority-loss.md)
