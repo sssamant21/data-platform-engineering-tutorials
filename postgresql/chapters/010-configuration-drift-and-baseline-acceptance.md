@@ -67,10 +67,11 @@ The CSV contains exactly 12 requested rows via a left join, including a visibili
 Run the capture through the linked lab's verified SQL session helper. The lab defines a private, no-overwrite capture function; after its preflight and explicit baseline approval:
 
 ~~~bash
-capture_010 observer observed.csv
-python3 postgresql/scripts/010-compare-baseline.py \
-  "$EVIDENCE_010/approved-observer.csv" "$EVIDENCE_010/observed.csv"
+capture_010 observer observed.csv &&
+  compare_010 observer observed.csv 0
 ~~~
+
+The `&&` prevents a failed capture from falling through to a comparison of a stale file. The lab’s `compare_010` checks capture status and stderr before calling the Python comparator. Its final argument is the expected comparator exit code. Use 0 here for an unchanged baseline. The table below lists the Python program’s codes. The wrapper reports whether the expected outcome occurred.
 
 Reject a failed capture, an error on stderr or inconsistent identity. Preserve the original evidence and never approve a partial file.
 
@@ -106,7 +107,7 @@ The report includes unrestricted counts of pending restarts, configuration/HBA f
 |---|---|---|
 | Same effective value, different source | An override duplicates the desired value | Inspect source file/catalog and decide who owns it |
 | Active value differs from desired file | Higher-precedence layer, no reload or session override | Check startup arguments, auto-conf and fresh-session source |
-| Active value matches; pending_restart is true | A future restart will activate another value | Inspect current file entry and planned restart |
+| Active value matches; pending_restart is true | A file change was detected at reload. Startup can still fail or use an override | Inspect current file entry and planned restart |
 | Observer matches; application differs | Role/database/client/session settings | Reconnect as the actual login and inspect defaults |
 | File entry exists but applied=false | Superseded entry or invalid setting | Read error and ordering; do not delete blindly |
 | File parse errors but server healthy | Running state predates bad persisted contents | Repair files before risking restart |

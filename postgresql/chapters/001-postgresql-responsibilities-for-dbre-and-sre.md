@@ -110,11 +110,15 @@ export PGUSER=YOUR_AUTHORIZED_LAB_ROLE
 export PGCONNECT_TIMEOUT=5
 export PGAPPNAME=chapter001-observer
 
-pg_isready -t 5
-psql -X -v ON_ERROR_STOP=1 -c "SELECT current_database(), session_user, current_user;"
+pg_isready -t 5 || exit $?
+psql -X -w -v ON_ERROR_STOP=1 \
+  -c "SELECT current_database(), session_user, current_user,
+             inet_server_addr(), inet_server_port(), pg_is_in_recovery();" || exit $?
 ~~~
 
 `session_user` normally identifies the role that initiated the session; `current_user` is the effective role used for privilege checks and can change after SET ROLE. Record both; neither replaces the approved endpoint and environment inventory.
+
+Use a noninteractive credential source for these examples. The readiness probe and SQL login have independent outcomes. Stop on failure and compare the successful result with the approved target before running the snapshot. A Unix socket connection returns NULL for the server address and port.
 
 Use a dedicated lab shell and review the entire block before running it. Replace the role and endpoint. When both host and hostaddr are present, libpq uses the address for the network connection. A service profile can supply additional defaults. Use the approved connection procedure if these settings are required. An already provisioned disposable instance is required; these commands do not install a server.
 
@@ -125,7 +129,7 @@ pg_isready reports whether an endpoint accepts connection attempts. Its success 
 Run the companion script from the repository root:
 
 ~~~bash
-psql -X -v ON_ERROR_STOP=1   -f postgresql/scripts/001-first-response-snapshot.sql
+psql -X -w -v ON_ERROR_STOP=1 -f postgresql/scripts/001-first-response-snapshot.sql
 ~~~
 
 | Observation | What it tells you | What it does not prove |
@@ -133,7 +137,7 @@ psql -X -v ON_ERROR_STOP=1   -f postgresql/scripts/001-first-response-snapshot.s
 | pg_is_in_recovery() = true | The instance is in recovery, commonly a physical standby | That replay is current or promotion is safe |
 | pg_is_in_recovery() = false | The instance is not in recovery | That clients reach the intended primary or all writes are allowed |
 | probe_transaction_read_only = on | The diagnostic transaction requested read-only mode | The normal session default or application write permissions |
-| Client backend count | Current direct client sessions on this instance | Active business users or effective pool demand |
+| Client backend count | Direct client sessions per returned group (up to 30 groups) | Active business users or effective pool demand |
 | wait_event_type = Lock | A backend is waiting on a lock-related event | The owner and business impact without further investigation |
 | Recent server start time | The current instance started recently | Why it restarted or whether a failover happened |
 | Current database size | Disk footprint of the connected database | Instance-wide storage consumption, filesystem free space or safe storage headroom |

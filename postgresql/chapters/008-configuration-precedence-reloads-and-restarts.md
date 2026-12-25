@@ -14,7 +14,7 @@ After the lab you should distinguish sources, identify activation context, apply
 
 ## 2. Configuration sources and precedence
 
-For settings that permit these scopes, increasing precedence is broadly:
+For settings that permit these scopes, the first eight rows show increasing source precedence. The final two rows describe SQL assignment lifetimes. Within a transaction, a later `SET` can replace an earlier `SET LOCAL`. A rollback undoes both assignments made in that transaction.
 
 | Layer | Example | Activation/scope |
 |---|---|---|
@@ -111,9 +111,9 @@ SELECT pg_reload_conf();
 
 The reload function signals configuration reload; its true result is not confirmation that every requested value has become effective. Compare `pg_conf_load_time()` and `pg_postmaster_start_time()` with the baseline, inspect both requested and running values, and check logs. A session that was already connected reports when it processed the reload. A new session reports the postmaster’s reload time. Compare effective settings in both sessions before accepting the change. `log_min_duration_statement = 1000` ms logs statements meeting the threshold, potentially including sensitive SQL text; consider additional log volume and privacy. Inspect a fresh session, pg_settings and logs afterward.
 
-ALTER SYSTEM RESET removes that named override. It does not universally restore all sources. A lower-priority file, command-line option or login default may then become effective.
+ALTER SYSTEM RESET removes that named override. It does not universally restore all sources. After activation, a lower-priority file setting can become effective. Higher-priority command-line or login overrides may already have masked the file setting.
 
-Avoid RESET ALL during rollback of a single-setting change: it can remove unrelated configuration. Restore only the layers owned by the change.
+Avoid `ALTER SYSTEM RESET ALL` during rollback of a single-setting change. It removes all parameter entries from `postgresql.auto.conf`, including unrelated overrides. Plain `RESET ALL` resets session parameters and cannot repair that file. Restore only the layers owned by the change.
 
 Declarative operators and managed services can own configuration differently or reject ALTER SYSTEM. Use their supported control path instead of creating drift.
 
@@ -127,7 +127,7 @@ Example on the verified disposable lab; the linked lab checks for existing defau
 ALTER ROLE lab_app IN DATABASE ops_lab SET statement_timeout='9s';
 ~~~
 
-A new matching connection should report 9s. An already connected application backend retains its earlier default unless separately changed.
+A new matching connection should report 9s when the client supplies no overriding statement timeout. The Chapter 005 shell sets one in `PGOPTIONS`. Use the Chapter 008 guarded app connection, which does not set that timeout. An already connected application backend retains its earlier default unless separately changed.
 
 Within that new session:
 

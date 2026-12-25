@@ -125,17 +125,19 @@ These are hypotheses. A wait sampled once does not prove causality. Avoid resett
 
 ## 8. Commands and bounded collection
 
+Reuse Chapter 001's verified connection environment, including its endpoint, database, role and protected password file. With no explicit target, psql can connect using local defaults. Stop if the target has changed.
+
 Run [the architecture snapshot](../scripts/002-architecture-snapshot.sql):
 
 ~~~bash
-psql -X -v ON_ERROR_STOP=1   -f postgresql/scripts/002-architecture-snapshot.sql
+PGCONNECT_TIMEOUT=5 psql -X -w -v ON_ERROR_STOP=1 -f postgresql/scripts/002-architecture-snapshot.sql
 ~~~
 
 Use an approved observer with CONNECT and suitable monitoring privileges; pg_monitor is broad monitoring access, not a blanket application-data read grant. Restricted settings may be omitted or have hidden fields. Record missing information or permission errors, and have an authorized administrator collect the missing portion if required.
 
 Expected output includes instance identity (session and effective role), backend groups, settings with units, current-database counters, WAL counters and checkpoint counters. For auxiliary processes, activity state can be inapplicable; for other sessions, it may be hidden. Treat the `unknown` group accordingly.
 
-Use a fresh psql process for each snapshot. The script starts a read-only transaction and applies local timeout caps, retaining stricter positive limits. WAL and checkpoint statistics are cumulative. Read them with stats_reset and elapsed time. A high lifetime count is not automatically an incident. In PostgreSQL 18, `num_timed` and `num_requested` include skipped checkpoints; use `num_done` for completed checkpoints. Inspect `restartpoints_done` separately on a standby. Checkpoint/restartpoint write and sync counters are cumulative time in milliseconds, not per-operation latency. Compare deltas over matching observation windows and verify `stats_reset` has not changed. Live statistics can lag updates, and observations inside a long transaction can reuse snapshots. Use fresh autocommit queries.
+Use a fresh psql process for each snapshot. The script starts a read-only transaction and applies local timeout caps, retaining stricter positive limits. WAL and checkpoint statistics are cumulative. Read them with stats_reset and elapsed time. A high lifetime count is not automatically an incident. In PostgreSQL 18, `num_timed` and `num_requested` include skipped checkpoints; use `num_done` for completed checkpoints. Inspect `restartpoints_done` separately on a standby. Checkpoint/restartpoint write and sync counters are cumulative time in milliseconds, not per-operation latency. Compare deltas over matching observation windows and verify `stats_reset` has not changed. Live statistics can lag updates, and observations inside a long transaction can reuse snapshots. For a second sample, rerun the script in a fresh session after a measured interval. For ad hoc sampling, use separate autocommit queries.
 
 PostgreSQL 18 exposes pg_stat_checkpointer separately; it was introduced in PostgreSQL 17, and the PostgreSQL 18 view includes num_done and slru_written. Older major versions have different view layouts. The included snapshot is specifically for PostgreSQL 18. Managed services may restrict settings, host access or available extensions. Use the deployed version's documentation when applying this model to production.
 
@@ -165,5 +167,6 @@ Pass the linked lab by identifying backend behavior, memory settings and logical
 - [Monitoring and statistics](https://www.postgresql.org/docs/18/monitoring-stats.html)
 - [PostgreSQL 18 WAL and object-size functions](https://www.postgresql.org/docs/18/functions-admin.html)
 - [PostgreSQL 18 · `ON_ERROR_STOP`](https://www.postgresql.org/docs/18/app-psql.html)
+- [PostgreSQL 17 checkpoint statistics](https://www.postgresql.org/docs/17/monitoring-stats.html)
 
 [Previous · 001](001-postgresql-responsibilities-for-dbre-and-sre.md) · [Course index](../README.md) · [Lab 002](../labs/002-postgresql-architecture-inspection-lab.md) · [Next · 003 — Linux, Networking and Storage Prerequisites](003-linux-networking-and-storage-prerequisites.md)

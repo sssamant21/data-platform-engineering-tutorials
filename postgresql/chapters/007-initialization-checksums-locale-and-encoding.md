@@ -47,7 +47,7 @@ Run initialization as the intended non-root OS account. Reject an existing nonem
 Example only, after the linked lab's private-target and non-root/version prechecks. Do not paste this command against an existing directory:
 
 ~~~bash
-initdb -D "$PG_INIT_LAB_ROOT/data" \
+initdb -D "${PG_INIT_LAB_ROOT:?Use the verified private lab root}/data" \
   -U init_lab_admin --pwprompt \
   --auth-local=scram-sha-256 --auth-host=scram-sha-256 \
   --encoding=UTF8 --locale-provider=libc --locale=C \
@@ -68,10 +68,10 @@ Inspect a running instance:
 SHOW data_checksums;
 ~~~
 
-For an offline check:
+For an offline check, repeat the linked lab’s identity and offline-state checks first. The shell guard prevents an unset or empty root from silently selecting `/data`. It cannot validate a nonempty path.
 
 ~~~bash
-pg_checksums --check -D "$PG_INIT_LAB_ROOT/data"
+pg_checksums --check -D "${PG_INIT_LAB_ROOT:?Use the verified private lab root}/data"
 ~~~
 
 The server must be cleanly shut down. Use matching-major tools, inspect `pg_controldata` and verify the canonical data path and offline state; do not trust a missing PID file alone. The linked lab keeps this cluster never-started, separate from the running Chapter 004 primary. Do not start it or run concurrent operations. A scan has I/O cost; scheduling a full check on large production data is a planned operation.
