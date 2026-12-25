@@ -24,6 +24,9 @@ SELECT has_schema_privilege('ch076_app_login','app','USAGE') AS app_schema_usage
 
 SELECT rolname,has_database_privilege(oid,current_database(),'CONNECT') AS can_connect,
  has_database_privilege(oid,current_database(),'TEMP') AS can_temp,
+ has_database_privilege(oid,current_database(),'CREATE') AS database_create,
+ has_database_privilege(oid,current_database(),'CONNECT WITH GRANT OPTION') AS delegate_connect,
+ has_schema_privilege(oid,'app','USAGE') AS app_usage,
  has_schema_privilege(oid,'public','CREATE') AS public_create,
  has_schema_privilege(oid,'app','CREATE') AS app_create,
  pg_has_role(oid,'ch076_owner','SET') AS can_become_owner,

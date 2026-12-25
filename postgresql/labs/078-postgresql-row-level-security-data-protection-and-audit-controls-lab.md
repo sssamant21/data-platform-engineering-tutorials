@@ -36,6 +36,8 @@ do
 done
 ~~~
 
+Check the identity column grants separately. Both tenants may read id but must lack INSERT and UPDATE on that column. A successful insert using a generated identity does not establish that these grants are absent.
+
 Require each login's completion message and zero exit. The script checks one correct seed, inserts a unique own-row probe, updates and deletes it once each, and requires zero rows affected for UPDATE and DELETE targeting the other tenant. Cross-tenant INSERT, reassignment of a visible row and the private column query must each yield 42501. The column query uses LIMIT 0 to avoid returning values even if grants drift. Check the error reasons too. The first two should identify a row security violation and the third a permission denial. An unrelated error is a failed test.
 
 The script uses savepoints for expected failures and rolls back the transaction. Identity values can still advance. Repeat admin inspection to confirm both original seeds remain. Do not use rolled-back writes as proof of durable audit history.

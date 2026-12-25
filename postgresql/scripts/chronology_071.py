@@ -4,7 +4,7 @@ import sys
 
 
 def assess(stream):
-    reader = csv.reader(stream)
+    reader = csv.reader(stream, strict=True)
     if next(reader, None) != ['run', 'event', 'node', 'earliest_ms', 'latest_ms']:
         raise ValueError("Unexpected header")
     required = {'excluded', 'authority', 'promoted', 'routed'}
@@ -38,7 +38,12 @@ def assess(stream):
 
 
 if __name__ == '__main__':
-    with open(sys.argv[1], newline='') as stream:
-        result = assess(stream)
+    if len(sys.argv) != 2:
+        sys.exit('Usage: chronology_071.py events.csv')
+    try:
+        with open(sys.argv[1], newline='', encoding='utf-8-sig') as stream:
+            result = assess(stream)
+    except (OSError, ValueError, csv.Error):
+        sys.exit('Invalid chronology file, event identities or time bounds')
     print(result)
     sys.exit(0 if result == 'ORDERED' else 1)
