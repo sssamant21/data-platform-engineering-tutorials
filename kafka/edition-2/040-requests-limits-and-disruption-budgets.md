@@ -163,4 +163,4 @@ After an approved move, verify the replacement’s PVC identity, placement, read
 - [Kubernetes · Voluntary disruptions and eviction behavior](https://kubernetes.io/docs/concepts/workloads/pods/disruptions/)
 - [Kubernetes · Configuring a PodDisruptionBudget](https://kubernetes.io/docs/tasks/run-application/configure-pdb/)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 041, Scaling and partition reassignment
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 041, Scaling and partition reassignment](041-scaling-and-partition-reassignment.md)

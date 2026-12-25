@@ -44,7 +44,8 @@
 | [038](038-node-pools-scheduling-and-rack-awareness.md) | Written | Strimzi rack and scheduling fields, worker and ISR mapping reviewed | 216 offline combinations and six invalid inputs passed | Pending |
 | [039](039-persistent-volumes-and-reclaim-policies.md) | Written | Strimzi claim handling and Kubernetes reclaim rules reviewed | 15 simulated inspection cases passed | Pending |
 | [040](040-requests-limits-and-disruption-budgets.md) | Written | Strimzi 1.0.1 PDB generation, Drain Cleaner and Kubernetes scheduling reviewed | 864 combinations and six invalid inputs passed | Pending |
-| 041–120 | Planned | Pending | Pending | Pending |
+| [041](041-scaling-and-partition-reassignment.md) | Written | Strimzi 1.0.1 broker scaling, Cruise Control and Kafka 4.1 reassignment reviewed | 480 offline budget combinations and ten invalid inputs passed | Pending |
+| 042–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -295,4 +296,10 @@
 - Tested 864 combinations and six invalid inputs on Linux. Verified the combined worksheet output against the lesson and all five individual trials.
 - No live eviction, node drain, webhook, scheduling, Kafka recovery, Windows execution or independent review was performed.
 
-Next planned lesson — 041, Scaling and partition reassignment.
+## 041 · December 25, 2026
+
+- Reviewed dedicated broker pool scaling, automatic and manual Cruise Control workflows, replica placement and Kafka reassignment operations. The movement proposal and rates are illustrative.
+- Checked 480 rate, growth, disk and window combinations against exact arithmetic on Linux. Verified five invalid assignments, five invalid command arguments and four worked examples.
+- No cluster changes were made. Live scaling, Cruise Control proposals, reassignment throughput, Windows execution and independent review remain pending.
+
+Next planned lesson — 042, Review a maintenance window.
