@@ -162,4 +162,4 @@ Before revisiting the ticket, repeat the identity and membership check, verify t
 - [Apache Kafka 4.1 · KRaft roles, membership versions and quorum inspection](https://kafka.apache.org/41/operations/kraft/)
 - [Apache Kafka 4.1 · Broker and controller configuration](https://kafka.apache.org/41/configuration/broker-configs/)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 032, Metadata records, snapshots and epochs
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 032, Metadata records, snapshots and epochs](032-metadata-records-snapshots-and-epochs.md)

@@ -35,7 +35,8 @@
 | [029](029-transactions-and-external-side-effects.md) | Written | Kafka 4.1 transaction API, visibility and recovery reviewed | 128 SQLite checkpoints across 32 sequences passed | Pending |
 | [030](030-replay-a-failed-payment-workflow.md) | Written | Kafka recovery and SQLite duplicate handling reviewed | 13 offline command cases passed | Pending |
 | [031](031-controller-roles-and-quorum-membership.md) | Written | Kafka 4.1 KRaft roles, membership and discovery reviewed | 1,032 offline voter scenarios passed | Pending |
-| 032–120 | Planned | Pending | Pending | Pending |
+| [032](032-metadata-records-snapshots-and-epochs.md) | Written | Kafka 4.1 snapshot operations, KIP-630 and KIP-595 reviewed | Six replay boundaries and 60 fault placements passed | Pending |
+| 033–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -232,4 +233,10 @@
 - Tested 1,032 offline voter scenarios for one through five voters on Linux. Verified five printed cases, invalid inputs and the two inspection command argument lists using local stand-ins.
 - Live Kafka CLI execution, voter connectivity, controller failover, Windows testing and independent review remain pending.
 
-Next planned lesson — 032, Metadata records, snapshots and epochs.
+## 032 · December 25, 2026
+
+- Reviewed metadata snapshot boundaries, recovery paths, leadership epochs and inspection tools against Kafka 4.1 documentation and the Kafka design proposals.
+- Tested six replay boundaries and 60 fault placements on synthetic records under Linux. Verified example output, invalid ranges and the inspection command arguments with local stand-ins.
+- Live snapshot decoding, controller catch-up, quorum recovery, Windows execution and independent review remain pending.
+
+Next planned lesson — 033, Quorum elections and majority loss.
