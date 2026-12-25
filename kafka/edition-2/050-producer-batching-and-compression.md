@@ -160,4 +160,4 @@ The course uses Kafka 4.1.2. The Python gzip lab ran locally on Linux. The Kafka
 - [Apache Kafka 4.1 · Topic compression and batch limits](https://kafka.apache.org/41/configuration/topic-configs/)
 - [Python · gzip compression and decompression](https://docs.python.org/3/library/gzip.html)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 051, Consumer fetch tuning and parallelism
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 051, Consumer fetch tuning and parallelism](051-consumer-fetch-tuning-and-parallelism.md)

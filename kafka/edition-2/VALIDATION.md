@@ -54,7 +54,8 @@
 | [048](048-rotate-a-client-identity.md) | Written | Kafka SCRAM, reauthentication, ACL matching and Strimzi user management reviewed | 87 ledger cases and 81 scenario combinations passed | Pending |
 | [049](049-workload-profiles-and-benchmark-design.md) | Written | Kafka producer settings, monitoring, ISR and sampling reviewed | 500 percentile, 100 payload, three threshold and seven invalid cases passed | Pending |
 | [050](050-producer-batching-and-compression.md) | Written | Kafka producer settings, metrics, topic compression and Python gzip reviewed | Four local compression cases and 504 block round trips passed | Pending |
-| 051–120 | Planned | Pending | Pending | Pending |
+| [051](051-consumer-fetch-tuning-and-parallelism.md) | Written | Kafka consumer fetch settings, lag metrics, group membership and offset handling reviewed | 500 simulated cases, eight invalid inputs and two capacity boundaries passed | Pending |
+| 052–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -360,4 +361,9 @@
 - Ran the synthetic Python gzip exercise on Linux with Python 3.12.16. Checked two payload distributions of identical sizes, 1,200 JSON values, 48 partition and size combinations, and 504 gzip block round trips per run.
 - Verified fill times, network and CPU calculations. The Kafka comparison uses fictional results. Live benchmarking, rollback, Windows execution and independent review remain pending.
 
-Next planned lesson — 051, Consumer fetch tuning and parallelism.
+## 051 · December 25, 2026
+
+- Checked the fixed-assignment model against 500 simulated scenarios on Linux, eight invalid inputs and two capacity boundaries. Verified the printed results and slower-handler exercise.
+- Live Kafka fetch tuning, rebalances, downstream completion, rollback, Windows execution and independent review remain pending.
+
+Next planned lesson — 052, Broker CPU, JVM, network and disk.
