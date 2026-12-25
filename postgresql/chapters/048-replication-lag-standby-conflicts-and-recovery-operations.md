@@ -24,7 +24,7 @@ These positions are sampled and reported asynchronously. Sender feedback can tra
 
 ```sql
 WITH sample AS MATERIALIZED (SELECT pg_current_wal_lsn() AS pos)
-SELECT pid,application_name,state,sync_state,
+SELECT pid,application_name,state,sync_state,reply_time,pos AS primary_write_lsn,
        sent_lsn,write_lsn,flush_lsn,replay_lsn,
        pg_wal_lsn_diff(pos,sent_lsn) AS unsent_bytes,
        pg_wal_lsn_diff(sent_lsn,write_lsn) AS send_write_bytes,
@@ -44,23 +44,27 @@ The interval fields measure how long recent WAL took to reach each stage and for
 
 ```sql
 -- Recovery includes PITR. A false result alone cannot prove writer authority.
-SELECT pg_is_in_recovery() AS in_recovery,
-       pg_last_wal_receive_lsn() AS received_lsn,
-       pg_last_wal_replay_lsn() AS replayed_lsn,
-       pg_wal_lsn_diff(pg_last_wal_receive_lsn(),pg_last_wal_replay_lsn())
-          AS received_not_replayed_bytes,
-       pg_last_xact_replay_timestamp() AS last_replayed_xact_time;
+WITH sample AS MATERIALIZED (
+  SELECT pg_is_in_recovery() AS in_recovery,
+         pg_last_wal_receive_lsn() AS received_lsn,
+         pg_last_wal_replay_lsn() AS replayed_lsn
+)
+SELECT in_recovery, received_lsn, replayed_lsn,
+       pg_wal_lsn_diff(received_lsn,replayed_lsn) AS receive_minus_replay_bytes,
+       pg_last_xact_replay_timestamp() AS last_replayed_xact_time
+FROM sample;
 
 SELECT status,receive_start_lsn,written_lsn,flushed_lsn,
        latest_end_lsn,latest_end_time,slot_name,sender_host,sender_port
 FROM pg_stat_wal_receiver;
 
-SELECT datname,confl_tablespace,confl_lock,confl_snapshot,
+SELECT c.datid, c.datname, d.stats_reset, confl_tablespace,confl_lock,confl_snapshot,
        confl_bufferpin,confl_deadlock,confl_active_logicalslot
-FROM pg_stat_database_conflicts;
+FROM pg_stat_database_conflicts c
+JOIN pg_stat_database d ON d.datid=c.datid;
 ```
 
-The [standby query](../labs/sql/048-standby.sql) checks recovery state, pause state and receiver activity without exporting SQL text. pg_last_wal_receive_lsn reports the most recent WAL received and synced through streaming. If streaming never started it can be null. It can remain unchanged while replay continues from the archive. A negative receive-minus-replay value calls for checking the WAL source and sample timing. Do not interpret it as a negative backlog.
+The [standby query](../labs/sql/048-standby.sql) checks recovery state, pause state and receiver activity without exporting SQL text. pg_last_wal_receive_lsn reports the most recent WAL received and synced through streaming. If streaming never started it can be null. It can remain unchanged while replay continues from the archive. The query reuses the displayed positions for subtraction. Receipt and replay are still sampled separately. A negative receive-minus-replay value calls for checking the WAL source and sample timing. Do not interpret it as a negative backlog.
 
 pg_last_xact_replay_timestamp records when the last replayed commit **or abort** record was generated on the primary. Quiet periods and clock differences can make its age misleading. If the receiver is absent, investigate archive recovery, connectivity and upstream configuration. Check pg_get_wal_replay_pause_state before assuming slow apply. Never resume a paused recovery without establishing whether it is an intentional recovery target.
 

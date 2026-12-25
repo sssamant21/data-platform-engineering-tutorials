@@ -26,7 +26,7 @@ A critical service requires HA for infrastructure failures and PITR for operator
 
 | Requirement | Illustrative target | Pass evidence |
 |---|---|---|
-| Availability | At most one writer during transition | Fencing proof, topology and routing checks |
+| Single-writer safety | At most one writer during transition | Fencing proof, topology and routing checks |
 | HA RPO | <= 5 minutes | Independent ledger compared with the contiguous recovered commits on B |
 | HA RTO | <= 15 minutes | Service disruption through validated reopening |
 | PITR RPO | <= 5 minutes | Independent commit ledger, recovered rows and reconciled exceptions |
@@ -35,7 +35,7 @@ A critical service requires HA for infrastructure failures and PITR for operator
 | Recovery correctness | Critical invariants pass | SQL and application checks |
 | Rejoin | No dual-writer condition | Timeline/rewind or rebuild evidence |
 
-Targets are **examples**, not defaults. Record actual business SLOs, data-loss policy and test measurements. A failover RPO claim cannot be inferred from LSN bytes alone; use committed business transaction evidence.
+Zero writers can satisfy the safety rule while the service is unavailable. Require a committed application-role probe, fresh read and validated routing to establish restored write service. Targets are **examples**, not defaults. Record actual business SLOs, data-loss policy and test measurements. A failover RPO claim cannot be inferred from LSN bytes alone; use committed business transaction evidence.
 
 ### Measure the two objectives separately
 

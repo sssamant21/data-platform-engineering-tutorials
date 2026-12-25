@@ -8,7 +8,7 @@ Diagnose WAL retention caused by physical and logical replication slots; disting
 
 ## 2. How slots work
 
-A replication slot records the WAL and, for logical slots, catalog history needed by a replication consumer. Slots can prevent required WAL from being recycled. A physical slot retains WAL for a physical standby; a logical slot retains WAL and may hold back catalog cleanup until its consumer progresses.
+A replication slot records the WAL and, for logical slots, catalog history needed by a replication consumer. Slots can prevent required WAL from being recycled. A physical slot can retain WAL for a standby and, with standby feedback, hold a cleanup horizon even after disconnect. Inspect xmin alongside restart_lsn. A logical slot retains WAL and may hold back catalog cleanup until its consumer progresses.
 
 A physical consumer streams WAL records. A logical consumer decodes changes for a particular database and output plugin. Logical decoding may still need WAL from the start of a long transaction even after the consumer has acknowledged newer changes. Investigate long transactions and decoding progress when confirmed_flush_lsn moves but restart_lsn stays fixed.
 
@@ -41,7 +41,8 @@ WITH sample AS MATERIALIZED (
   SELECT CASE WHEN pg_is_in_recovery() THEN pg_last_wal_replay_lsn()
               ELSE pg_current_wal_lsn() END AS reference_lsn
 )
-SELECT slot_name, slot_type, temporary, active, active_pid,
+SELECT slot_name, slot_type, database, temporary, active, active_pid,
+       xmin, catalog_xmin,
        restart_lsn, confirmed_flush_lsn, wal_status, safe_wal_size,
        inactive_since, invalidation_reason, failover, synced,
        reference_lsn, pg_wal_lsn_diff(reference_lsn,restart_lsn) AS distance_bytes
@@ -49,7 +50,7 @@ FROM pg_replication_slots CROSS JOIN sample
 ORDER BY slot_name;
 ```
 
-On a primary this measures distance from the WAL write position. The standby uses replay position, which can lag received WAL. Missing positions yield unknown distances. If two slots span the latest 8 GiB and 5 GiB on the same branch, their ranges overlap. Adding them would double-count 5 GiB. Measure actual filesystem use and check other retention causes, including archive backlog, checkpoints and wal_keep_size.
+On a primary this measures distance from the WAL write position. The standby uses replay position, which can lag received WAL. Missing positions yield unknown distances. A physical slot created without immediate reservation can show a NULL restart_lsn and a numeric safe_wal_size. Check the reservation and validity first. A positive number alone cannot establish continuity. If two slots span the latest 8 GiB and 5 GiB on the same branch, their ranges overlap. Adding them would double-count 5 GiB. Measure actual filesystem use and check other retention causes, including archive backlog, checkpoints and wal_keep_size.
 
 For a connected standby, match active_pid to the WAL sender PID and compare successive samples. A null lag interval on a quiet, caught-up replica does not imply failure.
 

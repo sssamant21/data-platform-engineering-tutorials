@@ -22,7 +22,7 @@ An online copy spans time. A data page copied early can be older than a related 
 | Recover to a later point | Base backup completed before the target plus uninterrupted WAL and timeline history through it | Replay logs and known transaction markers around the target |
 | Recover an incremental chain | Original full backup and each required incremental in order | Verify inputs, reconstruct with `pg_combinebackup`, verify the synthetic full backup and rehearse recovery |
 
-A PostgreSQL 18 incremental backup requires WAL summaries covering the necessary interval and a previous manifest. Keep the entire dependency chain until a newer recovery path has been tested. The lab takes a full backup only.
+A PostgreSQL 18 incremental backup needs the previous manifest and continuous WAL summaries from the start of the reference backup to the start of the new backup. Enable summarize_wal on the source in advance and size wal_summary_keep_time for the interval between dependent backups. Archived WAL alone does not satisfy the summary requirement. Keep the entire dependency chain until a newer recovery path has been tested. The lab takes a full backup only.
 
 ## 4. Preflight and permissions
 
@@ -64,7 +64,7 @@ The progress view describes active transfers. A row disappearing can mean succes
 | `-X fetch` | At the end over the backup connection | Required segments recycled before collection. Size source retention for peak generation and backup duration |
 | `-X none` | Supplied separately during recovery | Missing archive segments prevent consistency |
 
-The following Bash templates assume a verified local source, two free senders, a free replication slot, a protected password file, no external tablespaces and a private backup filesystem. Use the Chapter 043 runner for the zero-slot lab. Choose one format. Leave out `-R` for an independent recovery copy because it writes standby configuration.
+The following Bash templates assume a verified local source, two free senders, a free replication slot, a protected password file, no external tablespaces and a private backup filesystem. Use the Chapter 043 runner for the zero-slot lab. Choose one format. Leave out `-R` for an independent recovery copy because it writes standby configuration. Still inspect inherited settings and signal files. A source that is itself a standby may already contain standby.signal and upstream connection settings.
 
 ```bash
 set -euo pipefail
@@ -92,7 +92,7 @@ pg_verifybackup "${STAGED_PGDATA:?set the isolated staging directory}"
 
 Plain verification checks the manifest, expected file inventory and recorded checksums. It uses matching-version `pg_waldump` to parse the WAL intervals specified in `WAL-Ranges`. Record each timeline, start LSN and end LSN. WAL beyond these intervals can still be missing or damaged. For example, a backup verified through 10:00 cannot establish that a 10:30 PITR target is reachable if the archive lost a segment at 10:15.
 
-Keep an independently protected copy of the manifest or its digest. If someone can replace both files and manifest, matching checksums alone cannot establish provenance. Preserve external configuration, extension libraries and encryption keys separately.
+Review postgresql.auto.conf, standby.signal and recovery.signal separately. pg_verifybackup ignores changes to those files, so a verification pass can coexist with unsafe startup settings. Keep an independently protected copy of the manifest or its digest. If someone can replace both files and manifest, matching checksums alone cannot establish provenance. Preserve external configuration, extension libraries and encryption keys separately.
 
 ## 7. Restore rehearsal (isolated only)
 
@@ -136,6 +136,7 @@ Alert on backup failures, last successful backup age, manifest verification fail
 - [Continuous archiving](https://www.postgresql.org/docs/18/continuous-archiving.html)
 - [Manifest fields](https://www.postgresql.org/docs/18/backup-manifest-toplevel.html)
 - [Required WAL ranges](https://www.postgresql.org/docs/18/backup-manifest-wal-ranges.html)
+- [WAL summary settings](https://www.postgresql.org/docs/18/runtime-config-wal.html#RUNTIME-CONFIG-WAL-SUMMARIZATION)
 - [Combining incremental backups](https://www.postgresql.org/docs/18/app-pgcombinebackup.html)
 - [Backup progress](https://www.postgresql.org/docs/18/progress-reporting.html)
 - [Backup manifest file format](https://www.postgresql.org/docs/18/backup-manifest-format.html)

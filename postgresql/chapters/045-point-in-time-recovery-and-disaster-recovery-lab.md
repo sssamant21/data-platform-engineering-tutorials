@@ -60,7 +60,7 @@ Follow the [hands-on lab](../labs/045-point-in-time-recovery-and-disaster-recove
 
 After successful backup verification, the [fixture](../labs/sql/045-fixture.sql) checks the disposable primary, opens a session-specific guard and creates the synthetic orders. It includes the [marker script](../labs/sql/045-good-marker.sql) and [incident script](../labs/sql/045-incident.sql) in the same session. Keep autocommit enabled so each intended transaction completes separately.
 
-A unique name identifies the WAL record written by pg_create_restore_point after the good marker commits. The incident and the late order commit separately afterward. A WAL switch requests completion of the segment. Wait for durable archive delivery and check the inventory before attempting recovery.
+A unique name identifies the WAL record written by pg_create_restore_point after the good marker commits. The archive inventory uses the segment containing the last byte of the restore-point record, as explained in [Chapter 044](044-wal-archiving-restore-commands-and-pitr-foundations.md). Keep the unmodified end LSN for the pause check. The incident and the late order commit separately afterward. A WAL switch requests completion of the segment. Wait for durable archive delivery and check the inventory before attempting recovery.
 
 ### C. Recover in isolation
 
@@ -76,7 +76,7 @@ recovery_target_timeline = 'current'
 recovery_target_action = 'pause'
 ```
 
-Start the isolated copy. Require logs showing retrieval from the intended archive and a stop at the named point. Confirm actual paused state before collecting [read-only evidence](../labs/sql/045-verify.sql). A pause request can precede the actual stop. Do not call pg_wal_replay_resume at the target because it ends recovery. Never promote in this exercise.
+Start the isolated copy. Require logs showing retrieval from the intended archive and a stop at the named point. A server can accept read-only connections before it reaches the requested point. Connection readiness alone cannot establish that replay stopped at the target. Confirm actual paused state before collecting [read-only evidence](../labs/sql/045-verify.sql). A pause request can precede the actual stop. Do not call pg_wal_replay_resume at the target because it ends recovery. Never promote in this exercise.
 
 ### D. Select the recovery strategy
 

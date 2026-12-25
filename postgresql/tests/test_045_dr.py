@@ -36,6 +36,14 @@ class Drill(unittest.TestCase):
                          recovering=True, state="paused", action="pause", replay_lsn="0/200001",
                          markers={"before":p}, orders=rows)
 
+    def test_restore_point_ends_at_segment_boundary(self):
+        self.src.update(target_lsn="0/200000", segment="000000010000000000000001")
+        self.copy["replay_lsn"] = self.src["target_lsn"]
+        self.assertEqual(self.audit(), 2)
+        api["recovered"](self.src, self.copy)
+        self.src["segment"] = self.segment
+        self.assertRaises(ValueError, self.audit)
+
     def test_non_integer_status(self):
         for phase in ("backup", "verify"):
             for value in (False, 0.0):
