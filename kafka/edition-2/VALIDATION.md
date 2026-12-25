@@ -26,7 +26,8 @@
 | [020](020-replica-placement-and-in-sync-replicas.md) | Written | Kafka 4.1 rack placement, minimum ISR, acknowledgements and ELR reviewed | Offline worksheet and outage matrix checked | Pending |
 | [021](021-log-segments-indexes-and-retention.md) | Written | Kafka 4.1 log, topic and broker documentation reviewed | 956 worksheet checks passed | Pending |
 | [022](022-compaction-tombstones-and-state-reconstruction.md) | Written | Kafka 4.1 compaction and tombstone retention reviewed | 4,096 offline histories and four restore scenarios passed | Pending |
-| 023–120 | Planned | Pending | Pending | Pending |
+| [023](023-tiered-storage-and-remote-reads.md) | Written | Kafka 4.1 tiering requirements and lab manifest checked | 1,506 offline classifications and four invalid calls passed | Pending |
+| 024–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -169,4 +170,10 @@
 - On Linux, compared full and checkpointed replay with expected state for 4,096 four-record histories across two keys and four values including null, empty text and literal null text. Checked four restore scenarios, snapshot isolation, four invalid inputs and the exact printed output.
 - Live broker compaction, serializer behavior, concurrent rebuilds, multi-partition restoration, Windows testing and independent review remain pending.
 
-Next planned lesson — 023, Tiered storage and remote reads.
+## 023 · December 25, 2026
+
+- Reviewed provider requirements, metadata management, retention scope, compacted topic limitations and remote fetch behavior against Kafka 4.1 documentation. The course manifest does not configure tiered storage.
+- Checked positions 0 through 501 in three simulated conditions on Linux, four invalid command lines and the exact output of all three examples. Verified the storage and skipped-position arithmetic.
+- Live uploads, metadata lookups, provider integration, cross-tier reads, failure recovery, Windows execution and independent review remain pending.
+
+Next planned lesson — 024, Investigate missing history.

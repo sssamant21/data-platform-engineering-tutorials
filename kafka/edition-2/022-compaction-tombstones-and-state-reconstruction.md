@@ -135,4 +135,4 @@ A tombstone concerns one keyed log. Separate caches, exports and backups have th
 - [Apache Kafka 4.1 · Log compaction, ordering and delete markers](https://kafka.apache.org/41/design/design/)
 - [Apache Kafka 4.1 · Cleanup policies, cleaner eligibility and delete retention](https://kafka.apache.org/41/configuration/topic-configs/)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 023, Tiered storage and remote reads
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 023, Tiered storage and remote reads](023-tiered-storage-and-remote-reads.md)
