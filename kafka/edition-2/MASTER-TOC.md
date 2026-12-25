@@ -56,7 +56,7 @@ Parts 17–19 are alternative cloud tracks for the final project. Choose one or 
 | 003 | [Requests, queues and replayable logs](003-requests-queues-and-replayable-logs.md) | Choose a transport for checkout, email and analytics and explain the trade-offs. |
 | 004 | [Latency, throughput and backlog](004-latency-throughput-and-backlog.md) | Calculate how long a consumer takes to drain a backlog while new events arrive. |
 | 005 | [Partial failures, time and event ordering](005-partial-failures-time-and-event-ordering.md) | Reconstruct two order histories and explain what remains uncertain after a lost acknowledgement. |
-| 006 | **Design an order event stream** | Submit a paper design with replay requirements and a duplicate-handling rule. |
+| 006 | **[Design an order event stream](006-design-an-order-event-stream.md)** | Submit a paper design with replay requirements and a duplicate-handling rule. |
 
 [Course map](#course-map)
 

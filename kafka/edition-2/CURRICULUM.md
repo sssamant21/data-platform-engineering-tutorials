@@ -76,7 +76,7 @@ Supply three input rows in arrival order.
 | e2 | o42 | paid | 12:01 |
 | e2 | o42 | paid | 12:01 |
 
-Ask learners to select a partition key, identify the retry, sketch two independent consumers and explain what happens after a crash between payment and offset commit. A strong answer keys by order, uses a durable idempotency mechanism at the payment boundary, and shows how replay can rebuild the dashboard without charging again. The expected reconciliation is three arrivals, two distinct events and one payment effect.
+Ask learners to select a partition key, identify the repeated event without assuming its cause, sketch two independent consumers and explain what happens after a crash between payment and offset commit. A strong answer keys by order, uses a durable idempotency mechanism at the payment boundary, and shows how replay can rebuild the dashboard without charging again. Supply a separate provider ledger showing one successful capture. The expected reconciliation is three arrivals, two distinct events and one confirmed payment effect.
 
 ## Lab and version policy
 

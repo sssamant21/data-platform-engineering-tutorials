@@ -9,7 +9,8 @@
 | [003](003-requests-queues-and-replayable-logs.md) | Written | Six sources checked | Offline Python checks passed | Pending |
 | [004](004-latency-throughput-and-backlog.md) | Written | Four sources checked | Offline arithmetic and Python checks passed | Pending |
 | [005](005-partial-failures-time-and-event-ordering.md) | Written | Five sources checked | Offline Python checks passed | Pending |
-| 006–120 | Planned | Pending | Pending | Pending |
+| [006](006-design-an-order-event-stream.md) | Written | Five sources checked | Paper assessment and offline checks | Pending |
+| 007–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -45,4 +46,11 @@
 - All 120 permutations of the five observations yielded the same source histories and one repeated copy. This tests the offline reconstruction algorithm under the stated version contract. Some permutations cannot occur in a single forward partition read.
 - Synthetic fixtures only. Live broker failure, application retries, Windows execution and independent review remain unverified.
 
-Next planned lesson — 006, Design an order event stream.
+## 006 · December 24, 2026
+
+- Reviewed keyed routing, independent groups, committed positions, external effects, retention and retry identity against the five linked sources. The 24-hour provider protection period is a case assumption.
+- Verified the fixture has three positions, two distinct facts and one referenced capture. The supplied provider ledger separately confirms one capture. Checked the next request offset, replay window, section timings and ten-point rubric.
+- A one-second simulation confirmed 54,000 pending at restart, clearance in 180 more seconds and no reduction at equal rates. Re-ran the 34 embedded Python checks in Chapters 002–005 and checked relative navigation across all six lessons.
+- Part 01 has six drafts. No live Kafka, provider, independent review or publication sign-off is claimed.
+
+Next planned lesson — 007, Clusters, brokers and client discovery.

@@ -202,4 +202,4 @@ A useful incident update would be “We found two copies of event a2 and a stale
 - [Apache Kafka 4.1 · Idempotent producer and application resubmission](https://kafka.apache.org/41/javadoc/org/apache/kafka/clients/producer/KafkaProducer.html)
 - [Apache Kafka 4.1 · Producer retries and in-flight requests](https://kafka.apache.org/41/configuration/producer-configs/)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 006, Design an order event stream
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 006, Design an order event stream](006-design-an-order-event-stream.md)
