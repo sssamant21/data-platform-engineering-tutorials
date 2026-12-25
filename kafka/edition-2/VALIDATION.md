@@ -41,7 +41,8 @@
 | [035](035-controller-maintenance-and-membership-changes.md) | Written | Kafka 4.1 restart planning and dynamic membership sequence reviewed | 1,024 offline plan combinations and eight examples passed | Pending |
 | [036](036-diagnose-a-stalled-metadata-change.md) | Written | KRaft, topic visibility and offline partition evidence reviewed | 81 offline evidence combinations and eight CLI calls passed | Pending |
 | [037](037-reconciliation-and-resource-ownership.md) | Written | Strimzi 1.0.1 status, ownership and course manifest reviewed | Nine simulated inspection cases passed | Pending |
-| 038–120 | Planned | Pending | Pending | Pending |
+| [038](038-node-pools-scheduling-and-rack-awareness.md) | Written | Strimzi rack and scheduling fields, worker and ISR mapping reviewed | 216 offline combinations and six invalid inputs passed | Pending |
+| 039–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -274,4 +275,10 @@
 - Verified Bash syntax and exercised jq with nine simulated workspace and kubectl cases on Linux. Checked current, stale, paused and missing status, failed workspace validation, denied access, malformed JSON and empty Pod or PodSet lists. Parsed the example YAML and confirmed the unchanged lab request is 500m.
 - No live operator or cluster was queried. Actual reconciliation, rollout, Windows execution and independent review remain pending.
 
-Next planned lesson — 038, Node pools, scheduling and rack awareness.
+## 038 · December 25, 2026
+
+- Reviewed node pool scheduling and Kafka rack placement against Strimzi 1.0.1, Kubernetes and Apache Kafka 4.1 documentation. Parsed the two illustrative fragments and checked rack and spread settings against the local v1 CRD schemas.
+- Verified 216 zone and ISR combinations, six invalid inputs and four worksheet invocations on Linux. Matched baseline output and checked both proposed changes and the conflicting rack case.
+- No manifests applied. Live admission, scheduling, effective rack discovery, reassignment, zone failure, Windows testing and independent review remain pending.
+
+Next planned lesson — 039, Persistent volumes and reclaim policies.

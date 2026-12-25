@@ -150,4 +150,4 @@ For the lab, use the [Chapter 015 operator checks](015-install-the-strimzi-clust
 - [Kubernetes · Owners and dependents](https://kubernetes.io/docs/concepts/overview/working-with-objects/owners-dependents/)
 - [Kubernetes · Container CPU requests and scheduling](https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 038, Node pools, scheduling and rack awareness
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 038, Node pools, scheduling and rack awareness](038-node-pools-scheduling-and-rack-awareness.md)
