@@ -63,9 +63,26 @@ idle_session_timeout requires special care with pools that expect parked connect
 
 Use SET LOCAL inside an explicit transaction for a bounded operation; its setting ends with that transaction. Session SET applies to that connection and can be rolled back if issued within a transaction. A pool must reset session state correctly.
 
-For an approved production role and database, the following is an illustrative policy, not a lab instruction or universal recommendation:
+Before changing defaults, record existing pg_db_role_setting entries at the exact scope and treat setting values as potentially sensitive. For example, an authorized DBA may query just the relevant role/database and timeout keys without disclosing unrelated settings:
 
 ~~~sql
+SELECT r.rolname, d.datname, split_part(setting,'=',1) AS name,
+       substring(setting FROM position('=' IN setting)+1) AS value
+FROM pg_catalog.pg_db_role_setting s
+JOIN pg_catalog.pg_roles r ON r.oid=s.setrole
+JOIN pg_catalog.pg_database d ON d.oid=s.setdatabase
+CROSS JOIN LATERAL unnest(s.setconfig) AS u(setting)
+WHERE r.rolname='service_role' AND d.datname='service_db'
+  AND split_part(setting,'=',1) IN ('statement_timeout','lock_timeout',
+      'idle_in_transaction_session_timeout','idle_session_timeout','transaction_timeout');
+~~~
+
+Confirm the role and database exist first. A misspelled name also produces an empty result. For a verified target, missing rows or keys indicate no override at **that exact scope**, not default zero; role-only, database-only and system defaults may still apply. Roll back to those recorded values; RESET only restores absence of an override when absence was the original state. Recycle connections in controlled batches and monitor error classes, reconnections and latency. These user-adjustable settings are operational guardrails, not security boundaries. Avoid a broad global default that accidentally captures backups, maintenance or all pooled clients.
+
+Only after validating the target and recording rollback values, review the following illustrative policy. Use a fresh administrative session with error stopping enabled. Run the four changes together so an error cannot leave only part of the policy committed. Roll back on failure. These are example budgets for a service, not lab prerequisites.
+
+~~~sql
+BEGIN;
 ALTER ROLE service_role IN DATABASE service_db
   SET statement_timeout = '8s';
 ALTER ROLE service_role IN DATABASE service_db
@@ -74,25 +91,10 @@ ALTER ROLE service_role IN DATABASE service_db
   SET idle_in_transaction_session_timeout = '30s';
 ALTER ROLE service_role IN DATABASE service_db
   SET transaction_timeout = '45s';
+COMMIT;
 ~~~
 
 Role/database defaults take effect on new connections, without a server reload. SET ROLE does not apply the target role's login defaults. Inspect effective SHOW values on a real fresh service connection, including connection startup options. SHOW in the observer reports the observer's values, not another backend's session overrides.
-
-Before changing defaults, record existing pg_db_role_setting entries at the exact scope and treat setting values as potentially sensitive. For example, an authorized DBA may query just the relevant role/database and timeout keys without disclosing unrelated settings:
-
-~~~sql
-SELECT r.rolname, d.datname, split_part(setting,'=',1) AS name,
-       substring(setting FROM position('=' IN setting)+1) AS value
-FROM pg_db_role_setting s
-JOIN pg_roles r ON r.oid=s.setrole
-JOIN pg_database d ON d.oid=s.setdatabase
-CROSS JOIN LATERAL unnest(s.setconfig) AS u(setting)
-WHERE r.rolname='service_role' AND d.datname='service_db'
-  AND split_part(setting,'=',1) IN ('statement_timeout','lock_timeout',
-      'idle_in_transaction_session_timeout','idle_session_timeout','transaction_timeout');
-~~~
-
-Missing rows/keys indicate no override at **that exact scope**, not default zero; role-only, database-only and system defaults may still apply. Roll back to those recorded values; RESET only restores absence of an override when absence was the original state. Recycle connections in controlled batches and monitor error classes, reconnections and latency. These user-adjustable settings are operational guardrails, not security boundaries. Avoid a broad global default that accidentally captures backups, maintenance or all pooled clients.
 
 ## Bounded production diagnostic sample
 
@@ -108,12 +110,12 @@ WITH candidates AS MATERIALIZED (
   SELECT pid, backend_start, usename, application_name, state,
          xact_start, state_change, query_start, backend_xid, backend_xmin,
          wait_event_type, wait_event
-  FROM pg_stat_activity
+  FROM pg_catalog.pg_stat_activity
   WHERE datname=current_database() AND backend_type='client backend'
     AND pid<>pg_backend_pid()
     AND (xact_start IS NOT NULL OR state IN ('idle in transaction',
          'idle in transaction (aborted)'))
-  ORDER BY xact_start NULLS LAST, state_change NULLS LAST LIMIT 30
+  ORDER BY xact_start NULLS LAST, state_change NULLS LAST, pid LIMIT 30
 )
 SELECT *, clock_timestamp()-xact_start AS transaction_age,
        CASE WHEN state LIKE 'idle%' THEN clock_timestamp()-state_change END AS idle_age,

@@ -61,13 +61,14 @@ pg_hba_file_rules exposes rule order, source file/line, matching fields, method 
 ~~~sql
 SHOW hba_file;
 SELECT rule_number,file_name,line_number,type,database,user_name,
-       address,auth_method,error
-FROM pg_hba_file_rules
-ORDER BY rule_number NULLS LAST,file_name,line_number
+       address,netmask,auth_method,error,
+       count(*) FILTER (WHERE error IS NOT NULL) OVER () AS parse_errors
+FROM pg_catalog.pg_hba_file_rules
+ORDER BY (error IS NOT NULL) DESC,rule_number NULLS LAST,file_name,line_number
 LIMIT 100;
 ~~~
 
-This view reads the current files. It is not a history of the last successfully loaded configuration or a record of the rule selected for every connection. Parsing cleanly also does not establish that a rule is correctly scoped. Count all parse errors separately; a bounded sample is not evidence that the unseen rows are clean. HBA method options and error strings can contain sensitive configuration details; inspect privately and sanitize before sharing.
+This view reads the current files. It is not a history of the last successfully loaded configuration or a record of the rule selected for every connection. Parsing cleanly also does not establish that a rule is correctly scoped. The window count covers the entire view before LIMIT. Error rows appear first for diagnosis. Follow `rule_number` for policy order. For an address and mask rule, read both fields to determine the network. If the view returns no rows, there is no count to read. Stop and investigate the missing policy. HBA method options and error strings can contain sensitive configuration details; inspect privately and sanitize before sharing.
 
 On Linux, reload the server after a reviewed HBA change. A reload signal does not disconnect existing sessions. Verify new connections because retained pool sessions can hide a broken admission policy.
 
@@ -110,8 +111,8 @@ After authenticating through the real client path, collect explicit connection e
 ~~~sql
 SELECT session_user,current_user,current_database(),inet_client_addr(),
        inet_server_addr(),inet_server_port(),pg_is_in_recovery();
-SELECT ssl,version,cipher FROM pg_stat_ssl WHERE pid=pg_backend_pid();
-SELECT gss_authenticated,encrypted FROM pg_stat_gssapi WHERE pid=pg_backend_pid();
+SELECT ssl,version,cipher FROM pg_catalog.pg_stat_ssl WHERE pid=pg_backend_pid();
+SELECT gss_authenticated,encrypted FROM pg_catalog.pg_stat_gssapi WHERE pid=pg_backend_pid();
 ~~~
 
 These report the actual transport/session; they do not identify the last successfully loaded HBA rule. The lab uses an isolated libpq environment, explicit loopback/socket targets, required SCRAM for successful SQL, authenticated identity guards, fresh sessions and private probe files. Negative connection probes cannot run SQL to identify a rejected session, so the lab brackets each attempt with a verified administrator connection to the same primary start identity; it classifies only the expected C-locale psql diagnostic and exit code. A missing password is a client-side failure, not necessarily a server error with SQLSTATE. Once connected, use SQLSTATE for statement errors. It never prints real passwords or embeds them in SQL.

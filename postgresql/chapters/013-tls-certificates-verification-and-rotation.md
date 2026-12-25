@@ -37,17 +37,18 @@ The server certificate file starts with the leaf and may include intermediates i
 
 A server-owned private key must deny group/world access (for example 0600) on Unix. PostgreSQL also permits root-owned 0640-style keys with approved read access for the server's group. Verify the server account can traverse parent directories and read the key. Handle key backups and deployment artifacts under the approved secret policy.
 
-Offline checks include:
+Run the following in a dedicated Bash shell after the Chapter 013 generator succeeds. A script run with Bash cannot set `TLS013` in its parent shell. Derive it from the verified disposable root again. Stop if any command fails.
 
 ~~~bash
+TLS013="${PG_LAB_ROOT:?Export the verified Chapter 004 lab root}/tls-013"
 openssl x509 -in "$TLS013/leaf-v1.crt" -noout \
-  -subject -issuer -serial -dates -ext subjectAltName -fingerprint -sha256
-openssl x509 -in "$TLS013/leaf-v1.crt" -checkend 86400 -noout
+  -subject -issuer -serial -dates -ext subjectAltName -fingerprint -sha256 || exit $?
+openssl x509 -in "$TLS013/leaf-v1.crt" -checkend 86400 -noout || exit $?
 openssl verify -no-CApath -no-CAstore -CAfile "$TLS013/ca.crt" -purpose sslserver \
   -verify_hostname postgresql-lab.invalid "$TLS013/leaf-v1.crt"
 ~~~
 
-Run after lab preparation. checkend's exit status flags expiry within the selected window; choose production lead time from issuance/distribution/rollback needs rather than the lab's one-day example.
+A passing chain check today can still accompany a failed `-checkend 86400` check. The latter asks whether the leaf will expire in the next 24 hours. It does not check the issuer chain or hostname. Choose production lead time from issuance/distribution/rollback needs rather than the lab's one-day example.
 
 Compare certificate/key public components with a key-type-independent method, not RSA modulus alone. For PEM certificates and private keys, convert their public components to DER and compare the SHA-256 digests. Verify serverAuth, chain, hostname/IP and the validity window for each replacement and rollback candidate. A readable certificate, valid chain and correct SAN do not prove the private key matches.
 

@@ -116,14 +116,16 @@ SELECT pid, usename, application_name, state,
        clock_timestamp() - xact_start AS transaction_age,
        backend_xid, backend_xmin, age(backend_xmin) AS xmin_age_xids,
        wait_event_type, wait_event
-FROM pg_stat_activity
+FROM pg_catalog.pg_stat_activity
 WHERE datname = current_database()
   AND pid <> pg_backend_pid()
   AND (backend_xmin IS NOT NULL OR backend_xid IS NOT NULL)
-ORDER BY age(backend_xmin) DESC NULLS LAST, xact_start NULLS LAST
+ORDER BY age(backend_xmin) DESC NULLS LAST, xact_start NULLS LAST, pid
 LIMIT 20;
 COMMIT;
 ~~~
+
+This sample prioritizes old advertised snapshot horizons. It can omit sessions with only an assigned transaction ID when the first 20 rows all have a non-NULL `backend_xmin`. Inspect old `backend_xid` values separately before ruling out a cleanup blocker. A long transaction and an old transaction ID are different measurements.
 
 Transaction age measures elapsed time; xmin age measures distance in transaction IDs, not time. Permissions may hide details; this sample does not enumerate every horizon in the cluster. Review other databases, slots, prepared transactions and standby feedback separately. A read-only session with a pinned xmin may show no lock waits.
 

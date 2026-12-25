@@ -37,6 +37,8 @@ Ordinary heavyweight table/row locks generally last through the transaction; loc
 | Ordinary VACUUM/ANALYZE | ShareUpdateExclusiveLock | Compatible with ordinary reads/writes; conflicts with some maintenance/DDL |
 | Many strong DDL operations | AccessExclusiveLock | Can block ordinary readers and writers |
 
+A regular `VACUUM` can also request `ACCESS EXCLUSIVE` to truncate empty pages at the end of a table. If a maintenance plan must avoid this truncation lock, evaluate `VACUUM (TRUNCATE FALSE)` and account for the space retained. This option does not make vacuum lock-free. See [PostgreSQL 18 VACUUM options](https://www.postgresql.org/docs/18/sql-vacuum.html).
+
 DDL lock requirements vary by command/subcommand. Inspect the exact operation and current lock request rather than assuming all migrations behave alike.
 
 Row modes include FOR UPDATE, FOR NO KEY UPDATE, FOR SHARE and FOR KEY SHARE. FOR KEY SHARE conflicts with FOR UPDATE but is compatible with FOR NO KEY UPDATE; the weaker relationship matters for foreign-key references and non-key-changing updates. An UPDATE normally takes FOR NO KEY UPDATE strength unless it changes columns covered by a qualifying unique index usable for a foreign key. These row lock modes are distinct from table ROW SHARE/ROW EXCLUSIVE. A plain snapshot SELECT is different from SELECT FOR UPDATE.
@@ -132,10 +134,10 @@ SELECT pg_catalog.set_config('statement_timeout',
 FROM pg_catalog.pg_settings WHERE name = 'statement_timeout';
 WITH waiters AS MATERIALIZED (
   SELECT pid, backend_start, usename, application_name, xact_start
-  FROM pg_stat_activity
+  FROM pg_catalog.pg_stat_activity
   WHERE datname=current_database() AND wait_event_type='Lock'
     AND pid<>pg_backend_pid()
-  ORDER BY xact_start NULLS LAST LIMIT 20
+  ORDER BY xact_start NULLS LAST, pid LIMIT 20
 )
 SELECT w.pid AS waiter_pid, w.backend_start, w.usename,
        w.application_name, b.blockers

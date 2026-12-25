@@ -115,6 +115,8 @@ Return a materialized business result, not a cursor or lazy stream that depends 
 
 External effects need an appropriate idempotency or outbox/reconciliation design. Publishing success before commit or sending an external effect inside a retry callback can duplicate work.
 
+Interpret the returned Boolean separately from transaction success. With workers 1 and 2 both on call, two overlapping attempts can each see two workers. If one commits and the other retries, the retry sees one worker and returns `False` without another update. A missing or already off-call worker can also produce `False`. Record the business outcome separately from the retry count and check that at least one worker remains on call.
+
 The helper owns and closes each physical connection. A production pool adapter needs a separate tested lifecycle contract; do not pass a context-managed pooled connection into this factory unchanged. Return a clean connection to a pool after failures. Do not hand the next borrower a 25P02 transaction. Also avoid hiding retries from metrics: retain total attempts, SQLSTATE, elapsed time, final outcome and exhaustion.
 
 ## 8. Production change and diagnosis
