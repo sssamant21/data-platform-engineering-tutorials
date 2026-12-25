@@ -111,35 +111,42 @@ All 100 chapters have undergone content review. Detailed section review covers 0
 
 ## Publication audit — 2026-12-24
 
-The earlier build and test figures below predate the final section reviews. Recheck the full draft before publication. The 091–100 review passed 37 targeted tests. Live qualification remains open.
+**Decision — Ready for editorial approval as an educational preview.** Keep the operational acceptance gates open. The draft has not been deployed.
 
-**Decision** — The shared Pages build includes the 100-chapter course and checks its rendered links before upload. Technical certification remains open.
+This audit started from `a839e2c` on draft PR #53. The shared workflow and other course sources matched the base revision `23cb31d`. The counts below include the audit corrections.
 
 | Check | Evidence and scope |
 |---|---|
-| Coverage | Chapters 001–100 each have a matching lab, a PostgreSQL 18 documentation reference and an entry in both course indexes. The tracker links to each chapter. |
-| Navigation | The local build checks chapter order, previous and next links, return links from labs, both indexes and the Chapter 030 report template. |
-| Technical consistency | The module guide follows the authored sequence. The recovery units distinguish business objectives from observed recovery, require independent fencing before promotion and require evidence for mandatory gates. This audit checked these themes and references without re-executing every command. |
-| Offline checks | 291 validation tests and 591 helper tests passed with Python 3.12. All 56 CSV files under PostgreSQL parsed with consistent row widths. |
-| Linked enterprise track | Repaired duplicated or truncated instructions in labs 06, 08, 09, 13 and 20. The separate enterprise build passed in strict mode. PowerShell 7.4.19 parsed 113 fenced PowerShell examples in the enterprise labs. Parsing does not exercise Docker or Windows. |
-| External links | The source scan covered 389 distinct external destinations in Markdown links, including autolinks. HTTP checks reached 368. An alternate web reader resolved 21 AWS and Google documentation pages after direct requests were denied. Reachability alone does not establish that each source supports every statement. |
+| Coverage | All 100 chapters link to PostgreSQL 18 documentation. All 1,069 level-two headings, including 911 numbered sections, match their review tables in order. Added the ten missing References rows in the [081–090 review](REVIEW-081-090.md). |
+| Navigation | The strict preview verified 100 chapter and lab pairs, both indexes, the tracker, return links, adjacent chapters and local article destinations including fragments and downloads. It checked 2,763 local links across 232 pages. |
+| Technical consistency | The [reference review](REFERENCE-REVIEW.md) records one selected claim per chapter. Historical version comparisons remain separate from the PostgreSQL 18 baseline. Recovery state alone cannot establish writer authority. Rehearse fencing and reconcile client outcomes before claiming recovery. |
+| Regression | 1,051 offline tests passed in the reference course. The Chapter 081 test expected four Bash blocks after the restore walkthrough was split into five. It now checks all five and requires an inspection pause before restore. Two new course tests check review coverage and index order. The separate enterprise track passed ten additional tests. |
+| Static checks | Python 3.12.16 parsed 161 Python files. Bash syntax checks passed for seven shell files and 555 Bash blocks from the 100 chapters and their labs. All 56 CSV files had consistent row widths. File counts include the linked PostgreSQL tracks. |
+| External references | HTTP requests returned 200 after redirects for 292 distinct Markdown destinations in the reference course, excluding the two separate tracks. The check included explicit Markdown links and angle-bracket autolinks. Reachability alone cannot validate the surrounding claims or identify which revision is live. |
+| Shared Pages | Local rehearsal of the shared build used MkDocs Material 9.6.23. Strict builds passed for both PostgreSQL tracks. The combined artifact retained SQL, MongoDB Enterprise, Snowflake and Redis Enterprise. The first crawl found a broken Part 08 link in SQL Chapter 077. Added an explicit target to the SQL index and updated that link. The final crawl checked 771 index pages across all six tracks and the landing page. No upload or deployment step ran. |
 
 ### Repeat the checks
 
-From the PostgreSQL directory, use Python 3.12 and an isolated virtual environment. The [preview checker](tools/check_preview.py) runs a temporary strict MkDocs build and checks local article links without deploying. The offline test suites use synthetic inputs and mocks.
+From the PostgreSQL directory, use Python 3.12 in an isolated environment with Bash available. These suites use fixtures and mocks. The [preview checker](tools/check_preview.py) builds in temporary storage.
 
-```sh
+~~~bash
+set -e
 python -m pip install mkdocs-material==9.6.23
-python -m unittest discover -s validation
 python -m unittest discover -s tests
+python -m unittest discover -s validation
+python scripts/010-test-compare-baseline.py
+python scripts/017-test-transaction-retry-pattern.py
+for suite in labs/performance labs/acceptance labs/dr labs/finops; do
+  python -m unittest discover -s "$suite"
+done
+python -m unittest discover -s postgresql-dbre-sre-enterprise-learning-path/validation
 python tools/check_preview.py
-```
+~~~
 
 ### Release checklist
 
-- [x] Reconcile the module guide, index, lab numbers, source links and execution status.
-- [x] Check rendered links and offline test results on the draft.
-- [x] Add the 100-chapter route to the shared build, include referenced helpers and templates, and preserve the existing SQL, PostgreSQL Enterprise, MongoDB, Snowflake and Redis routes.
-- [x] Review the combined build before deployment.
-- [ ] After each deployment, verify public chapter, lab and download routes against the deployed revision.
-- [ ] Track operational qualification separately. Retain environment-specific test results and independent review before claiming technical acceptance.
+- [x] Reconcile indexes, lab numbering, review coverage and execution status.
+- [x] Run offline regressions, strict previews and shared build checks.
+- [ ] Obtain publication approval before merging. A main-branch change under this directory triggers shared Pages deployment.
+- [ ] After deployment, confirm the workflow revision and check public routes, downloads and links for all tracks.
+- [ ] For operational qualification, complete the 74 partial labs and 26 pending labs. Retest the revised 099 and 100 monitoring guards on PostgreSQL 18 with a non-superuser and effective pg_monitor privileges. Retain environment-specific evidence and obtain independent acceptance. This audit did not execute PostgreSQL, PowerShell or live failover drills.

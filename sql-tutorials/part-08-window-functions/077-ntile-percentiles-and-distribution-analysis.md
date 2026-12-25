@@ -117,5 +117,5 @@ The lab repeats its tiny inline dataset for a deterministic two-way `EXCEPT ALL`
 - [PostgreSQL 18 — Window Functions](https://www.postgresql.org/docs/18/functions-window.html)
 - [PostgreSQL 18 — Aggregate Functions / Ordered-set aggregates](https://www.postgresql.org/docs/18/functions-aggregate.html)
 - [PostgreSQL 18 — SELECT](https://www.postgresql.org/docs/18/sql-select.html)
-- [Master TOC — Part 08](../MASTER-TOC.md#part-08--window-functions--advanced-analytics)
+- [Master TOC — Part 08](../MASTER-TOC.md#sql-window-functions)
 - [Next: 078 — Gaps-and-islands patterns](078-gaps-and-islands-patterns.md)
