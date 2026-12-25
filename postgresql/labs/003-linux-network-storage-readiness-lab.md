@@ -114,18 +114,23 @@ ORDER BY spcname;
 On the actual self-managed host, substitute the confirmed data path into:
 
 ~~~bash
+(
 PG_LAB_DATA_PATH='/actual/server/data/path'
 # Resolve on the database host/in the database mount namespace.
 if PG_LAB_DATA_PATH=$(realpath -e -- "$PG_LAB_DATA_PATH") &&
    [ -d "$PG_LAB_DATA_PATH" ]; then
-  findmnt -T "$PG_LAB_DATA_PATH" -o TARGET,SOURCE,FSTYPE,OPTIONS
-  df -hT -- "$PG_LAB_DATA_PATH"
-  df -i -- "$PG_LAB_DATA_PATH"
-  ls -ld -- "$PG_LAB_DATA_PATH"
+  findmnt -T "$PG_LAB_DATA_PATH" -o TARGET,SOURCE,FSTYPE || exit $?
+  df -hT -- "$PG_LAB_DATA_PATH" || exit $?
+  df -i -- "$PG_LAB_DATA_PATH" || exit $?
+  ls -ld -- "$PG_LAB_DATA_PATH" || exit $?
 else
   printf '%s\n' 'Data path missing or inaccessible; stop and escalate.' >&2
+  exit 1
 fi
+)
 ~~~
+
+Require status 0 before continuing. A later successful command could otherwise hide an earlier failure. Inspect mount options only in a private session and redact sensitive values.
 
 If the data path is verified, resolve `pg_wal` with `realpath -e -- "$PG_LAB_DATA_PATH/pg_wal"`. Resolve each authorized user tablespace path independently in the database mount namespace. Repeat the mount/capacity/ownership checks for each resolved path and compare the actual mount identity with the approved inventory. Stop and escalate on missing or unexpected mount mappings. Avoid reading full configuration files that may contain credentials.
 
@@ -136,6 +141,8 @@ Optional, when already installed:
 ~~~bash
 iostat -xz 1 5
 ~~~
+
+If the output has CPU samples and device headers but no device rows, record device latency as unknown. The `-z` option suppresses idle devices. Repeat without `-z` and check whether the host exposes the relevant device counters. Do not infer zero latency from an empty table.
 
 Record the observed interval and device mapping. An idle interval cannot certify storage performance under workload.
 

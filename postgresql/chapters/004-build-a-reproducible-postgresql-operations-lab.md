@@ -106,6 +106,8 @@ If setup fails during bootstrap, protected temporary password/SQL files can rema
 
 pg_basebackup takes a physical copy over the replication protocol. The lab uses -X stream so required WAL is included, and -R to create standby.signal and connection configuration.
 
+The default `setup` creates private Unix sockets alongside the loopback listeners. The optional `setup-tcp` sets [unix_socket_directories](https://www.postgresql.org/docs/18/runtime-config-connection.html) to an empty string on all three nodes. The controller checks this choice on startup. This mode also requests fast checkpoints during the two base backups. Use it only on a disposable host where a short increase in write I/O is acceptable.
+
 Each of the two sequential backups requests a checkpoint. The default spread mode can make setup appear idle before copying starts. Inspect the primary log and backup progress before diagnosing a stall. The verification polling budget starts only after both backups and standby starts.
 
 Each `-X stream` backup needs one WAL sender for the backup and another for its WAL stream. During the second backup, the first standby can already occupy a third sender. Budget capacity for at least three concurrent WAL senders for that overlap in this otherwise idle lab. Check `max_wal_senders` separately from replication slot capacity.
