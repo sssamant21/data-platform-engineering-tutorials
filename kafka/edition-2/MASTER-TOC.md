@@ -81,7 +81,7 @@ Parts 17–19 are alternative cloud tracks for the final project. Choose one or 
 
 | Chapter | Lesson | What you will demonstrate |
 |---|---|---|
-| 013 | Build a disposable Kubernetes workspace | Verify context, permissions, storage class and available resources. |
+| 013 | [Build a disposable Kubernetes workspace](013-build-a-disposable-kubernetes-workspace.md) | Verify context, permissions, storage class and available resources. |
 | 014 | Select compatible releases | Record a supported Kubernetes, Strimzi, Kafka and client combination. |
 | 015 | Install the Strimzi Cluster Operator | Verify watched namespaces, CRDs and reconciliation events. |
 | 016 | Bootstrap a KRaft cluster | Deploy node pools and inspect controller, broker, Service and PVC status. |

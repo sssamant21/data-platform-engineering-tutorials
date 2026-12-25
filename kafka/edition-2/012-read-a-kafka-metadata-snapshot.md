@@ -171,4 +171,4 @@ For targeted practice, revisit [client discovery](007-clusters-brokers-and-clien
 - [Apache Kafka 4.1 · Consumer positions and group assignment](https://kafka.apache.org/41/javadoc/org/apache/kafka/clients/consumer/KafkaConsumer.html)
 - [Apache Kafka 4.1 · Replication monitoring](https://kafka.apache.org/41/operations/monitoring/)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 013, Build a disposable Kubernetes workspace
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 013, Build a disposable Kubernetes workspace](013-build-a-disposable-kubernetes-workspace.md)

@@ -87,7 +87,7 @@ Ask learners to select a partition key, identify the repeated event without assu
 | Multi-worker lab | Separate broker and controller pools, persistent storage and verified placement | Failure domains, healthy baseline, abort criteria and recovery |
 | Cloud sandbox | EKS or MSK, AKS or Event Hubs, GKE or managed Kafka | Region, identity, supported capabilities, cost ceiling and verified teardown |
 
-Use Kafka 4.x with KRaft as the design baseline. Before authoring runnable Chapter 013, select and pin Kafka, Strimzi, served CRD API, Kubernetes, JDK, client versions and image digests together. Verify the combination against operator support and record the exact tested environment. Keep provider compatibility records separate. Kafka 4.1 references below provide initial reading only.
+Use Kafka 4.x with KRaft as the design baseline. Chapter 013 pins the tools and node image used to build the empty Kubernetes workspace. In Chapter 014, select and pin Kafka, Strimzi, served CRD API, Kubernetes, JDK, client versions and image digests together before deploying the operator or Kafka. Verify the combination against operator support and record the exact tested environment. Keep provider compatibility records separate. Kafka 4.1 references below provide initial reading only.
 
 Use Bash for short checks, Python for reconciliation and automation, and Java for Kafka Streams and client internals. Introduce Prometheus and Grafana in Part 10, Terraform and Argo CD in Part 16. State which system owns each resource before changing it.
 

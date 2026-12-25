@@ -16,7 +16,8 @@
 | [010](010-partition-leaders-followers-and-replication.md) | Written | Five sources checked | Offline replication checks passed | Pending |
 | [011](011-consumer-groups-and-independent-replay.md) | Written | Four sources checked | Offline group and replay checks passed | Pending |
 | [012](012-read-a-kafka-metadata-snapshot.md) | Written | Five sources checked | Offline assessment checks passed | Pending |
-| 013–120 | Planned | Pending | Pending | Pending |
+| [013](013-build-a-disposable-kubernetes-workspace.md) | Written | Workspace sources checked | Bash and simulated checks passed | Pending |
+| 014–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -96,4 +97,11 @@
 - Re-ran all 50 embedded Python checks in Chapters 007–011 and compared their output with the published examples in the draft. Checked relative navigation across Part 02.
 - Part 02 has six drafts. No live broker maintenance, Kubernetes deployment, Windows execution or independent acceptance was performed for this assessment.
 
-Next planned lesson — 013, Build a disposable Kubernetes workspace.
+## 013 · December 24, 2026
+
+- Selected kind v0.32.0, its tagged Kubernetes v1.36.1 node image digest and kubectl v1.36.1. Checked the Strimzi compatibility matrix for a candidate combination. The complete deployment version record belongs to Chapter 014 before operator installation.
+- Bash 5.2.37 syntax checks passed for [workspace.sh](workspace.sh) and all inline Bash blocks. Parsed the namespace YAML, compared it with the helper and verified the CPU and memory examples.
+- Fourteen temporary-directory tests used substituted Docker, kind and kubectl executables. Three success paths covered create, check and delete. Eleven expected refusals covered absent state, a remote endpoint, Docker host override, unexpected kind version, duplicate cluster, readiness timeout, denied Pod creation, missing storage class, missing deletion confirmation, changed node ID and changed context.
+- No Docker daemon, kind, kubectl or WSL environment was available for live execution. CLI interoperability, image pulls, resource capacity, storage provisioning, live teardown and independent security review remain open.
+
+Next planned lesson — 014, Select compatible releases.
