@@ -54,7 +54,7 @@ Parts 17–19 are alternative cloud tracks for the final project. Choose one or 
 | 001 | [What is Apache Kafka?](001-what-is-apache-kafka.md) | Explain event streaming, a distributed environment and the roles of brokers, producers and consumers. |
 | 002 | [When a business event becomes a record](002-when-a-business-event-becomes-a-record.md) | Turn an order confirmation into an immutable event with an ID, key and timestamp. |
 | 003 | [Requests, queues and replayable logs](003-requests-queues-and-replayable-logs.md) | Choose a transport for checkout, email and analytics and explain the trade-offs. |
-| 004 | Latency, throughput and backlog | Calculate how long a consumer takes to drain a backlog while new events arrive. |
+| 004 | [Latency, throughput and backlog](004-latency-throughput-and-backlog.md) | Calculate how long a consumer takes to drain a backlog while new events arrive. |
 | 005 | Partial failures, time and event ordering | Reconstruct two order histories and explain what remains uncertain after a lost acknowledgement. |
 | 006 | **Design an order event stream** | Submit a paper design with replay requirements and a duplicate-handling rule. |
 

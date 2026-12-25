@@ -7,7 +7,8 @@
 | [001](001-what-is-apache-kafka.md) | Written | Four sources checked | Paper scenarios reviewed | Pending |
 | [002](002-when-a-business-event-becomes-a-record.md) | Written | Five sources checked | Offline Python checks passed | Pending |
 | [003](003-requests-queues-and-replayable-logs.md) | Written | Six sources checked | Offline Python checks passed | Pending |
-| 004–120 | Planned | Pending | Pending | Pending |
+| [004](004-latency-throughput-and-backlog.md) | Written | Four sources checked | Offline arithmetic and Python checks passed | Pending |
+| 005–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -29,4 +30,11 @@
 - Ran the embedded Python exercise under Python 3.12.16. Seven assertions and the expired-offset exception check passed. Output matched the lesson, including two delivery attempts, zero dashboard records, two analytics records and three rebuild records.
 - Preserved the Chapter 002 offsets and event IDs. The queue and partition are in-memory models. No live HTTP, RabbitMQ, Kafka or email services were tested. Independent review and security review remain open.
 
-Next planned lesson — 004, Latency, throughput and backlog.
+## 004 · December 24, 2026
+
+- Checked consumer metrics, committed positions, offset gaps and group report columns against Apache Kafka 4.1 documentation. Reviewed the monitoring discussion against Google SRE guidance.
+- Python 3.12.16 reproduced the printed output and passed all ten embedded checks. Compared remaining backlog with a separate simulation that adds arrivals and removes up to capacity once per second. All 10,000 combinations of initial backlog, arrivals, capacity and duration from 0 through 9 matched.
+- Verified the three-minute exercise. At 600 arrivals per second, capacity of 900 leaves 36,000 pending after 180 seconds. Capacity of 1,100 clears the backlog in exactly 180 seconds.
+- The constant-rate model uses synthetic inputs. Live Kafka metrics, production performance, Windows execution and independent review remain unverified.
+
+Next planned lesson — 005, Partial failures, time and event ordering.

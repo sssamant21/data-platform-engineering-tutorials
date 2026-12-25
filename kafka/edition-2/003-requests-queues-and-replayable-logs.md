@@ -171,4 +171,4 @@ The model counts delivery attempts. It sends no email and starts no brokers. The
 - [Apache Kafka 4.1 · Consumer offset reset policy](https://kafka.apache.org/41/configuration/consumer-configs/)
 - [Apache Kafka 4.1 · Retention, compaction and log segments](https://kafka.apache.org/41/configuration/topic-configs/)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 004, Latency, throughput and backlog
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 004, Latency, throughput and backlog](004-latency-throughput-and-backlog.md)
