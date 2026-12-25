@@ -39,7 +39,8 @@
 | [033](033-quorum-elections-and-majority-loss.md) | Written | Kafka 4.1 quorum rules, KIP-595 and outage behavior reviewed | 5,312 offline connectivity cases passed | Pending |
 | [034](034-inspect-quorum-health.md) | Written | Kafka 4.1 quorum commands, replica timestamps and metrics reviewed | 441 lag comparisons and ten rejected samples checked | Pending |
 | [035](035-controller-maintenance-and-membership-changes.md) | Written | Kafka 4.1 restart planning and dynamic membership sequence reviewed | 1,024 offline plan combinations and eight examples passed | Pending |
-| 036–120 | Planned | Pending | Pending | Pending |
+| [036](036-diagnose-a-stalled-metadata-change.md) | Written | KRaft, topic visibility and offline partition evidence reviewed | 81 offline evidence combinations and eight CLI calls passed | Pending |
+| 037–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -260,4 +261,10 @@
 - Exercised 1,024 combinations of plan step, readiness, feature level, identity, outcome certainty and leadership on Linux. Verified the output of all eight offline examples.
 - No controller was changed. Live restart, membership operations, operator integration, Windows execution and independent review remain pending.
 
-Next planned lesson — 036, Diagnose a stalled metadata change.
+## 036 · December 25, 2026
+
+- Completed the six Part 06 drafts. Checked the four incident cases against Kafka 4.1 quorum, topic description, Admin API and controller monitoring documentation.
+- Verified 81 evidence combinations, eight Python command invocations and the printed case summary on Linux. Checked Bash syntax, argument lists and stopping on failure with local stand-ins.
+- Live broker and controller faults, real CLI execution, recovery, Windows testing and independent review remain pending.
+
+Next planned lesson — 037, Reconciliation and resource ownership.

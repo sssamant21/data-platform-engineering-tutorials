@@ -157,4 +157,4 @@ Your own ticket should identify the release, management owner, cluster ID, origi
 - [Apache Kafka 4.1 · Node identities and quorum discovery configuration](https://kafka.apache.org/41/configuration/broker-configs/)
 - [Apache Kafka 4.1 · Controller monitoring](https://kafka.apache.org/41/operations/monitoring/)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 036, Diagnose a stalled metadata change
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 036, Diagnose a stalled metadata change](036-diagnose-a-stalled-metadata-change.md)
