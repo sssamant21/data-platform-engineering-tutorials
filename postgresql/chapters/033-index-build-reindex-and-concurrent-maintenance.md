@@ -61,7 +61,7 @@ REINDEX INDEX CONCURRENTLY ch033.orders_created_idx;
 
 Regular REINDEX takes ACCESS EXCLUSIVE on the index being rebuilt. Even a read that would use a different index can wait because the planner normally locks every index on the table. Budget for read disruption as well as blocked writes.
 
-Concurrent reindex creates a replacement, validates it, transfers references and swaps names, then retires the original after readers drain. Capture the old OID and definition first. After success, look for a new OID under the original name with the intended definition. Run concurrent reindex outside transaction blocks. System catalogs and exclusion-constraint indexes cannot be rebuilt concurrently. REINDEX INDEX or TABLE on a partitioned target processes partitions in separate transactions and also requires execution outside a transaction block. Verify each partition after interruption.
+Concurrent reindex creates a replacement, validates it, transfers references and swaps names, then retires the original after readers drain. Capture the old OID and definition first. After success, look for a new OID under the original name with the intended definition. Run concurrent reindex outside transaction blocks. System catalogs and exclusion-constraint indexes cannot be rebuilt concurrently. Naming an exclusion index directly in a concurrent reindex raises an error. Concurrent table or database reindexing skips those indexes. For an invalid index, only the INDEX form of REINDEX supports a concurrent rebuild. Check each target individually before marking the work complete. REINDEX INDEX or TABLE on a partitioned target processes partitions in separate transactions and also requires execution outside a transaction block. Verify each partition after interruption.
 
 Prefer the narrowest object scope. `REINDEX TABLE`, `REINDEX SCHEMA` and `REINDEX DATABASE` have broader impact than a single index; assess each target and mode separately. A constraint-backed index needs special care: do not casually DROP it to repair a uniqueness or primary-key problem.
 
@@ -108,9 +108,9 @@ A regular DROP INDEX takes ACCESS EXCLUSIVE on the parent table. Concurrent drop
 
 ## 7. Hands-on lab and acceptance
 
-Run [Chapter 033 lab](../labs/033-index-build-reindex-and-concurrent-maintenance-lab.md) on a disposable PostgreSQL 18 database. It exercises ordinary and concurrent builds, progress observation, concurrent reindex, a deliberately failed unique concurrent build, safe invalid-index cleanup and final schema removal.
+Run [Chapter 033 lab](../labs/033-index-build-reindex-and-concurrent-maintenance-lab.md) on a disposable PostgreSQL 18 database. It exercises ordinary and concurrent builds, concurrent reindex, a deliberately failed unique concurrent build, safe invalid-index cleanup and final schema removal.
 
-Acceptance evidence: baseline and final definitions, progress observations, exact failure SQLSTATE, invalid-index inspection, verified cleanup, correct query results and recorded operational risk assessment. Timing and blocking vary with host workload; a short lab may complete before progress polling catches it.
+Acceptance evidence: baseline and final definitions, progress observations, exact failure SQLSTATE, invalid-index inspection, verified cleanup, correct query results and recorded operational risk assessment. Progress sampling requires a second session while the runner is active. Record a missed observation explicitly. Timing and blocking vary with host workload, and a short lab may complete before progress polling catches it.
 
 [PostgreSQL 18.7 results and remaining checks](../REVIEW-031-040.md)
 

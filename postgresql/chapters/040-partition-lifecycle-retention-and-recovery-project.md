@@ -14,7 +14,7 @@ Use UTC instants and half-open ranges. For an illustrative approved policy that 
 
 Assign the business and data owners responsibility for the cutoff, holds and exceptions. The application owner confirms read paths, retry behavior and late-write handling. DBRE verifies the target, maintenance window, recovery path and stop conditions. Record who can authorize final disposal.
 
-Pre-create April before ingestion. Detect missing coverage using actual bounds and the latest accepted event time. A late January event arriving while January is attached routes there. During a detach gap, a matching default partition may absorb it, or the insert can fail. Define a replay or quarantine path with duplicate detection. Reconcile late writes before reattachment and before finalizing the archive.
+Pre-create April before accepting April events. Detect missing coverage using actual bounds and the latest accepted event time. A late January event arriving while January is attached routes there. During a detach gap, a matching default partition may absorb it, or the insert can fail. Define a replay or quarantine path with duplicate detection. Reconcile late writes before reattachment and before finalizing the archive.
 
 ## 3. Capture the preflight evidence
 
@@ -33,7 +33,7 @@ SELECT tableoid::regclass AS leaf, count(*) AS rows,
 FROM ch040.events GROUP BY tableoid ORDER BY tableoid;
 ~~~
 
-The second query reads the hierarchy. Budget for its cost or narrow it to the approved interval. With active writes, use a consistent snapshot for comparable counts and reconcile later changes against an agreed ingestion watermark. Confirm the exact partition OID, owner, bounds, indexes, constraints, grants, foreign keys, triggers, publication membership and dependent jobs. The composite primary key in this exercise protects the event ID and time pair. It allows an ID to recur at another time.
+The second query reads the hierarchy and omits empty leaves. Compare its output with the first inventory before declaring a partition missing. A detached table disappears from both results. Check that standalone table separately by its recorded OID and qualified name. Budget for its cost or narrow it to the approved interval. With active writes, use a consistent snapshot for comparable counts and reconcile later changes against an agreed ingestion watermark. Confirm the exact partition OID, owner, bounds, indexes, constraints, grants, foreign keys, triggers, publication membership and dependent jobs. The composite primary key in this exercise protects the event ID and time pair. It allows an ID to recur at another time.
 
 Review lock waits, transaction ages, available storage, WAL retention, replica health, backup currency and the impact on consumers. Define stop limits before starting. A detach removes rows from parent queries while the standalone table continues occupying disk.
 
@@ -56,7 +56,7 @@ Review lock waits, transaction ages, available storage, WAL retention, replica h
 
 The [hands-on lab](../labs/040-partition-lifecycle-retention-and-recovery-project-lab.md) exports a deterministic CSV and compares the restored data against an independent reconstruction. CSV requires a known schema. It carries no index definitions, privileges, triggers or partition attachments.
 
-For a separate logical recovery drill, choose the required scope before using pg_dump. A table-only dump can omit dependencies. Include the necessary schema, types, extensions and related objects, and account for cluster roles separately. An independent pg_dump connection cannot see a detach that has not committed. Do not run it against the transaction-local lab fixture.
+For a separate logical recovery drill, choose the required scope before using pg_dump. A plain `-t` selection of the partitioned parent omits child data. To include the attached hierarchy, use `--table-and-children=ch040.events` on a committed copy. After detach, select the standalone table separately. A table-only dump can omit dependencies, including the containing schema. In the [isolated restore test](../REVIEW-031-040.md), the target schema had to be provisioned separately. Include the necessary schema, types, extensions and related objects, and account for cluster roles separately. An independent pg_dump connection cannot see a detach that has not committed. Do not run it against the transaction-local lab fixture.
 
 For a trusted custom-format archive, inspect the contents with pg_restore --list, prepare a clean isolated database and restore with error handling such as --exit-on-error. Preserve logs, inspect ownership and privileges, verify constraints and compare application-visible results. A listing or checksum alone cannot establish recoverability. Measure recovery time from retrieval through application verification. Test physical recovery and point-in-time objectives separately.
 

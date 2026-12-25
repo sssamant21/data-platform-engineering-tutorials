@@ -23,7 +23,7 @@ Record the database, node, time, server start, workload parameters, application 
 
 ~~~sql
 SELECT clock_timestamp() AS sampled_at, current_database(), pg_postmaster_start_time(),
-       c.oid AS table_oid, c.reloptions, c.reltuples, s.n_live_tup, s.n_dead_tup,
+       d.stats_reset AS database_reset, c.oid AS table_oid, c.reloptions, c.reltuples, s.n_live_tup, s.n_dead_tup,
        s.n_mod_since_analyze, s.last_analyze, s.last_autoanalyze,
        s.last_vacuum, s.last_autovacuum, age(c.relfrozenxid) AS xid_age,
        mxid_age(c.relminmxid) AS mxid_age,
@@ -31,6 +31,8 @@ SELECT clock_timestamp() AS sampled_at, current_database(), pg_postmaster_start_
        pg_indexes_size(c.oid) AS index_bytes,
        pg_total_relation_size(c.oid) AS total_bytes
 FROM pg_class c JOIN pg_stat_all_tables s ON s.relid=c.oid
+JOIN pg_database db ON db.datname=current_database()
+JOIN pg_stat_database d ON d.datid=db.oid
 WHERE c.oid='ch037.orders'::regclass;
 
 SELECT i.indexrelid AS index_oid, i.indisvalid, i.indisready, i.indislive,
@@ -41,7 +43,7 @@ SELECT i.indexrelid AS index_oid, i.indisvalid, i.indisready, i.indislive,
 FROM pg_index i WHERE i.indrelid='ch037.orders'::regclass;
 ~~~
 
-Total bytes already include indexes and auxiliary storage. Dead and live tuple counts are estimates. Compare samples in separate transactions and check intervening automatic maintenance, statistics resets and object replacement. A single unused-looking index can still enforce integrity or support a rare query. See [index lifecycle decisions](034-index-bloat-usage-and-lifecycle-decisions.md).
+Total bytes already include indexes and auxiliary storage. The heap figure covers only the main fork. For a partitioned parent these size functions do not sum the leaf files. Inventory each physical leaf once and check its tablespace separately. Dead and live tuple counts are estimates. A NULL database_reset means no reset timestamp is recorded. Check for object-level resets separately. Compare samples in separate transactions and check intervening automatic maintenance, statistics resets and object replacement. A single unused-looking index can still enforce integrity or support a rare query. See [index lifecycle decisions](034-index-bloat-usage-and-lifecycle-decisions.md).
 
 Use EXPLAIN without execution for initial inspection. EXPLAIN ANALYZE runs the statement. Use approved bounded reads in an isolated environment for actual row counts and buffers. Compare the same role, SQL, binds and settings. A LIMIT can stop a scan early, so pair it with a full-result diagnostic when estimating selectivity.
 
