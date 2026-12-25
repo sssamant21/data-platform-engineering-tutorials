@@ -237,6 +237,6 @@ Complete the lab: inventory the target, demonstrate quoting, read-only rejection
 - [PostgreSQL 18 SQLSTATE codes](https://www.postgresql.org/docs/18/errcodes-appendix.html)
 - [PostgreSQL 18 information and privilege-inquiry functions](https://www.postgresql.org/docs/18/functions-info.html)
 - [PostgreSQL 18 pg_settings](https://www.postgresql.org/docs/18/view-pg-settings.html)
-- [Bash output redirection and noclobber](https://man7.org/linux/man-pages/man1/bash.1.html)
+- [Bash output redirection and noclobber](https://manpages.debian.org/trixie/bash/bash.1.en.html)
 
 [Previous · 004](004-build-a-reproducible-postgresql-operations-lab.md) · [Course index](../README.md) · [Lab 005](../labs/005-psql-catalogs-and-safe-sql-lab.md) · [Next · 006 — Installation, Packages and Directory Layout](006-installation-packages-and-directory-layout.md)

@@ -109,13 +109,33 @@ As of 2026-12-25, all 100 chapters have had a detailed source review. Each lab h
 | [099](chapters/099-postgresql-enterprise-reliability-engineering-and-operational-acceptance-project.md) | Authored | [Section review](REVIEW-091-100.md) · Reviewed 16 gates and 10 scenarios. PostgreSQL 18.7 preflight success and insufficient privilege rejection verified | Partial. Revised SQL retested. Operational exercises and independent acceptance pending | Repository |
 | [100](chapters/100-postgresql-end-to-end-production-reliability-and-recovery-final-capstone.md) | Authored | [Section review](REVIEW-091-100.md) · Reviewed 12 exercises and 16 gates. PostgreSQL 18.7 preflight, privilege rejection, physical backup verification, paused PITR and marker readback passed | Partial. Revised SQL retested. Single host only. HA, regional DR, application tests and independent acceptance pending | Repository |
 
-## Verification update — 2026-12-25
+## Publication audit — 2026-12-25
+
+**Ready for educational publication with the limitations below.** This audit covers the PR #56 changes starting at `d55c927` and the corrections recorded here. The comparison baseline was `71bbff2` on main. Publication requires a separate release decision.
+
+| Check | Result |
+|---|---|
+| Course coverage | All 100 chapters and labs are present. All 1,069 level-two headings, including 911 numbered sections, match their review tables in order. Each tracker row points to its batch report. |
+| Reference consistency | All 100 selected source terms were located in the cited documents. Updated the index entries for 020 and 045 to point to the same sections as their chapters. A matching term locates the relevant passage. The section reports explain its application. |
+| External links | Checked 337 distinct Markdown URLs across 304 destinations, including 34 fragment links. Eight Linux manual URLs returned HTTP 403 to the audit client. Replaced them with the corresponding Debian trixie manuals. All final destinations returned HTTP 200 after redirects and the requested anchors were present. |
+| Regression | 1,061 reference-course tests and 10 enterprise-track tests passed on Python 3.12.16. Two new checks compare source URLs with the chapter links and verify the tracker maps each chapter to the right review batch. |
+| Static checks | In the reference course, 155 Python files parsed and 55 CSV files had consistent row widths. Shell syntax checks passed for seven scripts and 563 examples. PowerShell on Linux parsed two scripts and 24 examples. Parsing alone does not verify runtime behavior. |
+| Navigation | The strict preview checked 2,826 local links across 232 pages, including chapter and lab indexes, previous and next links, return links, anchors and downloads. |
+| Shared website | Rehearsed the Pages build locally using MkDocs Material 9.6.23. Both builds produced the same 1,621 output paths. The landing page and all files outside the 100-chapter PostgreSQL site matched byte for byte, including SQL, PostgreSQL Enterprise, MongoDB Enterprise, Snowflake and Redis Enterprise. |
+
+### Operational limits and release checks
+
+All 100 labs have partial evidence. Some cover only a model or inspection query. Production workload results, independent acceptance, Windows scheduling and real regional failure tests remain open. The logical migration check cannot substitute for the blocked physical upgrade rehearsal. Consult the individual reports before applying a procedure.
+
+After an approved merge, verify the deployed revision, live entry points and representative downloads. The local build cannot establish deployment success.
+
+### Execution evidence — 2026-12-25
 
 The [071–080](REVIEW-071-080.md), [081–090](REVIEW-081-090.md) and [091–100](REVIEW-091-100.md) reports document the follow-up work. All 100 labs have partial results. Complete the remaining operational exercises and independent reviews before certification. The revised 099 and 100 monitoring checks passed locally. Physical pg_upgrade remains blocked on the test host because it prohibits Unix-domain sockets.
 
 ## Publication audit — 2026-12-24
 
-**Decision — Ready for editorial approval as an educational preview.** Keep the operational acceptance gates open. The draft has not been deployed.
+Historical baseline for PR #53, merged as `71bbff2` on 2026-12-25. The current audit above supersedes these counts.
 
 This audit started from `a839e2c` on draft PR #53. The shared workflow and other course sources matched the base revision `23cb31d`. The counts below include the audit corrections.
 
@@ -146,11 +166,3 @@ done
 python -m unittest discover -s postgresql-dbre-sre-enterprise-learning-path/validation
 python tools/check_preview.py
 ~~~
-
-### Historical release checklist for PR #53
-
-- [x] Reconcile indexes, lab numbering, review coverage and execution status.
-- [x] Run offline regressions, strict previews and shared build checks.
-- [ ] Obtain publication approval before merging. A main-branch change under this directory triggers shared Pages deployment.
-- [ ] After deployment, confirm the workflow revision and check public routes, downloads and links for all tracks.
-- [ ] For operational qualification, complete the 74 partial labs and 26 pending labs. Retest the revised 099 and 100 monitoring guards on PostgreSQL 18 with a non-superuser and effective pg_monitor privileges. Retain environment-specific evidence and obtain independent acceptance. This audit did not execute PostgreSQL, PowerShell or live failover drills.
