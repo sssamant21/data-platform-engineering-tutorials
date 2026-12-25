@@ -40,7 +40,8 @@
 | [034](034-inspect-quorum-health.md) | Written | Kafka 4.1 quorum commands, replica timestamps and metrics reviewed | 441 lag comparisons and ten rejected samples checked | Pending |
 | [035](035-controller-maintenance-and-membership-changes.md) | Written | Kafka 4.1 restart planning and dynamic membership sequence reviewed | 1,024 offline plan combinations and eight examples passed | Pending |
 | [036](036-diagnose-a-stalled-metadata-change.md) | Written | KRaft, topic visibility and offline partition evidence reviewed | 81 offline evidence combinations and eight CLI calls passed | Pending |
-| 037–120 | Planned | Pending | Pending | Pending |
+| [037](037-reconciliation-and-resource-ownership.md) | Written | Strimzi 1.0.1 status, ownership and course manifest reviewed | Nine simulated inspection cases passed | Pending |
+| 038–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -267,4 +268,10 @@
 - Verified 81 evidence combinations, eight Python command invocations and the printed case summary on Linux. Checked Bash syntax, argument lists and stopping on failure with local stand-ins.
 - Live broker and controller faults, real CLI execution, recovery, Windows testing and independent review remain pending.
 
-Next planned lesson — 037, Reconciliation and resource ownership.
+## 037 · December 25, 2026
+
+- Checked the Kafka 4.1.2 course manifest, Strimzi 1.0.1 resource model, reconciliation status, pause handling and Kubernetes owner references. The change to 750m is hypothetical.
+- Verified Bash syntax and exercised jq with nine simulated workspace and kubectl cases on Linux. Checked current, stale, paused and missing status, failed workspace validation, denied access, malformed JSON and empty Pod or PodSet lists. Parsed the example YAML and confirmed the unchanged lab request is 500m.
+- No live operator or cluster was queried. Actual reconciliation, rollout, Windows execution and independent review remain pending.
+
+Next planned lesson — 038, Node pools, scheduling and rack awareness.

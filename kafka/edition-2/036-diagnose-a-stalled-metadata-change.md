@@ -194,4 +194,4 @@ Aim for **8/10**. Rework any answer that treats an unknown outcome as permission
 - [Apache Kafka 4.1 · Controller monitoring and offline partitions](https://kafka.apache.org/41/operations/monitoring/)
 - [Confluent Platform · Existing traffic during controller quorum loss](https://docs.confluent.io/platform/current/kafka-metadata/kraft.html)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 037, Reconciliation and resource ownership
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 037, Reconciliation and resource ownership](037-reconciliation-and-resource-ownership.md)
