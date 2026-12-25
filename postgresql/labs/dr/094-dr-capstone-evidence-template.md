@@ -41,6 +41,7 @@
 - New writer identity:
 - Independent ledger, last contiguous checkpoint and clock uncertainty:
 - Missing acknowledged IDs, ambiguous outcomes and disposition:
+- Earliest and latest plausible recovery point age after clock uncertainty:
 - Recovery point age in seconds versus RPO:
 - Service disruption to acceptance in seconds versus RTO:
 - Detection, fencing and restore intervals separately:

@@ -1,7 +1,7 @@
 # Lab 013 — TLS Verification and Certificate Rotation
 
 **Audience:** DBRE/SRE. **Baseline:** Chapter 004 PostgreSQL 18 Linux/WSL2 lab; OpenSSL 3.x.
-**Duration:** 90–120 minutes. **PostgreSQL runtime verification:** pending.
+**Duration:** 90–120 minutes. **Status** · [Partial PostgreSQL 18.7 test results and remaining checks](../REVIEW-011-020.md)
 
 [Chapter](../chapters/013-tls-certificates-verification-and-rotation.md) · [Setup](004-reproducible-postgresql-operations-lab.md) · [Lab controller](../scripts/004-operations-lab.sh) · [Chapter 012 HBA helper](../scripts/012-hba-lab.py) · [Generator](../scripts/013-generate-lab-certificates.sh) · [TLS helper](../scripts/013-tls-lab.py) · [Peer probe](../scripts/013-tls-peer-probe.py) · [Inspection SQL](../scripts/013-tls-inspection.sql)
 

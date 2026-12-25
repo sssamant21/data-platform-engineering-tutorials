@@ -25,7 +25,7 @@ Assume synchronized UTC clocks, a 30-second RPO and a 10-minute RTO. A serial te
 | 12:04:30 | Database leaves recovery |
 | 12:08:30 | Application write, read-back and service checks pass |
 
-The verified recovery point is 20 seconds before disruption. One acknowledged operation is missing. The time objective passes under these assumptions, but a separate zero-loss requirement would fail. Promotion took 30 seconds and service restoration took 510 seconds. If the ledger is incomplete or acknowledgments are ambiguous, mark the loss assessment NOT VERIFIED. Never infer a recovery point from the largest ID alone. Compare complete committed sets and separately investigate uncertain retries.
+The verified recovery point is 20 seconds before disruption. One acknowledged operation is missing. The observed 20-second exposure is within the 30-second RPO. The 510-second interruption is within the 600-second RTO with 90 seconds to spare. Starting at declaration would understate the outage by 60 seconds. Both time objectives pass under these assumptions, but a separate zero-loss requirement would fail. Promotion itself took 30 seconds. If the ledger is incomplete or acknowledgments are ambiguous, mark the loss assessment NOT VERIFIED. Never infer a recovery point from the largest ID alone. Compare complete committed sets and separately investigate uncertain retries.
 
 ## 3. Architecture review
 

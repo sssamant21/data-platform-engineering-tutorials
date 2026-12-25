@@ -70,7 +70,7 @@ For a trusted custom-format archive, inspect the contents with pg_restore --list
 | Attachment fails | Preserve the standalone table. Inspect constraints, default rows, bounds, locks and index compatibility. |
 | Queries regress after recovery | Compare executed leaves, estimates, local indexes, planning time and buffers against baseline. |
 
-**Acceptance** — Deliver a decision record with retention authority, exact partition identity, dependency review, before/after counts, recovery evidence, unresolved risks and the disposal decision. Static review and synthetic tests are complete. Live PostgreSQL operations and independent recovery acceptance remain pending.
+**Acceptance** — Deliver a decision record with retention authority, exact partition identity, dependency review, before/after counts, recovery evidence, unresolved risks and the disposal decision. [PostgreSQL 18.7 results and remaining checks](../REVIEW-031-040.md)
 
 ## PostgreSQL 18 references
 
@@ -83,5 +83,10 @@ For a trusted custom-format archive, inspect the contents with pg_restore --list
 - [CSV and header matching](https://www.postgresql.org/docs/18/sql-copy.html)
 - [pg_dump](https://www.postgresql.org/docs/18/app-pgdump.html)
 - [pg_restore](https://www.postgresql.org/docs/18/app-pgrestore.html)
+
+### Additional primary sources
+
+- [PostgreSQL 18 · pg_get_expr](https://www.postgresql.org/docs/18/functions-info.html)
+- [PostgreSQL 18 · pg_inherits](https://www.postgresql.org/docs/18/catalog-pg-inherits.html)
 
 [Previous · 039](039-partition-pruning-indexes-and-query-performance.md) · [Course index](../README.md) · [Lab 040](../labs/040-partition-lifecycle-retention-and-recovery-project-lab.md) · [Next · 041 — PostgreSQL Backup Architecture and Recovery Objectives](041-postgresql-backup-architecture-and-recovery-objectives.md)

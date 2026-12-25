@@ -161,7 +161,8 @@ class LauncherTests(unittest.TestCase):
         self.assertEqual({k:v for k,v in env.items() if k!="DATA_SOURCE_USER"},
                          {k:v for k,v in fault_env.items() if k!="DATA_SOURCE_USER"})
         self.assertTrue(env["DATA_SOURCE_URI"].startswith("127.0.0.1:55432/ops_lab?"))
-        self.assertIn("default_transaction_read_only%3Don",env["DATA_SOURCE_URI"])
+        self.assertIn("&statement_timeout=3000&default_transaction_read_only=on",env["DATA_SOURCE_URI"])
+        self.assertNotIn("options=",env["DATA_SOURCE_URI"])
         self.assertIn("--disable-default-metrics",good)
         self.assertIn("--collector.stat_database",good)
         self.assertIn("--no-collector.roles",good)

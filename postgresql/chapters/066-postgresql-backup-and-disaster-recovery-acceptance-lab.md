@@ -1,6 +1,6 @@
 # Chapter 066 — PostgreSQL Backup and Disaster Recovery Acceptance Lab
 
-**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** Static review complete · Live acceptance pending
+**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** [Partial PostgreSQL 18.7 results and remaining checks](../REVIEW-061-070.md)
 
 ## 1. Mission
 

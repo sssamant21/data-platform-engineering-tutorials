@@ -1,6 +1,6 @@
 # Chapter 051 — PostgreSQL Security Architecture, Roles and Privilege Boundaries
 
-**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status:** Static review complete · Live validation pending
+**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status:** [Partial PostgreSQL 18.7 results and remaining checks](../REVIEW-051-060.md)
 
 ## 1. Learning outcomes
 
@@ -150,7 +150,7 @@ A comma-separated privilege list in has_table_privilege returns true when **any*
 
 The [Chapter 051 lab](../labs/051-postgresql-security-architecture-roles-and-privilege-boundaries-lab.md) creates five roles and a schema inside one transaction. It checks the effective privilege matrix, runs successful and denied statements as the runtime roles, rolls back and checks cleanup from a new connection. Independent authentication, production search paths and RLS policies require separate tests.
 
-**Acceptance:** app reader can SELECT but not INSERT; writer can DML but not CREATE/DROP; owner can migrate; default privileges cover future tables; no SUPERUSER/BYPASSRLS for runtime identities. **Runtime:** pending.
+**Acceptance:** app reader can SELECT but not INSERT; writer can DML but not CREATE/DROP; owner can migrate; default privileges cover future tables; no SUPERUSER/BYPASSRLS for runtime identities.
 
 ## References
 
@@ -165,5 +165,12 @@ The [Chapter 051 lab](../labs/051-postgresql-security-architecture-roles-and-pri
 - [Privileges](https://www.postgresql.org/docs/18/ddl-priv.html)
 - [Role membership](https://www.postgresql.org/docs/18/role-membership.html)
 - [ALTER DEFAULT PRIVILEGES](https://www.postgresql.org/docs/18/sql-alterdefaultprivileges.html)
+
+### Additional primary sources
+
+- [PostgreSQL 18 · pg_default_acl](https://www.postgresql.org/docs/18/catalog-pg-default-acl.html)
+- [PostgreSQL 18 · pg_namespace](https://www.postgresql.org/docs/18/catalog-pg-namespace.html)
+- [PostgreSQL 18 · pg_auth_members](https://www.postgresql.org/docs/18/catalog-pg-auth-members.html)
+- [PostgreSQL 18 · pg_roles](https://www.postgresql.org/docs/18/view-pg-roles.html)
 
 [Previous · 050](050-high-availability-and-disaster-recovery-acceptance-project.md) · [Course index](../README.md) · [Lab 051](../labs/051-postgresql-security-architecture-roles-and-privilege-boundaries-lab.md) · [Next · 052 — PostgreSQL Authentication, pg_hba.conf and TLS Security](052-postgresql-authentication-pg-hba-conf-and-tls-security.md)

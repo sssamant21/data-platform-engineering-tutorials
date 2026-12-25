@@ -24,7 +24,7 @@ Separate regional compute, storage, networking, IAM, secrets, monitoring and bac
 ## 3. Define RPO and RTO before choosing replication
 
 - **Recovery point objective (RPO)** limits how far back the recovered state may fall relative to the disruption. Record missing acknowledged business operations separately.
-- **Recovery time objective (RTO)** limits elapsed time from service disruption to validated application service. Include detection, declaration, fencing, promotion, routing and application verification. Track incident declaration and database promotion as separate milestones.
+- **Recovery time objective (RTO)** limits elapsed time from service disruption to validated application service. Include detection, declaration, fencing, promotion, routing and application verification. Track incident declaration and database promotion as separate milestones. Apply the same start and end events to streaming, logical migration and backup recovery. Starting at detection leaves the undetected outage out of the measurement.
 - **Recovery consistency:** require an explicit policy for transactions committed in the old region but absent from the promoted standby.
 
 Asynchronous physical replication usually permits some data loss at region failure. Synchronous cross-region replication can reduce the commit-loss window but increases write latency and may reduce availability when the remote region is unreachable. PostgreSQL synchronous settings and application commit behavior must be validated for the chosen durability guarantee.
@@ -70,7 +70,7 @@ For a steady 20 MiB/s WAL stream, one hour offline produces about 70.31 GiB of b
 
 Inspect `pg_stat_replication` on the primary, `pg_stat_wal_receiver` on the standby, `pg_last_wal_receive_lsn()`, `pg_last_wal_replay_lsn()`, `pg_last_xact_replay_timestamp()`, WAL archive status and slots.
 
-`pg_wal_lsn_diff` measures byte differences; timestamp-based replay delay can be misleading on an idle primary. Differentiate send, write, flush and replay positions, and distinguish byte backlog from recovery time. A missing row can mean disconnection or monitoring visibility limitations.
+`pg_wal_lsn_diff` measures byte differences; timestamp-based replay delay can be misleading on an idle primary. Differentiate send, write, flush and replay positions, and distinguish byte backlog from recovery time. With a successful full inventory, a missing expected sender row means there is no matching direct sender at that instant. Restricted visibility can hide fields needed to identify a peer. Treat a failed query or an unidentifiable peer as an evidence gap.
 
 Compare LSNs only for the same physical cluster and compatible timeline history. A primary flush position ahead of a reported standby flush indicates a possible durability gap. A standby flush ahead of replay indicates unapplied WAL that may still be recovered. Neither distance counts lost commits. Streaming receive positions exclude archive-only recovery. Record sample age, feedback delay and archive continuity. Do not subtract unrelated timeline positions or convert byte lag directly to seconds of data loss.
 
@@ -118,6 +118,10 @@ Use [Chapter 090 DR design lab](../labs/090-postgresql-multi-region-architecture
 **PASS requires:** approved RPO/RTO, replication and archive verification, independent backup restore, tested fencing, single-writer proof, timed promotion, application acceptance and safe failback. Runtime validation pending.
 
 ## References
+
+- <https://www.postgresql.org/docs/18/app-pg-ctl.html>
+- <https://www.postgresql.org/docs/18/runtime-config-replication.html>
+- <https://www.postgresql.org/docs/18/logical-replication-restrictions.html>
 
 - <https://www.postgresql.org/docs/18/runtime-config-wal.html>
 - <https://www.postgresql.org/docs/18/warm-standby-failover.html>

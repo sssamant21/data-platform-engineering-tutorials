@@ -33,6 +33,6 @@ SELECT slot_name,slot_type,active,restart_lsn,wal_status,safe_wal_size,
 FROM pg_replication_slots;
 SELECT application_name,state,sync_state,sent_lsn,replay_lsn
 FROM pg_stat_replication;
-SELECT archived_count,last_archived_time,failed_count,last_failed_time
+SELECT archived_count,last_archived_time,failed_count,last_failed_time,stats_reset
 FROM pg_stat_archiver;
 COMMIT;

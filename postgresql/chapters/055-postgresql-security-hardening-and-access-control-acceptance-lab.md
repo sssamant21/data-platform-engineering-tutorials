@@ -1,6 +1,6 @@
 # Chapter 055 — PostgreSQL Security Hardening and Access Control Acceptance Lab
 
-**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status:** Static review complete · Live acceptance pending
+**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status:** [Partial PostgreSQL 18.7 results and remaining checks](../REVIEW-051-060.md)
 
 ## 1. Mission and scope
 
@@ -125,8 +125,6 @@ If a critical control fails, stop further change, preserve evidence and restore 
 
 See [Chapter 055 acceptance lab](../labs/055-postgresql-security-hardening-and-access-control-acceptance-lab.md) and its read-only [inspection SQL](../labs/sql/055-inspect.sql) and [acceptance assertions](../labs/sql/055-assertions.sql).
 
-**Runtime status:** not executed; evidence and scores remain pending.
-
 ## References
 
 - [Role privileges](https://www.postgresql.org/docs/18/ddl-priv.html)
@@ -139,5 +137,9 @@ See [Chapter 055 acceptance lab](../labs/055-postgresql-security-hardening-and-a
 - [SSL support](https://www.postgresql.org/docs/18/ssl-tcp.html)
 - [Row security](https://www.postgresql.org/docs/18/ddl-rowsecurity.html)
 - [Logging](https://www.postgresql.org/docs/18/runtime-config-logging.html)
+
+### Additional primary sources
+
+- [PostgreSQL 18 · pg_stat_ssl](https://www.postgresql.org/docs/18/monitoring-stats.html)
 
 [Previous · 054](054-postgresql-auditing-logging-and-security-monitoring.md) · [Course index](../README.md) · [Lab 055](../labs/055-postgresql-security-hardening-and-access-control-acceptance-lab.md) · [Next · 056 — PostgreSQL Connection Management and PgBouncer Fundamentals](056-postgresql-connection-management-and-pgbouncer-fundamentals.md)

@@ -1,6 +1,6 @@
 # Chapter 058 — PostgreSQL Connection Pool Saturation, Timeouts and Recovery
 
-**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 and versioned PgBouncer · **Status:** Static review complete · Live execution pending
+**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 and versioned PgBouncer · **Status:** [Partial PostgreSQL 18.7 results and remaining checks](../REVIEW-051-060.md)
 
 ## 1. Mission
 
@@ -130,7 +130,7 @@ Document trigger, detection gap, actions, recovered metrics, data integrity chec
 
 The [Chapter 058 lab](../labs/058-postgresql-connection-pool-saturation-timeouts-and-recovery-lab.md) uses controlled small-scale contention in a disposable PostgreSQL 18 database, read-only diagnostics, and manual PgBouncer queue inspection. It includes safe cancellation and termination decision exercises and a recovery checklist.
 
-**Acceptance:** correct layer identified, bounded queueing, preserved administrative access, no unsafe session kills, and documented rollback. **Runtime:** pending.
+**Acceptance:** correct layer identified, bounded queueing, preserved administrative access, no unsafe session kills, and documented rollback.
 
 ## References
 
@@ -144,5 +144,9 @@ The [Chapter 058 lab](../labs/058-postgresql-connection-pool-saturation-timeouts
 - [Statement and transaction timeouts](https://www.postgresql.org/docs/18/runtime-config-client.html)
 - [PgBouncer usage](https://www.pgbouncer.org/usage.html)
 - [PgBouncer configuration](https://www.pgbouncer.org/config.html)
+
+### Additional primary sources
+
+- [PostgreSQL 18 · pg_stat_statements](https://www.postgresql.org/docs/18/pgstatstatements.html)
 
 [Previous · 057](057-pgbouncer-pooling-modes-sizing-and-transaction-compatibility.md) · [Course index](../README.md) · [Lab 058](../labs/058-postgresql-connection-pool-saturation-timeouts-and-recovery-lab.md) · [Next · 059 — PostgreSQL Connection Pool Monitoring, Capacity and Alerting](059-postgresql-connection-pool-monitoring-capacity-and-alerting.md)

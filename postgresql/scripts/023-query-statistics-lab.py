@@ -67,7 +67,8 @@ def session(root,start,run,login,purpose,db=NAME,require_fixture=True,extra="TRU
         raise ValueError("invalid primary/run identity")
     pred=H["predicate"](root,login,start=start).replace("current_database()='ops_lab'",f"current_database()='{db}'",1)
     pred+=f" AND extract(epoch FROM pg_postmaster_start_time())::text='{start}'"
-    pred+=" AND current_setting('shared_preload_libraries')='pg_stat_statements'"
+    if login!="lab_app":
+        pred+=" AND current_setting('shared_preload_libraries')='pg_stat_statements'"
     for key,value in POLICY.items():
         setting=key if key=="compute_query_id" else "pg_stat_statements."+key
         pred+=f" AND current_setting('{setting}',true)='{value}'"
@@ -85,7 +86,7 @@ def session(root,start,run,login,purpose,db=NAME,require_fixture=True,extra="TRU
     env=H["env_for"](root/"credentials.pgpass")
     env["PGAPPNAME"]=f"{run['token']}-{purpose}"
     env["PGOPTIONS"]+=" -c timezone=UTC"
-    if purpose in ("capture","inspect","explain"):
+    if purpose in ("capture","inspect","explain","preflight"):
         env["PGOPTIONS"]+=" -c default_transaction_read_only=on"
     if login=="lab_app":
         env["PGOPTIONS"]+=" -c transaction_timeout=10s -c idle_in_transaction_session_timeout=10s"
@@ -317,6 +318,9 @@ def main():
         if ns.command=="provision":
             provision(root,start,directory);return 0
         run=read_run(directory,start)
+        if ns.command in ("seed","workload","failure"):
+            # Preload is fixed for this primary epoch and hidden from lab_app.
+            checked(root,start,run,"lab_observer","preflight",[])
         if ns.command=="seed": seed(root,start,run,directory)
         elif ns.command=="workload": workload(root,start,run)
         elif ns.command=="capture": capture(root,start,run,directory,ns.name)

@@ -1,6 +1,6 @@
 # Chapter 048 — Replication Lag, Standby Conflicts and Recovery Operations
 
-**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status:** Static review complete · Live execution pending
+**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status:** [Partial PostgreSQL 18.7 results and remaining checks](../REVIEW-041-050.md)
 
 ## 1. Mission
 
@@ -43,7 +43,8 @@ The interval fields measure how long recent WAL took to reach each stage and for
 ## 4. Standby-side metrics
 
 ```sql
-SELECT pg_is_in_recovery() AS is_standby,
+-- Recovery includes PITR. A false result alone cannot prove writer authority.
+SELECT pg_is_in_recovery() AS in_recovery,
        pg_last_wal_receive_lsn() AS received_lsn,
        pg_last_wal_replay_lsn() AS replayed_lsn,
        pg_wal_lsn_diff(pg_last_wal_receive_lsn(),pg_last_wal_replay_lsn())
@@ -121,7 +122,7 @@ Track lag by stage (LSN bytes), WAL generation and replay rates, receiver connec
 
 [Chapter 048 lab](../labs/048-replication-lag-standby-conflicts-and-recovery-operations-lab.md) uses a bounded workload and a unique committed probe. Both Chapter 004 standbys must reach the recorded WAL positions and show the expected row presence and subsequent removal in fresh snapshots. The lab does not automate failover, termination or replication reconfiguration.
 
-**Acceptance:** distinguish lag stages; interpret conflict counters; identify a safe intervention and validate catch-up; document primary bloat and data-loss tradeoffs. **Runtime:** pending.
+**Acceptance:** distinguish lag stages; interpret conflict counters; identify a safe intervention and validate catch-up; document primary bloat and data-loss tradeoffs.
 
 ## Official references
 

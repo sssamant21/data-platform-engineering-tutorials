@@ -52,7 +52,7 @@ All 14 negative cases exited nonzero without adding a finished report. The SQL f
 
 Populate [098 schedule](../labs/automation/098-reliability-validation-schedule.csv) with control owner, frequency, runbook, alert and evidence retention. Keep destructive restore/failover exercises in separately approved workflows.
 
-For each scheduled control define its freshness deadline, escalation owner and maximum concurrent jobs. For example, with a five-minute period and a two-minute grace period, a 12:00 UTC result is overdue at 12:07 if no replacement arrived. Trigger an independent missed-run alert even when the runner never started. Compare the achieved result with a versioned policy and preserve earlier failures.
+Keep control_id and gate_id separate. Use the gate_ids mapping, then review any remaining gates independently. In particular, schedule the AUTO03 negative tests separately in the lab and obtain independent AUTO12 signoff. For each scheduled control define its freshness deadline, escalation owner and maximum concurrent jobs. For example, with a five-minute period and a two-minute grace period, a 12:00 UTC result is overdue at 12:07 if no replacement arrived. Trigger an independent missed-run alert even when the runner never started. Compare the achieved result with a versioned policy and preserve earlier failures.
 
 ## 6. Acceptance
 

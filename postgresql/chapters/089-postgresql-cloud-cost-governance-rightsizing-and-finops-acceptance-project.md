@@ -35,13 +35,13 @@ Capture current billing by resource and month:
 
 Cloud prices vary by provider, region, billing model, tier and contract. **Do not invent prices**; record actual provider billing source, date, currency, effective discounts and tax treatment.
 
-For shared infrastructure, allocate each line once. If a $300 shared monitoring bill is split 60/40 by measured usage, assign $180 and $120. Reconcile allocated plus unassigned amounts to the source bill. Record the allocation rule, exclusions, credits and rounding. A lower internal allocation can shift spend to another team while the organization pays the same total. Check whether unused committed capacity can actually be reassigned or retired.
+For shared infrastructure, allocate each line once. If a $300 shared monitoring bill is split 60/40 by measured usage, assign $180 and $120. Reconcile allocated plus unassigned amounts to the source bill. Record the allocation rule, exclusions, credits and rounding. Reconcile credits against the charges they offset before using the nonnegative input model. If a net category remains negative, preserve the signed amounts in a separate reconciliation and use a model that supports them. Replacing a credit with zero inflates cost. A lower internal allocation can shift spend to another team while the organization pays the same total. Check whether unused committed capacity can actually be reassigned or retired.
 
 ## 4. Baseline and workload capacity
 
 Measure 30–90 days of usage when available, including peaks and seasonal events. Correlate business throughput with CPU, memory, cache, connection pools, p95/p99 latency, disk IOPS/latency, WAL bytes, replication lag, backup time and disk headroom.
 
-Use `pg_stat_database`, `pg_stat_wal`, `pg_stat_user_tables` and `pg_stat_replication` as database inputs; obtain host metrics and billing externally. Use timestamped deltas and account for statistics resets.
+Use `pg_stat_database`, `pg_stat_wal`, `pg_stat_user_tables` and `pg_stat_replication` as database inputs; obtain host metrics and billing externally. Use timestamped deltas for cumulative counters such as WAL bytes only across uninterrupted collection windows. Report gauges such as current connections directly. Treat live and dead tuple counts as estimates.
 
 ```text
 Cost per 1M successful transactions =

@@ -103,6 +103,8 @@ SELECT has_table_privilege('ch076_app_login','app.orders','SELECT');
 SELECT has_table_privilege('ch076_analyst_login','app.orders','INSERT');
 ```
 
+A table privilege check alone misses column-only grants. Use `has_any_column_privilege` to detect whether even one column is available, then `has_column_privilege` to locate it. A comma-separated privilege list tests whether **any** listed right is present. Check each required right separately when all must be present.
+
 Test with real nonprivileged logins. Ownership conveys authority to alter and drop objects and to regrant privileges. An owner can revoke its own ordinary data privileges. Superusers bypass normal permission checks. Effective table privileges alone cannot prove row visibility under row-level security.
 
 ## 10. Operational security runbook
@@ -143,5 +145,9 @@ Run the [login checks](../labs/sql/076-security-login-tests.sql) once per applic
 - <https://www.postgresql.org/docs/18/errcodes-appendix.html>
 - <https://www.postgresql.org/docs/18/sql-set-role.html>
 - <https://www.postgresql.org/docs/18/ddl-schemas.html>
+
+### Additional primary sources
+
+- [PostgreSQL 18 · pg_auth_members](https://www.postgresql.org/docs/18/catalog-pg-auth-members.html)
 
 [Previous · 075](075-postgresql-high-availability-and-disaster-recovery-acceptance-project.md) · [Course index](../README.md) · [Lab 076](../labs/076-postgresql-security-architecture-roles-and-privileges-lab.md) · [Next · 077 — PostgreSQL Authentication, pg_hba.conf, TLS and Connection Security](077-postgresql-authentication-pg-hba-conf-tls-and-connection-security.md)

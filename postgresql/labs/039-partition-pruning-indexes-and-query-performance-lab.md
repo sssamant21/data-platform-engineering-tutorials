@@ -51,8 +51,6 @@ Recommend one action and describe how to reverse it. Include extra storage, inge
 
 **Acceptance** — Review run.stderr, the raw evidence and verified.json in the printed private directory. The runner checks routing, leaf index metadata, nine plans, prepared selection counters and rollback. Validate interpretation separately. If the run fails, preserve the evidence, confirm the backend transaction has ended and inspect any unexpected schema before acting.
 
-[Return to Chapter 039](../chapters/039-partition-pruning-indexes-and-query-performance.md)
-
-**Execution status** — Synthetic tests only. Live PostgreSQL 18 measurements remain pending.
+[PostgreSQL 18.7 results and remaining checks](../REVIEW-031-040.md)
 
 [Return to Chapter 039](../chapters/039-partition-pruning-indexes-and-query-performance.md) · [Course index](../README.md)

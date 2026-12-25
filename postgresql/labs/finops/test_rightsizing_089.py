@@ -47,6 +47,10 @@ class Economics(unittest.TestCase):
             self.option["network_monthly_usd"] = value
             self.assertRaises(ValueError, self.model)
 
+    def test_credit_requires_reconciliation(self):
+        self.option["storage_monthly_usd"] = "-20"
+        self.assertRaises(ValueError, self.model)
+
     def test_volume(self):
         for value in ("0", "1.5", "2000001"):
             self.option["successful_business_operations"] = value

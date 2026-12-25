@@ -34,8 +34,8 @@ SQL privileges determine which operations and columns a role can use. RLS then r
 - Policies are command-specific (`SELECT`, `INSERT`, `UPDATE`, `DELETE`, `ALL`) and may target roles.
 - Permissive policies are OR-combined; restrictive policies are AND-combined, but at least one applicable permissive policy is required.
 - Table owners normally bypass RLS unless `FORCE ROW LEVEL SECURITY` is enabled. Superusers and roles with `BYPASSRLS` bypass it regardless; do not use these as application accounts.
-- Referential-integrity checks and certain internal operations may bypass RLS to preserve database integrity; do not treat RLS as a complete inference-proof isolation boundary.
-- `TRUNCATE` and `REFERENCES` are not controlled by row security; deny these privileges to tenant accounts.
+- Referential integrity checks, including primary key, unique and foreign key checks, bypass RLS to preserve database integrity; do not treat RLS as a complete inference-proof isolation boundary.
+- `TRUNCATE` and `REFERENCES` are not controlled by row security; deny these privileges to tenant accounts. Check REFERENCES at column level as well. A foreign key constraint can reveal whether a value exists outside the visible rows.
 
 ### What a denial looks like
 
@@ -163,5 +163,10 @@ Run [tenant session checks](../labs/sql/078-tenant-tests.sql) under each login.
 - <https://www.postgresql.org/docs/18/sql-altertable.html>
 - <https://www.postgresql.org/docs/18/app-psql.html>
 - <https://github.com/pgaudit/pgaudit>
+
+### Additional primary sources
+
+- [PostgreSQL 18 · pg_namespace](https://www.postgresql.org/docs/18/catalog-pg-namespace.html)
+- [PostgreSQL 18 · pg_policies](https://www.postgresql.org/docs/18/view-pg-policies.html)
 
 [Previous · 077](077-postgresql-authentication-pg-hba-conf-tls-and-connection-security.md) · [Course index](../README.md) · [Lab 078](../labs/078-postgresql-row-level-security-data-protection-and-audit-controls-lab.md) · [Next · 079 — PostgreSQL Encryption, Secrets Management and Security Hardening](079-postgresql-encryption-secrets-management-and-security-hardening.md)

@@ -2,7 +2,7 @@
 
 **Target:** Chapter 004 disposable PostgreSQL 18 primary, 127.0.0.1:55432, ops_lab. Run from the repository root as its non-root OS owner on Linux with Python 3, psql 18 and the original PG_LAB_ROOT. One operator only; no concurrent fixture changes, roles/server changes or unrelated load tests.
 
-**Limits:** one bounded synthetic workload at a time (two actors for the lock demonstration), local parallelism and JIT disabled for the synthetic queries, at most 32MB simultaneous executor temporary-file space per workload backend. No OOM, disk exhaustion, cache flush, statistics reset, restart or global tuning. Live execution remains pending.
+**Limits:** one bounded synthetic workload at a time (two actors for the lock demonstration), local parallelism and JIT disabled for the synthetic queries, at most 32MB simultaneous executor temporary-file space per workload backend. No OOM, disk exhaustion, cache flush, statistics reset, restart or global tuning. [Partial PostgreSQL 18.7 test results and remaining checks](../REVIEW-021-030.md)
 
 [Controller](../scripts/029-resource-lab.py) · [Window wrapper](../scripts/029-resource-window.sh) · [Fixed SQL snapshot](../scripts/029-resource-snapshot.sql) · [Fixed workload](../scripts/029-resource-workload.sql) · [Regression tests](../validation/test_ch029_resources.py)
 

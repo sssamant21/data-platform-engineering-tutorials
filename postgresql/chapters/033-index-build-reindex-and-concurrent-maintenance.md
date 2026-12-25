@@ -24,7 +24,7 @@ WHERE n.nspname = 'public'
 ORDER BY pg_relation_size(i.oid) DESC;
 ```
 
-Check index ownership, constraints, partitioning, dependencies and whether an invalid index still imposes write overhead. Treat catalog state as evidence, not authorization to drop.
+For the lab inventory, replace `public` with `ch033` while the fixture exists. Check index ownership, constraints, partitioning, dependencies and whether an invalid index still imposes write overhead. Treat catalog state as evidence, not authorization to drop.
 
 Read the flags together. `indisvalid` indicates whether queries may rely on the index. `indisready` controls whether inserts and updates maintain it. A false `indislive` indicates removal is underway. An invalid but ready index can impose write costs. Recheck after active maintenance finishes. A constraint link warrants inspecting the specific constraint and its dependencies.
 
@@ -112,7 +112,7 @@ Run [Chapter 033 lab](../labs/033-index-build-reindex-and-concurrent-maintenance
 
 Acceptance evidence: baseline and final definitions, progress observations, exact failure SQLSTATE, invalid-index inspection, verified cleanup, correct query results and recorded operational risk assessment. Timing and blocking vary with host workload; a short lab may complete before progress polling catches it.
 
-**Validation** — PostgreSQL 18 documentation and offline evidence checks completed. Live builds, waits, failure state and recovery remain unverified.
+[PostgreSQL 18.7 results and remaining checks](../REVIEW-031-040.md)
 
 ## Official PostgreSQL 18 references
 
@@ -126,5 +126,12 @@ Acceptance evidence: baseline and final definitions, progress observations, exac
 - [Table lock conflicts](https://www.postgresql.org/docs/18/explicit-locking.html)
 - [psql error handling](https://www.postgresql.org/docs/18/app-psql.html)
 - [SQLSTATE error codes](https://www.postgresql.org/docs/18/errcodes-appendix.html)
+
+### Additional primary sources
+
+- [PostgreSQL 18 · pg_cancel_backend, pg_terminate_backend, pg_relation_size, pg_size_pretty](https://www.postgresql.org/docs/18/functions-admin.html)
+- [PostgreSQL 18 · pg_blocking_pids, pg_get_indexdef, pg_get_userbyid](https://www.postgresql.org/docs/18/functions-info.html)
+- [PostgreSQL 18 · pg_namespace](https://www.postgresql.org/docs/18/catalog-pg-namespace.html)
+- [PostgreSQL 18 · pg_constraint](https://www.postgresql.org/docs/18/catalog-pg-constraint.html)
 
 [Previous · 032](032-composite-partial-expression-and-covering-indexes.md) · [Course index](../README.md) · [Lab 033](../labs/033-index-build-reindex-and-concurrent-maintenance-lab.md) · [Next · 034 — Index Bloat, Usage and Lifecycle Decisions](034-index-bloat-usage-and-lifecycle-decisions.md)

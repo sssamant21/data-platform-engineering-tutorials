@@ -1,6 +1,6 @@
 # Lab 023 — Query Families and Interval Rankings
 
-PostgreSQL 18; DBRE/SRE only. Detailed review complete; runtime verification pending.
+PostgreSQL 18; DBRE/SRE only. [Partial PostgreSQL 18.7 test results and remaining checks](../REVIEW-021-030.md)
 Estimated duration: 60 minutes.
 
 [Chapter](../chapters/023-query-statistics-with-pg-stat-statements.md) · [Guarded helper](../scripts/023-query-statistics-lab.py) · [Collector](../scripts/023-query-statistics-snapshot.sql) · [Ranking helper](../scripts/023-query-window-rank.py)
@@ -51,7 +51,9 @@ python3 scripts/023-query-statistics-lab.py seed
 
 The helper uses original Chapter 012 HBA/SCRAM guards, primary start identity, same-session endpoint/database/role checks and exact temporary collection policy. It creates an isolated template0 database owned by lab_admin, tags it, restricts CONNECT, installs the extension in public, and creates a tagged synthetic table with 5,000 rows. Private receipts retain the database, role and extension OIDs. Existing or incompletely provisioned state is a refusal, not permission to remove it.
 
-The helper executes exactly three ordinary top-level statements under lab_app: one lookup of payload length, one group scan of lengths, and one 50 ms sleep. Lookup returns 512; scan returns 25,600. It obtains each query identifier via guarded EXPLAIN (VERBOSE, FORMAT JSON) without ANALYZE, discards the plans and stores the three signed identifiers in families.json. Require three distinct identifiers and verify they exist as completed entries in the baseline. EXPLAIN itself does not execute these statements; verify the matching identities rather than assuming.
+The application role cannot inspect `shared_preload_libraries` on this cluster. Before seed, workload and timeout commands, the helper checks the preload list in a read-only observer session. The setting requires a restart to change. Each application session checks the same primary start time, fixture identity and visible collection settings. If either check fails, stop and inspect the configuration. Keep the application role restricted.
+
+The helper runs three workload statements under lab_app during seeding: one lookup of payload length, one group scan of lengths, and one 50 ms sleep. Lookup returns 512; scan returns 25,600. It obtains each query identifier via guarded EXPLAIN (VERBOSE, FORMAT JSON) without ANALYZE, discards the plans and stores the three signed identifiers in families.json. Require three distinct identifiers and verify they exist as completed entries in the baseline. EXPLAIN itself does not execute these statements; verify the matching identities rather than assuming.
 
 No raw query text or payload appears in the saved statistics. Safety guards themselves issue queries; their entries can also appear in the same cohort and must not be mistaken for the fixture families.
 

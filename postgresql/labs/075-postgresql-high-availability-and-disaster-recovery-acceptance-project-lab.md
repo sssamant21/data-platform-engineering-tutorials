@@ -6,7 +6,7 @@
 
 Use dedicated disposable infrastructure, three zones, a separate DR environment, one coordinated HA controller per regional cluster, independent fencing, an external observer, a lab-only application route and an isolated restore target. Keep the test away from production DNS, DCS, data and alert receivers. Record access references without copying credentials. Establish the approved loss, interruption, latency, disk and WAL budgets before testing.
 
-Copy the [scorecard](acceptance/075-ha-dr-acceptance-scorecard.csv) to assessment.csv and the [evidence record](acceptance/075-ha-dr-evidence-template.md) to a private run folder. Preserve the repository templates. Use one assessment ID and distinct attempt IDs. Agree on the start event, success window, probe frequency and clock uncertainty. For each fault require authorization, a recovery channel outside the affected domain, timed fault reversal and an observer with stop authority.
+Copy the [scorecard](acceptance/075-ha-dr-acceptance-scorecard.csv) to assessment.csv and the [evidence record](acceptance/075-ha-dr-evidence-template.md) to a private run folder. Preserve the repository templates. Use one assessment ID in every run_id cell. Record distinct attempt IDs in the linked evidence. The checker expects a single run_id across all 18 gates. Agree on the start event, success window, probe frequency and clock uncertainty. For each fault require authorization, a recovery channel outside the affected domain, timed fault reversal and an observer with stop authority.
 
 ## 2. Instrument before injecting failures
 

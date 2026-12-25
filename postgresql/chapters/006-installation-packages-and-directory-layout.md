@@ -287,4 +287,10 @@ Complete the inventory lab and record package provenance and live path mapping. 
 - [PostgreSQL 18 libpq environment variables](https://www.postgresql.org/docs/18/libpq-envars.html)
 - [PostgreSQL 18 client session timeouts](https://www.postgresql.org/docs/18/runtime-config-client.html)
 
+### Additional primary sources
+
+- [PostgreSQL 18 · pg_is_in_recovery](https://www.postgresql.org/docs/18/functions-admin.html)
+- [PostgreSQL 18 · pg_basebackup](https://www.postgresql.org/docs/18/app-pgbasebackup.html)
+- [PostgreSQL 18 · pg_ctl](https://www.postgresql.org/docs/18/app-pg-ctl.html)
+
 [Previous · 005](005-psql-system-catalogs-and-safe-administrative-sql.md) · [Course index](../README.md) · [Lab 006](../labs/006-package-and-directory-inventory-lab.md) · [Next · 007 — Initialization, Checksums, Locale and Encoding](007-initialization-checksums-locale-and-encoding.md)

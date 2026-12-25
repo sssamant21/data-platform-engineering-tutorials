@@ -1,6 +1,6 @@
 # Chapter 060 — Connection Pooling and Availability Acceptance Project Lab
 
-**PostgreSQL 18 · Isolated PgBouncer stack · Live execution pending**
+**PostgreSQL 18 · Isolated PgBouncer stack** · [Partial PostgreSQL 18.7 results and remaining checks](../REVIEW-051-060.md)
 
 ## 1. Freeze the contract
 

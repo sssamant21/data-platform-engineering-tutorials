@@ -1,6 +1,6 @@
 # Chapter 069 — PostgreSQL Synchronous Replication and Commit Durability
 
-**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** Authored; runtime validation pending
+**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** [Partial PostgreSQL 18.7 results and remaining checks](../REVIEW-061-070.md)
 
 ## 1. Mission
 
@@ -76,7 +76,8 @@ FROM pg_stat_replication;
 On the standby:
 
 ```sql
-SELECT pg_is_in_recovery() AS is_standby,
+-- Recovery includes PITR. A false result alone cannot prove writer authority.
+SELECT pg_is_in_recovery() AS in_recovery,
        pg_last_wal_receive_lsn() AS receive_lsn,
        pg_last_wal_replay_lsn() AS replay_lsn;
 SELECT status, written_lsn, flushed_lsn, latest_end_lsn
@@ -129,7 +130,6 @@ Complete [Chapter 069 lab](../labs/069-postgresql-synchronous-replication-and-co
 
 **Acceptance gates:** correct standby selection, verified acknowledgment modes, measured commit latency, observed blocked-commit behavior, documented ambiguous-outcome handling, safe rollback, no production changes, and explicit business signoff on durability/availability policy.
 
-**Runtime validation pending.**
 
 ## References
 
@@ -141,5 +141,9 @@ Complete [Chapter 069 lab](../labs/069-postgresql-synchronous-replication-and-co
 - <https://www.postgresql.org/docs/18/sql-altersystem.html>
 - <https://www.postgresql.org/docs/18/runtime-config-client.html>
 - <https://www.postgresql.org/docs/18/sql-set.html>
+
+### Additional primary sources
+
+- [PostgreSQL 18 · pg_is_in_recovery](https://www.postgresql.org/docs/18/functions-admin.html)
 
 [Previous · 068](068-postgresql-replication-slots-wal-retention-and-lag-management.md) · [Course index](../README.md) · [Lab 069](../labs/069-postgresql-synchronous-replication-and-commit-durability-lab.md) · [Next · 070 — PostgreSQL Planned Switchover, Failover and Split-Brain Prevention](070-postgresql-planned-switchover-failover-and-split-brain-prevention.md)

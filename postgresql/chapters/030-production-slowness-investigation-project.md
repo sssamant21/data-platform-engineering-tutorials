@@ -67,6 +67,8 @@ In production, test common, rare, NULL and contradictory parameter combinations 
 
 ## 7. Recovery acceptance
 
+In the [measured disposable run](../REVIEW-021-030.md#chapter-030-measured-comparison), all eight requests failed while the lock was held. After owner rollback, all eight succeeded while the plan still estimated 2 rows for 200 actual rows. Adding statistics corrected the estimate to 200. Removing them restored the estimate of 2 without reintroducing the timeouts. The lock explains the immediate failure. The estimate deserves separate investigation, and this small test cannot establish a lasting speedup.
+
 Evaluate recovery against the original impact boundary:
 
 1. The same request operation returns correct results with acceptable failure rate and latency.
@@ -97,7 +99,7 @@ Run the [project lab](../labs/030-production-slowness-investigation-project-lab.
 | Evidence quality | Failures retained, timestamps/reset boundaries checked, missing coverage explicit |
 | Operations | Action owners and measurable production acceptance plan |
 
-**Validation status:** content and static checks reviewed; actual PostgreSQL project execution remains pending.
+[Partial PostgreSQL 18.7 test results and remaining checks](../REVIEW-021-030.md)
 
 ## Official PostgreSQL 18 references
 

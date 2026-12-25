@@ -23,7 +23,10 @@ Inventory workload by business operation, not only SQL statement:
 | Reliability | Timeouts, errors, deadlocks, failover | True sustainable capacity |
 | Recovery | Replication lag, WAL/archive, backup windows | RPO/RTO guardrails |
 
-Use application traces, pooler metrics, `pg_stat_statements` where approved, `pg_stat_database`, host/cloud monitoring and business demand forecasts. PostgreSQL statistics are cumulative and require timestamped deltas; note `stats_reset`.
+Use application traces, pooler metrics, `pg_stat_statements` where approved, `pg_stat_database`, host/cloud monitoring and business demand forecasts.
+Separate counters from gauges. For the same database on the same instance, an increase in `pg_stat_database.xact_commit` from 12,000 to 12,600 over 60 seconds gives 10 commits/s. Discard the interval if the counter decreased, the source changed or a reset occurred. Use independent transactions for the two readings to avoid reusing a cached statistics snapshot.
+
+By contrast, `numbackends` moving from 40 to 52 means 52 backends are connected at the second observation. It does not establish how many new connections opened. For statement-level deltas also match database, user, query ID and top-level flag. Reject a changed `stats_since` or an evicted entry even if the database reset time is unchanged.
 
 ## 3. Forecast demand
 
@@ -55,6 +58,8 @@ A benchmark without representative data and arrival patterns is a microbenchmark
 ## 5. Baseline and pgbench
 
 Use the [guarded setup and phase commands](../labs/087-postgresql-workload-forecasting-performance-baselines-and-capacity-stress-testing-lab.md) with PostgreSQL 18 client tools on an isolated instance. Initialization can drop existing pgbench tables. The default TPC-B-like workload updates one branch row per transaction. At scale 10 there are only ten such rows, so 32 clients can mostly measure branch contention. Use at least scale 32 for this ramp, with 3.2 million initial account rows. If storage is insufficient, reduce the maximum concurrency and document the narrower test.
+
+For raw logs, preserve the exact command with the run. Six fields describe the basic transaction. With `--rate`, field seven records scheduling delay in microseconds. Enabling retries alone also adds a seventh field, this time a retry count. Width alone cannot identify its meaning. Keep retries disabled for the lab analyzer. With rate limiting, elapsed latency already includes scheduling delay, so adding the delay again overstates response time.
 
 The default mix is synthetic. Validate production behavior separately with reviewed custom scripts, realistic skew and per-operation telemetry. Keep the generator CPU, network and log volume under observation. A saturated client host can produce a false server plateau.
 
@@ -121,5 +126,9 @@ Use [Chapter 087 lab](../labs/087-postgresql-workload-forecasting-performance-ba
 - <https://www.postgresql.org/docs/18/using-explain.html>
 - <https://www.postgresql.org/docs/18/runtime-config-resource.html>
 - <https://www.postgresql.org/docs/18/warm-standby.html>
+
+### Additional primary sources
+
+- [PostgreSQL 18 · pg_stat_statements](https://www.postgresql.org/docs/18/pgstatstatements.html)
 
 [Previous · 086](086-postgresql-capacity-forecasting-cost-optimization-and-finops.md) · [Course index](../README.md) · [Lab 087](../labs/087-postgresql-workload-forecasting-performance-baselines-and-capacity-stress-testing-lab.md) · [Next · 088 — PostgreSQL Storage Growth, Retention and Lifecycle Optimization](088-postgresql-storage-growth-retention-and-lifecycle-optimization.md)

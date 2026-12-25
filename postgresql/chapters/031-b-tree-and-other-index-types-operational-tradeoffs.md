@@ -88,11 +88,13 @@ Usage counters are cumulative and can reset. idx_scan counts index searches, not
 
 ## 10. Lab and acceptance
 
+The [measured index plans](../REVIEW-031-040.md#chapter-031-plan-comparison) illustrate the effect of physical ordering. The ordered BRIN scan rechecked and removed 380 rows. The diagnostic scattered scan removed 49,900 for the same output count of 100.
+
 Run the [six-method lab](../labs/031-b-tree-and-other-index-types-operational-tradeoffs-lab.md). Produce a decision matrix with baseline/post-index plans, correct row counts, sizes, chosen scan paths, recheck behavior and a write/maintenance test plan.
 
 The lab checks the expected fixture contents, catalog identity, access methods, operator classes, validity, sizes and actual result counts. It does not require a particular chosen plan or claim that count equality is a full result-set comparison. Forced diagnostics are recorded separately. The fixture illustrates supported access paths and physical-layout hypotheses. It does not establish production write amplification, recovery performance or stable latency percentiles. Those remain acceptance work for the target system.
 
-**Validation:** PostgreSQL 18 reference and SQL structure review; offline fixture, catalog, inventory, plan and phase-transition tests. Live PostgreSQL execution and observed index/plan/maintenance behavior remain pending.
+[PostgreSQL 18.7 results and remaining checks](../REVIEW-031-040.md)
 
 ## Official PostgreSQL 18 references
 
@@ -109,5 +111,9 @@ The lab checks the expected fixture contents, catalog identity, access methods, 
 - [Heap-only tuples (HOT)](https://www.postgresql.org/docs/18/storage-hot.html)
 - [Monitoring statistics](https://www.postgresql.org/docs/18/monitoring-stats.html)
 - [Index-only scans](https://www.postgresql.org/docs/18/indexes-index-only-scans.html)
+
+### Additional primary sources
+
+- [PostgreSQL 18 · pg_stats](https://www.postgresql.org/docs/18/view-pg-stats.html)
 
 [Previous · 030](030-production-slowness-investigation-project.md) · [Course index](../README.md) · [Lab 031](../labs/031-b-tree-and-other-index-types-operational-tradeoffs-lab.md) · [Next · 032 — Composite, Partial, Expression and Covering Indexes](032-composite-partial-expression-and-covering-indexes.md)

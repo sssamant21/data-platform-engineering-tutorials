@@ -1,7 +1,7 @@
 # Lab 014 — Credential Rotation and Service Account Lifecycle
 
 **Audience:** DBRE/SRE. **Environment:** disposable Chapter 004 PostgreSQL 18 Linux/WSL2 lab.
-**Duration:** 90–120 minutes. **PostgreSQL execution:** pending.
+**Duration:** 90–120 minutes. **Status** · [Partial PostgreSQL 18.7 test results and remaining checks](../REVIEW-011-020.md)
 
 [Chapter](../chapters/014-secrets-rotation-and-service-account-lifecycle.md) · [Setup](004-reproducible-postgresql-operations-lab.md) · [Lab controller](../scripts/004-operations-lab.sh) · [Guarded lifecycle helper](../scripts/014-account-lab.py) · [Provisioning](../scripts/014-provision-lab.sql) · [Object setup](../scripts/014-provision-objects.sql) · [Access checks](../scripts/014-service-access-check.sql) · [Inventory](../scripts/014-account-lifecycle-inspection.sql)
 

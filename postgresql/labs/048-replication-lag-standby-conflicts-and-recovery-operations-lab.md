@@ -1,6 +1,6 @@
 # Chapter 048 — Replication lag, standby conflicts and recovery operations lab
 
-**PostgreSQL 18 · Reserved Chapter 004 topology · Live execution pending**
+**PostgreSQL 18 · Reserved Chapter 004 topology** · [Partial PostgreSQL 18.7 results and remaining checks](../REVIEW-041-050.md)
 
 ## 1. Establish a baseline
 

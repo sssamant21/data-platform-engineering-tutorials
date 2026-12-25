@@ -38,8 +38,6 @@ Record each paired query’s scan type, chosen index, estimated and actual rows,
 
 The cleanup marker must confirm that the temporary table disappeared. The runner checks this before writing verified.json. Repeat full runs to assess variability and identify cache effects. Temporary relations use local buffers and require manual maintenance. Evaluate permanent-table WAL, shared buffers, autovacuum, concurrent writes, replication impact and deployment locks separately before approving a production change.
 
-**Status** — Offline review only. Live PostgreSQL 18 execution remains pending.
-
-[Return to Chapter 032](../chapters/032-composite-partial-expression-and-covering-indexes.md)
+[PostgreSQL 18.7 results and remaining checks](../REVIEW-031-040.md)
 
 [Return to Chapter 032](../chapters/032-composite-partial-expression-and-covering-indexes.md) · [Course index](../README.md)

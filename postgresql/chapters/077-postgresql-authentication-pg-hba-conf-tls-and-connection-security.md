@@ -88,6 +88,7 @@ With ssl_ca_file on the server, a hostssl rule using scram-sha-256 and clientcer
 - Use dedicated service identities, short-lived credentials where supported, rotation and revocation.
 - Avoid `PGPASSWORD` for persistent automation; use managed secrets or a tightly permissioned `PGPASSFILE`.
 - Restrict `.pgpass` / passfile permissions; libpq ignores Unix passfiles with group or world access.
+- When both host and hostaddr are set, libpq looks up the password by host. Put the exact host, port, database and user ahead of wildcard passfile entries. The first matching line supplies the password.
 - Protect certificates, private keys and CA bundles separately.
 - Avoid secrets in shell command arguments, environment dumps, connection URIs and CI logs.
 - Ensure proxies and connection pools enforce TLS **on each hop**, not just client-to-proxy.
@@ -140,6 +141,8 @@ Use [Chapter 077 lab](../labs/077-postgresql-authentication-pg-hba-conf-tls-and-
 **PASS requires:** successful approved SCRAM+TLS login; plaintext TCP rejection; invalid CA and hostname rejection; correct first-match HBA ordering; least-privilege role permissions; TLS session visibility; and documented rollback. Runtime validation pending.
 
 ## References
+
+- <https://www.postgresql.org/docs/18/functions-info.html>
 
 - <https://www.postgresql.org/docs/18/auth-pg-hba-conf.html>
 - <https://www.postgresql.org/docs/18/auth-password.html>

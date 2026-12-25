@@ -46,7 +46,7 @@ SET LOCAL lock_timeout='2s';
 UPDATE incident097.accounts SET balance=balance+1 WHERE id=1;
 ```
 
-Immediately in B enable verbose error output with `\set VERBOSITY verbose` and run the following once.
+Immediately in B turn on client timing with `\timing on`, enable verbose error output with `\set VERBOSITY verbose` and run the following once.
 
 ```sql
 SET lock_timeout='10s';
@@ -76,7 +76,7 @@ Record the [timeline](incident/097-incident-simulation-timeline.csv) and use the
 
 ## 5. Retest one change
 
-Starting at 100.00, repeat A's update block and immediately issue `ROLLBACK;` before waiting for any external work. Keep A connected. Repeat B's block once with the same timeouts. Expect one updated row returning 102.00. Confirm 102.00 from C and repeat the inspection to check the wait cleared.
+Starting at 100.00, repeat A's update block and immediately issue `ROLLBACK;` before waiting for any external work. Keep A connected. Repeat B's block once with the same timeouts and timing enabled. Record both client durations and the number of attempts. If B or the connection pool retried automatically, discard the comparison and reconcile the committed balance. Expect one updated row returning 102.00. Confirm 102.00 from C and repeat the inspection to check the wait cleared.
 
 In C test a reversible write and confirm no persistent extra increment.
 

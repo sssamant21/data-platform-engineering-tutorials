@@ -49,7 +49,15 @@ class ExtensionTests(unittest.TestCase):
 
     def test_shell(self):
         blocks = re.findall(r'~~~bash\n(.*?)~~~',lab,re.S)
-        self.assertEqual(len(blocks),4)
+        self.assertEqual(len(blocks), 5)
+        inspect_archive, restore = blocks[2:4]
+        self.assertIn('pg_restore --list', inspect_archive)
+        self.assertIn('pg_restore --schema-only', inspect_archive)
+        self.assertNotIn('service=lab081_restore', inspect_archive)
+        self.assertIn('pg_restore --single-transaction', restore)
+        self.assertIn('081-verify.sql', restore)
+        pause = lab.split(inspect_archive, 1)[1].split(restore, 1)[0]
+        self.assertIn('Stop here.', pause)
         for block in blocks:
             subprocess.run(['bash','-n'],input=block,text=True,check=True)
 

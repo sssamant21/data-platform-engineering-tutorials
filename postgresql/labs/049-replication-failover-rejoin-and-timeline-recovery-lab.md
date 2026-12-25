@@ -1,6 +1,6 @@
 # Chapter 049 — Failover, rejoin and timeline recovery lab
 
-**PostgreSQL 18 · Synthetic tabletop and optional isolated operations · Live validation pending**
+**PostgreSQL 18 · Synthetic tabletop and optional isolated operations** · [Partial PostgreSQL 18.7 results and remaining checks](../REVIEW-041-050.md)
 
 ## 1. Test the decision record without a cluster
 

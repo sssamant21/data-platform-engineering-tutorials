@@ -1,6 +1,6 @@
 # Chapter 041 — PostgreSQL Backup Architecture and Recovery Objectives
 
-**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status:** Static review complete · Live lab pending
+**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status:** [Partial PostgreSQL 18.7 results and remaining checks](../REVIEW-041-050.md)
 
 ## 1. Mission and learning outcomes
 
@@ -106,8 +106,6 @@ For a single-table accidental deletion, restoring a separate copy and selectivel
 
 **Acceptance:** explain recovery method by failure type; calculate RPO/RTO; identify WAL archive continuity risks; demonstrate a separate logical restore and reconcile the fixture; document access controls and retention.
 
-**Runtime validation:** pending. No claim of an executed backup/restore test.
-
 ## Official references
 
 - [Physical backup verification](https://www.postgresql.org/docs/18/app-pgverifybackup.html)
@@ -117,5 +115,9 @@ For a single-table accidental deletion, restoring a separate copy and selectivel
 - [pg_dump](https://www.postgresql.org/docs/18/app-pgdump.html)
 - [pg_restore](https://www.postgresql.org/docs/18/app-pgrestore.html)
 - [pg_basebackup](https://www.postgresql.org/docs/18/app-pgbasebackup.html)
+
+### Additional primary sources
+
+- [PostgreSQL 18 · pg_settings](https://www.postgresql.org/docs/18/view-pg-settings.html)
 
 [Previous · 040](040-partition-lifecycle-retention-and-recovery-project.md) · [Course index](../README.md) · [Lab 041](../labs/041-postgresql-backup-architecture-and-recovery-objectives-lab.md) · [Next · 042 — Logical Backups with pg_dump, pg_restore and pg_dumpall](042-logical-backups-with-pg_dump-pg_restore-and-pg_dumpall.md)

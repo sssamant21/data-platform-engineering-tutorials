@@ -3,7 +3,7 @@
 **Audience:** DBRE and SRE teams only. **Baseline:** PostgreSQL 18 on Linux.
 **Time:** 60–90 minutes plus evidence review.
 **Prerequisites:** Chapters 004, 006, 007 and 008.
-**Status:** Authored and statically reviewed; lab execution pending.
+**Status:** Selected shutdown and recovery checks passed on PostgreSQL 18.7. Full lab acceptance remains pending.
 
 [Master plan](../MASTER-PLAN.md) · [Previous chapter](008-configuration-precedence-reloads-and-restarts.md) · [Hands-on lab](../labs/009-service-lifecycle-and-crash-recovery-lab.md) · [Inspection SQL](../scripts/009-lifecycle-inspection.sql) · [Guarded lifecycle controller](../scripts/004-operations-lab.sh)
 

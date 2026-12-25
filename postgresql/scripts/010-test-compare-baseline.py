@@ -234,6 +234,14 @@ class BaselineTests(unittest.TestCase):
     def test_missing_memory_unit(self):
         self.check(fixture(), mutate(fixture(), "work_mem", unit=""), 2, "missing normalized unit")
 
+    def test_matching_invalid_work_mem_units(self):
+        rows = mutate(fixture(), "work_mem", unit="MB")
+        self.check(rows, rows, 2, "unexpected normalized unit")
+
+    def test_nonstandard_block_profile(self):
+        self.check(fixture(), mutate(fixture(), "shared_buffers", unit="16kB"),
+                   2, "unexpected normalized unit")
+
     def test_invalid_log_unit(self):
         self.check(fixture(), mutate(fixture(), "log_min_duration_statement", unit="s"), 2, "value/unit")
 

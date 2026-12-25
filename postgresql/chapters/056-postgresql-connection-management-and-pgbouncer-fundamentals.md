@@ -1,6 +1,6 @@
 # Chapter 056 — PostgreSQL Connection Management and PgBouncer Fundamentals
 
-**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status:** Static review complete · Live execution pending
+**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status:** [Partial PostgreSQL 18.7 results and remaining checks](../REVIEW-051-060.md)
 
 ## 1. Mission
 
@@ -134,7 +134,7 @@ Connect to PgBouncer's administrative database and run `SHOW POOLS;`, `SHOW STAT
 
 The [Chapter 056 lab](../labs/056-postgresql-connection-management-and-pgbouncer-fundamentals-lab.md) provides PostgreSQL diagnostics, PgBouncer administrative queries, a connection-budget worksheet and controlled load/compatibility tests. It intentionally does not deploy an unreviewed PgBouncer configuration to production.
 
-**Acceptance:** total server connections stay within budget, queueing is bounded, authentication/TLS work end-to-end and application session semantics are verified. **Runtime:** pending.
+**Acceptance:** total server connections stay within budget, queueing is bounded, authentication/TLS work end-to-end and application session semantics are verified.
 
 ## Official references
 

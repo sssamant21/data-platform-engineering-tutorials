@@ -18,19 +18,31 @@ Restrict raw output. HBA inventory reflects files on disk. Confirm active behavi
 
 **A — Authentication.** Use the [Chapter 077 controls](077-postgresql-authentication-pg-hba-conf-tls-and-connection-security-lab.md) to correlate one rejected disposable login and a successful authorized connection with the receiver. Check the actual rejection reason and independently confirm that no secret reached the evidence pack. Use synthetic alert inputs for a repeated-failure scenario.
 
-**B — Privilege drift.** Use the empty administrator-owned app.other_creator control table in the [Chapter 076 fixture](076-postgresql-security-architecture-roles-and-privileges-lab.md). Verify the dedicated analyst has schema access, control_read false and expected_read true. Confirm no existing direct SELECT grant. Stop if these conditions differ. Use the verified ch076_lab administrator with a second recovery session. Apply only this approved test change.
+**B — Privilege drift.** Use the empty administrator-owned app.other_creator control table in the [Chapter 076 fixture](076-postgresql-security-architecture-roles-and-privileges-lab.md). Verify the dedicated analyst has schema access, both control_read and control_column_read false and expected_read true. Confirm there are no pre-existing table or column SELECT grants to the analyst. A table-level REVOKE can also remove corresponding direct column grants. Stop if these conditions differ. Use the verified ch076_lab administrator with a second recovery session. Apply only this approved test change.
 
 ~~~sql
 GRANT SELECT ON app.other_creator TO ch076_analyst_login;
 ~~~
 
-Capture the drift alert and rerun inspection. Require control_read true. Immediately restore the original grant state even if detection fails.
+Capture the drift alert and rerun inspection. Require control_read and control_column_read both true. Immediately restore the original grant state even if detection fails.
 
 ~~~sql
 REVOKE SELECT ON app.other_creator FROM ch076_analyst_login;
 ~~~
 
-Require control_read false again. Run fresh analyst and application login tests from Chapter 076. Verify expected denials and permitted CRUD. Investigate any surviving access path and keep the fixture isolated.
+Require control_read and control_column_read both false again. On the same empty control table, test a narrower change separately. Confirm there are no pre-existing column grants. Commit the grant, rerun inspection in a fresh session and require control_read false with control_column_read true. Restore the baseline immediately even if the observation fails.
+
+~~~sql
+GRANT SELECT (id) ON app.other_creator TO ch076_analyst_login;
+~~~
+
+After the observation run the cleanup as the same administrator.
+
+~~~sql
+REVOKE SELECT (id) ON app.other_creator FROM ch076_analyst_login;
+~~~
+
+Verify both flags are false again. Run fresh analyst and application login tests from Chapter 076. Verify expected denials and permitted CRUD. Investigate any surviving access path and keep the fixture isolated.
 
 ## 3. Tenant isolation and credential containment
 

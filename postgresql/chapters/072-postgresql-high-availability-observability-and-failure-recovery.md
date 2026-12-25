@@ -47,7 +47,8 @@ Divide successful logical writes completed within the agreed deadline by eligibl
 Run [072 HA observability SQL](../labs/sql/072-ha-observability-inspect.sql) on each node with role-appropriate monitoring privileges:
 
 ```sql
-SELECT pg_is_in_recovery() AS is_standby, clock_timestamp() AS inspected_at;
+-- Recovery includes PITR. A false result alone cannot prove writer authority.
+SELECT pg_is_in_recovery() AS in_recovery, clock_timestamp() AS inspected_at;
 
 SELECT application_name,state,sync_state,
        sent_lsn,write_lsn,flush_lsn,replay_lsn,
@@ -96,6 +97,8 @@ A lost majority prevents a new etcd-backed election. Distinguish a renewal failu
 | HA application probe fails | Synthetic write/read unsuccessful | High | Trace routing, DB and application |
 | Telemetry stale or missing | Expected series absent or older than the collection budget | High | Check collector health, permissions and independent observations |
 | Replica backlog growing | Sustained gap growth threatens freshness | High | Isolate transport, flush or replay delay |
+
+When `safe_wal_size` is NULL, check `wal_status`, `invalidation_reason` and `max_slot_wal_keep_size`. A lost slot and an unlimited retention setting can both yield NULL. In the latter case, estimate disk headroom independently. With 60 GiB of usable free space above the reserve and sustained net growth of 10 MiB/s, the reserve is about 102 minutes away. Recalculate after changes in generation or cleanup.
 
 Page immediately on suspected dual writers. For performance signals define evaluation, persistence and recovery windows. Test firing and resolved notifications at a lab receiver. Capture the original sample, rule transition, notification receipt and acknowledgment times. Keep a separate heartbeat for the alert pipeline.
 

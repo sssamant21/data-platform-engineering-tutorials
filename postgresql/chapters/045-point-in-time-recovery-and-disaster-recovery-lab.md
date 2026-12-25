@@ -1,6 +1,6 @@
 # Chapter 045 — Point-in-Time Recovery and Disaster Recovery Lab
 
-**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status:** Static review complete · Live execution pending
+**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status:** [Partial PostgreSQL 18.7 results and remaining checks](../REVIEW-041-050.md)
 
 ## 1. Mission
 
@@ -107,7 +107,7 @@ If the source remains trustworthy and the impact is limited to those 100 orders,
 
 Record base backup manifest, archive continuity proof, recovery target, restore logs, row-level validation, actual recovered timestamp/LSN, measured RPO/RTO, security controls, approval, stop conditions and post-incident actions.
 
-**Drill acceptance** requires archive replay to the named point, a verified paused copy, exact original orders, application checks and a written decision for order 1001. Service cutover and end-to-end recovery objectives require separate evidence. Live PostgreSQL 18 execution remains pending.
+**Drill acceptance** requires archive replay to the named point, a verified paused copy, exact original orders, application checks and a written decision for order 1001. Service cutover and end-to-end recovery objectives require separate evidence.
 
 ## Official references
 

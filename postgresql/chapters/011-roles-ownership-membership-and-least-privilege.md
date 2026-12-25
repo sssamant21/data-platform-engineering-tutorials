@@ -2,7 +2,7 @@
 
 **Audience:** DBRE and SRE teams only. **Baseline:** PostgreSQL 18.
 **Duration:** 90–120 minutes with the lab. **Prerequisites:** Chapters 004, 005 and 010.
-**Status:** Authored and reviewed statically; PostgreSQL execution pending.
+**Status** · [Partial PostgreSQL 18.7 test results and remaining checks](../REVIEW-011-020.md)
 
 [Master plan](../MASTER-PLAN.md) · [Previous chapter](010-configuration-drift-and-baseline-acceptance.md) · [Hands-on lab](../labs/011-roles-ownership-membership-least-privilege-lab.md) · [Read-only inventory](../scripts/011-role-access-inspection.sql) · [Runtime checks](../scripts/011-runtime-acceptance.sql) · [Guarded session helper](../scripts/011-role-session.sh)
 
@@ -181,5 +181,9 @@ This curriculum uses PostgreSQL 18; references are version-pinned rather than fo
 - [libpq connection parameters and required authentication](https://www.postgresql.org/docs/18/libpq-connect.html)
 - [libpq environment variables](https://www.postgresql.org/docs/18/libpq-envars.html)
 - [Shared dependencies](https://www.postgresql.org/docs/18/catalog-pg-shdepend.html)
+
+### Additional primary sources
+
+- [PostgreSQL 18 · pg_default_acl](https://www.postgresql.org/docs/18/catalog-pg-default-acl.html)
 
 [Previous · 010](010-configuration-drift-and-baseline-acceptance.md) · [Course index](../README.md) · [Lab 011](../labs/011-roles-ownership-membership-least-privilege-lab.md) · [Next · 012 — pg_hba.conf, Authentication and Connection Diagnosis](012-pg-hba-conf-authentication-and-connection-diagnosis.md)

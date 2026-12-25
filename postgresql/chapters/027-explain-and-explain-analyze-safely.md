@@ -1,7 +1,7 @@
 # 027 — EXPLAIN and EXPLAIN ANALYZE Safely
 
 Audience: DBRE and SRE only. PostgreSQL 18 baseline.
-Status: authored/static reviewed; actual PostgreSQL plan execution pending.
+[Partial PostgreSQL 18.7 test results and remaining checks](../REVIEW-021-030.md)
 
 [Previous: Performance Triage](026-performance-triage-and-evidence-collection.md) · [Hands-on plan lab](../labs/027-explain-and-explain-analyze-safely-lab.md) · [Master plan](../MASTER-PLAN.md)
 

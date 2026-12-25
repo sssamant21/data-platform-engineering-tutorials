@@ -1,9 +1,22 @@
 -- PostgreSQL 18 architecture inspection; reads metadata only.
 \set ON_ERROR_STOP on
 \pset pager off
-SET statement_timeout = '5s';
-SET lock_timeout = '1s';
-SET search_path = pg_catalog, pg_temp;
+-- Run in a fresh psql process, never inside a caller's transaction.
+BEGIN READ ONLY;
+SET LOCAL search_path = pg_catalog, pg_temp;
+-- Cap existing timeout settings in milliseconds; retain any tighter positive limits.
+\echo '=== Effective transaction-local diagnostic limits ==='
+SELECT s.name AS timeout_name,
+       pg_catalog.set_config(s.name,
+         (CASE WHEN s.setting::bigint = 0 THEN caps.cap_ms
+               ELSE LEAST(s.setting::bigint, caps.cap_ms) END)::text || 'ms',
+         true) AS transaction_local_value
+FROM pg_catalog.pg_settings AS s
+JOIN (VALUES ('statement_timeout', 5000), ('lock_timeout', 1000),
+             ('idle_in_transaction_session_timeout', 15000),
+             ('transaction_timeout', 30000)) AS caps(name, cap_ms)
+  ON s.name = caps.name
+ORDER BY s.name;
 SELECT clock_timestamp() AS observed_at, current_database(), session_user AS session_role, current_user AS effective_role,
        current_setting('server_version') AS server_version,
        pg_is_in_recovery() AS in_recovery, pg_backend_pid() AS observer_pid;
@@ -30,3 +43,4 @@ FROM pg_stat_checkpointer;
 SELECT pg_relation_filepath('pg_catalog.pg_class'::regclass) AS example_catalog_path,
        pg_size_pretty(pg_total_relation_size('pg_catalog.pg_class'::regclass))
        AS example_catalog_total_size;
+COMMIT;

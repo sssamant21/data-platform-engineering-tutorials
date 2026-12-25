@@ -56,7 +56,7 @@ def build(work):
         file.write_text(text, encoding="utf-8")
     # MkDocs excludes templates by default, including the Chapter 030 report.
     nav = [{"Course index": "README.md"}, {"Module guide": "MASTER-PLAN.md"},
-           {"Validation tracker": "PROGRESS.md"}]
+           {"Validation tracker": "PROGRESS.md"}, {"Reference review": "REFERENCE-REVIEW.md"}]
     chapters = sorted((docs / "chapters").glob("*.md"))
     labs = sorted((docs / "labs").glob("*.md"))
     modules = [line[3:] for line in (docs / "README.md").read_text(encoding="utf-8").splitlines()

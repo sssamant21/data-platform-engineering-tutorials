@@ -58,7 +58,9 @@ Use one controller for one designated candidate. If the response is ambiguous, f
 - Determine supported pg_rewind/reseed/rebuild:
 - Rejoin as standby only after validation:
 - Verify catch-up and reconcile divergent writes before switchover:
-- Obtain separate approval, quiesce writes and repeat the single-writer gates with regions reversed:
+- Obtain separate approval and quiesce writes on the current primary.
+- Record a new committed marker, post-commit flush position and timeline. Verify replay through that barrier and marker visibility on the returning standby using the [planned transfer checks](../074-postgresql-cross-region-replication-dr-cutover-and-failback-lab.md).
+- Keep the freeze in force. Repeat the fencing, authorization, promotion, routing and reconciliation gates with regions reversed.
 - Final evidence and signoff:
 
 Do not treat DNS updates alone as sufficient fencing.

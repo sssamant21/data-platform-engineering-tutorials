@@ -1,6 +1,6 @@
 # Chapter 061 — PostgreSQL Backup Strategy, RPO and RTO Fundamentals
 
-**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status:** Static review complete · Live execution pending
+**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status:** [Partial PostgreSQL 18.7 results and remaining checks](../REVIEW-061-070.md)
 
 ## 1. Mission
 
@@ -108,7 +108,7 @@ Never execute a destructive restore over the original production data directory 
 
 The [Chapter 061 lab](../labs/061-postgresql-backup-strategy-rpo-and-rto-fundamentals-lab.md) includes read-only configuration inspection, a disposable `pg_dump`/`pg_restore` exercise, and an RPO/RTO acceptance worksheet. The [inspection SQL](../labs/sql/061-backup-inspect.sql) does not modify server configuration.
 
-The logical exercise covers one synthetic schema. End-to-end acceptance also requires dependency retrieval, physical recovery where applicable, application validation, measured recovery point gap and service recovery time. **Runtime:** pending.
+The logical exercise covers one synthetic schema. End-to-end acceptance also requires dependency retrieval, physical recovery where applicable, application validation, measured recovery point gap and service recovery time.
 
 ## Official references
 

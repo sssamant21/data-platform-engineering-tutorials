@@ -18,7 +18,9 @@ def output(fault=""):
             data[fault] = not data[fault]
         rows.append(json.dumps(data))
     defaults = dict(creator="ch051_owner", schema="ch051", kind="r",
-                    grants="{ch051_reader_group=r/ch051_owner,ch051_writer_group=arwd/ch051_owner}")
+                    grants=[["ch051_reader_group","SELECT",False,"ch051_owner"]] +
+                    [["ch051_writer_group",op,False,"ch051_owner"]
+                     for op in ("DELETE","INSERT","SELECT","UPDATE")])
     if fault in defaults:
         defaults[fault] = "unexpected"
     rows.extend([json.dumps(defaults), "reader-ok", "writer-ok", "rollback-ok"])
@@ -30,6 +32,14 @@ def output(fault=""):
 class Evidence(unittest.TestCase):
     def reject(self, fault):
         self.assertRaises(ValueError, lab["validate"], output(fault))
+
+    def test_default_privilege_drift(self):
+        for old, new in [(b'ch051_reader_group', b'other_ch051_reader_group'),
+                         (b'SELECT', b'INSERT'), (b'false', b'true'),
+                         (b'UPDATE', b'TRUNCATE')]:
+            lines = output().splitlines()
+            lines[3] = lines[3].replace(old, new)
+            self.assertRaises(ValueError, lab["validate"], b"\n".join(lines))
 
     def test_matrix(self): self.reject("matrix-ok")
     def test_member(self): self.reject("member")

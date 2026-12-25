@@ -1,6 +1,6 @@
 # Chapter 044 — WAL Archiving, Restore Commands and PITR Foundations
 
-**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status:** Static review complete · Live validation pending
+**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status:** [Partial PostgreSQL 18.7 results and remaining checks](../REVIEW-041-050.md)
 
 ## 1. Mission
 
@@ -134,7 +134,7 @@ For a single-table accidental deletion, restoring a separate cluster and reconci
 
 [Chapter 044 lab](../labs/044-wal-archiving-restore-commands-and-pitr-foundations-lab.md) supplies read-only preflight SQL, a WAL-archive audit checklist, and an isolated PITR exercise. No automated destructive changes to production configuration or PGDATA are included.
 
-**Acceptance:** distinguish base backup from WAL continuity; design safe archive/restore commands; identify recovery targets and timelines; document an isolated restore rehearsal and measured RPO/RTO. **Runtime:** pending.
+**Acceptance:** distinguish base backup from WAL continuity; design safe archive/restore commands; identify recovery targets and timelines; document an isolated restore rehearsal and measured RPO/RTO.
 
 ## Official references
 
@@ -144,5 +144,10 @@ For a single-table accidental deletion, restoring a separate cluster and reconci
 - [Backup and replay control functions](https://www.postgresql.org/docs/18/functions-admin.html)
 - [Archiver statistics](https://www.postgresql.org/docs/18/monitoring-stats.html)
 - [pg_basebackup](https://www.postgresql.org/docs/18/app-pgbasebackup.html)
+
+### Additional primary sources
+
+- [PostgreSQL 18 · pg_settings](https://www.postgresql.org/docs/18/view-pg-settings.html)
+- [PostgreSQL 18 · pg_replication_slots](https://www.postgresql.org/docs/18/view-pg-replication-slots.html)
 
 [Previous · 043](043-physical-backups-with-pg_basebackup-and-backup-manifests.md) · [Course index](../README.md) · [Lab 044](../labs/044-wal-archiving-restore-commands-and-pitr-foundations-lab.md) · [Next · 045 — Point-in-Time Recovery and Disaster Recovery Lab](045-point-in-time-recovery-and-disaster-recovery-lab.md)

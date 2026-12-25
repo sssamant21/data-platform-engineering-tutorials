@@ -1,6 +1,6 @@
 # Lab 024 — Slow Logs and Client Trace Correlation
 
-Audience: DBRE/SRE. PostgreSQL 18. Detailed static re-review 2026-12-22; runtime verification pending.
+Audience: DBRE/SRE. PostgreSQL 18. [Partial PostgreSQL 18.7 test results and remaining checks](../REVIEW-021-030.md)
 [Chapter](../chapters/024-logs-slow-statements-and-correlation-with-application-traces.md) · [Client workload](../scripts/024-lab-trace-workload.py) · [Correlation helper](../scripts/024-correlate-json-logs.py) · [Chapter 004 controller](../scripts/004-operations-lab.sh) · [Offline regression tests](../validation/test_ch024_log_correlation.py)
 
 ## Scope and prerequisites

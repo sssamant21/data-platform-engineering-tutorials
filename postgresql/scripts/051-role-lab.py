@@ -30,8 +30,11 @@ def validate(raw):
                 "Unexpected membership options")
     defaults = json.loads(lines[3])
     require(defaults["creator"] == "ch051_owner" and defaults["schema"] == "ch051"
-            and defaults["kind"] == "r" and all(name+"=" in defaults["grants"]
-            for name in ("ch051_reader_group", "ch051_writer_group")), "Default privileges missing")
+            and defaults["kind"] == "r" and defaults["grants"] == [
+                ["ch051_reader_group", "SELECT", False, "ch051_owner"],
+                *[["ch051_writer_group", op, False, "ch051_owner"]
+                  for op in ("DELETE", "INSERT", "SELECT", "UPDATE")]],
+            "Unexpected default privileges")
 
 
 def drill(root):

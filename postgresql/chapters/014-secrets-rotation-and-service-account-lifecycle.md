@@ -2,7 +2,7 @@
 
 **Audience:** DBRE and SRE teams only. **Baseline:** PostgreSQL 18.
 **Duration:** 90–120 minutes with the lab. **Prerequisites:** Chapters 004 and 011–013.
-**Status:** Authored and statically reviewed; PostgreSQL lab execution pending.
+**Status** · [Partial PostgreSQL 18.7 test results and remaining checks](../REVIEW-011-020.md)
 
 [Master plan](../MASTER-PLAN.md) · [Previous chapter](013-tls-certificates-verification-and-rotation.md) · [Hands-on lab](../labs/014-secrets-rotation-and-service-account-lifecycle-lab.md) · [Provisioning SQL](../scripts/014-provision-lab.sql) · [Service access probe](../scripts/014-service-access-check.sql) · [Lifecycle inspection](../scripts/014-account-lifecycle-inspection.sql) · [Guarded lab helper](../scripts/014-account-lab.py)
 

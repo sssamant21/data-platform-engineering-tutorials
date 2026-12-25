@@ -1,7 +1,7 @@
 # 020 — Safe Cancellation, Termination and Concurrency Incident Lab
 
 Audience: DBRE and SRE only. PostgreSQL 18 baseline. Allow 60–90 minutes for the integrated lab, with the incident phases prepared before starting transactions.
-Status: detailed technical and safety review complete; PostgreSQL execution pending.
+**Status** · [Partial PostgreSQL 18.7 test results and remaining checks](../REVIEW-011-020.md)
 
 [Previous: Transaction Timeouts](019-long-transactions-idle-sessions-and-transaction-timeouts.md) · [Hands-on incident lab](../labs/020-safe-cancellation-termination-and-concurrency-incident-lab.md) · [Master plan](../MASTER-PLAN.md)
 

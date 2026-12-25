@@ -36,6 +36,7 @@ SELECT current_database()='ch076_lab' AS drift_lab \gset
 \if :drift_lab
 SELECT has_schema_privilege('ch076_analyst_login','app','USAGE') AS schema_usage,
  has_table_privilege('ch076_analyst_login','app.other_creator','SELECT') AS control_read,
+ has_any_column_privilege('ch076_analyst_login','app.other_creator','SELECT') AS control_column_read,
  has_table_privilege('ch076_analyst_login','app.orders','SELECT') AS expected_read;
 \endif
 COMMIT;

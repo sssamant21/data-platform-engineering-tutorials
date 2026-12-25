@@ -62,7 +62,7 @@ ANALYZE app.events;
 COMMIT;
 ~~~
 
-Record the previous target before changing it. Restore that exact value in a separate reviewed rollback if the change has committed. PostgreSQL 18 represents inherited targets as SQL NULL in pg_attribute.attstattarget; use SET STATISTICS DEFAULT to restore inheritance (the older -1 command spelling remains accepted but obsolete). A positive original value must be restored numerically, not replaced with DEFAULT. Re-analyze to regenerate summaries after restoring configuration. An inherited target is resolved in the analyzing session, not necessarily the querying session. Avoid changing the cluster-wide default to solve one query. Target zero skips collection for that column; do not treat it as a safe data-redaction mechanism.
+Record the previous target before changing it. Restore that exact value in a separate reviewed rollback if the change has committed. PostgreSQL 18 represents inherited targets as SQL NULL in pg_attribute.attstattarget; use SET STATISTICS DEFAULT to restore inheritance (the older -1 command spelling remains accepted but obsolete). Restore any explicit original value numerically, including zero. DEFAULT would re-enable inherited collection for a previously disabled column. Re-analyze to regenerate summaries after restoring configuration. An inherited target is resolved in the analyzing session, not necessarily the querying session. Avoid changing the cluster-wide default to solve one query. Target zero skips collection for that column; do not treat it as a safe data-redaction mechanism.
 
 ## 6. Extended statistics: three different questions
 
@@ -101,7 +101,7 @@ Run the [lab](../labs/028-planner-estimates-statistics-and-extended-statistics-l
 
 Deliver a restricted evidence bundle with plans, summary outputs, recorded exact fixture counts, estimate comparisons, maintenance results and successful cleanup. Explain one improvement and one remaining limitation.
 
-**Authoring validation:** offline controller/plan/inventory regression tests, shell syntax, links, fences and SQL structure reviewed. PostgreSQL execution remains pending; no runtime verification is claimed.
+[Partial PostgreSQL 18.7 test results and remaining checks](../REVIEW-021-030.md)
 
 ## Official PostgreSQL 18 references
 

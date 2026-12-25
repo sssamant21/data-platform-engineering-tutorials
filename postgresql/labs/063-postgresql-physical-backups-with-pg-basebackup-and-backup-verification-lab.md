@@ -1,6 +1,6 @@
 # Chapter 063 — Physical Backup and Verification Lab
 
-**PostgreSQL 18 · PowerShell and Python 3.11+ · Live verification pending**
+**PostgreSQL 18 · PowerShell and Python 3.11+** · [Partial PostgreSQL 18.7 results and remaining checks](../REVIEW-061-070.md)
 
 This [chapter](../chapters/063-postgresql-physical-backups-with-pg-basebackup-and-backup-verification.md) covers a full, plain-format backup from a disposable primary with built-in tablespaces only. Use a separate isolated restore machine. Do not run against production.
 

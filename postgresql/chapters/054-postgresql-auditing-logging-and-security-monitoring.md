@@ -1,6 +1,6 @@
 # Chapter 054 — PostgreSQL Auditing, Logging and Security Monitoring
 
-**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status:** Static review complete · Live execution pending
+**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status:** [Partial PostgreSQL 18.7 results and remaining checks](../REVIEW-051-060.md)
 
 ## 1. Mission
 
@@ -118,7 +118,7 @@ A slow collector can block backends under load. Monitor write latency, free spac
 
 The [Chapter 054 lab](../labs/054-postgresql-auditing-logging-and-security-monitoring-lab.md) generates transactional role and DDL events with a temporary logging setting. Check server logs, pgAudit records, alert routing and downstream delivery separately.
 
-**Acceptance:** required security events are observable, correctly attributed, delivered centrally and retained; alert tests distinguish authorized from suspicious changes. **Runtime:** pending.
+**Acceptance:** required security events are observable, correctly attributed, delivered centrally and retained; alert tests distinguish authorized from suspicious changes.
 
 ## Official references
 
@@ -127,5 +127,14 @@ The [Chapter 054 lab](../labs/054-postgresql-auditing-logging-and-security-monit
 - [Monitoring statistics](https://www.postgresql.org/docs/18/monitoring-stats.html)
 - [pgAudit project](https://github.com/pgaudit/pgaudit)
 - [Database roles](https://www.postgresql.org/docs/18/user-manag.html)
+
+### Additional primary sources
+
+- [PostgreSQL 18 · pg_default_acl](https://www.postgresql.org/docs/18/catalog-pg-default-acl.html)
+- [PostgreSQL 18 · pg_auth_members](https://www.postgresql.org/docs/18/catalog-pg-auth-members.html)
+- [PostgreSQL 18 · pg_extension](https://www.postgresql.org/docs/18/catalog-pg-extension.html)
+- [PostgreSQL 18 · pg_roles](https://www.postgresql.org/docs/18/view-pg-roles.html)
+- [PostgreSQL 18 · pg_policies](https://www.postgresql.org/docs/18/view-pg-policies.html)
+- [PostgreSQL 18 · pg_hba](https://www.postgresql.org/docs/18/auth-pg-hba-conf.html)
 
 [Previous · 053](053-postgresql-row-level-security-and-secure-application-access.md) · [Course index](../README.md) · [Lab 054](../labs/054-postgresql-auditing-logging-and-security-monitoring-lab.md) · [Next · 055 — PostgreSQL Security Hardening and Access Control Acceptance Lab](055-postgresql-security-hardening-and-access-control-acceptance-lab.md)

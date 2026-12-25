@@ -3,7 +3,7 @@
 **Audience:** DBRE and SRE teams only. **Baseline:** PostgreSQL 18 on Linux.
 **Duration:** 90–120 minutes; optional pgAudit track adds 45–60 minutes.
 **Prerequisites:** Chapters 004 and 011–014.
-**Status:** Authored and statically reviewed; PostgreSQL/network acceptance execution pending.
+**Status** · [Partial PostgreSQL 18.7 test results and remaining checks](../REVIEW-011-020.md)
 
 [Master plan](../MASTER-PLAN.md) · [Previous chapter](014-secrets-rotation-and-service-account-lifecycle.md) · [Hands-on lab](../labs/015-audit-network-isolation-security-acceptance-lab.md) · [Core audit helper](../scripts/015-security-lab.py) · [Inspection SQL](../scripts/015-security-acceptance-inspection.sql) · [Acceptance report template](../projects/015-security-acceptance-report.md)
 

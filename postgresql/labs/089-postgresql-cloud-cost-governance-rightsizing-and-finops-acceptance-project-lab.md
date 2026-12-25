@@ -16,7 +16,7 @@ Collect fresh samples for each endpoint and record stable node identity. Reject 
 
 Populate [089 scenario model](../labs/finops/089-rightsizing-scenario-model.csv) for baseline, smaller compute, storage tier change and retention/index optimization. Use real prices when authorized; otherwise clearly label values as hypothetical. Include HA standby, snapshots, archive/WAL, monitoring, network and one-time migration costs.
 
-Copy the CSV to a private working file named scenarios.csv. Keep all four scenario names. Enter six monthly billing categories, other monthly operations, one-time migration and the same positive count of successful business operations in every row. Enter zero for unchanged baseline migration and confirmed zero costs. Leave unknown costs unresolved until evidence is available. Use monthly USD amounts and document exchange rates for conversions. Run from the repository root with Python 3.10 or newer.
+Copy the CSV to a private working file named scenarios.csv. Keep all four scenario names. Enter six monthly billing categories, other monthly operations, one-time migration and the same positive count of successful business operations in every row. Enter zero for unchanged baseline migration and confirmed zero costs. Leave unknown costs unresolved until evidence is available. Keep credits traceable to the source bill. The calculator accepts nonnegative amounts only. If a category remains negative after reconciliation, stop and report the signed adjustment separately before making any comparison. Use monthly USD amounts and document exchange rates for conversions. Run from the repository root with Python 3.10 or newer.
 
 ```bash
 python3 postgresql/labs/finops/test_rightsizing_089.py

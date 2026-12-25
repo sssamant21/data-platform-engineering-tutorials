@@ -1,6 +1,6 @@
 # Lab 009 — Service Lifecycle and Crash Recovery
 
-**Audience:** DBRE/SRE. **Environment:** disposable Chapter 004 PostgreSQL 18 primary and two standbys. **Runtime verification:** pending.
+**Audience:** DBRE/SRE. **Environment:** disposable Chapter 004 PostgreSQL 18 primary and two standbys. **Runtime verification:** partial. See the [review evidence](../REVIEW-001-010.md).
 
 [Chapter](../chapters/009-systemd-startup-shutdown-and-crash-recovery.md) · [Lab setup](004-reproducible-postgresql-operations-lab.md) · [Inspection SQL](../scripts/009-lifecycle-inspection.sql) · [Guarded lifecycle controller](../scripts/004-operations-lab.sh) · [Guarded SQL session](../scripts/008-config-session.sh)
 

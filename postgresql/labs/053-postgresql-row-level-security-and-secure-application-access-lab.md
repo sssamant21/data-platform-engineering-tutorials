@@ -1,6 +1,6 @@
 # Chapter 053 — Row-Level Security and Secure Application Access Lab
 
-**PostgreSQL 18 · Live execution pending**
+**PostgreSQL 18** · [Partial PostgreSQL 18.7 results and remaining checks](../REVIEW-051-060.md)
 
 Can two tenants safely use order number 1? The [chapter](../chapters/053-postgresql-row-level-security-and-secure-application-access.md) explains how the composite key permits both orders and how row-level security (RLS) determines which one each tenant can access.
 

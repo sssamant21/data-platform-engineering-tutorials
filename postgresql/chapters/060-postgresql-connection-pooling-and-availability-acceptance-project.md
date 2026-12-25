@@ -1,6 +1,6 @@
 # Chapter 060 — PostgreSQL Connection Pooling and Availability Acceptance Project
 
-**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 and versioned PgBouncer · **Status:** Static review complete · Live acceptance pending
+**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 and versioned PgBouncer · **Status:** [Partial PostgreSQL 18.7 results and remaining checks](../REVIEW-051-060.md)
 
 ## 1. Mission
 
@@ -136,8 +136,6 @@ Award each category 20 points only after verifying all related evidence. An unre
 
 See [Chapter 060 lab](../labs/060-postgresql-connection-pooling-and-availability-acceptance-project-lab.md), [preflight SQL](../labs/sql/060-preflight.sql) [idempotency fixture SQL](../labs/sql/060-fixture.sql) and [reconciliation checker](../scripts/060-reconcile.py). These are safe starting materials, not an executed acceptance result.
 
-**Runtime status:** pending.
-
 ## References
 
 - [PostgreSQL connection settings](https://www.postgresql.org/docs/18/runtime-config-connection.html)
@@ -150,5 +148,9 @@ See [Chapter 060 lab](../labs/060-postgresql-connection-pooling-and-availability
 - [COMMIT](https://www.postgresql.org/docs/18/sql-commit.html)
 - [PgBouncer configuration](https://www.pgbouncer.org/config.html)
 - [PgBouncer usage](https://www.pgbouncer.org/usage.html)
+
+### Additional primary sources
+
+- [PostgreSQL 18 · pg_is_in_recovery, pg_terminate_backend](https://www.postgresql.org/docs/18/functions-admin.html)
 
 [Previous · 059](059-postgresql-connection-pool-monitoring-capacity-and-alerting.md) · [Course index](../README.md) · [Lab 060](../labs/060-postgresql-connection-pooling-and-availability-acceptance-project-lab.md) · [Next · 061 — PostgreSQL Backup Strategy, RPO and RTO Fundamentals](061-postgresql-backup-strategy-rpo-and-rto-fundamentals.md)

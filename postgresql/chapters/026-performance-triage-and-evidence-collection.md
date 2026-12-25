@@ -1,7 +1,7 @@
 # 026 — Performance Triage and Evidence Collection
 
 Audience: DBRE and SRE only. PostgreSQL 18 baseline.
-Status: detailed static re-review 2026-12-22; actual PostgreSQL incident-lab execution pending.
+[Partial PostgreSQL 18.7 test results and remaining checks](../REVIEW-021-030.md)
 
 [Previous: Monitoring Acceptance](025-prometheus-grafana-and-actionable-alert-acceptance.md) · [Hands-on triage lab](../labs/026-performance-triage-and-evidence-collection-lab.md) · [Master plan](../MASTER-PLAN.md)
 

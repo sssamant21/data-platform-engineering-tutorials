@@ -1,6 +1,6 @@
 # Chapter 050 — High availability and disaster recovery acceptance lab
 
-**PostgreSQL 18 · Isolated exercises · Live acceptance pending**
+**PostgreSQL 18 · Isolated exercises** · [Partial PostgreSQL 18.7 results and remaining checks](../REVIEW-041-050.md)
 
 ## 1. Start with the tabletop
 

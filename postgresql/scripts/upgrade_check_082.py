@@ -1,6 +1,7 @@
 """Stopped, disposable PostgreSQL 17 to 18 check only. No migration action."""
 import argparse
 import os
+import re
 from pathlib import Path
 import subprocess
 import tempfile
@@ -25,6 +26,17 @@ def plan(old_bin, new_bin, old_data, new_data):
             '--new-datadir', str(target), '--old-port', '55417', '--new-port', '55418']
 
 
+def check_versions(old_bin, new_bin):
+    for folder, tool, major in [(old_bin, 'postgres', 17), (new_bin, 'postgres', 18),
+                                (new_bin, 'pg_upgrade', 18)]:
+        executable = Path(folder).resolve(strict=True) / tool
+        result = subprocess.run([str(executable), '--version'], check=True,
+                                capture_output=True, text=True, timeout=10,
+                                env={**os.environ, 'LC_ALL': 'C'})
+        if not re.match(rf'^{tool} \(PostgreSQL\) {major}\.[0-9]+(?:\s|$)', result.stdout):
+            raise ValueError(f'Expected a released PostgreSQL {major} {tool} binary')
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('old-bin','new-bin','old-data','new-data'):
@@ -34,6 +46,7 @@ if __name__ == '__main__':
     if os.name != 'posix' or os.geteuid() == 0:
         parser.error('Use a non-root PostgreSQL service account on the isolated Linux lab')
     argv = plan(args.old_bin,args.new_bin,args.old_data,args.new_data)
+    check_versions(args.old_bin, args.new_bin)
     work = Path(tempfile.mkdtemp(prefix='check082-',dir=Path.cwd()))
     print('Review the private check directory',work,flush=True)
     raise SystemExit(subprocess.run(argv + ['--socketdir',str(work)],cwd=work).returncode)

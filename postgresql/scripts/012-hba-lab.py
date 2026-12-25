@@ -262,23 +262,29 @@ def session(root, evidence, action):
                           env=env_for(passfile)).returncode
 
 
-def classify(p):
+def classify(p, wrong_file=None):
     """Exact lab diagnostics, not a universal localized error classifier."""
     if p.returncode == 0 and p.stdout.strip() == "1" and not p.stderr.strip():
         return "accepted"
     if p.returncode != 2 or p.stdout.strip():
         return "unexpected"
     lines = [line.strip() for line in p.stderr.splitlines() if line.strip()]
-    # Fixed IPv4 path means exactly one diagnostic is expected; reject mixed errors.
+    # libpq can append the password source to a failed password exchange.
+    # Bind that detail to the already verified negative fixture only.
+    if len(lines) == 2 and wrong_file is not None and lines[1] == f'password retrieved from file "{wrong_file}"':
+        lines.pop()
+        if not lines[0].endswith('password authentication failed for user "lab_app"'):
+            return "unexpected"
+    # Require a single diagnostic from the fixed IPv4 endpoint.
     if len(lines) != 1 or not lines[0].startswith('psql: error: connection to server at "127.0.0.1", port 55432 failed:'):
         return "unexpected"
-    error = lines[0]
+    error = lines[0].split("port 55432 failed:", 1)[1].strip()
     # Match the specific failure reason within that one connection diagnostic.
-    if re.search(r"(?m)(?:^|:\s)fe_sendauth: no password supplied\s*$", error):
+    if re.fullmatch(r"fe_sendauth: no password supplied\s*$", error):
         return "missing"
-    if re.search(r'(?m)FATAL:\s+password authentication failed for user "lab_app"\s*$', error):
+    if re.fullmatch(r'FATAL:\s+password authentication failed for user "lab_app"\s*$', error):
         return "wrong"
-    if re.search(r'(?m)FATAL:\s+pg_hba\.conf rejects connection for host "127\.0\.0\.1", '
+    if re.fullmatch(r'FATAL:\s+pg_hba\.conf rejects connection for host "127\.0\.0\.1", '
                  r'user "lab_app", database "ops_lab", no encryption\s*$', error):
         return "rejected"
     return "unexpected"
@@ -302,7 +308,7 @@ def connection_probe(root, evidence, action):
                            capture_output=True, text=True, timeout=remaining())
         if admin_start(root, remaining()) != start:
             raise ValueError("Primary restarted during the connection probe")
-        observed = classify(p)
+        observed = classify(p, passfile if action == "wrong" else None)
         print(f"probe={action} observed={observed} exit={p.returncode}", flush=True)
         if observed == goal:
             if p.stderr:

@@ -12,11 +12,13 @@ Choose a bounded scenario: lock contention, connection saturation, high query la
 
 ### Reproduce a blocked update
 
-Use three direct psql sessions A, B and C on a fresh disposable PostgreSQL 18 writer named ch096_lab. Use the same restricted fixture owner with schema creation rights. Enable autocommit, verify the endpoint against the lab inventory and run this check in every session. Stop on an unexpected database, server version, role or recovery state. Record the three PIDs privately.
+Use three direct psql sessions A, B and C on a fresh disposable PostgreSQL 18 writer named ch096_lab. Use the same restricted fixture owner with schema creation rights. Enable autocommit, verify the endpoint against the lab inventory and run this check in every session. Stop on an unexpected database, server version, role or recovery state. Record the three PIDs and backend start times privately. Use fresh connections with the default READ COMMITTED isolation for this exercise. A different isolation level or an outer transaction can change the result or when it becomes visible.
 
 ```sql
 SELECT current_database(),current_user,inet_server_addr(),inet_server_port(),
-       current_setting('server_version'),pg_is_in_recovery(),pg_backend_pid();
+       current_setting('server_version'),pg_is_in_recovery(),pg_backend_pid(),
+       current_setting('transaction_isolation'),backend_start
+FROM pg_stat_activity WHERE pid=pg_backend_pid();
 ```
 
 In A create the synthetic fixture once. Stop on any error. Do not reuse an existing schema.
@@ -59,7 +61,7 @@ In C run the inspection from the repository root with the psql command below whi
 \i postgresql/labs/sql/096-incident-command-triage.sql
 ```
 
-Expect B to be active with a Lock wait and A in its blocker list. A should be idle in transaction with a null active query age. Capture the observation immediately. If time is short, release A first and complete the paperwork afterward. If B times out or either connection drops, resolve A, check the committed value in C and record the actual outcome before any retry.
+Expect B to be active with a Lock wait and A in its blocker list. A should be idle in transaction with a null active query age. Capture the observation immediately. Match B to an ungranted request by PID and record waitstart if visible. The lock and activity queries run at different times. A cleared wait can disappear between them. If time is short, release A first and complete the paperwork afterward. If B times out or either connection drops, resolve A, check the committed value in C and record the actual outcome before any retry.
 
 ## 5. Approve mitigation
 

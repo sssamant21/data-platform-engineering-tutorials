@@ -1,7 +1,7 @@
 # 022 — Statistics Views, Resets and Measurement Windows
 
 Audience: DBRE and SRE only. Baseline: PostgreSQL 18.
-Status: detailed technical and implementation review complete; live PostgreSQL verification pending.
+[Partial PostgreSQL 18.7 test results and remaining checks](../REVIEW-021-030.md)
 Estimated duration: 60 minutes.
 
 [Previous: SLIs and Error Budgets](021-database-slis-slos-and-error-budgets.md) · [Measurement lab](../labs/022-statistics-views-resets-and-measurement-windows-lab.md) · [Master plan](../MASTER-PLAN.md)
@@ -139,5 +139,9 @@ Complete the lab's cached-observer demonstration, compatible deltas, scoped rese
 - [COMMENT and shared object identity tags](https://www.postgresql.org/docs/18/sql-comment.html)
 - [psql guarded command sequences](https://www.postgresql.org/docs/18/app-psql.html)
 - [Server administration and snapshot information functions](https://www.postgresql.org/docs/18/functions-admin.html)
+
+### Additional primary sources
+
+- [PostgreSQL 18 · pg_blocking_pids](https://www.postgresql.org/docs/18/functions-info.html)
 
 [Previous · 021](021-database-slis-slos-and-error-budgets.md) · [Course index](../README.md) · [Lab 022](../labs/022-statistics-views-resets-and-measurement-windows-lab.md) · [Next · 023 — Query Statistics with pg_stat_statements](023-query-statistics-with-pg-stat-statements.md)

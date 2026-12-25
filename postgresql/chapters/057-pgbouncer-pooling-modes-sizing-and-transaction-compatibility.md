@@ -1,6 +1,6 @@
 # Chapter 057 — PgBouncer Pooling Modes, Sizing and Transaction Compatibility
 
-**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 and PgBouncer with recorded version and effective settings · **Status:** Static review complete · Live execution pending
+**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 and PgBouncer with recorded version and effective settings · **Status:** [Partial PostgreSQL 18.7 results and remaining checks](../REVIEW-051-060.md)
 
 ## 1. Mission
 
@@ -126,7 +126,7 @@ This illustrative excerpt uses local TCP and assumes protected credentials and m
 
 [Chapter 057 lab](../labs/057-pgbouncer-pooling-modes-sizing-and-transaction-compatibility-lab.md) includes a read-only PostgreSQL capacity script, PgBouncer administrative probes, controlled transaction/session-state tests, and an aggregate pool-budget worksheet.
 
-**Acceptance:** all transaction-compatibility tests pass, aggregate backend ceiling remains below approved budget, waiting time meets SLO and rollback is demonstrated. **Runtime:** pending.
+**Acceptance:** all transaction-compatibility tests pass, aggregate backend ceiling remains below approved budget, waiting time meets SLO and rollback is demonstrated.
 
 ## Official references
 

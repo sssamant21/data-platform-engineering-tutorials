@@ -241,6 +241,8 @@ Complete the [readiness lab](../labs/003-linux-network-storage-readiness-lab.md)
 
 ## 10. Official references
 
+- [PostgreSQL password-file permissions and selection](https://www.postgresql.org/docs/18/libpq-pgpass.html)
+
 - [PostgreSQL 18 kernel resources](https://www.postgresql.org/docs/18/kernel-resources.html)
 - [Connections and authentication settings](https://www.postgresql.org/docs/18/runtime-config-connection.html)
 - [Cluster creation and ownership](https://www.postgresql.org/docs/18/creating-cluster.html)
@@ -255,5 +257,10 @@ Complete the [readiness lab](../labs/003-linux-network-storage-readiness-lab.md)
 - [systemd resource controls](https://www.freedesktop.org/software/systemd/man/latest/systemd.resource-control.html)
 - [Linux ss manual](https://man7.org/linux/man-pages/man8/ss.8.html)
 - [Linux findmnt manual](https://man7.org/linux/man-pages/man8/findmnt.8.html)
+
+### Additional primary sources
+
+- [PostgreSQL 18 · pg_is_in_recovery](https://www.postgresql.org/docs/18/functions-admin.html)
+- [PostgreSQL 18 · pg_default, pg_global](https://www.postgresql.org/docs/18/storage-file-layout.html)
 
 [Previous · 002](002-architecture-processes-memory-storage-and-wal.md) · [Course index](../README.md) · [Lab 003](../labs/003-linux-network-storage-readiness-lab.md) · [Next · 004 — Build a Reproducible PostgreSQL Operations Lab](004-build-a-reproducible-postgresql-operations-lab.md)

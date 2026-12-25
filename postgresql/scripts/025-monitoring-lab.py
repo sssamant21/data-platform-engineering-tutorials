@@ -17,8 +17,8 @@ ASSETS = Path(__file__).resolve().parents[1] / "monitoring" / "025"
 FILES = ("prometheus.yml", "alertmanager.yml", "rules.yml", "rules.test.yml", "grafana-dashboard.json")
 PORTS = {"exporter": 9187, "prometheus": 9090, "alertmanager": 9093, "receiver": 19093}
 URI = ("127.0.0.1:55432/ops_lab?sslmode=disable&connect_timeout=3"
-       "&application_name=c025_exporter&options=-c%20statement_timeout%3D3000"
-       "%20-c%20default_transaction_read_only%3Don")
+       "&application_name=c025_exporter&statement_timeout=3000"
+       "&default_transaction_read_only=on")
 # One required modern collector; explicitly disable every other collector
 # registered in the v0.20.1 source (README defaults are not authoritative).
 DISABLED = (

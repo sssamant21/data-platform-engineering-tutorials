@@ -1,6 +1,6 @@
 # Chapter 036 — Autovacuum Tuning, Freeze and Wraparound Incident Response
 
-**Audience:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status** — Static review complete. Runtime verification pending.
+**Audience:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18
 
 ## 1. Operational mission
 
@@ -64,14 +64,25 @@ Do not globally increase concurrency or remove cost delays without testing; high
 ## 4. Per-table change with rollback
 
 ```sql
--- Example only: approve based on observed churn and capacity
+-- Capture this result before changing any options. Retain the OID and the full list.
+SELECT c.oid, c.reloptions
+FROM pg_class AS c WHERE c.oid = 'app.events'::regclass;
+```
+
+For example, apply these settings only after reviewing capacity, churn and lock impact. Run the change separately from rollback.
+
+```sql
 ALTER TABLE app.events SET (
   autovacuum_vacuum_threshold = 1000,
   autovacuum_vacuum_scale_factor = 0.02,
   autovacuum_analyze_scale_factor = 0.01
 );
 
--- Only when all three options were originally inherited
+```
+
+**Rollback when all three settings were inherited.** Recheck the OID and current options first. Stop if the target or settings have changed unexpectedly. When an original value was explicit, restore that value with SET and reset only the previously inherited options.
+
+```sql
 ALTER TABLE app.events RESET (
   autovacuum_vacuum_threshold,
   autovacuum_vacuum_scale_factor,
@@ -79,7 +90,7 @@ ALTER TABLE app.events RESET (
 );
 ```
 
-Record the original `reloptions` **before** changing them. RESET removes the override; it is not necessarily an exact restoration if a preexisting override was present. For a production rollback, restore the captured original values individually.
+Repeat the inventory query and compare each option with its recorded state. In the [lab run](../REVIEW-031-040.md), the original scale factor was 0.1. Resetting it would have inherited 0.2 and nearly doubled the estimated update/delete threshold from 10,050 to 20,050 rows.
 
 ## 5. Freeze and wraparound mechanics
 
@@ -181,7 +192,7 @@ Repeat both age rankings, check for remaining lagging databases and confirm norm
 
 [Chapter 036 hands-on lab](../labs/036-autovacuum-tuning-freeze-and-wraparound-incident-response-lab.md) uses safe synthetic churn, a per-table tuning/rollback exercise, XID-age inspection and an incident decision worksheet. It **does not** simulate actual wraparound.
 
-**Acceptance:** calculate approximate trigger, capture age baselines, identify cleanup blockers, verify per-table rollback and explain safe escalation. **Validation** — Offline reference and evidence checks completed. PostgreSQL 18 runtime execution pending.
+**Acceptance:** calculate approximate trigger, capture age baselines, identify cleanup blockers, verify per-table rollback and explain safe escalation. [PostgreSQL 18.7 results and remaining checks](../REVIEW-031-040.md)
 
 ## Official references
 
@@ -194,5 +205,12 @@ Repeat both age rankings, check for remaining lagging databases and confirm norm
 - [Replication slot horizons](https://www.postgresql.org/docs/18/view-pg-replication-slots.html)
 - [Prepared transactions](https://www.postgresql.org/docs/18/view-pg-prepared-xacts.html)
 - [Table storage parameters](https://www.postgresql.org/docs/18/sql-createtable.html)
+
+### Additional primary sources
+
+- [PostgreSQL 18 · pg_size_pretty, pg_total_relation_size](https://www.postgresql.org/docs/18/functions-admin.html)
+- [PostgreSQL 18 · pg_blocking_pids](https://www.postgresql.org/docs/18/functions-info.html)
+- [PostgreSQL 18 · pg_namespace](https://www.postgresql.org/docs/18/catalog-pg-namespace.html)
+- [PostgreSQL 18 · pg_settings](https://www.postgresql.org/docs/18/view-pg-settings.html)
 
 [Previous · 035](035-vacuum-autovacuum-and-index-cleanup.md) · [Course index](../README.md) · [Lab 036](../labs/036-autovacuum-tuning-freeze-and-wraparound-incident-response-lab.md) · [Next · 037 — Table and Index Maintenance Strategy](037-table-and-index-maintenance-strategy.md)

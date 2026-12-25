@@ -1,6 +1,6 @@
 # Lab 022 — Statistics Caching, Resets and Valid Windows
 
-Audience: DBRE/SRE. PostgreSQL 18. Detailed review complete; live execution pending.
+Audience: DBRE/SRE. PostgreSQL 18. [Partial PostgreSQL 18.7 test results and remaining checks](../REVIEW-021-030.md)
 Estimated duration: 60 minutes.
 
 [Chapter](../chapters/022-statistics-views-resets-and-measurement-windows.md) · [Guarded lab helper](../scripts/022-statistics-lab.py) · [JSON collector](../scripts/022-database-statistics-snapshot.sql) · [Delta helper](../scripts/022-statistics-window-delta.py)

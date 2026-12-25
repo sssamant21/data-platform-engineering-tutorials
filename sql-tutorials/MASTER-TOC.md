@@ -125,6 +125,8 @@
 - **069.** Refactor complex SQL for readability and correctness
 - **070.** Lab 07 — query a multi-level organizational hierarchy
 
+<a id="sql-window-functions" name="sql-window-functions"></a>
+
 ### Part 08 — Window Functions & Advanced Analytics
 
 - **071.** Window-function anatomy: OVER, PARTITION BY, ORDER BY

@@ -1,6 +1,6 @@
 # Chapter 052 — PostgreSQL Authentication, pg_hba.conf and TLS Security
 
-**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status:** Static review complete · Live validation pending
+**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status:** [Partial PostgreSQL 18.7 results and remaining checks](../REVIEW-051-060.md)
 
 ## 1. Mission
 
@@ -125,7 +125,7 @@ The view reads files currently on disk. A clean parse cannot establish what the 
 
 [Chapter 052 lab](../labs/052-postgresql-authentication-pg-hba-conf-and-tls-security-lab.md) includes read-only SQL diagnostics, a fixed loopback client probe with PowerShell and Bash examples and an HBA/TLS change acceptance checklist. HBA edits and certificate creation remain controlled, manual exercises in a disposable PostgreSQL 18 environment.
 
-**Acceptance:** verified TLS hostname, SCRAM identity, expected HBA match, unauthorized connection rejection, and successful rollback test. **Runtime:** pending.
+**Acceptance:** verified TLS hostname, SCRAM identity, expected HBA match, unauthorized connection rejection, and successful rollback test.
 
 ## Official references
 
@@ -140,5 +140,9 @@ The view reads files currently on disk. A clean parse cannot establish what the 
 - [SCRAM](https://www.postgresql.org/docs/18/sasl-authentication.html)
 - [SSL support](https://www.postgresql.org/docs/18/ssl-tcp.html)
 - [libpq SSL](https://www.postgresql.org/docs/18/libpq-ssl.html)
+
+### Additional primary sources
+
+- [PostgreSQL 18 · pg_roles](https://www.postgresql.org/docs/18/view-pg-roles.html)
 
 [Previous · 051](051-postgresql-security-architecture-roles-and-privilege-boundaries.md) · [Course index](../README.md) · [Lab 052](../labs/052-postgresql-authentication-pg-hba-conf-and-tls-security-lab.md) · [Next · 053 — PostgreSQL Row-Level Security and Secure Application Access](053-postgresql-row-level-security-and-secure-application-access.md)

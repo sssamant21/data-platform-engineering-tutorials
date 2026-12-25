@@ -19,6 +19,13 @@ def measure(disruption, accepted, checkpoints, recovered, *, complete):
     elapsed = None if accepted is None else (utc(accepted) - start).total_seconds()
     if elapsed is not None and elapsed < 0:
         raise ValueError("Service acceptance precedes disruption")
+    if isinstance(recovered, (str, bytes)):
+        raise ValueError("Supply individual recovered IDs")
+    validated = set()
+    for key in recovered:
+        if not key or key in validated:
+            raise ValueError("Reconcile empty or duplicate recovered IDs")
+        validated.add(key)
     seen = set()
     missing = []
     prior = boundary = None
@@ -28,11 +35,11 @@ def measure(disruption, accepted, checkpoints, recovered, *, complete):
             raise ValueError("Invalid ID, order or incident boundary")
         seen.add(key)
         prior = stamp
-        if key not in recovered:
+        if key not in validated:
             missing.append(key)
         elif not missing:
             boundary = stamp
-    if set(recovered) - seen:
+    if validated - seen:
         raise ValueError("Reconcile unexpected IDs before measurement")
     age = None
     if complete is True and boundary is not None:
@@ -48,4 +55,4 @@ CHECKPOINTS = [("A", "2026-01-01T11:59:40Z"),
                ("C", "2026-01-01T11:59:55Z")]
 
 if __name__ == "__main__":
-    print(measure(START, ACCEPTED, CHECKPOINTS, {"A", "C"}, complete=True))
+    print(measure(START, ACCEPTED, CHECKPOINTS, ["A", "C"], complete=True))

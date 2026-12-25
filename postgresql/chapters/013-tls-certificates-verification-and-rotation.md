@@ -2,7 +2,7 @@
 
 **Audience:** DBRE and SRE teams only. **Baseline:** PostgreSQL 18 on Linux; lab OpenSSL 3.x.
 **Duration:** 90–120 minutes. **Prerequisites:** Chapters 004, 008, 009 and 012.
-**Status:** Authored and statically reviewed; PostgreSQL execution pending.
+**Status** · [Partial PostgreSQL 18.7 test results and remaining checks](../REVIEW-011-020.md)
 
 [Master plan](../MASTER-PLAN.md) · [Previous chapter](012-pg-hba-conf-authentication-and-connection-diagnosis.md) · [Hands-on lab](../labs/013-tls-certificates-verification-and-rotation-lab.md) · [Certificate generator](../scripts/013-generate-lab-certificates.sh) · [Served-certificate probe](../scripts/013-tls-peer-probe.py) · [Inspection SQL](../scripts/013-tls-inspection.sql) · [Guarded lab helper](../scripts/013-tls-lab.py)
 
@@ -124,7 +124,7 @@ Monitor expiry, unexpected issuer/fingerprint, reload errors, verification failu
 
 ## 9. Acceptance and references
 
-Pass requires verified encrypted SCRAM, correctly classified wrong-CA/name failures, plaintext rejection, v1→v2 served-leaf evidence, retained-session/reconnect behavior, rollback and original-lab restoration. Negative connection attempts must fail for the specific intended cause, not DNS, password lookup, listener or SQL errors. A raw peer handshake and a subsequent authenticated session are distinct observations; verify both. PostgreSQL runtime evidence remains pending until execution.
+Pass requires verified encrypted SCRAM, correctly classified wrong-CA/name failures, plaintext rejection, v1→v2 served-leaf evidence, retained-session/reconnect behavior, rollback and original-lab restoration. Negative connection attempts must fail for the specific intended cause, not DNS, password lookup, listener or SQL errors. A raw peer handshake and a subsequent authenticated session are distinct observations; verify both. Full lab acceptance remains pending.
 
 - [Server TLS](https://www.postgresql.org/docs/18/ssl-tcp.html)
 - [Libpq verification](https://www.postgresql.org/docs/18/libpq-ssl.html)

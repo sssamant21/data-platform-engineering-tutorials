@@ -2,7 +2,7 @@
 
 **Scope:** Chapter 004 disposable PostgreSQL 18 primary, database ops_lab. Run as its non-root OS owner from the repository root. No production targets, global settings, restarts, activity-statistics resets or application-table changes.
 
-**Prerequisites:** Chapters 004, 026 and 027; psql 18, Python 3 and a running primary. Use the original PG_LAB_ROOT in a fresh shell. Exclusive operator control of the disposable fixture is required: no concurrent fixture changes, DDL, role or server changes. Live execution remains pending.
+**Prerequisites:** Chapters 004, 026 and 027; psql 18, Python 3 and a running primary. Use the original PG_LAB_ROOT in a fresh shell. Exclusive operator control of the disposable fixture is required: no concurrent fixture changes, DDL, role or server changes. [Partial PostgreSQL 18.7 test results and remaining checks](../REVIEW-021-030.md)
 
 [Controller](../scripts/028-statistics-lab.py) · [Setup](../scripts/028-statistics-setup.sql) · [Fixed read plans](../scripts/028-statistics-plan.sql) · [Inventory](../scripts/028-statistics-inventory.sql) · [Regression tests](../validation/test_ch028_statistics_lab.py)
 

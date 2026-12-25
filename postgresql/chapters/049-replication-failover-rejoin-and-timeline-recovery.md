@@ -1,6 +1,6 @@
 # Chapter 049 — Replication Failover, Rejoin and Timeline Recovery
 
-**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status:** Authored; runtime validation pending
+**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status:** [Partial PostgreSQL 18.7 results and remaining checks](../REVIEW-041-050.md)
 
 ## 1. Mission
 
@@ -101,8 +101,6 @@ If the prerequisites are uncertain, rebuild from a verified backup of B. If a re
 Monitor leader identity, fencing status, WAL replay LSN, timeline transitions, slot health, replica catch-up, endpoint routing, application errors and last validated backup. Record measured RPO/RTO and explicit failover decision evidence.
 
 [Chapter 049 lab](../labs/049-replication-failover-rejoin-and-timeline-recovery-lab.md) includes read-only primary/standby checks, a controlled tabletop, a dry-run `pg_rewind` worksheet and an isolated failover/rejoin checklist. No automatic promotion, rewind or production routing change is provided.
-
-**Runtime status:** PostgreSQL 18 failover/rewind not executed.
 
 ## Official references
 

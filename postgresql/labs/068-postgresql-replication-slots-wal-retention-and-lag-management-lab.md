@@ -1,6 +1,6 @@
 # Chapter 068 — Replication Slots, WAL Retention and Lag Management Lab
 
-**PostgreSQL 18 · Disposable primary only · Runtime pending**
+**PostgreSQL 18 · Disposable primary only** · [Partial PostgreSQL 18.7 results and remaining checks](../REVIEW-061-070.md)
 
 ## 1. Prepare a dedicated primary
 

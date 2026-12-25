@@ -1,6 +1,6 @@
 # Chapter 055 — Security Hardening and Access Control Acceptance Lab
 
-**PostgreSQL 18 · Disposable integration environment · Live results pending**
+**PostgreSQL 18 · Disposable integration environment** · [Partial PostgreSQL 18.7 results and remaining checks](../REVIEW-051-060.md)
 
 ## 1. Establish a single target
 
@@ -17,6 +17,8 @@ Use an independently provisioned, persistent disposable integration fixture for 
 | Permissions | Readers have table SELECT. Writers also have INSERT, UPDATE and DELETE. Require CONNECT and schema USAGE. Use dedicated NOLOGIN groups. The strict profile excludes ownership anywhere in this disposable cluster, administrative attributes, ADMIN OPTION, predefined roles, other login memberships and CREATE in public, ch055 or the database for each runtime identity and its membership paths. |
 | Operations | Back up configuration, included HBA files and TLS material securely. Confirm rollback access, monitoring and replication probes, central audit access and a test alert route. |
 
+**Mapping for two logins per tenant.** Keep db_role as the primary key of the protected mapping. Use tenant_id integer NOT NULL without the single-column UNIQUE constraint in the Chapter 053 fixture. The reader and writer for tenant A both map to 101, and both B logins map to 202. Keep the composite orders key unchanged. Verify the mapping as its owner and test each login independently.
+
 ## 2. Capture baseline and metadata
 
 Run in Bash from the repository root with a trusted psql 18 client and private evidence directory. Set EXPECTED_SYSTEM_ID from approved inventory and RUN_ID to a unique run reference. Verify endpoint and database independently because physical replicas and clones can share a system identifier. Use an empty directory for each run.
@@ -31,6 +33,8 @@ psql -X -w -v ON_ERROR_STOP=1 -v expected_system_id="$EXPECTED_SYSTEM_ID" -d 'se
 ~~~
 
 Review the [inventory](sql/055-inspect.sql) privately. HBA error details and policy text may contain sensitive values. Check host firewall, DNS, listeners, approved CIDRs and include order separately. The [assertions](sql/055-assertions.sql) require exact role and table presence, inspect direct and indirect memberships conservatively and check a candidate hostssl SCRAM rule. A matching candidate anywhere in the file cannot establish the effective first match. Require zero exit status and a metadata-only result. Stop on any error. An administrator TLS row describes only that session.
+
+**Column privilege regression check.** In a disposable copy, have the owner grant a reader REFERENCES on just one orders column. Repeat the assertions and require rejection. Revoke the test grant and rerun the checks. A table-level privilege test alone misses a column-only grant. The check uses has_any_column_privilege to cover both scopes.
 
 ## 3. Perform the live checks
 

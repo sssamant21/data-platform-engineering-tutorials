@@ -46,8 +46,6 @@ The two databases share infrastructure. This drill covers a deterministic data-o
 
 **On failure** — Preserve the private logs and any CSV files. Confirm the original session ended and inspect unexpected database objects. Do not reuse a partial archive, overwrite an attempted restore or issue cascading drops. Start a fresh run after resolving the cause. Handle the evidence under the disposable lab's retention policy.
 
-[Return to Chapter 040](../chapters/040-partition-lifecycle-retention-and-recovery-project.md)
-
-**Runtime status** — Live source execution and restore remain pending.
+[PostgreSQL 18.7 results and remaining checks](../REVIEW-031-040.md)
 
 [Return to Chapter 040](../chapters/040-partition-lifecycle-retention-and-recovery-project.md) · [Course index](../README.md)

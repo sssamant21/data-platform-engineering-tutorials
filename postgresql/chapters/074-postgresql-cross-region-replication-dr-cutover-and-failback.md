@@ -50,7 +50,7 @@ max_replication_slots = 10
 wal_keep_size = '256MB'
 ```
 
-A physical replication slot can protect required WAL but may exhaust the source disk when DR is unreachable. `max_slot_wal_keep_size` bounds retention at checkpoints but can invalidate a lagging slot, forcing reseeding. Archive completed WAL independently and verify restore continuity.
+A physical replication slot can protect required WAL but may exhaust the source disk when DR is unreachable. `max_slot_wal_keep_size` bounds retention at checkpoints but can invalidate a lagging slot. A lost slot cannot resume. Check whether retained or archived WAL covers the entire gap on the correct history. Arrange a replacement slot and verify continuous replay through the handoff. Reseed if the gap cannot be bridged. Archive completed WAL independently and verify restore continuity.
 
 Use a new empty target on separate storage. Inspect the standby.signal and connection settings produced by -R before startup. If using a Patroni standby cluster, its local leader can hold the regional lock while PostgreSQL remains in recovery. This lock does not transfer global write authority. Arrange the named upstream slot on the source cluster and verify it follows local primary changes.
 
@@ -84,7 +84,7 @@ For example, on a common branch the source flush is 0/5000000, remote flush is 0
 
 ### Planned move
 
-Freeze writers, drain in-flight work and resolve prepared transactions through their owners. Commit a unique final marker and then sample the source flush LSN. On the direct streaming candidate verify common ancestry, receipt and replay through that barrier and visibility of the exact marker. Keep the freeze in place. Another business write invalidates the check. A gap blocks the planned move. Complete the exclusion and promotion checks below.
+Freeze writers, drain in-flight work and resolve prepared transactions through their owners. Use a logged table and commit a unique final marker with local WAL flush guaranteed by the approved commit mode (for example, `synchronous_commit=on`). Require a successful acknowledgment before sampling the source flush LSN in the same session. With asynchronous commit the flush position could still precede the marker. On the direct streaming candidate verify common ancestry, receipt and replay through that barrier and visibility of the exact marker. Keep the freeze in place. Another business write invalidates the check. A gap blocks the planned move. Complete the exclusion and promotion checks below.
 
 ### Sudden regional loss
 
@@ -145,6 +145,8 @@ Use [Chapter 074 lab](../labs/074-postgresql-cross-region-replication-dr-cutover
 **Runtime validation pending.**
 
 ## References
+
+- <https://www.postgresql.org/docs/18/runtime-config-wal.html>
 
 - <https://www.postgresql.org/docs/18/warm-standby.html>
 - <https://www.postgresql.org/docs/18/warm-standby-failover.html>

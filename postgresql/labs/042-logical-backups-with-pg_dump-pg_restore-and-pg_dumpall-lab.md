@@ -1,6 +1,6 @@
 # Chapter 042 — Logical backups lab
 
-**PostgreSQL 18 · Disposable Chapter 004 primary · Live validation pending**
+**PostgreSQL 18 · Disposable Chapter 004 primary** · [Partial PostgreSQL 18.7 results and remaining checks](../REVIEW-041-050.md)
 
 ## 1. Reserve the instance
 

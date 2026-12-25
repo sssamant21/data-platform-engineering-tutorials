@@ -15,9 +15,14 @@ If you do not have an instance yet, complete environment provisioning in Chapter
 
 ## 1. Record the environment
 
-From the repository root, configure the lab endpoint:
+In a new, dedicated Bash shell, edit the sample values before running the block from the repository root. For an existing Chapter 004 primary use port 55432, database ops_lab, role lab_observer and its protected password file. Stop if a service profile or address override is required and use the approved connection procedure.
 
 ~~~bash
+# Use a fresh dedicated Bash shell. Stop on inherited routing overrides.
+if [[ -n "${PGHOSTADDR:-}${PGSERVICE:-}${PGOPTIONS:-}" ]]; then
+  echo 'Review the inherited connection settings before proceeding.' >&2
+  exit 1
+fi
 export PGHOST=127.0.0.1
 export PGPORT=5432
 export PGDATABASE=postgres
@@ -77,6 +82,8 @@ Identify these six facts:
 6. Current database footprint and cumulative counter reset timestamps.
 
 Do not calculate throughput from a single cumulative sample. Do not call database size “free disk space.”
+
+The snapshot uses an explicit read-only transaction. Expect `probe_transaction_read_only` to be on even on a writable primary. The session and transaction settings revert when the probe ends.
 
 ## 4. Controlled observation exercise
 

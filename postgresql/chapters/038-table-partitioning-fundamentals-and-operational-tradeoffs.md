@@ -1,6 +1,6 @@
 # Chapter 038 — Table Partitioning Fundamentals and Operational Tradeoffs
 
-**Audience:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status** — Static review complete. Runtime verification pending
+**Audience:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18
 
 ## 1. Learning outcomes
 
@@ -120,7 +120,7 @@ For an interrupted concurrent detach, check `pg_inherits.inhdetachpending` for t
 
 [Chapter 038 hands-on lab](../labs/038-table-partitioning-fundamentals-and-operational-tradeoffs-lab.md) builds three monthly partitions, inserts synthetic rows, checks partition routing, compares plans and performs a non-destructive detach/reattach exercise in an isolated schema.
 
-**Acceptance:** explain bounds, missing-partition behavior, constraint restrictions, pruning evidence, per-leaf maintenance and safe retention decisions. **Validation:** static review only; PostgreSQL 18 execution pending.
+**Acceptance:** explain bounds, missing-partition behavior, constraint restrictions, pruning evidence, per-leaf maintenance and safe retention decisions. [PostgreSQL 18.7 results and remaining checks](../REVIEW-031-040.md)
 
 ## Official references
 
@@ -134,5 +134,9 @@ For an interrupted concurrent detach, check `pg_inherits.inhdetachpending` for t
 - [Inheritance and pending detach](https://www.postgresql.org/docs/18/catalog-pg-inherits.html)
 - [Index creation](https://www.postgresql.org/docs/18/sql-createindex.html)
 - [Updates and row movement](https://www.postgresql.org/docs/18/sql-update.html)
+
+### Additional primary sources
+
+- [PostgreSQL 18 · pg_stat_user_indexes, pg_stat_user_tables](https://www.postgresql.org/docs/18/monitoring-stats.html)
 
 [Previous · 037](037-table-and-index-maintenance-strategy.md) · [Course index](../README.md) · [Lab 038](../labs/038-table-partitioning-fundamentals-and-operational-tradeoffs-lab.md) · [Next · 039 — Partition Pruning, Indexes and Query Performance](039-partition-pruning-indexes-and-query-performance.md)

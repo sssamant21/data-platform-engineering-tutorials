@@ -44,6 +44,12 @@ class Verify(unittest.TestCase):
     def reject(self, fault="", prior=None):
         self.assertRaises(ValueError,self.exercise,fault,prior)
 
+    def test_preflight_identity_source(self):
+        sql = (Path(__file__).resolve().parents[1] / "labs/sql/063-preflight.sql").read_text()
+        gate = sql.split("-- Fixed disposable profile.")[1].split(r"\gset")[0]
+        self.assertIn("system_identifier::text=:'expected_id'", gate)
+        self.assertIn("FROM pg_control_system()", gate)
+
     def test_verification_only(self):
         receipt=self.exercise()
         self.assertEqual(receipt["manifest_sha256"],

@@ -1,6 +1,6 @@
 # Chapter 051 — Security architecture, roles and privilege boundaries lab
 
-**PostgreSQL 18 · Reserved Chapter 004 primary · Live execution pending**
+**PostgreSQL 18 · Reserved Chapter 004 primary** · [Partial PostgreSQL 18.7 results and remaining checks](../REVIEW-051-060.md)
 
 ## 1. Scope and prerequisites
 
@@ -17,6 +17,8 @@ python3 postgresql/scripts/051-role-lab.py --reserved-disposable-lab
 ~~~
 
 The [provisioning script](sql/051-provision.sql) opens a transaction and creates a NOLOGIN owner, two NOLOGIN groups and two LOGIN roles without passwords. It creates events as the owner, grants existing table rights, sets default table privileges and creates after_default_grants. The [verification script](sql/051-verify.sql) runs in that same session before rollback. Do not run the included file separately.
+
+The verification query expands the owner’s schema-specific default ACL with `aclexplode`. Check each grantee, privilege, grant option and grantor. A role name alone cannot establish which operations future tables will allow.
 
 The two login roles have NOINHERIT as their role-level default. Each explicit membership specifies INHERIT TRUE, SET FALSE and ADMIN FALSE. The reader and writer therefore use their group grants automatically. Neither can assume its group through this membership or administer the grant.
 

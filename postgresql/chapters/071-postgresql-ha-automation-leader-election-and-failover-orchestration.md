@@ -56,6 +56,8 @@ Patroni agents coordinate leader state via DCS and manage PostgreSQL start, stop
 
 Define RPO, RTO, failover eligibility, maximum lag, synchronous mode, DCS availability, fencing mechanism, failover cooldown and operational approvals before deploying automation. Patroni supports options such as `maximum_lag_on_failover`, `synchronous_mode`, `synchronous_mode_strict` and `watchdog`; exact settings and safety depend on installed Patroni version. Do not blindly copy a sample configuration to production.
 
+If a backend stops waiting for synchronous replication after local commit, other sessions may already see the change. A promotion can still lose it. Reconcile these requests separately even in strict mode.
+
 A strict synchronous policy can block writes when no eligible synchronous replica exists. A non-strict policy may favor availability with data-loss exposure. Document this tradeoff with application owners.
 
 ### Lease timing and candidate eligibility
@@ -66,7 +68,7 @@ In asynchronous mode, maximum_lag_on_failover is a byte threshold against a samp
 
 ### Coordination failure and enforcement
 
-With failsafe_mode disabled, failure to renew the lock beyond the retry budget normally causes the primary to demote. A stalled agent may be unable to stop PostgreSQL. In watchdog required mode a candidate that cannot activate its watchdog must refuse leadership. Verify actual reset timing and restart isolation independently. A configured device alone proves neither.
+With failsafe_mode disabled, failure to renew the lock beyond the retry budget normally causes the primary to demote. A stalled agent may be unable to stop PostgreSQL. In watchdog required mode a candidate that cannot activate its watchdog must refuse leadership. Verify actual reset timing and restart isolation independently. A configured device alone proves neither. For example, a 30-second TTL with a five-second safety margin gives a 25-second watchdog timeout. Subtract a 10-second loop interval and 10 seconds of retries. Only five seconds remain for disconnecting clients under those timing assumptions. Capture actual reset and lease timestamps, including any delay between lock renewal and feeding the device.
 
 With failsafe_mode enabled, a qualifying DCS communication failure can allow the **existing** primary to continue only if all other members recorded in the failsafe topology acknowledge it through Patroni REST. A conflicting lock value or version cannot be overridden this way. A missing acknowledgment requires demotion. This exception grants no authority to elect a replacement without the DCS. Distinguish a primary isolated from etcd but still connected to its peers from one isolated from both.
 
@@ -77,7 +79,8 @@ For a normal Patroni primary cluster, configure the writer check to require HTTP
 Example read-only PostgreSQL verification:
 
 ```sql
-SELECT pg_is_in_recovery() AS is_standby, clock_timestamp() AS checked_at;
+-- Recovery includes PITR. A false result alone cannot prove writer authority.
+SELECT pg_is_in_recovery() AS in_recovery, clock_timestamp() AS checked_at;
 SELECT application_name,state,sync_state,flush_lsn,replay_lsn
 FROM pg_stat_replication;
 ```
@@ -133,6 +136,8 @@ Use the [Chapter 071 lab](../labs/071-postgresql-ha-automation-leader-election-a
 
 ## References
 
+- <https://etcd.io/docs/v3.6/learning/api/>
+
 - <https://www.postgresql.org/docs/18/warm-standby-failover.html>
 - <https://www.postgresql.org/docs/18/app-pgrewind.html>
 - <https://patroni.readthedocs.io/en/latest/rest_api.html>
@@ -144,5 +149,9 @@ Use the [Chapter 071 lab](../labs/071-postgresql-ha-automation-leader-election-a
 - <https://etcd.io/docs/v3.6/op-guide/failures/>
 - <https://etcd.io/docs/v3.6/tasks/operator/how-to-check-cluster-status/>
 - <https://www.postgresql.org/docs/18/monitoring-stats.html>
+
+### Additional primary sources
+
+- [PostgreSQL 18 · pg_is_in_recovery](https://www.postgresql.org/docs/18/functions-admin.html)
 
 [Previous · 070](070-postgresql-planned-switchover-failover-and-split-brain-prevention.md) · [Course index](../README.md) · [Lab 071](../labs/071-postgresql-ha-automation-leader-election-and-failover-orchestration-lab.md) · [Next · 072 — PostgreSQL High Availability Observability and Failure Recovery](072-postgresql-high-availability-observability-and-failure-recovery.md)

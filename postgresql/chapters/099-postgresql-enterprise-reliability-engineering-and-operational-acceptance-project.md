@@ -55,6 +55,8 @@ A single-host disposable lab validates workflow only; it cannot demonstrate cros
 
 Collect service topology, application dependencies, current SLO/RPO/RTO, approved operating envelope, risk register and latest change history. Run [099 read-only preflight SQL](../labs/sql/099-enterprise-reliability-preflight.sql). Use cloud, application and monitoring data to fill gaps SQL cannot see.
 
+The preflight requires the login to be the current role, rejects superusers and checks effective pg_monitor privileges. Match the observed address, port, server start and database against independent inventory. Use the WAL sample timestamps to measure elapsed time. An address alone can be reused after failover.
+
 ### Phase 2 — Load and saturation acceptance
 
 Run approved representative traffic against a nonproduction environment. Measure throughput, p95/p99, errors, connection pool wait, WAL generation, storage latency and headroom. Evaluate behavior with one replica unavailable and during maintenance. Avoid applying synthetic benchmark results directly to production SLO claims.
@@ -111,9 +113,13 @@ Each gate needs a source, UTC observation time, expected result, actual result, 
 
 Follow [Chapter 099 lab](../labs/099-postgresql-enterprise-reliability-engineering-and-operational-acceptance-project-lab.md). The final package includes SQL evidence, a test scenario matrix, acceptance scorecard, remediation register and decision memo. Maintain an operating cadence for weekly reliability review, monthly risk closure, scheduled restore drills and periodic HA/DR exercises.
 
-**Test scope** — The SQL preflight ran on a standalone PostgreSQL 18.7 instance. All service acceptance gates remain unverified.
+**Test scope** — The earlier SQL preflight ran on a standalone PostgreSQL 18.7 instance. The revised login checks and sample fields await live retesting. All service acceptance gates remain unverified.
 
 ## References
+
+- <https://www.postgresql.org/docs/18/view-pg-roles.html>
+- <https://www.postgresql.org/docs/18/predefined-roles.html>
+- <https://www.postgresql.org/docs/18/functions-info.html>
 
 - <https://www.postgresql.org/docs/18/monitoring-stats.html>
 - <https://www.postgresql.org/docs/18/high-availability.html>

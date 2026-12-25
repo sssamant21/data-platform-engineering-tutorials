@@ -12,7 +12,7 @@ SELECT current_setting('server_version_num')::int / 10000=18
  AND current_setting('listen_addresses')=''
  AND current_setting('max_replication_slots')='2'
  AND current_setting('wal_level')='replica'
- AND current_setting('max_slot_wal_keep_size')::int > 0
+ AND (SELECT setting::bigint FROM pg_settings WHERE name='max_slot_wal_keep_size') > 0
  AND NOT EXISTS (SELECT FROM pg_replication_slots)
  AND to_regnamespace('ch047') IS NULL AS ready \gset
 \if :ready

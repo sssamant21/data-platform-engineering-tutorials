@@ -59,6 +59,8 @@ INCLUDE columns are payload, not search keys. B-tree uniqueness applies to key c
 
 For `SELECT tenant_id, created_at, amount` with a tenant filter and time ordering, the covering index contains every requested value. Adding `id` changes that conclusion. A separate primary key does not automatically put its value into secondary B-trees. An index-only scan still visits the heap for tuples on pages without an all-visible bit. VACUUM can mark eligible pages all-visible, and later writes can clear those bits. Record a missing Heap Fetches field as unavailable.
 
+In the PostgreSQL 18.7 lab, the covering plan showed an index-only scan both before and after vacuum. Heap fetches fell from 20 to zero. Adding a projected column missing from the index changed the node to an ordinary index scan. Inspect the node and the heap fetch count together.
+
 ## 6. Design and lifecycle matrix
 
 | Design | Read benefit | Principal operational risk |
@@ -83,7 +85,7 @@ Run [Chapter 032 lab](../labs/032-composite-partial-expression-and-covering-inde
 - Document storage, write, WAL, locking, rollback and maintenance risks.
 - Never treat one synthetic execution as a production performance guarantee.
 
-**Validation** — PostgreSQL 18 reference review and offline fixture, SQL structure and evidence checks completed. Live plans, catalog observations and cleanup remain unverified.
+[PostgreSQL 18.7 results and remaining checks](../REVIEW-031-040.md)
 
 ## Official PostgreSQL 18 references
 
@@ -98,5 +100,12 @@ Run [Chapter 032 lab](../labs/032-composite-partial-expression-and-covering-inde
 - [Prepared plan selection](https://www.postgresql.org/docs/18/sql-prepare.html)
 - [Temporary table lifetime](https://www.postgresql.org/docs/18/sql-createtable.html)
 - [VACUUM](https://www.postgresql.org/docs/18/sql-vacuum.html)
+
+### Additional primary sources
+
+- [PostgreSQL 18 · pg_relation_size](https://www.postgresql.org/docs/18/functions-admin.html)
+- [PostgreSQL 18 · pg_stat_user_indexes, pg_stat_user_tables](https://www.postgresql.org/docs/18/monitoring-stats.html)
+- [PostgreSQL 18 · pg_index](https://www.postgresql.org/docs/18/catalog-pg-index.html)
+- [PostgreSQL 18 · pg_indexes](https://www.postgresql.org/docs/18/view-pg-indexes.html)
 
 [Previous · 031](031-b-tree-and-other-index-types-operational-tradeoffs.md) · [Course index](../README.md) · [Lab 032](../labs/032-composite-partial-expression-and-covering-indexes-lab.md) · [Next · 033 — Index Build, Reindex and Concurrent Maintenance](033-index-build-reindex-and-concurrent-maintenance.md)

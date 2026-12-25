@@ -1,6 +1,6 @@
 # Chapter 042 — Logical Backups with pg_dump, pg_restore and pg_dumpall
 
-**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status:** Static review complete · Live execution pending
+**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status:** [Partial PostgreSQL 18.7 results and remaining checks](../REVIEW-041-050.md)
 
 ## 1. Objectives
 
@@ -136,7 +136,7 @@ Review globals.sql privately. The password omission option leaves newly created 
 
 [Chapter 042 lab](../labs/042-logical-backups-with-pg_dump-pg_restore-and-pg_dumpall-lab.md) creates two disposable databases on one lab primary, restores a custom archive, checks rows, indexes and identity state, and saves globals for manual review.
 
-**Acceptance:** format selection explained, separate database restore validated, ownership/role considerations documented, restore duration measured, and no source overwrite. **Runtime status:** not executed.
+**Acceptance:** format selection explained, separate database restore validated, ownership/role considerations documented, restore duration measured, and no source overwrite.
 
 ## Official references
 
@@ -146,5 +146,10 @@ Review globals.sql privately. The password omission option leaves newly created 
 - [SQL dump and restoration](https://www.postgresql.org/docs/18/backup-dump.html)
 - [Sequence functions](https://www.postgresql.org/docs/18/functions-sequence.html)
 - [createdb](https://www.postgresql.org/docs/18/app-createdb.html)
+
+### Additional primary sources
+
+- [PostgreSQL 18 · pg_database_size, pg_size_pretty](https://www.postgresql.org/docs/18/functions-admin.html)
+- [PostgreSQL 18 · pg_database](https://www.postgresql.org/docs/18/catalog-pg-database.html)
 
 [Previous · 041](041-postgresql-backup-architecture-and-recovery-objectives.md) · [Course index](../README.md) · [Lab 042](../labs/042-logical-backups-with-pg_dump-pg_restore-and-pg_dumpall-lab.md) · [Next · 043 — Physical Backups with pg_basebackup and Backup Manifests](043-physical-backups-with-pg_basebackup-and-backup-manifests.md)

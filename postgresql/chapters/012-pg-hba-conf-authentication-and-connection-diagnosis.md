@@ -2,7 +2,7 @@
 
 **Audience:** DBRE and SRE teams only. **Baseline:** PostgreSQL 18 on Linux.
 **Duration:** 75–100 minutes with the lab. **Prerequisites:** Chapters 004, 009–011.
-**Status:** Authored and statically reviewed; PostgreSQL lab execution pending.
+**Status** · [Partial PostgreSQL 18.7 test results and remaining checks](../REVIEW-011-020.md)
 
 [Master plan](../MASTER-PLAN.md) · [Previous chapter](011-roles-ownership-membership-and-least-privilege.md) · [Hands-on lab](../labs/012-hba-authentication-and-connection-diagnosis-lab.md) · [Inspection SQL](../scripts/012-authentication-inspection.sql) · [Guarded lab helper](../scripts/012-hba-lab.py)
 

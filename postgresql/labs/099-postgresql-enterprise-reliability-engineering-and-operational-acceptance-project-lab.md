@@ -16,7 +16,7 @@ psql -X -w -v ON_ERROR_STOP=1 -d "service=rel099 connect_timeout=5" -f postgresq
 
 Require exit code zero and the final PREFLIGHT_COMPLETE marker. Discard partial results. Enforce a separate process deadline for network stalls. The script checks major version and monitoring privileges, runs read-only in UTC and rolls back. A successful run proves collection only. Empty replication views need topology context. The recovery flag cannot prove fencing, and ssl enabled cannot prove a specific client used TLS.
 
-For WAL bytes per second, subtract two wal_bytes samples from separate runs on the same instance and divide by elapsed seconds. Reject intervals spanning resets, restarts, failovers or decreasing counters. Table tuple counts are estimates. Redact database identifiers before sharing.
+Record the returned server_ip, server_port and server_start. Use the independent inventory for local sockets where the address can be NULL. For WAL bytes per second, use wal_sample_utc from each run. Subtract two wal_bytes samples from separate runs on the same instance and divide by elapsed seconds. Reject intervals spanning resets, restarts, failovers or decreasing counters. Table tuple counts are estimates. Redact database identifiers before sharing.
 
 Capture application p95/p99, error rate, throughput, cloud/host CPU and disk IOPS, pooler connections, WAL, backup age and restore-test evidence.
 
@@ -32,7 +32,7 @@ Require independently confirmed fencing before promotion and exactly one writer 
 
 ## 5. Score and remediate
 
-Map scenario IDs to gates using the matrix. Record each actual value against its approved limit, with a restricted evidence reference. Every linked scenario must pass for the same scope. Review REL01, REL14, REL15 and REL16 directly against the contract, rollback and drift evidence, findings and signatures. Replace the illustrative F001 row with actual findings.
+Record the same scope_id on each scenario and its gates. Map scenario IDs to gates using the matrix. Both T005 and T010 contribute to REL10. Passing a regional timing test alone leaves the business reconciliation requirement open. Record each actual value against its approved limit, with a restricted evidence reference. Every linked scenario must pass for the same scope. Review REL01, REL14, REL15 and REL16 directly against the contract, rollback and drift evidence, findings and signatures. Replace the illustrative F001 row with actual findings.
 
 Complete [099 scorecard](../labs/acceptance/099-enterprise-reliability-scorecard.csv) with evidence and reviewer. Enter each failed or unknown control in [099 remediation register](../labs/acceptance/099-reliability-remediation-register.csv).
 
@@ -40,6 +40,6 @@ Complete [099 scorecard](../labs/acceptance/099-enterprise-reliability-scorecard
 
 Complete [099 decision memo](../labs/acceptance/099-operational-acceptance-decision.md). Apply Chapter 099 section 6. Rehearse three decisions on copies. An untested restore must block approval. All gates passed with one fully controlled minor exception permits CONDITIONAL GO. After verified closure and renewed signoff, expect GO. Schedule independent re-review.
 
-**Tested on PostgreSQL 18.7** — collection succeeded with pg_monitor and stopped without it. Service exercises remain pending.
+**Earlier PostgreSQL 18.7 test** — collection succeeded with pg_monitor and stopped without it. Retest the revised query with a dedicated monitoring login. In a disposable cluster, verify rejection for missing privileges, a superuser and a switched role. Require a nonzero exit with no completion marker for each denial. Service exercises remain pending.
 
 [Return to Chapter 099](../chapters/099-postgresql-enterprise-reliability-engineering-and-operational-acceptance-project.md) · [Course index](../README.md)

@@ -1,7 +1,7 @@
 # Lab 010 — Configuration Drift and Baseline Acceptance
 
 **Audience:** DBRE/SRE. **Environment:** guarded Chapter 004 PG18 Linux lab.
-**Duration:** 90–120 minutes. **Execution evidence:** pending.
+**Duration:** 90–120 minutes. **Execution evidence:** partial. See the [review evidence](../REVIEW-001-010.md).
 
 [Chapter](../chapters/010-configuration-drift-and-baseline-acceptance.md) · [Lab setup](004-reproducible-postgresql-operations-lab.md) · [Capture SQL](../scripts/010-capture-baseline.sql) · [Comparator](../scripts/010-compare-baseline.py) · [Offline regression tests](../scripts/010-test-compare-baseline.py) · [Diagnostic SQL](../scripts/010-drift-inspection.sql) · [Guarded SQL session](../scripts/008-config-session.sh) · [Lifecycle controller](../scripts/004-operations-lab.sh)
 

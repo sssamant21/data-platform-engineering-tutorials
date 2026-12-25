@@ -34,6 +34,7 @@ SELECT event_id FROM ch039.events WHERE tenant_id=42;
 EXPLAIN (ANALYZE, BUFFERS, SETTINGS, TIMING OFF, SUMMARY, FORMAT JSON)
 SELECT event_id FROM ch039.events WHERE tenant_id=42 AND event_time >= timestamptz '2026-02-01 00:00:00+00' AND event_time < timestamptz '2026-03-01 00:00:00+00' ORDER BY event_time DESC LIMIT 20;
 PREPARE monthly(timestamptz,timestamptz) AS SELECT event_id FROM ch039.events WHERE event_time >= $1 AND event_time < $2;
+SAVEPOINT monthly_plan_modes;
 SET LOCAL plan_cache_mode=force_custom_plan;
 \echo custom
 EXPLAIN (ANALYZE, BUFFERS, SETTINGS, TIMING OFF, SUMMARY, FORMAT JSON)
@@ -54,5 +55,6 @@ EXECUTE monthly('2026-01-01 00:00:00+00','2026-02-01 00:00:00+00');
 \echo generic_january_counts
 SELECT jsonb_build_array(custom_plans,generic_plans)
 FROM pg_prepared_statements WHERE name='monthly';
+ROLLBACK TO SAVEPOINT monthly_plan_modes;
+RELEASE SAVEPOINT monthly_plan_modes;
 DEALLOCATE monthly;
-SET LOCAL plan_cache_mode=auto;

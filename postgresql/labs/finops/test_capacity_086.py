@@ -48,6 +48,19 @@ class CapacityTests(unittest.TestCase):
     def test_blank(self):
         self.assertRaises(ValueError, self.calculate, "option,,200,50,75,25,50,300,,,,,,")
 
+    def test_duplicate_header(self):
+        header = Path(__file__).with_name("086-capacity-cost-model.csv").read_text().splitlines()[0]
+        source = header + ",compute_monthly_usd\nbaseline,600,400,0,0,0,0,0,,,,,,,0\n"
+        with self.assertRaisesRegex(ValueError, "duplicate cost column"):
+            list(costs(io.StringIO(source)))
+
+    def test_missing_header(self):
+        with self.assertRaises(ValueError):
+            list(costs(io.StringIO("scenario,compute_monthly_usd\nbaseline,600\n")))
+
+    def test_short_record(self):
+        self.assertRaises(ValueError, self.calculate, "option,500,200,50,75,25,50,300")
+
     def test_duplicate(self):
         self.assertRaises(ValueError, self.calculate, "baseline,500,200,50,75,25,50,300,,,,,,")
 

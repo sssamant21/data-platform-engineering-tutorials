@@ -9,12 +9,16 @@ SET LOCAL transaction_timeout = '30s';
 DO $check$
 BEGIN
   IF current_setting('server_version_num')::int / 10000 <> 18
+     OR session_user <> current_user
+     OR NOT EXISTS (SELECT FROM pg_roles WHERE rolname=current_user AND NOT rolsuper)
      OR NOT pg_has_role(current_user, 'pg_monitor', 'USAGE') THEN
-    RAISE EXCEPTION 'Preflight requires PostgreSQL 18 and effective pg_monitor privileges';
+    RAISE EXCEPTION 'Preflight requires PostgreSQL 18 and a direct non-superuser login with effective pg_monitor privileges';
   END IF;
 END
 $check$;
 SELECT clock_timestamp() AS sampled_at,current_database() AS database_name,
+ inet_server_addr() AS server_ip,inet_server_port() AS server_port,
+ pg_postmaster_start_time() AS server_start,
  current_setting('server_version') AS version,pg_is_in_recovery() AS in_recovery;
 SELECT name,setting,unit,pending_restart
 FROM pg_settings WHERE name IN ('max_connections','shared_buffers','autovacuum',
@@ -29,7 +33,7 @@ GROUP BY state,wait_event_type,wait_event ORDER BY sessions DESC;
 -- Estimates only. Avoid opening every relation to rank by physical size.
 SELECT n_live_tup,n_dead_tup,last_autovacuum
 FROM pg_stat_user_tables ORDER BY n_dead_tup DESC LIMIT 25;
-SELECT wal_bytes,wal_records,stats_reset FROM pg_stat_wal;
+SELECT clock_timestamp() AS wal_sample_utc,wal_bytes,wal_records,stats_reset FROM pg_stat_wal;
 -- Inspect up to 30 client lock waits. Recheck before drawing conclusions.
 WITH waiting AS MATERIALIZED (
  SELECT pid,wait_event,xact_start FROM pg_stat_activity

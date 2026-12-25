@@ -38,9 +38,16 @@ def costs(stream):
     fields = [name + "_monthly_usd" for name in (
         "compute", "storage", "iops_throughput", "backup_wal", "network", "monitoring_support")]
     rows = {}
-    for row in csv.DictReader(stream):
+    reader = csv.DictReader(stream, strict=True)
+    headers = reader.fieldnames or []
+    required = {"scenario", "one_time_migration_usd", *fields}
+    if len(headers) != len(set(headers)) or not required.issubset(headers):
+        raise ValueError("Missing or duplicate cost column")
+    for row in reader:
+        if None in row or None in row.values():
+            raise ValueError("Wrong column count")
         name = row["scenario"].strip()
-        if not name or name in rows or None in row:
+        if not name or name in rows:
             raise ValueError("Check CSV layout and scenario names")
         rows[name] = (sum(amount(row[k]) for k in fields), amount(row["one_time_migration_usd"]))
     if "baseline" not in rows or rows["baseline"][1] != 0:

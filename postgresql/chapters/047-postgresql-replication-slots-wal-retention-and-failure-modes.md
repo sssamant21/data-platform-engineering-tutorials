@@ -1,6 +1,6 @@
 # Chapter 047 — PostgreSQL Replication Slots, WAL Retention and Failure Modes
 
-**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status:** Static review complete · Live execution pending
+**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status:** [Partial PostgreSQL 18.7 results and remaining checks](../REVIEW-041-050.md)
 
 ## 1. Mission
 
@@ -64,6 +64,7 @@ For logical replication subscribers, also inspect subscription workers and the p
 
 ## 5. Retention controls
 
+- The lab checks the numeric `setting` column in `pg_settings`. The display value from `current_setting` can include units such as `128MB`, so casting that text directly to an integer fails. Inspect `unit` before comparing absolute sizes.
 - `max_slot_wal_keep_size = -1` permits unbounded slot-related WAL retention, subject to disk limits. Set an approved finite cap only after evaluating replica/CDC recovery needs.
 - `max_slot_wal_keep_size` is enforced at checkpoints; exceeding the cap can make required WAL unavailable and invalidate a slot. It is not a guarantee that disk usage will stay below the configured size at every instant.
 - `wal_keep_size` is a minimum WAL retention target for standbys, not a per-slot upper bound.
@@ -109,7 +110,7 @@ Track restart LSN distance by slot, active state, `inactive_since`, `wal_status`
 
 [Chapter 047 lab](../labs/047-postgresql-replication-slots-wal-retention-and-failure-modes-lab.md) creates a private PostgreSQL 18 cluster, takes a read-only baseline and immediately reserves WAL for a temporary physical slot. It inserts 2,000 synthetic rows in a transaction, rolls back, disconnects and checks for automatic slot removal. The exercise demonstrates WAL position changes. It does not measure sustained disk growth or consumer lag.
 
-**Acceptance:** identify slot owner and retained-WAL estimate; explain physical/logical fields; distinguish slot lag from archive backlog; document a safe response and reinitialization consequences. **Runtime:** not executed.
+**Acceptance:** identify slot owner and retained-WAL estimate; explain physical/logical fields; distinguish slot lag from archive backlog; document a safe response and reinitialization consequences.
 
 ## Official references
 

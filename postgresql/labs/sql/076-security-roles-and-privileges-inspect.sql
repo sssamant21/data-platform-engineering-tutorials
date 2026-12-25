@@ -19,7 +19,8 @@ WHERE defaclrole IN (SELECT oid FROM pg_roles WHERE starts_with(rolname::text,'c
 SELECT has_schema_privilege('ch076_app_login','app','USAGE') AS app_schema_usage,
  has_schema_privilege('ch076_app_login','app','CREATE') AS app_schema_create,
  has_table_privilege('ch076_app_login','app.orders','SELECT') AS app_select,
- has_table_privilege('ch076_analyst_login','app.orders','INSERT') AS analyst_insert;
+ has_table_privilege('ch076_analyst_login','app.orders','INSERT') AS analyst_insert,
+ has_any_column_privilege('ch076_analyst_login','app.orders','INSERT,UPDATE') AS analyst_column_write;
 
 SELECT rolname,has_database_privilege(oid,current_database(),'CONNECT') AS can_connect,
  has_database_privilege(oid,current_database(),'TEMP') AS can_temp,

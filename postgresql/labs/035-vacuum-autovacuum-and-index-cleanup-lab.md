@@ -50,8 +50,6 @@ For each stage, record live/dead estimates, heap and index bytes, manual and aut
 
 Cleanup checks the tagged schema, table, index identities, options and remaining row count under an exclusive NOWAIT lock before restricted drops. Output checks run after the SQL session. A failed verification can occur after cleanup. On failure, preserve the tag and logs, check whether the backend is still active and inspect surviving objects before further DDL. Avoid automatic retries or forced deletion.
 
-[Return to Chapter 035](../chapters/035-vacuum-autovacuum-and-index-cleanup.md)
-
-**Runtime status** — Offline checks only. Actual vacuum output, index cleanup, worker timing, progress and cleanup remain unverified.
+[PostgreSQL 18.7 results and remaining checks](../REVIEW-031-040.md)
 
 [Return to Chapter 035](../chapters/035-vacuum-autovacuum-and-index-cleanup.md) · [Course index](../README.md)

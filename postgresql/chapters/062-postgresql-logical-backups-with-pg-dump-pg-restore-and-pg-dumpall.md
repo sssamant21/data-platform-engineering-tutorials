@@ -1,6 +1,6 @@
 # Chapter 062 — PostgreSQL Logical Backups with pg_dump, pg_restore and pg_dumpall
 
-**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status:** Static review complete · Live execution pending
+**Track:** PostgreSQL DBRE/SRE · **Baseline:** PostgreSQL 18 · **Status:** [Partial PostgreSQL 18.7 results and remaining checks](../REVIEW-061-070.md)
 
 ## 1. Mission and scope
 
@@ -135,7 +135,7 @@ For directory archives compare a complete manifest of relative paths and file di
 
 The [Chapter 062 lab](../labs/062-postgresql-logical-backups-with-pg-dump-pg-restore-and-pg-dumpall-lab.md) populates a dedicated source schema, creates custom and directory backups, inspects archives, restores into two independent empty target databases and verifies schema, row counts, constraints and sequence state. The [SQL fixture](../labs/sql/062-fixture.sql) and [verification SQL](../labs/sql/062-verify.sql) are scoped to lab databases.
 
-**Acceptance:** valid archive, error-free isolated restore, matching expected data, validated ownership/grants and measured restore duration. **Runtime:** pending.
+**Acceptance:** valid archive, error-free isolated restore, matching expected data, validated ownership/grants and measured restore duration.
 
 ## References
 
@@ -146,5 +146,9 @@ The [Chapter 062 lab](../labs/062-postgresql-logical-backups-with-pg-dump-pg-res
 - [pg_dump](https://www.postgresql.org/docs/18/app-pgdump.html)
 - [pg_restore](https://www.postgresql.org/docs/18/app-pgrestore.html)
 - [pg_dumpall](https://www.postgresql.org/docs/18/app-pg-dumpall.html)
+
+### Additional primary sources
+
+- [PostgreSQL 18 · pg_basebackup](https://www.postgresql.org/docs/18/app-pgbasebackup.html)
 
 [Previous · 061](061-postgresql-backup-strategy-rpo-and-rto-fundamentals.md) · [Course index](../README.md) · [Lab 062](../labs/062-postgresql-logical-backups-with-pg-dump-pg-restore-and-pg-dumpall-lab.md) · [Next · 063 — PostgreSQL Physical Backups with pg_basebackup and Backup Verification](063-postgresql-physical-backups-with-pg-basebackup-and-backup-verification.md)

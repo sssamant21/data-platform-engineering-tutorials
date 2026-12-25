@@ -3,7 +3,7 @@
 **Audience:** DBRE and SRE teams only. **Baseline:** PostgreSQL 18.
 **Duration:** 90–120 minutes with concurrent lab sessions.
 **Prerequisites:** Chapters 004, 005 and 016.
-**Status:** Authored and statically reviewed; PostgreSQL concurrency execution pending.
+**Status** · [Partial PostgreSQL 18.7 test results and remaining checks](../REVIEW-011-020.md)
 
 [Master plan](../MASTER-PLAN.md) · [Previous chapter](016-mvcc-snapshots-and-tuple-visibility.md) · [Hands-on lab](../labs/017-isolation-levels-and-failure-patterns-lab.md) · [Guarded lab helper](../scripts/017-isolation-lab.py) · [Provisioning](../scripts/017-provision-isolation-lab.sql) · [Reset](../scripts/017-reset-isolation-lab.sql) · [Inspection](../scripts/017-isolation-inspection.sql) · [Retry helper](../scripts/017-transaction-retry-pattern.py) · [Retry tests](../scripts/017-test-transaction-retry-pattern.py)
 
@@ -145,7 +145,7 @@ A bounded production diagnosis should sample actual isolation defaults and appli
 
 The lab passes when Read Committed cached overwrite is reproduced, the atomic counter pattern preserves both decrements, Repeatable Read raises 40001 for the same-row conflict, its write skew is observed, and Serializable rejects an incompatible outcome while a fresh retry preserves the roster invariant.
 
-Helper fixture tests validate orchestration, not PostgreSQL SSI. Real concurrency execution remains pending until the lab runs.
+Helper fixture tests validate orchestration, not PostgreSQL SSI. Full lab acceptance remains pending.
 
 ## 10. Primary references
 
@@ -159,5 +159,9 @@ Helper fixture tests validate orchestration, not PostgreSQL SSI. Real concurrenc
 - [Explicit locking and predicate locks](https://www.postgresql.org/docs/18/explicit-locking.html)
 - [Psycopg libpq transaction status](https://www.psycopg.org/psycopg3/docs/api/pq.html)
 - [Psycopg connection API](https://www.psycopg.org/psycopg3/docs/api/connections.html)
+
+### Additional primary sources
+
+- [PostgreSQL 18 · pg_blocking_pids](https://www.postgresql.org/docs/18/functions-info.html)
 
 [Previous · 016](016-mvcc-snapshots-and-tuple-visibility.md) · [Course index](../README.md) · [Lab 017](../labs/017-isolation-levels-and-failure-patterns-lab.md) · [Next · 018 — Locks, Blocking Chains and Deadlocks](018-locks-blocking-chains-and-deadlocks.md)

@@ -1,6 +1,6 @@
 # Chapter 065 — Backup Retention, Automation and Restore Testing Lab
 
-**PostgreSQL 18 · PowerShell and Python 3.11+ · Live execution pending**
+**PostgreSQL 18 · PowerShell and Python 3.11+** · [Partial PostgreSQL 18.7 results and remaining checks](../REVIEW-061-070.md)
 
 Use the [chapter](../chapters/065-postgresql-backup-retention-automation-and-restore-testing.md) to answer two separate questions. Which artifacts does the policy protect? Can a recovery operator actually restore them? This exercise makes no storage changes during the retention review.
 

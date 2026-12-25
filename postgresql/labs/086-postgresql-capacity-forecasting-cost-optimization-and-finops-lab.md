@@ -39,7 +39,7 @@ Compare peak vs sustained CPU, memory, active sessions, pooler queue, temporary 
 
 Populate [086 cost model](../labs/finops/086-capacity-cost-model.csv) with **real** provider prices and usage, or clearly label illustrative estimates. Compare baseline, compute rightsizing, storage tier change and retention optimization. Include HA replicas, backup/WAL storage, cross-region traffic and one-time migration cost.
 
-Copy the CSV locally as `scenarios.csv`. Supply six recurring USD amounts and the one-time amount for every row. Use zero only for confirmed zero costs, including migration for the unchanged baseline. Keep source date, region, billing reference, assumptions and approval evidence separately from the numeric fields.
+Copy the CSV locally as `scenarios.csv`. Keep one header per field and the same column count in every row. Supply six recurring USD amounts and the one-time amount for every row. Use zero only for confirmed zero costs, including migration for the unchanged baseline. Keep source date, region, billing reference, assumptions and approval evidence separately from the numeric fields.
 
 ```bash
 python3 postgresql/labs/finops/capacity_086.py scenarios.csv

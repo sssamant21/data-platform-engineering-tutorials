@@ -3,7 +3,7 @@
 **Audience:** DBRE and SRE teams only. **Baseline:** PostgreSQL 18, Linux.
 **Time:** 90–120 minutes including the Module 02 acceptance exercise.
 **Prerequisites:** Chapters 004 and 006–009.
-**Status:** Authored and statically reviewed; actual lab execution pending.
+**Status:** Selected baseline and drift checks passed on PostgreSQL 18.7. Full lab acceptance remains pending.
 
 [Master plan](../MASTER-PLAN.md) · [Previous chapter](009-systemd-startup-shutdown-and-crash-recovery.md) · [Hands-on lab](../labs/010-configuration-drift-and-baseline-acceptance-lab.md) · [CSV capture](../scripts/010-capture-baseline.sql) · [Comparison helper](../scripts/010-compare-baseline.py) · [Diagnostic SQL](../scripts/010-drift-inspection.sql) · [Offline regression tests](../scripts/010-test-compare-baseline.py)
 
@@ -72,7 +72,7 @@ python3 postgresql/scripts/010-compare-baseline.py \
   "$EVIDENCE_010/approved-observer.csv" "$EVIDENCE_010/observed.csv"
 ~~~
 
-Capture failure, stderr errors or inconsistent identity invalidate the snapshot; preserve the original failure artifacts. Capture failure makes the snapshot invalid: do not approve a partial file.
+Reject a failed capture, an error on stderr or inconsistent identity. Preserve the original evidence and never approve a partial file.
 
 The helper rejects malformed CSV, empty/duplicate or incomplete input, unsupported profiles/major version, inconsistent repeated session metadata and invalid normalized fields. It requires every allowlisted row; the application profile may have an explicitly hidden data-directory setting, not missing rows. A visible pending restart in the approved baseline invalidates it. The helper compares visibility, setting, unit, source, file status and identity exactly; it fails if the observed snapshot has any selected visible pending restart. The local reader limits file size and rejects symlinks/non-regular input, but is not a hostile-file race sandbox.
 
@@ -81,6 +81,8 @@ The helper rejects malformed CSV, empty/duplicate or incomplete input, unsupport
 | 0 | Selected visible fields, visibility and identity match; no selected visible pending restart | Continue privileged/all-settings and workload gates |
 | 1 | Drift or pending restart detected | Diagnose and classify |
 | 2 | Bad input or unapproved baseline structure | Fix collection or baseline review |
+
+For the Chapter 004 profile, expect `work_mem` in kB and `shared_buffers` in blocks of 8kB. Confirm `SHOW block_size` returns 8192 before choosing this profile. A server compiled with another block size needs a separate reviewed profile. Unexpected units invalidate the comparison even when both files contain the same mistake.
 
 The helper reads two local files and cannot change PostgreSQL. The examples specialize to the known Chapter 004 login profiles and do not auto-approve a desired state. A matching unprivileged profile cannot certify inaccessible values; cross-check its identity with the privileged observer. It is not a general configuration parser. It does not check every setting, persistent-but-inactive reloadable changes, invalid file entries, HBA behavior, credentials, role defaults outside the sampled login, minor versions, extensions or host state. Those remain explicit report items.
 
@@ -96,7 +98,7 @@ Do not generate an “approved” file from an incident node simply because it i
 
 ## 5. Diagnose differences before remediation
 
-Run the diagnostic SQL as the lab administrative role, or an approved read-only monitoring role with sufficient access. It contains bounded metadata reads and no corrective SQL. File inspection views may require elevated privileges.
+Run the diagnostic SQL as the lab administrative role or an approved reader with explicit access to both file views. The standard Chapter 004 lab_observer can capture its CSV but cannot complete these file diagnostics with pg_monitor alone. It contains bounded metadata reads and no corrective SQL. File inspection views may require elevated privileges.
 
 The report includes unrestricted counts of pending restarts, configuration/HBA file errors, and matching rows, together with bounded detail samples (50–100 rows) and selected role/database defaults relevant to the lab. A limited sample is not proof of zero errors; inspect the counts. `pg_hba_file_rules` describes the file as it exists now, not the currently loaded authentication rules. Verify authentication with representative fresh connections; a clean parse is not an authentication test. The all-settings pending-restart check complements the comparison helper's smaller scope.
 

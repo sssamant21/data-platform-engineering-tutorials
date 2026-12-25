@@ -151,6 +151,7 @@ class LabTests(unittest.TestCase):
                 gate=args[args.index("-c")+1]
                 self.assertIn(f"current_database()='{db}'",gate)
                 self.assertIn("pg_postmaster_start_time()",gate)
+                self.assertEqual("shared_preload_libraries" in gate, login!="lab_app")
                 self.assertIn("current_setting('pg_stat_statements.save',true)='off'",gate)
                 self.assertEqual(env["PGREQUIREAUTH"],"scram-sha-256")
                 if purpose!="create":
@@ -158,6 +159,19 @@ class LabTests(unittest.TestCase):
                 if db=="c023_queries":
                     self.assertIn("pg_extension",gate);self.assertIn(str(RUN["extension_oid"]),gate)
                 if purpose=="capture": self.assertIn("default_transaction_read_only=on",env["PGOPTIONS"])
+
+    def test_preload_preflight_failure_prevents_app_work(self):
+        for command in ("seed", "workload", "failure"):
+            with self.subTest(command=command), patch.dict(G["H"], {
+                "guard": Mock(return_value=(ROOT, None)), "read_owned": Mock(return_value=b""),
+                "current_state": Mock(return_value="original"), "check_client": Mock(),
+                "admin_start": Mock(return_value=START)
+            }), patch.dict(G, {"read_run": Mock(return_value=RUN), "checked": Mock(
+                    side_effect=ValueError("preload mismatch")), command: Mock()}), \
+                    patch("sys.argv", ["lab", command]), patch.dict("os.environ", {"PG_LAB_ROOT": str(ROOT)}):
+                self.assertNotEqual(L["main"](), 0)
+                G["checked"].assert_called_once_with(ROOT, START, RUN, "lab_observer", "preflight", [])
+                G[command].assert_not_called()
 
     def test_capture_exact_identity(self):
         a,_=samples()

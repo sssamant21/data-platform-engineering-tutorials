@@ -74,7 +74,7 @@ Use EXPLAIN without execution for initial inspection. EXPLAIN ANALYZE runs the s
 
 Run the [maintenance strategy lab](../labs/037-table-and-index-maintenance-strategy-lab.md). Explain whether the observed estimate error warrants a statistics refresh, what vacuum accomplished and what evidence would justify a rebuild or rewrite. A decision to defer is valid when the evidence is insufficient.
 
-**Validation** — PostgreSQL 18 reference review and offline tests completed. Live execution and operator sign-off remain pending.
+[PostgreSQL 18.7 results and remaining checks](../REVIEW-031-040.md)
 
 ## PostgreSQL 18 references
 
@@ -87,5 +87,10 @@ Run the [maintenance strategy lab](../labs/037-table-and-index-maintenance-strat
 - [Statistics views](https://www.postgresql.org/docs/18/monitoring-stats.html)
 - [Progress reporting](https://www.postgresql.org/docs/18/progress-reporting.html)
 - [Relation size functions](https://www.postgresql.org/docs/18/functions-admin.html)
+
+### Additional primary sources
+
+- [PostgreSQL 18 · pg_postmaster_start_time, pg_get_indexdef](https://www.postgresql.org/docs/18/functions-info.html)
+- [PostgreSQL 18 · pg_constraint](https://www.postgresql.org/docs/18/catalog-pg-constraint.html)
 
 [Previous · 036](036-autovacuum-tuning-freeze-and-wraparound-incident-response.md) · [Course index](../README.md) · [Lab 037](../labs/037-table-and-index-maintenance-strategy-lab.md) · [Next · 038 — Table Partitioning Fundamentals and Operational Tradeoffs](038-table-partitioning-fundamentals-and-operational-tradeoffs.md)

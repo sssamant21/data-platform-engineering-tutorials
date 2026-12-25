@@ -2,7 +2,7 @@
 
 **Audience:** DBRE/SRE. **Baseline:** Chapter 004 PostgreSQL 18 Linux lab.
 **Duration:** 90–120 minutes; optional pgAudit track adds 45–60 minutes.
-**Runtime status:** Pending; helper and SQL have not run against PostgreSQL.
+**Status** · [Partial PostgreSQL 18.7 test results and remaining checks](../REVIEW-011-020.md)
 
 [Chapter](../chapters/015-audit-logging-network-isolation-and-security-acceptance.md) · [Setup](004-reproducible-postgresql-operations-lab.md) · [Inspection](../scripts/015-security-acceptance-inspection.sql) · [Core helper](../scripts/015-security-lab.py) · [Report template](../projects/015-security-acceptance-report.md)
 

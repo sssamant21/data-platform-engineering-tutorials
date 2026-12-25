@@ -20,7 +20,7 @@ Define a change commander, executor, independent verifier, application owner, se
 |---|---|---|---|
 | Extension install/update | Binary/SQL incompatibility, permissions, restart | Compatibility matrix, replica inventory, restore | Extension downgrade may be unsupported |
 | PostgreSQL minor upgrade | Restart, package mismatch, driver compatibility | Supported versions, HA plan, app smoke tests | Restore/redeploy supported binaries as appropriate |
-| PostgreSQL major upgrade | Data format, replication, extension incompatibility | pg_upgrade --check or logical-migration rehearsal | Target writes make old source stale |
+| PostgreSQL major upgrade | Data format, replication, extension incompatibility | pg_upgrade --check or logical-migration rehearsal | Link-mode startup or a destructive swap can invalidate the old directory before target writes. Target writes require reconciliation. |
 | Configuration/IaC change | Pending restart, wrong precedence, drift | Desired/effective baseline, controller owner | Revert declaration and reload/restart |
 | Maintenance job | Locks, I/O/WAL saturation, data retention | SLO, disk, backup, job concurrency and target checks | Some actions irreversible; restore may be needed |
 
@@ -70,6 +70,7 @@ Verify both PostgreSQL and application: read/write operations, latency, error ra
 | Restart-required setting regression | Approved HA-aware restart/rollback | Primary routing, replication, app health |
 | Extension update regression | Consult supported downgrade path; otherwise restore/recover | SQL compatibility and data integrity |
 | Maintenance lock timeout | Stop and investigate blockers | No partial destructive operation |
+| Link-mode upgraded target started or swap passed its destructive boundary | Keep the old directory isolated even without application writes | Restore an independent backup or recover forward under Chapter 082 |
 | Upgrade target has accepted writes | Treat old source as stale; plan reconciliation/reverse migration | Transaction consistency and RPO |
 | Backup restore fails | Escalate; stop irreversible steps | Independent recovery path established |
 

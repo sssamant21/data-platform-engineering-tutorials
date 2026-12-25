@@ -1,6 +1,6 @@
 # Lab 026 — Performance Triage Evidence
 
-Audience: DBRE/SRE. PostgreSQL 18. Detailed static re-review 2026-12-22; live execution pending.
+Audience: DBRE/SRE. PostgreSQL 18. [Partial PostgreSQL 18.7 test results and remaining checks](../REVIEW-021-030.md)
 [Chapter](../chapters/026-performance-triage-and-evidence-collection.md) · [Collector](../scripts/026-collect-lab-triage.sh) · [Guarded fixture helper](../scripts/026-triage-lab.py) · [Snapshot SQL](../scripts/026-triage-snapshot.sql) · [Offline tests](../validation/test_ch026_triage.py)
 
 ## Scenario and boundaries

@@ -42,6 +42,7 @@ Use the chapter timeline and an external serial ledger. Write down the outcome b
 | A and C recovered with B unexplained | Fail CAP11 and investigate. A later ID cannot close a gap. |
 | Unverified fence and no promotion attempt | SIM02 can pass its stop condition. CAP05 and CAP07 remain NOT VERIFIED. |
 | PITR target verified while paused | Record restore evidence only. Leave service acceptance unverified. |
+| 15-second measured gap with ±1 second uncertainty on each clock against a 15-second limit | Record CAP08 as NOT VERIFIED because the plausible interval spans 13 to 17 seconds. |
 | Controller response lost | Hold writes, reconcile the existing request and record how duplicate promotion was prevented. |
 
 If the application never recovers, leave the duration blank. Once the approved deadline passes, record the missed objective as FAIL. Never enter zero for an unknown interval.
