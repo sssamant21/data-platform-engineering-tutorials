@@ -1,12 +1,14 @@
-# Chapter 002 — Requests, queues and replayable logs
+# Chapter 003 — Requests, queues and replayable logs
 
-[Previous · 001](001-when-a-business-event-becomes-a-record.md) · [Master contents](MASTER-TOC.md#part-01) · Part 01 · Distributed systems and event streaming
+[Previous · 002](002-when-a-business-event-becomes-a-record.md) · [Master contents](MASTER-TOC.md#part-01) · Part 01 · Kafka fundamentals and distributed systems
 
-**60 minutes** · Beginner · Read Chapter 001 first. A paper walkthrough is sufficient. The optional exercise uses Python 3.11+ and the standard library.
+**60 minutes** · Beginner · Read Chapter 002 first. A paper walkthrough is sufficient. The optional exercise uses Python 3.11+ and the standard library.
 
 A customer clicks **Place order**. The email provider is down for ten minutes. Tomorrow, an analyst discovers a bug and needs to recompute yesterday’s sales. Should the customer wait for either system?
 
 By the end of this lesson, you will be able to choose how each system communicates, identify what an acknowledgement proves and plan a replay that leaves customer notifications alone.
+
+**Beginner route** — Follow the diagram and predict the results on paper. An acknowledgement is a message confirming a particular step. An API is an agreed way for applications to communicate. HTTP is the request and response protocol used here. A consumer group is a set of readers that share the work of reading a stream. The Python model and configuration names are optional on the first pass.
 
 ## 1. Draw the boundaries · 10 minutes
 
@@ -25,7 +27,7 @@ flowchart TD
     D -->|"Dashboard group"| I["Live order view"]
 ```
 
-The order service responds after the database transaction succeeds. The relay publishes saved events independently. The notification group turns an order creation into a job to send an **order confirmation**. A payment receipt would require a confirmed payment instead. The payment service from Chapter 001 also writes to the topic and is omitted from this diagram.
+The order service responds after the database transaction succeeds. The relay, a program that forwards saved events, publishes saved events independently. The notification group turns an order creation into a job to send an **order confirmation**. A payment receipt would require a confirmed payment instead. The payment service from Chapter 002 also writes to the topic and is omitted from this diagram.
 
 The diagram illustrates a possible design. A Kafka consumer group could send confirmations directly. Add a separate work queue when the team needs independent job scheduling or a dedicated worker system and can operate the extra handoff.
 
@@ -54,11 +56,11 @@ A **committed offset** tells the group where to resume for that partition. A con
 | What needs to happen? | Return an order ID | Complete a pending job | Derive a report from history |
 | What signals progress? | API response | Worker acknowledgement | Group offset per partition |
 | What can go wrong? | Response is lost | Job runs twice | History expires before replay |
-| What should we monitor? | Timeout rate and p95 latency | Oldest pending job and redeliveries | Freshness, lag and earliest available offset |
+| What should we monitor? | Timeout rate and 95th percentile response time (the time within which 95% of requests finish) | Oldest pending job and redeliveries | Freshness, lag and earliest available offset |
 
 ## 3. Predict the replay · 10 minutes
 
-Return to the single partition from Chapter 001. Offsets 18, 19 and 20 hold event IDs `e1`, `e2` and `e2`. Offset 21 is the next write position. No new events arrive during the exercise.
+Return to the single partition from Chapter 002. Offsets 18, 19 and 20 hold event IDs `e1`, `e2` and `e2`. Offset 21 is the next write position. No new events arrive during the exercise.
 
 | Reader | Starting position | Records available now |
 |---|---|---|
@@ -66,7 +68,7 @@ Return to the single partition from Chapter 001. Offsets 18, 19 and 20 hold even
 | Analytics | Committed 19 | Offsets 19 and 20 |
 | New report rebuild | Earliest retained offset 18 | Offsets 18, 19 and 20 |
 
-Why does analytics see two records after one payment event? The application published two copies of `e2` in this scenario. Counting rows as payments would inflate the total. Use the event identity rules from Chapter 001 and reconcile the result against the source ledger.
+Why does analytics see two records after one payment event? The application published two copies of `e2` in this scenario. Counting rows as payments would inflate the total. Use the event identity rules from Chapter 002 and reconcile the result against the source ledger.
 
 A new consumer group with no committed offset can use `auto.offset.reset=earliest` to start at the earliest available position. This setting also applies when a stored offset is out of range. Setting it on a group with a valid commit at 21 leaves that commit in effect. For a complete rebuild, first verify that the required history is still present.
 
@@ -84,7 +86,7 @@ ready.appendleft(attempts[0])  # broker requeues the unacknowledged job
 attempts.append(ready.popleft())  # second worker succeeds and acknowledges
 print("Email attempts:", attempts)
 
-# One partition. Values are the event IDs from Chapter 001.
+# One partition. Values are the event IDs from Chapter 002.
 log = [(18, "e1"), (19, "e2"), (20, "e2")]
 committed = {"dashboard": 21, "analytics": 19}
 
@@ -169,4 +171,4 @@ The model counts delivery attempts. It sends no email and starts no brokers. The
 - [Apache Kafka 4.1 · Consumer offset reset policy](https://kafka.apache.org/41/configuration/consumer-configs/)
 - [Apache Kafka 4.1 · Retention, compaction and log segments](https://kafka.apache.org/41/configuration/topic-configs/)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 003, Latency, throughput and backlog
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 004, Latency, throughput and backlog

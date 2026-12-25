@@ -1,12 +1,14 @@
-# Chapter 001 — When a business event becomes a record
+# Chapter 002 — When a business event becomes a record
 
-[Master contents](MASTER-TOC.md#part-01) · Part 01 · Distributed systems and event streaming
+[Previous · 001](001-what-is-apache-kafka.md) · [Master contents](MASTER-TOC.md#part-01) · Part 01 · Kafka fundamentals and distributed systems
 
-**60 minutes** · Beginner · No Kafka installation required. Use the table for the paper exercise or Python 3.11+ for the optional check.
+**60 minutes** · Beginner · Read Chapter 001 first. No Kafka installation required. Use the table for the paper exercise or Python 3.11+ for the optional check.
 
 A customer confirms order `o42`. The dashboard shows two payment notifications. Support asks, **“Was the customer charged twice?”**
 
 By the end of this lesson you will be able to describe a business fact as a Kafka record, choose a key and an event ID, interpret timestamps and explain which evidence can settle the payment question.
+
+**Beginner route** — Work through the order example and the table in Section 4 on paper. The Python exercise and details of producer internals are optional. A payload is the business data inside a record. A retry is another attempt to complete an operation. An idempotent operation can be repeated without repeating its intended effect.
 
 ## 1. Start with the business decision · 10 minutes
 
@@ -62,7 +64,7 @@ The following JSON shows the **value** of the first record. Our application choo
 
 **Why keep both IDs?** A single order can be created, paid and refunded. Deduplicating on `order_id` alone would discard valid transitions. Generate an event ID once for each fact and retain it when retrying. If two services use independent ID spaces, include the source in the identity or use globally unique IDs.
 
-**What happens inside the producer?** A serializer converts the key and value into bytes. With the standard keyed partitioner, identical key bytes and a fixed partition count route the order to the same partition, assuming no explicit partition override. The producer can batch records before sending them to the broker. The partition log establishes append order. Independent producers can publish in a different order from business time.
+**Optional deeper look.** A partitioner is the rule the producer uses to choose a partition. A serializer converts the key and value into bytes. With the standard keyed partitioner, identical key bytes and a fixed partition count route the order to the same partition, assuming no explicit partition override. The producer can batch records before sending them to the broker. The partition log establishes append order. Independent producers can publish in a different order from business time.
 
 **Which clock matters?** With `CreateTime`, Kafka uses the producer record timestamp, which the producer can supply or default to its current time. With `LogAppendTime`, the broker assigns its append time. The payload field `occurred_at` remains independent of either choice. If the event occurred at 12:00:00 UTC, reached the broker at 12:00:04 and appeared on screen at 12:00:09, the observed end-to-end delay is nine seconds, assuming synchronized clocks. Those observations alone cannot isolate the cause.
 
@@ -192,4 +194,4 @@ A defensible response is “We found two records for the same reported payment e
 - [Apache Kafka 4.1 · KafkaProducer and idempotent retry limits](https://kafka.apache.org/41/javadoc/org/apache/kafka/clients/producer/KafkaProducer.html)
 - [AWS Prescriptive Guidance · Transactional outbox pattern](https://docs.aws.amazon.com/prescriptive-guidance/latest/cloud-design-patterns/transactional-outbox.html)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 002, Requests, queues and replayable logs](002-requests-queues-and-replayable-logs.md)
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 003, Requests, queues and replayable logs](003-requests-queues-and-replayable-logs.md)

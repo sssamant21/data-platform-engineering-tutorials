@@ -4,6 +4,28 @@
 
 **Design draft** · December 24, 2026 · See the [validation tracker](VALIDATION.md) for chapter progress and execution evidence.
 
+## From beginner to professional
+
+| Level | Chapters | What you will be able to do |
+|---|---|---|
+| Beginner | 001–012 | Explain Kafka, draw a cluster and trace events on paper. |
+| Guided practice | 013–036 | Build a lab, send and read records, and explain failures using supplied evidence. |
+| Intermediate | 037–060 | Operate a cluster, control access, measure capacity and build alerts. |
+| Advanced | 061–096 | Diagnose outages, rehearse recovery, integrate applications and automate changes. |
+| Professional | 097–120 | Evaluate cloud options, operate a project under load and defend a release decision. |
+
+### How teaching changes as learners progress
+
+Use one recurring question at every level. What happens when a broker stops?
+
+1. **Beginner** — Label a picture, cross out one broker and identify the surviving copies. Define each new term before asking learners to use it. Offer a paper route for every exercise.
+2. **Guided practice** — Supply setup commands, sample output and a worked diagnosis. Introduce the shell, YAML, Kubernetes contexts and namespaces before the first deployment. Ask learners to explain each check before running it.
+3. **Intermediate** — Provide the workload and targets. Ask learners to choose metrics, establish a baseline and identify the affected partitions. Show a worked solution after the attempt.
+4. **Advanced** — Provide incomplete incident evidence. Learners test competing explanations, decide when to stop a change and demonstrate safe recovery. Use isolated drills or explicitly labelled simulations.
+5. **Professional** — Provide business constraints and a budget. Learners justify the topology, measure recovery, communicate impact and defend a release or hold decision. Assess the evidence and the limits of the claim.
+
+At each transition, use the preceding checkpoint as a readiness check. If learners cannot explain a result, point back to the worked example and offer a new scenario to try. Keep optional implementation detail separate from required beginner knowledge. The professional level describes the intended assessment standard. Completing written lessons alone does not establish production experience.
+
 ## The central problem
 
 A customer places one order. Checkout reports success, the dashboard is stale, and a payment worker has received the same event twice. Which facts can the team prove?
@@ -22,7 +44,7 @@ Learners build a synthetic order platform in stages. They preserve event IDs acr
 
 ## Learning paths
 
-- **New to Kafka** — Complete Parts 01–03 in order. The first twelve lessons use worked examples and supplied data. Before 013, practice shell basics, YAML, Kubernetes contexts and namespaces.
+- **New to Kafka** — Complete Parts 01–03 in order. The first twelve lessons use worked examples and supplied data. Chapter 013 begins with a guided introduction to the tools needed for the lab.
 - **DBRE or SRE** — Complete Parts 01–13 and 16. Prioritize outage diagnosis, storage budgets and maintenance. Add 14–15 and a cloud part for the final project.
 - **Data or application engineer** — Complete Parts 01–08, 10 and 14–15. Focus on key selection, commit boundaries, CDC correctness and state recovery.
 - **Cloud platform engineer** — Complete Parts 01–13 and 16 before choosing a provider. Use the same workload and recovery targets for comparisons.

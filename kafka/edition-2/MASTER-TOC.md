@@ -6,13 +6,25 @@
 
 Follow an order from checkout to a live dashboard. Learn where a record goes, why a payment might appear twice, and how to establish what survived an outage. Finish by defending a deployment decision with evidence.
 
-Start with **001** if event streaming is new to you. Experienced operators can use the prerequisite column to find an entry point. Numbers in that column refer to parts. Each sixth chapter is a practical checkpoint. Chapter numbers belong to this edition and do not link to old lessons.
+## From beginner to professional
+
+Start with [001 · What is Apache Kafka?](001-what-is-apache-kafka.md) even if you have never worked with a server. The first twelve chapters can be completed without installing software.
+
+| Level | Chapters | What you will be able to do |
+|---|---|---|
+| Beginner | 001–012 | Explain Kafka, draw a cluster and trace events on paper. |
+| Guided practice | 013–036 | Build a lab, send and read records, and explain failures using supplied evidence. |
+| Intermediate | 037–060 | Operate a cluster, control access, measure capacity and build alerts. |
+| Advanced | 061–096 | Diagnose outages, rehearse recovery, integrate applications and automate changes. |
+| Professional | 097–120 | Evaluate cloud options, operate a project under load and defend a release decision. |
+
+Parts 17–19 are alternative cloud tracks for the final project. Choose one or study all three. Experienced operators can use the prerequisite column to find an entry point. Numbers in that column refer to parts. Each sixth chapter is a practical checkpoint. Chapter numbers belong to this edition and do not link to old lessons.
 
 ## Course map
 
 | Part | Chapters | Subject | Prerequisites |
 |---|---|---|---|
-| [01](#part-01) | 001–006 | Distributed systems and event streaming | No Kafka experience |
+| [01](#part-01) | 001–006 | Kafka fundamentals and distributed systems | No Kafka experience |
 | [02](#part-02) | 007–012 | Kafka architecture and internals | 01 |
 | [03](#part-03) | 013–018 | Installation and first deployment | 02 |
 | [04](#part-04) | 019–024 | Topics, replication and storage | 03 |
@@ -35,15 +47,15 @@ Start with **001** if event streaming is new to you. Experienced operators can u
 
 ## Part 01
 
-**Distributed systems and event streaming**
+**Kafka fundamentals and distributed systems**
 
 | Chapter | Lesson | What you will demonstrate |
 |---|---|---|
-| 001 | [When a business event becomes a record](001-when-a-business-event-becomes-a-record.md) | Turn an order confirmation into an immutable event with an ID, key and timestamp. |
-| 002 | [Requests, queues and replayable logs](002-requests-queues-and-replayable-logs.md) | Choose a transport for checkout, email and analytics and explain the trade-offs. |
-| 003 | Latency, throughput and backlog | Calculate how long a consumer takes to drain a backlog while new events arrive. |
-| 004 | Partial failure and ambiguous results | Trace what a sender knows after a lost acknowledgement. |
-| 005 | Time, causality and ordering | Reconstruct two order histories from an interleaved event list. |
+| 001 | [What is Apache Kafka?](001-what-is-apache-kafka.md) | Explain event streaming, a distributed environment and the roles of brokers, producers and consumers. |
+| 002 | [When a business event becomes a record](002-when-a-business-event-becomes-a-record.md) | Turn an order confirmation into an immutable event with an ID, key and timestamp. |
+| 003 | [Requests, queues and replayable logs](003-requests-queues-and-replayable-logs.md) | Choose a transport for checkout, email and analytics and explain the trade-offs. |
+| 004 | Latency, throughput and backlog | Calculate how long a consumer takes to drain a backlog while new events arrive. |
+| 005 | Partial failures, time and event ordering | Reconstruct two order histories and explain what remains uncertain after a lost acknowledgement. |
 | 006 | **Design an order event stream** | Submit a paper design with replay requirements and a duplicate-handling rule. |
 
 [Course map](#course-map)
