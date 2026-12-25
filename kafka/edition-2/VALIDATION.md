@@ -23,7 +23,8 @@
 | [017](017-create-a-topic-and-exchange-keyed-events.md) | Written | Tagged Kafka CLI and Strimzi schema checked | 20 simulated cases passed | Pending |
 | [018](018-rebuild-the-lab-from-a-clean-environment.md) | Written | Lifecycle, identity, storage and ordering reviewed | 9 simulated inventory cases and 20 event regression cases passed | Pending |
 | [019](019-topic-design-and-partition-growth.md) | Written | Kafka 4.1 operations and client settings reviewed | 18 offline calculator cases passed | Pending |
-| 020–120 | Planned | Pending | Pending | Pending |
+| [020](020-replica-placement-and-in-sync-replicas.md) | Written | Kafka 4.1 rack placement, minimum ISR, acknowledgements and ELR reviewed | Offline worksheet and outage matrix checked | Pending |
+| 021–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -148,4 +149,10 @@
 - Ran 18 Python calculator cases on Linux covering routing, capacity thresholds, worker limits, hot keys, preserved counts and invalid inputs. Compared the default output with the lesson and checked both alternative runs.
 - The rates are teaching examples. Live expansion, consumer position checks, throughput benchmarking, replay, Windows execution and independent review remain pending.
 
-Next planned lesson — 020, Replica placement and in-sync replicas.
+## 020 · December 25, 2026
+
+- Reviewed replica placement, stable ISR acknowledgement rules, consumer visibility and eligible leader replicas against Kafka 4.1 documentation. The incident uses synthetic snapshots with a supplied election outcome.
+- Checked 168 offline predictions across seven nonempty ISR subsets, four minimums, three acknowledgement settings and two leader states. Verified six invalid inputs, all nine zone-loss counts and the full example output on Linux.
+- Live multi-broker failure, elections, actual producer and consumer outcomes, recovery, Windows testing and independent review remain pending.
+
+Next planned lesson — 021, Log segments, indexes and retention.

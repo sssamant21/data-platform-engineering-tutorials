@@ -131,4 +131,4 @@ If state is stored locally by partition, plan how to move or rebuild it before r
 - [Apache Kafka 4.1 · Consumer offset reset and new partitions](https://kafka.apache.org/41/configuration/consumer-configs/)
 - [Apache Kafka 4.1 · Topics, partitions and event order](https://kafka.apache.org/41/getting-started/introduction/)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 020, Replica placement and in-sync replicas
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 020, Replica placement and in-sync replicas](020-replica-placement-and-in-sync-replicas.md)
