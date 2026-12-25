@@ -153,4 +153,4 @@ Kafka 4.1.2 and Strimzi 1.0.1 course baseline. Bash syntax and simulated command
 - [Strimzi 1.0.1 · Listener network policy peers](https://strimzi.io/docs/operators/1.0.1/configuring)
 - [kcat · Listing broker metadata](https://github.com/edenhill/kcat)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 044, TLS trust, identity and certificate rotation
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 044, TLS trust, identity and certificate rotation](044-tls-trust-identity-and-certificate-rotation.md)

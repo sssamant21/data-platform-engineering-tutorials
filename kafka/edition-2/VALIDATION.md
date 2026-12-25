@@ -47,7 +47,8 @@
 | [041](041-scaling-and-partition-reassignment.md) | Written | Strimzi 1.0.1 broker scaling, Cruise Control and Kafka 4.1 reassignment reviewed | 480 offline budget combinations and ten invalid inputs passed | Pending |
 | [042](042-review-a-maintenance-window.md) | Written | Kubernetes drain and PV affinity, Kafka minimum ISR and Strimzi handoff reviewed | Eight synthetic observations and placement arithmetic checked offline | Pending |
 | [043](043-listeners-dns-and-network-policies.md) | Written | Kafka listeners, Kubernetes DNS and policy selectors, Strimzi peers and kcat reviewed | Bash syntax and 11 simulated cases passed | Pending |
-| 044–120 | Planned | Pending | Pending | Pending |
+| [044](044-tls-trust-identity-and-certificate-rotation.md) | Written | Kafka TLS, Strimzi CAs and OpenSSL verification reviewed | Nine local TLS cases and two purpose checks passed | Pending |
+| 045–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -314,4 +315,9 @@
 - Checked the two-broker paper case separately from the Chapter 016 single-broker lab. The policy fragment illustrates a single destination peer with both selectors.
 - Checked Bash syntax and 11 offline cases with stubbed commands on Linux. No live DNS, TCP, Kafka metadata, policy enforcement, Windows execution or independent review.
 
-Next planned lesson — 044, TLS trust, identity and certificate rotation.
+## 044 · December 25, 2026
+
+- Reviewed broker SAN coverage, independent issuer rollover, client trust and rollback. Verified nine local socket-pair handshake outcomes and two OpenSSL purpose checks with disposable certificates on Linux.
+- Live Kafka, Strimzi rotation, intermediate chains, end-to-end mTLS, revocation, Windows execution and independent review remain pending.
+
+Next planned lesson — 045, SASL, SCRAM and OAuth.
