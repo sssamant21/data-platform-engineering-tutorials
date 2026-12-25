@@ -129,4 +129,4 @@ For the practice case, hold the proposed combination. Kafka 4.3.0 is absent from
 
 **Takeaway** — Select a supported combination, pin the artifacts and verify the running environment separately.
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 015, Install the Strimzi Cluster Operator
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 015, Install the Strimzi Cluster Operator](015-install-the-strimzi-cluster-operator.md)

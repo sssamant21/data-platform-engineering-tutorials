@@ -83,7 +83,7 @@ Parts 17–19 are alternative cloud tracks for the final project. Choose one or 
 |---|---|---|
 | 013 | [Build a disposable Kubernetes workspace](013-build-a-disposable-kubernetes-workspace.md) | Verify context, permissions, storage class and available resources. |
 | 014 | [Select compatible releases](014-select-compatible-releases.md) | Record a supported Kubernetes, Strimzi, Kafka and client combination. |
-| 015 | Install the Strimzi Cluster Operator | Verify watched namespaces, CRDs and reconciliation events. |
+| 015 | [Install the Strimzi Cluster Operator](015-install-the-strimzi-cluster-operator.md) | Verify watched namespaces, CRDs and reconciliation events. |
 | 016 | Bootstrap a KRaft cluster | Deploy node pools and inspect controller, broker, Service and PVC status. |
 | 017 | Create a topic and exchange keyed events | Read two synthetic orders and capture their partition and offset. |
 | 018 | **Rebuild the lab from a clean environment** | Repeat the smoke test and inventory all resources before cleanup. |
