@@ -129,4 +129,4 @@ A colleague finds a different PV referencing `kafka-prod/data-11` with UID `old-
 - [Kubernetes · Binding, in-use protection and reclamation](https://kubernetes.io/docs/concepts/storage/persistent-volumes/)
 - [Kubernetes · StorageClass reclaim policies and volume binding modes](https://kubernetes.io/docs/concepts/storage/storage-classes/)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 040, Requests, limits and disruption budgets
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 040, Requests, limits and disruption budgets](040-requests-limits-and-disruption-budgets.md)

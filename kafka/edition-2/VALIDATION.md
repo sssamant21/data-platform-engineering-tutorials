@@ -43,7 +43,8 @@
 | [037](037-reconciliation-and-resource-ownership.md) | Written | Strimzi 1.0.1 status, ownership and course manifest reviewed | Nine simulated inspection cases passed | Pending |
 | [038](038-node-pools-scheduling-and-rack-awareness.md) | Written | Strimzi rack and scheduling fields, worker and ISR mapping reviewed | 216 offline combinations and six invalid inputs passed | Pending |
 | [039](039-persistent-volumes-and-reclaim-policies.md) | Written | Strimzi claim handling and Kubernetes reclaim rules reviewed | 15 simulated inspection cases passed | Pending |
-| 040–120 | Planned | Pending | Pending | Pending |
+| [040](040-requests-limits-and-disruption-budgets.md) | Written | Strimzi 1.0.1 PDB generation, Drain Cleaner and Kubernetes scheduling reviewed | 864 combinations and six invalid inputs passed | Pending |
+| 041–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -288,4 +289,10 @@
 - Verified Bash syntax and 15 simulated workspace and kubectl cases on Linux using real jq. Covered both reclaim policies, incorrect bindings, changing identities, missing or multiple targets, access failures and malformed responses.
 - No storage was changed. Live inspection, provider behavior, scheduling, reattachment, recovery, Windows execution and independent review remain pending.
 
-Next planned lesson — 040, Requests, limits and disruption budgets.
+## 040 · December 25, 2026
+
+- Reviewed resource requests, runtime limits, healthy Pod eviction, Strimzi budget conversion and Drain Cleaner modes. Checked resource and PDB fragments against local v1 CRD field schemas.
+- Tested 864 combinations and six invalid inputs on Linux. Verified the combined worksheet output against the lesson and all five individual trials.
+- No live eviction, node drain, webhook, scheduling, Kafka recovery, Windows execution or independent review was performed.
+
+Next planned lesson — 041, Scaling and partition reassignment.
