@@ -34,3 +34,29 @@ class CourseTests(unittest.TestCase):
                     body = (ROOT / name).read_text(encoding='utf-8')
                     links = re.findall(rf'\]\(({folder}/\d{{3}}-[^)]+\.md)\)', body)
                     self.assertEqual(list(dict.fromkeys(links)), paths)
+
+    def test_reference_sources_match_chapters(self):
+        report = (ROOT / 'REFERENCE-REVIEW.md').read_text(encoding='utf-8')
+        rows = re.findall(
+            r'^\| \[(\d{3})\]\((chapters/[^)]+)\) \| [^|]+ \| '
+            r'\[[^\]]+\]\((https://[^)]+)\) · `([^`]+)` \|$', report, re.M)
+        self.assertEqual([n for n, *_ in rows], [f'{i:03}' for i in range(1, 101)])
+        for number, path, url, term in rows:
+            with self.subTest(chapter=number):
+                self.assertTrue(Path(path).name.startswith(number + '-'))
+                self.assertTrue(term.strip())
+                body = (ROOT / path).read_text(encoding='utf-8')
+                self.assertIn(url, re.findall(r'(?:\]\(|<)(https://[^\s>)]+)', body))
+
+    def test_tracker_evidence_batches(self):
+        body = (ROOT / 'PROGRESS.md').read_text(encoding='utf-8')
+        rows = [line.split('|')[1:-1] for line in body.splitlines()
+                if re.match(r'^\| \[\d{3}\]', line)]
+        self.assertEqual(len(rows), 100)
+        for index, row in enumerate(rows, 1):
+            with self.subTest(chapter=index):
+                self.assertEqual(len(row), 5)
+                self.assertTrue(row[0].strip().startswith(f'[{index:03}](chapters/{index:03}-'))
+                first = 10 * ((index - 1) // 10) + 1
+                self.assertIn(f'(REVIEW-{first:03}-{first+9:03}.md)', row[2])
+                self.assertTrue(row[3].strip(), 'Missing lab execution status')

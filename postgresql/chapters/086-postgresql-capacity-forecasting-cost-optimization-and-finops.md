@@ -1,6 +1,6 @@
 # Chapter 086 — PostgreSQL Capacity Forecasting, Cost Optimization and FinOps
 
-**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** Authored; runtime validation pending
+**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** [Partial test results](../REVIEW-081-090.md) · Acceptance pending
 
 ## 1. Mission
 
@@ -78,6 +78,8 @@ Estimate demand from peak concurrency, query CPU time, batch schedules and conne
 
 Check memory amplification: `work_mem` is a base limit per operation. Several sorts can each use it, parallel workers can each allocate memory, and a hash operation can use `work_mem × hash_mem_multiplier`. Never estimate total memory as `work_mem × max_connections` alone. Account for shared_buffers, maintenance_work_mem, autovacuum workers, WAL buffers, background workers, OS cache and safety margin.
 
+For a parallel utility command such as parallel `CREATE INDEX`, budget `maintenance_work_mem` once for the command across its workers. Separate concurrent maintenance commands can each consume their own budget. See [PostgreSQL 18 parallel resource limits](https://www.postgresql.org/docs/18/runtime-config-resource.html#GUC-MAX-PARALLEL-MAINTENANCE-WORKERS).
+
 ## 7. Storage, WAL and IOPS
 
 Budget by filesystem or billed volume. PostgreSQL total relation size already includes indexes, TOAST and allocated space occupied by dead rows. Use table and index sizes to explain that total. Adding them again overstates demand. Database sizes can span tablespaces. Reconcile volume usage with concurrent temporary files, local WAL and incremental maintenance scratch space. Avoid charging the same scratch space twice if already included in the reserve. Monitor p95/p99 disk latency and I/O queue depth alongside query latency. For storage autoscaling, verify maximum volume size, IOPS/throughput ceilings, provider limits and scaling lead time.
@@ -144,7 +146,7 @@ For a steady monthly baseline of $1,000 and a proposed $900 with $300 in migrati
 
 Use [Chapter 086 lab](../labs/086-postgresql-capacity-forecasting-cost-optimization-and-finops-lab.md), [inspection SQL](../labs/sql/086-capacity-inspect.sql), [cost model](../labs/finops/086-capacity-cost-model.csv), and [capacity acceptance scorecard](../labs/acceptance/086-capacity-finops-scorecard.csv).
 
-**PASS requires:** timestamped multi-window measurements, defensible low/base/high forecasts, verified billing assumptions, HA/DR headroom, approved SLO/RPO/RTO gates, scenario economics and a safe rollout/rollback plan. Runtime validation pending.
+**PASS requires:** timestamped multi-window measurements, defensible low/base/high forecasts, verified billing assumptions, HA/DR headroom, approved SLO/RPO/RTO gates, scenario economics and a safe rollout/rollback plan. Full lab acceptance remains pending.
 
 ## References
 
@@ -157,5 +159,6 @@ Use [Chapter 086 lab](../labs/086-postgresql-capacity-forecasting-cost-optimizat
 - <https://www.postgresql.org/docs/18/runtime-config-resource.html>
 - <https://www.postgresql.org/docs/18/warm-standby.html>
 - <https://www.postgresql.org/docs/18/routine-vacuuming.html>
+- [PostgreSQL 18 · `current_database`](https://www.postgresql.org/docs/18/functions-info.html#FUNCTIONS-INFO-SESSION-TABLE)
 
 [Previous · 085](085-postgresql-production-operations-change-management-and-reliability-acceptance-project.md) · [Course index](../README.md) · [Lab 086](../labs/086-postgresql-capacity-forecasting-cost-optimization-and-finops-lab.md) · [Next · 087 — PostgreSQL Workload Forecasting, Performance Baselines and Capacity Stress Testing](087-postgresql-workload-forecasting-performance-baselines-and-capacity-stress-testing.md)

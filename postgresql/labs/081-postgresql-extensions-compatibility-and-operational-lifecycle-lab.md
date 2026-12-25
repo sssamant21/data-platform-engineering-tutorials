@@ -1,6 +1,6 @@
 # Chapter 081 — Extensions, Compatibility and Operational Lifecycle Lab
 
-**PostgreSQL 18 · Isolated lab · Runtime pending**
+**PostgreSQL 18 · Isolated lab · [Partial test results](../REVIEW-081-090.md) · Acceptance pending**
 
 ## 1. Scope and inventory
 
@@ -40,12 +40,18 @@ pg_restore --list "$work/pre.dump" > "$work/contents.txt"
 pg_restore --schema-only --file="$work/schema.sql" "$work/pre.dump"
 ~~~
 
-Stop here. Review the generated SQL and contents list privately. Check the target default if CREATE EXTENSION omits VERSION. Verify the restore service points to the separate empty recovery database and the required package is available before continuing in the same shell.
+Stop here. Review the generated SQL and contents list privately. Check the target default if CREATE EXTENSION omits VERSION. If it differs, skip the next block and review the alternative below. Verify the restore service points to the separate empty recovery database and the required package is available before continuing in the same shell.
 
 ~~~bash
 pg_restore --single-transaction --dbname="service=lab081_restore" "$work/pre.dump"
 psql -X "service=lab081_restore" -v expected_version="$START_VERSION" -f labs/sql/081-verify.sql
 ~~~
+
+If the target default differs, choose the following alternative **before** running the ordinary restore above, or start again in another empty database. In the PostgreSQL 18 exercise, the source used `pg_trgm` 1.5 and the target default was 1.6. Use this procedure only if the approved package can install 1.5 and the rendered archive uses `CREATE EXTENSION IF NOT EXISTS` without an explicit version.
+
+1. As the intended owner in the verified empty database, run `CREATE SCHEMA ext081;`, `REVOKE CREATE ON SCHEMA ext081 FROM PUBLIC;` and `CREATE EXTENSION pg_trgm WITH SCHEMA ext081 VERSION '1.5';` with error stopping enabled. Check for other untrusted grants.
+2. Copy `contents.txt` to `matching.list` in the protected work directory. Prefix just the single `SCHEMA - ext081` entry with a semicolon. Review the diff. Retain the extension entry, grants, application schema, data and indexes.
+3. Run `pg_restore --single-transaction --use-list="$work/matching.list" --dbname="service=lab081_restore" "$work/pre.dump"` and repeat the verification command above with START_VERSION set to 1.5. The existing extension bypasses default version selection. Verify the actual package separately. This exercise does not roll back the shared library.
 
 Check ownership and grants too. If the restored version differs, stop. Reconstruct a compatible target using the approved historical package and restore into a new empty database. Preserve the pre-change archive. Restoring a baseline can discard later writes, so document the freeze or reconciliation plan before relying on rollback.
 

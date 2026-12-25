@@ -1,6 +1,6 @@
 # Chapter 092 — Cross-Region Backup, Restore and DR Automation Lab
 
-**PostgreSQL 18 · Disposable isolated restore only · Runtime pending**
+**PostgreSQL 18 · Disposable isolated restore only · [Partial test results](../REVIEW-091-100.md) · Acceptance pending**
 
 ## 1. Safety
 
@@ -81,12 +81,12 @@ For example, disruption at 12:00:00 UTC with a verified recovery point at 11:59:
 
 ## 7. Failure injection
 
-Use separate disposable copies and a fresh destination for each run. Withhold the required post-backup segment containing the restore point from a test inventory. Confirm no alternate cache or source stream can supply it. Base verification can still pass. Require a blocked restore, an alert and no writable service. Repeat with a test identity denied decryption. Preserve redacted evidence and never change production keys or source objects.
+Use separate disposable copies and a fresh destination for each run. Withhold the required post-backup segment containing the restore point from a test inventory. Confirm no alternate cache or source stream can supply it. Base verification can still pass. In the local rehearsal, pg_verifybackup succeeded but startup failed when the archive lacked the segment containing the target. Check the server log for failure to reach the configured target and verify the instance stopped. A refused connection by itself cannot identify the cause. Require a blocked restore, an alert and no writable service. Repeat with a test identity denied decryption. Preserve redacted evidence and never change production keys or source objects.
 
 ## 8. Runbook and acceptance
 
 Complete the [restore runbook](dr/092-isolated-restore-automation-runbook.md) and [scorecard](acceptance/092-cross-region-recovery-scorecard.csv). The paused exercise supplies evidence for REC07, REC08, REC15 and REC17. It cannot complete REC09, REC10 or REC12 on its own. Keep write acceptance, fencing, application cutover and service RTO unverified unless separately exercised under Chapter 091 controls.
 
-**Runtime pending.**
+**Full exercise acceptance remains pending.**
 
 [Return to Chapter 092](../chapters/092-postgresql-cross-region-backup-restore-and-disaster-recovery-automation.md) · [Course index](../README.md)

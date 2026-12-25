@@ -14,8 +14,10 @@ SELECT coalesce(current_database()='ch078_lab'
  AND row_security_active('app.tenant_orders')
  AND NOT pg_has_role(current_user,'ch078_owner','MEMBER')
  AND NOT pg_has_role(current_user,CASE current_user WHEN 'ch078_tenant_a' THEN 'ch078_tenant_b' ELSE 'ch078_tenant_a' END,'MEMBER')
- AND NOT has_table_privilege('app.tenant_orders','TRUNCATE,REFERENCES')
+ AND NOT has_table_privilege('app.tenant_orders','TRUNCATE,REFERENCES,TRIGGER,MAINTAIN,DELETE WITH GRANT OPTION')
  AND NOT has_any_column_privilege('app.tenant_orders','REFERENCES')
+ AND NOT has_any_column_privilege('app.tenant_orders',
+    'SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION,UPDATE WITH GRANT OPTION')
  AND NOT has_column_privilege('app.tenant_orders','secret_note','SELECT,INSERT,UPDATE'),
  false) AS ready \gset
 \if :ready

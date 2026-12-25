@@ -21,11 +21,13 @@ A decision requires: (1) query/constraint purpose, (2) usage across a representa
 
 ```sql
 SELECT clock_timestamp() AS sampled_at, pg_postmaster_start_time() AS server_start,
+       current_user AS observer, pg_is_in_recovery() AS in_recovery,
        current_database() AS db, datid, stats_reset, current_setting('track_counts') AS tracking
 FROM pg_stat_database WHERE datname = current_database();
 
 SELECT s.relid, s.indexrelid, s.schemaname, s.relname AS table_name, s.indexrelname AS index_name,
        s.idx_scan, s.last_idx_scan, s.idx_tup_read, s.idx_tup_fetch,
+       pg_relation_filenode(s.indexrelid) AS index_filenode,
        pg_relation_size(s.indexrelid) AS index_main_bytes,
        i.indisvalid, i.indisready, i.indislive, i.indisunique, i.indisprimary,
        i.indisexclusion, i.indisreplident, i.indisclustered,
@@ -49,7 +51,7 @@ For example, a bitmap scan can add 5,000 to an index's read counter and zero to 
 ### Build a comparable observation window
 
 1. Sample in separate transactions. Record the server or node identity, database and relation OIDs, definition, role, time, tracking state and reset timestamp. Include read replicas separately. Primary counters cannot describe queries run only on a standby.
-2. Compare the same physical index across an interval covering business peaks, batch work and rare critical operations. A changed OID starts a new series. Investigate restarts and failovers. A clean shutdown can preserve counters.
+2. Compare the same physical index across an interval covering business peaks, batch work and rare critical operations. A changed OID starts a new series. Check the physical file number too. Ordinary REINDEX can replace storage while preserving the index OID. Treat a changed filenode as a boundary for physical comparisons even if the counters continue. The last_idx_scan timestamp uses transaction stop time, so it cannot identify the exact instant the scan ran. Investigate restarts and failovers. A clean shutdown can preserve counters.
 3. Compute end minus start for monotonic counters. Reject decreases, known resets or mismatched sources. A database reset timestamp alone cannot rule out a single-index reset. A null timestamp is no guarantee of complete history.
 4. A fresh transaction or `pg_stat_clear_snapshot()` refreshes the reader's view of published statistics. Other backends may still have pending counts. The observation queries themselves can contribute to usage. Avoid resetting counters to simplify a review.
 
@@ -68,10 +70,13 @@ WHERE c.oid = 'ch034.events'::regclass;
 
 For an approved deeper investigation, `pgstattuple` extension functions such as `pgstatindex` (B-tree only) can expose page density, deleted and empty pages. Installation may require privileges and a change process; scans consume I/O and can be expensive. Low leaf density alone is not definitive proof of actionable bloat, particularly with recent splits or configured fillfactor. Review PostgreSQL 18 documentation and measure repeatedly.
 
-Example (only if extension is installed and approved):
+The lab restricts search_path to pg_catalog. An unqualified function call can therefore fail even when the extension is installed. Check the installation schema first and substitute its trusted name for public in the second statement. Stop if the first query returns no rows or the schema or privileges are uncertain.
 
 ```sql
-SELECT * FROM pgstatindex('ch034.events_customer_idx'::regclass);
+SELECT extnamespace::regnamespace AS extension_schema
+FROM pg_extension WHERE extname = 'pgstattuple';
+
+SELECT * FROM public.pgstatindex('ch034.events_customer_idx'::regclass);
 ```
 
 A page scan accumulates observations over time, so concurrent changes can affect its result. Compare leaf density against the index's own fillfactor and growth history. A table fillfactor of 80 reserves heap space for updates and says nothing about its B-tree fillfactor. Ordinary VACUUM can make index space reusable while the main file remains the same size. Measure a representative rebuild on an isolated copy to estimate potential savings and peak space demand.
@@ -123,6 +128,7 @@ Avoid automatic thresholds such as “reindex at 20% bloat” or “drop after 3
 - [Index maintenance](https://www.postgresql.org/docs/18/routine-reindex.html)
 - [REINDEX](https://www.postgresql.org/docs/18/sql-reindex.html)
 - [DROP INDEX](https://www.postgresql.org/docs/18/sql-dropindex.html)
+- [Extension catalog](https://www.postgresql.org/docs/18/catalog-pg-extension.html)
 - [pgstattuple](https://www.postgresql.org/docs/18/pgstattuple.html)
 - [Heap-only tuples](https://www.postgresql.org/docs/18/storage-hot.html)
 
@@ -135,5 +141,6 @@ Avoid automatic thresholds such as “reindex at 20% bloat” or “drop after 3
 
 - [PostgreSQL 18 · pg_postmaster_start_time, pg_get_indexdef](https://www.postgresql.org/docs/18/functions-info.html)
 - [PostgreSQL 18 · pg_constraint](https://www.postgresql.org/docs/18/catalog-pg-constraint.html)
+- [PostgreSQL 18 · `clock_timestamp`](https://www.postgresql.org/docs/18/functions-datetime.html#FUNCTIONS-DATETIME-TABLE)
 
 [Previous · 033](033-index-build-reindex-and-concurrent-maintenance.md) · [Course index](../README.md) · [Lab 034](../labs/034-index-bloat-usage-and-lifecycle-decisions-lab.md) · [Next · 035 — VACUUM, Autovacuum and Index Cleanup](035-vacuum-autovacuum-and-index-cleanup.md)

@@ -19,7 +19,7 @@ def amount(value):
 
 
 def compare(stream):
-    reader = csv.DictReader(stream)
+    reader = csv.DictReader(stream, strict=True)
     headers = reader.fieldnames or []
     required = {"scenario", "one_time_migration_usd", "successful_business_operations"}
     required.update(k + "_monthly_usd" for k in ITEMS)

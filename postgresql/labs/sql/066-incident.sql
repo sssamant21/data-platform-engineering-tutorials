@@ -48,10 +48,11 @@ SELECT 1 / CASE WHEN :'second_ack'::timestamptz < :'safe_target_utc'::timestampt
 DELETE FROM ONLY ch066.reference_data WHERE id=1 AND payload='recover-' || :'run_id'
  RETURNING id AS deleted_id \gset
 COMMIT;
+SELECT pg_current_wal_flush_lsn() AS final_flush \gset
 SELECT :'run_id' AS run_id,:'first_ack' AS first_ack,:'target_utc' AS target_utc,
  :'second_start' AS second_start,:'second_ack' AS second_ack,:'safe_target_utc' AS safe_target_utc,:'incident_utc' AS incident_utc,
  :'deleted_id' AS deleted_id,clock_timestamp() AS delete_ack,
- pg_walfile_name(pg_current_wal_flush_lsn()) AS final_segment;
+ :'final_flush' AS final_flush, pg_walfile_name(:'final_flush'::pg_lsn - 1::numeric) AS final_segment;
 SELECT * FROM ch066.events ORDER BY event_key;
 SELECT count(*) AS remaining_rows FROM ch066.reference_data;
 SELECT pg_switch_wal() AS final_switch;

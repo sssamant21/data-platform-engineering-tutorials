@@ -1,6 +1,6 @@
 # Chapter 073 — PostgreSQL Multi-Zone High Availability and Disaster Recovery Design
 
-**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** Authored; runtime validation pending
+**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** [Partial PostgreSQL 18.7 evidence](../REVIEW-071-080.md)
 
 ## 1. Mission
 
@@ -77,6 +77,8 @@ Size `max_slot_wal_keep_size`, archive capacity, network throughput and standby 
 
 For example, a ten-minute interruption at 20 MiB/s generates about 12,000 MiB. If a returning link sustains 30 MiB/s and replay keeps up, the net drain rate is 10 MiB/s and catch-up needs about 20 minutes. At 20 MiB/s the gap persists. Include overhead, peak bursts and archive delays in capacity tests. A byte gap alone cannot establish how many acknowledged transactions were lost.
 
+Test coordination quorum and database acknowledgments separately. With voters in A, A and B, losing A removes two votes even though databases in B and C survive. With voters in A, B and C, losing A leaves two votes but only one possible remote database acknowledgment after promotion. A healthy election can still leave writes waiting.
+
 ## 5. Quorum and fencing design
 
 For a three-voter DCS distributed one per AZ, loss of one AZ leaves two voters; losing two AZs removes majority. A surviving isolated primary **must not continue writes** without valid leadership authority. Validate HA manager lease handling and watchdog/fencing under partitions. Never promote a regional DR target while the original region might still accept writes unless fencing and authoritative cutover are proven.
@@ -134,7 +136,7 @@ Use [Chapter 073 lab](../labs/073-postgresql-multi-zone-high-availability-and-di
 - Application routing, commit reconciliation and capacity validated.
 - Failback/rejoin documented with timeline and fencing checks.
 
-**Runtime validation pending.** Unexecuted regional DR or fencing tests are **NOT VERIFIED**, not PASS.
+**Full acceptance remains pending.** Unexecuted regional DR or fencing tests are **NOT VERIFIED**, not PASS.
 
 ## References
 

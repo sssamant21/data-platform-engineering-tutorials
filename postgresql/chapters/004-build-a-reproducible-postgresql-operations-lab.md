@@ -55,6 +55,7 @@ initdb --version
 pg_ctl --version
 psql --version
 pg_basebackup --version
+pg_controldata --version
 python3 --version
 ~~~
 
@@ -107,7 +108,7 @@ pg_basebackup takes a physical copy over the replication protocol. The lab uses 
 
 Each of the two sequential backups requests a checkpoint. The default spread mode can make setup appear idle before copying starts. Inspect the primary log and backup progress before diagnosing a stall. The verification polling budget starts only after both backups and standby starts.
 
-Streaming the backup needs more than one WAL sender connection. The configured sender capacity supports the small sequential bootstrap plus connected standbys.
+Each `-X stream` backup needs one WAL sender for the backup and another for its WAL stream. During the second backup, the first standby can already occupy a third sender. Budget capacity for at least three concurrent WAL senders for that overlap in this otherwise idle lab. Check `max_wal_senders` separately from replication slot capacity.
 
 The lab uses asynchronous replication. Local synchronous_commit=on does not by itself require remote acknowledgement because no synchronous standby policy is set.
 
@@ -129,7 +130,7 @@ It polls up to 30 attempts rather than assuming immediate visibility. Each diagn
 
 A successful check proves replication of that probe under the observed conditions. It does not prove an RPO/RTO objective, no data loss during failover or protection from host/storage failure.
 
-Verification **writes one probe row on the primary**. It is not a read-only production health script. Later read-only monitoring must distinguish inspection from synthetic writes.
+Verification **writes one probe row on the primary**. It inserts or updates the same key (`id = 1`), so count rows by the fresh token when verifying replication. A constant table row count is expected on repeated runs. It is not a read-only production health script. Later read-only monitoring must distinguish inspection from synthetic writes.
 
 ## 9. Start, stop and recovery boundaries
 
@@ -178,5 +179,7 @@ Authorship and static validation do not constitute executed acceptance. Mark lab
 - [PostgreSQL 18 connection environment variables](https://www.postgresql.org/docs/18/libpq-envars.html)
 - [PostgreSQL 18 monitoring and replication statistics](https://www.postgresql.org/docs/18/monitoring-stats.html)
 - [PostgreSQL 18 control-data functions](https://www.postgresql.org/docs/18/functions-info.html)
+- [PostgreSQL 18 · `shared_buffers`](https://www.postgresql.org/docs/18/runtime-config-resource.html#GUC-SHARED-BUFFERS)
+- [PostgreSQL 18 control data](https://www.postgresql.org/docs/18/app-pgcontroldata.html)
 
 [Previous · 003](003-linux-networking-and-storage-prerequisites.md) · [Course index](../README.md) · [Lab 004](../labs/004-reproducible-postgresql-operations-lab.md) · [Next · 005 — psql, System Catalogs and Safe Administrative SQL](005-psql-system-catalogs-and-safe-administrative-sql.md)

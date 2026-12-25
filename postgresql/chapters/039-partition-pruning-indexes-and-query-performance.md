@@ -29,7 +29,7 @@ The following examples use the lab schema inside its transaction. The runner rol
 | Stage | Evidence | Interpretation |
 |---|---|---|
 | Planning | Constant bounds and unrelated children absent | Compare against the partition inventory and a control query. |
-| Executor initialization | Subplans Removed on an Append-like node | Startup parameters enabled pruning. Removed children may be absent from the displayed plan. |
+| Executor initialization | Subplans Removed on an Append-like node | Startup parameters enabled pruning. Children removed at initialization can disappear from the plan display even though PostgreSQL locks them at the start of execution. |
 | Repeated execution | Different child loop counts under changing parameter values | Inspect each loop and the supplying join. A branch with zero loops received no work. |
 
 A LIMIT, an empty outer input or another early stop can also leave branches unexecuted. The lab uses unlimited projections to check partition coverage and a separate top-20 query to study ordered access.
@@ -84,9 +84,16 @@ A recursive parent `CREATE INDEX` defines a partitioned index, attaches equivale
 
 ```sql
 CREATE INDEX events_tenant_time_idx ON ch039.events(tenant_id,event_time DESC);
+
+EXPLAIN (ANALYZE, BUFFERS, SETTINGS, TIMING OFF)
+SELECT event_id FROM ch039.events
+WHERE tenant_id = 42
+  AND event_time >= timestamptz '2026-02-01 00:00:00+00'
+  AND event_time <  timestamptz '2026-03-01 00:00:00+00'
+ORDER BY event_time DESC LIMIT 20;
 ```
 
-With tenant_id fixed by equality, this index can supply rows in descending event_time order and may allow an early stop for LIMIT 20. The index lacks event_id, so this projection requires heap access if PostgreSQL chooses that index. For production timestamps with ties, define a deterministic tie-breaker and evaluate the matching key order. The fixture uses distinct timestamps. A time-only query may prefer sequential scans if most rows in the selected month qualify. Avoid creating every conceivable index on every partition: each index adds storage, WAL, write amplification and maintenance cost.
+For a before-and-after comparison, run the same bounded SELECT with EXPLAIN before creating the index and again afterward. With tenant_id fixed by equality, this index can supply rows in descending event_time order and may allow an early stop for LIMIT 20. The index lacks event_id, so this projection requires heap access if PostgreSQL chooses that index. For production timestamps with ties, define a deterministic tie-breaker and evaluate the matching key order. The fixture uses distinct timestamps. A time-only query may prefer sequential scans if most rows in the selected month qualify. Avoid creating every conceivable index on every partition: each index adds storage, WAL, write amplification and maintenance cost.
 
 For large existing partition hierarchies, building an index concurrently on the partitioned parent is not generally supported directly. A documented operational pattern is to create an invalid parent index with `ON ONLY`, build matching child indexes concurrently, and attach them; review PostgreSQL 18 restrictions and exact DDL in a change plan.
 

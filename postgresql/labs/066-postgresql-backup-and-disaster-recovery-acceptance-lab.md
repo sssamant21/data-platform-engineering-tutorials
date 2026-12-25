@@ -49,7 +49,7 @@ psql -X -w -v ON_ERROR_STOP=1 -d 'service=ch066_source' -v expected_id="$SOURCE_
 cat "$run_dir/incident.txt"
 ~~~
 
-Require a strictly bracketed UTC target, three source events, deleted ID 1 and zero remaining reference rows. A missing row makes DELETE RETURNING with psql's gset fail. Stop on any error and investigate before a fresh trial. Record the deletion segment and retrieve the complete WAL range through it with the required history. A switch request does not wait for delivery.
+Require a strictly bracketed UTC target, three source events, deleted ID 1 and zero remaining reference rows. A missing row makes DELETE RETURNING with psql's gset fail. Stop on any error and investigate before a fresh trial. Record final_flush and the segment containing its last flushed byte and retrieve the complete WAL range through it with the required history. A switch request does not wait for delivery.
 
 ## 4. Historical PITR and latest safe recovery
 

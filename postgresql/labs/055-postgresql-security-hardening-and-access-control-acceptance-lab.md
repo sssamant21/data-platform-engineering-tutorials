@@ -36,6 +36,8 @@ Review the [inventory](sql/055-inspect.sql) privately. HBA error details and pol
 
 **Column privilege regression check.** In a disposable copy, have the owner grant a reader REFERENCES on just one orders column. Repeat the assertions and require rejection. Revoke the test grant and rerun the checks. A table-level privilege test alone misses a column-only grant. The check uses has_any_column_privilege to cover both scopes.
 
+**Delegation regression check.** In a fresh disposable copy with table SELECT and no explicit column ACL, grant the reader SELECT on one column WITH GRANT OPTION. Ordinary reads should still work. Require the metadata check to reject the ability to delegate. Revoke the test column grant and confirm the original metadata result before continuing.
+
 ## 3. Perform the live checks
 
 Use the same run and target throughout. Record UTC timestamps, identity, source, expected and actual results, SQLSTATE or row count, and a sanitized evidence reference per check. Use separate transactions for denied actions and roll them back after errors.

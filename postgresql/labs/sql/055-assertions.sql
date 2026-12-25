@@ -35,7 +35,10 @@ BEGIN
        OR EXISTS (SELECT FROM pg_shdepend d WHERE d.refclassid='pg_authid'::regclass
                   AND d.refobjid=r.oid AND d.deptype='o')
        OR EXISTS (SELECT FROM pg_auth_members m WHERE m.member=r.oid AND m.admin_option)
-       OR has_schema_privilege(r.oid,'ch055','CREATE')
+       OR has_schema_privilege(r.oid,'ch055','CREATE,USAGE WITH GRANT OPTION')
+       OR has_any_column_privilege(r.oid,orders_id,
+          'SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION,UPDATE WITH GRANT OPTION')
+       OR has_table_privilege(r.oid,orders_id,'DELETE WITH GRANT OPTION')
        OR has_schema_privilege(r.oid,'public','CREATE')
        OR has_database_privilege(r.oid,current_database(),'CREATE')
        OR has_table_privilege(r.oid,orders_id,'TRUNCATE,TRIGGER,MAINTAIN')

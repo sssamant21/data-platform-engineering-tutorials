@@ -1,6 +1,6 @@
 # Chapter 085 — Production Operations, Change Management and Reliability Acceptance Lab
 
-**PostgreSQL 18 · Disposable cluster only · Runtime pending**
+**PostgreSQL 18 · Disposable cluster only · [Partial test results](../REVIEW-081-090.md) · Acceptance pending**
 
 ## 1. Prerequisites
 
@@ -121,6 +121,6 @@ Have a second reviewer compare the before/after SQL, application SLOs, isolated 
 
 Complete the [scorecard](acceptance/085-production-operations-scorecard.csv). Record evidence and owner for every PASS. Mark observed failures FAIL and incomplete or unexecuted gates NOT VERIFIED at closure. Any mandatory result other than PASS blocks acceptance. Retire the disposable environment after evidence review.
 
-**Runtime pending.**
+**Full lab acceptance pending.**
 
 [Return to Chapter 085](../chapters/085-postgresql-production-operations-change-management-and-reliability-acceptance-project.md) · [Course index](../README.md)

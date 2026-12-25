@@ -1,6 +1,6 @@
 # Chapter 088 — PostgreSQL Storage Growth, Retention and Lifecycle Optimization
 
-**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** Authored; runtime validation pending
+**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** [Partial test results](../REVIEW-081-090.md) · Acceptance pending
 
 ## 1. Mission
 
@@ -125,7 +125,7 @@ Use alert thresholds based on **time-to-full**, peak growth, WAL/slot exposure a
 
 Use [Chapter 088 lab](../labs/088-postgresql-storage-growth-retention-and-lifecycle-optimization-lab.md), [inspection SQL](../labs/sql/088-storage-lifecycle-inspect.sql), [retention manifest](../labs/retention/088-partition-retention-manifest.csv), and [acceptance scorecard](../labs/acceptance/088-storage-lifecycle-scorecard.csv).
 
-**PASS requires:** complete size inventory, measured growth, validated reclaim method, approved retention and archive proof, WAL/slot safety, capacity headroom, postchange application tests and rollback/restore evidence. Runtime validation pending.
+**PASS requires:** complete size inventory, measured growth, validated reclaim method, approved retention and archive proof, WAL/slot safety, capacity headroom, postchange application tests and rollback/restore evidence. Full lab acceptance remains pending.
 
 ## References
 

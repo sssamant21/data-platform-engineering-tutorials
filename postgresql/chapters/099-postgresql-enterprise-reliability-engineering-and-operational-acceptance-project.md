@@ -113,7 +113,7 @@ Each gate needs a source, UTC observation time, expected result, actual result, 
 
 Follow [Chapter 099 lab](../labs/099-postgresql-enterprise-reliability-engineering-and-operational-acceptance-project-lab.md). The final package includes SQL evidence, a test scenario matrix, acceptance scorecard, remediation register and decision memo. Maintain an operating cadence for weekly reliability review, monthly risk closure, scheduled restore drills and periodic HA/DR exercises.
 
-**Test scope** — The earlier SQL preflight ran on a standalone PostgreSQL 18.7 instance. The revised login checks and sample fields await live retesting. All service acceptance gates remain unverified.
+**Local verification on PostgreSQL 18.7** — The revised preflight completed on the source, streaming standby, paused restore and isolated recovered instance. A superuser, a login without monitoring privileges and a session using SET ROLE each failed without a completion marker. The [test record](../REVIEW-091-100.md) covers one host. Service exercises and independent operational acceptance remain pending.
 
 ## References
 

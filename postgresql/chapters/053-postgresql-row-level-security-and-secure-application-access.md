@@ -16,7 +16,7 @@ When RLS is enabled on a table and no applicable policy grants access, normal us
 
 ## 3. Policy semantics
 
-The following excerpt uses the protected lookup defined in Section 6. The complete transaction appears in the lab.
+Create the lookup and restrict its execution in Section 6 before creating this policy. Run both excerpts within the role and transaction boundaries of the lab script. In particular, committing CREATE FUNCTION before the PUBLIC revoke can expose the definer function. The complete transaction appears in the lab.
 
 ```sql
 ALTER TABLE ch053.orders ENABLE ROW LEVEL SECURITY;

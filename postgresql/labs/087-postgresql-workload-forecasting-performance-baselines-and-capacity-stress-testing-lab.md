@@ -1,6 +1,6 @@
 # Chapter 087 — Workload Forecasting, Performance Baselines and Capacity Stress Testing Lab
 
-**PostgreSQL 18 · Disposable database only · Runtime pending**
+**PostgreSQL 18 · Disposable database only · [Partial test results](../REVIEW-081-090.md) · Acceptance pending**
 
 ## 1. Safety
 
@@ -75,6 +75,6 @@ After load stops, check active sessions, WAL archive progress, replica lag, disk
 
 Complete the [scorecard](acceptance/087-workload-capacity-scorecard.csv). Exclude warmup and recovery from the ramp ranking. Report the highest repeatable passing level and the first failing gate, or state that saturation was not observed. Mark untested failover, representative traffic and external metrics NOT VERIFIED. A single-node synthetic run cannot establish production readiness.
 
-**Runtime pending.**
+**Full lab acceptance pending.**
 
 [Return to Chapter 087](../chapters/087-postgresql-workload-forecasting-performance-baselines-and-capacity-stress-testing.md) · [Course index](../README.md)

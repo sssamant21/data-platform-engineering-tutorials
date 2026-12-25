@@ -1,6 +1,6 @@
 # Chapter 083 — PostgreSQL Configuration Management, Infrastructure as Code and Drift Detection
 
-**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** Authored; runtime validation pending
+**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** [Partial test results](../REVIEW-081-090.md) · Acceptance pending
 
 ## 1. Mission
 
@@ -135,7 +135,7 @@ A change can be pending in a cloud parameter group but not yet active in Postgre
 
 Use [Chapter 083 lab](../labs/083-postgresql-configuration-management-infrastructure-as-code-and-drift-detection-lab.md), [inspection SQL](../labs/sql/083-configuration-drift-inspect.sql), [baseline CSV](../labs/acceptance/083-configuration-baseline.csv), and [acceptance scorecard](../labs/acceptance/083-configuration-drift-scorecard.csv).
 
-**PASS requires:** desired state versioned, drift detected, source identified, approved remediation applied, effective values verified, pending restarts reconciled, application health preserved and rollback demonstrated. Runtime validation pending.
+**PASS requires:** desired state versioned, drift detected, source identified, approved remediation applied, effective values verified, pending restarts reconciled, application health preserved and rollback demonstrated. Full lab acceptance remains pending.
 
 ## References
 
@@ -151,5 +151,7 @@ Use [Chapter 083 lab](../labs/083-postgresql-configuration-management-infrastruc
 - <https://www.postgresql.org/docs/18/runtime-config-logging.html>
 - <https://www.postgresql.org/docs/18/runtime-config-resource.html>
 - <https://www.postgresql.org/docs/18/runtime-config-wal.html>
+- [PostgreSQL 18 · `password_encryption`](https://www.postgresql.org/docs/18/runtime-config-connection.html#GUC-PASSWORD-ENCRYPTION)
+- [PostgreSQL 18 · `statement_timeout`](https://www.postgresql.org/docs/18/runtime-config-client.html#GUC-STATEMENT-TIMEOUT)
 
 [Previous · 082](082-postgresql-version-upgrades-compatibility-testing-and-rollback-planning.md) · [Course index](../README.md) · [Lab 083](../labs/083-postgresql-configuration-management-infrastructure-as-code-and-drift-detection-lab.md) · [Next · 084 — PostgreSQL Maintenance Automation, Scheduling and Operational Runbooks](084-postgresql-maintenance-automation-scheduling-and-operational-runbooks.md)

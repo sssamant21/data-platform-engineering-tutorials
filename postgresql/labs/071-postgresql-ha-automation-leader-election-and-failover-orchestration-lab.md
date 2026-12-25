@@ -1,6 +1,6 @@
 # Chapter 071 — HA Automation, Leader Election and Failover Orchestration Lab
 
-**PostgreSQL 18 · Isolated Patroni and etcd lab · Runtime pending**
+**PostgreSQL 18 · Isolated Patroni and etcd lab · [Partial PostgreSQL 18.7 evidence](../REVIEW-071-080.md)**
 
 ## 1. Decide whether to inject failures
 

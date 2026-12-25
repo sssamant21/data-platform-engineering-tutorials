@@ -1,6 +1,6 @@
 # Chapter 079 — PostgreSQL Encryption, Secrets Management and Security Hardening
 
-**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** Authored; runtime validation pending
+**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** [Partial PostgreSQL 18.7 evidence](../REVIEW-071-080.md)
 
 ## 1. Mission
 
@@ -80,6 +80,8 @@ Maintain separate inventories for TLS private keys, CA roots, storage encryption
 
 A reload can retain the previous TLS configuration after a certificate error. Inspect server diagnostics and compare the certificate actually served on fresh connections with the expected leaf fingerprint. For a planned CA transition, test the old leaf, distribute overlapping trust, deploy the new leaf and then remove the obsolete root after every dependency has migrated. For a compromised CA use the emergency trust-removal procedure. Existing TLS sessions cannot confirm the new chain.
 
+For a planned CA change, test fresh connections with the old root, the overlap bundle and the new root alone. Record the actual failure reason for each rejection. A renewed leaf signed by the old CA still depends on the old trust path. Test a leaf signed by the new CA before removing the old root.
+
 ## 8. Host, container and managed-service hardening
 
 - Run PostgreSQL as a dedicated non-root OS identity with restricted data directory and key permissions.
@@ -112,7 +114,7 @@ For a privileged routine, review its owner, effective EXECUTE grants and functio
 
 Use [Chapter 079 lab](../labs/079-postgresql-encryption-secrets-management-and-security-hardening-lab.md), [inspection SQL](../labs/sql/079-encryption-secrets-hardening-inspect.sql), [hardening checklist](../labs/acceptance/079-security-hardening-checklist.csv) and [rotation evidence template](../labs/acceptance/079-secret-and-key-rotation-evidence.md).
 
-**PASS requires:** encrypted and identity-verified connections; independently evidenced storage/backup encryption; working secret and TLS rotation; secure privileges; backup decryption/restore; and safe rollback. Mark cloud/OS controls NOT VERIFIED if only SQL was inspected. Runtime validation pending.
+**PASS requires:** encrypted and identity-verified connections; independently evidenced storage/backup encryption; working secret and TLS rotation; secure privileges; backup decryption/restore; and safe rollback. Mark cloud/OS controls NOT VERIFIED if only SQL was inspected. Full acceptance remains pending.
 
 ## References
 
@@ -131,5 +133,7 @@ Use [Chapter 079 lab](../labs/079-postgresql-encryption-secrets-management-and-s
 - <https://www.postgresql.org/docs/18/app-pgverifybackup.html>
 - <https://www.postgresql.org/docs/18/monitoring-stats.html>
 - <https://www.postgresql.org/docs/18/catalog-pg-proc.html>
+- [PostgreSQL 18 · `shared_preload_libraries`](https://www.postgresql.org/docs/18/runtime-config-client.html#RUNTIME-CONFIG-CLIENT-PRELOAD)
+- [PostgreSQL 18 · `ssl_min_protocol_version`](https://www.postgresql.org/docs/18/runtime-config-connection.html#GUC-SSL-MIN-PROTOCOL-VERSION)
 
 [Previous · 078](078-postgresql-row-level-security-data-protection-and-audit-controls.md) · [Course index](../README.md) · [Lab 079](../labs/079-postgresql-encryption-secrets-management-and-security-hardening-lab.md) · [Next · 080 — PostgreSQL Security Operations, Incident Response and Compliance Acceptance Project](080-postgresql-security-operations-incident-response-and-compliance-acceptance-project.md)

@@ -70,8 +70,13 @@ Review the installed helper and the repository changes it proposes:
 
 ~~~bash
 less /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh
-sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh
-sudo apt-get update
+~~~
+
+Stop here for review. Only after approving the helper and its changes, run the following in the disposable VM and check the update output for failed repositories:
+
+~~~bash
+sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh &&
+  sudo apt-get update
 ~~~
 
 The helper path is for the PostgreSQL project Apt workflow. If it is absent or the release is unsupported, stop and follow the current official instructions rather than downloading a substitute script from an unrelated source. Confirm the resulting repository URL, distribution codename/suite, architecture and `Signed-By` key match that workflow. Verify the key fingerprint using the current official instructions. Do not bypass signature or freshness verification, add an unverified global trusted key, or expose repository credentials in the evidence.
@@ -100,7 +105,7 @@ sudo apt-get --no-remove install \
   "postgresql-client-18=${PG_CLIENT_DEB_VERSION:?Set the reviewed client version}"
 ~~~
 
-Compare the actual transaction summary to the approved plan before accepting it. `--no-remove` prevents package removal but is not a substitute for dependency and service-impact review. Do not add force/unauthenticated options to overcome a failed plan. Before the confirmation prompt, stop if the package manager proposes a downgrade or other unapproved change.
+Compare the actual transaction summary to the approved plan if prompted. Apt can proceed without asking when the request entails no additional actions. Complete the approval before invoking the installation command. `--no-remove` prevents package removal but is not a substitute for dependency and service-impact review. Do not add force/unauthenticated options to overcome a failed plan. During simulation, stop if the package manager proposes a downgrade or other unapproved change.
 
 Server package installation can initialize or start a default instance through distribution tooling. Inspect the actual outcome; do not assume installation was binary-only.
 
@@ -292,5 +297,6 @@ Complete the inventory lab and record package provenance and live path mapping. 
 - [PostgreSQL 18 · pg_is_in_recovery](https://www.postgresql.org/docs/18/functions-admin.html)
 - [PostgreSQL 18 · pg_basebackup](https://www.postgresql.org/docs/18/app-pgbasebackup.html)
 - [PostgreSQL 18 · pg_ctl](https://www.postgresql.org/docs/18/app-pg-ctl.html)
+- [RPM query formats and package file lists](https://rpm.org/docs/4.20.x/man/rpm.8.html)
 
 [Previous · 005](005-psql-system-catalogs-and-safe-administrative-sql.md) · [Course index](../README.md) · [Lab 006](../labs/006-package-and-directory-inventory-lab.md) · [Next · 007 — Initialization, Checksums, Locale and Encoding](007-initialization-checksums-locale-and-encoding.md)

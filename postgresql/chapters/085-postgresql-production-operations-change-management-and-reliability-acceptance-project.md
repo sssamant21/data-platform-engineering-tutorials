@@ -1,6 +1,6 @@
 # Chapter 085 — PostgreSQL Production Operations, Change Management and Reliability Acceptance Project
 
-**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** Authored; runtime acceptance pending
+**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** [Partial test results](../REVIEW-081-090.md) · Acceptance pending
 
 ## 1. Mission and scope
 
@@ -106,7 +106,7 @@ Use [085 execution lab](../labs/085-postgresql-production-operations-change-mana
 
 The lab combines an approved **reloadable** setting change, targeted maintenance, application smoke tests, drift reconciliation and a simulated rollback decision. PostgreSQL major upgrades and extension binary updates remain separate gated rehearsals rather than unapproved production-like mutations.
 
-**PASS requires** completed readiness gates, tested change, independent verification, measured application/DB health, recovery evidence and signoff. **NOT VERIFIED** means not executed, missing external evidence or tabletop-only. Runtime validation pending.
+**PASS requires** completed readiness gates, tested change, independent verification, measured application/DB health, recovery evidence and signoff. **NOT VERIFIED** means not executed, missing external evidence or tabletop-only. Full lab acceptance remains pending.
 
 ### Scoring the rehearsal
 

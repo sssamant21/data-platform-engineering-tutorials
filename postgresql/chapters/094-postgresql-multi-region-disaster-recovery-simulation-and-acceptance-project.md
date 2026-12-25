@@ -1,6 +1,6 @@
 # Chapter 094 — PostgreSQL Multi-Region Disaster Recovery Simulation and Acceptance Project
 
-**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** Authored; runtime validation pending
+**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** [Partial test results](../REVIEW-091-100.md) · Operational acceptance pending
 
 ## 1. Capstone mission
 
@@ -144,7 +144,7 @@ Distinguish a scenario result from full acceptance. A partition exercise can pas
 3. **CONDITIONAL** only after every mandatory gate passes with independent signoff and a noncritical follow-up remains explicitly accepted with an owner and due date.
 4. **PASS** when all mandatory gates have supporting evidence and independent signoff with no unresolved findings.
 
-Runtime validation remains pending.
+Full exercise acceptance remains pending.
 
 ## References
 

@@ -37,10 +37,10 @@ Compare the time needed to clear a backlog with the rate at which it grows. For 
 
 ## 3. Worker concurrency and I/O
 
-Autovacuum workers share server resources with application queries. Review `autovacuum_max_workers`, `autovacuum_worker_slots`, `autovacuum_naptime`, cost delay/limit, per-table storage parameters, CPU and disk headroom. In PostgreSQL 18, the smaller of max workers and worker slots bounds worker concurrency. Slots are allocated at server startup. Check pending_restart in pg_settings before counting a planned change as active. Naptime controls the minimum interval between rounds on a database. It gives no deadline for a particular table.
+Autovacuum workers share server resources with application queries. Review `autovacuum_max_workers`, `autovacuum_worker_slots`, `autovacuum_naptime`, cost delay/limit, per-table storage parameters, CPU and disk headroom. In PostgreSQL 18, the smaller of max workers and worker slots bounds worker concurrency. Changing autovacuum_worker_slots requires a restart. In PostgreSQL 18, autovacuum_max_workers can change on configuration reload. Raising it above the allocated slots cannot increase concurrency beyond those slots. Check pending_restart in pg_settings before counting a planned change as active. Naptime controls the minimum interval between rounds on a database. It gives no deadline for a particular table.
 
 ```sql
-SELECT name, setting, pending_restart FROM pg_settings
+SELECT name, setting, context, pending_restart FROM pg_settings
 WHERE name IN ('autovacuum_worker_slots','autovacuum_max_workers');
 SELECT pid, datname, backend_start, query_start, wait_event_type, wait_event,
        pg_blocking_pids(pid) AS blockers
@@ -127,7 +127,7 @@ Run relation queries in each affected database. Keep databases with connections 
 | Aggressive scan | Vacuum needs to examine pages that may contain unfrozen IDs. A routine vacuum can finish without advancing the oldest horizon. |
 | Anti-wraparound scheduling | A relation reaching the effective freeze maximum can trigger protective maintenance even with ordinary autovacuum disabled. |
 | Failsafe | A running vacuum can remove cost delays and skip index cleanup to prioritize freezing. Check XID and multixact failsafe settings separately. |
-| XID assignment refused | New writes requiring XIDs are threatened cluster-wide. Use the emergency procedure below and verify the database identified in the logs. |
+| XID assignment refused | The cluster refuses transactions that need new XIDs, even in other databases. Read-only transactions that do not need an XID can still run. Use the emergency procedure below and verify the database identified in the logs. |
 
 Multixacts represent groups of transactions, commonly concurrent row lockers. Their members consume separate storage. Heavy row locking can increase multixact pressure even with modest update volume. Track member storage and server warnings alongside age. Do not project multixact exhaustion from the transaction rate.
 

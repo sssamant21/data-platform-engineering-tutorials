@@ -43,14 +43,14 @@ A standby acknowledgment does not mean independent protection against operator e
 
 ## 4. Selecting synchronous standbys
 
-Choose **one** policy on the primary.
+Choose **one** policy on the primary. The block enables priority mode. To test quorum, comment out the FIRST line and uncomment the ANY line. If both assignments are active in the same file, the later one takes effect. Confirm the effective value after reload.
 
 ```conf
 # Priority-based: first eligible standby from ordered list
 synchronous_standby_names = 'FIRST 1 (standby_a, standby_b)'
 
 # Quorum-based: any two eligible standbys
-synchronous_standby_names = 'ANY 2 (standby_a, standby_b)'
+# synchronous_standby_names = 'ANY 2 (standby_a, standby_b)'
 ```
 
 `application_name` in each standby's `primary_conninfo` identifies the standby. A priority-based policy selects the highest-priority connected eligible standby; quorum mode waits for the configured number of acknowledgments. Design for zone failure and network partition. `ANY 2` with only one available standby will block transactions using remote synchronous commit modes.
@@ -132,6 +132,8 @@ Complete [Chapter 069 lab](../labs/069-postgresql-synchronous-replication-and-co
 
 
 ## References
+
+- [Configuration file precedence](https://www.postgresql.org/docs/18/config-setting.html)
 
 - <https://www.postgresql.org/docs/18/warm-standby.html#SYNCHRONOUS-REPLICATION>
 - <https://www.postgresql.org/docs/18/runtime-config-wal.html>

@@ -31,6 +31,8 @@ PostgreSQL server logs and pgAudit provide **different** kinds of evidence. Nati
 
 PostgreSQL 18 lets log_connections select receipt, authentication, authorization and setup_durations. The compatibility value on selects the first three. A receipt only shows that a connection reached the server. For a rejected login, check the server error, SQLSTATE and source. Test changes using a fresh connection.
 
+Even log_statement=all can miss simple syntax errors and extended-protocol failures before Execute. In an isolated pilot, check log_min_error_statement at ERROR or a more inclusive level with a synthetic malformed query. Inspect the resulting statement text for sensitive content before approving collection.
+
 For text output, a useful log_line_prefix is `%m [%p] %c %l %u@%d %a %r %e `. It includes a session identifier (%c), per-session line number (%l) and SQLSTATE (%e). Parse native fields for JSON or CSV. A client can supply application_name, and a pool may hide the end user. Verify attribution with trusted application and proxy records.
 
 Prefer structured `jsonlog` or `csvlog` where supported and compatible with the log pipeline. When using `stderr` text logs, ensure prefixes include time, PID, user, database, application and session identifiers. For forensic reliability, synchronize clocks and retain source metadata.

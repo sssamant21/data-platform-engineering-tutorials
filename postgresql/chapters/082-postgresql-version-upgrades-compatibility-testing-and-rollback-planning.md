@@ -1,6 +1,6 @@
 # Chapter 082 — PostgreSQL Version Upgrades, Compatibility Testing and Rollback Planning
 
-**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 target | **Status:** Authored; runtime validation pending
+**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 target | **Status:** [Partial test results](../REVIEW-081-090.md) · Acceptance pending
 
 ## 1. Objectives
 
@@ -113,6 +113,7 @@ A 45-minute window reserves 12 minutes for a tested abort and 5 minutes for vali
 
 ## 9. Failure modes
 
+- On Unix, verify that the account running `pg_upgrade` can create Unix-domain sockets in a private, short directory. Use `--socketdir` for a different permitted path. A successful TCP login cannot establish this prerequisite. If the host prohibits socket creation, repeat the rehearsal on a suitable host and leave the physical upgrade gate open.
 - `pg_upgrade --check` failure: missing libraries, unsupported extension, locale or configuration differences.
 - Startup failure: configuration parameters removed or changed; library ABI mismatch.
 - Query regression: planner/statistics differences, collation or index behavior; compare `EXPLAIN (ANALYZE, BUFFERS)` safely on a clone.
@@ -125,7 +126,7 @@ A 45-minute window reserves 12 minutes for a tested abort and 5 minutes for vali
 
 Use [Chapter 082 lab](../labs/082-postgresql-version-upgrades-compatibility-testing-and-rollback-planning-lab.md), [preflight SQL](../labs/sql/082-upgrade-preflight.sql), [upgrade decision matrix](../labs/acceptance/082-upgrade-decision-matrix.csv) and [acceptance scorecard](../labs/acceptance/082-upgrade-acceptance-scorecard.csv).
 
-A PASS requires version and extension compatibility, clean preflight, tested application workload, restored backups, replication and monitoring, approved outage measurement, and an explicit rollback/forward-recovery boundary. Runtime validation pending.
+A PASS requires version and extension compatibility, clean preflight, tested application workload, restored backups, replication and monitoring, approved outage measurement, and an explicit rollback/forward-recovery boundary. Full lab acceptance remains pending.
 
 ## References
 
@@ -143,5 +144,7 @@ A PASS requires version and extension compatibility, clean preflight, tested app
 - <https://www.postgresql.org/docs/18/release-18.html>
 - <https://www.postgresql.org/docs/18/app-pgdump.html>
 - <https://www.postgresql.org/docs/18/catalog-pg-database.html>
+- [PostgreSQL 18 · `shared_preload_libraries`](https://www.postgresql.org/docs/18/runtime-config-client.html#RUNTIME-CONFIG-CLIENT-PRELOAD)
+- [PostgreSQL 18 · `PG_VERSION`](https://www.postgresql.org/docs/18/storage-file-layout.html#PGDATA-CONTENTS-TABLE)
 
 [Previous · 081](081-postgresql-extensions-compatibility-and-operational-lifecycle.md) · [Course index](../README.md) · [Lab 082](../labs/082-postgresql-version-upgrades-compatibility-testing-and-rollback-planning-lab.md) · [Next · 083 — PostgreSQL Configuration Management, Infrastructure as Code and Drift Detection](083-postgresql-configuration-management-infrastructure-as-code-and-drift-detection.md)

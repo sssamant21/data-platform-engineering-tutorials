@@ -25,7 +25,9 @@ Verify the source PostgreSQL major version, dump client version, database size, 
 
 ```bash
 pg_dump --version
+pg_dumpall --version
 pg_restore --version
+psql --version
 psql -X -d postgres -c "SELECT version();"
 psql -X -d postgres -c "SELECT datname, pg_size_pretty(pg_database_size(oid)) FROM pg_database WHERE datallowconn;"
 ```
@@ -65,7 +67,7 @@ A selective `-t` dump does not automatically include everything needed by the se
 
 Treat a restore as code execution. Use trusted inputs and a separately verified, isolated destination. Review SQL with pg_restore --file in a protected directory before execution when source trust is uncertain. An archive listing alone cannot establish safety or data completeness.
 
-For plain SQL, specify --no-owner at dump time. Archive formats ignore that dump option. Apply it with pg_restore instead. The examples below assign ownership to the restoring role and omit original grants. For a faithful recovery, prepare the original roles, omit both suppression flags and verify effective access as application users.
+For plain SQL, specify --no-owner at dump time. The plain example also omits grants at dump time. Regenerate the script without either omission if the restore must reproduce ownership and privileges. Archive formats ignore that dump option. Apply it with pg_restore instead. The examples below assign ownership to the restoring role and omit original grants. For a faithful recovery, prepare the original roles, omit both suppression flags and verify effective access as application users.
 
 Choose one path in a fresh Bash shell with access to the artifacts. Set PGHOST, PGPORT and PGUSER explicitly for the isolated destination and check the identity against its inventory. Use a protected password file. Stop on any mismatch.
 
@@ -115,8 +117,8 @@ Review globals.sql privately. The password omission option leaves newly created 
 1. Check exit codes and logs; `pg_restore --exit-on-error` prevents silent continuation after SQL errors.
 2. Confirm restored schemas, tables, views, functions, sequences, indexes, constraints and extensions.
 3. Compare row counts, aggregate checksums and application invariants. Counts alone are insufficient for complex data.
-4. Check sequence next values, foreign keys, privileges and object ownership.
-5. Run `ANALYZE` on restored tables where appropriate; optimizer statistics are not necessarily carried as current runtime stats.
+4. Check sequence state, foreign keys, privileges and object ownership. Inspect last_value, is_called, increment and cache settings in isolation. Calling nextval consumes a value even if the transaction rolls back. A cached last_value can be ahead of the last value handed out.
+5. Run `ANALYZE` on restored tables where appropriate. The examples omit optimizer statistics by default. PostgreSQL 18 pg_dump supports `--statistics`, but this does not export all planner statistics, including collected extended statistics. Cumulative activity counters are separate.
 6. Execute representative application queries and compare expected results.
 7. Record phase timings, throughput and resource use. Measure recovery objectives separately using the commit and service evidence from Chapter 041.
 
@@ -151,5 +153,7 @@ Review globals.sql privately. The password omission option leaves newly created 
 
 - [PostgreSQL 18 · pg_database_size, pg_size_pretty](https://www.postgresql.org/docs/18/functions-admin.html)
 - [PostgreSQL 18 · pg_database](https://www.postgresql.org/docs/18/catalog-pg-database.html)
+- [PostgreSQL 18 · `current_user`, `inet_server_addr`, `inet_server_port`](https://www.postgresql.org/docs/18/functions-info.html#FUNCTIONS-INFO-SESSION-TABLE)
+- [PostgreSQL 18 · `pg_basebackup`](https://www.postgresql.org/docs/18/app-pgbasebackup.html)
 
 [Previous · 041](041-postgresql-backup-architecture-and-recovery-objectives.md) · [Course index](../README.md) · [Lab 042](../labs/042-logical-backups-with-pg_dump-pg_restore-and-pg_dumpall-lab.md) · [Next · 043 — Physical Backups with pg_basebackup and Backup Manifests](043-physical-backups-with-pg_basebackup-and-backup-manifests.md)

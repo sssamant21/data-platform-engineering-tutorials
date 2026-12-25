@@ -8,7 +8,10 @@ def position(value):
     if not isinstance(value, str) or not re.fullmatch(r'[0-9a-fA-F]{1,8}/[0-9a-fA-F]{1,8}', value):
         raise ValueError("Missing or invalid LSN")
     high, low = value.split('/')
-    return (int(high, 16) << 32) + int(low, 16)
+    lsn = (int(high, 16) << 32) + int(low, 16)
+    if not lsn:
+        raise ValueError("Zero is not a usable WAL position")
+    return lsn
 
 
 def assess(before, after, now, budget):

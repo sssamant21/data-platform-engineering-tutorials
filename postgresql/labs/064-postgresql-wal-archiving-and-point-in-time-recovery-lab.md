@@ -80,7 +80,7 @@ psql -X -w -v ON_ERROR_STOP=1 -v expected_id="$SOURCE_ID" -v run_id="$RUN_ID" -d
 cat "$run_dir/markers.txt"
 ~~~
 
-Verify three source rows. The first commit completes before the server samples target_utc. The second insert starts later. Check the recorded clock bounds, target including its UTC offset, flush LSNs and segment names. The observations bracket commits and are not exact commit timestamps. An interrupted run requires investigation and a fresh fixture.
+Verify three source rows. The first commit completes before the server samples target_utc. The second insert starts later. The segment names cover the last flushed byte at each sample. Concurrent WAL can move a sample beyond the actual commit. Keep the full range. Check the recorded clock bounds, target including its UTC offset, flush LSNs and segment names. The observations bracket commits and are not exact commit timestamps. An interrupted run requires investigation and a fresh fixture.
 
 Wait within the predeclared archive deadline. Retrieve the full required range, including the second commit's segment and any relevant history files. Inspect the archive directly under the recovery identity. Confirm the segment prefixes match the recorded timeline in hexadecimal. A successful switch request or increasing archive counter alone cannot establish continuity.
 

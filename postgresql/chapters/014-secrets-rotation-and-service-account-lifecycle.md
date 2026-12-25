@@ -88,7 +88,7 @@ For PgBouncer or another pooler, include both its client authentication state an
 
 ## 6. Secret handling and validation
 
-Use the approved secret system for production values. For interactive lab changes, psql's password command avoids placing a cleartext password directly in SQL/history:
+Use the approved secret system for production values. Use the guarded Chapter 014 password action for the exercise. The following illustrates what the administrator runs inside psql. Stop on a failed SET, and keep the setting and password command on the same connection. The backslash command reads from the terminal. Do not submit the block to a SQL-only driver.
 
 ~~~text
 SET password_encryption = 'scram-sha-256';
@@ -99,7 +99,7 @@ Use an authenticated administrative path and verified protected transport in pro
 
 The lab uses a controlling terminal for interactive password prompts, an isolated libpq environment, no saved service passfile (PGPASSFILE=/dev/null), and a required completed SCRAM exchange for accepted sessions. It writes no new credential files. The operator must enter the intended distinct P1, P2, blue and green values correctly; the version labels are not cryptographic proof of what was typed. For automation, use protected driver/secret APIs and carefully controlled temporary files if needed. A private password file still contains a secret and needs lifecycle cleanup.
 
-Acceptance combines authentication, authorization and fresh-session evidence. An auth failure alone does not identify stale credentials: a past VALID UNTIL can produce the same generic password-authentication failure as an incorrect password. Bracket negative attempts with authenticated target and role-state checks; test a known-good credential before and after expiry. Treat NOLOGIN separately using its explicit server diagnostic. correlate role state, HBA, endpoint, expiry and protected logs. A successful existing SELECT does not establish that the currently published secret works.
+Acceptance combines authentication, authorization and fresh-session evidence. An auth failure alone does not identify stale credentials: a past VALID UNTIL can produce the same generic password-authentication failure as an incorrect password. Bracket negative attempts with authenticated target and role-state checks; test a known-good credential before and after expiry. Treat NOLOGIN separately using its explicit server diagnostic. Correlate role state, HBA, endpoint, expiry and protected logs. A successful existing SELECT does not establish that the currently published secret works.
 
 ## 7. Retire identities and handle incidents
 

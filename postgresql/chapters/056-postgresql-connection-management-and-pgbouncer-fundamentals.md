@@ -81,7 +81,7 @@ This example assumes a local TCP client, matching certificates, a protected auth
 ## 6. Key tuning controls
 
 - `default_pool_size`: default server connections per PgBouncer pool (commonly per database/user combination).
-- `min_pool_size`: prewarm server connections under documented conditions.
+- `min_pool_size`: maintains a minimum up to the pool size only when a forced user is configured for the database or a client is connected to the pool. An empty pool without a forced user can still incur connection setup on first use.
 - `reserve_pool_size` and `reserve_pool_timeout`: controlled burst capacity.
 - `max_client_conn`: accepted client sessions, **not** PostgreSQL server backend cap.
 - `max_db_connections` / `max_user_connections`: optional aggregate limits.
@@ -144,5 +144,6 @@ The [Chapter 056 lab](../labs/056-postgresql-connection-management-and-pgbouncer
 - [PgBouncer feature compatibility](https://www.pgbouncer.org/features.html)
 - [libpq connection options](https://www.postgresql.org/docs/18/libpq-connect.html)
 - [PgBouncer usage](https://www.pgbouncer.org/usage.html)
+- [PostgreSQL 18 · `current_setting`](https://www.postgresql.org/docs/18/functions-admin.html#FUNCTIONS-ADMIN-SET-TABLE)
 
 [Previous · 055](055-postgresql-security-hardening-and-access-control-acceptance-lab.md) · [Course index](../README.md) · [Lab 056](../labs/056-postgresql-connection-management-and-pgbouncer-fundamentals-lab.md) · [Next · 057 — PgBouncer Pooling Modes, Sizing and Transaction Compatibility](057-pgbouncer-pooling-modes-sizing-and-transaction-compatibility.md)

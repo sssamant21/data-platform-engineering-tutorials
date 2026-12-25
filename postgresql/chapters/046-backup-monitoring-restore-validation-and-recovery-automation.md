@@ -53,7 +53,7 @@ WITH sample AS MATERIALIZED (
   SELECT CASE WHEN pg_is_in_recovery() THEN pg_last_wal_replay_lsn()
               ELSE pg_current_wal_lsn() END AS reference_lsn
 )
-SELECT slot_name, active, restart_lsn, wal_status, safe_wal_size,
+SELECT slot_name, active, restart_lsn, wal_status, safe_wal_size, reference_lsn,
        invalidation_reason, pg_wal_lsn_diff(reference_lsn,restart_lsn) AS distance_bytes
 FROM pg_replication_slots CROSS JOIN sample;
 
@@ -61,7 +61,7 @@ SELECT pid, phase, backup_total, backup_streamed
 FROM pg_stat_progress_basebackup;
 ```
 
-A primary reports a distance from its WAL write position. A recovering node uses its replay position, which can trail received WAL. Keep null positions visible. These distances can overlap. Two slots spanning the latest 8 GiB and 5 GiB cover 8 GiB of overlapping history in total. Summing them would overstate the range. Measure actual disk usage separately.
+Keep the reference LSN alongside each distance and record whether the source was in recovery. A primary reports a distance from its WAL write position. A recovering node uses its replay position, which can trail received WAL. Keep null positions visible. These distances can overlap. Two slots spanning the latest 8 GiB and 5 GiB cover 8 GiB of overlapping history in total. Summing them would overstate the range. Measure actual disk usage separately.
 
 Investigate an unreserved slot before required files disappear. A lost slot is unusable. A null safe_wal_size can occur with unlimited slot retention or a lost slot. Check wal_status and the configured cap before interpreting it. Do not automatically drop slots.
 

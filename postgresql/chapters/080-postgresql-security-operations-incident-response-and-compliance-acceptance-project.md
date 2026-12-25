@@ -1,6 +1,6 @@
 # Chapter 080 — PostgreSQL Security Operations, Incident Response and Compliance Acceptance Project
 
-**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** Authored; runtime acceptance pending
+**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** [Partial PostgreSQL 18.7 evidence](../REVIEW-071-080.md)
 
 ## 1. Mission
 
@@ -108,6 +108,8 @@ For the analyst drift exercise, compare table SELECT with access to any column. 
 
 Measure detection delay from the first known event to the alert and containment delay from the alert to effective restriction. For an event at 09:00 UTC, alert at 09:02 and verified containment at 09:07, these are two and five minutes respectively. Record restoration and validation separately. Where the initial event is unknown, label the first observed event as a lower bound on duration.
 
+In the Chapter 076 fixture, confirm the analyst still has the approved read on app.orders after remediation. A blanket removal of schema USAGE can mask a leftover grant while breaking legitimate reads.
+
 ## 7. Production safety rules
 
 - Run active failure injection only in a disposable environment.
@@ -129,7 +131,7 @@ An observed failure takes precedence over missing evidence elsewhere. A blocked 
 
 Use [Chapter 080 execution lab](../labs/080-postgresql-security-operations-incident-response-and-compliance-acceptance-project-lab.md), [read-only security inspection SQL](../labs/sql/080-security-incident-inspect.sql), [acceptance scorecard](../labs/acceptance/080-security-acceptance-scorecard.csv) and [incident evidence template](../labs/acceptance/080-security-incident-evidence-template.md).
 
-**Runtime validation pending.**
+**Full acceptance remains pending.**
 
 ## References
 

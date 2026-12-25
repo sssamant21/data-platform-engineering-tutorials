@@ -1,6 +1,6 @@
 # Chapter 090 — PostgreSQL Multi-Region Architecture, Geo-Replication and Disaster Recovery Design
 
-**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** Authored; runtime validation pending
+**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** [Partial test results](../REVIEW-081-090.md) · Acceptance pending
 
 ## 1. Mission
 
@@ -115,7 +115,7 @@ Keep independent, encrypted, access-controlled backups and WAL archives in anoth
 
 Use [Chapter 090 DR design lab](../labs/090-postgresql-multi-region-architecture-geo-replication-and-disaster-recovery-design-lab.md), [read-only DR inspection SQL](../labs/sql/090-geo-replication-inspect.sql), [architecture decision matrix](../labs/dr/090-multi-region-architecture-matrix.csv), [failover runbook](../labs/dr/090-regional-failover-runbook.md), and [acceptance scorecard](../labs/acceptance/090-multi-region-dr-scorecard.csv).
 
-**PASS requires:** approved RPO/RTO, replication and archive verification, independent backup restore, tested fencing, single-writer proof, timed promotion, application acceptance and safe failback. Runtime validation pending.
+**PASS requires:** approved RPO/RTO, replication and archive verification, independent backup restore, tested fencing, single-writer proof, timed promotion, application acceptance and safe failback. Full lab acceptance remains pending.
 
 ## References
 

@@ -7,6 +7,16 @@ def sample(ids="AC", end=ACCEPTED, rows=CHECKPOINTS, complete=True):
 
 
 class DrillTests(unittest.TestCase):
+    def test_clock_format(self):
+        for value in ("2026-01-01X12:08:30Z", "2026-01-01T12:08:30.0000009Z",
+                      "2026-01-01T12:08:30+00:00:00.5", None):
+            with self.subTest(value=value):
+                self.assertRaises(ValueError, measure, value, None, [], [], complete=True)
+        self.assertEqual(sample(end="2026-01-01T12:08:30.125+00:00")["recovery_seconds"], 510.125)
+
+    def test_blank_operation(self):
+        self.assertRaises(ValueError, sample, ids=[" "], rows=[(" ", START)])
+
     def test_gap(self):
         self.assertEqual(sample(), {"point_age_seconds": 20, "recovery_seconds": 510,
                                     "known_missing": ["B"]})

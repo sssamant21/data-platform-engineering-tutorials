@@ -40,6 +40,6 @@ Complete [099 scorecard](../labs/acceptance/099-enterprise-reliability-scorecard
 
 Complete [099 decision memo](../labs/acceptance/099-operational-acceptance-decision.md). Apply Chapter 099 section 6. Rehearse three decisions on copies. An untested restore must block approval. All gates passed with one fully controlled minor exception permits CONDITIONAL GO. After verified closure and renewed signoff, expect GO. Schedule independent re-review.
 
-**Earlier PostgreSQL 18.7 test** — collection succeeded with pg_monitor and stopped without it. Retest the revised query with a dedicated monitoring login. In a disposable cluster, verify rejection for missing privileges, a superuser and a switched role. Require a nonzero exit with no completion marker for each denial. Service exercises remain pending.
+**Local verification on PostgreSQL 18.7** — The revised preflight completed on the source, streaming standby, paused restore and isolated recovered instance. A superuser, a login without monitoring privileges and a session using SET ROLE each failed without a completion marker. The [test record](../REVIEW-091-100.md) covers one host. Service exercises and independent operational acceptance remain pending.
 
 [Return to Chapter 099](../chapters/099-postgresql-enterprise-reliability-engineering-and-operational-acceptance-project.md) · [Course index](../README.md)
