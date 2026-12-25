@@ -151,4 +151,4 @@ The course uses Apache Kafka 4.1.2. The local checker passed 240 field combinati
 - [Kafka Connect 4.1 · Sink error and DLQ configuration](https://kafka.apache.org/41/configuration/kafka-connect-configs/)
 - [OWASP · Logging guidance and sensitive data exclusions](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 048, Rotate a client identity
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 048, Rotate a client identity](048-rotate-a-client-identity.md)

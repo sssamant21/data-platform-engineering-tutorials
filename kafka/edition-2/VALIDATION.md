@@ -51,7 +51,8 @@
 | [045](045-sasl-scram-and-oauth.md) | Written | Kafka SASL, Strimzi authentication and RFC 6750 reviewed | 540 timing cases and nine invalid inputs passed | Pending |
 | [046](046-acls-and-tenant-isolation.md) | Written | Kafka ACLs, operation implications and Strimzi simple authorization reviewed | 86 model checks and wildcard regression passed | Pending |
 | [047](047-privacy-retention-and-audit-evidence.md) | Written | Kafka retention, compaction, Connect errors and OWASP logging reviewed | 240 field combinations and 12 register scenarios passed | Pending |
-| 048–120 | Planned | Pending | Pending | Pending |
+| [048](048-rotate-a-client-identity.md) | Written | Kafka SCRAM, reauthentication, ACL matching and Strimzi user management reviewed | 87 ledger cases and 81 scenario combinations passed | Pending |
+| 049–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -340,4 +341,10 @@
 - Checked 240 field combinations and 12 Linux CLI scenarios covering the supplied register, five missing rows, five invalid files and one complete register.
 - Live access review, broker and downstream disposal, backup restore, Windows execution and independent review remain pending.
 
-Next planned lesson — 048, Rotate a client identity.
+## 048 · December 25, 2026
+
+- Part 08 capstone separates event continuity, fresh authentication failures, effective permissions and existing session closure. All observations are synthetic.
+- Linux checks covered two valid ledger orders, 85 invalid ledgers, 81 outcome combinations and both documented fault exercises.
+- Live delivery, authentication failures, session inventory, Strimzi reconciliation, Windows execution and independent review remain pending.
+
+Next planned lesson — 049, Workload profiles and benchmark design.
