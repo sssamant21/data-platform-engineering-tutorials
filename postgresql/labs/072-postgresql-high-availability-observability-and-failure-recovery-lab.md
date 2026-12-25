@@ -1,6 +1,6 @@
 # Chapter 072 — HA Observability and Failure Recovery Lab
 
-**PostgreSQL 18 · Disposable HA topology · Runtime pending**
+**PostgreSQL 18 · Disposable HA topology · [Partial PostgreSQL 18.7 evidence](../REVIEW-071-080.md)**
 
 ## 1. Prepare a safe drill
 
@@ -28,7 +28,7 @@ Save this synthetic example as samples.json. Run `python3 scripts/replica_072.py
 }
 ~~~
 
-Use integer seconds on one clock. Budget limits both the sampling interval and age of the latest observation. Change the stream label on restart, branch or upstream change. Set state to absent only after a successful complete inventory query finds no expected sender. Use unknown for failed scrapes or stale feedback. Never carry forward old values as a fresh sample. The classifier describes two observations and cannot prove the cause, application freshness or promotion eligibility.
+Use integer seconds on one clock. Preserve unavailable LSNs as null. The exercise treats 0/0 as an unusable position. Budget limits both the sampling interval and age of the latest observation. Change the stream label on restart, branch or upstream change. Set state to absent only after a successful complete inventory query finds no expected sender. Use unknown for failed scrapes or stale feedback. Never carry forward old values as a fresh sample. The classifier describes two observations and cannot prove the cause, application freshness or promotion eligibility.
 
 ## 4. Verify alert delivery and recovery
 

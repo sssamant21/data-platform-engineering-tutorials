@@ -1,6 +1,6 @@
 # Chapter 073 — Multi-Zone High Availability and Disaster Recovery Design Lab
 
-**PostgreSQL 18 · Simulated zones · Runtime pending**
+**PostgreSQL 18 · Simulated zones · [Partial PostgreSQL 18.7 evidence](../REVIEW-071-080.md)**
 
 ## 1. Establish scope and stop conditions
 

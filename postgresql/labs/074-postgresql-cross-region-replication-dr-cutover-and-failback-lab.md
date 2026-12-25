@@ -1,6 +1,6 @@
 # Chapter 074 — Cross-Region Replication, DR Cutover and Failback Lab
 
-**PostgreSQL 18 · Isolated regional simulation · Runtime pending**
+**PostgreSQL 18 · Isolated regional simulation · [Partial PostgreSQL 18.7 evidence](../REVIEW-071-080.md)**
 
 ## 1. Decide which drill is safe
 

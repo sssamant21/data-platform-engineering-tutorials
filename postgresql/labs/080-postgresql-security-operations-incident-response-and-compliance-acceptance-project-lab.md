@@ -1,6 +1,6 @@
 # Chapter 080 — Security Operations and Incident Response Acceptance Lab
 
-**PostgreSQL 18 · Disposable fixtures · Runtime pending**
+**PostgreSQL 18 · Disposable fixtures · [Partial PostgreSQL 18.7 evidence](../REVIEW-071-080.md)**
 
 ## 1. Prepare the assessment
 

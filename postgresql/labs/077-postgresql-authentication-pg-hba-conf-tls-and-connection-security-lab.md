@@ -1,6 +1,6 @@
 # Chapter 077 — Authentication, HBA, TLS and Connection Security Lab
 
-**PostgreSQL 18 server and libpq 18 · Disposable private network · Runtime pending**
+**PostgreSQL 18 server and libpq 18 · Disposable private network · [Partial PostgreSQL 18.7 evidence](../REVIEW-071-080.md)**
 
 ## 1. Preserve administration
 
@@ -43,7 +43,7 @@ psql -X -w -d "require_auth=scram-sha-256" -v server_ip="$LAB_IP" \
   -v port="$LAB_PORT" -v client_ip="${CLIENT_IP:?}" -f labs/sql/077-session.sql
 ~~~
 
-Require a zero exit from the [session check](sql/077-session.sql). Save the redacted connection settings, UTC timestamp, PID, observed address, TLS version and cipher. Match the PID to the server authentication log and the HBA file and line if available. Confirm SCRAM succeeded using the required client method. The probe also rejects column-only INSERT, UPDATE or REFERENCES rights. A successful read demonstrates only the tested grants. Review additional rights separately via Chapter 076.
+Require a zero exit from the [session check](sql/077-session.sql). Save the redacted connection settings, UTC timestamp, PID, observed address, TLS version and cipher. Match the PID to the server authentication log and the HBA file and line if available. Confirm SCRAM succeeded using the required client method. The probe also rejects column-only INSERT, UPDATE or REFERENCES rights, TRIGGER, MAINTAIN and permission to delegate schema USAGE or column SELECT. A successful read demonstrates only the tested grants. Review additional rights separately via Chapter 076.
 
 ## 4. Negative controls
 

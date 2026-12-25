@@ -41,6 +41,21 @@ class Review(unittest.TestCase):
         data["now"] = data["after"]["t"] + data["budget"] + 1
         self.assertEqual(replica_072.assess(**data), "UNKNOWN")
 
+    def test_uninitialized_stream(self):
+        data = json.loads(samples(72, "json")[0])
+        for key in ("before", "after"):
+            data[key].update(primary="0/0", flush="0/0", replay="0/0")
+        self.assertEqual(replica_072.assess(**data), "UNKNOWN")
+
+    def test_security_guards(self):
+        for n, suffix in [(76, "-security-login-tests.sql"), (77, "-session.sql"),
+                          (78, "-tenant-tests.sql")]:
+            guard = read("labs/sql", n, suffix)
+            for term in ("MAINTAIN", "TRIGGER", "SELECT WITH GRANT OPTION"):
+                self.assertIn(term, guard)
+        self.assertIn("has_any_column_privilege(c.oid,'SELECT')",
+                      read("labs/sql", 76, "-security-login-tests.sql"))
+
     def test_voters(self):
         for count in (1, 2):
             rows = zone_073.model("ABC", count)

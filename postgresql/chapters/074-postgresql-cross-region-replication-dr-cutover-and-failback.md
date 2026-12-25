@@ -1,6 +1,6 @@
 # Chapter 074 — PostgreSQL Cross-Region Replication, DR Cutover and Failback
 
-**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** Authored; runtime validation pending
+**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** [Partial PostgreSQL 18.7 evidence](../REVIEW-071-080.md)
 
 ## 1. Mission
 
@@ -80,6 +80,8 @@ Match the sender to the expected direct peer. A cascading link requires inspecti
 
 For example, on a common branch the source flush is 0/5000000, remote flush is 0/4800000 and remote replay is 0/4400000. The measured remote flush gap is 8 MiB. Another 4 MiB is already flushed remotely but awaits replay. Counting all 12 MiB as lost would overstate the evidence. Reconcile request IDs after recovery.
 
+Run the planned barrier check while the direct stream still exists. Even when both LSNs reach the barrier, require replay to be unpaused and read the exact marker in a fresh snapshot. If the timeline differs or the stream disappears, stop and verify the history before retrying. A previously successful check cannot establish current authority.
+
 ## 6. DR cutover decision and authorization
 
 ### Planned move
@@ -142,7 +144,7 @@ Use [Chapter 074 lab](../labs/074-postgresql-cross-region-replication-dr-cutover
 
 **PASS requires:** independent fencing evidence, one writable region, verified DR candidate, measured RPO/RTO, application routing and transaction reconciliation, regional backup/PITR continuity, safe rejoin/failback and no unexplained data divergence. If the lab uses simulated regions or lacks fencing, mark physical regional resilience and fencing **NOT VERIFIED**.
 
-**Runtime validation pending.**
+**Full acceptance remains pending.**
 
 ## References
 

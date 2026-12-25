@@ -1,6 +1,6 @@
 # Chapter 079 — Encryption, Secrets Management and Security Hardening Lab
 
-**PostgreSQL 18 · Disposable environment · Runtime pending**
+**PostgreSQL 18 · Disposable environment · [Partial PostgreSQL 18.7 evidence](../REVIEW-071-080.md)**
 
 ## 1. Prepare and inventory
 

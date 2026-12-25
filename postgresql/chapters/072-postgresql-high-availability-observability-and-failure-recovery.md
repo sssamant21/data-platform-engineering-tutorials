@@ -1,6 +1,6 @@
 # Chapter 072 — PostgreSQL High Availability Observability and Failure Recovery
 
-**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** Authored; runtime validation pending
+**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** [Partial PostgreSQL 18.7 evidence](../REVIEW-071-080.md)
 
 ## 1. Mission
 
@@ -76,6 +76,8 @@ Use short autocommit samples. Match each expected direct connection by sender, a
 | IPC/SyncRep on a writer | Waiting for remote confirmation. LWLock/SyncRep concerns shared synchronization state. Transaction age includes earlier work. |
 
 If the primary generates 600 MiB and replay advances 450 MiB over 60 seconds, the gap grows at 2.5 MiB/s. A 300 MiB gap drains in about 60 seconds only if replay subsequently exceeds generation by 5 MiB/s. Discard intervals across upstream changes, restarts or timeline switches. Resample out-of-order observations.
+
+In the two-sample lab, use actual WAL positions from the same stream. A missing position or a 0/0 placeholder yields UNKNOWN. Substituting zeros for unavailable values could otherwise produce IDLE_ALIGNED during a monitoring outage.
 
 ## 5. HA control plane monitoring
 
