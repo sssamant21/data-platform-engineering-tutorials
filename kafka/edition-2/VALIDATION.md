@@ -13,7 +13,8 @@
 | [007](007-clusters-brokers-and-client-discovery.md) | Written | Four sources checked | Offline routing model passed | Pending |
 | [008](008-topics-partitions-and-offsets.md) | Written | Four sources checked | Offline snapshot checks passed | Pending |
 | [009](009-keys-and-partition-selection.md) | Written | Six sources checked | Java and Python routing checks passed | Pending |
-| 010–120 | Planned | Pending | Pending | Pending |
+| [010](010-partition-leaders-followers-and-replication.md) | Written | Five sources checked | Offline replication checks passed | Pending |
+| 011–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -74,4 +75,10 @@
 - Ran the tagged partitionForKey, murmur2 and toPositive methods in an isolated Java 21 harness. Verified four UTF-8 order keys plus the empty string with three and four partitions. All ten destinations agreed with the Python model. Checked every numerical row of the lesson table.
 - Python 3.12.16 reproduced the displayed output and passed ten embedded assertions. The model uses supplied values. Live Kafka traffic, keyless batch behavior, migration, Windows execution and independent review remain unverified.
 
-Next planned lesson — 010, Partition leaders, followers and replication.
+## 010 · December 24, 2026
+
+- Reviewed follower replication, ISR membership, minimum ISR, producer acknowledgements, monitoring and election caveats against five Apache Kafka 4.1 references.
+- Python 3.12.16 reproduced the expected output and passed ten assertions. All six paper snapshots matched the Python fixtures. Checked the 60-minute section total.
+- The model assumes stable ISR membership, replication factor three, minimum ISR two and acks=all. Live broker failures, election timing, Windows execution and independent review remain unverified.
+
+Next planned lesson — 011, Consumer groups and independent replay.

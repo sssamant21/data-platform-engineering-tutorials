@@ -186,4 +186,4 @@ For strict per-order processing, one possible migration uses a new topic. Pause 
 - [Java producer 4.1.0 · keyed routing and sticky batches](https://github.com/apache/kafka/blob/4.1.0/clients/src/main/java/org/apache/kafka/clients/producer/internals/BuiltInPartitioner.java)
 - [Kafka 4.1.0 · numeric conversion and Murmur2 implementation](https://github.com/apache/kafka/blob/4.1.0/clients/src/main/java/org/apache/kafka/common/utils/Utils.java)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 010, Partition leaders, followers and replication
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 010, Partition leaders, followers and replication](010-partition-leaders-followers-and-replication.md)
