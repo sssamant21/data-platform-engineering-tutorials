@@ -25,7 +25,8 @@
 | [019](019-topic-design-and-partition-growth.md) | Written | Kafka 4.1 operations and client settings reviewed | 18 offline calculator cases passed | Pending |
 | [020](020-replica-placement-and-in-sync-replicas.md) | Written | Kafka 4.1 rack placement, minimum ISR, acknowledgements and ELR reviewed | Offline worksheet and outage matrix checked | Pending |
 | [021](021-log-segments-indexes-and-retention.md) | Written | Kafka 4.1 log, topic and broker documentation reviewed | 956 worksheet checks passed | Pending |
-| 022–120 | Planned | Pending | Pending | Pending |
+| [022](022-compaction-tombstones-and-state-reconstruction.md) | Written | Kafka 4.1 compaction and tombstone retention reviewed | 4,096 offline histories and four restore scenarios passed | Pending |
+| 023–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -162,4 +163,10 @@
 - On Linux, verified 100 offset lookups, 122 time retention checks, 729 replay positions and five invalid inputs. Matched the worksheet output to the lesson. Checked the separate size example arithmetically.
 - Live segment rolling, physical index reads, cleanup timing, disk reclamation, consumer recovery, Windows testing and independent review remain pending.
 
-Next planned lesson — 022, Compaction, tombstones and state reconstruction.
+## 022 · December 25, 2026
+
+- Checked compacted offset gaps, key replacement, tombstone semantics, scan duration and cleaner eligibility against Apache Kafka 4.1 documentation. The restore example uses fixed single-partition fixtures.
+- On Linux, compared full and checkpointed replay with expected state for 4,096 four-record histories across two keys and four values including null, empty text and literal null text. Checked four restore scenarios, snapshot isolation, four invalid inputs and the exact printed output.
+- Live broker compaction, serializer behavior, concurrent rebuilds, multi-partition restoration, Windows testing and independent review remain pending.
+
+Next planned lesson — 023, Tiered storage and remote reads.

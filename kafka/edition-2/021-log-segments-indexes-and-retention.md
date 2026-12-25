@@ -142,4 +142,4 @@ At 10:50 a group has committed **167** as its next position. The earliest availa
 - [Apache Kafka 4.1 · Broker retention checks](https://kafka.apache.org/41/configuration/broker-configs/)
 - [Apache Kafka 4.1 · Consumer offset reset behavior](https://kafka.apache.org/41/configuration/consumer-configs/)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 022, Compaction, tombstones and state reconstruction
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 022, Compaction, tombstones and state reconstruction](022-compaction-tombstones-and-state-reconstruction.md)
