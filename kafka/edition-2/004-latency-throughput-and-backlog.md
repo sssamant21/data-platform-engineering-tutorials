@@ -193,4 +193,4 @@ A useful update at 09:05 would be “The dashboard has 90,000 updates pending. W
 
 The traffic numbers are synthetic. The arithmetic uses the constant-rate assumptions in Section 2.
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 005, Partial failures, time and event ordering
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 005, Partial failures, time and event ordering](005-partial-failures-time-and-event-ordering.md)

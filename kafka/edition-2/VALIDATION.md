@@ -8,7 +8,8 @@
 | [002](002-when-a-business-event-becomes-a-record.md) | Written | Five sources checked | Offline Python checks passed | Pending |
 | [003](003-requests-queues-and-replayable-logs.md) | Written | Six sources checked | Offline Python checks passed | Pending |
 | [004](004-latency-throughput-and-backlog.md) | Written | Four sources checked | Offline arithmetic and Python checks passed | Pending |
-| 005–120 | Planned | Pending | Pending | Pending |
+| [005](005-partial-failures-time-and-event-ordering.md) | Written | Five sources checked | Offline Python checks passed | Pending |
+| 006–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -37,4 +38,11 @@
 - Verified the three-minute exercise. At 600 arrivals per second, capacity of 900 leaves 36,000 pending after 180 seconds. Capacity of 1,100 clears the backlog in exactly 180 seconds.
 - The constant-rate model uses synthetic inputs. Live Kafka metrics, production performance, Windows execution and independent review remain unverified.
 
-Next planned lesson — 005, Partial failures, time and event ordering.
+## 005 · December 24, 2026
+
+- Checked ambiguous publication outcomes, partition order, record timestamps, retry scope and ordering constraints against five Apache Kafka 4.1 references.
+- Python 3.12.16 reproduced the expected output and passed eight checks. Removing row 3 also triggered the expected incomplete-history error.
+- All 120 permutations of the five observations yielded the same source histories and one repeated copy. This tests the offline reconstruction algorithm under the stated version contract. Some permutations cannot occur in a single forward partition read.
+- Synthetic fixtures only. Live broker failure, application retries, Windows execution and independent review remain unverified.
+
+Next planned lesson — 006, Design an order event stream.
