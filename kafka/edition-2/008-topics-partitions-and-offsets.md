@@ -200,4 +200,4 @@ For an investigation, preserve the supplied coordinates, the range at observatio
 - [Apache Kafka 4.1 · Log compaction and reads across gaps](https://kafka.apache.org/41/design/design/)
 - [Apache Kafka 4.1 · Offset reset policy](https://kafka.apache.org/41/configuration/consumer-configs/)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 009, Keys and partition selection
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 009, Keys and partition selection](009-keys-and-partition-selection.md)

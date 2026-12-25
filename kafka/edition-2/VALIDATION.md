@@ -12,7 +12,8 @@
 | [006](006-design-an-order-event-stream.md) | Written | Five sources checked | Paper assessment and offline checks | Pending |
 | [007](007-clusters-brokers-and-client-discovery.md) | Written | Four sources checked | Offline routing model passed | Pending |
 | [008](008-topics-partitions-and-offsets.md) | Written | Four sources checked | Offline snapshot checks passed | Pending |
-| 009–120 | Planned | Pending | Pending | Pending |
+| [009](009-keys-and-partition-selection.md) | Written | Six sources checked | Java and Python routing checks passed | Pending |
+| 010–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -67,4 +68,10 @@
 - Python 3.12.16 reproduced the expected output. All ten embedded assertions passed. The six paper cases agreed with the model, including the distinction between an exact match and a later surviving record.
 - The fixed snapshots model visible records without automatic resets. Live Kafka reads, cleanup, transactions, Windows execution and independent review remain unverified.
 
-Next planned lesson — 009, Keys and partition selection.
+## 009 · December 24, 2026
+
+- Reviewed key handling, explicit targeting, sticky batching, partition ordering and expansion. The [ProducerRecord overview](https://kafka.apache.org/41/javadoc/org/apache/kafka/clients/producer/ProducerRecord.html) describes keyless routing as round-robin. For the 4.1.0 default Java producer, the configuration guide and tagged implementation support sticky batching.
+- Ran the tagged partitionForKey, murmur2 and toPositive methods in an isolated Java 21 harness. Verified four UTF-8 order keys plus the empty string with three and four partitions. All ten destinations agreed with the Python model. Checked every numerical row of the lesson table.
+- Python 3.12.16 reproduced the displayed output and passed ten embedded assertions. The model uses supplied values. Live Kafka traffic, keyless batch behavior, migration, Windows execution and independent review remain unverified.
+
+Next planned lesson — 010, Partition leaders, followers and replication.
