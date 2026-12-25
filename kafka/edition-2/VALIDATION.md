@@ -11,7 +11,8 @@
 | [005](005-partial-failures-time-and-event-ordering.md) | Written | Five sources checked | Offline Python checks passed | Pending |
 | [006](006-design-an-order-event-stream.md) | Written | Five sources checked | Paper assessment and offline checks | Pending |
 | [007](007-clusters-brokers-and-client-discovery.md) | Written | Four sources checked | Offline routing model passed | Pending |
-| 008–120 | Planned | Pending | Pending | Pending |
+| [008](008-topics-partitions-and-offsets.md) | Written | Four sources checked | Offline snapshot checks passed | Pending |
+| 009–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -60,4 +61,10 @@
 - Python 3.12.16 reproduced the expected output and passed ten embedded assertions. Checked all five paper cases against the model, including a reachable leader with no available seed and a change in leadership.
 - The exercise uses supplied metadata and simulated reachability. No live network, broker election, authentication, write or Windows execution was tested. Independent review remains pending.
 
-Next planned lesson — 008, Topics, partitions and offsets.
+## 008 · December 24, 2026
+
+- Checked partition ordering, current and committed positions, compaction gaps and offset reset behavior against four Apache Kafka 4.1 references.
+- Python 3.12.16 reproduced the expected output. All ten embedded assertions passed. The six paper cases agreed with the model, including the distinction between an exact match and a later surviving record.
+- The fixed snapshots model visible records without automatic resets. Live Kafka reads, cleanup, transactions, Windows execution and independent review remain unverified.
+
+Next planned lesson — 009, Keys and partition selection.

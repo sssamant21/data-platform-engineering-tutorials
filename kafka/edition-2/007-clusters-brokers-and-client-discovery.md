@@ -208,4 +208,4 @@ New leadership: b2.example:9093
 - [Apache Kafka 4.1 · Producer routing and partition leadership](https://kafka.apache.org/41/design/design/)
 - [Apache Kafka 4.1 · KRaft controller roles](https://kafka.apache.org/41/operations/kraft/)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 008, Topics, partitions and offsets
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 008, Topics, partitions and offsets](008-topics-partitions-and-offsets.md)
