@@ -150,5 +150,6 @@ The [Chapter 059 lab](../labs/059-postgresql-connection-pool-monitoring-capacity
 - [PromQL functions](https://prometheus.io/docs/prometheus/latest/querying/functions/)
 - [Prometheus staleness](https://prometheus.io/docs/prometheus/latest/querying/basics/)
 - [Prometheus alerting rules](https://prometheus.io/docs/prometheus/latest/configuration/alerting_rules/)
+- [PostgreSQL 18 · `current_setting`](https://www.postgresql.org/docs/18/functions-admin.html#FUNCTIONS-ADMIN-SET-TABLE)
 
 [Previous · 058](058-postgresql-connection-pool-saturation-timeouts-and-recovery.md) · [Course index](../README.md) · [Lab 059](../labs/059-postgresql-connection-pool-monitoring-capacity-and-alerting-lab.md) · [Next · 060 — PostgreSQL Connection Pooling and Availability Acceptance Project](060-postgresql-connection-pooling-and-availability-acceptance-project.md)

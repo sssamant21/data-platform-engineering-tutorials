@@ -160,5 +160,7 @@ Static review is not completion evidence. A production rollout additionally requ
 
 - [PostgreSQL 18 · pg_blocking_pids](https://www.postgresql.org/docs/18/functions-info.html)
 - [PostgreSQL 18 · pg_roles](https://www.postgresql.org/docs/18/view-pg-roles.html)
+- [PostgreSQL 18 · `clock_timestamp`](https://www.postgresql.org/docs/18/functions-datetime.html#FUNCTIONS-DATETIME-TABLE)
+- [PostgreSQL 18 · `split_part`](https://www.postgresql.org/docs/18/functions-string.html#FUNCTIONS-STRING-OTHER)
 
 [Previous · 018](018-locks-blocking-chains-and-deadlocks.md) · [Course index](../README.md) · [Lab 019](../labs/019-long-transactions-idle-sessions-and-timeouts-lab.md) · [Next · 020 — Safe Cancellation, Termination and Concurrency Incident Lab](020-safe-cancellation-termination-and-concurrency-incident-lab.md)

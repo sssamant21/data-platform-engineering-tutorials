@@ -153,5 +153,6 @@ Use the [Chapter 071 lab](../labs/071-postgresql-ha-automation-leader-election-a
 ### Additional primary sources
 
 - [PostgreSQL 18 · pg_is_in_recovery](https://www.postgresql.org/docs/18/functions-admin.html)
+- [PostgreSQL 18 · `clock_timestamp`](https://www.postgresql.org/docs/18/functions-datetime.html#FUNCTIONS-DATETIME-TABLE)
 
 [Previous · 070](070-postgresql-planned-switchover-failover-and-split-brain-prevention.md) · [Course index](../README.md) · [Lab 071](../labs/071-postgresql-ha-automation-leader-election-and-failover-orchestration-lab.md) · [Next · 072 — PostgreSQL High Availability Observability and Failure Recovery](072-postgresql-high-availability-observability-and-failure-recovery.md)

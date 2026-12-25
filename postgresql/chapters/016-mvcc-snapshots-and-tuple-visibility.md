@@ -159,5 +159,6 @@ Preserve timestamps, row values, tuple metadata, observed backend horizon and VA
 - [Replication-slot horizons](https://www.postgresql.org/docs/18/view-pg-replication-slots.html)
 - [psql command sequencing and error behavior](https://www.postgresql.org/docs/18/app-psql.html)
 - [Client timeouts](https://www.postgresql.org/docs/18/runtime-config-client.html)
+- [PostgreSQL 18 · `clock_timestamp`](https://www.postgresql.org/docs/18/functions-datetime.html#FUNCTIONS-DATETIME-TABLE)
 
 [Previous · 015](015-audit-logging-network-isolation-and-security-acceptance.md) · [Course index](../README.md) · [Lab 016](../labs/016-mvcc-snapshots-and-tuple-visibility-lab.md) · [Next · 017 — Isolation Levels and Application Failure Patterns](017-isolation-levels-and-application-failure-patterns.md)

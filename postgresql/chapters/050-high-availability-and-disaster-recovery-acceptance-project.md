@@ -125,5 +125,6 @@ Stop if cluster identity is ambiguous, the old primary cannot be fenced, the bac
 - [Recovery functions](https://www.postgresql.org/docs/18/functions-admin.html)
 - [Streaming replication](https://www.postgresql.org/docs/18/warm-standby.html)
 - [Monitoring](https://www.postgresql.org/docs/18/monitoring-stats.html)
+- [PostgreSQL 18 · `restart_lsn`](https://www.postgresql.org/docs/18/view-pg-replication-slots.html)
 
 [Previous · 049](049-replication-failover-rejoin-and-timeline-recovery.md) · [Course index](../README.md) · [Lab 050](../labs/050-high-availability-and-disaster-recovery-acceptance-project-lab.md) · [Next · 051 — PostgreSQL Security Architecture, Roles and Privilege Boundaries](051-postgresql-security-architecture-roles-and-privilege-boundaries.md)

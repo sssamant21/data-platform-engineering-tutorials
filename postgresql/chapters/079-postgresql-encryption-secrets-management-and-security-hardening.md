@@ -131,5 +131,7 @@ Use [Chapter 079 lab](../labs/079-postgresql-encryption-secrets-management-and-s
 - <https://www.postgresql.org/docs/18/app-pgverifybackup.html>
 - <https://www.postgresql.org/docs/18/monitoring-stats.html>
 - <https://www.postgresql.org/docs/18/catalog-pg-proc.html>
+- [PostgreSQL 18 · `shared_preload_libraries`](https://www.postgresql.org/docs/18/runtime-config-client.html#RUNTIME-CONFIG-CLIENT-PRELOAD)
+- [PostgreSQL 18 · `ssl_min_protocol_version`](https://www.postgresql.org/docs/18/runtime-config-connection.html#GUC-SSL-MIN-PROTOCOL-VERSION)
 
 [Previous · 078](078-postgresql-row-level-security-data-protection-and-audit-controls.md) · [Course index](../README.md) · [Lab 079](../labs/079-postgresql-encryption-secrets-management-and-security-hardening-lab.md) · [Next · 080 — PostgreSQL Security Operations, Incident Response and Compliance Acceptance Project](080-postgresql-security-operations-incident-response-and-compliance-acceptance-project.md)

@@ -156,5 +156,7 @@ Use [Chapter 081 lab](../labs/081-postgresql-extensions-compatibility-and-operat
 ### Additional primary sources
 
 - [PostgreSQL 18 · pg_namespace](https://www.postgresql.org/docs/18/catalog-pg-namespace.html)
+- [PostgreSQL 18 · `installed_version`](https://www.postgresql.org/docs/18/view-pg-available-extensions.html)
+- [PostgreSQL 18 · `pending_restart`](https://www.postgresql.org/docs/18/view-pg-settings.html)
 
 [Previous · 080](080-postgresql-security-operations-incident-response-and-compliance-acceptance-project.md) · [Course index](../README.md) · [Lab 081](../labs/081-postgresql-extensions-compatibility-and-operational-lifecycle-lab.md) · [Next · 082 — PostgreSQL Version Upgrades, Compatibility Testing and Rollback Planning](082-postgresql-version-upgrades-compatibility-testing-and-rollback-planning.md)

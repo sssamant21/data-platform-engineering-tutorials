@@ -155,5 +155,6 @@ A green database health check is not sufficient to pass. Mandatory gates include
 - <https://patroni.readthedocs.io/en/latest/rest_api.html>
 - <https://patroni.readthedocs.io/en/latest/dcs_failsafe_mode.html>
 - <https://etcd.io/docs/v3.6/op-guide/failures/>
+- [PostgreSQL 18 · `clock_timestamp`](https://www.postgresql.org/docs/18/functions-datetime.html#FUNCTIONS-DATETIME-TABLE)
 
 [Previous · 071](071-postgresql-ha-automation-leader-election-and-failover-orchestration.md) · [Course index](../README.md) · [Lab 072](../labs/072-postgresql-high-availability-observability-and-failure-recovery-lab.md) · [Next · 073 — PostgreSQL Multi-Zone High Availability and Disaster Recovery Design](073-postgresql-multi-zone-high-availability-and-disaster-recovery-design.md)

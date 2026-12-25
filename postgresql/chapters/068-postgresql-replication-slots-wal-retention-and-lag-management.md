@@ -18,8 +18,8 @@ Physical slots protect WAL needed by physical standby consumers; logical slots t
 | confirmed_flush_lsn | Logical consumer acknowledged progress | Diagnose CDC lag; not a physical-slot field |
 | catalog_xmin | Catalog row horizon retained by logical slot | Monitor vacuum/catalog impact |
 | wal_status | reserved, extended, unreserved, lost | Detect slot WAL safety |
-| safe_wal_size | Bytes writable before slot risks lost state | Alert before slot becomes unusable; may be NULL |
-| inactive_since | When slot became inactive | Investigate long inactivity |
+| safe_wal_size | Bytes writable before slot risks lost state | NULL for a lost slot or unlimited retention. Check `wal_status` and `max_slot_wal_keep_size` |
+| inactive_since | For a synchronized standby slot, when synchronization last stopped. Otherwise, when the slot became inactive | Check `synced` before diagnosing a stalled consumer. An invalidated slot retains the timestamp |
 | invalidation_reason | Why a slot became invalid | Triage unusable slots |
 
 Read `invalidation_reason` first. A non-null reason means the slot is invalid. Investigate `wal_removed`, `idle_timeout`, or, for logical slots, `rows_removed` and `wal_level_insufficient`. Do not infer a cause solely from inactivity.
@@ -43,14 +43,14 @@ A physical slot created without immediate reservation may have no restart positi
 
 Setting max_slot_wal_keep_size may eventually invalidate a lagging slot if required WAL is removed. This protects disk but can force a standby rebase or logical resnapshot. Align thresholds with WAL generation rate, maximum outage and reinitialization RTO.
 
-PostgreSQL 18 also supports `idle_replication_slot_timeout`. Zero disables it. Invalidation occurs at a checkpoint after the timeout. Slots without WAL reservation and synced slots on standbys are exempt. For synced slots, inactive_since tracks synchronization interruptions. Check planned maintenance windows before enabling expiration. Monitor archiving separately because failed archiving can prevent WAL recycling even with a finite slot limit.
+PostgreSQL 18 also supports `idle_replication_slot_timeout`. Zero disables it. Invalidation occurs at a checkpoint after the timeout. Slots without WAL reservation and synced slots on standbys are exempt. Check planned maintenance windows before enabling expiration. Monitor archiving separately because failed archiving can prevent WAL recycling even with a finite slot limit.
 
 ## 4. Inspect replication slots and lag
 
 Run [Chapter 068 SQL](../labs/sql/068-slot-and-lag-inspect.sql) on the **primary** with appropriate monitoring privileges.
 
 ```sql
-SELECT slot_name,slot_type,active,active_pid,restart_lsn,
+SELECT slot_name,slot_type,active,active_pid,synced,restart_lsn,
        confirmed_flush_lsn,wal_status,safe_wal_size,inactive_since,invalidation_reason,
        CASE WHEN restart_lsn IS NOT NULL
          THEN pg_wal_lsn_diff(pg_current_wal_lsn(),restart_lsn)

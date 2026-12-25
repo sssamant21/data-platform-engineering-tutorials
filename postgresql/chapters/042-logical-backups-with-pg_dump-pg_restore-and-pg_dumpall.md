@@ -151,5 +151,7 @@ Review globals.sql privately. The password omission option leaves newly created 
 
 - [PostgreSQL 18 · pg_database_size, pg_size_pretty](https://www.postgresql.org/docs/18/functions-admin.html)
 - [PostgreSQL 18 · pg_database](https://www.postgresql.org/docs/18/catalog-pg-database.html)
+- [PostgreSQL 18 · `current_user`, `inet_server_addr`, `inet_server_port`](https://www.postgresql.org/docs/18/functions-info.html#FUNCTIONS-INFO-SESSION-TABLE)
+- [PostgreSQL 18 · `pg_basebackup`](https://www.postgresql.org/docs/18/app-pgbasebackup.html)
 
 [Previous · 041](041-postgresql-backup-architecture-and-recovery-objectives.md) · [Course index](../README.md) · [Lab 042](../labs/042-logical-backups-with-pg_dump-pg_restore-and-pg_dumpall-lab.md) · [Next · 043 — Physical Backups with pg_basebackup and Backup Manifests](043-physical-backups-with-pg_basebackup-and-backup-manifests.md)

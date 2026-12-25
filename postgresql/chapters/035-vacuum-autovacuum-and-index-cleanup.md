@@ -162,5 +162,6 @@ ORDER BY age(c.relfrozenxid) DESC LIMIT 30;
 
 - [PostgreSQL 18 · pg_namespace](https://www.postgresql.org/docs/18/catalog-pg-namespace.html)
 - [PostgreSQL 18 · pg_settings](https://www.postgresql.org/docs/18/view-pg-settings.html)
+- [PostgreSQL 18 · `current_database`](https://www.postgresql.org/docs/18/functions-info.html#FUNCTIONS-INFO-SESSION-TABLE)
 
 [Previous · 034](034-index-bloat-usage-and-lifecycle-decisions.md) · [Course index](../README.md) · [Lab 035](../labs/035-vacuum-autovacuum-and-index-cleanup-lab.md) · [Next · 036 — Autovacuum Tuning, Freeze and Wraparound Incident Response](036-autovacuum-tuning-freeze-and-wraparound-incident-response.md)

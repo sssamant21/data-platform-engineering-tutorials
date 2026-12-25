@@ -173,5 +173,8 @@ This curriculum intentionally targets PostgreSQL 18; verify minor builds and pro
 - [postgres — candidate configuration check](https://www.postgresql.org/docs/18/app-postgres.html)
 - [SET session configuration](https://www.postgresql.org/docs/18/sql-set.html)
 - [System information functions](https://www.postgresql.org/docs/18/functions-info.html)
+- [PostgreSQL 18 · `log_min_duration_statement`](https://www.postgresql.org/docs/18/runtime-config-logging.html#GUC-LOG-MIN-DURATION-STATEMENT)
+- [PostgreSQL 18 · `synchronous_commit`](https://www.postgresql.org/docs/18/runtime-config-wal.html#RUNTIME-CONFIG-WAL-SETTINGS)
+- [PostgreSQL 18 · `synchronous_standby_names`](https://www.postgresql.org/docs/18/runtime-config-replication.html#GUC-SYNCHRONOUS-STANDBY-NAMES)
 
 [Previous · 009](009-systemd-startup-shutdown-and-crash-recovery.md) · [Course index](../README.md) · [Lab 010](../labs/010-configuration-drift-and-baseline-acceptance-lab.md) · [Next · 011 — Roles, Ownership, Membership and Least Privilege](011-roles-ownership-membership-and-least-privilege.md)

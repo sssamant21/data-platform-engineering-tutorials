@@ -100,5 +100,6 @@ Require identity and path checks, successful capture, trusted transfer, manifest
 - [pg_ctl](https://www.postgresql.org/docs/18/app-pg-ctl.html)
 - [Password files](https://www.postgresql.org/docs/18/libpq-pgpass.html)
 - [Cluster information](https://www.postgresql.org/docs/18/functions-info.html)
+- [PostgreSQL 18 · `data_directory`](https://www.postgresql.org/docs/18/runtime-config-file-locations.html#GUC-DATA-DIRECTORY)
 
 [Previous · 062](062-postgresql-logical-backups-with-pg-dump-pg-restore-and-pg-dumpall.md) · [Course index](../README.md) · [Lab 063](../labs/063-postgresql-physical-backups-with-pg-basebackup-and-backup-verification-lab.md) · [Next · 064 — PostgreSQL WAL Archiving and Point-in-Time Recovery](064-postgresql-wal-archiving-and-point-in-time-recovery.md)

@@ -143,5 +143,7 @@ A PASS requires version and extension compatibility, clean preflight, tested app
 - <https://www.postgresql.org/docs/18/release-18.html>
 - <https://www.postgresql.org/docs/18/app-pgdump.html>
 - <https://www.postgresql.org/docs/18/catalog-pg-database.html>
+- [PostgreSQL 18 · `shared_preload_libraries`](https://www.postgresql.org/docs/18/runtime-config-client.html#RUNTIME-CONFIG-CLIENT-PRELOAD)
+- [PostgreSQL 18 · `PG_VERSION`](https://www.postgresql.org/docs/18/storage-file-layout.html#PGDATA-CONTENTS-TABLE)
 
 [Previous · 081](081-postgresql-extensions-compatibility-and-operational-lifecycle.md) · [Course index](../README.md) · [Lab 082](../labs/082-postgresql-version-upgrades-compatibility-testing-and-rollback-planning-lab.md) · [Next · 083 — PostgreSQL Configuration Management, Infrastructure as Code and Drift Detection](083-postgresql-configuration-management-infrastructure-as-code-and-drift-detection.md)

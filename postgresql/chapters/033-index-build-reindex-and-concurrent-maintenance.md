@@ -133,5 +133,6 @@ Acceptance evidence: baseline and final definitions, progress observations, exac
 - [PostgreSQL 18 · pg_blocking_pids, pg_get_indexdef, pg_get_userbyid](https://www.postgresql.org/docs/18/functions-info.html)
 - [PostgreSQL 18 · pg_namespace](https://www.postgresql.org/docs/18/catalog-pg-namespace.html)
 - [PostgreSQL 18 · pg_constraint](https://www.postgresql.org/docs/18/catalog-pg-constraint.html)
+- [PostgreSQL 18 · `lock_timeout`, `statement_timeout`](https://www.postgresql.org/docs/18/runtime-config-client.html#GUC-LOCK-TIMEOUT)
 
 [Previous · 032](032-composite-partial-expression-and-covering-indexes.md) · [Course index](../README.md) · [Lab 033](../labs/033-index-build-reindex-and-concurrent-maintenance-lab.md) · [Next · 034 — Index Bloat, Usage and Lifecycle Decisions](034-index-bloat-usage-and-lifecycle-decisions.md)

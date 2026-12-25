@@ -178,5 +178,6 @@ Authorship and static validation do not constitute executed acceptance. Mark lab
 - [PostgreSQL 18 connection environment variables](https://www.postgresql.org/docs/18/libpq-envars.html)
 - [PostgreSQL 18 monitoring and replication statistics](https://www.postgresql.org/docs/18/monitoring-stats.html)
 - [PostgreSQL 18 control-data functions](https://www.postgresql.org/docs/18/functions-info.html)
+- [PostgreSQL 18 · `shared_buffers`](https://www.postgresql.org/docs/18/runtime-config-resource.html#GUC-SHARED-BUFFERS)
 
 [Previous · 003](003-linux-networking-and-storage-prerequisites.md) · [Course index](../README.md) · [Lab 004](../labs/004-reproducible-postgresql-operations-lab.md) · [Next · 005 — psql, System Catalogs and Safe Administrative SQL](005-psql-system-catalogs-and-safe-administrative-sql.md)

@@ -141,5 +141,6 @@ See [Chapter 055 acceptance lab](../labs/055-postgresql-security-hardening-and-a
 ### Additional primary sources
 
 - [PostgreSQL 18 · pg_stat_ssl](https://www.postgresql.org/docs/18/monitoring-stats.html)
+- [PostgreSQL 18 · `password_encryption`](https://www.postgresql.org/docs/18/runtime-config-connection.html#GUC-PASSWORD-ENCRYPTION)
 
 [Previous · 054](054-postgresql-auditing-logging-and-security-monitoring.md) · [Course index](../README.md) · [Lab 055](../labs/055-postgresql-security-hardening-and-access-control-acceptance-lab.md) · [Next · 056 — PostgreSQL Connection Management and PgBouncer Fundamentals](056-postgresql-connection-management-and-pgbouncer-fundamentals.md)

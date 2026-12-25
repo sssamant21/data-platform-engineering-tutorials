@@ -78,7 +78,8 @@ The confl_active_logicalslot column counts canceled uses of logical slots caused
 - `max_standby_archive_delay`: delay budget for applying any one archived WAL segment. Earlier conflicts can leave little time for later queries. A value of -1 allows indefinite waits for either delay setting.
 - `hot_standby_feedback`: standby informs upstream about snapshots to reduce some cleanup conflicts, but can increase dead tuples and table bloat on the primary. It does not eliminate all conflict types.
 - `recovery_min_apply_delay`: delays transaction commit replay relative to the primary commit time. With synchronous remote_apply this can increase commit latency upstream.
-- `statement_timeout` and `idle_in_transaction_session_timeout`: can bound problematic standby queries, but require application review.
+- `statement_timeout` cancels an overlong statement, including time spent waiting for locks. The session can remain connected. In an explicit transaction, handle the error and roll back before reusing the connection.
+- `idle_in_transaction_session_timeout` terminates a session waiting for the client to send another command inside an open transaction. It does not limit an active query. Check the session state and review client reconnection behavior before changing either setting.
 
 **Tradeoff:** allowing long read queries on a standby may increase recovery lag; prioritizing replay may cancel reads. Set policies by workload and SLO.
 
@@ -131,5 +132,6 @@ Track lag by stage (LSN bytes), WAL generation and replay rates, receiver connec
 - [Monitoring statistics](https://www.postgresql.org/docs/18/monitoring-stats.html)
 - [Hot standby](https://www.postgresql.org/docs/18/hot-standby.html)
 - [Replication settings](https://www.postgresql.org/docs/18/runtime-config-replication.html)
+- [PostgreSQL 18 · `statement_timeout`, `idle_in_transaction_session_timeout`](https://www.postgresql.org/docs/18/runtime-config-client.html#GUC-STATEMENT-TIMEOUT)
 
 [Previous · 047](047-postgresql-replication-slots-wal-retention-and-failure-modes.md) · [Course index](../README.md) · [Lab 048](../labs/048-replication-lag-standby-conflicts-and-recovery-operations-lab.md) · [Next · 049 — Replication Failover, Rejoin and Timeline Recovery](049-replication-failover-rejoin-and-timeline-recovery.md)

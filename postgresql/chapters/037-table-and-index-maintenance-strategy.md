@@ -92,5 +92,6 @@ Run the [maintenance strategy lab](../labs/037-table-and-index-maintenance-strat
 
 - [PostgreSQL 18 · pg_postmaster_start_time, pg_get_indexdef](https://www.postgresql.org/docs/18/functions-info.html)
 - [PostgreSQL 18 · pg_constraint](https://www.postgresql.org/docs/18/catalog-pg-constraint.html)
+- [PostgreSQL 18 · `clock_timestamp`](https://www.postgresql.org/docs/18/functions-datetime.html#FUNCTIONS-DATETIME-TABLE)
 
 [Previous · 036](036-autovacuum-tuning-freeze-and-wraparound-incident-response.md) · [Course index](../README.md) · [Lab 037](../labs/037-table-and-index-maintenance-strategy-lab.md) · [Next · 038 — Table Partitioning Fundamentals and Operational Tradeoffs](038-table-partitioning-fundamentals-and-operational-tradeoffs.md)

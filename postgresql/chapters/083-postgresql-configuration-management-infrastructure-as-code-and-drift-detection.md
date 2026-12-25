@@ -151,5 +151,7 @@ Use [Chapter 083 lab](../labs/083-postgresql-configuration-management-infrastruc
 - <https://www.postgresql.org/docs/18/runtime-config-logging.html>
 - <https://www.postgresql.org/docs/18/runtime-config-resource.html>
 - <https://www.postgresql.org/docs/18/runtime-config-wal.html>
+- [PostgreSQL 18 · `password_encryption`](https://www.postgresql.org/docs/18/runtime-config-connection.html#GUC-PASSWORD-ENCRYPTION)
+- [PostgreSQL 18 · `statement_timeout`](https://www.postgresql.org/docs/18/runtime-config-client.html#GUC-STATEMENT-TIMEOUT)
 
 [Previous · 082](082-postgresql-version-upgrades-compatibility-testing-and-rollback-planning.md) · [Course index](../README.md) · [Lab 083](../labs/083-postgresql-configuration-management-infrastructure-as-code-and-drift-detection-lab.md) · [Next · 084 — PostgreSQL Maintenance Automation, Scheduling and Operational Runbooks](084-postgresql-maintenance-automation-scheduling-and-operational-runbooks.md)

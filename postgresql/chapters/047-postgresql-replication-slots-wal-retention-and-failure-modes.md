@@ -121,5 +121,6 @@ Track restart LSN distance by slot, active state, `inactive_since`, `wal_status`
 - [pg_replication_slots](https://www.postgresql.org/docs/18/view-pg-replication-slots.html)
 - [Replication settings](https://www.postgresql.org/docs/18/runtime-config-replication.html)
 - [Replication management functions](https://www.postgresql.org/docs/18/functions-admin.html#FUNCTIONS-REPLICATION)
+- [PostgreSQL 18 · `setting`, `unit`](https://www.postgresql.org/docs/18/view-pg-settings.html)
 
 [Previous · 046](046-backup-monitoring-restore-validation-and-recovery-automation.md) · [Course index](../README.md) · [Lab 047](../labs/047-postgresql-replication-slots-wal-retention-and-failure-modes-lab.md) · [Next · 048 — Replication Lag, Standby Conflicts and Recovery Operations](048-replication-lag-standby-conflicts-and-recovery-operations.md)

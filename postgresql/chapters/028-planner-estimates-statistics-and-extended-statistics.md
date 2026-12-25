@@ -119,5 +119,8 @@ Deliver a restricted evidence bundle with plans, summary outputs, recorded exact
 - [ALTER TABLE statistics targets and locks](https://www.postgresql.org/docs/18/sql-altertable.html)
 - [Routine vacuuming and analysis](https://www.postgresql.org/docs/18/routine-vacuuming.html)
 - [Explicit lock modes](https://www.postgresql.org/docs/18/explicit-locking.html)
+- [PostgreSQL 18 · `last_analyze`, `last_autoanalyze`, `n_mod_since_analyze`](https://www.postgresql.org/docs/18/monitoring-stats.html#PG-STAT-ALL-TABLES-VIEW)
+- [PostgreSQL 18 · `current_setting`](https://www.postgresql.org/docs/18/functions-admin.html#FUNCTIONS-ADMIN-SET-TABLE)
+- [PostgreSQL 18 · `lock_timeout`, `statement_timeout`](https://www.postgresql.org/docs/18/runtime-config-client.html#GUC-LOCK-TIMEOUT)
 
 [Previous · 027](027-explain-and-explain-analyze-safely.md) · [Course index](../README.md) · [Lab 028](../labs/028-planner-estimates-statistics-and-extended-statistics-lab.md) · [Next · 029 — CPU, Memory, I/O and Wait Event Diagnosis](029-cpu-memory-io-and-wait-event-diagnosis.md)

@@ -204,5 +204,6 @@ Complete the linked lab; execution evidence is required for verification.
 - [Cumulative statistics system](https://www.postgresql.org/docs/18/monitoring-stats.html)
 - [String functions](https://www.postgresql.org/docs/18/functions-string.html)
 - [libpq environment variables](https://www.postgresql.org/docs/18/libpq-envars.html)
+- [PostgreSQL 18 · `server_encoding`](https://www.postgresql.org/docs/18/runtime-config-preset.html#GUC-SERVER-ENCODING)
 
 [Previous · 006](006-installation-packages-and-directory-layout.md) · [Course index](../README.md) · [Lab 007](../labs/007-initialization-checksums-locale-encoding-lab.md) · [Next · 008 — Configuration Precedence, Reloads and Restarts](008-configuration-precedence-reloads-and-restarts.md)

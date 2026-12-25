@@ -146,5 +146,8 @@ Alert on backup failures, last successful backup age, manifest verification fail
 - [PostgreSQL 18 · pg_tablespace](https://www.postgresql.org/docs/18/catalog-pg-tablespace.html)
 - [PostgreSQL 18 · pg_replication_slots](https://www.postgresql.org/docs/18/view-pg-replication-slots.html)
 - [PostgreSQL 18 · pg_default, pg_global](https://www.postgresql.org/docs/18/storage-file-layout.html)
+- [PostgreSQL 18 · `archived_count`, `failed_count`, `last_archived_time`, `last_failed_time`](https://www.postgresql.org/docs/18/monitoring-stats.html#PG-STAT-ARCHIVER-VIEW)
+- [PostgreSQL 18 · `current_setting`](https://www.postgresql.org/docs/18/functions-admin.html#FUNCTIONS-ADMIN-SET-TABLE)
+- [PostgreSQL 18 · `data_directory`](https://www.postgresql.org/docs/18/runtime-config-file-locations.html#GUC-DATA-DIRECTORY)
 
 [Previous · 042](042-logical-backups-with-pg_dump-pg_restore-and-pg_dumpall.md) · [Course index](../README.md) · [Lab 043](../labs/043-physical-backups-with-pg_basebackup-and-backup-manifests-lab.md) · [Next · 044 — WAL Archiving, Restore Commands and PITR Foundations](044-wal-archiving-restore-commands-and-pitr-foundations.md)

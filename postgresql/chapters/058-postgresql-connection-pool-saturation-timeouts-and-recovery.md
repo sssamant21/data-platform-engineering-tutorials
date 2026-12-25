@@ -148,5 +148,6 @@ The [Chapter 058 lab](../labs/058-postgresql-connection-pool-saturation-timeouts
 ### Additional primary sources
 
 - [PostgreSQL 18 · pg_stat_statements](https://www.postgresql.org/docs/18/pgstatstatements.html)
+- [PostgreSQL 18 · `clock_timestamp`](https://www.postgresql.org/docs/18/functions-datetime.html#FUNCTIONS-DATETIME-TABLE)
 
 [Previous · 057](057-pgbouncer-pooling-modes-sizing-and-transaction-compatibility.md) · [Course index](../README.md) · [Lab 058](../labs/058-postgresql-connection-pool-saturation-timeouts-and-recovery-lab.md) · [Next · 059 — PostgreSQL Connection Pool Monitoring, Capacity and Alerting](059-postgresql-connection-pool-monitoring-capacity-and-alerting.md)

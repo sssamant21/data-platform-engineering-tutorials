@@ -112,5 +112,6 @@ Use the [lab runbook](../labs/066-postgresql-backup-and-disaster-recovery-accept
 - [WAL and recovery controls](https://www.postgresql.org/docs/18/functions-admin.html)
 - [System identity](https://www.postgresql.org/docs/18/functions-info.html)
 - [Failover and fencing](https://www.postgresql.org/docs/18/warm-standby-failover.html)
+- [PostgreSQL 18 · `last_archived_time`](https://www.postgresql.org/docs/18/monitoring-stats.html#PG-STAT-ARCHIVER-VIEW)
 
 [Previous · 065](065-postgresql-backup-retention-automation-and-restore-testing.md) · [Course index](../README.md) · [Lab 066](../labs/066-postgresql-backup-and-disaster-recovery-acceptance-lab.md) · [Next · 067 — PostgreSQL Streaming Replication and High Availability Architecture](067-postgresql-streaming-replication-and-high-availability-architecture.md)
