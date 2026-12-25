@@ -86,7 +86,7 @@ Parts 17–19 are alternative cloud tracks for the final project. Choose one or 
 | 015 | [Install the Strimzi Cluster Operator](015-install-the-strimzi-cluster-operator.md) | Verify watched namespaces, CRDs and reconciliation events. |
 | 016 | [Bootstrap a KRaft cluster](016-bootstrap-a-kraft-cluster.md) | Deploy node pools and inspect controller, broker, Service and PVC status. |
 | 017 | [Create a topic and exchange keyed events](017-create-a-topic-and-exchange-keyed-events.md) | Read two synthetic orders and capture their partition and offset. |
-| 018 | **Rebuild the lab from a clean environment** | Repeat the smoke test and inventory all resources before cleanup. |
+| 018 | **[Rebuild the lab from a clean environment](018-rebuild-the-lab-from-a-clean-environment.md)** | Repeat the smoke test and inventory all resources before cleanup. |
 
 [Course map](#course-map)
 

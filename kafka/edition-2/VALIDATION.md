@@ -21,7 +21,8 @@
 | [015](015-install-the-strimzi-cluster-operator.md) | Written | Strimzi 1.0.1 and Kubernetes references reviewed | 13 simulated cases passed | Pending |
 | [016](016-bootstrap-a-kraft-cluster.md) | Written | Tagged CRDs and official references checked | Two schemas and 18 simulated cases passed | Pending |
 | [017](017-create-a-topic-and-exchange-keyed-events.md) | Written | Tagged Kafka CLI and Strimzi schema checked | 20 simulated cases passed | Pending |
-| 018–120 | Planned | Pending | Pending | Pending |
+| [018](018-rebuild-the-lab-from-a-clean-environment.md) | Written | Lifecycle, identity, storage and ordering reviewed | 9 simulated inventory cases and 20 event regression cases passed | Pending |
+| 019–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -133,4 +134,11 @@
 - Twenty simulated scenarios covered three valid interleavings, plan mode, incorrect order, repeated, missing and altered records, prerequisite and wait failures, unsuccessful CLI calls, nonempty input and extra appends. Verified cleanup requests for successfully created test Pods.
 - No live Kubernetes API admission, image pull, topic reconciliation, Kafka message exchange, Windows execution or real cleanup was tested. The generated KafkaTopic is retained for Chapter 018.
 
-Next planned lesson — 018, Rebuild the lab from a clean environment.
+## 018 · December 25, 2026
+
+- Reviewed the two-run assessment against the preceding lab scripts and linked kind, Kubernetes and Kafka documentation. The six Part 03 chapters are now drafted.
+- Checked Bash syntax for six scripts and ten lesson examples. Parsed both KRaft manifest documents and verified the pinned file digest. The six lesson blocks total 90 minutes.
+- Passed nine simulated inventory tests and reran the 20 simulated Chapter 017 event scenarios. The inventory helper is read-only. It cannot establish ownership or identify every external dependency.
+- Live Docker, kind, Strimzi and Kafka execution, teardown, clean rebuild, Windows testing and independent review remain pending.
+
+Next planned lesson — 019, Topic design and partition growth.

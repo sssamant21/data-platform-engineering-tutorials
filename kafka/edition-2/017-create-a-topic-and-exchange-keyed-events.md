@@ -150,4 +150,4 @@ A KafkaTopic with Ready=True confirms topic reconciliation. The keyed records pr
 
 The record output is illustrative. Live broker delivery and Pod cleanup remain unverified.
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 018, Rebuild the lab from a clean environment
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 018, Rebuild the lab from a clean environment](018-rebuild-the-lab-from-a-clean-environment.md)
