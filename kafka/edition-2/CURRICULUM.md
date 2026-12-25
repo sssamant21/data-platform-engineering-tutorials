@@ -2,7 +2,7 @@
 
 [Master contents](MASTER-TOC.md) · [Source mapping](MIGRATION.md) · [Existing course](../README.md)
 
-**Design draft** · December 24, 2026 · No Edition 2 lessons written or labs executed yet.
+**Design draft** · December 24, 2026 · See the [validation tracker](VALIDATION.md) for chapter progress and execution evidence.
 
 ## The central problem
 
