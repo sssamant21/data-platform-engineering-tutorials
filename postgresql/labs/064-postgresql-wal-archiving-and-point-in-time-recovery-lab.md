@@ -88,6 +88,8 @@ Wait within the predeclared archive deadline. Retrieve the full required range, 
 
 Block outbound connections and production storage access. Transfer the preserved base to a new working directory and repeat full verification using the protected manifest digest before changing files. Mount the matching archive read-only at /mnt/ch064/archive. Verify all paths, copied includes, postgresql.auto.conf, preload libraries, service hooks, TLS, HBA and external jobs. Remove upstream routing from the clone configuration. Keep backup_label and bundled WAL intact.
 
+Test retrieval as the recovery service account. With a mode-0400 source, plain `cp` can create a read-only destination and PostgreSQL can fail to open `pg_wal/RECOVERYXLOG`. For these uncompressed local files, Linux `install -m 600` sets permissions on the working copy. Confirm the tool is available to the service and a missing file returns a nonzero status. Keep the archive read-only.
+
 Use the following template on the working copy only. Replace both placeholders from this run. Use the exact UTC value including fractional seconds and numeric offset. The timeline value is decimal. Remove conflicting target settings and verify effective settings after configuration overrides.
 
 ~~~conf
@@ -97,7 +99,7 @@ archive_mode = off
 archive_command = ''
 archive_library = ''
 hot_standby = on
-restore_command = 'cp -- "/mnt/ch064/archive/%f" "%p"'
+restore_command = 'install -m 600 -- "/mnt/ch064/archive/%f" "%p"'
 recovery_target_time = '<TARGET_UTC>'
 recovery_target_timeline = '<DECIMAL_TIMELINE>'
 recovery_target_inclusive = false

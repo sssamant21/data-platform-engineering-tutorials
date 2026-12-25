@@ -6,7 +6,7 @@ from uuid import UUID
 
 
 def read_rows(stream, columns):
-    rows = csv.reader(stream)
+    rows = csv.reader(stream, strict=True)
     if next(rows, None) != columns:
         raise ValueError(f"Expected columns {columns}")
     seen = set()
@@ -37,7 +37,14 @@ def compare(ledger, recovered):
 
 
 if __name__ == "__main__":
-    with open(sys.argv[1], newline="") as ledger, open(sys.argv[2], newline="") as rows:
-        result = compare(ledger, rows)
+    if len(sys.argv) != 3:
+        sys.exit("Usage: reconcile_070.py ledger.csv recovered.csv")
+    try:
+        with open(sys.argv[1], newline="", encoding="utf-8-sig") as ledger, \
+             open(sys.argv[2], newline="", encoding="utf-8-sig") as rows:
+            result = compare(ledger, rows)
+    except (OSError, ValueError, csv.Error) as exc:
+        print(f"Invalid reconciliation input: {exc}", file=sys.stderr)
+        sys.exit(2)
     print(json.dumps(result, indent=2))
     sys.exit(1 if any(result.values()) else 0)

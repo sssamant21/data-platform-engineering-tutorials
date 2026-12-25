@@ -22,6 +22,8 @@ pg_basebackup -d "host=$PRIMARY_IP port=5432 user=repl_lab sslmode=verify-full a
 
 Run as the standby service owner. Verify that primary_conninfo uses the literal primary IP and application_name=standby067. Review copied port, listen addresses, archive commands, TLS paths and access rules before startup. The -R option writes standby.signal and primary_conninfo into the backup; inspect those values and secure any generated credentials. Start the standby on its own lab port after reviewing config and filesystem ownership.
 
+The temporary backup slot does not retain WAL for the standby after the backup ends. If startup is delayed, check for recycled segments before relying on streaming. In this lab, an error reporting that the requested segment was removed requires a verified archive covering the missing range on the correct timeline, or a new base backup. Keep any archive-assisted catch-up separate from this streaming-only trial. For a clean rerun, use a fresh base backup with archive recovery disabled and verify the receiver is streaming before submitting another marker. Read-only availability alone cannot establish catch-up.
+
 ## 4. Verify streaming
 
 On the primary:
