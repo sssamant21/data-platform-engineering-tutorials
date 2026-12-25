@@ -146,4 +146,4 @@ If the overall start has already advanced beyond 167, investigate retention and 
 - [Apache Kafka 4.1 · Local and overall retention settings](https://kafka.apache.org/41/configuration/topic-configs/)
 - [Apache Kafka 4.1 · Consumer fetch limits](https://kafka.apache.org/41/configuration/consumer-configs/)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 024, Investigate missing history
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 024, Investigate missing history](024-investigate-missing-history.md)

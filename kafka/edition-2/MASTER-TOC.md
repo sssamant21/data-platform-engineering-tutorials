@@ -101,7 +101,7 @@ Parts 17–19 are alternative cloud tracks for the final project. Choose one or 
 | 021 | [Log segments, indexes and retention](021-log-segments-indexes-and-retention.md) | Explain why a record can outlive its configured retention interval. |
 | 022 | [Compaction, tombstones and state reconstruction](022-compaction-tombstones-and-state-reconstruction.md) | Rebuild a customer view from a compacted log example. |
 | 023 | [Tiered storage and remote reads](023-tiered-storage-and-remote-reads.md) | Trace local and remote segment lifecycles and check implementation support. |
-| 024 | **Investigate missing history** | Use segment evidence to distinguish deletion, compaction and an offset error. |
+| 024 | **[Investigate missing history](024-investigate-missing-history.md)** | Use segment evidence to distinguish deletion, compaction and an offset error. |
 
 [Course map](#course-map)
 
