@@ -170,4 +170,4 @@ Aim for **8/10**. Rework any decision that bypasses the conflict or authorizes a
 - [Apache Kafka 4.1 · Consumer positions and committed offsets](https://kafka.apache.org/41/javadoc/org/apache/kafka/clients/consumer/KafkaConsumer.html)
 - [SQLite · Unique constraints and conflict handling](https://www.sqlite.org/lang_upsert.html)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 031, Controller roles and quorum membership
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 031, Controller roles and quorum membership](031-controller-roles-and-quorum-membership.md)

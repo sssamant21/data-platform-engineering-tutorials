@@ -34,7 +34,8 @@
 | [028](028-group-coordination-and-rebalancing.md) | Written | Kafka 4.1 group protocols, callbacks and CLI reviewed | 24 simulated handoff cases and eight Python CLI calls passed | Pending |
 | [029](029-transactions-and-external-side-effects.md) | Written | Kafka 4.1 transaction API, visibility and recovery reviewed | 128 SQLite checkpoints across 32 sequences passed | Pending |
 | [030](030-replay-a-failed-payment-workflow.md) | Written | Kafka recovery and SQLite duplicate handling reviewed | 13 offline command cases passed | Pending |
-| 031–120 | Planned | Pending | Pending | Pending |
+| [031](031-controller-roles-and-quorum-membership.md) | Written | Kafka 4.1 KRaft roles, membership and discovery reviewed | 1,032 offline voter scenarios passed | Pending |
+| 032–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -225,4 +226,10 @@
 - On Linux, ran four normal stop points, four conflict scenarios, three invalid stop arguments and both default examples. Compared the full sample outputs and checked the final ledger by ID, amount and checkpoint. The controlled worker exits use real Python subprocesses and temporary SQLite files.
 - Kafka records and checkpoints are simulated. Live Kafka rebalances, abrupt failure during a write, concurrent workers, real provider integration, Windows testing and independent review remain pending.
 
-Next planned lesson — 031, Controller roles and quorum membership.
+## 031 · December 25, 2026
+
+- Reviewed Kafka 4.1 process roles, static and dynamic voter membership, controller discovery and runtime status fields. The ticket and node inventory are synthetic.
+- Tested 1,032 offline voter scenarios for one through five voters on Linux. Verified five printed cases, invalid inputs and the two inspection command argument lists using local stand-ins.
+- Live Kafka CLI execution, voter connectivity, controller failover, Windows testing and independent review remain pending.
+
+Next planned lesson — 032, Metadata records, snapshots and epochs.

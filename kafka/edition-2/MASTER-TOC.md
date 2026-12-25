@@ -126,7 +126,7 @@ Parts 17–19 are alternative cloud tracks for the final project. Choose one or 
 
 | Chapter | Lesson | What you will demonstrate |
 |---|---|---|
-| 031 | Controller roles and quorum membership | Map node IDs to voters and identify the active controller. |
+| 031 | [Controller roles and quorum membership](031-controller-roles-and-quorum-membership.md) | Map node IDs to voters and identify the active controller. |
 | 032 | Metadata records, snapshots and epochs | Explain how a recovering controller catches up. |
 | 033 | Quorum elections and majority loss | Predict which operations can continue during a controller outage. |
 | 034 | Inspect quorum health | Interpret leader epoch, voter status and replication lag from CLI output. |
