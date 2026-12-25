@@ -169,4 +169,4 @@ The Linux worksheet passed 16 write cases, 64 topic-and-group combinations and s
 - [Strimzi 1.0.1 · Simple authorization and StandardAuthorizer](https://strimzi.io/docs/operators/1.0.1/deploying)
 - [Strimzi 1.0.1 · KafkaUser ACL rule schema](https://strimzi.io/docs/operators/1.0.1/configuring)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 047, Privacy, retention and audit evidence
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 047, Privacy, retention and audit evidence](047-privacy-retention-and-audit-evidence.md)

@@ -160,7 +160,7 @@ Parts 17–19 are alternative cloud tracks for the final project. Choose one or 
 | 044 | [TLS trust, identity and certificate rotation](044-tls-trust-identity-and-certificate-rotation.md) | Verify a certificate chain and plan a staged trust rollover. |
 | 045 | [SASL, SCRAM and OAuth](045-sasl-scram-and-oauth.md) | Select an identity mechanism and document credential ownership. |
 | 046 | [ACLs and tenant isolation](046-acls-and-tenant-isolation.md) | Demonstrate an allowed write and a denied cross-tenant read. |
-| 047 | Privacy, retention and audit evidence | Map sensitive fields to access, disposal and evidence requirements. |
+| 047 | [Privacy, retention and audit evidence](047-privacy-retention-and-audit-evidence.md) | Map sensitive fields to access, disposal and evidence requirements. |
 | 048 | **Rotate a client identity** | Prove client continuity and revocation of the retired identity in isolation. |
 
 [Course map](#course-map)

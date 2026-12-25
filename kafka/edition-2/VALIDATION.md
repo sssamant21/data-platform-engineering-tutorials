@@ -50,7 +50,8 @@
 | [044](044-tls-trust-identity-and-certificate-rotation.md) | Written | Kafka TLS, Strimzi CAs and OpenSSL verification reviewed | Nine local TLS cases and two purpose checks passed | Pending |
 | [045](045-sasl-scram-and-oauth.md) | Written | Kafka SASL, Strimzi authentication and RFC 6750 reviewed | 540 timing cases and nine invalid inputs passed | Pending |
 | [046](046-acls-and-tenant-isolation.md) | Written | Kafka ACLs, operation implications and Strimzi simple authorization reviewed | 86 model checks and wildcard regression passed | Pending |
-| 047–120 | Planned | Pending | Pending | Pending |
+| [047](047-privacy-retention-and-audit-evidence.md) | Written | Kafka retention, compaction, Connect errors and OWASP logging reviewed | 240 field combinations and 12 register scenarios passed | Pending |
+| 048–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -333,4 +334,10 @@
 - Verified 16 write cases, 64 topic-and-group combinations and six wildcard, prefix and deny cases on Linux. Adding the wildcard to the local model triggered the expected failure.
 - Checked Bash syntax and parsed the YAML fragment. Live broker authorization, cross-tenant delivery tests, Strimzi reconciliation, Windows execution and independent review remain pending.
 
-Next planned lesson — 047, Privacy, retention and audit evidence.
+## 047 · December 25, 2026
+
+- Reviewed field minimization, disposal scope, segment timing, DLQ and log exposure. The five-copy register uses fictional evidence references.
+- Checked 240 field combinations and 12 Linux CLI scenarios covering the supplied register, five missing rows, five invalid files and one complete register.
+- Live access review, broker and downstream disposal, backup restore, Windows execution and independent review remain pending.
+
+Next planned lesson — 048, Rotate a client identity.
