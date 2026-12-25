@@ -71,7 +71,7 @@ Parts 17–19 are alternative cloud tracks for the final project. Choose one or 
 | 009 | [Keys and partition selection](009-keys-and-partition-selection.md) | Predict which records must share a partition for a given ordering requirement. |
 | 010 | [Partition leaders, followers and replication](010-partition-leaders-followers-and-replication.md) | Trace a write through three replicas. |
 | 011 | [Consumer groups and independent replay](011-consumer-groups-and-independent-replay.md) | Assign six partitions to four consumers and explain idle capacity after scaling. |
-| 012 | **Read a Kafka metadata snapshot** | Use supplied metadata to identify leaders, replicas, groups and a failure risk. |
+| 012 | **[Read a Kafka metadata snapshot](012-read-a-kafka-metadata-snapshot.md)** | Use supplied metadata to identify leaders, replicas, groups and a failure risk. |
 
 [Course map](#course-map)
 

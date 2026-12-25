@@ -15,7 +15,8 @@
 | [009](009-keys-and-partition-selection.md) | Written | Six sources checked | Java and Python routing checks passed | Pending |
 | [010](010-partition-leaders-followers-and-replication.md) | Written | Five sources checked | Offline replication checks passed | Pending |
 | [011](011-consumer-groups-and-independent-replay.md) | Written | Four sources checked | Offline group and replay checks passed | Pending |
-| 012–120 | Planned | Pending | Pending | Pending |
+| [012](012-read-a-kafka-metadata-snapshot.md) | Written | Five sources checked | Offline assessment checks passed | Pending |
+| 013–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -88,4 +89,11 @@
 - Python 3.12.16 reproduced the printed output and passed ten embedded assertions. Checked the five scaling rows, six partition snapshots and worked answers. Across 600 combinations of 1–30 partitions and 1–20 readers, the single-topic model assigned each partition once, balanced counts within one and produced the expected idle count.
 - This is an offline model with consecutive visible offsets. Live coordinator behavior, replay load, Windows execution and independent review remain unverified.
 
-Next planned lesson — 012, Read a Kafka metadata snapshot.
+## 012 · December 24, 2026
+
+- Reviewed leader routing, ISR requirements, group reports, saved positions and monitoring against five Kafka 4.1 references.
+- Parsed the synthetic tables and verified the key destination, remaining ISR sets, leader change, lag by partition, totals of 34 and 5 positions, and 30-record replay interval. Checked the 90-minute schedule and ten-point rubric.
+- Re-ran all 50 embedded Python checks in Chapters 007–011 and compared their output with the published examples in the draft. Checked relative navigation across Part 02.
+- Part 02 has six drafts. No live broker maintenance, Kubernetes deployment, Windows execution or independent acceptance was performed for this assessment.
+
+Next planned lesson — 013, Build a disposable Kubernetes workspace.

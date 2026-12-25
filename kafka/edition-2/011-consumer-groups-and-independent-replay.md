@@ -219,4 +219,4 @@ A date-based report needs an additional check for late-arriving events. A fixed 
 - [Apache Kafka 4.1 · Group IDs, heartbeat behavior and offset reset policy](https://kafka.apache.org/41/configuration/consumer-configs/)
 - [Apache Kafka 4.1 · Inspecting group membership, assignments and offsets](https://kafka.apache.org/41/operations/basic-kafka-operations/)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 012, Read a Kafka metadata snapshot
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 012, Read a Kafka metadata snapshot](012-read-a-kafka-metadata-snapshot.md)
