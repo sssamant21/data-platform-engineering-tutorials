@@ -52,7 +52,8 @@
 | [046](046-acls-and-tenant-isolation.md) | Written | Kafka ACLs, operation implications and Strimzi simple authorization reviewed | 86 model checks and wildcard regression passed | Pending |
 | [047](047-privacy-retention-and-audit-evidence.md) | Written | Kafka retention, compaction, Connect errors and OWASP logging reviewed | 240 field combinations and 12 register scenarios passed | Pending |
 | [048](048-rotate-a-client-identity.md) | Written | Kafka SCRAM, reauthentication, ACL matching and Strimzi user management reviewed | 87 ledger cases and 81 scenario combinations passed | Pending |
-| 049–120 | Planned | Pending | Pending | Pending |
+| [049](049-workload-profiles-and-benchmark-design.md) | Written | Kafka producer settings, monitoring, ISR and sampling reviewed | 500 percentile, 100 payload, three threshold and seven invalid cases passed | Pending |
+| 050–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -347,4 +348,10 @@
 - Linux checks covered two valid ledger orders, 85 invalid ledgers, 81 outcome combinations and both documented fault exercises.
 - Live delivery, authentication failures, session inventory, Strimzi reconciliation, Windows execution and independent review remain pending.
 
-Next planned lesson — 049, Workload profiles and benchmark design.
+## 049 · December 25, 2026
+
+- Verified the synthetic benchmark schedule, weighted payload totals and phase-versus-pooled percentile example. Checked worksheet output against the lesson.
+- Linux tests passed for 500 percentile samples, 100 block counts for the specified payload mix, three threshold cases and seven invalid inputs.
+- Live throughput, scheduling accuracy, delivery reconciliation, Windows execution and independent review remain pending.
+
+Next planned lesson — 050, Producer batching and compression.

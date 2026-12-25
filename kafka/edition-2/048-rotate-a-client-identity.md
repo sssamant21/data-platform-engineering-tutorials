@@ -139,4 +139,4 @@ The worksheet uses simulated observations. Linux tests covered 85 invalid ledger
 - [Kafka 4.1 · Listing matching ACLs](https://kafka.apache.org/41/security/authorization-and-acls/)
 - [Strimzi 1.0.1 · User Operator and managed identities](https://strimzi.io/docs/operators/1.0.1/deploying)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 049, Workload profiles and benchmark design
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 049, Workload profiles and benchmark design](049-workload-profiles-and-benchmark-design.md)
