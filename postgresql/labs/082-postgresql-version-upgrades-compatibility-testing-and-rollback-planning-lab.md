@@ -1,6 +1,6 @@
 # Chapter 082 — Version Upgrades, Compatibility Testing and Rollback Planning Lab
 
-**PostgreSQL 17 to 18 · Linux · Copy mode · Runtime pending**
+**PostgreSQL 17 to 18 · Linux · Copy mode · [Partial test results](../REVIEW-081-090.md) · Acceptance pending**
 
 ## 1. Isolate the rehearsal
 

@@ -1,6 +1,6 @@
 # Chapter 083 — Configuration Management, IaC and Drift Detection Lab
 
-**PostgreSQL 18 · Disposable environment · Runtime pending**
+**PostgreSQL 18 · Disposable environment · [Partial test results](../REVIEW-081-090.md) · Acceptance pending**
 
 ## 1. Define the scope
 

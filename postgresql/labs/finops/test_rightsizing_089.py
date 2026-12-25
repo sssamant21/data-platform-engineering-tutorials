@@ -27,6 +27,15 @@ class Economics(unittest.TestCase):
         buf.seek(0)
         return compare(buf)["smaller_compute"]
 
+    def test_unclosed_final_quote(self):
+        buf = io.StringIO()
+        writer = csv.DictWriter(buf, fieldnames=self.rows[0].keys())
+        writer.writeheader()
+        writer.writerows(self.rows)
+        truncated = buf.getvalue().rstrip("\r\n") + '"3'
+        with self.assertRaises(csv.Error):
+            compare(io.StringIO(truncated))
+
     def test_net(self):
         self.assertEqual(self.model(), (900, 100, 900, 3, 450))
 

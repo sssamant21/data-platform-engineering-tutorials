@@ -1,6 +1,6 @@
 # Chapter 089 — PostgreSQL Cloud Cost Governance, Rightsizing and FinOps Acceptance Project
 
-**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** Authored; runtime validation pending
+**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** [Partial test results](../REVIEW-081-090.md) · Acceptance pending
 
 ## 1. Mission
 
@@ -128,9 +128,11 @@ Keep the original forecast. Compare the actual bill with the estimated cost of t
 
 ## 10. Lab and acceptance
 
+Reject incomplete CSV exports, including unterminated quoted fields. Reconcile the source period and row counts with the billing export before using any calculated savings. A syntactically valid file can still omit charges.
+
 Use [089 FinOps capstone lab](../labs/089-postgresql-cloud-cost-governance-rightsizing-and-finops-acceptance-project-lab.md), [read-only SQL](../labs/sql/089-finops-capacity-preflight.sql), [scenario model](../labs/finops/089-rightsizing-scenario-model.csv), [acceptance scorecard](../labs/acceptance/089-finops-acceptance-scorecard.csv), and [decision memo template](../labs/acceptance/089-finops-decision-memo.md).
 
-**PASS requires:** documented billing inputs, reproducible scenario calculations, peak-load validation, HA/DR acceptance, storage/WAL headroom, approved change/rollback, independent signoff and post-billing savings verification. Runtime validation pending.
+**PASS requires:** documented billing inputs, reproducible scenario calculations, peak-load validation, HA/DR acceptance, storage/WAL headroom, approved change/rollback, independent signoff and post-billing savings verification. Full lab acceptance remains pending.
 
 ### Decision sequence
 

@@ -1,6 +1,6 @@
 # Chapter 087 — PostgreSQL Workload Forecasting, Performance Baselines and Capacity Stress Testing
 
-**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** Authored; runtime validation pending
+**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** [Partial test results](../REVIEW-081-090.md) · Acceptance pending
 
 ## 1. Mission
 
@@ -117,7 +117,7 @@ Compare baseline and candidate configurations at the **same workload**, dataset 
 
 Use [Chapter 087 lab](../labs/087-postgresql-workload-forecasting-performance-baselines-and-capacity-stress-testing-lab.md), [metrics inspection SQL](../labs/sql/087-workload-baseline-inspect.sql), [load test plan](../labs/performance/087-load-test-plan.csv), and [acceptance scorecard](../labs/acceptance/087-workload-capacity-scorecard.csv).
 
-**PASS requires:** representative workload and dataset, repeatable runs, timestamped database/host metrics, measured latency/error/throughput, documented saturation evidence or explicit tested lower bound, safe abort/recovery and approved capacity headroom. Runtime validation pending.
+**PASS requires:** representative workload and dataset, repeatable runs, timestamped database/host metrics, measured latency/error/throughput, documented saturation evidence or explicit tested lower bound, safe abort/recovery and approved capacity headroom. Full lab acceptance remains pending.
 
 ## References
 

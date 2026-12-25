@@ -1,6 +1,6 @@
 # Chapter 086 — PostgreSQL Capacity Forecasting, Cost Optimization and FinOps
 
-**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** Authored; runtime validation pending
+**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** [Partial test results](../REVIEW-081-090.md) · Acceptance pending
 
 ## 1. Mission
 
@@ -146,7 +146,7 @@ For a steady monthly baseline of $1,000 and a proposed $900 with $300 in migrati
 
 Use [Chapter 086 lab](../labs/086-postgresql-capacity-forecasting-cost-optimization-and-finops-lab.md), [inspection SQL](../labs/sql/086-capacity-inspect.sql), [cost model](../labs/finops/086-capacity-cost-model.csv), and [capacity acceptance scorecard](../labs/acceptance/086-capacity-finops-scorecard.csv).
 
-**PASS requires:** timestamped multi-window measurements, defensible low/base/high forecasts, verified billing assumptions, HA/DR headroom, approved SLO/RPO/RTO gates, scenario economics and a safe rollout/rollback plan. Runtime validation pending.
+**PASS requires:** timestamped multi-window measurements, defensible low/base/high forecasts, verified billing assumptions, HA/DR headroom, approved SLO/RPO/RTO gates, scenario economics and a safe rollout/rollback plan. Full lab acceptance remains pending.
 
 ## References
 

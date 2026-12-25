@@ -1,6 +1,6 @@
 # Chapter 084 — Maintenance Automation, Scheduling and Operational Runbooks Lab
 
-**PostgreSQL 18 · Disposable database only · Runtime pending**
+**PostgreSQL 18 · Disposable database only · [Partial test results](../REVIEW-081-090.md) · Acceptance pending**
 
 ## 1. Prerequisites and safeguards
 
@@ -76,6 +76,6 @@ Rehearse the [chapter schedule](../chapters/084-postgresql-maintenance-automatio
 
 Complete the [scorecard](acceptance/084-maintenance-automation-scorecard.csv) with UTC times, redacted logs, counters, exit status and health evidence. Leave distributed coordination, HA and scheduler claims unverified until separately exercised.
 
-**Runtime pending.**
+**Full lab acceptance pending.**
 
 [Return to Chapter 084](../chapters/084-postgresql-maintenance-automation-scheduling-and-operational-runbooks.md) · [Course index](../README.md)
