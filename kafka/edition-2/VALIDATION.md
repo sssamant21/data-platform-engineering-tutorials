@@ -37,7 +37,8 @@
 | [031](031-controller-roles-and-quorum-membership.md) | Written | Kafka 4.1 KRaft roles, membership and discovery reviewed | 1,032 offline voter scenarios passed | Pending |
 | [032](032-metadata-records-snapshots-and-epochs.md) | Written | Kafka 4.1 snapshot operations, KIP-630 and KIP-595 reviewed | Six replay boundaries and 60 fault placements passed | Pending |
 | [033](033-quorum-elections-and-majority-loss.md) | Written | Kafka 4.1 quorum rules, KIP-595 and outage behavior reviewed | 5,312 offline connectivity cases passed | Pending |
-| 034–120 | Planned | Pending | Pending | Pending |
+| [034](034-inspect-quorum-health.md) | Written | Kafka 4.1 quorum commands, replica timestamps and metrics reviewed | 441 lag comparisons and ten rejected samples checked | Pending |
+| 035–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -246,4 +247,10 @@
 - Tested 5,312 labeled connectivity scenarios for three and five voters on Linux, plus six malformed inputs. Verified the displayed output and compared one surviving voter with three isolated voters.
 - The worksheet assumes symmetric connectivity groups. Live elections, network faults, ISR changes, actual broker traffic, Windows testing and independent review remain pending.
 
-Next planned lesson — 034, Inspect quorum health.
+## 034 · December 25, 2026
+
+- Reviewed Kafka 4.1 status and replication inspection, replica timestamps and controller monitoring. Samples are synthetic and normalized.
+- Verified 441 lag comparisons, ten rejected samples, all four worksheet commands and the printed output on Linux. Tested Bash syntax, missing inputs and the argument lists for both describe commands with a local stand-in.
+- Live quorum inspection, monitoring correlation, controller recovery, Windows testing and independent review remain pending.
+
+Next planned lesson — 035, Controller maintenance and membership changes.

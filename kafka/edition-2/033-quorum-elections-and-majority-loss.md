@@ -136,4 +136,4 @@ If a majority of the original metadata stores may be permanently lost, preserve 
 - [Confluent Platform · Operational behavior during KRaft quorum loss](https://docs.confluent.io/platform/current/kafka-metadata/kraft.html)
 - [Apache Kafka 4.1 · Minimum ISR and acknowledgement conditions](https://kafka.apache.org/41/configuration/topic-configs/)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 034, Inspect quorum health
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 034, Inspect quorum health](034-inspect-quorum-health.md)
