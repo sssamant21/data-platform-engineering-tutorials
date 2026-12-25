@@ -3,7 +3,7 @@ from measure_093 import measure, START, ACCEPTED, CHECKPOINTS
 
 
 def sample(ids="AC", end=ACCEPTED, rows=CHECKPOINTS, complete=True):
-    return measure(START, end, rows, set(ids), complete=complete)
+    return measure(START, end, rows, list(ids), complete=complete)
 
 
 class DrillTests(unittest.TestCase):
@@ -34,6 +34,18 @@ class DrillTests(unittest.TestCase):
 
     def test_duplicate(self):
         self.assertRaises(ValueError, sample, rows=CHECKPOINTS + [("A", START)])
+
+    def test_duplicate_recovered(self):
+        self.assertRaises(ValueError, sample, "AABC")
+
+    def test_one_pass_export(self):
+        result = measure(START, ACCEPTED, CHECKPOINTS, iter(["C", "A"]), complete=True)
+        self.assertEqual(result, sample("AC"))
+        with self.assertRaises(ValueError):
+            measure(START, ACCEPTED, CHECKPOINTS, iter(["X", "A", "B", "C"]), complete=True)
+
+    def test_raw_string_is_not_an_export(self):
+        self.assertRaises(ValueError, measure, START, ACCEPTED, CHECKPOINTS, "ABC", complete=True)
 
     def test_unknown_id(self):
         self.assertRaises(ValueError, sample, ids="AX")

@@ -13,7 +13,7 @@ SELECT current_database() AS database_name,current_setting('server_version') AS 
  CASE WHEN pg_is_in_recovery() THEN pg_last_wal_receive_lsn() END AS streamed_receive,
  CASE WHEN pg_is_in_recovery() THEN pg_last_wal_replay_lsn() END AS replay_lsn,
  CASE WHEN pg_is_in_recovery() THEN pg_get_wal_replay_pause_state() END AS pause_state;
-SELECT application_name,state,sync_state,sent_lsn,write_lsn,
+SELECT pid,application_name,client_addr,reply_time,state,sync_state,sent_lsn,write_lsn,
  flush_lsn,replay_lsn,write_lag,flush_lag,replay_lag
 FROM pg_stat_replication;
 SELECT status,receive_start_tli,received_tli,last_msg_receipt_time,slot_name,receive_start_lsn,

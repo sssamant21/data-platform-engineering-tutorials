@@ -10,7 +10,7 @@ Prepare two isolated PostgreSQL 18 instances with physical streaming replication
 
 Run [091 preflight SQL](../labs/sql/091-failover-fencing-preflight.sql) on each node. Capture role, server identity, replication positions, slots, archive health, configuration and UTC time. Record test transaction IDs on the current writer and verify their visibility on the standby.
 
-Match each endpoint to controller inventory and record system identifier, timeline history, resource identity and observation time. The receiver timeline identifies streamed WAL, not the complete ancestry. A missing receiver row can indicate disconnection. Recheck any role transition in a new sample. Never use the read-only inspection transaction as a write probe.
+Match each endpoint to controller inventory and record system identifier, timeline history, resource identity and observation time. The receiver timeline identifies streamed WAL, not the complete ancestry. Match the sender PID, peer address and application name to the intended standby. Check reply_time against the observation window and clock uncertainty. Stale feedback cannot establish current durability. A missing receiver row can indicate disconnection. Recheck any role transition in a new sample. Never use the read-only inspection transaction as a write probe.
 
 For a disposable physical pair only, create this fixture once on the verified original writer using a restricted lab owner. Use a dedicated database and confirm the table reaches the candidate. Keep a separate durable log outside both instances of acknowledged IDs and timestamps.
 

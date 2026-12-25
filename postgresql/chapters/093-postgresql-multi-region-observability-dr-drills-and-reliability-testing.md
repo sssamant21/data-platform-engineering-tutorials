@@ -107,7 +107,7 @@ Recovery point age = disruption UTC - last verified contiguous checkpoint UTC
 Missing acknowledgments = acknowledged operation IDs absent from validated recovery
 ```
 
-Use a durable independent ledger and a consistent business boundary. For concurrent services, reconcile related transactions across streams. A single maximum ID or timestamp can conceal missing work. Keep uncertain commits separate and reconcile them before retries. If evidence is incomplete, mark the recovery point UNKNOWN. A sparse marker provides only a conservative checkpoint age under the stated assumptions. It cannot establish an exact amount of lost data.
+Use a durable independent ledger and a consistent business boundary. For concurrent services, reconcile related transactions across streams. A single maximum ID or timestamp can conceal missing work. Preserve repeated IDs in the original export. A set discards duplicates before validation. Investigate duplicate business effects separately from repeated delivery of a log event. Keep uncertain commits separate and reconcile them before retries. If evidence is incomplete, mark the recovery point UNKNOWN. A sparse marker provides only a conservative checkpoint age under the stated assumptions. It cannot establish an exact amount of lost data.
 
 ### Worked drill
 

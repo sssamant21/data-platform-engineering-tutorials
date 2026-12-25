@@ -111,7 +111,7 @@ Measure:
 
 ## 11. Failure injection and recovery
 
-Use a disposable topology to simulate: clean primary stop, network partition, delayed standby replay, fencing API failure, stale pooler route, and former-primary reappearance. For each scenario document expected **decision from section 2** decision and prove no dual-writer condition. Never test fencing by disconnecting production infrastructure.
+Use a disposable topology to simulate: clean primary stop, network partition, delayed standby replay, fencing API failure, stale pooler route, and former-primary reappearance. For each scenario record the **decision from section 2** and verify that two writers never served concurrently. During an uncertain transfer, zero writers preserves the safety invariant while service downtime continues. Require exactly one authorized writer before reopening traffic. Never test fencing by disconnecting production infrastructure.
 
 ## 12. Lab and acceptance
 

@@ -95,6 +95,8 @@ Recovery point age = service disruption - last contiguous verified checkpoint
 
 For a serial synthetic ledger, assume A, B and C were acknowledged at 11:59:40, 11:59:50 and 11:59:55 UTC. Service failed at noon. Only A is recovered. The verified point is 20 seconds old even though the newest missing acknowledgment is only five seconds old. A 15-second objective fails. If service returns at 12:08:30, the 510-second duration meets a 600-second objective. These example thresholds illustrate independent decisions.
 
+Record the uncertainty of each timestamp before comparing against a limit. If the measured gap is 15 seconds and each endpoint can be off by one second independently, the gap can range from 13 to 17 seconds. That interval straddles a 15-second limit. Withhold a pass until better evidence resolves it.
+
 If A and C return without B, investigate the gap and withhold integrity acceptance. Record known missing IDs and ambiguous commits separately. With incomplete evidence, incompatible clocks or no consistent checkpoint, leave the affected measurement UNKNOWN. WAL byte distance cannot establish elapsed loss. A drill without a service interruption cannot supply a zero-second recovery time.
 
 ## 7. Failure injection matrix

@@ -33,7 +33,7 @@ SELECT marker FROM public.ch092_marker ORDER BY marker;
 SELECT pg_switch_wal();
 ```
 
-Record both acknowledged inserts, the returned LSN and the source query showing both rows. The final switch lets archiving process the segment. It does not confirm delivery.
+Record both acknowledged inserts, the returned LSN and the source query showing both rows. On the source, substitute the actual returned LSN for the example in `SELECT pg_walfile_name('0/12345678'::pg_lsn)` and record the segment name for the negative test. Confirm the required segment is beyond the WAL included in the base copy. If the copy already includes it, choose a new test boundary and repeat with a fresh fixture. The final switch lets archiving process the segment. It does not confirm delivery.
 
 ## 4. Verify the remote copy
 
@@ -85,7 +85,7 @@ Use separate disposable copies and a fresh destination for each run. Withhold th
 
 ## 8. Runbook and acceptance
 
-Complete the [restore runbook](dr/092-isolated-restore-automation-runbook.md) and [scorecard](acceptance/092-cross-region-recovery-scorecard.csv). Keep write acceptance, fencing, application cutover and service RTO unverified unless separately exercised under Chapter 091 controls.
+Complete the [restore runbook](dr/092-isolated-restore-automation-runbook.md) and [scorecard](acceptance/092-cross-region-recovery-scorecard.csv). The paused exercise supplies evidence for REC07, REC08, REC15 and REC17. It cannot complete REC09, REC10 or REC12 on its own. Keep write acceptance, fencing, application cutover and service RTO unverified unless separately exercised under Chapter 091 controls.
 
 **Runtime pending.**
 

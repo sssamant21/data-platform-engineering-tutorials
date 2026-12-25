@@ -88,7 +88,7 @@ Each finding must record:
 
 Prioritize risks by customer impact and recovery difficulty. Never silently waive mandatory security, data-loss or writer-safety gates.
 
-Tie each evidence item to the reviewed deployment revision and a UTC validity interval. Set expiry using the approved control policy before the meeting. Invalidate affected evidence after a material change even if its date is still current. Use an independent reviewer who can inspect the underlying artifacts. A different name in a CSV cannot establish independence.
+Tie each evidence item to the reviewed deployment revision and a UTC validity interval. Set expiry using the approved control policy before the meeting. Invalidate affected evidence after a material change even if its date is still current. Use an independent reviewer who can inspect the underlying artifacts. A different name in a CSV cannot establish independence. Compare each gate ID, domain and expected outcome with the reviewed template. An assessment that replaces an isolated recovery test with a backup job status has changed the control even if it retains the same gate ID.
 
 ## 11. ORR workflow
 

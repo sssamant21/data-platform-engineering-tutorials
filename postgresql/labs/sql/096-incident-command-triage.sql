@@ -24,6 +24,13 @@ SELECT pid,backend_start,backend_type,state,wait_event_type,wait_event,
  clock_timestamp()-state_change AS state_age,
  CASE WHEN wait_event_type='Lock' THEN pg_blocking_pids(pid) END AS blocking_pids
 FROM sample;
+-- Current database only. A new wait can briefly lack a start timestamp.
+SELECT pid,locktype,mode,waitstart,clock_timestamp()-waitstart AS observed_wait_age
+FROM pg_locks
+WHERE NOT granted AND pid IN (
+ SELECT pid FROM pg_stat_activity WHERE datname=current_database()
+ AND pid <> pg_backend_pid())
+ORDER BY waitstart NULLS LAST,pid LIMIT 50;
 -- Cluster-wide lock records. A single backend may hold many locks.
 SELECT locktype,mode,granted,count(*) AS lock_records,
  count(DISTINCT pid) AS distinct_backend_pids

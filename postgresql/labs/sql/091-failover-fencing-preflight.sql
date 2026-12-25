@@ -13,7 +13,7 @@ SELECT current_database() AS database_name,current_setting('server_version') AS 
  CASE WHEN NOT pg_is_in_recovery() THEN pg_current_wal_flush_lsn() END AS local_flush,
  CASE WHEN pg_is_in_recovery() THEN pg_last_wal_receive_lsn() END AS streamed_receive,
  CASE WHEN pg_is_in_recovery() THEN pg_last_wal_replay_lsn() END AS replayed;
-SELECT application_name,state,sync_state,
+SELECT pid,application_name,client_addr,reply_time,state,sync_state,
  sent_lsn,write_lsn,flush_lsn,replay_lsn,write_lag,flush_lag,replay_lag,
  CASE WHEN NOT pg_is_in_recovery()
  THEN pg_wal_lsn_diff(pg_current_wal_flush_lsn(),flush_lsn) END AS flush_gap_bytes,

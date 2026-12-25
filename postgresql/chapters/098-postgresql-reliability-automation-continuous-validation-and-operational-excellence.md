@@ -67,13 +67,15 @@ pwsh -NoProfile -NonInteractive -File ./postgresql/labs/scripts/098-run-reliabil
 if ($LASTEXITCODE -ne 0) { throw "Collection failed. Health UNKNOWN." }
 ```
 
-The runner requires one explicit host, numeric port, simple database name and login. It rejects PGSERVICE and PGHOSTADDR overrides. For remote deployments enforce certificate and hostname validation on the intended endpoint. The process uses a five-second connection timeout, 15-second statement timeout, three-second lock timeout and a 60-second wait for psql after sending the script. Configure a separate scheduler deadline for the entire job including startup and filesystem operations.
+The runner requires one explicit host, numeric port, simple database name and login. It rejects PGSERVICE and PGHOSTADDR overrides. For remote TLS collection, use a DNS name covered by the server certificate, set `PGSSLMODE=verify-full` and point `PGSSLROOTCERT` to the approved trust file. Set `PGGSSENCMODE=disable` when this test specifically requires TLS, since GSS encryption can otherwise take precedence. These settings belong to the deployment profile. The runner does not enforce them. The process uses a five-second connection timeout, 15-second statement timeout, three-second lock timeout and a 60-second wait for psql after sending the script. Configure a separate scheduler deadline for the entire job including startup and filesystem operations.
 
 The runner reads the SQL once, normalizes CRLF to LF, verifies its UTF-8 SHA-256 digest and sends the same text to psql. Review SQL and the pinned digest together when making changes. Protect the runner itself through code review and deployment access controls. A read-only transaction alone does not constrain arbitrary psql client commands.
 
 Only a zero exit and a nonempty report bracketed by both expected markers permit a final file. The runner writes a unique partial file and renames it within the directory. Ignore partial files and investigate abandoned ones. Raw client errors are excluded from reports. Use restricted server logs and the reported failure stage for investigation. Evidence includes operational identifiers and must remain private.
 
 ## 7. CI/CD and scheduling
+
+The schedule and scorecard use separate ID columns. For example, scheduled control AUTO02 checks replication, while acceptance gate AUTO02 checks successful runner execution. Use the schedule’s `gate_ids` column to find the relevant gates. Preserve the run ID and scope when linking evidence. A scheduled run can contribute to a gate without proving all its requirements.
 
 Schedule read-only checks at an appropriate frequency with concurrency limits and secrets injected at runtime. Add policy-as-code checks for required evidence files, stale timestamps and reviewer approvals. Keep destructive recovery drills in a separate explicitly approved workflow.
 

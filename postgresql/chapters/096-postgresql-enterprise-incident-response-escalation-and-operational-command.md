@@ -48,7 +48,7 @@ Use [096 read-only SQL](../labs/sql/096-incident-command-triage.sql) for safe in
 
 Run the report in a fresh connection to the verified endpoint. Capture the external node identity, environment and collection time. The activity sample prioritizes heavyweight lock waits and excludes the observer. Limited privileges or the 50-row cap can hide a blocker. Never interpret a missing row as clearance to intervene.
 
-- Transaction age measures time since the transaction began. Query age is meaningful for a currently active statement. State age measures time in the current state. None of these alone times a specific lock wait.
+- Transaction age measures time since the transaction began. Query age is meaningful for a currently active statement. State age measures time in the current state. None of these alone times a specific lock wait. For an outstanding heavyweight lock request, inspect `pg_locks.waitstart` on the ungranted row. It can briefly be NULL just after waiting begins. If the wait disappears before sampling, record that the duration is unknown.
 - A blocker may hold a conflicting lock or be ahead in the wait queue. Follow the chain to the owner. A zero blocker PID denotes a prepared transaction. Escalate to the transaction coordinator and never signal PID zero.
 - The lock summary covers the cluster. A process can appear in several groups, and a prepared transaction may lack a backend PID. Avoid summing the counts as a session total.
 - Recheck in a fresh snapshot because locks can change during sampling. Avoid tight polling of pg_blocking_pids. Compare counters only on the same node and role across a continuous interval without a reset or restart.
@@ -119,6 +119,8 @@ Use [Chapter 096 lab](../labs/096-postgresql-enterprise-incident-response-escala
 **PASS requires:** clear IC, measured impact, evidence-based triage, approved reversible mitigation, customer/application recovery, communications, preserved timeline and assigned corrective actions. Runtime validation pending.
 
 ## References
+
+- <https://www.postgresql.org/docs/18/transaction-iso.html>
 
 - <https://www.postgresql.org/docs/18/functions-info.html>
 - <https://www.postgresql.org/docs/18/view-pg-locks.html>

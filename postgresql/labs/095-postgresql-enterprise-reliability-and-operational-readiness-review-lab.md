@@ -16,7 +16,7 @@ Run the SQL in a fresh connection for each approved database and endpoint. Recor
 
 Populate [095 readiness scorecard](../labs/acceptance/095-enterprise-readiness-scorecard.csv). Every mandatory gate needs evidence, an owner and a reviewer. Mark untested HA, restore or security controls NOT VERIFIED rather than PASS.
 
-Work on a private copy. Supply an accountable owner and a different independent reviewer for each row. Use explicit UTC timestamps. Collection may equal review time. Expiry must be later than review time. Preserve the gate IDs and mandatory flags.
+Work on a private copy. Supply an accountable owner and a different independent reviewer for each row. Use explicit UTC timestamps. Collection may equal review time. Expiry must be later than review time. Keep the repository template unchanged alongside the checker. Preserve each gate ID, domain, mandatory flag and expected outcome in the assessment copy. Supply real references and identities. Placeholders such as TBD or N/A block the structural check.
 
 From the repository root, run the [offline checker](acceptance/check_orr_095.py) and [tests](acceptance/test_orr_095.py) with Python 3.10 or newer.
 

@@ -120,6 +120,8 @@ Do not treat WAL lag bytes or `pg_last_xact_replay_timestamp()` age as proof of 
 | Operations | Backup/replica protection restored, runbooks and owners |
 | Acceptance | Independent DBRE/SRE/application/security/business signoff |
 
+Some gates require more than one exercise. FINAL02 needs EX02 and EX07, FINAL09 needs EX06 and EX07, and FINAL10 needs EX09 and EX11. Record every supporting run in the same reviewed scope. If an exercise is missing or failed, keep all affected gates open.
+
 Use the 16 scorecard rows as the complete checklist. The table above groups related controls. Apply Chapter 099's decision rules to the frozen scope.
 
 - **NO-GO** if any required gate is missing, duplicated, failed, pending, unknown, unverified or lacks current evidence and independent review. A tabletop cannot satisfy a runtime gate. Unresolved critical risks or missing approvals also block acceptance.
@@ -149,6 +151,10 @@ The tutorial repository supplies the *instructions and templates*. Production ce
 **Technical graduation:** the learner executes the capstone safely, demonstrates mandatory gates, supplies evidence and receives independent review. These statuses are separate; publishing this chapter does not automatically confer technical graduation.
 
 ## 10. References
+
+- <https://www.postgresql.org/docs/18/view-pg-roles.html>
+- <https://www.postgresql.org/docs/18/predefined-roles.html>
+- <https://www.postgresql.org/docs/18/runtime-config-wal.html>
 
 - <https://www.postgresql.org/docs/18/high-availability.html>
 - <https://www.postgresql.org/docs/18/continuous-archiving.html>

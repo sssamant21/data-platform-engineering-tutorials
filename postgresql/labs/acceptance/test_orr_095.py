@@ -29,6 +29,26 @@ class Readiness(unittest.TestCase):
     def test_complete(self):
         self.assertEqual(self.check(), [])
 
+    def test_weakened_restore(self):
+        self.rows[8][3] = "Backup job finished"
+        self.assertIn("ORR08 changed control definition", self.check())
+
+    def test_changed_domain(self):
+        self.rows[8][1] = "Availability"
+        self.assertTrue(self.check())
+
+    def test_placeholders(self):
+        for index, value in [(4, " TBD "), (6, "n/a"), (7, "Pending")]:
+            with self.subTest(value=value):
+                old = self.rows[8][index]
+                self.rows[8][index] = value
+                self.assertTrue(self.check())
+                self.rows[8][index] = old
+
+    def test_reordered_rows(self):
+        self.rows[1:] = self.rows[:0:-1]
+        self.assertEqual(self.check(), [])
+
     def test_missing(self):
         self.rows.pop()
         self.assertTrue(self.check())

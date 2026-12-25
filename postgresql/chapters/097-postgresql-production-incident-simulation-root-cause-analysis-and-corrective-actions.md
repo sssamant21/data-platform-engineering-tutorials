@@ -72,6 +72,8 @@ Use counterfactual checks: would the incident still occur if the long transactio
 
 ### Worked finding
 
+Use the client's elapsed time, the observed wait and the server error as separate evidence. Client elapsed time includes transport and execution, while `pg_locks.waitstart` refers to the current ungranted lock request. A timeout can remove that row before the next observation.
+
 In the controlled run, B waited for A's transaction and returned a lock timeout. When A rolled back before B started, the same B statement succeeded. The experiment supports an open transaction as the immediate blocking mechanism. It does not establish why a real application would leave that transaction open. To test a suspected external API call inside a transaction, compare trace spans with transaction boundaries and replay the same request with the external call outside the transaction, preserving business consistency.
 
 A lock timeout limits each acquisition attempt. A statement timeout bounds the statement. An idle-in-transaction timeout disconnects a session waiting for a client command within a transaction. It cannot bound an actively running statement.
@@ -110,6 +112,8 @@ A corrective action is ready for closure only when its baseline, changed behavio
 Use [097 scorecard](../labs/acceptance/097-incident-rca-scorecard.csv). An authored RCA without an executed drill is **NOT VERIFIED**.
 
 ## 11. References
+
+- <https://www.postgresql.org/docs/18/app-psql.html>
 
 - <https://www.postgresql.org/docs/18/functions-info.html>
 - <https://www.postgresql.org/docs/18/view-pg-locks.html>
