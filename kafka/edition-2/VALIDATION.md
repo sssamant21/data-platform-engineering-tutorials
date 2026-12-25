@@ -33,7 +33,8 @@
 | [027](027-consumer-polling-and-offset-commits.md) | Written | Java consumer API, poll settings and SQLite conflict handling reviewed | 16 restart combinations and four invalid boundaries passed | Pending |
 | [028](028-group-coordination-and-rebalancing.md) | Written | Kafka 4.1 group protocols, callbacks and CLI reviewed | 24 simulated handoff cases and eight Python CLI calls passed | Pending |
 | [029](029-transactions-and-external-side-effects.md) | Written | Kafka 4.1 transaction API, visibility and recovery reviewed | 128 SQLite checkpoints across 32 sequences passed | Pending |
-| 030–120 | Planned | Pending | Pending | Pending |
+| [030](030-replay-a-failed-payment-workflow.md) | Written | Kafka recovery and SQLite duplicate handling reviewed | 13 offline command cases passed | Pending |
+| 031–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -218,4 +219,10 @@
 - Verified 128 checkpoints across 32 four-attempt sequences using two temporary SQLite files on Linux. Checked the printed output and rejection of an unknown outcome. The simulated stream models committed visibility only.
 - The Java fragment remains uncompiled. Live Kafka transactions, broker failure, fencing, real provider integration, Windows testing and independent review remain pending.
 
-Next planned lesson — 030, Replay a failed payment workflow.
+## 030 · December 25, 2026
+
+- Completed all six Part 05 drafts. Reviewed the replay assessment against Kafka 4.1 producer, consumer and delivery documentation and SQLite conflict semantics.
+- On Linux, ran four normal stop points, four conflict scenarios, three invalid stop arguments and both default examples. Compared the full sample outputs and checked the final ledger by ID, amount and checkpoint. The controlled worker exits use real Python subprocesses and temporary SQLite files.
+- Kafka records and checkpoints are simulated. Live Kafka rebalances, abrupt failure during a write, concurrent workers, real provider integration, Windows testing and independent review remain pending.
+
+Next planned lesson — 031, Controller roles and quorum membership.

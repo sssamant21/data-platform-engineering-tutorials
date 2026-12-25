@@ -162,4 +162,4 @@ The dashboard shows one committed result for `pay-42`. The provider shows two re
 - [Apache Kafka 4.1 · Transactional IDs and producer settings](https://kafka.apache.org/41/configuration/producer-configs/)
 - [SQLite · Conflict handling for duplicate keys](https://www.sqlite.org/lang_upsert.html)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 030, Replay a failed payment workflow
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 030, Replay a failed payment workflow](030-replay-a-failed-payment-workflow.md)

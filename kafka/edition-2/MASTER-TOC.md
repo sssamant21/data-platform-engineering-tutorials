@@ -116,7 +116,7 @@ Parts 17–19 are alternative cloud tracks for the final project. Choose one or 
 | 027 | [Consumer polling and offset commits](027-consumer-polling-and-offset-commits.md) | Mark the crash windows that cause loss or replay. |
 | 028 | [Group coordination and rebalancing](028-group-coordination-and-rebalancing.md) | Explain an assignment change from consumer logs and protocol settings. |
 | 029 | [Transactions and external side effects](029-transactions-and-external-side-effects.md) | Define the atomic boundary of a Kafka read-process-write transaction. |
-| 030 | **Replay a failed payment workflow** | Reconcile input IDs with an idempotent mock payment ledger after restart. |
+| 030 | **[Replay a failed payment workflow](030-replay-a-failed-payment-workflow.md)** | Reconcile input IDs with an idempotent mock payment ledger after restart. |
 
 [Course map](#course-map)
 
