@@ -46,6 +46,14 @@ def raw():
 
 
 class Partition(unittest.TestCase):
+    def test_wrong_leaf_counts_with_correct_total(self):
+        data = json.loads(plan(list(M["COUNTS"])))
+        leaves = data[0]["Plan"]["Plans"]
+        leaves[0]["Actual Rows"] -= 1
+        leaves[1]["Actual Rows"] += 1
+        with self.assertRaises(ValueError):
+            M["plan"](json.dumps(data), M["COUNTS"])
+
     def test_routing(self):
         start=datetime(2026,1,1,tzinfo=timezone.utc)
         dates=[start+timedelta(minutes=10*n) for n in range(9000)]
