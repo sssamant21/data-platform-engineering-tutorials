@@ -19,7 +19,7 @@ Physical slots protect WAL needed by physical standby consumers; logical slots t
 | catalog_xmin | Catalog row horizon retained by logical slot | Monitor vacuum/catalog impact |
 | wal_status | reserved, extended, unreserved, lost | Detect slot WAL safety |
 | safe_wal_size | Bytes writable before slot risks lost state | NULL for a lost slot or unlimited retention. Check `wal_status` and `max_slot_wal_keep_size` |
-| inactive_since | For a synchronized standby slot, when synchronization last stopped. Otherwise, when the slot became inactive | Check `synced` before diagnosing a stalled consumer. An invalidated slot retains the timestamp |
+| inactive_since | For a synchronized standby slot, when synchronization last stopped. Otherwise, when the slot became inactive | Check the server role first. An invalidated slot retains the timestamp |
 | invalidation_reason | Why a slot became invalid | Triage unusable slots |
 
 Read `invalidation_reason` first. A non-null reason means the slot is invalid. Investigate `wal_removed`, `idle_timeout`, or, for logical slots, `rows_removed` and `wal_level_insufficient`. Do not infer a cause solely from inactivity.
@@ -47,10 +47,19 @@ PostgreSQL 18 also supports `idle_replication_slot_timeout`. Zero disables it. I
 
 ## 4. Inspect replication slots and lag
 
-Run [Chapter 068 SQL](../labs/sql/068-slot-and-lag-inspect.sql) on the **primary** with appropriate monitoring privileges.
+On a **confirmed hot standby**, inspect synchronization separately. For a synchronized slot, a NULL `inactive_since` can mean synchronization has never stopped. On a primary, disregard `synced`. A promoted standby can retain a true value. See [PostgreSQL 18 replication slot columns](https://www.postgresql.org/docs/18/view-pg-replication-slots.html).
 
 ```sql
-SELECT slot_name,slot_type,active,active_pid,synced,restart_lsn,
+SELECT slot_name, synced, inactive_since, invalidation_reason
+FROM pg_replication_slots
+WHERE pg_is_in_recovery() AND slot_type = 'logical'
+ORDER BY slot_name;
+```
+
+The following checks use the primary's current WAL position. Run [Chapter 068 SQL](../labs/sql/068-slot-and-lag-inspect.sql) on the **primary** with appropriate monitoring privileges.
+
+```sql
+SELECT slot_name,slot_type,active,active_pid,restart_lsn,
        confirmed_flush_lsn,wal_status,safe_wal_size,inactive_since,invalidation_reason,
        CASE WHEN restart_lsn IS NOT NULL
          THEN pg_wal_lsn_diff(pg_current_wal_lsn(),restart_lsn)

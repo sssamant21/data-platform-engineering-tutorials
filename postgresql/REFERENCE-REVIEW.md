@@ -21,7 +21,7 @@ Operational policies such as mandatory acceptance gates, test durations, synthet
 
 The follow-up review used revision `71bbff2`. Each row names a term to find in the linked document. The term locates the supporting discussion. Read its conditions before applying the recommendation. For example, Chapter 060 draws an application-level conclusion from how PostgreSQL handles an insert conflict.
 
-The follow-up also checked names in chapter examples against their cited pages and added direct PostgreSQL 18 references where definitions were missing. Chapter 048 separates statement cancellation from idle-session termination. Chapter 068 exposes the synchronization flag in its slot query. Chapter 086 distinguishes parallel query memory from the budget for a parallel maintenance command.
+The follow-up also checked names in chapter examples against their cited pages and added direct PostgreSQL 18 references where definitions were missing. Chapter 048 separates statement cancellation from idle-session termination. Chapter 068 separates standby slot synchronization from primary WAL measurements. Chapter 086 distinguishes parallel query memory from the budget for a parallel maintenance command.
 
 ## Chapter evidence
 
