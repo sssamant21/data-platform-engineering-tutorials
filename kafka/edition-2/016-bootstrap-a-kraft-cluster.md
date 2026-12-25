@@ -150,4 +150,4 @@ If the wait fails, the manual inspection commands are still available. Avoid del
 
 Offline schema and simulated command checks are recorded in the tracker. Live provisioning, reconciliation and client delivery remain unverified.
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 017, Create a topic and exchange keyed events
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 017, Create a topic and exchange keyed events](017-create-a-topic-and-exchange-keyed-events.md)

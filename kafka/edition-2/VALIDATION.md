@@ -20,7 +20,8 @@
 | [014](014-select-compatible-releases.md) | Written | Release matrix, tagged source and registry checked | Offline checker tests passed | Pending |
 | [015](015-install-the-strimzi-cluster-operator.md) | Written | Strimzi 1.0.1 and Kubernetes references reviewed | 13 simulated cases passed | Pending |
 | [016](016-bootstrap-a-kraft-cluster.md) | Written | Tagged CRDs and official references checked | Two schemas and 18 simulated cases passed | Pending |
-| 017–120 | Planned | Pending | Pending | Pending |
+| [017](017-create-a-topic-and-exchange-keyed-events.md) | Written | Tagged Kafka CLI and Strimzi schema checked | 20 simulated cases passed | Pending |
+| 018–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -125,4 +126,11 @@
 - Verified Bash syntax, the 60-minute schedule and manifest checksum. Eighteen fixture-based cases covered plan, create, verify, missing confirmation, failed operator prerequisite, existing resources, failed dry run, edited input, timeout, stale generation, false readiness, wrong metadata version, cluster ID mismatch, missing role, absent Pod, pending claim, incorrect port and unavailable endpoint.
 - No live Docker, kind or kubectl tools were available. Actual image startup, PVC binding, operator reconciliation, Topic Operator health, network access, Windows execution and independent review remain pending. The single-node design offers no failover.
 
-Next planned lesson — 017, Create a topic and exchange keyed events.
+## 017 · December 25, 2026
+
+- Checked Kafka 4.1.2 console options, key parsing, output format and latest offset reporting against source. Ran the tagged Java partitioning methods locally for o42 and o43 with three partitions. Results were 1 and 2 respectively.
+- Validated generated KafkaTopic YAML against the Strimzi 1.0.1 v1 schema offline, parsed client Pod YAML and checked token and deadline settings. Verified Bash syntax and the example output.
+- Twenty simulated scenarios covered three valid interleavings, plan mode, incorrect order, repeated, missing and altered records, prerequisite and wait failures, unsuccessful CLI calls, nonempty input and extra appends. Verified cleanup requests for successfully created test Pods.
+- No live Kubernetes API admission, image pull, topic reconciliation, Kafka message exchange, Windows execution or real cleanup was tested. The generated KafkaTopic is retained for Chapter 018.
+
+Next planned lesson — 018, Rebuild the lab from a clean environment.
