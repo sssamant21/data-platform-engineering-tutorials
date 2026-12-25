@@ -5,7 +5,8 @@
 | Chapters | Draft | Reference review | Execution | Publication |
 |---|---|---|---|---|
 | [001](001-when-a-business-event-becomes-a-record.md) | Written | Five sources checked | Offline Python checks passed | Pending |
-| 002–120 | Planned | Pending | Pending | Pending |
+| [002](002-requests-queues-and-replayable-logs.md) | Written | Six sources checked | Offline Python checks passed | Pending |
+| 003–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -15,4 +16,10 @@
 - The fixture models decoded records. No Kafka cluster, payment provider or Kubernetes environment was involved. Windows execution, independent review and security review remain unverified.
 - Editorial decision — introduce event identity before broker setup. Preserve the source edition and revisit its deployment examples in Part 03.
 
-Next planned lesson — 002, Requests, queues and replayable logs.
+## 002 · December 24, 2026
+
+- Reviewed HTTP 201 and 202 against RFC 9110, manual acknowledgement and redelivery against the RabbitMQ work queue tutorial, and consumer assignment, commits, reset policy and retention against the four Kafka 4.1 references.
+- Ran the embedded Python exercise under Python 3.12.16. Seven assertions and the expired-offset exception check passed. Output matched the lesson, including two delivery attempts, zero dashboard records, two analytics records and three rebuild records.
+- Preserved the Chapter 001 offsets and event IDs. The queue and partition are in-memory models. No live HTTP, RabbitMQ, Kafka or email services were tested. Independent review and security review remain open.
+
+Next planned lesson — 003, Latency, throughput and backlog.

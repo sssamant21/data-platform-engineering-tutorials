@@ -40,7 +40,7 @@ Start with **001** if event streaming is new to you. Experienced operators can u
 | Chapter | Lesson | What you will demonstrate |
 |---|---|---|
 | 001 | [When a business event becomes a record](001-when-a-business-event-becomes-a-record.md) | Turn an order confirmation into an immutable event with an ID, key and timestamp. |
-| 002 | Requests, queues and replayable logs | Choose a transport for checkout, email and analytics and explain the trade-offs. |
+| 002 | [Requests, queues and replayable logs](002-requests-queues-and-replayable-logs.md) | Choose a transport for checkout, email and analytics and explain the trade-offs. |
 | 003 | Latency, throughput and backlog | Calculate how long a consumer takes to drain a backlog while new events arrive. |
 | 004 | Partial failure and ambiguous results | Trace what a sender knows after a lost acknowledgement. |
 | 005 | Time, causality and ordering | Reconstruct two order histories from an interleaved event list. |

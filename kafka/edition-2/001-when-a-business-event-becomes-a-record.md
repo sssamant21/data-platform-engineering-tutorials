@@ -192,4 +192,4 @@ A defensible response is “We found two records for the same reported payment e
 - [Apache Kafka 4.1 · KafkaProducer and idempotent retry limits](https://kafka.apache.org/41/javadoc/org/apache/kafka/clients/producer/KafkaProducer.html)
 - [AWS Prescriptive Guidance · Transactional outbox pattern](https://docs.aws.amazon.com/prescriptive-guidance/latest/cloud-design-patterns/transactional-outbox.html)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 002, Requests, queues and replayable logs
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 002, Requests, queues and replayable logs](002-requests-queues-and-replayable-logs.md)
