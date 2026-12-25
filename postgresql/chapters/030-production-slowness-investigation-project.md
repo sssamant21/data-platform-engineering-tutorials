@@ -45,7 +45,7 @@ Record the strongest hypothesis, confidence, counter-evidence and the next bound
 
 Use a monitoring role and metadata-only activity/lock evidence. Identify a backend with PID, backend_start, role, database, application, transaction age and current state. Retain identity at observation time; PID alone can be reused. In the lab each request uses a unique application name and captures PID/backend_start before its fixed SELECT. Attribute a SQLSTATE 55P03 only when the exact failed request identity matches a sampled ungranted AccessShareLock and a granted AccessExclusiveLock on the same relation OID, with pg_blocking_pids and overlapping capture clocks. 55P03 itself means lock_not_available, not a universal proof of the lock source. 57014 means query_canceled, not necessarily statement_timeout. A connection/device failure or client process deadline is separate; a missing preamble is not a verified request execution. Lock views can race and sampling can miss a wait.
 
-Cumulative counters need matching reset epochs, database/cluster identity and cumulative-snapshot timestamps. Chapter 029 rejects missing rows, unsupported fields and observed counter decreases; the observer’s timing settings are not proof of the workload’s policy. Do not reset them to simplify comparisons. Query statistics, logs and traces are complementary; their visibility and retention must be recorded.
+Cumulative counters need matching reset epochs, database/cluster identity and cumulative-snapshot timestamps. Chapter 029 withholds affected deltas when rows are missing, fields are unavailable or counters decrease; the observer’s timing settings are not proof of the workload’s policy. Do not reset them to simplify comparisons. Query statistics, logs and traces are complementary; their visibility and retention must be recorded.
 
 Use plain EXPLAIN first where appropriate. It still needs planning locks. EXPLAIN ANALYZE executes the query and adds overhead; do not replay arbitrary production writes or expensive reads. Reproduce representative parameters in an approved safe environment. [Chapter 027](027-explain-and-explain-analyze-safely.md) provides execution safeguards.
 
@@ -87,7 +87,7 @@ Examples of concrete follow-ups include a maintenance transaction duration budge
 
 ## 9. Project lab and scoring
 
-Run the [project lab](../labs/030-production-slowness-investigation-project-lab.md). The guarded controller produces separate immutable phase receipts, request outcomes, matched edges, plan comparisons, and Chapter 029 resource windows with explicit before/after barriers. Submit the completed human report and restricted evidence directory. Machine evidence does not score the human RCA or demonstrate production SLIs.
+Run the [project lab](../labs/030-production-slowness-investigation-project-lab.md). The guarded controller produces separate private phase receipts, request outcomes, matched edges, plan comparisons, and Chapter 029 resource windows with explicit before/after barriers. The helper creates new receipt files exclusively and refuses to overwrite an existing path. The owner can still modify or remove files afterward. Preserve the original evidence under the incident team’s retention and access controls. Submit the completed human report and restricted evidence directory. Machine evidence does not score the human RCA or demonstrate production SLIs.
 
 | Criterion | Passing standard |
 |---|---|
@@ -110,7 +110,8 @@ Run the [project lab](../labs/030-production-slowness-investigation-project-lab.
 - [ANALYZE](https://www.postgresql.org/docs/18/sql-analyze.html)
 
 - [psql exit status and error reporting](https://www.postgresql.org/docs/18/app-psql.html)
-- [Client connection timeouts](https://www.postgresql.org/docs/18/runtime-config-client.html)
+- [Server-side lock and statement timeouts](https://www.postgresql.org/docs/18/runtime-config-client.html)
+- [libpq connection timeout](https://www.postgresql.org/docs/18/libpq-connect.html#LIBPQ-CONNECT-CONNECT-TIMEOUT)
 - [SQLSTATE error codes](https://www.postgresql.org/docs/18/errcodes-appendix.html)
 - [System information and blocking PIDs](https://www.postgresql.org/docs/18/functions-info.html)
 - [Owner-visible collected extended statistics](https://www.postgresql.org/docs/18/view-pg-stats-ext.html)

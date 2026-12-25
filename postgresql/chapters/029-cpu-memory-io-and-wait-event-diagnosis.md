@@ -57,7 +57,7 @@ Memory pressure and a query spill are different findings. A spill can happen bec
 
 | Source | Scope | Limitation |
 |---|---|---|
-| pg_stat_database | Current database aggregate counters, temp bytes/files and timing | Does not identify the responsible query |
+| pg_stat_database | Per-database counters for the selected row, temp bytes/files and timing | Does not identify the responsible query |
 | pg_stat_io | Cluster-wide backend type/object/context counters | Not a per-database or per-query device trace |
 | EXPLAIN BUFFERS | Statement/node buffer activity and temporary blocks | Shared read does not prove physical device access; OS cache may serve it |
 | pg_stat_checkpointer / pg_stat_wal | Checkpoint and WAL activity | Keep reset/window boundaries; concurrent subsystems contribute |
@@ -83,10 +83,15 @@ pidstat -u -r -d -p 12345 1 5
 free -m
 df -h
 df -i
-cat /proc/pressure/cpu /proc/pressure/memory /proc/pressure/io
+for resource in cpu memory io; do
+    path="/proc/pressure/$resource"
+    if ! cat "$path" 2>/dev/null; then
+        printf 'PSI unavailable for %s\n' "$resource" >&2
+    fi
+done
 ~~~
 
-Replace 12345 only with a current PostgreSQL PID verified against backend_start and the host namespace. vmstat's first report normally reflects averages since boot; subsequent reports cover intervals. iostat -y omits the first since-boot report. Filesystem fullness/inode exhaustion is a capacity finding; it does not measure latency.
+Replace 12345 only with a current PostgreSQL PID verified against backend_start and the host namespace. In the first vmstat report, rates normally reflect averages since boot, while process and memory fields describe the current state. Subsequent rates cover the sample interval. These commands run sequentially. Record separate start and end times or use concurrent collectors when comparing the same incident interval. Missing PSI files mean pressure is unknown. iostat -y omits the first since-boot report. Filesystem fullness/inode exhaustion is a capacity finding; it does not measure latency.
 
 Pressure Stall Information reports time tasks are stalled for CPU, memory or I/O. The some line describes at least one task stalled; full describes all non-idle tasks simultaneously stalled (system-level CPU full is undefined and reported as zero for compatibility). Averages cover 10/60/300-second windows; total is cumulative microseconds. Compare totals only within the same scope and valid time interval. Correlate its window with service behavior and allocation. The supplied lab intentionally avoids generating host memory exhaustion or storage saturation. On managed PostgreSQL, use provider metrics for OS/cgroup evidence unavailable to SQL and record the visibility gap.
 
@@ -118,6 +123,10 @@ Acceptance requires a phase-by-phase diagnosis, correlated timestamps, valid res
 - [EXPLAIN interpretation](https://www.postgresql.org/docs/18/using-explain.html)
 - [Kernel cgroup v2](https://www.kernel.org/doc/html/latest/admin-guide/cgroup-v2.html)
 - [Kernel pressure stall information](https://www.kernel.org/doc/html/latest/accounting/psi.html)
+- [vmstat manual](https://man7.org/linux/man-pages/man8/vmstat.8.html)
+- [iostat manual](https://man7.org/linux/man-pages/man1/iostat.1.html)
+- [pidstat manual](https://man7.org/linux/man-pages/man1/pidstat.1.html)
+- [free manual](https://man7.org/linux/man-pages/man1/free.1.html)
 - [sysstat upstream](https://github.com/sysstat/sysstat)
 
 - [PostgreSQL 18 EXPLAIN options](https://www.postgresql.org/docs/18/sql-explain.html)

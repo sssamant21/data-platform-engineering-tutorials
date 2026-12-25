@@ -49,7 +49,7 @@ The built-in default statistics target is 100; the effective setting may differ 
 -- Record original configured and effective targets first; never assume the default.
 SELECT a.attname, a.attstattarget AS configured_target,
        coalesce(a.attstattarget, current_setting('default_statistics_target')::integer)
-           AS effective_target
+           AS target_in_this_session
 FROM pg_attribute a
 WHERE a.attrelid='app.events'::regclass AND a.attname='tenant_id'
   AND NOT a.attisdropped;
@@ -62,7 +62,7 @@ ANALYZE app.events;
 COMMIT;
 ~~~
 
-Record the previous target before changing it. Restore that exact value in a separate reviewed rollback if the change has committed. PostgreSQL 18 represents inherited targets as SQL NULL in pg_attribute.attstattarget; use SET STATISTICS DEFAULT to restore inheritance (the older -1 command spelling remains accepted but obsolete). Restore any explicit original value numerically, including zero. DEFAULT would re-enable inherited collection for a previously disabled column. Re-analyze to regenerate summaries after restoring configuration. An inherited target is resolved in the analyzing session, not necessarily the querying session. Avoid changing the cluster-wide default to solve one query. Target zero skips collection for that column; do not treat it as a safe data-redaction mechanism.
+Record the previous target before changing it. Restore that exact value in a separate reviewed rollback if the change has committed. PostgreSQL 18 represents inherited targets as SQL NULL in pg_attribute.attstattarget; use SET STATISTICS DEFAULT to restore inheritance (the older -1 command spelling remains accepted but obsolete). Restore any explicit original value numerically, including zero. DEFAULT would re-enable inherited collection for a previously disabled column. Re-analyze after restoring configuration. When the restored target is zero, ANALYZE skips the column and cannot recreate its previous distribution summary. Verify what remains visible in pg_stats. For a nonzero target, sampling may also produce different results. An inherited target is resolved in the analyzing session, not necessarily the querying session. Avoid changing the cluster-wide default to solve one query. Target zero skips collection for that column; do not treat it as a safe data-redaction mechanism.
 
 ## 6. Extended statistics: three different questions
 

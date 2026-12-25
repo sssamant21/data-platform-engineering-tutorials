@@ -54,7 +54,7 @@ The [starter dashboard](../monitoring/025/grafana-dashboard.json) shows exporter
 
 Choose physical instance and database explicitly when comparing sources. Use units, legends, rate windows and UTC time ranges consistently. The lab uses a one-minute rate window for 15-second scrapes; adjust or use Grafana's rate interval when generalizing. Current health panels use instant queries; historical database panels gate each evaluation on scrape, connection and required collector status. Earlier observed values remain history, not evidence of current health. Add application good/total events and request latency histograms through a separately validated instrumentation contract.
 
-For counters, apply rate before aggregating so individual resets are handled. Do not turn numbackends into a transaction rate or compute an application error ratio from rollbacks/commits. Rolled-back work can be expected behavior.
+For counters, apply `rate` before aggregating so each series is checked for resets. Prometheus extrapolates to the range boundaries. A one-minute rate multiplied by 60 can be fractional and cannot recover an exact transaction count across missed scrapes. A float counter with fewer than two usable samples in the range yields no rate. Check scrape history before interpreting a gap. Do not turn numbackends into a transaction rate or compute an application error ratio from rollbacks/commits. Rolled-back work can be expected behavior.
 
 Display missing data as unknown. Avoid filling absent availability series with zero or one without a declared semantic reason. A panel showing no data should lead the operator to targets, collection health and inventory. Compare a panel with the raw query before declaring it trustworthy.
 

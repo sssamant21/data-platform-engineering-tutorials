@@ -85,9 +85,9 @@ Do not subtract cumulative means to obtain an interval mean. A zero call delta h
 | Largest execution-time delta | Largest measured aggregate time contribution |
 | Largest call delta | Chatty operations and amplification |
 | Largest interval mean, with a call-volume threshold | Expensive completed executions |
-| Largest read/temp/WAL deltas | Specific resource contributors |
+| Largest read, temporary block or WAL deltas where collected | Specific resource contributors |
 
-Normalize by actual elapsed window where needed. Compare rows per call and data distribution before declaring a plan regression. A high average does not establish a tail-latency objective failure, and a low average can conceal rare severe waits.
+The lab snapshot exports shared hits and reads and temporary blocks written. Ranking by WAL bytes or temporary blocks read would require adding those counters to both the collector and its versioned validator, then collecting a fresh baseline. Normalize by actual elapsed window where needed. Compare rows per call and data distribution before declaring a plan regression. A high average does not establish a tail-latency objective failure, and a low average can conceal rare severe waits.
 
 The [offline ranking helper](../scripts/023-query-window-rank.py) rejects incompatible schema-v2 samples, overlapping or stale captures and changing global retention/reset markers, both within each capture and between samples. It preserves canonical signed query IDs as strings, validates integer counter bounds and parses JSON execution duration directly as Decimal (the server's double precision value is still approximate). It rejects duplicate JSON keys and extra fields, including unexpected query text. It checks per-entry stats_since and counter monotonicity, excludes new entries until they have a baseline, and reports disappeared entries. An execution-counter change without a completed call is inconsistent and excluded. Use --rank-by execution, calls, mean, shared_reads or temp_written; --min-calls applies to mean rankings, with lower-volume entries reported separately. For example, 20 completed calls and a 500 ms execution delta over ten seconds means 2 calls/s and a 25 ms interval mean, not the difference of prior and later means. It ranks only the exported role/database cohort; it does not claim complete server coverage.
 
@@ -115,7 +115,7 @@ Complete the linked lab: activate preloading, demonstrate literal normalization,
 
 - [PostgreSQL 18 pg_stat_statements](https://www.postgresql.org/docs/18/pgstatstatements.html)
 - [Statistics collection and windows](https://www.postgresql.org/docs/18/monitoring-stats.html)
-- [Query identifier configuration](https://www.postgresql.org/docs/18/runtime-config-client.html)
+- [Query identifier configuration](https://www.postgresql.org/docs/18/runtime-config-statistics.html#GUC-COMPUTE-QUERY-ID)
 - [pg_ctl startup and restart options](https://www.postgresql.org/docs/18/app-pg-ctl.html)
 - [EXPLAIN execution semantics](https://www.postgresql.org/docs/18/sql-explain.html)
 

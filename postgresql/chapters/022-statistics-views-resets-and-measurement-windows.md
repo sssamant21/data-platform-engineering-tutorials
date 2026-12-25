@@ -53,7 +53,7 @@ The observer also has a transaction-level consistency policy:
 
 Current activity information can also be retained within an observer transaction. Even a fresh cumulative snapshot is not an atomic photograph of every lock, activity row and server counter.
 
-pg_stat_clear_snapshot discards the observer's cached statistics. It does not reset server counters. The next access fetches statistics again, but cannot force another backend's unpublished work to appear. In snapshot mode pg_stat_get_snapshot_timestamp identifies when the observer's cumulative snapshot was taken; it is NULL if that snapshot has not yet been taken. It is not a per-counter publication timestamp.
+pg_stat_clear_snapshot discards the observer's cached statistics. It does not reset server counters. The next access fetches statistics again, but cannot force another backend's unpublished work to appear. In snapshot mode pg_stat_get_snapshot_timestamp identifies when the observer's cumulative snapshot was taken; it is NULL if that snapshot has not yet been taken. It is not a per-counter publication timestamp. For example, in a fresh snapshot-mode transaction, reading only `numbackends` from `pg_stat_database` can leave the timestamp NULL. Read a cumulative field such as `xact_commit` before checking the timestamp. Filter by the intended database because the view also includes a shared-object row with OID 0 and NULL database name.
 
 Short independent collection transactions are usually easier to reason about than a monitoring connection left in BEGIN. Record sampling timestamps, terminate the collection transaction promptly, and use current-transaction views such as pg_stat_xact_user_tables when examining a backend's own uncommitted work.
 
@@ -138,7 +138,7 @@ Complete the lab's cached-observer demonstration, compatible deltas, scoped rese
 - [DROP DATABASE](https://www.postgresql.org/docs/18/sql-dropdatabase.html)
 - [COMMENT and shared object identity tags](https://www.postgresql.org/docs/18/sql-comment.html)
 - [psql guarded command sequences](https://www.postgresql.org/docs/18/app-psql.html)
-- [Server administration and snapshot information functions](https://www.postgresql.org/docs/18/functions-admin.html)
+- [Server administration functions](https://www.postgresql.org/docs/18/functions-admin.html)
 
 ### Additional primary sources
 

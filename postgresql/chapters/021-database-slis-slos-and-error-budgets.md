@@ -40,7 +40,7 @@ Define treatment of maintenance in advance. If users still need the operation du
 
 ## Calculate the budget consistently
 
-For N eligible events, G good events and target S:
+Use these ratios for N > 0 eligible events, 0 ≤ G ≤ N good events and a target 0 < S < 1. A 100% objective permits zero failures. Report the failure count directly because the budget fraction and burn rate would divide by zero.
 
 ~~~text
 SLI = G / N
@@ -79,7 +79,7 @@ For cumulative counters, calculate deltas/rates with reset handling in the monit
 
 ## Separate endpoint readiness from successful work
 
-pg_isready reports connection readiness, not whether your application's authentication, permissions, queries or transaction contract succeed. SELECT 1 validates a narrow path but cannot establish fixture correctness, write ability, replica freshness or recovery safety.
+Check the exit status of `pg_isready`. Status 0 means accepting connections, 1 means rejecting connections, 2 means no response and 3 means no attempt was made, for example due to invalid parameters. Incorrect credentials can still produce status 0 and generate failed connection records. The check reports connection readiness, not whether your application's authentication, permissions, queries or transaction contract succeed. SELECT 1 validates a narrow path but cannot establish fixture correctness, write ability, replica freshness or recovery safety.
 
 The [guarded lab probe](../scripts/021-lab-operation-probe.py) opens a connection, proves the same disposable primary/role/fixture in that session, locks and reads one isolated row, validates its value and rolls back. Its elapsed time includes launching psql, connection establishment, the safety guard and commands; it is deliberately not a query-only timing. Expected lock-timeout events require SQLSTATE 55P03 and the exact lock-timeout diagnostic. Unexpected connection, guard, SQL or process outcomes make this controlled experiment incomplete rather than a trustworthy sample. Only a complete batch with a matching private receipt is combined. This is a lab validity rule, not a production SLI exclusion policy: a real service must count eligible failures and monitor missing/incomplete telemetry separately. It excludes an application pool and uses a local endpoint. Its row-lock behavior is chosen to reproduce contention, not to represent every production read.
 
