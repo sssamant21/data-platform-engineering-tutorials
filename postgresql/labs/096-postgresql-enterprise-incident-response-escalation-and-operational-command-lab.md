@@ -1,6 +1,6 @@
 # Chapter 096 — Enterprise Incident Response, Escalation and Operational Command Lab
 
-**PostgreSQL 18 · Disposable simulation · Runtime pending**
+**PostgreSQL 18 · Disposable simulation · [Partial test results](../REVIEW-091-100.md) · Acceptance pending**
 
 ## 1. Safety and setup
 
@@ -89,6 +89,6 @@ Build a blameless timeline, distinguish confirmed facts from hypotheses, and ass
 
 Complete [096 scorecard](../labs/acceptance/096-incident-command-scorecard.csv). Mark drills not executed as NOT VERIFIED; do not infer production readiness from a tabletop.
 
-**Runtime:** pending.
+**Full exercise acceptance remains pending.**
 
 [Return to Chapter 096](../chapters/096-postgresql-enterprise-incident-response-escalation-and-operational-command.md) · [Course index](../README.md)

@@ -1,6 +1,6 @@
 # Chapter 092 — PostgreSQL Cross-Region Backup, Restore and Disaster Recovery Automation
 
-**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** Authored; runtime validation pending
+**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** [Partial test results](../REVIEW-091-100.md) · Operational acceptance pending
 
 ## 1. Mission
 
@@ -124,7 +124,7 @@ Define base backup retention, incremental dependency chains, WAL retention, immu
 
 Use [Chapter 092 lab](../labs/092-postgresql-cross-region-backup-restore-and-disaster-recovery-automation-lab.md), [read-only recovery preflight SQL](../labs/sql/092-cross-region-recovery-preflight.sql), [backup chain manifest](../labs/dr/092-backup-recovery-chain-manifest.csv), [restore automation runbook](../labs/dr/092-isolated-restore-automation-runbook.md), and [acceptance scorecard](../labs/acceptance/092-cross-region-recovery-scorecard.csv).
 
-**PASS requires:** independent backup/WAL copy, accessible keys, verified manifest, successful isolated restore, documented recovered point, measured RPO/RTO, application validation and safe writer fencing before any cutover. Runtime validation pending.
+**PASS requires:** independent backup/WAL copy, accessible keys, verified manifest, successful isolated restore, documented recovered point, measured RPO/RTO, application validation and safe writer fencing before any cutover. Full exercise acceptance remains pending.
 
 ## References
 

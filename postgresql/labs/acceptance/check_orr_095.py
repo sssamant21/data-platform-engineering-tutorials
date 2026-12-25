@@ -1,7 +1,8 @@
 """Check the Chapter 095 scorecard format. Never authorizes a release."""
 import argparse
 import csv
-from datetime import datetime, timedelta
+import re
+from datetime import datetime
 from pathlib import Path
 
 FIELDS = ("gate_id,domain,mandatory,expected,evidence,result,owner,reviewer,"
@@ -10,10 +11,15 @@ GATES = {f"ORR{i:02}" for i in range(1, 20)}
 
 
 def utc(value):
-    stamp = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    if stamp.utcoffset() != timedelta(0):
-        raise ValueError("Use explicit UTC")
-    return stamp
+    """Require a complete UTC instant without rounding or truncation."""
+    if not isinstance(value, str) or not re.fullmatch(
+            r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}"
+            r"(?:\.[0-9]{1,6})?(?:Z|\+00:00)", value):
+        raise ValueError("Expected UTC timestamp with seconds and Z or +00:00")
+    # Python 3.10 accepts three or six fractional digits. Pad to six.
+    body = value.removesuffix("Z").removesuffix("+00:00")
+    whole, _, fraction = body.partition(".")
+    return datetime.fromisoformat(whole + "." + fraction.ljust(6, "0") + "+00:00")
 
 
 TEMPLATE = Path(__file__).with_name("095-enterprise-readiness-scorecard.csv")

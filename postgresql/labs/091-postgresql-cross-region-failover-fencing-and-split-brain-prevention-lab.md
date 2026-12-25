@@ -1,6 +1,6 @@
 # Chapter 091 — Cross-Region Failover, Fencing and Split-Brain Prevention Lab
 
-**PostgreSQL 18 · Isolated disposable environment · Runtime pending**
+**PostgreSQL 18 · Isolated disposable environment · [Partial test results](../REVIEW-091-100.md) · Acceptance pending**
 
 ## 1. Lab topology and safety
 
@@ -72,6 +72,6 @@ Preserve the old primary, inspect timeline divergence and choose a supported rew
 
 Complete [091 scorecard](../labs/acceptance/091-failover-fencing-scorecard.csv). A tabletop alone is NOT VERIFIED for actual fencing and single-writer enforcement.
 
-**Runtime:** pending.
+**Full exercise acceptance remains pending.**
 
 [Return to Chapter 091](../chapters/091-postgresql-cross-region-failover-fencing-and-split-brain-prevention.md) · [Course index](../README.md)
