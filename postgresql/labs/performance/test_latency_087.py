@@ -44,6 +44,14 @@ class LogTests(unittest.TestCase):
             path.write_text("0 1 2000 0 123 1 2\n")
         self.assertRaises(ValueError, summarize, self.root)
 
+    def test_copied_worker(self):
+        self.b.write_bytes(self.a.read_bytes())
+        self.assertRaisesRegex(ValueError, "multiple worker", summarize, self.root)
+
+    def test_cut_final_field(self):
+        self.b.write_text("1 1 4000 0 123 2")
+        self.assertRaisesRegex(ValueError, "Incomplete", summarize, self.root)
+
     def test_missing(self):
         self.a.unlink()
         self.assertRaises(ValueError, summarize, self.root)
