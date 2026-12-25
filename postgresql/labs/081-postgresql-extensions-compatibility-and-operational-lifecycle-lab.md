@@ -37,6 +37,12 @@ umask 077
 work=$(mktemp -d)
 pg_dump --format=custom --file="$work/pre.dump" --dbname="service=lab081_writer"
 pg_restore --list "$work/pre.dump" > "$work/contents.txt"
+pg_restore --schema-only --file="$work/schema.sql" "$work/pre.dump"
+~~~
+
+Stop here. Review the generated SQL and contents list privately. Check the target default if CREATE EXTENSION omits VERSION. Verify the restore service points to the separate empty recovery database and the required package is available before continuing in the same shell.
+
+~~~bash
 pg_restore --single-transaction --dbname="service=lab081_restore" "$work/pre.dump"
 psql -X "service=lab081_restore" -v expected_version="$START_VERSION" -f labs/sql/081-verify.sql
 ~~~

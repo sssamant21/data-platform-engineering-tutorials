@@ -37,7 +37,7 @@ Run [082 preflight SQL](../labs/sql/082-upgrade-preflight.sql) in each relevant 
 
 ### pg_upgrade
 
-Run the target version of pg_upgrade with both binary installations and distinct data directories. A compatibility check can inspect a running source with appropriate ports. The actual migration requires clean shutdown. The [lab](../labs/082-postgresql-version-upgrades-compatibility-testing-and-rollback-planning-lab.md) uses a stopped PostgreSQL 17 copy and a freshly initialized PostgreSQL 18 target. Repeat the check with the exact transfer option intended for migration.
+Run the target version of pg_upgrade with both binary installations and distinct data directories. A compatibility check can inspect a running source with appropriate ports. The actual migration requires clean shutdown. Check the server executables in both binary directories and the target pg_upgrade itself. A PG_VERSION file identifies the data directory and says nothing about which binary will be invoked. The [lab](../labs/082-postgresql-version-upgrades-compatibility-testing-and-rollback-planning-lab.md) uses a stopped PostgreSQL 17 copy and a freshly initialized PostgreSQL 18 target. Repeat the check with the exact transfer option intended for migration.
 
 ### PostgreSQL 18 preparation
 
@@ -128,6 +128,8 @@ Use [Chapter 082 lab](../labs/082-postgresql-version-upgrades-compatibility-test
 A PASS requires version and extension compatibility, clean preflight, tested application workload, restored backups, replication and monitoring, approved outage measurement, and an explicit rollback/forward-recovery boundary. Runtime validation pending.
 
 ## References
+
+- <https://www.postgresql.org/docs/17/catalog-pg-database.html>
 
 - <https://www.postgresql.org/docs/18/upgrading.html>
 - <https://www.postgresql.org/docs/18/pgupgrade.html>

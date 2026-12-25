@@ -24,9 +24,10 @@ try {
     }
     $env:PGCONNECT_TIMEOUT = "5"
     $file = Join-Path $PSScriptRoot "../sql/084-maintenance-run.sql"
-    $lines = & psql -X -w -h 127.0.0.1 -p $Port -U ch084_maint -d $Database -v ON_ERROR_STOP=1 -f $file
+    $lines = @()
+    & psql -X -w -h 127.0.0.1 -p $Port -U ch084_maint -d $Database -v ON_ERROR_STOP=1 -f $file |
+      Tee-Object -Variable lines
     $status = $LASTEXITCODE
-    $lines | Write-Output
     if ($status -ne 0 -or $lines -cnotcontains 'CH084_VERIFIED') {
       throw "psql exit $status. Verify server state before any retry."
     }

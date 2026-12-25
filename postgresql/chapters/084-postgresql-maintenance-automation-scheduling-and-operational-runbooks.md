@@ -111,6 +111,8 @@ Use a two-stage workflow: discover and report candidate partitions, then execute
 
 For a lab rehearsal, schedule one run at 02:00 UTC with a window ending at 02:10. Skip starts after 02:01, set an outer deadline of 180 seconds and disable automatic retries. The runner allows five seconds for connection setup, three seconds per lock acquisition and 120 seconds per SQL statement. These limits do not cap total wall time. Configure the scheduler to supervise the process tree and alert on a missed start, an unverified result or an overrun.
 
+Record the job backend PID and its server-side start timestamp before maintenance. Pair these with the direct endpoint and login, since PostgreSQL can reuse a PID. Capture standard output as it arrives so the observer has this evidence during a stall.
+
 If the client dies, check the server for surviving work using the recorded login, database, backend start time and progress views. Confirm the session identity before requesting cancellation under the incident procedure. Recheck the lock and counters after the backend exits. Completed vacuum work cannot be undone with SQL rollback. Record partial effects and obtain a fresh window before a manual rerun.
 
 ## 10. Observability and SLOs

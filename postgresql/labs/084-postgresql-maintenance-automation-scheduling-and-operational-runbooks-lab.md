@@ -26,7 +26,7 @@ GRANT MAINTAIN ON TABLE public.ch084_events TO ch084_maint;
 
 Run [084 preflight SQL](../labs/sql/084-maintenance-preflight.sql). Record database identity, `pg_is_in_recovery()`, XID age, table statistics, WAL/archiver health, locks, disk headroom and UTC time. Check application SLOs and active incidents outside SQL.
 
-Use an authorized observer for the baseline. Restricted visibility can hide other sessions. Record the server address, port and current database, then confirm backups, capacity and change approval. Stop if any required evidence is missing. The wrapper cannot verify these external gates.
+Use an authorized observer for the baseline. Capture the runner’s job_pid and job_backend_start from its output. If the output is buffered or missing, verify identity independently in pg_stat_activity before any intervention. Never act on a PID alone. Restricted visibility can hide other sessions. Record the server address, port and current database, then confirm backups, capacity and change approval. Stop if any required evidence is missing. The wrapper cannot verify these external gates.
 
 ## 3. Controlled maintenance
 

@@ -27,7 +27,7 @@ The [offline comparator](../scripts/drift_083.py) returns 0 for matching observa
 
 ## 3. Rehearse session drift
 
-Use the example only when 7 MB differs from the approved work_mem. The psql options below run in one connection. SET LOCAL ends at rollback or disconnect. No workload is executed at the changed value.
+Use a single-scope baseline for the following before, during and after comparisons. A multi-node baseline paired with a single capture also reports the other nodes missing. Use the example only when 7 MB differs from the approved work_mem. The psql options below run in one connection. SET LOCAL ends at rollback or disconnect. No workload is executed at the changed value.
 
 ~~~bash
 psql -X -q --csv -v ON_ERROR_STOP=1 "service=$APP_SERVICE" \

@@ -35,7 +35,7 @@ Capture current billing by resource and month:
 
 Cloud prices vary by provider, region, billing model, tier and contract. **Do not invent prices**; record actual provider billing source, date, currency, effective discounts and tax treatment.
 
-For shared infrastructure, allocate each line once. If a $300 shared monitoring bill is split 60/40 by measured usage, assign $180 and $120. Reconcile allocated plus unassigned amounts to the source bill. Record the allocation rule, exclusions, credits and rounding. A lower internal allocation can shift spend to another team while the organization pays the same total. Check whether unused committed capacity can actually be reassigned or retired.
+For shared infrastructure, allocate each line once. If a $300 shared monitoring bill is split 60/40 by measured usage, assign $180 and $120. Reconcile allocated plus unassigned amounts to the source bill. Record the allocation rule, exclusions, credits and rounding. Reconcile credits against the charges they offset before using the nonnegative input model. If a net category remains negative, preserve the signed amounts in a separate reconciliation and use a model that supports them. Replacing a credit with zero inflates cost. A lower internal allocation can shift spend to another team while the organization pays the same total. Check whether unused committed capacity can actually be reassigned or retired.
 
 ## 4. Baseline and workload capacity
 

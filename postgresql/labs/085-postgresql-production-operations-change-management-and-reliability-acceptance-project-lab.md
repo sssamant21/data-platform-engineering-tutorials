@@ -24,10 +24,10 @@ CREATE TABLE public.ch085_orders (
 );
 INSERT INTO public.ch085_orders(status)
 SELECT CASE WHEN g % 2 = 0 THEN 'new' ELSE 'done' END
-FROM generate_series(1,1000) AS g;
+FROM generate_series(1,1000) AS g ORDER BY g;
 ```
 
-Run setup once as the lab fixture owner. Before and after the rehearsal run this smoke test through the approved lab client with SELECT and UPDATE on the fixture. Expect 1,000 rows, 500 new orders, one returned probe and no persisted probe. Keep concurrent writers off this fixture.
+Run setup once as the lab fixture owner. The ordered insert on a fresh identity sequence makes the first row deterministic. Confirm id 1 starts as done before testing rollback. Before and after the rehearsal run this smoke test through the approved lab client with SELECT and UPDATE on the fixture. Expect 1,000 rows, 500 new orders, one returned probe and no persisted probe. Keep concurrent writers off this fixture.
 
 ```sql
 SELECT count(*), count(*) FILTER (WHERE status = 'new') FROM public.ch085_orders;

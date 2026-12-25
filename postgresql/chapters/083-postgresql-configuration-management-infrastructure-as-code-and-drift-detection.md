@@ -93,6 +93,8 @@ Use the [scope-specific baseline](../labs/acceptance/083-configuration-baseline.
 | statement_timeout 2 s | 2000 ms | Same duration. A role override may still violate policy. |
 | shared_buffers 128 MB | 16384 units of 8kB | Same amount on an 8 KiB block build. Use the reported unit. |
 
+The comparison key is endpoint, database, login and setting. Capture all three settings for each expected scope. A missing observation requires investigation even if every supplied value matches. Use a separate baseline for a single-session experiment against one node.
+
 The comparator accepts the three named settings and exact integer units shown in its conversion tables. It flags changed sources even when amounts agree. Two different configuration files can share the same source label. Inspect sourcefile and sourceline to identify the controlling file. Never use an observed value to overwrite a declaration without review.
 
 ## 7. Drift detection workflow

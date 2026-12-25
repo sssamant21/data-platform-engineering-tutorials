@@ -67,7 +67,7 @@ The [analyzer](performance/latency_087.py) expects exactly two raw worker logs f
 - Reconcile successful, failed and skipped counts with the captured summary. Reject an incomplete run even if some logs parse.
 - Pool both workers within one run. For percentile p select the one-based rank ceil(p × successes / 100) and divide microseconds by 1,000 for milliseconds. Never average worker percentiles.
 - Attempt error percentage uses failures divided by successes plus failures. Unserved percentage includes failures and skips over all scheduled outcomes. Report late completions separately against the SLO.
-- In a separate approved arrival-rate experiment add `--rate=100 --latency-limit=200` before the database name only if 100 TPS and 200 ms are safe illustrative settings. The rate covers all clients. Latency includes schedule lag. The limit can skip late starts and does not cancel running SQL. Record schedule lag and skips even when successful p99 looks healthy.
+- In a separate approved arrival-rate experiment add `--rate=100 --latency-limit=200` before the database name only if 100 TPS and 200 ms are safe illustrative settings. The rate covers all clients. Latency includes schedule lag. The limit can skip late starts and does not cancel running SQL. For that separate run, analyze the new directory with `python postgresql/labs/performance/latency_087.py --rate-log $run`. Verify the saved command used --rate and no retries. A retries-only log also has seven fields. The analyzer reports p95 scheduling delay for successful transactions only. Reconcile skips and failures separately even when successful p99 looks healthy.
 
 ## 6. Recovery and decision
 

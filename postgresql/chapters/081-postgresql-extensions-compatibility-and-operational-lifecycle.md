@@ -108,7 +108,7 @@ Before `pg_upgrade`, verify compatible extension libraries and control files are
 
 Logical dumps usually represent extension membership with `CREATE EXTENSION` rather than dumping every extension-owned object. Restore environments need the extension binaries/control files and compatible versions. Physical backup/PITR preserves database state but target PostgreSQL and extension binaries must remain compatible. Verify extension availability in DR regions and restore tests before declaring recoverability.
 
-Inspect the logical archive for extension creation and configuration data. A restore can select the target package default, so compare the actual SQL version with the approved restore version before enabling traffic. Local changes to extension-owned definitions may be absent from a dump. Keep supported customizations outside the extension and test grants, index validity and application results on the restored database.
+A table of contents lists objects but omits their full definitions. Render the schema with `pg_restore --schema-only --file=...` and review the extension creation command before connecting to a restore target. Check the archive inventory separately for extension configuration data. A restore can select the target package default, so compare the actual SQL version with the approved restore version before enabling traffic. Local changes to extension-owned definitions may be absent from a dump. Keep supported customizations outside the extension and test grants, index validity and application results on the restored database.
 
 ## 9. Performance and troubleshooting
 
@@ -137,6 +137,8 @@ Use [Chapter 081 lab](../labs/081-postgresql-extensions-compatibility-and-operat
 **PASS requires:** full inventory, supported version matrix, verified installation and dependency visibility, tested upgrade path where available, backup/restore and DR compatibility evidence, rollback plan and application smoke tests. Runtime validation pending.
 
 ## References
+
+- <https://www.postgresql.org/docs/18/sql-dropextension.html>
 
 - <https://www.postgresql.org/docs/18/extend-extensions.html>
 - <https://www.postgresql.org/docs/18/sql-createextension.html>

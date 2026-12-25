@@ -58,7 +58,7 @@ psql -X -w -h 127.0.0.1 -p 5432 -U ch088_owner -d ch088_lab -v ON_ERROR_STOP=1 -
 
 The script creates an isolated schema and two monthly partitions inside a transaction. Compare the printed catalog bounds and exact counts with the manifest. January qualifies by age alone. February 1 stays visible. Both rows in the manifest remain blocked because hold status is unknown and verification is missing.
 
-An ordinary detach inside a savepoint leaves two rows visible through the parent and two in the detached child. The script verifies four parent rows after reversing the detach, then rolls back all fixture creation. Require a zero exit and final ROLLBACK. The transient OIDs expire with the transaction. Never reuse this manifest to authorize real DDL.
+An ordinary detach inside a savepoint leaves two rows visible through the parent and two in the detached child. The script verifies four parent rows after reversing the detach, then rolls back all fixture creation. Require a zero exit and final ROLLBACK. The checks also verify that the exact February 1 key stays on the February leaf during detach and that the January 31 key returns through the parent after rollback. The transient OIDs expire with the transaction. Never reuse this manifest to authorize real DDL.
 
 For an independent restore drill use a separately committed synthetic dataset and restore its backup or export to an isolated target. Compare schema, bounds, exact counts, key sets, representative payloads and cutoff routing. Record recovery time, restore point and evidence. The rollback exercise cannot establish backup recoverability. Keep all destructive operations outside this lab.
 

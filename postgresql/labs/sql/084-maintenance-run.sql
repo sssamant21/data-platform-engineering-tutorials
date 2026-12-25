@@ -7,6 +7,10 @@ SET lock_timeout = '3s';
 SET statement_timeout = '120s';
 SET TIME ZONE 'UTC';
 
+SELECT pg_backend_pid() AS job_pid, backend_start AS job_backend_start,
+       current_database(), current_user, inet_server_addr(), inet_server_port()
+FROM pg_stat_activity WHERE pid = pg_backend_pid();
+
 DO $guard$
 BEGIN
   IF current_database() <> 'ch084_lab'

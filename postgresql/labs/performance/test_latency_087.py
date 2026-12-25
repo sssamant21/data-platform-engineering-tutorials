@@ -31,8 +31,18 @@ class LogTests(unittest.TestCase):
     def test_rate(self):
         self.a.write_text("0 1 5000 0 123 1 1000\n0 2 failed 0 123 3 100\n")
         self.b.write_text("1 1 skipped 0 123 1 500\n1 2 3000 0 123 2 100\n")
-        r = summarize(self.root)
+        self.assertRaises(ValueError, summarize, self.root)
+        r = summarize(self.root, rate=True)
+        self.assertEqual(r["successful_schedule_lag_p95_ms"], 1)
         self.assertEqual((r["skipped"], r["unserved_pct"], r["p99_ms"]), (1,50,5))
+
+    def test_rate_mode_requires_lag(self):
+        self.assertRaises(ValueError, summarize, self.root, rate=True)
+
+    def test_seven_fields_require_explicit_mode(self):
+        for path in (self.a, self.b):
+            path.write_text("0 1 2000 0 123 1 2\n")
+        self.assertRaises(ValueError, summarize, self.root)
 
     def test_missing(self):
         self.a.unlink()

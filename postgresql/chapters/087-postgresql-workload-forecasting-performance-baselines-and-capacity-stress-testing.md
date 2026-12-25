@@ -59,6 +59,8 @@ A benchmark without representative data and arrival patterns is a microbenchmark
 
 Use the [guarded setup and phase commands](../labs/087-postgresql-workload-forecasting-performance-baselines-and-capacity-stress-testing-lab.md) with PostgreSQL 18 client tools on an isolated instance. Initialization can drop existing pgbench tables. The default TPC-B-like workload updates one branch row per transaction. At scale 10 there are only ten such rows, so 32 clients can mostly measure branch contention. Use at least scale 32 for this ramp, with 3.2 million initial account rows. If storage is insufficient, reduce the maximum concurrency and document the narrower test.
 
+For raw logs, preserve the exact command with the run. Six fields describe the basic transaction. With `--rate`, field seven records scheduling delay in microseconds. Enabling retries alone also adds a seventh field, this time a retry count. Width alone cannot identify its meaning. Keep retries disabled for the lab analyzer. With rate limiting, elapsed latency already includes scheduling delay, so adding the delay again overstates response time.
+
 The default mix is synthetic. Validate production behavior separately with reviewed custom scripts, realistic skew and per-operation telemetry. Keep the generator CPU, network and log volume under observation. A saturated client host can produce a false server plateau.
 
 ## 6. Controlled ramp and saturation

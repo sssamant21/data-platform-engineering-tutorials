@@ -124,6 +124,8 @@ Monthly cost =
 
 Prices are cloud-, region-, service-, tier- and contract-specific. Record billing source/date, currency, assumptions, utilization and uncertainty. Distinguish marginal savings from one-time migration effort and outage risk. Use [086 cost model CSV](../labs/finops/086-capacity-cost-model.csv) to capture scenarios; values are placeholders until real billing inputs are supplied.
 
+Check the input header before totaling recurring charges. Two columns with the same name can hide the first amount when a CSV reader maps fields by name. Require one value for every cost category and keep the original billing export for reconciliation.
+
 For a steady monthly baseline of $1,000 and a proposed $900 with $300 in migration costs, monthly savings are $100. Simple payback is three months and first-year net savings are $900. These synthetic totals assume immediate cutover and constant monthly rates. For partial periods and commitments, model actual cash flows. Reduced used bytes save money only when the billable quantity or tier falls. Include each replica once and avoid adding bundled services twice.
 
 ## 11. Capacity incident runbook

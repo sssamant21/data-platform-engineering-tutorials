@@ -31,7 +31,7 @@ python3 scripts/upgrade_check_082.py --confirmed-isolated \
   --old-data "${OLD_DATA:?}" --new-data "${NEW_DATA:?}"
 ~~~
 
-The [check helper](../scripts/upgrade_check_082.py) always passes --check --copy to the target pg_upgrade. It checks basic paths, version files and PID markers. It cannot prove isolation, shutdown or binary compatibility. The actual check may temporarily start servers. Preserve stdout, stderr and the private work directory. Resolve failures and repeat. Never delete a PID marker to satisfy the wrapper.
+The [check helper](../scripts/upgrade_check_082.py) always passes --check --copy to the target pg_upgrade. It checks basic paths, version files, PID markers and the reported major versions of both postgres executables and the target pg_upgrade. Use trusted release binaries. A custom version banner may require manual review. It cannot prove isolation, shutdown or binary compatibility. The actual check may temporarily start servers. Preserve stdout, stderr and the private work directory. Resolve failures and repeat. Never delete a PID marker to satisfy the wrapper.
 
 ## 4. Execute a separate approved rehearsal
 

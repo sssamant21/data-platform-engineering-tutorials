@@ -55,7 +55,7 @@ UPDATE/DELETE create obsolete row versions. Autovacuum removes dead tuples when 
 
 **Do not disable autovacuum as a storage optimization.** Inspect XID age, table-level vacuum statistics, long-running transactions and `pg_stat_progress_vacuum`. Tune per-table autovacuum thresholds only after measuring write churn and capacity.
 
-A dead row estimate is insufficient to measure bloat. Compare relation growth with live-row growth, transaction horizons and later reuse under comparable inserts. Plain vacuum can truncate empty pages at the end of a table when it obtains the required exclusive lock. Use `VACUUM (TRUNCATE FALSE)` when that truncation attempt is undesirable. The lab uses this option to isolate reuse from end-of-file shrinkage.
+A dead row estimate is insufficient to measure bloat. Compare relation growth with live-row growth, transaction horizons and later reuse under comparable inserts. Plain vacuum can truncate empty pages at the end of a table when it obtains the required exclusive lock. Use `VACUUM (TRUNCATE FALSE)` when that truncation attempt is undesirable. The lab uses this option to exclude end-of-file truncation. The post-vacuum counts test data preservation. Demonstrating reuse requires additional inserts and a comparison of relation growth against an equivalent control.
 
 ## 6. Reclaim methods and tradeoffs
 

@@ -1,15 +1,16 @@
 """Analyze one pgbench 18 lab run (-j 2 -l, no aggregation or retries)."""
 import json
-import sys
+import argparse
 from pathlib import Path
 
 
-def summarize(directory):
+def summarize(directory, *, rate=False):
     logs = sorted(Path(directory).glob("txn.*"))
     if (len(logs) != 2 or not logs[0].name[4:].isdigit()
             or logs[1].name != logs[0].name + ".1"):
         raise ValueError("Expected txn.PID and txn.PID.1 for one run")
-    widths = set()
+    expected_width = 7 if rate else 6
+    lag = []
     times = []
     failures = skips = 0
     for path in logs:
@@ -18,9 +19,8 @@ def summarize(directory):
         with path.open(encoding="ascii") as stream:
             for line in stream:
                 fields = line.split()
-                widths.add(len(fields))
-                if len(widths) != 1 or len(fields) not in (6, 7):
-                    raise ValueError("Expected uniform raw records")
+                if len(fields) != expected_width:
+                    raise ValueError("Check rate mode, log width and disabled retries")
                 if any(not x.isdigit() for x in fields[:2] + fields[3:]):
                     raise ValueError("Invalid numeric field")
                 if fields[3] != "0" or int(fields[5]) >= 1000000:
@@ -32,6 +32,8 @@ def summarize(directory):
                     skips += 1
                 elif value.isdigit():
                     times.append(int(value))
+                    if rate:
+                        lag.append(int(fields[6]))
                 else:
                     raise ValueError("Unexpected latency or outcome")
     if not times:
@@ -43,8 +45,15 @@ def summarize(directory):
               "unserved_pct": 100 * (failures + skips) / (n + failures + skips)}
     for p in (50, 95, 99):
         result[f"p{p}_ms"] = times[(p * n + 99) // 100 - 1] / 1000
+    if rate:
+        lag.sort()
+        result['successful_schedule_lag_p95_ms'] = lag[(95 * n + 99) // 100 - 1] / 1000
     return result
 
 
 if __name__ == "__main__":
-    print(json.dumps(summarize(sys.argv[1]), indent=2))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("directory")
+    parser.add_argument("--rate-log", action="store_true", help="pgbench used --rate and no retries")
+    args = parser.parse_args()
+    print(json.dumps(summarize(args.directory, rate=args.rate_log), indent=2))

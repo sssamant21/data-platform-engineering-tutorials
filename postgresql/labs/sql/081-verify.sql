@@ -9,6 +9,9 @@ SELECT EXISTS (
  WHERE e.extname='pg_trgm' AND e.extversion=:'expected_version' AND n.nspname='ext081')
  AND ext081.similarity('postgres','postgres')=1
  AND ext081.similarity('postgres','xyz')=0
+ AND (SELECT count(*) FROM app081.documents)=2
+ AND EXISTS (SELECT FROM app081.documents WHERE id=1 AND body='postgres')
+ AND EXISTS (SELECT FROM app081.documents WHERE id=2 AND body='xyz')
  AND (SELECT count(*) FROM app081.documents WHERE body LIKE '%gres%')=1
  AND EXISTS (
   SELECT FROM pg_catalog.pg_index i

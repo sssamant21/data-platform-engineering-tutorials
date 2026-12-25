@@ -39,6 +39,8 @@ DO $check$
 BEGIN
   IF (SELECT count(*) FROM ch088_demo.events) <> 2
      OR EXISTS (SELECT FROM ch088_demo.events WHERE event_date < DATE '2026-02-01')
+     OR NOT EXISTS (SELECT FROM ch088_demo.events WHERE event_date=DATE '2026-02-01'
+                    AND id=3 AND tableoid='ch088_demo.feb'::regclass)
      OR (SELECT count(*) FROM ch088_demo.jan) <> 2 THEN
     RAISE EXCEPTION 'Unexpected visibility after detach';
   END IF;
@@ -48,6 +50,8 @@ ROLLBACK TO SAVEPOINT before_detach;
 DO $check$
 BEGIN
   IF (SELECT count(*) FROM ch088_demo.events) <> 4
+     OR NOT EXISTS (SELECT FROM ch088_demo.events WHERE event_date=DATE '2026-01-31'
+                    AND id=2 AND tableoid='ch088_demo.jan'::regclass)
      OR (SELECT count(*) FROM ch088_demo.events WHERE tableoid='ch088_demo.jan'::regclass) <> 2 THEN
     RAISE EXCEPTION 'Original partition routing was not restored';
   END IF;
