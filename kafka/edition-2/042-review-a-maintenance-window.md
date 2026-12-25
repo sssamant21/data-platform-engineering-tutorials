@@ -118,4 +118,4 @@ Pass with **8/10 and no unresolved unsafe action**. Rework any plan that bypasse
 - [Apache Kafka 4.1 · Minimum in-sync replicas](https://kafka.apache.org/41/configuration/topic-configs/)
 - [Strimzi 1.0.1 · Drain Cleaner and operator-managed rolling updates](https://strimzi.io/docs/operators/1.0.1/deploying)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 043, Listeners, DNS and network policies
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 043, Listeners, DNS and network policies](043-listeners-dns-and-network-policies.md)

@@ -46,7 +46,8 @@
 | [040](040-requests-limits-and-disruption-budgets.md) | Written | Strimzi 1.0.1 PDB generation, Drain Cleaner and Kubernetes scheduling reviewed | 864 combinations and six invalid inputs passed | Pending |
 | [041](041-scaling-and-partition-reassignment.md) | Written | Strimzi 1.0.1 broker scaling, Cruise Control and Kafka 4.1 reassignment reviewed | 480 offline budget combinations and ten invalid inputs passed | Pending |
 | [042](042-review-a-maintenance-window.md) | Written | Kubernetes drain and PV affinity, Kafka minimum ISR and Strimzi handoff reviewed | Eight synthetic observations and placement arithmetic checked offline | Pending |
-| 043–120 | Planned | Pending | Pending | Pending |
+| [043](043-listeners-dns-and-network-policies.md) | Written | Kafka listeners, Kubernetes DNS and policy selectors, Strimzi peers and kcat reviewed | Bash syntax and 11 simulated cases passed | Pending |
+| 044–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -308,4 +309,9 @@
 - Part 07 capstone uses a fictional three-broker maintenance window. Checked eight CSV observations, projected ISR membership, the escalation signal, stability interval, scheduling cutoff and spare capacity offline.
 - Thresholds and timings are exercise assumptions. No live drain, volume reattachment, client recovery or independent grading was performed.
 
-Next planned lesson — 043, Listeners, DNS and network policies.
+## 043 · December 25, 2026
+
+- Checked the two-broker paper case separately from the Chapter 016 single-broker lab. The policy fragment illustrates a single destination peer with both selectors.
+- Checked Bash syntax and 11 offline cases with stubbed commands on Linux. No live DNS, TCP, Kafka metadata, policy enforcement, Windows execution or independent review.
+
+Next planned lesson — 044, TLS trust, identity and certificate rotation.

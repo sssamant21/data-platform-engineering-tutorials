@@ -156,7 +156,7 @@ Parts 17–19 are alternative cloud tracks for the final project. Choose one or 
 
 | Chapter | Lesson | What you will demonstrate |
 |---|---|---|
-| 043 | Listeners, DNS and network policies | Test bootstrap and advertised endpoints from the client network. |
+| 043 | [Listeners, DNS and network policies](043-listeners-dns-and-network-policies.md) | Test bootstrap and advertised endpoints from the client network. |
 | 044 | TLS trust, identity and certificate rotation | Verify a certificate chain and plan a staged trust rollover. |
 | 045 | SASL, SCRAM and OAuth | Select an identity mechanism and document credential ownership. |
 | 046 | ACLs and tenant isolation | Demonstrate an allowed write and a denied cross-tenant read. |
