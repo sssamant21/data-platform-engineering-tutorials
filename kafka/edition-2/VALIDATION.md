@@ -42,7 +42,8 @@
 | [036](036-diagnose-a-stalled-metadata-change.md) | Written | KRaft, topic visibility and offline partition evidence reviewed | 81 offline evidence combinations and eight CLI calls passed | Pending |
 | [037](037-reconciliation-and-resource-ownership.md) | Written | Strimzi 1.0.1 status, ownership and course manifest reviewed | Nine simulated inspection cases passed | Pending |
 | [038](038-node-pools-scheduling-and-rack-awareness.md) | Written | Strimzi rack and scheduling fields, worker and ISR mapping reviewed | 216 offline combinations and six invalid inputs passed | Pending |
-| 039–120 | Planned | Pending | Pending | Pending |
+| [039](039-persistent-volumes-and-reclaim-policies.md) | Written | Strimzi claim handling and Kubernetes reclaim rules reviewed | 15 simulated inspection cases passed | Pending |
+| 040–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -281,4 +282,10 @@
 - Verified 216 zone and ISR combinations, six invalid inputs and four worksheet invocations on Linux. Matched baseline output and checked both proposed changes and the conflicting rack case.
 - No manifests applied. Live admission, scheduling, effective rack discovery, reassignment, zone failure, Windows testing and independent review remain pending.
 
-Next planned lesson — 039, Persistent volumes and reclaim policies.
+## 039 · December 25, 2026
+
+- Reviewed Strimzi 1.0.1 claim deletion, Kubernetes in-use protection, PV reclamation and topology-aware binding. Confirmed the original lab manifest uses one shared 5Gi persistent volume with deleteClaim false.
+- Verified Bash syntax and 15 simulated workspace and kubectl cases on Linux using real jq. Covered both reclaim policies, incorrect bindings, changing identities, missing or multiple targets, access failures and malformed responses.
+- No storage was changed. Live inspection, provider behavior, scheduling, reattachment, recovery, Windows execution and independent review remain pending.
+
+Next planned lesson — 040, Requests, limits and disruption budgets.

@@ -172,4 +172,4 @@ Repeat the assessment for all affected topics and internal partitions. Map dedic
 - [Apache Kafka 4.1 · Balancing replicas across racks](https://kafka.apache.org/41/operations/basic-kafka-operations/)
 - [Apache Kafka 4.1 · Minimum in-sync replicas](https://kafka.apache.org/41/configuration/topic-configs/)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 039, Persistent volumes and reclaim policies
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 039, Persistent volumes and reclaim policies](039-persistent-volumes-and-reclaim-policies.md)

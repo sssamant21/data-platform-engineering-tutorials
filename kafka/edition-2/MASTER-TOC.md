@@ -143,7 +143,7 @@ Parts 17–19 are alternative cloud tracks for the final project. Choose one or 
 |---|---|---|
 | 037 | [Reconciliation and resource ownership](037-reconciliation-and-resource-ownership.md) | Trace a desired configuration through operator status and generated resources. |
 | 038 | [Node pools, scheduling and rack awareness](038-node-pools-scheduling-and-rack-awareness.md) | Verify replica placement against actual worker failure domains. |
-| 039 | Persistent volumes and reclaim policies | Map each broker to its claims and predict the effect of deletion. |
+| 039 | [Persistent volumes and reclaim policies](039-persistent-volumes-and-reclaim-policies.md) | Map each broker to its claims and predict the effect of deletion. |
 | 040 | Requests, limits and disruption budgets | Identify why a planned node drain is blocked. |
 | 041 | Scaling and partition reassignment | Plan a broker addition and estimate data movement before rebalancing. |
 | 042 | **Review a maintenance window** | Submit placement checks, a drain sequence and explicit abort thresholds. |
