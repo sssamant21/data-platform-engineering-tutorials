@@ -48,7 +48,8 @@
 | [042](042-review-a-maintenance-window.md) | Written | Kubernetes drain and PV affinity, Kafka minimum ISR and Strimzi handoff reviewed | Eight synthetic observations and placement arithmetic checked offline | Pending |
 | [043](043-listeners-dns-and-network-policies.md) | Written | Kafka listeners, Kubernetes DNS and policy selectors, Strimzi peers and kcat reviewed | Bash syntax and 11 simulated cases passed | Pending |
 | [044](044-tls-trust-identity-and-certificate-rotation.md) | Written | Kafka TLS, Strimzi CAs and OpenSSL verification reviewed | Nine local TLS cases and two purpose checks passed | Pending |
-| 045–120 | Planned | Pending | Pending | Pending |
+| [045](045-sasl-scram-and-oauth.md) | Written | Kafka SASL, Strimzi authentication and RFC 6750 reviewed | 540 timing cases and nine invalid inputs passed | Pending |
+| 046–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -320,4 +321,10 @@
 - Reviewed broker SAN coverage, independent issuer rollover, client trust and rollback. Verified nine local socket-pair handshake outcomes and two OpenSSL purpose checks with disposable certificates on Linux.
 - Live Kafka, Strimzi rotation, intermediate chains, end-to-end mTLS, revocation, Windows execution and independent review remain pending.
 
-Next planned lesson — 045, SASL, SCRAM and OAuth.
+## 045 · December 25, 2026
+
+- Reviewed mechanism selection, credential ownership and token renewal. The exercise uses synthetic timing assumptions and no credentials.
+- Compared 540 combinations with timestamp arithmetic on Linux, checked nine malformed or out-of-range inputs and matched four worked outputs.
+- Live SCRAM and OAuth, broker reauthentication, retirement, Windows execution and independent review remain pending.
+
+Next planned lesson — 046, ACLs and tenant isolation.

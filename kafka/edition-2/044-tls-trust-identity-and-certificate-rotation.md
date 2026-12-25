@@ -140,4 +140,4 @@ The course uses Apache Kafka 4.1.2 and Strimzi 1.0.1. Tested locally with Python
 - [OpenSSL 3.5 · Certificate verification](https://docs.openssl.org/3.5/man1/openssl-verify/)
 - [OpenSSL 3.5 · Chain building and intended purposes](https://docs.openssl.org/3.5/man1/openssl-verification-options/)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 045, SASL, SCRAM and OAuth
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 045, SASL, SCRAM and OAuth](045-sasl-scram-and-oauth.md)
