@@ -28,7 +28,8 @@
 | [022](022-compaction-tombstones-and-state-reconstruction.md) | Written | Kafka 4.1 compaction and tombstone retention reviewed | 4,096 offline histories and four restore scenarios passed | Pending |
 | [023](023-tiered-storage-and-remote-reads.md) | Written | Kafka 4.1 tiering requirements and lab manifest checked | 1,506 offline classifications and four invalid calls passed | Pending |
 | [024](024-investigate-missing-history.md) | Written | Kafka 4.1 storage and consumer semantics reviewed | Four offline cases and 1,331 checkpoint combinations checked | Pending |
-| 025–120 | Planned | Pending | Pending | Pending |
+| [025](025-producer-buffers-batching-and-acknowledgements.md) | Written | Kafka 4.1 producer API, configuration and monitoring reviewed | 2,240 offline batch comparisons passed | Pending |
+| 026–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -183,4 +184,10 @@
 - Ran all seven worksheet commands on Linux. Checked the earlier worksheets against the incident fixtures and matched all four audit outputs. Tested 1,331 checkpoint combinations at a fixed end and five invalid command lines.
 - The cases use synthetic evidence. Live broker and provider behavior, actual recovery, billing reconciliation, Windows testing and independent review remain pending.
 
-Next planned lesson — 025, Producer buffers, batching and acknowledgements.
+## 025 · December 25, 2026
+
+- Reviewed asynchronous sends, acknowledgement conditions, client defaults, timeout scopes and producer metrics against Apache Kafka 4.1 documentation.
+- Compared the offline readiness model against a separate per-partition grouping calculation on Linux for 64 partition sequences, seven linger settings and five capacities. Checked three command examples, four invalid argument cases and the sample timing arithmetic.
+- The model uses equal-sized slots and expires the earlier batch first on ties. Actual Java client scheduling, broker requests, callback latency, pressure testing, Windows execution and independent review remain pending.
+
+Next planned lesson — 026, Retries, idempotence and ordering.

@@ -175,4 +175,4 @@ Aim for **8/10**. Rework any answer that recommends an unverified group reset, a
 - [Apache Kafka 4.1 · Offset reset policy](https://kafka.apache.org/41/configuration/consumer-configs/)
 - [Apache Kafka 4.1 · Tiered storage and remote reads](https://kafka.apache.org/41/operations/tiered-storage/)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 025, Producer buffers, batching and acknowledgements
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 025, Producer buffers, batching and acknowledgements](025-producer-buffers-batching-and-acknowledgements.md)
