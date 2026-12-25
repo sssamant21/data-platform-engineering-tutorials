@@ -146,7 +146,7 @@ Parts 17–19 are alternative cloud tracks for the final project. Choose one or 
 | 039 | [Persistent volumes and reclaim policies](039-persistent-volumes-and-reclaim-policies.md) | Map each broker to its claims and predict the effect of deletion. |
 | 040 | [Requests, limits and disruption budgets](040-requests-limits-and-disruption-budgets.md) | Identify why a planned node drain is blocked. |
 | 041 | [Scaling and partition reassignment](041-scaling-and-partition-reassignment.md) | Plan a broker addition and estimate data movement before rebalancing. |
-| 042 | **Review a maintenance window** | Submit placement checks, a drain sequence and explicit abort thresholds. |
+| 042 | **[Review a maintenance window](042-review-a-maintenance-window.md)** | Submit placement checks, a drain sequence and explicit abort thresholds. |
 
 [Course map](#course-map)
 

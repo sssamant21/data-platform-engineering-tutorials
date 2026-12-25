@@ -142,4 +142,4 @@ If the environment uses Kafka’s native reassignment tool instead, distinguish 
 - [Strimzi 1.0.1 · Auto-rebalance and KafkaRebalance settings](https://strimzi.io/docs/operators/1.0.1/configuring)
 - [Apache Kafka 4.1 · Cluster expansion, rack awareness and reassignment throttles](https://kafka.apache.org/41/operations/basic-kafka-operations/)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 042, Review a maintenance window
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 042, Review a maintenance window](042-review-a-maintenance-window.md)

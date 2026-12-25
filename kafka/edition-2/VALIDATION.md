@@ -45,7 +45,8 @@
 | [039](039-persistent-volumes-and-reclaim-policies.md) | Written | Strimzi claim handling and Kubernetes reclaim rules reviewed | 15 simulated inspection cases passed | Pending |
 | [040](040-requests-limits-and-disruption-budgets.md) | Written | Strimzi 1.0.1 PDB generation, Drain Cleaner and Kubernetes scheduling reviewed | 864 combinations and six invalid inputs passed | Pending |
 | [041](041-scaling-and-partition-reassignment.md) | Written | Strimzi 1.0.1 broker scaling, Cruise Control and Kafka 4.1 reassignment reviewed | 480 offline budget combinations and ten invalid inputs passed | Pending |
-| 042–120 | Planned | Pending | Pending | Pending |
+| [042](042-review-a-maintenance-window.md) | Written | Kubernetes drain and PV affinity, Kafka minimum ISR and Strimzi handoff reviewed | Eight synthetic observations and placement arithmetic checked offline | Pending |
+| 043–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -302,4 +303,9 @@
 - Checked 480 rate, growth, disk and window combinations against exact arithmetic on Linux. Verified five invalid assignments, five invalid command arguments and four worked examples.
 - No cluster changes were made. Live scaling, Cruise Control proposals, reassignment throughput, Windows execution and independent review remain pending.
 
-Next planned lesson — 042, Review a maintenance window.
+## 042 · December 25, 2026
+
+- Part 07 capstone uses a fictional three-broker maintenance window. Checked eight CSV observations, projected ISR membership, the escalation signal, stability interval, scheduling cutoff and spare capacity offline.
+- Thresholds and timings are exercise assumptions. No live drain, volume reattachment, client recovery or independent grading was performed.
+
+Next planned lesson — 043, Listeners, DNS and network policies.
