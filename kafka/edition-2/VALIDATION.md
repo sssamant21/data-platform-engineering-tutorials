@@ -30,7 +30,8 @@
 | [024](024-investigate-missing-history.md) | Written | Kafka 4.1 storage and consumer semantics reviewed | Four offline cases and 1,331 checkpoint combinations checked | Pending |
 | [025](025-producer-buffers-batching-and-acknowledgements.md) | Written | Kafka 4.1 producer API, configuration and monitoring reviewed | 2,240 offline batch comparisons passed | Pending |
 | [026](026-retries-idempotence-and-ordering.md) | Written | Kafka 4.1 producer settings, session scope and batch sequences reviewed | 108 configurations, four traces and 12 CLI cases checked offline | Pending |
-| 027–120 | Planned | Pending | Pending | Pending |
+| [027](027-consumer-polling-and-offset-commits.md) | Written | Java consumer API, poll settings and SQLite conflict handling reviewed | 16 restart combinations and four invalid boundaries passed | Pending |
+| 028–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -197,4 +198,10 @@
 - Checked the Python model on Linux across 108 configuration combinations, four lost-reply scenarios and 12 command invocations. Verified all five lesson comparisons, the default output and explicit configuration rejection.
 - The worksheet uses fixed traces. Live Java client initialization, broker retry behavior, failure injection, payment reconciliation, Windows execution and independent review remain pending.
 
-Next planned lesson — 027, Consumer polling and offset commits.
+## 027 · December 25, 2026
+
+- Reviewed Kafka 4.1 consumer polling, per-partition next positions, partial batch commits, automatic commits and restart behavior. Checked SQLite conflict handling.
+- Tested 16 combinations of completed receipts and simulated group commits using temporary SQLite files on Linux, plus four invalid boundaries. Verified the six printed examples and the processing budget calculations.
+- The Java fragment is illustrative and uncompiled. Live Kafka commits, forced process crashes, ownership changes, Windows execution and independent review remain pending.
+
+Next planned lesson — 028, Group coordination and rebalancing.

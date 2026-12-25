@@ -153,4 +153,4 @@ The on-call engineer finds the following synthetic evidence. The application ass
 - [Apache Kafka 4.1 · Record batch fields and duplicate checking](https://kafka.apache.org/41/implementation/message-format/)
 - [Apache Kafka 4.1 · Delivery semantics](https://kafka.apache.org/41/design/design/)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 027, Consumer polling and offset commits
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 027, Consumer polling and offset commits](027-consumer-polling-and-offset-commits.md)
