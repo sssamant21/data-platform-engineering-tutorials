@@ -130,7 +130,7 @@ Parts 17–19 are alternative cloud tracks for the final project. Choose one or 
 | 032 | [Metadata records, snapshots and epochs](032-metadata-records-snapshots-and-epochs.md) | Explain how a recovering controller catches up. |
 | 033 | [Quorum elections and majority loss](033-quorum-elections-and-majority-loss.md) | Predict which operations can continue during a controller outage. |
 | 034 | [Inspect quorum health](034-inspect-quorum-health.md) | Interpret leader epoch, voter status and replication lag from CLI output. |
-| 035 | Controller maintenance and membership changes | Write a release-specific maintenance plan with stop conditions. |
+| 035 | [Controller maintenance and membership changes](035-controller-maintenance-and-membership-changes.md) | Write a release-specific maintenance plan with stop conditions. |
 | 036 | **Diagnose a stalled metadata change** | Distinguish a quorum incident from an unavailable partition leader. |
 
 [Course map](#course-map)

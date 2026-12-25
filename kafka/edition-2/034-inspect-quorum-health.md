@@ -152,4 +152,4 @@ The CLI log end is a next position. An applied-record metric identifies a record
 - [Apache Kafka 4.1 · Replica log end and timestamp definitions](https://kafka.apache.org/41/javadoc/org/apache/kafka/clients/admin/QuorumInfo.ReplicaState.html)
 - [Apache Kafka 4.1 · Controller monitoring metrics](https://kafka.apache.org/41/operations/monitoring/)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 035, Controller maintenance and membership changes
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 035, Controller maintenance and membership changes](035-controller-maintenance-and-membership-changes.md)

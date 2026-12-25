@@ -38,7 +38,8 @@
 | [032](032-metadata-records-snapshots-and-epochs.md) | Written | Kafka 4.1 snapshot operations, KIP-630 and KIP-595 reviewed | Six replay boundaries and 60 fault placements passed | Pending |
 | [033](033-quorum-elections-and-majority-loss.md) | Written | Kafka 4.1 quorum rules, KIP-595 and outage behavior reviewed | 5,312 offline connectivity cases passed | Pending |
 | [034](034-inspect-quorum-health.md) | Written | Kafka 4.1 quorum commands, replica timestamps and metrics reviewed | 441 lag comparisons and ten rejected samples checked | Pending |
-| 035–120 | Planned | Pending | Pending | Pending |
+| [035](035-controller-maintenance-and-membership-changes.md) | Written | Kafka 4.1 restart planning and dynamic membership sequence reviewed | 1,024 offline plan combinations and eight examples passed | Pending |
+| 036–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -253,4 +254,10 @@
 - Verified 441 lag comparisons, ten rejected samples, all four worksheet commands and the printed output on Linux. Tested Bash syntax, missing inputs and the argument lists for both describe commands with a local stand-in.
 - Live quorum inspection, monitoring correlation, controller recovery, Windows testing and independent review remain pending.
 
-Next planned lesson — 035, Controller maintenance and membership changes.
+## 035 · December 25, 2026
+
+- Checked Kafka 4.1 membership modes, joining controller provisioning, catch-up requirements and removal identity against the KRaft operations guide. The restart and replacement tickets are independent synthetic examples.
+- Exercised 1,024 combinations of plan step, readiness, feature level, identity, outcome certainty and leadership on Linux. Verified the output of all eight offline examples.
+- No controller was changed. Live restart, membership operations, operator integration, Windows execution and independent review remain pending.
+
+Next planned lesson — 036, Diagnose a stalled metadata change.
