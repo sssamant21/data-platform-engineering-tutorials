@@ -199,4 +199,4 @@ Verify that `kafka-ed2` is absent. Downloaded Docker images may remain cached.
 
 The helper has undergone offline tests with simulated command responses. Live Linux, Windows/WSL, storage provisioning and security review remain pending.
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 014, Select compatible releases
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 014, Select compatible releases](014-select-compatible-releases.md)

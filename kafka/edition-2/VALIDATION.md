@@ -17,7 +17,8 @@
 | [011](011-consumer-groups-and-independent-replay.md) | Written | Four sources checked | Offline group and replay checks passed | Pending |
 | [012](012-read-a-kafka-metadata-snapshot.md) | Written | Five sources checked | Offline assessment checks passed | Pending |
 | [013](013-build-a-disposable-kubernetes-workspace.md) | Written | Workspace sources checked | Bash and simulated checks passed | Pending |
-| 014–120 | Planned | Pending | Pending | Pending |
+| [014](014-select-compatible-releases.md) | Written | Release matrix, tagged source and registry checked | Offline checker tests passed | Pending |
+| 015–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -104,4 +105,10 @@
 - Fourteen temporary-directory tests used substituted Docker, kind and kubectl executables. Three success paths covered create, check and delete. Eleven expected refusals covered absent state, a remote endpoint, Docker host override, unexpected kind version, duplicate cluster, readiness timeout, denied Pod creation, missing storage class, missing deletion confirmation, changed node ID and changed context.
 - No Docker daemon, kind, kubectl or WSL environment was available for live execution. CLI interoperability, image pulls, resource capacity, storage provisioning, live teardown and independent security review remain open.
 
-Next planned lesson — 014, Select compatible releases.
+## 014 · December 25, 2026
+
+- Checked Strimzi 1.0.1 support for Kubernetes 1.36 and Kafka 4.1.2, the tagged deployment image mapping, Java 21 base recipe, three v1 CRDs and Kafka 4.1-IV1 metadata source. The tagged example uses 4.2.0 and 4.2-IV1. Recorded both multi-platform digest references from the exact Quay tag rows.
+- Verified Bash syntax, parsed the YAML fragment and checked the 60-minute schedule. Ten simulated cases passed for [release-check.sh](release-check.sh). These covered amd64, arm64/v8, workspace failure, registry failure, server mismatch, either digest changing, unsupported architecture and two platform mismatches.
+- Docker, kind and kubectl were unavailable. Live Buildx output, image pulls, exact Java runtime builds, deployed CRDs, operator readiness, workload execution and security review remain open.
+
+Next planned lesson — 015, Install the Strimzi Cluster Operator.
