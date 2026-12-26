@@ -201,7 +201,7 @@ Parts 17–19 are alternative cloud tracks for the final project. Choose one or 
 
 | Chapter | Lesson | What you will demonstrate |
 |---|---|---|
-| 061 | Configuration sources and dynamic changes | Identify the effective setting and its owner before proposing an edit. |
+| 061 | [Configuration sources and dynamic changes](061-configuration-sources-and-dynamic-changes.md) | Identify the effective setting and its owner before proposing an edit. |
 | 062 | Topic and consumer group administration | Preview a reset for an inactive lab group and preserve its original offsets. |
 | 063 | Rolling maintenance and broker recovery | Sequence a restart with replication and client health checks. |
 | 064 | Version upgrades and feature levels | Document compatibility, upgrade order and the last reversible step. |

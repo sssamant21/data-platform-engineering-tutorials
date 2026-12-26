@@ -147,4 +147,4 @@ Linux checks covered the 34-slot timeline, all four rolling windows, telemetry b
 - [Prometheus · Rate calculations and extrapolation](https://prometheus.io/docs/prometheus/latest/querying/functions/)
 - [Kafka 4.1 · Committed position and restart behavior](https://kafka.apache.org/41/javadoc/org/apache/kafka/clients/consumer/KafkaConsumer.html)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 061, Configuration sources and dynamic changes
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 061, Configuration sources and dynamic changes](061-configuration-sources-and-dynamic-changes.md)
