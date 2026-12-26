@@ -106,6 +106,8 @@ def check(site):
             raise ValueError("Expected exactly one page for each number from 001 through 100")
     intro = site / "fundamentals/index.html"
     guide = site / "MASTER-PLAN/index.html"
+    if site / "diagrams/booking-architecture.svg" not in links[intro] or chapters[1] not in links[intro]:
+        raise ValueError("Missing introductory architecture diagram or Chapter 002 link")
     for origin in (home, guide, chapters[0]):
         if intro not in links[origin] or origin not in links[intro]:
             raise ValueError(("Missing fundamentals navigation", origin))

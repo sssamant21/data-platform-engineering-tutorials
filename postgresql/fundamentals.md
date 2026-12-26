@@ -2,7 +2,7 @@
 
 [Course index](README.md) · [Module guide](MASTER-PLAN.md) · [Next chapter](chapters/001-postgresql-responsibilities-for-dbre-and-sre.md)
 
-**Start here if you are new to databases.** Allow 15 minutes to read and another 10 minutes for the optional exercise. You can follow the worked example without installing software or knowing SQL.
+**Start here if you are new to databases.** Allow 20 minutes to read and another 10 minutes for the optional exercise. You can follow the worked example without installing software or knowing SQL.
 
 A clinic has one opening at 9 a.m. Two receptionists see it on their screens. Both click **Book** before either screen refreshes. What stops the clinic from promising the same appointment to two people?
 
@@ -16,7 +16,7 @@ A **database** is an organized collection of information. A **database managemen
 
 Think of a spreadsheet listing appointments. Each row describes one appointment. A spreadsheet is convenient for a small list. As the clinic adds an online portal and a call center, every way of booking must follow the same rules. A database server gives these applications a shared place to enforce them.
 
-## 2. How an application uses PostgreSQL
+## 2. PostgreSQL architecture and the application
 
 1. A receptionist selects a time in the clinic application.
 2. The application connects to the PostgreSQL **server** using a login with permission to book appointments. Software that talks to a server is called a **client**. The command-line tool `psql` is another client.
@@ -24,6 +24,36 @@ Think of a spreadsheet listing appointments. Each row describes one appointment.
 4. The application waits for the database to confirm that the change was saved before displaying a confirmation.
 
 A PostgreSQL server can manage several databases. A connection selects one database. Inside it, **schemas** group related objects, much like folders group files. In the name `clinic.bookings`, `clinic` is the schema and `bookings` is the table. A **role** is a named identity that can own objects or receive permissions. Some roles can log in.
+
+### PostgreSQL architecture — Follow one booking
+
+**Architecture** describes the parts of a system and how they work together. Imagine the receptionist clicks **Book** for slot 101. The clinic application sends a request to save a new booking. Where does that information go, and what survives if the server loses power?
+
+![The clinic application exchanges SQL and results with a PostgreSQL backend. Shared buffers hold data pages and WAL buffers hold change records. Each has its own files on storage.](diagrams/booking-architecture.svg)
+
+[Open the full-size architecture diagram](diagrams/booking-architecture.svg)
+
+Read the diagram from the top. The two columns show different kinds of information. The example assumes a regular, logged table on one PostgreSQL server using the default durability settings.
+
+1. **Client and connection.** The clinic application is the client. PostgreSQL starts a server process called a **backend** for each database connection. An application can reuse an existing connection for many bookings.
+2. **Query processing.** The backend checks the SQL, plans how to do the work and executes it. For this booking, PostgreSQL must check whether someone has already claimed the slot.
+3. **Shared memory.** PostgreSQL works with small blocks of data called **pages**. It keeps frequently used table and index pages in a memory area called **shared buffers**. If a needed page is missing, PostgreSQL reads it from storage. Inserting the booking changes pages in memory.
+4. **Write-ahead log (WAL).** PostgreSQL also records changes in a recovery log. WAL buffers temporarily hold these records in memory. Before PostgreSQL writes a changed data page to its file, it must first make the corresponding log records durable on storage.
+5. **Commit and reply.** A commit makes the booking final. With the default settings on this single server, PostgreSQL waits for the log through the commit record to reach durable storage before confirming success. It can reply while some changed pages are still only in memory.
+
+**Why keep both data files and a log?** Imagine a power failure just after the receptionist sees “Booking confirmed.” The latest booking may still be missing from the data files. When PostgreSQL restarts, it uses the log to replay changes needed to recover the database. This depends on working storage that honors write requests. Losing the entire disk is a different failure and requires a separate recovery plan.
+
+### What happens in the background?
+
+| Component | Job | Why it matters to the clinic |
+|---|---|---|
+| Background writer | Writes some changed pages to data files over time | Can reduce the writing work a booking request has to do itself |
+| Checkpointer | Coordinates writing and synchronizing data at checkpoints | Gives recovery a place to start so it can skip older changes |
+| Autovacuum workers | Reclaim space from obsolete row versions when safe and refresh statistics as needed | Help frequently updated tables reuse space and give the planner better information |
+
+This picture covers one server. A **standby** is another PostgreSQL instance that can replay changes from the primary server. A standby can help restore service after a server failure. An accidental deletion can reach the standby too, which is one reason to keep tested backups.
+
+For a closer look at processes, memory and recovery, see [Chapter 002 — PostgreSQL architecture](chapters/002-architecture-processes-memory-storage-and-wal.md). For now, let’s look at the two tables the clinic uses.
 
 ## 3. Read two small tables
 
@@ -178,9 +208,10 @@ The exercise uses one session to show the rule. The two-receptionist example exp
 1. **Is SQL a database?** SQL is the language. PostgreSQL is the system that processes it.
 2. **Would the foreign key alone prevent double booking?** No. Two bookings could reference the same valid slot. Uniqueness in the bookings table stops that.
 3. **If the calendar says a slot is free, can the application confirm it immediately?** No. It must confirm that the insert succeeded and the transaction committed.
-4. **The server answers a connection check, but no one can book. Is the service healthy?** The connection check proves too little. Test the user operation and investigate permissions, waiting transactions and application errors.
+4. **Does confirmation mean every changed page is already in its data file?** No. With default settings, a regular booking can be recovered from durable WAL even when a data page still needs to be written.
+5. **The server answers a connection check, but no one can book. Is the service healthy?** The connection check proves too little. Test the user operation and investigate permissions, waiting transactions and application errors.
 
-That last question is where database reliability engineering (DBRE) and site reliability engineering (SRE) begin.
+That service check is where database reliability engineering (DBRE) and site reliability engineering (SRE) begin.
 
 **Continue to [Chapter 001 — PostgreSQL responsibilities for DBRE and SRE](chapters/001-postgresql-responsibilities-for-dbre-and-sre.md).**
 
@@ -188,4 +219,6 @@ That last question is where database reliability engineering (DBRE) and site rel
 
 - [About PostgreSQL](https://www.postgresql.org/about/) and [client/server architecture](https://www.postgresql.org/docs/18/tutorial-arch.html)
 - [Relational database concepts](https://www.postgresql.org/docs/18/tutorial-concepts.html), [joins](https://www.postgresql.org/docs/18/tutorial-join.html) and [constraints](https://www.postgresql.org/docs/18/ddl-constraints.html)
-- [Transactions and savepoints](https://www.postgresql.org/docs/18/tutorial-transactions.html), [temporary tables](https://www.postgresql.org/docs/18/sql-createtable.html), [INSERT and ON CONFLICT](https://www.postgresql.org/docs/18/sql-insert.html) [indexes](https://www.postgresql.org/docs/18/indexes-intro.html) and [how PostgreSQL checks uniqueness during concurrent inserts](https://www.postgresql.org/docs/18/index-unique-checks.html)
+- [Transactions and savepoints](https://www.postgresql.org/docs/18/tutorial-transactions.html), [temporary tables](https://www.postgresql.org/docs/18/sql-createtable.html), [INSERT and ON CONFLICT](https://www.postgresql.org/docs/18/sql-insert.html), [indexes](https://www.postgresql.org/docs/18/indexes-intro.html) and [how PostgreSQL checks uniqueness during concurrent inserts](https://www.postgresql.org/docs/18/index-unique-checks.html)
+- [How a query runs](https://www.postgresql.org/docs/18/query-path.html), [write-ahead logging](https://www.postgresql.org/docs/18/wal-intro.html) and [checkpoints](https://www.postgresql.org/docs/18/wal-configuration.html)
+- [Background processes](https://www.postgresql.org/docs/18/monitoring-stats.html), [routine vacuuming](https://www.postgresql.org/docs/18/routine-vacuuming.html) and [standby servers](https://www.postgresql.org/docs/18/warm-standby.html)

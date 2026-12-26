@@ -2,7 +2,7 @@
 
 ## Before the first module
 
-[Chapter 000 — PostgreSQL fundamentals and use cases](fundamentals.md) introduces databases, SQL, keys, transactions and workload selection. Read it before Chapter 001 if you are new to PostgreSQL. The optional introduction precedes the 100 operational chapters and their paired labs.
+[Chapter 000 — PostgreSQL fundamentals and use cases](fundamentals.md) introduces databases, PostgreSQL architecture, SQL, keys, transactions and workload selection. Read it before Chapter 001 if you are new to PostgreSQL. The optional introduction precedes the 100 operational chapters and their paired labs.
 
 ## Audience and scope
 
