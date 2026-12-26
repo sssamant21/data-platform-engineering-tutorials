@@ -76,7 +76,8 @@
 | [070](070-dns-tls-authentication-and-authorization-errors.md) | Written | Kafka listeners, TLS, SASL, ACLs and exception types reviewed | 36 stage combinations, 18 unresolved cases and 10 invalid inputs checked | Pending |
 | [071](071-recovery-verification-and-blameless-reviews.md) | Written | Kafka positions, lag and blameless review practices checked | 512 combinations, eight invalid cases and three worksheet edits checked | Pending |
 | [072](072-run-an-on-call-simulation.md) | Written | Group access, committed offsets and incident command reviewed | Five rounds, 27 evidence entries, 12 invalid inputs and recovery calculations checked | Pending |
-| 073–120 | Planned | Pending | Pending | Pending |
+| [073](073-availability-zones-and-correlated-failures.md) | Written | Kafka rack awareness, controller majority and ISR requirements reviewed | 256 modeled combinations, 12 invalid inputs and three variations checked | Pending |
+| 074–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -492,4 +493,9 @@
 - Checked five cumulative rounds, 27 timestamped entries, 12 invalid inputs, partition gaps, recovery streaks and Bash syntax on Linux. Policy comparisons are synthetic scenario evidence.
 - Live Kafka authorization, worker recovery, ledger reconciliation, Windows testing and independent review remain pending.
 
-Next planned lesson — 073, Availability zones and correlated failures.
+## 073 · December 26, 2026
+
+- Verified 256 combinations across two layouts, eight outage sets, eight demand levels and two starting ISR states. Checked 12 invalid inputs, eight example outputs, three variations and Bash syntax on Linux.
+- Live zone failover, DNS independence, measured capacity, recovery timing, Windows testing and independent review remain pending.
+
+Next planned lesson — 074, Recovery objectives and replication strategy.

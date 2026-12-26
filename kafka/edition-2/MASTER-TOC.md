@@ -231,7 +231,7 @@ Parts 17–19 are alternative cloud tracks for the final project. Choose one or 
 
 | Chapter | Lesson | What you will demonstrate |
 |---|---|---|
-| 073 | Availability zones and correlated failures | Find shared dependencies in an apparently redundant topology. |
+| 073 | [Availability zones and correlated failures](073-availability-zones-and-correlated-failures.md) | Find shared dependencies in an apparently redundant topology. |
 | 074 | Recovery objectives and replication strategy | Translate a business tolerance into measurable RPO and RTO. |
 | 075 | MirrorMaker 2 and offset translation | Compare source and target positions and identify possible replay. |
 | 076 | Cutover, fencing and failback | Design a sequence that prevents simultaneous writers during recovery. |

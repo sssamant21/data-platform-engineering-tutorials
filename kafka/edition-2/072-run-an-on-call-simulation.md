@@ -151,4 +151,4 @@ Aim for eight out of ten. Repeat any round where you recommended an unverified r
 - [Kafka consumer positions and commits](https://kafka.apache.org/41/javadoc/org/apache/kafka/clients/consumer/KafkaConsumer.html) and [offset reset behavior](https://kafka.apache.org/41/configuration/consumer-configs/)
 - [Google SRE, Managing Incidents](https://sre.google/sre-book/managing-incidents/)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 073, Availability zones and correlated failures
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 073, Availability zones and correlated failures](073-availability-zones-and-correlated-failures.md)
