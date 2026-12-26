@@ -72,7 +72,8 @@
 | [066](066-execute-a-controlled-change.md) | Written | Java producer batching, timeouts, monitoring and shutdown reviewed | Four synthetic scenarios and 320 decision combinations passed | Pending |
 | [067](067-triage-escalation-and-incident-command.md) | Written | Group offsets, client lag metrics and incident roles reviewed | 11 timeline cutoffs, seven partition gap pairs and 15 invalid cases checked | Pending |
 | [068](068-broker-quorum-and-storage-failures.md) | Written | Kafka 4.1 quorum, replica metrics, minimum ISR and CLI options reviewed | 315 diagnostic combinations, 18 invalid inputs and Bash syntax checked | Pending |
-| 069–120 | Planned | Pending | Pending | Pending |
+| [069](069-producer-errors-and-consumer-stalls.md) | Written | Producer deadlines, consumer positions, polling and client metrics reviewed | 24 producer cases, 150 consistent and 618 inconsistent consumer snapshots checked | Pending |
+| 070–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -468,4 +469,9 @@
 - Checked 315 synthetic combinations, 18 invalid inputs, five example outputs, three worksheet edits and Bash syntax on Linux. Compared command options with Kafka 4.1.2 source.
 - Live Kafka commands, broker and disk failure drills, quorum elections, recovery probes, Windows testing and independent review remain pending.
 
-Next planned lesson — 069, Producer errors and consumer stalls.
+## 069 · December 26, 2026
+
+- Checked 24 producer combinations, 150 consumer snapshots, 618 rejected combinations, seven example outputs and three worksheet edits on Linux. Checked Bash syntax.
+- Live Java client behavior, timeout injection, rebalances, downstream reconciliation, Windows testing and independent review remain pending.
+
+Next planned lesson — 070, DNS, TLS, authentication and authorization errors.

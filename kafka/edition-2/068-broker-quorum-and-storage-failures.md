@@ -121,4 +121,4 @@ For B2 add the write impact and escalate immediately. If controller instability 
 - [Topic configuration and minimum ISR](https://kafka.apache.org/41/configuration/topic-configs/)
 - Kafka 4.1.2 command definitions for [topics](https://github.com/apache/kafka/blob/4.1.2/tools/src/main/java/org/apache/kafka/tools/TopicCommand.java), [log directories](https://github.com/apache/kafka/blob/4.1.2/tools/src/main/java/org/apache/kafka/tools/LogDirsCommand.java) and [metadata quorum](https://github.com/apache/kafka/blob/4.1.2/tools/src/main/java/org/apache/kafka/tools/MetadataQuorumCommand.java)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 069, Producer errors and consumer stalls
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 069, Producer errors and consumer stalls](069-producer-errors-and-consumer-stalls.md)

@@ -218,7 +218,7 @@ Parts 17–19 are alternative cloud tracks for the final project. Choose one or 
 |---|---|---|
 | 067 | [Triage, escalation and incident command](067-triage-escalation-and-incident-command.md) | Build an impact statement and timeline from a synthetic alert. |
 | 068 | [Broker, quorum and storage failures](068-broker-quorum-and-storage-failures.md) | Separate disk pressure, unavailable replicas and controller instability. |
-| 069 | Producer errors and consumer stalls | Trace a timeout to the failing stage with client metrics. |
+| 069 | [Producer errors and consumer stalls](069-producer-errors-and-consumer-stalls.md) | Trace a timeout to the failing stage with client metrics. |
 | 070 | DNS, TLS, authentication and authorization errors | Classify four client errors by connection stage. |
 | 071 | Recovery verification and blameless reviews | Define recovery evidence and assign preventive actions. |
 | 072 | **Run an on-call simulation** | Deliver a status update, incident timeline and evidence-backed root cause. |
