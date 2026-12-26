@@ -89,7 +89,8 @@
 | [083](083-database-log-retention-and-restart-safety.md) | Written | PostgreSQL 17 slot fields, WAL functions, retention and Debezium restart guidance reviewed | 1,080 estimates, 12 safety checks and nine invalid inputs checked | Pending |
 | [084](084-recover-a-stalled-cdc-pipeline.md) | Written | Connect status, CDC deletes, slot status and SQLite triggers reviewed | Six SQLite cases, rollback, repeat delivery and conflicting IDs checked | Pending |
 | [085](085-event-contracts-and-schema-registries.md) | Written | Avro, Protobuf, JSON Schema and registry subject guidance reviewed | Eight examples, 21 additional JSON inputs, ledger exercise and static field comparisons checked | Pending |
-| 086–120 | Planned | Pending | Pending | Pending |
+| [086](086-compatibility-and-rollout-order.md) | Written | Registry compatibility, subject history and JSON content models reviewed | 84 input combinations, two reader matrices and replay outputs checked | Pending |
+| 087–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -570,4 +571,9 @@
 - Ran eight Python examples and 21 additional JSON inputs with jsonschema 4.26.0 on Linux. Tested the ledger variation and Bash syntax. Compared Avro and Protobuf field declarations statically.
 - Avro encoding, Protobuf compilation, registry registration, live Kafka interoperability, Windows testing and independent review remain pending.
 
-Next planned lesson — 086, Compatibility and rollout order.
+## 086 · December 26, 2026
+
+- Verified 84 input combinations, both four-pair reader matrices, replay offsets, unchanged schema files, sample transcripts and Bash syntax with jsonschema 4.26.0 on Linux.
+- Live registry checks, client serialization, staged deployment, billing reconciliation, Windows testing and independent review remain pending.
+
+Next planned lesson — 087, Streams topologies and repartitioning.

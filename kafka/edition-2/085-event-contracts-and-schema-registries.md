@@ -158,4 +158,4 @@ The exercise validates JSON Schema and Python rules. It does not compile the Pro
 - [JSON Schema object properties and required fields](https://json-schema.org/understanding-json-schema/reference/object)
 - [Confluent Schema Registry serializers and subject naming](https://docs.confluent.io/platform/current/schema-registry/fundamentals/serdes-develop/index.html) and [schema evolution](https://docs.confluent.io/platform/current/schema-registry/fundamentals/schema-evolution.html)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 086, Compatibility and rollout order
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 086, Compatibility and rollout order](086-compatibility-and-rollout-order.md)
