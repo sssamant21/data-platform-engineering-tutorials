@@ -29,7 +29,7 @@ try {
   try {
     $digest = [BitConverter]::ToString($sha.ComputeHash($utf8.GetBytes($sql))).Replace('-','')
   } finally { $sha.Dispose() }
-  if ($digest -ne 'dba2eefc813655a83adbbedce9e9245f7ddaf3fdf7ef8a281d1831f0dbf84efc') { throw 'Unreviewed SQL' }
+  if ($digest -ne '8d846aff5b96b910be5cde5d6f0789f0c0fd2e0b29feaffeb77bc3fed8d6aece') { throw 'Unreviewed SQL' }
   $dir = Get-Item -LiteralPath $OutputDirectory -ErrorAction Stop
   if (-not $dir.PSIsContainer) { throw 'Directory required' }
   $run = [DateTime]::UtcNow.ToString('yyyyMMddTHHmmssfffZ') + '-' + [Guid]::NewGuid().ToString('N')
@@ -37,7 +37,7 @@ try {
   $stage = 'collection'
   $info = [Diagnostics.ProcessStartInfo]::new()
   $info.FileName = $exe
-  $info.Arguments = '-X -w -q -v ON_ERROR_STOP=1 -P pager=off -f -'
+  $info.Arguments = '-X -w -q -v ON_ERROR_STOP=1 -v require_activity_stats=on -P pager=off -f -'
   $info.UseShellExecute = $false
   $info.RedirectStandardInput = $true
   $info.RedirectStandardOutput = $true

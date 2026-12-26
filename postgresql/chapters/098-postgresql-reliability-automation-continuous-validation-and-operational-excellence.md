@@ -67,6 +67,8 @@ pwsh -NoProfile -NonInteractive -File ./postgresql/labs/scripts/098-run-reliabil
 if ($LASTEXITCODE -ne 0) { throw "Collection failed. Health UNKNOWN." }
 ```
 
+Manual SQL can expose limited visibility for diagnosis. The scheduled runner passes require_activity_stats=on and fails before the report starts unless pg_read_all_stats privileges are immediately available to the login. This check protects the cross-session activity breakdown. It does not authorize access or establish service health.
+
 The runner requires one explicit host, numeric port, simple database name and login. It rejects PGSERVICE and PGHOSTADDR overrides. For remote TLS collection, use a DNS name covered by the server certificate, set `PGSSLMODE=verify-full` and point `PGSSLROOTCERT` to the approved trust file. Set `PGGSSENCMODE=disable` when this test specifically requires TLS, since GSS encryption can otherwise take precedence. These settings belong to the deployment profile. The runner does not enforce them. The process uses a five-second connection timeout, 15-second statement timeout, three-second lock timeout and a 60-second wait for psql after sending the script. Configure a separate scheduler deadline for the entire job including startup and filesystem operations.
 
 The runner reads the SQL once, normalizes CRLF to LF, verifies its UTF-8 SHA-256 digest and sends the same text to psql. Review SQL and the pinned digest together when making changes. Protect the runner itself through code review and deployment access controls. A read-only transaction alone does not constrain arbitrary psql client commands.

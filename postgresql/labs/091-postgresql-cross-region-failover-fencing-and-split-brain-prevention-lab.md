@@ -64,6 +64,8 @@ WHERE operation_id IN ('drill01-before','drill01-after') ORDER BY operation_id;
 
 Expect exactly two rows for this lossless fixture. If the insert times out, reconcile by ID before retrying. Verify the former writer remains isolated through independent control evidence. Never lift the fence to attempt a write. If competing writes are suspected, stop and follow the containment procedure.
 
+If a candidate cannot stream because the source has recycled a required WAL segment, stop the planned promotion. A running standby can still be missing acknowledged writes. Verify that a trusted archive contains the needed WAL for this cluster and timeline. Restore through the approved recovery mechanism or reseed from a suitable source. Recheck actual replay, ledger completeness, writer isolation and the approval window before reconsidering promotion. If the gap remains unresolved, keep the planned switch blocked.
+
 ## 6. Rejoin and failback
 
 Preserve the old primary, inspect timeline divergence and choose a supported rewind or fresh base backup. Rejoin as a standby; do not enable old-primary writes. Plan a separate approved switchover only after replication catches up.
