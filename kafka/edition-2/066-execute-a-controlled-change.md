@@ -114,4 +114,4 @@ Write a short decision for the default case. Include the target, measured benefi
 - [Producer monitoring metrics](https://kafka.apache.org/41/operations/monitoring/)
 - [Java producer send, flush and close behavior](https://kafka.apache.org/41/javadoc/org/apache/kafka/clients/producer/KafkaProducer.html)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 067, Triage, escalation and incident command
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 067, Triage, escalation and incident command](067-triage-escalation-and-incident-command.md)

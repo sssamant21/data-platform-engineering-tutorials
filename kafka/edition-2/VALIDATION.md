@@ -70,7 +70,8 @@
 | [064](064-version-upgrades-and-feature-levels.md) | Written | Kafka KRaft features and Strimzi version support and upgrade sequence reviewed | 4,608 decisions, 12 invalid inventories and Bash syntax checked | Pending |
 | [065](065-backup-scope-and-restore-rehearsal.md) | Written | Kafka topic settings, replication, consumer positions and KRaft scope reviewed | Local file rehearsal, five faults and input checks passed | Pending |
 | [066](066-execute-a-controlled-change.md) | Written | Java producer batching, timeouts, monitoring and shutdown reviewed | Four synthetic scenarios and 320 decision combinations passed | Pending |
-| 067–120 | Planned | Pending | Pending | Pending |
+| [067](067-triage-escalation-and-incident-command.md) | Written | Group offsets, client lag metrics and incident roles reviewed | 11 timeline cutoffs, seven partition gap pairs and 15 invalid cases checked | Pending |
+| 068–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -456,4 +457,9 @@
 - Ran all four Python scenarios on Linux and checked 320 combinations of latency, requests, errors and outcome counts. Confirmed the default transcript and Bash syntax.
 - Live producer rollout, measured batching and latency, sink reconciliation, rollback, Windows testing and independent review remain pending.
 
-Next planned lesson — 067, Triage, escalation and incident command.
+## 067 · December 26, 2026
+
+- Verified all 11 synthetic UTC cutoffs, seven pairs of partition gaps, 15 invalid input cases, the 10:03 transcript and Bash syntax on Linux.
+- Live alert routing, Kafka observations, rollback and reconciliation, Windows testing and independent review remain pending.
+
+Next planned lesson — 068, Broker, quorum and storage failures.
