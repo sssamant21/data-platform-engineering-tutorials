@@ -48,7 +48,7 @@ PowerShell 7.4.19 and PostgreSQL server and client 18.7 ran against a disposable
 | Empty and incomplete output from a simulated client returning zero | 2 | Collection failed |
 | Unwritable destination | 1 | Output failed |
 
-All 14 negative cases exited nonzero without adding a finished report. The SQL failure used restricted access to pg_stat_wal in the disposable instance. No production permissions were changed. Windows behavior, forced process deadline expiry, live alert routing, scheduler operation and HA/DR exercises remain unverified.
+All 14 negative cases exited nonzero without adding a finished report. The SQL failure used restricted access to pg_stat_wal in the disposable instance. No production permissions were changed. A separate Linux test used a simulated psql process that read the entire SQL script and then slept for 90 seconds. The runner returned exit 1 after 60.8 seconds with health UNKNOWN, stopped the child and left the private report directory empty. This tests the wait after SQL input. Windows behavior, the overall scheduler deadline, live alert routing and HA/DR exercises remain unverified.
 
 ## 5. Scheduling and governance
 

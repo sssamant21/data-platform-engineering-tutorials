@@ -105,13 +105,15 @@ As of 2026-12-25, all 100 chapters have had a detailed source review. Each lab h
 | [095](chapters/095-postgresql-enterprise-reliability-and-operational-readiness-review.md) | Authored | [Section review and isolated run](REVIEW-091-100.md) · 2026-12-25 | Partial. All 19 empty gates blocked. Evidence and signoff pending. | Repository |
 | [096](chapters/096-postgresql-enterprise-incident-response-escalation-and-operational-command.md) | Authored | [Section review and isolated run](REVIEW-091-100.md) · 2026-12-25 | Partial. Blocking chain and rollback verified. Escalation pending. | Repository |
 | [097](chapters/097-postgresql-production-incident-simulation-root-cause-analysis-and-corrective-actions.md) | Authored | [Section review and isolated run](REVIEW-091-100.md) · 2026-12-25 | Partial. Timeout and corrective retest verified. Live review pending. | Repository |
-| [098](chapters/098-postgresql-reliability-automation-continuous-validation-and-operational-excellence.md) | Authored | [Section review and isolated run](REVIEW-091-100.md) · 2026-12-25 | Partial. Manual visibility and scheduled rejection of restricted logins tested. Deadline and scheduling pending. | Repository |
+| [098](chapters/098-postgresql-reliability-automation-continuous-validation-and-operational-excellence.md) | Authored | [Section review and isolated run](REVIEW-091-100.md) · 2026-12-25 | Partial. Manual visibility and scheduled rejection of restricted logins tested. Linux child timeout tested. Windows scheduling and alert delivery pending. | Repository |
 | [099](chapters/099-postgresql-enterprise-reliability-engineering-and-operational-acceptance-project.md) | Authored | [Section review and isolated run](REVIEW-091-100.md) · 2026-12-25 | Partial. Four role and recovery stages tested. Acceptance pending. | Repository |
 | [100](chapters/100-postgresql-end-to-end-production-reliability-and-recovery-final-capstone.md) | Authored | [Section review and isolated run](REVIEW-091-100.md) · 2026-12-25 | Partial. Four preflight stages and three denials tested. Application and regional acceptance pending. | Repository |
 
 ## Isolated lab review for 2026-12-25
 
 **Ready for educational publication with documented limits, subject to release approval.** This review covers PR #57 at `35e2fcc` plus the audit edits. The comparison baseline was `2f5a632` on main. All 100 labs have partial evidence. None has independent operational acceptance.
+
+The [final lab audit](LAB-AUDIT.md) adds the mandatory gate inventory and the Linux child timeout result. Its regression totals supersede the earlier run below.
 
 ### Evidence and consistency
 
@@ -127,7 +129,7 @@ As of 2026-12-25, all 100 chapters have had a detailed source review. Each lab h
 | Platform and upgrade | Exercise Unix sockets and repeat the Chapter 082 physical upgrade check on a compatible host. The logical migration covered a separate path. |
 | Recovery and availability | Chapter 050 failed the independent fencing gate. Chapter 066 stopped at isolation. Local promotion, replay and return through timeline 3 do not prove regional fencing, routing or service recovery. |
 | Workload and economics | Run sustained representative load, verify recovery under stress and reconcile forecasts with measured demand and billing. |
-| Monitoring and governance | Verify off-host delivery, Windows scheduling and the Chapter 098 forced deadline. The latest scheduled collector rejects insufficient statistics visibility. Obtain independent reviews of the outstanding scorecards. |
+| Monitoring and governance | Verify off-host delivery, Windows scheduling and the end-to-end job deadline. The latest scheduled collector rejects insufficient statistics visibility. Obtain independent reviews of the outstanding scorecards. |
 
 The following publication audits cover earlier revisions. After an approved release, verify the deployed revision and live routes separately.
 
