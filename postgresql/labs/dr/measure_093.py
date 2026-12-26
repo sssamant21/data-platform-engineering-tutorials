@@ -15,6 +15,11 @@ def utc(value):
     return datetime.fromisoformat(whole + "." + fraction.ljust(6, "0") + "+00:00")
 
 
+def valid_id(key):
+    # True and 1.0 compare equal to integer 1 in Python.
+    return (type(key) is int and key > 0) or (isinstance(key, str) and bool(key.strip()))
+
+
 def measure(disruption, accepted, checkpoints, recovered, *, complete):
     """One serial stream of complete checkpoints, ordered by acknowledgment.
 
@@ -29,7 +34,7 @@ def measure(disruption, accepted, checkpoints, recovered, *, complete):
         raise ValueError("Supply individual recovered IDs")
     validated = set()
     for key in recovered:
-        if not key or (isinstance(key, str) and not key.strip()) or key in validated:
+        if not valid_id(key) or key in validated:
             raise ValueError("Reconcile empty or duplicate recovered IDs")
         validated.add(key)
     seen = set()
@@ -37,7 +42,7 @@ def measure(disruption, accepted, checkpoints, recovered, *, complete):
     prior = boundary = None
     for key, value in checkpoints:
         stamp = utc(value)
-        if not key or (isinstance(key, str) and not key.strip()) or key in seen or stamp > start or (prior and stamp <= prior):
+        if not valid_id(key) or key in seen or stamp > start or (prior and stamp <= prior):
             raise ValueError("Invalid ID, order or incident boundary")
         seen.add(key)
         prior = stamp

@@ -25,9 +25,11 @@ if ($LASTEXITCODE -ne 0) { throw "Collection failed. Health UNKNOWN." }
 
 Credentials must be supplied through approved secret handling. Review output and exit status; this script collects evidence and does not change PostgreSQL state.
 
-Confirm the COLLECTED path is unique and the report starts with PG098_BEGIN and ends with PG098_COMPLETE. Check the reported database, login, server start and role against the approved inventory. Repeat and verify the first file is unchanged. A complete report for an unexpected target is unusable.
+Confirm the COLLECTED path is unique and the report starts with PG098_BEGIN and ends with PG098_COMPLETE. Check the reported server address and port, database, login, server start and role against the approved inventory. A Unix socket connection returns null for the server address and port. Treat the endpoint as restricted evidence. For manual SQL only, if has_read_all_stats is false, other sessions may be hidden from the activity breakdown. Mark cross-session coverage unverified and seek an authorized observation before drawing conclusions. A true flag alone cannot establish complete monitoring coverage. Repeat and verify the first file is unchanged. A complete report for an unexpected target is unusable.
 
 ## 4. Failure injection
+
+The runner sets require_activity_stats=on. In a disposable lab, repeat with a restricted login that lacks effective pg_read_all_stats. Manual SQL should show has_read_all_stats as false. The runner must fail without adding a report. Repeat with the approved collector. Escalate missing access for review instead of expanding privileges solely to pass the exercise.
 
 In a disposable environment only, test missing `psql`, invalid SQL path, unreachable host and expired/invalid monitoring credentials. Each must return nonzero and must not be treated as a healthy result.
 

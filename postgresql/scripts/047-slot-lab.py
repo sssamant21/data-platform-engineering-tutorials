@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import re
+import secrets
 import shutil
 import subprocess
 import tempfile
@@ -36,7 +37,7 @@ def validate(raw):
     return {"insert_delta_bytes": end-start, "restart_distance_bytes": end-restart}
 
 
-def drill():
+def drill(loopback=False):
     check(os.geteuid() != 0, "Use a non-root account")
     env = {"PATH": os.environ["PATH"], "HOME": os.environ["HOME"], "LC_ALL": "C",
            "PGCONNECT_TIMEOUT": "3", "PGAPPNAME": "chapter047"}
@@ -57,12 +58,38 @@ def drill():
         result.check_returncode()
         return result.stdout.strip()
 
-    run("init", ["initdb", "-D", str(data), "--auth-local=peer", "--auth-host=reject",
-                 "--no-locale", "--encoding=UTF8"])
+    host = "127.0.0.1" if loopback else str(root)
+    secret = root / "bootstrap"
+    passfile = root / "client.pgpass"
+    auth = ["--auth-local=peer", "--auth-host=reject"]
+    if loopback:
+        auth = ["--auth-local=reject", "--auth-host=scram-sha-256", "--pwfile=" + str(secret)]
+        env.update(PGPASSFILE=str(passfile), PGREQUIREAUTH="scram-sha-256",
+                   PGSSLMODE="disable", PGGSSENCMODE="disable")
+    try:
+        if loopback:
+            password = secrets.token_hex(32)
+            with os.fdopen(os.open(secret, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "w") as f:
+                f.write(password + "\n")
+        try:
+            run("init", ["initdb", "-D", str(data), *auth, "--no-locale", "--encoding=UTF8"])
+        finally:
+            if loopback:
+                secret.unlink(missing_ok=True)
+        if loopback:
+            with os.fdopen(os.open(passfile, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "w") as f:
+                f.write("127.0.0.1:55447:postgres:*:" + password + "\n")
+        exercise(root, data, host, loopback, run)
+    finally:
+        if loopback:
+            passfile.unlink(missing_ok=True)
+
+
+def exercise(root, data, host, loopback, run):
     with (data / "postgresql.conf").open("a") as config:
         config.write(f"""
-listen_addresses = ''
-unix_socket_directories = '{root}'
+listen_addresses = '{host if loopback else ""}'
+unix_socket_directories = '{"" if loopback else root}'
 unix_socket_permissions = 0700
 port = 55447
 wal_level = replica
@@ -71,8 +98,8 @@ max_slot_wal_keep_size = '128MB'
 archive_mode = off
 """)
     ctl = ["pg_ctl", "-D", str(data), "-w", "-t", "60"]
-    client = ["psql", "-X", "-w", "-qAt", "-h", str(root), "-p", "55447",
-              "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-v", f"root={root}", "-f"]
+    client = ["psql", "-X", "-w", "-qAt", "-h", host, "-p", "55447",
+              "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-v", f"root={root}", "-v", f"loopback={int(loopback)}", "-f"]
     try:
         run("start", ctl + ["-l", str(root/"server.log"), "start"])
         run("before", client + [str(SQL/"047-investigate.sql")])
@@ -97,5 +124,5 @@ archive_mode = off
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--new-disposable-cluster", action="store_true", required=True)
-    parser.parse_args()
-    drill()
+    parser.add_argument("--loopback-scram", action="store_true", help="Use a fresh local TCP-only SCRAM cluster")
+    drill(parser.parse_args().loopback_scram)

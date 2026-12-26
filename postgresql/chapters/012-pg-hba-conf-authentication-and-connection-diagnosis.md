@@ -150,7 +150,7 @@ Monitor authentication failures by identity/source, rejected admission, connecti
 
 ## 9. Acceptance and official references
 
-Acceptance requires expected TCP/socket logins, correct classification of missing/wrong credentials, first-match rejection without fallback, existing-session behavior, invalid-reload evidence, restoration and a fresh replication reconnect check. The lab compares exact error identities and brackets each failed connect with primary verification. A log cursor distinguishes newly emitted reload errors from stale log lines; log rotation or truncation invalidates that evidence. The lab's no-TLS loopback transport is a disposable baseline; it does not validate a production TLS policy.
+Record socket authentication as untested on a TCP-only lab. Full transport acceptance requires successful TCP and Unix socket logins, correct classification of missing/wrong credentials, first-match rejection without fallback, existing-session behavior, invalid-reload evidence, restoration and a fresh replication reconnect check. The lab compares exact error identities and brackets each failed connect with primary verification. A log cursor distinguishes newly emitted reload errors from stale log lines; log rotation or truncation invalidates that evidence. The lab's no-TLS loopback transport is a disposable baseline; it does not validate a production TLS policy.
 
 - [HBA configuration](https://www.postgresql.org/docs/18/auth-pg-hba-conf.html)
 - [HBA inspection view](https://www.postgresql.org/docs/18/view-pg-hba-file-rules.html)

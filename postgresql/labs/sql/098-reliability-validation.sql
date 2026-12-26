@@ -5,14 +5,23 @@ SET LOCAL search_path = pg_catalog;
 SET LOCAL TIME ZONE 'UTC';
 SET LOCAL statement_timeout = '15s';
 SET LOCAL lock_timeout = '3s';
+-- Manual diagnostics may report limited visibility. Scheduled collection requires full activity statistics.
+\if :{?require_activity_stats}
+\else
+\set require_activity_stats off
+\endif
 SELECT current_setting('server_version_num')::int / 10000 = 18
  AND current_setting('is_superuser') = 'off'
  AND current_setting('transaction_read_only') = 'on'
- AND session_user = current_user AS approved_session
+ AND session_user = current_user
+ AND (NOT :'require_activity_stats'::boolean
+      OR pg_has_role(current_user, 'pg_read_all_stats', 'USAGE')) AS approved_session
 \gset
 \if :approved_session
 \echo PG098_BEGIN
 SELECT clock_timestamp() AS sampled_at,current_database() AS database_name,
+ inet_server_addr() AS server_ip,inet_server_port() AS server_port,
+ pg_has_role(current_user, 'pg_read_all_stats', 'USAGE') AS has_read_all_stats,
  current_setting('server_version') AS version,current_user AS collector,
  pg_postmaster_start_time() AS server_start,pg_is_in_recovery() AS is_standby;
 SELECT name,setting,unit,pending_restart
@@ -39,5 +48,5 @@ COMMIT;
 \echo PG098_COMPLETE
 \else
 ROLLBACK;
-DO $$ BEGIN RAISE EXCEPTION 'Expected PostgreSQL 18 with a non-superuser monitoring login'; END $$;
+DO $$ BEGIN RAISE EXCEPTION 'Expected PostgreSQL 18, a direct non-superuser login and the requested statistics visibility'; END $$;
 \endif

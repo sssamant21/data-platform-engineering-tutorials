@@ -13,6 +13,11 @@ lab = next(labs.glob('076*.md')).read_text()
 
 
 class Roles(unittest.TestCase):
+    def test_extra_privileges(self):
+        self.assertIn('CREATE,TEMP,CONNECT WITH GRANT OPTION', checks)
+        self.assertIn("current_user='ch076_monitor_login' AND has_schema_privilege(current_user,'app','USAGE')", checks)
+        self.assertIn('admin_option OR set_option OR NOT inherit_option', checks)
+
     def test_preflight(self):
         for term in ('system_identifier', 'ch076_lab', 'server_version_num', 'disposable076'):
             self.assertLess(fixture.index(term), fixture.index('CREATE ROLE'))

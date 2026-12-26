@@ -50,7 +50,7 @@ Each control needs an owner, collection frequency, target, evidence location, la
 
 Run [098 reliability validation SQL](../labs/sql/098-reliability-validation.sql) against PostgreSQL 18. It samples database health, activity, autovacuum, replication, slots and archive. Interpret counters using `stats_reset` and multiple time samples; a single snapshot cannot establish rates or SLO compliance.
 
-A non-superuser login can still have powerful memberships. Review inherited grants and effective permissions separately. A successful collection may have restricted visibility or empty views. Check the expected role and replication topology before evaluating stream health. Never interpret a missing receiver as zero lag. Separate server restarts and statistics resets before computing counter deltas. The ssl setting alone cannot establish connection encryption.
+A non-superuser login can still have powerful memberships. Review inherited grants and effective permissions separately. Compare server_ip and server_port with the intended endpoint. Check has_read_all_stats before interpreting other sessions. A successful collection may have restricted visibility or empty views. Check the expected role and replication topology before evaluating stream health. Never interpret a missing receiver as zero lag. Separate server restarts and statistics resets before computing counter deltas. The ssl setting alone cannot establish connection encryption.
 
 Not all metrics are available from SQL. Integrate application telemetry, cloud host metrics, backup/restore tool logs, IAM/KMS probes and independent regional monitoring.
 
@@ -66,6 +66,8 @@ $env:PGUSER = "monitor"
 pwsh -NoProfile -NonInteractive -File ./postgresql/labs/scripts/098-run-reliability-validation.ps1 -SqlPath ./postgresql/labs/sql/098-reliability-validation.sql -OutputDirectory ./evidence/pg098
 if ($LASTEXITCODE -ne 0) { throw "Collection failed. Health UNKNOWN." }
 ```
+
+Manual SQL can expose limited visibility for diagnosis. The scheduled runner passes require_activity_stats=on and fails before the report starts unless pg_read_all_stats privileges are immediately available to the login. This check protects the cross-session activity breakdown. It does not authorize access or establish service health.
 
 The runner requires one explicit host, numeric port, simple database name and login. It rejects PGSERVICE and PGHOSTADDR overrides. For remote TLS collection, use a DNS name covered by the server certificate, set `PGSSLMODE=verify-full` and point `PGSSLROOTCERT` to the approved trust file. Set `PGGSSENCMODE=disable` when this test specifically requires TLS, since GSS encryption can otherwise take precedence. These settings belong to the deployment profile. The runner does not enforce them. The process uses a five-second connection timeout, 15-second statement timeout, three-second lock timeout and a 60-second wait for psql after sending the script. Configure a separate scheduler deadline for the entire job including startup and filesystem operations.
 

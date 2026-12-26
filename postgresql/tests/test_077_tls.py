@@ -24,6 +24,12 @@ def match(address, tls, user='ch077_app', database='ch077_lab'):
 
 
 class Policy(unittest.TestCase):
+    def test_extra_privileges(self):
+        sql = (labs/'sql/077-session.sql').read_text()
+        self.assertIn('CONNECT WITH GRANT OPTION', sql)
+        self.assertIn('pg_auth_members WHERE member=current_user::regrole', sql)
+        self.assertIn("split_part(system_user,':',1)='scram-sha-256'", sql)
+
     def test_consistency(self):
         self.assertIn(fragment[fragment.index('# TYPE'):].strip(), chapter)
 

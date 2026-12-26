@@ -59,6 +59,8 @@ Require the printed name and LSN. The checker expects one WAL range, checks the 
 
 Follow the [chapter recovery settings](../chapters/045-point-in-time-recovery-and-disaster-recovery-lab.md). Recheck the untouched copy with pg_verifybackup before configuring an isolated working copy. Keep the source inaccessible. Verify the restored paths, tested restore command, exact point name, current timeline, recovery.signal, hot standby and pause action. Start only the isolated copy. Check logs for archive retrieval and the named stop.
 
+Keep the archive read-only. Test retrieval as the recovery OS account and check that the restored destination in the working cluster is writable by that account. Copying a mode-0400 segment with plain `cp` can leave `pg_wal/RECOVERYXLOG` read-only and abort startup. For an uncompressed, trusted local archive on Linux, a restore helper can use `install -m 600` on the **destination**. Preserve missing-file errors and never change permissions on the original archive.
+
 Set RECOVERY_SOCKET and RECOVERY_PORT for the private recovery endpoint. Use protected credentials for its lab_admin role. The physical clone shares its source identifier, so check host identity and the working directory independently.
 
 ~~~bash

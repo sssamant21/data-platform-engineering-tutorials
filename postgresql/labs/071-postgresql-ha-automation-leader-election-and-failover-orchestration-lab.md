@@ -61,7 +61,7 @@ example,promoted,B,1200,1250
 example,routed,B,1400,1500
 ~~~
 
-Run `python3 scripts/chronology_071.py events.csv` with the [offline ordering check](../scripts/chronology_071.py). ORDERED requires both prerequisites strictly before promotion and promotion strictly before routing. REVERSED indicates a contradictory sequence. Touching or overlapping required intervals are INCONCLUSIVE. Missing or inconsistent records are rejected. Investigate all nonzero exits. This check cannot authenticate events, establish continuous exclusion or detect omitted leaders. Review all member histories independently.
+Run `python3 scripts/chronology_071.py events.csv` with the [offline ordering check](../scripts/chronology_071.py). ORDERED requires both prerequisites strictly before promotion and promotion strictly before routing. REVERSED indicates a contradictory sequence. Touching or overlapping required intervals are INCONCLUSIVE. Missing or inconsistent records and unterminated quoted fields are rejected. Preserve the original export and compare it with the independent observer record before accepting the ordering. Investigate all nonzero exits. This check cannot authenticate events, establish continuous exclusion or detect omitted leaders. Review all member histories independently.
 
 ## 6. Restore and assess
 

@@ -46,7 +46,13 @@ BEGIN
     OR pg_has_role(current_user,bundle,'SET')
     OR pg_has_role(current_user,'ch076_owner','MEMBER')
     OR has_schema_privilege(current_user,'public','CREATE')
-    OR has_database_privilege(current_user,current_database(),'TEMP') THEN
+    OR has_database_privilege(current_user,current_database(),'CREATE,TEMP,CONNECT WITH GRANT OPTION')
+    OR has_schema_privilege(current_user,'app','CREATE,USAGE WITH GRANT OPTION')
+    OR (current_user='ch076_monitor_login' AND has_schema_privilege(current_user,'app','USAGE'))
+    OR EXISTS (SELECT FROM pg_auth_members WHERE member=current_user::regrole
+               AND (roleid<>bundle::regrole OR admin_option OR set_option OR NOT inherit_option))
+    OR EXISTS (SELECT FROM pg_roles WHERE rolname=current_user AND
+               (rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls)) THEN
    RAISE EXCEPTION 'Unexpected membership or effective privilege';
  END IF;
  IF current_user='ch076_monitor_login' THEN

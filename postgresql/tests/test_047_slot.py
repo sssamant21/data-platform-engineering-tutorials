@@ -34,7 +34,7 @@ class Evidence(unittest.TestCase):
 
 
 class Lifecycle(unittest.TestCase):
-    def simulate(self, fault=""):
+    def simulate(self, fault="", loopback=False):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             calls = []
@@ -49,9 +49,22 @@ class Lifecycle(unittest.TestCase):
                 pid = root / "data/postmaster.pid"
                 if cmd[0] == "initdb":
                     (root / "data").mkdir()
-                    self.assertIn("--auth-local=peer", cmd)
+                    if loopback:
+                        self.assertIn("--auth-host=scram-sha-256", cmd)
+                        self.assertIn("--auth-local=reject", cmd)
+                        self.assertEqual((root/"bootstrap").stat().st_mode & 0o777, 0o600)
+                        rc = int(fault == "init")
+                    else:
+                        self.assertIn("--auth-local=peer", cmd)
                 elif cmd[-1] == "start":
-                    self.assertIn("listen_addresses = ''", (root/"data/postgresql.conf").read_text())
+                    config = (root/"data/postgresql.conf").read_text()
+                    self.assertFalse((root/"bootstrap").exists())
+                    if loopback:
+                        self.assertIn("listen_addresses = '127.0.0.1'", config)
+                        self.assertIn("unix_socket_directories = ''", config)
+                        self.assertEqual((root/"client.pgpass").stat().st_mode & 0o777, 0o600)
+                    else:
+                        self.assertIn("listen_addresses = ''", config)
                     pid.touch()
                     rc = int(fault == "startup")
                 elif cmd[-1] == "stop":
@@ -60,7 +73,10 @@ class Lifecycle(unittest.TestCase):
                     else:
                         rc = 1
                 else:
-                    self.assertEqual(cmd[cmd.index("-h")+1], str(root))
+                    self.assertEqual(cmd[cmd.index("-h")+1], "127.0.0.1" if loopback else str(root))
+                    self.assertIn(f"loopback={int(loopback)}", cmd)
+                    if loopback:
+                        self.assertEqual(kw["env"]["PGREQUIREAUTH"], "scram-sha-256")
                     if cmd[-1].endswith("create-lab-slot.sql"):
                         out = json.dumps(ROW).encode()
                         rc = int(fault == "slot")
@@ -75,11 +91,15 @@ class Lifecycle(unittest.TestCase):
                 disk.return_value.free = 0 if fault == "space" else 2**32
                 if fault:
                     with self.assertRaises((ValueError, subprocess.CalledProcessError)):
-                        lab["drill"]()
+                        lab["drill"](loopback)
                 else:
-                    lab["drill"]()
+                    lab["drill"](loopback)
             self.assertEqual((root/"verified.json").exists(), not fault)
-            if fault == "space":
+            self.assertFalse((root/"client.pgpass").exists())
+            self.assertFalse((root/"bootstrap").exists())
+            if fault == "init":
+                self.assertEqual(len(calls), 1)
+            elif fault == "space":
                 self.assertFalse(calls)
             else:
                 self.assertEqual(calls[-1][-1], "stop")
@@ -90,3 +110,8 @@ class Lifecycle(unittest.TestCase):
     def test_failed_start(self): self.simulate("startup")
     def test_failed_slot(self): self.simulate("slot")
     def test_cleanup_timeout(self): self.simulate("cleanup")
+
+    def test_loopback_success(self): self.simulate(loopback=True)
+    def test_loopback_init_failure(self): self.simulate("init", True)
+    def test_loopback_slot_failure(self): self.simulate("slot", True)
+    def test_loopback_stop_failure(self): self.simulate("stop", True)

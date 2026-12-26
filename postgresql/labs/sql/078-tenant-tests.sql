@@ -18,6 +18,7 @@ SELECT coalesce(current_database()='ch078_lab'
  AND NOT has_any_column_privilege('app.tenant_orders','REFERENCES')
  AND NOT has_any_column_privilege('app.tenant_orders',
     'SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION,UPDATE WITH GRANT OPTION')
+ AND NOT has_column_privilege('app.tenant_orders','id','INSERT,UPDATE')
  AND NOT has_column_privilege('app.tenant_orders','secret_note','SELECT,INSERT,UPDATE'),
  false) AS ready \gset
 \if :ready

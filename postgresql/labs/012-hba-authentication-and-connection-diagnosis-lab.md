@@ -21,6 +21,10 @@ umask 077
 bash postgresql/scripts/004-operations-lab.sh verify
 hba012() { python3 postgresql/scripts/012-hba-lab.py "$@"; }
 hba012 prepare
+socket_mode_012=SOCKET
+if [[ -e "$PG_LAB_ROOT/TCP_ONLY" ]]; then
+  socket_mode_012=TCP_ONLY
+fi
 ~~~
 
 Prepare requires the exact Chapter 004 HBA baseline, a canonical owned root and primary, private files, the PostgreSQL 18 client and an authenticated administrator on the actual writable primary with the expected hba_file. It creates a new, mode-700 evidence-012 directory beneath the disposable root, a private original backup and empty/wrong/socket password probes. It refuses an occupied directory; do not delete or overwrite evidence to rerun. If provisioning is partial, reconcile manually. The password probes contain no production credentials.
@@ -53,9 +57,11 @@ capture012() (
 )
 capture012 baseline.txt hba012 admin <<'SQL'
 \i postgresql/scripts/012-authentication-inspection.sql
+SELECT CASE WHEN current_setting('unix_socket_directories')='' THEN 'TCP_ONLY' ELSE 'SOCKET' END;
 SELECT 'BASELINE',1 / CASE WHEN count(*)=3 AND count(error)=0 THEN 1 ELSE 0 END
 FROM pg_hba_file_rules;
 SQL
+grep -Fxq "$socket_mode_012" "$PG_LAB_ROOT/evidence-012/baseline.txt" || exit 1
 capture012 tcp.txt hba012 app <<'SQL'
 SELECT session_user,current_user,current_database(),inet_client_addr(),inet_server_addr(),
        inet_server_port(),pg_postmaster_start_time();
@@ -64,6 +70,8 @@ SELECT encrypted FROM pg_stat_gssapi WHERE pid=pg_backend_pid();
 SQL
 cat "$PG_LAB_ROOT/evidence-012/baseline.txt" "$PG_LAB_ROOT/evidence-012/tcp.txt"
 ~~~
+
+Keep Terminal B open. The verified Chapter 004 mode must agree with the running server. In `setup-tcp` mode record all three Unix socket checks as **unexecuted**. All references to socket success below apply only to the default socket-enabled topology. TCP checks remain mandatory in both modes.
 
 Review both status files (0 required) and stderr. The first output line from a successful SQL session is its guard receipt (1). Baseline requires exactly three HBA rows, zero errors, expected file path and non-recovery. Actual TCP session is lab_app twice, ops_lab, 127.0.0.1 at both network endpoints, 55432, SSL false and GSS encryption false.
 
@@ -92,6 +100,7 @@ Keep both connections open without beginning a transaction. Record the app backe
 ## 2. Compare TCP and Unix socket authentication (Terminal B)
 
 ~~~bash
+if [[ "$socket_mode_012" == SOCKET ]]; then
 capture012 socket.txt hba012 socket <<'SQL'
 SELECT session_user,current_user,current_database(),
        inet_client_addr() IS NULL AS client_is_socket,
@@ -99,9 +108,10 @@ SELECT session_user,current_user,current_database(),
        inet_server_port() IS NULL AS no_tcp_port,pg_postmaster_start_time();
 SQL
 cat "$PG_LAB_ROOT/evidence-012/socket.txt"
+fi
 ~~~
 
-Expect lab_app/ops_lab, three true socket checks and the same primary start identity. The local rule applies. The socket-specific protected passfile entry is needed because password-file matching follows the specified custom socket path, not the 127.0.0.1 TCP entry. Both connections require a completed SCRAM exchange; neither proves production transport security.
+In socket mode expect lab_app/ops_lab, three true socket checks and the same primary start identity. The local rule applies. The socket-specific protected passfile entry is needed because password-file matching follows the specified custom socket path, not the 127.0.0.1 TCP entry. Both connections require a completed SCRAM exchange; neither proves production transport security.
 
 ## 3. Classify missing and incorrect credentials
 
@@ -150,9 +160,11 @@ capture012 readiness.txt hba012 readiness
 capture012 admin-after-reject.txt hba012 admin <<'SQL'
 SELECT session_user,current_user,current_database(),pg_postmaster_start_time();
 SQL
+if [[ "$socket_mode_012" == SOCKET ]]; then
 capture012 socket-after-reject.txt hba012 socket <<'SQL'
 SELECT session_user,current_user,inet_server_addr() IS NULL;
 SQL
+fi
 cat "$PG_LAB_ROOT/evidence-012/rejected.txt" "$PG_LAB_ROOT/evidence-012/rejected.txt.stderr"
 cat "$PG_LAB_ROOT/evidence-012/readiness.txt"
 ~~~
@@ -266,9 +278,11 @@ SELECT 'SENDERS',1 / CASE WHEN count(*)=2 AND count(*) FILTER (WHERE state='stre
   THEN 1 ELSE 0 END FROM pg_stat_replication;
 SQL
 capture012 reconnect-app.txt hba012 wait-allow
+if [[ "$socket_mode_012" == SOCKET ]]; then
 capture012 reconnect-socket.txt hba012 socket <<'SQL'
 SELECT session_user,current_user,inet_server_addr() IS NULL;
 SQL
+fi
 cat "$PG_LAB_ROOT/evidence-012/start.txt" "$PG_LAB_ROOT/evidence-012/reconnect-admin.txt"
 ~~~
 

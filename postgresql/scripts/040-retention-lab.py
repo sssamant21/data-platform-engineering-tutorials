@@ -66,14 +66,17 @@ def plan(raw, expected):
     check(root["Actual Loops"]==1 and root["Actual Rows"]==sum(expected.values())
           and "Shared Hit Blocks" in root and summary["execution_time_ms"] is not None
           and summary["planning_time_ms"] is not None,"Incomplete plan")
-    stack,scanned = [root],set()
+    stack,scanned = [root],{}
     while stack:
         node = stack.pop()
         if "Relation Name" in node and node.get("Actual Loops",0)>0:
-            scanned.add(node["Relation Name"])
+            # The fixed serial queries read each selected leaf once, without LIMIT.
+            leaf = node["Relation Name"]
+            check(leaf not in scanned and node["Actual Loops"] == 1, "Repeated leaf scan")
+            scanned[leaf] = node["Actual Rows"]
         stack.extend(node.get("Plans",[]))
-    check(scanned==set(expected),"Unexpected executed leaf set")
-    return {"executed_leaves":sorted(scanned),"summary":summary}
+    check(scanned == expected, "Unexpected executed leaf set or leaf row count")
+    return {"executed_leaves":sorted(scanned),"leaf_rows":scanned,"summary":summary}
 
 
 def verify(raw):

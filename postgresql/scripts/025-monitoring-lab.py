@@ -221,6 +221,26 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         raise ValueError("Unexpected redirect from loopback service")
 
 
+def require_fault_phase(label, result):
+    """Reserve the four fault filenames for observations of the named phase."""
+    fault, _, state = label.partition("-")
+    names = {"exporter": "PgExporterScrapeFailed", "authentication": "PgDatabaseProbeFailed"}
+    if fault not in names or state not in ("pending", "firing"):
+        return
+    groups = [g for g in result["rules"]["groups"] if g["name"] == "postgres-lab-acceptance"]
+    if len(groups) != 1:
+        raise ValueError("Expected one lab rule group")
+    rules = groups[0]["rules"]
+    active = [(r["name"], r["state"]) for r in rules if r["state"] != "inactive"]
+    if active != [(names[fault], state)] or any(r["health"] != "ok" for r in rules):
+        raise ValueError("Check alert state and rule health before capturing this phase")
+    expected = {"http": "0"} if fault == "exporter" else {"http": "1", "database": "0"}
+    for key, value in expected.items():
+        series = result["queries"][key]
+        if len(series) != 1 or series[0]["value"][1] != value:
+            raise ValueError("Fault vector not observed")
+
+
 def snapshot(evidence, label):
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,48}", label):
         raise ValueError("Simple unique evidence label required")
@@ -236,6 +256,7 @@ def snapshot(evidence, label):
         if response.get("status") != "success":
             raise ValueError("Monitoring API returned unsuccessful status")
         result[key] = response["data"]
+    require_fault_phase(label, result)
     write_json(evidence / (label + ".json"), result)
     print("Private target, rule and exact instant-vector evidence captured: " + label)
 

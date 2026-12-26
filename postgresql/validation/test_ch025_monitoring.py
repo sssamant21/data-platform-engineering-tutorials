@@ -237,6 +237,37 @@ class LauncherTests(unittest.TestCase):
             with self.assertRaises(OSError):
                 M["snapshot"](d,"baseline")
 
+    def test_fault_snapshots_match_signal_and_rule_phase(self):
+        for fault, name in (("exporter", "PgExporterScrapeFailed"),
+                            ("authentication", "PgDatabaseProbeFailed")):
+            for phase in ("pending", "firing"):
+                rule = {"name": name, "state": phase, "health": "ok"}
+                data = {"rules": {"groups": [{"name": "postgres-lab-acceptance", "rules": [rule]}]},
+                        "queries": {"http": [{"value": [1, "0" if fault == "exporter" else "1"]}],
+                                    "database": [{"value": [1, "0"]}]}}
+                label = fault + "-" + phase
+                M["require_fault_phase"](label, data)
+                with self.assertRaises(ValueError):
+                    M["require_fault_phase"](label, dict(data, rules={"groups": []}))
+                for key, wrong in (("state", "inactive"), ("health", "err"), ("name", "PgTargetMissing")):
+                    with patch.dict(rule, {key: wrong}), self.assertRaises(ValueError):
+                        M["require_fault_phase"](label, data)
+                with patch.dict(data["queries"], {"http": []}), self.assertRaises(ValueError):
+                    M["require_fault_phase"](label, data)
+                if fault == "authentication":
+                    with patch.dict(data["queries"], {"database": [{"value": [1, "1"]}]}), self.assertRaises(ValueError):
+                        M["require_fault_phase"](label, data)
+
+    def test_early_capture_leaves_evidence_name_free(self):
+        def fetch(port, path):
+            if path.startswith("/api/v1/query?"):
+                return b'{"status":"success","data":{"resultType":"vector","result":[]}}'
+            return b'{"status":"success","data":{"groups":[]}}'
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(MG, {"fetch": fetch}):
+            with self.assertRaises(ValueError):
+                M["snapshot"](Path(tmp), "exporter-pending")
+            self.assertFalse(list(Path(tmp).iterdir()))
+
     def test_cleanup_only_derived_password(self):
         with tempfile.TemporaryDirectory() as tmp:
             d=Path(tmp)

@@ -14,8 +14,17 @@ Use the same non-root Chapter 004 OS account, exact exported PG_LAB_ROOT and a d
 Run the controller verification first; it checks marked root, live process/SQL identity, roles of all three instances, system identifiers, expected streaming senders and the republished designated probe. Stop unless it succeeds.
 
 ~~~bash
-bash postgresql/scripts/004-operations-lab.sh verify
+(
+  bash postgresql/scripts/004-operations-lab.sh verify || exit 1
+  for tool in postgres psql; do
+    version=$(env -i PATH="$PATH" HOME="$HOME" LC_ALL=C "$tool" --version) || exit 1
+    [[ "$version" =~ PostgreSQL\)\ 18\. ]] || exit 1
+    printf '%s\n' "$version"
+  done
+)
 ~~~
+
+Check for status 0 before collecting a baseline or introducing drift. The later candidate check starts `postgres` in a clean environment. An extracted binary may work in your login shell yet fail here because a required shared library is missing from the system loader path. Resolve the dependency in the disposable environment and repeat the preflight. A loader error provides no evidence about a proposed setting.
 
 Record actual tool versions and paths (postgres, pg_ctl, psql, Python 3), resource/mount evidence, package/build and initialization evidence from earlier chapters. The guarded session helper uses clean libpq options and checks same-session identity; application captures are tied to the start identity from a path-checked admin session. Do not elevate lab_app's privileges for capture.
 

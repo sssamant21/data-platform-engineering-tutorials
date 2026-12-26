@@ -37,6 +37,13 @@ class ChronologyTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 assess(io.StringIO('\n'.join(rows)))
 
+    def test_incomplete_final_timestamp(self):
+        with self.assertRaises(csv.Error):
+            check('1500', '"1500')
+
+    def test_quoted_timestamp(self):
+        self.assertEqual(check('1500', '"1500"'), 'ORDERED')
+
     def test_member_identity(self):
         for old, new in [('excluded,A','excluded,B'), ('routed,B','routed,C'),
                          ('example,authority','other,authority')]:

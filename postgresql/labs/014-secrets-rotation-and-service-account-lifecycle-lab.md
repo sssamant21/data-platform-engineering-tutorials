@@ -218,7 +218,7 @@ Require same blue PID/start and successful read despite disabled direct admissio
 
 ## 6. Retire the precisely identified old backend
 
-Ordinarily drain voluntarily. For the targeted exercise, ensure the blue session is still idle with no transaction, no reconnect loop and no other blue sessions anywhere. Review the scoped inventory and verify the exact PID and backend-start epoch from Terminal A.
+Ordinarily drain voluntarily. For the targeted exercise, ensure the blue session is still idle with no transaction, no reconnect loop and no other blue sessions anywhere. Compare the inventory’s `backend_start_epoch` directly with the held session’s full decimal value. Never round it or convert a formatted timestamp by hand. Review the scoped inventory and verify the exact PID and backend-start epoch from Terminal A.
 
 ~~~bash
 capture014 pre-terminate.txt acct014 inventory
@@ -231,7 +231,7 @@ cat "$PG_LAB_ROOT/evidence-014/terminate-blue.txt"
 
 The helper requires NOLOGIN, exactly one blue session, exact database and role OIDs, PID, backend-start, expected label/client address, client backend type and idle state without active transaction. In the same statement it selects only the matching backend, invokes pg_terminate_backend with a positive wait, and asserts precisely one true termination result. A separate fresh statement requires no blue sessions. Zero matches, false/timeout, additional unexplained sessions or identity changes are failures. This is an operator-coordinated idle-session exercise; even a narrowly matched signal has a small PID/state race and does not justify broad production session termination. Termination aborts active transactions, so drain whenever possible.
 
-Terminal A's next SQL command must fail; close the session. Do not reconnect blue. Verify green fresh again.
+Terminal A's next SQL command must fail. If interactive psql reports a failed reset and leaves a disconnected prompt, exit with `\q`. Confirm the original session is absent using the server evidence. Do not reconnect blue. Verify green fresh again.
 
 ~~~bash
 capture014 green-after-termination.txt acct014 access-green
