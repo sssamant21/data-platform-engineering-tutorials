@@ -129,4 +129,4 @@ Return to checkout. Suppose the evidence matches P3 and C3 for the same partitio
 - [Java consumer positions and commits](https://kafka.apache.org/41/javadoc/org/apache/kafka/clients/consumer/KafkaConsumer.html) and [poll and membership settings](https://kafka.apache.org/41/configuration/consumer-configs/)
 - [Kafka client monitoring metrics](https://kafka.apache.org/41/operations/monitoring/)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 070, DNS, TLS, authentication and authorization errors
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 070, DNS, TLS, authentication and authorization errors](070-dns-tls-authentication-and-authorization-errors.md)
