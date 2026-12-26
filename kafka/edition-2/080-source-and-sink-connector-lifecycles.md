@@ -131,4 +131,4 @@ Prepare a handoff for the combined scenario. Include the source position, topic 
 - Kafka 4.1.2 API source for [Connector](https://github.com/apache/kafka/blob/4.1.2/connect/api/src/main/java/org/apache/kafka/connect/connector/Connector.java), [SourceTask](https://github.com/apache/kafka/blob/4.1.2/connect/api/src/main/java/org/apache/kafka/connect/source/SourceTask.java) and [SinkTask](https://github.com/apache/kafka/blob/4.1.2/connect/api/src/main/java/org/apache/kafka/connect/sink/SinkTask.java)
 - [SQLite constraint conflict handling](https://www.sqlite.org/lang_conflict.html)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 081, Debezium snapshots and transaction logs
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 081, Debezium snapshots and transaction logs](081-debezium-snapshots-and-transaction-logs.md)
