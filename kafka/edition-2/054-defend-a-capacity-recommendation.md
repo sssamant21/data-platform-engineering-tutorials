@@ -149,4 +149,4 @@ Linux tests covered 486 combinations of latency, drain, ISR and copy rate, plus 
 - [Kafka 4.1 · Replication health metrics](https://kafka.apache.org/41/operations/monitoring/)
 - [Kafka 4.1 · Replication throttles and verification](https://kafka.apache.org/41/operations/basic-kafka-operations/)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 055, JMX, Prometheus and metric collection
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 055, JMX, Prometheus and metric collection](055-jmx-prometheus-and-metric-collection.md)
