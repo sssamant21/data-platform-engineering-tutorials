@@ -56,7 +56,8 @@
 | [050](050-producer-batching-and-compression.md) | Written | Kafka producer settings, metrics, topic compression and Python gzip reviewed | Four local compression cases and 504 block round trips passed | Pending |
 | [051](051-consumer-fetch-tuning-and-parallelism.md) | Written | Kafka consumer fetch settings, lag metrics, group membership and offset handling reviewed | 500 simulated cases, eight invalid inputs and two capacity boundaries passed | Pending |
 | [052](052-broker-cpu-jvm-network-and-disk.md) | Written | Kafka metrics, page cache, JVM pauses and Linux device statistics reviewed | 117 invalid datasets, row ordering, thresholds and zero baseline checked | Pending |
-| 053–120 | Planned | Pending | Pending | Pending |
+| [053](053-storage-forecasting-and-cloud-cost.md) | Written | Kafka retention, replication throttles and billing categories reviewed | 432 sizing scenarios and 11 invalid inputs passed | Pending |
+| 054–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -372,4 +373,9 @@
 - Verified nine synthetic broker windows on Linux. Checked 117 invalid datasets, reversed row order, both documented fault exercises, the 50 and 51 ms decisions and zero baseline handling.
 - Live JMX, device sampling, controlled load, remediation, Windows execution and independent review remain pending.
 
-Next planned lesson — 053, Storage forecasting and cloud cost.
+## 053 · December 25, 2026
+
+- Checked 432 sizing combinations, 11 invalid inputs and four worked forecasts on Linux. Reviewed reserve arithmetic, gross versus net rebuild rate, volume rounding and the illustrative monthly subtotal.
+- No provider quote, live storage benchmark or recovery drill was performed. Windows execution and independent review remain pending.
+
+Next planned lesson — 054, Defend a capacity recommendation.

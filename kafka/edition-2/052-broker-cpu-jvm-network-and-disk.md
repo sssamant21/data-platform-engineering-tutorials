@@ -149,4 +149,4 @@ The course uses Kafka 4.1.2. The local reviewer processed the synthetic windows 
 - [Linux sysstat · iostat options and device statistics](https://man7.org/linux/man-pages/man1/iostat.1.html)
 - [Oracle JDK 21 · Diagnosing G1 pauses when G1 is in use](https://docs.oracle.com/en/java/javase/21/gctuning/garbage-first-garbage-collector-tuning.html)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 053, Storage forecasting and cloud cost
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 053, Storage forecasting and cloud cost](053-storage-forecasting-and-cloud-cost.md)
