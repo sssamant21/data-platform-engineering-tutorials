@@ -128,4 +128,4 @@ Submit the business tolerances, the weakest verified recovery point, the timed m
 - [Apache Kafka cross-cluster mirroring](https://kafka.apache.org/41/operations/geo-replication-cross-cluster-data-mirroring/)
 - [Kafka producer acknowledgement settings](https://kafka.apache.org/41/configuration/producer-configs/)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 075, MirrorMaker 2 and offset translation
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 075, MirrorMaker 2 and offset translation](075-mirrormaker-2-and-offset-translation.md)

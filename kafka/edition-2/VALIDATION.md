@@ -78,7 +78,8 @@
 | [072](072-run-an-on-call-simulation.md) | Written | Group access, committed offsets and incident command reviewed | Five rounds, 27 evidence entries, 12 invalid inputs and recovery calculations checked | Pending |
 | [073](073-availability-zones-and-correlated-failures.md) | Written | Kafka rack awareness, controller majority and ISR requirements reviewed | 256 modeled combinations, 12 invalid inputs and three variations checked | Pending |
 | [074](074-recovery-objectives-and-replication-strategy.md) | Written | Recovery objectives, source acknowledgements and cross-cluster mirroring reviewed | 1,250 combinations, 12 invalid inputs and three variations checked | Pending |
-| 075–120 | Planned | Pending | Pending | Pending |
+| [075](075-mirrormaker-2-and-offset-translation.md) | Written | Kafka 4.1.2 translation, checkpoint filtering and group synchronization reviewed | 800 modeled combinations, nine restart positions and eight invalid inputs checked | Pending |
+| 076–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -504,4 +505,9 @@
 - Checked 1,250 synthetic combinations, 12 invalid inputs, four example outcomes, three worksheet edits, catch-up arithmetic and Bash syntax on Linux.
 - Live replication, ledger comparison, measured failover and throughput, Windows testing and independent review remain pending.
 
-Next planned lesson — 075, MirrorMaker 2 and offset translation.
+## 075 · December 26, 2026
+
+- Compared the selected mapping rule with Kafka 4.1.2 source. Checked 800 Python combinations, nine target positions, eight invalid inputs, seven example results, three variations and Bash syntax on Linux.
+- Live MirrorMaker replication, mapping selection, checkpoint emission, target commits, replay behavior, Windows testing and independent review remain pending.
+
+Next planned lesson — 076, Cutover, fencing and failback.
