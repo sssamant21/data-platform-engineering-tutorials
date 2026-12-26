@@ -67,7 +67,8 @@
 | [061](061-configuration-sources-and-dynamic-changes.md) | Written | Kafka broker precedence, thread resize limits, Admin API sources and Strimzi ownership reviewed | 512 combinations, 15 invalid values, four boundaries and shell syntax checked | Pending |
 | [062](062-topic-and-consumer-group-administration.md) | Written | Kafka group state, offset semantics, dry-run and export source reviewed | 828 combinations, 14 invalid file pairs and Bash syntax checked | Pending |
 | [063](063-rolling-maintenance-and-broker-recovery.md) | Written | Kafka shutdown, ISR, quorum, CLI options and Strimzi rolling updates reviewed | 1,296 health combinations, 54 invalid observations, three faults and Bash syntax checked | Pending |
-| 064–120 | Planned | Pending | Pending | Pending |
+| [064](064-version-upgrades-and-feature-levels.md) | Written | Kafka KRaft features and Strimzi version support and upgrade sequence reviewed | 4,608 decisions, 12 invalid inventories and Bash syntax checked | Pending |
+| 065–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -438,4 +439,9 @@
 - Verified the nine observations from minute 0 through minute 8, 1,296 health combinations, 54 malformed observations, three fault exercises and Bash syntax on Linux. Compared topic and quorum options with Kafka 4.1.2 source.
 - Live restart, replication recovery, operator behavior, application probes, Windows testing and independent review remain pending.
 
-Next planned lesson — 064, Version upgrades and feature levels.
+## 064 · December 26, 2026
+
+- Verified 4,608 synthetic upgrade decisions, 12 invalid node inventories and Bash syntax on Linux. Checked version mappings and metadata pinning for the fixed example.
+- Live upgrade, client interoperability, feature changes, downgrade rehearsal, Windows testing and independent review remain pending.
+
+Next planned lesson — 065, Backup scope and restore rehearsal.

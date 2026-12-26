@@ -167,4 +167,4 @@ The Linux reviewer passed 1,296 health combinations, 54 malformed observations a
 - [Kafka 4.1 · Metadata quorum inspection](https://kafka.apache.org/41/operations/kraft/)
 - [Strimzi 1.0.1 · Manual rolling updates](https://strimzi.io/docs/operators/1.0.1/deploying)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 064, Version upgrades and feature levels
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 064, Version upgrades and feature levels](064-version-upgrades-and-feature-levels.md)
