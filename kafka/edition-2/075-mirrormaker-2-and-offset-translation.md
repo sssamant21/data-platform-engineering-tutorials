@@ -135,4 +135,4 @@ Use the same observation boundary across evidence sources. If source processing 
 - [Kafka consumer position and commit semantics](https://kafka.apache.org/41/javadoc/org/apache/kafka/clients/consumer/KafkaConsumer.html)
 - Kafka 4.1.2 source for [offset translation](https://github.com/apache/kafka/blob/4.1.2/connect/mirror/src/main/java/org/apache/kafka/connect/mirror/OffsetSyncStore.java), [checkpoint processing](https://github.com/apache/kafka/blob/4.1.2/connect/mirror/src/main/java/org/apache/kafka/connect/mirror/MirrorCheckpointTask.java) and [group synchronization defaults](https://github.com/apache/kafka/blob/4.1.2/connect/mirror/src/main/java/org/apache/kafka/connect/mirror/MirrorCheckpointConfig.java)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 076, Cutover, fencing and failback
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 076, Cutover, fencing and failback](076-cutover-fencing-and-failback.md)

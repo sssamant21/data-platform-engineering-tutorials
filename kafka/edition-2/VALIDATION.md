@@ -79,7 +79,8 @@
 | [073](073-availability-zones-and-correlated-failures.md) | Written | Kafka rack awareness, controller majority and ISR requirements reviewed | 256 modeled combinations, 12 invalid inputs and three variations checked | Pending |
 | [074](074-recovery-objectives-and-replication-strategy.md) | Written | Recovery objectives, source acknowledgements and cross-cluster mirroring reviewed | 1,250 combinations, 12 invalid inputs and three variations checked | Pending |
 | [075](075-mirrormaker-2-and-offset-translation.md) | Written | Kafka 4.1.2 translation, checkpoint filtering and group synchronization reviewed | 800 modeled combinations, nine restart positions and eight invalid inputs checked | Pending |
-| 076–120 | Planned | Pending | Pending | Pending |
+| [076](076-cutover-fencing-and-failback.md) | Written | Kafka transactional fencing scope and remote topic names reviewed | 640 activation combinations, 40 admission cases and three variations checked | Pending |
+| 077–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -510,4 +511,9 @@
 - Compared the selected mapping rule with Kafka 4.1.2 source. Checked 800 Python combinations, nine target positions, eight invalid inputs, seven example results, three variations and Bash syntax on Linux.
 - Live MirrorMaker replication, mapping selection, checkpoint emission, target commits, replay behavior, Windows testing and independent review remain pending.
 
-Next planned lesson — 076, Cutover, fencing and failback.
+## 076 · December 26, 2026
+
+- Verified 640 activation combinations, 40 writer admission and retry cases, cross-region duplicate checks, the output transcript, three variations and Bash syntax on Linux.
+- Distributed enforcement, live cutover, reverse replication, failback, Windows testing and independent review remain pending.
+
+Next planned lesson — 077, Safe failure injection and game days.
