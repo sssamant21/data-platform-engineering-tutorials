@@ -145,4 +145,4 @@ Submit the processor path, final counts and answers to these questions.
 - [Managing Kafka Streams internal topics](https://kafka.apache.org/41/streams/developer-guide/manage-topics/)
 - Kafka 4.1.2 API source for [KStream key selection and repartitioning](https://github.com/apache/kafka/blob/4.1.2/streams/src/main/java/org/apache/kafka/streams/kstream/KStream.java), [Grouped serialization and naming](https://github.com/apache/kafka/blob/4.1.2/streams/src/main/java/org/apache/kafka/streams/kstream/Grouped.java) and [KGroupedStream counts and state](https://github.com/apache/kafka/blob/4.1.2/streams/src/main/java/org/apache/kafka/streams/kstream/KGroupedStream.java)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 088, Event time, windows and joins
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 088, Event time, windows and joins](088-event-time-windows-and-joins.md)

@@ -91,7 +91,8 @@
 | [085](085-event-contracts-and-schema-registries.md) | Written | Avro, Protobuf, JSON Schema and registry subject guidance reviewed | Eight examples, 21 additional JSON inputs, ledger exercise and static field comparisons checked | Pending |
 | [086](086-compatibility-and-rollout-order.md) | Written | Registry compatibility, subject history and JSON content models reviewed | 84 input combinations, two reader matrices and replay outputs checked | Pending |
 | [087](087-streams-topologies-and-repartitioning.md) | Written | Kafka Streams 4.1.2 DSL, task ownership and internal topics reviewed | 2,592 routing checks, seven invalid cases and skew exercise passed | Pending |
-| 088–120 | Planned | Pending | Pending | Pending |
+| [088](088-event-time-windows-and-joins.md) | Written | Kafka Streams 4.1.2 fixed-window closure, join boundaries and partitioning reviewed | 300 window cases, 1,803 join checks and three grace settings passed | Pending |
+| 089–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -582,4 +583,9 @@
 - Checked 2,592 four-record routing cases, seven invalid inputs, three command scenarios, skew variation, example output and Bash syntax on Linux. Reviewed Java fragment against Kafka Streams 4.1.2 API source.
 - Java compilation, live partitioning, internal topics, state restoration, Windows testing and independent review remain pending.
 
-Next planned lesson — 088, Event time, windows and joins.
+## 088 · December 26, 2026
+
+- Checked 300 fixed-window boundary cases, 1,803 key and time combinations, three grace settings, default output, sales arithmetic and Bash syntax on Linux.
+- Java compilation, live Kafka Streams, join state retention and scheduling, Windows testing and independent review remain pending.
+
+Next planned lesson — 089, State stores, changelogs and transactions.
