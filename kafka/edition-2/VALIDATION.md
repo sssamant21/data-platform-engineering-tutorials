@@ -66,7 +66,8 @@
 | [060](060-detect-a-delayed-order-pipeline.md) | Written | Burn rates, Prometheus evaluation and Kafka recovery position reviewed | 34 slots, 170 telemetry cases, 136 invalid inputs and three fault exercises passed | Pending |
 | [061](061-configuration-sources-and-dynamic-changes.md) | Written | Kafka broker precedence, thread resize limits, Admin API sources and Strimzi ownership reviewed | 512 combinations, 15 invalid values, four boundaries and shell syntax checked | Pending |
 | [062](062-topic-and-consumer-group-administration.md) | Written | Kafka group state, offset semantics, dry-run and export source reviewed | 828 combinations, 14 invalid file pairs and Bash syntax checked | Pending |
-| 063–120 | Planned | Pending | Pending | Pending |
+| [063](063-rolling-maintenance-and-broker-recovery.md) | Written | Kafka shutdown, ISR, quorum, CLI options and Strimzi rolling updates reviewed | 1,296 health combinations, 54 invalid observations, three faults and Bash syntax checked | Pending |
+| 064–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -432,4 +433,9 @@
 - Checked 828 group-state, membership, target and baseline combinations, 14 invalid file pairs, reversed baseline order and Bash syntax on Linux. Confirmed the reviewer preserves both input files.
 - No offset reset was applied. Live topic and group inspection, dry-run export, Windows testing and independent review remain pending.
 
-Next planned lesson — 063, Rolling maintenance and broker recovery.
+## 063 · December 26, 2026
+
+- Verified the nine observations from minute 0 through minute 8, 1,296 health combinations, 54 malformed observations, three fault exercises and Bash syntax on Linux. Compared topic and quorum options with Kafka 4.1.2 source.
+- Live restart, replication recovery, operator behavior, application probes, Windows testing and independent review remain pending.
+
+Next planned lesson — 064, Version upgrades and feature levels.

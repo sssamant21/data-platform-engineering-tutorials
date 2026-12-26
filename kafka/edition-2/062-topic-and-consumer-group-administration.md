@@ -171,4 +171,4 @@ Linux tests covered 828 combinations of state, membership, target and baseline, 
 - [Kafka 4.1.2 · Consumer group command implementation](https://github.com/apache/kafka/blob/4.1.2/tools/src/main/java/org/apache/kafka/tools/consumer/group/ConsumerGroupCommand.java)
 - [Kafka 4.1.2 · Consumer group command options](https://github.com/apache/kafka/blob/4.1.2/tools/src/main/java/org/apache/kafka/tools/consumer/group/ConsumerGroupCommandOptions.java)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 063, Rolling maintenance and broker recovery
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 063, Rolling maintenance and broker recovery](063-rolling-maintenance-and-broker-recovery.md)
