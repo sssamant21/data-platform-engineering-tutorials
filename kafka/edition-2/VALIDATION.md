@@ -1,0 +1,543 @@
+# Edition 2 validation tracker
+
+[Master contents](MASTER-TOC.md) · [Curriculum design](CURRICULUM.md)
+
+| Chapters | Draft | Reference review | Execution | Publication |
+|---|---|---|---|---|
+| [001](001-what-is-apache-kafka.md) | Written | Four sources checked | Paper scenarios reviewed | Pending |
+| [002](002-when-a-business-event-becomes-a-record.md) | Written | Five sources checked | Offline Python checks passed | Pending |
+| [003](003-requests-queues-and-replayable-logs.md) | Written | Six sources checked | Offline Python checks passed | Pending |
+| [004](004-latency-throughput-and-backlog.md) | Written | Four sources checked | Offline arithmetic and Python checks passed | Pending |
+| [005](005-partial-failures-time-and-event-ordering.md) | Written | Five sources checked | Offline Python checks passed | Pending |
+| [006](006-design-an-order-event-stream.md) | Written | Five sources checked | Paper assessment and offline checks | Pending |
+| [007](007-clusters-brokers-and-client-discovery.md) | Written | Four sources checked | Offline routing model passed | Pending |
+| [008](008-topics-partitions-and-offsets.md) | Written | Four sources checked | Offline snapshot checks passed | Pending |
+| [009](009-keys-and-partition-selection.md) | Written | Six sources checked | Java and Python routing checks passed | Pending |
+| [010](010-partition-leaders-followers-and-replication.md) | Written | Five sources checked | Offline replication checks passed | Pending |
+| [011](011-consumer-groups-and-independent-replay.md) | Written | Four sources checked | Offline group and replay checks passed | Pending |
+| [012](012-read-a-kafka-metadata-snapshot.md) | Written | Five sources checked | Offline assessment checks passed | Pending |
+| [013](013-build-a-disposable-kubernetes-workspace.md) | Written | Workspace sources checked | Bash and simulated checks passed | Pending |
+| [014](014-select-compatible-releases.md) | Written | Release matrix, tagged source and registry checked | Offline checker tests passed | Pending |
+| [015](015-install-the-strimzi-cluster-operator.md) | Written | Strimzi 1.0.1 and Kubernetes references reviewed | 13 simulated cases passed | Pending |
+| [016](016-bootstrap-a-kraft-cluster.md) | Written | Tagged CRDs and official references checked | Two schemas and 18 simulated cases passed | Pending |
+| [017](017-create-a-topic-and-exchange-keyed-events.md) | Written | Tagged Kafka CLI and Strimzi schema checked | 20 simulated cases passed | Pending |
+| [018](018-rebuild-the-lab-from-a-clean-environment.md) | Written | Lifecycle, identity, storage and ordering reviewed | 9 simulated inventory cases and 20 event regression cases passed | Pending |
+| [019](019-topic-design-and-partition-growth.md) | Written | Kafka 4.1 operations and client settings reviewed | 18 offline calculator cases passed | Pending |
+| [020](020-replica-placement-and-in-sync-replicas.md) | Written | Kafka 4.1 rack placement, minimum ISR, acknowledgements and ELR reviewed | Offline worksheet and outage matrix checked | Pending |
+| [021](021-log-segments-indexes-and-retention.md) | Written | Kafka 4.1 log, topic and broker documentation reviewed | 956 worksheet checks passed | Pending |
+| [022](022-compaction-tombstones-and-state-reconstruction.md) | Written | Kafka 4.1 compaction and tombstone retention reviewed | 4,096 offline histories and four restore scenarios passed | Pending |
+| [023](023-tiered-storage-and-remote-reads.md) | Written | Kafka 4.1 tiering requirements and lab manifest checked | 1,506 offline classifications and four invalid calls passed | Pending |
+| [024](024-investigate-missing-history.md) | Written | Kafka 4.1 storage and consumer semantics reviewed | Four offline cases and 1,331 checkpoint combinations checked | Pending |
+| [025](025-producer-buffers-batching-and-acknowledgements.md) | Written | Kafka 4.1 producer API, configuration and monitoring reviewed | 2,240 offline batch comparisons passed | Pending |
+| [026](026-retries-idempotence-and-ordering.md) | Written | Kafka 4.1 producer settings, session scope and batch sequences reviewed | 108 configurations, four traces and 12 CLI cases checked offline | Pending |
+| [027](027-consumer-polling-and-offset-commits.md) | Written | Java consumer API, poll settings and SQLite conflict handling reviewed | 16 restart combinations and four invalid boundaries passed | Pending |
+| [028](028-group-coordination-and-rebalancing.md) | Written | Kafka 4.1 group protocols, callbacks and CLI reviewed | 24 simulated handoff cases and eight Python CLI calls passed | Pending |
+| [029](029-transactions-and-external-side-effects.md) | Written | Kafka 4.1 transaction API, visibility and recovery reviewed | 128 SQLite checkpoints across 32 sequences passed | Pending |
+| [030](030-replay-a-failed-payment-workflow.md) | Written | Kafka recovery and SQLite duplicate handling reviewed | 13 offline command cases passed | Pending |
+| [031](031-controller-roles-and-quorum-membership.md) | Written | Kafka 4.1 KRaft roles, membership and discovery reviewed | 1,032 offline voter scenarios passed | Pending |
+| [032](032-metadata-records-snapshots-and-epochs.md) | Written | Kafka 4.1 snapshot operations, KIP-630 and KIP-595 reviewed | Six replay boundaries and 60 fault placements passed | Pending |
+| [033](033-quorum-elections-and-majority-loss.md) | Written | Kafka 4.1 quorum rules, KIP-595 and outage behavior reviewed | 5,312 offline connectivity cases passed | Pending |
+| [034](034-inspect-quorum-health.md) | Written | Kafka 4.1 quorum commands, replica timestamps and metrics reviewed | 441 lag comparisons and ten rejected samples checked | Pending |
+| [035](035-controller-maintenance-and-membership-changes.md) | Written | Kafka 4.1 restart planning and dynamic membership sequence reviewed | 1,024 offline plan combinations and eight examples passed | Pending |
+| [036](036-diagnose-a-stalled-metadata-change.md) | Written | KRaft, topic visibility and offline partition evidence reviewed | 81 offline evidence combinations and eight CLI calls passed | Pending |
+| [037](037-reconciliation-and-resource-ownership.md) | Written | Strimzi 1.0.1 status, ownership and course manifest reviewed | Nine simulated inspection cases passed | Pending |
+| [038](038-node-pools-scheduling-and-rack-awareness.md) | Written | Strimzi rack and scheduling fields, worker and ISR mapping reviewed | 216 offline combinations and six invalid inputs passed | Pending |
+| [039](039-persistent-volumes-and-reclaim-policies.md) | Written | Strimzi claim handling and Kubernetes reclaim rules reviewed | 15 simulated inspection cases passed | Pending |
+| [040](040-requests-limits-and-disruption-budgets.md) | Written | Strimzi 1.0.1 PDB generation, Drain Cleaner and Kubernetes scheduling reviewed | 864 combinations and six invalid inputs passed | Pending |
+| [041](041-scaling-and-partition-reassignment.md) | Written | Strimzi 1.0.1 broker scaling, Cruise Control and Kafka 4.1 reassignment reviewed | 480 offline budget combinations and ten invalid inputs passed | Pending |
+| [042](042-review-a-maintenance-window.md) | Written | Kubernetes drain and PV affinity, Kafka minimum ISR and Strimzi handoff reviewed | Eight synthetic observations and placement arithmetic checked offline | Pending |
+| [043](043-listeners-dns-and-network-policies.md) | Written | Kafka listeners, Kubernetes DNS and policy selectors, Strimzi peers and kcat reviewed | Bash syntax and 11 simulated cases passed | Pending |
+| [044](044-tls-trust-identity-and-certificate-rotation.md) | Written | Kafka TLS, Strimzi CAs and OpenSSL verification reviewed | Nine local TLS cases and two purpose checks passed | Pending |
+| [045](045-sasl-scram-and-oauth.md) | Written | Kafka SASL, Strimzi authentication and RFC 6750 reviewed | 540 timing cases and nine invalid inputs passed | Pending |
+| [046](046-acls-and-tenant-isolation.md) | Written | Kafka ACLs, operation implications and Strimzi simple authorization reviewed | 86 model checks and wildcard regression passed | Pending |
+| [047](047-privacy-retention-and-audit-evidence.md) | Written | Kafka retention, compaction, Connect errors and OWASP logging reviewed | 240 field combinations and 12 register scenarios passed | Pending |
+| [048](048-rotate-a-client-identity.md) | Written | Kafka SCRAM, reauthentication, ACL matching and Strimzi user management reviewed | 87 ledger cases and 81 scenario combinations passed | Pending |
+| [049](049-workload-profiles-and-benchmark-design.md) | Written | Kafka producer settings, monitoring, ISR and sampling reviewed | 500 percentile, 100 payload, three threshold and seven invalid cases passed | Pending |
+| [050](050-producer-batching-and-compression.md) | Written | Kafka producer settings, metrics, topic compression and Python gzip reviewed | Four local compression cases and 504 block round trips passed | Pending |
+| [051](051-consumer-fetch-tuning-and-parallelism.md) | Written | Kafka consumer fetch settings, lag metrics, group membership and offset handling reviewed | 500 simulated cases, eight invalid inputs and two capacity boundaries passed | Pending |
+| [052](052-broker-cpu-jvm-network-and-disk.md) | Written | Kafka metrics, page cache, JVM pauses and Linux device statistics reviewed | 117 invalid datasets, row ordering, thresholds and zero baseline checked | Pending |
+| [053](053-storage-forecasting-and-cloud-cost.md) | Written | Kafka retention, replication throttles and billing categories reviewed | 432 sizing scenarios and 11 invalid inputs passed | Pending |
+| [054](054-defend-a-capacity-recommendation.md) | Written | Kafka ISR limits, monitoring and replica throttles reviewed | 486 combinations and 24 missing or duplicate trial cases passed | Pending |
+| [055](055-jmx-prometheus-and-metric-collection.md) | Written | Kafka MBeans, Strimzi JMX Exporter and Prometheus collection reviewed | 49 adjacent-slot combinations and 136 invalid inputs passed | Pending |
+| [056](056-broker-and-controller-dashboards.md) | Written | Kafka controller and broker metrics, Grafana JSON and Prometheus matching reviewed | 12 panels, 66 layout pairs and shell syntax checked offline | Pending |
+| [057](057-client-lag-and-event-freshness.md) | Written | Kafka consumer position, group lag, timestamp settings and Prometheus time reviewed | 128 completion patterns and 64 invalid ledgers passed | Pending |
+| [058](058-logs-traces-and-opentelemetry.md) | Written | OpenTelemetry messaging links, Kafka conventions, log fields and W3C context reviewed | 24 orderings, 52 negative cases and diagnostic output checked | Pending |
+| [059](059-service-objectives-error-budgets-and-burn-rates.md) | Written | Google SRE objectives and Prometheus alert semantics reviewed | 4,096 combinations, three traffic edge cases, six invalid inputs and YAML structure checked | Pending |
+| [060](060-detect-a-delayed-order-pipeline.md) | Written | Burn rates, Prometheus evaluation and Kafka recovery position reviewed | 34 slots, 170 telemetry cases, 136 invalid inputs and three fault exercises passed | Pending |
+| [061](061-configuration-sources-and-dynamic-changes.md) | Written | Kafka broker precedence, thread resize limits, Admin API sources and Strimzi ownership reviewed | 512 combinations, 15 invalid values, four boundaries and shell syntax checked | Pending |
+| [062](062-topic-and-consumer-group-administration.md) | Written | Kafka group state, offset semantics, dry-run and export source reviewed | 828 combinations, 14 invalid file pairs and Bash syntax checked | Pending |
+| [063](063-rolling-maintenance-and-broker-recovery.md) | Written | Kafka shutdown, ISR, quorum, CLI options and Strimzi rolling updates reviewed | 1,296 health combinations, 54 invalid observations, three faults and Bash syntax checked | Pending |
+| [064](064-version-upgrades-and-feature-levels.md) | Written | Kafka KRaft features and Strimzi version support and upgrade sequence reviewed | 4,608 decisions, 12 invalid inventories and Bash syntax checked | Pending |
+| [065](065-backup-scope-and-restore-rehearsal.md) | Written | Kafka topic settings, replication, consumer positions and KRaft scope reviewed | Local file rehearsal, five faults and input checks passed | Pending |
+| [066](066-execute-a-controlled-change.md) | Written | Java producer batching, timeouts, monitoring and shutdown reviewed | Four synthetic scenarios and 320 decision combinations passed | Pending |
+| [067](067-triage-escalation-and-incident-command.md) | Written | Group offsets, client lag metrics and incident roles reviewed | 11 timeline cutoffs, seven partition gap pairs and 15 invalid cases checked | Pending |
+| [068](068-broker-quorum-and-storage-failures.md) | Written | Kafka 4.1 quorum, replica metrics, minimum ISR and CLI options reviewed | 315 diagnostic combinations, 18 invalid inputs and Bash syntax checked | Pending |
+| [069](069-producer-errors-and-consumer-stalls.md) | Written | Producer deadlines, consumer positions, polling and client metrics reviewed | 24 producer cases, 150 consistent and 618 inconsistent consumer snapshots checked | Pending |
+| [070](070-dns-tls-authentication-and-authorization-errors.md) | Written | Kafka listeners, TLS, SASL, ACLs and exception types reviewed | 36 stage combinations, 18 unresolved cases and 10 invalid inputs checked | Pending |
+| [071](071-recovery-verification-and-blameless-reviews.md) | Written | Kafka positions, lag and blameless review practices checked | 512 combinations, eight invalid cases and three worksheet edits checked | Pending |
+| [072](072-run-an-on-call-simulation.md) | Written | Group access, committed offsets and incident command reviewed | Five rounds, 27 evidence entries, 12 invalid inputs and recovery calculations checked | Pending |
+| [073](073-availability-zones-and-correlated-failures.md) | Written | Kafka rack awareness, controller majority and ISR requirements reviewed | 256 modeled combinations, 12 invalid inputs and three variations checked | Pending |
+| [074](074-recovery-objectives-and-replication-strategy.md) | Written | Recovery objectives, source acknowledgements and cross-cluster mirroring reviewed | 1,250 combinations, 12 invalid inputs and three variations checked | Pending |
+| [075](075-mirrormaker-2-and-offset-translation.md) | Written | Kafka 4.1.2 translation, checkpoint filtering and group synchronization reviewed | 800 modeled combinations, nine restart positions and eight invalid inputs checked | Pending |
+| [076](076-cutover-fencing-and-failback.md) | Written | Kafka transactional fencing scope and remote topic names reviewed | 640 activation combinations, 40 admission cases and three variations checked | Pending |
+| [077](077-safe-failure-injection-and-game-days.md) | Written | Kafka pause, polling, reassignment, lag metrics and stop conditions reviewed | Seven scenarios, 480 decisions, 16 invalid inputs and three boundary examples checked | Pending |
+| [078](078-rehearse-a-regional-outage.md) | Written | Recovery objectives, mirrored topics and target group synchronization reviewed | Four stages, 16 activation decisions, 256 objective combinations and 144 ID checks passed | Pending |
+| [079](079-workers-tasks-and-internal-topics.md) | Written | Distributed Connect state, source offsets, rebalance delay and REST paths reviewed | 2,431 restart combinations, eight invalid inputs and three scenarios checked | Pending |
+| [080](080-source-and-sink-connector-lifecycles.md) | Written | Source and sink task lifecycle and converter behavior reviewed | Four SQLite scenarios, 12 rejected records and conflict exercise checked | Pending |
+| 081–120 | Planned | Pending | Pending | Pending |
+
+## 001 · December 24, 2026
+
+- Added a beginner introduction before the first record exercise. Checked the definitions, server roles and partition leadership against the linked Apache Kafka and AWS sources.
+- Reviewed the three-event count and broker placement exercise. The exercise assumes independent broker hosts, caught-up followers and available controllers. No live failure was induced.
+- Moved the prior lessons to 002 and 003. Combined partial failure and ordering in planned Chapter 005 to preserve the 120-chapter structure. See [learning progression](CURRICULUM.md#from-beginner-to-professional).
+
+## 002 · December 24, 2026
+
+- Reviewed Kafka 4.1 event, key, timestamp, offset and producer retry semantics against the four Apache references in the lesson. Checked the dual-write and duplicate caveats against AWS transactional outbox guidance.
+- Ran the two Python blocks together under Python 3.12.16 with assertions enabled. Observed `arrivals=3 distinct_events=2 repeats=1` and `8 checks passed`. Confirmed that the JSON value equals the Python creation fixture.
+- Positive cases covered fixture counts, empty input, two distinct facts and an additional repeat. Negative cases covered a mismatched key, empty ID, missing UTC offset and a conflicting payload.
+- The fixture models decoded records. No Kafka cluster, payment provider or Kubernetes environment was involved. Windows execution, independent review and security review remain unverified.
+- Editorial decision — introduce event identity before broker setup. Preserve the source edition and revisit its deployment examples in Part 03.
+
+## 003 · December 24, 2026
+
+- Reviewed HTTP 201 and 202 against RFC 9110, manual acknowledgement and redelivery against the RabbitMQ work queue tutorial, and consumer assignment, commits, reset policy and retention against the four Kafka 4.1 references.
+- Ran the embedded Python exercise under Python 3.12.16. Seven assertions and the expired-offset exception check passed. Output matched the lesson, including two delivery attempts, zero dashboard records, two analytics records and three rebuild records.
+- Preserved the Chapter 002 offsets and event IDs. The queue and partition are in-memory models. No live HTTP, RabbitMQ, Kafka or email services were tested. Independent review and security review remain open.
+
+## 004 · December 24, 2026
+
+- Checked consumer metrics, committed positions, offset gaps and group report columns against Apache Kafka 4.1 documentation. Reviewed the monitoring discussion against Google SRE guidance.
+- Python 3.12.16 reproduced the printed output and passed all ten embedded checks. Compared remaining backlog with a separate simulation that adds arrivals and removes up to capacity once per second. All 10,000 combinations of initial backlog, arrivals, capacity and duration from 0 through 9 matched.
+- Verified the three-minute exercise. At 600 arrivals per second, capacity of 900 leaves 36,000 pending after 180 seconds. Capacity of 1,100 clears the backlog in exactly 180 seconds.
+- The constant-rate model uses synthetic inputs. Live Kafka metrics, production performance, Windows execution and independent review remain unverified.
+
+## 005 · December 24, 2026
+
+- Checked ambiguous publication outcomes, partition order, record timestamps, retry scope and ordering constraints against five Apache Kafka 4.1 references.
+- Python 3.12.16 reproduced the expected output and passed eight checks. Removing row 3 also triggered the expected incomplete-history error.
+- All 120 permutations of the five observations yielded the same source histories and one repeated copy. This tests the offline reconstruction algorithm under the stated version contract. Some permutations cannot occur in a single forward partition read.
+- Synthetic fixtures only. Live broker failure, application retries, Windows execution and independent review remain unverified.
+
+## 006 · December 24, 2026
+
+- Reviewed keyed routing, independent groups, committed positions, external effects, retention and retry identity against the five linked sources. The 24-hour provider protection period is a case assumption.
+- Verified the fixture has three positions, two distinct facts and one referenced capture. The supplied provider ledger separately confirms one capture. Checked the next request offset, replay window, section timings and ten-point rubric.
+- A one-second simulation confirmed 54,000 pending at restart, clearance in 180 more seconds and no reduction at equal rates. Re-ran the 34 embedded Python checks in Chapters 002–005 and checked relative navigation across all six lessons.
+- Part 01 has six drafts. No live Kafka, provider, independent review or publication sign-off is claimed.
+
+## 007 · December 24, 2026
+
+- Reviewed producer bootstrap and metadata refresh, advertised addresses, direct partition leader routing and KRaft roles against the four Apache Kafka 4.1 references.
+- Python 3.12.16 reproduced the expected output and passed ten embedded assertions. Checked all five paper cases against the model, including a reachable leader with no available seed and a change in leadership.
+- The exercise uses supplied metadata and simulated reachability. No live network, broker election, authentication, write or Windows execution was tested. Independent review remains pending.
+
+## 008 · December 24, 2026
+
+- Checked partition ordering, current and committed positions, compaction gaps and offset reset behavior against four Apache Kafka 4.1 references.
+- Python 3.12.16 reproduced the expected output. All ten embedded assertions passed. The six paper cases agreed with the model, including the distinction between an exact match and a later surviving record.
+- The fixed snapshots model visible records without automatic resets. Live Kafka reads, cleanup, transactions, Windows execution and independent review remain unverified.
+
+## 009 · December 24, 2026
+
+- Reviewed key handling, explicit targeting, sticky batching, partition ordering and expansion. The [ProducerRecord overview](https://kafka.apache.org/41/javadoc/org/apache/kafka/clients/producer/ProducerRecord.html) describes keyless routing as round-robin. For the 4.1.0 default Java producer, the configuration guide and tagged implementation support sticky batching.
+- Ran the tagged partitionForKey, murmur2 and toPositive methods in an isolated Java 21 harness. Verified four UTF-8 order keys plus the empty string with three and four partitions. All ten destinations agreed with the Python model. Checked every numerical row of the lesson table.
+- Python 3.12.16 reproduced the displayed output and passed ten embedded assertions. The model uses supplied values. Live Kafka traffic, keyless batch behavior, migration, Windows execution and independent review remain unverified.
+
+## 010 · December 24, 2026
+
+- Reviewed follower replication, ISR membership, minimum ISR, producer acknowledgements, monitoring and election caveats against five Apache Kafka 4.1 references.
+- Python 3.12.16 reproduced the expected output and passed ten assertions. All six paper snapshots matched the Python fixtures. Checked the 60-minute section total.
+- The model assumes stable ISR membership, replication factor three, minimum ISR two and acks=all. Live broker failures, election timing, Windows execution and independent review remain unverified.
+
+## 011 · December 24, 2026
+
+- Reviewed automatic assignment, independent group progress, the classic range assignor, rebalancing and offset reset behavior against four Apache Kafka 4.1 references.
+- Python 3.12.16 reproduced the printed output and passed ten embedded assertions. Checked the five scaling rows, six partition snapshots and worked answers. Across 600 combinations of 1–30 partitions and 1–20 readers, the single-topic model assigned each partition once, balanced counts within one and produced the expected idle count.
+- This is an offline model with consecutive visible offsets. Live coordinator behavior, replay load, Windows execution and independent review remain unverified.
+
+## 012 · December 24, 2026
+
+- Reviewed leader routing, ISR requirements, group reports, saved positions and monitoring against five Kafka 4.1 references.
+- Parsed the synthetic tables and verified the key destination, remaining ISR sets, leader change, lag by partition, totals of 34 and 5 positions, and 30-record replay interval. Checked the 90-minute schedule and ten-point rubric.
+- Re-ran all 50 embedded Python checks in Chapters 007–011 and compared their output with the published examples in the draft. Checked relative navigation across Part 02.
+- Part 02 has six drafts. No live broker maintenance, Kubernetes deployment, Windows execution or independent acceptance was performed for this assessment.
+
+## 013 · December 24, 2026
+
+- Selected kind v0.32.0, its tagged Kubernetes v1.36.1 node image digest and kubectl v1.36.1. Checked the Strimzi compatibility matrix for a candidate combination. The complete deployment version record belongs to Chapter 014 before operator installation.
+- Bash 5.2.37 syntax checks passed for [workspace.sh](workspace.sh) and all inline Bash blocks. Parsed the namespace YAML, compared it with the helper and verified the CPU and memory examples.
+- Fourteen temporary-directory tests used substituted Docker, kind and kubectl executables. Three success paths covered create, check and delete. Eleven expected refusals covered absent state, a remote endpoint, Docker host override, unexpected kind version, duplicate cluster, readiness timeout, denied Pod creation, missing storage class, missing deletion confirmation, changed node ID and changed context.
+- No Docker daemon, kind, kubectl or WSL environment was available for live execution. CLI interoperability, image pulls, resource capacity, storage provisioning, live teardown and independent security review remain open.
+
+## 014 · December 25, 2026
+
+- Checked Strimzi 1.0.1 support for Kubernetes 1.36 and Kafka 4.1.2, the tagged deployment image mapping, Java 21 base recipe, three v1 CRDs and Kafka 4.1-IV1 metadata source. The tagged example uses 4.2.0 and 4.2-IV1. Recorded both multi-platform digest references from the exact Quay tag rows.
+- Verified Bash syntax, parsed the YAML fragment and checked the 60-minute schedule. Ten simulated cases passed for [release-check.sh](release-check.sh). These covered amd64, arm64/v8, workspace failure, registry failure, server mismatch, either digest changing, unsupported architecture and two platform mismatches.
+- Docker, kind and kubectl were unavailable. Live Buildx output, image pulls, exact Java runtime builds, deployed CRDs, operator readiness, workload execution and security review remain open.
+
+## 015 · December 25, 2026
+
+- Reviewed Strimzi 1.0.1 at commit 833dbbd4fc745678f11ad96ed66571704cd73cd0, including the operator Deployment, namespace bindings, resource requirements and the three course CRDs. Verified Bash syntax for the chapter and [operator.sh](operator.sh).
+- Exercised the actual shell transformations with eight selected upstream YAML fixtures, parsed the rendered objects and tested the Deployment checks with jq. Substituted Git retrieval, prerequisites and Kubernetes responses. All 13 scenarios passed, covering plan, install, verify, missing confirmation, failed prerequisites, source mismatch, existing resources, failed dry run, CRD wait, rollout and an incorrect watch setting.
+- Full checkout, live server validation, installation, image pulls, RBAC behavior, event inspection, Windows execution and independent security review remain pending. Kafka reconciliation requires the Chapter 016 resources.
+
+## 016 · December 25, 2026
+
+- Compared the single-node design with the Strimzi 1.0.1 example at 833dbbd4fc745678f11ad96ed66571704cd73cd0. Parsed both YAML documents and checked them against the v1 OpenAPI schemas with a Draft 4 validator and a field-name walk. Kubernetes admission and operator logic require live tests.
+- Verified Bash syntax, the 60-minute schedule and manifest checksum. Eighteen fixture-based cases covered plan, create, verify, missing confirmation, failed operator prerequisite, existing resources, failed dry run, edited input, timeout, stale generation, false readiness, wrong metadata version, cluster ID mismatch, missing role, absent Pod, pending claim, incorrect port and unavailable endpoint.
+- No live Docker, kind or kubectl tools were available. Actual image startup, PVC binding, operator reconciliation, Topic Operator health, network access, Windows execution and independent review remain pending. The single-node design offers no failover.
+
+## 017 · December 25, 2026
+
+- Checked Kafka 4.1.2 console options, key parsing, output format and latest offset reporting against source. Ran the tagged Java partitioning methods locally for o42 and o43 with three partitions. Results were 1 and 2 respectively.
+- Validated generated KafkaTopic YAML against the Strimzi 1.0.1 v1 schema offline, parsed client Pod YAML and checked token and deadline settings. Verified Bash syntax and the example output.
+- Twenty simulated scenarios covered three valid interleavings, plan mode, incorrect order, repeated, missing and altered records, prerequisite and wait failures, unsuccessful CLI calls, nonempty input and extra appends. Verified cleanup requests for successfully created test Pods.
+- No live Kubernetes API admission, image pull, topic reconciliation, Kafka message exchange, Windows execution or real cleanup was tested. The generated KafkaTopic is retained for Chapter 018.
+
+## 018 · December 25, 2026
+
+- Reviewed the two-run assessment against the preceding lab scripts and linked kind, Kubernetes and Kafka documentation. The six Part 03 chapters are now drafted.
+- Checked Bash syntax for six scripts and ten lesson examples. Parsed both KRaft manifest documents and verified the pinned file digest. The six lesson blocks total 90 minutes.
+- Passed nine simulated inventory tests and reran the 20 simulated Chapter 017 event scenarios. The inventory helper is read-only. It cannot establish ownership or identify every external dependency.
+- Live Docker, kind, Strimzi and Kafka execution, teardown, clean rebuild, Windows testing and independent review remain pending.
+
+## 019 · December 25, 2026
+
+- Checked expansion, existing record placement, keyed routing assumptions and the latest offset reset hazard against Apache Kafka 4.1 documentation. The four hash fixtures come from Chapter 009.
+- Ran 18 Python calculator cases on Linux covering routing, capacity thresholds, worker limits, hot keys, preserved counts and invalid inputs. Compared the default output with the lesson and checked both alternative runs.
+- The rates are teaching examples. Live expansion, consumer position checks, throughput benchmarking, replay, Windows execution and independent review remain pending.
+
+## 020 · December 25, 2026
+
+- Reviewed replica placement, stable ISR acknowledgement rules, consumer visibility and eligible leader replicas against Kafka 4.1 documentation. The incident uses synthetic snapshots with a supplied election outcome.
+- Checked 168 offline predictions across seven nonempty ISR subsets, four minimums, three acknowledgement settings and two leader states. Verified six invalid inputs, all nine zone-loss counts and the full example output on Linux.
+- Live multi-broker failure, elections, actual producer and consumer outcomes, recovery, Windows testing and independent review remain pending.
+
+## 021 · December 25, 2026
+
+- Reviewed sparse index lookup, segment timestamp selection, independent time and size limits, retention scans and delayed file deletion. The timestamps and segment sizes are synthetic.
+- On Linux, verified 100 offset lookups, 122 time retention checks, 729 replay positions and five invalid inputs. Matched the worksheet output to the lesson. Checked the separate size example arithmetically.
+- Live segment rolling, physical index reads, cleanup timing, disk reclamation, consumer recovery, Windows testing and independent review remain pending.
+
+## 022 · December 25, 2026
+
+- Checked compacted offset gaps, key replacement, tombstone semantics, scan duration and cleaner eligibility against Apache Kafka 4.1 documentation. The restore example uses fixed single-partition fixtures.
+- On Linux, compared full and checkpointed replay with expected state for 4,096 four-record histories across two keys and four values including null, empty text and literal null text. Checked four restore scenarios, snapshot isolation, four invalid inputs and the exact printed output.
+- Live broker compaction, serializer behavior, concurrent rebuilds, multi-partition restoration, Windows testing and independent review remain pending.
+
+## 023 · December 25, 2026
+
+- Reviewed provider requirements, metadata management, retention scope, compacted topic limitations and remote fetch behavior against Kafka 4.1 documentation. The course manifest does not configure tiered storage.
+- Checked positions 0 through 501 in three simulated conditions on Linux, four invalid command lines and the exact output of all three examples. Verified the storage and skipped-position arithmetic.
+- Live uploads, metadata lookups, provider integration, cross-tier reads, failure recovery, Windows execution and independent review remain pending.
+
+## 024 · December 25, 2026
+
+- Completed the six Part 04 drafts with a 90-minute incident assessment. Reviewed segment expiry, compacted offset gaps, consumer checkpoints, reset behavior and remote reads against Kafka 4.1 documentation.
+- Ran all seven worksheet commands on Linux. Checked the earlier worksheets against the incident fixtures and matched all four audit outputs. Tested 1,331 checkpoint combinations at a fixed end and five invalid command lines.
+- The cases use synthetic evidence. Live broker and provider behavior, actual recovery, billing reconciliation, Windows testing and independent review remain pending.
+
+## 025 · December 25, 2026
+
+- Reviewed asynchronous sends, acknowledgement conditions, client defaults, timeout scopes and producer metrics against Apache Kafka 4.1 documentation.
+- Compared the offline readiness model against a separate per-partition grouping calculation on Linux for 64 partition sequences, seven linger settings and five capacities. Checked three command examples, four invalid argument cases and the sample timing arithmetic.
+- The model uses equal-sized slots and expires the earlier batch first on ties. Actual Java client scheduling, broker requests, callback latency, pressure testing, Windows execution and independent review remain pending.
+
+## 026 · December 25, 2026
+
+- Reviewed duplicate detection, producer session scope, client retry ordering and configuration conflicts against Kafka 4.1 documentation. The payment incident uses synthetic evidence.
+- Checked the Python model on Linux across 108 configuration combinations, four lost-reply scenarios and 12 command invocations. Verified all five lesson comparisons, the default output and explicit configuration rejection.
+- The worksheet uses fixed traces. Live Java client initialization, broker retry behavior, failure injection, payment reconciliation, Windows execution and independent review remain pending.
+
+## 027 · December 25, 2026
+
+- Reviewed Kafka 4.1 consumer polling, per-partition next positions, partial batch commits, automatic commits and restart behavior. Checked SQLite conflict handling.
+- Tested 16 combinations of completed receipts and simulated group commits using temporary SQLite files on Linux, plus four invalid boundaries. Verified the six printed examples and the processing budget calculations.
+- The Java fragment is illustrative and uncompiled. Live Kafka commits, forced process crashes, ownership changes, Windows execution and independent review remain pending.
+
+## 028 · December 25, 2026
+
+- Reviewed classic and consumer protocols, callback ownership rules, membership timeouts and group inspection against Kafka 4.1 documentation.
+- Checked eight completion subsets under three handoff outcomes on Linux. Verified four printed examples and four invalid invocations. Tested Bash syntax, missing variables and the three inspection command argument lists with a local stand-in.
+- Live Kafka group inspection, protocol negotiation, rebalances, late database completions, Windows testing and independent review remain pending.
+
+## 029 · December 25, 2026
+
+- Reviewed Kafka 4.1 offset staging, isolation, producer fencing and uncertain commit outcomes. Checked SQLite uniqueness handling for the separate mock ledger.
+- Verified 128 checkpoints across 32 four-attempt sequences using two temporary SQLite files on Linux. Checked the printed output and rejection of an unknown outcome. The simulated stream models committed visibility only.
+- The Java fragment remains uncompiled. Live Kafka transactions, broker failure, fencing, real provider integration, Windows testing and independent review remain pending.
+
+## 030 · December 25, 2026
+
+- Completed all six Part 05 drafts. Reviewed the replay assessment against Kafka 4.1 producer, consumer and delivery documentation and SQLite conflict semantics.
+- On Linux, ran four normal stop points, four conflict scenarios, three invalid stop arguments and both default examples. Compared the full sample outputs and checked the final ledger by ID, amount and checkpoint. The controlled worker exits use real Python subprocesses and temporary SQLite files.
+- Kafka records and checkpoints are simulated. Live Kafka rebalances, abrupt failure during a write, concurrent workers, real provider integration, Windows testing and independent review remain pending.
+
+## 031 · December 25, 2026
+
+- Reviewed Kafka 4.1 process roles, static and dynamic voter membership, controller discovery and runtime status fields. The ticket and node inventory are synthetic.
+- Tested 1,032 offline voter scenarios for one through five voters on Linux. Verified five printed cases, invalid inputs and the two inspection command argument lists using local stand-ins.
+- Live Kafka CLI execution, voter connectivity, controller failover, Windows testing and independent review remain pending.
+
+## 032 · December 25, 2026
+
+- Reviewed metadata snapshot boundaries, recovery paths, leadership epochs and inspection tools against Kafka 4.1 documentation and the Kafka design proposals.
+- Tested six replay boundaries and 60 fault placements on synthetic records under Linux. Verified example output, invalid ranges and the inspection command arguments with local stand-ins.
+- Live snapshot decoding, controller catch-up, quorum recovery, Windows execution and independent review remain pending.
+
+## 033 · December 25, 2026
+
+- Reviewed election voting, leader isolation and the distinction between metadata changes and existing partition traffic. The incident is synthetic.
+- Tested 5,312 labeled connectivity scenarios for three and five voters on Linux, plus six malformed inputs. Verified the displayed output and compared one surviving voter with three isolated voters.
+- The worksheet assumes symmetric connectivity groups. Live elections, network faults, ISR changes, actual broker traffic, Windows testing and independent review remain pending.
+
+## 034 · December 25, 2026
+
+- Reviewed Kafka 4.1 status and replication inspection, replica timestamps and controller monitoring. Samples are synthetic and normalized.
+- Verified 441 lag comparisons, ten rejected samples, all four worksheet commands and the printed output on Linux. Tested Bash syntax, missing inputs and the argument lists for both describe commands with a local stand-in.
+- Live quorum inspection, monitoring correlation, controller recovery, Windows testing and independent review remain pending.
+
+## 035 · December 25, 2026
+
+- Checked Kafka 4.1 membership modes, joining controller provisioning, catch-up requirements and removal identity against the KRaft operations guide. The restart and replacement tickets are independent synthetic examples.
+- Exercised 1,024 combinations of plan step, readiness, feature level, identity, outcome certainty and leadership on Linux. Verified the output of all eight offline examples.
+- No controller was changed. Live restart, membership operations, operator integration, Windows execution and independent review remain pending.
+
+## 036 · December 25, 2026
+
+- Completed the six Part 06 drafts. Checked the four incident cases against Kafka 4.1 quorum, topic description, Admin API and controller monitoring documentation.
+- Verified 81 evidence combinations, eight Python command invocations and the printed case summary on Linux. Checked Bash syntax, argument lists and stopping on failure with local stand-ins.
+- Live broker and controller faults, real CLI execution, recovery, Windows testing and independent review remain pending.
+
+## 037 · December 25, 2026
+
+- Checked the Kafka 4.1.2 course manifest, Strimzi 1.0.1 resource model, reconciliation status, pause handling and Kubernetes owner references. The change to 750m is hypothetical.
+- Verified Bash syntax and exercised jq with nine simulated workspace and kubectl cases on Linux. Checked current, stale, paused and missing status, failed workspace validation, denied access, malformed JSON and empty Pod or PodSet lists. Parsed the example YAML and confirmed the unchanged lab request is 500m.
+- No live operator or cluster was queried. Actual reconciliation, rollout, Windows execution and independent review remain pending.
+
+## 038 · December 25, 2026
+
+- Reviewed node pool scheduling and Kafka rack placement against Strimzi 1.0.1, Kubernetes and Apache Kafka 4.1 documentation. Parsed the two illustrative fragments and checked rack and spread settings against the local v1 CRD schemas.
+- Verified 216 zone and ISR combinations, six invalid inputs and four worksheet invocations on Linux. Matched baseline output and checked both proposed changes and the conflicting rack case.
+- No manifests applied. Live admission, scheduling, effective rack discovery, reassignment, zone failure, Windows testing and independent review remain pending.
+
+## 039 · December 25, 2026
+
+- Reviewed Strimzi 1.0.1 claim deletion, Kubernetes in-use protection, PV reclamation and topology-aware binding. Confirmed the original lab manifest uses one shared 5Gi persistent volume with deleteClaim false.
+- Verified Bash syntax and 15 simulated workspace and kubectl cases on Linux using real jq. Covered both reclaim policies, incorrect bindings, changing identities, missing or multiple targets, access failures and malformed responses.
+- No storage was changed. Live inspection, provider behavior, scheduling, reattachment, recovery, Windows execution and independent review remain pending.
+
+## 040 · December 25, 2026
+
+- Reviewed resource requests, runtime limits, healthy Pod eviction, Strimzi budget conversion and Drain Cleaner modes. Checked resource and PDB fragments against local v1 CRD field schemas.
+- Tested 864 combinations and six invalid inputs on Linux. Verified the combined worksheet output against the lesson and all five individual trials.
+- No live eviction, node drain, webhook, scheduling, Kafka recovery, Windows execution or independent review was performed.
+
+## 041 · December 25, 2026
+
+- Reviewed dedicated broker pool scaling, automatic and manual Cruise Control workflows, replica placement and Kafka reassignment operations. The movement proposal and rates are illustrative.
+- Checked 480 rate, growth, disk and window combinations against exact arithmetic on Linux. Verified five invalid assignments, five invalid command arguments and four worked examples.
+- No cluster changes were made. Live scaling, Cruise Control proposals, reassignment throughput, Windows execution and independent review remain pending.
+
+## 042 · December 25, 2026
+
+- Part 07 capstone uses a fictional three-broker maintenance window. Checked eight CSV observations, projected ISR membership, the escalation signal, stability interval, scheduling cutoff and spare capacity offline.
+- Thresholds and timings are exercise assumptions. No live drain, volume reattachment, client recovery or independent grading was performed.
+
+## 043 · December 25, 2026
+
+- Checked the two-broker paper case separately from the Chapter 016 single-broker lab. The policy fragment illustrates a single destination peer with both selectors.
+- Checked Bash syntax and 11 offline cases with stubbed commands on Linux. No live DNS, TCP, Kafka metadata, policy enforcement, Windows execution or independent review.
+
+## 044 · December 25, 2026
+
+- Reviewed broker SAN coverage, independent issuer rollover, client trust and rollback. Verified nine local socket-pair handshake outcomes and two OpenSSL purpose checks with disposable certificates on Linux.
+- Live Kafka, Strimzi rotation, intermediate chains, end-to-end mTLS, revocation, Windows execution and independent review remain pending.
+
+## 045 · December 25, 2026
+
+- Reviewed mechanism selection, credential ownership and token renewal. The exercise uses synthetic timing assumptions and no credentials.
+- Compared 540 combinations with timestamp arithmetic on Linux, checked nine malformed or out-of-range inputs and matched four worked outputs.
+- Live SCRAM and OAuth, broker reauthentication, retirement, Windows execution and independent review remain pending.
+
+## 046 · December 25, 2026
+
+- Verified 16 write cases, 64 topic-and-group combinations and six wildcard, prefix and deny cases on Linux. Adding the wildcard to the local model triggered the expected failure.
+- Checked Bash syntax and parsed the YAML fragment. Live broker authorization, cross-tenant delivery tests, Strimzi reconciliation, Windows execution and independent review remain pending.
+
+## 047 · December 25, 2026
+
+- Reviewed field minimization, disposal scope, segment timing, DLQ and log exposure. The five-copy register uses fictional evidence references.
+- Checked 240 field combinations and 12 Linux CLI scenarios covering the supplied register, five missing rows, five invalid files and one complete register.
+- Live access review, broker and downstream disposal, backup restore, Windows execution and independent review remain pending.
+
+## 048 · December 25, 2026
+
+- Part 08 capstone separates event continuity, fresh authentication failures, effective permissions and existing session closure. All observations are synthetic.
+- Linux checks covered two valid ledger orders, 85 invalid ledgers, 81 outcome combinations and both documented fault exercises.
+- Live delivery, authentication failures, session inventory, Strimzi reconciliation, Windows execution and independent review remain pending.
+
+## 049 · December 25, 2026
+
+- Verified the synthetic benchmark schedule, weighted payload totals and phase-versus-pooled percentile example. Checked worksheet output against the lesson.
+- Linux tests passed for 500 percentile samples, 100 block counts for the specified payload mix, three threshold cases and seven invalid inputs.
+- Live throughput, scheduling accuracy, delivery reconciliation, Windows execution and independent review remain pending.
+
+## 050 · December 25, 2026
+
+- Ran the synthetic Python gzip exercise on Linux with Python 3.12.16. Checked two payload distributions of identical sizes, 1,200 JSON values, 48 partition and size combinations, and 504 gzip block round trips per run.
+- Verified fill times, network and CPU calculations. The Kafka comparison uses fictional results. Live benchmarking, rollback, Windows execution and independent review remain pending.
+
+## 051 · December 25, 2026
+
+- Checked the fixed-assignment model against 500 simulated scenarios on Linux, eight invalid inputs and two capacity boundaries. Verified the printed results and slower-handler exercise.
+- Live Kafka fetch tuning, rebalances, downstream completion, rollback, Windows execution and independent review remain pending.
+
+## 052 · December 25, 2026
+
+- Verified nine synthetic broker windows on Linux. Checked 117 invalid datasets, reversed row order, both documented fault exercises, the 50 and 51 ms decisions and zero baseline handling.
+- Live JMX, device sampling, controlled load, remediation, Windows execution and independent review remain pending.
+
+## 053 · December 25, 2026
+
+- Checked 432 sizing combinations, 11 invalid inputs and four worked forecasts on Linux. Reviewed reserve arithmetic, gross versus net rebuild rate, volume rounding and the illustrative monthly subtotal.
+- No provider quote, live storage benchmark or recovery drill was performed. Windows execution and independent review remain pending.
+
+## 054 · December 25, 2026
+
+- Verified 12 synthetic trial summaries, 486 threshold combinations, 24 missing or duplicate trial cases and both latency edits on Linux. Checked the illustrative monthly cost and upgrade arithmetic.
+- No broker failure, full rebuild, billing validation, Windows execution or independent review was performed.
+
+## 055 · December 25, 2026
+
+- Verified 49 adjacent-slot combinations, 136 invalid inputs, reversed row order and two controlled changes to the synthetic scrape history on Linux.
+- Live JMX export, Strimzi deployment, Prometheus scraping, PromQL execution, Windows testing and independent review remain pending.
+
+## 056 · December 25, 2026
+
+- Checked dashboard JSON, 12 panel IDs, 66 panel pairs for overlap, data source references, seven lab metric aliases, query structure and Bash syntax.
+- Live Grafana import, exporter mappings, PromQL execution, KRaft commands and independent review remain pending.
+
+## 057 · December 25, 2026
+
+- Verified 128 completion patterns, 64 invalid ledgers, reversed input order, both fault exercises and Bash syntax on Linux. The ledger uses dense synthetic offsets.
+- Live group inspection, PromQL, application instrumentation, destination repair, Windows testing and independent review remain pending.
+
+## 058 · December 25, 2026
+
+- Verified all 24 permutations of four synthetic records, 52 malformed or inconsistent fixture cases and command-line error handling without echoing the test marker on Linux.
+- Live Kafka propagation, SDK instrumentation, Collector export, trace backend lookup, Windows execution and independent review remain pending.
+
+## 059 · December 25, 2026
+
+- Verified 4,096 synthetic burn combinations, three empty or partial traffic cases, six invalid inputs and both fault exercises on Linux. Parsed the YAML and checked recording rule references.
+- Promtool was unavailable. PromQL evaluation, notification routing, Windows execution and independent review remain pending.
+
+## 060 · December 25, 2026
+
+- Ran the synthetic deadline replay with Chapter 059 on Linux. Verified all four windows across 34 observations, 170 telemetry cases, 136 invalid inputs and three fault exercises.
+- Live Prometheus, Alertmanager, Kafka, destination recovery, Windows execution and independent review remain pending.
+
+## 061 · December 25, 2026
+
+- Checked 512 source combinations, 15 invalid layer values, four resize boundaries, changed inheritance and Bash syntax on Linux.
+- Live Kafka CLI inspection, operator reconciliation, dynamic updates, rollback, Windows tests and independent review remain pending.
+
+## 062 · December 25, 2026
+
+- Checked 828 group-state, membership, target and baseline combinations, 14 invalid file pairs, reversed baseline order and Bash syntax on Linux. Confirmed the reviewer preserves both input files.
+- No offset reset was applied. Live topic and group inspection, dry-run export, Windows testing and independent review remain pending.
+
+## 063 · December 26, 2026
+
+- Verified the nine observations from minute 0 through minute 8, 1,296 health combinations, 54 malformed observations, three fault exercises and Bash syntax on Linux. Compared topic and quorum options with Kafka 4.1.2 source.
+- Live restart, replication recovery, operator behavior, application probes, Windows testing and independent review remain pending.
+
+## 064 · December 26, 2026
+
+- Verified 4,608 synthetic upgrade decisions, 12 invalid node inventories and Bash syntax on Linux. Checked version mappings and metadata pinning for the fixed example.
+- Live upgrade, client interoperability, feature changes, downgrade rehearsal, Windows testing and independent review remain pending.
+
+## 065 · December 26, 2026
+
+- Ran the clean Python rehearsal and five fault cases on Linux. Confirmed configuration failure prevented target data creation. Rejected 16 missing event fields, a missing file and malformed JSON.
+- Live Kafka restore, consumer position mapping, downstream reconciliation, measured recovery objectives, Windows testing and independent review remain pending.
+
+## 066 · December 26, 2026
+
+- Ran all four Python scenarios on Linux and checked 320 combinations of latency, requests, errors and outcome counts. Confirmed the default transcript and Bash syntax.
+- Live producer rollout, measured batching and latency, sink reconciliation, rollback, Windows testing and independent review remain pending.
+
+## 067 · December 26, 2026
+
+- Verified all 11 synthetic UTC cutoffs, seven pairs of partition gaps, 15 invalid input cases, the 10:03 transcript and Bash syntax on Linux.
+- Live alert routing, Kafka observations, rollback and reconciliation, Windows testing and independent review remain pending.
+
+## 068 · December 26, 2026
+
+- Checked 315 synthetic combinations, 18 invalid inputs, five example outputs, three worksheet edits and Bash syntax on Linux. Compared command options with Kafka 4.1.2 source.
+- Live Kafka commands, broker and disk failure drills, quorum elections, recovery probes, Windows testing and independent review remain pending.
+
+## 069 · December 26, 2026
+
+- Checked 24 producer combinations, 150 consumer snapshots, 618 rejected combinations, seven example outputs and three worksheet edits on Linux. Checked Bash syntax.
+- Live Java client behavior, timeout injection, rebalances, downstream reconciliation, Windows testing and independent review remain pending.
+
+## 070 · December 26, 2026
+
+- Checked 36 combinations of known exceptions and stage evidence, 18 unresolved cases, 10 malformed inputs, four example outputs and four worksheet edits on Linux. Checked Bash syntax.
+- Live DNS resolution, TLS verification, SASL authentication, authorization and consumer recovery, Windows testing and independent review remain pending.
+
+## 071 · December 26, 2026
+
+- Confirmed the 45 sampled deadline misses and 10:08 gaps against Chapter 067. Checked 512 synthetic combinations, eight invalid cases, three worksheet edits, the output transcript and Bash syntax on Linux.
+- Live Kafka monitoring, independent ledger reconciliation, service-owner review, Windows testing and independent editorial review remain pending.
+
+## 072 · December 26, 2026
+
+- Checked five cumulative rounds, 27 timestamped entries, 12 invalid inputs, partition gaps, recovery streaks and Bash syntax on Linux. Policy comparisons are synthetic scenario evidence.
+- Live Kafka authorization, worker recovery, ledger reconciliation, Windows testing and independent review remain pending.
+
+## 073 · December 26, 2026
+
+- Verified 256 combinations across two layouts, eight outage sets, eight demand levels and two starting ISR states. Checked 12 invalid inputs, eight example outputs, three variations and Bash syntax on Linux.
+- Live zone failover, DNS independence, measured capacity, recovery timing, Windows testing and independent review remain pending.
+
+## 074 · December 26, 2026
+
+- Checked 1,250 synthetic combinations, 12 invalid inputs, four example outcomes, three worksheet edits, catch-up arithmetic and Bash syntax on Linux.
+- Live replication, ledger comparison, measured failover and throughput, Windows testing and independent review remain pending.
+
+## 075 · December 26, 2026
+
+- Compared the selected mapping rule with Kafka 4.1.2 source. Checked 800 Python combinations, nine target positions, eight invalid inputs, seven example results, three variations and Bash syntax on Linux.
+- Live MirrorMaker replication, mapping selection, checkpoint emission, target commits, replay behavior, Windows testing and independent review remain pending.
+
+## 076 · December 26, 2026
+
+- Verified 640 activation combinations, 40 writer admission and retry cases, cross-region duplicate checks, the output transcript, three variations and Bash syntax on Linux.
+- Distributed enforcement, live cutover, reverse replication, failback, Windows testing and independent review remain pending.
+
+## 077 · December 26, 2026
+
+- Verified seven scenarios together and individually, 480 decision combinations, 16 malformed inputs, three boundary examples and Bash syntax on Linux.
+- Live consumer pause and recovery, reassignment, independent stop controls, sink reconciliation, Windows testing and independent review remain pending.
+
+## 078 · December 26, 2026
+
+- Verified four synthetic briefings, 16 activation combinations, 256 recovery objective cases, 144 ID substitutions, the answer transcript and Bash syntax on Linux.
+- Live regional outage, write fencing, consumer recovery, downstream reconciliation, Windows testing and independent review remain pending.
+
+## 079 · December 26, 2026
+
+- Checked 2,431 synthetic source restart combinations, eight invalid inputs, three command scenarios, the output transcript and Bash syntax on Linux.
+- Live Connect worker restart, REST responses, task reassignment, offset persistence, downstream effects, Windows testing and independent review remain pending.
+
+## 080 · December 26, 2026
+
+- Checked four synthetic delivery paths with separate in-memory SQLite databases, 12 malformed or conflicting records, the conflict exercise, sample JSON, output transcript and Bash syntax on Linux.
+- Live Kafka Connect, converter interoperability, durable restart, concurrency, external effects, Windows testing and independent review remain pending.
+
+Next planned lesson — 081, Debezium snapshots and transaction logs.

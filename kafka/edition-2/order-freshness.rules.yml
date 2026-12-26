@@ -1,0 +1,53 @@
+groups:
+  - name: lab-order-freshness
+    interval: 30s
+    rules:
+      - record: lab:orders_freshness:burn_5m
+        expr: |
+          (
+            rate(lab_orders_late_total{job="order-reconciler"}[5m])
+            /
+            rate(lab_orders_due_total{job="order-reconciler"}[5m])
+          ) / 0.001
+          and (rate(lab_orders_due_total{job="order-reconciler"}[5m]) > 0)
+      - record: lab:orders_freshness:burn_30m
+        expr: |
+          (
+            rate(lab_orders_late_total{job="order-reconciler"}[30m])
+            /
+            rate(lab_orders_due_total{job="order-reconciler"}[30m])
+          ) / 0.001
+          and (rate(lab_orders_due_total{job="order-reconciler"}[30m]) > 0)
+      - record: lab:orders_freshness:burn_1h
+        expr: |
+          (
+            rate(lab_orders_late_total{job="order-reconciler"}[1h])
+            /
+            rate(lab_orders_due_total{job="order-reconciler"}[1h])
+          ) / 0.001
+          and (rate(lab_orders_due_total{job="order-reconciler"}[1h]) > 0)
+      - record: lab:orders_freshness:burn_6h
+        expr: |
+          (
+            rate(lab_orders_late_total{job="order-reconciler"}[6h])
+            /
+            rate(lab_orders_due_total{job="order-reconciler"}[6h])
+          ) / 0.001
+          and (rate(lab_orders_due_total{job="order-reconciler"}[6h]) > 0)
+      - alert: LabOrdersFreshnessBudgetBurn
+        expr: |
+          (
+            (lab:orders_freshness:burn_1h > 14.4 and lab:orders_freshness:burn_5m > 14.4)
+            or
+            (lab:orders_freshness:burn_6h > 6 and lab:orders_freshness:burn_30m > 6)
+          )
+          and on (job, instance, cluster, pipeline) (up{job="order-reconciler"} == 1)
+          and on (job, instance, cluster, pipeline)
+            (time() - lab_last_reconcile_seconds{job="order-reconciler"} <= 90)
+          and on (job, instance, cluster, pipeline)
+            (time() - lab_last_reconcile_seconds{job="order-reconciler"} >= 0)
+        labels:
+          severity: page
+        annotations:
+          summary: 'Order freshness budget burning in {{ $labels.cluster }} / {{ $labels.pipeline }}'
+          description: 'Check deadline counts, oldest pending age, sink retries and recent changes. Reconcile before replay.'
