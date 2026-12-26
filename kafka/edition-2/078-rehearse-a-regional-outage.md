@@ -163,4 +163,4 @@ Aim for eight out of ten. Repeat the affected stage if you authorized concurrent
 - [MirrorMaker checkpoint and group synchronization configuration](https://kafka.apache.org/41/configuration/mirrormaker-configs/)
 - [AWS Well-Architected Framework, recovery objectives](https://docs.aws.amazon.com/wellarchitected/2023-04-10/framework/rel_planning_for_recovery_objective_defined_recovery.html)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 079, Workers, tasks and internal topics
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 079, Workers, tasks and internal topics](079-workers-tasks-and-internal-topics.md)

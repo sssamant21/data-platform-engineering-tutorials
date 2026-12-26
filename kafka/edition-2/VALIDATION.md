@@ -82,7 +82,8 @@
 | [076](076-cutover-fencing-and-failback.md) | Written | Kafka transactional fencing scope and remote topic names reviewed | 640 activation combinations, 40 admission cases and three variations checked | Pending |
 | [077](077-safe-failure-injection-and-game-days.md) | Written | Kafka pause, polling, reassignment, lag metrics and stop conditions reviewed | Seven scenarios, 480 decisions, 16 invalid inputs and three boundary examples checked | Pending |
 | [078](078-rehearse-a-regional-outage.md) | Written | Recovery objectives, mirrored topics and target group synchronization reviewed | Four stages, 16 activation decisions, 256 objective combinations and 144 ID checks passed | Pending |
-| 079–120 | Planned | Pending | Pending | Pending |
+| [079](079-workers-tasks-and-internal-topics.md) | Written | Distributed Connect state, source offsets, rebalance delay and REST paths reviewed | 2,431 restart combinations, eight invalid inputs and three scenarios checked | Pending |
+| 080–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -528,4 +529,9 @@
 - Verified four synthetic briefings, 16 activation combinations, 256 recovery objective cases, 144 ID substitutions, the answer transcript and Bash syntax on Linux.
 - Live regional outage, write fencing, consumer recovery, downstream reconciliation, Windows testing and independent review remain pending.
 
-Next planned lesson — 079, Workers, tasks and internal topics.
+## 079 · December 26, 2026
+
+- Checked 2,431 synthetic source restart combinations, eight invalid inputs, three command scenarios, the output transcript and Bash syntax on Linux.
+- Live Connect worker restart, REST responses, task reassignment, offset persistence, downstream effects, Windows testing and independent review remain pending.
+
+Next planned lesson — 080, Source and sink connector lifecycles.
