@@ -206,7 +206,7 @@ Parts 17–19 are alternative cloud tracks for the final project. Choose one or 
 | 063 | [Rolling maintenance and broker recovery](063-rolling-maintenance-and-broker-recovery.md) | Sequence a restart with replication and client health checks. |
 | 064 | [Version upgrades and feature levels](064-version-upgrades-and-feature-levels.md) | Document compatibility, upgrade order and the last reversible step. |
 | 065 | [Backup scope and restore rehearsal](065-backup-scope-and-restore-rehearsal.md) | Restore configuration and sample data separately and verify both. |
-| 066 | **Execute a controlled change** | Compare service indicators before and after a lab change and exercise rollback. |
+| 066 | **[Execute a controlled change](066-execute-a-controlled-change.md)** | Compare service indicators before and after a lab change and exercise rollback. |
 
 [Course map](#course-map)
 

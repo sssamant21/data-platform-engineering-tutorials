@@ -69,7 +69,8 @@
 | [063](063-rolling-maintenance-and-broker-recovery.md) | Written | Kafka shutdown, ISR, quorum, CLI options and Strimzi rolling updates reviewed | 1,296 health combinations, 54 invalid observations, three faults and Bash syntax checked | Pending |
 | [064](064-version-upgrades-and-feature-levels.md) | Written | Kafka KRaft features and Strimzi version support and upgrade sequence reviewed | 4,608 decisions, 12 invalid inventories and Bash syntax checked | Pending |
 | [065](065-backup-scope-and-restore-rehearsal.md) | Written | Kafka topic settings, replication, consumer positions and KRaft scope reviewed | Local file rehearsal, five faults and input checks passed | Pending |
-| 066–120 | Planned | Pending | Pending | Pending |
+| [066](066-execute-a-controlled-change.md) | Written | Java producer batching, timeouts, monitoring and shutdown reviewed | Four synthetic scenarios and 320 decision combinations passed | Pending |
+| 067–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -450,4 +451,9 @@
 - Ran the clean Python rehearsal and five fault cases on Linux. Confirmed configuration failure prevented target data creation. Rejected 16 missing event fields, a missing file and malformed JSON.
 - Live Kafka restore, consumer position mapping, downstream reconciliation, measured recovery objectives, Windows testing and independent review remain pending.
 
-Next planned lesson — 066, Execute a controlled change.
+## 066 · December 26, 2026
+
+- Ran all four Python scenarios on Linux and checked 320 combinations of latency, requests, errors and outcome counts. Confirmed the default transcript and Bash syntax.
+- Live producer rollout, measured batching and latency, sink reconciliation, rollback, Windows testing and independent review remain pending.
+
+Next planned lesson — 067, Triage, escalation and incident command.

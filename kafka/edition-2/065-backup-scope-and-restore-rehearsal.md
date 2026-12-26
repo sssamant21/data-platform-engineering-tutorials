@@ -124,4 +124,4 @@ For a live rehearsal use a separate authorized cluster, distinct credentials and
 - [KafkaConsumer offsets and committed positions](https://kafka.apache.org/41/javadoc/org/apache/kafka/clients/consumer/KafkaConsumer.html)
 - [KRaft metadata and storage](https://kafka.apache.org/41/operations/kraft/)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 066, Execute a controlled change
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 066, Execute a controlled change](066-execute-a-controlled-change.md)
