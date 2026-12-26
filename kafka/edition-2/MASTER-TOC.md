@@ -236,7 +236,7 @@ Parts 17–19 are alternative cloud tracks for the final project. Choose one or 
 | 075 | [MirrorMaker 2 and offset translation](075-mirrormaker-2-and-offset-translation.md) | Compare source and target positions and identify possible replay. |
 | 076 | [Cutover, fencing and failback](076-cutover-fencing-and-failback.md) | Design a sequence that prevents simultaneous writers during recovery. |
 | 077 | [Safe failure injection and game days](077-safe-failure-injection-and-game-days.md) | Define scope, abort signals, observers and restoration steps. |
-| 078 | **Rehearse a regional outage** | Measure recovery time and reconcile missing and duplicate event IDs. |
+| 078 | **[Rehearse a regional outage](078-rehearse-a-regional-outage.md)** | Measure recovery time and reconcile missing and duplicate event IDs. |
 
 [Course map](#course-map)
 

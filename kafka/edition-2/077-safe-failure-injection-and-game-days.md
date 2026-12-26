@@ -142,4 +142,4 @@ An early stop begins the recovery procedure. Use this checklist for the planned 
 - [Consumer polling settings](https://kafka.apache.org/41/configuration/consumer-configs/) and [Kafka lag metrics](https://kafka.apache.org/41/operations/monitoring/)
 - [AWS Fault Injection Service stop conditions](https://docs.aws.amazon.com/fis/latest/userguide/stop-conditions.html) for an example of externally monitored experiment limits
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 078, Rehearse a regional outage
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 078, Rehearse a regional outage](078-rehearse-a-regional-outage.md)

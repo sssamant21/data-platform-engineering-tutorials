@@ -81,7 +81,8 @@
 | [075](075-mirrormaker-2-and-offset-translation.md) | Written | Kafka 4.1.2 translation, checkpoint filtering and group synchronization reviewed | 800 modeled combinations, nine restart positions and eight invalid inputs checked | Pending |
 | [076](076-cutover-fencing-and-failback.md) | Written | Kafka transactional fencing scope and remote topic names reviewed | 640 activation combinations, 40 admission cases and three variations checked | Pending |
 | [077](077-safe-failure-injection-and-game-days.md) | Written | Kafka pause, polling, reassignment, lag metrics and stop conditions reviewed | Seven scenarios, 480 decisions, 16 invalid inputs and three boundary examples checked | Pending |
-| 078–120 | Planned | Pending | Pending | Pending |
+| [078](078-rehearse-a-regional-outage.md) | Written | Recovery objectives, mirrored topics and target group synchronization reviewed | Four stages, 16 activation decisions, 256 objective combinations and 144 ID checks passed | Pending |
+| 079–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -522,4 +523,9 @@
 - Verified seven scenarios together and individually, 480 decision combinations, 16 malformed inputs, three boundary examples and Bash syntax on Linux.
 - Live consumer pause and recovery, reassignment, independent stop controls, sink reconciliation, Windows testing and independent review remain pending.
 
-Next planned lesson — 078, Rehearse a regional outage.
+## 078 · December 26, 2026
+
+- Verified four synthetic briefings, 16 activation combinations, 256 recovery objective cases, 144 ID substitutions, the answer transcript and Bash syntax on Linux.
+- Live regional outage, write fencing, consumer recovery, downstream reconciliation, Windows testing and independent review remain pending.
+
+Next planned lesson — 079, Workers, tasks and internal topics.
