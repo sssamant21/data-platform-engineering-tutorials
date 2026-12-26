@@ -61,7 +61,8 @@
 | [055](055-jmx-prometheus-and-metric-collection.md) | Written | Kafka MBeans, Strimzi JMX Exporter and Prometheus collection reviewed | 49 adjacent-slot combinations and 136 invalid inputs passed | Pending |
 | [056](056-broker-and-controller-dashboards.md) | Written | Kafka controller and broker metrics, Grafana JSON and Prometheus matching reviewed | 12 panels, 66 layout pairs and shell syntax checked offline | Pending |
 | [057](057-client-lag-and-event-freshness.md) | Written | Kafka consumer position, group lag, timestamp settings and Prometheus time reviewed | 128 completion patterns and 64 invalid ledgers passed | Pending |
-| 058–120 | Planned | Pending | Pending | Pending |
+| [058](058-logs-traces-and-opentelemetry.md) | Written | OpenTelemetry messaging links, Kafka conventions, log fields and W3C context reviewed | 24 orderings, 52 negative cases and diagnostic output checked | Pending |
+| 059–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -402,4 +403,9 @@
 - Verified 128 completion patterns, 64 invalid ledgers, reversed input order, both fault exercises and Bash syntax on Linux. The ledger uses dense synthetic offsets.
 - Live group inspection, PromQL, application instrumentation, destination repair, Windows testing and independent review remain pending.
 
-Next planned lesson — 058, Logs, traces and OpenTelemetry.
+## 058 · December 25, 2026
+
+- Verified all 24 permutations of four synthetic records, 52 malformed or inconsistent fixture cases and command-line error handling without echoing the test marker on Linux.
+- Live Kafka propagation, SDK instrumentation, Collector export, trace backend lookup, Windows execution and independent review remain pending.
+
+Next planned lesson — 059, Service objectives, error budgets and burn rates.

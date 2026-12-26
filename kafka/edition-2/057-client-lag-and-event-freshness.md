@@ -176,4 +176,4 @@ Linux checks covered 128 completion patterns and 64 malformed, duplicate or inco
 - [Kafka 4.1 · Record timestamp configuration](https://kafka.apache.org/41/configuration/topic-configs/)
 - [Prometheus · Query evaluation time](https://prometheus.io/docs/prometheus/latest/querying/functions/)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 058, Logs, traces and OpenTelemetry
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 058, Logs, traces and OpenTelemetry](058-logs-traces-and-opentelemetry.md)
