@@ -74,7 +74,8 @@
 | [068](068-broker-quorum-and-storage-failures.md) | Written | Kafka 4.1 quorum, replica metrics, minimum ISR and CLI options reviewed | 315 diagnostic combinations, 18 invalid inputs and Bash syntax checked | Pending |
 | [069](069-producer-errors-and-consumer-stalls.md) | Written | Producer deadlines, consumer positions, polling and client metrics reviewed | 24 producer cases, 150 consistent and 618 inconsistent consumer snapshots checked | Pending |
 | [070](070-dns-tls-authentication-and-authorization-errors.md) | Written | Kafka listeners, TLS, SASL, ACLs and exception types reviewed | 36 stage combinations, 18 unresolved cases and 10 invalid inputs checked | Pending |
-| 071–120 | Planned | Pending | Pending | Pending |
+| [071](071-recovery-verification-and-blameless-reviews.md) | Written | Kafka positions, lag and blameless review practices checked | 512 combinations, eight invalid cases and three worksheet edits checked | Pending |
+| 072–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -480,4 +481,9 @@
 - Checked 36 combinations of known exceptions and stage evidence, 18 unresolved cases, 10 malformed inputs, four example outputs and four worksheet edits on Linux. Checked Bash syntax.
 - Live DNS resolution, TLS verification, SASL authentication, authorization and consumer recovery, Windows testing and independent review remain pending.
 
-Next planned lesson — 071, Recovery verification and blameless reviews.
+## 071 · December 26, 2026
+
+- Confirmed the 45 sampled deadline misses and 10:08 gaps against Chapter 067. Checked 512 synthetic combinations, eight invalid cases, three worksheet edits, the output transcript and Bash syntax on Linux.
+- Live Kafka monitoring, independent ledger reconciliation, service-owner review, Windows testing and independent editorial review remain pending.
+
+Next planned lesson — 072, Run an on-call simulation.

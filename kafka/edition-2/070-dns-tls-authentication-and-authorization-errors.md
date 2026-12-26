@@ -140,4 +140,4 @@ Use D to draft an internal update. State what is affected, the evidence, who own
 - [Kafka authorization and ACLs](https://kafka.apache.org/41/security/authorization-and-acls/)
 - [Kafka 4.1.2 exception definitions](https://github.com/apache/kafka/tree/4.1.2/clients/src/main/java/org/apache/kafka/common/errors)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 071, Recovery verification and blameless reviews
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 071, Recovery verification and blameless reviews](071-recovery-verification-and-blameless-reviews.md)
