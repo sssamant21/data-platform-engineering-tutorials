@@ -138,4 +138,4 @@ Avoid dropping the slot or clearing connector offsets as a diagnostic shortcut. 
 - [PostgreSQL publications and replica identity](https://www.postgresql.org/docs/17/logical-replication-publication.html)
 - [SQLite isolation and concurrent readers in WAL mode](https://www.sqlite.org/isolation.html)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 082, Backpressure, retries and dead-letter queues
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 082, Backpressure, retries and dead-letter queues](082-backpressure-retries-and-dead-letter-queues.md)

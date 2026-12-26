@@ -249,7 +249,7 @@ Parts 17–19 are alternative cloud tracks for the final project. Choose one or 
 | 079 | [Workers, tasks and internal topics](079-workers-tasks-and-internal-topics.md) | Trace connector state through a worker restart. |
 | 080 | [Source and sink connector lifecycles](080-source-and-sink-connector-lifecycles.md) | Follow one database row through a connector pair using a fixed schema. |
 | 081 | [Debezium snapshots and transaction logs](081-debezium-snapshots-and-transaction-logs.md) | Locate the transition from snapshot to ongoing changes. |
-| 082 | Backpressure, retries and dead-letter queues | Separate a malformed record from a transient sink outage. |
+| 082 | [Backpressure, retries and dead-letter queues](082-backpressure-retries-and-dead-letter-queues.md) | Separate a malformed record from a transient sink outage. |
 | 083 | Database log retention and restart safety | Estimate the outage window before a source needs a new snapshot. |
 | 084 | **Recover a stalled CDC pipeline** | Reconcile inserts, updates and deletes against a disposable source table. |
 
