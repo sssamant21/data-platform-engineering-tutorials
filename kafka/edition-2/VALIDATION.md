@@ -90,7 +90,8 @@
 | [084](084-recover-a-stalled-cdc-pipeline.md) | Written | Connect status, CDC deletes, slot status and SQLite triggers reviewed | Six SQLite cases, rollback, repeat delivery and conflicting IDs checked | Pending |
 | [085](085-event-contracts-and-schema-registries.md) | Written | Avro, Protobuf, JSON Schema and registry subject guidance reviewed | Eight examples, 21 additional JSON inputs, ledger exercise and static field comparisons checked | Pending |
 | [086](086-compatibility-and-rollout-order.md) | Written | Registry compatibility, subject history and JSON content models reviewed | 84 input combinations, two reader matrices and replay outputs checked | Pending |
-| 087–120 | Planned | Pending | Pending | Pending |
+| [087](087-streams-topologies-and-repartitioning.md) | Written | Kafka Streams 4.1.2 DSL, task ownership and internal topics reviewed | 2,592 routing checks, seven invalid cases and skew exercise passed | Pending |
+| 088–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -576,4 +577,9 @@
 - Verified 84 input combinations, both four-pair reader matrices, replay offsets, unchanged schema files, sample transcripts and Bash syntax with jsonschema 4.26.0 on Linux.
 - Live registry checks, client serialization, staged deployment, billing reconciliation, Windows testing and independent review remain pending.
 
-Next planned lesson — 087, Streams topologies and repartitioning.
+## 087 · December 26, 2026
+
+- Checked 2,592 four-record routing cases, seven invalid inputs, three command scenarios, skew variation, example output and Bash syntax on Linux. Reviewed Java fragment against Kafka Streams 4.1.2 API source.
+- Java compilation, live partitioning, internal topics, state restoration, Windows testing and independent review remain pending.
+
+Next planned lesson — 088, Event time, windows and joins.

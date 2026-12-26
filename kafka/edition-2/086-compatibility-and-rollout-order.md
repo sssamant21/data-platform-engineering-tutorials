@@ -149,4 +149,4 @@ If billing fails at 101, pause expansion, preserve the failed record identity an
 - [JSON Schema required and additional properties](https://json-schema.org/understanding-json-schema/reference/object)
 - [Confluent Schema Registry compatibility API](https://docs.confluent.io/platform/current/schema-registry/develop/api.html)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 087, Streams topologies and repartitioning
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 087, Streams topologies and repartitioning](087-streams-topologies-and-repartitioning.md)
