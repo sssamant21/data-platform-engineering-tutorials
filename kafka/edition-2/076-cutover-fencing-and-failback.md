@@ -128,4 +128,4 @@ East has recovered. West is serving customers. The original east topic contains 
 - [KafkaProducer transaction lifecycle](https://kafka.apache.org/41/javadoc/org/apache/kafka/clients/producer/KafkaProducer.html) and [ProducerFencedException](https://kafka.apache.org/41/javadoc/org/apache/kafka/common/errors/ProducerFencedException.html)
 - [Kafka producer configuration](https://kafka.apache.org/41/configuration/producer-configs/)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 077, Safe failure injection and game days
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 077, Safe failure injection and game days](077-safe-failure-injection-and-game-days.md)
