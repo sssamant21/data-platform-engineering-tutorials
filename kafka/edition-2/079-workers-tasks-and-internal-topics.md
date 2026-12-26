@@ -160,4 +160,4 @@ Use this sequence when the connector says RUNNING but the dashboard is stale.
 - [Kafka Connect configuration reference](https://kafka.apache.org/41/configuration/kafka-connect-configs/)
 - Kafka 4.1.2 source for [source partition and offset semantics](https://github.com/apache/kafka/blob/4.1.2/connect/api/src/main/java/org/apache/kafka/connect/source/SourceRecord.java) and [connector REST endpoints](https://github.com/apache/kafka/blob/4.1.2/connect/runtime/src/main/java/org/apache/kafka/connect/runtime/rest/resources/ConnectorsResource.java)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 080, Source and sink connector lifecycles
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 080, Source and sink connector lifecycles](080-source-and-sink-connector-lifecycles.md)

@@ -83,7 +83,8 @@
 | [077](077-safe-failure-injection-and-game-days.md) | Written | Kafka pause, polling, reassignment, lag metrics and stop conditions reviewed | Seven scenarios, 480 decisions, 16 invalid inputs and three boundary examples checked | Pending |
 | [078](078-rehearse-a-regional-outage.md) | Written | Recovery objectives, mirrored topics and target group synchronization reviewed | Four stages, 16 activation decisions, 256 objective combinations and 144 ID checks passed | Pending |
 | [079](079-workers-tasks-and-internal-topics.md) | Written | Distributed Connect state, source offsets, rebalance delay and REST paths reviewed | 2,431 restart combinations, eight invalid inputs and three scenarios checked | Pending |
-| 080–120 | Planned | Pending | Pending | Pending |
+| [080](080-source-and-sink-connector-lifecycles.md) | Written | Source and sink task lifecycle and converter behavior reviewed | Four SQLite scenarios, 12 rejected records and conflict exercise checked | Pending |
+| 081–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -534,4 +535,9 @@
 - Checked 2,431 synthetic source restart combinations, eight invalid inputs, three command scenarios, the output transcript and Bash syntax on Linux.
 - Live Connect worker restart, REST responses, task reassignment, offset persistence, downstream effects, Windows testing and independent review remain pending.
 
-Next planned lesson — 080, Source and sink connector lifecycles.
+## 080 · December 26, 2026
+
+- Checked four synthetic delivery paths with separate in-memory SQLite databases, 12 malformed or conflicting records, the conflict exercise, sample JSON, output transcript and Bash syntax on Linux.
+- Live Kafka Connect, converter interoperability, durable restart, concurrency, external effects, Windows testing and independent review remain pending.
+
+Next planned lesson — 081, Debezium snapshots and transaction logs.
