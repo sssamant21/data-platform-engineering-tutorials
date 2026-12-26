@@ -63,7 +63,8 @@
 | [057](057-client-lag-and-event-freshness.md) | Written | Kafka consumer position, group lag, timestamp settings and Prometheus time reviewed | 128 completion patterns and 64 invalid ledgers passed | Pending |
 | [058](058-logs-traces-and-opentelemetry.md) | Written | OpenTelemetry messaging links, Kafka conventions, log fields and W3C context reviewed | 24 orderings, 52 negative cases and diagnostic output checked | Pending |
 | [059](059-service-objectives-error-budgets-and-burn-rates.md) | Written | Google SRE objectives and Prometheus alert semantics reviewed | 4,096 combinations, three traffic edge cases, six invalid inputs and YAML structure checked | Pending |
-| 060–120 | Planned | Pending | Pending | Pending |
+| [060](060-detect-a-delayed-order-pipeline.md) | Written | Burn rates, Prometheus evaluation and Kafka recovery position reviewed | 34 slots, 170 telemetry cases, 136 invalid inputs and three fault exercises passed | Pending |
+| 061–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -414,4 +415,9 @@
 - Verified 4,096 synthetic burn combinations, three empty or partial traffic cases, six invalid inputs and both fault exercises on Linux. Parsed the YAML and checked recording rule references.
 - Promtool was unavailable. PromQL evaluation, notification routing, Windows execution and independent review remain pending.
 
-Next planned lesson — 060, Detect a delayed order pipeline.
+## 060 · December 25, 2026
+
+- Ran the synthetic deadline replay with Chapter 059 on Linux. Verified all four windows across 34 observations, 170 telemetry cases, 136 invalid inputs and three fault exercises.
+- Live Prometheus, Alertmanager, Kafka, destination recovery, Windows execution and independent review remain pending.
+
+Next planned lesson — 061, Configuration sources and dynamic changes.

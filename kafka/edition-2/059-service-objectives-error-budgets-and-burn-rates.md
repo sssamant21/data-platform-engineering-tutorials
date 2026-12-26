@@ -157,4 +157,4 @@ Linux checks covered 4,096 synthetic window combinations, three empty or partial
 - [Prometheus · Counter rates and evaluation time](https://prometheus.io/docs/prometheus/latest/querying/functions/)
 - [Prometheus · Logical operators and label matching](https://prometheus.io/docs/prometheus/latest/querying/operators/)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 060, Detect a delayed order pipeline
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 060, Detect a delayed order pipeline](060-detect-a-delayed-order-pipeline.md)
