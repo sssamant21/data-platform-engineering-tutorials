@@ -141,4 +141,4 @@ Submit the original outage matrix, your revised placement and one dependency mis
 - [KRaft controller availability and quorum operation](https://kafka.apache.org/41/operations/kraft/)
 - [Topic minimum ISR and producer acknowledgement rules](https://kafka.apache.org/41/configuration/topic-configs/)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 074, Recovery objectives and replication strategy
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 074, Recovery objectives and replication strategy](074-recovery-objectives-and-replication-strategy.md)
