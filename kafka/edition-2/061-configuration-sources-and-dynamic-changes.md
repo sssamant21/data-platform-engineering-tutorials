@@ -174,4 +174,4 @@ The Linux worksheet passed 512 source combinations, 15 invalid layer values and 
 - [Kafka 4.1 · Requesting configuration synonyms](https://kafka.apache.org/41/javadoc/org/apache/kafka/clients/admin/DescribeConfigsOptions.html)
 - [Strimzi 1.0.1 · Broker configuration and reconciliation](https://strimzi.io/docs/operators/1.0.1/deploying)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 062, Topic and consumer group administration
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 062, Topic and consumer group administration](062-topic-and-consumer-group-administration.md)

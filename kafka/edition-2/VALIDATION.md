@@ -65,7 +65,8 @@
 | [059](059-service-objectives-error-budgets-and-burn-rates.md) | Written | Google SRE objectives and Prometheus alert semantics reviewed | 4,096 combinations, three traffic edge cases, six invalid inputs and YAML structure checked | Pending |
 | [060](060-detect-a-delayed-order-pipeline.md) | Written | Burn rates, Prometheus evaluation and Kafka recovery position reviewed | 34 slots, 170 telemetry cases, 136 invalid inputs and three fault exercises passed | Pending |
 | [061](061-configuration-sources-and-dynamic-changes.md) | Written | Kafka broker precedence, thread resize limits, Admin API sources and Strimzi ownership reviewed | 512 combinations, 15 invalid values, four boundaries and shell syntax checked | Pending |
-| 062–120 | Planned | Pending | Pending | Pending |
+| [062](062-topic-and-consumer-group-administration.md) | Written | Kafka group state, offset semantics, dry-run and export source reviewed | 828 combinations, 14 invalid file pairs and Bash syntax checked | Pending |
+| 063–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -426,4 +427,9 @@
 - Checked 512 source combinations, 15 invalid layer values, four resize boundaries, changed inheritance and Bash syntax on Linux.
 - Live Kafka CLI inspection, operator reconciliation, dynamic updates, rollback, Windows tests and independent review remain pending.
 
-Next planned lesson — 062, Topic and consumer group administration.
+## 062 · December 25, 2026
+
+- Checked 828 group-state, membership, target and baseline combinations, 14 invalid file pairs, reversed baseline order and Bash syntax on Linux. Confirmed the reviewer preserves both input files.
+- No offset reset was applied. Live topic and group inspection, dry-run export, Windows testing and independent review remain pending.
+
+Next planned lesson — 063, Rolling maintenance and broker recovery.
