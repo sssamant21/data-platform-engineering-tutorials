@@ -87,7 +87,8 @@
 | [081](081-debezium-snapshots-and-transaction-logs.md) | Written | PostgreSQL snapshot handoff, logical decoding, replica identity and event types reviewed | Three SQLite scenarios, rollback, event sequences and final states checked | Pending |
 | [082](082-backpressure-retries-and-dead-letter-queues.md) | Written | Connect retry handling, sink batch redelivery, DLQ reporting and metrics reviewed | Five scenarios, 400 policy combinations and backlog calculations checked | Pending |
 | [083](083-database-log-retention-and-restart-safety.md) | Written | PostgreSQL 17 slot fields, WAL functions, retention and Debezium restart guidance reviewed | 1,080 estimates, 12 safety checks and nine invalid inputs checked | Pending |
-| 084–120 | Planned | Pending | Pending | Pending |
+| [084](084-recover-a-stalled-cdc-pipeline.md) | Written | Connect status, CDC deletes, slot status and SQLite triggers reviewed | Six SQLite cases, rollback, repeat delivery and conflicting IDs checked | Pending |
+| 085–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -558,4 +559,9 @@
 - Checked 1,080 synthetic estimates, 12 safety cases, nine invalid inputs, six example outputs, three worksheet edits and Bash syntax on Linux. Reviewed SQL against PostgreSQL 17 documentation.
 - Live SQL execution, WAL and storage measurements, Debezium restart, snapshot recovery, Windows testing and independent review remain pending.
 
-Next planned lesson — 084, Recover a stalled CDC pipeline.
+## 084 · December 26, 2026
+
+- Ran six disposable SQLite scenarios together and individually on Linux. Checked rollback, replay and conflicting event IDs for inserts, updates and deletes, both sample transcripts and Bash syntax.
+- Live Debezium, Kafka Connect, group offsets, external effects, Windows testing and independent review remain pending.
+
+Next planned lesson — 085, Event contracts and schema registries.

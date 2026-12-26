@@ -142,4 +142,4 @@ After a restart, check that new changes reach Kafka and the sink. Compare accept
 - [PostgreSQL 17 WAL retention settings](https://www.postgresql.org/docs/17/runtime-config-replication.html) and [WAL position functions](https://www.postgresql.org/docs/17/functions-admin.html)
 - [Debezium PostgreSQL connector snapshots, offsets and WAL management](https://debezium.io/documentation/reference/stable/connectors/postgresql.html)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 084, Recover a stalled CDC pipeline
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 084, Recover a stalled CDC pipeline](084-recover-a-stalled-cdc-pipeline.md)

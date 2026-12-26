@@ -251,7 +251,7 @@ Parts 17–19 are alternative cloud tracks for the final project. Choose one or 
 | 081 | [Debezium snapshots and transaction logs](081-debezium-snapshots-and-transaction-logs.md) | Locate the transition from snapshot to ongoing changes. |
 | 082 | [Backpressure, retries and dead-letter queues](082-backpressure-retries-and-dead-letter-queues.md) | Separate a malformed record from a transient sink outage. |
 | 083 | [Database log retention and restart safety](083-database-log-retention-and-restart-safety.md) | Estimate the outage window before a source needs a new snapshot. |
-| 084 | **Recover a stalled CDC pipeline** | Reconcile inserts, updates and deletes against a disposable source table. |
+| 084 | **[Recover a stalled CDC pipeline](084-recover-a-stalled-cdc-pipeline.md)** | Reconcile inserts, updates and deletes against a disposable source table. |
 
 [Course map](#course-map)
 
