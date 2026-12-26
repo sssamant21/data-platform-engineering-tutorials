@@ -221,7 +221,7 @@ Parts 17–19 are alternative cloud tracks for the final project. Choose one or 
 | 069 | [Producer errors and consumer stalls](069-producer-errors-and-consumer-stalls.md) | Trace a timeout to the failing stage with client metrics. |
 | 070 | [DNS, TLS, authentication and authorization errors](070-dns-tls-authentication-and-authorization-errors.md) | Classify four client errors by connection stage. |
 | 071 | [Recovery verification and blameless reviews](071-recovery-verification-and-blameless-reviews.md) | Define recovery evidence and assign preventive actions. |
-| 072 | **Run an on-call simulation** | Deliver a status update, incident timeline and evidence-backed root cause. |
+| 072 | **[Run an on-call simulation](072-run-an-on-call-simulation.md)** | Deliver a status update, incident timeline and evidence-backed root cause. |
 
 [Course map](#course-map)
 

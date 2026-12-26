@@ -124,4 +124,4 @@ Use the review date as day zero. These are example commitments for the exercise.
 - [Kafka consumer positions and commits](https://kafka.apache.org/41/javadoc/org/apache/kafka/clients/consumer/KafkaConsumer.html) and [client lag metrics](https://kafka.apache.org/41/operations/monitoring/)
 - [Google SRE, Postmortem Culture](https://sre.google/sre-book/postmortem-culture/) and [Postmortem Culture in Practice](https://sre.google/workbook/postmortem-culture/)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 072, Run an on-call simulation
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 072, Run an on-call simulation](072-run-an-on-call-simulation.md)

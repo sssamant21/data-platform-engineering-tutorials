@@ -75,7 +75,8 @@
 | [069](069-producer-errors-and-consumer-stalls.md) | Written | Producer deadlines, consumer positions, polling and client metrics reviewed | 24 producer cases, 150 consistent and 618 inconsistent consumer snapshots checked | Pending |
 | [070](070-dns-tls-authentication-and-authorization-errors.md) | Written | Kafka listeners, TLS, SASL, ACLs and exception types reviewed | 36 stage combinations, 18 unresolved cases and 10 invalid inputs checked | Pending |
 | [071](071-recovery-verification-and-blameless-reviews.md) | Written | Kafka positions, lag and blameless review practices checked | 512 combinations, eight invalid cases and three worksheet edits checked | Pending |
-| 072–120 | Planned | Pending | Pending | Pending |
+| [072](072-run-an-on-call-simulation.md) | Written | Group access, committed offsets and incident command reviewed | Five rounds, 27 evidence entries, 12 invalid inputs and recovery calculations checked | Pending |
+| 073–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -486,4 +487,9 @@
 - Confirmed the 45 sampled deadline misses and 10:08 gaps against Chapter 067. Checked 512 synthetic combinations, eight invalid cases, three worksheet edits, the output transcript and Bash syntax on Linux.
 - Live Kafka monitoring, independent ledger reconciliation, service-owner review, Windows testing and independent editorial review remain pending.
 
-Next planned lesson — 072, Run an on-call simulation.
+## 072 · December 26, 2026
+
+- Checked five cumulative rounds, 27 timestamped entries, 12 invalid inputs, partition gaps, recovery streaks and Bash syntax on Linux. Policy comparisons are synthetic scenario evidence.
+- Live Kafka authorization, worker recovery, ledger reconciliation, Windows testing and independent review remain pending.
+
+Next planned lesson — 073, Availability zones and correlated failures.
