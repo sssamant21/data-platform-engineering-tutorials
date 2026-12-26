@@ -1,5 +1,9 @@
 # PostgreSQL Tutorial Master Plan — DBRE and SRE
 
+## Before the first module
+
+[Chapter 000 — PostgreSQL fundamentals and use cases](fundamentals.md) introduces databases, SQL, keys, transactions and workload selection. Read it before Chapter 001 if you are new to PostgreSQL. The optional introduction precedes the 100 operational chapters and their paired labs.
+
 ## Audience and scope
 
 **Audience: DBRE and SRE teams only.** The series teaches how to deploy, operate, observe, troubleshoot, secure, recover and scale PostgreSQL in production. SQL, schemas and application behavior appear when needed to explain reliability or diagnose incidents. General application development, ORM training and analytics coursework are outside scope.

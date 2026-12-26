@@ -1,6 +1,6 @@
 # 001 — PostgreSQL Responsibilities for DBRE and SRE
 
-[Master plan](../MASTER-PLAN.md) · [Hands-on lab](../labs/001-operational-ownership-and-readiness-lab.md)
+[Previous — PostgreSQL fundamentals](../fundamentals.md) · [Master plan](../MASTER-PLAN.md) · [Hands-on lab](../labs/001-operational-ownership-and-readiness-lab.md)
 
 ## 1. Operational problem
 
