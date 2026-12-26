@@ -62,7 +62,8 @@
 | [056](056-broker-and-controller-dashboards.md) | Written | Kafka controller and broker metrics, Grafana JSON and Prometheus matching reviewed | 12 panels, 66 layout pairs and shell syntax checked offline | Pending |
 | [057](057-client-lag-and-event-freshness.md) | Written | Kafka consumer position, group lag, timestamp settings and Prometheus time reviewed | 128 completion patterns and 64 invalid ledgers passed | Pending |
 | [058](058-logs-traces-and-opentelemetry.md) | Written | OpenTelemetry messaging links, Kafka conventions, log fields and W3C context reviewed | 24 orderings, 52 negative cases and diagnostic output checked | Pending |
-| 059–120 | Planned | Pending | Pending | Pending |
+| [059](059-service-objectives-error-budgets-and-burn-rates.md) | Written | Google SRE objectives and Prometheus alert semantics reviewed | 4,096 combinations, three traffic edge cases, six invalid inputs and YAML structure checked | Pending |
+| 060–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -408,4 +409,9 @@
 - Verified all 24 permutations of four synthetic records, 52 malformed or inconsistent fixture cases and command-line error handling without echoing the test marker on Linux.
 - Live Kafka propagation, SDK instrumentation, Collector export, trace backend lookup, Windows execution and independent review remain pending.
 
-Next planned lesson — 059, Service objectives, error budgets and burn rates.
+## 059 · December 25, 2026
+
+- Verified 4,096 synthetic burn combinations, three empty or partial traffic cases, six invalid inputs and both fault exercises on Linux. Parsed the YAML and checked recording rule references.
+- Promtool was unavailable. PromQL evaluation, notification routing, Windows execution and independent review remain pending.
+
+Next planned lesson — 060, Detect a delayed order pipeline.

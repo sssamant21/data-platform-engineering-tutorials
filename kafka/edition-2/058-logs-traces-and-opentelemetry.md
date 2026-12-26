@@ -158,4 +158,4 @@ The Linux reviewer passed 24 record orderings and 52 invalid fixture cases. Live
 - [OpenTelemetry · Handling sensitive data](https://opentelemetry.io/docs/security/handling-sensitive-data/)
 - [OpenTelemetry · Python propagation examples](https://opentelemetry.io/docs/languages/python/propagation/)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 059, Service objectives, error budgets and burn rates
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 059, Service objectives, error budgets and burn rates](059-service-objectives-error-budgets-and-burn-rates.md)

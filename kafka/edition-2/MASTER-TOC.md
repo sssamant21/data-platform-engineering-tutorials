@@ -190,7 +190,7 @@ Parts 17–19 are alternative cloud tracks for the final project. Choose one or 
 | 056 | [Broker and controller dashboards](056-broker-and-controller-dashboards.md) | Build Grafana panels for availability, replication and quorum health. |
 | 057 | [Client lag and event freshness](057-client-lag-and-event-freshness.md) | Explain a stale pipeline whose committed lag is low. |
 | 058 | [Logs, traces and OpenTelemetry](058-logs-traces-and-opentelemetry.md) | Correlate a synthetic event across producer and consumer without exposing payloads. |
-| 059 | Service objectives, error budgets and burn rates | Calculate budget consumption and define an actionable page. |
+| 059 | [Service objectives, error budgets and burn rates](059-service-objectives-error-budgets-and-burn-rates.md) | Calculate budget consumption and define an actionable page. |
 | 060 | **Detect a delayed order pipeline** | Demonstrate alert firing, diagnosis and recovery using a timed scenario. |
 
 [Course map](#course-map)
