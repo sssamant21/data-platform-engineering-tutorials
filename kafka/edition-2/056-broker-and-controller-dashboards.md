@@ -149,4 +149,4 @@ The JSON was checked offline for panel layout, data source references and query 
 - [Grafana · Dashboard JSON model](https://grafana.com/docs/grafana/latest/visualizations/dashboards/build-dashboards/view-dashboard-json-model/)
 - [Prometheus · Set operators and vector matching](https://prometheus.io/docs/prometheus/latest/querying/operators/)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 057, Client lag and event freshness
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 057, Client lag and event freshness](057-client-lag-and-event-freshness.md)
