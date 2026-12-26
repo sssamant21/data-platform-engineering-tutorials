@@ -86,7 +86,8 @@
 | [080](080-source-and-sink-connector-lifecycles.md) | Written | Source and sink task lifecycle and converter behavior reviewed | Four SQLite scenarios, 12 rejected records and conflict exercise checked | Pending |
 | [081](081-debezium-snapshots-and-transaction-logs.md) | Written | PostgreSQL snapshot handoff, logical decoding, replica identity and event types reviewed | Three SQLite scenarios, rollback, event sequences and final states checked | Pending |
 | [082](082-backpressure-retries-and-dead-letter-queues.md) | Written | Connect retry handling, sink batch redelivery, DLQ reporting and metrics reviewed | Five scenarios, 400 policy combinations and backlog calculations checked | Pending |
-| 083–120 | Planned | Pending | Pending | Pending |
+| [083](083-database-log-retention-and-restart-safety.md) | Written | PostgreSQL 17 slot fields, WAL functions, retention and Debezium restart guidance reviewed | 1,080 estimates, 12 safety checks and nine invalid inputs checked | Pending |
+| 084–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -552,4 +553,9 @@
 - Verified five offline scenarios together and individually, 400 combinations of failure location, retry count, reporting and ordering, backlog arithmetic, output transcript and Bash syntax on Linux.
 - Live connector retries, destination outages, DLQ delivery, offset commits, repair, Windows testing and independent review remain pending.
 
-Next planned lesson — 083, Database log retention and restart safety.
+## 083 · December 26, 2026
+
+- Checked 1,080 synthetic estimates, 12 safety cases, nine invalid inputs, six example outputs, three worksheet edits and Bash syntax on Linux. Reviewed SQL against PostgreSQL 17 documentation.
+- Live SQL execution, WAL and storage measurements, Debezium restart, snapshot recovery, Windows testing and independent review remain pending.
+
+Next planned lesson — 084, Recover a stalled CDC pipeline.

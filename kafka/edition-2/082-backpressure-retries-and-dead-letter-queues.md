@@ -141,4 +141,4 @@ Write a recovery plan for the malformed case.
 - [Kafka Connect task and error metrics](https://kafka.apache.org/41/operations/monitoring/)
 - Kafka 4.1.2 source for [SinkTask](https://github.com/apache/kafka/blob/4.1.2/connect/api/src/main/java/org/apache/kafka/connect/sink/SinkTask.java), [ErrantRecordReporter](https://github.com/apache/kafka/blob/4.1.2/connect/api/src/main/java/org/apache/kafka/connect/sink/ErrantRecordReporter.java), [batch redelivery](https://github.com/apache/kafka/blob/4.1.2/connect/runtime/src/main/java/org/apache/kafka/connect/runtime/WorkerSinkTask.java) and [retry and tolerance handling](https://github.com/apache/kafka/blob/4.1.2/connect/runtime/src/main/java/org/apache/kafka/connect/runtime/errors/RetryWithToleranceOperator.java)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 083, Database log retention and restart safety
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 083, Database log retention and restart safety](083-database-log-retention-and-restart-safety.md)
