@@ -2,7 +2,7 @@
 
 [Course index](README.md) · [Module guide](MASTER-PLAN.md) · [Technical reference review](REFERENCE-REVIEW.md) · [Section review 001–010](REVIEW-001-010.md) · [Section review 011–020](REVIEW-011-020.md) · [Section review 021–030](REVIEW-021-030.md) · [Section review 031–040](REVIEW-031-040.md) · [Section review 041–050](REVIEW-041-050.md) · [Section review 051–060](REVIEW-051-060.md) · [Section review 061–070](REVIEW-061-070.md) · [Section review 071–080](REVIEW-071-080.md) · [Section review 081–090](REVIEW-081-090.md) · [Section review 091–100](REVIEW-091-100.md)
 
-As of 2026-12-25, all 100 chapters have had a detailed source review. Each lab has partial evidence, including limited cases where only inspection SQL or a local model ran. No lab is certified. Use the linked batch reports for the exact tests and remaining work. The publication audit below records the earlier PR #53 baseline.
+As of 2026-12-25, all 100 chapters have had a detailed source review. Each lab has partial evidence, including limited cases where only inspection SQL or a local model ran. No lab is certified. Use the linked batch reports for the exact tests and remaining work. See the [PR #57 audit](#isolated-lab-review-for-2026-12-25) for the current decision and the remaining limits.
 
 **Repository** means the chapter is available in this source tree. The shared build targets the [100-chapter website](https://sssamant21.github.io/data-platform-engineering-tutorials/postgresql/). The separate enterprise site covers 20 chapters.
 
@@ -109,11 +109,27 @@ As of 2026-12-25, all 100 chapters have had a detailed source review. Each lab h
 | [099](chapters/099-postgresql-enterprise-reliability-engineering-and-operational-acceptance-project.md) | Authored | [Section review and isolated run](REVIEW-091-100.md) · 2026-12-25 | Partial. Four role and recovery stages tested. Acceptance pending. | Repository |
 | [100](chapters/100-postgresql-end-to-end-production-reliability-and-recovery-final-capstone.md) | Authored | [Section review and isolated run](REVIEW-091-100.md) · 2026-12-25 | Partial. Four preflight stages and three denials tested. Application and regional acceptance pending. | Repository |
 
-## Isolated lab review — 2026-12-25
+## Isolated lab review for 2026-12-25
 
-PR #57 records isolated exercises for all 100 chapters. All 100 remain partial. The linked batch reports distinguish live database results from local models, inspection queries and tabletop decisions. The [final batch](REVIEW-091-100.md) covers the last ten chapters and the 1,105-test regression run.
+**Ready for educational publication with documented limits, subject to release approval.** This review covers PR #57 at `35e2fcc` plus the audit edits. The comparison baseline was `2f5a632` on main. All 100 labs have partial evidence. None has independent operational acceptance.
 
-The physical upgrade check still needs a host with Unix socket support. Sustained load, Windows scheduling, independent fencing, real regional recovery and external acceptance remain open. The publication audits below describe earlier revisions.
+### Evidence and consistency
+
+- Matched 100 chapter and lab pairs to the tracker and the ten batch reports. A new regression test checks the numbered entries in each isolated execution section separately from earlier source reviews. This audit reconciled recorded results without repeating all database drills.
+- Matched 1,069 chapter headings, including 911 numbered sections, to the review tables. Checked the selected official reference links against the source chapters. The previous external URL checks remain historical.
+- Ran all nine suites on Python 3.12.16. All 1,107 tests passed, including ten for the separate enterprise track. Parsed 157 Python files, verified consistent widths in 55 CSV files and checked Bash syntax for seven scripts and 564 examples. PowerShell execution evidence comes from the batch reports.
+- Built the shared site locally with MkDocs Material 9.6.23. Verified 2,828 local links across 232 reference-course pages and compared 425 published SQL, Python, shell, PowerShell and CSV files with their sources. The shared output retained all 1,621 original paths and added two PostgreSQL regression test files. All 907 files outside the reference course matched byte for byte, including the landing page and the other five sites.
+
+### Open operational decisions
+
+| Area | Evidence still required |
+|---|---|
+| Platform and upgrade | Exercise Unix sockets and repeat the Chapter 082 physical upgrade check on a compatible host. The logical migration covered a separate path. |
+| Recovery and availability | Chapter 050 failed the independent fencing gate. Chapter 066 stopped at isolation. Local promotion, replay and return through timeline 3 do not prove regional fencing, routing or service recovery. |
+| Workload and economics | Run sustained representative load, verify recovery under stress and reconcile forecasts with measured demand and billing. |
+| Monitoring and governance | Verify off-host delivery, Windows scheduling and the Chapter 098 forced deadline. The latest scheduled collector rejects insufficient statistics visibility. Obtain independent reviews of the outstanding scorecards. |
+
+The following publication audits cover earlier revisions. After an approved release, verify the deployed revision and live routes separately.
 
 ## Publication audit — 2026-12-25
 

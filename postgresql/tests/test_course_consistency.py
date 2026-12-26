@@ -60,3 +60,18 @@ class CourseTests(unittest.TestCase):
                 first = 10 * ((index - 1) // 10) + 1
                 self.assertIn(f'(REVIEW-{first:03}-{first+9:03}.md)', row[2])
                 self.assertTrue(row[3].strip(), 'Missing lab execution status')
+
+    def test_isolated_execution_coverage(self):
+        """Check the execution sections separately from the older source-review tables."""
+        for first in range(1, 101, 10):
+            path = ROOT / f'REVIEW-{first:03}-{first+9:03}.md'
+            with self.subTest(report=path.name):
+                report = path.read_text(encoding='utf-8')
+                section = re.search(
+                    r'^## Isolated lab execution[^\n]*\n(.*?)(?=^## |\Z)', report, re.M | re.S)
+                self.assertIsNotNone(section)
+                # Batch authors used table rows, headings and bold list labels.
+                labels = re.findall(
+                    r'^(?:\| |### (?:Chapter )?|(?:- )?\*\*)(\d{3})(?=[. *])',
+                    section.group(1), re.M)
+                self.assertEqual(set(labels), {f'{n:03}' for n in range(first, first+10)})
