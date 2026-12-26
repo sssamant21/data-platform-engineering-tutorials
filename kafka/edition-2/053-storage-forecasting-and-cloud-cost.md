@@ -149,4 +149,4 @@ The course uses Apache Kafka 4.1.2. Linux checks covered 432 sizing combinations
 - [Amazon EBS · Provisioned storage and performance pricing](https://aws.amazon.com/ebs/pricing/)
 - [Amazon MSK · Service-specific transfer pricing](https://aws.amazon.com/msk/pricing/)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 054, Defend a capacity recommendation
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 054, Defend a capacity recommendation](054-defend-a-capacity-recommendation.md)

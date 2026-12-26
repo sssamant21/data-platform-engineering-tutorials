@@ -176,7 +176,7 @@ Parts 17–19 are alternative cloud tracks for the final project. Choose one or 
 | 051 | [Consumer fetch tuning and parallelism](051-consumer-fetch-tuning-and-parallelism.md) | Find the limit imposed by partition count and processing time. |
 | 052 | [Broker CPU, JVM, network and disk](052-broker-cpu-jvm-network-and-disk.md) | Correlate saturation with request latency under controlled load. |
 | 053 | [Storage forecasting and cloud cost](053-storage-forecasting-and-cloud-cost.md) | Calculate replicated bytes, headroom, recovery traffic and monthly cost. |
-| 054 | **Defend a capacity recommendation** | Compare measured peak load with a failure scenario and state uncertainty. |
+| 054 | **[Defend a capacity recommendation](054-defend-a-capacity-recommendation.md)** | Compare measured peak load with a failure scenario and state uncertainty. |
 
 [Course map](#course-map)
 

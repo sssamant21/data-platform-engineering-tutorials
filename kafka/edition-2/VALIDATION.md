@@ -57,7 +57,8 @@
 | [051](051-consumer-fetch-tuning-and-parallelism.md) | Written | Kafka consumer fetch settings, lag metrics, group membership and offset handling reviewed | 500 simulated cases, eight invalid inputs and two capacity boundaries passed | Pending |
 | [052](052-broker-cpu-jvm-network-and-disk.md) | Written | Kafka metrics, page cache, JVM pauses and Linux device statistics reviewed | 117 invalid datasets, row ordering, thresholds and zero baseline checked | Pending |
 | [053](053-storage-forecasting-and-cloud-cost.md) | Written | Kafka retention, replication throttles and billing categories reviewed | 432 sizing scenarios and 11 invalid inputs passed | Pending |
-| 054–120 | Planned | Pending | Pending | Pending |
+| [054](054-defend-a-capacity-recommendation.md) | Written | Kafka ISR limits, monitoring and replica throttles reviewed | 486 combinations and 24 missing or duplicate trial cases passed | Pending |
+| 055–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -378,4 +379,9 @@
 - Checked 432 sizing combinations, 11 invalid inputs and four worked forecasts on Linux. Reviewed reserve arithmetic, gross versus net rebuild rate, volume rounding and the illustrative monthly subtotal.
 - No provider quote, live storage benchmark or recovery drill was performed. Windows execution and independent review remain pending.
 
-Next planned lesson — 054, Defend a capacity recommendation.
+## 054 · December 25, 2026
+
+- Verified 12 synthetic trial summaries, 486 threshold combinations, 24 missing or duplicate trial cases and both latency edits on Linux. Checked the illustrative monthly cost and upgrade arithmetic.
+- No broker failure, full rebuild, billing validation, Windows execution or independent review was performed.
+
+Next planned lesson — 055, JMX, Prometheus and metric collection.
