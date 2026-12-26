@@ -205,7 +205,7 @@ Parts 17–19 are alternative cloud tracks for the final project. Choose one or 
 | 062 | [Topic and consumer group administration](062-topic-and-consumer-group-administration.md) | Preview a reset for an inactive lab group and preserve its original offsets. |
 | 063 | [Rolling maintenance and broker recovery](063-rolling-maintenance-and-broker-recovery.md) | Sequence a restart with replication and client health checks. |
 | 064 | [Version upgrades and feature levels](064-version-upgrades-and-feature-levels.md) | Document compatibility, upgrade order and the last reversible step. |
-| 065 | Backup scope and restore rehearsal | Restore configuration and sample data separately and verify both. |
+| 065 | [Backup scope and restore rehearsal](065-backup-scope-and-restore-rehearsal.md) | Restore configuration and sample data separately and verify both. |
 | 066 | **Execute a controlled change** | Compare service indicators before and after a lab change and exercise rollback. |
 
 [Course map](#course-map)

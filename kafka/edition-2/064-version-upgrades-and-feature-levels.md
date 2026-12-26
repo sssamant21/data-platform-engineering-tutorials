@@ -132,4 +132,4 @@ Return to the payment failure. Suppose all nodes run 4.2.0, the pin and observed
 - [Kafka 4.2.0 metadata level definitions](https://github.com/apache/kafka/blob/4.2.0/server-common/src/main/java/org/apache/kafka/server/common/MetadataVersion.java)
 - [Strimzi 1.0.1 upgrade and downgrade procedures](https://strimzi.io/docs/operators/1.0.1/deploying) and [supported Kafka versions](https://github.com/strimzi/strimzi-kafka-operator/blob/1.0.1/kafka-versions.yaml)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 065, Backup scope and restore rehearsal
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 065, Backup scope and restore rehearsal](065-backup-scope-and-restore-rehearsal.md)
