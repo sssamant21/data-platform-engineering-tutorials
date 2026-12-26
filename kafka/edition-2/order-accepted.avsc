@@ -1,0 +1,23 @@
+{
+  "type": "record",
+  "name": "OrderAccepted",
+  "namespace": "tutorial.orders",
+  "fields": [
+    {
+      "name": "event_id",
+      "type": "string"
+    },
+    {
+      "name": "order_id",
+      "type": "string"
+    },
+    {
+      "name": "amount_cents",
+      "type": "long"
+    },
+    {
+      "name": "currency",
+      "type": "string"
+    }
+  ]
+}

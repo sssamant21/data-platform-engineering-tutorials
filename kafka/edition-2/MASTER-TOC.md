@@ -261,7 +261,7 @@ Parts 17–19 are alternative cloud tracks for the final project. Choose one or 
 
 | Chapter | Lesson | What you will demonstrate |
 |---|---|---|
-| 085 | Event contracts and schema registries | Compare Avro, Protobuf and JSON Schema with one order contract. |
+| 085 | [Event contracts and schema registries](085-event-contracts-and-schema-registries.md) | Compare Avro, Protobuf and JSON Schema with one order contract. |
 | 086 | Compatibility and rollout order | Test old and new readers against both event versions. |
 | 087 | Streams topologies and repartitioning | Trace a key change through processor nodes and internal topics. |
 | 088 | Event time, windows and joins | Predict how late events affect a windowed order total. |

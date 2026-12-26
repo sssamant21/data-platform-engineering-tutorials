@@ -142,4 +142,4 @@ Aim for eight out of ten. Repeat the gap and missing-delete cases if your decisi
 - [PostgreSQL 17 replication slot status](https://www.postgresql.org/docs/17/view-pg-replication-slots.html)
 - [SQLite triggers and OLD and NEW row values](https://www.sqlite.org/lang_createtrigger.html)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 085, Event contracts and schema registries
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 085, Event contracts and schema registries](085-event-contracts-and-schema-registries.md)
