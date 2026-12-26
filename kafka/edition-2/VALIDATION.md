@@ -71,7 +71,8 @@
 | [065](065-backup-scope-and-restore-rehearsal.md) | Written | Kafka topic settings, replication, consumer positions and KRaft scope reviewed | Local file rehearsal, five faults and input checks passed | Pending |
 | [066](066-execute-a-controlled-change.md) | Written | Java producer batching, timeouts, monitoring and shutdown reviewed | Four synthetic scenarios and 320 decision combinations passed | Pending |
 | [067](067-triage-escalation-and-incident-command.md) | Written | Group offsets, client lag metrics and incident roles reviewed | 11 timeline cutoffs, seven partition gap pairs and 15 invalid cases checked | Pending |
-| 068–120 | Planned | Pending | Pending | Pending |
+| [068](068-broker-quorum-and-storage-failures.md) | Written | Kafka 4.1 quorum, replica metrics, minimum ISR and CLI options reviewed | 315 diagnostic combinations, 18 invalid inputs and Bash syntax checked | Pending |
+| 069–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -462,4 +463,9 @@
 - Verified all 11 synthetic UTC cutoffs, seven pairs of partition gaps, 15 invalid input cases, the 10:03 transcript and Bash syntax on Linux.
 - Live alert routing, Kafka observations, rollback and reconciliation, Windows testing and independent review remain pending.
 
-Next planned lesson — 068, Broker, quorum and storage failures.
+## 068 · December 26, 2026
+
+- Checked 315 synthetic combinations, 18 invalid inputs, five example outputs, three worksheet edits and Bash syntax on Linux. Compared command options with Kafka 4.1.2 source.
+- Live Kafka commands, broker and disk failure drills, quorum elections, recovery probes, Windows testing and independent review remain pending.
+
+Next planned lesson — 069, Producer errors and consumer stalls.

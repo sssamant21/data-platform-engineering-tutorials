@@ -137,4 +137,4 @@ At 10:08 the latest cohort meets the deadline and the gap has narrowed. Partitio
 - [KafkaConsumer positions and commits](https://kafka.apache.org/41/javadoc/org/apache/kafka/clients/consumer/KafkaConsumer.html)
 - [Google SRE, Managing Incidents](https://sre.google/sre-book/managing-incidents/)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 068, Broker, quorum and storage failures
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 068, Broker, quorum and storage failures](068-broker-quorum-and-storage-failures.md)
