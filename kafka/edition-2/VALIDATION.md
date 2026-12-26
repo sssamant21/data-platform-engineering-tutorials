@@ -55,7 +55,8 @@
 | [049](049-workload-profiles-and-benchmark-design.md) | Written | Kafka producer settings, monitoring, ISR and sampling reviewed | 500 percentile, 100 payload, three threshold and seven invalid cases passed | Pending |
 | [050](050-producer-batching-and-compression.md) | Written | Kafka producer settings, metrics, topic compression and Python gzip reviewed | Four local compression cases and 504 block round trips passed | Pending |
 | [051](051-consumer-fetch-tuning-and-parallelism.md) | Written | Kafka consumer fetch settings, lag metrics, group membership and offset handling reviewed | 500 simulated cases, eight invalid inputs and two capacity boundaries passed | Pending |
-| 052–120 | Planned | Pending | Pending | Pending |
+| [052](052-broker-cpu-jvm-network-and-disk.md) | Written | Kafka metrics, page cache, JVM pauses and Linux device statistics reviewed | 117 invalid datasets, row ordering, thresholds and zero baseline checked | Pending |
+| 053–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -366,4 +367,9 @@
 - Checked the fixed-assignment model against 500 simulated scenarios on Linux, eight invalid inputs and two capacity boundaries. Verified the printed results and slower-handler exercise.
 - Live Kafka fetch tuning, rebalances, downstream completion, rollback, Windows execution and independent review remain pending.
 
-Next planned lesson — 052, Broker CPU, JVM, network and disk.
+## 052 · December 25, 2026
+
+- Verified nine synthetic broker windows on Linux. Checked 117 invalid datasets, reversed row order, both documented fault exercises, the 50 and 51 ms decisions and zero baseline handling.
+- Live JMX, device sampling, controlled load, remediation, Windows execution and independent review remain pending.
+
+Next planned lesson — 053, Storage forecasting and cloud cost.

@@ -145,4 +145,4 @@ The course uses Kafka 4.1.2. The Linux worksheet was checked against 500 indepen
 - [Kafka 4.1 · Consumer metrics and lag definitions](https://kafka.apache.org/41/operations/monitoring/)
 - [Kafka 4.1 · KafkaConsumer group management, offsets and concurrency](https://kafka.apache.org/41/javadoc/org/apache/kafka/clients/consumer/KafkaConsumer.html)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 052, Broker CPU, JVM, network and disk
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 052, Broker CPU, JVM, network and disk](052-broker-cpu-jvm-network-and-disk.md)
