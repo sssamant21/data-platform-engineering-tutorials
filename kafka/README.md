@@ -6,7 +6,9 @@ A 120-chapter, production-oriented curriculum for Kafka administrators, SREs, DB
 
 **Required for every chapter (001–120):** Kubernetes is the primary execution environment. Deploy and administer Apache Kafka in KRaft mode with the Strimzi Operator and Kubernetes custom resources. Use `kubectl`, Kubernetes manifests, Pods, Services, PVCs, StorageClasses, NetworkPolicies, Secrets, and operator-managed rolling operations for the main labs. Local clusters may use kind/minikube; cloud examples should prioritize Amazon EKS and explain AKS/GKE differences where relevant. Prefer supported Strimzi/Kafka version combinations and check the release-specific CRD schema. Production labs require RBAC, TLS/authentication, capacity planning, monitoring, backup and safe rollback. Docker Compose is optional legacy/reference material only, **not** the primary lab platform.
 
-**Migration status:** Chapters 001–009 now include Kubernetes-first Strimzi lab sections and link to the [shared Kubernetes lab foundation](kubernetes/README.md). Their original Docker Compose sections remain marked as superseded historical references; complete replacement/removal of those sections and live validation are pending. Chapter 010 onward must be Kubernetes-native from initial publication. Publication, live lab execution, security review and Kubernetes compliance are separate statuses.
+**Migration status:** Chapter 001 uses the Kubernetes lab throughout. Chapters 002–009 now include Kubernetes-first Strimzi lab sections and link to the [shared Kubernetes lab foundation](kubernetes/README.md). Their original Docker Compose sections remain marked as superseded historical references; complete replacement/removal of those sections and live validation are pending. Chapter 010 onward must be Kubernetes-native from initial publication. Publication, live lab execution, security review and Kubernetes compliance are separate statuses.
+
+[Detailed validation tracker](VALIDATION-TRACKER.md)
 
 ## Curriculum
 

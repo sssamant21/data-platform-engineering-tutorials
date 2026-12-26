@@ -1,135 +1,126 @@
 # Chapter 001 — Kafka Architecture and Distributed Streaming Fundamentals
-## Kubernetes-first primary labs — Architecture and Kubernetes CRDs
 
-**Platform:** Kubernetes, Strimzi Operator, KRaft and KafkaNodePool. **Source of truth:** [Shared Kubernetes Lab Foundation](../kubernetes/README.md). **Execution:** Pending. **Security review:** Pending.
-
-**Prerequisite:** Follow the [Kubernetes-first Kafka Lab Platform](../kubernetes/README.md) for operator/CRD version checks, Kafka cluster manifests, namespace, CLI Pod, KafkaTopic and evidence collection. Use `kubectl` rather than Docker Compose for all new exercises. Commands and CRD schemas require validation against the installed Strimzi release.
-
-**Lab A:** Deploy a version-compatible Strimzi operator and KRaft Kafka/KafkaNodePool manifests from the shared guide. Inspect `kubectl -n kafka-lab get kafka,kafkanodepool,pods,pvc -o wide` and explain how the operator, controllers, brokers, Services and PVCs map to the architecture. **Lab B:** Create `sre-lab-events` via KafkaTopic and send two events from the CLI Pod. **Validation:** Kafka Ready=True, six role-specific Pods in the HA variant, topic metadata accessible, both events consumed. **Troubleshooting:** Kafka CR not Ready → inspect Strimzi operator logs, storage class, CRD schema and Pod events. **Runbook:** preserve Kafka CR, PVCs and logs before changes.
-
-**Automated acceptance baseline:** `kubectl -n kafka-lab wait kafka/sre-kafka --for=condition=Ready --timeout=900s`; `kubectl -n kafka-lab get kafka,kafkanodepool,pods,pvc`; `kubectl -n kafka-lab get kafkatopic sre-lab-events -o yaml` (if created); and a bounded produce/consume smoke test from the Kafka CLI Pod. Save exit codes and sanitized outputs. A successful manifest apply alone is not a pass.
-
-**Legacy note:** The original Docker Compose examples preserved later in this chapter are **superseded historical reference**, not the supported primary lab. Do not execute their destructive commands as part of the Kubernetes workflow. Their Docker-specific assessment steps must be interpreted using the Kubernetes replacement above.
-
----
-
-
-**Part:** 01 — Kafka Fundamentals and Architecture  
-**Audience:** Kafka administrators, SREs, DBREs and platform engineers  
-**Lab scope:** disposable local environment only
+[Course contents](../README.md) · [Next chapter](../01-fundamentals-architecture/002-kafka-topics-partitions-offsets-and-ordering.md)
 
 ## Learning objectives
 
-Explain event streaming, brokers, topics, partitions, offsets, consumer groups, replication, ISR, leaders, and KRaft metadata management. Deploy a single-node Kafka KRaft lab, publish and consume events, inspect topic metadata, and practice a safe recovery.
+Trace an order from producer to consumer, distinguish partition leadership from controller leadership, inspect replication and demonstrate recovery from a client configuration error.
 
-## 1. Core architecture
+## 1. Follow an order through Kafka
 
-Apache Kafka is a distributed, append-only event log. Producers publish records to topics. Each topic is divided into ordered partitions; ordering is guaranteed within a partition, not across the topic. Brokers host partition replicas. A partition leader handles reads and writes while followers replicate. Consumers track offsets, and members of a consumer group divide assigned partitions among themselves.
+An event records something that happened. An order service publishes two records with key `order-42` and values `created` and `paid`. A topic is a named stream divided into partitions. Each partition is an ordered log. With the standard keyed partitioner, unchanged partition count and identical serialized keys, both records go to the same partition. A different order may land on another partition and appear first when reading both. Kafka provides no global order across partitions.
 
-KRaft replaces ZooKeeper for metadata management. In production, use dedicated controllers with a fault-tolerant quorum, multiple brokers across failure domains, and replicated topics. This single-node lab intentionally provides no high availability.
+A broker hosts partition replicas. The partition leader accepts writes and normally serves reads. Followers copy the log and can serve reads under configured replica selection. A consumer reading an event leaves it available for replay subject to retention and compaction.
 
-```text
-Producer(s) --> Kafka Broker --> Topic: orders
-                                  |-- Partition 0: offset 0,1,2...
-                                  |-- Partition 1: offset 0,1,2...
-                                  +-- Partition 2: offset 0,1,2...
-                                         |
-                                         v
-                                  Consumer Group
-KRaft Controller --> cluster metadata and leadership decisions
-```
+An offset identifies a position within one partition. In a conventional consumer group, each assigned partition has one consumer at a time. With three partitions and four subscribers to this topic alone, at least one subscriber is idle. Another group can independently replay the same data. If the next committed position is 18 and the log end is 23, lag is five offset positions. Gaps can make that different from five deliverable records. Measure event age separately.
 
-### Reliability vocabulary
+### Two kinds of leadership
 
-- **Replication factor:** number of replicas per partition.
-- **ISR:** replicas sufficiently caught up to qualify as in-sync.
-- **acks=all:** producer waits for acknowledgment from all replicas required by the broker's ISR rules; combine with appropriate `min.insync.replicas` for durability.
-- **Consumer lag:** distance between the latest offsets and a consumer group's committed progress; assess alongside processing latency.
-- **RPO/RTO:** acceptable data loss and recovery time, established by business requirements and tested by recovery drills.
+KRaft controllers replicate the cluster metadata log. The active controller manages metadata changes including partition leader elections. Three voting controllers need two available for quorum. Brokers store the order records. Losing controller quorum can prevent a new leader election even when existing partition leaders still serve traffic.
 
-## 2. Prerequisites
+### When does a write succeed?
 
-Docker with Compose v2, 2+ GB available memory, and ports 9092/9093 available. Use a pinned, reviewed Apache Kafka image version for reproducibility; the example below uses `apache/kafka:4.1.0` and should be validated against the current upstream image documentation before use.
+Replication factor three means three copies per partition including the leader. The in-sync replica set (ISR) contains the leader and followers meeting Kafka's synchronization criteria. Under standard ISR rules with `acks=all` and `min.insync.replicas=2`, consider a stable ISR during each request.
 
-## 3. Hands-on lab: start a KRaft broker
+| ISR size | Write behavior |
+|---|---|
+| 3 | All three must acknowledge. |
+| 2 | Both must acknowledge. Redundancy is reduced. |
+| 1 | The broker rejects the write because the ISR is below the minimum. |
 
-Create an empty directory, then save the following as `compose.yaml`:
+An acknowledgement alone cannot establish that a downstream payment completed. Applications also need to handle retries and duplicate processing.
 
-```yaml
-services:
-  kafka:
-    image: apache/kafka:4.1.0
-    hostname: kafka
-    container_name: kafka-ch001
-    ports:
-      - "127.0.0.1:9092:9092"
-    environment:
-      KAFKA_NODE_ID: 1
-      KAFKA_PROCESS_ROLES: broker,controller
-      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
-      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092
-      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
-      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
-      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
-      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
-      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
-      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
-      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
-      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
-```
+## 2. Prepare a disposable Kubernetes lab
 
-This configuration uses plaintext and single replicas for local learning only. Never expose it to untrusted networks.
+Use Bash, GNU `timeout`, kubectl and the [shared foundation](../kubernetes/README.md). Follow sections 1–2 and the CLI Pod setup in section 3. Skip the shared sample topic and messages. Use three controllers and three brokers with six PVCs, a working Topic Operator, and a compatible release serving `kafka.strimzi.io/v1`. Check the installed CRDs, operator support matrix and CLI help before running. The examples assume Kafka 4.1 CLI syntax. Use only synthetic data on the isolated internal plaintext listener. Production requires authenticated, encrypted listeners and least-privilege access.
+
+## 3. Inspect the architecture
+
+Confirm the context independently against your lab inventory. Set `LAB_CONTEXT` to its approved name.
 
 ```bash
-docker compose up -d
-docker compose ps
-docker exec kafka-ch001 /opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092
+kubectl config current-context
+export LAB_CONTEXT='replace-with-disposable-context'
+kubectl --context "$LAB_CONTEXT" -n kafka-lab get kafka,kafkanodepool,pods,pvc,svc
+kubectl --context "$LAB_CONTEXT" -n kafka-lab exec kafka-cli -- \
+  /opt/kafka/bin/kafka-metadata-quorum.sh \
+  --bootstrap-server sre-kafka-kafka-bootstrap:9092 describe --status
 ```
 
-## 4. Topic and message lifecycle
+Find the two node pools, their six running Kafka Pods, bound claims and bootstrap Service. Identify the quorum leader and three voters. The operator reconciles the desired resources. The bootstrap address lets the client discover brokers, whose advertised addresses must also be reachable. Six Pods alone cannot prove failure-domain isolation.
 
-```bash
-docker exec kafka-ch001 /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --topic orders --partitions 3 --replication-factor 1
-docker exec kafka-ch001 /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --describe --topic orders
-printf 'order-1001\norder-1002\n' | docker exec -i kafka-ch001 /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server localhost:9092 --topic orders
-docker exec kafka-ch001 /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic orders --from-beginning --timeout-ms 10000
-```
+## 4. Create a topic and verify delivery
 
-Expected: topic reports three partitions, one replica each, and the consumer prints both orders (the timeout command may exit nonzero after reading available records). Do not assume a cross-partition order.
-
-## 5. Automated smoke validation
-
-Save as `smoke-test.sh`:
+Save as `smoke-test.sh` and run `bash smoke-test.sh`. Each attempt creates a fresh topic so old messages cannot satisfy the check. Record the printed name even on failure. The script uses one producer, synchronous sends and a new console consumer.
 
 ```bash
 #!/usr/bin/env bash
 set -euo pipefail
-KAFKA="/opt/kafka/bin"
-docker exec kafka-ch001 "$KAFKA/kafka-topics.sh" --bootstrap-server localhost:9092 --describe --topic orders | grep -q 'PartitionCount: 3'
-docker exec kafka-ch001 "$KAFKA/kafka-broker-api-versions.sh" --bootstrap-server localhost:9092 >/dev/null
-echo 'PASS: broker reachable and orders topic has three partitions'
+: "${LAB_CONTEXT:?Set LAB_CONTEXT to the reviewed disposable context}"
+[[ $(kubectl config current-context) == "$LAB_CONTEXT" ]] || exit 2
+k=(kubectl --context "$LAB_CONTEXT" -n kafka-lab)
+topic="ch001-$(date +%s)-$RANDOM"
+bootstrap=sre-kafka-kafka-bootstrap:9092
+echo "Topic $topic"
+"${k[@]}" wait kafka/sre-kafka --for=condition=Ready --timeout=300s
+"${k[@]}" wait pod/kafka-cli --for=condition=Ready --timeout=90s
+"${k[@]}" create -f - <<YAML
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: $topic
+  namespace: kafka-lab
+  labels:
+    strimzi.io/cluster: sre-kafka
+spec:
+  partitions: 3
+  replicas: 3
+  config:
+    min.insync.replicas: 2
+YAML
+"${k[@]}" wait "kafkatopic/$topic" --for=condition=Ready --timeout=180s
+cli=(timeout 60s "${k[@]}" exec kafka-cli --)
+"${cli[@]}" /opt/kafka/bin/kafka-topics.sh --bootstrap-server "$bootstrap" \
+  --describe --topic "$topic"
+printf 'order-42:created\norder-42:paid\n' |
+  timeout 60s "${k[@]}" exec -i kafka-cli -- /opt/kafka/bin/kafka-console-producer.sh \
+    --bootstrap-server "$bootstrap" --topic "$topic" --sync \
+    --producer-property acks=all --property parse.key=true --property key.separator=:
+actual=$("${cli[@]}" /opt/kafka/bin/kafka-console-consumer.sh \
+  --bootstrap-server "$bootstrap" --topic "$topic" --from-beginning \
+  --max-messages 2 --timeout-ms 30000 --property print.key=true --property key.separator=:)
+[[ "$actual" == $'order-42:created\norder-42:paid' ]] || {
+  echo 'FAIL — expected both keyed events in order' >&2
+  exit 1
+}
+echo "PASS — both events read in order from $topic"
 ```
 
-Run `bash smoke-test.sh`. This validates metadata and reachability, not replication durability or end-to-end delivery guarantees.
+## 5. Interpret the evidence
 
-## 6. SRE incident simulation
+Check the describe output separately. Expect three partitions, each with a leader, three distinct replicas and all three in sync after convergence. Stop if any leader is missing or the ISR remains reduced. The automated result checks the first two keyed records. It cannot prove durability under failure, absence of later duplicates or end-to-end exactly-once processing.
 
-**Scenario:** the broker becomes unavailable.
+## 6. Diagnose a client incident
 
-1. Record baseline health with `docker compose ps` and `kafka-topics.sh --describe`.
-2. Run `docker compose stop kafka` and observe that metadata requests fail.
-3. Run `docker compose start kafka`; wait for readiness, then rerun `bash smoke-test.sh`.
-4. Capture recovery duration, command outputs, and any missing messages. Do not claim zero data loss without a durability test.
+From the CLI Pod, try a deliberately invalid bootstrap host. Repeat with the actual Service. This drill leaves broker state unchanged.
 
-**Troubleshooting matrix**
+```bash
+for host in missing.invalid sre-kafka-kafka-bootstrap; do
+  echo "$host"
+  timeout 30s kubectl --context "$LAB_CONTEXT" -n kafka-lab exec kafka-cli -- \
+    /opt/kafka/bin/kafka-topics.sh --bootstrap-server "$host:9092" --list
+  echo "exit=$?"
+done
+```
 
-| Symptom | Likely cause | Investigation | Recovery |
-|---|---|---|---|
-| Bootstrap timeout | broker stopped | `docker compose ps`, `docker compose logs kafka` | start broker, verify readiness |
-| Connection refused | listener or port issue | inspect listener settings and published ports | correct configuration, restart lab |
-| Topic absent | topic never created | `kafka-topics.sh --list` | create topic after verifying target cluster |
-| Consumer sees nothing | offsets already advanced or wrong topic | inspect group offsets and topic | use fresh group or `--from-beginning` in lab |
-| Only one replica | deliberate lab setting | describe topic | production requires multi-broker design |
+Use an interactive shell with errexit disabled for this expected failure. Require a DNS or bootstrap error first, then exit zero and the new topic in the list. A timeout alone is inconclusive. Record elapsed recovery time and sanitized output.
+
+| Symptom | Check before acting |
+|---|---|
+| Kafka resource stays unready | Inspect status conditions, operator logs, Pod events and PVC binding. |
+| Topic never becomes ready | Check cluster label, Topic Operator reconciliation and broker count. |
+| Bootstrap works but reads fail | Check advertised broker DNS, listener security and network policies from the client Pod. |
+| Missing event | Check the producer error, topic name, ISR and consumer timeout. Preserve evidence before retrying. |
 
 ## 7. Production runbook: broker unreachable
 
@@ -143,26 +134,20 @@ Run `bash smoke-test.sh`. This validates metadata and reachability, not replicat
 6. Verify produce/consume success, ISR recovery, consumer lag trends, and customer-facing SLIs.
 7. Record incident timeline, evidence, contributing factors, and follow-up actions.
 
-## 8. Assessment (10 points)
+## 8. Assessment
 
-1. Explain why Kafka ordering is per partition (2).
-2. Distinguish broker leadership from KRaft controller leadership (2).
-3. Explain the purpose of ISR and `acks=all` (2).
-4. Demonstrate topic creation and metadata inspection (2).
-5. Demonstrate broker recovery and a passing smoke test (2).
-
-**Pass criterion:** 8/10, with a working lab and evidence of recovery.
+Award two points each for explaining per-partition order, distinguishing the two leaders, predicting all three ISR outcomes, showing healthy topic metadata with a passing delivery check, and demonstrating the failed and corrected client lookup. Require 8/10 including both practical tasks.
 
 ## 9. Cleanup
 
-```bash
-docker compose down -v
-```
+List topics with `kubectl --context "$LAB_CONTEXT" -n kafka-lab get kafkatopic`. Match each generated name to your run log. Delete only those disposable KafkaTopic resources after evidence collection. Topic deletion can remove the underlying records. Leave shared infrastructure and PVCs intact.
 
-This removes disposable lab data. Never run destructive cleanup commands against a shared or production cluster.
+## References and validation
 
-## Verification status
+- [Kafka design and replication](https://kafka.apache.org/41/design/design/)
+- [Kafka topic configuration](https://kafka.apache.org/41/configuration/topic-configs/)
+- [Strimzi deployment and node pools](https://strimzi.io/docs/operators/latest/deploying)
+- [KRaft controller quorum](https://kafka.apache.org/41/operations/kraft/)
+- [Kafka console quickstart](https://kafka.apache.org/41/getting-started/quickstart/)
 
-- Documentation authored and published: yes, subject to repository confirmation.
-- Commands executed in a live Kafka environment: not yet.
-- Security and production change review: pending.
+[Review evidence](../VALIDATION-TRACKER.md) · Live execution, installed CRD compatibility and security review pending.
