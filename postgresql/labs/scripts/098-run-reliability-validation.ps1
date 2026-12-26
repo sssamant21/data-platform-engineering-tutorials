@@ -29,7 +29,7 @@ try {
   try {
     $digest = [BitConverter]::ToString($sha.ComputeHash($utf8.GetBytes($sql))).Replace('-','')
   } finally { $sha.Dispose() }
-  if ($digest -ne 'a936845c1fdc37fc2fdfb6457c5e3da23d941b48128a30a6a5425bc7f6feeddc') { throw 'Unreviewed SQL' }
+  if ($digest -ne 'dba2eefc813655a83adbbedce9e9245f7ddaf3fdf7ef8a281d1831f0dbf84efc') { throw 'Unreviewed SQL' }
   $dir = Get-Item -LiteralPath $OutputDirectory -ErrorAction Stop
   if (-not $dir.PSIsContainer) { throw 'Directory required' }
   $run = [DateTime]::UtcNow.ToString('yyyyMMddTHHmmssfffZ') + '-' + [Guid]::NewGuid().ToString('N')

@@ -17,6 +17,16 @@ class DrillTests(unittest.TestCase):
     def test_blank_operation(self):
         self.assertRaises(ValueError, sample, ids=[" "], rows=[(" ", START)])
 
+    def test_numeric_aliases(self):
+        for alias in (True, 1.0):
+            with self.subTest(alias=alias):
+                self.assertRaises(ValueError, sample, ids=[alias], rows=[(1, START)])
+                self.assertRaises(ValueError, sample, ids=[1], rows=[(alias, START)])
+
+    def test_integer_id(self):
+        self.assertEqual(sample(ids=[1], rows=[(1, START)])["point_age_seconds"], 0)
+        self.assertRaises(ValueError, sample, ids=["1"], rows=[(1, START)])
+
     def test_gap(self):
         self.assertEqual(sample(), {"point_age_seconds": 20, "recovery_seconds": 510,
                                     "known_missing": ["B"]})

@@ -95,6 +95,11 @@ class FinalReview(unittest.TestCase):
             self.assertIn(marker, runner)
             self.assertIn(marker, sql(98))
 
+    def test_collector_scope(self):
+        for term in ("inet_server_addr()", "inet_server_port()",
+                     "pg_has_role(current_user, 'pg_read_all_stats', 'USAGE') AS has_read_all_stats"):
+            self.assertIn(term, sql(98))
+
     def test_schedule_mapping(self):
         rows = records("automation", "098*.csv")
         gates = {r["gate_id"] for r in records("acceptance", "098*scorecard.csv")}

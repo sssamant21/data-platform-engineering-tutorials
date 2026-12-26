@@ -50,7 +50,7 @@ Each control needs an owner, collection frequency, target, evidence location, la
 
 Run [098 reliability validation SQL](../labs/sql/098-reliability-validation.sql) against PostgreSQL 18. It samples database health, activity, autovacuum, replication, slots and archive. Interpret counters using `stats_reset` and multiple time samples; a single snapshot cannot establish rates or SLO compliance.
 
-A non-superuser login can still have powerful memberships. Review inherited grants and effective permissions separately. A successful collection may have restricted visibility or empty views. Check the expected role and replication topology before evaluating stream health. Never interpret a missing receiver as zero lag. Separate server restarts and statistics resets before computing counter deltas. The ssl setting alone cannot establish connection encryption.
+A non-superuser login can still have powerful memberships. Review inherited grants and effective permissions separately. Compare server_ip and server_port with the intended endpoint. Check has_read_all_stats before interpreting other sessions. A successful collection may have restricted visibility or empty views. Check the expected role and replication topology before evaluating stream health. Never interpret a missing receiver as zero lag. Separate server restarts and statistics resets before computing counter deltas. The ssl setting alone cannot establish connection encryption.
 
 Not all metrics are available from SQL. Integrate application telemetry, cloud host metrics, backup/restore tool logs, IAM/KMS probes and independent regional monitoring.
 

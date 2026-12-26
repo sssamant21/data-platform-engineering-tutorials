@@ -13,6 +13,8 @@ SELECT current_setting('server_version_num')::int / 10000 = 18
 \if :approved_session
 \echo PG098_BEGIN
 SELECT clock_timestamp() AS sampled_at,current_database() AS database_name,
+ inet_server_addr() AS server_ip,inet_server_port() AS server_port,
+ pg_has_role(current_user, 'pg_read_all_stats', 'USAGE') AS has_read_all_stats,
  current_setting('server_version') AS version,current_user AS collector,
  pg_postmaster_start_time() AS server_start,pg_is_in_recovery() AS is_standby;
 SELECT name,setting,unit,pending_restart

@@ -39,7 +39,7 @@ python3 postgresql/labs/dr/measure_093.py
 python3 postgresql/labs/dr/test_measure_093.py
 ```
 
-For this offline exercise use `YYYY-MM-DDTHH:MM:SS` followed by `Z` or `+00:00`. Optional fractional seconds use a decimal point and one to six digits before the zone. Preserve the original evidence if it has finer precision. Resolve precision and clock uncertainty before deciding a borderline result. Use nonblank operation IDs and retain duplicates for investigation.
+For this offline exercise use `YYYY-MM-DDTHH:MM:SS` followed by `Z` or `+00:00`. Optional fractional seconds use a decimal point and one to six digits before the zone. Preserve the original evidence if it has finer precision. Resolve precision and clock uncertainty before deciding a borderline result. Use nonblank text or positive integer operation IDs. Preserve their types in both exports. The calculator rejects booleans and floating-point values because they can compare equal to integer IDs. Retain duplicates for investigation.
 
 Expect point_age_seconds 20, recovery_seconds 510 and known_missing containing B. Record the discrepancy as a failed consistency check. The function assumes a single ordered stream with complete checkpoint coverage, UTC timestamps and independently verified IDs. Pass the recovered IDs as a list before any deduplication. Repeated IDs and IDs outside the checkpoint ledger require reconciliation. The complete flag is an input assertion, never proof of completeness. None means unknown. Missing service acceptance leaves duration unknown. If the deadline has already elapsed, record the objective breach even while final duration remains unknown. Do not use the calculator to authorize promotion.
 
