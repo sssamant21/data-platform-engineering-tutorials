@@ -180,4 +180,4 @@ The Linux worksheet was checked against 49 adjacent-slot combinations and 136 in
 - [Prometheus · Rate and absence functions](https://prometheus.io/docs/prometheus/latest/querying/functions/)
 - [Prometheus · Set operators and label matching](https://prometheus.io/docs/prometheus/latest/querying/operators/)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 056, Broker and controller dashboards
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 056, Broker and controller dashboards](056-broker-and-controller-dashboards.md)

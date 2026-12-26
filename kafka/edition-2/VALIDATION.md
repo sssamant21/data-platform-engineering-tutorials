@@ -59,7 +59,8 @@
 | [053](053-storage-forecasting-and-cloud-cost.md) | Written | Kafka retention, replication throttles and billing categories reviewed | 432 sizing scenarios and 11 invalid inputs passed | Pending |
 | [054](054-defend-a-capacity-recommendation.md) | Written | Kafka ISR limits, monitoring and replica throttles reviewed | 486 combinations and 24 missing or duplicate trial cases passed | Pending |
 | [055](055-jmx-prometheus-and-metric-collection.md) | Written | Kafka MBeans, Strimzi JMX Exporter and Prometheus collection reviewed | 49 adjacent-slot combinations and 136 invalid inputs passed | Pending |
-| 056–120 | Planned | Pending | Pending | Pending |
+| [056](056-broker-and-controller-dashboards.md) | Written | Kafka controller and broker metrics, Grafana JSON and Prometheus matching reviewed | 12 panels, 66 layout pairs and shell syntax checked offline | Pending |
+| 057–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -390,4 +391,9 @@
 - Verified 49 adjacent-slot combinations, 136 invalid inputs, reversed row order and two controlled changes to the synthetic scrape history on Linux.
 - Live JMX export, Strimzi deployment, Prometheus scraping, PromQL execution, Windows testing and independent review remain pending.
 
-Next planned lesson — 056, Broker and controller dashboards.
+## 056 · December 25, 2026
+
+- Checked dashboard JSON, 12 panel IDs, 66 panel pairs for overlap, data source references, seven lab metric aliases, query structure and Bash syntax.
+- Live Grafana import, exporter mappings, PromQL execution, KRaft commands and independent review remain pending.
+
+Next planned lesson — 057, Client lag and event freshness.
