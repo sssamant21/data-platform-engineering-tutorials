@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 666" width="720" height="666" role="img" aria-labelledby="title desc">
+  <title id="title">How PostgreSQL handles a clinic booking</title>
+  <desc id="desc">The clinic application sends SQL to a server process and receives a result. The process works with shared buffers for table and index pages and WAL buffers for recovery records. The relevant WAL must reach durable storage before changed data pages are written. The two columns show components, not a timeline.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0 0L8 4L0 8Z" fill="#35546c"/>
+    </marker>
+    <style>
+      text { font-family: "DejaVu Sans", sans-serif; fill: #18344a; font-size: 18px; text-anchor: middle }
+      .name { font-size: 22px; font-weight: bold }
+      .label { font-size: 15px; font-weight: bold; letter-spacing: 1.6px }
+      .white { fill: #fff }
+      .line { stroke: #35546c; stroke-width: 2.5; fill: none; marker-end: url(#arrow) }
+    </style>
+  </defs>
+  <rect width="720" height="666" rx="20" fill="#f6f9fc"/>
+  <rect x="150" y="16" width="420" height="80" rx="12" fill="#173c56"/>
+  <text x="360" y="48" class="name white">Clinic application</text>
+  <text x="360" y="75" class="white">Book slot 101 for visitor V01</text>
+  <rect x="18" y="152" width="684" height="308" rx="16" fill="#e5eef6" stroke="#b6ccdc"/>
+  <text x="104" y="178" class="label">POSTGRESQL</text>
+  <rect x="90" y="194" width="540" height="86" rx="12" fill="#fff" stroke="#7797af"/>
+  <text x="360" y="227" class="name">Backend process</text>
+  <text x="360" y="255">Checks the request and runs the SQL</text>
+  <path d="M246 96V191" class="line"/>
+  <text x="191" y="130">SQL</text>
+  <path d="M474 194V99" class="line"/>
+  <text x="555" y="130">Result or error</text>
+  <text x="360" y="317" class="label">SHARED MEMORY</text>
+  <path d="M193 280V340" class="line"/>
+  <path d="M527 280V340" class="line"/>
+  <rect x="38" y="343" width="310" height="96" rx="12" fill="#d0e6fb" stroke="#779fc5"/>
+  <text x="193" y="381" class="name">Shared buffers</text>
+  <text x="193" y="411">Table and index pages</text>
+  <rect x="372" y="343" width="310" height="96" rx="12" fill="#caf0e6" stroke="#55a391"/>
+  <text x="527" y="381" class="name">WAL buffers</text>
+  <text x="527" y="411">Records of changes</text>
+  <path d="M193 439V516" class="line"/>
+  <path d="M527 439V516" class="line"/>
+  <text x="360" y="492" class="label">STORAGE</text>
+  <rect x="38" y="520" width="310" height="82" rx="12" fill="#265b8c"/>
+  <text x="193" y="553" class="name white">Data files</text>
+  <text x="193" y="580" class="white">Table and index contents</text>
+  <rect x="372" y="520" width="310" height="82" rx="12" fill="#09695e"/>
+  <text x="527" y="553" class="name white">WAL files</text>
+  <text x="527" y="580" class="white">Log used for recovery</text>
+  <text x="360" y="640">The log must be durable before the matching page is written.</text>
+</svg>

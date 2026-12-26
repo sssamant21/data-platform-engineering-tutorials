@@ -1,6 +1,8 @@
 # PostgreSQL 18 for DBRE and SRE teams
 
-[Start with Chapter 001](chapters/001-postgresql-responsibilities-for-dbre-and-sre.md) · [Module guide](MASTER-PLAN.md) · [Validation tracker](PROGRESS.md)
+**New to databases? [Start with Chapter 000 — PostgreSQL fundamentals and use cases](fundamentals.md).** Learn how a clinic can prevent double bookings, decide where PostgreSQL fits and try a short SQL exercise. No setup is needed to read the chapter.
+
+[Go directly to Chapter 001](chapters/001-postgresql-responsibilities-for-dbre-and-sre.md) · [Module guide](MASTER-PLAN.md) · [Validation tracker](PROGRESS.md)
 
 The 100 chapters pair operational decisions with hands-on labs. Use disposable infrastructure for changes and fault injection. Read each lab's prerequisites and cleanup steps before starting. All 100 chapters have been reviewed. Each lab has partial evidence from an isolated exercise. Some exercises cover only an inspection query or a simulation. Full operational testing and independent acceptance remain open. See the [lab audit and outstanding checks](LAB-AUDIT.md).
 

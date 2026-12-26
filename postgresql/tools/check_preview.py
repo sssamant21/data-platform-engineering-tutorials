@@ -55,7 +55,8 @@ def build(work):
             text = text.replace(f"]({target})", f"]({SOURCE}{target})")
         file.write_text(text, encoding="utf-8")
     # MkDocs excludes templates by default, including the Chapter 030 report.
-    nav = [{"Course index": "README.md"}, {"Module guide": "MASTER-PLAN.md"},
+    nav = [{"Course index": "README.md"}, {"000 · PostgreSQL fundamentals": "fundamentals.md"},
+           {"Module guide": "MASTER-PLAN.md"},
            {"Validation tracker": "PROGRESS.md"}, {"Reference review": "REFERENCE-REVIEW.md"}]
     chapters = sorted((docs / "chapters").glob("*.md"))
     labs = sorted((docs / "labs").glob("*.md"))
@@ -103,6 +104,13 @@ def check(site):
     for group in (chapters, labs):
         if [p.parent.name[:3] for p in group] != [f"{n:03}" for n in range(1, 101)]:
             raise ValueError("Expected exactly one page for each number from 001 through 100")
+    intro = site / "fundamentals/index.html"
+    guide = site / "MASTER-PLAN/index.html"
+    if site / "diagrams/booking-architecture.svg" not in links[intro] or chapters[1] not in links[intro]:
+        raise ValueError("Missing introductory architecture diagram or Chapter 002 link")
+    for origin in (home, guide, chapters[0]):
+        if intro not in links[origin] or origin not in links[intro]:
+            raise ValueError(("Missing fundamentals navigation", origin))
     for i, (chapter, lab) in enumerate(zip(chapters, labs)):
         for index in (home, site / "MASTER-PLAN/index.html"):
             if not {chapter, lab} <= links[index]:
@@ -112,7 +120,7 @@ def check(site):
         needed = {home, lab, *chapters[max(0, i-1):i], *chapters[i+1:i+2]}
         if not needed <= links[chapter] or not {home, chapter} <= links[lab]:
             raise ValueError((chapter, lab))
-    print(f"Verified 100 chapter/lab pairs and {count} local links across {len(pages)} pages.")
+    print(f"Verified Chapter 000, 100 chapter/lab pairs and {count} local links across {len(pages)} pages.")
 
 
 if __name__ == "__main__":
