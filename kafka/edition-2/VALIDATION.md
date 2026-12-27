@@ -115,7 +115,8 @@
 | [109](109-gke-with-strimzi-and-managed-service-for-apache-kafka.md) | Written | GKE, Strimzi and managed Kafka infrastructure, upgrades and client ownership reviewed | Eight handoffs and 324 evidence combinations passed offline | Pending |
 | [110](110-gke-placement-and-networking.md) | Written | GKE placement, volume topology, internal listeners and managed Kafka private connectivity reviewed | 512 path combinations and six invalid inputs passed offline | Pending |
 | [111](111-iam-tls-and-kafka-permissions.md) | Written | Managed Kafka IAM, SASL, mTLS, resource ACL defaults and Strimzi comparison reviewed | 13 scenarios and 81 evidence combinations passed offline | Pending |
-| 112–120 | Planned | Pending | Pending | Pending |
+| [112](112-managed-provisioning-and-client-compatibility.md) | Written | Managed Kafka capacity, broker allocation, private endpoints, client tests and monitoring reviewed | 12 scenarios and 72 boundary checks passed offline | Pending |
+| 113–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -726,4 +727,9 @@
 - Verified 13 synthetic cases and 81 combinations with Python 3.12.16 on Linux. Checked sample output, the 60-minute schedule and the group grant correction with a separate matching denial.
 - Live GKE identity, token refresh, TLS, managed Kafka and Strimzi ACL evaluation, client probes, Windows testing and independent review remain pending.
 
-Next planned lesson — 112, Managed provisioning and client compatibility.
+## 112 · December 27, 2026
+
+- Verified 12 synthetic provisioning and compatibility scenarios and 72 boundary checks with Python 3.12.16 on Linux. Checked exact output, the 45/46 vCPU exercise and the 60-minute schedule.
+- Live quota and network checks, provisioning, Kafka client and Admin operations, replay, load and alert validation, Windows testing and independent review remain pending.
+
+Next planned lesson — 113, Cloud Monitoring, capacity and cost.

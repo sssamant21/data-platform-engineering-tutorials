@@ -126,4 +126,4 @@ In an isolated environment, have checkout emit a unique test order. Confirm that
 - [Apache Kafka — Consumer ACL operations](https://kafka.apache.org/41/security/authorization-and-acls/)
 - [Strimzi — Mutual TLS and simple authorization](https://strimzi.io/docs/operators/latest/deploying.html)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 112, Managed provisioning and client compatibility
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 112, Managed provisioning and client compatibility](112-managed-provisioning-and-client-compatibility.md)
