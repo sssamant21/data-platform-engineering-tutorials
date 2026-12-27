@@ -115,4 +115,4 @@ Event Hubs regional promotion or failover requires operator action for the featu
 - [Microsoft Learn — Event Hubs zone and regional reliability](https://learn.microsoft.com/en-us/azure/reliability/reliability-event-hubs)
 - [Microsoft Learn — Monitor AKS](https://learn.microsoft.com/en-us/azure/aks/monitor-aks) · [Strimzi — Kafka monitoring and consumer lag](https://strimzi.io/docs/operators/latest/deploying.html)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 108, Review an Azure migration
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 108, Review an Azure migration](108-review-an-azure-migration.md)

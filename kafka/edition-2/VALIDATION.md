@@ -111,7 +111,8 @@
 | [105](105-microsoft-entra-id-tls-and-authorization.md) | Written | Entra Workload ID, Event Hubs roles, TLS and Strimzi ACLs reviewed | 13 offline scenarios and 24 grant combinations passed | Pending |
 | [106](106-kafka-client-compatibility-and-migration.md) | Written | Producer, consumer and admin test plans, Event Hubs limitations and reconciliation reviewed | 12 synthetic scenarios and 720 event permutations checked | Pending |
 | [107](107-azure-monitor-capacity-and-resilience.md) | Written | Azure Monitor metrics, TU sizing, cost drivers and regional recovery reviewed | 36 boundaries, four invalid inputs, two profiles and three estimates passed offline | Pending |
-| 108–120 | Planned | Pending | Pending | Pending |
+| [108](108-review-an-azure-migration.md) | Written | Compatibility gaps, cutover criteria and fallback after target writes reviewed | 12 scenarios and 48 replay combinations passed, five preceding labs rerun | Pending |
+| 109–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -702,4 +703,9 @@
 - Verified 36 boundaries, four invalid inputs, two synthetic traffic profiles, three fictional monthly subtotals and exact output using Python 3.12.16 on Linux. Checked the event-rate challenge, replay duration and retention arithmetic.
 - Live Azure Monitor collection, capacity benchmarks, AKS and Event Hubs recovery, actual billing, Windows testing and independent review remain pending.
 
-Next planned lesson — 108, Review an Azure migration.
+## 108 · December 27, 2026
+
+- Verified 12 fallback scenarios and 48 combinations of target export order and prior sink effects using Python 3.12.16 on Linux. Reproduced the five preceding Part 18 lab outputs and confirmed the TU calculation, sample output and 60-minute schedule.
+- Live Azure compatibility, load and recovery tests, fencing, cutover, durable deduplication, source restoration, Windows testing and independent review remain pending.
+
+Next planned lesson — 109, GKE with Strimzi and Managed Service for Apache Kafka.
