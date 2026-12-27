@@ -131,4 +131,4 @@ The eligible payment IDs remain p1 and p2 in every run. The command-line flag ch
 - [Kafka Streams time concepts](https://kafka.apache.org/41/streams/core-concepts/) and [Streams DSL joins and partitioning](https://kafka.apache.org/41/streams/developer-guide/dsl-api/)
 - Kafka 4.1.2 source for [TimeWindows](https://github.com/apache/kafka/blob/4.1.2/streams/src/main/java/org/apache/kafka/streams/kstream/TimeWindows.java), [the fixed-window aggregation cutoff](https://github.com/apache/kafka/blob/4.1.2/streams/src/main/java/org/apache/kafka/streams/kstream/internals/KStreamWindowAggregate.java) and [JoinWindows](https://github.com/apache/kafka/blob/4.1.2/streams/src/main/java/org/apache/kafka/streams/kstream/JoinWindows.java)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 089, State stores, changelogs and transactions
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 089, State stores, changelogs and transactions](089-state-stores-changelogs-and-transactions.md)

@@ -265,7 +265,7 @@ Parts 17–19 are alternative cloud tracks for the final project. Choose one or 
 | 086 | [Compatibility and rollout order](086-compatibility-and-rollout-order.md) | Test old and new readers against both event versions. |
 | 087 | [Streams topologies and repartitioning](087-streams-topologies-and-repartitioning.md) | Trace a key change through processor nodes and internal topics. |
 | 088 | [Event time, windows and joins](088-event-time-windows-and-joins.md) | Predict how late events affect a windowed order total. |
-| 089 | State stores, changelogs and transactions | Explain recovery and the scope of exactly-once processing. |
+| 089 | [State stores, changelogs and transactions](089-state-stores-changelogs-and-transactions.md) | Explain recovery and the scope of exactly-once processing. |
 | 090 | **Recover a stateful application** | Compare restored aggregates with an independent event replay. |
 
 [Course map](#course-map)
