@@ -126,4 +126,4 @@ Increasing the count can also change the partition selected for future records u
 - [Strimzi — KafkaTopic status schema](https://strimzi.io/docs/operators/latest/configuring.html)
 - [Apache Kafka 4.1 — Modifying topics and partition limits](https://kafka.apache.org/41/operations/basic-kafka-operations/)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 095, CI policy checks and progressive delivery
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 095, CI policy checks and progressive delivery](095-ci-policy-checks-and-progressive-delivery.md)
