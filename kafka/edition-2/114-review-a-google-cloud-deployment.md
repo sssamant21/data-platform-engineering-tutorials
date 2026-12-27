@@ -135,4 +135,4 @@ For the final project, carry forward a named owner for each unresolved risk and 
 - [Google Cloud — Kafka ACL defaults](https://docs.cloud.google.com/managed-service-for-apache-kafka/docs/access-control-kafka-acls)
 - [Google Cloud — Cluster deletion and operation tracking](https://docs.cloud.google.com/managed-service-for-apache-kafka/docs/delete-cluster)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 115, Business requirements and architecture decisions
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 115, Business requirements and architecture decisions](115-business-requirements-and-architecture-decisions.md)

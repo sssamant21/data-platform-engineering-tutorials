@@ -118,7 +118,8 @@
 | [112](112-managed-provisioning-and-client-compatibility.md) | Written | Managed Kafka capacity, broker allocation, private endpoints, client tests and monitoring reviewed | 12 scenarios and 72 boundary checks passed offline | Pending |
 | [113](113-cloud-monitoring-capacity-and-cost.md) | Written | Cloud Monitoring metric types, regional quota and DCU charges reviewed | 90 boundaries, six invalid cases, two samples and four estimates verified offline | Pending |
 | [114](114-review-a-google-cloud-deployment.md) | Written | Incident response, zonal ISR analysis and cleanup evidence reviewed | 288 zone combinations and five cleanup scenarios passed, five preceding labs rerun | Pending |
-| 115–120 | Planned | Pending | Pending | Pending |
+| [115](115-business-requirements-and-architecture-decisions.md) | Written | Project ownership, event contract, CDC, load and recovery targets reviewed | 108 workload combinations and 35 invalid briefs checked offline | Pending |
+| 116–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -744,4 +745,9 @@
 - Verified 288 zone-loss combinations and five simulated cleanup cases using Python 3.12.16 on Linux. Matched the documented outputs of all six Part 19 labs, checked the alternate ISR assignment and confirmed the quota gap and compute delta against Chapter 113.
 - Live Google Cloud operations, zonal recovery, application probes, actual inventory and billing verification, Windows testing and independent review remain pending. No cloud resources were modified.
 
-Next planned lesson — 115, Business requirements and architecture decisions.
+## 115 · December 27, 2026
+
+- Verified 108 synthetic workload combinations and 35 invalid inputs with Python 3.12.16 on Linux. Matched the Chapter 085 acceptance contract, exact calculator output, 30-minute replay exercise and 60-minute schedule.
+- Deployment, actual CDC and sink reconciliation, peak load, recovery, Windows testing and independent review remain pending. The brief contains proposed targets.
+
+Next planned lesson — 116, Build the order platform.

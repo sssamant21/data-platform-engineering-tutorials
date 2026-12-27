@@ -336,7 +336,7 @@ Parts 17–19 are alternative cloud tracks for the final project. Choose one or 
 
 | Chapter | Lesson | What you will demonstrate |
 |---|---|---|
-| 115 | Business requirements and architecture decisions | Document owners, load, data classification and recovery targets. |
+| 115 | [Business requirements and architecture decisions](115-business-requirements-and-architecture-decisions.md) | Document owners, load, data classification and recovery targets. |
 | 116 | Build the order platform | Deploy the baseline from version-controlled manifests and record versions. |
 | 117 | Integrate CDC and streaming analytics | Reconcile source rows, published events and aggregate results. |
 | 118 | Operate under peak load | Measure latency and freshness while investigating a simulated incident. |
