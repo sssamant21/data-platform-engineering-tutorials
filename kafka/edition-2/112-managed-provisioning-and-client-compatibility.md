@@ -114,4 +114,4 @@ The lab checks six CPU counts, four memory values per count and three address co
 - [Google Cloud — Topic creation and settings](https://docs.cloud.google.com/managed-service-for-apache-kafka/docs/create-topic)
 - [Google Cloud — Service limitations](https://docs.cloud.google.com/managed-service-for-apache-kafka/docs/overview) · [Monitoring metrics and JMX mappings](https://docs.cloud.google.com/managed-service-for-apache-kafka/docs/monitor-cluster)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 113, Cloud Monitoring, capacity and cost
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 113, Cloud Monitoring, capacity and cost](113-cloud-monitoring-capacity-and-cost.md)

@@ -116,7 +116,8 @@
 | [110](110-gke-placement-and-networking.md) | Written | GKE placement, volume topology, internal listeners and managed Kafka private connectivity reviewed | 512 path combinations and six invalid inputs passed offline | Pending |
 | [111](111-iam-tls-and-kafka-permissions.md) | Written | Managed Kafka IAM, SASL, mTLS, resource ACL defaults and Strimzi comparison reviewed | 13 scenarios and 81 evidence combinations passed offline | Pending |
 | [112](112-managed-provisioning-and-client-compatibility.md) | Written | Managed Kafka capacity, broker allocation, private endpoints, client tests and monitoring reviewed | 12 scenarios and 72 boundary checks passed offline | Pending |
-| 113–120 | Planned | Pending | Pending | Pending |
+| [113](113-cloud-monitoring-capacity-and-cost.md) | Written | Cloud Monitoring metric types, regional quota and DCU charges reviewed | 90 boundaries, six invalid cases, two samples and four estimates verified offline | Pending |
+| 114–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -732,4 +733,9 @@
 - Verified 12 synthetic provisioning and compatibility scenarios and 72 boundary checks with Python 3.12.16 on Linux. Checked exact output, the 45/46 vCPU exercise and the 60-minute schedule.
 - Live quota and network checks, provisioning, Kafka client and Admin operations, replay, load and alert validation, Windows testing and independent review remain pending.
 
-Next planned lesson — 113, Cloud Monitoring, capacity and cost.
+## 113 · December 27, 2026
+
+- Verified 90 quota checks, six invalid inputs, two synthetic telemetry samples and four fictional compute subtotals with Python 3.12.16 on Linux. Confirmed exact output, the quota challenge and the 60-minute schedule.
+- Live Cloud Monitoring, project quotas, replay and scaling benchmarks, actual billing, Windows testing and independent review remain pending.
+
+Next planned lesson — 114, Review a Google Cloud deployment.

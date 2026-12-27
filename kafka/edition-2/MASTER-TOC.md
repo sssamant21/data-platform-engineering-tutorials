@@ -325,7 +325,7 @@ Parts 17–19 are alternative cloud tracks for the final project. Choose one or 
 | 110 | [GKE placement and networking](110-gke-placement-and-networking.md) | Trace access from a workload to brokers across zones. |
 | 111 | [IAM, TLS and Kafka permissions](111-iam-tls-and-kafka-permissions.md) | Determine the identity and permissions needed by a sample client. |
 | 112 | [Managed provisioning and client compatibility](112-managed-provisioning-and-client-compatibility.md) | Check supported operations against the workload requirements. |
-| 113 | Cloud Monitoring, capacity and cost | Use metrics to explain a quota or throughput constraint. |
+| 113 | [Cloud Monitoring, capacity and cost](113-cloud-monitoring-capacity-and-cost.md) | Use metrics to explain a quota or throughput constraint. |
 | 114 | **Review a Google Cloud deployment** | Submit an incident drill, zonal failure analysis and cleanup evidence. |
 
 [Course map](#course-map)
