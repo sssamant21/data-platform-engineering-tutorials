@@ -117,7 +117,8 @@
 | [111](111-iam-tls-and-kafka-permissions.md) | Written | Managed Kafka IAM, SASL, mTLS, resource ACL defaults and Strimzi comparison reviewed | 13 scenarios and 81 evidence combinations passed offline | Pending |
 | [112](112-managed-provisioning-and-client-compatibility.md) | Written | Managed Kafka capacity, broker allocation, private endpoints, client tests and monitoring reviewed | 12 scenarios and 72 boundary checks passed offline | Pending |
 | [113](113-cloud-monitoring-capacity-and-cost.md) | Written | Cloud Monitoring metric types, regional quota and DCU charges reviewed | 90 boundaries, six invalid cases, two samples and four estimates verified offline | Pending |
-| 114–120 | Planned | Pending | Pending | Pending |
+| [114](114-review-a-google-cloud-deployment.md) | Written | Incident response, zonal ISR analysis and cleanup evidence reviewed | 288 zone combinations and five cleanup scenarios passed, five preceding labs rerun | Pending |
+| 115–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -738,4 +739,9 @@
 - Verified 90 quota checks, six invalid inputs, two synthetic telemetry samples and four fictional compute subtotals with Python 3.12.16 on Linux. Confirmed exact output, the quota challenge and the 60-minute schedule.
 - Live Cloud Monitoring, project quotas, replay and scaling benchmarks, actual billing, Windows testing and independent review remain pending.
 
-Next planned lesson — 114, Review a Google Cloud deployment.
+## 114 · December 27, 2026
+
+- Verified 288 zone-loss combinations and five simulated cleanup cases using Python 3.12.16 on Linux. Matched the documented outputs of all six Part 19 labs, checked the alternate ISR assignment and confirmed the quota gap and compute delta against Chapter 113.
+- Live Google Cloud operations, zonal recovery, application probes, actual inventory and billing verification, Windows testing and independent review remain pending. No cloud resources were modified.
+
+Next planned lesson — 115, Business requirements and architecture decisions.

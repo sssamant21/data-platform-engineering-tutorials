@@ -108,4 +108,4 @@ The output's peak is the highest broker average in that minute. The script check
 - [Google Cloud — Cluster update behavior](https://docs.cloud.google.com/managed-service-for-apache-kafka/docs/update-cluster)
 - [Google Cloud — Pricing components and DCU conversion](https://cloud.google.com/managed-service-for-apache-kafka/pricing)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 114, Review a Google Cloud deployment
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 114, Review a Google Cloud deployment](114-review-a-google-cloud-deployment.md)
