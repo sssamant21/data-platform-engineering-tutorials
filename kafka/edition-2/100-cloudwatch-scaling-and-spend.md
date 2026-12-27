@@ -105,4 +105,4 @@ For this three-zone cluster, six brokers is a possible expansion target. Verify 
 - [AWS — Broker count expansion](https://docs.aws.amazon.com/msk/latest/developerguide/msk-update-broker-count.html) · [Storage auto scaling](https://docs.aws.amazon.com/msk/latest/developerguide/msk-autoexpand.html)
 - [AWS — Amazon MSK pricing and billing examples](https://aws.amazon.com/msk/pricing/)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 101, Maintenance and regional recovery
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 101, Maintenance and regional recovery](101-maintenance-and-regional-recovery.md)

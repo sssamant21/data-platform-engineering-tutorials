@@ -104,7 +104,8 @@
 | [098](098-vpc-connectivity-and-client-identity.md) | Written | Same-VPC connectivity, EKS Pod Identity and MSK IAM group consumption reviewed | 12 offline scenarios and five permission omissions passed | Pending |
 | [099](099-provisioning-and-configuration.md) | Written | MSK Standard version selection, placement, storage and configuration reviewed | 60 boundary checks and six invalid inputs passed offline | Pending |
 | [100](100-cloudwatch-scaling-and-spend.md) | Written | CloudWatch dimensions, scaling options and Standard broker pricing units reviewed | Seven results and eight invalid inputs checked offline | Pending |
-| 101–120 | Planned | Pending | Pending | Pending |
+| [101](101-maintenance-and-regional-recovery.md) | Written | Rolling maintenance, active-passive replication, offset translation and failback reviewed | 12 offline scenarios and nine RPO/RTO boundary checks passed | Pending |
+| 102–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -660,4 +661,9 @@
 - Verified seven calculated results, eight invalid inputs, the dashboard table, exact sample output, traffic increase and mid-month storage example using Python 3.12.16 on Linux. Measurements and prices are synthetic.
 - Live CloudWatch observations, replay throttling, scaling benchmarks, regional billing reconciliation, Windows testing and independent review remain pending.
 
-Next planned lesson — 101, Maintenance and regional recovery.
+## 101 · December 27, 2026
+
+- Verified 12 simulated recovery decisions, nine paired RPO/RTO boundary cases, exact output and the 60-second challenge using Python 3.12.16 on Linux. Checked the 60-minute lesson schedule.
+- Live MSK patching, writer fencing, replication and offset translation, regional failover and failback, downstream reconciliation, Windows testing and independent review remain pending.
+
+Next planned lesson — 102, Review an AWS deployment.
