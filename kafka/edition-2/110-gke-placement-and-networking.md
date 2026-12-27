@@ -113,4 +113,4 @@ Moving the dashboard to B could temporarily restore service if the new placement
 - [Kubernetes — NetworkPolicy behavior](https://kubernetes.io/docs/concepts/services-networking/network-policies/)
 - [Apache Kafka — Consumer bootstrap discovery](https://kafka.apache.org/41/configuration/consumer-configs/)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 111, IAM, TLS and Kafka permissions
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 111, IAM, TLS and Kafka permissions](111-iam-tls-and-kafka-permissions.md)

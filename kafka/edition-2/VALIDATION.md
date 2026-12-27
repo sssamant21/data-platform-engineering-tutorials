@@ -114,7 +114,8 @@
 | [108](108-review-an-azure-migration.md) | Written | Compatibility gaps, cutover criteria and fallback after target writes reviewed | 12 scenarios and 48 replay combinations passed, five preceding labs rerun | Pending |
 | [109](109-gke-with-strimzi-and-managed-service-for-apache-kafka.md) | Written | GKE, Strimzi and managed Kafka infrastructure, upgrades and client ownership reviewed | Eight handoffs and 324 evidence combinations passed offline | Pending |
 | [110](110-gke-placement-and-networking.md) | Written | GKE placement, volume topology, internal listeners and managed Kafka private connectivity reviewed | 512 path combinations and six invalid inputs passed offline | Pending |
-| 111–120 | Planned | Pending | Pending | Pending |
+| [111](111-iam-tls-and-kafka-permissions.md) | Written | Managed Kafka IAM, SASL, mTLS, resource ACL defaults and Strimzi comparison reviewed | 13 scenarios and 81 evidence combinations passed offline | Pending |
+| 112–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -720,4 +721,9 @@
 - Verified 512 synthetic path combinations and six invalid inputs using Python 3.12.16 on Linux. Checked exact sample output, the second leader change, the TLS failure variation and the 60-minute schedule.
 - Live GKE scheduling, DNS, Private Service Connect, Strimzi listeners, cross-zone client traffic, Windows testing and independent review remain pending.
 
-Next planned lesson — 111, IAM, TLS and Kafka permissions.
+## 111 · December 27, 2026
+
+- Verified 13 synthetic cases and 81 combinations with Python 3.12.16 on Linux. Checked sample output, the 60-minute schedule and the group grant correction with a separate matching denial.
+- Live GKE identity, token refresh, TLS, managed Kafka and Strimzi ACL evaluation, client probes, Windows testing and independent review remain pending.
+
+Next planned lesson — 112, Managed provisioning and client compatibility.
