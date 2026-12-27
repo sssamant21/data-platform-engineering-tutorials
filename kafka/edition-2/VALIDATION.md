@@ -101,7 +101,8 @@
 | [095](095-ci-policy-checks-and-progressive-delivery.md) | Written | Retention, manifest policy, dry runs and canary design reviewed | 20 offline checks, examples and capacity arithmetic passed | Pending |
 | [096](096-recover-from-a-failed-release.md) | Written | Targeted revert, convergence, replay and reconciliation reviewed | Temporary Git revert, 11 scenarios and boundary exercise passed | Pending |
 | [097](097-eks-with-strimzi-and-amazon-msk.md) | Written | EKS managed nodes, Strimzi, MSK Standard and ISR thresholds reviewed | 144 offline combinations and six invalid inputs passed | Pending |
-| 098–120 | Planned | Pending | Pending | Pending |
+| [098](098-vpc-connectivity-and-client-identity.md) | Written | Same-VPC connectivity, EKS Pod Identity and MSK IAM group consumption reviewed | 12 offline scenarios and five permission omissions passed | Pending |
+| 099–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -642,4 +643,9 @@
 - Checked 144 combinations of placement, ISR membership, zone loss and minimum ISR plus six invalid inputs using Python 3.12.16 on Linux. Verified exact output, the alternate lost zone and the empty surviving ISR.
 - Live EKS, Strimzi and MSK maintenance, failure recovery, client traffic, replay, Windows testing and independent review remain pending.
 
-Next planned lesson — 098, VPC connectivity and client identity.
+## 098 · December 27, 2026
+
+- Verified 12 synthetic cases, five permission omissions, exact output and the two-fault challenge on Linux with Python 3.12.16. Compared the four Java authentication properties with AWS documentation.
+- Live VPC traffic, EKS credentials, Java client execution, effective IAM evaluation, MSK consumption, Windows testing and independent review remain pending.
+
+Next planned lesson — 099, Provisioning and configuration.

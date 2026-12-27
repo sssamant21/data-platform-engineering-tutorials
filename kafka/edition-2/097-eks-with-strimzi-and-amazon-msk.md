@@ -100,4 +100,4 @@ A team with a staffed Kafka and Kubernetes rotation and a verified need for brok
 - [AWS — Standard broker maintenance, capacity and replication](https://docs.aws.amazon.com/msk/latest/developerguide/bestpractices.html)
 - [Apache Kafka 4.1 — Minimum in-sync replicas](https://kafka.apache.org/41/configuration/topic-configs/)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 098, VPC connectivity and client identity
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 098, VPC connectivity and client identity](098-vpc-connectivity-and-client-identity.md)
