@@ -296,7 +296,7 @@ Parts 17–19 are alternative cloud tracks for the final project. Choose one or 
 | 099 | [Provisioning and configuration](099-provisioning-and-configuration.md) | Review an MSK plan with version, capacity and storage choices. |
 | 100 | [CloudWatch, scaling and spend](100-cloudwatch-scaling-and-spend.md) | Explain a throughput change using service metrics and cost drivers. |
 | 101 | [Maintenance and regional recovery](101-maintenance-and-regional-recovery.md) | Identify provider-managed actions and customer recovery responsibilities. |
-| 102 | **Review an AWS deployment** | Submit a connectivity test plan, incident response and cost estimate. |
+| 102 | **[Review an AWS deployment](102-review-an-aws-deployment.md)** | Submit a connectivity test plan, incident response and cost estimate. |
 
 [Course map](#course-map)
 

@@ -105,7 +105,8 @@
 | [099](099-provisioning-and-configuration.md) | Written | MSK Standard version selection, placement, storage and configuration reviewed | 60 boundary checks and six invalid inputs passed offline | Pending |
 | [100](100-cloudwatch-scaling-and-spend.md) | Written | CloudWatch dimensions, scaling options and Standard broker pricing units reviewed | Seven results and eight invalid inputs checked offline | Pending |
 | [101](101-maintenance-and-regional-recovery.md) | Written | Rolling maintenance, active-passive replication, offset translation and failback reviewed | 12 offline scenarios and nine RPO/RTO boundary checks passed | Pending |
-| 102–120 | Planned | Pending | Pending | Pending |
+| [102](102-review-an-aws-deployment.md) | Written | AWS connectivity, incident response and two-Region cost assessment reviewed | Nine decisions and two subtotals checked, five prior labs rerun | Pending |
+| 103–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -666,4 +667,9 @@
 - Verified 12 simulated recovery decisions, nine paired RPO/RTO boundary cases, exact output and the 60-second challenge using Python 3.12.16 on Linux. Checked the 60-minute lesson schedule.
 - Live MSK patching, writer fencing, replication and offset translation, regional failover and failback, downstream reconciliation, Windows testing and independent review remain pending.
 
-Next planned lesson — 102, Review an AWS deployment.
+## 102 · December 27, 2026
+
+- Ran all five preceding Part 17 scripts on Linux with Python 3.12.16 and matched their documented outputs. Verified nine combined decisions, two fictional subtotals, exact sample output, storage margins and the 60-minute schedule.
+- Live EKS and MSK connectivity, IAM evaluation, replay, regional failover and failback, current account pricing, Windows execution and independent review remain pending.
+
+Next planned lesson — 103, AKS with Strimzi and Azure Event Hubs.

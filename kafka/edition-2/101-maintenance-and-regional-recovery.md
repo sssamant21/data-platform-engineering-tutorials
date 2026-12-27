@@ -120,4 +120,4 @@ Watch reverse `MessageLag` reach zero, fence secondary producers and recheck the
 - [AWS — Planned failover](https://docs.aws.amazon.com/msk/latest/developerguide/msk-replicator-planned-failover.html) · [Unplanned failover](https://docs.aws.amazon.com/msk/latest/developerguide/msk-replicator-unplanned-failover.html) · [Failback](https://docs.aws.amazon.com/msk/latest/developerguide/msk-replicator-failback.html)
 - [AWS Well-Architected — Disaster recovery objectives](https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/disaster-recovery-dr-objectives.html)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 102, Review an AWS deployment
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 102, Review an AWS deployment](102-review-an-aws-deployment.md)
