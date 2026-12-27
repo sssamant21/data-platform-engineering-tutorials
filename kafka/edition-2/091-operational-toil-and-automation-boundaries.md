@@ -103,4 +103,4 @@ Before moving to Chapter 092, explain how a zero-lag result could hide both an i
 - [Google SRE — Eliminating Toil](https://sre.google/sre-book/eliminating-toil/)
 - [Apache Kafka 4.1 — Basic Kafka Operations, consumer group descriptions and offset resets](https://kafka.apache.org/41/operations/basic-kafka-operations/)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 092, Bash and Python health checks
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 092, Bash and Python health checks](092-bash-and-python-health-checks.md)

@@ -95,7 +95,8 @@
 | [089](089-state-stores-changelogs-and-transactions.md) | Written | Kafka Streams restoration, transaction scope and consumer isolation reviewed | 256 simulated crash combinations and five SQLite scenarios checked | Pending |
 | [090](090-recover-a-stateful-application.md) | Written | State restoration, internal topics, committed reads and reset behavior reviewed | 800 replay combinations and six SQLite scenarios checked | Pending |
 | [091](091-operational-toil-and-automation-boundaries.md) | Written | Toil, lag reporting and offset reset boundaries reviewed | Ten offline cases, threshold variation and effort estimates checked | Pending |
-| 092–120 | Planned | Pending | Pending | Pending |
+| [092](092-bash-and-python-health-checks.md) | Written | Lag, target checks, process timeout and exit handling reviewed | 18 offline integration checks passed on Linux | Pending |
+| 093–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -606,4 +607,9 @@
 - Independently computed the decisions and maximum lag values for ten CSV cases with Python on Linux. Verified the 100-to-99 threshold exercise, weekly savings, break-even estimates and 60-minute schedule.
 - This is a tabletop exercise. Live Kafka collection, permission checks, production timing and independent review remain pending.
 
-Next planned lesson — 092, Bash and Python health checks.
+## 092 · December 27, 2026
+
+- Ran all three Bash examples, including shell syntax validation, on Linux with Python 3.12.16 and GNU Coreutils 9.7. Verified ten CSV cases and eight additional tests including a real process timeout and suppression of premature output.
+- Live Kafka collection, group and topic identity checks, permission failures, scheduler integration, Windows/WSL and independent review remain pending.
+
+Next planned lesson — 093, Terraform state and infrastructure ownership.
