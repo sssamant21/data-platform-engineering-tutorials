@@ -103,7 +103,8 @@
 | [097](097-eks-with-strimzi-and-amazon-msk.md) | Written | EKS managed nodes, Strimzi, MSK Standard and ISR thresholds reviewed | 144 offline combinations and six invalid inputs passed | Pending |
 | [098](098-vpc-connectivity-and-client-identity.md) | Written | Same-VPC connectivity, EKS Pod Identity and MSK IAM group consumption reviewed | 12 offline scenarios and five permission omissions passed | Pending |
 | [099](099-provisioning-and-configuration.md) | Written | MSK Standard version selection, placement, storage and configuration reviewed | 60 boundary checks and six invalid inputs passed offline | Pending |
-| 100–120 | Planned | Pending | Pending | Pending |
+| [100](100-cloudwatch-scaling-and-spend.md) | Written | CloudWatch dimensions, scaling options and Standard broker pricing units reviewed | Seven results and eight invalid inputs checked offline | Pending |
+| 101–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -654,4 +655,9 @@
 - Verified 60 storage boundaries, six invalid inputs, exact output and the 810/811 GiB exercise with Python 3.12.16 on Linux. Checked Bash syntax for the optional AWS command only.
 - Regional version and broker availability, AWS CLI execution, provisioning, performance and recovery tests, Windows testing and independent review remain pending.
 
-Next planned lesson — 100, CloudWatch, scaling and spend.
+## 100 · December 27, 2026
+
+- Verified seven calculated results, eight invalid inputs, the dashboard table, exact sample output, traffic increase and mid-month storage example using Python 3.12.16 on Linux. Measurements and prices are synthetic.
+- Live CloudWatch observations, replay throttling, scaling benchmarks, regional billing reconciliation, Windows testing and independent review remain pending.
+
+Next planned lesson — 101, Maintenance and regional recovery.

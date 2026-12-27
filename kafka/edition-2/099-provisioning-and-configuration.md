@@ -111,4 +111,4 @@ Write a short recommendation. Include the specific condition that would change y
 - [AWS — MSK Provisioned configuration](https://docs.aws.amazon.com/msk/latest/developerguide/msk-configuration.html)
 - [Apache Kafka — Topic retention and replication settings](https://kafka.apache.org/41/configuration/topic-configs/)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 100, CloudWatch, scaling and spend
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 100, CloudWatch, scaling and spend](100-cloudwatch-scaling-and-spend.md)
