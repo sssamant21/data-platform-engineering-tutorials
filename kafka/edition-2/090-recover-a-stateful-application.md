@@ -150,4 +150,4 @@ The exercise verifies a Python restoration model against actual SQLite queries. 
 - [Application reset behavior and limitations](https://kafka.apache.org/41/streams/developer-guide/app-reset-tool/)
 - [Consumer isolation and committed reads](https://kafka.apache.org/41/configuration/consumer-configs/)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 091, Operational toil and automation boundaries
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 091, Operational toil and automation boundaries](091-operational-toil-and-automation-boundaries.md)

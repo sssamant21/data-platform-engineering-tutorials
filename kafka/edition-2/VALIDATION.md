@@ -94,7 +94,8 @@
 | [088](088-event-time-windows-and-joins.md) | Written | Kafka Streams 4.1.2 fixed-window closure, join boundaries and partitioning reviewed | 300 window cases, 1,803 join checks and three grace settings passed | Pending |
 | [089](089-state-stores-changelogs-and-transactions.md) | Written | Kafka Streams restoration, transaction scope and consumer isolation reviewed | 256 simulated crash combinations and five SQLite scenarios checked | Pending |
 | [090](090-recover-a-stateful-application.md) | Written | State restoration, internal topics, committed reads and reset behavior reviewed | 800 replay combinations and six SQLite scenarios checked | Pending |
-| 091–120 | Planned | Pending | Pending | Pending |
+| [091](091-operational-toil-and-automation-boundaries.md) | Written | Toil, lag reporting and offset reset boundaries reviewed | Ten offline cases, threshold variation and effort estimates checked | Pending |
+| 092–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -600,4 +601,9 @@
 - Verified 800 combinations of input keys, boundaries, restart positions and changelog representations. Ran six scenarios together and individually, checked independent SQLite totals, sample output and Bash syntax on Linux.
 - Live Kafka Streams task migration, RocksDB restoration, transactional visibility, downstream verification, Windows testing and independent review remain pending.
 
-Next planned lesson — 091, Operational toil and automation boundaries.
+## 091 · December 27, 2026
+
+- Independently computed the decisions and maximum lag values for ten CSV cases with Python on Linux. Verified the 100-to-99 threshold exercise, weekly savings, break-even estimates and 60-minute schedule.
+- This is a tabletop exercise. Live Kafka collection, permission checks, production timing and independent review remain pending.
+
+Next planned lesson — 092, Bash and Python health checks.
