@@ -322,7 +322,7 @@ Parts 17–19 are alternative cloud tracks for the final project. Choose one or 
 | Chapter | Lesson | What you will demonstrate |
 |---|---|---|
 | 109 | [GKE with Strimzi and Managed Service for Apache Kafka](109-gke-with-strimzi-and-managed-service-for-apache-kafka.md) | Assign infrastructure, upgrade and client responsibilities. |
-| 110 | GKE placement and networking | Trace access from a workload to brokers across zones. |
+| 110 | [GKE placement and networking](110-gke-placement-and-networking.md) | Trace access from a workload to brokers across zones. |
 | 111 | IAM, TLS and Kafka permissions | Determine the identity and permissions needed by a sample client. |
 | 112 | Managed provisioning and client compatibility | Check supported operations against the workload requirements. |
 | 113 | Cloud Monitoring, capacity and cost | Use metrics to explain a quota or throughput constraint. |

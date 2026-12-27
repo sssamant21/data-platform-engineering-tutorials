@@ -116,4 +116,4 @@ For a persistent failure, include the project, Region, managed cluster resource,
 - [Google Cloud — Managed Kafka upgrades, patches and limitations](https://docs.cloud.google.com/managed-service-for-apache-kafka/docs/overview)
 - [Google Cloud — Broker allocation and zones](https://docs.cloud.google.com/managed-service-for-apache-kafka/docs/brokers) · [Cluster updates and rolling restarts](https://docs.cloud.google.com/managed-service-for-apache-kafka/docs/update-cluster)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 110, GKE placement and networking
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 110, GKE placement and networking](110-gke-placement-and-networking.md)
