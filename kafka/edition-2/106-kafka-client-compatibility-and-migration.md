@@ -121,4 +121,4 @@ For the next rehearsal, record the final source boundary, stop competing writers
 - [Microsoft Learn — Kafka client settings and topic management](https://learn.microsoft.com/en-us/azure/event-hubs/apache-kafka-configurations)
 - [Apache Kafka — Producer callbacks](https://kafka.apache.org/41/javadoc/org/apache/kafka/clients/producer/KafkaProducer.html) · [Consumer commits and rebalances](https://kafka.apache.org/41/javadoc/org/apache/kafka/clients/consumer/KafkaConsumer.html) · [Admin operations](https://kafka.apache.org/41/javadoc/org/apache/kafka/clients/admin/Admin.html)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 107, Azure Monitor, capacity and resilience
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 107, Azure Monitor, capacity and resilience](107-azure-monitor-capacity-and-resilience.md)

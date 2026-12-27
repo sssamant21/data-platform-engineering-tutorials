@@ -310,7 +310,7 @@ Parts 17–19 are alternative cloud tracks for the final project. Choose one or 
 | 104 | [AKS networking, storage and placement](104-aks-networking-storage-and-placement.md) | Review a zone-aware cluster plan and its disk dependencies. |
 | 105 | [Microsoft Entra ID, TLS and authorization](105-microsoft-entra-id-tls-and-authorization.md) | Map client identities to the correct service permissions. |
 | 106 | [Kafka client compatibility and migration](106-kafka-client-compatibility-and-migration.md) | Test required producer, consumer and administration APIs separately. |
-| 107 | Azure Monitor, capacity and resilience | Compare telemetry, quotas, cost and recovery options by platform. |
+| 107 | [Azure Monitor, capacity and resilience](107-azure-monitor-capacity-and-resilience.md) | Compare telemetry, quotas, cost and recovery options by platform. |
 | 108 | **Review an Azure migration** | Document compatibility gaps, cutover criteria and a tested or simulated fallback. |
 
 [Course map](#course-map)

@@ -110,7 +110,8 @@
 | [104](104-aks-networking-storage-and-placement.md) | Written | AKS listener paths, zonal disks, scheduling and replica placement reviewed | 512 zone combinations and nine offline scenarios passed | Pending |
 | [105](105-microsoft-entra-id-tls-and-authorization.md) | Written | Entra Workload ID, Event Hubs roles, TLS and Strimzi ACLs reviewed | 13 offline scenarios and 24 grant combinations passed | Pending |
 | [106](106-kafka-client-compatibility-and-migration.md) | Written | Producer, consumer and admin test plans, Event Hubs limitations and reconciliation reviewed | 12 synthetic scenarios and 720 event permutations checked | Pending |
-| 107–120 | Planned | Pending | Pending | Pending |
+| [107](107-azure-monitor-capacity-and-resilience.md) | Written | Azure Monitor metrics, TU sizing, cost drivers and regional recovery reviewed | 36 boundaries, four invalid inputs, two profiles and three estimates passed offline | Pending |
+| 108–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -696,4 +697,9 @@
 - Verified 12 synthetic migration scenarios and all 720 six-event permutations on Linux using Python 3.12.16. Confirmed 20 valid per-key sequences, exact sample output and the case H correction.
 - Live Kafka and Event Hubs producer, consumer and admin operations, Azure provisioning, replay, cutover and fallback, Windows testing and independent review remain pending.
 
-Next planned lesson — 107, Azure Monitor, capacity and resilience.
+## 107 · December 27, 2026
+
+- Verified 36 boundaries, four invalid inputs, two synthetic traffic profiles, three fictional monthly subtotals and exact output using Python 3.12.16 on Linux. Checked the event-rate challenge, replay duration and retention arithmetic.
+- Live Azure Monitor collection, capacity benchmarks, AKS and Event Hubs recovery, actual billing, Windows testing and independent review remain pending.
+
+Next planned lesson — 108, Review an Azure migration.
