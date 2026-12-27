@@ -102,7 +102,8 @@
 | [096](096-recover-from-a-failed-release.md) | Written | Targeted revert, convergence, replay and reconciliation reviewed | Temporary Git revert, 11 scenarios and boundary exercise passed | Pending |
 | [097](097-eks-with-strimzi-and-amazon-msk.md) | Written | EKS managed nodes, Strimzi, MSK Standard and ISR thresholds reviewed | 144 offline combinations and six invalid inputs passed | Pending |
 | [098](098-vpc-connectivity-and-client-identity.md) | Written | Same-VPC connectivity, EKS Pod Identity and MSK IAM group consumption reviewed | 12 offline scenarios and five permission omissions passed | Pending |
-| 099–120 | Planned | Pending | Pending | Pending |
+| [099](099-provisioning-and-configuration.md) | Written | MSK Standard version selection, placement, storage and configuration reviewed | 60 boundary checks and six invalid inputs passed offline | Pending |
+| 100–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -648,4 +649,9 @@
 - Verified 12 synthetic cases, five permission omissions, exact output and the two-fault challenge on Linux with Python 3.12.16. Compared the four Java authentication properties with AWS documentation.
 - Live VPC traffic, EKS credentials, Java client execution, effective IAM evaluation, MSK consumption, Windows testing and independent review remain pending.
 
-Next planned lesson — 099, Provisioning and configuration.
+## 099 · December 27, 2026
+
+- Verified 60 storage boundaries, six invalid inputs, exact output and the 810/811 GiB exercise with Python 3.12.16 on Linux. Checked Bash syntax for the optional AWS command only.
+- Regional version and broker availability, AWS CLI execution, provisioning, performance and recovery tests, Windows testing and independent review remain pending.
+
+Next planned lesson — 100, CloudWatch, scaling and spend.

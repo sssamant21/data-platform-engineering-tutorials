@@ -122,4 +122,4 @@ You receive two more observations. Broker 2 is the new leader of partition 4. Fr
 - [Amazon MSK — IAM client configuration](https://docs.aws.amazon.com/msk/latest/developerguide/configure-clients-for-iam-access-control.html) · [Consumer permissions](https://docs.aws.amazon.com/msk/latest/developerguide/iam-access-control-use-cases.html) · [Actions and resources](https://docs.aws.amazon.com/msk/latest/developerguide/kafka-actions.html)
 - [Apache Kafka — Consumer bootstrap servers](https://kafka.apache.org/41/configuration/consumer-configs/)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 099, Provisioning and configuration
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 099, Provisioning and configuration](099-provisioning-and-configuration.md)
