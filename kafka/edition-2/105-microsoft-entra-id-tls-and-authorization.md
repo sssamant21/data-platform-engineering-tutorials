@@ -118,4 +118,4 @@ The operator confirms successful TLS and token authentication to the intended Ev
 - [Strimzi — Mutual TLS, KafkaUser and simple authorization](https://strimzi.io/docs/operators/latest/deploying.html)
 - [Apache Kafka — Consumer ACL operations](https://kafka.apache.org/41/security/authorization-and-acls/)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 106, Kafka client compatibility and migration
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 106, Kafka client compatibility and migration](106-kafka-client-compatibility-and-migration.md)

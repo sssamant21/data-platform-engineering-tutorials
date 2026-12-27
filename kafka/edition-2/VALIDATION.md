@@ -109,7 +109,8 @@
 | [103](103-aks-with-strimzi-and-azure-event-hubs.md) | Written | AKS ownership, Strimzi, Kafka protocol and Event Hubs Standard limits reviewed | Ten offline scenarios and six invalid inputs passed | Pending |
 | [104](104-aks-networking-storage-and-placement.md) | Written | AKS listener paths, zonal disks, scheduling and replica placement reviewed | 512 zone combinations and nine offline scenarios passed | Pending |
 | [105](105-microsoft-entra-id-tls-and-authorization.md) | Written | Entra Workload ID, Event Hubs roles, TLS and Strimzi ACLs reviewed | 13 offline scenarios and 24 grant combinations passed | Pending |
-| 106–120 | Planned | Pending | Pending | Pending |
+| [106](106-kafka-client-compatibility-and-migration.md) | Written | Producer, consumer and admin test plans, Event Hubs limitations and reconciliation reviewed | 12 synthetic scenarios and 720 event permutations checked | Pending |
+| 107–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -690,4 +691,9 @@
 - Verified 13 synthetic identity and permission cases and 24 grant combinations on Linux using Python 3.12.16. Matched the sample output and tested the scope correction in G while retaining the missing group permission in H.
 - Live federation, token refresh, TLS handshakes, role and ACL evaluation, positive and negative client probes, Windows testing and independent review remain pending.
 
-Next planned lesson — 106, Kafka client compatibility and migration.
+## 106 · December 27, 2026
+
+- Verified 12 synthetic migration scenarios and all 720 six-event permutations on Linux using Python 3.12.16. Confirmed 20 valid per-key sequences, exact sample output and the case H correction.
+- Live Kafka and Event Hubs producer, consumer and admin operations, Azure provisioning, replay, cutover and fallback, Windows testing and independent review remain pending.
+
+Next planned lesson — 107, Azure Monitor, capacity and resilience.
