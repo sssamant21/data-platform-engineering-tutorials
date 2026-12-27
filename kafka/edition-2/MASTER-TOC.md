@@ -308,7 +308,7 @@ Parts 17–19 are alternative cloud tracks for the final project. Choose one or 
 |---|---|---|
 | 103 | [AKS with Strimzi and Azure Event Hubs](103-aks-with-strimzi-and-azure-event-hubs.md) | Choose between broker control and a managed Kafka protocol endpoint. |
 | 104 | [AKS networking, storage and placement](104-aks-networking-storage-and-placement.md) | Review a zone-aware cluster plan and its disk dependencies. |
-| 105 | Microsoft Entra ID, TLS and authorization | Map client identities to the correct service permissions. |
+| 105 | [Microsoft Entra ID, TLS and authorization](105-microsoft-entra-id-tls-and-authorization.md) | Map client identities to the correct service permissions. |
 | 106 | Kafka client compatibility and migration | Test required producer, consumer and administration APIs separately. |
 | 107 | Azure Monitor, capacity and resilience | Compare telemetry, quotas, cost and recovery options by platform. |
 | 108 | **Review an Azure migration** | Document compatibility gaps, cutover criteria and a tested or simulated fallback. |

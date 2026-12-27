@@ -116,4 +116,4 @@ Submit a short decision with the immediate action, the owner and the evidence re
 - [Strimzi — Listeners, node pools and rack awareness](https://strimzi.io/docs/operators/latest/deploying.html)
 - [Apache Kafka — Consumer bootstrap discovery](https://kafka.apache.org/41/configuration/consumer-configs/)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 105, Microsoft Entra ID, TLS and authorization
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 105, Microsoft Entra ID, TLS and authorization](105-microsoft-entra-id-tls-and-authorization.md)
