@@ -118,4 +118,4 @@ Compare the collector with a manual group description in an isolated cluster. Ke
 - [Python — CSV dictionary reader](https://docs.python.org/3/library/csv.html#csv.DictReader)
 - [GNU Coreutils — timeout manual page](https://man7.org/linux/man-pages/man1/timeout.1.html)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 093, Terraform state and infrastructure ownership
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 093, Terraform state and infrastructure ownership](093-terraform-state-and-infrastructure-ownership.md)

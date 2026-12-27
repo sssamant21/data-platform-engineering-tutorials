@@ -96,7 +96,8 @@
 | [090](090-recover-a-stateful-application.md) | Written | State restoration, internal topics, committed reads and reset behavior reviewed | 800 replay combinations and six SQLite scenarios checked | Pending |
 | [091](091-operational-toil-and-automation-boundaries.md) | Written | Toil, lag reporting and offset reset boundaries reviewed | Ten offline cases, threshold variation and effort estimates checked | Pending |
 | [092](092-bash-and-python-health-checks.md) | Written | Lag, target checks, process timeout and exit handling reviewed | 18 offline integration checks passed on Linux | Pending |
-| 093–120 | Planned | Pending | Pending | Pending |
+| [093](093-terraform-state-and-infrastructure-ownership.md) | Written | State bindings, locking, action order and ownership reviewed | 17 offline checks and three fixture variations passed | Pending |
+| 094–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -612,4 +613,9 @@
 - Ran all three Bash examples, including shell syntax validation, on Linux with Python 3.12.16 and GNU Coreutils 9.7. Verified ten CSV cases and eight additional tests including a real process timeout and suppression of premature output.
 - Live Kafka collection, group and topic identity checks, permission failures, scheduler integration, Windows/WSL and independent review remain pending.
 
-Next planned lesson — 093, Terraform state and infrastructure ownership.
+## 093 · December 27, 2026
+
+- Verified the sample output and 17 checks with Python 3.12.16 on Linux. Reversed the replacement order, removed the replacement and introduced a second disk writer in separate synthetic runs. All three produced the expected findings.
+- Terraform CLI and provider-backed plan validation, live state locking, Kafka and GitOps verification, Windows testing and independent review remain pending.
+
+Next planned lesson — 094, Argo CD reconciliation and drift.

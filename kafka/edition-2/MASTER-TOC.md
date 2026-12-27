@@ -278,7 +278,7 @@ Parts 17–19 are alternative cloud tracks for the final project. Choose one or 
 |---|---|---|
 | 091 | [Operational toil and automation boundaries](091-operational-toil-and-automation-boundaries.md) | Choose a recurring task and define when automation must stop. |
 | 092 | [Bash and Python health checks](092-bash-and-python-health-checks.md) | Test success, partial failure, timeout and wrong-context cases. |
-| 093 | Terraform state and infrastructure ownership | Review a plan for destructive changes and overlapping ownership. |
+| 093 | [Terraform state and infrastructure ownership](093-terraform-state-and-infrastructure-ownership.md) | Review a plan for destructive changes and overlapping ownership. |
 | 094 | Argo CD reconciliation and drift | Trace a Git change through Strimzi to the running cluster. |
 | 095 | CI policy checks and progressive delivery | Reject an unsafe manifest and justify the rollout sequence. |
 | 096 | **Recover from a failed release** | Revert a change and verify service health and configuration convergence. |
