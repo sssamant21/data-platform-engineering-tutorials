@@ -112,7 +112,8 @@
 | [106](106-kafka-client-compatibility-and-migration.md) | Written | Producer, consumer and admin test plans, Event Hubs limitations and reconciliation reviewed | 12 synthetic scenarios and 720 event permutations checked | Pending |
 | [107](107-azure-monitor-capacity-and-resilience.md) | Written | Azure Monitor metrics, TU sizing, cost drivers and regional recovery reviewed | 36 boundaries, four invalid inputs, two profiles and three estimates passed offline | Pending |
 | [108](108-review-an-azure-migration.md) | Written | Compatibility gaps, cutover criteria and fallback after target writes reviewed | 12 scenarios and 48 replay combinations passed, five preceding labs rerun | Pending |
-| 109–120 | Planned | Pending | Pending | Pending |
+| [109](109-gke-with-strimzi-and-managed-service-for-apache-kafka.md) | Written | GKE, Strimzi and managed Kafka infrastructure, upgrades and client ownership reviewed | Eight handoffs and 324 evidence combinations passed offline | Pending |
+| 110–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -708,4 +709,9 @@
 - Verified 12 fallback scenarios and 48 combinations of target export order and prior sink effects using Python 3.12.16 on Linux. Reproduced the five preceding Part 18 lab outputs and confirmed the TU calculation, sample output and 60-minute schedule.
 - Live Azure compatibility, load and recovery tests, fencing, cutover, durable deduplication, source restoration, Windows testing and independent review remain pending.
 
-Next planned lesson — 109, GKE with Strimzi and Managed Service for Apache Kafka.
+## 109 · December 27, 2026
+
+- Verified eight simulated handoffs and 324 evidence combinations using Python 3.12.16 on Linux. Checked exact output, the missing sink evidence challenge and the 60-minute schedule.
+- Live GKE and managed Kafka operations, rolling upgrades, client compatibility, downstream recovery, Windows testing and independent review remain pending.
+
+Next planned lesson — 110, GKE placement and networking.
