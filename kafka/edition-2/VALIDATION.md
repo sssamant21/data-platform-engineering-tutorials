@@ -107,7 +107,8 @@
 | [101](101-maintenance-and-regional-recovery.md) | Written | Rolling maintenance, active-passive replication, offset translation and failback reviewed | 12 offline scenarios and nine RPO/RTO boundary checks passed | Pending |
 | [102](102-review-an-aws-deployment.md) | Written | AWS connectivity, incident response and two-Region cost assessment reviewed | Nine decisions and two subtotals checked, five prior labs rerun | Pending |
 | [103](103-aks-with-strimzi-and-azure-event-hubs.md) | Written | AKS ownership, Strimzi, Kafka protocol and Event Hubs Standard limits reviewed | Ten offline scenarios and six invalid inputs passed | Pending |
-| 104–120 | Planned | Pending | Pending | Pending |
+| [104](104-aks-networking-storage-and-placement.md) | Written | AKS listener paths, zonal disks, scheduling and replica placement reviewed | 512 zone combinations and nine offline scenarios passed | Pending |
+| 105–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -678,4 +679,9 @@
 - Verified ten synthetic platform decisions and six invalid inputs on Linux using Python 3.12.16. Checked exact output, the 32 versus 33 partition challenge and the 60-minute schedule.
 - Live AKS and Strimzi operation, Event Hubs client compatibility, throughput, replay, regional recovery, Windows testing and independent review remain pending.
 
-Next planned lesson — 104, AKS networking, storage and placement.
+## 104 · December 27, 2026
+
+- Verified 512 combinations of capacity, scheduling and volume topology plus nine synthetic scenarios on Linux using Python 3.12.16. Checked exact output, both challenge edits and the 60-minute schedule.
+- Live AKS scheduling, Azure Disk CSI attachment, Strimzi reconciliation, listener connectivity, zone recovery, Windows testing and independent review remain pending.
+
+Next planned lesson — 105, Microsoft Entra ID, TLS and authorization.

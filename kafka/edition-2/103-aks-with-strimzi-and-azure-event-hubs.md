@@ -108,4 +108,4 @@ For the replay, start with known orders across all twelve partitions and an inde
 - [Microsoft Learn — Event Hubs Kafka compatibility FAQ](https://learn.microsoft.com/en-us/azure/event-hubs/apache-kafka-frequently-asked-questions)
 - [Microsoft Learn — Tier quotas, partition counts and retention limits](https://learn.microsoft.com/en-us/azure/event-hubs/event-hubs-quotas)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 104, AKS networking, storage and placement
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 104, AKS networking, storage and placement](104-aks-networking-storage-and-placement.md)
