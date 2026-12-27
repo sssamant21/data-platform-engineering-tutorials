@@ -146,4 +146,4 @@ A replacement task reports RUNNING. Collect these checks before closing the inci
 - [Kafka Streams configuration](https://kafka.apache.org/41/configuration/kafka-streams-configs/) and [consumer isolation levels](https://kafka.apache.org/41/configuration/consumer-configs/)
 - [Managing Kafka Streams internal topics](https://kafka.apache.org/41/streams/developer-guide/manage-topics/)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 090, Recover a stateful application
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 090, Recover a stateful application](090-recover-a-stateful-application.md)

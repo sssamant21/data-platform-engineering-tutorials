@@ -93,7 +93,8 @@
 | [087](087-streams-topologies-and-repartitioning.md) | Written | Kafka Streams 4.1.2 DSL, task ownership and internal topics reviewed | 2,592 routing checks, seven invalid cases and skew exercise passed | Pending |
 | [088](088-event-time-windows-and-joins.md) | Written | Kafka Streams 4.1.2 fixed-window closure, join boundaries and partitioning reviewed | 300 window cases, 1,803 join checks and three grace settings passed | Pending |
 | [089](089-state-stores-changelogs-and-transactions.md) | Written | Kafka Streams restoration, transaction scope and consumer isolation reviewed | 256 simulated crash combinations and five SQLite scenarios checked | Pending |
-| 090–120 | Planned | Pending | Pending | Pending |
+| [090](090-recover-a-stateful-application.md) | Written | State restoration, internal topics, committed reads and reset behavior reviewed | 800 replay combinations and six SQLite scenarios checked | Pending |
+| 091–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -594,4 +595,9 @@
 - Checked 256 combinations of input keys, crash position, commit outcome and external deduplication in SQLite. Verified five scenarios, the output transcript and Bash syntax on Linux.
 - Live Kafka Streams transactions, RocksDB recovery, external idempotency, Windows testing and independent review remain pending.
 
-Next planned lesson — 090, Recover a stateful application.
+## 090 · December 27, 2026
+
+- Verified 800 combinations of input keys, boundaries, restart positions and changelog representations. Ran six scenarios together and individually, checked independent SQLite totals, sample output and Bash syntax on Linux.
+- Live Kafka Streams task migration, RocksDB restoration, transactional visibility, downstream verification, Windows testing and independent review remain pending.
+
+Next planned lesson — 091, Operational toil and automation boundaries.
