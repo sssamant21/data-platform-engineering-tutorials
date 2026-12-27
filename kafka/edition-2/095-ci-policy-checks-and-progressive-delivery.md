@@ -130,4 +130,4 @@ If the unsafe one-hour setting reached Kafka, stop further promotion, establish 
 - [Google SRE Workbook — Canarying releases](https://sre.google/workbook/canarying-releases/)
 - [Kubernetes — API dry-run behavior](https://kubernetes.io/docs/reference/using-api/api-concepts/)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 096, Recover from a failed release
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 096, Recover from a failed release](096-recover-from-a-failed-release.md)

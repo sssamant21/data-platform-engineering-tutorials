@@ -281,7 +281,7 @@ Parts 17–19 are alternative cloud tracks for the final project. Choose one or 
 | 093 | [Terraform state and infrastructure ownership](093-terraform-state-and-infrastructure-ownership.md) | Review a plan for destructive changes and overlapping ownership. |
 | 094 | [Argo CD reconciliation and drift](094-argo-cd-reconciliation-and-drift.md) | Trace a Git change through Strimzi to the running cluster. |
 | 095 | [CI policy checks and progressive delivery](095-ci-policy-checks-and-progressive-delivery.md) | Reject an unsafe manifest and justify the rollout sequence. |
-| 096 | **Recover from a failed release** | Revert a change and verify service health and configuration convergence. |
+| 096 | **[Recover from a failed release](096-recover-from-a-failed-release.md)** | Revert a change and verify service health and configuration convergence. |
 
 [Course map](#course-map)
 

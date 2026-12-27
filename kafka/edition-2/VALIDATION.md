@@ -99,7 +99,8 @@
 | [093](093-terraform-state-and-infrastructure-ownership.md) | Written | State bindings, locking, action order and ownership reviewed | 17 offline checks and three fixture variations passed | Pending |
 | [094](094-argo-cd-reconciliation-and-drift.md) | Written | Argo CD sync, Strimzi generation and Kafka expansion reviewed | Seven snapshots and eight extra checks passed offline | Pending |
 | [095](095-ci-policy-checks-and-progressive-delivery.md) | Written | Retention, manifest policy, dry runs and canary design reviewed | 20 offline checks, examples and capacity arithmetic passed | Pending |
-| 096–120 | Planned | Pending | Pending | Pending |
+| [096](096-recover-from-a-failed-release.md) | Written | Targeted revert, convergence, replay and reconciliation reviewed | Temporary Git revert, 11 scenarios and boundary exercise passed | Pending |
+| 097–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -630,4 +631,9 @@
 - Ran 20 policy checks and both documented Bash examples on Linux with Python 3.12.16. Verified expected output, rejection of reduced replicas, missing-file handling, incremental storage and per-broker shortfall.
 - CI integration, server-side dry run, live Strimzi and Kafka rollout, storage observations, replay testing, Windows testing and independent review remain pending.
 
-Next planned lesson — 096, Recover from a failed release.
+## 096 · December 27, 2026
+
+- Ran a targeted revert in a temporary repository with Git 2.56.1 and Python 3.12.16 on Linux. Verified the manifest, intervening handoff, clean working tree, 11 simulated decisions and exact sample output. Confirmed that advancing the earliest offset by one triggers escalation and the original assertion fails as intended.
+- Live GitOps delivery, Strimzi reconciliation, broker configuration, service probes, historical replay, Windows testing and independent review remain pending.
+
+Next planned lesson — 097, EKS with Strimzi and Amazon MSK.
