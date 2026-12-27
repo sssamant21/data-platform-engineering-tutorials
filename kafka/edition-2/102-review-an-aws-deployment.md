@@ -139,4 +139,4 @@ A strong submission explains what remains unverified even after a perfect score.
 - [AWS — Unplanned regional failover](https://docs.aws.amazon.com/msk/latest/developerguide/msk-replicator-unplanned-failover.html)
 - [AWS — MSK billing components](https://aws.amazon.com/msk/pricing/)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 103, AKS with Strimzi and Azure Event Hubs
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 103, AKS with Strimzi and Azure Event Hubs](103-aks-with-strimzi-and-azure-event-hubs.md)
