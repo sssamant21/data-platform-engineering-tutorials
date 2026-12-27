@@ -97,7 +97,8 @@
 | [091](091-operational-toil-and-automation-boundaries.md) | Written | Toil, lag reporting and offset reset boundaries reviewed | Ten offline cases, threshold variation and effort estimates checked | Pending |
 | [092](092-bash-and-python-health-checks.md) | Written | Lag, target checks, process timeout and exit handling reviewed | 18 offline integration checks passed on Linux | Pending |
 | [093](093-terraform-state-and-infrastructure-ownership.md) | Written | State bindings, locking, action order and ownership reviewed | 17 offline checks and three fixture variations passed | Pending |
-| 094–120 | Planned | Pending | Pending | Pending |
+| [094](094-argo-cd-reconciliation-and-drift.md) | Written | Argo CD sync, Strimzi generation and Kafka expansion reviewed | Seven snapshots and eight extra checks passed offline | Pending |
+| 095–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -618,4 +619,9 @@
 - Verified the sample output and 17 checks with Python 3.12.16 on Linux. Reversed the replacement order, removed the replacement and introduced a second disk writer in separate synthetic runs. All three produced the expected findings.
 - Terraform CLI and provider-backed plan validation, live state locking, Kafka and GitOps verification, Windows testing and independent review remain pending.
 
-Next planned lesson — 094, Argo CD reconciliation and drift.
+## 094 · December 27, 2026
+
+- Verified all seven snapshot rows against the Python fixtures, eight additional cases, exact command output and 60-minute timing on Linux with Python 3.12.16. Parsed the illustrative YAML and checked its generation and Ready fields.
+- Installed CRD validation, live Argo CD and Strimzi reconciliation, Kafka metadata checks, downstream probes, Windows testing and independent review remain pending.
+
+Next planned lesson — 095, CI policy checks and progressive delivery.

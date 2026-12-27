@@ -113,4 +113,4 @@ For the manifest, agree on one desired partition count and one writer. Coordinat
 - [HashiCorp — Sensitive values in JSON output](https://developer.hashicorp.com/terraform/cli/commands/show)
 - [HashiCorp — Refactoring with moved blocks](https://developer.hashicorp.com/terraform/language/modules/develop/refactoring)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 094, Argo CD reconciliation and drift
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 094, Argo CD reconciliation and drift](094-argo-cd-reconciliation-and-drift.md)
