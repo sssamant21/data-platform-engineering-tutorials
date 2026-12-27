@@ -112,4 +112,4 @@ A complete submission includes the script output and a written decision for I an
 - [Apache Kafka — Retention and segment deletion](https://kafka.apache.org/41/configuration/topic-configs/)
 - [Apache Kafka — Consumer beginning offsets](https://kafka.apache.org/41/javadoc/org/apache/kafka/clients/consumer/KafkaConsumer.html)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 097, EKS with Strimzi and Amazon MSK
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 097, EKS with Strimzi and Amazon MSK](097-eks-with-strimzi-and-amazon-msk.md)

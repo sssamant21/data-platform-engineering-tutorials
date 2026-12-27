@@ -291,7 +291,7 @@ Parts 17–19 are alternative cloud tracks for the final project. Choose one or 
 
 | Chapter | Lesson | What you will demonstrate |
 |---|---|---|
-| 097 | EKS with Strimzi and Amazon MSK | Compare operational responsibilities and service models. |
+| 097 | [EKS with Strimzi and Amazon MSK](097-eks-with-strimzi-and-amazon-msk.md) | Compare operational responsibilities and service models. |
 | 098 | VPC connectivity and client identity | Map client paths, security groups and authentication requirements. |
 | 099 | Provisioning and configuration | Review an MSK plan with version, capacity and storage choices. |
 | 100 | CloudWatch, scaling and spend | Explain a throughput change using service metrics and cost drivers. |

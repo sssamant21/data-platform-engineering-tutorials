@@ -100,7 +100,8 @@
 | [094](094-argo-cd-reconciliation-and-drift.md) | Written | Argo CD sync, Strimzi generation and Kafka expansion reviewed | Seven snapshots and eight extra checks passed offline | Pending |
 | [095](095-ci-policy-checks-and-progressive-delivery.md) | Written | Retention, manifest policy, dry runs and canary design reviewed | 20 offline checks, examples and capacity arithmetic passed | Pending |
 | [096](096-recover-from-a-failed-release.md) | Written | Targeted revert, convergence, replay and reconciliation reviewed | Temporary Git revert, 11 scenarios and boundary exercise passed | Pending |
-| 097–120 | Planned | Pending | Pending | Pending |
+| [097](097-eks-with-strimzi-and-amazon-msk.md) | Written | EKS managed nodes, Strimzi, MSK Standard and ISR thresholds reviewed | 144 offline combinations and six invalid inputs passed | Pending |
+| 098–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -636,4 +637,9 @@
 - Ran a targeted revert in a temporary repository with Git 2.56.1 and Python 3.12.16 on Linux. Verified the manifest, intervening handoff, clean working tree, 11 simulated decisions and exact sample output. Confirmed that advancing the earliest offset by one triggers escalation and the original assertion fails as intended.
 - Live GitOps delivery, Strimzi reconciliation, broker configuration, service probes, historical replay, Windows testing and independent review remain pending.
 
-Next planned lesson — 097, EKS with Strimzi and Amazon MSK.
+## 097 · December 27, 2026
+
+- Checked 144 combinations of placement, ISR membership, zone loss and minimum ISR plus six invalid inputs using Python 3.12.16 on Linux. Verified exact output, the alternate lost zone and the empty surviving ISR.
+- Live EKS, Strimzi and MSK maintenance, failure recovery, client traffic, replay, Windows testing and independent review remain pending.
+
+Next planned lesson — 098, VPC connectivity and client identity.
