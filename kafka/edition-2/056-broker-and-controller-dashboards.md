@@ -29,8 +29,10 @@ The dashboard uses **course aliases** for the following gauges. Prometheus creat
 | `lab_under_min_isr` | ReplicaManager · UnderMinIsrPartitionCount | One gauge per broker |
 | `lab_active_controller` | KafkaController · ActiveControllerCount | One 0 or 1 per controller |
 | `lab_active_brokers` | KafkaController · ActiveBrokerCount | Active controller’s view |
-| `lab_offline_partitions` | KafkaController · OfflinePartitionsCount | Active controller’s non-internal offline partition count |
+| `lab_offline_partitions` | KafkaController · OfflinePartitionsCount | Leaderless topic partitions reported by the selected controller |
 | `lab_raft_high_watermark` | raft-metrics · high-watermark | One metadata high watermark per voter |
+
+**Version check.** The 4.1 monitoring table describes this offline count as non-internal. In the 4.1.2 controller implementation the snapshot path iterates all topics in the metadata image and the incremental path counts leadership changes without an internal-topic filter. Include internal topics such as `__consumer_offsets` in the investigation. The dashboard selects the active controller’s view. Its active broker count tracks unfenced registrations and does not test client connectivity.
 
 For example, an exporter might rename `kafka.server:type=ReplicaManager,name=UnderReplicatedPartitions`. Identify the gauge by its source and meaning. Avoid mixing per-topic breakdowns with a broker-wide total. If label sets differ between exporter samples and `up`, the matching queries can drop valid observations.
 
@@ -52,7 +54,7 @@ The JSON uses Grafana’s classic dashboard model. It includes four instant stat
 |---|---|---|
 | 1 | Broker scrapes up, controller scrapes up, active controllers observed, brokers seen by active controller | Is the observation set complete and internally consistent? |
 | 2 | Broker and controller scrape history | When did collection change, and for which instance? |
-| 3 | Under-replicated partitions and offline non-internal partitions | Is replication degraded or has a partition lost its leader? |
+| 3 | Under-replicated partitions and offline topic partitions | Is replication degraded or has a partition lost its leader? |
 | 4 | At minimum ISR and below minimum ISR | Which brokers lead partitions with no remaining margin or insufficient ISR? |
 | 5 | Active flag and metadata high watermark by voter | Is leadership stable and is metadata progress visible? |
 
@@ -88,8 +90,7 @@ For a read-only cross-check, use the Kafka 4.1 distribution in an approved lab. 
 
 ```bash
 bin/kafka-metadata-quorum.sh --bootstrap-server "${LAB_BOOTSTRAP:?set lab endpoint}" \
-  --command-config "${REVIEWER_CONFIG:?set client file}" describe --status
-
+  --command-config "${REVIEWER_CONFIG:?set client file}" describe --status &&
 bin/kafka-metadata-quorum.sh --bootstrap-server "${LAB_BOOTSTRAP:?set lab endpoint}" \
   --command-config "${REVIEWER_CONFIG:?set client file}" describe --replication
 ```
@@ -98,7 +99,7 @@ Confirm the cluster ID, leader ID, voter membership, high watermark and follower
 
 ## 4. Investigate an incident · 10 minutes
 
-Use these synthetic snapshots. All three controller targets report throughout. Replication columns summarize the reporting brokers only. The active controller reports zero offline non-internal partitions at each time.
+Use these synthetic snapshots. All three controller targets report throughout. Replication columns summarize the reporting brokers only. Assume all affected partitions use RF 3 and minimum ISR 2, with no reassignments. Live broker gauges include other topics with potentially different settings. Verify partition identities before inferring overlap from totals. The active controller reports zero offline topic partitions at each time.
 
 | UTC | Broker scrapes up | Active brokers | Under-replicated | At minimum | Below minimum |
 |---|---:|---:|---:|---:|---:|
@@ -123,7 +124,7 @@ Use these synthetic snapshots. All three controller targets report throughout. R
 
 **Example update at 09:06 UTC**
 
-> The active controller sees five of six brokers. Six partitions are under-replicated, including one below minimum ISR. No non-internal partitions are reported offline. The Kafka owner is checking the affected leader and followers. The application owner will confirm write errors and reconcile order IDs. Further maintenance is on hold.
+> The active controller sees five of six brokers. Six partitions are under-replicated, including one below minimum ISR. The controller reports no offline topic partitions. The Kafka owner is checking the affected leader and followers. The application owner will confirm write errors and reconcile order IDs. Further maintenance is on hold.
 
 **Knowledge check**
 
@@ -141,8 +142,12 @@ Use these synthetic snapshots. All three controller targets report throughout. R
 
 ## Primary references and validation
 
-The JSON was checked offline for panel layout, data source references and query structure. Live Grafana import, exporter mappings, PromQL execution and quorum commands remain unverified.
+The JSON passed offline layout and data source checks. Promtool evaluated the 12 panel queries and two investigation queries against [synthetic series](observability.test.yml). Live Grafana import, exporter mappings and quorum commands remain unverified.
 
+- [Kafka 4.1.2 · Metadata high watermark](https://github.com/apache/kafka/blob/4.1.2/raft/src/main/java/org/apache/kafka/raft/internals/KafkaRaftMetrics.java)
+- [Kafka 4.1.2 · Leader partition metrics](https://github.com/apache/kafka/blob/4.1.2/core/src/main/scala/kafka/server/ReplicaManager.scala)
+- [Kafka 4.1.2 · Incremental controller metrics](https://github.com/apache/kafka/blob/4.1.2/metadata/src/main/java/org/apache/kafka/controller/metrics/ControllerMetricsChanges.java)
+- [Kafka 4.1.2 · Controller snapshot metrics](https://github.com/apache/kafka/blob/4.1.2/metadata/src/main/java/org/apache/kafka/controller/metrics/ControllerMetadataMetricsPublisher.java)
 - [Kafka 4.1 · Broker, controller and Raft metrics](https://kafka.apache.org/41/operations/monitoring/)
 - [Kafka 4.1 · KRaft metadata quorum operations](https://kafka.apache.org/41/operations/kraft/)
 - [Grafana · Importing dashboards](https://grafana.com/docs/grafana/latest/visualizations/dashboards/build-dashboards/import-dashboards/)

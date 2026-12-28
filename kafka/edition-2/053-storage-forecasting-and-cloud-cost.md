@@ -62,6 +62,8 @@ The gross rate includes new data. The 8 MiB/s estimate is for the lost replica s
 - **Total incoming replica data** = gross rate × unrounded seconds ÷ 1,024 ≈ **4,527.16 GiB**.
 - **Peak provisioned size** = 4,527.16 × 1.10 ÷ 0.75 ≈ 6,640 GiB, rounded up to **6,700 GiB per broker** for identical volumes.
 
+The size above covers the replacement through catch-up only. For each surviving volume add its own new writes during that time and any other simultaneous growth. For example, a survivor starting at 4,300.80 GiB and adding 12 MiB/s for 28,974 seconds reaches about 4,640.34 GiB before overhead. With the same overhead and reserve it needs a 6,900 GiB volume. A uniform 6,700 GiB layout would fail that separate scenario. Verify all volumes before approval.
+
 The replacement receives about 226.36 GiB beyond the original snapshot because writes continue. This traffic estimate excludes protocol overhead, retransmissions and unrelated replication. The source brokers collectively transmit the replica data that the replacement receives. Check both ends of the path.
 
 If the copy rate is at or below the incoming rate, the backlog cannot shrink under this model. With four hours available, the required gross rate is 8 + (4,300.80 × 1,024 ÷ 14,400) ≈ 313.8347 MiB/s, rounded up to **313.84 MiB/s**. That is a mathematical minimum under the assumptions. Provisioning, startup, leader changes and final health checks need separate time.
@@ -122,7 +124,7 @@ For example, Amazon EBS gp3 pricing distinguishes provisioned capacity from addi
 
 **Recommendation.** Hold the baseline design against the four-hour copy objective. Budget for the 6,700 GiB layout provisionally. Test whether a faster replacement can sustain well above the minimum required rate under peak application traffic before revising volume sizes or committing to a higher storage tier.
 
-Use a disposable environment and an approved recovery exercise. Check source read throughput, replacement write throughput, network limits, in-sync replica membership and client tail latency using [Chapter 052](052-broker-cpu-jvm-network-and-disk.md). Record the actual bytes transferred and time until all affected replicas are healthy. A configured throttle is an upper bound. Measure achieved throughput.
+Use a disposable environment and an approved recovery exercise. Check source read throughput, replacement write throughput, network limits, in-sync replica membership and client tail latency using [Chapter 052](052-broker-cpu-jvm-network-and-disk.md). Record the actual bytes transferred and time until all affected replicas are healthy. A configured throttle limits selected replication traffic over quota windows. Short bursts can exceed the configured rate. Measure achieved throughput.
 
 Stop increasing recovery traffic if client limits are breached or additional replicas fall out of sync. Restore the previously approved transfer limits through the change owner, continue monitoring the degraded cluster and escalate if the recovery objective is at risk. Avoid shortening retention or weakening durability to make the estimate fit.
 

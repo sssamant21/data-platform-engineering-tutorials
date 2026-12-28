@@ -2,6 +2,33 @@
 
 [Master contents](MASTER-TOC.md) · [Curriculum design](CURRICULUM.md)
 
+## Detailed review of 051–060 · December 28, 2026
+
+Reviewed from `f2e8e95` on draft PR #55. Detailed coverage now spans **60/120 chapters (50%)**. This review covered 52 timed sections, 38 subordinate headings, three diagrams as source, worked answers, nine Python programs, five CSV files, one JSON Lines trace, a dashboard and Prometheus rules. Earlier results below describe previous revisions.
+
+| Chapter | §1 | §2 | §3 | §4 | §5 | §6 |
+|---|---|---|---|---|---|---|
+| 051 | Same backlog, different drains | Fetch bounds and poll defaults | Six members need 25.71 or 180 s | Change one fetch control | Disable auto-commit, commit 41 explicitly | — |
+| 052 | CPU denominator | Request stages and callback time | Broker 10, 96 to 39 ms | Isolate storage contention | Delivery still needs verification | — |
+| 053 | Replay and copy goals | 6,400 GiB steady | Check survivor growth separately | $5,436 fictional subtotal | Hold baseline, measure throughput | — |
+| 054 | Count vs arrival schedule | Three leaders at 7,500/s | Moderate misses copy, fast misses latency | $144 upgrade untested | Full rebuild required | Safety rubric |
+| 055 | Traffic vs observation | Meter count and rate | Partial coverage, final 6/s | Missing row vs failed scrape | Require independent receipts | — |
+| 056 | Five scrapes vs six active | Leader gauges and offline partition scope | 12 panels and two quorum commands | At minimum vs below at 09:06 | Verify identities before combining totals | — |
+| 057 | Visibility endpoint | Commit 104 vs unfinished 101 | E02 age 100 s | Detect missing pending timestamps | Confirm actual visibility before scoring | — |
+| 058 | Ambiguous outcome | Traceparent and links | 91 s since last observation | Privacy and asynchronous propagation | Version-aware repair | — |
+| 059 | Missing confirmation vs proven miss | 10,800 remaining | Strict paired thresholds | Require both counters and complete pipeline reconciliation | Investigate even after clearance | — |
+| 060 | Three incident decisions | Fast threshold reached after nine slots | Check pool pressure before rollback | Telemetry loss restarts watch | 250 outstanding at ledger clearance | Closure evidence rubric |
+
+### Evidence and limits
+
+- Run `python3 check-capacity-observability.py --promtool` with Python 3.11+, Bash and Promtool 3.5.0 on PATH. Omitting the flag skips Prometheus tooling. The [regression](check-capacity-observability.py) matched nine output examples and checked Bash syntax for 14 blocks. Separate temporary CLI stand-ins checked quorum success, both failure paths and group inspection. All storage command variants matched, including the two expected rejections.
+- Checked 512 assignment cases, 324 capacity combinations, 128 completion patterns, 24 trace orderings, 4,096 nested burn cases and all four windows at every one of 34 incident slots. Faults included inconsistent broker observations, missing evidence, incorrect trace links, stale reconciliation and excessive repairs.
+- The Kafka 4.1 monitoring table describes the offline metric as non-internal. The tagged 4.1.2 snapshot and change handlers count leaderless topic partitions without that exclusion. The panel now avoids a false scope restriction.
+- Promtool parsed and evaluated eight lesson queries and 12 panel queries against [synthetic data](observability.test.yml). Last-bit tolerance covers an extrapolated rate of 1.9999999999999998 versus 2. It does not relax the alert comparisons. Five rule definitions passed validation. All 18 alert expectations across eight [rule scenarios](order-freshness.test.yml) passed. With the fixture’s sample alignment the alert clears at 09:09:30, while the exact ledger clears at 09:10. Final repair is confirmed at 09:12 and closure review starts at 09:17.
+- Edition structure passed across 120 chapters. Reconciled 626 chapter URL occurrences to 297 inventory entries and 176 source review rows to their lessons. This checks inventory consistency without fetching every edition URL. Prior offline suites and 34 orders tests passed.
+
+Live Kafka and Strimzi tests, device sampling, cloud billing and full rebuild measurements, exporter mappings, Grafana import, actual scraping, trace export, destination repair and Alertmanager routing remain unverified. Windows/WSL, independent review, rendered website checks and publication remain open.
+
 ## Detailed review of 041–050 · December 28, 2026
 
 Reviewed from `0ad6e3e` on draft PR #55. Detailed coverage now spans **50/120 chapters (41.7%)**. This batch covers 53 timed sections, 26 subordinate headings, six diagrams, worked answers, configuration fragments, eight Python worksheets, a Bash helper and three CSV fixtures. Diagrams were reviewed as source. Earlier entries describe earlier revisions.

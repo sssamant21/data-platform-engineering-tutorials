@@ -22,12 +22,12 @@ A slow response can originate at several stages. Start with the Kafka 4.1 reques
 |---|---|---|
 | `RequestQueueTimeMs` | Wait before a handler takes the request | Are handlers busy or unable to run? |
 | `LocalTimeMs` | Time processing the request locally at the leader | Did append work, CPU demand or storage latency increase? |
-| `RemoteTimeMs` | For Produce with all acknowledgements, time waiting for followers | Are followers falling behind or experiencing network trouble? |
+| `RemoteTimeMs` | For Produce with all acknowledgements, a delay that can include waiting for followers | Are followers falling behind or experiencing network trouble? |
 | `ResponseQueueTimeMs` | Wait for a network processor to pick up the response | Are network processors busy? |
 | `ResponseSendTimeMs` | Time sending the response | Can the network and client accept data promptly? |
 | `TotalTimeMs` | Overall broker request time | Does broker timing move with the client symptom? |
 
-A producer callback also reflects client queueing, transport and possible retries. Never add stage p99 values to reconstruct a request p99. Different requests can occupy the 99th percentile at different stages. Use the measured total or a correlated trace.
+Kafka 4.1.2 calculates remote time from local completion to response completion after subtracting callback request time. Check `ThrottleTimeMs` and follower progress separately before attributing the entire interval to replication. A producer callback also reflects client queueing, transport and possible retries. Never add stage p99 values to reconstruct a request p99. Different requests can occupy the 99th percentile at different stages. Use the measured total or a correlated trace.
 
 ### Read four resource signals together
 
@@ -144,6 +144,7 @@ Review [producer batching](050-producer-batching-and-compression.md) and [consum
 
 The course uses Kafka 4.1.2. The local reviewer processed the synthetic windows on Linux. Live JMX collection, device sampling, load tests and remediation remain unverified.
 
+- [Kafka 4.1.2 · Request timing](https://github.com/apache/kafka/blob/4.1.2/core/src/main/scala/kafka/network/RequestChannel.scala)
 - [Kafka 4.1 · Broker request metrics and idle fractions](https://kafka.apache.org/41/operations/monitoring/)
 - [Kafka 4.1 · Filesystem caching and persistence](https://kafka.apache.org/41/design/design/)
 - [Linux sysstat · iostat options and device statistics](https://man7.org/linux/man-pages/man1/iostat.1.html)

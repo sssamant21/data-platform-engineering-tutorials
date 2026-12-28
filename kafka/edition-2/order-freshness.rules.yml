@@ -41,6 +41,8 @@ groups:
             or
             (lab:orders_freshness:burn_6h > 6 and lab:orders_freshness:burn_30m > 6)
           )
+          and on (job, instance, cluster, pipeline) lab_orders_due_total{job="order-reconciler"}
+          and on (job, instance, cluster, pipeline) lab_orders_late_total{job="order-reconciler"}
           and on (job, instance, cluster, pipeline) (up{job="order-reconciler"} == 1)
           and on (job, instance, cluster, pipeline)
             (time() - lab_last_reconcile_seconds{job="order-reconciler"} <= 90)

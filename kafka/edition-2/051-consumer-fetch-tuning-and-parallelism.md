@@ -117,9 +117,9 @@ For a controlled fetch comparison, keep six consumers, identical assignments and
 
 ## 5. Protect ordering and verify recovery · 10 minutes
 
-The Java KafkaConsumer is not thread-safe. Keep polling, partition control and commits on the consumer’s owning thread. If processing is delegated, use bounded queues and preserve ordering where required. Pause assigned partitions when their queues fill, continue polling within the interval and resume when capacity returns. Handle revocation so stale worker results cannot advance offsets for partitions the member lost.
+The Java KafkaConsumer is not thread-safe. Keep polling, partition control and commits on the consumer’s owning thread. For the completion-based commit exercise set `enable.auto.commit=false`. Commit explicit per-partition next offsets. A no-argument `commitSync()` can advance to the positions from the last poll while delegated work is still pending. If processing is delegated, use bounded queues and preserve ordering where required. Pause assigned partitions when their queues fill, continue polling within the interval and resume when capacity returns. Handle revocation so stale worker results cannot advance offsets for partitions the member lost.
 
-**Commit exercise.** For one partition, offsets 40 and 42 have completed successfully. Offset 41 is still pending. Assuming all earlier work is complete, the safe next offset to commit is **41**. Committing 43 would skip unfinished work after a restart. When 41 completes, 43 becomes safe. See [polling and offset commits](027-consumer-polling-and-offset-commits.md).
+**Commit exercise.** For one partition, offsets 40 and 42 have completed successfully. Offset 41 is still pending. Assuming all earlier work is complete, the safe next offset to commit is **41**. Committing 43 would skip unfinished work after a restart. After a restart at 41, offset 42 can be processed again. Make that effect idempotent. When 41 completes, 43 becomes safe if 42’s completion is still confirmed. See [polling and offset commits](027-consumer-polling-and-offset-commits.md).
 
 **Rollback.** If the trial increases stale orders, memory pressure or rebalances, stop expanding it. Restore the prior settings through the application rollout, reconcile outstanding IDs and confirm assignments stabilize. Check that completion rate exceeds arrival rate on each backlogged member. Avoid resetting offsets to make the lag graph fall.
 
@@ -141,6 +141,7 @@ The Java KafkaConsumer is not thread-safe. Keep polling, partition control and c
 
 The course uses Kafka 4.1.2. The Linux worksheet was checked against 500 independently simulated assignment cases, eight invalid inputs and two capacity boundaries. Actual fetch performance, rebalances, downstream processing and rollback remain untested.
 
+- [Kafka 4.1.2 · Fetch and poll defaults](https://github.com/apache/kafka/blob/4.1.2/clients/src/main/java/org/apache/kafka/clients/consumer/ConsumerConfig.java)
 - [Kafka 4.1 · Consumer settings and fetch limits](https://kafka.apache.org/41/configuration/consumer-configs/)
 - [Kafka 4.1 · Consumer metrics and lag definitions](https://kafka.apache.org/41/operations/monitoring/)
 - [Kafka 4.1 · KafkaConsumer group management, offsets and concurrency](https://kafka.apache.org/41/javadoc/org/apache/kafka/clients/consumer/KafkaConsumer.html)

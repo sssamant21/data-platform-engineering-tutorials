@@ -78,7 +78,7 @@ s b10 b11 b12
 | b11 at 45 s, RESET? | The count fell from 260 to 5. | Check process start time, MBean recreation and identity changes. |
 | b12 at 60 s, BASE | A value is available again after a gap. | Wait for a second adjacent observation before calculating the worksheet delta. |
 
-At 75 seconds each counter has increased by 30 over 15 seconds. That gives 2 messages/s per broker and **6 messages/s across the three observed counters**. The last interval is complete. At 15 seconds b12 also gained 30, but b11 was unavailable. Reporting a complete cluster total for that earlier interval would be misleading.
+At 75 seconds each counter has increased by 30 over 15 seconds. That gives 2 messages/s per broker and **6 messages/s across the three observed counters**. The last interval has full sample coverage. This is an observed net rate. A broker message count alone cannot establish unique logical orders or destination visibility. At 15 seconds b12 also gained 30, but b11 was unavailable. Reporting a complete cluster total for that earlier interval would be misleading.
 
 The worksheet deliberately compares adjacent slots only. It does not implement Prometheus lookback, staleness, reset adjustment or range extrapolation. A positive difference is a net observed change. Two samples alone cannot rule out a reset between them.
 
@@ -171,7 +171,7 @@ Declare collection restored for this exercise only after every expected target r
 
 ## Primary references and validation
 
-The Linux worksheet was checked against 49 adjacent-slot combinations and 136 invalid input cases. Live JMX export, Strimzi deployment, Prometheus scraping and PromQL execution remain unverified.
+The Linux worksheet was checked against 49 adjacent-slot combinations and 136 invalid input cases. Live JMX export, Strimzi deployment and Prometheus scraping remain unverified. Promtool evaluated the four queries against synthetic series.
 
 - [Apache Kafka 4.1 · Broker MBeans and topic metrics](https://kafka.apache.org/41/operations/monitoring/)
 - [Strimzi 1.0.1 · Enabling Prometheus JMX Exporter](https://strimzi.io/docs/operators/1.0.1/deploying)

@@ -1,0 +1,227 @@
+# Run with promtool test rules order-freshness.test.yml
+rule_files:
+  - order-freshness.rules.yml
+evaluation_interval: 30s
+tests:
+  - name: Chapter 060 sampled counters with six hours of healthy history
+    interval: 30s
+    input_series:
+      - series: 'lab_orders_due_total{job="order-reconciler",instance="r1",cluster="lab",pipeline="orders"}'
+        values: '0+500x740'
+      - series: 'lab_orders_late_total{job="order-reconciler",instance="r1",cluster="lab",pipeline="orders"}'
+        values: '0x720 100+100x9 1000x9'
+      - series: 'up{job="order-reconciler",instance="r1",cluster="lab",pipeline="orders"}'
+        values: '1x740'
+      - series: 'lab_last_reconcile_seconds{job="order-reconciler",instance="r1",cluster="lab",pipeline="orders"}'
+        values: '0+30x740'
+    alert_rule_test:
+      - eval_time: 6h4m
+        alertname: LabOrdersFreshnessBudgetBurn
+        exp_alerts: []
+      - eval_time: 6h4m30s
+        alertname: LabOrdersFreshnessBudgetBurn
+        exp_alerts:
+          - exp_labels:
+              job: order-reconciler
+              instance: r1
+              cluster: lab
+              pipeline: orders
+              severity: page
+            exp_annotations:
+              summary: Order freshness budget burning in lab / orders
+              description: Check deadline counts, oldest pending age, sink retries and recent changes. Reconcile before replay.
+      - eval_time: 6h9m
+        alertname: LabOrdersFreshnessBudgetBurn
+        exp_alerts:
+          - exp_labels:
+              job: order-reconciler
+              instance: r1
+              cluster: lab
+              pipeline: orders
+              severity: page
+            exp_annotations:
+              summary: Order freshness budget burning in lab / orders
+              description: Check deadline counts, oldest pending age, sink retries and recent changes. Reconcile before replay.
+      - eval_time: 6h9m30s
+        alertname: LabOrdersFreshnessBudgetBurn
+        exp_alerts: []
+      - eval_time: 6h10m
+        alertname: LabOrdersFreshnessBudgetBurn
+        exp_alerts: []
+  - name: Sustained path only at seven times budget
+    interval: 30s
+    input_series:
+      - series: 'lab_orders_due_total{job="order-reconciler",instance="r1",cluster="lab",pipeline="orders"}'
+        values: '0+1000x720'
+      - series: 'lab_orders_late_total{job="order-reconciler",instance="r1",cluster="lab",pipeline="orders"}'
+        values: '0+7x720'
+      - series: 'up{job="order-reconciler",instance="r1",cluster="lab",pipeline="orders"}'
+        values: '1x740'
+      - series: 'lab_last_reconcile_seconds{job="order-reconciler",instance="r1",cluster="lab",pipeline="orders"}'
+        values: '0+30x740'
+    alert_rule_test:
+      - eval_time: 6h
+        alertname: LabOrdersFreshnessBudgetBurn
+        exp_alerts:
+          - exp_labels:
+              job: order-reconciler
+              instance: r1
+              cluster: lab
+              pipeline: orders
+              severity: page
+            exp_annotations:
+              summary: Order freshness budget burning in lab / orders
+              description: Check deadline counts, oldest pending age, sink retries and recent changes. Reconcile before replay.
+  - name: No eligible events
+    interval: 30s
+    input_series:
+      - series: 'lab_orders_due_total{job="order-reconciler",instance="r1",cluster="lab",pipeline="orders"}'
+        values: '0x720'
+      - series: 'lab_orders_late_total{job="order-reconciler",instance="r1",cluster="lab",pipeline="orders"}'
+        values: '0x720'
+      - series: 'up{job="order-reconciler",instance="r1",cluster="lab",pipeline="orders"}'
+        values: '1x740'
+      - series: 'lab_last_reconcile_seconds{job="order-reconciler",instance="r1",cluster="lab",pipeline="orders"}'
+        values: '0+30x740'
+    alert_rule_test:
+      - eval_time: 6h
+        alertname: LabOrdersFreshnessBudgetBurn
+        exp_alerts: []
+  - name: No late events
+    interval: 30s
+    input_series:
+      - series: 'lab_orders_due_total{job="order-reconciler",instance="r1",cluster="lab",pipeline="orders"}'
+        values: '0+500x740'
+      - series: 'lab_orders_late_total{job="order-reconciler",instance="r1",cluster="lab",pipeline="orders"}'
+        values: '0x720'
+      - series: 'up{job="order-reconciler",instance="r1",cluster="lab",pipeline="orders"}'
+        values: '1x740'
+      - series: 'lab_last_reconcile_seconds{job="order-reconciler",instance="r1",cluster="lab",pipeline="orders"}'
+        values: '0+30x740'
+    alert_rule_test:
+      - eval_time: 6h
+        alertname: LabOrdersFreshnessBudgetBurn
+        exp_alerts: []
+  - name: Age 90 then 91 then future then fresh
+    interval: 30s
+    input_series:
+      - series: 'lab_orders_due_total{job="order-reconciler",instance="r1",cluster="lab",pipeline="orders"}'
+        values: '0+500x740'
+      - series: 'lab_orders_late_total{job="order-reconciler",instance="r1",cluster="lab",pipeline="orders"}'
+        values: '0+20x720'
+      - series: 'up{job="order-reconciler",instance="r1",cluster="lab",pipeline="orders"}'
+        values: '1x740'
+      - series: 'lab_last_reconcile_seconds{job="order-reconciler",instance="r1",cluster="lab",pipeline="orders"}'
+        values: '0x9 210 239 361 390'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: LabOrdersFreshnessBudgetBurn
+        exp_alerts:
+          - exp_labels:
+              job: order-reconciler
+              instance: r1
+              cluster: lab
+              pipeline: orders
+              severity: page
+            exp_annotations:
+              summary: Order freshness budget burning in lab / orders
+              description: Check deadline counts, oldest pending age, sink retries and recent changes. Reconcile before replay.
+      - eval_time: 5m30s
+        alertname: LabOrdersFreshnessBudgetBurn
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: LabOrdersFreshnessBudgetBurn
+        exp_alerts: []
+      - eval_time: 6m30s
+        alertname: LabOrdersFreshnessBudgetBurn
+        exp_alerts:
+          - exp_labels:
+              job: order-reconciler
+              instance: r1
+              cluster: lab
+              pipeline: orders
+              severity: page
+            exp_annotations:
+              summary: Order freshness budget burning in lab / orders
+              description: Check deadline counts, oldest pending age, sink retries and recent changes. Reconcile before replay.
+  - name: Scrape failure
+    interval: 30s
+    input_series:
+      - series: 'lab_orders_due_total{job="order-reconciler",instance="r1",cluster="lab",pipeline="orders"}'
+        values: '0+500x740'
+      - series: 'lab_orders_late_total{job="order-reconciler",instance="r1",cluster="lab",pipeline="orders"}'
+        values: '0+20x12'
+      - series: 'up{job="order-reconciler",instance="r1",cluster="lab",pipeline="orders"}'
+        values: '1x10 0'
+      - series: 'lab_last_reconcile_seconds{job="order-reconciler",instance="r1",cluster="lab",pipeline="orders"}'
+        values: '0+30x740'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: LabOrdersFreshnessBudgetBurn
+        exp_alerts:
+          - exp_labels:
+              job: order-reconciler
+              instance: r1
+              cluster: lab
+              pipeline: orders
+              severity: page
+            exp_annotations:
+              summary: Order freshness budget burning in lab / orders
+              description: Check deadline counts, oldest pending age, sink retries and recent changes. Reconcile before replay.
+      - eval_time: 5m30s
+        alertname: LabOrdersFreshnessBudgetBurn
+        exp_alerts: []
+  - name: Late counter goes stale with successful scrape
+    interval: 30s
+    input_series:
+      - series: 'lab_orders_due_total{job="order-reconciler",instance="r1",cluster="lab",pipeline="orders"}'
+        values: '0+500x740'
+      - series: 'lab_orders_late_total{job="order-reconciler",instance="r1",cluster="lab",pipeline="orders"}'
+        values: '0+20x10 stale'
+      - series: 'up{job="order-reconciler",instance="r1",cluster="lab",pipeline="orders"}'
+        values: '1x740'
+      - series: 'lab_last_reconcile_seconds{job="order-reconciler",instance="r1",cluster="lab",pipeline="orders"}'
+        values: '0+30x740'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: LabOrdersFreshnessBudgetBurn
+        exp_alerts:
+          - exp_labels:
+              job: order-reconciler
+              instance: r1
+              cluster: lab
+              pipeline: orders
+              severity: page
+            exp_annotations:
+              summary: Order freshness budget burning in lab / orders
+              description: Check deadline counts, oldest pending age, sink retries and recent changes. Reconcile before replay.
+      - eval_time: 5m30s
+        alertname: LabOrdersFreshnessBudgetBurn
+        exp_alerts: []
+  - name: Due counter goes stale with successful scrape
+    interval: 30s
+    input_series:
+      - series: 'lab_orders_due_total{job="order-reconciler",instance="r1",cluster="lab",pipeline="orders"}'
+        values: '0+500x10 stale'
+      - series: 'lab_orders_late_total{job="order-reconciler",instance="r1",cluster="lab",pipeline="orders"}'
+        values: '0+20x12'
+      - series: 'up{job="order-reconciler",instance="r1",cluster="lab",pipeline="orders"}'
+        values: '1x740'
+      - series: 'lab_last_reconcile_seconds{job="order-reconciler",instance="r1",cluster="lab",pipeline="orders"}'
+        values: '0+30x740'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: LabOrdersFreshnessBudgetBurn
+        exp_alerts:
+          - exp_labels:
+              job: order-reconciler
+              instance: r1
+              cluster: lab
+              pipeline: orders
+              severity: page
+            exp_annotations:
+              summary: Order freshness budget burning in lab / orders
+              description: Check deadline counts, oldest pending age, sink retries and recent changes. Reconcile before replay.
+      - eval_time: 5m30s
+        alertname: LabOrdersFreshnessBudgetBurn
+        exp_alerts: []

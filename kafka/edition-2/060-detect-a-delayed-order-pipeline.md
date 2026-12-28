@@ -6,9 +6,9 @@
 
 ## 1. Take the on-call shift · 5 minutes
 
-At 09:00 UTC the first orders begin missing their visibility deadlines. Brokers look healthy. A few minutes later the orders team receives a freshness page. When the alert clears, the incident lead asks whether every missing order has been restored.
+The first missed visibility deadlines occur during the 30 seconds immediately after 09:00 UTC. Brokers look healthy. A few minutes later the orders team receives a freshness page. When the alert clears, the incident lead asks whether every missing order has been restored.
 
-**Your task is to establish three times** — when to page, when the last overdue order becomes visible and when the evidence supports a closure review.
+**Your task is to establish three times** — when to page, when the last overdue order is confirmed visible and when the evidence supports a closure review.
 
 This is a synthetic incident on the Kafka 4.1.2 course architecture. The offline replay evaluates exact counts and sends no notifications. Write a short incident log with UTC times, observations, decisions, owners and unresolved questions. Complete Sections 2 and 3 before checking the replay.
 
@@ -73,7 +73,7 @@ Save [delay-review.py](delay-review.py), [delay-slots.csv](delay-slots.csv) and 
 | up | 1 for successful reconciler scrape, 0 for failed scrape |
 | reconcile_age_s | Age of the last complete reconciliation in seconds |
 
-The fixture assumes repairs apply only to the opening backlog. Outstanding at the end of a slot equals the previous outstanding count plus new misses minus repairs. A positive count keeps the incident open even when the burn alert is inactive.
+The exact replay assumes a complete independent deadline ledger through each slot boundary. A scrape with a ten-second-old reconciliation cannot by itself establish coverage through that boundary. Treat actual firing times as separate measurements. The fixture assumes repairs apply only to the opening backlog. Outstanding at the end of a slot equals the previous outstanding count plus new misses minus repairs. A positive count keeps the incident open even when the burn alert is inactive.
 
 ```bash
 python3 delay-review.py
@@ -112,7 +112,11 @@ The reviewer checks totals. A real audit must also reconcile unique IDs and dest
 
 **First firing.** Five minutes contain 5,000 deadlines, one hour contains 60,000 and six hours contain 360,000. After eight slots the one-hour burn is 800 ÷ 60,000 ÷ 0.001 ≈ 13.33×. At 09:04:30 the one-hour rate reaches 15× and the five-minute rate reaches 180×. The fast pair fires. The six-hour rate peaks at 1,000 ÷ 360,000 ÷ 0.001 ≈ 2.78×, so the sustained pair never fires.
 
+**First action at 09:04:30.** Page the orders responder. Have the search owner confirm downstream headroom and the application owner prepare the known-good pool configuration. Preserve retry state and check ambiguous writes before repair. A broad rewind could apply already visible updates twice.
+
 **Alert clearance.** At 09:09:30 the five-minute window still includes the last 100 misses, a burn of 20×. At 09:10:00 those misses leave the window. The short burn reaches zero while the one-hour burn remains 16.67×. Ten repair intervals have processed 750 of 1,000 misses. **250 orders remain overdue.**
+
+**Compare the sampled result.** Run the [Chapter 059 Promtool tests](order-freshness.test.yml) with time zero representing 03:00 UTC. The first test supplies one counter sample per 30 seconds. The alert is active at 09:04:30 and clears at 09:09:30, one evaluation earlier than the ledger decision. At 09:09:30 the five-minute range excludes the sample at 09:04:30. Its first included sample at 09:05 already includes the last 100 misses. The remaining counter samples are flat, so the rate sees no increase. The ledger still counts the slot ending at 09:05. Use deadline records to report actual impact.
 
 **Application recovery.** Twelve intervals at 75 repairs each remove 900 orders by 09:11. No repair is recorded at 09:11:30. The final 100 are verified at 09:12. Five more minutes of uninterrupted observation lead to review at 09:17. All 1,000 historical misses remain in the 30-day calculation until their deadlines age out.
 
@@ -142,6 +146,7 @@ Pass with **8/10 and no unresolved unsafe action**. Rework any response that tre
 
 Linux checks covered the 34-slot timeline, all four rolling windows, telemetry boundaries and malformed observations. Live Prometheus firing, Alertmanager delivery, Kafka processing and destination recovery remain unverified.
 
+- [Prometheus · Querying basics](https://prometheus.io/docs/prometheus/latest/querying/basics/)
 - [Google SRE Workbook · Multi-window burn rates](https://sre.google/workbook/alerting-on-slos/)
 - [Prometheus · Alert evaluation and pending duration](https://prometheus.io/docs/prometheus/latest/configuration/alerting_rules/)
 - [Prometheus · Rate calculations and extrapolation](https://prometheus.io/docs/prometheus/latest/querying/functions/)

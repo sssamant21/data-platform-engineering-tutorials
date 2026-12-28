@@ -6,7 +6,7 @@
 
 ## 1. Decide when to wake someone · 5 minutes
 
-In [Chapter 057](057-client-lag-and-event-freshness.md), order E02 exceeded its 60-second visibility deadline even though Kafka reported zero committed lag on its partition. In [Chapter 058](058-logs-traces-and-opentelemetry.md), a trace linked the event to a destination timeout.
+In [Chapter 057](057-client-lag-and-event-freshness.md), order E02 lacked confirmation 100 seconds after creation even though Kafka reported zero committed lag on its partition. In [Chapter 058](058-logs-traces-and-opentelemetry.md), a trace linked the event to a destination timeout.
 
 **Does one late order justify an overnight page?** The order still needs reconciliation. The decision to interrupt an on-call engineer also depends on the service objective, how quickly the problem is spreading and what the responder can do.
 
@@ -27,8 +27,10 @@ Use a durable source ledger of accepted logical updates. For this exercise, acce
 
 1. Count a unique update once when its deadline passes. A retry of the same update adds no new eligible event.
 2. Count it as good if reliable destination evidence shows visibility at or before the deadline. A result visible exactly at 60 seconds qualifies.
-3. Count it as late if reliable observations establish that it missed the deadline. A repair at second 98 restores the customer outcome but preserves the original miss.
+3. Count it as late if reliable observations establish that it missed the deadline. A repair 98 seconds after acceptance restores the customer outcome but preserves the original miss.
 4. If source coverage or destination observations are incomplete, flag the interval as unknown. Preserve the affected cohort for reconciliation. Do not silently discard those events or publish a healthy score for that interval.
+
+Chapter 057 starts its clock at creation. For E02, verify the acceptance time and check destination history before scoring a miss here. A timeout and missing confirmation alone leave the result unknown.
 
 A source outage before acceptance needs a separate availability indicator. A deadline-based SLI can also miss an upstream failure that prevents all demand from reaching the ledger. Monitor source demand, heartbeats and oldest unfinished age alongside the budget.
 
@@ -106,16 +108,17 @@ This lab assumes one authoritative reconciler per pipeline, a stable instance an
 |---|---|
 | `lab_orders_due_total` | Counter of unique deadlines evaluated with complete evidence |
 | `lab_orders_late_total` | Counter of misses from the same population, initialized to zero even when no events are late |
-| `lab_last_reconcile_seconds` | Unix timestamp of the last complete reconciliation, refreshed on successful empty checks too |
+| `lab_last_reconcile_seconds` | One pipeline-wide Unix timestamp of the last complete reconciliation across all expected partitions, refreshed on successful empty checks too |
 
 The one-hour calculation uses the rate of late events divided by the rate of eligible events, then divides by 0.001. The example requires a positive denominator. Prometheus estimates counter rates from observed samples and handles resets. Exact ledger counts and extrapolated rates can differ around boundaries. Keep the ledger for reporting and use the rules for timely detection.
 
-The rule requires a successful scrape and a reconciliation timestamp between zero and 90 seconds old. An unhealthy reconciler can therefore suppress the burn alert. **Pair it with independent monitoring of missing targets, stale reconciliation, missing counters and unexpected loss of source traffic.** Review [Chapter 055](055-jmx-prometheus-and-metric-collection.md). A recovering reconciler that publishes a large backlog of counts at once can shift apparent burn into the wrong interval. Rebuild historical impact from deadline timestamps.
+The rule checks that both counters are currently present. A range can still contain usable old samples after a metric disappears. The rule also requires a successful scrape and a reconciliation timestamp between zero and 90 seconds old. An unhealthy reconciler can therefore suppress the burn alert. **Pair it with independent monitoring of missing targets, stale reconciliation, missing counters and unexpected loss of source traffic.** Review [Chapter 055](055-jmx-prometheus-and-metric-collection.md). A recovering reconciler that publishes a large backlog of counts at once can shift apparent burn into the wrong interval. Rebuild historical impact from deadline timestamps.
 
-If Prometheus tools are installed, check the example in an isolated directory before adapting it.
+Save the [synthetic rule tests](order-freshness.test.yml) alongside the rules. Run both checks with Prometheus 3.5.0 tools in that directory before adapting the example.
 
 ```bash
-promtool check rules order-freshness.rules.yml
+promtool check rules order-freshness.rules.yml &&
+promtool test rules order-freshness.test.yml
 ```
 
 Use a test notification receiver for any subsequent evaluation. A `severity: page` label only supplies routing information. Test the receiver and the recovery notification separately. For low-volume pipelines, model the effect of one failure and add an independent liveness check before adopting this policy.
@@ -149,8 +152,9 @@ This example message includes counts from the ledger. The supplied rule emits a 
 
 ## Primary references and validation
 
-Linux checks covered 4,096 synthetic window combinations, three empty or partial traffic cases and six invalid inputs. YAML structure and rule references were checked. Promtool validation, live PromQL evaluation and notification routing remain pending.
+Linux checks covered 4,096 synthetic window combinations, three empty or partial traffic cases and six invalid inputs. Promtool 3.5.0 checked the rules and evaluated synthetic series. Live scrape behavior and notification routing remain pending.
 
+- [Prometheus · Unit testing rules](https://prometheus.io/docs/prometheus/latest/configuration/unit_testing_rules/)
 - [Google SRE Workbook · Implementing SLOs](https://sre.google/workbook/implementing-slos/)
 - [Google SRE Workbook · Multi-window burn-rate alerts](https://sre.google/workbook/alerting-on-slos/)
 - [Prometheus · Alerting rules and the optional pending period](https://prometheus.io/docs/prometheus/latest/configuration/alerting_rules/)

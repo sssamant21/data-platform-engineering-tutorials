@@ -62,7 +62,7 @@ Carry forward the [Chapter 053 forecast](053-storage-forecasting-and-cloud-cost.
 
 **Projected hours** = (4,300.8 × 1,024) ÷ (gross MiB/s − 8) ÷ 3,600.
 
-Calculate the slowest moderate and fast cases. Compare each with the four-hour deadline before rounding. Identify the smallest gross rate that can meet it. A rate limit is an upper bound, so use achieved rates when reviewing real runs.
+Calculate the slowest moderate and fast cases. Compare each with the four-hour deadline before rounding. Identify the smallest gross rate that can meet it. Use achieved rates over representative intervals. A configured quota can allow short bursts and cannot establish sustained copy throughput.
 
 ### B. Run the reviewer
 
@@ -81,7 +81,7 @@ moderate HOLD | T1 copy (4.19 h projected) | T2 copy (4.25 h projected) | T3 cop
 fast HOLD | T2 ack_ms, delivery_ms (3.95 h projected)
 ```
 
-The script checks all 12 trial summaries and lists failed checks. The projected time beside a failure gives context. A time below four hours can appear beside a latency failure. A normal program exit means the review completed. It does not approve the deployment.
+The script checks all 12 trial summaries and lists failed checks. It checks the scheduled total only. Verify the 60-second duration, arrival spacing, skipped sends and generator delay independently. For example, 15,000 events/s for 120 seconds gives the same count and fails the workload requirement. The projected time beside a failure gives context. A time below four hours can appear beside a latency failure. A normal program exit means the review completed. It does not approve the deployment.
 
 **Fault exercise.** In a disposable copy, change only fast trial 2 from 57 to 50 ms for acknowledgement. The receipt failure should remain. Change its receipt value from 216 to 200 ms. The fast sample now meets the numerical checks. Explain why the full rebuild remains unverified. Restore the original data before submitting your recommendation.
 
@@ -112,7 +112,7 @@ With two replicas in sync, both must acknowledge a successful `acks=all` write. 
 
 ### Timing and uncertainty
 
-- **Degraded.** The worst observed acknowledgement and receipt times are 49 and 198 ms. They pass with only 1 and 2 ms of margin. The 42-second maximum drain time meets the recovery target.
+- **Degraded.** The highest reported acknowledgement and receipt p99 values are 49 and 198 ms. They pass with only 1 and 2 ms of margin. The 42-second maximum drain time meets the recovery target.
 - **Moderate.** At 296 MiB/s the net rate is 288 MiB/s. The projected copy takes about 4.25 hours. Even the fastest moderate trial misses four hours.
 - **Fast.** At 318 MiB/s the net rate is 310 MiB/s. The projected copy takes about 3.95 hours. Trial 2 exceeds the acknowledgement target by 7 ms and the receipt target by 16 ms.
 - **Threshold.** The required gross rate is about 313.835 MiB/s. Round up to 314 MiB/s for a whole-number rate. A one-minute sample provides little evidence that this rate can be sustained for hours.
@@ -145,6 +145,7 @@ Pass with **8/10 and no unresolved unsafe action**. Rework any recommendation th
 
 Linux tests covered 486 combinations of latency, drain, ISR and copy rate, plus missing and duplicate trials. The data is fictional. Broker failure, full rebuild, measured service continuity and actual pricing remain unverified.
 
+- [Kafka 4.1.2 · Minimum ISR](https://github.com/apache/kafka/blob/4.1.2/core/src/main/scala/kafka/cluster/Partition.scala)
 - [Kafka 4.1 · Minimum ISR and producer acknowledgements](https://kafka.apache.org/41/configuration/topic-configs/)
 - [Kafka 4.1 · Replication health metrics](https://kafka.apache.org/41/operations/monitoring/)
 - [Kafka 4.1 · Replication throttles and verification](https://kafka.apache.org/41/operations/basic-kafka-operations/)

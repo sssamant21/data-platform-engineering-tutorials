@@ -116,7 +116,7 @@ bin/kafka-consumer-groups.sh \
   --describe --group "${LAB_GROUP:?set lab group}"
 ```
 
-Record the topic, partition, CURRENT-OFFSET, LOG-END-OFFSET and LAG alongside the UTC capture time. Compare each partition with the application’s current position, retry age and destination evidence. If collection times differ substantially, repeat the snapshot before diagnosing an impossible offset ordering.
+The group tool requests the latest offsets separately from the group commits. Its end offset need not match a transactional reader’s last stable offset. Record the topic, partition, CURRENT-OFFSET, LOG-END-OFFSET and LAG alongside the UTC capture time. Compare each partition with the application’s current position, retry age and destination evidence. If collection times differ substantially, repeat the snapshot before diagnosing an impossible offset ordering.
 
 ### Add application measurements
 
@@ -126,7 +126,7 @@ These example gauges are supplied by an application or a reconciler. Standard br
 |---|---|
 | `lab_pending_events` | Explicit count of unresolved events per partition, including zero when verified empty |
 | `lab_oldest_pending_created_seconds` | Unix creation timestamp in seconds of the oldest unresolved event, emitted only while pending |
-| `lab_last_reconcile_seconds` | Unix timestamp of the last successful comparison of source and destination |
+| `lab_partition_last_reconcile_seconds` | Unix timestamp of the last successful comparison for this partition |
 
 For one authoritative reconciler per partition, this PromQL example reports age only where pending work exists.
 
@@ -135,6 +135,16 @@ For one authoritative reconciler per partition, this PromQL example reports age 
 and on (cluster, pipeline, partition)
 (lab_pending_events{pipeline="orders"} > 0)
 ```
+
+To find a missing timestamp for a partition with known pending work, use the same labels in a set difference.
+
+```promql
+(lab_pending_events{pipeline="orders"} > 0)
+unless on (cluster, pipeline, partition)
+lab_oldest_pending_created_seconds{pipeline="orders"}
+```
+
+Compare the per-partition reconciliation timestamps with an independent inventory. Chapter 059 uses a separate pipeline-wide timestamp that advances only after a complete check of every expected partition. Using the newest partition timestamp could conceal a stalled partition.
 
 Prometheus `time()` is the query evaluation time. Use epoch seconds in the real gauges. The CSV uses elapsed seconds for arithmetic practice. Verify that the reconciler is still running and that every positive pending count has a corresponding timestamp. A missing result can indicate either an empty queue or broken instrumentation. Use the [collection checks](055-jmx-prometheus-and-metric-collection.md) before declaring recovery.
 
@@ -146,7 +156,7 @@ Choose the source timestamp deliberately. A Kafka record can carry producer crea
 2. **Identify the gap.** Ask the destination owner to confirm whether E02 was applied. If the outcome is ambiguous, reconcile the event ID and destination version before retrying.
 3. **Recover narrowly.** Use the application’s approved idempotent repair path for a confirmed missing update. Respect ordering for later updates to the same entity. A broad offset reset could repeat successful work for E03 and E04.
 4. **Correct the commit policy.** Track completion per partition. Without another durable recovery mechanism, advance the commit only through the completed prefix. Here 101 would have been the safe next offset before E02 finished. This observation is not an instruction to move the live group backward.
-5. **Verify.** Confirm visibility, reconcile expected and duplicate IDs, check the next processing cycle and retain E02’s original latency breach in the incident record.
+5. **Verify.** Confirm visibility, reconcile expected and duplicate IDs, check the next processing cycle and retain the missed confirmation deadline. Record actual visibility separately if the destination can establish it.
 
 **Example handoff**
 
@@ -168,8 +178,9 @@ Choose the source timestamp deliberately. A Kafka record can carry producer crea
 
 ## Primary references and validation
 
-Linux checks covered 128 completion patterns and 64 malformed, duplicate or incomplete ledger cases. Live group inspection, application instrumentation, PromQL execution and destination repair remain unverified.
+Linux checks covered 128 completion patterns and 64 malformed, duplicate or incomplete ledger cases. Both PromQL examples ran against synthetic data with Promtool. Live group inspection, application instrumentation and destination repair remain unverified.
 
+- [Kafka 4.1.2 · Group offset inspection](https://github.com/apache/kafka/blob/4.1.2/tools/src/main/java/org/apache/kafka/tools/consumer/group/ConsumerGroupCommand.java)
 - [Kafka 4.1 · Consumer position, committed offsets and processing](https://kafka.apache.org/41/javadoc/org/apache/kafka/clients/consumer/KafkaConsumer.html)
 - [Kafka 4.1 · Consumer fetch lag metrics](https://kafka.apache.org/41/operations/monitoring/)
 - [Kafka 4.1 · Consumer group inspection](https://kafka.apache.org/41/operations/basic-kafka-operations/)

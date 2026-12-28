@@ -442,7 +442,7 @@
     },
     {
       "id": 8,
-      "title": "Offline non-internal partitions",
+      "title": "Offline topic partitions",
       "description": "Only the active controller view is selected.",
       "type": "timeseries",
       "datasource": {

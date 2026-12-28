@@ -47,7 +47,7 @@ sequenceDiagram
 3. Make the processing span current while handling the event. Start a child span for the index request. Ensure the correct context follows work handed to another thread and is cleared when the task ends.
 4. Attach trace and span IDs to structured logs emitted in the active context. Check whether the client library already instruments Kafka before adding manual spans or injecting duplicate headers.
 
-A synthetic W3C Trace Context version 00 header for the producer looks like this.
+A synthetic W3C Trace Context version 00 `traceparent` header for the producer looks like this.
 
 ```text
 00-1234567890abcdef1234567890abcdef-1111111111111111-01
@@ -73,6 +73,8 @@ Open [order-trace.jsonl](order-trace.jsonl). JSON Lines stores one JSON object p
 Match the actual identifiers in the file with the shorthand above. Which observation would a search limited to trace A miss? What evidence supports the conclusion that the consumer processed the same Kafka record?
 
 **Worked search.** Begin with the restricted event reference E02. Confirm partition 0 and offset 101 in the producer acknowledgement. Find the processing span whose link references both the producer trace ID and span ID. Switch to trace B, locate the child operation and check the retry observation. All four records match the event reference and Kafka coordinates. A trace-A-only search would miss all three consumer-side observations.
+
+The acknowledgement precedes the processing observation in this fixture. A consumer can see a record before the producer callback runs. Treat this ordering as a fixture assumption when adapting the checker.
 
 The two seconds between producer acknowledgement and processing start are an observed interval. They can include scheduling, client buffering and transport. They do not isolate broker latency. The index request start time is absent, so its exact duration cannot be calculated from the timeout timestamp alone.
 
@@ -127,7 +129,7 @@ A timeout means the caller did not receive a timely result. The destination may 
 1. Ask the search owner to check the applied event ID and destination version. Check for a later update to the same order.
 2. Ask the consumer owner to locate the retry in a durable store and determine whether another worker is already handling it.
 3. If the update is already present, reconcile the retry state and prevent duplicate effects. If it is confirmed missing, use the approved idempotent repair workflow with version checks. If uncertain, keep the case open and avoid concurrent replay.
-4. Confirm customer-visible state and preserve the original freshness breach. Remove only the disposable local fixture copies.
+4. Confirm customer-visible state and preserve the original confirmation gap. A late confirmation alone cannot establish when visibility began. Remove only the disposable local fixture copies.
 
 **Example incident handoff**
 
