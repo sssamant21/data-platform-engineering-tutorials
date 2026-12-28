@@ -16,7 +16,7 @@ def assess(zones, isr, lost, minimum):
     """Assume acks=all, three distinct brokers and no replica catch-up."""
     if (not isinstance(zones, str) or len(zones) != 3 or not set(zones) <= ZONES
             or not isinstance(isr, set) or any(type(i) is not int for i in isr)
-            or not isr <= {0, 1, 2} or lost not in ZONES
+            or not isr <= {0, 1, 2} or type(lost) is not str or lost not in ZONES
             or type(minimum) is not int or not 1 <= minimum <= 3):
         return "UNKNOWN"
     remaining = sum(zones[i] != lost for i in isr)

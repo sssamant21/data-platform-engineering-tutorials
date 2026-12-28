@@ -37,6 +37,8 @@ The checker accepts exactly these fields and types. It rejects extra fields, a c
 Save [topic-policy.py](topic-policy.py) and [orders-candidate.json](orders-candidate.json) together. Use Bash in that directory. The commands run locally without credentials. Never apply the practice manifest.
 
 ```bash
+(
+set -e
 python3 topic-policy.py --test
 if python3 topic-policy.py orders-candidate.json; then
     echo "Unexpected acceptance"
@@ -46,6 +48,7 @@ else
     echo "exit=$rc"
     test "$rc" -eq 1
 fi
+)
 ```
 
 Expected output
@@ -56,11 +59,11 @@ REJECT root.spec.config.retention.ms value
 exit=1
 ```
 
-Exit 0 means the document matches the approval record. Exit 1 identifies a policy mismatch. Exit 2 indicates an input or usage error. The test mode checks the checker itself. A release job must also run the checker on the rendered candidate and stop on any nonzero result. The exercise above deliberately expects a rejection.
+The outer parentheses keep failures inside a subshell. The block returns success only after the self-test and expected rejection. For a candidate file, exit 0 means the document matches the approval record. Exit 1 identifies a policy mismatch. Exit 2 indicates an input or usage error. The test mode checks the checker itself. A release job must also run the checker on the rendered candidate and stop on any nonzero result. The exercise above deliberately expects a rejection.
 
 Read `unique()` and `compare()`. A duplicate JSON key could hide an earlier value if a parser silently keeps only the last occurrence. The checker rejects duplicates while parsing. It compares types before values so that an integer and an equal floating-point number remain distinct.
 
-Create a temporary correction. This command changes only the retention value in memory, runs the same checker on a temporary file and removes that file when the block finishes.
+Create a temporary correction. Use the same strict decoder before making any edits so that duplicate fields cannot disappear during reserialization. This command verifies the one-hour fixture, changes only the retention value in memory, runs the same checker on a temporary file and removes that file when the block finishes.
 
 ```bash
 python3 - <<'PY'
@@ -68,9 +71,17 @@ import json
 import subprocess
 import sys
 from pathlib import Path
+from runpy import run_path
 from tempfile import TemporaryDirectory
 
-candidate = json.loads(Path("orders-candidate.json").read_text(encoding="utf-8"))
+policy = run_path("topic-policy.py")
+raw = Path("orders-candidate.json").read_text(encoding="utf-8")
+candidate = json.loads(raw, object_pairs_hook=policy["unique"],
+                       parse_constant=policy["invalid_constant"])
+if policy["compare"](candidate, policy["APPROVED"]) != "root.spec.config.retention.ms value":
+    raise ValueError("Expected the retention mismatch")
+if candidate["spec"]["config"]["retention.ms"] != 3600000:
+    raise ValueError("Expected the one-hour fixture")
 candidate["spec"]["config"]["retention.ms"] = 48 * 60 * 60 * 1000
 with TemporaryDirectory() as folder:
     path = Path(folder) / "corrected.json"

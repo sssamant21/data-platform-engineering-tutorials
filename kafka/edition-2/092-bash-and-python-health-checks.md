@@ -68,8 +68,8 @@ These four statuses are a local convention. Configure the scheduler explicitly. 
 Read `evaluate()` in [lag-health.py](lag-health.py). Trace C and D before reading the happy path.
 
 1. Check the CSV header, select the requested rows and reject an empty selection. A missing case cannot mean zero lag.
-2. Block any action outside `report`. Check every row against the expected cluster ID `lab-7`. The CSV fixes the group and topic by convention, so this lab cannot detect a wrong group or topic.
-3. Reject malformed rows, elapsed time of five seconds or more and age over 60 seconds. The helper accepts unsigned decimal digits only. An empty commit in I stays unknown.
+2. Block any action outside `report`. Check every row against the expected cluster ID `lab-7`. Require the exact group and topic on every row. Mismatches return UNKNOWN resource.
+3. Reject malformed rows, elapsed time of five seconds or more and age over 60 seconds. The helper accepts only unsigned decimal digits in the nonnegative signed 64-bit range. Mixed age or duration fields within one sample return UNKNOWN timing. An empty commit in I stays unknown.
 4. Compare the sorted partition list with `["0", "1"]`. Two copies of partition 0 would pass a row-count test. Sorting and comparing the entire list detects duplicates, omissions and extras.
 5. Require the committed position to be at or below the reported end. Compute each difference and return REVIEW when the maximum reaches 100.
 
@@ -77,7 +77,7 @@ Read `evaluate()` in [lag-health.py](lag-health.py). Trace C and D before readin
 
 ## 4. Handle a stalled process · 20 minutes
 
-Read [lag-health.sh](lag-health.sh). The wrapper captures standard output in `result`, then saves the exit status in `rc`. It accepts a single line with a matching status prefix. A Python crash can return 1, the same number used for REVIEW. Without the matching REVIEW prefix the wrapper reports UNKNOWN runner. This is a basic consistency check for a trusted evaluator.
+Read [lag-health.sh](lag-health.sh). The wrapper captures standard output in `result`, then saves the exit status in `rc`. It appends a marker inside the command substitution because Bash strips trailing newlines. After checking the final newline and removing the marker, it requires one line with the expected status prefix and, for OK or REVIEW, the three numeric fields. The evaluator owns the arithmetic. A Python crash can return 1, the same number used for REVIEW. Without the matching REVIEW prefix the wrapper reports UNKNOWN runner. This is a basic consistency check for a trusted evaluator.
 
 Two clocks matter here.
 
@@ -95,10 +95,10 @@ python3 test-lag-health.py
 Expected output
 
 ```text
-PASS 10 fixture cases and 8 additional checks
+PASS 10 fixture cases and 14 additional checks
 ```
 
-The suite copies the scripts and CSV into a temporary directory. It checks the exact output and exit code for every original case, then tries an unknown case, the 99 boundary, a duplicate partition, a negative offset, a bad header, an absent file, a mismatched exit status and a stalled process.
+The suite copies the scripts and CSV into a temporary directory. It checks the exact output and exit code for every original case, then tries an unknown case, the 99 boundary, a duplicate partition, a negative offset, wrong group and topic, inconsistent timing, overflow, a bad header, an absent file, an exit mismatch, malformed output, an extra blank line and a stalled process.
 
 In the last test a substitute evaluator prints `OK early`, flushes it and sleeps for 30 seconds. GNU timeout normally returns 124 at the deadline. The wrapper discards the buffered line and returns `UNKNOWN timeout` with status 2. Other unexpected failures, including a forced kill, fall back to UNKNOWN runner. Forwarding the first line immediately could have cleared an alert while the check was still running.
 

@@ -16,7 +16,7 @@ Use one specific design throughout this lesson. The Java consumer runs on EKS ma
 
 A **VPC** is a logically isolated network in AWS. A **subnet** holds a range of addresses in one Availability Zone. A **security group** filters traffic associated with network interfaces. The source security group seen along the client path depends on the EKS networking configuration. Identify the interface that actually carries the pod traffic before requesting a rule.
 
-Kafka uses **bootstrap servers** to discover the cluster. The client learns about other brokers and opens connections as needed. In this example the consumer fetches from the partition leader. A group coordinator handles membership and offset management. The roles can move or share a broker.
+Kafka uses **bootstrap servers** to discover the cluster. A bootstrap list can omit some brokers. The client learns about other brokers and opens connections as needed. In this example the consumer fetches from the partition leader. A group coordinator handles membership and offset management. The roles can move or share a broker.
 
 | Client operation | Example destination | What success establishes |
 |---|---|---|
@@ -47,9 +47,9 @@ A TCP timeout narrows the investigation to reachability and endpoint availabilit
 | Role to client credentials | The Pod Identity Agent is available on the node. The client uses a compatible AWS SDK and obtains the intended temporary credentials. |
 | Client to MSK | The IAM-enabled listener accepts the configured SASL mechanism over TLS. The effective role has access to the intended resources. |
 
-An association alone cannot prove which credentials the application selected. Check for an explicit provider or credentials earlier in the SDK chain. Record the effective role and account from approved runtime diagnostics. Keep tokens, access keys and signed authentication material out of logs and tickets.
+For a private deployment verify that the agent can reach the EKS Auth API and that the node role permits `eks-auth:AssumeRoleForPodIdentity`. For private node subnets, provide the EKS Auth interface endpoint. A working MSK listener cannot supply missing role credentials. An association alone cannot prove which credentials the application selected. Check for an explicit provider or credentials earlier in the SDK chain. Record the effective role and account from approved runtime diagnostics. Keep tokens, access keys and signed authentication material out of logs and tickets.
 
-For a Java client using the AWS MSK IAM authentication library, the following properties select the custom mechanism. The library must be on the classpath. Supply the actual bootstrap list separately through the application's configuration.
+For a Java client using the AWS MSK IAM authentication library, the following properties select the custom mechanism. Include the library and its compatible runtime dependencies on the classpath. For example, a standalone thin JAR can fail to load the callback handler if the AWS SDK credential classes are missing. Resolve the dependency tree or use an appropriate bundled distribution. Supply the actual bootstrap list and key and value deserializers separately through the application’s configuration. These five properties alone are insufficient to start a consumer.
 
 ```properties
 security.protocol=SASL_SSL
@@ -116,6 +116,7 @@ You receive two more observations. Broker 2 is the new leader of partition 4. Fr
 
 ### Primary references
 
+- [EKS Pod Identity Agent setup](https://docs.aws.amazon.com/eks/latest/userguide/pod-id-agent-setup.html)
 - [Amazon MSK — Private client connectivity](https://docs.aws.amazon.com/msk/latest/developerguide/client-access.html) · [Listener ports](https://docs.aws.amazon.com/msk/latest/developerguide/port-info.html) · [Bootstrap response fields](https://docs.aws.amazon.com/msk/latest/developerguide/get-bootstrap-cli.html)
 - [Amazon VPC — Network ACLs and security groups](https://docs.aws.amazon.com/vpc/latest/userguide/vpc-network-acls.html)
 - [Amazon EKS — Pod Identity associations](https://docs.aws.amazon.com/eks/latest/userguide/pod-identities.html) · [SDK credential selection](https://docs.aws.amazon.com/eks/latest/userguide/pod-id-minimum-sdk.html)

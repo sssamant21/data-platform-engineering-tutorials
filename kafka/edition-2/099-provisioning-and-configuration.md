@@ -33,7 +33,7 @@ aws kafka list-kafka-versions --region us-east-1 \
   --query 'KafkaVersions[?Status==`"ACTIVE"`].Version' --output json
 ```
 
-Use the result as a shortlist. Check AWS version support dates, the intended broker type, required features, client libraries, connectors, monitoring agents and custom configuration compatibility. Test the selected combination. Record the approved version in the provisioning request and schedule a review before support ends. Leave the decision open if you lack that evidence.
+Use the result as a shortlist. Keep automatic pagination enabled. An empty array supplies no approved version. A failed command is a collection error. Neither result justifies choosing a version from memory. Check AWS version support dates, the intended broker type, required features, client libraries, connectors, monitoring agents and custom configuration compatibility. Test the selected combination. Record the approved version in the provisioning request and schedule a review before support ends. Leave the decision open if you lack that evidence.
 
 For this three-zone design, choose one eligible subnet per zone and plan one broker per zone. Check free subnet addresses, account quotas, client routes and security groups. Confirm the actual broker locations after creation. Validate private DNS and the IAM bootstrap path from the EKS workload.
 
@@ -55,7 +55,7 @@ For this exercise reserve 40 GiB per broker for other data and overhead, then re
 | Shortfall against the target, 461.875 − 420 | 41.875 GiB |
 | Minimum whole GiB per broker, round 461.875 ÷ 0.70 upward | 660 GiB |
 
-The shortfall measures how much the plan exceeds the chosen utilization target. A 600 GiB disk would still have physical free space. To retain the reserve, increase the provisioned size by at least 60 GiB per broker under these assumptions.
+The shortfall measures how much the plan exceeds the chosen utilization target. A 600 GiB disk would still have physical free space. At 660 GiB the allowable footprint is 462 GiB, leaving only 0.125 GiB inside the target. That is a mathematical minimum for a new request. For an existing cluster separately check storage update restrictions and the time needed for expansion.
 
 Download [msk-storage.py](msk-storage.py) and run it from its directory.
 
@@ -73,7 +73,7 @@ revised: payload=421.875 minimum=660 margin=+28.125 FITS
 longer: payload=527.344 minimum=811 margin=-77.344 HOLD
 ```
 
-The script accepts whole KiB/s, hours and GiB. For example, 2.5 MiB/s equals 2,560 KiB/s. It uses exact fractions for decisions and rounds only the displayed values. **FITS** covers the storage model alone. The model assumes three brokers with replication factor three. Revisit the placement calculation if either changes.
+The script accepts whole KiB/s, hours and GiB. For example, 2.5 MiB/s equals 2,560 KiB/s. It uses exact fractions for decisions and rounds only the displayed values. **FITS** covers the storage model alone. The calculator does not enforce MSK service limits or regional availability. The model assumes three brokers with replication factor three. Revisit the placement calculation if either changes.
 
 **Challenge.** The recovery owner needs 48 hours of history plus 12 hours of additional margin for delayed recovery. At 2.5 MiB/s the 60-hour scenario needs at least 811 GiB per broker. In a scratch copy, change only the final scenario's volume from 700 to 810 and then 811. Predict which value passes. Check that 810 still falls short and 811 passes.
 

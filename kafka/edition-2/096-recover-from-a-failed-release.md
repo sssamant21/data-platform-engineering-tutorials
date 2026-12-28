@@ -27,7 +27,7 @@ Open [release-recovery.py](release-recovery.py) and inspect `rehearse()`. The la
 
 The script runs `git revert --no-edit` with the faulty commit ID. It compares the restored manifest with the baseline, verifies that only the manifest changed in the revert, checks that the handoff is intact and confirms a clean working tree.
 
-In a shared environment, inspect the original diff and all intervening changes. Prepare a reviewed correction on the delivery branch through the authorized incident process. If another change touched the same setting, resolve the intended value with its owner before proceeding. Re-run the policy and capacity checks. With automated sync enabled, Argo CD restricts application rollback. A reviewed Git correction gives the controller an explicit desired revision.
+In a shared environment, inspect the original diff and all intervening changes. Prepare a reviewed correction on the delivery branch through the authorized incident process. If another change touched the same setting, resolve the intended value with its owner before proceeding. Re-run the policy and capacity checks. Argo CD does not permit application rollback while automated sync is enabled. A reviewed Git correction gives the controller an explicit desired revision.
 
 ## 3. Prove that the change reached the service · 15 minutes
 
@@ -39,10 +39,10 @@ In a shared environment, inspect the original diff and all intervening changes. 
 | Strimzi | Observed generation equals current generation and Ready is true | Inspect conditions and operator events |
 | Kafka | Effective retention is 172,800,000 ms on the intended topic | Check the effective config source and operator logs |
 | Service | Three consecutive test orders reach the expected sink within the agreed objective | Trace the first failed order and keep the incident open |
-| Replay | All twelve beginning offsets are known and each required start is available for investigation | Escalate unavailable ranges and verify an independent recovery source |
+| Replay | All twelve ranges include the requested position under the replay reader’s isolation level | Escalate unavailable ranges and verify an independent recovery source |
 | Business data | Source and sink IDs and multiplicities agree for the sample | Reconcile missing and duplicate records |
 
-The three probes are a local exercise rule. During a real recovery, select an observation window that covers normal load and check error rates, latency, lag, replica health and storage headroom. Track current service health and historical recovery separately.
+This drill expects historical input on each partition. Require `beginning ≤ 1000 < end`, where the end is exclusive. With read_committed, an open transaction may hold the visible end back. If it is at or below 1,000, hold and inspect the cutoff and transaction state. Even a position inside the range can be a gap. Read and reconcile the actual records before claiming recovery. The three probes are a local exercise rule. During a real recovery, select an observation window that covers normal load and check error rates, latency, lag, replica health and storage headroom. Track current service health and historical recovery separately.
 
 ## 4. Run the recovery drill · 20 minutes
 
@@ -69,9 +69,10 @@ H HOLD incomplete evidence
 I ESCALATE p4 [1000,1250)
 J HOLD reconciliation
 K PASS sampled recovery
+L HOLD replay end
 ```
 
-The Git operations are real. The cluster observations are simulated. A through K are independent scenarios, each starting from the same baseline. The first failed check determines the printed result. A successful script exit means the scenarios behaved as expected.
+The Git operations are real. The cluster observations are simulated. A through L are independent scenarios, each starting from the same baseline. The first failed check determines the printed result. Check every partition independently during an incident. A service failure must not delay investigation of a confirmed history gap. A successful script exit means the scenarios behaved as expected.
 
 ### Interpret the evidence
 
@@ -81,6 +82,7 @@ The Git operations are real. The cluster observations are simulated. A through K
 - **I** shows a healthy current service with an unavailable replay range. Partition 4 begins at 1,250. The requested positions from 1,000 through 1,249 are below that boundary. The difference is 250 offset positions. It does not establish how many business orders are missing.
 - **J** has three sink records, the same count as the source. Order 1 occurs twice and order 2 is missing. Comparing counts per ID catches both errors.
 - **K** places the earliest offset exactly at 1,000 on partition 4. The boundary check and three sample IDs pass. This cannot prove completeness across the full recovery window.
+- **L** has an exclusive end of 1,000 on partition 4. The required historical position is outside the visible interval.
 
 **Challenge.** In a scratch copy, change the start in K from 1,000 to 1,001. Predict the result before running it. The test should raise an assertion because the old expectation still says PASS. Update only K's expected result to `ESCALATE p4 [1000,1001)` and rerun. Explain why even this small gap requires investigation.
 

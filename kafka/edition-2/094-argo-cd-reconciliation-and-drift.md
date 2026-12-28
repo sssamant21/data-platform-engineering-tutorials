@@ -37,7 +37,7 @@ In this exercise `r6` and `r12` are short labels for two Git revisions. In an ac
    replicas: 3
 ```
 
-The following is a **live observation** at 09:04 using the Strimzi 1.4.0 resource format. The lab's Kafka cluster resource is named `lab-7`. The topic name defaults to the resource name here. Keep the server-generated generation and status out of the desired Git manifest.
+The following **simulated live resource** represents 09:04 using the Strimzi 1.4.0 resource format. The lab's Kafka cluster resource is named `lab-7`. The topic name defaults to the resource name here. This standalone example uses a later schema reference than the Chapter 015 installation. Verify the installed CRD and operator support before adapting it. Keep the server-generated generation and status out of the desired Git manifest.
 
 ```yaml
 apiVersion: kafka.strimzi.io/v1
@@ -61,7 +61,7 @@ status:
 Read the evidence in order.
 
 1. Confirm that Argo CD compared the approved revision with the intended destination. Inspect the rendered partition count and live field even when the summary is green. Review configured diff exclusions if they disagree.
-2. Compare `metadata.generation` with `status.observedGeneration` on the same resource. Generation 8 contains the new request. The operator has reported only generation 7. **The Ready condition cannot confirm generation 8.**
+2. Compare `metadata.generation` with `status.observedGeneration` on the same resource. Record its Kubernetes UID across samples. Recreating a resource with the same name can restart generation numbering. Generation 8 contains the new request. The operator has reported only generation 7. **The Ready condition cannot confirm generation 8.**
 3. Resample within the agreed rollout window. If the gap persists, check the cluster label, watched namespace, any reconciliation pause, operator availability and logs. When the generations match, inspect the current conditions and any reason or message. An observed request can still fail.
 4. Independently describe the intended Kafka topic. Check the cluster identity, topic name, partition count, leaders and in-sync replicas. A cluster resource name alone cannot authenticate a broker endpoint. If observations conflict, collect fresh time-aligned evidence before assigning a cause.
 5. Check that an approved synthetic order reached the expected downstream view within the service objective. Use a unique test ID and a disposable environment. The exercise supplies this result without producing data.
@@ -120,6 +120,7 @@ Increasing the count can also change the partition selected for future records u
 
 ### Primary references
 
+- [Strimzi 1.4.0 KafkaTopic CRD](https://github.com/strimzi/strimzi-kafka-operator/blob/1.4.0/install/cluster-operator/043-Crd-kafkatopic.yaml)
 - [Argo CD — Target state, sync status and health](https://argo-cd.readthedocs.io/en/stable/core_concepts/)
 - [Argo CD — Automated sync and self-healing](https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/)
 - [Strimzi — Managing Kafka topics and checking reconciliation](https://strimzi.io/docs/operators/latest/deploying.html)

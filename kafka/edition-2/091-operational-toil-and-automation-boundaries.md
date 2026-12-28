@@ -32,7 +32,7 @@ If reviewing each generated report takes one minute and maintaining the check ta
 
 An **automation boundary** states what the program can observe, what it may do and exactly when it must stop. Start with one ordinary Kafka consumer group, `orders-dashboard`, reading topic `orders` on the fictional cluster `lab-7`. The approved inventory lists partitions 0 and 1.
 
-In Kafka's consumer group description, `CURRENT-OFFSET` is the group's committed next position and `LOG-END-OFFSET` is the end position reported for that partition. For this exercise subtract the first from the second. A committed position of 810 and an end of 1,000 give a lag of 190 offset positions. Gaps can exist in a log. This difference alone cannot tell you the number of missing business orders, their age or whether the sink is correct.
+In Kafka's consumer group description, `CURRENT-OFFSET` is the group's committed next position and `LOG-END-OFFSET` is the end position reported for that partition. For this exercise subtract the first from the second. A committed position of 810 and an end of 1,000 give a lag of 190 offset positions. An expired commit can remain numerically below the end even when its record is no longer retained. Check the earliest readable position separately before planning replay. Gaps can exist in a log. This difference alone cannot tell you the number of missing business orders, their age or whether the sink is correct.
 
 Use these **local practice rules**. The timing and lag limits are examples you would calibrate against service objectives, normal traffic and commit frequency.
 
@@ -40,7 +40,7 @@ Use these **local practice rules**. The timing and lag limits are examples you w
 |---|---|---|
 | 1 | Is the requested action exactly `report`? | Otherwise return BLOCKED before contacting Kafka. |
 | 2 | Do the observed cluster ID, group and topic match the approved inventory? | Any mismatch or unknown identity gives UNKNOWN. Stop before collecting further data. |
-| 3 | Did collection finish in under 5 seconds with a sample age from 0 through 60 seconds? | Timeout, stale data, negative age or a collection error gives UNKNOWN. |
+| 3 | Did collection finish in under 5 seconds with a sample age of 0 through 60 seconds and identical timing fields across rows? | Timeout, stale data, negative age or a collection error gives UNKNOWN. |
 | 4 | Is each expected partition present exactly once, with no extras and integer offsets satisfying 0 ≤ current ≤ end? | Otherwise return UNKNOWN. Never fill a missing commit with zero. |
 | 5 | Is the largest individual partition lag at least 100? | If yes, return REVIEW with the affected partitions. Otherwise return OK. |
 
@@ -50,7 +50,7 @@ Enforce the boundary twice. Restrict the program to reporting, and give its iden
 
 ## 4. Run a paper incident drill · 20 minutes
 
-Open [lag-review-cases.csv](lag-review-cases.csv) in a spreadsheet or text editor. Each letter represents one independent request. The group and topic are fixed to the approved values. Times are whole seconds. Rows supplied for a blocked request are synthetic and must be ignored.
+Open [lag-review-cases.csv](lag-review-cases.csv) in a spreadsheet or text editor. Each letter represents one independent request. Check the group and topic columns on every row against the independent inventory. The supplied rows match both. Times are whole seconds. Rows supplied for a blocked request are synthetic and must be ignored.
 
 1. Cover the answer key. Group rows by case and apply the checks in order.
 2. For valid reports, calculate lag separately for each partition. Record the maximum and decision. Leave the maximum blank for rejected or incomplete requests.

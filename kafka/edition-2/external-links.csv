@@ -304,3 +304,6 @@
 "080","1","https://github.com/apache/kafka/blob/4.1.2/connect/runtime/src/main/java/org/apache/kafka/connect/runtime/AbstractWorkerSourceTask.java","","GitHub blob","9a74d81770fa7872fef7f488a281f03d33a54f5b"
 "083","1","https://www.postgresql.org/docs/17/protocol-replication.html","","Web page","PostgreSQL 17 streaming replication protocol"
 "085","1","https://json-schema.org/understanding-json-schema/reference/numeric","","Web page","JSON Schema - Numeric types"
+"094","1","https://github.com/strimzi/strimzi-kafka-operator/blob/1.4.0/install/cluster-operator/043-Crd-kafkatopic.yaml","","GitHub blob","f239899977215306017af3fbf6f73ce4c52db813"
+"097","1","https://docs.aws.amazon.com/eks/latest/userguide/managed-node-groups.html","","Web page","Amazon EKS managed node groups"
+"098","1","https://docs.aws.amazon.com/eks/latest/userguide/pod-id-agent-setup.html","","Web page","EKS Pod Identity Agent setup"

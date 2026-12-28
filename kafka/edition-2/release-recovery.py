@@ -52,22 +52,38 @@ def rehearse():
 
 
 def decision(revision, sample):
-    if (sample["revision"] != revision or sample["sync"] != "Synced"
+    if not isinstance(sample, dict) or not {"revision", "sync", "live_ms", "generation",
+            "observed", "ready", "effective_ms", "probes", "earliest", "ends", "sink"} <= sample.keys():
+        return "HOLD incomplete evidence"
+    if (not isinstance(revision, str) or not revision.strip() or type(sample["live_ms"]) is not int
+            or sample["revision"] != revision or sample["sync"] != "Synced"
             or sample["live_ms"] != HOURS_48):
         return "HOLD desired state"
-    if sample["observed"] != sample["generation"] or sample["ready"] != "True":
+    if (type(sample["generation"]) is not int or sample["generation"] < 1
+            or type(sample["observed"]) is not int or sample["observed"] != sample["generation"]
+            or sample["ready"] != "True"):
         return "HOLD operator"
-    if sample["effective_ms"] != HOURS_48:
+    if type(sample["effective_ms"]) is not int or sample["effective_ms"] != HOURS_48:
         return "HOLD Kafka"
-    if sample["probes"] != [True, True, True]:
+    probes = sample["probes"]
+    if not isinstance(probes, list) or len(probes) != 3 or not all(p is True for p in probes):
         return "HOLD service"
     starts = sample["earliest"]
-    if set(starts) != set(range(12)) or any(type(x) is not int or x < 0
-                                             for x in starts.values()):
+    ends = sample["ends"]
+    for offsets in (starts, ends):
+        if (not isinstance(offsets, dict) or set(offsets) != set(range(12))
+                or any(type(k) is not int or type(v) is not int or not 0 <= v < 2**63
+                       for k, v in offsets.items())):
+            return "HOLD incomplete evidence"
+    if any(starts[p] > ends[p] for p in starts):
         return "HOLD incomplete evidence"
     for partition, first in sorted(starts.items()):
         if first > 1000:
             return f"ESCALATE p{partition} [1000,{first})"
+    if any(end <= 1000 for end in ends.values()):
+        return "HOLD replay end"
+    if not isinstance(sample["sink"], list) or not all(isinstance(x, str) for x in sample["sink"]):
+        return "HOLD incomplete evidence"
     expected = [f"order-{i}" for i in range(1, 4)]
     if Counter(sample["sink"]) != Counter(expected):
         return "HOLD reconciliation"
@@ -80,7 +96,7 @@ if __name__ == "__main__":
     starts = dict.fromkeys(range(12), 900)
     base = dict(revision=revision, sync="Synced", live_ms=HOURS_48,
                 generation=11, observed=11, ready="True", effective_ms=HOURS_48,
-                probes=[True, True, True], earliest=starts,
+                probes=[True, True, True], earliest=starts, ends=dict.fromkeys(range(12), 1500),
                 sink=["order-1", "order-2", "order-3"])
     cases = [
         ({"revision": "old"}, "HOLD desired state"),
@@ -94,8 +110,9 @@ if __name__ == "__main__":
         ({"earliest": starts | {4: 1250}}, "ESCALATE p4 [1000,1250)"),
         ({"sink": ["order-1", "order-1", "order-3"]}, "HOLD reconciliation"),
         ({"earliest": starts | {4: 1000}}, "PASS sampled recovery"),
+        ({"ends": base["ends"] | {4: 1000}}, "HOLD replay end"),
     ]
-    for label, (changes, expected) in zip("ABCDEFGHIJK", cases, strict=True):
+    for label, (changes, expected) in zip("ABCDEFGHIJKL", cases, strict=True):
         actual = decision(revision, base | changes)
         if actual != expected:
             raise AssertionError((label, expected, actual))

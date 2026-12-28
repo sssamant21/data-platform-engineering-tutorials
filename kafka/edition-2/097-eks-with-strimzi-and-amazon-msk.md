@@ -44,9 +44,9 @@ In either model, hold additional customer-initiated disruptions while redundancy
 
 An Availability Zone is a failure domain within an AWS Region. The lab calls three zones A, B and C. For partition 4, three distinct brokers hold replicas. **Replication factor** counts assigned copies. The **in-sync replica set (ISR)** tracks replicas that are sufficiently caught up, including the leader.
 
-Assume ordinary replication with producer `acks=all` and `min.insync.replicas=2` unless stated otherwise. All current in-sync replicas must acknowledge the write. The minimum controls how small the ISR may become while still allowing that acknowledgment policy to succeed.
+Assume stable replica assignments, no eligible leader replicas (ELR) feature and producer `acks=all` and `min.insync.replicas=2` unless stated otherwise. All current in-sync replicas must acknowledge the write. The minimum controls how small the ISR may become while still allowing that acknowledgment policy to succeed.
 
-Suppose brokers 0, 1 and 2 are in zones A, B and C respectively. All three start in sync. Losing A leaves brokers 1 and 2. After leader election and ISR adjustment, two surviving in-sync replicas meet the minimum. If broker 2 had already fallen behind, only broker 1 would remain in sync. That changes the outcome even though the replication factor stays at three.
+Suppose brokers 0, 1 and 2 are in zones A, B and C respectively. All three start in sync. Losing A leaves brokers 1 and 2. After leader election and ISR adjustment, two surviving in-sync replicas meet the minimum. If broker 2 had already fallen far enough behind to leave the ISR, only broker 1 would remain in sync. That changes the outcome even though the replication factor stays at three.
 
 Predict the result for each row before running the exercise. In the placement column, letters correspond to brokers 0, 1 and 2 in order. AAB is a deliberately poor placement example used to explain the risk. These examples do not describe a particular MSK cluster.
 
@@ -75,7 +75,7 @@ strict BELOW_MIN
 missing UNKNOWN
 ```
 
-The script checks two layouts, eight possible ISR subsets, three unavailable zones and three minimum values. It also tests six invalid inputs. A missing observation yields UNKNOWN. A known empty surviving set yields NO_ISR.
+The lagging case means broker 2 is already outside the ISR. A small fetch delay alone does not establish exclusion. The script checks two layouts, eight possible ISR subsets, three unavailable zones and three minimum values. It also tests six invalid inputs. A missing observation yields UNKNOWN. A known empty surviving set yields NO_ISR.
 
 **Challenge.** Change only the lost zone in the lagging scenario from A to C. Broker 2 was already outside the ISR. Both in-sync brokers survive, so the threshold is met. There is still no margin for another in-sync broker to fall behind.
 
@@ -93,6 +93,7 @@ A team with a staffed Kafka and Kubernetes rotation and a verified need for brok
 
 ### Primary references
 
+- [Amazon EKS managed node groups](https://docs.aws.amazon.com/eks/latest/userguide/managed-node-groups.html)
 - [AWS — Amazon EKS reliability and shared responsibilities](https://docs.aws.amazon.com/eks/latest/best-practices/reliability.html)
 - [Strimzi — Deploying and managing Kafka on Kubernetes](https://strimzi.io/docs/operators/latest/deploying.html)
 - [AWS — Amazon MSK architecture and broker recovery](https://docs.aws.amazon.com/msk/latest/developerguide/what-is-msk.html)

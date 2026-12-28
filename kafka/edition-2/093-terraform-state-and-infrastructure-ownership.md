@@ -72,7 +72,7 @@ Decision: HOLD
 
 The first line means the review logic passed its tests. The last line is the decision on the fictional request. The script exits successfully when the exercise runs as expected, including when the decision is HOLD. Do not use its process exit code as a deployment gate.
 
-Read `CHANGES` and `INVENTORY` separately. The first contains reduced examples of plan entries. The second supplies evidence that the plan alone cannot provide. The exercise requires one entry for every object in its small, fixed inventory. A real inventory needs a defined scope and current, independent evidence.
+Read `CHANGES` and `INVENTORY` separately. The first contains reduced examples of plan entries. The second supplies evidence that the plan alone cannot provide. In a real JSON plan, inspect `previous_address` for moves and check for deposed objects before matching addresses. An object can have a move even if its infrastructure action is no-op. This reduced model holds repeated addresses for investigation. The exercise requires one entry for every object in its small, fixed inventory. A real inventory needs a defined scope and current, independent evidence.
 
 Try the following in a scratch copy. Restore the original before each experiment and edit only the indicated fixture, leaving the tests in place.
 

@@ -23,7 +23,7 @@ A **dimension** identifies which resource a metric describes. A **statistic** su
 | Is replication healthy? | `UnderReplicatedPartitions`, `OfflinePartitionsCount` | Investigate nonzero readings and missing telemetry before adding disruption. |
 | Is the dashboard falling behind? | `SumOffsetLag` | Select cluster, consumer group and topic. Compare the dashboard and replay groups separately. |
 
-Use one dimension set per calculation. Combining broker totals with their topic breakdowns counts the same traffic twice. Client byte rates and replication traffic are separate measurements. To convert bytes per second to MiB/s, divide by 1,048,576. To estimate a volume, multiply each average rate by its duration and add the resulting bytes.
+Use the cluster name and broker ID for CPU, data-log disk use and under-replicated partitions. Query `OfflinePartitionsCount` once at cluster scope. Require every expected broker in the same period before computing the mean. Use one dimension set per calculation. Combining broker totals with their topic breakdowns counts the same traffic twice. Client byte rates and replication traffic are separate measurements. To convert bytes per second to MiB/s, divide by 1,048,576. To estimate a volume, multiply each average rate by its duration and add the resulting bytes.
 
 A missing lag point is unknown. MSK emits consumer lag only for groups in `STABLE` or `EMPTY` state. Even then, check for a committed offset and inspect the exact group name. A colon can prevent emission, and CloudWatch drops lag metrics for non-ASCII group names. Verify that the expected series exists before drawing a conclusion. Offset lag alone does not tell you how old the dashboard data is.
 
@@ -58,13 +58,14 @@ python3 msk-spend.py
 Expected output
 
 ```text
-PASS 7 results and 8 invalid inputs
+PASS 8 results and 10 invalid inputs
 before: in=2.5 out=2.5 mean=33.7% busiest=1 cpu=36%
 during: in=2.5 out=6.5 mean=47.3% busiest=2 cpu=74%
 current: USD 642.00
 larger: USD 966.00
 more: USD 1284.00
 storage: USD 672.00
+halfway: USD 657.00
 ```
 
 The script uses fictional USD rates to isolate the cost drivers. Assume a 30-day month with 720 hours, constant capacity, $0.20 per current broker-hour, $0.35 per larger broker-hour and $0.10 per provisioned GB-month. The storage input here is a billing quantity. Reconcile the quote's units with Chapter 099's GiB sizing before using real prices.
@@ -78,7 +79,7 @@ The script uses fictional USD rates to isolate the cost drivers. Assume a 30-day
 
 For the current option, multiply 3 × 720 × $0.20 for compute and 3 × 700 × $0.10 for storage. If a Standard cluster's provisioned storage changes mid-month, weight the quantities by hours in effect. Use total provisioned GB-hours divided by total hours in that month. Do not substitute the observed disk utilization percentage into the storage bill.
 
-**Challenge.** Increase each of three brokers from 700 to 800 billing GB exactly halfway through the month. The average is 750 GB per broker. Storage becomes $225, so the subtotal is $657. A full month at 800 GB costs $672.
+**Challenge.** Increase each of three brokers from 700 to 800 billing GB exactly halfway through the month. The worksheet’s `monthly_cost` takes (hours, billing GB per broker) pairs and requires coverage of the entire month. For the example use `[(360, 700), (360, 800)]`. The average is 750 GB per broker. Storage becomes $225, so the subtotal is $657. A full month at 800 GB costs $672.
 
 These subtotals exclude additional provisioned throughput, applicable data transfer, telemetry, logs, client compute and other services. For an actual forecast, use the Region's current rates, expected traffic paths, account discounts and the real billing period. A rise in outbound bytes can affect transfer charges depending on the route. The byte metric alone cannot determine the bill.
 
@@ -91,7 +92,7 @@ These subtotals exclude additional provisioned throughput, applicable data trans
 | CPU remains elevated across brokers | Benchmark a larger broker or additional brokers | Test the workload during maintenance and account for redistribution |
 | Disk usage trends toward the reserve | Review retention obligations, growth and storage expansion | Capacity arrives before exhaustion and fits the budget |
 
-For this three-zone cluster, six brokers is a possible expansion target. Verify how partitions will be redistributed and inspect actual placement afterward. One hot partition still has one leader at a time. Storage auto scaling expands disk capacity subject to its policy and timing limits. It does not add broker CPU. Leave enough space for growth between scaling actions.
+For this three-zone cluster, six brokers is a possible expansion target. The target is the new total and must be a multiple of the zone count. Plan reassignment of existing partitions and budget for the extra replication load. Check actual placement afterward. Adding brokers alone cannot establish that the hot leader moved. One hot partition still has one leader at a time. Storage auto scaling expands disk capacity subject to its policy and timing limits. It does not add broker CPU. AWS limits automatic storage scaling to one action per six hours. Budget space for peak growth and completion delays across that interval. Storage does not shrink again when utilization falls.
 
 **Decision record.** Keep the three-broker configuration for the next controlled test. The replay owner will cap historical fetch traffic and measure completion time. The platform team will compare per-broker CPU, client throughput, replica health and dashboard freshness. If both workloads cannot meet their objectives together, benchmark the larger and wider configurations before committing extra spend.
 

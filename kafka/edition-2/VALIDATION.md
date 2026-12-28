@@ -2,6 +2,33 @@
 
 [Master contents](MASTER-TOC.md) · [Curriculum design](CURRICULUM.md)
 
+## Detailed review of 091–100 · December 28, 2026
+
+Reviewed from `651b622` on draft PR #55. Detailed coverage now spans **100/120 chapters (83.3%)**. Reviewed 50 timed sections, four teaching subsections, 13 Bash blocks, 12 text blocks, an HCL move, a manifest diff, YAML and JSON examples, Java client properties, nine Python worksheets, the lag wrapper and test suite, and the CSV and JSON fixtures. Earlier entries below describe previous revisions.
+
+| Chapter | §1 | §2 | §3 | §4 | §5 |
+|---|---|---|---|---|---|
+| 091 | Reporting versus resetting | 85 or 10 minutes saved per week | Match all resources and sample timing | Ten cases and 100 to 99 boundary | Compare in shadow mode before enabling alerts |
+| 092 | Reject incomplete readings | Exit codes 0 through 3 | Check group, topic, timing and offset range | Preserve line boundaries and discard early output | Verify actual identity and scheduler behavior separately |
+| 093 | Replacement risk | Scope of locks and bindings | Entire action array and previous address | Reject malformed inventory | Verify preserved ID and one writer |
+| 094 | Stale Ready | Separate controller loops | Compare UID and generations 8 and 7 | Reject noninteger generation evidence | No in-place partition decrease |
+| 095 | One hour versus 48 | Schema versus change approval | Preserve duplicate-key checks before editing | 506.25 GiB extra, one broker short 18.75 GiB | Hold for capacity and replay evidence |
+| 096 | Contain retention regression | Revert by ID and preserve handoff | Require valid generation and three Boolean probes | Check both ends on all twelve partitions | Verify actual history independently |
+| 097 | Choose support model | EKS versus MSK scope | Assign patching and repair | ISR membership after zone loss | Require maintenance and replay rehearsal |
+| 098 | Track leadership change | Check DNS, TCP, TLS and return traffic | Pod Identity Agent, classpath and scoped actions | Repeat checks after first fault | Preserve grants during path investigation |
+| 099 | Pin version | Filter active versions, verify subnet placement | 660 GiB minimum at 48 h, 811 at 60 h | Check effective settings and peak capacity | Separate sizing from service approval |
+| 100 | Replay competes with dashboard | Align dimensions and inspect missing lag | 74% CPU on broker 2 versus 47.3% mean | Half-month expansion costs 657 fictional USD | Budget for reassignment and storage scaling delays |
+
+### Evidence and limits
+
+- Run [the regression](check-automation-msk.py) with `python3 -B check-automation-msk.py` in a trusted checkout using Linux, GNU Coreutils, Bash, Git and Python 3.11+. Ten tests passed on Python 3.12.16. Checked syntax for all 13 Bash blocks and ran the 12 local blocks. Compared the 11 output excerpts and recomputed the storage expression. The 24 lag integration checks include a real timeout. Verified the targeted revert in a disposable Git repository and independently repeated the changed-expectation exercises in 096 and 098.
+- Covered 40 ownership/action combinations, 36 generation pairs, 108 replay boundary cases, 1,944 placement combinations, 32 permission subsets with and without leader failure, 802 volume choices and 719 possible whole-hour expansion times within the 720-hour month. The downstream Chapter 102 worksheet also passed its nine decisions and two cost checks.
+- Separately checked the HCL with Terraform 1.12.2 fmt and validate. A temporary local terraform_data rename produced previous_address, a no-op action and unchanged ID. No AWS provider or remote state was used. Validated the simulated resource, unsafe candidate and corrected manifest against the Strimzi 1.4.0 KafkaTopic v1 schema offline. The unsafe candidate passed the schema and failed the independent retention policy.
+- Parsed the five Chapter 098 properties using Kafka clients 4.1.2 with placeholder bootstrap and deserializer settings on Java 21. Verified the JAAS module and callback types using the bundled AWS MSK IAM auth 2.4.1 JAR. The thin JAR alone lacked AWS SDK classes. Ran the Chapter 099 CLI query with AWS CLI 1.46.3 in unsigned output-skeleton mode only. Verified filtering on synthetic active and deprecated entries and checked the service model for the IAM bootstrap field.
+- Earlier offline suites including Promtool 3.5.0 and 34 orders tests passed. The 120-chapter structure check passed. Matched 640 link occurrences to 308 external URL entries and 209 source-review rows to their chapters. This inventory comparison does not refresh all live links.
+
+Live Kafka and scheduler checks, provider-backed infrastructure changes, admission and reconciliation, AWS identity and network tests, provisioning, replay, scaling, billing verification, Windows/WSL, independent review, rendered website checks and publication remain open.
+
 ## Detailed review of 081–090 · December 28, 2026
 
 Reviewed from `8ce9ad5` on draft PR #55. Detailed coverage now spans **90/120 chapters (75%)**. Reviewed 50 timed sections and 36 teaching subsections, ten worksheets, four schema files, 19 Bash blocks, 12 transcripts, two inline Python exercises, two SQL queries, three properties fragments, two Java blocks, three JSON blocks, one Protobuf block, a registry endpoint and a topology diagram. Earlier entries below describe previous revisions.
@@ -406,15 +433,15 @@ python3 -m unittest test_orders_replicas test_orders_audit test_orders_peak test
 | [089](089-state-stores-changelogs-and-transactions.md) | Written | Kafka Streams restoration, transaction scope and consumer isolation reviewed | 256 simulated crash combinations and five SQLite scenarios checked | Pending |
 | [090](090-recover-a-stateful-application.md) | Written | State restoration, internal topics, committed reads and reset behavior reviewed | 800 replay combinations and six SQLite scenarios checked | Pending |
 | [091](091-operational-toil-and-automation-boundaries.md) | Written | Toil, lag reporting and offset reset boundaries reviewed | Ten offline cases, threshold variation and effort estimates checked | Pending |
-| [092](092-bash-and-python-health-checks.md) | Written | Lag, target checks, process timeout and exit handling reviewed | 18 offline integration checks passed on Linux | Pending |
+| [092](092-bash-and-python-health-checks.md) | Written | Lag, target checks, process timeout and exit handling reviewed | 24 offline integration checks passed on Linux | Pending |
 | [093](093-terraform-state-and-infrastructure-ownership.md) | Written | State bindings, locking, action order and ownership reviewed | 17 offline checks and three fixture variations passed | Pending |
 | [094](094-argo-cd-reconciliation-and-drift.md) | Written | Argo CD sync, Strimzi generation and Kafka expansion reviewed | Seven snapshots and eight extra checks passed offline | Pending |
 | [095](095-ci-policy-checks-and-progressive-delivery.md) | Written | Retention, manifest policy, dry runs and canary design reviewed | 20 offline checks, examples and capacity arithmetic passed | Pending |
-| [096](096-recover-from-a-failed-release.md) | Written | Targeted revert, convergence, replay and reconciliation reviewed | Temporary Git revert, 11 scenarios and boundary exercise passed | Pending |
+| [096](096-recover-from-a-failed-release.md) | Written | Targeted revert, convergence, replay and reconciliation reviewed | Temporary Git revert, 12 scenarios and boundary exercise passed | Pending |
 | [097](097-eks-with-strimzi-and-amazon-msk.md) | Written | EKS managed nodes, Strimzi, MSK Standard and ISR thresholds reviewed | 144 offline combinations and six invalid inputs passed | Pending |
 | [098](098-vpc-connectivity-and-client-identity.md) | Written | Same-VPC connectivity, EKS Pod Identity and MSK IAM group consumption reviewed | 12 offline scenarios and five permission omissions passed | Pending |
 | [099](099-provisioning-and-configuration.md) | Written | MSK Standard version selection, placement, storage and configuration reviewed | 60 boundary checks and six invalid inputs passed offline | Pending |
-| [100](100-cloudwatch-scaling-and-spend.md) | Written | CloudWatch dimensions, scaling options and Standard broker pricing units reviewed | Seven results and eight invalid inputs checked offline | Pending |
+| [100](100-cloudwatch-scaling-and-spend.md) | Written | CloudWatch dimensions, scaling options and Standard broker pricing units reviewed | Eight results and ten invalid inputs checked offline | Pending |
 | [101](101-maintenance-and-regional-recovery.md) | Written | Rolling maintenance, active-passive replication, offset translation and failback reviewed | 12 offline scenarios and nine RPO/RTO boundary checks passed | Pending |
 | [102](102-review-an-aws-deployment.md) | Written | AWS connectivity, incident response and two-Region cost assessment reviewed | Nine decisions and two subtotals checked, five prior labs rerun | Pending |
 | [103](103-aks-with-strimzi-and-azure-event-hubs.md) | Written | AKS ownership, Strimzi, Kafka protocol and Event Hubs Standard limits reviewed | Ten offline scenarios and six invalid inputs passed | Pending |

@@ -25,6 +25,8 @@ def review(changes, inventory):
     findings = []
     seen = set()
     objects = set()
+    if not isinstance(inventory, dict) or not inventory:
+        return ["missing inventory"]
     if not isinstance(changes, list) or not changes:
         return ["missing changes"]
     for row in changes:
@@ -38,10 +40,15 @@ def review(changes, inventory):
         if address in seen:
             findings.append(f"{address} duplicate address")
         seen.add(address)
-        identity, owner, writers = inventory[address]
-        if not identity or identity in objects:
+        entry = inventory[address]
+        if not isinstance(entry, (tuple, list)) or len(entry) != 3:
+            findings.append(f"{address} malformed inventory")
+            continue
+        identity, owner, writers = entry
+        if not isinstance(identity, str) or not identity.strip() or identity in objects:
             findings.append(f"{address} missing or duplicate identity")
-        objects.add(identity)
+        else:
+            objects.add(identity)
         if owner != "tf-lab" or writers != ["tf-lab"]:
             findings.append(f"{address} ownership conflict")
         change = row.get("change")

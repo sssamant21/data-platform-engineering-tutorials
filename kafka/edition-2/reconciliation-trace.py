@@ -20,15 +20,16 @@ def diagnose(s):
     # The caller supplies a normalized snapshot from the exercise.
     if s.target != "lab-7/streaming/orders":
         return "CHECK TARGET"
-    if s.revision != "r12" or s.desired != 12:
+    if type(s.desired) is not int or s.revision != "r12" or s.desired != 12:
         return "CHECK REVISION"
-    if s.sync != "Synced" or s.live != s.desired:
+    if type(s.live) is not int or s.sync != "Synced" or s.live != s.desired:
         return "CHECK ARGO DIFF"
-    if s.observed is None or s.observed != s.generation:
+    if (type(s.generation) is not int or s.generation < 1
+            or type(s.observed) is not int or s.observed != s.generation):
         return "CHECK GENERATION"
     if s.ready != "True":
         return "CHECK CONDITION"
-    if s.kafka is None or s.kafka != s.desired:
+    if type(s.kafka) is not int or s.kafka != s.desired:
         return "CHECK KAFKA"
     if s.probe != "pass":
         return "CHECK APPLICATION"

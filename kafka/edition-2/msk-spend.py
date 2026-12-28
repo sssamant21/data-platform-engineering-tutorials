@@ -25,7 +25,7 @@ DURING = {
 
 
 def summarize(rows):
-    if set(rows) != {1, 2, 3}:
+    if not isinstance(rows, dict) or any(type(k) is not int for k in rows) or set(rows) != {1, 2, 3}:
         raise ValueError("incomplete or unexpected broker inventory")
     cpu = {}
     for key, b in rows.items():
@@ -39,13 +39,25 @@ def summarize(rows):
     return incoming, outgoing, sum(cpu.values()) / 3, busiest, cpu[busiest]
 
 
-def subtotal(brokers, rate, storage, hours=720):
-    # Full month at a constant provisioned amount per broker.
-    if any(type(v) is not int or v <= 0 for v in (brokers, storage, hours)):
+def monthly_cost(brokers, rate, periods, hours=720):
+    """One month, fixed broker count and hourly rate, variable provisioned GB."""
+    if any(type(v) is not int or v <= 0 for v in (brokers, hours)):
         raise ValueError("positive whole inputs required")
-    if not rate.is_finite() or rate < 0:
+    if not isinstance(rate, D) or not rate.is_finite() or rate < 0:
         raise ValueError("invalid hourly rate")
-    return brokers * (hours * rate + storage * D("0.10"))
+    elapsed = gb_hours = 0
+    for duration, storage in periods:
+        if any(type(v) is not int or v <= 0 for v in (duration, storage)):
+            raise ValueError("positive whole hours and GB required")
+        elapsed += duration
+        gb_hours += duration * storage
+    if elapsed != hours:
+        raise ValueError("periods must cover the billing month")
+    return brokers * (hours * rate + gb_hours * D("0.10") / hours)
+
+
+def subtotal(brokers, rate, storage, hours=720):
+    return monthly_cost(brokers, rate, [(hours, storage)], hours)
 
 
 def checks():
@@ -53,6 +65,7 @@ def checks():
         (summarize(BEFORE), (2.5, 2.5, 101 / 3, 1, 36)),
         (summarize(DURING), (2.5, 6.5, 142 / 3, 2, 74)),
         (subtotal(3, D("0.20"), 700), 642),
+        (monthly_cost(3, D("0.20"), [(360, 700), (360, 800)]), 657),
         (subtotal(3, D("0.35"), 700), 966),
         (subtotal(6, D("0.20"), 700), 1284),
         (subtotal(3, D("0.20"), 800), 672),
@@ -67,6 +80,8 @@ def checks():
         lambda: summarize(BEFORE | {1: BEFORE[1]._replace(inbound=-1)}),
         lambda: summarize(BEFORE | {2: BEFORE[2]._replace(user=99)}),
         lambda: summarize(BEFORE | {3: BEFORE[3]._replace(disk=101)}),
+        lambda: monthly_cost(3, D("0.20"), [(359, 700), (360, 800)]),
+        lambda: monthly_cost(3, D("0.20"), [(361, 700), (360, 800)]),
         lambda: subtotal(0, D("0.20"), 700),
         lambda: subtotal(3, D("-0.20"), 700),
         lambda: subtotal(3, D("0.20"), 0),
@@ -91,3 +106,5 @@ if __name__ == "__main__":
         ("more", 6, "0.20", 700), ("storage", 3, "0.20", 800),
     ]:
         print(f"{name}: USD {subtotal(count, D(price), gb):.2f}")
+    halfway = monthly_cost(3, D("0.20"), [(360, 700), (360, 800)])
+    print(f"halfway: USD {halfway:.2f}")

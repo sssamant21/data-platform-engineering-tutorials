@@ -3,14 +3,17 @@ import csv
 import sys
 from pathlib import Path
 
-HEADER = "case,cluster_id,age_seconds,elapsed_seconds,action,partition,current_offset,log_end_offset"
+HEADER = "case,cluster_id,age_seconds,elapsed_seconds,action,partition,current_offset,log_end_offset,group_id,topic"
 DATA = Path(__file__).with_name("lag-review-cases.csv")
 
 
 def number(value):
     if not value or not value.isascii() or not value.isdecimal():
         raise ValueError("expected unsigned decimal integer")
-    return int(value)
+    parsed = int(value)
+    if parsed > 2**63 - 1:
+        raise ValueError("outside signed 64-bit range")
+    return parsed
 
 
 def evaluate(case):
@@ -27,6 +30,10 @@ def evaluate(case):
         return "UNKNOWN cluster", 2
     if any(None in r or None in r.values() for r in rows):
         return "UNKNOWN schema", 2
+    if any(r["group_id"] != "orders-dashboard" or r["topic"] != "orders" for r in rows):
+        return "UNKNOWN resource", 2
+    if len({(r["age_seconds"], r["elapsed_seconds"]) for r in rows}) != 1:
+        return "UNKNOWN timing", 2
     for r in rows:
         if number(r["elapsed_seconds"]) >= 5:
             return "UNKNOWN deadline", 2

@@ -35,7 +35,10 @@ def diagnose(s):
         if value != "ok":
             return f"CHECK {label} {value}" if value in (
                 "dns", "tcp", "tls", "sasl", "denied") else f"UNKNOWN {label}"
-    if s.grants is None:
+    if not isinstance(s.grants, (set, frozenset)) or any(
+            type(pair) is not tuple or len(pair) != 2
+            or any(type(x) is not str or not x.strip() for x in pair)
+            for pair in s.grants):
         return "UNKNOWN permissions"
     missing = sorted(REQUIRED - s.grants)
     if missing:

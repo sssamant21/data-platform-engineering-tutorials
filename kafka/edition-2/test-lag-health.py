@@ -39,6 +39,10 @@ with TemporaryDirectory() as temp:
         ("900,1000", "901,1000", 0, "OK p0=99 p1=1 max=99"),
         ("report,1,999", "report,0,999", 2, "UNKNOWN partitions"),
         ("900,1000", "-1,1000", 2, "UNKNOWN input"),
+        ("orders-dashboard,orders", "other,orders", 2, "UNKNOWN resource"),
+        ("orders-dashboard,orders", "orders-dashboard,other", 2, "UNKNOWN resource"),
+        ("60,4,report,1", "59,4,report,1", 2, "UNKNOWN timing"),
+        ("900,1000", "900,9223372036854775808", 2, "UNKNOWN input"),
         ("case,cluster_id", "case,other", 2, "UNKNOWN schema"),
     ]:
         data.write_text(original.replace(old, new), encoding="utf-8")
@@ -49,6 +53,10 @@ with TemporaryDirectory() as temp:
     evaluator = folder / "lag-health.py"
     evaluator.write_text("print('OK early')\nraise SystemExit(1)\n")
     check("A", 2, "UNKNOWN runner")
+    evaluator.write_text("print('OK early')\n")
+    check("A", 2, "UNKNOWN runner")
+    evaluator.write_text("print('OK p0=0 p1=0 max=0')\nprint()\n")
+    check("A", 2, "UNKNOWN runner")
     evaluator.write_text("import time\nprint('OK early', flush=True)\ntime.sleep(30)\n")
     check("A", 2, "UNKNOWN timeout")
-print("PASS 10 fixture cases and 8 additional checks")
+print("PASS 10 fixture cases and 14 additional checks")
