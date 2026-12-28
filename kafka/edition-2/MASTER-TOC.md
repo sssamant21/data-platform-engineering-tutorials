@@ -340,7 +340,7 @@ Parts 17–19 are alternative cloud tracks for the final project. Choose one or 
 | 116 | [Build the order platform](116-build-the-order-platform.md) | Deploy the baseline from version-controlled manifests and record versions. |
 | 117 | [Integrate CDC and streaming analytics](117-integrate-cdc-and-streaming-analytics.md) | Reconcile source rows, published events and aggregate results. |
 | 118 | [Operate under peak load](118-operate-under-peak-load.md) | Measure latency and freshness while investigating a simulated incident. |
-| 119 | Upgrade and recover the platform | Compare recovery measurements with targets and explain residual risks. |
+| 119 | [Upgrade and recover the platform](119-upgrade-and-recover-the-platform.md) | Compare recovery measurements with targets and explain residual risks. |
 | 120 | **Defend the production readiness decision** | Present evidence, unresolved risks and a justified release or hold decision. |
 
 [Course map](#course-map)

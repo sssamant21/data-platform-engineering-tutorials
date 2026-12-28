@@ -99,4 +99,4 @@ A simulator PASS covers only the modeled timing and workload checks. It provides
 - [Apache Kafka 4.1 monitoring](https://kafka.apache.org/41/operations/monitoring/)
 - [PostgreSQL 17 replication slot status](https://www.postgresql.org/docs/17/view-pg-replication-slots.html)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 119, Upgrade and recover the platform
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 119, Upgrade and recover the platform](119-upgrade-and-recover-the-platform.md)

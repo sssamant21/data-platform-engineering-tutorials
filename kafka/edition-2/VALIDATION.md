@@ -122,7 +122,8 @@
 | [116](116-build-the-order-platform.md) | Written | Deployment and source transaction reviewed | YAML, Bash syntax and replica fixtures checked offline | Pending |
 | [117](117-integrate-cdc-and-streaming-analytics.md) | Written | CDC mapping and bounded replay reviewed | Ten local tests and three simulated capture cases passed | Pending |
 | [118](118-operate-under-peak-load.md) | Written | Peak delay and incident response reviewed | Nine tests and three simulated workloads passed expected checks | Pending |
-| 119–120 | Planned | Pending | Pending | Pending |
+| [119](119-upgrade-and-recover-the-platform.md) | Written | Upgrade sequence and recovery criteria reviewed | Eight tests and four simulated timelines checked | Pending |
+| 120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -770,4 +771,9 @@
 - Nine Python tests passed. Checked Bash syntax in three blocks. Each synthetic run modeled 360,000 commitments over 900 seconds. Normal and stalled runs both returned 250 ms p95. Maximum sampled age rose from 248 ms to 40,000 ms, triggering HOLD at second 331. The shorter stall exercise reached 20,000 ms and passed.
 - Live rate, record sizes, timestamp instrumentation, continuous group behavior, sink reconciliation and incident recovery remain unverified.
 
-Next planned lesson — 119, Upgrade and recover the platform.
+## 119 · December 27, 2026
+
+- Checked the teaching versions against the Strimzi 1.0.1 version table and syntax-checked both Bash blocks. Eight Python tests passed. The baseline passed at 45 s exposure and 840 s verified restoration. Stale history, delayed verification and unknown boundaries triggered HOLD.
+- Verified inclusive limits of 60 s and 900 s and a HOLD after removing fencing evidence. Live upgrade, downgrade, regional recovery, reconciliation, replay and failback remain pending.
+
+Next planned lesson — 120, Defend the production readiness decision.

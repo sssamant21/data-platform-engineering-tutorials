@@ -1,0 +1,102 @@
+{
+  "baseline": {
+    "complete_through": {
+      "0": -10,
+      "1": -10,
+      "2": -10,
+      "3": -10,
+      "4": -10,
+      "5": -10,
+      "6": -10,
+      "7": -45,
+      "8": -10,
+      "9": -10,
+      "10": -10,
+      "11": -10
+    },
+    "timeline": {
+      "detected": 45,
+      "fenced": 120,
+      "candidate_ready": 380,
+      "reconciled": 600,
+      "canary_visible": 655,
+      "traffic_restored": 720,
+      "service_verified": 840
+    }
+  },
+  "stale": {
+    "complete_through": {
+      "0": -10,
+      "1": -10,
+      "2": -10,
+      "3": -10,
+      "4": -10,
+      "5": -10,
+      "6": -10,
+      "7": -75,
+      "8": -10,
+      "9": -10,
+      "10": -10,
+      "11": -10
+    },
+    "timeline": {
+      "detected": 45,
+      "fenced": 120,
+      "candidate_ready": 380,
+      "reconciled": 600,
+      "canary_visible": 655,
+      "traffic_restored": 720,
+      "service_verified": 840
+    }
+  },
+  "slow": {
+    "complete_through": {
+      "0": -10,
+      "1": -10,
+      "2": -10,
+      "3": -10,
+      "4": -10,
+      "5": -10,
+      "6": -10,
+      "7": -45,
+      "8": -10,
+      "9": -10,
+      "10": -10,
+      "11": -10
+    },
+    "timeline": {
+      "detected": 45,
+      "fenced": 120,
+      "candidate_ready": 380,
+      "reconciled": 600,
+      "canary_visible": 655,
+      "traffic_restored": 720,
+      "service_verified": 930
+    }
+  },
+  "unknown": {
+    "complete_through": {
+      "0": -10,
+      "1": -10,
+      "2": -10,
+      "3": -10,
+      "4": -10,
+      "5": -10,
+      "6": -10,
+      "7": null,
+      "8": -10,
+      "9": -10,
+      "10": -10,
+      "11": -10
+    },
+    "timeline": {
+      "detected": 45,
+      "fenced": 120,
+      "candidate_ready": 380,
+      "reconciled": 600,
+      "canary_visible": 655,
+      "traffic_restored": 720,
+      "service_verified": 840
+    }
+  }
+}
