@@ -11,10 +11,11 @@ CHAPTER = re.compile(r"^(\d{3})-[^/]+\.md$")
 FIELDS = ["chapter", "path", "title", "markdown_present", "static_qa",
           "runtime_qa", "certification", "evidence", "notes"]
 
-def inventory():
+def inventory(edition="edition-1"):
     chapters = {}
     for path in ROOT.rglob("*.md"):
-        if "qa" in path.relative_to(ROOT).parts:
+        parts = path.relative_to(ROOT).parts
+        if "qa" in parts or (parts[0] == "edition-2") != (edition == "edition-2"):
             continue
         match = CHAPTER.match(path.name)
         if not match:
@@ -48,15 +49,21 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--output-dir", default=str(ROOT / "qa" / "evidence"))
     args = parser.parse_args()
-    rows = inventory()
     dest = Path(args.output_dir)
+    legacy = write_inventory(dest, "edition-1")
+    second = write_inventory(dest / "edition-2", "edition-2")
+    return max(legacy, second)
+
+
+def write_inventory(dest, edition):
+    rows = inventory(edition)
     dest.mkdir(parents=True, exist_ok=True)
     with (dest / "chapter-certification.csv").open("w", encoding="utf-8", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=FIELDS)
         writer.writeheader()
         writer.writerows(rows)
     summary = {
-        "scope": "Kafka chapters 001-120",
+        "scope": f"Kafka {edition} chapters 001-120",
         "expected_chapters": 120,
         "markdown_present": sum(r["markdown_present"] == "YES" for r in rows),
         "markdown_missing": [r["chapter"] for r in rows if r["markdown_present"] == "NO"],

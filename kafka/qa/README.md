@@ -1,6 +1,8 @@
 # Kafka curriculum QA — automated repository audit
 
-This directory contains the first **offline, read-only** QA gate for the 120-chapter Kafka curriculum.
+The two Kafka editions each number their chapters from 001 to 120. The offline audit checks missing and duplicate numbers within each edition and scans links and fences across both. The original chapter counts and README checks refer to Edition 1. Edition 2 has separate counts and a dedicated [contents and navigation check](../edition-2/check-edition.py).
+
+Certification reports for Edition 1 remain in the evidence directory. Edition 2 reports use its `edition-2` subdirectory. The lab inventory lists both editions by full path. Edition 1 runtime tests do not certify the same chapter number in Edition 2.
 
 ## Requirements
 

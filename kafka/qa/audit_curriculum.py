@@ -103,7 +103,11 @@ def audit(root: Path) -> dict:
     if not root.is_dir() or not (root / "README.md").is_file():
         raise ValueError(f"Kafka root must contain README.md: {root}")
 
-    chapter_files = sorted(p for p in root.rglob("*.md") if CHAPTER_NAME.fullmatch(p.name))
+    # The root README indexes Edition 1. Edition 2 has its own numbering and
+    # contents check in the Pages build. Keep link and fence checks for both.
+    chapter_files = sorted(p for p in root.rglob("*.md")
+                           if CHAPTER_NAME.fullmatch(p.name)
+                           and p.relative_to(root).parts[0] != "edition-2")
     chapter_by_number = {}
     for p in chapter_files:
         n = int(CHAPTER_NAME.fullmatch(p.name).group(1))
@@ -117,6 +121,20 @@ def audit(root: Path) -> dict:
     for n in sorted(chapter_by_number):
         if n > 120 or n < 1:
             issue("warning", "OUT_OF_SCOPE_CHAPTER", "", f"Chapter {n:03d}")
+
+    second = root / "edition-2"
+    edition_two_counts = Counter(
+        int(m.group(1)) for p in second.rglob("*.md")
+        if (m := CHAPTER_NAME.fullmatch(p.name))
+    )
+    for n in range(1, 121):
+        if edition_two_counts[n] == 0:
+            issue("error", "MISSING_CHAPTER_FILE", "edition-2", f"Chapter {n:03d} missing")
+        elif edition_two_counts[n] > 1:
+            issue("error", "DUPLICATE_CHAPTER_NUMBER", "edition-2", f"Chapter {n:03d}")
+    for n in sorted(edition_two_counts):
+        if not 1 <= n <= 120:
+            issue("warning", "OUT_OF_SCOPE_CHAPTER", "edition-2", f"Chapter {n:03d}")
 
     readme = (root / "README.md").read_text(encoding="utf-8")
     readme_refs = []
@@ -174,6 +192,8 @@ def audit(root: Path) -> dict:
     return {
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
         "root": str(root),
+        "edition_2_numbered_chapter_files": sum(edition_two_counts.values()),
+        "edition_2_unique_chapter_numbers": len(edition_two_counts),
         "target_chapters": 120,
         "actual_numbered_chapter_files": len(chapter_files),
         "unique_chapter_numbers": len(chapter_by_number),

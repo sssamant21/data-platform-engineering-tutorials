@@ -33,6 +33,7 @@ jobs:
         with:
           name: kafka-chapter-certification-${{ github.run_id }}
           path: |
+            kafka/qa/evidence/edition-2/
             kafka/qa/evidence/chapter-certification.csv
             kafka/qa/evidence/chapter-certification-summary.json
             kafka/qa/evidence/chapter-certification-inventory.json
