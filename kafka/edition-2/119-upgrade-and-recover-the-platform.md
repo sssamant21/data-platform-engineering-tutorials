@@ -103,4 +103,4 @@ A simulated PASS leaves the actual upgrade, regional writer isolation, independe
 - [Apache Kafka KRaft operations](https://kafka.apache.org/41/operations/kraft/)
 - [AWS Well-Architected recovery objectives](https://docs.aws.amazon.com/wellarchitected/2023-04-10/framework/rel_planning_for_recovery_objective_defined_recovery.html)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 120, Defend the production readiness decision
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 120, Defend the production readiness decision](120-defend-the-production-readiness-decision.md)

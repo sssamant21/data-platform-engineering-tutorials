@@ -123,7 +123,7 @@
 | [117](117-integrate-cdc-and-streaming-analytics.md) | Written | CDC mapping and bounded replay reviewed | Ten local tests and three simulated capture cases passed | Pending |
 | [118](118-operate-under-peak-load.md) | Written | Peak delay and incident response reviewed | Nine tests and three simulated workloads passed expected checks | Pending |
 | [119](119-upgrade-and-recover-the-platform.md) | Written | Upgrade sequence and recovery criteria reviewed | Eight tests and four simulated timelines checked | Pending |
-| 120 | Planned | Pending | Pending | Pending |
+| [120](120-defend-the-production-readiness-decision.md) | Written | Project targets and assessment rubric reviewed | 27 project tests passed offline and decision arithmetic checked | Pending |
 
 ## 001 · December 24, 2026
 
@@ -776,4 +776,8 @@
 - Checked the teaching versions against the Strimzi 1.0.1 version table and syntax-checked both Bash blocks. Eight Python tests passed. The baseline passed at 45 s exposure and 840 s verified restoration. Stale history, delayed verification and unknown boundaries triggered HOLD.
 - Verified inclusive limits of 60 s and 900 s and a HOLD after removing fencing evidence. Live upgrade, downgrade, regional recovery, reconciliation, replay and failback remain pending.
 
-Next planned lesson — 120, Defend the production readiness decision.
+## 120 · December 27, 2026
+
+- Reproduced the workload calculator, normal and stalled peak simulations, four recovery scenarios and all 27 offline tests from Chapters 117–119. Verified the shared-capacity example leaves 180,000 replay events unfinished. The worked decision is HOLD.
+- Checked the course map and tracker for 120 matching, ordered chapter paths in the draft. This check covers chapter entries only.
+- Drafting is complete. Repository-wide content, link and regression checks, outstanding live exercises, security review and publication remain separate work. No production approval is implied.

@@ -1,6 +1,6 @@
 # Apache Kafka engineering · Edition 2
 
-**Master table of contents** · Draft edition · 20 parts · 120 planned chapters
+**Master table of contents** · Draft edition · 20 parts · 120 drafted chapters
 
 [Validation tracker](VALIDATION.md) · [Curriculum design](CURRICULUM.md) · [Edition 1 mapping](MIGRATION.md) · [Existing course](../README.md)
 
@@ -341,6 +341,6 @@ Parts 17–19 are alternative cloud tracks for the final project. Choose one or 
 | 117 | [Integrate CDC and streaming analytics](117-integrate-cdc-and-streaming-analytics.md) | Reconcile source rows, published events and aggregate results. |
 | 118 | [Operate under peak load](118-operate-under-peak-load.md) | Measure latency and freshness while investigating a simulated incident. |
 | 119 | [Upgrade and recover the platform](119-upgrade-and-recover-the-platform.md) | Compare recovery measurements with targets and explain residual risks. |
-| 120 | **Defend the production readiness decision** | Present evidence, unresolved risks and a justified release or hold decision. |
+| 120 | **[Defend the production readiness decision](120-defend-the-production-readiness-decision.md)** | Present evidence, unresolved risks and a justified release or hold decision. |
 
 [Course map](#course-map)
