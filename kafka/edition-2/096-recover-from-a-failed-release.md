@@ -114,4 +114,6 @@ A complete submission includes the script output and a written decision for I an
 - [Apache Kafka — Retention and segment deletion](https://kafka.apache.org/41/configuration/topic-configs/)
 - [Apache Kafka — Consumer beginning offsets](https://kafka.apache.org/41/javadoc/org/apache/kafka/clients/consumer/KafkaConsumer.html)
 
+Choose one cloud track for the final project. Start with [AWS](097-eks-with-strimzi-and-amazon-msk.md), [Azure](103-aks-with-strimzi-and-azure-event-hubs.md), [Google Cloud](109-gke-with-strimzi-and-managed-service-for-apache-kafka.md). To compare all three, follow the numbered sequence.
+
 [Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 097, EKS with Strimzi and Amazon MSK](097-eks-with-strimzi-and-amazon-msk.md)

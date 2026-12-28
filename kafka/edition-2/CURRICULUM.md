@@ -47,7 +47,7 @@ Learners build a synthetic order platform in stages. They preserve event IDs acr
 - **New to Kafka** — Complete Parts 01–03 in order. The first twelve lessons use worked examples and supplied data. Chapter 013 begins with a guided introduction to the tools needed for the lab.
 - **DBRE or SRE** — Complete Parts 01–13 and 16. Prioritize outage diagnosis, storage budgets and maintenance. Add 14–15 and a cloud part for the final project.
 - **Data or application engineer** — Complete Parts 01–08, 10 and 14–15. Focus on key selection, commit boundaries, CDC correctness and state recovery.
-- **Cloud platform engineer** — Complete Parts 01–13 and 16 before choosing a provider. Use the same workload and recovery targets for comparisons.
+- **Cloud platform engineer** — Complete Parts 01–13 and 16 before choosing a provider. Use the same workload and recovery targets for comparisons. Complete Parts 14–15 before Part 20 if you skipped them on this path.
 - **Full course** — Study all 120 chapters. The minimum final-project path covers 108 chapters including Part 20 and one cloud track. Experienced learners may demonstrate prerequisites by passing the corresponding checkpoints.
 
 The full course lists 123 hours 30 minutes before setup and independent practice. Standard lessons and thirteen checkpoints take 60 minutes each. Chapters 006, 012, 018, 024, 030, 036 and 120 take 90 minutes each. Choosing one cloud track reduces the scheduled time to 111 hours 30 minutes. Reserve additional time for the final deployment and recovery exercises. These are planning estimates.

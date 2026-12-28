@@ -46,6 +46,56 @@ def check_chapters():
         stats["minutes"] += total
 
 
+def check_consistency():
+    import csv
+    from collections import defaultdict
+
+    toc = docs["MASTER-TOC.md"]
+    durations = []
+    inventory = defaultdict(list)
+    for i, name in enumerate(chapters, 1):
+        body = docs[name]
+        header, footer = body.splitlines()[2], body.strip().splitlines()[-1]
+        require(f"[Master contents](MASTER-TOC.md#part-{(i+5)//6:02})" in header,
+                name + " part navigation")
+        if i > 1:
+            require(header.startswith(f"[Previous · {i-1:03}]({chapters[i-2]})"), name + " previous")
+        if i < len(chapters):
+            title = docs[chapters[i]].splitlines()[0].split(" — ", 1)[-1]
+            require(footer.endswith(f"[Next · {i+1:03}, {title}]({chapters[i]})"), name + " next")
+        else:
+            require(footer.endswith(f"[Return to the first lesson]({chapters[0]})"), name + " restart")
+        sections = re.findall(r"^## (\d+)\. .*? (\d+) minutes", body, re.M)
+        require([int(n) for n, _ in sections] == list(range(1, len(sections)+1)),
+                name + " timed sequence")
+        stats["timed sections"] += len(sections)
+        durations.append(sum(int(t) for _, t in sections))
+        for link in re.findall(r"\]\((https?://[^)]+)\)", body):
+            inventory[link].append(name[:3])
+
+    require(durations == [90 if i in (6, 12, 18, 24, 30, 36, 120) else 60
+                          for i in range(1, 121)], "curriculum duration mismatch")
+    for n in range(1, 21):
+        require(f"| [{n:02}](#part-{n:02}) | {6*n-5:03}–{6*n:03} |" in toc,
+                f"part {n} range")
+    old = re.findall(r"\[(\d{3})\]\(https://", docs["MIGRATION.md"])
+    require(sorted(map(int, old)) == list(range(1, 121)), "Edition 1 mapping")
+    with (root / "external-links.csv").open(encoding="utf-8", newline="") as f:
+        rows = list(csv.DictReader(f))
+    require(len(rows) == len(inventory) and {r["url"] for r in rows} == set(inventory),
+            "external destination inventory")
+    for row in rows:
+        occurrences = inventory[row["url"]]
+        require(row["chapters"].split() == occurrences and int(row["occurrences"]) == len(occurrences),
+                "link count or chapter mismatch " + row["url"])
+    with (root / "source-review.csv").open(encoding="utf-8", newline="") as f:
+        for row in csv.DictReader(f):
+            name = row["chapter"]
+            require(name in chapters and "](" + row["chapter_source"] + ")" in docs[name],
+                    name + " unlinked source " + row["chapter_source"])
+            stats["source records"] += 1
+
+
 def check_docs():
     fence = re.compile(r"^```([^\n]*)\n(.*?)^```[ \t]*$", re.M | re.S)
     for name, body in docs.items():
@@ -80,6 +130,7 @@ def check_docs():
 if __name__ == "__main__":
     check_chapters()
     check_docs()
+    check_consistency()
     for path in root.iterdir():
         if path.suffix == ".py":
             compile(path.read_bytes(), str(path), "exec")

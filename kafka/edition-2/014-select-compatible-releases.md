@@ -25,6 +25,8 @@ The version in `apiVersion: kafka.strimzi.io/v1` belongs to the Kubernetes resou
 
 ## 2. Choose the lab combination · 10 minutes
 
+The [Chapter 009 routing exercise](009-keys-and-partition-selection.md) uses the Java 4.1.0 implementation for its precomputed examples. Use the 4.1.2 client below for the cluster lab. Check actual key bytes and partition assignments when changing clients.
+
 Find **Strimzi 1.0.1** in the [official support table](https://strimzi.io/downloads/). Its row covers Kubernetes 1.30 through 1.36 and lists Kafka 4.1.2. The Chapter 013 server, v1.36.1, belongs to the 1.36 minor release.
 
 | Item | Selected for this course | Evidence |

@@ -2,6 +2,37 @@
 
 [Master contents](MASTER-TOC.md) · [Curriculum design](CURRICULUM.md)
 
+## Publication readiness audit · December 28, 2026
+
+**Draft PR #55 remains open.** Reviewed Edition 2 from `7b62e0e`. All 120 chapters have a detailed review. Local checks passed. The shared Pages workflow does not yet include Kafka. No deployment, merge or change to the other curricula was made. This entry supersedes the status of earlier preview checks.
+
+### Consistency and regression
+
+- Checked 645 timed sections, 20 part ranges, titles, previous and next labels, the last chapter's return link, all 120 tracker entries and the seven extended lessons. The full route takes 7,410 minutes. One cloud track takes 6,690 minutes across 108 lessons. Chapter 096 now offers three routes. Chapters 102 and 108 link directly to 115, as does 114. The platform learning path now identifies the CDC and Streams prerequisites.
+- Clarified the 009 Java 4.1.0 routing example versus the 014 Kafka 4.1.2 lab pin. The earlier routing comparison, operator release and metadata checks remain documented below. The order brief, placement, peak, replay and recovery regressions preserve the same targets across 115–120.
+- Ran the edition checker and all eleven companion regression scripts on Linux with Python 3.12.16, Bash and Promtool 3.5.0. All passed. Also ran the 011 assignment example, all three 019 sizing commands, the 020 ISR worksheet and 37 order unit tests. These runs exclude live cluster commands.
+- Rechecked 644 chapter references across 310 destinations. All 83 pinned GitHub files and two directory child files matched the recorded blob IDs. Both Quay manifest API responses matched the requested digests. Checked the other 223 destinations through HTTP and web retrieval, including the Python CSV fragment. Checked 236 source records against their chapter links. The [destination inventory](external-links.csv) and [source review](source-review.csv) cover different questions. Reachability alone cannot validate a technical statement or a current image tag.
+- Verified 120 distinct legacy paths in the baseline Git tree at `71bbff2`, the Chapter 001 review PR and the existing Kafka README on main.
+
+### Local website preview
+
+The first build left nine headings and eight tables inside collapsible answers as literal Markdown. The [preview builder](preview-edition.py) enables Markdown inside those containers in a staging copy. It rewrites the two parent README links to the repository and preserves the lesson files. Use the same rendering settings when integrating with Pages.
+
+Run from a full trusted checkout in the edition directory with a fresh Python environment, Git and Bash. Pick an unused output directory. Open the MASTER-TOC route through a local static server rooted at the generated site directory.
+
+```bash
+python3 check-edition.py
+python3 -m pip install mkdocs-material==9.6.23 beautifulsoup4==4.15.0
+python3 preview-edition.py /tmp/kafka-edition-preview
+```
+
+- Strict build and article audit passed across 125 pages. Checked 512 tables, 26 collapsible answers, 415 preformatted blocks and 1,447 local article links including fragments. All 302 download links resolved to byte-identical working files.
+- A separate Chromium 131 smoke test opened the 125 staged pages at 390 and 1,366 CSS pixels. Checked for a single article title and document overflow. All 30 Mermaid diagrams produced SVGs using a locally supplied Mermaid 11 bundle. This checks rendering and layout boundaries. Manual readability and accessibility review remain open.
+
+### Release decision
+
+Keep publication pending. The next integration step is to stage a dedicated Kafka route in the shared build and test the combined artifact, including existing website routes. Verify live Pages navigation after an authorized deployment. Independent technical and security review, Windows/WSL, live infrastructure, authentication, CDC, performance, failover and cleanup remain open. Record any agreed deferrals alongside the candidate before release.
+
 ## Detailed review of 111–120 · December 28, 2026
 
 Reviewed from `baf97b4` on draft PR #55. Detailed chapter review now covers **120/120 chapters (100%)**. The final batch contains 50 timed sections, eight teaching subsections, 20 Bash blocks, five expected transcripts, one properties fragment and one JSON event. Earlier entries describe previous revisions. Chapter coverage measures review progress only.

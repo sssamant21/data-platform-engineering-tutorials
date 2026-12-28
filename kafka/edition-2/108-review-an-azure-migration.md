@@ -135,4 +135,6 @@ A full score demonstrates a complete tabletop review. Production approval still 
 - [Microsoft Learn — Event Hubs throughput quotas](https://learn.microsoft.com/en-us/azure/event-hubs/event-hubs-quotas)
 - [Microsoft Learn — Regional recovery and metadata replication](https://learn.microsoft.com/en-us/azure/reliability/reliability-event-hubs)
 
+If this is your chosen cloud track, continue to [Chapter 115 and the final project](115-business-requirements-and-architecture-decisions.md). To compare providers, follow the numbered sequence.
+
 [Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 109, GKE with Strimzi and Managed Service for Apache Kafka](109-gke-with-strimzi-and-managed-service-for-apache-kafka.md)
