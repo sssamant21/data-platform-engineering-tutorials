@@ -22,7 +22,7 @@ AWS patches MSK Provisioned Standard brokers through rolling updates. Kafka can 
 | During | MSK restarts one Standard broker at a time. Kafka elects replacement leaders where possible. | Track producer errors, latency, ISR changes, offline partitions, consumer lag and downstream order freshness. Pause competing changes. |
 | After | Recovered brokers catch up with their peers. | Verify replica recovery, stable group progress and end-to-end delivery. Escalate persistent impact with the cluster ARN, operation ID and UTC timeline. |
 
-Recall Chapter 097. With three replicas, minimum ISR two and acknowledgments set to all, losing one healthy replica leaves two. If one was already behind and a different replica goes offline, writes can fail. A low cluster-wide CPU average does not settle that question.
+Recall Chapter 097. With three replicas, minimum ISR two and acknowledgments set to all, losing one healthy replica leaves two. If one was already outside the ISR and a different replica goes offline, writes can fail. A low cluster-wide CPU average does not settle that question.
 
 **Decision exercise.** The dashboard is stale, but another consumer reads new orders and the cluster has no offline partitions. Check the affected group's coordinator, permissions, processing and sink. Establish the scope before moving an entire service to another Region.
 
@@ -32,12 +32,12 @@ The active Region accepts orders. A second Region has a separate MSK cluster, eq
 
 **Check the synchronization mode.** A one-way Replicator using legacy offset synchronization cannot translate the group's progress back to the primary automatically. For automatic translation in both directions, verify enhanced offset synchronization on two opposite-direction Replicators using identical topic names. Check that the group passes both filters. A Replicator will not overwrite positions for a group actively consuming on its target. Keep the receiving group stopped until you have checked its starting positions.
 
-Asynchronous replication creates a window in which the primary can acknowledge an order before its copy arrives. Offset translation is approximate because the same record can have different offsets on the two clusters. A resumed consumer can see records again. Use stable order IDs and make downstream writes safe to repeat.
+Asynchronous replication creates a window in which the primary can acknowledge an order before its copy arrives. Offset translation is approximate because the same record can have different offsets on the two clusters. A resumed consumer can see records again. Use a stable event ID for each transition, with the order ID as its grouping key. Two legitimate updates can share an order ID. Deduplicating on that ID alone could suppress the second update.
 
 ### Before the exercise
 
 - The platform owner tests standby DNS, network paths, IAM roles, topic settings and capacity. Verify the target application's database and downstream dependencies independently.
-- The data owner checks Replicator health, topic coverage, `MessageLag`, group filters and translated positions. Keep an independently accessible ledger of accepted order IDs, source partitions and acceptance times.
+- The data owner checks Replicator health, topic coverage, `MessageLag`, group filters and translated positions. Inspect `ConsumerGroupCount` and `ConsumerGroupOffsetSyncFailure` on both replication paths. Zero data lag alone cannot prove that a group commit was translated. Keep an independently accessible ledger of accepted event IDs, order IDs, source partitions and acceptance times.
 - The incident lead defines who can authorize traffic movement. Rehearse **fencing**, a control that prevents old writers from accepting changes after ownership moves. For example, use a single write authority that rejects clients holding an expired ownership token. Test what happens if the old Region returns unexpectedly.
 
 ### Planned switch
@@ -92,7 +92,7 @@ L MISS RPO+RTO
 PASS 12 scenarios and 9 boundary checks
 ```
 
-The script evaluates independent retrospective snapshots. It uses simulated readiness flags and three sample sink IDs. It cannot authorize failover or establish that production controls worked.
+The script evaluates independent retrospective snapshots. It uses simulated readiness flags and three sample sink IDs, each representing one event in this drill. The timestamps are timezone-aware and coverage keys must be integer partition IDs. The three probes do not resolve the exposed interval. It cannot authorize failover or establish that production controls worked.
 
 - **A–D** test the baseline, fencing, target readiness and consumer group evidence.
 - **E–H** withhold a decision for missing partition coverage, absent restoration time or inconsistent timestamps.
@@ -109,7 +109,9 @@ The nine boundary checks pair 59, 60 and 61 seconds of exposure with 899, 900 an
 
 For the identical-name design, confirm whether reverse replication already exists. If it was absent during an unplanned outage, follow AWS's failback procedure using the secondary as source and the recovered primary as target, with the earliest starting position. Check whether the required history is still retained. Resolve divergent writes and verify boundary IDs before switching back.
 
-Watch reverse `MessageLag` reach zero, fence secondary producers and recheck the final boundary. Transfer producer ownership to the primary. Wait for fresh secondary group `MaxOffsetLag` readings of zero and reconcile the sink against the final boundary. A missing reading is unknown. Stop secondary consumers and verify primary group positions partition by partition before starting primary consumers. If translation is absent or stale, hold the restart until a replay boundary is approved and duplicate handling has been tested. Validate order delivery, restore the intended replication direction and confirm fresh data is reaching the standby. Retire temporary replication only after the team verifies the handoff.
+Watch reverse `MessageLag` reach zero, fence secondary producers and recheck the final boundary. Record the last secondary-origin event on every partition. AWS’s sequence returns producers before switching consumers. If forward replication carries new primary traffic back to the secondary, those consumers can keep receiving work.
+
+For this bounded drill keep intake paused across the final drain and check the fixed boundary before reopening on the primary. Wait for fresh secondary group `MaxOffsetLag` readings of zero and reconcile the sink against the final boundary. A missing reading is unknown. Stop secondary consumers and verify primary group positions partition by partition before starting primary consumers and transferring producer ownership. If translation is absent or stale, hold the restart until a replay boundary is approved and duplicate handling has been tested. Validate order delivery, restore the intended replication direction and confirm fresh data is reaching the standby. Retire only a temporary reverse path after verification. Keep both paths if the reviewed design relies on continuing bidirectional offset synchronization.
 
 **Write a decision for case J.** Include the objective that failed, the owner and the next action.
 

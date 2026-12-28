@@ -20,6 +20,11 @@ INTERLEAVED = tuple(BY_ID[i] for i in ("B1", "A1", "A2", "B2", "B3", "A3"))
 
 def reconcile(events):
     # Compare applied business effects for a closed test interval.
+    if not isinstance(events, (tuple, list)) or any(
+            not isinstance(e, Event) or any(type(x) is not str or not x.strip()
+                                            for x in (e.event_id, e.key, e.state))
+            for e in events):
+        return "unknown"
     counts = Counter(e.event_id for e in events)
     issues = []
     if set(BY_ID) - counts.keys():

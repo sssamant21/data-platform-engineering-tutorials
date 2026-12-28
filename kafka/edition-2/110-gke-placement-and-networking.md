@@ -40,7 +40,7 @@ Check DNS egress, the application's egress policy and the broker's ingress polic
 
 ### Managed Kafka with private access
 
-This exercise uses an approved VPC network connected through a subnet to the managed cluster. The service creates private DNS entries and Private Service Connect endpoints for bootstrap and individual brokers. Private Service Connect gives clients private addresses in the consumer network for reaching a service hosted elsewhere.
+This exercise uses a private cluster and an approved VPC network. Use a connected subnet in the cluster’s region. Google allows at most one connected subnet per VPC network for this cluster. Client zones A, B and C do not require three separate subnet connections in the same VPC. The service creates private DNS entries and Private Service Connect endpoints for bootstrap and individual brokers. Private Service Connect gives clients private addresses in the consumer network for reaching a service hosted elsewhere.
 
 For three brokers, budget **four endpoint IP addresses per connected subnet** for the Kafka cluster. Leave capacity for growth and other subnet users. These addresses serve the bootstrap endpoint and the three broker endpoints. They do not represent four brokers.
 
@@ -56,7 +56,7 @@ Use the service-provided bootstrap hostname and port. Record DNS answers from th
 
 ## 4. Reproduce the incident · 20 minutes
 
-The following synthetic observations come from three equivalent test clients, one per zone. Each independently checks all twelve partitions in an isolated test environment. The table summarizes transport through server TLS verification. Bootstrap succeeds in all three zones.
+The following synthetic observations come from three equivalent test clients, one per zone. Each checks the same twelve partitions using a separate test group and an isolated sink. Sharing one ordinary group would distribute those partitions across the members. The table summarizes transport through server TLS verification. Bootstrap succeeds in all three zones.
 
 | Client location | Broker 0 | Broker 1 | Broker 2 |
 |---|---|---|---|
@@ -85,7 +85,7 @@ repaired {'A': [], 'B': [], 'C': []}
 
 An empty list means every current leader has a working transport path from that test client. The initial empty list for A hides a broken path to a follower. In the final row, the path has been repaired while leadership remains unchanged.
 
-The lab enumerates two states for each of nine paths, giving 2⁹ = 512 matrices. For this exhaustive check, a separate fixture assigns four leaders to each broker so every path can affect the result. Six invalid inputs test missing or inconsistent evidence. The model assumes leader reads and fixed metadata during each snapshot. It does not simulate retries, follower fetching, coordinator failures or a real group rebalance.
+The lab enumerates two states for each of nine paths, giving 2⁹ = 512 matrices. For this exhaustive check, a separate fixture assigns four leaders to each broker so every path can affect the result. Six invalid inputs test missing or inconsistent evidence. The checker requires integer broker and partition identifiers. A Boolean can compare equal to 0 or 1 in Python, so it must be rejected explicitly. The model assumes leader reads and fixed metadata during each snapshot. It does not simulate retries, follower fetching, coordinator failures or a real group rebalance.
 
 **Challenge.** In a scratch copy, change the line defining `after` to the following.
 

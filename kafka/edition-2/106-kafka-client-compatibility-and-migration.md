@@ -44,7 +44,7 @@ Run the following as a test plan in an authorized isolated environment. Use a de
 ### Consumer
 
 1. Join an isolated Kafka group, subscribe to `orders`, poll and record assignments. Check that the group collectively covers all twelve partitions.
-2. With automatic commits disabled, persist the processed result and commit the next position for each completed partition. For a partial batch, avoid committing past unfinished records.
+2. With automatic commits disabled, persist the processed result and commit the next position for each completed partition. For a partial batch, commit only through the completed prefix for each partition. Use the next unprocessed position from the actual records, since offsets can have gaps. An unqualified commit of the whole poll can skip unfinished work on restart.
 3. Restart the group and repeat with a second consumer joining or leaving. Test a failure after the sink write but before the commit. A repeated delivery must not cause a second payment or shipment.
 4. Compare event IDs and state transitions. A matching numeric offset on two independently populated systems cannot establish that they contain the same event.
 
@@ -54,7 +54,7 @@ Kafka consumer groups on Event Hubs are distinct from the native Event Hubs cons
 
 Test the exact Kafka Admin calls made by the application. For example, await the result of `describeTopics` and compare the returned partition count with the expected twelve. Preserve the error category when a call fails. A timeout leaves support unresolved.
 
-Microsoft directs partition count and retention configuration to the Azure portal or management APIs. Move the retention change out of the Kafka startup job into a reviewed provisioning workflow. Have the platform owner read back the setting and demonstrate a timed replay. Remove the old startup dependency and run a cold start with the application's ordinary permissions.
+Microsoft directs partition count and retention configuration to the Azure portal or management APIs. Select twelve partitions at creation. The Standard tier cannot increase that count in place. Move the retention change out of the Kafka startup job into a reviewed provisioning workflow. For a delete-policy event hub, check the management API version and units. For example, `retentionDescription.retentionTimeInHours` takes hours. Request 60 for this drill. A workflow restricted to whole days would need at least three days. Recalculate storage for the actual setting, read it back and demonstrate a timed replay. Remove the old startup dependency and run a cold start with the application's ordinary permissions.
 
 Passing the replacement workflow demonstrates that the deployment requirement can be met. Record the original Kafka configuration operation as replaced. Keep its status separate from the Kafka describe test.
 
@@ -93,7 +93,7 @@ L HOLD describe=pending effects=missing
 PASS 12 scenarios and 720 permutations (20 valid)
 ```
 
-The four status fields are synthetic evidence for the producer, consumer, Kafka describe operation and target retention workflow. The script independently checks the final applied effects. It compares ID multiplicities, keys, states and per-key order. A raw delivery retry that the sink safely deduplicates can still produce one correct business effect.
+The four status fields are synthetic evidence for the producer, consumer, Kafka describe operation and target retention workflow. The script independently checks the final applied effects. Missing or malformed evidence returns `HOLD effects=unknown`. A confirmed empty export instead means all expected effects are missing. It compares ID multiplicities, keys, states and per-key order. A raw delivery retry that the sink safely deduplicates can still produce one correct business effect.
 
 | Cases | What the result tells you |
 |---|---|
@@ -118,6 +118,8 @@ For the next rehearsal, record the final source boundary, stop competing writers
 
 ### Primary references
 
+- [Microsoft Learn — Event hub retention properties](https://learn.microsoft.com/en-us/azure/templates/microsoft.eventhub/namespaces/eventhubs)
+- [Microsoft Learn — Standard partition counts](https://learn.microsoft.com/en-us/azure/event-hubs/event-hubs-faq)
 - [Microsoft Learn — Event Hubs Kafka protocol and tier constraints](https://learn.microsoft.com/en-us/azure/event-hubs/azure-event-hubs-apache-kafka-overview)
 - [Microsoft Learn — Kafka consumer groups and stored offsets](https://learn.microsoft.com/en-us/azure/event-hubs/apache-kafka-frequently-asked-questions)
 - [Microsoft Learn — Kafka client settings and topic management](https://learn.microsoft.com/en-us/azure/event-hubs/apache-kafka-configurations)

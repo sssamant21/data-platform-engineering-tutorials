@@ -2,6 +2,32 @@
 
 [Master contents](MASTER-TOC.md) · [Curriculum design](CURRICULUM.md)
 
+## Detailed review of 101–110 · December 28, 2026
+
+Reviewed from `fb2b597` on draft PR #55. Detailed coverage now spans **110/120 chapters (91.7%)**. Reviewed 50 timed sections, 19 teaching subsections, ten Python worksheets, ten Bash blocks, ten expected transcripts, two inline Python exercises and one Java client properties fragment. Earlier entries below describe previous revisions.
+
+| Chapter | §1 | §2 | §3 | §4 | §5 |
+|---|---|---|---|---|---|
+| 101 | Distinguish patching from outage | Check prior ISR membership | Verify both offset paths and event identities | Earliest verified partition bounds exposure | Freeze a final boundary and preserve required reverse replication |
+| 102 | Independent regional evidence | Leader timeout versus group access | Include missing and depleted ISR | 811 GiB minimum, USD 90 monthly increase | Require replay evidence independently of CPU |
+| 103 | Separate application and broker operation | Identify service responsibilities | Standard partition count fixed at creation | Test 32 partitions and 168 hours | Timed replay and staffing evidence |
+| 104 | Zonal LRS constraint | Check advertised paths | Bound PV and worker topology | Filter candidate zones by reachability | Verify attachment and replica recovery |
+| 105 | Identify platform | Separate TLS and principal | Distinguish federation audience, Kafka resource and effective permissions | Separate inconclusive probe from forbidden success | Repeat after refresh |
+| 106 | Identify startup dependency | Inventory tier and compression | Review commit prefix, transactions and retention units | Distinguish missing evidence from empty export | Preserve source authority until reconciliation |
+| 107 | Observed versus required | Align one-minute sums | Six-TU rate floor | Preserve hourly readings and price actual retention duration | Verify secondary roles and data separately |
+| 108 | Identify release gaps | Test concurrent replay and freshness | Fence before transfer | Resume partial source restoration independently of sink effects | Distinguish migration fallback from regional recovery |
+| 109 | Establish broker owner | Separate managed and client zones | Verify upgrade responsibilities | Preserve known failures alongside unknowns | Identify next responder |
+| 110 | Isolate leader path | Check client and volume topology | Verify regional subnet and endpoint budget | Use independent probe groups and validate integer IDs | Retest all paths and downstream results |
+
+### Evidence and limits
+
+- Run [the offline regression](check-cloud-recovery.py) in a trusted checkout with `python3 -B check-cloud-recovery.py`, Bash and Python 3.11+. All 11 tests passed on Python 3.12.16. Ran ten Bash examples and matched all ten transcripts. Ran the two inline exercises and separately tested all six changed-expectation challenges, confirming that the old assertions failed and the corrected expectations passed.
+- Tested 108 partition and objective combinations, 32 joint AWS decisions, 108 Azure platform requirements, 32,768 AKS placement and reachability combinations and 81 access probe combinations. Verified 720 event permutations with 20 order-preserving sequences, 256 client evidence combinations, 721 billing schedules and 1,536 export, prior-source and prior-sink combinations. Reproduced the iterator billing error on four units throughout a 720-hour month and verified the corrected USD 115.20 capacity charge at the fictional rate. Checked 324 Google Cloud handoffs and the lab’s 512 path matrices.
+- Separately parsed the four Event Hubs Java properties and JAAS login module with Kafka 4.1.2 producer and consumer configuration definitions on Java 21, supplying lab serializers and deserializers. No OAuth callback or network connection was used. Reviewed effective Describe access against Kafka 4.1.2 authorizer source. The AWS final intake pause is a local rehearsal choice to avoid a moving drain boundary.
+- Earlier offline suites including Promtool and 34 orders tests passed. Edition structure passed across 120 chapters. Matched 644 external URL occurrences to 310 inventory entries and 223 source review rows to chapter links. Inventory checks do not refresh every URL.
+
+Live broker maintenance, replication, offset synchronization, authentication, provider IAM and networking, volume attachment, concurrent replay, failover and fallback remain untested. Actual regional pricing, Windows/WSL, independent review, rendered website checks and publication remain open.
+
 ## Detailed review of 091–100 · December 28, 2026
 
 Reviewed from `651b622` on draft PR #55. Detailed coverage now spans **100/120 chapters (83.3%)**. Reviewed 50 timed sections, four teaching subsections, 13 Bash blocks, 12 text blocks, an HCL move, a manifest diff, YAML and JSON examples, Java client properties, nine Python worksheets, the lag wrapper and test suite, and the CSV and JSON fixtures. Earlier entries below describe previous revisions.
@@ -443,13 +469,13 @@ python3 -m unittest test_orders_replicas test_orders_audit test_orders_peak test
 | [099](099-provisioning-and-configuration.md) | Written | MSK Standard version selection, placement, storage and configuration reviewed | 60 boundary checks and six invalid inputs passed offline | Pending |
 | [100](100-cloudwatch-scaling-and-spend.md) | Written | CloudWatch dimensions, scaling options and Standard broker pricing units reviewed | Eight results and ten invalid inputs checked offline | Pending |
 | [101](101-maintenance-and-regional-recovery.md) | Written | Rolling maintenance, active-passive replication, offset translation and failback reviewed | 12 offline scenarios and nine RPO/RTO boundary checks passed | Pending |
-| [102](102-review-an-aws-deployment.md) | Written | AWS connectivity, incident response and two-Region cost assessment reviewed | Nine decisions and two subtotals checked, five prior labs rerun | Pending |
+| [102](102-review-an-aws-deployment.md) | Written | AWS connectivity, incident response and two-Region cost assessment reviewed | Eleven decisions and two subtotals checked, five prior labs rerun | Pending |
 | [103](103-aks-with-strimzi-and-azure-event-hubs.md) | Written | AKS ownership, Strimzi, Kafka protocol and Event Hubs Standard limits reviewed | Ten offline scenarios and six invalid inputs passed | Pending |
 | [104](104-aks-networking-storage-and-placement.md) | Written | AKS listener paths, zonal disks, scheduling and replica placement reviewed | 512 zone combinations and nine offline scenarios passed | Pending |
 | [105](105-microsoft-entra-id-tls-and-authorization.md) | Written | Entra Workload ID, Event Hubs roles, TLS and Strimzi ACLs reviewed | 13 offline scenarios and 24 grant combinations passed | Pending |
 | [106](106-kafka-client-compatibility-and-migration.md) | Written | Producer, consumer and admin test plans, Event Hubs limitations and reconciliation reviewed | 12 synthetic scenarios and 720 event permutations checked | Pending |
 | [107](107-azure-monitor-capacity-and-resilience.md) | Written | Azure Monitor metrics, TU sizing, cost drivers and regional recovery reviewed | 36 boundaries, four invalid inputs, two profiles and three estimates passed offline | Pending |
-| [108](108-review-an-azure-migration.md) | Written | Compatibility gaps, cutover criteria and fallback after target writes reviewed | 12 scenarios and 48 replay combinations passed, five preceding labs rerun | Pending |
+| [108](108-review-an-azure-migration.md) | Written | Compatibility gaps, cutover criteria and fallback after target writes reviewed | 16 scenarios and 48 replay combinations passed, five preceding labs rerun | Pending |
 | [109](109-gke-with-strimzi-and-managed-service-for-apache-kafka.md) | Written | GKE, Strimzi and managed Kafka infrastructure, upgrades and client ownership reviewed | Eight handoffs and 324 evidence combinations passed offline | Pending |
 | [110](110-gke-placement-and-networking.md) | Written | GKE placement, volume topology, internal listeners and managed Kafka private connectivity reviewed | 512 path combinations and six invalid inputs passed offline | Pending |
 | [111](111-iam-tls-and-kafka-permissions.md) | Written | Managed Kafka IAM, SASL, mTLS, resource ACL defaults and Strimzi comparison reviewed | 13 scenarios and 81 evidence combinations passed offline | Pending |

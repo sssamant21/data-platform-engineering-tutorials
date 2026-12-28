@@ -14,6 +14,7 @@ class Plan:
     volume: frozenset = frozenset("B")
     detached: bool = True
     client_path: bool = True
+    reachable: frozenset | None = ZONES
 
 
 def eligible(p):
@@ -31,7 +32,10 @@ def inspect(p):
         return "HOLD placement"
     if not p.detached:
         return "HOLD attachment"
-    if not p.client_path:
+    if not isinstance(p.reachable, frozenset) or not p.reachable <= ZONES:
+        return "UNKNOWN evidence"
+    candidates = candidates & p.reachable
+    if not p.client_path or not candidates:
         return "HOLD listener"
     return "CANDIDATE " + ",".join(sorted(candidates))
 

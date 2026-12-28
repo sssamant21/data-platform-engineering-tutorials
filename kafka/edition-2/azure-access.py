@@ -36,6 +36,8 @@ def review(e):
             return "CHECK " + stage
     if e.principal != identity:
         return "CHECK principal"
+    if e.forbidden_probe_denied is False:
+        return "HOLD forbidden operation succeeded"
     if not isinstance(e.grants, frozenset):
         return "UNKNOWN grants"
     if required - e.grants:
@@ -45,7 +47,7 @@ def review(e):
     if e.allowed_probe is not True:
         return "CHECK allowed operation"
     if e.forbidden_probe_denied is not True:
-        return "CHECK forbidden operation"
+        return "UNKNOWN forbidden operation"
     return "PASS sample"
 
 
@@ -69,8 +71,8 @@ if __name__ == "__main__":
         (replace(reader, grants=reader.grants | writer.grants), "REVIEW extra permission"),
         (replace(reader, grants=None), "UNKNOWN grants"),
         (replace(reader, allowed_probe=False), "CHECK allowed operation"),
-        (replace(reader, forbidden_probe_denied=None), "CHECK forbidden operation"),
-        (replace(reader, forbidden_probe_denied=False), "CHECK forbidden operation"),
+        (replace(reader, forbidden_probe_denied=None), "UNKNOWN forbidden operation"),
+        (replace(reader, forbidden_probe_denied=False), "HOLD forbidden operation succeeded"),
     ]
     for label, (e, expected) in zip("ABCDEFGHIJKLM", cases, strict=True):
         result = review(e)

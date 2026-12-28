@@ -33,16 +33,17 @@ In mutual TLS (mTLS), client certificate authentication happens during the TLS h
 
 The dashboard runs as Kubernetes service account `dashboard` in namespace `streaming`. The expected managed identity has the lab label `reader-mi`. These names refer to different objects.
 
-- **Federation.** Check the AKS OpenID Connect issuer, the federated identity credential's subject `system:serviceaccount:streaming:dashboard` and the intended managed identity. A compatible credential provider exchanges the projected service account token for a Microsoft Entra access token.
+- **Federation.** Check the AKS OpenID Connect issuer, the federated identity credential's subject `system:serviceaccount:streaming:dashboard` and the intended managed identity. For AKS webhook injection, verify the pod template label `azure.workload.identity/use: "true"` and service account annotation `azure.workload.identity/client-id`. Check that the projected token’s audience matches the federated credential, typically `api://AzureADTokenExchange` here. This exchange audience differs from the Event Hubs resource. A compatible credential provider exchanges the projected service account token for a Microsoft Entra access token.
 - **Kafka client.** For the public Azure cloud example, select the intended namespace endpoint on port 9093. Configure the client to obtain and refresh tokens. Microsoft's Kafka-specific resource guidance identifies `https://<namespace>.servicebus.windows.net` as the target resource. Follow the chosen library's scope syntax. Use the projected Kubernetes token for federation and present the resulting access token to Event Hubs.
 - **Authorization.** Match the actual principal ID to the role assignment and its scope. Check inherited roles too. For this exercise, assign access at the individual event hub so a dashboard can read `orders` without receiving access to every stream in the namespace.
 
-These three properties illustrate the connection settings for the selected design. A working client also needs a compatible OAuth callback or token provider, its dependencies and a tested refresh path.
+These four Java properties are a partial configuration. Set `sasl.login.callback.handler.class` to the fully qualified class of the deployed OAuth login handler that obtains the Entra token. Supply its dependencies and test token refresh. The login module alone cannot exchange the projected token.
 
 ```properties
 bootstrap.servers=orders-lab.servicebus.windows.net:9093
 security.protocol=SASL_SSL
 sasl.mechanism=OAUTHBEARER
+sasl.jaas.config=org.apache.kafka.common.security.oauthbearer.OAuthBearerLoginModule required;
 ```
 
 | Workload | Expected principal label | Approved Azure role on the orders event hub | Operation to verify |
@@ -56,9 +57,9 @@ A receiver role assigned only on `returns` does not authorize reading `orders`. 
 
 For the second design, confirm the listener requires client certificates and the cluster uses simple authorization. Verify that the application trusts the server certificate and presents the intended client certificate. Inspect the mapped Kafka principal using approved diagnostics. The label `reader-cert` stands for that verified principal in the lab.
 
-Review the managed KafkaUser and effective Kafka ACLs. For this ordinary group consumer, check Read and Describe access on topic `orders` and Read on group `orders-dashboard`. A principal may be able to inspect the topic yet fail to join the group. An Azure Event Hubs role assignment cannot repair that Kafka group ACL.
+Review the managed KafkaUser and effective Kafka ACLs. For this ordinary group consumer, check Read and Describe access on topic `orders` and Read on group `orders-dashboard`. Check effective capabilities. With the standard Kafka authorizer, an allowed Read implies Describe on that resource unless an applicable denial intervenes. A separate explicit Describe entry is not always needed. A principal may be able to inspect the topic yet fail to join the group. An Azure Event Hubs role assignment cannot repair that Kafka group ACL.
 
-**Design a negative test.** In a disposable environment, use the dashboard identity to attempt a synthetic send to the lab orders stream. Isolate the sink so an unexpected success cannot trigger a business action. Require a specific authorization denial for the intended resource. A timeout, an unknown topic or an expired credential leaves the test inconclusive.
+**Design a negative test.** In a disposable environment, use the dashboard identity to attempt a synthetic send to the lab orders stream. Isolate the sink so an unexpected success cannot trigger a business action. Require a specific authorization denial for the intended resource. A timeout, an unknown topic or an expired credential leaves the test inconclusive. For the checkout sender, reverse the probes and require the unauthorized receive to be denied.
 
 ## 4. Diagnose the evidence · 20 minutes
 
@@ -84,8 +85,8 @@ H CHECK missing permission
 I REVIEW extra permission
 J UNKNOWN grants
 K CHECK allowed operation
-L CHECK forbidden operation
-M CHECK forbidden operation
+L UNKNOWN forbidden operation
+M HOLD forbidden operation succeeded
 PASS 13 scenarios and 24 grant combinations
 ```
 
@@ -98,7 +99,7 @@ PASS 13 scenarios and 24 grant combinations
 | J–K | Obtain missing grant evidence or trace the failed allowed operation. |
 | L–M | L lacks a conclusive denial. M records unexpected success. Hold both reviews, and investigate M as an access incident. |
 
-The 24 additional checks enumerate subsets of each sample's approved capabilities plus one unrelated permission. The script accepts only the exact approved set for that sample. It does not resolve role inheritance, Kafka wildcard rules, explicit denies or certificate mappings. Supply those findings separately in a real review.
+The 24 additional checks enumerate subsets of each sample's approved capabilities plus one unrelated permission. The script accepts only the exact approved set for that sample. A confirmed forbidden success takes priority over missing grant evidence or an unexpected grant. An inconclusive probe needs a retest. It does not resolve role inheritance, Kafka wildcard rules, explicit denies or certificate mappings. Supply those findings separately in a real review.
 
 **Challenge.** In a scratch copy, change G's `receive:returns` to `receive:orders`. The old assertion should fail because G now returns `PASS sample`. Update G's expected result and rerun. Explain why replacing the resource label fixes this synthetic case while a real environment still requires positive and negative probes.
 
@@ -112,6 +113,7 @@ The operator confirms successful TLS and token authentication to the intended Ev
 
 ### Primary references
 
+- [Kafka 4.1.2 — Standard authorizer permission matching](https://github.com/apache/kafka/blob/4.1.2/metadata/src/main/java/org/apache/kafka/metadata/authorizer/StandardAuthorizerData.java)
 - [Microsoft Learn — Event Hubs roles, scope and Kafka token resource](https://learn.microsoft.com/en-us/azure/event-hubs/authorize-access-azure-active-directory)
 - [Microsoft Learn — Kafka authentication settings](https://learn.microsoft.com/en-us/azure/event-hubs/azure-event-hubs-apache-kafka-overview) · [Event Hubs ports](https://learn.microsoft.com/en-us/azure/event-hubs/event-hubs-faq)
 - [Microsoft Learn — Workload ID on AKS](https://learn.microsoft.com/en-us/azure/aks/workload-identity-overview)

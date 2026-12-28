@@ -85,14 +85,20 @@ I HOLD sequence
 J HOLD sink prefix
 K REVIEW restored=3 new_effects=3
 L REVIEW restored=3 new_effects=0
-PASS 12 scenarios and 48 replay combinations
+M REVIEW restored=1 new_effects=1
+N REVIEW restored=0 new_effects=3
+O HOLD source prefix
+P HOLD evidence
+PASS 16 scenarios and 48 replay combinations
 ```
 
-**Read case A carefully.** The recovered source needs all three events. Writing only B5 would leave its history incomplete. The sink has already applied A4 and B4, so only B5 should cause a new effect. An empty sink needs all three effects in K. A fully reconciled sink needs zero additional effects in L.
+**Read case A carefully.** The recovered source needs all three events. Writing only B5 would leave its history incomplete. The sink has already applied A4 and B4, so only B5 should cause a new effect. In K the sink has no receipts for this interval and needs all three effects. A fully reconciled sink needs zero additional effects in L.
 
 Cases B–E stop on missing control or evidence. Cases F–I catch a missing event, a duplicate, altered content and reversed order. J shows a sink that already applied B5 without B4. Investigate that business inconsistency before replaying anything.
 
-The script checks all six export orders against eight subsets of prior sink effects. It assumes the source lacks the entire three-event interval and models restoration in memory. It cannot fence writers or guarantee atomic updates. A real retry must inspect what the source already contains, preserve event IDs and use durable deduplication tied to the business update. A process-local set cannot protect a refund across a crash.
+**Retry after partial restoration.** In M, source readback already shows B4 and A4. Restore only B5. In N the source already has all three events but the sink still needs all three effects. Checking only newly restored records would skip that work. In O the source shows B5 without B4, so an append would violate the required order. In P there is no source readback. Hold both cases.
+
+The script also checks all six export orders against eight subsets of prior sink effects with an initially empty source interval. It models restoration in memory. `source_prior=()` means a verified empty interval. Use `None` for missing evidence. It cannot fence writers or guarantee atomic updates. A real retry must inspect what the source already contains, preserve event IDs and use durable deduplication tied to the business update. A process-local set cannot protect a refund across a crash.
 
 **Fallback handoff.** Fence both production write paths and pause competing sink workers. Preserve the final target ledger. Verify source readiness and restore missing history through an authorized recovery path. Read it back before resuming one consumer path from a verified boundary. Reconcile durable effects, transfer write authority back to Kafka and verify new orders. Keep the target fenced until the incident lead closes the recovery review.
 
@@ -105,7 +111,7 @@ The script checks all six export orders against eight subsets of prior sink effe
 - **Application owner.** Exercise a group restart and retry after a sink write. Verify all accepted event IDs and one effect per event. Move retention configuration to the Azure management workflow and confirm the application starts without the old AdminClient update.
 - **Identity owner.** Repeat the forbidden send in an isolated environment. Require an explicit denial from the intended service and a successful authorized read. The timeout is inconclusive.
 - **Platform owner.** The four TU requirements round up to 2, 2, 6 and 4. Start the benchmark at six TUs. Demonstrate the one-hour replay, dashboard freshness within 30 seconds and the full retention window.
-- **Recovery owner.** Metadata geo-disaster recovery does not replicate event data. Verify an independent data recovery path or evaluate a service tier with data replication. Rehearse the regional targets separately from migration fallback.
+- **Recovery owner.** Metadata geo-disaster recovery does not replicate event data. Verify an independent data recovery path or evaluate a service tier with data replication. Confirm access on the recovery namespace separately. Entity role assignments do not follow the metadata pairing. Rehearse the regional targets separately from migration fallback.
 - **Incident lead.** Prove the source can take traffic again after target-only writes. Obtain evidence of writer control, boundary reconciliation, actual restoration time and downstream correctness.
 
 ### Score the submission

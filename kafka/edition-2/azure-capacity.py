@@ -10,7 +10,8 @@ REQUESTED = (90_000_000, 108_000, 630_000_000, 756_000)
 
 def minimum(totals, seconds=60):
     """Return four rate floors using one aligned interval of whole counts."""
-    if type(seconds) is not int or seconds <= 0 or len(totals) != 4:
+    if (type(seconds) is not int or seconds <= 0
+            or not isinstance(totals, (list, tuple)) or len(totals) != 4):
         raise ValueError("invalid interval or metric count")
     if any(type(v) is not int or v < 0 for v in totals):
         raise ValueError("missing or invalid total")
@@ -19,7 +20,10 @@ def minimum(totals, seconds=60):
 
 
 def price(hourly_highs, billable_events):
-    if not hourly_highs or any(type(h) is not int or h < 1 for h in hourly_highs):
+    hourly_highs = tuple(hourly_highs)
+    if len(hourly_highs) != 720:
+        raise ValueError("Supply all 720 hourly peaks for the fictional month")
+    if any(type(h) is not int or h < 1 for h in hourly_highs):
         raise ValueError("positive hourly TU counts required")
     if type(billable_events) is not int or billable_events < 0:
         raise ValueError("invalid billable event count")

@@ -24,11 +24,13 @@ class Review:
     exposure: int = 75
     elapsed: int = 780
     replay_retested: bool = False
+    isr: frozenset[int] | None = frozenset({0, 1, 2})
 
 
 def review(plan):
     # The other eleven partitions are assumed healthy in this narrow exercise.
-    threshold = zones["assess"]("ABC", {0, 1, 2}, "A", 2)
+    isr = set(plan.isr) if isinstance(plan.isr, frozenset) else None
+    threshold = zones["assess"]("ABC", isr, "A", 2)
     path = client["diagnose"](client["Evidence"](leader=plan.leader))
     _, minimum, margin = storage["size"](2560, 60, plan.volume_gib)
     snapshot = spend["DURING"]
@@ -42,7 +44,7 @@ def review(plan):
         holds.append("connectivity")
     if margin < 0:
         holds.append("storage")
-    if cpu >= 60 and plan.replay_retested is not True:
+    if plan.replay_retested is not True:
         holds.append("replay evidence")
     if drill != "PASS sample":
         holds.append("recovery")
@@ -55,6 +57,8 @@ def checks():
     scenarios = [
         (original, ["connectivity", "storage", "replay evidence", "recovery"]),
         (revised, []),
+        (replace(revised, isr=frozenset({0, 1})), ["replicas"]),
+        (replace(revised, isr=None), ["replicas"]),
         (replace(revised, leader="tcp"), ["connectivity"]),
         (replace(revised, volume_gib=810), ["storage"]),
         (replace(revised, volume_gib=811), []),

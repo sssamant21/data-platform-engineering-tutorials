@@ -41,7 +41,7 @@ Test the standby with an isolated probe group and test sink. Preserve the produc
 
 ## 3. Respond to three incident reports · 15 minutes
 
-**Maintenance.** Partition 4 has one in-sync replica in each of zones A, B and C. Zone A becomes unavailable in the simulation. How many in-sync replicas survive? Repeat the calculation assuming the replica in C was already behind. Use the [zone exercise](097-eks-with-strimzi-and-amazon-msk.md) to distinguish a write threshold from a verified client write.
+**Maintenance.** Partition 4 has one in-sync replica in each of zones A, B and C. Zone A becomes unavailable in the simulation. How many in-sync replicas survive? Repeat the calculation assuming the replica in C was already outside the ISR. Use the [zone exercise](097-eks-with-strimzi-and-amazon-msk.md) to distinguish a write threshold from a verified client write.
 
 **Replay contention.** The [CloudWatch exercise](100-cloudwatch-scaling-and-spend.md) shows client ingress steady at 2.5 MiB/s. Client egress rises from 2.5 to 6.5 MiB/s, with the whole increase on broker 2. Broker 2 reaches 74% CPU while mean CPU is 47.3%. Dashboard lag grows during the historical replay. Propose a reversible test. Define what would justify more capacity and how you would protect the recovery deadline.
 
@@ -86,10 +86,10 @@ minimum=811 GiB margin=+27.656 GiB
 original replay broker=2 CPU=74% | recovery=PASS sample
 two-region subtotal USD 1374.00
 READY FOR HUMAN REVIEW
-PASS 9 decisions and 2 subtotals
+PASS 11 decisions and 2 subtotals
 ```
 
-The script checks the supplied facts and assumptions. It cannot verify real IAM policies, Replicator health, client writes or the evidence behind the retest flag. A clean result advances the proposal to human review.
+The script checks the supplied facts and assumptions. Two additional tests remove broker 2 from the pre-failure ISR or withhold ISR evidence. Both block review. The other eleven partitions are assumed healthy. A replay retest is required regardless of CPU because dashboard freshness and replay completion are separate requirements. It cannot verify real IAM policies, Replicator health, client writes or the evidence behind the retest flag. A clean result advances the proposal to human review.
 
 ## 5. Defend the decision · 10 minutes
 
@@ -102,9 +102,9 @@ The script checks the supplied facts and assumptions. It cannot verify real IAM 
 | Partition 4 unreachable | Network and platform teams | Compare broker 2's endpoint health, routing, client egress, broker ingress and subnet return path with working brokers. Demonstrate TLS, IAM and successful fetches from the affected workload in both Regions. |
 | Insufficient storage margin | Kafka platform owner | Verify the revised volume, effective 60-hour retention and any size limit. Rehearse a timed replay with known records near the recovery boundary. |
 | Replay competes with dashboard reads | Application owner | Test an approved replay rate limit. Record per-broker CPU, dashboard freshness, replica health and completion before history expires. Benchmark scaling if both workloads cannot meet their objectives together. |
-| Regional data exposure exceeds policy | Incident lead and data owner | Establish single-writer control, reconcile the affected interval by order ID, investigate replication delay and repeat the exercise within both objectives. |
+| Regional data exposure exceeds policy | Incident lead and data owner | Establish single-writer control, reconcile the affected interval by event ID and order sequence, investigate replication delay and repeat the exercise within both objectives. |
 
-**Incident calculations.** Losing A leaves two in-sync replicas when all three were healthy. If C was already behind, only B remains in sync. Hold further disruption in the second case. Verify leadership, client acknowledgments and restored replication before closing maintenance.
+**Incident calculations.** Losing A leaves two in-sync replicas when all three were healthy. If C was already outside the ISR, only B remains in sync. Hold further disruption in the second case. Verify leadership, client acknowledgments and restored replication before closing maintenance.
 
 Regional recovery took 780 seconds, within the 900-second target. The oldest complete audit boundary leaves 75 seconds exposed, exceeding the 60-second objective by 15 seconds. Exposure does not establish a lost-order count. Before failback, confirm reverse replication, reconcile the final write boundary, transfer writer authority and verify group progress and downstream effects.
 

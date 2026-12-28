@@ -67,7 +67,7 @@ requested (2, 2, 6, 4) floor=6 TU
 720 hours at 6 TU: USD 289.44
 ```
 
-The first two tuples follow the table's row order. The script uses integer arithmetic to round capacity up. It checks each limit just below, at and just above one, four and six units.
+The first two tuples follow the table's row order. The script uses integer arithmetic to round capacity up. The rate floor can be zero on an idle sample. A deployed Standard namespace still needs provisioned capacity. The calculator cannot grant quota or establish the maximum available in an account. It checks each limit just below, at and just above one, four and six units.
 
 The cost exercise uses **fictional rates** of USD 0.04 per TU-hour and USD 0.025 per million billable ingress events. Assume a 720-hour month, steady input of 1,800 individually billable small events per second and no other billable ingress. Use the maximum TU count selected within each billing hour. The event charge is 4,665.6 million × USD 0.025 = USD 116.64.
 
@@ -77,9 +77,9 @@ The cost exercise uses **fictional rates** of USD 0.04 per TU-hour and USD 0.025
 | Six for 60 billing hours, four for 660 | 3,000 | $120.00 | $116.64 | $236.64 |
 | Six throughout | 4,320 | $172.80 | $116.64 | $289.44 |
 
-The middle option adds $4.80 only if capacity actually returns to four for the remaining hours. Event Hubs auto-inflate can raise TUs up to its configured maximum. It does not automatically reduce them after traffic falls. Assign a capacity owner to review the measured load before reducing units. Recheck storage allowance as well.
+The worksheet requires one observation per billing hour in the 720-hour fixture. Missing or invalid readings raise an error. The middle option adds $4.80 only if capacity actually returns to four for the remaining hours. Event Hubs auto-inflate can raise TUs up to its configured maximum. It does not automatically reduce them after traffic falls. Assign a capacity owner to review the measured load before reducing units. Recheck storage allowance as well.
 
-**Retention check.** At 1.5 MB/s, 60 hours represents 324 GB of incoming payload. Four TUs give 336 GB of included retention storage at 84 GB per TU. That leaves just 12 GB under this simplified estimate. Verify actual retained volume across the namespace, retention settings and potential overage charges. Large messages can also consume multiple billable ingress units.
+**Retention check.** At 1.5 MB/s, 60 hours represents 324 GB of incoming payload. Four TUs give 336 GB of included retention storage at 84 GB per TU. That leaves just 12 GB under this simplified estimate. If tooling rounds retention up to three days, the same rate yields 388.8 GB in 72 hours, exceeding the four-unit allowance by 52.8 GB. Verify actual retained volume across the namespace, retention settings and potential overage charges. Microsoft bills ingress in 64 KB units. A 96 KB event consumes two billable units. Keep this billing count separate from the observed message rate. The exercise assumes one billable unit per event.
 
 For a real comparison, price the Region, network paths, monitoring, storage, Capture if enabled and regional recovery resources. For AKS, include workers, disks, networking, cluster management charges where applicable and the labor needed for Kafka operations. TU prices cannot be used to estimate an AKS broker fleet.
 
@@ -95,7 +95,7 @@ The result is `(2, 2, 6, 7)`. At 25,000 events/s, six units cover only 24,576 ou
 
 ## 5. Check the recovery promise · 10 minutes
 
-A regional outage interrupts the replay. The team presents an Event Hubs Standard metadata geo-disaster recovery pairing as proof that the secondary contains the previous 60 hours. **Hold that claim.** Metadata geo-disaster recovery copies configuration and metadata without copying event data. An endpoint switch alone cannot produce the missing history.
+A regional outage interrupts the replay. The team presents an Event Hubs Standard metadata geo-disaster recovery pairing as proof that the secondary contains the previous 60 hours. **Hold that claim.** Metadata geo-disaster recovery copies configuration and metadata without copying event data. An endpoint switch alone cannot produce the missing history. For metadata geo-disaster recovery, configure and verify entity-level RBAC assignments separately on the secondary. They are not copied. After failover, plan a new pairing to restore protection. Repointing the alias does not merge histories.
 
 | Risk | Event Hubs | Kafka on AKS |
 |---|---|---|

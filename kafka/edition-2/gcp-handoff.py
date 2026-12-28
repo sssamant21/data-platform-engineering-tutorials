@@ -20,6 +20,8 @@ class Sample:
 
 
 def assess(s):
+    if type(s.model) is not str or type(s.incident) is not str:
+        return "Unassigned | CHECK inventory"
     owner = CONTACT.get(s.model, {}).get(s.incident)
     if owner is None:
         return "Unassigned | CHECK inventory"

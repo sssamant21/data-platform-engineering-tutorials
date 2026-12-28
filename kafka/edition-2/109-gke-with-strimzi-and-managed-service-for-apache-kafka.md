@@ -18,7 +18,7 @@ By the end of the lesson you should be able to assign the first investigation, d
 
 **GKE Standard with Strimzi.** Google operates the Kubernetes control plane. Your platform team configures node pools and deploys Strimzi's Cluster Operator. The operator reconciles your Kafka resources with the running workloads. Your team owns broker placement, storage, Kafka configuration and the response when reconciliation fails.
 
-**Google Cloud Managed Service for Apache Kafka.** Google runs Apache Kafka on service-managed infrastructure. Your team provisions cluster resources such as vCPU and memory. The service determines the broker count and distributes brokers across three zones. You still need to verify the placement and health of the replicas for your topics.
+**Google Cloud Managed Service for Apache Kafka.** Google runs Apache Kafka on service-managed infrastructure. Your team provisions cluster resources such as vCPU and memory. The service determines the broker count and distributes brokers across three zones. Google selects the zones. Collect managed broker placement separately from the GKE application’s node locations. You still need to verify the placement and health of the replicas for your topics.
 
 | Question | GKE Standard with Strimzi | Managed Service for Apache Kafka |
 |---|---|---|
@@ -67,7 +67,7 @@ For the next customer-controlled maintenance step, gather four observations from
 | Client progress | The expected group advances while known test orders arrive. |
 | Sink verified | Independent order IDs and business effects reconcile within the service objective. |
 
-A known failed check yields HOLD even if another observation is missing. If nothing failed but evidence is incomplete, return UNKNOWN. Both outcomes pause the next discretionary change. REVIEW means all four checks passed and a person can evaluate whether to proceed. The policy does not give the team control over a provider's maintenance schedule.
+For a known deployment and incident category, a failed check yields HOLD even if another observation is missing. Each check requires an explicit Boolean or an unknown value. A count of 1 cannot substitute for confirmed coverage of twelve partitions. If nothing failed but evidence is incomplete, return UNKNOWN. Both outcomes pause the next discretionary change. REVIEW means all four checks passed and a person can evaluate whether to proceed. The policy does not give the team control over a provider's maintenance schedule.
 
 Save [gcp-handoff.py](gcp-handoff.py) and run it from its directory.
 

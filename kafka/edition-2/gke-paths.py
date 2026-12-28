@@ -10,10 +10,12 @@ INCIDENT = HEALTHY | {("A", 1): "tcp"}
 
 def impact(paths, leaders):
     """Assume leader fetches and each client examines all partitions."""
-    if (set(paths) != set(PATHS) or
+    if (not isinstance(paths, dict) or set(paths) != set(PATHS) or
+            any(type(b) is not int for _, b in paths) or
             any(v not in ("ok", "dns", "tcp", "tls") for v in paths.values())):
         raise ValueError("incomplete or unknown path evidence")
-    if (set(leaders) != set(range(12)) or
+    if (not isinstance(leaders, dict) or set(leaders) != set(range(12)) or
+            any(type(p) is not int for p in leaders) or
             any(type(b) is not int or b not in BROKERS for b in leaders.values())):
         raise ValueError("incomplete or unknown leaders")
     return {zone: [p for p in range(12) if paths[zone, leaders[p]] != "ok"]

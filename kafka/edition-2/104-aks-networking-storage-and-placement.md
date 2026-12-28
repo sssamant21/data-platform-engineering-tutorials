@@ -52,7 +52,7 @@ A zonal **locally redundant storage (LRS)** disk in B cannot attach directly to 
 
 For new claims, a compatible StorageClass with `volumeBindingMode: WaitForFirstConsumer` lets provisioning account for where the first consuming pod can run. It cannot relocate a previously bound zonal disk.
 
-Strimzi rack awareness can use `topology.kubernetes.io/zone` to expose failure domains to Kafka. Kubernetes topology spread rules influence where pods run. Kafka replica assignments determine which brokers store a partition. Check both after deployment. Inspect the KRaft controller quorum separately before further disruption.
+Strimzi rack awareness can use `topology.kubernetes.io/zone` to expose failure domains to Kafka. Kubernetes topology spread rules influence where pods run. Kafka replica assignments determine which brokers store a partition. Check both after deployment. With exactly three brokers and replication factor three, moving broker 1 into zone A puts two replicas of every partition in A. Losing A next would leave at most one surviving replica per partition. Inspect the KRaft controller quorum separately before further disruption.
 
 **Incident answer.** Restore eligible worker capacity in B and verify safe detachment from the old node. A worker in C alone cannot satisfy the existing disk constraint. If B is unavailable across the zone, assess surviving replicas and the controller quorum. Escalate to the tested recovery procedure. Avoid deleting claims or forcing attachment while the previous writer may still be active.
 
@@ -92,13 +92,13 @@ The lab checks eight possible subsets each for capacity, scheduling and volume t
 
 - **A and B** show the original node failure and the effect of restoring capacity in B.
 - **C and D** remove zone B. D models a separate, prevalidated ZRS design with volume compatibility across all three zones. Its hard scheduling rule still requires B.
-- **E** also allows scheduling in A or C. Both become candidates in this model. Either choice places two brokers in one remaining zone. Recalculate the exposure to another failure before authorizing a temporary exception.
+- **E** also allows scheduling in A or C. Both become candidates in this model. If only one has a verified client path, restrict the shortlist to that zone. Either choice places two brokers in one remaining zone. Recalculate the exposure to another failure before authorizing a temporary exception.
 - **F and G** show why attachment ownership and the client path need their own checks. A listener failure can prevent service recovery even after scheduling succeeds.
 - **H and I** distinguish missing or invalid topology evidence from a known empty intersection.
 
 **Challenge.** In a scratch copy change only case A to `Plan(scheduling=ZONES)`. Its result stays HOLD because the disk still requires B. Now give that hypothetical case `volume=ZONES` as well. The original assertion should fail with candidates A and C. Update its expected string to `CANDIDATE A,C` and rerun. These edits compare designs. They do not convert a live disk.
 
-The code evaluates synthetic conditions in sequence. CANDIDATE indicates that the supplied checks passed. Actual pod placement, CSI attachment, Kafka readiness and client delivery each require independent observations.
+The optional `reachable` zone set limits the shortlist to independently verified paths. An empty set holds the listener check. Unknown path evidence yields UNKNOWN. The code evaluates synthetic conditions in sequence. CANDIDATE indicates that the supplied checks passed. Actual pod placement, CSI attachment, Kafka readiness and client delivery each require independent observations.
 
 ## 5. Write the recovery handoff · 10 minutes
 

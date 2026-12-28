@@ -25,6 +25,7 @@ class Drill:
     source_ready: bool = True
     captured: tuple = (B4, A4, B5)
     applied: tuple = (A4, B4)
+    source_prior: tuple = ()  # verified source readback for this interval
 
 
 def ordered(events, order):
@@ -38,12 +39,14 @@ def simulate(d):
         return "HOLD boundary"
     if d.source_ready is not True:
         return "HOLD source"
-    if d.captured is None or d.applied is None:
+    streams = (d.captured, d.applied, d.source_prior)
+    if any(not isinstance(stream, tuple) for stream in streams):
         return "HOLD evidence"
     expected = {e.event_id: e for e in LEDGER}
     keys = {e.order for e in LEDGER}
-    for stream in (d.captured, d.applied):
-        if any(expected.get(e.event_id) != e for e in stream):
+    for stream in streams:
+        if any(not isinstance(e, Event) or type(e.event_id) is not str
+               or expected.get(e.event_id) != e for e in stream):
             return "HOLD identity or content"
         if len({e.event_id for e in stream}) != len(stream):
             return "HOLD duplicate"
@@ -53,16 +56,22 @@ def simulate(d):
         history = ordered(LEDGER, key)
         if ordered(d.captured, key) != history:
             return "HOLD sequence"
+        prefix = ordered(d.source_prior, key)
+        if prefix != history[:len(prefix)]:
+            return "HOLD source prefix"
         prior = ordered(d.applied, key)
         if prior != history[:len(prior)]:
             return "HOLD sink prefix"
 
-    # Restore all target-only events to the simulated source history.
-    # Suppress already-applied sink effects using stable IDs.
-    restored = list(d.captured)
+    # Resume from verified source history. Sink progress is independent.
+    present = {e.event_id for e in d.source_prior}
+    restored = [e for e in d.captured if e.event_id not in present]
+    source = list(d.source_prior) + restored
+    if any(ordered(source, k) != ordered(LEDGER, k) for k in keys):
+        return "HOLD source reconciliation"
     sink = list(d.applied)
     seen = {e.event_id for e in sink}
-    for event in restored:
+    for event in source:
         if event.event_id not in seen:
             sink.append(event)
             seen.add(event.event_id)
@@ -87,8 +96,12 @@ if __name__ == "__main__":
         (replace(base, applied=(B5,)), "HOLD sink prefix"),
         (replace(base, applied=()), "REVIEW restored=3 new_effects=3"),
         (replace(base, applied=LEDGER), "REVIEW restored=3 new_effects=0"),
+        (replace(base, source_prior=(B4, A4)), "REVIEW restored=1 new_effects=1"),
+        (replace(base, source_prior=LEDGER, applied=()), "REVIEW restored=0 new_effects=3"),
+        (replace(base, source_prior=(B5,)), "HOLD source prefix"),
+        (replace(base, source_prior=None), "HOLD evidence"),
     ]
-    for name, (case, expected) in zip("ABCDEFGHIJKL", cases, strict=True):
+    for name, (case, expected) in zip("ABCDEFGHIJKLMNOP", cases, strict=True):
         actual = simulate(case)
         if actual != expected:
             raise AssertionError((name, actual, expected))

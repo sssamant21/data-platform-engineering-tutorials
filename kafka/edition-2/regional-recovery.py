@@ -26,14 +26,16 @@ def assess(d):
         return "HOLD writer control"
     if d.target_ready is not True or d.group_verified is not True:
         return "HOLD target or group"
-    if not isinstance(d.through, dict) or set(d.through) != PARTITIONS:
+    if (not isinstance(d.through, dict) or any(type(p) is not int for p in d.through)
+            or set(d.through) != PARTITIONS):
         return "UNKNOWN coverage"
     times = list(d.through.values()) + [d.restored]
     if any(not isinstance(t, datetime) or t.utcoffset() is None for t in times):
         return "UNKNOWN time"
     if max(d.through.values()) > OUTAGE or d.restored < OUTAGE:
         return "UNKNOWN timeline"
-    if d.sink is None or Counter(d.sink) != Counter(EXPECTED):
+    if (not isinstance(d.sink, (tuple, list)) or any(type(x) is not str for x in d.sink)
+            or Counter(d.sink) != Counter(EXPECTED)):
         return "HOLD reconciliation"
     exposure = (OUTAGE - min(d.through.values())).total_seconds()
     elapsed = (d.restored - OUTAGE).total_seconds()
@@ -46,6 +48,8 @@ def assess(d):
 
 
 def sample(gap=45, recovery=780):
+    if any(type(x) is not int for x in (gap, recovery)):
+        raise ValueError("Supply whole seconds")
     evidence = dict.fromkeys(PARTITIONS, OUTAGE)
     evidence[4] = OUTAGE - timedelta(seconds=gap)
     return Drill(evidence, OUTAGE + timedelta(seconds=recovery))
