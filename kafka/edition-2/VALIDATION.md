@@ -8,6 +8,13 @@ Edition 2 is the only maintained Kafka tutorial. The [migration table](MIGRATION
 
 The entries below describe the revisions tested at the time of each review.
 
+## Runtime checks for 011–020 · December 28, 2026
+
+- **011–012.** Verified classic range assignments for four, three and eight readers, independent replay positions, and o42 routing to partition 1 on broker 3. The paper snapshot gives dashboard lag 34 and warehouse lag 5. Removing broker 2 leaves only one in-sync replica for partition 1, so hold that restart.
+- **013–018.** The first Linux rebuild delivered matching keyed events but captured a pending client deletion. The revised helper waits for deletion and propagates failures. [Both repeat builds](https://github.com/sssamant21/data-platform-engineering-tutorials/actions/runs/52396192798) verified the pinned Strimzi operator, a bound claim, Kafka readiness, ordered records and client absence before inventory. Five identities changed between builds. Both kind clusters were removed. See `kafka/qa/workspace/` for sanitized results.
+- **019.** In two fresh Kafka 4.1.2 runs, expanding from three to six partitions moved new o42 writes from partition 1 to 4. Existing records stayed on partition 1. This does not resolve the sizing exercise's hot key.
+- **020.** Stopping brokers 2 and 1 left partition 1 below minimum. An `acks=all` request failed. An `acks=1` record was acknowledged locally but remained invisible during the check. All nine acknowledged records were reconciled after recovery. The four-broker comparison started with P2 fully in sync, so it retained two copies. The worksheet's already degraded P2 retains only one. The single-broker Kubernetes lab was separate from these replication tests.
+
 ## Foundations runtime checks · December 28, 2026
 
 Chapters 001–010 were assessed against the teaching objectives at `a9a4e83`. The beginner exercises remain usable without a Kafka installation. The supplemental checks used one local KRaft controller and three separate Kafka 4.1.2 broker processes. All test records were synthetic.
@@ -379,7 +386,7 @@ Reviewed from `e20a647` on draft PR #55. Coverage includes 60 timed sections, 17
 - Chapter 019 matched the sample output and both alternatives. Checked 10,000 ceiling divisions and rejected six zero inputs. At a fixed balanced load, five workers sharing six partitions can accumulate 78,000 pending events per minute even though the aggregate lower bound is 54,000.
 - Chapter 020 matched the sample and all nine zone counts. Checked 168 combinations of seven nonempty ISR sets, four configured minimums, three acknowledgement choices and two leader states, plus six invalid inputs. The previous model incorrectly rejected a full three-member ISR when the configured minimum was four. The tagged broker implementation caps the effective minimum at three in that example. Added the implementation to both CSV inventories. Historical audit totals below describe their original revisions.
 
-### Practical acceptance still open
+### Practical acceptance at the earlier review revision
 
 Docker, kind and kubectl were unavailable here. No actual cluster was created or deleted. Current Quay tag bindings, image pulls and runtime builds, full upstream installation, admission, storage, reconciliation, message exchange, teardown and two independent rebuilds remain unverified. The registry check used fixtures. Windows/WSL, security review, independent review, rendered diagrams and publication remain open.
 

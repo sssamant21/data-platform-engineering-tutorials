@@ -41,6 +41,7 @@ jobs:
         run: |
           python kafka/edition-2/check-edition.py
           python -I kafka/qa/foundations/run.py
+          python -I kafka/qa/workspace/check.py
           python -m unittest discover -s kafka/edition-2 -p 'test_*.py'
           python kafka/edition-2/test-lag-health.py
           python kafka/qa/validate_code_blocks.py --root kafka/edition-2

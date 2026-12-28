@@ -10,14 +10,16 @@ Use a trusted checkout with Python 3.12 or 3.13. The offline command runs the or
 python3 -I kafka/qa/foundations/run.py
 ```
 
-For the live extension, use a disposable Linux host with a full JDK 21, sufficient memory for five JVMs and temporary disk space. Run from the repository root. The runner verifies the pinned SHA-512 of the [Apache binary distribution](https://archive.apache.org/dist/kafka/4.1.2/kafka_2.13-4.1.2.tgz.sha512) before extraction.
+For the live extension, use a disposable Linux host with a full JDK 21, sufficient memory for six JVMs and temporary disk space. Run from the repository root. The runner verifies the pinned SHA-512 of the [Apache binary distribution](https://archive.apache.org/dist/kafka/4.1.2/kafka_2.13-4.1.2.tgz.sha512) before extraction.
 
 ```bash
 curl -fSL https://archive.apache.org/dist/kafka/4.1.2/kafka_2.13-4.1.2.tgz -o kafka_2.13-4.1.2.tgz
 python3 -I kafka/qa/foundations/run.py --archive kafka_2.13-4.1.2.tgz
 ```
 
-The live command opens plaintext loopback listeners, creates a fresh cluster ID, starts a dedicated controller and three broker processes, stops brokers 2 and 3 in sequence, then restarts them with their original data directories. Only subprocesses created by this run are stopped. The runner removes its temporary directories on normal exit and handled failures. It accepts no external bootstrap address. Require a zero exit code and the final live success line.
+The live command opens plaintext loopback listeners, creates a fresh cluster ID, starts a dedicated controller and three broker processes, stops brokers 2 and 3 in sequence, then restarts them with their original data directories. The extended run also tests [Chapters 011–020](../workspace/README.md) on the disposable cluster. It adds a fourth broker after the original recovery check and rehearses a two-broker outage. The Kubernetes rebuild is separate.
+
+Only subprocesses created by this run are stopped. The runner removes its temporary directories on normal exit and handled failures. It accepts no external bootstrap address. Require a zero exit code and the final live success line.
 
 ## Evidence · December 28, 2026
 

@@ -65,9 +65,10 @@ def live(tmp, archive):
     cp = str(home / "libs/*")
     java = ["java", "-XX:ActiveProcessorCount=2", "-Xms128m", "-Xmx384m", "-cp", cp]
     subprocess.run(["java", "-m", "jdk.compiler/com.sun.tools.javac.Main", "-cp", str(home / "libs/kafka-clients-4.1.2.jar"),
-                    "-d", str(tmp), str(HERE / "Foundations.java")], check=True, timeout=60)
+                    "-d", str(tmp), str(HERE / "Foundations.java"), str(HERE / "Growth.java"),
+                    str(HERE / "Zones.java")], check=True, timeout=60)
     # No external bootstrap argument, inherited client configuration or reused log directories.
-    sockets = [socket.socket() for _ in range(8)]
+    sockets = [socket.socket() for _ in range(9)]
     for s in sockets:
         s.bind(("127.0.0.1", 0))
     ports = [s.getsockname()[1] for s in sockets]
@@ -77,14 +78,16 @@ def live(tmp, archive):
     processes = {}
 
     def start(i):
+        # Sockets 4–6 are the client lab listeners, 7 is deliberately unreachable.
+        port_index = 8 if i == 4 else i
         conf = tmp / f"{i}.properties"
         if not conf.exists():
             role = "controller" if not i else "broker"
             listener = "CONTROLLER" if not i else "PLAINTEXT"
-            listeners = f"{listener}://127.0.0.1:{ports[i]}"
+            listeners = f"{listener}://127.0.0.1:{ports[port_index]}"
             advertised = ""
-            if i:
-                # The final bound but non-listening socket models one unreachable endpoint.
+            if 1 <= i <= 3:
+                # A bound but non-listening socket models one unreachable endpoint.
                 listeners += f",LAB://127.0.0.1:{ports[i+3]}"
                 advertised = "advertised.listeners=" + listeners
                 if i == 3:
@@ -108,8 +111,8 @@ group.initial.rebalance.delay.ms=0
 """)
             subprocess.run(java + ["kafka.tools.StorageTool", "format", "-t", cluster, "-c", str(conf)],
                            check=True, timeout=30)
-            sockets[i].close()
-            if i:
+            sockets[port_index].close()
+            if 1 <= i <= 3:
                 sockets[i+3].close()
         with (tmp / f"node-{i}.log").open("ab") as log:
             processes[i] = subprocess.Popen(java + ["kafka.Kafka", str(conf)], stdout=log,
@@ -134,6 +137,7 @@ group.initial.rebalance.delay.ms=0
         for i in range(4):
             start(i)
         phase("baseline")
+        phase("growth")
         stop(2)
         phase("failover")
         stop(3)
@@ -141,6 +145,14 @@ group.initial.rebalance.delay.ms=0
         start(2)
         start(3)
         phase("recovery")
+        start(4)
+        phase("zones-create")
+        stop(2)
+        stop(1)
+        phase("zones-loss")
+        start(1)
+        start(2)
+        phase("zones-recover")
         print("All live extensions passed", flush=True)
     except Exception:
         for log in sorted(tmp.glob("node-*.log")):

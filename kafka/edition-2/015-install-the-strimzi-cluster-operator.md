@@ -151,6 +151,6 @@ Record the time, namespace, operator image, rollout status, served versions and 
 - [Kubernetes rollout status](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_rollout/kubectl_rollout_status/)
 - [Kubernetes image tags and digests](https://kubernetes.io/docs/concepts/containers/images/)
 
-The exercise uses the tagged release files. Testing so far covers offline transformations and simulated commands. Live installation and security review remain pending.
+The Linux amd64 lab verified the tagged release, server-side preview, CRD establishment and operator rollout. Independent security review remains open.
 
 [Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 016, Bootstrap a KRaft cluster](016-bootstrap-a-kraft-cluster.md)

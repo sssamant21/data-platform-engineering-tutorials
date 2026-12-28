@@ -14,6 +14,8 @@ The [frozen course](https://github.com/sssamant21/data-platform-engineering-tuto
 
 [Chapters 001–010 evidence and reproduction instructions](qa/foundations/README.md) cover the paper exercises, embedded examples and additional local Kafka scenarios. Students can still complete the first ten lessons without a broker.
 
+[Chapters 011–020 evidence and lab instructions](qa/workspace/README.md) cover consumer groups, a disposable Kubernetes workspace, the Strimzi operator, keyed records, a clean rebuild and replication checks.
+
 ## Maintainer checks
 
 Run these commands from the repository root with Python 3.13 and Bash.

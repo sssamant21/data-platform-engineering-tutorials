@@ -197,6 +197,6 @@ Verify that `kafka-ed2` is absent. Downloaded Docker images may remain cached.
 - [Kubernetes storage classes](https://kubernetes.io/docs/concepts/storage/storage-classes/)
 - [Kubernetes resource requests and limits](https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/)
 
-The helper has undergone offline tests with simulated command responses. Live Linux, Windows/WSL, storage provisioning and security review remain pending.
+The Linux amd64 lab exercised creation, identity checks and deletion. The Chapter 016 claim bound successfully. Windows/WSL and independent security review remain open.
 
 [Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 014, Select compatible releases](014-select-compatible-releases.md)

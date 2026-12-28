@@ -148,6 +148,6 @@ If the wait fails, the manual inspection commands are still available. Avoid del
 - [Apache Kafka 4.1 KRaft roles](https://kafka.apache.org/41/operations/kraft/)
 - [Kubernetes persistent volumes](https://kubernetes.io/docs/concepts/storage/persistent-volumes/) and [EndpointSlice conditions](https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/)
 
-Offline schema and simulated command checks are recorded in the tracker. Live provisioning, reconciliation and client delivery remain unverified.
+The Linux amd64 lab verified a Ready Kafka resource and node pool, bound storage and a ready bootstrap endpoint. Chapter 017 verified keyed delivery separately. One dual-role Pod cannot demonstrate broker redundancy.
 
 [Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 017, Create a topic and exchange keyed events](017-create-a-topic-and-exchange-keyed-events.md)

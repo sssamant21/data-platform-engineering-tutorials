@@ -213,7 +213,7 @@ public class Foundations {
     }
 
     public static void main(String[] args) throws Exception {
-        seed = "127.0.0.1:" + args[2];
+        seed = "127.0.0.1:" + args[args[1].startsWith("zones-") ? 4 : 2];
         labSeed = "127.0.0.1:" + args[5] + ",127.0.0.1:" + args[6];
         unreachable = Integer.parseInt(args[8]);
         try (Admin a = Admin.create(Map.of("bootstrap.servers",seed))) {
@@ -222,6 +222,8 @@ public class Foundations {
             try (var p = producer(null)) {
                 switch(args[1]) {
                     case "baseline" -> baseline(p);
+                    case "growth" -> Growth.test();
+                    case "zones-create", "zones-loss", "zones-recover" -> Zones.run(args[1], p);
                     case "failover" -> {
                         expectISR("placement",0,1,1);
                         expectISR("placement",1,3,3);
