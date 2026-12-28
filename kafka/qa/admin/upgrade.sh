@@ -20,6 +20,8 @@ pod=sre-kafka-dual-0
 bootstrap=sre-kafka-kafka-bootstrap.kafka-lab.svc:9092
 probe() {
   local version=$1 level=$2
+  local option=--consumer-property fmt=--property
+  if [[ $version == 4.2.0 ]]; then option=--command-property; fmt=--formatter-property; fi
   for i in {1..150}; do
     if k get kafka/sre-kafka -o json | jq -e --arg v "$version" --arg m "$level" --arg id "$cluster" '
       .metadata.generation==.status.observedGeneration and .status.clusterId==$id and
@@ -35,9 +37,9 @@ probe() {
   cat "$tmp/features"
   grep 'metadata.version' "$tmp/features" | grep -F "FinalizedVersionLevel: $level"
   k exec "$pod" -c kafka -- /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server "$bootstrap" \
-    --topic "$topic" --from-beginning --max-messages 3 --timeout-ms 30000 --consumer-property enable.auto.commit=false \
-    --property print.partition=true --property print.offset=true --property print.key=true --property 'key.separator=|' > "$tmp/replay"
-  diff -u <(grep '^Partition:' "$tmp/events" | LC_ALL=C sort) <(LC_ALL=C sort "$tmp/replay")
+    --topic "$topic" --from-beginning --max-messages 3 --timeout-ms 30000 "$option" enable.auto.commit=false \
+    "$fmt" print.partition=true "$fmt" print.offset=true "$fmt" print.key=true "$fmt" 'key.separator=|' > "$tmp/replay"
+  diff -u <(grep "^Partition:" "$tmp/events" | LC_ALL=C sort) <(grep "^Partition:" "$tmp/replay" | LC_ALL=C sort)
   echo "PASS Kafka $version level $level cluster identity and three keyed records"
 }
 probe 4.1.2 4.1-IV1
