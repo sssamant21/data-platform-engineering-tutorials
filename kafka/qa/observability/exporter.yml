@@ -1,0 +1,52 @@
+includeObjectNames:
+  - "kafka.server:type=ReplicaManager,name=*"
+  - "kafka.server:type=BrokerTopicMetrics,name=MessagesInPerSec,topic=orders"
+  - "kafka.server:type=raft-metrics,*"
+  - "kafka.controller:type=KafkaController,name=*"
+  - "kafka.network:type=RequestMetrics,name=*,request=Produce"
+  - "java.lang:type=Memory"
+  - "java.lang:type=OperatingSystem"
+  - "kafka.log:type=Log,name=Size,topic=orders,partition=*"
+rules:
+  - pattern: 'kafka.server<type=ReplicaManager, name=UnderReplicatedPartitions><>Value'
+    name: lab_under_replicated
+    type: GAUGE
+  - pattern: 'kafka.server<type=ReplicaManager, name=AtMinIsrPartitionCount><>Value'
+    name: lab_at_min_isr
+    type: GAUGE
+  - pattern: 'kafka.server<type=ReplicaManager, name=UnderMinIsrPartitionCount><>Value'
+    name: lab_under_min_isr
+    type: GAUGE
+  - pattern: 'kafka.controller<type=KafkaController, name=ActiveControllerCount><>Value'
+    name: lab_active_controller
+    type: GAUGE
+  - pattern: 'kafka.controller<type=KafkaController, name=ActiveBrokerCount><>Value'
+    name: lab_active_brokers
+    type: GAUGE
+  - pattern: 'kafka.controller<type=KafkaController, name=OfflinePartitionsCount><>Value'
+    name: lab_offline_partitions
+    type: GAUGE
+  - pattern: 'kafka.server<type=raft-metrics.*><>high-watermark'
+    name: lab_raft_high_watermark
+    type: GAUGE
+  - pattern: 'kafka.server<type=BrokerTopicMetrics, name=MessagesInPerSec, topic=orders><>Count'
+    name: lab_kafka_messages_total
+    type: COUNTER
+    labels:
+      topic: orders
+  - pattern: 'kafka.log<type=Log, name=Size, topic=orders, partition=(\d+)><>Value'
+    name: lab_log_bytes
+    type: GAUGE
+    labels:
+      partition: "$1"
+  - pattern: 'kafka.network<type=RequestMetrics, name=(.+)Ms, request=Produce><>99thPercentile'
+    name: lab_produce_p99_ms
+    type: GAUGE
+    labels:
+      stage: "$1"
+  - pattern: 'java.lang<type=Memory><HeapMemoryUsage>used'
+    name: lab_heap_bytes
+    type: GAUGE
+  - pattern: 'java.lang<type=OperatingSystem><>ProcessCpuTime'
+    name: lab_process_cpu_nanoseconds
+    type: GAUGE

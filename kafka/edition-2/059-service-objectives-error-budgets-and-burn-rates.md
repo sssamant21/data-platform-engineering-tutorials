@@ -152,7 +152,7 @@ This example message includes counts from the ledger. The supplied rule emits a 
 
 ## Primary references and validation
 
-Linux checks covered 4,096 synthetic window combinations, three empty or partial traffic cases and six invalid inputs. Promtool 3.5.0 checked the rules and evaluated synthetic series. Live scrape behavior and notification routing remain pending.
+Linux checks covered 4,096 synthetic window combinations, three empty or partial traffic cases and six invalid inputs. Promtool 3.5.0 checked the rules and evaluated synthetic series. A live Prometheus server evaluated the rule group against accelerated synthetic counters. The alert fired, stopped firing when reconciliation went stale and fired again after fresh evidence returned. This tests the data-quality gate. Notification routing remains unverified.
 
 - [Prometheus · Unit testing rules](https://prometheus.io/docs/prometheus/latest/configuration/unit_testing_rules/)
 - [Google SRE Workbook · Implementing SLOs](https://sre.google/workbook/implementing-slos/)

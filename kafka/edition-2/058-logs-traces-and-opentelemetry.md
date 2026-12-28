@@ -118,6 +118,8 @@ The reviewer rejects unexpected fields for this fixture. It is not a general-pur
 | Retry appears as a separate send | Determine whether a new record was published | Stable event reference, attempt number and new Kafka coordinates |
 | Events appear to finish before creation | Compare clock sources and units | UTC timestamps, synchronization error and locally measured durations |
 
+**Lab observation.** The first synthetic run inherited a sampling configuration and exported no spans. A repeat with sampling enabled on the isolated lab tracer produced three spans. Check whether the SDK is recording before diagnosing transport loss. Keep sampling changes local to the test and verify the actual receiver output.
+
 **Privacy review.** Use the field inventory from [Chapter 047](047-privacy-retention-and-audit-evidence.md). Allow only the identifiers and outcomes needed for diagnosis. Avoid full record keys, values, exception bodies, authentication tokens and raw header dumps. Baggage can propagate application data across service boundaries. Keep customer data out of it. Restrict access to trace identifiers and avoid using them as Prometheus labels.
 
 In a monitored lab, send one approved synthetic event through the normal instrumented client. Confirm that the producer and consumer can be connected through the backend, verify the destination independently and inspect exported fields for unintended content. If instrumentation increases latency or exports sensitive data, stop the trial, contain access and restore the reviewed telemetry configuration. Preserve required incident evidence under the applicable handling process.
@@ -151,7 +153,7 @@ A timeout means the caller did not receive a timely result. The destination may 
 
 ## Primary references and validation
 
-The Linux reviewer passed 24 record orderings and 52 invalid fixture cases. Live Kafka propagation, OpenTelemetry SDK instrumentation, Collector export and backend trace lookup remain unverified. Messaging semantic conventions can evolve. Check the version used by your instrumentation.
+The Linux reviewer passed 24 record orderings and 52 invalid fixture cases. A Kafka record at offset 101 carried the trace context to an instrumented consumer. A local OTLP/HTTP receiver verified the three exported spans and their relationships. Collector processing and backend lookup remain open. Messaging semantic conventions can evolve. Check the version used by your instrumentation.
 
 - [OpenTelemetry · Messaging spans and links](https://opentelemetry.io/docs/specs/semconv/messaging/messaging-spans/)
 - [OpenTelemetry · Kafka conventions](https://opentelemetry.io/docs/specs/semconv/messaging/kafka/)

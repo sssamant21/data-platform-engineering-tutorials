@@ -1,0 +1,25 @@
+registered 6 brokers
+055 all targets scraped
+058 three OTLP spans received, producer link, child error and retry event verified
+
+Consumer group 'indexer' has no active members.
+057 CLI lag 0 and 2, position 104 and 203, unfinished E02 at offset 101
+055 topic counter reconciled 308 records across leaders
+056 Grafana imported and evaluated 12 panels, first row [[6.0], [3.0], [1.0], [6.0]]
+056 Chromium rendered all titles and counts 6/3/1/6
+056 both chapter commands verified cluster identity and two followers
+051 min=1 ids=1200 p99_ms=373.95 records/s=849.3 fetches/s=242.1 client_cpu_ms=2260.0 end_heap_MiB=28.4
+051 min=65536 ids=1200 p99_ms=690.62 records/s=659.8 fetches/s=13.2 client_cpu_ms=1440.0 end_heap_MiB=30.4
+052 six JVM heap gauges, CPU time and Produce timing observed, 60 iostat intervals
+053 orders log bytes including followers 10530 from six files
+057 two pending age series, E02 older by 90s despite zero committed lag
+059 live burn alert fired on accelerated synthetic counters
+055/056 b12 scrape down, at-min and under-replicated positive, below-min zero
+054 b12 empty-directory restart to full lab ISR 6.41s, all 26 partitions recovered
+059 stale evidence suppressed alert while burn remained high
+059 fresh evidence restored alert without a notification route
+060 09:04:30 FIRING 900
+060 09:10:00 OPEN 250
+060 09:12:00 WATCH 0
+060 09:17:00 REVIEW 0
+060 17000 IDs reconciled, 1000 deadline misses retained, wrong-version control detected

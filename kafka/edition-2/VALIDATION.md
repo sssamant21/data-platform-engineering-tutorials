@@ -8,6 +8,16 @@ Edition 2 is the only maintained Kafka tutorial. The [migration table](MIGRATION
 
 The entries below describe the revisions tested at the time of each review.
 
+## Runtime checks for 051–060 · December 28, 2026
+
+See `kafka/qa/observability/README.md` for reproduction and `kafka/qa/observability/results.txt` for observations. The live setup used Kafka 4.1.2, six brokers, three dedicated controllers, JMX Exporter, Prometheus and Grafana. Full certification remains pending.
+
+- **051–052.** Six fixed Java consumers received all 1,200 records per trial. With minimum fetch sizes of 1 and 65,536 bytes, p99 scheduled-to-receipt times were 373.95 and 690.62 ms. Both exceeded 200 ms. These short trials lack the scheduling controls and repetitions needed for capacity approval. Observed JVM and Produce metrics and ran 60 iostat intervals.
+- **053–054.** Six replica segment sizes matched their JMX series. After stopping broker 12, monitored partitions reached minimum ISR without a below-minimum signal. Starting the broker with fresh storage restored full ISR for 26 test partitions in 6.41 seconds on tmpfs. Physical disk performance, full-size recovery under target traffic and actual cloud costs remain open.
+- **055–056.** An initial attempt reported five active brokers. After adjusting the disposable JVM and scrape settings the independent six-broker run passed. Grafana rendered the 12 titles and first-row counts 6, 3, 1 and 6. Both quorum commands ran. Prometheus detected the subsequent controlled outage. The first attempt's cause was not isolated.
+- **057–058.** Verified group lag 0 and 2 against the independent fixture. E02 remained unfinished behind the commit. A local OTLP receiver decoded the linked processing trace, failed child and retry event after isolating the test sampler.
+- **059–060.** The live rule fired, stopped firing with stale evidence and fired again after freshness returned. Separate Promtool fixtures exercised sampled counters. The ledger replay still had 250 outstanding at 09:10. It confirmed the final repair at 09:12 and allowed closure review at 09:17. No real alert was delivered or external destination changed.
+
 ## Runtime checks for 041–050 · December 28, 2026
 
 The worksheets, live functional checks and performance decisions have separate scopes. See `kafka/qa/delivery/` for commands, captured outputs and limits. Full certification is still pending.
@@ -288,7 +298,7 @@ Reviewed from `f2e8e95` on draft PR #55. Detailed coverage now spans **60/120 ch
 - Promtool parsed and evaluated eight lesson queries and 12 panel queries against [synthetic data](observability.test.yml). Last-bit tolerance covers an extrapolated rate of 1.9999999999999998 versus 2. It does not relax the alert comparisons. Five rule definitions passed validation. All 18 alert expectations across eight [rule scenarios](order-freshness.test.yml) passed. With the fixture’s sample alignment the alert clears at 09:09:30, while the exact ledger clears at 09:10. Final repair is confirmed at 09:12 and closure review starts at 09:17.
 - Edition structure passed across 120 chapters. Reconciled 626 chapter URL occurrences to 297 inventory entries and 176 source review rows to their lessons. This checks inventory consistency without fetching every edition URL. Prior offline suites and 34 orders tests passed.
 
-Live Kafka and Strimzi tests, device sampling, cloud billing and full rebuild measurements, exporter mappings, Grafana import, actual scraping, trace export, destination repair and Alertmanager routing remain unverified. Windows/WSL, independent review, rendered website checks and publication remain open.
+The original offline review preceded the runtime entry above. Strimzi exporter deployment, production recovery and routing remain open. Windows/WSL, independent review, rendered website checks and publication remain open.
 
 ## Detailed review of 041–050 · December 28, 2026
 

@@ -142,7 +142,7 @@ Use these synthetic snapshots. All three controller targets report throughout. R
 
 ## Primary references and validation
 
-The JSON passed offline layout and data source checks. Promtool evaluated the 12 panel queries and two investigation queries against [synthetic series](observability.test.yml). Live Grafana import, exporter mappings and quorum commands remain unverified.
+The JSON passed offline layout and data source checks. Promtool evaluated the 12 panel queries and two investigation queries against [synthetic series](observability.test.yml). The disposable lab mapped the gauges through JMX Exporter and ran both quorum commands. Grafana 11.6.0 imported the file. Chromium displayed all 12 panel titles and first-row values of 6, 3, 1 and 6. This result covers the tested data source and layout.
 
 - [Kafka 4.1.2 · Metadata high watermark](https://github.com/apache/kafka/blob/4.1.2/raft/src/main/java/org/apache/kafka/raft/internals/KafkaRaftMetrics.java)
 - [Kafka 4.1.2 · Leader partition metrics](https://github.com/apache/kafka/blob/4.1.2/core/src/main/scala/kafka/server/ReplicaManager.scala)

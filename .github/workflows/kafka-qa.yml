@@ -45,6 +45,8 @@ jobs:
           python -I kafka/edition-2/check-storage-delivery.py
           python -I kafka/edition-2/check-quorum-placement.py
           python -I kafka/edition-2/check-maintenance-performance.py
+          python -I kafka/edition-2/check-capacity-observability.py
+          python -I kafka/qa/observability/incident.py
           python -m unittest discover -s kafka/edition-2 -p 'test_*.py'
           python kafka/edition-2/test-lag-health.py
           python kafka/qa/validate_code_blocks.py --root kafka/edition-2
