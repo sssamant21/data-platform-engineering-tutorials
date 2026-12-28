@@ -20,6 +20,24 @@ def kubectl(*args, input_text=None, timeout=90):
         raise RuntimeError(f"{' '.join(cmd[:8])}: {p.stderr[-1200:]}")
     return p.stdout
 
+def wait_ready(result):
+    # The shared workflow applies the fixture and immediately starts this runner.
+    try:
+        kubectl("wait", "--for=condition=Ready", f"kafka/{CLUSTER}",
+                "--timeout=420s", timeout=445)
+    finally:
+        # Preserve the wait failure if diagnostic collection also fails.
+        try:
+            kafka = json.loads(kubectl("get", "kafka", CLUSTER, "-o", "json", timeout=15))
+            conditions = kafka.get("status", {}).get("conditions", [])
+            result["conditions"] = conditions
+        except (OSError, subprocess.SubprocessError, RuntimeError, ValueError) as exc:
+            result["diagnostic_error"] = str(exc)[:500]
+            conditions = []
+    if not any(c.get("type") == "Ready" and c.get("status") == "True" for c in conditions):
+        raise RuntimeError("Kafka custom resource not Ready after wait")
+
+
 def main():
     result = {"chapter": "001", "lab_ids": ["KAFKA-001-A", "KAFKA-001-B"],
               "time_utc": datetime.now(timezone.utc).isoformat(),
@@ -32,10 +50,7 @@ def main():
                                  text=True, check=True, timeout=10).stdout.strip()
         if current != CONTEXT:
             raise RuntimeError(f"Refusing Kubernetes context {current!r}")
-        kafka = json.loads(kubectl("get", "kafka", CLUSTER, "-o", "json"))
-        if not any(c.get("type") == "Ready" and c.get("status") == "True"
-                   for c in kafka.get("status", {}).get("conditions", [])):
-            raise RuntimeError("Kafka custom resource not Ready")
+        wait_ready(result)
         result["checks"]["kafka_ready"] = "PASS"
         pools = json.loads(kubectl("get", "kafkanodepool", "-l", f"strimzi.io/cluster={CLUSTER}", "-o", "json"))
         if not any({"controller", "broker"}.issubset(set(p["spec"]["roles"]))

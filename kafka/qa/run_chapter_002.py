@@ -18,6 +18,37 @@ def k(*args, data=None, timeout=100):
         raise RuntimeError(f"{' '.join(cmd[:8])}: {p.stderr[-1200:]}")
     return p.stdout
 
+def verify_records(output, report):
+    last_offset = {}
+    parsed = []
+    for line in output.splitlines():
+        # key.separator also delimits the metadata columns in Kafka 4.
+        m = re.fullmatch(r"Partition:([0-2])(:|[ \t]+)Offset:([0-9]+)\2(.+)", line)
+        if not m:
+            raise RuntimeError(f"Malformed consumer record: {line!r}")
+        partition, offset, payload = int(m[1]), int(m[3]), m[4]
+        if partition in last_offset and offset <= last_offset[partition]:
+            raise RuntimeError(f"Offsets not increasing in partition {partition}")
+        last_offset[partition] = offset
+        if ":" not in payload:
+            raise RuntimeError(f"Missing keyed payload: {payload!r}")
+        key, value = payload.split(":", 1)
+        parsed.append({"partition": partition, "offset": offset, "key": key, "value": value})
+    expected = {(x.split(":", 1)[0], x.split(":", 1)[1]) for x in RECORDS}
+    actual = {(x["key"], x["value"]) for x in parsed}
+    if len(parsed) != 3 or actual != expected:
+        raise RuntimeError(f"Missing or unexpected keyed records: {parsed!r}; output={output[:700]!r}")
+    report["checks"]["all_keyed_records_received"] = "PASS"
+    customer1 = [r for r in parsed if r["key"] == "customer-1"]
+    if len(customer1) != 2 or len({r["partition"] for r in customer1}) != 1:
+        raise RuntimeError(f"Key routing inconsistent: {customer1!r}")
+    if [r["value"] for r in customer1] != ["created", "paid"]:
+        raise RuntimeError(f"Same-key order violated: {customer1!r}")
+    report["checks"]["same_key_partition_and_order"] = "PASS"
+    report["checks"]["monotonic_partition_offsets"] = "PASS"
+    return parsed
+
+
 def main():
     report = {"chapter": "002", "lab_ids": ["KAFKA-002-A", "KAFKA-002-B"],
               "time_utc": datetime.now(timezone.utc).isoformat(),
@@ -65,31 +96,7 @@ def main():
                    "--property", "print.offset=true",
                    "--property", "key.separator=:",
                    timeout=80)
-        parsed = []
-        for line in output.splitlines():
-            # Kafka CLI emits Partition:0	Offset:0	customer-1:created.
-            m = re.search(r"Partition:(\d+)\s+Offset:(\d+)\s+(.+)$", line)
-            if not m:
-                continue
-            partition, offset, payload = int(m.group(1)), int(m.group(2)), m.group(3)
-            if ":" not in payload:
-                raise RuntimeError(f"Missing keyed payload: {payload!r}")
-            key, value = payload.split(":", 1)
-            parsed.append({"partition": partition, "offset": offset, "key": key, "value": value})
-        expected = {(x.split(":", 1)[0], x.split(":", 1)[1]) for x in RECORDS}
-        actual = {(x["key"], x["value"]) for x in parsed}
-        if len(parsed) != 3 or actual != expected:
-            raise RuntimeError(f"Missing or unexpected keyed records: {parsed!r}; output={output[:700]!r}")
-        report["checks"]["all_keyed_records_received"] = "PASS"
-        customer1 = [r for r in parsed if r["key"] == "customer-1"]
-        if len(customer1) != 2 or len({r["partition"] for r in customer1}) != 1:
-            raise RuntimeError(f"Key routing inconsistent: {customer1!r}")
-        if [r["value"] for r in customer1] != ["created", "paid"]:
-            raise RuntimeError(f"Same-key order violated: {customer1!r}")
-        if customer1[1]["offset"] <= customer1[0]["offset"]:
-            raise RuntimeError(f"Offsets not increasing: {customer1!r}")
-        report["checks"]["same_key_partition_and_order"] = "PASS"
-        report["checks"]["monotonic_partition_offsets"] = "PASS"
+        parsed = verify_records(output, report)
         report["verified_records"] = parsed
         report["status"], report["certification"] = "PASS", "PARTIAL_RUNTIME_PASS"
     except (OSError, subprocess.SubprocessError, RuntimeError, ValueError, KeyError) as exc:

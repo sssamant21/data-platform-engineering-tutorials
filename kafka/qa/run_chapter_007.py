@@ -28,8 +28,31 @@ def quorum(pod, mode="status"):
              "--bootstrap-server", f"{CLUSTER}-kafka-bootstrap:9092",
              "describe", f"--{mode}", timeout=90)
 
-def fields(raw):
-    return dict(re.findall(r"(?m)^([A-Za-z][A-Za-z0-9]*):\s*(.+?)\s*$", raw))
+def quorum_state(raw):
+    fields = dict(re.findall(r"(?m)^([A-Za-z][A-Za-z0-9]*):[ \t]*(.*)$", raw))
+    entries = json.loads(fields.get("CurrentVoters", "null"))
+    if not isinstance(entries, list) or len(entries) != 3:
+        raise ValueError("Expected exactly three quorum voters")
+    voters = set()
+    for entry in entries:
+        node = entry.get("id") if isinstance(entry, dict) else entry
+        if type(node) is not int or node < 0 or node in voters:
+            raise ValueError("Invalid or duplicate voter ID")
+        voters.add(node)
+    leader = int(fields.get("LeaderId", "-1"))
+    watermark = int(fields.get("HighWatermark", "-1"))
+    if leader not in voters or watermark < 0 or not fields.get("ClusterId", "").strip():
+        raise ValueError("Invalid quorum leader, watermark or cluster ID")
+    return fields["ClusterId"].strip(), voters, watermark
+
+
+def ready(p):
+    status = p.get("status", {})
+    return (not p["metadata"].get("deletionTimestamp")
+            and status.get("phase") == "Running"
+            and bool(status.get("containerStatuses"))
+            and all(c.get("ready") for c in status["containerStatuses"]))
+
 
 def main():
     report = {"chapter": "007", "status": "FAIL", "certification": "NOT_CERTIFIED",
@@ -44,7 +67,7 @@ def main():
             raise RuntimeError(f"Refusing context {ctx!r}")
         k("wait", "--for=condition=Ready", f"kafka/{CLUSTER}", "--timeout=600s", timeout=630)
         ps = pods()
-        if len(ps) != 3 or any(p["status"].get("phase") != "Running" for p in ps):
+        if len(ps) != 3 or not all(map(ready, ps)):
             raise RuntimeError("Requires exactly three running controller/broker Pods")
         names = sorted(p["metadata"]["name"] for p in ps)
         pools = json.loads(k("get", "kafkanodepool", "-l", f"strimzi.io/cluster={CLUSTER}", "-o", "json"))["items"]
@@ -52,14 +75,11 @@ def main():
             raise RuntimeError("Three-controller KafkaNodePool not present")
         report["checks"]["three_controller_roles"] = "PASS"
         baseline = quorum(names[0])
-        status = fields(baseline)
-        voters = re.findall(r"\b\d+\b", status.get("CurrentVoters", ""))
-        if len(voters) != 3 or len(set(voters)) != 3:
-            raise RuntimeError(f"Expected three distinct quorum voters: {baseline[-1200:]}")
-        if not status.get("LeaderId") or not status.get("HighWatermark"):
-            raise RuntimeError(f"Missing leader or high watermark: {baseline[-1200:]}")
-        report["checks"]["three_voters_leader_high_watermark"] = "PASS"
         report["quorum_before"] = baseline[-2500:]
+        cluster_id, voters, watermark = quorum_state(baseline)
+        if voters != {int(name.rsplit("-", 1)[1]) for name in names}:
+            raise RuntimeError("Voter IDs do not match the test controller Pods")
+        report["checks"]["three_voters_leader_high_watermark"] = "PASS"
         replication = quorum(names[0], "replication")
         if "Lag" not in replication or "NodeId" not in replication:
             raise RuntimeError(f"Quorum replication columns missing: {replication[-1000:]}")
@@ -68,6 +88,8 @@ def main():
         # Stop one controller/broker only in the explicitly scoped disposable kind context.
         target = names[-1]
         report["fault_target"] = target
+        original = {p["metadata"]["name"]: p["metadata"]["uid"] for p in ps}
+        report["original_uid"] = original[target]
         k("delete", "pod", target, "--wait=false", timeout=45)
         report["checks"]["single_controller_pod_fault"] = "PASS"
         deadline = time.monotonic() + 420
@@ -76,19 +98,19 @@ def main():
             time.sleep(10)
             try:
                 ps2 = pods()
-                healthy = (len(ps2) == 3 and all(
-                    p["status"].get("phase") == "Running"
-                    and p["status"].get("containerStatuses")
-                    and all(c.get("ready") for c in p["status"]["containerStatuses"])
-                    for p in ps2))
-                if not healthy:
+                current = {p["metadata"]["name"]: p["metadata"]["uid"] for p in ps2}
+                if (len(ps2) != 3 or current.keys() != original.keys()
+                        or current[target] == original[target] or not all(map(ready, ps2))):
                     continue
-                after = quorum(sorted(p["metadata"]["name"] for p in ps2)[0])
-                fs = fields(after)
-                voter_ids = re.findall(r"\b\d+\b", fs.get("CurrentVoters", ""))
-                if len(set(voter_ids)) == 3 and fs.get("LeaderId") and fs.get("HighWatermark"):
+                after = quorum(names[0])
+                cid, ids, hw = quorum_state(after)
+                if cid == cluster_id and ids == voters and hw >= watermark:
+                    replication = quorum(names[0], "replication")
+                    if "Lag" not in replication or "NodeId" not in replication:
+                        continue
+                    report["replacement_uid"] = current[target]
                     report["quorum_after"] = after[-2500:]
-                    report["replication_after"] = quorum(sorted(p["metadata"]["name"] for p in ps2)[0], "replication")[-2500:]
+                    report["replication_after"] = replication[-2500:]
                     recovered = True
                     break
             except (RuntimeError, KeyError, ValueError):
