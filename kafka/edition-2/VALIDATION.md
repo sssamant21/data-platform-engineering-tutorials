@@ -2,6 +2,37 @@
 
 [Master contents](MASTER-TOC.md) · [Curriculum design](CURRICULUM.md)
 
+## Edition-wide review · December 27, 2026
+
+**Draft complete. Publication pending.** This pass covers the Edition 2 tree at `d2aa461` plus the corrections below. Existing chapter entries describe earlier checks. They do not establish a live deployment.
+
+### Reproduce the offline review
+
+From the edition directory in a full checkout, use Python 3.11+ and Bash. The [structural checker](check-edition.py) needs the parent Kafka README for two navigation targets. It checks the inline Markdown links and heading forms used here. It does not render the site or visit web addresses.
+
+```bash
+python3 check-edition.py
+python3 -m unittest test_orders_replicas test_orders_audit test_orders_peak test_orders_recovery
+```
+
+| Scope | Result |
+|---|---|
+| Navigation | All 120 titles, ordered map and tracker paths, part links and adjacent lessons checked. No missing local targets or fragments detected. |
+| Scheduling | Section totals agree with chapter headers. Seven 90-minute and 113 60-minute lessons total 7,410 minutes. Corrected the curriculum estimate for the thirteen shorter checkpoints. |
+| Syntax | Compiled Python sources and checked Bash files and fenced Bash examples. Parsed JSON, JSON Lines and Avro JSON. Separately parsed three YAML files and 13 YAML examples with PyYAML. Parsing does not validate server schemas. |
+| Regression | Ran 188 distinct standalone Python command lines from the lessons with local files. 177 exited successfully. Expected nonzero results covered evidence review, metadata gaps and epoch regression, a freshness breach, payment conflict, placement drift and five restore faults. Exit status alone does not verify every printed answer. |
+| Additional checks | Ran the Chapter 064 upgrade worksheet and Chapter 095 rejection and correction examples. Matched the Chapter 016 manifest digest to its helper. All 34 order project tests passed on Python 3.12.16. |
+| Technical correction | Chapter 116 now rejects broker sets incompatible with the three-node lab, contradictory fields, reassignment rows, deletion markers and conflicting topic summaries. Compared the fields with Kafka 4.1.2 TopicCommand. Seven regression tests cover healthy and rejected reports. |
+
+### Remaining publication checks
+
+- [ ] Complete the external link and source-to-claim review, including version-sensitive cloud and operator guidance. This pass inventories web links only.
+- [ ] Verify rendered navigation, code blocks and diagrams on a preview build. Confirm the existing course remains reachable.
+- [ ] Complete or explicitly document outstanding live Kafka, Kubernetes, CDC, security, cloud, load and recovery exercises. Keep offline examples separate from operational evidence.
+- [ ] Review unresolved risks, access controls and cleanup instructions with the release owner before publication.
+
+## Chapter evidence
+
 | Chapters | Draft | Reference review | Execution | Publication |
 |---|---|---|---|---|
 | [001](001-what-is-apache-kafka.md) | Written | Four sources checked | Paper scenarios reviewed | Pending |

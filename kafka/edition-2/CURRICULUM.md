@@ -50,7 +50,7 @@ Learners build a synthetic order platform in stages. They preserve event IDs acr
 - **Cloud platform engineer** — Complete Parts 01–13 and 16 before choosing a provider. Use the same workload and recovery targets for comparisons.
 - **Full course** — Study all 120 chapters. The minimum final-project path covers 108 chapters including Part 20 and one cloud track. Experienced learners may demonstrate prerequisites by passing the corresponding checkpoints.
 
-Plan 60 minutes per standard lesson and 90 minutes per checkpoint, about 130 hours for the full course before setup and independent practice. Reserve additional time for the final deployment and recovery exercises. These are planning estimates.
+The full course lists 123 hours 30 minutes before setup and independent practice. Standard lessons and thirteen checkpoints take 60 minutes each. Chapters 006, 012, 018, 024, 030, 036 and 120 take 90 minutes each. Choosing one cloud track reduces the scheduled time to 111 hours 30 minutes. Reserve additional time for the final deployment and recovery exercises. These are planning estimates.
 
 ## Chapter writing standard
 

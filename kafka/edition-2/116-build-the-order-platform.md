@@ -65,7 +65,9 @@ python3 orders-replicas.py < "$evidence/topic"
   --entity-type topics --entity-name orders.accepted --describe --all | tee "$evidence/config"
 ```
 
-Expect twelve distinct partition IDs from 0 through 11, each with a leader and three distinct replicas in sync. **ISR** means the replicas currently keeping up with the leader. Two in sync can still meet the minimum write threshold with a healthy leader and producer `acks=all`. Starting a failure drill in that state consumes the margin for another loss. The checker holds the exercise until all three are in sync.
+Expect twelve distinct partition IDs from 0 through 11, each with a leader and three distinct replicas in sync. **ISR** means the replicas currently keeping up with the leader. Two in sync can still meet the minimum write threshold with a healthy leader and producer `acks=all`. Starting a failure drill in that state consumes the margin for another loss. For this three-broker lab, every partition must use the same three broker IDs, although replica order can vary. Compare those IDs with your broker inventory. The checker rejects inconsistent broker sets, duplicate fields and reassignment rows. Wait for a stable sample with full ISR before starting the drill. This specific placement rule would be inappropriate on a larger cluster with more brokers than replicas.
+
+Run `python3 -m unittest test_orders_replicas` to try the [offline cases](test_orders_replicas.py). The parser follows the [Kafka 4.1.2 topic report format](https://github.com/apache/kafka/blob/4.1.2/tools/src/main/java/org/apache/kafka/tools/TopicCommand.java).
 
 Separately verify `min.insync.replicas=2`, `cleanup.policy=delete`, `retention.ms=216000000` and `retention.bytes=-1`. The latter removes the topic's per-partition byte limit. Monitor free disk independently. Verify producer acknowledgments when configuring CDC in Chapter 117.
 
