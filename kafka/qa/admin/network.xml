@@ -1,0 +1,9 @@
+<Configuration>
+  <Appenders><Console name="stdout"><PatternLayout pattern="%m%n"/></Console></Appenders>
+  <Loggers>
+    <Logger name="org.apache.kafka.clients.NetworkClient" level="DEBUG" additivity="false">
+      <AppenderRef ref="stdout"/>
+    </Logger>
+    <Root level="ERROR"/>
+  </Loggers>
+</Configuration>

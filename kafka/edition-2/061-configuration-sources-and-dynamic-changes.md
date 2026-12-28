@@ -163,7 +163,7 @@ The limits are exercise assumptions. If the baseline queue p99 is 25 ms, a 20% r
 
 ## Primary references and validation
 
-The Linux worksheet passed 512 source combinations, 15 invalid layer values and four resize boundary checks. Live Kafka inspection, operator reconciliation, dynamic updates and rollback remain unverified.
+The Linux worksheet passed 512 source combinations, 15 invalid layer values and four resize boundary checks. In a disposable Kafka 4.1.2 cluster, broker 11 inherited 10, accepted 14 and returned to the inherited 10 after override deletion. Removing the temporary cluster default exposed the same value of 8 from different sources on brokers 11 and 12. Operator reconciliation and workload impact remain separate checks.
 
 - [Kafka 4.1.2 · Thread pool validation](https://github.com/apache/kafka/blob/4.1.2/server/src/main/java/org/apache/kafka/server/DynamicThreadPool.java)
 - [Kafka 4.1 · Broker configuration, dynamic precedence and thread updates](https://kafka.apache.org/41/configuration/broker-configs/)

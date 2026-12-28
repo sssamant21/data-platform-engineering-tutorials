@@ -110,6 +110,8 @@ Write a short decision for the default case. Include the target, measured benefi
 
 **Boundary question** — With control at 14 ms, canary at 25 ms and 175 requests, should the trial pass? No. The 11 ms gap exceeds the relative limit even though the absolute latency and request targets pass.
 
+**Measured example.** In a separate Kafka 4.1.2 lab, both producers sent five records together every 300 ms. Each burst fit in one request and the next burst came after either linger interval. The baseline and trial each used 200 canary Produce requests. At 20 ms, canary p95 was 23.27 ms against 9.43 ms for control. The absolute limit passed, but the 13.84 ms gap and unchanged request count both failed. After restoring 5 ms, canary p95 measured 9.02 ms and 8.00 ms. All 8,000 measured IDs reconciled. Keep expansion on hold for this schedule.
+
 ### Primary references
 
 - [Kafka 4.1 producer settings, batching and timeouts](https://kafka.apache.org/41/configuration/producer-configs/)

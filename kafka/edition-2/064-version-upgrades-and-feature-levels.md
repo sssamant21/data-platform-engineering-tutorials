@@ -127,6 +127,8 @@ Return to the payment failure. Suppose all nodes run 4.2.0, the pin and observed
 
 **What if the requested level is 29 but the last observation was 27?** Obtain fresh cluster and reconciliation state. The earlier observation may predate finalization. Keep independent changes on hold.
 
+**Lab observation.** The single-node Strimzi rehearsal preserved three keyed records through both transitions. Kafka 4.2.0 also printed warnings for the old console consumer flags. In that release, use `--command-property` for client settings and `--formatter-property` for display options. Verify the record rows separately from CLI diagnostics.
+
 ### Primary references
 
 - [Kafka 4.1.2 · Feature reporting](https://github.com/apache/kafka/blob/4.1.2/tools/src/main/java/org/apache/kafka/tools/FeatureCommand.java)

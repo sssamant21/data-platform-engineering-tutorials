@@ -117,6 +117,8 @@ For B2 add the write impact and escalate immediately. If controller instability 
 
 **Recovery evidence** — Require sustained capacity headroom, resolved directory errors, stable partition leadership, restored expected ISR membership and a stable controller majority. Verify successful application writes and downstream processing over an agreed observation period. Reconcile uncertain deliveries before closure. A single green probe cannot establish that all earlier records arrived.
 
+**Lab observation.** In the disposable cluster, the complete directory report first showed three copies of orders-0 without directory errors. With broker 12 stopped, the request listing all three brokers failed. That failure established an evidence gap. It could not identify a failed disk.
+
 ### Primary references
 
 - [Apache Kafka KRaft quorum and metadata inspection](https://kafka.apache.org/41/operations/kraft/)

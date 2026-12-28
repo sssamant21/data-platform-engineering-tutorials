@@ -173,7 +173,7 @@ The lab ends at preview. For a separate approved change, document what must be t
 
 ## Primary references and validation
 
-Linux tests covered 828 combinations of state, membership, target and baseline, plus 14 invalid file pairs. The Kafka CLI examples received Bash syntax checks. Live group inspection and preview remain unverified. No reset was applied.
+Linux tests covered 828 combinations of state, membership, target and baseline, plus 14 invalid file pairs. A disposable Kafka 4.1.2 group reported Empty with zero members. The CLI previews left the commits at 104 and 202. In a separate test step, explicit commits moved P0 to 101 and back to 104 after reading 101–103. P1 stayed at 202. The test used synthetic data without external side effects.
 
 - [Kafka 4.1 · Topic and consumer group operations](https://kafka.apache.org/41/operations/basic-kafka-operations/)
 - [Kafka 4.1 · Consumer position and committed offsets](https://kafka.apache.org/41/javadoc/org/apache/kafka/clients/consumer/KafkaConsumer.html)

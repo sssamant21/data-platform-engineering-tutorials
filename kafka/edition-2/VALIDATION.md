@@ -8,6 +8,17 @@ Edition 2 is the only maintained Kafka tutorial. The [migration table](MIGRATION
 
 The entries below describe the revisions tested at the time of each review.
 
+## Runtime checks for 061–070 · December 28, 2026
+
+See `kafka/qa/admin/README.md` for reproduction and `kafka/qa/admin/results.txt` for observations. The offline checker now runs in curriculum QA. These are scoped rehearsals. Full runtime certification remains open.
+
+- **061–062.** Verified four configuration sources and restoration after removing a broker override. Confirmed an empty group and unchanged commits after CLI preview. A separate test rewound partition 0 from 104 to 101, read three records and restored 104. Partition 1 retained 202.
+- **063–064.** Rolled three controllers and three brokers from 4.1.2 to 4.2.0 on one host. Each restart preserved directory identity and recovered all replicas and voters. Read back six acknowledged writes during broker outages. Verified committed visibility, aborted exclusion and saved progress before upgrade, at the 4.1-IV1 pin and after 4.2-IV1 finalization. The [single-node Strimzi run](https://github.com/sssamant21/data-platform-engineering-tutorials/actions/runs/52409184274) preserved cluster identity and three records through both changes. Multi-node operator availability and downgrade remain open.
+- **065.** Recovered the selected four records on a distinct cluster with new topic identity, matching shape and overrides. Positions 70 and 72 on P0 and 15 and 16 on P1 became 0 and 1 on each. Group migration, external effects, full disaster recovery and recovery time objectives remain open.
+- **066.** The 20 ms trial saved no requests (200 versus 200) and exceeded the 10 ms relative limit (23.27 versus 9.43 ms p95). Restored 5 ms, passed both recovery windows and reconciled 8,000 measured IDs. Hold expansion.
+- **067–068.** Replayed both partitions across seven monitoring samples. P1’s committed gap grew from 145 to 305 and later fell to 15. The complete log directory report located three copies of orders-0. The same broker list failed with 12 absent. Deadline misses, paging, full disks and loss of quorum remain simulations in this batch.
+- **069–070.** Reproduced all four consumer snapshots using SQLite. C3 committed 1400 with durable progress at 1300 and no event 1350 in the sink. A caller timed out before the same future returned a successful acknowledgement. The sink contained one copy. The [hosted client checks](https://github.com/sssamant21/data-platform-engineering-tutorials/actions/runs/52409580330) exercised private name resolution, TLS name mismatch, SCRAM rejection and group and topic denials. External DNS and end-to-end incident response remain open.
+
 ## Runtime checks for 051–060 · December 28, 2026
 
 See `kafka/qa/observability/README.md` for reproduction and `kafka/qa/observability/results.txt` for observations. The live setup used Kafka 4.1.2, six brokers, three dedicated controllers, JMX Exporter, Prometheus and Grafana. Full certification remains pending.
@@ -271,7 +282,7 @@ Reviewed from `209ce18` on draft PR #55. Detailed coverage now spans **70/120 ch
 - Checked tagged Kafka source for thread validation, configuration sources, offset exports, quorum and directory inspection, feature reporting, producer failure handling, commit metrics and coordinator discovery. Matched 631 chapter URL occurrences to 301 inventory entries and 184 source review rows to their lessons. This is an inventory comparison, not a full link refresh.
 - Edition structure passed across 120 chapters. Earlier offline suites including Promtool and 34 orders tests passed.
 
-No live Kafka configuration, group reset, broker restart, upgrade, restore, producer rollout, authentication attempt or notification was performed. Operator reconciliation, live workload recovery, Windows/WSL, independent review, rendered website checks and publication remain open.
+During the original offline review, no live Kafka configuration, group reset, broker restart, upgrade, restore, producer rollout, authentication attempt or notification was performed. Operator reconciliation, live workload recovery, Windows/WSL, independent review, rendered website checks and publication remain open.
 
 ## Detailed review of 051–060 · December 28, 2026
 

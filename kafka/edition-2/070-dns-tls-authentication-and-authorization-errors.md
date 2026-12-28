@@ -132,6 +132,8 @@ Use D to draft an internal update. State what is affected, the evidence, who own
 - Check assignment, progress and downstream results with the service owner. Reconcile any missed or repeated work using [Chapter 069](069-producer-errors-and-consumer-stalls.md).
 - Record the corrected configuration version, verification time and remaining risks without including credentials.
 
+**Lab observation.** A private Java hosts file reproduced a name lookup failure. Separate loopback checks rejected a mismatched certificate name, a retired SCRAM identity and access to another tenant’s group and topic. The authorized read succeeded. These independent probes do not establish reachability of a remote coordinator.
+
 ### Primary references
 
 - [Kafka 4.1.2 · Coordinator discovery](https://github.com/apache/kafka/blob/4.1.2/clients/src/main/java/org/apache/kafka/clients/consumer/internals/AbstractCoordinator.java)

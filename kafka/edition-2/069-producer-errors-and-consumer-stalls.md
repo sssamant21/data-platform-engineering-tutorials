@@ -125,6 +125,8 @@ Return to checkout. Suppose the evidence matches P3 and C3 for the same partitio
 
 **Self-check** — Why is a timeout increase insufficient here? A longer wait might have let checkout see the successful acknowledgement. It would leave the consumer's premature commit unresolved.
 
+**Lab observation.** Four isolated groups reproduced the table’s offsets against separate SQLite sinks. Event 1350 existed in C2 even though the commit lagged. It was missing in C3 despite a zero committed gap. Inspecting the event ID distinguished those outcomes.
+
 ### Primary references
 
 - [Kafka 4.1.2 · Classic commit metrics](https://github.com/apache/kafka/blob/4.1.2/clients/src/main/java/org/apache/kafka/clients/consumer/internals/ConsumerCoordinator.java)
