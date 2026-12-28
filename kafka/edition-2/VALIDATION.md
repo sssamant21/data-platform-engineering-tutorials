@@ -2,6 +2,16 @@
 
 [Master contents](MASTER-TOC.md) · [Curriculum design](CURRICULUM.md)
 
+## Combined Pages build · December 28, 2026
+
+**Integration tested locally on draft PR #55.** Compared the shared build at `61d0e18` with the proposed artifact. The portal adds a Kafka link at `kafka/`. All 1,620 files under the six existing routes were byte-identical across the two builds. SQL, both PostgreSQL tracks, MongoDB, Snowflake and Redis retain their original routes.
+
+- The strict Kafka build covers 120 chapters, a course home and five supporting pages. Checked all 126 canonical routes and search entries, 1,460 local article links including 302 download links, and the chapter sequence. The workflow checks the seven portal entries before artifact upload.
+- Chromium opened all seven portal links using the local artifact at the project URL prefix. Tested Kafka home, first lesson, next lesson, part anchor, final lesson, return to the start and portal navigation. Also checked the mobile course home and its contents link.
+- To reproduce the combined artifact, run the two build scripts embedded in the shared Pages workflow in order from a clean checkout's SQL directory with the pinned dependencies and a fresh runner temporary directory. The Kafka preview command below tests the isolated site only. The earlier 125-page result predates the new home page.
+
+No merge or deployment was performed. GitHub Actions execution and live Pages checks remain pending. The live lab, platform, security and independent review limitations below still apply.
+
 ## Publication readiness audit · December 28, 2026
 
 **Draft PR #55 remains open.** Reviewed Edition 2 from `7b62e0e`. All 120 chapters have a detailed review. Local checks passed. The shared Pages workflow does not yet include Kafka. No deployment, merge or change to the other curricula was made. This entry supersedes the status of earlier preview checks.

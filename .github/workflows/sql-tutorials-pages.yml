@@ -9,6 +9,7 @@ on:
       - 'mongodb-enterprise/**'
       - 'snowflake/**'
       - 'redis-enterprise/**'
+      - 'kafka/edition-2/**'
       - '.github/workflows/sql-tutorials-pages.yml'
 permissions:
   contents: read
@@ -23,7 +24,7 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - run: pip install mkdocs-material==9.6.23
+      - run: pip install mkdocs-material==9.6.23 beautifulsoup4==4.15.0
       - name: Stage SQL curriculum and preserve existing SQL routes
         working-directory: sql-tutorials
         run: |
@@ -202,7 +203,18 @@ jobs:
             route=$(basename "$chapter" .md)
             test -s "website-build/redis-enterprise/$route/index.html"
           done
-          printf '%s\n' '<!doctype html><meta charset="utf-8"><title>Data Platform Engineering Tutorials</title><h1>Data Platform Engineering Tutorials</h1><p><a href="sql-tutorials/">SQL Engineering tutorials</a></p><p><a href="postgresql/">PostgreSQL 18 DBRE/SRE — 100 chapters and labs</a></p><p><a href="postgresql-enterprise/">PostgreSQL Enterprise DBRE/SRE learning path</a></p><p><a href="mongodb-enterprise/">MongoDB Enterprise 8.0 DBRE/SRE learning path</a></p><p><a href="snowflake/">Snowflake Production Tutorials</a></p><p><a href="redis-enterprise/">Redis Enterprise Production Engineering</a></p>' > website-build/index.html
+      - name: Build and verify Kafka Edition 2 alongside existing courses
+        working-directory: sql-tutorials
+        run: |
+          python ../kafka/edition-2/check-edition.py
+          python ../kafka/edition-2/preview-edition.py "$RUNNER_TEMP/kafka-preview"
+          test ! -e website-build/kafka
+          mv "$RUNNER_TEMP/kafka-preview/site" website-build/kafka
+          printf '%s\n' '<!doctype html><meta charset="utf-8"><title>Data Platform Engineering Tutorials</title><h1>Data Platform Engineering Tutorials</h1><p><a href="sql-tutorials/">SQL Engineering tutorials</a></p><p><a href="postgresql/">PostgreSQL 18 DBRE/SRE — 100 chapters and labs</a></p><p><a href="postgresql-enterprise/">PostgreSQL Enterprise DBRE/SRE learning path</a></p><p><a href="mongodb-enterprise/">MongoDB Enterprise 8.0 DBRE/SRE learning path</a></p><p><a href="snowflake/">Snowflake Production Tutorials</a></p><p><a href="redis-enterprise/">Redis Enterprise Production Engineering</a></p><p><a href="kafka/">Apache Kafka Engineering — Edition 2 (120 chapters, draft preview)</a></p>' > website-build/index.html
+          for route in sql-tutorials postgresql postgresql-enterprise mongodb-enterprise snowflake redis-enterprise kafka; do
+            test -s "website-build/$route/index.html"
+            grep -Fq "href=\"$route/\"" website-build/index.html
+          done
       - uses: actions/upload-pages-artifact@v3
         with:
           path: sql-tutorials/website-build

@@ -1,4 +1,5 @@
 """Build and audit a local Kafka preview in a new directory. Never deploys."""
+import json
 import re
 import subprocess
 import sys
@@ -10,13 +11,14 @@ import yaml
 from bs4 import BeautifulSoup
 
 ROOT = Path(__file__).resolve().parent
+PORTAL = "https://sssamant21.github.io/data-platform-engineering-tutorials/"
 LEGACY = "https://github.com/sssamant21/data-platform-engineering-tutorials/blob/main/kafka/README.md"
 
 
 def stage(base):
     docs = base / "docs"
     docs.mkdir(parents=True)
-    nav = ["MASTER-TOC.md", "CURRICULUM.md"]
+    nav = [{"Course home": "index.md"}, "MASTER-TOC.md", "CURRICULUM.md"]
     lessons = sorted(ROOT.glob("[0-9]*.md"))
     toc = (ROOT / "MASTER-TOC.md").read_text(encoding="utf-8")
     parts = re.findall(r"^## Part (\d+)\n\n\*\*(.+)\*\*", toc, re.M)
@@ -28,6 +30,7 @@ def stage(base):
             {p.stem[:3] + " · " + p.read_text(encoding="utf-8").splitlines()[0].split(" — ", 1)[1]: p.name}
             for p in lessons[stop-6:stop]]})
     nav.extend(["orders-release-decision.md", "MIGRATION.md", "VALIDATION.md"])
+    nav.append({"All tutorials": PORTAL})
     files = subprocess.check_output(["git", "ls-files", "-z", "--", "."], cwd=ROOT)
     for name in files.decode().split("\0"):
         if not name:
@@ -42,7 +45,8 @@ def stage(base):
             dest.write_text(body.replace("](../README.md)", "](" + LEGACY + ")"), encoding="utf-8")
         else:
             dest.write_bytes(src.read_bytes())
-    cfg = dict(site_name="Kafka Edition 2 · Draft", theme={"name": "material", "font": False},
+    cfg = dict(site_name="Kafka Edition 2 · Draft", site_url=PORTAL + "kafka/",
+               theme={"name": "material", "font": False, "features": ["content.code.copy"]},
                nav=nav, markdown_extensions=["tables", "attr_list", "md_in_html",
                    {"pymdownx.superfences": {"custom_fences": [
                        {"name": "mermaid", "class": "mermaid", "format": "MERMAID"}]}}])
@@ -56,8 +60,11 @@ def audit(base):
     site = base / "site"
     targets, links, stats = {}, [], Counter()
     for src in sorted((base / "docs").glob("*.md")):
-        f = site / src.stem / "index.html"
+        f = site / ("." if src.name == "index.md" else src.stem) / "index.html"
         html = f.read_text(encoding="utf-8")
+        canonical = PORTAL + "kafka/" + f.relative_to(site).as_posix().removesuffix("index.html")
+        if f'rel="canonical" href="{canonical}"' not in html:
+            raise ValueError(f"wrong Pages route for {src.name}")
         article = BeautifulSoup(html[html.index("<article"):html.index("</article>")], "html.parser")
         targets[f] = {t["id"] for t in article.select("[id]")}
         stats["pages"] += 1
@@ -74,7 +81,7 @@ def audit(base):
                 raise ValueError(f"{src.name} rendered {tag} count")
             stats[tag] += count
     for f, link in links:
-        url = urlsplit(urljoin("/" + f.parent.name + "/", link))
+        url = urlsplit(urljoin("/" + f.relative_to(site).as_posix(), link))
         target = site / unquote(url.path).lstrip("/")
         if target.is_dir():
             target /= "index.html"
@@ -85,8 +92,15 @@ def audit(base):
             if target.read_bytes() != (ROOT / target.name).read_bytes():
                 raise ValueError(f"download changed {link}")
             stats["download links"] += 1
+    expected = {site / src.stem / "index.html" for src in ROOT.glob("[0-9]*.md")}
+    if len(expected) != 120 or not expected.issubset(targets) or site / "index.html" not in targets:
+        raise ValueError("incomplete Kafka site")
+    index = json.loads((site / "search/search_index.json").read_text(encoding="utf-8"))
+    indexed = {site / unquote(urlsplit(doc["location"]).path) / "index.html" for doc in index["docs"]}
+    if indexed != set(targets):
+        raise ValueError(f"search coverage mismatch {indexed.symmetric_difference(targets)}")
     print(dict(stats))
-    print(site / "MASTER-TOC" / "index.html")
+    print(site / "index.html")
 
 
 if __name__ == "__main__":
