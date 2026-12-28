@@ -106,7 +106,7 @@ authorization:
       operations: [Read]
 ```
 
-For a Red writer, the matrix calls for a separate user with Write on the exact topic and no group grant. Topic creation, transactional IDs and administrative operations require separate analysis. Do not grant cluster administration to fix a producer error.
+For a Red writer, the matrix calls for a separate user with Write on the exact topic and no group grant. For a nontransactional producer using idempotence, Kafka 4.1.2 can authorize InitProducerId through Write access on a topic. The Produce request still needs Write on its target. Topic creation, transactional IDs and administrative operations require separate analysis. Do not grant cluster administration to fix a producer error.
 
 ### C. Inspect effective rules in an optional secured lab
 
@@ -115,8 +115,7 @@ The original single-node plaintext course lab lacks the authenticated identities
 ```bash
 bin/kafka-acls.sh --bootstrap-server "${LAB_BOOTSTRAP:?set lab endpoint}" \
   --command-config "${REVIEWER_CONFIG:?set reviewer file}" \
-  --list --topic blue.orders --resource-pattern-type match
-
+  --list --topic blue.orders --resource-pattern-type match &&
 bin/kafka-acls.sh --bootstrap-server "${LAB_BOOTSTRAP:?set lab endpoint}" \
   --command-config "${REVIEWER_CONFIG:?set reviewer file}" \
   --list --group red.audit --resource-pattern-type match
@@ -126,15 +125,16 @@ The `match` filter includes applicable literal, wildcard and prefixed patterns. 
 
 ## 4. Collect delivery and denial evidence · 10 minutes
 
-Use only synthetic records in an isolated, authorized test. Start with fresh test groups, earliest offset reset and no unrelated traffic. Confirm both application principals and the actual cluster before testing. Set a bounded observation period. Stop on any unexpected access.
+Use only synthetic records in an isolated, authorized test. Start with fresh test groups, earliest offset reset and no unrelated traffic. Confirm all four application principals and the actual cluster before testing. Set a bounded observation period. Stop on any unexpected access.
 
 | Test | Action | Evidence to retain |
 |---|---|---|
 | Writer control | Each writer sends one unique event to its own topic. | Acknowledged topic, partition, offset and synthetic event ID |
+| Writer isolation | Each writer attempts a unique synthetic event on the other topic. | Explicit topic denial under that writer. Record whether metadata or Produce failed. A metadata rejection leaves the Produce path untested. |
 | Reader control | Each reader uses its own topic and group. | Matching event ID observed by each intended reader |
 | Topic isolation | Red reader requests blue.orders with red.audit. | Explicit topic authorization failure for blue.orders under the Red reader identity |
 | Group isolation | Red reader requests red.orders with blue.audit. | Explicit group authorization failure for blue.audit |
-| Reverse direction | Repeat both denial cases with Blue as the requester. | Corresponding resource-specific denials under Blue’s identity |
+| Reverse direction | Repeat both reader denial cases with Blue as the requester. | Corresponding resource-specific denials under Blue’s identity |
 
 Use fresh client processes for the denial tests. Inspect the client’s authorization exception and correlate with broker authorization evidence where available. A Java client may report `TopicAuthorizationException` or `GroupAuthorizationException`. A timeout, an unknown topic or a failed login is inconclusive. Record the UTC time, observed principal, resource, requested operation, outcome and policy revision. Exclude credentials and message bodies.
 
@@ -164,6 +164,8 @@ Repeat the full positive and negative matrix after policy convergence. Confirm l
 
 The Linux worksheet passed 16 write cases, 64 topic-and-group combinations and six additional wildcard, prefix and deny checks. Live Kafka authorization, Strimzi reconciliation and cross-tenant delivery tests remain pending.
 
+- [Strimzi 1.0.1 · KafkaUser schema](https://github.com/strimzi/strimzi-kafka-operator/blob/1.0.1/install/cluster-operator/044-Crd-kafkauser.yaml)
+- [Kafka 4.1.2 · Producer ID initialization](https://github.com/apache/kafka/blob/4.1.2/core/src/main/scala/kafka/server/KafkaApis.scala)
 - [Kafka 4.1 · Authorization, ACL filters and protocol operations](https://kafka.apache.org/41/security/authorization-and-acls/)
 - [Kafka 4.1 · Implied ACL operations](https://kafka.apache.org/41/javadoc/org/apache/kafka/common/acl/AclOperation.html)
 - [Strimzi 1.0.1 · Simple authorization and StandardAuthorizer](https://strimzi.io/docs/operators/1.0.1/deploying)

@@ -17,6 +17,8 @@ def continuity(rows):
         if event not in EXPECTED or event in seen:
             raise ValueError("Unexpected or duplicate ID")
         seen.add(event)
+        if any(not row[k].isascii() or not row[k].isdecimal() for k in FIELDS[2:]):
+            raise ValueError("Use unsigned whole seconds")
         sent, ack, end = (int(row[k]) for k in FIELDS[2:])
         if sent != EXPECTED[event] or row["writer"] != ("v1" if sent < 20 else "v2"):
             raise ValueError("Unexpected schedule or writer")

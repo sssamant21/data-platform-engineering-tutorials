@@ -17,6 +17,9 @@ def allowed(rules, who, op, kind, name):
         raise ValueError("Unsupported request")
     grant = False
     for r in rules:
+        if (r.operation not in ("Read", "Write") or r.kind not in ("topic", "group")
+                or "*" in r.principal or not r.principal or not r.name):
+            raise ValueError("Unsupported rule")
         if r.pattern not in ("literal", "prefix") or r.effect not in ("allow", "deny"):
             raise ValueError("Unsupported rule")
         if (r.principal, r.operation, r.kind) != (who, op, kind):

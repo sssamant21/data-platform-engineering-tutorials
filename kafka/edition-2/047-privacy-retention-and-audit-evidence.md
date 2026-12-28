@@ -24,7 +24,9 @@ The producer sent the following synthetic event. The diagnostic header was added
 }
 ```
 
-The search sink rejected the first delivery because of a mapping conflict. Kafka Connect routed the failed record to a **dead-letter queue (DLQ)**, a separate topic for failed records. A repair job later indexed the original header as a searchable field. A backup ran before the search team corrected the document.
+The JSON shows a simplified view. Kafka headers are ordered and can repeat a name. Inspect every occurrence and decode values according to the producer contract.
+
+The search sink rejected the first delivery because of a mapping conflict. Assume this connector reported the individual failure through `ErrantRecordReporter`, the worker tolerated it under `errors.tolerance=all` and the configured DLQ write succeeded. A mapping conflict alone does not guarantee this behavior. Check the connector’s support and delivery evidence. In this case Kafka Connect routed the failed record to a **dead-letter queue (DLQ)**, a separate topic for failed records. A repair job later indexed the original header as a searchable field. A backup ran before the search team corrected the document.
 
 ```mermaid
 flowchart TD
@@ -51,7 +53,7 @@ An opaque identifier can still be linked to an individual. Review the lookup sou
 
 ### Inspect the error path
 
-Kafka Connect 4.1 can include the failed record’s key, value and headers in its error logs when error logging and message inclusion are enabled. Inspect the effective connector configuration at the time of failure, including `errors.log.enable`, `errors.log.include.messages` and `errors.deadletterqueue.topic.name`. Review `errors.deadletterqueue.context.headers.enable` for additional error context on DLQ records.
+With error logging and message inclusion enabled, Kafka Connect 4.1.2’s built-in sink logger adds topic, partition, offset and available timestamp details. The source logger can include the source record itself. Exceptions and plugin logs can still expose content. The sink DLQ reporter copies the original key, value and headers even when additional context headers are disabled. Inspect the effective connector configuration at the time of failure, including `errors.log.enable`, `errors.log.include.messages` and `errors.deadletterqueue.topic.name`. Review `errors.deadletterqueue.context.headers.enable` for additional error context on DLQ records.
 
 Keeping `errors.log.include.messages=false` reduces exposure through that logging feature. Custom plugins, exception text and forwarded logs still need review. A sanitized current configuration cannot establish what a previous version logged.
 
@@ -61,7 +63,7 @@ Keeping `errors.log.include.messages=false` reduces exposure through that loggin
 
 The orders topic uses `cleanup.policy=delete` and `retention.ms=86400000`, or 24 hours. The event was appended Monday at 09:00 UTC. The same segment contains records timestamped as late as Monday at 11:00 UTC. Assume broker append timestamps, time-based cleanup only and a closed segment by Tuesday morning.
 
-At Tuesday 09:30 the event is 24 hours 30 minutes old, while the newest record in the segment is only 22 hours 30 minutes old. Kafka evaluates retention at segment granularity. The newest timestamp reaches 24 hours at Tuesday 11:00. The cleanup schedule and file deletion delay can add time. Avoid promising an exact erasure time from this calculation.
+At Tuesday 09:30 the event is 24 hours 30 minutes old, while the newest record in the segment is only 22 hours 30 minutes old. Kafka evaluates retention at segment granularity. The newest timestamp reaches 24 hours at Tuesday 11:00. The Kafka 4.1.2 time check requires the age to exceed the limit, so equality at 11:00 is insufficient. The cleanup schedule and file deletion delay can add time. Avoid promising an exact erasure time from this calculation.
 
 Review [segment retention](021-log-segments-indexes-and-retention.md) and [compaction](022-compaction-tombstones-and-state-reconstruction.md) before interpreting these controls.
 
@@ -145,6 +147,11 @@ For each finding record UTC time, environment, resource identity, data category,
 
 The course uses Apache Kafka 4.1.2. The local checker passed 240 field combinations and tests for missing, duplicate and malformed entries. No live deletion, access-history inspection, backup expiry or restore was performed. The exercise makes no legal compliance determination.
 
+- [Kafka 4.1.2 · Segment expiry](https://github.com/apache/kafka/blob/4.1.2/storage/src/main/java/org/apache/kafka/storage/internals/log/UnifiedLog.java)
+- [Kafka 4.1.2 · DLQ contents](https://github.com/apache/kafka/blob/4.1.2/connect/runtime/src/main/java/org/apache/kafka/connect/runtime/errors/DeadLetterQueueReporter.java)
+- [Kafka 4.1.2 · Sink and source logging](https://github.com/apache/kafka/blob/4.1.2/connect/runtime/src/main/java/org/apache/kafka/connect/runtime/errors/LogReporter.java)
+- [Kafka 4.1.2 · Sink error reporting](https://github.com/apache/kafka/blob/4.1.2/connect/api/src/main/java/org/apache/kafka/connect/sink/ErrantRecordReporter.java)
+- [Kafka 4.1.2 · Ordered headers](https://github.com/apache/kafka/blob/4.1.2/clients/src/main/java/org/apache/kafka/common/header/Headers.java)
 - [Kafka 4.1 · Topic cleanup, time limits and local retention](https://kafka.apache.org/41/configuration/topic-configs/)
 - [Kafka 4.1 · Compaction and tombstones](https://kafka.apache.org/41/design/design/)
 - [Kafka Connect 4.1 · Error reporting and failed records](https://kafka.apache.org/41/kafka-connect/user-guide/)

@@ -10,7 +10,7 @@ MOVES = ((120, (10, 11, 12), (15, 11, 12)),
 def movement(moves, zones):
     total = 0
     for size, old, new in moves:
-        if size <= 0 or len(old) != 3 or len(new) != 3:
+        if type(size) is not int or size <= 0 or len(old) != 3 or len(new) != 3:
             raise ValueError("expected positive size and RF 3")
         for group in (old, new):
             if not set(group) <= zones.keys() or {zones[n] for n in group} != {"A", "B", "C"}:
@@ -24,6 +24,8 @@ def movement(moves, zones):
 
 def estimate(size, rate, growth, free, reserve, window):
     """GiB of disk, MiB/s rates and seconds. Round copy duration up."""
+    if any(type(x) is not int for x in (size, rate, growth, free, reserve, window)):
+        raise ValueError("use whole numbers")
     if min(size, rate, window) <= 0 or min(growth, free, reserve) < 0:
         raise ValueError("invalid capacity, rate or time")
     net = rate - growth
@@ -31,7 +33,8 @@ def estimate(size, rate, growth, free, reserve, window):
         return None
     seconds = (size * 1024 + net - 1) // net
     needed = size * 1024 + growth * seconds
-    return seconds, needed, needed <= (free - reserve) * 1024, seconds <= window
+    peak = size * 1024 + growth * max(seconds, window)
+    return seconds, needed, peak, peak <= (free - reserve) * 1024, seconds <= window
 
 
 if __name__ == "__main__":
@@ -50,6 +53,7 @@ if __name__ == "__main__":
     if result is None:
         print("HOLD: no net catch-up")
     else:
-        seconds, needed, fits, timely = result
+        seconds, needed, peak, fits, timely = result
         print(f"Catch-up: {seconds} s | destination: {needed / 1024:.2f} GiB")
+        print(f"Budget through catch-up and window: {peak / 1024:.2f} GiB")
         print(f"Fits disk budget: {fits} | fits copy window: {timely}")

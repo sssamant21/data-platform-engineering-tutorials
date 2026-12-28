@@ -79,6 +79,8 @@ The Java client needs a supported login module and a way to load its credentials
 
 ### A. Record who acts
 
+For the built-in Kafka 4.1.2 OAuth code that validates endpoint URLs, check the JVM system property `org.apache.kafka.sasl.oauthbearer.allowed.urls`. Its default list is empty. Allow only the approved URLs each process needs, such as the client’s token endpoint or the broker’s JWKS endpoint. Check custom plugins separately. Keep TLS verification and issuer, audience and signature checks in place.
+
 Prepare one row per workload. Use a reference to a secret or identity registration. Omit passwords, bearer tokens, private keys and login configuration containing credentials.
 
 | Responsibility | Nightly export | Orders API |
@@ -174,6 +176,8 @@ It proves that the observed requests still succeed. An established session may r
 
 The course uses Kafka 4.1.2 and Strimzi 1.0.1. The worksheet was checked on Linux against 540 timestamp calculations and nine invalid command inputs. Live SCRAM login, token issuance, broker validation, reauthentication and credential retirement remain untested.
 
+- [Kafka 4.1.2 · OAuth defaults](https://github.com/apache/kafka/blob/4.1.2/clients/src/main/java/org/apache/kafka/common/config/internals/BrokerSecurityConfigs.java)
+- [Kafka 4.1.2 · Endpoint validation](https://github.com/apache/kafka/blob/4.1.2/clients/src/main/java/org/apache/kafka/common/security/oauthbearer/internals/secured/ConfigurationUtils.java)
 - [Apache Kafka 4.1 · SASL mechanisms and production OAuth configuration](https://kafka.apache.org/41/security/authentication-using-sasl/)
 - [Apache Kafka 4.1 · Producer SASL and login refresh settings](https://kafka.apache.org/41/configuration/producer-configs/)
 - [Strimzi 1.0.1 · Listener authentication types](https://strimzi.io/docs/operators/1.0.1/configuring)

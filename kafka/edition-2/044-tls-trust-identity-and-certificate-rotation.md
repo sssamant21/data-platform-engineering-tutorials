@@ -88,7 +88,7 @@ sslclient rejected
 4. Compare rows 8 and 9. Once the old root is removed, a server still using the old chain becomes unreachable to this client.
 5. The leaf permits server authentication only. OpenSSL rejects it for client authentication. This purpose check does not perform a complete mTLS handshake.
 
-The script exits successfully only when all expected acceptances and rejections occur. It checks OpenSSL verification codes 20 (local issuer unavailable) and 62 (hostname mismatch) for these fixtures. Other chains and TLS libraries can produce different diagnostics. If an assertion fails, record both OpenSSL versions, the failing row and the reported error. Never paste private keys into a ticket.
+The Python client disables common-name fallback so the DNS tests require SANs. The script exits successfully only when all expected acceptances and rejections occur. It checks OpenSSL verification codes 20 (local issuer unavailable) and 62 (hostname mismatch) for these fixtures. Other chains and TLS libraries can produce different diagnostics. If an assertion fails, record both OpenSSL versions, the failing row and the reported error. Never paste private keys into a ticket.
 
 ## 4. Plan a staged rotation · 10 minutes
 
@@ -110,7 +110,7 @@ With mTLS, plan the opposite direction separately. Brokers need to trust the new
 
 **Stop** at the first unexpected certificate rejection in the canary. Record the affected client, timestamp, requested hostname, endpoint, issuer, serial, SANs and validation error. Compare the failed broker with a working one. Check whether a load balancer terminates TLS before the broker.
 
-**Recover** by correcting the certificate or the advertised address according to the approved endpoint design. For the opening case, keep the intended broker hostname and reissue the certificate with the required SAN. If service restoration cannot wait, use the supported rollback to a still-valid, trusted and uncompromised prior identity. If old trust has already been removed, verify client compatibility before any rollback. Never disable hostname checks or switch to plaintext.
+**Recover** by correcting the certificate or the advertised address according to the approved endpoint design. For the opening case, first verify that the advertised hostname is approved and that routing reaches the intended TLS endpoint. If the leaf there lacks the required SAN, reissue it. If the client reached the wrong endpoint, correct discovery or routing and retest. If service restoration cannot wait, use the supported rollback to a still-valid, trusted and uncompromised prior identity. If old trust has already been removed, verify client compatibility before any rollback. Never disable hostname checks or switch to plaintext.
 
 **Verify** fresh connections through bootstrap and direct advertised endpoints. Confirm metadata, synthetic production and consumption by event ID. Compare error rate and latency against the baseline. Repeated failed handshakes and retries increase connection load. Avoid restarting the entire client fleet at once.
 

@@ -35,7 +35,7 @@ Compression operates on batches. Repeated field names and similar values in a ba
 | `compression.type` | Producer codec, with choices including none, gzip, snappy, lz4 and zstd | Compare byte savings, CPU cost and latency on the same input. |
 | `buffer.memory` | Approximate pool available for queued producer records | Memory pressure can block sends. Other producer allocations also consume memory. |
 
-A batch size is not a maximum record-size policy. Check producer `max.request.size` and broker or topic size limits separately. Topic `compression.type=producer` retains the producer’s codec. Forcing another final codec can add broker work. Record the effective topic setting before comparing CPU.
+A batch size is not a maximum record-size policy. In this workload the 16 KiB values already consume the entire default target before keys, headers and framing. Expect individual oversized batches even with the default target. Check producer `max.request.size` and broker or topic size limits separately. Topic `compression.type=producer` retains the producer’s codec. Forcing another final codec can add broker work. Record the effective topic setting before comparing CPU.
 
 ### Estimate the fill time
 
@@ -121,7 +121,7 @@ Assume all scheduled IDs were reconciled, generator delay was within target and 
 | p99 send to acknowledgement | 42 ms | 54 ms | At most 50 ms |
 | p99 scheduled send to receipt | 175 ms | 192 ms | At most 200 ms |
 
-**Worked decision — hold both configurations.** A exceeds the traffic budget. B reduces traffic by (66 − 30) ÷ 66 = 54.5%, but CPU use rises by 75% and p99 acknowledgement exceeds its limit by 4 ms. Both deliver the offered rate. These results reveal no maximum throughput because the generator never requested more.
+**Worked decision — hold both configurations.** A exceeds the traffic budget. B reduces traffic by (66 − 30) ÷ 66 = 54.5%, but CPU use rises by 75% and p99 acknowledgement exceeds its limit by 4 ms. Here the acknowledged rate counts successful IDs scheduled in the burst divided by 60 seconds, including late callbacks before the drain deadline. Both configurations account for the offered cohort. This measure alone cannot show whether a backlog formed during the burst. These results reveal no maximum throughput because the generator never requested more.
 
 For a follow-up, keep the codec fixed and compare 16,384 with 65,536 bytes at the same linger. Then test a different codec at a fixed batch size. Run three matched pairs per experiment, alternating order as in Chapter 049. Preserve each phase and repetition. Avoid selecting a winner from the best run alone.
 
@@ -155,6 +155,7 @@ For a follow-up, keep the codec fixed and compare 16,384 with 65,536 bytes at th
 
 The course uses Kafka 4.1.2. The Python gzip lab ran locally on Linux. The Kafka comparison remains a worked scenario. Live producer benchmarks and rollback testing are pending.
 
+- [Kafka 4.1.2 · Producer batch metrics](https://github.com/apache/kafka/blob/4.1.2/clients/src/main/java/org/apache/kafka/clients/producer/internals/Sender.java)
 - [Apache Kafka 4.1 · Java producer settings](https://kafka.apache.org/41/configuration/producer-configs/)
 - [Apache Kafka 4.1 · Producer metrics](https://kafka.apache.org/41/operations/monitoring/)
 - [Apache Kafka 4.1 · Topic compression and batch limits](https://kafka.apache.org/41/configuration/topic-configs/)

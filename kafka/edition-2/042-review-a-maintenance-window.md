@@ -14,7 +14,7 @@ The patch window runs from **01:00 to 02:00 UTC**. The proposed order is w1 foll
 
 This is a separate Strimzi 1.0.1 and Kafka 4.1.2 simulation with three broker-only Pods. Three dedicated KRaft controllers on other workers are healthy and progressing throughout. The Cluster Operator reports the expected generation and no pending rollout at preflight. No reassignment is active. Drain Cleaner is absent. The approved process uses the Kubernetes Eviction API with a matching PodDisruptionBudget (PDB). Other workloads have been cleared for this exercise.
 
-Both orders partitions have replicas 10, 11 and 12. Broker 11 leads partition 0 and broker 12 leads partition 1. Producers use `acks=all` and the topic has `min.insync.replicas=2`. The **in-sync replica set (ISR)** lists the replicas currently keeping up with the leader. Assume all other partitions, including internal topics, have been checked and can tolerate either single move. In a real review, attach those checks.
+Both orders partitions have replicas 10, 11 and 12. Broker 11 leads both partitions at 01:00. By 01:10 broker 12 has rejoined the ISR for partition 1 and taken leadership of that partition. Verify both transitions before proceeding. Broker 11 still leads partition 0. Producers use `acks=all` and the topic has `min.insync.replicas=2`. The **in-sync replica set (ISR)** lists the replicas currently keeping up with the leader. Assume all other partitions, including internal topics, have been checked and can tolerate either single move. In a real review, attach those checks.
 
 ## 2. Prove placement before eviction · 12 minutes
 
@@ -73,7 +73,7 @@ Use this record for each decision. Include source timestamps so another engineer
 
 | UTC | Observation | Reviewer decision |
 |---|---|---|
-| 01:00 | Removing 10 leaves {11, 12} on P0 and only {11} on P1. | Hold. Investigate broker 12’s missing replica on P1 despite one allowed disruption. |
+| 01:00 | Removing 10 leaves {11, 12} on P0 and only {11} on P1. | Hold. Investigate broker 12’s absence from the ISR on P1 despite one allowed disruption. |
 | 01:10 | Both ISRs full. Removing 10 leaves {11, 12} on each. | Begin w1 only after confirming the revised scope and current checks. |
 | 01:15 | Two Ready brokers, two in sync on each partition, no allowance. | Wait through the planned absence. |
 | 01:20 | Removing 11 would leave {10, 12} on P0 and only {12} on P1. Age is 33 seconds. | Hold w2. P0 would also need a leader election. Pod readiness alone misses the P1 write risk. |

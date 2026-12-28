@@ -46,7 +46,7 @@ In this lab the team requires confirmed session closure even after ACL removal. 
 
 ## 3. Score the order stream · 15 minutes
 
-The test harness schedules E01 through E12 at ten-second intervals from second 0 through second 110. It uses one elapsed-time clock. The ledger joins producer callbacks with independent receipts by event ID and preserves duplicates. The writer label comes from the test harness’s verified client mapping. A normal Kafka record does not automatically expose the authenticated producer principal to a consumer.
+The test harness schedules E01 through E12 at ten-second intervals from second 0 through second 110. It uses one elapsed-time clock. Use unsigned whole seconds written with ASCII digits for all three time columns. The ledger joins producer callbacks with independent receipts by event ID and preserves duplicates. The writer label comes from the test harness’s verified client mapping. A normal Kafka record does not automatically expose the authenticated producer principal to a consumer.
 
 | Measure | Exercise target |
 |---|---|

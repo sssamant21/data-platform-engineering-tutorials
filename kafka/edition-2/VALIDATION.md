@@ -2,6 +2,34 @@
 
 [Master contents](MASTER-TOC.md) · [Curriculum design](CURRICULUM.md)
 
+## Detailed review of 041–050 · December 28, 2026
+
+Reviewed from `0ad6e3e` on draft PR #55. Detailed coverage now spans **50/120 chapters (41.7%)**. This batch covers 53 timed sections, 26 subordinate headings, six diagrams, worked answers, configuration fragments, eight Python worksheets, a Bash helper and three CSV fixtures. Diagrams were reviewed as source. Earlier entries describe earlier revisions.
+
+| Chapter | §1 | §2 | §3 | §4 | §5 | §6 |
+|---|---|---|---|---|---|---|
+| 041 | Scale vs assign | 420 GiB, move 200 across two partitions | 250 GiB at catch-up, 256.25 at one hour | Hold with 310 free | Check automatic movement and throttles | Growth and source headroom |
+| 042 | One worker after scope change | w4 and w5, no spare requested memory on w5 | Broker 11 leads both at preflight | Require recorded ISR projections | Stop at 01:25, stable at 01:40 | Eviction and volume safeguards |
+| 043 | Bootstrap reachability | Follow advertised leader | Separate name, TCP and metadata failures | Namespace and Pod in one peer | Retest after leader changes | — |
+| 044 | Hold on name mismatch | Trust, purpose and SAN | Two roots, three leaves | Overlap trust before switching | Confirm intended routing before reissue | — |
+| 045 | Workload ownership | TLS and SASL fragments | Endpoint allowlist and 199 s outage boundary | Distinguish refresh from session reuse | Check fixed outage vs relative delay | — |
+| 046 | Empty poll inconclusive | Six literal rules | Producer ID, ACL filters and wildcard fault | Both writer directions and reader isolation | Recheck after reconciliation | — |
+| 047 | Copy inventory | Ordered headers, sink logger and DLQ | Segment age must exceed 24 h, three open copies | Restrict replay and preserve evidence | Backup expiry needs proof | — |
+| 048 | Identity and latency limits | Fresh login vs existing session | E08 reaches inclusive limits | S7 blocks A, closure supports B | Control rollback and exposure | Evidence rubric |
+| 049 | Phase-specific targets | Six million scored events | Clock domains, burst p99 310 ms vs pooled 180 | Hold durability and input constant | Reconcile IDs and delays | — |
+| 050 | CPU and network constraints | Partition rates and record overhead | Weighted bytes vs average batch ratios | Cohort rate and two holds | Restore settings and reconcile sends | — |
+
+### Evidence and limits
+
+- Run `python3 check-maintenance-performance.py` from this directory on Linux with Bash and OpenSSL 3. The [offline regression](check-maintenance-performance.py) matched seven deterministic output examples, checked 252 disk and rate combinations and verified each leader against its ISR across eight maintenance samples. The 01:00 leader in the original narrative was outside the recorded ISR.
+- Nine local TLS handshakes and two certificate purpose checks produced the expected results. Checked 802 renewal budgets, 24 tenant access decisions, wildcard and deny behavior, incomplete evidence, rotation timing faults and 81 combinations of supplied retirement labels. The retirement worksheet cannot establish the completeness of an actual session inventory.
+- Compared 500 p99 calculations against expanded samples. Checked both 1,200-value datasets, all 1,200 JSON order IDs and 504 gzip round trips. The four size ratios matched the example to four decimal places. CPU timings differed as expected.
+- Bash syntax passed for 11 blocks and the helper. Separate temporary fixtures covered eight listener paths and three ACL command paths with stand-ins, including failure of the first listing. The inserted wildcard grant failed the reader exercise as expected. Checked the two YAML fragments, including the authorization subtree against the Strimzi 1.0.1 v1 KafkaUser schema, and four properties fragments. These separate checks are outside the Python regression.
+- Added 11 source comparisons covering kcat, Strimzi and Kafka 4.1.2 implementation details. Reconciled 616 chapter URL occurrences against 289 inventory entries and all 166 source rows against their lessons. This is an inventory check, not a fresh fetch of every URL.
+- Edition structure passed across 120 chapters. Earlier foundation, storage and quorum suites and all 34 orders tests passed.
+
+Live Kafka, Strimzi and Kubernetes behavior, network paths, identity services, Connect error handling, disposal evidence, capacity and rollback remain unverified. Windows/WSL, rendered website checks, independent review and publication remain open.
+
 ## Detailed review of 031–040 · December 28, 2026
 
 Reviewed from `dfbff36` on draft PR #55. Detailed coverage now spans **40/120 chapters (33.3%)**. Reviewed 60 timed sections, 25 subordinate headings, the diagram, tables, configurations, commands, eight Python worksheets, two Bash helpers and worked answers. The matrix follows each lesson in order. Earlier results below refer to earlier revisions.

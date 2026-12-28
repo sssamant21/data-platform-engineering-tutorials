@@ -50,6 +50,7 @@ def exercise(directory):
         server = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         server.load_cert_chain(directory / (leaf + ".pem"), directory / (leaf + ".key"))
         client = ssl.create_default_context(cafile=str(directory / (trust + ".pem")))
+        client.hostname_checks_common_name = False
         a, b = socket.socketpair()
         with a, b:
             a.settimeout(5)

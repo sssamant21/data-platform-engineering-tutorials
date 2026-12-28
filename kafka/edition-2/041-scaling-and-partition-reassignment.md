@@ -75,7 +75,9 @@ Use rates measured on the same byte basis. Assume constant rates, no retention d
 2. **Net catch-up rate** is 80 − 16 = 64 MiB/s.
 3. **Copy time** is 204,800 ÷ 64 = 3,200 seconds, or 53 minutes 20 seconds.
 4. **New data during copying** is 16 × 3,200 ÷ 1,024 = 50 GiB.
-5. **Destination requirement** is 200 + 50 = 250 GiB. The usable budget is 360 − 60 = 300 GiB. That leaves 50 GiB above the reserve.
+5. **Destination requirement at catch-up** is 200 + 50 = 250 GiB. The usable budget is 360 − 60 = 300 GiB. That leaves 50 GiB above the reserve.
+
+6. **End of the hour.** If writes continue, the destination needs 200 + 16 × 3,600 ÷ 1,024 = 256.25 GiB by then. This leaves 43.75 GiB above reserve. Include growth beyond the window in the long-term plan.
 
 The copy estimate leaves **6 minutes 40 seconds** in the hour. Provisioning, proposal review, final synchronization and verification need their own time. A configured replication throttle is not a measured sustained copy rate. Measure actual progress under representative load.
 
@@ -88,6 +90,7 @@ Run from the Edition 2 directory. On Windows with the Python 3.13 launcher, subs
 ```bash
 python3 replica-budget.py
 python3 replica-budget.py --free 300
+python3 replica-budget.py --free 310
 python3 replica-budget.py --rate 64
 python3 replica-budget.py --rate 16
 ```
@@ -97,12 +100,14 @@ Expected baseline output follows.
 ```text
 Initial copy: 200 GiB
 Catch-up: 3200 s | destination: 250.00 GiB
+Budget through catch-up and window: 256.25 GiB
 Fits disk budget: True | fits copy window: True
 ```
 
 | Trial | Result | Decision |
 |---|---|---|
-| 300 GiB free | Only 240 GiB usable after reserve. | Hold. The destination is short by 10 GiB. |
+| 300 GiB free | Only 240 GiB usable after reserve. | Hold. The destination is short by 10 GiB at catch-up and 16.25 GiB at the hour. |
+| 310 GiB free | Exactly 250 GiB usable. | Hold. Catch-up fits but the next 400 seconds consume another 6.25 GiB. |
 | 64 MiB/s copy rate | Net rate 48 MiB/s. Catch-up takes 4,267 seconds rounded up. | Hold. The copy exceeds the hour. |
 | 16 MiB/s copy rate | Incoming data consumes the entire copy rate. | Hold. The backlog cannot shrink under these assumptions. |
 

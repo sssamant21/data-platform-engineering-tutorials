@@ -54,7 +54,7 @@ Random bytes compress poorly. For a compression study prepare a separate, versio
 
 ### Place the clocks
 
-Use one monotonic clock in a test harness with independent scheduling, producer callbacks and a consumer observer. With separate hosts, document clock synchronization error and its effect on latency. Assign every event to the phase of its **scheduled send**, even if it arrives during recovery.
+Use one monotonic clock in a test harness with independent scheduling, producer callbacks and a consumer observer. Across hosts, never subtract values from unrelated monotonic clock origins. Use a common synchronized time base for cross-host intervals, bound its error and mark a threshold decision inconclusive if that uncertainty could change it. Assign every event to the phase of its **scheduled send**, even if it arrives during recovery.
 
 | Timestamp | Capture point | What it reveals |
 |---|---|---|
@@ -69,7 +69,7 @@ Schedule arrivals independently of previous acknowledgements. Waiting for each r
 
 ### Declare acceptance rules before testing
 
-For each measured phase, require p99 acknowledgement latency at most **50 ms** and p99 scheduled-to-receipt latency at most **200 ms**. Also require all scheduled IDs acknowledged and observed once, no terminal send errors, and no remaining backlog after the drain period. Report retries separately. For this exercise, invalidate a run with any skipped sends or generator p99 delay above 5 ms.
+For each measured phase, require p99 acknowledgement latency at most **50 ms** and p99 scheduled-to-receipt latency at most **200 ms**. Also require all scheduled IDs acknowledged and observed once, no terminal send errors, and no remaining backlog after the drain period. Report missing IDs, unexpected IDs and duplicate receipts separately. Equal totals can hide one missing ID paired with a duplicate. Report retries separately. For this exercise, invalidate a run with any skipped sends or generator p99 delay above 5 ms.
 
 **p99** here means the observation at rank ⌈0.99 × N⌉ after sorting N values from smallest to largest, starting at rank 1. Keep latency samples or compatible histograms. An average of several p99 values does not yield the combined p99.
 

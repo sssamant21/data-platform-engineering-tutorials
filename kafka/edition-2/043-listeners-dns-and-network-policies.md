@@ -75,7 +75,7 @@ First inspect the bootstrap response.
 bash listener-check.sh
 ```
 
-The helper runs a system name lookup, opens and closes a TCP connection, then requests Kafka metadata with `kcat -L`. The time limits are 5, 5 and 15 seconds respectively. A successful system lookup may come from a local hosts file or cache. Check resolver records separately when investigating DNS.
+The helper runs a system name lookup, opens and closes a TCP connection, then requests Kafka metadata with `kcat -L`. GNU timeout sends TERM after 5, 5 and 15 seconds respectively and allows two more seconds before KILL. With kcat 1.7.1 the explicit empty configuration file prevents automatic selection of user or environment configuration files. This plaintext helper is limited to the disposable lab. A successful system lookup may come from a local hosts file or cache. Check resolver records separately when investigating DNS.
 
 A fresh lab with node ID 0 might return this abbreviated output.
 
@@ -146,6 +146,7 @@ The two selectors share one list item. Both must match. Putting them in separate
 
 Kafka 4.1.2 and Strimzi 1.0.1 course baseline. Bash syntax and simulated command outcomes were checked offline. Live DNS, TCP, Kafka metadata, policy enforcement and application delivery remain unverified.
 
+- [kcat 1.7.1 · Configuration precedence](https://github.com/edenhill/kcat/blob/1.7.1/kcat.c)
 - [Apache Kafka 4.1 · Broker listeners](https://kafka.apache.org/41/configuration/broker-configs/)
 - [Apache Kafka 4.1 · Producer bootstrap configuration](https://kafka.apache.org/41/configuration/producer-configs/)
 - [Kubernetes · Service and Pod DNS](https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/)
