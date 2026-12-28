@@ -145,7 +145,7 @@ The JSON was checked offline for panel layout, data source references and query 
 
 - [Kafka 4.1 · Broker, controller and Raft metrics](https://kafka.apache.org/41/operations/monitoring/)
 - [Kafka 4.1 · KRaft metadata quorum operations](https://kafka.apache.org/41/operations/kraft/)
-- [Grafana · Importing dashboards](https://grafana.com/docs/grafana/latest/dashboards/build-dashboards/import-dashboards/)
+- [Grafana · Importing dashboards](https://grafana.com/docs/grafana/latest/visualizations/dashboards/build-dashboards/import-dashboards/)
 - [Grafana · Dashboard JSON model](https://grafana.com/docs/grafana/latest/visualizations/dashboards/build-dashboards/view-dashboard-json-model/)
 - [Prometheus · Set operators and vector matching](https://prometheus.io/docs/prometheus/latest/querying/operators/)
 

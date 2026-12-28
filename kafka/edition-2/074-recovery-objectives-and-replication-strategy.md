@@ -124,7 +124,7 @@ Submit the business tolerances, the weakest verified recovery point, the timed m
 
 ### Primary references
 
-- [AWS Well-Architected Framework, defining recovery objectives](https://docs.aws.amazon.com/wellarchitected/2023-04-10/framework/rel_planning_for_recovery_objective_defined_recovery.html)
+- [AWS Well-Architected Framework, defining recovery objectives](https://docs.aws.amazon.com/wellarchitected/latest/framework/rel13-bp01.html)
 - [Apache Kafka cross-cluster mirroring](https://kafka.apache.org/41/operations/geo-replication-cross-cluster-data-mirroring/)
 - [Kafka producer acknowledgement settings](https://kafka.apache.org/41/configuration/producer-configs/)
 

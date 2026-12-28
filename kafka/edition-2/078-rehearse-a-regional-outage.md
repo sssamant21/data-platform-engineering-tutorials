@@ -161,6 +161,6 @@ Aim for eight out of ten. Repeat the affected stage if you authorized concurrent
 
 - [Kafka cross-cluster mirroring and topic naming](https://kafka.apache.org/41/operations/geo-replication-cross-cluster-data-mirroring/)
 - [MirrorMaker checkpoint and group synchronization configuration](https://kafka.apache.org/41/configuration/mirrormaker-configs/)
-- [AWS Well-Architected Framework, recovery objectives](https://docs.aws.amazon.com/wellarchitected/2023-04-10/framework/rel_planning_for_recovery_objective_defined_recovery.html)
+- [AWS Well-Architected Framework, recovery objectives](https://docs.aws.amazon.com/wellarchitected/latest/framework/rel13-bp01.html)
 
 [Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 079, Workers, tasks and internal topics](079-workers-tasks-and-internal-topics.md)

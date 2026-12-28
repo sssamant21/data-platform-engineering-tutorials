@@ -2,6 +2,14 @@
 
 [Master contents](MASTER-TOC.md) · [Curriculum design](CURRICULUM.md)
 
+## External references · December 28, 2026
+
+Checked all 589 external Markdown links across Chapters 001–120 at `c359b98`. The [audit by destination](external-links.csv) records 268 unique URLs, their chapters, prior addresses where changed and verification evidence. The Azure namespace placeholder is example code.
+
+- Opened 215 web destinations and reviewed page titles or identifying content, including the Python DictReader definition. Opened both Quay manifest pages in a browser and confirmed the digest prefixes and Linux amd64 and arm64 entries. This does not verify current tag bindings.
+- Resolved 49 pinned GitHub files by blob ID. Confirmed both directory paths through a child file at the cited revision (060-Deployment-strimzi-cluster-operator.yaml and ProducerFencedException.java).
+- Rechecked four replacement destinations. Updated Grafana dashboard import in 056, AKS zone and disk guidance in 104 and the 2023 AWS recovery objectives reference in 074, 078 and 119. Kept version-specific teaching references. No unresolved destinations remain in this snapshot.
+
 ## Edition-wide review · December 27, 2026
 
 **Draft complete. Publication pending.** This pass covers the Edition 2 tree at `d2aa461` plus the corrections below. Existing chapter entries describe earlier checks. They do not establish a live deployment.
@@ -26,7 +34,7 @@ python3 -m unittest test_orders_replicas test_orders_audit test_orders_peak test
 
 ### Remaining publication checks
 
-- [ ] Complete the external link and source-to-claim review, including version-sensitive cloud and operator guidance. This pass inventories web links only.
+- [ ] Complete the source-to-claim review, including version-sensitive cloud and operator guidance. Link availability alone does not establish technical accuracy.
 - [ ] Verify rendered navigation, code blocks and diagrams on a preview build. Confirm the existing course remains reachable.
 - [ ] Complete or explicitly document outstanding live Kafka, Kubernetes, CDC, security, cloud, load and recovery exercises. Keep offline examples separate from operational evidence.
 - [ ] Review unresolved risks, access controls and cleanup instructions with the release owner before publication.

@@ -110,8 +110,8 @@ Submit a short decision with the immediate action, the owner and the evidence re
 
 ### Primary references
 
-- [Microsoft Learn — AKS zones and zonal disk restrictions](https://learn.microsoft.com/en-us/azure/aks/availability-zones)
-- [Microsoft Learn — Azure Disk CSI storage classes](https://learn.microsoft.com/en-us/azure/aks/azure-csi-disk-storage-provision) · [Managed disk redundancy](https://learn.microsoft.com/en-us/azure/virtual-machines/disks-redundancy)
+- [Microsoft Learn — AKS zones and zonal disk restrictions](https://learn.microsoft.com/en-us/azure/aks/reliability-availability-zones-configure)
+- [Microsoft Learn — Azure Disk CSI storage classes](https://learn.microsoft.com/en-us/azure/aks/create-volume-azure-disk) · [Managed disk redundancy](https://learn.microsoft.com/en-us/azure/virtual-machines/disks-redundancy)
 - [Kubernetes — Volume binding modes](https://kubernetes.io/docs/concepts/storage/storage-classes/) · [Pod topology spread constraints](https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/)
 - [Strimzi — Listeners, node pools and rack awareness](https://strimzi.io/docs/operators/latest/deploying.html)
 - [Apache Kafka — Consumer bootstrap discovery](https://kafka.apache.org/41/configuration/consumer-configs/)

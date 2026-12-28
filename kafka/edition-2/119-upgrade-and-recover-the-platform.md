@@ -101,6 +101,6 @@ A simulated PASS leaves the actual upgrade, regional writer isolation, independe
 - [Strimzi upgrade and downgrade procedures](https://strimzi.io/docs/operators/1.0.1/deploying)
 - [Apache Kafka 4.2 upgrade guide](https://kafka.apache.org/42/getting-started/upgrade/)
 - [Apache Kafka KRaft operations](https://kafka.apache.org/41/operations/kraft/)
-- [AWS Well-Architected recovery objectives](https://docs.aws.amazon.com/wellarchitected/2023-04-10/framework/rel_planning_for_recovery_objective_defined_recovery.html)
+- [AWS Well-Architected recovery objectives](https://docs.aws.amazon.com/wellarchitected/latest/framework/rel13-bp01.html)
 
 [Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 120, Defend the production readiness decision](120-defend-the-production-readiness-decision.md)
