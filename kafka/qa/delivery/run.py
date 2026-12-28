@@ -32,7 +32,7 @@ def wait(fn, seconds=65):
     raise TimeoutError(fn)
 
 
-def cluster(root, archive):
+def cluster(root, archive, scenario=None):
     with archive.open("rb") as f:
         check(hashlib.file_digest(f, "sha512").hexdigest() ==
               runpy.run_path(str(HERE.parent / "foundations/run.py"))["SHA512"], "archive")
@@ -125,7 +125,7 @@ listener.name.client.scram-sha-512.sasl.jaas.config=org.apache.kafka.common.secu
                 return False
         wait(lambda: registered(5))
         print("Five brokers registered")
-        exercise(root, home, addr, cfg, admin, registered, start, stop, java)
+        (scenario or exercise)(root, home, addr, cfg, admin, registered, start, stop, java)
     finally:
         for p in procs.values():
             p.kill()
