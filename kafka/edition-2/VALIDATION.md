@@ -2,6 +2,17 @@
 
 [Master contents](MASTER-TOC.md) · [Curriculum design](CURRICULUM.md)
 
+## Technical source review · December 28, 2026
+
+The [source review](source-review.csv) records 132 checks against 87 distinct references across Chapters 001–120. Each row names a reviewed point, a source linked in the chapter and a search term for the relevant passage or implementation. Use the term to locate the context, including adjacent conditions. The lessons at `ff14a45` were the starting point. Rows reflect the changes below.
+
+- **100** · Check CloudWatch group state, committed offsets and group name restrictions when MSK lag disappears.
+- **101** · Distinguish legacy and enhanced offset synchronization, verify inactive target groups and check consumer progress separately from replication lag on return.
+- **106** · Hold a Standard migration that requires Kafka transactions. Separate producer retry checks from the preview feature on eligible tiers.
+- **113** · Distinguish replica and consumer group lag and avoid applying a second rate conversion to CPU data.
+
+This is a targeted review of key claims in every chapter. Other statements, scripts and version combinations remain outside this evidence set. The sources support the mechanisms described. Course thresholds, fictional incidents and release decisions are teaching examples.
+
 ## External references · December 28, 2026
 
 Checked all 589 external Markdown links across Chapters 001–120 at `c359b98`. The [audit by destination](external-links.csv) records 268 unique URLs, their chapters, prior addresses where changed and verification evidence. The Azure namespace placeholder is example code.

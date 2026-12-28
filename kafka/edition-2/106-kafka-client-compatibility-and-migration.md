@@ -37,7 +37,9 @@ Run the following as a test plan in an authorized isolated environment. Use a de
 2. For Java `KafkaProducer.send()`, collect each callback or future result under the application's acknowledgment policy. A successful return from an asynchronous call can mean the record is still buffered.
 3. Compare decoded target keys, values and headers against the accepted source ledger. Record rejected and uncertain sends separately. Exercise a controlled retry and inspect both raw deliveries and applied effects.
 
-If the application requires idempotence or transactions, add explicit retry, commit, abort and visibility tests for the target tier and client version. An ordinary send cannot establish those guarantees.
+**Separate retries from transactions.** For an idempotent producer, test retries with the exact client settings and check for duplicate business effects at the sink. A successful send does not establish transactional support.
+
+**If Kafka transactions are required, hold this Standard migration.** Microsoft documents Kafka transactions in public preview for Premium and Dedicated. Check current availability and the team's preview policy before evaluating either tier. On an eligible test namespace, verify commit, abort and visibility to a `read_committed` consumer, including recovery after interruption.
 
 ### Consumer
 

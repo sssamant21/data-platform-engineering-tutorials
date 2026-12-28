@@ -30,6 +30,8 @@ Recall Chapter 097. With three replicas, minimum ISR two and acknowledgments set
 
 The active Region accepts orders. A second Region has a separate MSK cluster, equivalent capacity and a tested application stack. MSK Replicator copies the twelve-partition `orders` topic asynchronously using identical topic names. The `orders-dashboard` consumer group is included in offset synchronization. Standby consumers for that group remain stopped during normal operation.
 
+**Check the synchronization mode.** A one-way Replicator using legacy offset synchronization cannot translate the group's progress back to the primary automatically. For automatic translation in both directions, verify enhanced offset synchronization on two opposite-direction Replicators using identical topic names. Check that the group passes both filters. A Replicator will not overwrite positions for a group actively consuming on its target. Keep the receiving group stopped until you have checked its starting positions.
+
 Asynchronous replication creates a window in which the primary can acknowledge an order before its copy arrives. Offset translation is approximate because the same record can have different offsets on the two clusters. A resumed consumer can see records again. Use stable order IDs and make downstream writes safe to repeat.
 
 ### Before the exercise
@@ -107,7 +109,7 @@ The nine boundary checks pair 59, 60 and 61 seconds of exposure with 899, 900 an
 
 For the identical-name design, confirm whether reverse replication already exists. If it was absent during an unplanned outage, follow AWS's failback procedure using the secondary as source and the recovered primary as target, with the earliest starting position. Check whether the required history is still retained. Resolve divergent writes and verify boundary IDs before switching back.
 
-Watch reverse `MessageLag` reach zero, fence secondary producers and recheck the final boundary. Transfer producer ownership to the primary. Let secondary consumers finish their outstanding work, verify group progress and stop them before starting the primary consumers. Validate order delivery, restore the intended replication direction and confirm fresh data is reaching the standby. Retire temporary replication only after the team verifies the handoff.
+Watch reverse `MessageLag` reach zero, fence secondary producers and recheck the final boundary. Transfer producer ownership to the primary. Wait for fresh secondary group `MaxOffsetLag` readings of zero and reconcile the sink against the final boundary. A missing reading is unknown. Stop secondary consumers and verify primary group positions partition by partition before starting primary consumers. If translation is absent or stale, hold the restart until a replay boundary is approved and duplicate handling has been tested. Validate order delivery, restore the intended replication direction and confirm fresh data is reaching the standby. Retire temporary replication only after the team verifies the handoff.
 
 **Write a decision for case J.** Include the objective that failed, the owner and the next action.
 

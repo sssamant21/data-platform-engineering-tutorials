@@ -28,6 +28,8 @@ A **delta** reports the change over its interval. A **gauge** reports a level at
 
 Use the topic series for orders or the cluster byte series for all topics. Adding them together counts the same traffic twice. Check the descriptor's sampling and visibility delay before treating the newest blank point as a failure. An incomplete interval stays unknown.
 
+**Check the resource type before paging.** Use `offset_lag` on `TopicPartitionConsumerGroup` for the dashboard group. Despite its name, `consumer_lag` on `TopicPartition` measures follower replica lag. Healthy replicas can coexist with a stalled application. For CPU, divide the `cpu/core_usage_time` delta by interval seconds once, then compare it with the matching `cpu/limit` gauge. Skip the first division if the chart already shows a per-second rate.
+
 **CPU example.** A broker consuming 108 vCPU-seconds in a minute has used an average of 1.8 cores. With a steady limit of two cores, its average utilization is 90%. If capacity changes during the window, split the measurement at the change or use the actual available core-seconds.
 
 ## 3. Locate the constraint · 15 minutes

@@ -25,7 +25,7 @@ A **dimension** identifies which resource a metric describes. A **statistic** su
 
 Use one dimension set per calculation. Combining broker totals with their topic breakdowns counts the same traffic twice. Client byte rates and replication traffic are separate measurements. To convert bytes per second to MiB/s, divide by 1,048,576. To estimate a volume, multiply each average rate by its duration and add the resulting bytes.
 
-A missing lag point is unknown. MSK emits consumer lag only in eligible group states such as STABLE or EMPTY. Check the group state, commits and metric availability before drawing a conclusion. Offset lag alone does not tell you how old the dashboard data is.
+A missing lag point is unknown. MSK emits consumer lag only for groups in `STABLE` or `EMPTY` state. Even then, check for a committed offset and inspect the exact group name. A colon can prevent emission, and CloudWatch drops lag metrics for non-ASCII group names. Verify that the expected series exists before drawing a conclusion. Offset lag alone does not tell you how old the dashboard data is.
 
 ## 3. Locate the bottleneck · 15 minutes
 
