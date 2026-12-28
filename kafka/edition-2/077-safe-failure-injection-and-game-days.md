@@ -138,6 +138,8 @@ An early stop begins the recovery procedure. Use this checklist for the planned 
 
 **Submit** your prediction, the scope boundary, a named observer, the first stop signal and a restoration checklist. Explain which results came from the simulation and what a live test would still need to prove.
 
+**Lab observation.** With a subscribed consumer paused for 30 seconds, the committed gap reached 60 at the sixth sample. After resume it fell to 45, 30, 15 and then zero. All 120 IDs were present in order. These samples reflect a paced lab with continuing arrivals and polling.
+
 ### Primary references
 
 - [KafkaConsumer pause, resume and assignment behavior](https://kafka.apache.org/41/javadoc/org/apache/kafka/clients/consumer/KafkaConsumer.html)

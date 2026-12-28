@@ -129,6 +129,8 @@ Use the same observation boundary across evidence sources. If source processing 
 
 **Self-check** — Why can a successful mirror still produce an incorrect restart? Replication can deliver the required records while the target group retains a position inconsistent with application progress. Verify both before allowing customer-facing effects.
 
+**Lab observation.** Two idle groups had source commit 104 and emitted checkpoints mapping it to 44. With group synchronization enabled, the new target group received 44. The group already at 45 retained 45. Its first fetch would miss e4 even though the copy and checkpoint were correct. Inspect the actual group before allowing it to resume.
+
 ### Primary references
 
 - [Kafka cross-cluster mirroring and replication policies](https://kafka.apache.org/41/operations/geo-replication-cross-cluster-data-mirroring/) and [MirrorMaker configuration](https://kafka.apache.org/41/configuration/mirrormaker-configs/)

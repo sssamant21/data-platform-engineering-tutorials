@@ -153,6 +153,8 @@ Use this sequence when the connector says RUNNING but the dashboard is stale.
 
 **Self-check** — Would increasing `tasks.max` prevent the two repeats? No. The replay window comes from the difference between acknowledged output and durable source progress. More tasks do not close that window.
 
+**Lab observation.** A single FileStream task saved a byte position of 9 after B3. The worker exited after B5 reached Kafka. A replacement resumed from the saved position and published B4 through B8. The final byte position was 24. Ten records represented eight IDs. This byte cursor belongs to the file connector and is distinct from Kafka offsets.
+
 ### Primary references
 
 - [Kafka 4.1.2 · Distributed worker settings](https://github.com/apache/kafka/blob/4.1.2/connect/runtime/src/main/java/org/apache/kafka/connect/runtime/distributed/DistributedConfig.java)

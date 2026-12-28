@@ -135,6 +135,8 @@ Submit the original outage matrix, your revised placement and one dependency mis
 
 **Final question** — Does this establish recovery from a regional outage? No. All three zones belong to one region. A regional recovery plan needs a separate assessment of the surviving data, service dependencies and acceptable disruption.
 
+**Lab observation.** On one host, the lab stopped one voter and two brokers for each simulated zone in turn. With A down, original partition 1 rejected a write below minimum ISR. The revised partitions accepted all nine test writes across the three outages. The test used the revised voter placement throughout. It did not measure DNS availability or peak capacity.
+
 ### Primary references
 
 - [Kafka rack awareness and replica assignment](https://kafka.apache.org/41/operations/basic-kafka-operations/) and [broker configuration](https://kafka.apache.org/41/configuration/broker-configs/)

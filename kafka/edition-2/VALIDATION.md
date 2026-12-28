@@ -8,6 +8,16 @@ Edition 2 is the only maintained Kafka tutorial. The [migration table](MIGRATION
 
 The entries below describe the revisions tested at the time of each review.
 
+## Runtime checks for 071–080 · December 28, 2026
+
+See `kafka/qa/recovery/README.md` for reproduction and `kafka/qa/recovery/results.txt` for evidence. The [three hosted jobs](https://github.com/sssamant21/data-platform-engineering-tutorials/actions/runs/52411525362) used separate Linux runners. The replication lab used two Kafka clusters on one host. The ten offline tests now run in curriculum QA.
+
+- **071–072.** Held an equal-count report with one missing and one repeated ID. Reproduced group denial over TLS and SCRAM by removing a literal READ grant. Restored the grant and verified both members, all 300 pending IDs and final offsets.
+- **073.** Stopped one voter and two brokers per simulated zone. Original partition 1 rejected a write below minimum ISR. Reconciled all nine revised writes after recovery. Original controller concentration, DNS and load limits remain modeled.
+- **074–075.** Verified two mirrored batches on three partitions with synthetic ages. Two checkpoints translated 104 to 44. New and previously advanced target groups ended at 44 and 45 respectively. A separate bounded reader at 41 saw three replay candidates before e4.
+- **076–078.** The paused consumer recovered all 120 IDs with three consecutive clear samples. Stopped east, used a SQLite ownership gate, checked 12 west records and repaired one missing effect idempotently. Verified all 12 after explicit replay before returning to east at epoch 3. Distributed fencing, geographic isolation, timed service recovery and reverse mirroring remain open.
+- **079–080.** Queried worker status and offsets, checked three compacted internal topics and observed B4 and B5 repeat on replacement. The file sink projected the same event ID twice. An independent SQLite consumer preserved one row after repeated delivery and held its commit at 2 when the amount changed. External database connectors and payment outcomes remain open.
+
 ## Runtime checks for 061–070 · December 28, 2026
 
 See `kafka/qa/admin/README.md` for reproduction and `kafka/qa/admin/results.txt` for observations. The offline checker now runs in curriculum QA. These are scoped rehearsals. Full runtime certification remains open.
@@ -255,7 +265,7 @@ Reviewed from `5d19638` on draft PR #55. Detailed coverage now spans **80/120 ch
 - Checked Kafka 4.1 documentation and tagged 4.1.2 implementation details for coordinator discovery, MirrorMaker translation and synchronization, worker delay, REST paths, transformation order and sink progress. Reviewed the worker diagram statically. Matched 635 chapter URL occurrences to 303 inventory entries and 189 source-review rows to chapter links. This comparison does not refresh every external link.
 - Edition structure passed for 120 chapters. Earlier offline suites passed, including Promtool and 34 orders tests.
 
-Live Kafka authorization, fault injection, cross-region recovery, MirrorMaker synchronization, Connect rebalances and external sink durability remain untested. Windows/WSL, independent review, rendered website checks and publication remain open.
+The original offline pass excluded Kafka authorization, fault injection, cross-region recovery, MirrorMaker synchronization, Connect rebalances and external sink durability. Windows/WSL, independent review, rendered website checks and publication remain open.
 
 ## Detailed review of 061–070 · December 28, 2026
 
