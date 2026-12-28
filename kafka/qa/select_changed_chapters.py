@@ -61,7 +61,7 @@ def select(paths):
     shared = False
     selector_changed = False
     for path in paths:
-        if path.startswith("kafka/qa/evidence/"):
+        if path.startswith(("kafka/qa/evidence/", "kafka/edition-2/")):
             continue
         if path == "kafka/qa/select_changed_chapters.py":
             selector_changed = True
