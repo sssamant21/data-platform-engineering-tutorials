@@ -2,6 +2,12 @@
 
 [Master contents](MASTER-TOC.md) · [Curriculum design](CURRICULUM.md)
 
+## Maintenance status · December 28, 2026
+
+Edition 2 is the only maintained Kafka tutorial. The [migration table](MIGRATION.md) connects former chapters to current topics. Static checks and the lab inventory now cover only these 120 chapters. Edition 1 results remain archived separately. Live certification for Edition 2 is pending.
+
+The entries below describe the revisions tested at the time of each review.
+
 ## Combined build with PostgreSQL Chapter 000 · December 28, 2026
 
 Rebuilt the shared site from main at `bd9a6b3` and compared it with the same revision plus the Kafka integration from `ba568bb`. This refresh includes the new PostgreSQL fundamentals page and its navigation. Earlier comparisons used the previous PostgreSQL tree.
@@ -436,7 +442,7 @@ python3 -m unittest test_orders_replicas test_orders_audit test_orders_peak test
 ### Remaining publication checks
 
 - [ ] Complete the source-to-claim review, including version-sensitive cloud and operator guidance. Link availability alone does not establish technical accuracy.
-- [ ] Verify rendered navigation, code blocks and diagrams on a preview build. Confirm the existing course remains reachable.
+- [ ] Verify rendered navigation, code blocks and diagrams on a preview build. Confirm the archived source and migration table remain reachable.
 - [ ] Complete or explicitly document outstanding live Kafka, Kubernetes, CDC, security, cloud, load and recovery exercises. Keep offline examples separate from operational evidence.
 - [ ] Review unresolved risks, access controls and cleanup instructions with the release owner before publication.
 

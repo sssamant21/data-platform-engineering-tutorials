@@ -2,7 +2,7 @@
 
 [Master contents](MASTER-TOC.md) · [Curriculum design](CURRICULUM.md)
 
-Each existing chapter has one primary destination for editorial review. Links point to original material at [the design baseline](https://github.com/sssamant21/data-platform-engineering-tutorials/commit/71bbff2f736d3af4eeed927024f6465879b58cd5). The destination is a part, since individual lessons may split or combine several sources. No original chapter has been moved or accepted as validated by this mapping.
+Edition 1 retired on December 28, 2026. [Browse the archived edition](https://github.com/sssamant21/data-platform-engineering-tutorials/tree/a006be2d09f38d74d5c96671f4ede480f5eeb4f6/kafka) or select a part in the first column to continue in Edition 2. Match topics by name because chapter numbers changed. Links point to original material at [the design baseline](https://github.com/sssamant21/data-platform-engineering-tutorials/commit/71bbff2f736d3af4eeed927024f6465879b58cd5). The destination is a part, since individual lessons may split or combine several sources. Earlier runtime results apply only to the archived labs.
 
 | New part | Destination | Original chapters |
 |---|---|---|

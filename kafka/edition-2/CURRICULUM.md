@@ -1,6 +1,6 @@
 # Curriculum design · Apache Kafka engineering
 
-[Master contents](MASTER-TOC.md) · [Source mapping](MIGRATION.md) · [Existing course](../README.md)
+[Master contents](MASTER-TOC.md) · [Source mapping](MIGRATION.md) · [Course home](index.md)
 
 **Design draft** · December 24, 2026 · See the [validation tracker](VALIDATION.md) for chapter progress and execution evidence.
 

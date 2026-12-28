@@ -8,7 +8,7 @@ Production-oriented tutorials, hands-on labs, runbooks, and practical use cases 
 - **MongoDB** — administration, operations, troubleshooting, labs, runbooks, and use cases.
 - **Snowflake** — administration, security, performance, troubleshooting, labs, runbooks, and data-platform use cases.
 - **PostgreSQL** — [100 chapters and labs](https://sssamant21.github.io/data-platform-engineering-tutorials/postgresql/) · [Source](postgresql/README.md) · [Enterprise onboarding](https://sssamant21.github.io/data-platform-engineering-tutorials/postgresql-enterprise/).
-- **Kafka** — administration, reliability, performance, troubleshooting, labs, runbooks, and streaming use cases.
+- **[Kafka Edition 2](kafka/README.md)** — 120 chapters on event streaming, administration, reliability, troubleshooting and recovery.
 - **Redis** — focused initially on caching architecture, operations, troubleshooting, labs, and caching use cases.
 - **[Redis Enterprise](redis-enterprise/README.md)** — 80 chapters covering architecture, application patterns, operations, security and disaster recovery.
 

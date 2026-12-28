@@ -2,7 +2,7 @@
 
 **Master table of contents** · Draft edition · 20 parts · 120 drafted chapters
 
-[Validation tracker](VALIDATION.md) · [Curriculum design](CURRICULUM.md) · [Edition 1 mapping](MIGRATION.md) · [Existing course](../README.md)
+[Validation tracker](VALIDATION.md) · [Curriculum design](CURRICULUM.md) · [Edition 1 mapping](MIGRATION.md) · [Course home](index.md)
 
 Follow an order from checkout to a live dashboard. Learn where a record goes, why a payment might appear twice, and how to establish what survived an outage. Finish by defending a deployment decision with evidence.
 

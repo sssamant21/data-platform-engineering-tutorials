@@ -1,6 +1,8 @@
 # Apache Kafka engineering · Edition 2
 
-**Draft preview · 120 chapters · 20 parts**
+**Maintained edition · 120 chapters · 20 parts · Draft preview**
+
+Edition 1 has retired. If you started there, use the [topic mapping](MIGRATION.md) to continue in Edition 2.
 
 Follow an order from checkout to a dashboard. Learn how Kafka stores events, investigate delays and duplicates, and decide whether a recovered system can safely accept traffic.
 
