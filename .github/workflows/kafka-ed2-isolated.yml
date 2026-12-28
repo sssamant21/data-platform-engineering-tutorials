@@ -1,0 +1,88 @@
+name: Edition 2 clean rebuild
+on:
+  push:
+    branches: ['qa/ed2-lab-013-018-3f34234']
+permissions:
+  contents: read
+jobs:
+  lab:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    defaults:
+      run:
+        working-directory: kafka/edition-2
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Verified kind and kubectl binaries
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin" "$RUNNER_TEMP/report"
+          cd "$RUNNER_TEMP/bin"
+          for spec in kind=https://github.com/kubernetes-sigs/kind/releases/download/v0.32.0/kind-linux-amd64 kubectl=https://dl.k8s.io/release/v1.36.1/bin/linux/amd64/kubectl; do
+            tool=${spec%%=*}
+            url=${spec#*=}
+            curl --retry 3 -fsSL "$url" -o "$tool"
+            suffix=sha256; if [[ "$tool" == kind ]]; then suffix=sha256sum; fi
+            hash=$(curl --retry 3 -fsSL "$url.$suffix")
+            echo "${hash%% *}  $tool" | sha256sum -c -
+            chmod +x "$tool"
+          done
+          echo "$PWD" >> "$GITHUB_PATH"
+      - name: Provision A, verify, inventory, delete, rebuild B and compare
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/report"
+          k() { kubectl --kubeconfig "$HOME/.kafka-ed2/kubeconfig" --context kind-kafka-ed2 -n kafka-lab "$@"; }
+          for run in A B; do
+            echo "Starting $run"
+            bash workspace.sh create > "$RUNNER_TEMP/create-$run"
+            bash workspace.sh check >/dev/null
+            bash release-check.sh | tee "$out/$run-images"
+            bash operator.sh plan
+            bash operator.sh install kafka-ed2
+            bash operator.sh verify
+            bash kraft.sh plan
+            bash kraft.sh create kafka-ed2
+            bash kraft.sh verify
+            bash events.sh plan
+            bash events.sh run kafka-ed2 | tee "$out/$run-events"
+            k get kafka sre-kafka -o json | jq -er '.status.clusterId' > "$out/$run-kafka"
+            k get kafkatopics.kafka.strimzi.io -o json | jq -er '.items | if length==1 then .[0].status.topicId else error("topic count") end' > "$out/$run-topic"
+            k get pvc -o json | jq -er '.items | if length==1 and .[0].status.phase=="Bound" then .[0].metadata.uid else error("claim") end' > "$out/$run-claim"
+            k get pods -o json | jq -r '.items[].status.containerStatuses[] | [.name,.ready,.imageID] | @tsv' > "$out/$run-images-runtime"
+            bash inventory.sh > "$RUNNER_TEMP/private-$run"
+            grep -q '^Inventory complete' "$RUNNER_TEMP/private-$run"
+            sed -n '2s/^Node //p' "$RUNNER_TEMP/private-$run" > "$out/$run-node"
+            sed -n '3s/^System namespace UID //p' "$RUNNER_TEMP/private-$run" > "$out/$run-system"
+            grep '^Partition:' "$out/$run-events" | LC_ALL=C sort > "$out/$run-records"
+            test "$(wc -l < "$out/$run-records")" = 3
+            test "$(k get namespaces -o json | jq -r '[.items[].metadata.name] | sort | join(",")')" = default,kafka-lab,kube-node-lease,kube-public,kube-system,local-path-storage
+            k get pv -o json | jq -e '(.items|length)==1 and .items[0].spec.claimRef.namespace=="kafka-lab" and .items[0].spec.persistentVolumeReclaimPolicy=="Delete"'
+            bash workspace.sh delete kafka-ed2
+            test ! -e "$HOME/.kafka-ed2"
+            echo "PASS $run cleanup" | tee -a "$out/status"
+          done
+          for key in node system kafka topic claim; do
+            test -s "$out/A-$key" && test -s "$out/B-$key" || exit 1
+            if cmp -s "$out/A-$key" "$out/B-$key"; then exit 1; fi
+          done
+          diff -u "$out/A-records" "$out/B-records"
+          diff -u "$out/A-images" "$out/B-images"
+          echo "PASS independent identities and matching records" | tee -a "$out/status"
+      - name: Diagnostic summary
+        if: failure()
+        run: |
+          if bash workspace.sh check >/dev/null 2>&1; then
+            k() { kubectl --kubeconfig "$HOME/.kafka-ed2/kubeconfig" --context kind-kafka-ed2 -n kafka-lab "$@"; }
+            k get pods,pvc,services -o wide
+            k get events --sort-by=.metadata.creationTimestamp | tail -30
+            k get kafka sre-kafka -o json | jq .status || true
+          fi
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: rebuild
+          path: ${{ runner.temp }}/report/
+          if-no-files-found: ignore
