@@ -1,0 +1,148 @@
+# One reporting broker and controller for 056. The other jobs are separate fixtures.
+# Allow the last floating-point bit to vary in extrapolated counter rates.
+fuzzy_compare: true
+evaluation_interval: 15s
+tests:
+- input_series:
+  - series: up{cluster="orders-lab",job="kafka-brokers",instance="b10"}
+    values: 1x12
+  - series: up{cluster="orders-lab",job="kafka-controllers",instance="c1"}
+    values: 1x12
+  - series: lab_under_replicated{cluster="orders-lab",job="kafka-brokers",instance="b10"}
+    values: 6x12
+  - series: lab_offline_partitions{cluster="orders-lab",job="kafka-controllers",instance="c1"}
+    values: '0x12'
+  - series: lab_at_min_isr{cluster="orders-lab",job="kafka-brokers",instance="b10"}
+    values: 5x12
+  - series: lab_under_min_isr{cluster="orders-lab",job="kafka-brokers",instance="b10"}
+    values: 1x12
+  - series: lab_active_controller{cluster="orders-lab",job="kafka-controllers",instance="c1"}
+    values: 1x12
+  - series: lab_raft_high_watermark{cluster="orders-lab",job="kafka-controllers",instance="c1"}
+    values: 123x12
+  - series: lab_active_brokers{cluster="orders-lab",job="kafka-controllers",instance="c1"}
+    values: 6x12
+  - series: up{job="kafka-lab",instance="b10"}
+    values: '0x12'
+  - series: up{job="kafka-lab",instance="b11"}
+    values: 1x12
+  - series: up{job="kafka-lab",instance="b12"}
+    values: 1x12
+  - series: lab_kafka_messages_total{job="kafka-lab",instance="b12",topic="orders"}
+    values: 0+30x12
+  - series: lab_pending_events{cluster="lab",pipeline="orders",partition="0"}
+    values: 1x12
+  - series: lab_oldest_pending_created_seconds{cluster="lab",pipeline="orders",partition="0"}
+    values: 80x12
+  - series: lab_pending_events{cluster="lab",pipeline="orders",partition="1"}
+    values: 2x12
+  interval: 15s
+  promql_expr_test:
+  - eval_time: 3m
+    exp_samples:
+    - labels: '{}'
+      value: 1
+    expr: sum(up{cluster="orders-lab",job="kafka-brokers"})
+  - eval_time: 3m
+    exp_samples:
+    - labels: '{}'
+      value: 1
+    expr: sum(up{cluster="orders-lab",job="kafka-controllers"})
+  - eval_time: 3m
+    exp_samples:
+    - labels: '{}'
+      value: 1
+    expr: sum(lab_active_controller{cluster="orders-lab",job="kafka-controllers"} and on (job, instance, cluster)
+      (up{cluster="orders-lab",job="kafka-controllers"} == 1))
+  - eval_time: 3m
+    exp_samples:
+    - labels: '{}'
+      value: 6
+    expr: max((lab_active_brokers{cluster="orders-lab",job="kafka-controllers"} and on (job, instance, cluster)
+      (up{cluster="orders-lab",job="kafka-controllers"} == 1)) and on (job, instance, cluster) (lab_active_controller{cluster="orders-lab",job="kafka-controllers"}
+      == 1))
+  - eval_time: 3m
+    exp_samples:
+    - labels: up{cluster="orders-lab",job="kafka-brokers",instance="b10"}
+      value: 1
+    expr: up{cluster="orders-lab",job="kafka-brokers"}
+  - eval_time: 3m
+    exp_samples:
+    - labels: up{cluster="orders-lab",job="kafka-controllers",instance="c1"}
+      value: 1
+    expr: up{cluster="orders-lab",job="kafka-controllers"}
+  - eval_time: 3m
+    exp_samples:
+    - labels: lab_under_replicated{cluster="orders-lab",job="kafka-brokers",instance="b10"}
+      value: 6
+    expr: lab_under_replicated{cluster="orders-lab",job="kafka-brokers"} and on (job, instance, cluster) (up{cluster="orders-lab",job="kafka-brokers"}
+      == 1)
+  - eval_time: 3m
+    exp_samples:
+    - labels: lab_offline_partitions{cluster="orders-lab",job="kafka-controllers",instance="c1"}
+      value: 0
+    expr: (lab_offline_partitions{cluster="orders-lab",job="kafka-controllers"} and on (job, instance, cluster)
+      (up{cluster="orders-lab",job="kafka-controllers"} == 1)) and on (job, instance, cluster) (lab_active_controller{cluster="orders-lab",job="kafka-controllers"}
+      == 1)
+  - eval_time: 3m
+    exp_samples:
+    - labels: lab_at_min_isr{cluster="orders-lab",job="kafka-brokers",instance="b10"}
+      value: 5
+    expr: lab_at_min_isr{cluster="orders-lab",job="kafka-brokers"} and on (job, instance, cluster) (up{cluster="orders-lab",job="kafka-brokers"}
+      == 1)
+  - eval_time: 3m
+    exp_samples:
+    - labels: lab_under_min_isr{cluster="orders-lab",job="kafka-brokers",instance="b10"}
+      value: 1
+    expr: lab_under_min_isr{cluster="orders-lab",job="kafka-brokers"} and on (job, instance, cluster) (up{cluster="orders-lab",job="kafka-brokers"}
+      == 1)
+  - eval_time: 3m
+    exp_samples:
+    - labels: lab_active_controller{cluster="orders-lab",job="kafka-controllers",instance="c1"}
+      value: 1
+    expr: lab_active_controller{cluster="orders-lab",job="kafka-controllers"} and on (job, instance, cluster) (up{cluster="orders-lab",job="kafka-controllers"}
+      == 1)
+  - eval_time: 3m
+    exp_samples:
+    - labels: lab_raft_high_watermark{cluster="orders-lab",job="kafka-controllers",instance="c1"}
+      value: 123
+    expr: lab_raft_high_watermark{cluster="orders-lab",job="kafka-controllers"} and on (job, instance, cluster)
+      (up{cluster="orders-lab",job="kafka-controllers"} == 1)
+  - eval_time: 3m
+    exp_samples:
+    - labels: lab_under_min_isr{cluster="orders-lab",job="kafka-brokers",instance="b10"}
+      value: 1
+    expr: lab_under_min_isr{cluster="orders-lab",job="kafka-brokers"} and on (cluster, job, instance) (up{cluster="orders-lab",job="kafka-brokers"}
+      == 1)
+  - eval_time: 3m
+    exp_samples: []
+    expr: (up{cluster="orders-lab",job="kafka-brokers"} == 1) unless on (cluster, job, instance) lab_under_min_isr{cluster="orders-lab",job="kafka-brokers"}
+  - eval_time: 3m
+    exp_samples:
+    - labels: up{job="kafka-lab",instance="b10"}
+      value: 0
+    expr: up{job="kafka-lab"} == 0
+  - eval_time: 3m
+    exp_samples:
+    - labels: up{job="kafka-lab",instance="b11"}
+      value: 1
+    expr: (up{job="kafka-lab"} == 1) unless on (job, instance) lab_kafka_messages_total{job="kafka-lab",topic="orders"}
+  - eval_time: 3m
+    exp_samples: []
+    expr: absent_over_time(up{job="kafka-lab",instance="b12"}[2m])
+  - eval_time: 3m
+    exp_samples:
+    - labels: '{job="kafka-lab",topic="orders"}'
+      value: 2
+    expr: sum by (job, topic) ( rate(lab_kafka_messages_total{job="kafka-lab",topic="orders"}[2m]) )
+  - eval_time: 3m
+    exp_samples:
+    - labels: '{cluster="lab",pipeline="orders",partition="0"}'
+      value: 100
+    expr: (time() - lab_oldest_pending_created_seconds{pipeline="orders"}) and on (cluster, pipeline, partition)
+      (lab_pending_events{pipeline="orders"} > 0)
+  - eval_time: 3m
+    exp_samples:
+    - labels: lab_pending_events{cluster="lab",pipeline="orders",partition="1"}
+      value: 2
+    expr: (lab_pending_events{pipeline="orders"} > 0) unless on (cluster, pipeline, partition) lab_oldest_pending_created_seconds{pipeline="orders"}

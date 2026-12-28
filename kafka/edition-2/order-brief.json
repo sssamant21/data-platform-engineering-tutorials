@@ -1,0 +1,31 @@
+{
+  "project": "order-platform",
+  "status": "proposed",
+  "topic": "orders.accepted",
+  "key": "order_id",
+  "identity": "event_id",
+  "classification": "synthetic-internal",
+  "owners": {
+    "acceptance": "Checkout",
+    "delivery": "Data engineering",
+    "freshness": "Dashboard",
+    "access": "Security",
+    "recovery": "Platform",
+    "release": "Product owner"
+  },
+  "partitions": 12,
+  "replication_factor": 3,
+  "min_isr": 2,
+  "acks": "all",
+  "baseline_eps": 100,
+  "peak_eps": 400,
+  "peak_seconds": 900,
+  "record_bytes": 1024,
+  "replay_hours": 48,
+  "retention_hours": 60,
+  "replay_deadline_seconds": 3600,
+  "peak_p95_ms": 2000,
+  "max_freshness_seconds": 30,
+  "rpo_seconds": 60,
+  "rto_seconds": 900
+}

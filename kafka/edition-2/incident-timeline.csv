@@ -1,0 +1,12 @@
+utc,checked,late,p0_commit,p0_end,p1_commit,p1_end,offline,urp,source,note
+09:58,100,0,800,805,500,505,0,0,monitor,Last scheduled baseline
+09:59,,,,,,,,,release,Status writer deployment completes
+10:00,100,6,895,905,540,605,0,0,monitor,First observed breach
+10:01,100,12,995,1005,560,705,0,0,monitor,Alert delivered to on-call
+10:02,,,,,,,,,commander,Incident declared and application owner paged
+10:03,100,18,1195,1205,600,905,0,0,monitor,Delayed updates continue
+10:04,,,,,,,,,application,Database write timeouts observed in status writer logs
+10:05,,,,,,,,,commander,Application owner starts approved rollback of status writer
+10:06,100,8,1495,1505,1020,1205,0,0,monitor,Rollback reported complete
+10:07,100,1,1595,1605,1210,1305,0,0,monitor,First window below alert threshold
+10:08,100,0,1695,1705,1390,1405,0,0,monitor,Earlier delayed orders still require reconciliation

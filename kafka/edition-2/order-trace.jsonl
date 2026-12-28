@@ -1,0 +1,4 @@
+{"stage":"producer_ack","second":21,"event":"E02","partition":0,"offset":101,"trace":"1234567890abcdef1234567890abcdef","span":"1111111111111111"}
+{"stage":"process_start","second":23,"event":"E02","partition":0,"offset":101,"trace":"abcdef0123456789abcdef0123456789","span":"2222222222222222","link_trace":"1234567890abcdef1234567890abcdef","link_span":"1111111111111111"}
+{"stage":"index_timeout","second":28,"event":"E02","partition":0,"offset":101,"trace":"abcdef0123456789abcdef0123456789","span":"3333333333333333","parent_span":"2222222222222222"}
+{"stage":"retry_pending","second":29,"event":"E02","partition":0,"offset":101,"trace":"abcdef0123456789abcdef0123456789","span":"2222222222222222"}

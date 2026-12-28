@@ -1,0 +1,6 @@
+copy,owner,access,disposal,evidence
+orders,platform,verified,verified,EV-101
+orders-dlq,integration,verified,present,EV-102
+worker-logs,observability,unknown,unknown,
+order-index,search,verified,verified,EV-104
+index-backup,storage,verified,scheduled,EV-105
