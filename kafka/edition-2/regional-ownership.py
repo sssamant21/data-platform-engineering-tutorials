@@ -19,14 +19,16 @@ class Exercise:
         self.destination = None
         self.accepted = {}
 
-    def admit(self, site, epoch, event):
-        if site not in SITES or type(epoch) is not int or not isinstance(event, str) or not event:
+    def admit(self, site, epoch, event, content="original"):
+        if site not in SITES or type(epoch) is not int or not isinstance(event, str) or not event.strip():
             raise ValueError("Check site, epoch and event ID")
+        if type(content) is not str or not content.strip():
+            raise ValueError("Supply event content")
         if site != self.owner or epoch != self.epoch:
             return "DENIED"
         if event in self.accepted:
-            return "DUPLICATE"
-        self.accepted[event] = (site, epoch)
+            return "DUPLICATE" if self.accepted[event][2] == content else "CONFLICT"
+        self.accepted[event] = (site, epoch, content)
         return "ACCEPTED"
 
     def pause(self, site, epoch):

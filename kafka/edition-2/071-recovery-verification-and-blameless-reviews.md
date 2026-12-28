@@ -30,7 +30,7 @@ For this exercise the service owner agrees to the following stricter closure che
 | Earlier events | Exactly one confirmed business outcome per expected event ID in the exercise manifest |
 | Scope review | The service owner confirms coverage of the affected interval, including orders outside the monitor samples, and verifies outcome correctness |
 
-A missing minute breaks the streak. Recheck the latest sample time against the incident clock before presenting a decision. A stale file can still contain three consecutive healthy rows.
+A missing minute breaks the streak. Recheck the latest sample time against the incident clock before presenting a decision. The worksheet takes the review minute separately. At minute 13, a file ending at 10:12 resets the streak to zero and returns HOLD. A future observation raises an error. Supply the review time independently of the file.
 
 Kafka's committed position is where the group can resume. The consumer's `records-lag-max` uses current position, which can be ahead of committed progress. Neither measurement verifies a database write. Use the status store and customer-facing read path to verify outcomes. See [Chapter 069](069-producer-errors-and-consumer-stalls.md) for a premature commit example.
 

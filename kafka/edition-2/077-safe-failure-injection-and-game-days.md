@@ -47,7 +47,7 @@ Verify an independent time limit and a tested restoration path. A timer running 
 | Pause reaches 30 seconds with no abort signal | Resume normal delivery |
 | Recovery evidence is incomplete at second 60 | Hold closure and assign follow-up checks |
 
-These limits are local to the exercise. The expected peak is 60. A threshold of 75 gives 15 events of margin. For a real workload, choose limits from acceptable customer impact, detection delay and the time needed to remove the fault.
+These limits are local to the exercise. The five-second samples peak at 60. Stop checks run after arrivals and before processing, even during recovery. At second 31 the queue briefly reaches 62 before five events finish, leaving 13 events of margin to the stop threshold of 75. For a real workload, choose limits from acceptable customer impact, detection delay and the time needed to remove the fault.
 
 ## 3. Predict the timeline · 10 minutes
 
@@ -70,7 +70,7 @@ For a Java consumer, `pause()` stops subsequent polls from returning records for
 
 A pause does not itself change the subscription or trigger a rebalance. A rebalance can discard pause state. If ownership changes, stop the experiment and inspect the current assignment before attempting restoration. The previous worker may no longer own partition 0.
 
-## 4. Run seven scenarios · 20 minutes
+## 4. Run eight scenarios · 20 minutes
 
 Download [consumer-game-day.py](consumer-game-day.py) and run it from its directory. On Windows with the Python 3.11 launcher use `py -3.11` in place of `python3`. The program uses synthetic time and completes without waiting a minute.
 
@@ -84,6 +84,7 @@ Expected output
 normal | REVIEW | peak=60 final=0 streak=3 missing=0 extra=0
 wrong-target | CANCEL | target mismatch
 blind | ABORT t=10 | restore and verify separately
+blind-recovery | ABORT t=40 | restore and verify separately
 reassigned | ABORT t=15 | restore and verify separately
 surge | ABORT t=15 | restore and verify separately
 slow | HOLD | peak=60 final=30 streak=0 missing=30 extra=0
@@ -94,6 +95,7 @@ Read each result as a decision for the facilitator.
 
 - **normal** — Three consecutive five-second samples show zero outstanding work and the ID counts agree. REVIEW invites a human check of the remaining evidence.
 - **wrong-target** — The simulated preflight rejects the target. No events are sent.
+- **blind-recovery** — Monitoring fails at second 40 while the backlog is draining. Abort the drill and verify service independently.
 - **blind** — Monitoring disappears at second 10. A missing measurement cannot establish that the experiment remains safe.
 - **reassigned** — Partition ownership changes at second 15. Locate the current owner and verify its state.
 - **surge** — Five arrivals per second push outstanding work to 75 at second 15. The observer stops early.

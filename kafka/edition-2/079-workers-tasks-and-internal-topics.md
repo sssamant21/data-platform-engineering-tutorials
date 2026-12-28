@@ -118,7 +118,7 @@ B repeated IDs: 4 5
 t=50  B saved=8 | verify downstream effects
 ```
 
-The script computes the IDs emitted after restart and compares their occurrences with the original publication history. The worker states and timestamps are synthetic. It does not run Kafka Connect, force a rebalance or measure real offset flush timing.
+The script computes the IDs emitted after restart and compares their occurrences with the original publication history. The worker states and timestamps are synthetic. UNASSIGNED describes actual placement here. After an abrupt exit, asynchronous REST status may still show RUNNING. Confirm assignment and progress independently. The worker group coordinates Connect tasks and is separate from a sink consumer group. The script does not run Kafka Connect, force a rebalance or measure real offset flush timing.
 
 ### Change the evidence
 
@@ -155,6 +155,7 @@ Use this sequence when the connector says RUNNING but the dashboard is stale.
 
 ### Primary references
 
+- [Kafka 4.1.2 · Distributed worker settings](https://github.com/apache/kafka/blob/4.1.2/connect/runtime/src/main/java/org/apache/kafka/connect/runtime/distributed/DistributedConfig.java)
 - [Kafka Connect user guide, worker modes and internal topics](https://kafka.apache.org/41/kafka-connect/user-guide/)
 - [Kafka Connect administration, rebalancing and task status](https://kafka.apache.org/41/kafka-connect/administration/)
 - [Kafka Connect configuration reference](https://kafka.apache.org/41/configuration/kafka-connect-configs/)

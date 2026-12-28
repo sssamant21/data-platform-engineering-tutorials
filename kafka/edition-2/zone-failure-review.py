@@ -33,7 +33,8 @@ def assess(layout, lost, demand=72, stale=()):
             raise ValueError("Expected three distinct known brokers per partition")
     if type(demand) is not int or demand < 0:
         raise ValueError("Use nonnegative integer demand")
-    if not set(stale) <= {(p, b) for p, row in enumerate(layout.replicas) for b in row}:
+    stale = set(stale)
+    if not stale <= {(p, b) for p, row in enumerate(layout.replicas) for b in row}:
         raise ValueError("Unknown out-of-sync replica")
     live = set(ZONES) - set(lost)
     votes = sum(z in live for z in layout.voters)

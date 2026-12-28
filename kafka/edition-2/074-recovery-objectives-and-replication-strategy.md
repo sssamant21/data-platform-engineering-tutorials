@@ -51,7 +51,7 @@ The 90-second window measures the history exposed to reconstruction. Count actua
 
 ## 3. Choose a replication strategy · 15 minutes
 
-[Chapter 073](073-availability-zones-and-correlated-failures.md) covered failure within a region. A regional outage removes every replica located only in that region. With `acks=all`, the source partition leader waits for its in-sync replicas. An independent MirrorMaker 2 destination is outside that acknowledgement path.
+[Chapter 073](073-availability-zones-and-correlated-failures.md) covered failure within a region. A complete regional outage can make every local replica unreachable. Determine separately whether any persisted data was destroyed. With `acks=all`, the source partition leader waits for its in-sync replicas. An independent MirrorMaker 2 destination is outside that acknowledgement path.
 
 | Option | What it provides | Evidence required for this service |
 | --- | --- | --- |

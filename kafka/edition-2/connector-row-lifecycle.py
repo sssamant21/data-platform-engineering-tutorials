@@ -11,7 +11,15 @@ DDL = """(event_id TEXT PRIMARY KEY NOT NULL, order_id TEXT NOT NULL,
 
 
 def decode(key, payload):
-    value = json.loads(payload)
+    def unique(pairs):
+        obj = dict(pairs)
+        if len(obj) != len(pairs):
+            raise ValueError("Duplicate JSON field")
+        return obj
+
+    if type(payload) is not bytes:
+        raise ValueError("Expected UTF-8 bytes")
+    value = json.loads(payload.decode("utf-8"), object_pairs_hook=unique)
     if type(value) is not dict or set(value) != set(FIELDS):
         raise ValueError("Unexpected fields")
     event, order, rev, cents = (value[f] for f in FIELDS)

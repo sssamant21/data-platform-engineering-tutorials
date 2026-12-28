@@ -14,7 +14,11 @@ class Window:
     urp: int
 
 
-def review(windows, expected, observed, scope_checked):
+def review(windows, expected, observed, scope_checked, minute):
+    if type(minute) is not int or not 0 <= minute <= 59:
+        raise ValueError("Supply the review minute in the 10 UTC hour")
+    if not all(isinstance(ids, (list, tuple)) for ids in (expected, observed)):
+        raise ValueError("Provide lists or tuples of event IDs")
     if type(scope_checked) is not bool:
         raise ValueError("Provide a Boolean scope decision")
     if not expected or len(set(expected)) != len(expected):
@@ -26,7 +30,7 @@ def review(windows, expected, observed, scope_checked):
     for w in windows:
         if any(type(v) is not int or v < 0 for v in vars(w).values()):
             raise ValueError("Invalid measurement")
-        if w.minute > 59 or w.late > w.checked or (previous is not None and w.minute <= previous):
+        if w.minute > minute or w.late > w.checked or (previous is not None and w.minute <= previous):
             raise ValueError("Check UTC order and counts")
         if previous is None or w.minute != previous + 1:
             streak = 0
@@ -34,6 +38,8 @@ def review(windows, expected, observed, scope_checked):
               and w.offline == w.urp == 0)
         streak = streak + 1 if ok else 0
         previous = w.minute
+    if previous != minute:
+        streak = 0
     want, got = Counter(expected), Counter(observed)
     missing = sum((want - got).values())
     extra = sum((got - want).values())
@@ -61,6 +67,6 @@ if __name__ == "__main__":
         (13, EXPECTED, True),
     ]:
         rows = [w for w in WINDOWS if w.minute <= minute]
-        streak, missing, extra, decision = review(rows, EXPECTED, events, scope)
+        streak, missing, extra, decision = review(rows, EXPECTED, events, scope, minute)
         print(f"10:{minute} streak={streak} missing={missing} extra={extra} "
               f"scope={scope} {decision}")

@@ -18,7 +18,7 @@ Your assignment is to assess one specific service promise. After a single zone o
 
 The example has three dedicated KRaft controller voters and six brokers. All three partitions of the topic `orders` start fully in sync. The producer uses `acks=all`, the topic has `min.insync.replicas=2` and Eligible Leader Replicas (ELR) is disabled. Assume that surviving zones can communicate with one another.
 
-| Zone | Brokers | Controller voters | DNS resolvers reachable by the application |
+| Zone | Brokers | Controller voters | DNS resolvers hosted here |
 | --- | --- | --- | --- |
 | A | 10, 11 | c1, c2 | None hosted here |
 | B | 20, 21 | None | r1 |
@@ -95,7 +95,7 @@ peak A | no headroom
 stale A | p0
 ```
 
-Each line names the layout or stress case and the lost zone. The script reports every failed check it models. It reserves `checks pass` for a controller majority, sufficient in-sync candidates on all partitions, a resolver path and positive capacity headroom.
+Each line names the layout or stress case and the lost zone. The script reports every failed check it models. A stale replica here is already outside the ISR. A small fetch delay alone does not establish that condition. It reserves `checks pass` for a controller majority, sufficient in-sync candidates on all partitions, a resolver path and positive capacity headroom.
 
 The last two lines challenge the revised layout.
 

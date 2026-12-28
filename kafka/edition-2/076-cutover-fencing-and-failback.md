@@ -103,7 +103,7 @@ Trace e2 through the output. East's old request is denied. West accepts e2 and r
 2. The current east owner receives `DUPLICATE` because e2 was already accepted in west.
 3. The attempted activation returns `HOLD` because east still owns the workload and the request uses an older epoch.
 
-The simulation assumes identical retries for a given event ID. In a real service, detect conflicting content under the same ID and investigate it. The in-memory dictionary disappears when the program exits. This exercise tests a sequential decision rule. It provides no distributed coordination, concurrency control, durable deduplication or Kafka fencing.
+The simulation uses a string to represent content. Immediately after west accepts e2, `drill.admit("west", 2, "e2", "changed")` returns `CONFLICT` and preserves the first entry. Once west pauses, neither site can accept orders until activation succeeds. In a real service, detect conflicting content under the same ID and investigate it. The in-memory dictionary disappears when the program exits. This exercise tests a sequential decision rule. It provides no distributed coordination, concurrency control, durable deduplication or Kafka fencing.
 
 ## 5. Reconcile and return to east · 15 minutes
 
@@ -117,6 +117,8 @@ East has recovered. West is serving customers. The original east topic contains 
 6. **Restore standby protection.** Confirm the intended replication direction, validate coverage and check that the next recovery can meet its objectives. Keep the incident open if unexpected conflicting orders remain.
 
 **Submit a handoff** with the current owner, epoch, last reconciled event, proof of stale-writer rejection and the condition that would stop the next change.
+
+Send this update during the initial comparison, before pausing west. The script demonstrates a later hold after the pause.
 
 > West owns order intake at epoch 2. East is reachable again, but we have not confirmed e2 in the recovered state. Keep west serving while the data owner reconciles e2. Before returning traffic, pause and fence west, verify the final changes and grant east a new epoch. Stop if either former writer can still accept an order.
 

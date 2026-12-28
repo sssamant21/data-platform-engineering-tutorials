@@ -6,7 +6,7 @@
 
 ## 1. Where should the consumer restart? · 5 minutes
 
-The order status consumer has committed offset 104 on the primary cluster. The standby cluster contains all six events from the exercise, but the target partition ends at offset 46. An engineer proposes copying 104 into the target consumer group.
+The order status consumer has committed offset 104 on the primary cluster. The standby cluster contains all six events from the exercise, but the last target record is at 45 and the exclusive end is 46. An engineer proposes copying 104 into the target consumer group.
 
 An **offset** is a position within one topic partition on one cluster. The same business event can occupy a different position when another cluster writes its copy. A **committed offset** is the position from which a consumer group expects to resume. After processing offset 103, a consumer might commit 104.
 
@@ -30,7 +30,7 @@ A heartbeat can arrive while a required topic is excluded. A mirrored event can 
 2. A **checkpoint** associates a consumer group's source commit with a translated target position for a partition.
 3. A **target group commit** is the position actually stored for that group on the destination. A checkpoint alone does not establish that the destination group will resume there.
 
-For Kafka 4.1.2, inspect `emit.offset-syncs.enabled`, `emit.checkpoints.enabled` and `sync.group.offsets.enabled`. Offset translation needs offset syncs. Automatic group offset synchronization is disabled by default. When enabled, it is intended for groups without active target consumers. The checkpoint task also checks existing target progress and avoids replacing an equal or later observed target position with an earlier translation.
+For Kafka 4.1.2, inspect `emit.offset-syncs.enabled`, `emit.checkpoints.enabled` and `sync.group.offsets.enabled`. Offset translation needs offset syncs. Automatic group offset synchronization is disabled by default. When enabled, it is intended for groups without active target consumers. Checkpoint emission can filter candidates against prior checkpoints. During group synchronization, the task skips an equal or later target offset found in its idle-group snapshot. With no snapshot it can attempt synchronization as for a new group. Inspection and alteration are separate requests. Keep other writers to group offsets stopped and verify the actual per-partition results before starting consumers.
 
 Check the actual target commit again before switching consumers. A different replication policy, an old test consumer or a stale checkpoint can change what the group will read.
 

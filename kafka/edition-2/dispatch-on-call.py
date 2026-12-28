@@ -22,7 +22,7 @@ BRIEFS = (
         ("14:06", "release", "Worker image digest, group, principal and client configuration unchanged."),
         ("14:06", "reproduction", "Isolated join test, same client: old policy PASS, synced policy DENY."),
         ("14:06", "reproduction", "Synced policy plus only the removed grant: PASS. No records fetched."),
-        ("14:06", "operator", "Both commits retained and in range. Rollback plan reviewed by access owner."),
+        ("14:06", "operator", "Both commits retained and in range. Access owner approves narrow restoration by the authorized policy operator."),
     ),
     (
         ("14:07", "access", "Approved policy source corrected. Sync restores only the original group grant."),
@@ -53,4 +53,9 @@ def briefing(round_number):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--round", type=int, choices=range(1, 6), default=1)
-    print(briefing(parser.parse_args().round))
+    parser.add_argument("--update-only", action="store_true", help="Stop round 4 at 14:07")
+    args = parser.parse_args()
+    if args.update_only and args.round != 4:
+        parser.error("--update-only requires --round 4")
+    lines = briefing(args.round).splitlines()
+    print("\n".join(line for line in lines if not args.update_only or line[:5] <= "14:07"))

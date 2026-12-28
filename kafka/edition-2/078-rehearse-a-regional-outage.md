@@ -62,7 +62,7 @@ East's mirrored history appears on west as `east.orders` under the default Mirro
 | 43 | e10 | Applied |
 | 44 | e11 | Pending |
 
-The translated checkpoint suggests 41. The old test group has committed 45. The isolated reader will include offsets 41 through 44. The operator has separately reviewed p0 and p2.
+The translated checkpoint suggests 41. The old test group has committed 45. For p1, explicitly position the isolated reader at 41 after assignment. Check each record before applying it, even in a batch spanning the boundary. Stop before offset 45 and verify the expected IDs. The old group commit does not position this reader. The operator has separately reviewed p0 and p2.
 
 Answer these questions before proceeding.
 
@@ -111,7 +111,7 @@ Expected output
 12:25 missing=- extra=-
 ```
 
-The script evaluates fixed evidence flags, compares the supplied times with the objectives and counts ID occurrences. It cannot inspect an actual fence, validate a Kafka checkpoint, confirm business payloads or measure real failover performance.
+For this drill, unknown, inconsistent or over-budget coverage blocks activation review. The script compares the supplied ages against an independent partition inventory, evaluates fixed evidence flags, compares the supplied times with the objectives and counts ID occurrences. It cannot inspect an actual fence, validate a Kafka checkpoint, confirm business payloads or measure real failover performance.
 
 ### Decisions and timing
 
@@ -121,7 +121,7 @@ The script evaluates fixed evidence flags, compares the supplied times with the 
 | 12:02 | Alert arrives. Two minutes have already elapsed |
 | 12:04 | Hold activation. An unreachable east endpoint cannot prove east has lost write access |
 | 12:06 | The independent authority rejects the stale writer. Continue the consumer review |
-| 12:09 | All four activation checks have supporting evidence. Request the commander's decision |
+| 12:09 | All four operational checks pass and the consistent recovery point meets the objective. Request the commander's decision |
 | 12:10 | West receives exclusive ownership |
 | 12:14 | First successful order after 14 minutes. Begin the required five-minute observation |
 | 12:19 | Service meets the agreed restoration condition. Keep historical reconciliation open |

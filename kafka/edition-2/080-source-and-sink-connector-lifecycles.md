@@ -47,7 +47,7 @@ As [Chapter 079](079-workers-tasks-and-internal-topics.md) explained, a connecto
 1. **Start.** The worker initializes the connector and calls `start()`. The connector supplies configurations through `taskConfigs(maxTasks)`. A worker initializes and starts the source task.
 2. **Locate the next row.** The task uses the saved source position for its input stream. The exercise starts with cursor 0 and reads the row with SQLite row ID 1.
 3. **Poll.** The worker calls `SourceTask.poll()`. A source record can carry the source partition and offset, destination topic, key, value and their schemas. Here the destination is `orders.events`.
-4. **Publish.** The worker runs configured transformations and converts the key and value to bytes for Kafka. Our example has no transformations. The Python lab encodes the value as UTF-8 JSON and keeps the key as a string.
+4. **Publish.** The worker runs configured transformations and converts the key and value to bytes for Kafka. Our example has no transformations. The Python lab encodes the value as UTF-8 JSON and keeps the key as a string. Its decoder rejects duplicate field names so that a second amount cannot silently replace the first. Revision and amount must fit SQLite signed 64-bit integers.
 5. **Save progress.** In this at-least-once example, Kafka can acknowledge publication before the worker persists the source position. A failure in that interval can cause another publication of the same event.
 6. **Stop.** A normal shutdown gives the task an opportunity to release resources. An abrupt process failure can interrupt the lifecycle before the latest position is saved.
 
@@ -58,7 +58,7 @@ The SQLite row ID is a teaching cursor for one immutable row. A query that only 
 1. **Start and assign.** The sink task starts. Its `open()` callback receives assigned topic partitions. Assignments may change during the task's lifetime.
 2. **Read and convert.** The worker's consumer reads Kafka records. Converters reconstruct Connect data from key and value bytes. The source and sink must agree on the wire format, including whether schema information travels with the value.
 3. **Apply.** The worker calls `SinkTask.put()` with a collection of records. A plugin can write immediately or buffer a batch. In this lab the sink validates each event and completes its SQLite transaction before returning.
-4. **Commit safe progress.** Connect calls `preCommit()` to determine which offsets are safe to commit. Its default implementation calls `flush()` and returns the supplied offsets. A buffering sink must ensure that reported progress covers only durable work.
+4. **Commit safe progress.** Connect calls `preCommit()` to determine which offsets are safe to commit. Its default implementation calls `flush()` and returns the supplied offsets. The worker records input progress after a successful `put()`. That call may only have buffered the data. A buffering sink must ensure that reported progress covers only durable work.
 5. **Revoke or stop.** The task uses `close()` when partitions are taken away and `stop()` for shutdown. After reassignment, a worker resumes from the group's available committed position.
 
 A database commit and a Kafka consumer group commit are separate operations in this example. After the sink applies Kafka offset 0, the next position is 1. If the database transaction succeeds but the group commit does not, the consumer can read offset 0 again.
@@ -126,6 +126,8 @@ Prepare a handoff for the combined scenario. Include the source position, topic 
 
 ### Primary references
 
+- [Kafka 4.1.2 · Sink worker processing](https://github.com/apache/kafka/blob/4.1.2/connect/runtime/src/main/java/org/apache/kafka/connect/runtime/WorkerSinkTask.java)
+- [Kafka 4.1.2 · Source worker processing](https://github.com/apache/kafka/blob/4.1.2/connect/runtime/src/main/java/org/apache/kafka/connect/runtime/AbstractWorkerSourceTask.java)
 - [Kafka Connect user guide and converters](https://kafka.apache.org/41/kafka-connect/user-guide/)
 - [Kafka Connect connector development guide](https://kafka.apache.org/41/kafka-connect/connector-development-guide/)
 - Kafka 4.1.2 API source for [Connector](https://github.com/apache/kafka/blob/4.1.2/connect/api/src/main/java/org/apache/kafka/connect/connector/Connector.java), [SourceTask](https://github.com/apache/kafka/blob/4.1.2/connect/api/src/main/java/org/apache/kafka/connect/source/SourceTask.java) and [SinkTask](https://github.com/apache/kafka/blob/4.1.2/connect/api/src/main/java/org/apache/kafka/connect/sink/SinkTask.java)

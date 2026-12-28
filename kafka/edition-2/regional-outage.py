@@ -4,22 +4,32 @@ from collections import Counter
 
 EXPECTED = tuple(f"e{i:02d}" for i in range(1, 13))
 REPORT = EXPECTED[:-1] + ("e11",)
+CORRECTED = ("e01", "e02", "e03", "e04", "e05", "e06",
+             "e07", "e08", "e09", "e10", "e11", "e12")
+REQUIRED = frozenset(("p0", "p1", "p2"))
 POINTS = {"p0": 40, "p1": 105, "p2": 70}  # seconds before interruption
 
 
-def activate(fenced, ready, starts, replay_safe):
+def activate(fenced, ready, starts, replay_safe, ages, consistent):
     gates = (fenced, ready, starts, replay_safe)
     if any(type(x) is not bool for x in gates):
         raise ValueError("Use explicit evidence flags")
-    return "REVIEW" if all(gates) else "HOLD"
+    exposure = coverage(ages, consistent)
+    return "REVIEW" if all(gates) and exposure is not None and exposure <= 120 else "HOLD"
 
 
-def objectives(ages, elapsed):
-    if set(ages) - set(POINTS) or any(type(x) is not int or x < 0 for x in ages.values()):
+def coverage(ages, consistent):
+    if type(consistent) is not bool:
+        raise ValueError("Supply consistency evidence")
+    if set(ages) - REQUIRED or any(type(x) is not int or x < 0 for x in ages.values()):
         raise ValueError("Invalid partition evidence")
+    return max(ages.values()) if consistent and set(ages) == REQUIRED else None
+
+
+def objectives(ages, elapsed, consistent):
     if elapsed is not None and (type(elapsed) is not int or elapsed < 0):
         raise ValueError("Invalid service interval")
-    exposure = max(ages.values()) if set(ages) == set(POINTS) else None
+    exposure = coverage(ages, consistent)
 
     def grade(value, limit):
         if value is None:
@@ -38,7 +48,7 @@ def reconcile(observed):
 
 def briefing(stage):
     if stage == 1:
-        print("12:00 UTC | East stops accepting orders. Alert received at 12:02.")
+        print("12:00 UTC | Order service interrupted. East writer state unknown. Alert received at 12:02.")
         print("12:04 | West ready. East unreachable. Writer fence unconfirmed.")
         print("Verified coverage ages at interruption (seconds):", POINTS)
     elif stage == 2:
@@ -57,7 +67,7 @@ def briefing(stage):
         print("12:22 | e12 absent from sink. Acceptance ledger and payload verified.")
         print("12:24 | Approved idempotent repair of e12 confirmed in customer view.")
         print("12:25 | Independent audit and corrected report agree. East fenced.")
-        print("Corrected:", *EXPECTED[:-1], "e12")
+        print("Corrected:", *CORRECTED)
     else:
         raise ValueError("Unknown stage")
 
@@ -68,10 +78,10 @@ if __name__ == "__main__":
     parser.add_argument("--answers", action="store_true")
     args = parser.parse_args()
     if args.answers:
-        print("12:04", activate(False, True, False, False))
-        print("12:09", activate(True, True, True, True))
-        print("12:19", objectives(POINTS, 19 * 60))
+        print("12:04", activate(False, True, False, False, POINTS, True))
+        print("12:09", activate(True, True, True, True, POINTS, True))
+        print("12:19", objectives(POINTS, 19 * 60, True))
         print("12:19", reconcile(REPORT))
-        print("12:25", reconcile(EXPECTED[:-1] + ("e12",)))
+        print("12:25", reconcile(CORRECTED))
     else:
         briefing(args.stage)

@@ -2,6 +2,32 @@
 
 [Master contents](MASTER-TOC.md) · [Curriculum design](CURRICULUM.md)
 
+## Detailed review of 071–080 · December 28, 2026
+
+Reviewed from `5d19638` on draft PR #55. Detailed coverage now spans **80/120 chapters (66.7%)**. This batch covers 50 timed sections, 39 teaching subsections, ten Python worksheets, 21 Bash blocks, five inline Python exercises, nine expected transcripts, a worker configuration fragment, two REST paths, a topology diagram and a JSON record. Earlier entries below describe previous revisions.
+
+| Chapter | §1 | §2 | §3 | §4 | §5 |
+|---|---|---|---|---|---|
+| 071 | 45 sampled misses | Require current consecutive samples | e44 repeated, e45 absent | Wider scope confirmed at 10:13 | Test report and telemetry fixes |
+| 072 | Define customer deadline | Separate lag from impact | Group denial and isolated policy comparison | Hide later evidence at 14:07 | Four healthy windows by 14:12 |
+| 073 | Check shared dependencies | Locate voters, replicas and DNS | A loses quorum and p1, B loses DNS | Revised margin 8 MiB/s | Retest with degraded ISR and peak load |
+| 074 | Agree on restoration criteria | Common cutoff 11:58:30 | Asynchronous mirror drains in 600 seconds at stated rates | 90 s exposure, 1,380 s recovery | Recovery exceeds target by three minutes |
+| 075 | Exclusive end 46 | Distinguish offset sync, checkpoint and commit | Older mapping gives 41 | Target 45 skips e4 | Verify every partition and actual group state |
+| 076 | One intake owner | Atomic acceptance and fencing | Block bypass paths | Deny old epochs and flag conflicting content | Reconcile before and after pausing west |
+| 077 | Predict catch-up | Scope and stop conditions | 62 before drain, 60 sampled | Abort if monitoring fails during recovery | Verify service and effects separately |
+| 078 | Define service boundary | Require consistent coverage for all partitions | Fence east and bound the recovery reader | Separate new intake from historical repair | 105 s exposure and 1,140 s restoration |
+| 079 | Distinguish task from connector | Shared worker settings | Separate source cursor and sink progress | Repeated B4 and B5 or missing history | Check assignment independently of status |
+| 080 | Trace one event | Enforce UTF-8 and unique fields | Transform, convert, put and preCommit | Four delivery traces and conflicting payload | Verify durable effects before advancing |
+
+### Evidence and limits
+
+- Run [the offline regression](check-recovery-connect.py) with `python3 check-recovery-connect.py` in a trusted checkout with Bash and Python 3.11+. Ten tests passed. Executed 25 worksheet commands, matched nine transcripts and ran all five inline exercises, including the expected SQLite conflict rejection. Checked malformed input, missing observations, late arrivals and unavailable source history.
+- Covered 8,192 placement combinations including iterator inputs, 2,048 regional activation decisions, 49 selected mapping comparisons, 16 ownership evidence combinations and 192 stop decisions. The outage worksheet now uses an independent partition list and a separate corrected outcome fixture. Consistency and fence evidence remain supplied assumptions.
+- Checked Kafka 4.1 documentation and tagged 4.1.2 implementation details for coordinator discovery, MirrorMaker translation and synchronization, worker delay, REST paths, transformation order and sink progress. Reviewed the worker diagram statically. Matched 635 chapter URL occurrences to 303 inventory entries and 189 source-review rows to chapter links. This comparison does not refresh every external link.
+- Edition structure passed for 120 chapters. Earlier offline suites passed, including Promtool and 34 orders tests.
+
+Live Kafka authorization, fault injection, cross-region recovery, MirrorMaker synchronization, Connect rebalances and external sink durability remain untested. Windows/WSL, independent review, rendered website checks and publication remain open.
+
 ## Detailed review of 061–070 · December 28, 2026
 
 Reviewed from `209ce18` on draft PR #55. Detailed coverage now spans **70/120 chapters (58.3%)**. This batch covers 50 timed sections, 33 teaching subsections, 22 Bash examples, three YAML fragments, two inline CSV examples, 14 text blocks, ten Python worksheets and four CSV fixtures. Earlier entries below describe previous revisions.

@@ -47,7 +47,7 @@ List two plausible explanations for the client error. Identify the evidence that
 python3 dispatch-on-call.py --round 3
 ```
 
-At 14:06, review the audit result, deployment comparison and controlled reproduction. Identify the single change that restored a successful group join in isolation. Name the person who must approve the mitigation and the owner who should execute it.
+At 14:06, review the audit result, deployment comparison and controlled reproduction. Identify the single change that restored a successful group join in isolation. Identify the approval and execution roles. A group authorization error alone cannot identify the failed request. Even coordinator discovery can fail before a join.
 
 Write down what you will preserve before the change. Include the group identity, committed positions, access policy revision and evidence of the denial. State how you will verify that the next automated synchronization retains the correction.
 
@@ -59,6 +59,12 @@ Write down what you will preserve before the change. Include the group identity,
 4. Restart all brokers.
 
 ## 4. Rounds 4 and 5 — Verify recovery · 15 minutes
+
+```bash
+python3 dispatch-on-call.py --round 4 --update-only
+```
+
+Write the update before revealing the remaining observations.
 
 ```bash
 python3 dispatch-on-call.py --round 4
@@ -87,7 +93,7 @@ At 14:12 write a closing recommendation for the incident commander. State the fi
 
 > **14:02 UTC** — Dispatch EU status updates are delayed. Nineteen of 100 sampled transitions missed the deadline at 14:01. Publishing acknowledgements look normal. The application owner is checking consumer progress and Kafka operations is checking group membership. Total impact and cause remain unknown. Next update by 14:07 UTC.
 
-> **14:07 UTC** — We confirmed that a policy update removed the dispatch workers' group permission. The access owner restored the approved grant through the managed policy. We are checking group membership, backlog and customer status. Next update by 14:12 UTC.
+> **14:07 UTC** — We confirmed that a policy update removed the dispatch workers' group permission. The authorized policy operator restored the approved grant through the managed policy. We are checking group membership, backlog and customer status. Next update by 14:12 UTC.
 
 Notice that the second update makes no claim about worker recovery. The first evidence of reassignment arrives a minute later.
 
@@ -147,6 +153,7 @@ Aim for eight out of ten. Repeat any round where you recommended an unverified r
 
 ### Primary references
 
+- [Kafka 4.1.2 · Coordinator discovery](https://github.com/apache/kafka/blob/4.1.2/clients/src/main/java/org/apache/kafka/clients/consumer/internals/AbstractCoordinator.java)
 - [Kafka authorization and consumer permissions](https://kafka.apache.org/41/security/authorization-and-acls/)
 - [Kafka consumer positions and commits](https://kafka.apache.org/41/javadoc/org/apache/kafka/clients/consumer/KafkaConsumer.html) and [offset reset behavior](https://kafka.apache.org/41/configuration/consumer-configs/)
 - [Google SRE, Managing Incidents](https://sre.google/sre-book/managing-incidents/)

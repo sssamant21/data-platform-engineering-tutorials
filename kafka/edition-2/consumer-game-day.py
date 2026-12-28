@@ -2,7 +2,7 @@
 import argparse
 from collections import Counter
 
-CASES = ("normal", "wrong-target", "blind", "reassigned", "surge", "slow", "duplicate")
+CASES = ("normal", "wrong-target", "blind", "blind-recovery", "reassigned", "surge", "slow", "duplicate")
 
 
 def decision(second, backlog, scoped, visible, assigned, healthy):
@@ -31,12 +31,13 @@ def run(case):
     for second in range(1, 61):
         rate = 5 if case == "surge" else 2
         sent.extend(range(len(sent), len(sent) + rate))
+        visible = not ((case == "blind" and second == 10)
+                       or (case == "blind-recovery" and second == 40))
+        action = decision(second, len(sent) - len(applied), True, visible,
+                          not (case == "reassigned" and second == 15), True)
+        if action == "ABORT":
+            return f"ABORT t={second} | restore and verify separately"
         if paused:
-            action = decision(second, len(sent) - len(applied), True,
-                              not (case == "blind" and second == 10),
-                              not (case == "reassigned" and second == 15), True)
-            if action == "ABORT":
-                return f"ABORT t={second} | restore and verify separately"
             if action == "RESUME":
                 paused = False
         else:
