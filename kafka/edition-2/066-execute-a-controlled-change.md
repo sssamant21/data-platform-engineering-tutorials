@@ -25,7 +25,7 @@ Check the producer timeouts before trying a new value. Kafka specifies that `del
 
 ## 2. Agree on evidence · 10 minutes
 
-For this exercise each window represents 60 seconds with 1,000 synthetic sends per producer. Use the same record sizes, partition distribution and send schedule. Keep the streams distinguishable with separate client IDs and event IDs. Exclude startup and warm-up from the measured windows. Never duplicate real orders to create a control.
+For this exercise each window represents 60 seconds with 1,000 synthetic sends per producer. Use the same record sizes, partition distribution and send schedule. Assume bursty arrivals. Uniform spacing would put sends 60 ms apart, longer than either linger value, so waiting 20 ms alone would rarely combine them. Capture the actual within-window schedule. Keep the streams distinguishable with separate client IDs and event IDs. Exclude startup and warm-up from the measured windows. Never duplicate real orders to create a control.
 
 Measure elapsed time from immediately before the application calls `send()` until its completion callback. Record synchronous exceptions separately and count them as failures. For a complete successful window, sort the 1,000 elapsed times from fastest to slowest. The nearest-rank 95th percentile (p95) is observation 950. It describes producer completion. Downstream order processing needs its own probe.
 
@@ -33,7 +33,7 @@ Apply these **exercise thresholds**. They are local decisions for this workload.
 
 | Check | Rule |
 | --- | --- |
-| Evidence | Require all expected outcomes. Stop on missing telemetry or any send failure |
+| Evidence | Require 1,000 outcomes on each producer. Stop on missing telemetry or any send failure |
 | Absolute latency | Both producers must have p95 at or below 25 ms |
 | Relative latency | Canary p95 may exceed control p95 by at most 10 ms |
 | Trial benefit | At most 180 produce requests for 1,000 records, calculated as 200 × 0.90 |
@@ -41,7 +41,7 @@ Apply these **exercise thresholds**. They are local decisions for this workload.
 
 If the baseline fails, hold the change. If the control degrades during the trial, end the experiment and investigate shared dependencies. If recovery fails, escalate immediately. A single successful window is insufficient to close the change.
 
-For a live trial, isolate produce requests from other API traffic. Compare counter increases over aligned windows and check for resets. Inspect `record-queue-time-avg` for time in the producer buffer and `record-error-rate` for send errors. Neither metric supplies the application callback p95. Retain the raw completion counts so a drop in traffic cannot look like improved batching.
+For a live trial, isolate produce requests from other API traffic. Compare counter increases over aligned windows and check for resets. Count retries consistently. The worksheet assumes at most one Produce request per record on average in each window. More requests than records can occur with retries and require separate investigation. Inspect `record-queue-time-avg` for time in the producer buffer and `record-error-rate` for send errors. Neither metric supplies the application callback p95. Retain the raw completion counts so a drop in traffic cannot look like improved batching.
 
 ## 3. Execute the rehearsal · 15 minutes
 
@@ -79,12 +79,14 @@ Read `run()` to locate the trial and restoration assignments. The script changes
 ```bash
 python3 controlled-change.py --case benefit
 python3 controlled-change.py --case missing
+python3 controlled-change.py --case control-missing
 python3 controlled-change.py --case relapse
 ```
 
 | Case | Evidence | Required action |
 | --- | --- | --- |
 | benefit | Canary p95 is 22 ms against 15 ms control, with 160 requests | Record a passing trial, restore the test setting and request a longer review before expansion |
+| control-missing | Only 999 control outcomes | Stop. The comparison lacks a complete control window. |
 | missing | Only 999 of 1,000 expected canary outcomes are accounted for | End the trial and reconcile the missing event. A healthy later window cannot settle its outcome |
 | relapse | The second recovery p95 rises to 28 ms | Escalate and keep expansion paused. Verify the running configuration and inspect shared dependencies |
 

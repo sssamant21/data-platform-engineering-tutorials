@@ -20,7 +20,7 @@ By the end of this exercise you will deliver a timestamped impact statement, an 
 
 An order service publishes events to the two-partition topic `orders`. A consumer group called `orders-status` reads the events and writes customer-visible status to a database. A separate monitor checks whether that status becomes visible within 60 seconds of order acceptance.
 
-Each monitor row summarizes a distinct cohort of 100 sampled orders whose deadlines have elapsed. A late order missed its deadline. It might have appeared since then. Each timestamp marks when the evidence became available. Some minutes have no monitor sample in the file.
+Each monitor row summarizes a distinct cohort of 100 sampled orders whose deadlines have elapsed. A late order missed its deadline. It might have appeared since then. Each timestamp marks when the evidence became available. Some minutes have no monitor sample in the file. Only samples exactly one minute apart qualify as consecutive. The 10:01 and 10:03 samples cannot establish a continuous breach through 10:02.
 
 Use these local exercise rules. Replace them with the service's agreed response policy in a real incident.
 
@@ -63,11 +63,11 @@ Expected output
 10:03 monitor late=18/100 gaps=10,305 offline=0 urp=0 | Delayed updates continue
 ```
 
-The first gap belongs to partition 0 and the second to partition 1. The final two counters show offline and under-replicated partitions across the lab cluster. An offline partition has no active leader. An under-replicated partition has fewer in-sync replicas than assigned replicas. Zero readings at sample time leave other problems, such as request delays, possible.
+The first gap belongs to partition 0 and the second to partition 1. The final two gauges show offline and under-replicated partitions across the lab cluster. An offline partition has no active leader. An under-replicated partition has fewer in-sync replicas than assigned replicas. Zero readings at sample time leave other problems, such as request delays, possible.
 
 ### Read the Kafka evidence
 
-For each partition subtract the group's committed offset from the log end offset. In the synthetic file both values are present and comparable. A committed offset identifies the next position from which the group can resume. The log end marks the next append position.
+For each partition subtract the group's committed offset from the log end offset. In the synthetic file both values are present and comparable. A committed offset identifies the next position from which the group can resume. For this aligned exercise assume full replication and no open transactions. In production, distinguish a leader’s next append offset from the high watermark and a transactional reader’s last stable offset.
 
 | UTC | Partition 1 committed | Partition 1 log end | Gap |
 | --- | ---: | ---: | ---: |

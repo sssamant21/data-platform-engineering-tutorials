@@ -39,6 +39,8 @@ These are teaching values. The delivery budget satisfies the constraint of at le
 
 The call spends about 5,000 ms in `send()`. The error reports buffer allocation failure. During the wait, `buffer-available-bytes` falls to zero and `waiting-threads` reaches four. Those are client-wide observations. The error detail ties them to this attempt.
 
+In Kafka 4.1.2 buffer allocation can fail with `BufferExhaustedException`. The producer can invoke the callback with an error before `send()` returns and return an already failed future. A returned future alone does not establish admission. Correlate the callback and future by attempt so you count the failure once.
+
 Compare incoming send volume with delivery throughput. Check `record-queue-time-avg`, request latency, throttling and broker health. When metadata is unavailable, a similar wait can occur even with free memory. Inspect metadata errors and topic availability before changing buffer sizes. Elapsed time alone cannot identify the cause.
 
 ### P2 — Delivery expiration
@@ -111,7 +113,7 @@ Try these changes in a local copy.
 2. In C1 change poll age to 29 seconds. The poll warning clears while both progress gaps remain.
 3. In C3 change C from 1400 to 1300. The commit warning clears while processing remains incomplete. This is a paper exercise. Never reset a live group to test this hypothesis.
 
-For a real investigation compare `last-poll-seconds-ago` with the configured interval after converting units. Review `time-between-poll-max` for prior delays. The consumer's `records-lag-max` uses current position and can diverge from committed lag. The `commit-rate` metric counts calls per second. Verify commit outcomes separately.
+For a real investigation compare `last-poll-seconds-ago` with the configured interval after converting units. Review `time-between-poll-max` for prior delays. The consumer's `records-lag-max` uses current position and can diverge from committed lag. The worksheet flags 30 seconds as the warning boundary. This does not prove a rebalance. The classic Java coordinator records `commit-rate` from commit responses, including responses with partition errors. Verify commit outcomes separately.
 
 If processing is slow, test a smaller `max.poll.records` under representative load. It limits records returned by each poll while the client can still cache fetched records. For static members with a configured `group.instance.id`, exceeding the poll interval can delay reassignment until the session timeout. Check the membership mode before predicting recovery time.
 
@@ -125,6 +127,8 @@ Return to checkout. Suppose the evidence matches P3 and C3 for the same partitio
 
 ### Primary references
 
+- [Kafka 4.1.2 · Classic commit metrics](https://github.com/apache/kafka/blob/4.1.2/clients/src/main/java/org/apache/kafka/clients/consumer/internals/ConsumerCoordinator.java)
+- [Kafka 4.1.2 · Producer failure reporting](https://github.com/apache/kafka/blob/4.1.2/clients/src/main/java/org/apache/kafka/clients/producer/KafkaProducer.java)
 - [Java producer API](https://kafka.apache.org/41/javadoc/org/apache/kafka/clients/producer/KafkaProducer.html) and [producer timeouts](https://kafka.apache.org/41/configuration/producer-configs/)
 - [Java consumer positions and commits](https://kafka.apache.org/41/javadoc/org/apache/kafka/clients/consumer/KafkaConsumer.html) and [poll and membership settings](https://kafka.apache.org/41/configuration/consumer-configs/)
 - [Kafka client monitoring metrics](https://kafka.apache.org/41/operations/monitoring/)

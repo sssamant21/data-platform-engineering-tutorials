@@ -45,12 +45,11 @@ From the Kafka 4.1 distribution directory in an authorized lab, supply the verif
 
 ```bash
 connection=(--bootstrap-server "${LAB_BOOTSTRAP:?set lab endpoint}"
-            --command-config "${REVIEWER_CONFIG:?set client file}")
-
-bin/kafka-metadata-quorum.sh "${connection[@]}" describe --status
-bin/kafka-metadata-quorum.sh "${connection[@]}" describe --replication
-bin/kafka-topics.sh "${connection[@]}" --describe --topic orders
-bin/kafka-topics.sh "${connection[@]}" --describe --under-replicated-partitions
+            --command-config "${REVIEWER_CONFIG:?set client file}") &&
+bin/kafka-metadata-quorum.sh "${connection[@]}" describe --status &&
+bin/kafka-metadata-quorum.sh "${connection[@]}" describe --replication &&
+bin/kafka-topics.sh "${connection[@]}" --describe --topic orders &&
+bin/kafka-topics.sh "${connection[@]}" --describe --under-replicated-partitions &&
 bin/kafka-topics.sh "${connection[@]}" --describe --unavailable-partitions
 ```
 
@@ -75,7 +74,7 @@ The 50 ms limit and two-minute watch are exercise choices. A real change needs l
 
 ### B. Interpret the evidence
 
-Read [broker-recovery.csv](broker-recovery.csv) in order. Each minute is a checkpoint. The lab assumes continuous monitoring between rows unless `telemetry_ok` is zero. A zero in that field makes the interval unsuitable for proving stability. A partial observation can still contain some valid measurements.
+Read [broker-recovery.csv](broker-recovery.csv) in order. Each minute is a checkpoint. The lab assumes continuous monitoring between rows unless `telemetry_ok` is zero. A zero in that field makes the interval unsuitable for proving stability. For this fixture, the supplied membership lists are confirmed observations even during a wider telemetry gap. A confirmed loss of 11 or 12 from either ISR still triggers escalation. If ISR membership includes an inactive broker, repeat the snapshots before relying on them. Never encode an unavailable membership list as a confirmed empty set.
 
 | Minute | Observation | Question |
 |---:|---|---|
@@ -118,6 +117,7 @@ At minute 8, stopping 11 would leave 10 and 12 in both observed ISRs. The model 
 1. Set `telemetry_ok` to 1 at minute 5. The first REVIEW moves to minute 6.
 2. Set `offline` to 1 at minute 5. ESCALATE persists through minute 8.
 3. Set `probe_ok` to 0 at minute 8. The final decision becomes CLIENT HOLD.
+4. Change `p1_isr` to `10 12` at minute 5. The confirmed loss of 11 triggers ESCALATE despite the monitoring gap. Later healthy rows cannot clear it.
 
 ## 4. Recover a broker that falls behind · 10 minutes
 

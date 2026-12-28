@@ -2,6 +2,33 @@
 
 [Master contents](MASTER-TOC.md) · [Curriculum design](CURRICULUM.md)
 
+## Detailed review of 061–070 · December 28, 2026
+
+Reviewed from `209ce18` on draft PR #55. Detailed coverage now spans **70/120 chapters (58.3%)**. This batch covers 50 timed sections, 33 teaching subsections, 22 Bash examples, three YAML fragments, two inline CSV examples, 14 text blocks, ten Python worksheets and four CSV fixtures. Earlier entries below describe previous revisions.
+
+| Chapter | §1 | §2 | §3 | §4 | §5 |
+|---|---|---|---|---|---|
+| 061 | Startup vs effective value | Integer resize bounds | Check both directions and inheritance | 25 ms to 20 ms or less | Verify the owner and original source |
+| 062 | Narrow rewind | Group gap rises from six to nine | Capture and validate dry-run exports | Hold on ambiguous effects | Recheck every partition before restart |
+| 063 | P1 depends on 11 and 12 | Quorum separate from ISR | Confirmed loss escalates even during gaps | 768 s exceeds ten minutes | Reassess survivors before each stop |
+| 064 | Binary vs feature | 27 and 29, migration caution | Verify pin, actual level and tool version | Only D reaches review | Exclude old binary while 29 is active |
+| 065 | Independent history | Four events over five offset positions | Check topic IDs and reject duplicate JSON names | Detect reordered or altered history | Four-minute loss window, 34-minute outage |
+| 066 | Timeout minimum 30,020 ms | Control and canary outcomes | Savings fail both latency gates | Missing control stops trial | 11 ms relative gap fails |
+| 067 | No loss inference | Adjacent checks only | P1 gap grows by 160 | Reconcile timeout before retry | Monitoring at 10:08, closure pending |
+| 068 | Distinguish leaders | Two hours of capacity at observed growth | Handle incomplete directory listing | Leaderless and unknown quorum | Protect last in-sync copies |
+| 069 | Separate submission from delivery | Failed future vs caller timeout | Durable prefix and restart position | Commit metrics include failed responses | Reconcile 1350 before replay |
+| 070 | Identify endpoint and attempt | Separate coordinator discovery | Require certificate and request evidence | Classify by confirmed stage | Confirm intended group and start position |
+
+### Evidence and limits
+
+- Run `python3 check-administration-triage.py` in a trusted checkout with Bash and Python 3.11+. The [offline regression](check-administration-triage.py) matched all ten expected transcripts and checked shell syntax. It exercised 512 source combinations, 2,080 resize transitions, 126 offset scenarios and membership, probe and telemetry faults. A confirmed survivor loss now stays escalated even when the wider monitoring interval is incomplete.
+- Checked 4,608 upgrade decisions, clean recovery and five restore faults, ambiguous JSON, 384 control and canary combinations, all 11 incident cutoffs, 315 valid storage and quorum cases, 768 client snapshots including invalid inputs, and 36 known exception and stage combinations. The worksheet assumes verified membership lists, a fixed lab topology and supplied application evidence.
+- Separately checked 29 temporary Bash scenarios with stand-in Kafka commands. Covered nonzero exits, diagnostic text returned with exit zero, final blank CSV lines, quoted paths, dry-run scope and refusal to overwrite earlier evidence. Compared both Kafka versions with Strimzi 1.0.1’s release table and the three partial examples with the v1 Kafka CRD field types. These fragments omit required deployment fields and were never submitted for admission.
+- Checked tagged Kafka source for thread validation, configuration sources, offset exports, quorum and directory inspection, feature reporting, producer failure handling, commit metrics and coordinator discovery. Matched 631 chapter URL occurrences to 301 inventory entries and 184 source review rows to their lessons. This is an inventory comparison, not a full link refresh.
+- Edition structure passed across 120 chapters. Earlier offline suites including Promtool and 34 orders tests passed.
+
+No live Kafka configuration, group reset, broker restart, upgrade, restore, producer rollout, authentication attempt or notification was performed. Operator reconciliation, live workload recovery, Windows/WSL, independent review, rendered website checks and publication remain open.
+
 ## Detailed review of 051–060 · December 28, 2026
 
 Reviewed from `f2e8e95` on draft PR #55. Detailed coverage now spans **60/120 chapters (50%)**. This review covered 52 timed sections, 38 subordinate headings, three diagrams as source, worked answers, nine Python programs, five CSV files, one JSON Lines trace, a dashboard and Prometheus rules. Earlier results below describe previous revisions.

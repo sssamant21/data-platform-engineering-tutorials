@@ -14,7 +14,7 @@ By the end you should be able to classify four failures, identify what remains u
 
 ## 2. Follow one connection · 10 minutes
 
-The client starts with `bootstrap.servers=seed.example.invalid:9093`. After connecting, it discovers broker endpoints through metadata. For this exercise the group coordinator is broker 2, advertised as `b2.example.invalid:9093`. The names use the reserved `.invalid` suffix for illustration. Do not try to contact them.
+The client starts with `bootstrap.servers=seed.example.invalid:9093`. After connecting, it discovers broker endpoints through metadata. Group coordinator discovery uses a separate `FindCoordinator` request. The broker answering that request can differ from the coordinator it returns. For this exercise the group coordinator is broker 2, advertised as `b2.example.invalid:9093`. The names use the reserved `.invalid` suffix for illustration. Do not try to contact them.
 
 | Stage | Question | Useful evidence |
 | --- | --- | --- |
@@ -53,7 +53,7 @@ Ask the platform owner to compare the affected workload's resolver configuration
                  certificate name check failed for b2.example.invalid
 ```
 
-**Finding** — The nested cause identifies a TLS hostname mismatch. The certificate presented on this path covers the seed name only. A trusted issuer alone cannot establish that the certificate belongs to b2.
+**Finding** — The nested cause identifies a TLS hostname mismatch. The error alone does not identify the names covered. Assume a separate certificate inspection confirms the presented leaf covers only the seed name. A trusted issuer alone cannot establish that the certificate belongs to b2.
 
 Have the certificate and platform owners compare the advertised hostname with the DNS names in the certificate's Subject Alternative Name (SAN) extension. Check which certificate the listener or TLS proxy actually presents. A trust-chain failure, expired certificate or incompatible protocol would require different evidence. The outer handshake exception alone cannot choose among them.
 
@@ -81,7 +81,7 @@ Verify that a fresh application connection authenticates as the expected princip
                  group=orders-status-v2
 ```
 
-**Finding** — The request reached group authorization. The release changed the configured group from `orders-status` to `orders-status-v2`. The access review shows an existing literal grant for the original group only.
+**Finding** — The request reached group authorization. In this example b2 handled the request. A group denial can also occur during coordinator discovery, before the client connects to the coordinator. Check the request type before reporting a failed join. The release changed the configured group from `orders-status` to `orders-status-v2`. The access review shows an existing literal grant for the original group only.
 
 First ask the application owner whether the new group was intentional. A different group has independent committed positions. When it has no valid position, the configured offset reset policy affects startup. Granting access without checking that decision can lead to unexpected replay or skipped history.
 
@@ -134,6 +134,7 @@ Use D to draft an internal update. State what is affected, the evidence, who own
 
 ### Primary references
 
+- [Kafka 4.1.2 · Coordinator discovery](https://github.com/apache/kafka/blob/4.1.2/clients/src/main/java/org/apache/kafka/clients/consumer/internals/AbstractCoordinator.java)
 - [Kafka consumer bootstrap and offset settings](https://kafka.apache.org/41/configuration/consumer-configs/) and [broker listener settings](https://kafka.apache.org/41/configuration/broker-configs/)
 - [TLS trust and hostname verification](https://kafka.apache.org/41/security/encryption-and-authentication-using-ssl/)
 - [SASL authentication](https://kafka.apache.org/41/security/authentication-using-sasl/)

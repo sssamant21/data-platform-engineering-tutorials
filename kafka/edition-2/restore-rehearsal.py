@@ -26,7 +26,15 @@ def write(path, data):
 
 
 def read(path):
-    return json.loads(path.read_text(encoding="utf-8"))
+    def unique(pairs):
+        result = {}
+        for name, value in pairs:
+            if name in result:
+                raise ValueError("Ambiguous duplicate JSON member")
+            result[name] = value
+        return result
+
+    return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique)
 
 
 def verify(path, expected):

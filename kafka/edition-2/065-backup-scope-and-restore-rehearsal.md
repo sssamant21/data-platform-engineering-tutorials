@@ -20,7 +20,7 @@ Start with the service owner. Ask which business action must work again, how muc
 
 | Item | Capture before the incident | Evidence to collect during recovery |
 | --- | --- | --- |
-| Topic definition | Topic name, partition count, replication factor, explicit overrides and effective defaults | Describe the target and compare settings, assignments and replica health |
+| Topic definition | Source cluster ID, topic ID, topic name, partition count, replication factor, explicit overrides and effective defaults | Describe the target and compare settings, assignments and replica health |
 | Event history | Partition, source position, key, payload, headers, timestamp, schema identity and a stable event ID where available | Verify coverage per partition, content, ordering and business outcomes |
 | Consumers | Group IDs, committed positions, processing checkpoints and downstream acknowledgements | Map source progress to the recovered stream and reconcile external effects |
 | Dependencies | Schema versions, connector definitions, application versions, permissions and secret references | Confirm decoding, authorized access and safe sink destinations |
@@ -73,9 +73,9 @@ On a real target, also inspect inherited broker defaults and verify that at leas
 
 ### Stage B — Restore and read back the sample
 
-Find `EVENTS`. Partition 0 contains order A, created and then paid. Partition 1 contains order B, created and then cancelled. The script compares the full ordered list within each partition. It ignores JSON object member order and preserves list order. There is no global ordering assertion across the two partitions.
+Find `EVENTS`. Partition 0 contains order A, created and then paid. Partition 1 contains order B, created and then cancelled. The script compares the full ordered list within each partition. It ignores JSON object member order, rejects repeated member names and preserves list order. For example, a second `value` field could otherwise hide a conflicting status during parsing. There is no global ordering assertion across the two partitions.
 
-A source offset here is a label in the exported evidence. When replaying with a producer, Kafka assigns offsets on the target. Preserve a mapping or a stable event identity for reconciliation. Copying the original group's committed offset to a newly populated topic can skip work or repeat effects.
+A recreated topic can have the same name and a different topic ID. Record both source and destination identities. A source offset here is a label in the exported evidence. When replaying with a producer, Kafka assigns offsets on the target. Preserve a mapping or a stable event identity for reconciliation. Copying the original group's committed offset to a newly populated topic can skip work or repeat effects.
 
 ## 4. Break the restore · 10 minutes
 

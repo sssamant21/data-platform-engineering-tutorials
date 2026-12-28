@@ -10,7 +10,10 @@ SNAPSHOT = {0: (90, 104, 108), 1: (180, 202, 204)}
 
 def parse(lines):
     offsets = {}
-    for row in csv.reader(lines, strict=True):
+    rows = list(csv.reader(lines, strict=True))
+    if rows and not rows[-1]:
+        rows.pop()  # The CLI can print a newline after the CSV writer's terminator.
+    for row in rows:
         if len(row) != 3 or row[0] != TOPIC:
             raise ValueError("Expected single-group topic,partition,offset rows")
         if any(not x.isascii() or not x.isdecimal() for x in row[1:]):
@@ -23,7 +26,7 @@ def parse(lines):
 
 
 def review(original, proposal, state, members):
-    if state != "Empty" or members != 0:
+    if state != "Empty" or type(members) is not int or members != 0:
         raise ValueError("Require a verified Empty group with zero members")
     if original != {p: bounds[1] for p, bounds in SNAPSHOT.items()}:
         raise ValueError("Original offsets differ from the confirmed snapshot")

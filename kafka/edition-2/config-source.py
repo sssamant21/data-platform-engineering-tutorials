@@ -13,6 +13,12 @@ def effective(local, cluster, static):
                 if value is not None)
 
 
+def resize_allowed(current, proposed):
+    if any(type(x) is not int or x < 1 for x in (current, proposed)):
+        raise ValueError("Use positive whole thread counts")
+    return max(1, current // 2) <= proposed <= 2 * current
+
+
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--target", type=int, default=14)
@@ -25,12 +31,14 @@ def main():
         print(f"broker {broker}: {value} from {source}")
     before = effective(None, 10, 8)
     print(f"broker 11 proposal: {before[0]} -> {args.target}")
-    if not 5 <= args.target <= 20:
+    if not resize_allowed(before[0], args.target):
         print("HOLD: outside the initial 10-thread resize range")
         return
     fallback = effective(None, args.later_default, 8)
     print(f"after removing proposed override: {fallback[0]} from {fallback[1]}")
-    if fallback != before:
+    if not resize_allowed(args.target, fallback[0]):
+        print("HOLD: direct return to inherited size outside resize range")
+    elif fallback != before:
         print("HOLD: inherited setting changed")
     else:
         print("Original value and source would return")

@@ -26,10 +26,10 @@ def check(row):
     replicas = [ids(row[k]) for k in ("p0_isr", "p1_isr")]
     if offline or row["quorum_ok"] == "0" or not {11, 12} <= active:
         return "ESCALATE"
-    if row["telemetry_ok"] == "0":
-        return "UNKNOWN"
     if any(not {11, 12} <= group for group in replicas):
         return "ESCALATE"
+    if row["telemetry_ok"] == "0" or any(not group <= active for group in replicas):
+        return "UNKNOWN"
     if row["probe_ok"] == "0" or latency > 50:
         return "CLIENT HOLD"
     if active != ALL or any(group != ALL for group in replicas):

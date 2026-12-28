@@ -56,14 +56,17 @@ One failed status request could reflect a bad endpoint, missing access or a clie
 These optional Bash commands assume Kafka 4.1.2 tools and an authorized lab. Run from the Kafka distribution directory. Set `BOOTSTRAP` to the lab broker endpoints and `CLIENT_CONFIG` to an existing client properties file. Confirm the expected cluster identity before interpreting the results. Keep credentials and private endpoints out of incident updates.
 
 ```bash
-bin/kafka-topics.sh --bootstrap-server "${BOOTSTRAP:?}" --command-config "${CLIENT_CONFIG:?}" --describe --topic orders
-bin/kafka-log-dirs.sh --bootstrap-server "${BOOTSTRAP:?}" --command-config "${CLIENT_CONFIG:?}" --describe --broker-list 10,11,12
-bin/kafka-metadata-quorum.sh --bootstrap-server "${BOOTSTRAP:?}" --command-config "${CLIENT_CONFIG:?}" describe --status
-bin/kafka-metadata-quorum.sh --bootstrap-server "${BOOTSTRAP:?}" --command-config "${CLIENT_CONFIG:?}" describe --replication
+failed=0
+bin/kafka-topics.sh --bootstrap-server "${BOOTSTRAP:?}" --command-config "${CLIENT_CONFIG:?}" --describe --topic orders || failed=1
+bin/kafka-log-dirs.sh --bootstrap-server "${BOOTSTRAP:?}" --command-config "${CLIENT_CONFIG:?}" --describe --broker-list 10,11,12 || failed=1
+bin/kafka-metadata-quorum.sh --bootstrap-server "${BOOTSTRAP:?}" --command-config "${CLIENT_CONFIG:?}" describe --status || failed=1
+bin/kafka-metadata-quorum.sh --bootstrap-server "${BOOTSTRAP:?}" --command-config "${CLIENT_CONFIG:?}" describe --replication || failed=1
+if (( failed )); then echo "HOLD: incomplete diagnostic evidence" >&2; fi
+(( failed == 0 ))
 ```
 
 1. In the topic description, locate partition 0. Compare the leader, assigned replicas and ISR by broker ID. Check the effective minimum ISR, including any inherited broker default.
-2. In the directory report, find the paths containing `orders-0` and inspect errors. An unavailable broker may prevent a complete response. Use broker logs and host storage telemetry to fill gaps. Replica size alone cannot establish filesystem headroom.
+2. In the directory report, find the paths containing `orders-0` and inspect errors. Kafka 4.1.2 checks the requested broker IDs against discovery before querying directories. A missing ID can prevent the entire listing. Preserve that failure and label any separate inspection of reachable brokers as partial. The command prints progress text before its JSON. An offline directory can have an error and no usable partition listing, so consult the last verified placement too. Use broker logs and host storage telemetry to fill gaps. Replica size alone cannot establish filesystem headroom.
 3. In the quorum summary, record the cluster ID, leader ID, epoch, high watermark and voter identities. Compare successive replication reports for voter lag and recent fetches. Separate voters from observers when assessing majority.
 4. Timestamp each observation. The commands run sequentially, so a leader change between calls can produce apparently inconsistent results. Repeat the affected checks before deciding what changed.
 
@@ -73,8 +76,8 @@ Use these Kafka monitoring signals to narrow the investigation.
 | --- | --- | --- |
 | `OfflineLogDirectoryCount` | Log directories Kafka has taken offline on a broker | Correlate with path errors, mounts and affected partitions |
 | `UnderReplicatedPartitions` | ISR smaller than assigned replica set | Locate missing replicas and check whether they are catching up |
-| `AtMinIsrPartitionCount` | ISR size equals the configured minimum | Pause work that could remove another in-sync replica |
-| `UnderMinIsrPartitionCount` | ISR size below the minimum | Check write failures and engage the service owner |
+| `AtMinIsrPartitionCount` | Locally led partitions at the effective minimum ISR | Pause work that could remove another in-sync replica |
+| `UnderMinIsrPartitionCount` | Locally led partitions below the effective minimum ISR | Check write failures and engage the service owner |
 
 A count identifies scope. Use per-partition evidence to connect it to a customer report.
 

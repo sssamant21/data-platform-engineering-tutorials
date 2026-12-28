@@ -32,6 +32,8 @@ Read three separate pieces of evidence.
 2. **Running software** comes from the actual process versions and image identities on every node. Check custom image contents against the release record. A changed specification can coexist with an old pod.
 3. **Finalized state** comes from the cluster. A supported maximum describes a capability. The finalized level tells you what is active. Record both, together with the cluster ID and observation time.
 
+Keep consumer protocol migrations separate too. Kafka’s 4.2 upgrade guide warns against migrating classic groups to Streams groups on 4.2.0 because of KAFKA-20254. It identifies 4.2.1 as the fix. The version pair here is a compatibility exercise. Select a supported patched release and matching operator for an actual rollout.
+
 Keep quorum membership changes out of this exercise. In the Kafka 4.1 KRaft guide an absent or zero `kraft.version` indicates a static quorum and level 1 indicates a dynamic quorum. Determine this separately from the metadata level.
 
 ## 3. Walk through the change · 20 minutes
@@ -41,12 +43,12 @@ Keep quorum membership changes out of this exercise. In the Kafka 4.1 KRaft guid
 The commands below are optional read-only checks for an authorized lab with Kafka tools installed. Run from the Kafka distribution directory. Set `BOOTSTRAP` to the broker endpoints and `CLIENT_CONFIG` to the path of an existing authorized client properties file. Keep credentials out of the change record.
 
 ```bash
-bin/kafka-features.sh --bootstrap-server "${BOOTSTRAP:?}" --command-config "${CLIENT_CONFIG:?}" describe
-bin/kafka-metadata-quorum.sh --bootstrap-server "${BOOTSTRAP:?}" --command-config "${CLIENT_CONFIG:?}" describe --status
+bin/kafka-features.sh --bootstrap-server "${BOOTSTRAP:?}" --command-config "${CLIENT_CONFIG:?}" describe &&
+bin/kafka-metadata-quorum.sh --bootstrap-server "${BOOTSTRAP:?}" --command-config "${CLIENT_CONFIG:?}" describe --status &&
 bin/kafka-metadata-quorum.sh --bootstrap-server "${BOOTSTRAP:?}" --command-config "${CLIENT_CONFIG:?}" describe --replication
 ```
 
-Confirm the expected cluster ID, elected leader and voter set. Compare successive replication observations for followers falling behind. Check partition leaders, in-sync replicas, offline partitions and application latency using the maintenance checks from Chapter 063. Resolve unexplained degradation before starting.
+Use the matching Kafka distribution for each phase and record the CLI version. If the feature tool displays `UNKNOWN` followed by a number, preserve that number and use a tool that recognizes the level before deciding. Compare `FinalizedVersionLevel` with the operator’s `status.kafkaMetadataVersion` and desired pin. Confirm the expected cluster ID, elected leader and voter set. Compare successive replication observations for followers falling behind. Check partition leaders, in-sync replicas, offline partitions and application latency using the maintenance checks from Chapter 063. Resolve unexplained degradation before starting.
 
 Record a known order ID in an isolated test stream. Confirm its delivery acknowledgement, downstream processing and committed consumer progress. For transactional workloads include an aborted transaction and verify that a `read_committed` consumer sees only the committed test records. Define acceptable latency, error rate and observation duration with the service owner before the change.
 
@@ -54,7 +56,7 @@ Record a known order ID in an isolated test stream. Confirm its delivery acknowl
 
 Review these partial specifications on paper. They omit the rest of the resource and must never replace a complete manifest.
 
-**Starting state** — Confirm the explicit pin matches the actual finalized level. If the actual level is higher, stop and investigate.
+**Starting state** — Confirm the explicit pin matches the actual finalized level. If the actual level differs in either direction, stop and investigate.
 
 ```yaml
 spec:
@@ -127,6 +129,7 @@ Return to the payment failure. Suppose all nodes run 4.2.0, the pin and observed
 
 ### Primary references
 
+- [Kafka 4.1.2 · Feature reporting](https://github.com/apache/kafka/blob/4.1.2/tools/src/main/java/org/apache/kafka/tools/FeatureCommand.java)
 - [Apache Kafka 4.1 upgrade guidance](https://kafka.apache.org/41/getting-started/upgrade/) and [Kafka 4.2 upgrade guidance](https://kafka.apache.org/42/getting-started/upgrade/)
 - [Kafka KRaft operations and feature inspection](https://kafka.apache.org/41/operations/kraft/)
 - [Kafka 4.2.0 metadata level definitions](https://github.com/apache/kafka/blob/4.2.0/server-common/src/main/java/org/apache/kafka/server/common/MetadataVersion.java)

@@ -13,6 +13,8 @@ class Window:
     requests: int
     errors: int = 0
     completed: int = N
+    control_completed: int = N
+    control_errors: int = 0
 
 
 def p95(tail):
@@ -24,9 +26,11 @@ def p95(tail):
 def check(w, budget):
     if any(type(x) is not int for x in vars(w).values()):
         return "invalid"
-    if w.completed != N or not 0 < w.requests <= N or min(w.control, w.canary) < 8:
+    if w.control_completed != N or w.completed != N:
         return "incomplete"
-    if w.errors != 0:
+    if not 0 < w.requests <= N or min(w.control, w.canary) < 8:
+        return "incomplete"
+    if w.errors != 0 or w.control_errors != 0:
         return "errors"
     if p95(w.control) > 25:
         return "control"
@@ -54,6 +58,8 @@ def run(case):
     trial = Window(15, 22 if case == "benefit" else 29, 160)
     if case == "missing":
         trial = Window(15, 22, 160, completed=999)
+    if case == "control-missing":
+        trial = Window(15, 22, 160, control_completed=999)
     decision = observe("trial", setting, trial, baseline.requests * 9 // 10)
     if decision == "pass":
         print("Candidate for review only. End the temporary trial.")
@@ -67,5 +73,5 @@ def run(case):
 
 if __name__ == "__main__":
     parser = ArgumentParser(description=__doc__)
-    parser.add_argument("--case", default="slow", choices=["slow", "benefit", "missing", "relapse"])
+    parser.add_argument("--case", default="slow", choices=["slow", "benefit", "missing", "control-missing", "relapse"])
     print(run(parser.parse_args().case))

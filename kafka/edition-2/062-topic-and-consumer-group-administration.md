@@ -75,25 +75,26 @@ The checker compares the files with the fixed exercise snapshot. It accepts only
 
 This optional walkthrough assumes an existing isolated lab matching the fixture. Use Bash from the Kafka distribution directory with an approved endpoint and a protected client properties file. Confirm the cluster ID against your inventory and check that the exact topic and group belong to this exercise. If the lab differs, stay with the offline files.
 
-Create a private directory for the observations. Keep the shell session open for the following blocks. The generated files are separate from the supplied examples.
+Use a dedicated Bash session from the distribution directory and create a private directory for the observations. Keep the session open for the following blocks. These examples exit the session on command failure and refuse to overwrite files. The generated files are separate from the supplied examples.
 
 ```bash
-umask 077
+umask 077 || exit 1
+set -o noclobber || exit 1
 review_dir=$(mktemp -d) || exit 1
-printf 'Review directory: %s\n' "$review_dir"
+printf 'Review directory: %s\n' "$review_dir" || exit 1
 connection=(--bootstrap-server "${LAB_BOOTSTRAP:?set lab endpoint}"
             --command-config "${REVIEWER_CONFIG:?set client file}")
 group=(--group orders-index-lab)
 
-bin/kafka-topics.sh "${connection[@]}" --describe --topic orders-lab
-bin/kafka-consumer-groups.sh "${connection[@]}" "${group[@]}" --describe --state
-bin/kafka-consumer-groups.sh "${connection[@]}" "${group[@]}" --describe --members
+bin/kafka-topics.sh "${connection[@]}" --describe --topic orders-lab || exit 1
+bin/kafka-consumer-groups.sh "${connection[@]}" "${group[@]}" --describe --state || exit 1
+bin/kafka-consumer-groups.sh "${connection[@]}" "${group[@]}" --describe --members || exit 1
 bin/kafka-consumer-groups.sh "${connection[@]}" "${group[@]}" --describe --offsets \
-  > "$review_dir/group-before.txt"
-cat "$review_dir/group-before.txt"
+  > "${review_dir:?run preflight first}/group-before.txt" || exit 1
+cat "$review_dir/group-before.txt" || exit 1
 ```
 
-Stop on any command failure, unexpected group state, missing partition, absent commit or identity mismatch. Check the topic description for the topic ID, partition leaders, replica sets and ISR. Record the UTC capture time, cluster ID and group name alongside the files. Confirm the retained bounds with the lab owner before relying on the numeric example.
+Kafka 4.1.2 can report an error on standard output without a nonzero exit status. Read both output streams. Stop on an error message, empty or incomplete evidence, unexpected group state, missing partition, absent commit or identity mismatch. Check the topic description for the topic ID, partition leaders, replica sets and ISR. Record the UTC capture time, cluster ID and group name alongside the files. Confirm the retained bounds with the lab owner before relying on the numeric example.
 
 The independent description matters. In Kafka 4.1.2, the `--to-current` plan can use the log end for a selected partition with no committed offset. An exported number alone cannot establish that the group previously committed it.
 
@@ -104,17 +105,26 @@ Proceed only after verifying the exercise group is inactive, both commits exist 
 ```bash
 bin/kafka-consumer-groups.sh "${connection[@]}" "${group[@]}" \
   --reset-offsets --topic orders-lab:0,1 --to-current --dry-run --export \
-  > "$review_dir/original.csv"
+  > "${review_dir:?run preflight first}/original.csv" || exit 1
 
 bin/kafka-consumer-groups.sh "${connection[@]}" "${group[@]}" \
   --reset-offsets --topic orders-lab:0 --to-offset 101 --dry-run --export \
-  > "$review_dir/proposed.csv"
+  > "${review_dir:?run preflight first}/proposed.csv" || exit 1
 
-cat "$review_dir/original.csv"
-cat "$review_dir/proposed.csv"
+cat "$review_dir/original.csv" || exit 1
+cat "$review_dir/proposed.csv" || exit 1
 ```
 
-The explicit dry run prepares positions without applying them. Export produces CSV for inspection. Compare rows by topic and partition because their order can differ. The original must contain exactly P0 at 104 and P1 at 202. The proposal must contain only P0 at 101. The single-group format omits the group and cluster identities, so keep the context record with it.
+The explicit dry run prepares positions without applying them. The command can prepare a plan even for a missing group. Require the verified existing group, Empty state and both prior commits in this lab. Export produces CSV for inspection. Compare rows by topic and partition because their order can differ. The original must contain exactly P0 at 104 and P1 at 202. The proposal must contain only P0 at 101. The single-group format omits the group and cluster identities, so keep the context record with it.
+
+Use the Chapter 062 reviewer to check the exported files as well. Set `OFFSET_REVIEW` to the absolute path of the trusted course script. Supply the state and member count only after checking those observations yourself.
+
+```bash
+python3 "${OFFSET_REVIEW:?set reviewer path}" "$review_dir/original.csv" \
+  "$review_dir/proposed.csv" --state Empty --members 0 || exit 1
+```
+
+The Kafka CLI prints the serialized rows with a final line break. The reviewer permits one extra blank line at the end. It rejects embedded blank lines and diagnostic text. Never edit away a failed export to make the review pass.
 
 Kafka can adjust an out-of-range request to a retained boundary. If the tool returns a different target, stop and investigate. A successful preview cannot restore an expired record. Repeat the group description after the preview and confirm the commits remain unchanged.
 

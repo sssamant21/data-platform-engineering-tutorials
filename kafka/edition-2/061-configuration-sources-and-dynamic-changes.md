@@ -41,7 +41,7 @@ The update mode describes how Kafka accepts the setting. It does not establish t
 
 ### Separate an observation from a diagnosis
 
-`num.io.threads` controls request-processing threads that can perform disk I/O. The Kafka 4.1 default is 8 and the update mode is cluster-wide. Kafka limits a dynamic change for this pool to the range from half the current size to twice that size. Starting from 10, the range is 5 through 20. A valid number can still worsen disk contention. Review [Chapter 052](052-broker-cpu-jvm-network-and-disk.md) before attributing queue time to an undersized thread pool.
+`num.io.threads` controls request-processing threads that can perform disk I/O. The Kafka 4.1 default is 8 and the update mode is cluster-wide. For this pool Kafka 4.1.2 uses positive integers and integer division for the lower bound. The permitted range is `max(1, current // 2)` through `2 × current`. Starting from 10, the range is 5 through 20. Starting from 11, the lower bound is still 5. Check the reverse direction too. A change from 11 to 5 cannot return directly to 11 because twice 5 is 10. A valid number can still worsen disk contention. Review [Chapter 052](052-broker-cpu-jvm-network-and-disk.md) before attributing queue time to an undersized thread pool.
 
 ## 3. Reconstruct a change and its rollback · 20 minutes
 
@@ -83,7 +83,7 @@ python3 config-source.py --target 21
 python3 config-source.py --later-default 16
 ```
 
-The first proposal exceeds twice the starting value. The second models a concurrent cluster default change while the temporary override is in place. Broker 11 would inherit **16** after removal, even though it started at 10. The worksheet flags this for review. It does not validate a live change, every intermediate resize or authorization.
+The first proposal exceeds twice the starting value. The second models a concurrent cluster default change while the temporary override is in place. Broker 11 would inherit **16** after removal, even though it started at 10. The worksheet flags this for review. It checks the direct return from the proposed size to the new fallback. Try `--target 5 --later-default 16`. Inheritance changes and the direct return exceeds the model’s upper bound of 10. No live change, intermediate step or authorization is verified.
 
 **Rollback decision.** If a temporary override was originally absent, removing it restores inheritance. Setting an explicit value of 10 instead would pin broker 11 to 10 and hide future cluster updates. When the underlying default has changed, pause and agree with its owner on the intended final state. Recheck the allowed transition from the current value. If an override already existed before the trial, restore that original override through its owner.
 
@@ -94,12 +94,10 @@ Use the Kafka 4.1 distribution and an approved configuration reviewer account. C
 ```bash
 bin/kafka-configs.sh --bootstrap-server "${LAB_BOOTSTRAP:?set lab endpoint}" \
   --command-config "${REVIEWER_CONFIG:?set reviewer file}" \
-  --entity-type brokers --entity-default --describe
-
+  --entity-type brokers --entity-default --describe &&
 bin/kafka-configs.sh --bootstrap-server "${LAB_BOOTSTRAP:?set lab endpoint}" \
   --command-config "${REVIEWER_CONFIG:?set reviewer file}" \
-  --entity-type brokers --entity-name "${BROKER_ID:?set broker ID}" --describe
-
+  --entity-type brokers --entity-name "${BROKER_ID:?set broker ID}" --describe &&
 bin/kafka-configs.sh --bootstrap-server "${LAB_BOOTSTRAP:?set lab endpoint}" \
   --command-config "${REVIEWER_CONFIG:?set reviewer file}" \
   --entity-type brokers --entity-name "${BROKER_ID:?set broker ID}" --describe --all
@@ -167,6 +165,7 @@ The limits are exercise assumptions. If the baseline queue p99 is 25 ms, a 20% r
 
 The Linux worksheet passed 512 source combinations, 15 invalid layer values and four resize boundary checks. Live Kafka inspection, operator reconciliation, dynamic updates and rollback remain unverified.
 
+- [Kafka 4.1.2 · Thread pool validation](https://github.com/apache/kafka/blob/4.1.2/server/src/main/java/org/apache/kafka/server/DynamicThreadPool.java)
 - [Kafka 4.1 · Broker configuration, dynamic precedence and thread updates](https://kafka.apache.org/41/configuration/broker-configs/)
 - [Kafka 4.1 · Topic defaults and overrides](https://kafka.apache.org/41/configuration/topic-configs/)
 - [Kafka 4.1.2 · ConfigCommand inspection options](https://github.com/apache/kafka/blob/4.1.2/core/src/main/scala/kafka/admin/ConfigCommand.scala)
