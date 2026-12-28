@@ -241,7 +241,6 @@ def game(lab, course, check, wait):
     decision = runpy.run_path(str(course / "consumer-game-day.py"))["decision"]
     p = producer(lab, "game")
     with closing(reader(lab, "game", "drill")) as c:
-        c.subscribe(["pause"])
 
         def joined():
             check(c.poll(0.3) is None, "unexpected baseline record")
@@ -250,6 +249,7 @@ def game(lab, course, check, wait):
         # An explicit commit provides the starting position before subscription.
         with closing(reader(lab, "game", "drill")) as init:
             init.commit(offsets=[TP("pause", 0, 0)], asynchronous=False)
+        c.subscribe(["pause"])
         wait(joined)
         assigned = c.assignment()
         c.pause(assigned)
@@ -325,3 +325,152 @@ def game(lab, course, check, wait):
     print(
         "071 same count, duplicate and missing held, corrected 45 eligible for review"
     )
+
+def translated(lab,course,check,wait):
+    import struct
+    name='east.orders'
+    tp=TP(name,0)
+    def commit(group):
+        with closing(reader(lab,'west',group)) as c:
+            return c.committed([tp],timeout=8)[0].offset
+    wait(lambda:commit('status')==44)
+    with closing(reader(lab,'west')) as c:
+        check(c.get_watermark_offsets(tp,timeout=6)==(40,46),'range')
+        c.assign([TP(name,0,40)])
+        records=take(c,6)
+        check([(m.offset(),m.key(),m.value()) for m in records]==[(40+i,f'k{i}'.encode(),f'e{i}'.encode()) for i in range(6)],'copy')
+        c.assign([TP('east.checkpoints.internal',0,0)])
+        checkpoints={}
+        for m in take(c,2):
+            k=m.key()
+            size=int.from_bytes(k[:2],'big')
+            check(k[2+size:]==b'\x00\x0beast.orders\x00\x00\x00\x00','checkpoint partition')
+            version,up,down=struct.unpack('>hqq',m.value()[:18])
+            check(version==0,'checkpoint version')
+            checkpoints[k[2:2+size].decode()]=(up,down)
+        check(checkpoints=={'status':(104,44),'later':(104,44)},checkpoints)
+        c.assign([TP('heartbeats',0,0)])
+        check(take(c,1)[0].key()==b'\x00\x04east\x00\x04west','heartbeat')
+        c.assign([TP(name,0,41)])
+        check([m.value() for m in take(c,5)]==[b'e1',b'e2',b'e3',b'e4',b'e5'],'bounded reader')
+    check(commit('later')==45,'later overwritten')
+    print('075 heartbeat, retained [40,46), six keyed copies, two checkpoints 104 -> 44, idle commits 44 and 45')
+    print('078 bounded read from 41 returned three replay candidates and e4,e5')
+
+def coverage(lab,course,check,wait):
+    objectives=runpy.run_path(str(course/'recovery-objectives.py'))
+    drill=runpy.run_path(str(course/'regional-outage.py'))
+    p=producer(lab,'east')
+    for stage,ages in enumerate([[30,90,60],[40,105,70]]):
+        measured={}
+        with closing(reader(lab,'west')) as c:
+            for part,age in enumerate(ages):
+                batch=[json.dumps([stage,part,i,-age-3+i]) for i in range(4)]
+                for item in batch:submit(p,'ledger',part,item)
+                c.assign([TP('east.ledger',part,4*stage)])
+                actual=[m.value().decode() for m in take(c,4)]
+                check(actual==batch,'contiguous prefix')
+                measured['p'+str(part)]=-json.loads(actual[-1])[3]
+        if stage==0:
+            points={k:-v for k,v in measured.items()}
+            check(objectives['assess'](points,True,1380)==(90,1380),'objectives')
+        else:
+            check(measured==drill['POINTS'] and drill['coverage'](measured,True)==105,'cutoff')
+            check(drill['coverage']({'p0':40,'p2':70},True) is None,'missing partition')
+        print('074/078 verified mirrored batches with synthetic coverage ages',ages)
+
+def fileconfig(lab):
+    return {'connector.class':'org.apache.kafka.connect.file.FileStreamSourceConnector',
+        'file':str(lab.root/'input.txt'),'topic':'stream-b','tasks.max':'1',
+        'key.converter':'org.apache.kafka.connect.storage.StringConverter',
+        'value.converter':'org.apache.kafka.connect.storage.StringConverter'}
+
+def files(lab,course,check,wait):
+    for name in ('Source','Checkpoint','Heartbeat'):
+        check(lab.rest('connectors/'+name,method='DELETE'),'remove mirror')
+    topic(lab,'west','stream-b')
+    (lab.root/'input.txt').write_text('B1\nB2\nB3\n')
+    put(lab,wait,'orders-source',fileconfig(lab))
+    print('file source ready')
+
+def crash(lab,course,check,wait):
+    base='connectors/orders-source/'
+    src=lab.root/'input.txt'
+    def cursor(worker,n):
+        info=lab.rest(base+'offsets',worker=worker)
+        return info and info['offsets']==[{'partition':{'filename':str(src)},'offset':{'position':n}}]
+    wait(lambda:cursor('worker1',9))
+    with closing(reader(lab,'west')) as c:
+        tp=TP('stream-b',0)
+        check(c.get_watermark_offsets(tp,timeout=6)[1]==3,'B3')
+        with src.open('a') as f:f.write('B4\nB5\n')
+        wait(lambda:c.get_watermark_offsets(tp,timeout=5)[1]==5,10)
+        lab.stop('worker1')
+        with src.open('a') as f:f.write('B6\nB7\nB8\n')
+        lab.worker('worker2',3000)
+        def moved():
+            s=lab.rest(base+'status',worker='worker2')
+            return s and len(s['tasks'])==1 and s['tasks'][0]['worker_id']==lab.addr('worker2') and s['tasks'][0]['state']=='RUNNING'
+        wait(moved)
+        wait(lambda:cursor('worker2',24))
+        end=c.get_watermark_offsets(tp,timeout=5)[1]
+        c.assign([TP('stream-b',0,0)])
+        seq=[m.value().decode() for m in take(c,end)]
+        print('079 cursor 9 -> 24, replacement published',seq)
+        check(seq==['B'+str(i) for i in [1,2,3,4,5,4,5,6,7,8]],'crash missed replay window')
+    lab.worker('worker1')
+    wait(lambda:lab.rest(base+'status'))
+    admin=lab.sites['west'][1]
+    for suffix,n in [('configs',1),('offsets',3),('status',3)]:
+        name='orders-connect-'+suffix
+        r=ConfigResource(ResourceType.TOPIC,name)
+        check(admin.describe_configs([r])[r].result(15)['cleanup.policy'].value=='compact',name)
+        parts=admin.list_topics(timeout=5).topics[name].partitions
+        check(len(parts)==n and all(len(m.isrs)==len(m.replicas)==3 for m in parts.values()),name)
+    print('079 REST task moved, three compacted internal topics with 1/3/3 partitions and RF3')
+
+def lifecycle(lab,course,check,wait):
+    model=runpy.run_path(str(course/'connector-row-lifecycle.py'))
+    name='receipts'
+    topic(lab,'west',name)
+    out=lab.root/'sink.txt'
+    options={'connector.class':'org.apache.kafka.connect.file.FileStreamSinkConnector',
+        'file':str(out),'topics':name,'tasks.max':'1',
+        'key.converter':'org.apache.kafka.connect.storage.StringConverter',
+        'value.converter':'org.apache.kafka.connect.json.JsonConverter',
+        'value.converter.schemas.enable':'false','transforms':'project',
+        'transforms.project.type':'org.apache.kafka.connect.transforms.ExtractField$Value',
+        'transforms.project.field':'event_id'}
+    put(lab,wait,'orders-sink',options)
+    p=producer(lab,'west')
+    row=model['ROW']
+    payload=json.dumps(dict(zip(model['FIELDS'],row)))
+    for i in range(2):check(submit(p,name,0,payload,row[1])==i,i)
+    tp=TP(name,0)
+    with closing(reader(lab,'west','connect-orders-sink')) as c:
+        wait(lambda:c.committed([tp],timeout=8)[0].offset==2)
+    check(out.read_text().splitlines()==[row[0],row[0]],'sink projection')
+    print('080 Connect sink projected two copies of evt-42-1, group committed 2')
+    with closing(sqlite3.connect(lab.root/'receipts.db')) as db:
+        db.execute('CREATE TABLE receipts '+model['DDL'])
+        for attempt in (0,1):
+            with closing(reader(lab,'west','sqlite')) as c:
+                if not attempt:
+                    c.commit(offsets=[TP(name,0,0)],asynchronous=False)
+                check(c.committed([tp],timeout=6)[0].offset==0,'premature commit')
+                c.assign([tp])
+                for m in take(c,1+attempt):
+                    result=model['apply'](db,m.key().decode(),m.value())
+                    check(result==('insert' if not attempt else 'replay'),result)
+                    if attempt:c.commit(message=m,asynchronous=False)
+        bad=dict(zip(model['FIELDS'],row))
+        bad['amount_cents']+=1
+        check(submit(p,name,0,json.dumps(bad),row[1])==2,'conflict')
+        with closing(reader(lab,'west','sqlite')) as c:
+            c.assign([tp])
+            m=take(c,1)[0]
+            try:model['apply'](db,m.key().decode(),m.value())
+            except ValueError as e:check('different content' in str(e),'wrong conflict')
+            else:raise RuntimeError('accepted conflicting content')
+            check(c.committed([tp],timeout=8)[0].offset==2 and db.execute('select * from receipts').fetchall()==[row],'durability')
+        print('080 SQLite reader reopened at 0, two replays, one durable row, conflicting cents held at offset 2')

@@ -119,8 +119,7 @@ def incident(root, home, addr, cfg, admin, *unused):
 
         def consume():
             for c in [a, b]:
-                m = c.poll(0.05)
-                if m is not None:
+                for m in c.consume(200, timeout=0.25):
                     check(
                         not m.error()
                         and m.value().decode() == f"{m.partition()}-{m.offset()}",
@@ -138,6 +137,18 @@ def incident(root, home, addr, cfg, admin, *unused):
                 for n in range(start, end)
             },
             "range",
+        )
+        for c in (a, b):
+            c.commit(
+                offsets=[
+                    TP(topic, t.partition, [1180, 2120][t.partition])
+                    for t in c.assignment()
+                ],
+                asynchronous=False,
+            )
+        check(
+            [t.offset for t in a.committed(parts, timeout=10)] == [1180, 2120],
+            "recovery",
         )
         print(
             "072 retained 1000/1180 and 2000/2120, two assigned members read all 300 distinct pending IDs"
