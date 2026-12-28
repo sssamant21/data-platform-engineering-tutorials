@@ -1,0 +1,35 @@
+name: Edition 2 recovery checks
+on:
+  push:
+    branches: ['qa/ed2-recovery-b5b62a2']
+permissions:
+  contents: read
+jobs:
+  client:
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [game, zones, dispatch]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - name: Run isolated Kafka clients
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/env"
+          source "$RUNNER_TEMP/env/bin/activate"
+          python -m pip install --only-binary=:all: confluent-kafka==2.12.2
+          export PATH="$JAVA_HOME_21_X64/bin:$PATH"
+          java -version
+          get() {
+            curl --retry 2 -fsSL "https://archive.apache.org/dist/kafka/$1/kafka_2.13-$1.tgz" -o "$RUNNER_TEMP/$1.tgz" ||
+            curl --retry 2 -fsSL "https://downloads.apache.org/kafka/$1/kafka_2.13-$1.tgz" -o "$RUNNER_TEMP/$1.tgz"
+          }
+          get 4.1.2
+          if [[ ${{ matrix.mode }} == dispatch ]]; then
+            python -u kafka/qa/recovery/dispatch.py "$RUNNER_TEMP/4.1.2.tgz"
+          else
+            python -u kafka/qa/recovery/run.py "$RUNNER_TEMP/4.1.2.tgz" "${{ matrix.mode }}"
+          fi

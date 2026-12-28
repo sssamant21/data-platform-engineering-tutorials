@@ -1,0 +1,327 @@
+"""Test cases for the private clusters created by run.py."""
+
+import json, runpy, sqlite3, subprocess, time
+from contextlib import closing
+from pathlib import Path
+from confluent_kafka import (
+    Consumer,
+    Producer,
+    TopicPartition as TP,
+    KafkaException,
+    KafkaError,
+)
+from confluent_kafka.admin import NewTopic, ConfigResource, ResourceType
+
+HERE = Path(__file__).resolve().parent
+helpers = runpy.run_path(str(HERE.parent / "admin/checks.py"))
+take, submit = helpers["take"], helpers["submit"]
+
+
+def topic(lab, site, name, n=1, layout=None):
+    cfg, admin, rf = lab.sites[site]
+    spec = (
+        NewTopic(
+            name, n, replica_assignment=layout, config={"min.insync.replicas": "2"}
+        )
+        if layout
+        else NewTopic(name, n, rf)
+    )
+    admin.create_topics([spec], request_timeout=20)[name].result(25)
+
+
+def producer(lab, site):
+    return Producer(
+        {
+            **lab.sites[site][0],
+            "acks": "all",
+            "enable.idempotence": True,
+            "message.timeout.ms": 15000,
+        }
+    )
+
+
+def reader(lab, site, group="audit"):
+    return Consumer(
+        {
+            **lab.sites[site][0],
+            "group.id": group,
+            "auto.offset.reset": "error",
+            "enable.auto.commit": False,
+        }
+    )
+
+
+def put(lab, wait, name, config):
+    path = "connectors/" + name
+    wait(lambda: lab.rest(path + "/config", config, "PUT"))
+
+    def running():
+        s = lab.rest(path + "/status")
+        if not s:
+            return False
+        for state in [s["connector"], *s["tasks"]]:
+            if state["state"] == "FAILED":
+                raise RuntimeError(state.get("trace", "")[:850])
+        return (
+            s["tasks"]
+            and all(t["state"] == "RUNNING" for t in s["tasks"])
+            and s["connector"]["state"] == "RUNNING"
+        )
+
+    wait(running)
+
+
+def seed(lab, course, check, wait):
+    for site, name, n in [("east", "orders", 100), ("west", "east.orders", 40)]:
+        topic(lab, site, name)
+        p = producer(lab, site)
+        for i in range(n):
+            p.produce(name, "padding", partition=0)
+        check(p.flush(15) == 0, "padding")
+        cut = lab.root / (site + ".json")
+        cut.write_text(
+            json.dumps(
+                {
+                    "version": 1,
+                    "partitions": [{"topic": name, "partition": 0, "offset": n}],
+                }
+            )
+        )
+        subprocess.run(
+            [
+                "bash",
+                "bin/kafka-delete-records.sh",
+                "--bootstrap-server",
+                lab.sites[site][0]["bootstrap.servers"],
+                "--offset-json-file",
+                cut,
+            ],
+            cwd=lab.home,
+            check=True,
+            timeout=60,
+            stdout=subprocess.DEVNULL,
+        )
+        if site == "east":
+            for i in range(6):
+                check(submit(p, name, 0, f"e{i}", f"k{i}") == 100 + i, i)
+            topic(lab, site, "ledger", 3)
+        else:
+            topic(lab, site, "east.ledger", 3)
+    for group in ["status", "later"]:
+        with closing(reader(lab, "east", group)) as c:
+            c.commit(offsets=[TP("orders", 0, 104)], asynchronous=False)
+    with closing(reader(lab, "west", "later")) as c:
+        c.commit(offsets=[TP("east.orders", 0, 45)], asynchronous=False)
+    print("075 source commits 104 and later target 45")
+
+
+def mirror(lab, course, check, wait):
+    common = {
+        "source.cluster.alias": "east",
+        "target.cluster.alias": "west",
+        "source.cluster.bootstrap.servers": lab.sites["east"][0]["bootstrap.servers"],
+        "target.cluster.bootstrap.servers": lab.sites["west"][0]["bootstrap.servers"],
+        "topics": "orders,ledger",
+        "groups": "status,later",
+        "tasks.max": "1",
+        "replication.factor": "3",
+        "offset-syncs.topic.replication.factor": "1",
+        "checkpoints.topic.replication.factor": "3",
+        "heartbeats.topic.replication.factor": "3",
+        "sync.topic.acls.enabled": "false",
+        "sync.topic.configs.enabled": "false",
+        "refresh.topics.interval.seconds": "3",
+        "refresh.groups.interval.seconds": "3",
+        "emit.checkpoints.interval.seconds": "2",
+        "sync.group.offsets.enabled": "true",
+        "sync.group.offsets.interval.seconds": "2",
+        "emit.heartbeats.interval.seconds": "2",
+        "offset.lag.max": "1",
+    }
+    for job in ["Source", "Checkpoint", "Heartbeat"]:
+        put(
+            lab,
+            wait,
+            job,
+            {
+                **common,
+                "connector.class": f"org.apache.kafka.connect.mirror.Mirror{job}Connector",
+            },
+        )
+        print(job, "running")
+
+
+def zones(lab, course, check, wait):
+    model = runpy.run_path(str(course / "zone-failure-review.py"))
+    racks = model["BROKERS"]
+    lab.cluster("zone", list(racks), [101, 102, 103], racks)
+    cfg, admin, _ = lab.sites["zone"]
+    for name in ["ORIGINAL", "REVISED"]:
+        topic(lab, "zone", name, 3, [list(row) for row in model[name].replicas])
+    p = producer(lab, "zone")
+
+    def matched(down):
+        m = admin.list_topics(timeout=5)
+        for name in ["ORIGINAL", "REVISED"]:
+            if name not in m.topics:
+                return False
+            for part, row in enumerate(model[name].replicas):
+                info = m.topics[name].partitions[part]
+                if set(info.isrs) != set(row) - down or info.leader not in info.isrs:
+                    return False
+        return True
+
+    for voter, zone in enumerate("ABC", 101):
+        wait(lambda: matched(set()))
+        down = {i for i in racks if racks[i] == zone}
+        nodes = ["zone" + str(i) for i in [voter, *sorted(down)]]
+        for key in nodes:
+            lab.stop(key)
+        wait(lambda: matched(down))
+        for part in range(3):
+            check(submit(p, "REVISED", part, zone) == voter - 101, "write")
+        if zone == "A":
+            negative = Producer(
+                {
+                    **cfg,
+                    "acks": "all",
+                    "enable.idempotence": False,
+                    "retries": 0,
+                    "message.timeout.ms": 10000,
+                }
+            )
+            errors = []
+            negative.produce(
+                "ORIGINAL",
+                "hold",
+                partition=1,
+                on_delivery=lambda e, m: errors.append(e.code() if e else None),
+            )
+            check(
+                not negative.flush(15) and errors == [KafkaError.NOT_ENOUGH_REPLICAS],
+                errors,
+            )
+            print("073 original P1 rejected below minimum ISR")
+        for key in nodes:
+            lab.start(key)
+        wait(lambda: matched(set()))
+
+        def caught():
+            out = subprocess.check_output(
+                [
+                    "bash",
+                    "bin/kafka-metadata-quorum.sh",
+                    "--bootstrap-server",
+                    cfg["bootstrap.servers"],
+                    "describe",
+                    "--replication",
+                ],
+                cwd=lab.home,
+                text=True,
+                timeout=45,
+            )
+            return helpers["voters"](out)
+
+        wait(caught)
+        print(
+            "073",
+            zone,
+            "one voter and two brokers stopped, all revised writes acknowledged, ISR and quorum restored",
+        )
+    with closing(reader(lab, "zone")) as c:
+        for part in range(3):
+            c.assign([TP("REVISED", part, 0)])
+            check([m.value() for m in take(c, 3)] == [b"A", b"B", b"C"], "zone order")
+    print("073 reconciled nine writes")
+
+
+def game(lab, course, check, wait):
+    lab.cluster("game", [10, 11, 12], [10, 11, 12])
+    topic(lab, "game", "pause")
+    decision = runpy.run_path(str(course / "consumer-game-day.py"))["decision"]
+    p = producer(lab, "game")
+    with closing(reader(lab, "game", "drill")) as c:
+        c.subscribe(["pause"])
+
+        def joined():
+            check(c.poll(0.3) is None, "unexpected baseline record")
+            return bool(c.assignment())
+
+        # An explicit commit provides the starting position before subscription.
+        with closing(reader(lab, "game", "drill")) as init:
+            init.commit(offsets=[TP("pause", 0, 0)], asynchronous=False)
+        wait(joined)
+        assigned = c.assignment()
+        c.pause(assigned)
+        got = []
+        samples = []
+        start = time.monotonic()
+        try:
+            for t in range(1, 61):
+                time.sleep(max(0, start + t - time.monotonic()))
+                for n in [2 * t - 2, 2 * t - 1]:
+                    check(submit(p, "pause", 0, str(n)) == n, n)
+                if t <= 30:
+                    check(c.poll(0.01) is None, "pause leaked")
+                count = 2 * t - len(got)
+                action = decision(
+                    t,
+                    count,
+                    True,
+                    True,
+                    c.assignment() == assigned,
+                    len(
+                        lab.sites["game"][1]
+                        .list_topics(timeout=3)
+                        .topics["pause"]
+                        .partitions[0]
+                        .isrs
+                    )
+                    == 3,
+                )
+                check(action != "ABORT", t)
+                if t == 30:
+                    check(action == "RESUME", "resume")
+                    c.resume(assigned)
+                if t > 30:
+                    for _ in range(min(count, 5)):
+                        m = c.poll(2)
+                        check(m is not None and not m.error(), "delivery")
+                        got.append(int(m.value()))
+                    c.commit(message=m, asynchronous=False)
+                if t % 5 == 0:
+                    tp = TP("pause", 0)
+                    samples.append(
+                        c.get_watermark_offsets(tp, timeout=5)[1]
+                        - c.committed([tp], timeout=5)[0].offset
+                    )
+        finally:
+            c.resume(assigned)
+        check(
+            samples == [10, 20, 30, 40, 50, 60, 45, 30, 15, 0, 0, 0]
+            and got == list(range(120)),
+            samples,
+        )
+        print(
+            "077 live 5s gap samples",
+            samples,
+            "120 IDs reconciled, elapsed seconds",
+            round(time.monotonic() - start, 2),
+        )
+
+    case = runpy.run_path(str(course / "incident-closure.py"))
+    expected = case["EXPECTED"]
+    topic(lab, "game", "reports")
+    for event in expected[:-1] + ["e44"] + expected:
+        submit(p, "reports", 0, event)
+    with closing(reader(lab, "game")) as c:
+        c.assign([TP("reports", 0, 0)])
+        for verdict in [(1, 1, "HOLD"), (0, 0, "REVIEW")]:
+            ids = [m.value().decode() for m in take(c, 45)]
+            check(
+                case["review"](case["WINDOWS"], expected, ids, True, 13)[1:] == verdict,
+                verdict,
+            )
+    print(
+        "071 same count, duplicate and missing held, corrected 45 eligible for review"
+    )
