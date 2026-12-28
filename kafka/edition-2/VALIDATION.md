@@ -8,6 +8,17 @@ Edition 2 is the only maintained Kafka tutorial. The [migration table](MIGRATION
 
 The entries below describe the revisions tested at the time of each review.
 
+## Foundations runtime checks · December 28, 2026
+
+Chapters 001–010 were assessed against the teaching objectives at `a9a4e83`. The beginner exercises remain usable without a Kafka installation. The supplemental checks used one local KRaft controller and three separate Kafka 4.1.2 broker processes. All test records were synthetic.
+
+- **001–003.** Verified the two-partition placement after stopping broker 2, duplicate event IDs at distinct offsets, independent saved positions and replay.
+- **004–006.** Observed offset distance fall from three to zero, preserved out-of-version-order appends and resumed request r9 at position 77 before explicitly committing 78. The stated throughput, provider ledger and retention budget remain exercise assumptions.
+- **007–009.** Verified metadata discovery with an unreachable advertised endpoint, different records at the same offset on two partitions, a gap after an aborted transaction and five Java key assignments before and after adding a partition.
+- **010.** With three assigned replicas and minimum ISR two, a write with `acks=all` succeeded with two replicas in sync. With only one in sync the broker rejected the write. Reconciliation after recovery found exactly the three expected acknowledged values.
+
+The reproduction instructions and outputs are in `kafka/qa/foundations/` in the source repository. These results cover the stated scenarios. They do not certify real payment processing, measured production throughput, independent infrastructure failure domains or the full course.
+
 ## Combined build with PostgreSQL Chapter 000 · December 28, 2026
 
 Rebuilt the shared site from main at `bd9a6b3` and compared it with the same revision plus the Kafka integration from `ba568bb`. This refresh includes the new PostgreSQL fundamentals page and its navigation. Earlier comparisons used the previous PostgreSQL tree.

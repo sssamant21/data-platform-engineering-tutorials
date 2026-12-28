@@ -10,6 +10,10 @@ Edition 1 retired on December 28, 2026. Use the [migration table](edition-2/MIGR
 
 The [frozen course](https://github.com/sssamant21/data-platform-engineering-tutorials/tree/a006be2d09f38d74d5c96671f4ede480f5eeb4f6/kafka) preserves all 120 former chapters. Maintainers can retrieve the [test harness and fixtures](https://github.com/sssamant21/data-platform-engineering-tutorials/tree/a006be2d09f38d74d5c96671f4ede480f5eeb4f6/kafka/qa), [Kubernetes examples](https://github.com/sssamant21/data-platform-engineering-tutorials/tree/a006be2d09f38d74d5c96671f4ede480f5eeb4f6/kafka/kubernetes) and [workflow definitions](https://github.com/sssamant21/data-platform-engineering-tutorials/tree/a006be2d09f38d74d5c96671f4ede480f5eeb4f6/.github/workflows). Review dependencies, safety checks and acceptance criteria before reusing a lab. [Historical results](archive/README.md) apply only to the original exercises.
 
+## Runtime checks
+
+[Chapters 001–010 evidence and reproduction instructions](qa/foundations/README.md) cover the paper exercises, embedded examples and additional local Kafka scenarios. Students can still complete the first ten lessons without a broker.
+
 ## Maintainer checks
 
 Run these commands from the repository root with Python 3.13 and Bash.
