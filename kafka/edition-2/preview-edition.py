@@ -12,7 +12,6 @@ from bs4 import BeautifulSoup
 
 ROOT = Path(__file__).resolve().parent
 PORTAL = "https://sssamant21.github.io/data-platform-engineering-tutorials/"
-LEGACY = "https://github.com/sssamant21/data-platform-engineering-tutorials/blob/main/kafka/README.md"
 
 
 def stage(base):
@@ -42,7 +41,7 @@ def stage(base):
         if src.suffix == ".md":
             # Python-Markdown treats details contents as raw HTML by default.
             body = src.read_text(encoding="utf-8").replace("<details>", '<details markdown="1">')
-            dest.write_text(body.replace("](../README.md)", "](" + LEGACY + ")"), encoding="utf-8")
+            dest.write_text(body, encoding="utf-8")
         else:
             dest.write_bytes(src.read_bytes())
     cfg = dict(site_name="Kafka Edition 2 · Draft", site_url=PORTAL + "kafka/",

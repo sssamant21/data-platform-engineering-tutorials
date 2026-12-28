@@ -11,16 +11,15 @@ CHAPTER = re.compile(r"^(\d{3})-[^/]+\.md$")
 FIELDS = ["chapter", "path", "title", "markdown_present", "static_qa",
           "runtime_qa", "certification", "evidence", "notes"]
 
-def inventory(edition="edition-1"):
+def inventory():
     chapters = {}
-    for path in ROOT.rglob("*.md"):
-        parts = path.relative_to(ROOT).parts
-        if "qa" in parts or (parts[0] == "edition-2") != (edition == "edition-2"):
-            continue
+    for path in (ROOT / "edition-2").glob("*.md"):
         match = CHAPTER.match(path.name)
         if not match:
             continue
         number = int(match.group(1))
+        if not 1 <= number <= 120:
+            raise ValueError(f"Unexpected chapter {path}")
         if number in chapters:
             raise ValueError(f"Duplicate chapter {number:03}: {path} and {chapters[number]}")
         chapters[number] = path
@@ -50,20 +49,15 @@ def main():
     parser.add_argument("--output-dir", default=str(ROOT / "qa" / "evidence"))
     args = parser.parse_args()
     dest = Path(args.output_dir)
-    legacy = write_inventory(dest, "edition-1")
-    second = write_inventory(dest / "edition-2", "edition-2")
-    return max(legacy, second)
-
-
-def write_inventory(dest, edition):
-    rows = inventory(edition)
+    dest = dest / "edition-2"
+    rows = inventory()
     dest.mkdir(parents=True, exist_ok=True)
     with (dest / "chapter-certification.csv").open("w", encoding="utf-8", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=FIELDS)
         writer.writeheader()
         writer.writerows(rows)
     summary = {
-        "scope": f"Kafka {edition} chapters 001-120",
+        "scope": "Kafka edition-2 chapters 001-120",
         "expected_chapters": 120,
         "markdown_present": sum(r["markdown_present"] == "YES" for r in rows),
         "markdown_missing": [r["chapter"] for r in rows if r["markdown_present"] == "NO"],

@@ -2,7 +2,7 @@
 """Non-executing Kafka curriculum fenced-block inventory and static validation.
 
 No commands are executed. YAML requires PyYAML; without it YAML blocks are SKIPPED.
-Usage: python kafka/qa/validate_code_blocks.py --root kafka --output kafka/qa/evidence/code-block-audit.json
+Usage: python kafka/qa/validate_code_blocks.py --root kafka/edition-2 --output kafka/qa/evidence/code-block-audit.json
 Exit: 0 no syntax failures, 1 syntax failures, 2 setup/input error.
 """
 from __future__ import annotations
@@ -143,7 +143,7 @@ def validate(root: Path) -> dict:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--root", type=Path, default=Path("kafka"))
+    parser.add_argument("--root", type=Path, default=Path("kafka/edition-2"))
     parser.add_argument("--output", type=Path, default=Path("kafka/qa/evidence/code-block-audit.json"))
     args = parser.parse_args()
     try:
