@@ -26,6 +26,7 @@ WHERE member.rolname IN ('c014_owner','c014_reader','c014_single','c014_blue','c
  OR grantor.rolname IN ('c014_owner','c014_reader','c014_single','c014_blue','c014_green')
 ORDER BY member,granted_role,grantor LIMIT 50;
 SELECT pid,datname,usename,application_name,client_addr,backend_start,
+       extract(epoch FROM backend_start)::text AS backend_start_epoch,
        state,xact_start,backend_type,count(*) OVER () AS matching_sessions
 FROM pg_stat_activity
 WHERE usename IN ('c014_single','c014_blue','c014_green')

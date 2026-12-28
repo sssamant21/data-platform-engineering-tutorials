@@ -72,6 +72,8 @@ psql -X -w -v ON_ERROR_STOP=1 -d 'service=ch058_pool' -c 'SELECT pg_backend_pid(
 
 While B waits, inspect SHOW POOLS and SHOW CLIENTS for ch058_tx and ch058_app. Expect one linked server, one waiting client and no idle server. The direct monitor should see A idle in transaction without B as a PostgreSQL lock waiter. Require PgBouncer's query_wait_timeout disconnect reason near five seconds. If authentication, TLS, connection establishment or client admission fails, the intended timeout remains unverified.
 
+An upstream certificate failure can also leave a request waiting until query_wait_timeout. Check the pooler log for TLS or login errors over the same interval. Count this as a saturation test only when the intended holder occupied a healthy slot and the waiting request lacked an assignment.
+
 Roll back and close A promptly. A vanishing queue can simply mean B disconnected. Open fresh clients for recovery verification.
 
 ## 6. Verify recovery

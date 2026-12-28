@@ -30,8 +30,11 @@ GRANT INSERT(run_id,request_id,payload) ON ch060.requests TO ch060_app;
 DO $check$
 BEGIN
  IF has_schema_privilege('ch060_app','ch060','CREATE')
- OR has_table_privilege('ch060_app','ch060.requests','DELETE,TRUNCATE,TRIGGER')
- OR has_any_column_privilege('ch060_app','ch060.requests','UPDATE')
+ OR has_table_privilege('ch060_app','ch060.requests','DELETE,TRUNCATE,TRIGGER,MAINTAIN')
+ OR has_any_column_privilege('ch060_app','ch060.requests','UPDATE,REFERENCES')
+ OR has_schema_privilege('ch060_app','ch060','USAGE WITH GRANT OPTION')
+ OR has_any_column_privilege('ch060_app','ch060.requests',
+                             'SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION')
  OR has_column_privilege('ch060_app','ch060.requests','inserted_at','INSERT') THEN
    RAISE EXCEPTION 'Unexpected application privileges';
  END IF;

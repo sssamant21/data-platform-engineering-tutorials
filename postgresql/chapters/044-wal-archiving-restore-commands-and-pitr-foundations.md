@@ -94,8 +94,9 @@ Promotion creates a new timeline. A timeline history file records ancestry; the 
 
 ```sql
 -- Primary only
-SELECT pg_current_wal_lsn() AS current_lsn,
-       pg_walfile_name(pg_current_wal_lsn()) AS segment_for_lsn;
+WITH sample AS MATERIALIZED (SELECT pg_current_wal_lsn() AS pos)
+SELECT pos AS current_lsn, pg_walfile_name(pos) AS segment_for_lsn
+FROM sample;
 
 SELECT archived_count,failed_count,last_archived_time,last_failed_time
 FROM pg_stat_archiver;
@@ -103,6 +104,8 @@ FROM pg_stat_archiver;
 SELECT slot_name,active,restart_lsn
 FROM pg_replication_slots;
 ```
+
+Sample the write position once so the reported filename and LSN refer to the same observation. At an exact segment boundary in PostgreSQL 18, pg_walfile_name identifies the segment beginning there. To locate the **last byte of a completed restore-point record**, the lab passes the record’s end LSN minus one byte to pg_walfile_name. Retain the original LSN for the recovery comparison. With 16 MiB segments, 0/2000000 starts segment 2 and 0/1FFFFFF is the final byte of segment 1.
 
 Compare archive inventory with the required range. Archiving can complete out of order, so last_archived_wal cannot certify all earlier segments. A WAL switch requests completion of a segment and does not confirm delivery. Counters may reset, and archive statistics can lag actual work. Monitor WAL directory free space, failed archive attempts, archive delivery latency, replication slot retention, backup age and last successful isolated PITR test.
 
@@ -142,6 +145,7 @@ For a single-table accidental deletion, restoring a separate cluster and reconci
 - [WAL archiving settings](https://www.postgresql.org/docs/18/runtime-config-wal.html)
 - [Recovery target settings](https://www.postgresql.org/docs/18/runtime-config-wal.html#RUNTIME-CONFIG-WAL-RECOVERY-TARGET)
 - [Backup and replay control functions](https://www.postgresql.org/docs/18/functions-admin.html)
+- [PostgreSQL 18 WAL filename implementation](https://raw.githubusercontent.com/postgres/postgres/REL_18_STABLE/src/backend/access/transam/xlogfuncs.c)
 - [Archiver statistics](https://www.postgresql.org/docs/18/monitoring-stats.html)
 - [pg_basebackup](https://www.postgresql.org/docs/18/app-pgbasebackup.html)
 

@@ -56,6 +56,6 @@ Complete [100 evidence report](../labs/acceptance/100-final-capstone-evidence-re
 
 Stop synthetic traffic, restore disposable test resources, verify backup/replication protection, archive evidence in approved storage and schedule ongoing reliability drills.
 
-**Earlier local verification** — The previous PostgreSQL 18.7 preflight succeeded on the source, at paused recovery and after recovery. Insufficient monitoring privileges stopped collection. A single-host physical backup, manifest verification, archived WAL restore and marker checks passed. Retest the revised login checks, endpoint identity and WAL timestamps at all three stages. Application, HA, regional and independent acceptance exercises remain pending.
+**Local verification on PostgreSQL 18.7** — The revised preflight completed on the source, streaming standby, paused restore and isolated recovered instance. A superuser, a login without monitoring privileges and a session using SET ROLE each failed without a completion marker. The [test record](../REVIEW-091-100.md) covers one host. Service exercises and independent operational acceptance remain pending.
 
 [Return to Chapter 100](../chapters/100-postgresql-end-to-end-production-reliability-and-recovery-final-capstone.md) · [Course index](../README.md)

@@ -1,6 +1,6 @@
 # Chapter 078 — PostgreSQL Row-Level Security, Data Protection and Audit Controls
 
-**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** Authored; runtime validation pending
+**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** [Partial PostgreSQL 18.7 evidence](../REVIEW-071-080.md)
 
 ## 1. Mission
 
@@ -36,6 +36,8 @@ SQL privileges determine which operations and columns a role can use. RLS then r
 - Table owners normally bypass RLS unless `FORCE ROW LEVEL SECURITY` is enabled. Superusers and roles with `BYPASSRLS` bypass it regardless; do not use these as application accounts.
 - Referential integrity checks, including primary key, unique and foreign key checks, bypass RLS to preserve database integrity; do not treat RLS as a complete inference-proof isolation boundary.
 - `TRUNCATE` and `REFERENCES` are not controlled by row security; deny these privileges to tenant accounts. Check REFERENCES at column level as well. A foreign key constraint can reveal whether a value exists outside the visible rows.
+
+The tenant fixture also excludes TRIGGER, MAINTAIN and permission to grant its DML rights to others. Test those grants explicitly. A successful two-tenant row test alone cannot detect excess maintenance rights.
 
 ### What a denial looks like
 
@@ -147,7 +149,7 @@ Use [Chapter 078 lab](../labs/078-postgresql-row-level-security-data-protection-
 
 Run [tenant session checks](../labs/sql/078-tenant-tests.sql) under each login.
 
-**PASS requires:** isolated tenant reads/writes, denied cross-tenant INSERT/UPDATE/DELETE, owner and BYPASSRLS behavior documented, sensitive-column controls verified, audit events delivered and evidence redacted. Runtime validation pending.
+**PASS requires:** isolated tenant reads/writes, denied cross-tenant INSERT/UPDATE/DELETE, owner and BYPASSRLS behavior documented, sensitive-column controls verified, audit events delivered and evidence redacted. Full acceptance remains pending.
 
 ## References
 
@@ -168,5 +170,6 @@ Run [tenant session checks](../labs/sql/078-tenant-tests.sql) under each login.
 
 - [PostgreSQL 18 · pg_namespace](https://www.postgresql.org/docs/18/catalog-pg-namespace.html)
 - [PostgreSQL 18 · pg_policies](https://www.postgresql.org/docs/18/view-pg-policies.html)
+- [PostgreSQL 18 · `current_setting`](https://www.postgresql.org/docs/18/functions-admin.html#FUNCTIONS-ADMIN-SET-TABLE)
 
 [Previous · 077](077-postgresql-authentication-pg-hba-conf-tls-and-connection-security.md) · [Course index](../README.md) · [Lab 078](../labs/078-postgresql-row-level-security-data-protection-and-audit-controls-lab.md) · [Next · 079 — PostgreSQL Encryption, Secrets Management and Security Hardening](079-postgresql-encryption-secrets-management-and-security-hardening.md)

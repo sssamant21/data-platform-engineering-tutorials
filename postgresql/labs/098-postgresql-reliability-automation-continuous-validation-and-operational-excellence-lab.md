@@ -25,9 +25,11 @@ if ($LASTEXITCODE -ne 0) { throw "Collection failed. Health UNKNOWN." }
 
 Credentials must be supplied through approved secret handling. Review output and exit status; this script collects evidence and does not change PostgreSQL state.
 
-Confirm the COLLECTED path is unique and the report starts with PG098_BEGIN and ends with PG098_COMPLETE. Check the reported database, login, server start and role against the approved inventory. Repeat and verify the first file is unchanged. A complete report for an unexpected target is unusable.
+Confirm the COLLECTED path is unique and the report starts with PG098_BEGIN and ends with PG098_COMPLETE. Check the reported server address and port, database, login, server start and role against the approved inventory. A Unix socket connection returns null for the server address and port. Treat the endpoint as restricted evidence. For manual SQL only, if has_read_all_stats is false, other sessions may be hidden from the activity breakdown. Mark cross-session coverage unverified and seek an authorized observation before drawing conclusions. A true flag alone cannot establish complete monitoring coverage. Repeat and verify the first file is unchanged. A complete report for an unexpected target is unusable.
 
 ## 4. Failure injection
+
+The runner sets require_activity_stats=on. In a disposable lab, repeat with a restricted login that lacks effective pg_read_all_stats. Manual SQL should show has_read_all_stats as false. The runner must fail without adding a report. Repeat with the approved collector. Escalate missing access for review instead of expanding privileges solely to pass the exercise.
 
 In a disposable environment only, test missing `psql`, invalid SQL path, unreachable host and expired/invalid monitoring credentials. Each must return nonzero and must not be treated as a healthy result.
 
@@ -46,7 +48,7 @@ PowerShell 7.4.19 and PostgreSQL server and client 18.7 ran against a disposable
 | Empty and incomplete output from a simulated client returning zero | 2 | Collection failed |
 | Unwritable destination | 1 | Output failed |
 
-All 14 negative cases exited nonzero without adding a finished report. The SQL failure used restricted access to pg_stat_wal in the disposable instance. No production permissions were changed. Windows behavior, forced process deadline expiry, live alert routing, scheduler operation and HA/DR exercises remain unverified.
+All 14 negative cases exited nonzero without adding a finished report. The SQL failure used restricted access to pg_stat_wal in the disposable instance. No production permissions were changed. A separate Linux test used a simulated psql process that read the entire SQL script and then slept for 90 seconds. The runner returned exit 1 after 60.8 seconds with health UNKNOWN, stopped the child and left the private report directory empty. This tests the wait after SQL input. Windows behavior, the overall scheduler deadline, live alert routing and HA/DR exercises remain unverified.
 
 ## 5. Scheduling and governance
 

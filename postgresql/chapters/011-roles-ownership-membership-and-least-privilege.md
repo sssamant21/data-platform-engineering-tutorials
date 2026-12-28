@@ -109,6 +109,8 @@ ALTER DEFAULT PRIVILEGES FOR ROLE c011_owner IN SCHEMA c011_data
   GRANT USAGE ON SEQUENCES TO c011_writer;
 ~~~
 
+A successful insert followed by `ROLLBACK` removes the test row but can still advance the sequence backing `bigserial`. Use a disposable fixture for this check. Verify access with a new table created by the intended owner and a fresh runtime login. A gap in generated IDs cannot tell you whether a transaction committed. See [PostgreSQL 18 sequence functions](https://www.postgresql.org/docs/18/functions-sequence.html).
+
 If a deployment creates a table as a different role permitted to create objects, that creator's defaults apply. In this lab c011_deploy must SET ROLE to create objects; the drift demonstration deliberately uses lab_admin as the wrong creator. Changing ownership afterward does not replay c011_owner's default grants. Repair existing ACLs explicitly, then correct the creation process.
 
 Schema-specific default grants add to global defaults; a schema-specific revoke cannot undo a globally granted default. Audit pg_default_acl with the creator and schema scope. The lab establishes defaults before creating fixtures and tests a second table created through the migration login.

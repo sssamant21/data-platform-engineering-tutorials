@@ -1,6 +1,6 @@
 # Chapter 078 — Row-Level Security, Data Protection and Audit Controls Lab
 
-**PostgreSQL 18 · Disposable cluster only · Runtime pending**
+**PostgreSQL 18 · Disposable cluster only · [Partial PostgreSQL 18.7 evidence](../REVIEW-071-080.md)**
 
 ## 1. Prepare the environment
 
@@ -19,7 +19,7 @@ psql -X "service=lab078_admin" -v expected_id="${LAB_ID:?}" -v confirm=disposabl
 psql -X "service=lab078_admin" -f labs/sql/078-rls-and-audit-inspect.sql
 ~~~
 
-The fixture refuses existing names and commits setup only after checking the NOLOGIN owner under SET LOCAL ROLE. Before FORCE expect two visible rows with RLS inactive for the owner. After FORCE expect zero with RLS active. The administrator can still verify one seed per tenant. Neither tenant may own the table, inherit the owner, bypass RLS or switch into the other tenant. Require both broad_rights and can_reference to be false for each tenant. Inspect memberships as in [Chapter 076](076-postgresql-security-architecture-roles-and-privileges-lab.md). Confirm all four policies, both enforcement flags and the effective column grants.
+The fixture refuses existing names and commits setup only after checking the NOLOGIN owner under SET LOCAL ROLE. Before FORCE expect two visible rows with RLS inactive for the owner. After FORCE expect zero with RLS active. The administrator can still verify one seed per tenant. Neither tenant may own the table, inherit the owner, bypass RLS or switch into the other tenant. Require broad_rights, can_reference and secret_access to be false and permitted_read to be true for each tenant. Inspect memberships as in [Chapter 076](076-postgresql-security-architecture-roles-and-privileges-lab.md). Confirm all four policies, both enforcement flags and the effective column grants.
 
 Use temporary credentials or certificate mappings as described in [Chapter 077](077-postgresql-authentication-pg-hba-conf-tls-and-connection-security-lab.md). The fixture stores no passwords.
 
@@ -35,6 +35,8 @@ do
     -v expected_port="${LAB_PORT:?}" -f labs/sql/078-tenant-tests.sql
 done
 ~~~
+
+Check the identity column grants separately. Both tenants may read id but must lack INSERT and UPDATE on that column. A successful insert using a generated identity does not establish that these grants are absent.
 
 Require each login's completion message and zero exit. The script checks one correct seed, inserts a unique own-row probe, updates and deletes it once each, and requires zero rows affected for UPDATE and DELETE targeting the other tenant. Cross-tenant INSERT, reassignment of a visible row and the private column query must each yield 42501. The column query uses LIMIT 0 to avoid returning values even if grants drift. Check the error reasons too. The first two should identify a row security violation and the third a permission denial. An unrelated error is a failed test.
 

@@ -35,6 +35,14 @@ def evidence():
 
 
 class Pruning(unittest.TestCase):
+    def test_wrong_leaf_counts_with_correct_total(self):
+        data = plan("tenant")
+        leaves = data[0]["Plan"]["Plans"]
+        leaves[0]["Actual Rows"] -= 1
+        leaves[1]["Actual Rows"] += 1
+        with self.assertRaises(ValueError):
+            M["plan"]("tenant", json.dumps(data))
+
     def test_counts(self):
         start=datetime(2026,1,1,tzinfo=timezone.utc)
         counts=Counter()

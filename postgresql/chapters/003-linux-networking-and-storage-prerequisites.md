@@ -131,7 +131,7 @@ ss -ltn
 ss -lx
 ~~~
 
-TCP listeners and Unix sockets are different paths. Match the expected address and port. Process identity details can require additional privileges.
+TCP listeners and Unix sockets are different paths. Match the expected address and port. Process identity details can require additional privileges. Check stderr even on exit 0. A netlink permission warning can leave the socket list incomplete. Confirm listeners from the authorized host namespace before concluding a port is free.
 
 PostgreSQL listen_addresses controls the addresses on which the server accepts TCP connection attempts; pg_hba.conf controls client authentication according to connection type, database, user and address. A listening socket is not evidence that a role can authenticate or that the application can execute its workload. Firewalls, cloud rules and Kubernetes policies are separate layers. Do not widen listeners or set trust authentication as a diagnostic shortcut.
 
@@ -156,19 +156,20 @@ ORDER BY spcname;
 
 Confirm the server path and namespace before inspecting it. PostgreSQL configuration may live outside the data directory.
 
-On a self-managed lab host:
+Use a dedicated Bash shell on a self-managed lab host. Compare the reported mount target and source with the expected volume **before declaring storage ready**. A missing data mount can leave an ordinary directory on the root filesystem, so a successful `findmnt -T` can report the wrong backing device. Inspect mount options privately when needed and redact sensitive values.
 
 ~~~bash
 PG_LAB_DATA_PATH='/actual/server/data/path'
 # Resolve on the database host/in the database mount namespace.
 if PG_LAB_DATA_PATH=$(realpath -e -- "$PG_LAB_DATA_PATH") &&
    [ -d "$PG_LAB_DATA_PATH" ]; then
-  findmnt -T "$PG_LAB_DATA_PATH" -o TARGET,SOURCE,FSTYPE,OPTIONS
-  df -hT -- "$PG_LAB_DATA_PATH"
-  df -i -- "$PG_LAB_DATA_PATH"
-  ls -ld -- "$PG_LAB_DATA_PATH"
+  findmnt -T "$PG_LAB_DATA_PATH" -o TARGET,SOURCE,FSTYPE || exit $?
+  df -hT -- "$PG_LAB_DATA_PATH" || exit $?
+  df -i -- "$PG_LAB_DATA_PATH" || exit $?
+  ls -ld -- "$PG_LAB_DATA_PATH" || exit $?
 else
   printf '%s\n' 'Data path missing or inaccessible; stop and escalate.' >&2
+  exit 1
 fi
 ~~~
 
@@ -255,12 +256,20 @@ Complete the [readiness lab](../labs/003-linux-network-storage-readiness-lab.md)
 - [PostgreSQL 18 activity and TLS statistics](https://www.postgresql.org/docs/18/monitoring-stats.html)
 - [PostgreSQL 18 tablespace and system information functions](https://www.postgresql.org/docs/18/functions-info.html)
 - [systemd resource controls](https://www.freedesktop.org/software/systemd/man/latest/systemd.resource-control.html)
-- [Linux ss manual](https://man7.org/linux/man-pages/man8/ss.8.html)
-- [Linux findmnt manual](https://man7.org/linux/man-pages/man8/findmnt.8.html)
+- [Linux ss manual](https://manpages.debian.org/trixie/iproute2/ss.8.en.html)
+- [Linux findmnt manual](https://manpages.debian.org/trixie/util-linux/findmnt.8.en.html)
 
 ### Additional primary sources
 
 - [PostgreSQL 18 · pg_is_in_recovery](https://www.postgresql.org/docs/18/functions-admin.html)
 - [PostgreSQL 18 · pg_default, pg_global](https://www.postgresql.org/docs/18/storage-file-layout.html)
+- [PostgreSQL 18 · `config_file`, `data_directory`](https://www.postgresql.org/docs/18/runtime-config-file-locations.html#GUC-CONFIG-FILE)
+- [PostgreSQL 18 · `lock_timeout`, `statement_timeout`](https://www.postgresql.org/docs/18/runtime-config-client.html#GUC-LOCK-TIMEOUT)
+- [PostgreSQL 18 · `ON_ERROR_STOP`](https://www.postgresql.org/docs/18/app-psql.html)
+- [vmstat sampling](https://manpages.debian.org/trixie/procps/vmstat.8.en.html)
+- [iostat sampling and device statistics](https://manpages.debian.org/trixie/sysstat/iostat.1.en.html)
+- [free and available memory](https://manpages.debian.org/trixie/procps/free.1.en.html)
+- [Host resolution through NSS](https://manpages.debian.org/trixie/manpages/getent.1.en.html)
+- [nproc and available processing units](https://manpages.debian.org/trixie/coreutils/nproc.1.en.html)
 
 [Previous · 002](002-architecture-processes-memory-storage-and-wal.md) · [Course index](../README.md) · [Lab 003](../labs/003-linux-network-storage-readiness-lab.md) · [Next · 004 — Build a Reproducible PostgreSQL Operations Lab](004-build-a-reproducible-postgresql-operations-lab.md)

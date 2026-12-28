@@ -96,14 +96,14 @@ Confirm UTC, fixed endpoint 127.0.0.1:9187 and ops_lab. Compare each instant pan
 
 ## 5. Fault: exporter unavailable while PostgreSQL remains accessible
 
-In E press Ctrl+C to stop only the exporter. In O:
+In E press Ctrl+C to stop only the exporter. In Prometheus, wait for `up=0` on the lab target and **PgExporterScrapeFailed pending** with healthy evaluations. Then run in O:
 
 ~~~bash
 python3 postgresql/scripts/025-monitoring-lab.py probe
 python3 postgresql/scripts/025-monitoring-lab.py snapshot exporter-pending
 ~~~
 
-Wait until Prometheus actually observes up=0, then capture the pending state (the exact hold starts at the first true evaluation). If the timing was missed, label it honestly and, after recovery, repeat a separately documented fault if needed. After sustained failure for one minute and evaluation alignment:
+The hold starts at the first true evaluation. The four named pending and firing snapshots check the fault signals and active rule state before creating a file. If they disagree, inspect the target and rules. A refused capture leaves that filename available. If the timing was missed, label it honestly and, after recovery, repeat a separately documented fault if needed. After sustained failure for one minute and evaluation alignment:
 
 ~~~bash
 python3 postgresql/scripts/025-monitoring-lab.py snapshot exporter-firing
@@ -135,7 +135,7 @@ python3 postgresql/scripts/025-monitoring-lab.py exporter invalid
 
 The launcher verifies the real observer can connect and c025_missing_role does not exist. It changes only the exporter's DSN user. No PostgreSQL role, password, HBA, service or database state is modified. If the exporter exits or HTTP fails, that is an exporter failure, not successful injection of the intended authentication case.
 
-In O after up=1 and pg_up=0 are actually observed:
+In O after up=1, pg_up=0 and **PgDatabaseProbeFailed pending** are actually observed:
 
 ~~~bash
 python3 postgresql/scripts/025-monitoring-lab.py probe

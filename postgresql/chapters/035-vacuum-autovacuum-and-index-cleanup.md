@@ -13,7 +13,7 @@ VACUUM can be prevented from removing still-visible-to-old-snapshots row version
 ## 2. Read-only triage
 
 ```sql
-SELECT now() AS sampled_at, datname, age(datfrozenxid) AS xid_age,
+SELECT clock_timestamp() AS sampled_at, datname, age(datfrozenxid) AS xid_age,
        mxid_age(datminmxid) AS multixact_age
 FROM pg_database ORDER BY age(datfrozenxid) DESC;
 
@@ -67,7 +67,7 @@ WHERE name IN ('track_counts', 'autovacuum', 'autovacuum_worker_slots',
 'vacuum_failsafe_age','vacuum_multixact_failsafe_age')
 ORDER BY name;
 
-SELECT c.oid::regclass, c.reltuples, c.relpages, c.relallfrozen, c.reloptions,
+SELECT c.oid AS table_oid, c.oid::regclass AS target, c.reltuples, c.relpages, c.relallfrozen, c.reloptions,
        s.n_dead_tup, s.n_ins_since_vacuum, s.n_mod_since_analyze
 FROM pg_class c JOIN pg_stat_user_tables s ON s.relid=c.oid
 WHERE c.oid='app.orders'::regclass;
@@ -91,10 +91,10 @@ These are illustrative, **not universal recommendations**. Model actual update/d
 
 AUTO lets VACUUM skip index vacuuming when little would be gained. ON requests conservative cleanup whenever dead tuples exist. OFF skips index vacuuming and can leave dead references and heap line pointers for future work. Repeatedly skipping cleanup can increase maintenance debt. **The wraparound failsafe skips index vacuuming even with ON** so it can prioritize freezing. Leave AUTO in place for routine work unless measurements justify a change.
 
-Plain VACUUM can truncate completely empty pages at the end of a heap. That step needs ACCESS EXCLUSIVE. The lab uses TRUNCATE FALSE to avoid this lock and isolate reusable-space behavior. Run VACUUM outside a transaction block.
+Plain VACUUM can truncate completely empty pages at the end of a heap. That step needs ACCESS EXCLUSIVE. The example and lab use TRUNCATE FALSE to avoid the truncation lock and isolate reusable-space behavior. Run VACUUM outside a transaction block.
 
 ```sql
-VACUUM (VERBOSE, ANALYZE, INDEX_CLEANUP AUTO) app.orders;
+VACUUM (VERBOSE, ANALYZE, INDEX_CLEANUP AUTO, TRUNCATE FALSE) app.orders;
 ```
 
 Reserve `VACUUM (DISABLE_PAGE_SKIPPING)` for suspected visibility-map corruption after investigation. `VACUUM FULL` rewrites the table and requires a separately approved outage/lock and storage budget. For index-specific rebuild decisions see Chapters 033–034.
@@ -150,6 +150,7 @@ ORDER BY age(c.relfrozenxid) DESC LIMIT 30;
 - [Routine vacuuming](https://www.postgresql.org/docs/18/routine-vacuuming.html)
 - [VACUUM](https://www.postgresql.org/docs/18/sql-vacuum.html)
 - [Progress reporting](https://www.postgresql.org/docs/18/progress-reporting.html)
+- [Observation clock](https://www.postgresql.org/docs/18/functions-datetime.html#FUNCTIONS-DATETIME-TABLE)
 - [Monitoring statistics](https://www.postgresql.org/docs/18/monitoring-stats.html)
 - [Storage HOT](https://www.postgresql.org/docs/18/storage-hot.html)
 
@@ -162,5 +163,6 @@ ORDER BY age(c.relfrozenxid) DESC LIMIT 30;
 
 - [PostgreSQL 18 · pg_namespace](https://www.postgresql.org/docs/18/catalog-pg-namespace.html)
 - [PostgreSQL 18 · pg_settings](https://www.postgresql.org/docs/18/view-pg-settings.html)
+- [PostgreSQL 18 · `current_database`](https://www.postgresql.org/docs/18/functions-info.html#FUNCTIONS-INFO-SESSION-TABLE)
 
 [Previous · 034](034-index-bloat-usage-and-lifecycle-decisions.md) · [Course index](../README.md) · [Lab 035](../labs/035-vacuum-autovacuum-and-index-cleanup-lab.md) · [Next · 036 — Autovacuum Tuning, Freeze and Wraparound Incident Response](036-autovacuum-tuning-freeze-and-wraparound-incident-response.md)

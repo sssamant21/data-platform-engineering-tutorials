@@ -98,3 +98,20 @@ class Archive(unittest.TestCase):
             self.assertRaises(OSError,self.send)
         self.send()
         self.assertEqual(self.dest.read_bytes(),b"synthetic")
+
+
+class FlushBoundary(unittest.TestCase):
+    """Keep both lab expressions consistent with the PG18 boundary probe."""
+
+    def test_flush_file_uses_last_covered_byte(self):
+        sql = Path(__file__).resolve().parents[1] / "labs/sql"
+        for script, sample, alias in (
+            ("064-markers.sql", "first_flush", "first_segment"),
+            ("064-markers.sql", "second_flush", "second_segment"),
+            ("066-incident.sql", "final_flush", "final_segment"),
+        ):
+            with self.subTest(sample=sample):
+                text = " ".join((sql/script).read_text().split())
+                self.assertIn(f"pg_current_wal_flush_lsn() AS {sample}", text)
+                self.assertIn(
+                    f"pg_walfile_name(:'{sample}'::pg_lsn - 1::numeric) AS {alias}", text)

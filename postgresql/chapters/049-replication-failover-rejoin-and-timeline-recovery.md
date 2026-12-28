@@ -41,13 +41,13 @@ Use the [primary](../labs/sql/049-primary.sql) and [standby](../labs/sql/049-sta
 
 ```sql
 SELECT pg_is_in_recovery() AS in_recovery,
-       pg_get_wal_replay_pause_state() AS pause_state,
+       CASE WHEN pg_is_in_recovery() THEN pg_get_wal_replay_pause_state() END AS pause_state,
        pg_last_wal_receive_lsn() AS stream_flush_lsn,
        pg_last_wal_replay_lsn() AS replay_lsn,
        pg_last_xact_replay_timestamp() AS last_replayed_xact_time;
 ```
 
-Use this query on a standby. The timestamp reflects a commit or abort record generated on the primary and can look stale during inactivity. The receive position covers streaming only. Archive replay can progress independently. A missing receiver after a primary outage is expected in some cases. Use logs, available WAL, replay movement and committed markers together. Resolve intentional delay or a recovery pause with the recovery owner before any decision.
+Use this query on a standby. The pause function requires recovery. If the role changes during sampling, discard the observation and recheck the endpoint. A NULL pause state outside recovery cannot establish a healthy standby. The timestamp reflects a commit or abort record generated on the primary and can look stale during inactivity. The receive position covers streaming only. Archive replay can progress independently. After promotion, receive and replay positions can retain their final values from recovery. They do not track new writes on the promoted server. Switch to the primary-side query after verifying its role. A missing receiver after a primary outage is expected in some cases. Use logs, available WAL, replay movement and committed markers together. Resolve intentional delay or a recovery pause with the recovery owner before any decision.
 
 **Candidate example.** A drained writer records 0/5000000. On that same history B has flushed 0/5000000 but replayed 0/4C00000, a 4 MiB replay gap. C has replayed everything it received through 0/4E00000 but still lacks 2 MiB relative to the reference. Neither is ready for the planned switch. Check B again after replay and verify the marker. These byte differences do not measure seconds or lost orders.
 
@@ -74,6 +74,8 @@ Use this query on a standby. The timestamp reflects a commit or abort record gen
 | Safety | Confirm clean shutdown, fencing, protected target backup, correct paths and permissions, and separate recovery configuration |
 
 The option `--restore-target-wal` can invoke A’s configured restore_command to retrieve missing target WAL. Review the command, credentials and archive namespace first. It does not supply the later source-side replay chain. The [lab dry run](../labs/049-replication-failover-rejoin-and-timeline-recovery-lab.md) uses `--no-ensure-shutdown` to refuse an unclean target. By default pg_rewind can invoke single-user crash recovery. Preserve evidence before any such recovery.
+
+A successful dry run can report that no rewind is required. Record that outcome separately from an actual rewind that copies changed blocks. In either case, prove the rejoined node is following B with a fresh committed marker.
 
 If the prerequisites are uncertain, rebuild from a verified backup of B. If a real rewind fails partway, quarantine the target and plan a fresh copy. Starting partially rewritten files can jeopardize recovery.
 

@@ -8,7 +8,7 @@ Choose between range, list and hash declarative partitioning; explain partition 
 
 ## 2. Architecture
 
-A partitioned parent defines the logical table. Child partitions hold actual rows; routing uses partition bounds. The parent does not store ordinary heap rows. PostgreSQL supports RANGE (time windows), LIST (categories/regions), and HASH (hash remainder of a key). RANGE and LIST can have a DEFAULT partition that receives unmatched values. HASH has no DEFAULT partition.
+A partitioned parent defines the logical table. Storage-bearing leaf partitions hold actual rows; routing uses partition bounds. The parent does not store ordinary heap rows. PostgreSQL supports RANGE (time windows), LIST (categories/regions), and HASH (hash remainder of a key). RANGE and LIST can have a DEFAULT partition that receives unmatched values. HASH has no DEFAULT partition.
 
 ```text
 events (partitioned parent, RANGE(event_time))
@@ -99,8 +99,10 @@ Pre-create future partitions before ingest; detect missing partitions and unexpe
 |---|---|
 | CREATE TABLE ... PARTITION OF | Takes ACCESS EXCLUSIVE on the parent. Pre-create outside peak traffic. |
 | ATTACH PARTITION | Takes SHARE UPDATE EXCLUSIVE on the parent and ACCESS EXCLUSIVE on the candidate and any default partition. Validated matching CHECK constraints can avoid validation scans. |
-| Ordinary DETACH PARTITION | Takes ACCESS EXCLUSIVE on the parent. A detached leaf retains its data as a separate table. |
+| Ordinary DETACH PARTITION | Takes ACCESS EXCLUSIVE on the parent. A detached leaf retains its data as a separate table. Its indexes detach from the parent indexes, and PostgreSQL removes trigger clones inherited from the parent. Review direct writes to that table before allowing them. |
 | DETACH PARTITION ... CONCURRENTLY | Uses two transactions with reduced parent locking. The final step still needs ACCESS EXCLUSIVE on the leaf. It cannot run in a transaction block or with a default partition. |
+
+Detach also takes SHARE locks on tables with foreign keys referencing the partitioned table. Include their writers in the lock-impact review. Only one partition per parent can be pending detach at a time.
 
 Before attaching a new range, check the default partition for conflicting rows. Plan a controlled migration for any matches. A validated exclusion check on the default can avoid scanning it. During a detach gap, late writes may fail or land in a default partition. Reconcile them before reattachment.
 

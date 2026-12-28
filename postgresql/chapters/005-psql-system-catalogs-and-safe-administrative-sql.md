@@ -123,7 +123,7 @@ psql provides different quoting forms:
 | colon followed by quoted variable name with single quotes | SQL literal quoting | Values |
 | colon followed by quoted variable name with double quotes | SQL identifier quoting | Schema/table identifiers |
 
-Example:
+Before running this example, leave the observer session with `\q`. Follow the linked lab's application login procedure and confirm both roles are `lab_app` on the verified primary in `ops_lab`. The observer lacks the table grant. Return to the verified observer connection for the metadata exercise in Section 6.
 
 ~~~sql
 \set schema_name public
@@ -131,13 +131,13 @@ SELECT :'schema_name' AS requested_schema;
 SELECT count(*) FROM :"schema_name".lab_probe;
 ~~~
 
-Run the table read as lab_app, not the metadata-only observer. These quoting forms do not validate that the chosen target is authorized. A correctly quoted identifier can still name the wrong object.
+These quoting forms do not validate that the chosen target is authorized. A correctly quoted identifier can still name the wrong object.
 
 Use bound parameters in application clients. Identifiers usually cannot be passed as ordinary bind values; choose from an approved allowlist and use your driver's identifier-quoting API. Do not assemble credentials or untrusted SQL through shell interpolation.
 
 ## 6. Bound the session and transaction
 
-For a short metadata review:
+For a short metadata review in the verified lab session, first check the active timeouts. Use the smaller positive limit if a current setting is stricter than this example. The literal assignments below replace existing values for this transaction.
 
 ~~~sql
 BEGIN READ ONLY;
@@ -178,13 +178,15 @@ psql's exit statuses distinguish normal completion (0), client/fatal errors (1),
 
 ON_ERROR_STOP does not undo commands committed earlier in a script. Use an explicit transaction for a reviewed set of compatible changes when atomicity is required. Some operations cannot run inside a transaction block; do not add --single-transaction blindly.
 
-For a single metadata dataset, export CSV:
+After the inventory succeeds, export a single dataset in the same private directory. The subshell refuses to overwrite an existing regular file. Check its exit status and discard partial results before using the CSV.
 
 ~~~bash
-psql -X -w --csv -v ON_ERROR_STOP=1 \
+( set -o noclobber
+  psql -X -w --csv -v ON_ERROR_STOP=1 \
   -h 127.0.0.1 -p 55432 -U lab_observer -d ops_lab \
   -c "SELECT extname,extversion FROM pg_catalog.pg_extension ORDER BY extname;" \
   > evidence/chapter005/extensions.csv
+)
 ~~~
 
 Do not concatenate multiple unrelated result sets and call them one CSV table. Client-side export writes on the client host; server-side file operations have different permissions and paths.
@@ -235,5 +237,6 @@ Complete the lab: inventory the target, demonstrate quoting, read-only rejection
 - [PostgreSQL 18 SQLSTATE codes](https://www.postgresql.org/docs/18/errcodes-appendix.html)
 - [PostgreSQL 18 information and privilege-inquiry functions](https://www.postgresql.org/docs/18/functions-info.html)
 - [PostgreSQL 18 pg_settings](https://www.postgresql.org/docs/18/view-pg-settings.html)
+- [Bash output redirection and noclobber](https://manpages.debian.org/trixie/bash/bash.1.en.html)
 
 [Previous · 004](004-build-a-reproducible-postgresql-operations-lab.md) · [Course index](../README.md) · [Lab 005](../labs/005-psql-catalogs-and-safe-sql-lab.md) · [Next · 006 — Installation, Packages and Directory Layout](006-installation-packages-and-directory-layout.md)

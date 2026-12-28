@@ -8,7 +8,7 @@ Secure PostgreSQL client connections with explicit host-based authentication, SC
 
 ## 2. Authentication architecture
 
-A TCP client first reaches a listening endpoint. When TLS is required, the client negotiates encryption and verifies the server certificate before password authentication. PostgreSQL selects a host-based authentication (HBA) rule for the connection and authenticates the requested identity. Role LOGIN, database CONNECT and object permissions remain distinct checks.
+A TCP client first reaches a listening endpoint. With sslmode=verify-full and GSS encryption disabled, libpq negotiates TLS and checks the certificate chain and server identity before password authentication. Encryption alone gives no assurance that the client verified the hostname. PostgreSQL selects a host-based authentication (HBA) rule for the connection and authenticates the requested identity. Role LOGIN, database CONNECT and object permissions remain distinct checks.
 
 | Question | Evidence | Limitation |
 |---|---|---|
@@ -144,5 +144,6 @@ The view reads files currently on disk. A clean parse cannot establish what the 
 ### Additional primary sources
 
 - [PostgreSQL 18 · pg_roles](https://www.postgresql.org/docs/18/view-pg-roles.html)
+- [PostgreSQL 18 · `split_part`](https://www.postgresql.org/docs/18/functions-string.html#FUNCTIONS-STRING-OTHER)
 
 [Previous · 051](051-postgresql-security-architecture-roles-and-privilege-boundaries.md) · [Course index](../README.md) · [Lab 052](../labs/052-postgresql-authentication-pg-hba-conf-and-tls-security-lab.md) · [Next · 053 — PostgreSQL Row-Level Security and Secure Application Access](053-postgresql-row-level-security-and-secure-application-access.md)

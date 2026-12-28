@@ -1,6 +1,6 @@
 # Chapter 096 — PostgreSQL Enterprise Incident Response, Escalation and Operational Command
 
-**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** Authored; runtime validation pending
+**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** [Partial test results](../REVIEW-091-100.md) · Operational acceptance pending
 
 ## 1. Mission
 
@@ -116,7 +116,7 @@ Run only bounded failure injection in disposable environments.
 
 Use [Chapter 096 lab](../labs/096-postgresql-enterprise-incident-response-escalation-and-operational-command-lab.md), [read-only triage SQL](../labs/sql/096-incident-command-triage.sql), [incident timeline template](../labs/incident/096-incident-command-timeline.csv), [incident communications template](../labs/incident/096-incident-communications-template.md), and [acceptance scorecard](../labs/acceptance/096-incident-command-scorecard.csv).
 
-**PASS requires:** clear IC, measured impact, evidence-based triage, approved reversible mitigation, customer/application recovery, communications, preserved timeline and assigned corrective actions. Runtime validation pending.
+**PASS requires:** clear IC, measured impact, evidence-based triage, approved reversible mitigation, customer/application recovery, communications, preserved timeline and assigned corrective actions. Full exercise acceptance remains pending.
 
 ## References
 

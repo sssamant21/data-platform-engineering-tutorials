@@ -24,7 +24,7 @@ These positions are sampled and reported asynchronously. Sender feedback can tra
 
 ```sql
 WITH sample AS MATERIALIZED (SELECT pg_current_wal_lsn() AS pos)
-SELECT pid,application_name,state,sync_state,
+SELECT pid,application_name,state,sync_state,reply_time,pos AS primary_write_lsn,
        sent_lsn,write_lsn,flush_lsn,replay_lsn,
        pg_wal_lsn_diff(pos,sent_lsn) AS unsent_bytes,
        pg_wal_lsn_diff(sent_lsn,write_lsn) AS send_write_bytes,
@@ -44,23 +44,27 @@ The interval fields measure how long recent WAL took to reach each stage and for
 
 ```sql
 -- Recovery includes PITR. A false result alone cannot prove writer authority.
-SELECT pg_is_in_recovery() AS in_recovery,
-       pg_last_wal_receive_lsn() AS received_lsn,
-       pg_last_wal_replay_lsn() AS replayed_lsn,
-       pg_wal_lsn_diff(pg_last_wal_receive_lsn(),pg_last_wal_replay_lsn())
-          AS received_not_replayed_bytes,
-       pg_last_xact_replay_timestamp() AS last_replayed_xact_time;
+WITH sample AS MATERIALIZED (
+  SELECT pg_is_in_recovery() AS in_recovery,
+         pg_last_wal_receive_lsn() AS received_lsn,
+         pg_last_wal_replay_lsn() AS replayed_lsn
+)
+SELECT in_recovery, received_lsn, replayed_lsn,
+       pg_wal_lsn_diff(received_lsn,replayed_lsn) AS receive_minus_replay_bytes,
+       pg_last_xact_replay_timestamp() AS last_replayed_xact_time
+FROM sample;
 
 SELECT status,receive_start_lsn,written_lsn,flushed_lsn,
        latest_end_lsn,latest_end_time,slot_name,sender_host,sender_port
 FROM pg_stat_wal_receiver;
 
-SELECT datname,confl_tablespace,confl_lock,confl_snapshot,
+SELECT c.datid, c.datname, d.stats_reset, confl_tablespace,confl_lock,confl_snapshot,
        confl_bufferpin,confl_deadlock,confl_active_logicalslot
-FROM pg_stat_database_conflicts;
+FROM pg_stat_database_conflicts c
+JOIN pg_stat_database d ON d.datid=c.datid;
 ```
 
-The [standby query](../labs/sql/048-standby.sql) checks recovery state, pause state and receiver activity without exporting SQL text. pg_last_wal_receive_lsn reports the most recent WAL received and synced through streaming. If streaming never started it can be null. It can remain unchanged while replay continues from the archive. A negative receive-minus-replay value calls for checking the WAL source and sample timing. Do not interpret it as a negative backlog.
+The [standby query](../labs/sql/048-standby.sql) checks recovery state, pause state and receiver activity without exporting SQL text. pg_last_wal_receive_lsn reports the most recent WAL received and synced through streaming. If streaming never started it can be null. It can remain unchanged while replay continues from the archive. The query reuses the displayed positions for subtraction. Receipt and replay are still sampled separately. A negative receive-minus-replay value calls for checking the WAL source and sample timing. Do not interpret it as a negative backlog.
 
 pg_last_xact_replay_timestamp records when the last replayed commit **or abort** record was generated on the primary. Quiet periods and clock differences can make its age misleading. If the receiver is absent, investigate archive recovery, connectivity and upstream configuration. Check pg_get_wal_replay_pause_state before assuming slow apply. Never resume a paused recovery without establishing whether it is an intentional recovery target.
 
@@ -78,7 +82,8 @@ The confl_active_logicalslot column counts canceled uses of logical slots caused
 - `max_standby_archive_delay`: delay budget for applying any one archived WAL segment. Earlier conflicts can leave little time for later queries. A value of -1 allows indefinite waits for either delay setting.
 - `hot_standby_feedback`: standby informs upstream about snapshots to reduce some cleanup conflicts, but can increase dead tuples and table bloat on the primary. It does not eliminate all conflict types.
 - `recovery_min_apply_delay`: delays transaction commit replay relative to the primary commit time. With synchronous remote_apply this can increase commit latency upstream.
-- `statement_timeout` and `idle_in_transaction_session_timeout`: can bound problematic standby queries, but require application review.
+- `statement_timeout` cancels an overlong statement, including time spent waiting for locks. The session can remain connected. In an explicit transaction, handle the error and roll back before reusing the connection.
+- `idle_in_transaction_session_timeout` terminates a session waiting for the client to send another command inside an open transaction. It does not limit an active query. Check the session state and review client reconnection behavior before changing either setting.
 
 **Tradeoff:** allowing long read queries on a standby may increase recovery lag; prioritizing replay may cancel reads. Set policies by workload and SLO.
 
@@ -131,5 +136,6 @@ Track lag by stage (LSN bytes), WAL generation and replay rates, receiver connec
 - [Monitoring statistics](https://www.postgresql.org/docs/18/monitoring-stats.html)
 - [Hot standby](https://www.postgresql.org/docs/18/hot-standby.html)
 - [Replication settings](https://www.postgresql.org/docs/18/runtime-config-replication.html)
+- [PostgreSQL 18 · `statement_timeout`, `idle_in_transaction_session_timeout`](https://www.postgresql.org/docs/18/runtime-config-client.html#GUC-STATEMENT-TIMEOUT)
 
 [Previous · 047](047-postgresql-replication-slots-wal-retention-and-failure-modes.md) · [Course index](../README.md) · [Lab 048](../labs/048-replication-lag-standby-conflicts-and-recovery-operations-lab.md) · [Next · 049 — Replication Failover, Rejoin and Timeline Recovery](049-replication-failover-rejoin-and-timeline-recovery.md)

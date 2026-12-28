@@ -1,6 +1,6 @@
 # Chapter 091 — PostgreSQL Cross-Region Failover, Fencing and Split-Brain Prevention
 
-**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** Authored; runtime validation pending
+**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** [Partial test results](../REVIEW-091-100.md) · Operational acceptance pending
 
 ## 1. Mission
 
@@ -117,7 +117,7 @@ Use a disposable topology to simulate: clean primary stop, network partition, de
 
 Use [Chapter 091 lab](../labs/091-postgresql-cross-region-failover-fencing-and-split-brain-prevention-lab.md), [read-only failover preflight SQL](../labs/sql/091-failover-fencing-preflight.sql), [failure injection matrix](../labs/dr/091-failover-failure-matrix.csv), [single-writer runbook](../labs/dr/091-single-writer-failover-runbook.md), and [acceptance scorecard](../labs/acceptance/091-failover-fencing-scorecard.csv).
 
-**PASS requires:** independently verified fencing, one authoritative writer, bounded and approved data-loss exposure, application read/write recovery, tested routing and safe old-primary quarantine. Runtime validation pending.
+**PASS requires:** independently verified fencing, one authoritative writer, bounded and approved data-loss exposure, application read/write recovery, tested routing and safe old-primary quarantine. Full exercise acceptance remains pending.
 
 ## References
 

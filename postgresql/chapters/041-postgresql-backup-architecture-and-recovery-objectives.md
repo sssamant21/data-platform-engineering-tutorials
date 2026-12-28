@@ -41,8 +41,9 @@ PostgreSQL records changes in WAL. Physical PITR requires a valid base backup an
 
 ```sql
 -- Archive commands may contain secrets. Export only configuration status.
-SELECT name, CASE WHEN name = 'archive_command' THEN
-  CASE WHEN setting IS NULL THEN 'unknown' WHEN setting = '' THEN 'empty' ELSE 'set' END
+SELECT name, CASE WHEN name IN ('archive_command','archive_library') THEN
+  CASE WHEN setting IS NULL THEN 'unknown' WHEN setting = '' THEN 'empty'
+       WHEN setting = '(disabled)' THEN 'disabled' ELSE 'configured' END
   ELSE setting END AS value, unit, source
 FROM pg_settings
 WHERE name IN ('wal_level','archive_mode','archive_command',
@@ -54,7 +55,7 @@ SELECT archived_count,last_archived_wal,last_archived_time,
 FROM pg_stat_archiver;
 ```
 
-Archive success counters alone cannot prove every required WAL segment is present. Validate storage manifests, archive continuity and restoration from the actual archive location. A failing archive may eventually fill local WAL storage; watch disk headroom and slot retention.
+When archive_mode is off, PostgreSQL can display archive_command as `(disabled)`. Do not count that placeholder as a configured upload path. Check the running mode, pending changes and actual archive delivery together. Archive success counters alone cannot prove every required WAL segment is present. Validate storage manifests, archive continuity and restoration from the actual archive location. A failing archive may eventually fill local WAL storage; watch disk headroom and slot retention.
 
 Use wal_level of replica or logical and enable archiving with one working mechanism. A nonempty command alone proves nothing. Archiving normally ships completed segments. On a quiet system, archive_timeout can shorten the wait for a switch after changes, but transfer delays and failures still count toward exposure. wal_keep_size supplies local retention for replication and cannot repair a missing archive segment.
 
@@ -112,6 +113,8 @@ For a single-table accidental deletion, restoring a separate copy and selectivel
 - [Archiver statistics](https://www.postgresql.org/docs/18/monitoring-stats.html#MONITORING-PG-STAT-ARCHIVER-VIEW)
 - [Backup and restore](https://www.postgresql.org/docs/18/backup.html)
 - [Continuous archiving and PITR](https://www.postgresql.org/docs/18/continuous-archiving.html)
+- [Cluster globals](https://www.postgresql.org/docs/18/app-pg-dumpall.html)
+- [WAL configuration](https://www.postgresql.org/docs/18/runtime-config-wal.html)
 - [pg_dump](https://www.postgresql.org/docs/18/app-pgdump.html)
 - [pg_restore](https://www.postgresql.org/docs/18/app-pgrestore.html)
 - [pg_basebackup](https://www.postgresql.org/docs/18/app-pgbasebackup.html)

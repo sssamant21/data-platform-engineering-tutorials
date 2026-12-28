@@ -16,7 +16,7 @@ SELECT pg_current_wal_flush_lsn() AS late_flush \gset
 SELECT pg_switch_wal() AS switch_lsn \gset
 SELECT json_build_object('system_id',system_identifier::text,'point',:'point',
  'primary_start',extract(epoch FROM pg_postmaster_start_time())::text,
- 'target_lsn',:'target_lsn','segment',pg_walfile_name(:'target_lsn'::pg_lsn),
+ 'target_lsn',:'target_lsn','segment',pg_walfile_name(:'target_lsn'::pg_lsn - 1::numeric),
  'segment_bytes',pg_size_bytes(current_setting('wal_segment_size')),
  'incident_flush',:'incident_flush','late_flush',:'late_flush','switch_lsn',:'switch_lsn',
  'markers',(SELECT json_object_agg(phase,point_name) FROM ch045.recovery_markers),

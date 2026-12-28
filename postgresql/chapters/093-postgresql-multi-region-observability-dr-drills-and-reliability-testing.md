@@ -1,6 +1,6 @@
 # Chapter 093 — PostgreSQL Multi-Region Observability, DR Drills and Reliability Testing
 
-**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** Authored; runtime validation pending
+**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** [Partial test results](../REVIEW-091-100.md) · Operational acceptance pending
 
 ## 1. Mission
 
@@ -134,7 +134,7 @@ Maintain versioned runbooks, on-call ownership, an incident commander, evidence 
 
 Use [Chapter 093 lab](../labs/093-postgresql-multi-region-observability-dr-drills-and-reliability-testing-lab.md), [read-only inspection SQL](../labs/sql/093-multi-region-observability-inspect.sql), [DR drill matrix](../labs/dr/093-dr-drill-matrix.csv), [DR evidence template](../labs/dr/093-dr-drill-evidence-template.md), and [acceptance scorecard](../labs/acceptance/093-multi-region-reliability-scorecard.csv).
 
-**PASS requires:** independently accessible telemetry, alert/runbook coverage, successful isolated restore, verified fencing and one writer, measured RPO/RTO, application recovery, failback readiness and action closure. Runtime validation pending.
+**PASS requires:** independently accessible telemetry, alert/runbook coverage, successful isolated restore, verified fencing and one writer, measured RPO/RTO, application recovery, failback readiness and action closure. Full exercise acceptance remains pending.
 
 ## References
 

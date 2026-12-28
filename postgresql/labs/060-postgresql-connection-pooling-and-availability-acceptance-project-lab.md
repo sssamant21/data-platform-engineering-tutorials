@@ -34,6 +34,8 @@ for service in ch060_console_a ch060_console_b; do
 done
 ~~~
 
+**Optional regression exercise on isolated copies.** Before setup, have ch060_owner change its own default privileges for future tables in the disposable database. In separate fresh copies grant ch060_app one of MAINTAIN, REFERENCES, SELECT WITH GRANT OPTION or INSERT WITH GRANT OPTION. Each setup must fail with “Unexpected application privileges”. After the failed psql session closes, verify that to_regnamespace('ch060') is null. The earlier default change survives a setup rollback. Discard each test copy and return to clean defaults for the positive run.
+
 Run [setup](sql/060-fixture.sql) once. The transaction refuses an existing schema. Review object ownership and ACLs afterwards. Never clear a collision by dropping existing data.
 
 ~~~bash
@@ -49,6 +51,7 @@ The [request script](sql/060-request.sql) separates insert, payload verification
   set -euC
   journal="$EVIDENCE_DIR/attempts.csv"
   printf '%s\n' 'run_id,request_id,payload,attempt_id,outcome' > "$journal"
+  : > "$EVIDENCE_DIR/submissions.csv"
   for attempt in a1 a2; do
     printf '%s,r1,sample,%s\n' "$RUN_ID" "$attempt" >> "$EVIDENCE_DIR/submissions.csv"
     outcome=unknown
@@ -71,9 +74,11 @@ Stop submissions, drain pending attempts and verify the authoritative writer. Ru
 (
   set -euC
   psql -X -w -q -v ON_ERROR_STOP=1 -d 'service=ch060_owner' -v expected_system_id="$EXPECTED_SYSTEM_ID" -v run_id="$RUN_ID" -f postgresql/labs/sql/060-export.sql > "$EVIDENCE_DIR/primary.csv"
-  python3 postgresql/scripts/060-reconcile.py "$EVIDENCE_DIR/attempts.csv" "$EVIDENCE_DIR/primary.csv" --run "$RUN_ID" --attempts 2 --requests 1
+  python3 postgresql/scripts/060-reconcile.py "$EVIDENCE_DIR/attempts.csv" "$EVIDENCE_DIR/primary.csv" --submissions "$EVIDENCE_DIR/submissions.csv" --run "$RUN_ID" --attempts 2 --requests 1
 )
 ~~~
+
+The smoke test creates both logs with overwrite protection. Use a fresh directory for every run. The submission file has no header and records `run_id,request_id,payload,attempt_id` in that order. With `--submissions`, the checker matches each outcome to its original attempt, including the request key and payload. Completion order may differ. Omitting the option leaves this comparison to the reviewer.
 
 For a workload run use a fresh run ID and evidence directory, the real driver and a durable submission log. Use the same CSV columns and token restrictions as the smoke test. Give every attempt a unique attempt_id even on retry. Compare all IDs against the original submissions and supply counts from the independent generator. Counts alone cannot detect a substituted attempt ID. Never infer a rollback from a timeout.
 

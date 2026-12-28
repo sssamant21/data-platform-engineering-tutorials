@@ -26,7 +26,7 @@ A critical service requires HA for infrastructure failures and PITR for operator
 
 | Requirement | Illustrative target | Pass evidence |
 |---|---|---|
-| Availability | At most one writer during transition | Fencing proof, topology and routing checks |
+| Single-writer safety | At most one writer during transition | Fencing proof, topology and routing checks |
 | HA RPO | <= 5 minutes | Independent ledger compared with the contiguous recovered commits on B |
 | HA RTO | <= 15 minutes | Service disruption through validated reopening |
 | PITR RPO | <= 5 minutes | Independent commit ledger, recovered rows and reconciled exceptions |
@@ -35,7 +35,7 @@ A critical service requires HA for infrastructure failures and PITR for operator
 | Recovery correctness | Critical invariants pass | SQL and application checks |
 | Rejoin | No dual-writer condition | Timeline/rewind or rebuild evidence |
 
-Targets are **examples**, not defaults. Record actual business SLOs, data-loss policy and test measurements. A failover RPO claim cannot be inferred from LSN bytes alone; use committed business transaction evidence.
+Zero writers can satisfy the safety rule while the service is unavailable. Require a committed application-role probe, fresh read and validated routing to establish restored write service. Targets are **examples**, not defaults. Record actual business SLOs, data-loss policy and test measurements. A failover RPO claim cannot be inferred from LSN bytes alone; use committed business transaction evidence.
 
 ### Measure the two objectives separately
 
@@ -125,5 +125,6 @@ Stop if cluster identity is ambiguous, the old primary cannot be fenced, the bac
 - [Recovery functions](https://www.postgresql.org/docs/18/functions-admin.html)
 - [Streaming replication](https://www.postgresql.org/docs/18/warm-standby.html)
 - [Monitoring](https://www.postgresql.org/docs/18/monitoring-stats.html)
+- [PostgreSQL 18 · `restart_lsn`](https://www.postgresql.org/docs/18/view-pg-replication-slots.html)
 
 [Previous · 049](049-replication-failover-rejoin-and-timeline-recovery.md) · [Course index](../README.md) · [Lab 050](../labs/050-high-availability-and-disaster-recovery-acceptance-project-lab.md) · [Next · 051 — PostgreSQL Security Architecture, Roles and Privilege Boundaries](051-postgresql-security-architecture-roles-and-privilege-boundaries.md)

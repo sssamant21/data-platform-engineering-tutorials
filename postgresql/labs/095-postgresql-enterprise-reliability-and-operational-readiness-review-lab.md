@@ -1,6 +1,6 @@
 # Chapter 095 — Enterprise Reliability and Operational Readiness Review Lab
 
-**PostgreSQL 18 · Read-only diagnostics; independent acceptance · Runtime pending**
+**PostgreSQL 18 · Read-only diagnostics; independent acceptance · [Partial test results](../REVIEW-091-100.md) · Acceptance pending**
 
 ## 1. Scope
 
@@ -15,6 +15,8 @@ Run the SQL in a fresh connection for each approved database and endpoint. Recor
 ## 3. Review readiness
 
 Populate [095 readiness scorecard](../labs/acceptance/095-enterprise-readiness-scorecard.csv). Every mandatory gate needs evidence, an owner and a reviewer. Mark untested HA, restore or security controls NOT VERIFIED rather than PASS.
+
+For this offline exercise use `YYYY-MM-DDTHH:MM:SS` followed by `Z` or `+00:00`. Optional fractional seconds use a decimal point and one to six digits before the zone. Preserve the original evidence if it has finer precision. Resolve precision and clock uncertainty before deciding a borderline result. In particular, rounding a collection time down could make future evidence appear valid.
 
 Work on a private copy. Supply an accountable owner and a different independent reviewer for each row. Use explicit UTC timestamps. Collection may equal review time. Expiry must be later than review time. Keep the repository template unchanged alongside the checker. Preserve each gate ID, domain, mandatory flag and expected outcome in the assessment copy. Supply real references and identities. Placeholders such as TBD or N/A block the structural check.
 
@@ -56,6 +58,6 @@ Assume all unmentioned checks have current, independently reviewed evidence.
 
 Obtain independent DBRE, SRE, application, security and business review. Do not claim production readiness solely from a disposable lab or checklist.
 
-**Runtime:** pending.
+**Full exercise acceptance remains pending.**
 
 [Return to Chapter 095](../chapters/095-postgresql-enterprise-reliability-and-operational-readiness-review.md) · [Course index](../README.md)

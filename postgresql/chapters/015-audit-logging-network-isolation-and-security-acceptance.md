@@ -55,7 +55,7 @@ Session classes include READ, WRITE, DDL, ROLE, FUNCTION, MISC and MISC_SET. Obj
 
 pgAudit settings are not inherited through ordinary role membership, and SET ROLE does not load another role's configured defaults. Verify settings for actual login paths rather than assuming a group policy automatically applies.
 
-Keep parameter logging off unless the approved evidence contract requires it. Statement text can still contain literals. Audit relation expansion can multiply log records; benchmark representative workload and test log-volume failure behavior.
+Review three separate controls. For core PostgreSQL logs, `log_parameter_max_length` limits bind values in non-error statement logs, while `log_parameter_max_length_on_error` controls bind values in error reports. Zero disables the corresponding bind-value output. The default non-error limit of -1 permits full values when those messages are logged. For pgAudit, check `pgaudit.log_parameter` separately. Keep these outputs off unless required. None of these switches redacts literals embedded directly in SQL text. Test with synthetic placeholders and inspect both successful and failing events. Audit relation expansion can multiply log records; benchmark representative workload and test log-volume failure behavior.
 
 pgAudit is best-effort, not transactional durability. An entry can exist for work later rolled back; a committed transaction can lose its audit record under failure. It also cannot make evidence tamper-proof against an administrator who controls the host/logging path. Use separation of duties and protected external collection for those requirements.
 

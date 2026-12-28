@@ -119,7 +119,7 @@ SELECT defaclrole::regrole AS creator,
 
 Also use `has_schema_privilege`, `has_table_privilege`, `has_sequence_privilege` and real negative-access tests. `\dp` and `\ddp` in `psql` help inspect object and default privileges.
 
-A comma-separated privilege list in has_table_privilege returns true when **any** listed permission is held. To prove that all four DML grants exist, test each independently. Include negative checks for TRUNCATE, REFERENCES, TRIGGER and MAINTAIN. Review column grants separately because a role may be able to read selected columns without table-wide SELECT.
+A comma-separated privilege list in has_table_privilege returns true when **any** listed permission is held. To prove that all four DML grants exist, test each independently. Test delegation separately. A reader with SELECT WITH GRANT OPTION can pass every read and write test while retaining the ability to grant access to others. Check has_any_column_privilege with SELECT WITH GRANT OPTION to include column grants. Include negative checks for TRUNCATE, REFERENCES, TRIGGER and MAINTAIN. Review column grants separately because a role may be able to read selected columns without table-wide SELECT.
 
 ## 8. Threat scenarios and troubleshooting
 

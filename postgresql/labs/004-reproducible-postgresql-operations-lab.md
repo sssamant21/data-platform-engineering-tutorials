@@ -4,7 +4,7 @@
 
 ## Objective and prerequisites
 
-Create a primary and two physical streaming standbys on an isolated Linux host. Use Bash, Python 3, Linux util-linux/coreutils (`flock`, `realpath`, `stat`, `readlink`) and PostgreSQL 18 postgres, initdb, pg_ctl, psql and pg_basebackup binaries. Record the exact versions. Run as a non-root lab OS user. The host must permit both loopback TCP and creation of Unix-domain sockets in the private lab directory. If socket creation fails, stop and inspect the host policy. Do not expose the cluster on a public interface.
+Create a primary and two physical streaming standbys on an isolated Linux host. Use Bash, Python 3, Linux util-linux/coreutils (`flock`, `realpath`, `stat`, `readlink`) and PostgreSQL 18 postgres, initdb, pg_ctl, psql and pg_basebackup binaries. Record the exact versions. Run as a non-root lab OS user. The default setup requires loopback TCP and permission to create Unix-domain sockets in the private lab directory. On hosts that permit only loopback TCP, use the alternate setup in step 2. Do not expose the cluster on a public interface.
 
 The script uses loopback ports 55432–55434 and a unique private directory under /tmp. Existing system PostgreSQL services are not altered. Do not run this script against production or expose its listeners remotely.
 
@@ -28,6 +28,8 @@ Expected: non-root identity, all PostgreSQL tools on major 18, Python 3 and no B
 Record CPU/memory/free disk using Chapter 003. The small starting resource budget is for a low-volume lab only. Close unrelated workloads on the disposable host if resources are tight.
 
 ## 2. Build the environment
+
+Choose one setup command. On a restricted disposable host that permits loopback TCP and denies Unix sockets, substitute `bash postgresql/scripts/004-operations-lab.sh setup-tcp` for the command below. This option uses fast backup checkpoints, which can increase disk activity. It leaves SCRAM and the 127.0.0.1 listener unchanged. Use the same verify, stop, start and destroy commands for either mode. Preserve the TCP_ONLY marker in the alternate lab.
 
 Ensure PG_LAB_ROOT is unset for a new setup. Do not clear it if you intend to operate an existing lab.
 

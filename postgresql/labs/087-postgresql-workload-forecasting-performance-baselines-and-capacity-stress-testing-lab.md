@@ -1,6 +1,6 @@
 # Chapter 087 — Workload Forecasting, Performance Baselines and Capacity Stress Testing Lab
 
-**PostgreSQL 18 · Disposable database only · Runtime pending**
+**PostgreSQL 18 · Disposable database only · [Partial test results](../REVIEW-081-090.md) · Acceptance pending**
 
 ## 1. Safety
 
@@ -64,6 +64,7 @@ Here -n skips automatic pre-run vacuum and history truncation. History, cache an
 
 The [analyzer](performance/latency_087.py) expects exactly two raw worker logs from one default-script run with no sampling, aggregation or retries. Run [its tests](performance/test_latency_087.py) with Python 3.10 or newer. It sorts all successful latencies in memory, so budget client RAM or use a validated streaming telemetry pipeline for large runs.
 
+- Preserve raw line endings. The analyzer rejects an unterminated record and a client ID shared by both workers. A log can still lose whole records without triggering either check.
 - Reconcile successful, failed and skipped counts with the captured summary. Reject an incomplete run even if some logs parse.
 - Pool both workers within one run. For percentile p select the one-based rank ceil(p × successes / 100) and divide microseconds by 1,000 for milliseconds. Never average worker percentiles.
 - Attempt error percentage uses failures divided by successes plus failures. Unserved percentage includes failures and skips over all scheduled outcomes. Report late completions separately against the SLO.
@@ -75,6 +76,6 @@ After load stops, check active sessions, WAL archive progress, replica lag, disk
 
 Complete the [scorecard](acceptance/087-workload-capacity-scorecard.csv). Exclude warmup and recovery from the ramp ranking. Report the highest repeatable passing level and the first failing gate, or state that saturation was not observed. Mark untested failover, representative traffic and external metrics NOT VERIFIED. A single-node synthetic run cannot establish production readiness.
 
-**Runtime pending.**
+**Full lab acceptance pending.**
 
 [Return to Chapter 087](../chapters/087-postgresql-workload-forecasting-performance-baselines-and-capacity-stress-testing.md) · [Course index](../README.md)

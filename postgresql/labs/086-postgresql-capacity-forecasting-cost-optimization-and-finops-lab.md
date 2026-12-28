@@ -1,6 +1,6 @@
 # Chapter 086 — Capacity Forecasting, Cost Optimization and FinOps Lab
 
-**PostgreSQL 18 · Read-only capacity inspection · Runtime pending**
+**PostgreSQL 18 · Read-only capacity inspection · [Partial test results](../REVIEW-081-090.md) · Acceptance pending**
 
 ## 1. Scope and safety
 
@@ -51,6 +51,6 @@ The script prints the forecast examples followed by the cost comparison. It igno
 
 For each option record monthly savings, implementation effort, confidence, risk, application SLO, RPO/RTO, rollback and owner. Complete [086 scorecard](../labs/acceptance/086-capacity-finops-scorecard.csv). Reject any scenario that compromises recovery or cannot demonstrate sufficient peak headroom.
 
-**Runtime:** pending; no live cost or performance claims are validated.
+**Full lab acceptance** remains pending; no live cost or performance claims are validated.
 
 [Return to Chapter 086](../chapters/086-postgresql-capacity-forecasting-cost-optimization-and-finops.md) · [Course index](../README.md)

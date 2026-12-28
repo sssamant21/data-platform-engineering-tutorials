@@ -5,11 +5,16 @@ SET lock_timeout = '2s';
 SET idle_in_transaction_session_timeout = '20s';
 SELECT current_setting('server_version_num')::int / 10000=18
  AND current_database()='postgres' AND current_user=session_user
- AND NOT pg_is_in_recovery() AND inet_server_addr() IS NULL
+ AND NOT pg_is_in_recovery()
  AND :'root' ~ '^/tmp/pg047_[a-z0-9_]+$'
  AND current_setting('data_directory')=:'root'||'/data'
- AND current_setting('unix_socket_directories')=:'root'
- AND current_setting('listen_addresses')=''
+ AND CASE :'loopback'
+       WHEN '0' THEN inet_server_addr() IS NULL AND current_setting('listen_addresses')=''
+                     AND current_setting('unix_socket_directories')=:'root'
+       WHEN '1' THEN inet_server_addr()=inet '127.0.0.1' AND inet_client_addr()=inet '127.0.0.1'
+                     AND inet_server_port()=55447 AND current_setting('listen_addresses')='127.0.0.1'
+                     AND current_setting('unix_socket_directories')=''
+       ELSE false END
  AND current_setting('max_replication_slots')='2'
  AND current_setting('wal_level')='replica'
  AND (SELECT setting::bigint FROM pg_settings WHERE name='max_slot_wal_keep_size') > 0

@@ -18,8 +18,8 @@ Physical slots protect WAL needed by physical standby consumers; logical slots t
 | confirmed_flush_lsn | Logical consumer acknowledged progress | Diagnose CDC lag; not a physical-slot field |
 | catalog_xmin | Catalog row horizon retained by logical slot | Monitor vacuum/catalog impact |
 | wal_status | reserved, extended, unreserved, lost | Detect slot WAL safety |
-| safe_wal_size | Bytes writable before slot risks lost state | Alert before slot becomes unusable; may be NULL |
-| inactive_since | When slot became inactive | Investigate long inactivity |
+| safe_wal_size | Bytes writable before slot risks lost state | NULL for a lost slot or unlimited retention. Check `wal_status` and `max_slot_wal_keep_size` |
+| inactive_since | For a synchronized standby slot, when synchronization last stopped. Otherwise, when the slot became inactive | Check the server role first. An invalidated slot retains the timestamp |
 | invalidation_reason | Why a slot became invalid | Triage unusable slots |
 
 Read `invalidation_reason` first. A non-null reason means the slot is invalid. Investigate `wal_removed`, `idle_timeout`, or, for logical slots, `rows_removed` and `wal_level_insufficient`. Do not infer a cause solely from inactivity.
@@ -43,11 +43,20 @@ A physical slot created without immediate reservation may have no restart positi
 
 Setting max_slot_wal_keep_size may eventually invalidate a lagging slot if required WAL is removed. This protects disk but can force a standby rebase or logical resnapshot. Align thresholds with WAL generation rate, maximum outage and reinitialization RTO.
 
-PostgreSQL 18 also supports `idle_replication_slot_timeout`. Zero disables it. Invalidation occurs at a checkpoint after the timeout. Slots without WAL reservation and synced slots on standbys are exempt. For synced slots, inactive_since tracks synchronization interruptions. Check planned maintenance windows before enabling expiration. Monitor archiving separately because failed archiving can prevent WAL recycling even with a finite slot limit.
+PostgreSQL 18 also supports `idle_replication_slot_timeout`. Zero disables it. Invalidation occurs at a checkpoint after the timeout. Slots without WAL reservation and synced slots on standbys are exempt. Check planned maintenance windows before enabling expiration. Monitor archiving separately because failed archiving can prevent WAL recycling even with a finite slot limit.
 
 ## 4. Inspect replication slots and lag
 
-Run [Chapter 068 SQL](../labs/sql/068-slot-and-lag-inspect.sql) on the **primary** with appropriate monitoring privileges.
+On a **confirmed hot standby**, inspect synchronization separately. For a synchronized slot, a NULL `inactive_since` can mean synchronization has never stopped. On a primary, disregard `synced`. A promoted standby can retain a true value. See [PostgreSQL 18 replication slot columns](https://www.postgresql.org/docs/18/view-pg-replication-slots.html).
+
+```sql
+SELECT slot_name, synced, inactive_since, invalidation_reason
+FROM pg_replication_slots
+WHERE pg_is_in_recovery() AND slot_type = 'logical'
+ORDER BY slot_name;
+```
+
+The following checks use the primary's current WAL position. Run [Chapter 068 SQL](../labs/sql/068-slot-and-lag-inspect.sql) on the **primary** with appropriate monitoring privileges.
 
 ```sql
 SELECT slot_name,slot_type,active,active_pid,restart_lsn,
@@ -69,6 +78,8 @@ FROM pg_stat_replication;
 Do not treat restart_distance_bytes as exact pg_wal directory size: WAL recycling, segment granularity, archiving and checkpoint timing affect actual disk usage. Two slots 8 GiB and 3 GiB behind the same position overlap. Their combined span is 8 GiB. Replay lag intervals may be NULL or stale on idle clusters; use byte LSN progression, workload rate and application freshness.
 
 Read the sender positions from left to right. A growing sent-to-write gap suggests transport or receiver write pressure. Write-to-flush points to durability latency and flush-to-replay to apply pressure. Check receiver observations on the standby and allow for delayed feedback. Use the slot's active_pid to correlate a sender where available. A missing sender row leaves the current gap unknown.
+
+For a logical slot with synced=true on a hot standby, PostgreSQL disallows manual removal and logical decoding there. Check the upstream slot and synchronization status. After promotion, verify actual slot validity and consumer progress on the new primary before restarting CDC.
 
 ## 5. Logical CDC slots
 

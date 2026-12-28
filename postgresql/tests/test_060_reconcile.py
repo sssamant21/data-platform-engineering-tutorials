@@ -47,3 +47,29 @@ class Reconcile(unittest.TestCase):
     def test_unresolved(self): self.reject(ACK+"\nr,b,y,t2,unknown",ROW,2,2)
     def test_failed_retry(self):
         self.reject(ACK+"\nr,b,y,t2,unknown\nr,b,y,t3,rejected",ROW,3,2)
+
+
+class SubmissionCheck(unittest.TestCase):
+    def verify(self, sent):
+        return check(io.StringIO(HEADER + ",attempt_id,outcome\n" + ACK + "\nr,a,x,t2,ack"),
+                     io.StringIO(HEADER + "\n" + ROW), "r", 2, 1, io.StringIO(sent))
+
+    def test_out_of_order(self):
+        self.assertEqual(self.verify("r,a,x,t2\nr,a,x,t1")["stored"], 1)
+
+    def test_replaced_id_same_count(self):
+        self.assertRaises(ValueError, self.verify, "r,a,x,t1\nr,a,x,t3")
+
+    def test_duplicate_submission(self):
+        self.assertRaises(ValueError, self.verify, "r,a,x,t1\nr,a,x,t1")
+
+    def test_missing_submission(self):
+        self.assertRaises(ValueError, self.verify, "r,a,x,t1")
+
+    def test_changed_key_or_payload(self):
+        for row in ("r,b,x,t2", "r,a,y,t2"):
+            self.assertRaises(ValueError, self.verify, "r,a,x,t1\n" + row)
+
+    def test_malformed_or_wrong_run(self):
+        for row in ("s,a,x,t2", "r,a,x,t2,ack", "r,a,,t2"):
+            self.assertRaises(ValueError, self.verify, "r,a,x,t1\n" + row)

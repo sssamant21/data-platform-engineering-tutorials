@@ -1,6 +1,6 @@
 # Chapter 076 — PostgreSQL Security Architecture, Roles and Privileges
 
-**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** Authored; runtime validation pending
+**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** [Partial PostgreSQL 18.7 evidence](../REVIEW-071-080.md)
 
 ## 1. Mission
 
@@ -107,6 +107,8 @@ A table privilege check alone misses column-only grants. Use `has_any_column_pri
 
 Test with real nonprivileged logins. Ownership conveys authority to alter and drop objects and to regrant privileges. An owner can revoke its own ordinary data privileges. Superusers bypass normal permission checks. Effective table privileges alone cannot prove row visibility under row-level security.
 
+For the monitoring login, a denied SELECT * can hide a grant on one column. Check has_any_column_privilege for SELECT on each protected table, including the administrator-created control. Inspect the effective grants even if schema lookup is currently blocked. A later USAGE grant can expose an existing table privilege.
+
 ## 10. Operational security runbook
 
 1. Inventory role owners, service accounts, expiry/rotation, group membership and schema owners.
@@ -124,7 +126,7 @@ Use [Chapter 076 lab](../labs/076-postgresql-security-architecture-roles-and-pri
 
 Run the [login checks](../labs/sql/076-security-login-tests.sql) once per application, analyst and monitor identity.
 
-**PASS requires:** application CRUD without DDL; analyst SELECT without writes; owner separation; correct future-object privileges; no unwanted PUBLIC CREATE; controlled monitoring access; auditable membership options; and cleanup. Runtime validation pending.
+**PASS requires:** application CRUD without DDL; analyst SELECT without writes; owner separation; correct future-object privileges; no unwanted PUBLIC CREATE; controlled monitoring access; auditable membership options; and cleanup. Full acceptance remains pending.
 
 ## References
 

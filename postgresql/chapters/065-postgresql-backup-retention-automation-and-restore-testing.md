@@ -58,6 +58,8 @@ A legal hold protects the held copy and its required dependencies even after nor
 
 This small model relies on supplied references. It cannot discover missing segments inside a range, validate an actual branch point, inspect provider locks or prove the catalog is complete. Reconcile the plan with immutable object inventories and actual restore results before making a retention decision.
 
+For a branch drill, check the fork LSN in the timeline history against the end of the selected base backup. A base on a parent timeline taken after the child branched cannot reach the child. Comparing numeric timeline IDs alone misses this case.
+
 ## 6. Physical backup and WAL lifecycle
 
 Use the backup manager's supported retention procedure for its repository. Evaluate the union of dependencies across all protected windows, copies, consumers and timelines. A recovery point inside a window requires a usable earlier base and uninterrupted replay to the stopping boundary. A newer verified backup alone does not establish that coverage.

@@ -1,6 +1,6 @@
 # Chapter 075 — PostgreSQL High Availability and Disaster Recovery Acceptance Project
 
-**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** Authored; acceptance execution pending
+**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** [Partial PostgreSQL 18.7 evidence](../REVIEW-071-080.md)
 
 ## 1. Capstone mission
 
@@ -107,6 +107,8 @@ Use [075 scorecard](../labs/acceptance/075-ha-dr-acceptance-scorecard.csv) and [
 ## 7. Incident stop conditions
 
 Immediately halt promotion/cutover when: old-primary fencing is unproven; two nodes appear writable; DCS leader identity conflicts; standby candidate exceeds approved RPO; required WAL/backup chain is unavailable; or application reconciliation indicates unexplained data divergence. Preserve evidence, isolate writes and escalate.
+
+Keep the distributed scorecard template unchanged. Save observations in a separate file and compare the signed objectives with the submitted limits before review. A consistent but incorrectly transcribed limit can pass a numeric comparison.
 
 ## 8. Acceptance decision
 

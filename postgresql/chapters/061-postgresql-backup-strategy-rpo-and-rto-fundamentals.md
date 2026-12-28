@@ -36,6 +36,8 @@ A nightly logical dump cannot guarantee a 15-minute RPO. A dump started at 01:00
 
 A backup strategy typically combines physical backup/PITR for cluster disaster recovery, logical backups for selective recovery and independently protected copies for ransomware or operator error.
 
+Inventory unlogged tables before promising recovery. PostgreSQL does not replicate their contents to physical standbys. Identify an authoritative reload source and include the rebuild and validation time in the service recovery exercise.
+
 ## 4. PostgreSQL WAL and PITR fundamentals
 
 PostgreSQL WAL records changes required for crash recovery and continuous archive recovery. A valid physical base backup plus **all required WAL segments** enables replay to a target timestamp, transaction ID, restore point or LSN (depending on supported recovery settings). Missing WAL breaks the recovery chain.
@@ -111,6 +113,8 @@ The [Chapter 061 lab](../labs/061-postgresql-backup-strategy-rpo-and-rto-fundame
 The logical exercise covers one synthetic schema. End-to-end acceptance also requires dependency retrieval, physical recovery where applicable, application validation, measured recovery point gap and service recovery time.
 
 ## Official references
+
+- [Unlogged tables](https://www.postgresql.org/docs/18/sql-createtable.html)
 
 - [PostgreSQL backup and restore](https://www.postgresql.org/docs/18/backup.html)
 - [SQL dump](https://www.postgresql.org/docs/18/backup-dump.html)

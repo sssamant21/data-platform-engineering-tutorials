@@ -6,7 +6,7 @@
 
 Capture representative SQL, bind values, predicate selectivity, ORDER BY, LIMIT, write frequency, current plans, buffer activity and service objectives. Inspect existing indexes and constraints before proposing a new one. Chapter 031 covers access-method selection; this chapter covers B-tree key and predicate design.
 
-The examples use the lab’s orders data model. Treat each snippet as a design illustration. Use the linked lab to run the examples safely with a session-local table.
+These snippets target the Chapter 032 temporary table explicitly. They require the session that created `pg_temp.ch032_orders` and will fail in a fresh connection. The linked runner creates its own indexes and closes that session. Use its recorded plans for the exercise. For a separate comparison, start each design from the same baseline or record which competing indexes already exist.
 
 ## 2. Composite indexes
 
@@ -14,7 +14,7 @@ A composite index on `(tenant_id, created_at DESC)` can serve tenant equality pl
 
 ```sql
 CREATE INDEX orders_tenant_created_idx
-ON orders (tenant_id, created_at DESC);
+ON pg_temp.ch032_orders (tenant_id, created_at DESC);
 ```
 
 Leading-column constraints generally narrow the scanned range most effectively. PostgreSQL 18 can sometimes use skip scan when a leading column is unconstrained, but its value depends on distinct counts and planner cost. Do not claim that a missing leading predicate makes every composite index unusable. Evaluate equality, range and ordering together. Avoid redundant indexes until read/write costs have been measured.
@@ -29,7 +29,7 @@ A partial index stores only rows satisfying a fixed predicate:
 
 ```sql
 CREATE INDEX orders_open_tenant_created_idx
-ON orders (tenant_id, created_at DESC)
+ON pg_temp.ch032_orders (tenant_id, created_at DESC)
 WHERE status = 'open';
 ```
 
@@ -42,8 +42,8 @@ The distinction is which value must be known during planning. A generic plan for
 An expression index supports predicates written in a matching form:
 
 ```sql
-CREATE INDEX orders_lower_email_idx ON orders ((lower(email)));
-SELECT id FROM orders WHERE lower(email) = 'user1@example.test';
+CREATE INDEX orders_lower_email_idx ON pg_temp.ch032_orders ((lower(email)));
+SELECT id FROM pg_temp.ch032_orders WHERE lower(email) = 'user1@example.test';
 ```
 
 Functions and operators in an index expression or partial predicate must be immutable. For example, a moving cutoff based on `now()` cannot be used directly in a partial index predicate. For the email example, normalize the search value consistently and check the collation. The lab uses ASCII data with C collation. Run ANALYZE after building the expression index so the planner can collect expression statistics. Expression computation and maintenance can increase INSERT and non-HOT UPDATE work. Do not use a lowercased email index as a uniqueness guarantee unless it is declared UNIQUE and the business semantics justify it. Review existing constraints before adding one.
@@ -52,7 +52,7 @@ Functions and operators in an index expression or partial predicate must be immu
 
 ```sql
 CREATE INDEX orders_tenant_created_cover_idx
-ON orders (tenant_id, created_at DESC) INCLUDE (amount);
+ON pg_temp.ch032_orders (tenant_id, created_at DESC) INCLUDE (amount);
 ```
 
 INCLUDE columns are payload, not search keys. B-tree uniqueness applies to key columns, not INCLUDE payload. An index-only scan additionally depends on visibility-map state; a matching covering index does not guarantee zero heap fetches. Inspect `Heap Fetches` in `EXPLAIN (ANALYZE, BUFFERS)`. Wide payload columns increase index size and may exceed tuple-size limits; included columns also prevent B-tree deduplication. Prefer narrow payloads.

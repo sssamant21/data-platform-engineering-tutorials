@@ -1,6 +1,6 @@
 # Chapter 095 — PostgreSQL Enterprise Reliability and Operational Readiness Review
 
-**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** Authored; runtime validation pending
+**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** [Partial test results](../REVIEW-091-100.md) · Operational acceptance pending
 
 ## 1. Mission and decision
 
@@ -105,7 +105,7 @@ Tie each evidence item to the reviewed deployment revision and a UTC validity in
 
 Use [Chapter 095 lab](../labs/095-postgresql-enterprise-reliability-and-operational-readiness-review-lab.md), [read-only preflight SQL](../labs/sql/095-enterprise-readiness-preflight.sql), [risk register](../labs/acceptance/095-enterprise-risk-register.csv), [readiness scorecard](../labs/acceptance/095-enterprise-readiness-scorecard.csv), and [decision record](../labs/acceptance/095-enterprise-readiness-decision-record.md).
 
-**PASS:** mandatory controls verified by current evidence, owners and independent approval. **Runtime validation pending.**
+**PASS:** mandatory controls verified by current evidence, owners and independent approval. **Full exercise acceptance remains pending.**
 
 ## References
 

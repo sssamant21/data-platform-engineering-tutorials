@@ -43,6 +43,18 @@ class TestRecovery(unittest.TestCase):
             with self.assertRaises(ValueError):
                 run_case(rows, [])
 
+    def test_truncated_ledger(self):
+        with self.assertRaises(csv.Error):
+            compare(io.StringIO(f'id,outcome\n{a},"ack'), io.StringIO(f'id\n{a}'))
+
+    def test_truncated_export(self):
+        with self.assertRaises(csv.Error):
+            compare(io.StringIO(f'id,outcome\n{a},ack'), io.StringIO(f'id\n"{a}'))
+
+    def test_quoted_records_without_final_newline(self):
+        result = compare(io.StringIO(f'id,outcome\n"{a}","ack"'), io.StringIO(f'id\n"{a}"'))
+        self.assertFalse(any(result.values()))
+
     def test_marker_contract(self):
         sql = (labs / 'sql/070-marker.sql').read_text()
         self.assertLess(sql.index('COMMIT;'), sql.index('pg_current_wal_flush_lsn()'))

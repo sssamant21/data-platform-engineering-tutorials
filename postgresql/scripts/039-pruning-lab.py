@@ -45,6 +45,7 @@ def plan(label, raw):
           "Incomplete plan or wrong cardinality")
     expected=set(ROUTING) if label=="tenant" else {JAN if label=="generic_january" else FEB}
     executed=set()
+    tenant_rows = {}
     nodes=[]
     stack=[root]
     while stack:
@@ -56,10 +57,16 @@ def plan(label, raw):
             S["count"](removed,"Subplans Removed")
         if relation and loops:
             executed.add(relation)
+            # Only the unbounded tenant query has a fixed multi-leaf distribution.
+            if label == "tenant":
+                check(loops == 1 and relation not in tenant_rows, "Repeated tenant scan")
+                tenant_rows[relation] = node["Actual Rows"]
         nodes.append({"type":node["Node Type"],"relation":relation,"loops":loops,
                       "index":node.get("Index Name"),"subplans_removed":removed})
         stack.extend(reversed(node.get("Plans",[])))
     check(executed==expected,"Unexpected executed partitions for "+label)
+    if label == "tenant":
+        check(tenant_rows == {k: v[1] for k, v in ROUTING.items()}, "Wrong tenant rows by leaf")
     return {"executed":sorted(executed),"paths":nodes,"summary":summary}
 
 

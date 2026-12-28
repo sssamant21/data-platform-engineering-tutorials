@@ -55,6 +55,8 @@ A lower ceiling during disruption may protect the database while increasing chec
 
 Generate a unique run ID, one request ID per logical operation and a separate attempt ID for each submission. Preserve the request ID and payload on retries. Keep an independent, durable client journal and workload counts outside the database. Only record an acknowledgement after COMMIT succeeds. An insertion timestamp describes when a row was built. Use the client response and a later authoritative read to verify the outcome.
 
+Check the setup role’s default privileges before creating the fixture. The application needs schema USAGE, table SELECT and INSERT on the three request fields. Setup rolls back if it detects extra rights such as MAINTAIN, column REFERENCES or permission to delegate those grants. Inspect all other grantees separately.
+
 The fixture enforces a unique (run_id, request_id) pair. ON CONFLICT DO NOTHING suppresses a duplicate insert even when the submitted payload differs. The [request script](../labs/sql/060-request.sql) compares the payload in a subsequent READ COMMITTED statement, so it can see a concurrent winner that was invisible to the insertion snapshot. It rejects missing or mismatched rows. Keep the fixture append-only throughout the run.
 
 A broken connection during COMMIT leaves the outcome unknown. Stop retries, drain in-flight work, identify the authoritative primary and compare the journal with a fresh export. A missing row after an uncertain attempt remains unresolved until independently investigated. A later rejected retry cannot settle that earlier attempt. Never replay a non-idempotent write blindly.
@@ -138,12 +140,13 @@ See [Chapter 060 lab](../labs/060-postgresql-connection-pooling-and-availability
 
 ## References
 
+- [Default privileges](https://www.postgresql.org/docs/18/sql-alterdefaultprivileges.html)
 - [PostgreSQL connection settings](https://www.postgresql.org/docs/18/runtime-config-connection.html)
 - [PostgreSQL monitoring](https://www.postgresql.org/docs/18/monitoring-stats.html)
 - [INSERT conflict handling](https://www.postgresql.org/docs/18/sql-insert.html)
 - [Transaction isolation](https://www.postgresql.org/docs/18/transaction-iso.html)
 - [Timestamp functions](https://www.postgresql.org/docs/18/functions-datetime.html)
-- [Cluster information](https://www.postgresql.org/docs/18/functions-info.html)
+- [Cluster information and privilege checks](https://www.postgresql.org/docs/18/functions-info.html)
 - [Failover](https://www.postgresql.org/docs/18/warm-standby-failover.html)
 - [COMMIT](https://www.postgresql.org/docs/18/sql-commit.html)
 - [PgBouncer configuration](https://www.pgbouncer.org/config.html)

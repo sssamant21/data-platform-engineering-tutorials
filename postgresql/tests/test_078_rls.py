@@ -12,6 +12,9 @@ lab = next(labs.glob('078*.md')).read_text()
 
 
 class TenantContracts(unittest.TestCase):
+    def test_extra_privileges(self):
+        self.assertIn("NOT has_column_privilege('app.tenant_orders','id','INSERT,UPDATE')", checks)
+
     def test_preflight(self):
         for word in ('system_identifier', 'disposable078', 'server_version_num', 'ch078_lab'):
             self.assertLess(fixture.index(word), fixture.index('CREATE ROLE'))

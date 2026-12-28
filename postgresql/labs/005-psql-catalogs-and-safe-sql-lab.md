@@ -229,14 +229,16 @@ Do not generalize this into rollback of previously committed commands. This part
 ## 7. Export one catalog dataset
 
 ~~~bash
-psql -X -w --csv -v ON_ERROR_STOP=1 \
+(
+  set -o noclobber
+  psql -X -w --csv -v ON_ERROR_STOP=1 \
   -h 127.0.0.1 -p 55432 -U lab_observer -d ops_lab \
   -c "SELECT extname,extversion FROM pg_catalog.pg_extension ORDER BY extname;" \
   > evidence/chapter005/extensions.csv
-echo $?
+)
 ~~~
 
-Expected: status 0, one CSV header and extension rows. This file is on the client, not the server. Retain stderr separately if your workflow requires it.
+Check the subshell status immediately. Expect status 0, one CSV header and extension rows. A second export to the same regular file must fail and preserve the earlier bytes. If an interrupted export leaves a partial file, preserve it and start a new capture under a fresh name. This file is on the client, not the server. Retain stderr separately if your workflow requires it.
 
 ## 8. Cleanup and acceptance
 

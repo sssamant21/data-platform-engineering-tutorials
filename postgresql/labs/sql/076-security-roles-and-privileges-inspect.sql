@@ -24,11 +24,15 @@ SELECT has_schema_privilege('ch076_app_login','app','USAGE') AS app_schema_usage
 
 SELECT rolname,has_database_privilege(oid,current_database(),'CONNECT') AS can_connect,
  has_database_privilege(oid,current_database(),'TEMP') AS can_temp,
+ has_database_privilege(oid,current_database(),'CREATE') AS database_create,
+ has_database_privilege(oid,current_database(),'CONNECT WITH GRANT OPTION') AS delegate_connect,
+ has_schema_privilege(oid,'app','USAGE') AS app_usage,
  has_schema_privilege(oid,'public','CREATE') AS public_create,
  has_schema_privilege(oid,'app','CREATE') AS app_create,
  pg_has_role(oid,'ch076_owner','SET') AS can_become_owner,
  has_table_privilege(oid,'app.future_orders','SELECT') AS future_read,
  has_table_privilege(oid,'app.other_creator','SELECT') AS control_read,
+ has_any_column_privilege(oid,'app.other_creator','SELECT') AS control_column_read,
  has_sequence_privilege(oid,'app.orders_id_seq','USAGE') AS identity_usage,
  has_sequence_privilege(oid,'app.future_id','USAGE') AS explicit_usage
 FROM pg_roles WHERE starts_with(rolname::text,'ch076_') AND rolcanlogin ORDER BY rolname;

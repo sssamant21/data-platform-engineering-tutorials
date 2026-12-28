@@ -1,6 +1,6 @@
 # Chapter 088 — Storage Growth, Retention and Lifecycle Optimization Lab
 
-**PostgreSQL 18 · Disposable lab only · Runtime pending**
+**PostgreSQL 18 · Disposable lab only · [Partial test results](../REVIEW-081-090.md) · Acceptance pending**
 
 ## 1. Safety and prerequisites
 
@@ -76,6 +76,6 @@ Compare regular VACUUM, REINDEX CONCURRENTLY, VACUUM FULL and partition removal 
 
 Complete [088 scorecard](../labs/acceptance/088-storage-lifecycle-scorecard.csv). Verify application reads, row counts, backups and recovery expectations. Preserve logs and mark unexecuted destructive retention tests NOT VERIFIED.
 
-**Runtime:** pending.
+**Full lab acceptance** remains pending.
 
 [Return to Chapter 088](../chapters/088-postgresql-storage-growth-retention-and-lifecycle-optimization.md) · [Course index](../README.md)

@@ -28,11 +28,31 @@ DECLARE
  cmd text;
  probe bigint;
 BEGIN
+ -- Resolve by OID so the monitor can check ACLs without schema USAGE.
+ IF EXISTS (
+   SELECT FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+   WHERE n.nspname='app' AND c.relname IN ('orders','future_orders','other_creator')
+     AND (has_table_privilege(c.oid,'TRIGGER,TRUNCATE,MAINTAIN')
+       OR has_any_column_privilege(c.oid,'REFERENCES,SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION,UPDATE WITH GRANT OPTION')
+       OR has_table_privilege(c.oid,'DELETE WITH GRANT OPTION')
+       OR ((current_user <> 'ch076_app_login' OR c.relname='other_creator')
+           AND (has_any_column_privilege(c.oid,'INSERT,UPDATE') OR has_table_privilege(c.oid,'DELETE')))
+       OR ((current_user='ch076_monitor_login' OR c.relname='other_creator')
+           AND has_any_column_privilege(c.oid,'SELECT')))
+ ) THEN
+   RAISE EXCEPTION 'Unexpected table or column grants';
+ END IF;
  IF NOT pg_has_role(current_user,bundle,'USAGE')
     OR pg_has_role(current_user,bundle,'SET')
     OR pg_has_role(current_user,'ch076_owner','MEMBER')
     OR has_schema_privilege(current_user,'public','CREATE')
-    OR has_database_privilege(current_user,current_database(),'TEMP') THEN
+    OR has_database_privilege(current_user,current_database(),'CREATE,TEMP,CONNECT WITH GRANT OPTION')
+    OR has_schema_privilege(current_user,'app','CREATE,USAGE WITH GRANT OPTION')
+    OR (current_user='ch076_monitor_login' AND has_schema_privilege(current_user,'app','USAGE'))
+    OR EXISTS (SELECT FROM pg_auth_members WHERE member=current_user::regrole
+               AND (roleid<>bundle::regrole OR admin_option OR set_option OR NOT inherit_option))
+    OR EXISTS (SELECT FROM pg_roles WHERE rolname=current_user AND
+               (rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls)) THEN
    RAISE EXCEPTION 'Unexpected membership or effective privilege';
  END IF;
  IF current_user='ch076_monitor_login' THEN

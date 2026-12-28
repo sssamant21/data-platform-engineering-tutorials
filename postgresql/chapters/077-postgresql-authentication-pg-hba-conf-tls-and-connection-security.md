@@ -1,6 +1,6 @@
 # Chapter 077 — PostgreSQL Authentication, pg_hba.conf, TLS and Connection Security
 
-**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** Authored; runtime validation pending
+**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** [Partial PostgreSQL 18.7 evidence](../REVIEW-071-080.md)
 
 ## 1. Mission
 
@@ -43,13 +43,13 @@ Only the listed IPv4 app client can use TLS here. IPv6 TCP traffic to this datab
 
 ```sql
 SHOW hba_file;
-SELECT rule_number,file_name,line_number,type,database,user_name,address,netmask,auth_method,error
+SELECT rule_number,file_name,line_number,type,database,user_name,address,netmask,auth_method,error IS NOT NULL AS parse_error
 FROM pg_hba_file_rules ORDER BY rule_number NULLS LAST,file_name,line_number;
 ```
 
 Inspect parse errors before and after an approved reload. `pg_reload_conf()` signals a reload; verify active behavior using fresh client connections and server logs. Avoid edits that lock out all administrators. Keep an existing privileged session and an independently tested rollback path.
 
-The view reads files currently on disk. It can differ from the last successfully loaded configuration. Follow rule_number across includes and review errors separately because invalid entries can have a null rule number. On Windows, HBA edits apply to subsequent connections immediately. Use offline review before replacing a file. On other systems request a reload through the supported service and check the outcome.
+The inspection returns a parse_error flag. If it is true, inspect the raw error privately and keep unredacted file details out of shared evidence. The view reads files currently on disk. It can differ from the last successfully loaded configuration. Follow rule_number across includes and review errors separately because invalid entries can have a null rule number. On Windows, HBA edits apply to subsequent connections immediately. Use offline review before replacing a file. On other systems request a reload through the supported service and check the outcome.
 
 ## 4. SCRAM-SHA-256
 
@@ -138,7 +138,7 @@ Do not expose secrets while collecting logs. Review `log_connections`, `log_disc
 
 Use [Chapter 077 lab](../labs/077-postgresql-authentication-pg-hba-conf-tls-and-connection-security-lab.md), [read-only SQL](../labs/sql/077-authentication-tls-inspect.sql), [example HBA policy](../labs/config/077-pg-hba-example.conf) and [acceptance scorecard](../labs/acceptance/077-authentication-tls-scorecard.csv).
 
-**PASS requires:** successful approved SCRAM+TLS login; plaintext TCP rejection; invalid CA and hostname rejection; correct first-match HBA ordering; least-privilege role permissions; TLS session visibility; and documented rollback. Runtime validation pending.
+**PASS requires:** successful approved SCRAM+TLS login; plaintext TCP rejection; invalid CA and hostname rejection; correct first-match HBA ordering; least-privilege role permissions; TLS session visibility; and documented rollback. Full acceptance remains pending.
 
 ## References
 

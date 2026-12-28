@@ -2,6 +2,14 @@
 
 [Master contents](MASTER-TOC.md) · [Curriculum design](CURRICULUM.md)
 
+## Combined build with PostgreSQL Chapter 000 · December 28, 2026
+
+Rebuilt the shared site from main at `bd9a6b3` and compared it with the same revision plus the Kafka integration from `ba568bb`. This refresh includes the new PostgreSQL fundamentals page and its navigation. Earlier comparisons used the previous PostgreSQL tree.
+
+- All 1,627 files in the six existing course directories matched byte for byte. The shared landing page retained its six links and added Kafka as the seventh. The only new top-level directory was `kafka/`.
+- The PostgreSQL build verified Chapter 000, 100 chapter and lab pairs and 2,857 local links. The Kafka build verified the landing page, 120 chapters, five supporting pages, search coverage and 302 download links. The combined artifact passed local route and asset checks at the project URL prefix.
+- The changes remain on draft PR #55. These local builds exclude artifact upload and deployment. Verify the hosted site after publication. Infrastructure tests and independent review remain open.
+
 ## Combined Pages build · December 28, 2026
 
 **Integration tested locally on draft PR #55.** Compared the shared build at `61d0e18` with the proposed artifact. The portal adds a Kafka link at `kafka/`. All 1,620 files under the six existing routes were byte-identical across the two builds. SQL, both PostgreSQL tracks, MongoDB, Snowflake and Redis retain their original routes.

@@ -25,6 +25,10 @@ BEGIN
  WHERE n.nspname='ch055' AND c.relname='orders' AND c.relkind='r'
  AND c.relrowsecurity AND c.relforcerowsecurity AND EXISTS
    (SELECT FROM pg_policy p WHERE p.polrelid=c.oid AND p.polpermissive);
+ IF EXISTS (
+   SELECT FROM pg_class c JOIN pg_roles owner_role ON owner_role.oid=c.relowner
+   WHERE c.oid=orders_id AND owner_role.rolcanlogin
+ ) THEN RAISE EXCEPTION 'Expected a NOLOGIN owner for ch055.orders'; END IF;
  FOREACH runtime_name IN ARRAY ARRAY['ch055_a_reader','ch055_a_writer','ch055_b_reader','ch055_b_writer'] LOOP
    SELECT oid INTO STRICT runtime_id FROM pg_roles WHERE rolname=runtime_name AND rolcanlogin;
    IF EXISTS (
@@ -35,7 +39,10 @@ BEGIN
        OR EXISTS (SELECT FROM pg_shdepend d WHERE d.refclassid='pg_authid'::regclass
                   AND d.refobjid=r.oid AND d.deptype='o')
        OR EXISTS (SELECT FROM pg_auth_members m WHERE m.member=r.oid AND m.admin_option)
-       OR has_schema_privilege(r.oid,'ch055','CREATE')
+       OR has_schema_privilege(r.oid,'ch055','CREATE,USAGE WITH GRANT OPTION')
+       OR has_any_column_privilege(r.oid,orders_id,
+          'SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION,UPDATE WITH GRANT OPTION')
+       OR has_table_privilege(r.oid,orders_id,'DELETE WITH GRANT OPTION')
        OR has_schema_privilege(r.oid,'public','CREATE')
        OR has_database_privilege(r.oid,current_database(),'CREATE')
        OR has_table_privilege(r.oid,orders_id,'TRUNCATE,TRIGGER,MAINTAIN')

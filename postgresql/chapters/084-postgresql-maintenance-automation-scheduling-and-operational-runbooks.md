@@ -1,6 +1,6 @@
 # Chapter 084 — PostgreSQL Maintenance Automation, Scheduling and Operational Runbooks
 
-**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** Authored; runtime validation pending
+**Track:** PostgreSQL DBRE/SRE | **Baseline:** PostgreSQL 18 | **Status:** [Partial test results](../REVIEW-081-090.md) · Acceptance pending
 
 ## 1. Mission
 
@@ -137,7 +137,7 @@ Monitor maintenance duration, success rate, missed schedules, overlapping execut
 
 Use [Chapter 084 lab](../labs/084-postgresql-maintenance-automation-scheduling-and-operational-runbooks-lab.md), [preflight SQL](../labs/sql/084-maintenance-preflight.sql), [maintenance job template](../labs/scripts/084-maintenance-job.ps1), and [acceptance scorecard](../labs/acceptance/084-maintenance-automation-scorecard.csv).
 
-**PASS requires:** verified preflight, bounded execution, real concurrency protection, targeted maintenance, captured postchecks, safe retry/stop behavior, alert evidence and rollback/escalation documentation. Runtime validation pending.
+**PASS requires:** verified preflight, bounded execution, real concurrency protection, targeted maintenance, captured postchecks, safe retry/stop behavior, alert evidence and rollback/escalation documentation. Full lab acceptance remains pending.
 
 ## References
 

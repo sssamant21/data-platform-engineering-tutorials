@@ -65,7 +65,7 @@ Important distinctions:
 
 - PostgreSQL configuration reload and systemd daemon reload affect different configuration layers. `systemctl daemon-reload` rereads systemd unit definitions and dependencies; `systemctl reload UNIT` requests the unit's supported service-specific reload behavior, typically a PostgreSQL configuration reload when properly configured. Editing a service drop-in requires the service manager to reread its unit definition; this does not apply PostgreSQL settings.
 - A service restart includes a stop and a start. Determine the effective stop mode from the unit or wrapper, rather than assuming it is fast.
-- Type=notify requires PostgreSQL built with systemd support. A copied unit can wait for a readiness notification that an incompatible binary never sends.
+- When `postgres` itself sends the readiness notification for `Type=notify`, it must be built with systemd support. For a wrapper service, identify which process sends the notification. A copied unit can wait for a readiness notification that an incompatible binary never sends.
 - Startup and stop timeouts, restart policy and kill behavior must accommodate the deployment. `TimeoutStartSec` and `TimeoutStopSec` govern supervisor waits; on failure systemd may terminate the service, including an eventual SIGKILL depending on its configured kill policy. `KillSignal`, `KillMode`, `SendSIGKILL`, `Restart` and start-rate limits must be reviewed together. Do not copy an upstream example's unlimited timeout or a distribution default without an operational decision. A recovery operation can exceed an ordinary startup duration. Evaluate measured recovery time and escalation needs before changing timeouts.
 - Automatic restart is useful only with bounded retry and actionable alerting. Repeated recovery interruption can prolong an outage.
 
@@ -79,7 +79,11 @@ Capture server output. In the manual lab, use the marked-root, lock- and process
 
 ~~~bash
 bash postgresql/scripts/004-operations-lab.sh primary-status
-# Only after verified STOPPED state and appropriate shutdown evidence:
+~~~
+
+Stop and read the output. Both RUNNING and STOPPED can return success. A successful status command alone cannot authorize startup. Continue only after a STOPPED result, a successful control-data check and shutdown evidence consistent with the planned experiment. A crash test can leave an unclean control state. Investigate any unexplained mismatch.
+
+~~~bash
 bash postgresql/scripts/004-operations-lab.sh start-primary
 ~~~
 

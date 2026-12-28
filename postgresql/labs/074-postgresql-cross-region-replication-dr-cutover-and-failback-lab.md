@@ -1,6 +1,6 @@
 # Chapter 074 — Cross-Region Replication, DR Cutover and Failback Lab
 
-**PostgreSQL 18 · Isolated regional simulation · Runtime pending**
+**PostgreSQL 18 · Isolated regional simulation · [Partial PostgreSQL 18.7 evidence](../REVIEW-071-080.md)**
 
 ## 1. Decide which drill is safe
 
@@ -33,6 +33,8 @@ psql -X "service=${TARGET_SERVICE:?}" -v cluster_id="${CLUSTER_ID:?}" \
   -v source_tli="${SOURCE_TLI:?}" -v barrier="${BARRIER:?}" \
   -v event_id="${EVENT_ID:?}" -f labs/sql/074-check-barrier.sql
 ~~~
+
+After a receiver restart, a streaming connection can report a receive or flush position behind WAL already replayed from local storage. Inspect all three positions. A visible old marker is insufficient. If the approved topology or writer freeze has changed, discard the attempt and repeat the full planned procedure with a new final marker. Never lower the barrier to make the check pass.
 
 Require a zero exit and the same UUID from the [standby check](sql/074-check-barrier.sql). Run it before isolating the upstream. It compares supplied evidence and cannot prove that the marker was final or that the source is fenced. Keep the freeze enforced. Invalidate the check on any intervening business write, upstream change, timeline change or incomplete evidence. A planned move requires full convergence through the agreed barrier.
 

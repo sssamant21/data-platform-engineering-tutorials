@@ -6,7 +6,7 @@
 
 For an existing authorized PostgreSQL 18 instance, use only the [read-only investigation](sql/047-investigate.sql) in an established monitoring session. Check identity and permissions first. Record the server role, active PID, restart and acknowledgment positions, slot state, timeout settings and archiver reset time. Measure filesystem headroom separately.
 
-For the hands-on exercise, use the [private cluster runner](../scripts/047-slot-lab.py). Chapter 004 sets max_replication_slots to zero. This exercise leaves that cluster untouched. It initializes a separate instance with two slot positions, a 128 MiB slot retention setting, local peer authentication, no TCP listener and a private Unix socket.
+For the hands-on exercise, use the [private cluster runner](../scripts/047-slot-lab.py). Chapter 004 sets max_replication_slots to zero. This exercise leaves that cluster untouched. It initializes a separate instance with two slot positions, a 128 MiB slot retention setting and a private Unix socket using local peer authentication by default. The default opens no TCP listener.
 
 Run as a non-root Linux user with a matching OS account, Python 3.11 or later and PostgreSQL 18 initdb, pg_ctl, postgres and psql from one trusted installation on PATH. Use a disposable host with a private working environment. The runner checks for at least 1 GiB free in /tmp. Confirm sufficient disk, inodes and memory independently. This threshold cannot guarantee capacity.
 
@@ -17,6 +17,14 @@ From the repository root, run the following command and record the printed direc
 ~~~bash
 python3 postgresql/scripts/047-slot-lab.py --new-disposable-cluster
 ~~~
+
+If the host prohibits Unix sockets, choose the following alternative **instead of** the default command. Use only a private single-operator network namespace with loopback port 55447 free.
+
+~~~bash
+python3 postgresql/scripts/047-slot-lab.py --new-disposable-cluster --loopback-scram
+~~~
+
+This creates a separate cluster listening only on 127.0.0.1, with Unix sockets disabled. It generates a one-run password, requires SCRAM and disables TLS and GSS for this disposable local connection. The runner removes the bootstrap password and passfile on normal and handled error paths. If interrupted, treat the whole directory as sensitive and verify shutdown before disposal. Never expose this port outside the lab.
 
 The runner ignores ambient PostgreSQL connection settings. It takes the baseline, opens a single guarded slot session, then checks cleanup using fresh connections. Let it finish before inspecting the stopped cluster. Never run individual write scripts against another instance.
 

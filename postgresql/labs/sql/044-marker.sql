@@ -32,7 +32,7 @@ SELECT pg_create_restore_point(:'point') AS target_lsn \gset
 INSERT INTO ch044.recovery_markers VALUES ('after', :'point');
 SELECT pg_switch_wal() AS switch_lsn \gset
 SELECT json_build_object('system_id',system_identifier::text,'point',:'point',
-  'target_lsn',:'target_lsn','segment',pg_walfile_name(:'target_lsn'::pg_lsn),
+  'target_lsn',:'target_lsn','segment',pg_walfile_name(:'target_lsn'::pg_lsn - 1::numeric),
   'segment_bytes',pg_size_bytes(current_setting('wal_segment_size')),
   'switch_lsn',:'switch_lsn',
   'markers',(SELECT json_object_agg(phase,point_name) FROM ch044.recovery_markers))

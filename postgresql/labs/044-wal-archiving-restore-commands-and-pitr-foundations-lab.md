@@ -57,6 +57,8 @@ This conservative check requires every segment from the manifest start through t
 
 Use a separate, fenced host. Follow Chapter 043 isolation checks before startup. Block source access, outbound replication, jobs and archive writes. Provide only read access to the archive. Configure the tested restore command and the Chapter 044 named-target settings using the exact point from source.json. Confirm hot standby, current timeline, pause action, recovery.signal and no standby.signal. Preserve the original backup and backup_label. Never start the evidence copy.
 
+Keep the archive read-only. Test retrieval as the recovery OS account and check that the restored destination in the working cluster is writable by that account. Copying a mode-0400 segment with plain `cp` can leave `pg_wal/RECOVERYXLOG` read-only and abort startup. For an uncompressed, trusted local archive on Linux, a restore helper can use `install -m 600` on the **destination**. Preserve missing-file errors and never change permissions on the original archive.
+
 Inspect logs for retrieval of the target segment from the archive, the exact named stop and the actual replay pause. Stop if the wrong branch is selected, the target is unreachable, or the server opens for writes. On the isolated host, set RECOVERY_SOCKET to its private Unix socket directory and RECOVERY_PORT to its verified port. Use separate protected credentials. Check the endpoint and data directory before collecting [paused results](sql/044-paused.sql).
 
 ~~~bash

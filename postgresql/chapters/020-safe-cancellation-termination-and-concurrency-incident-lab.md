@@ -63,7 +63,9 @@ The [guarded Python helper](../scripts/020-incident-lab.py) and [reviewed signal
 3. **Recheck:** examine an old review without signaling, including after transaction recovery, to demonstrate why stale evidence cannot be reused.
 4. **Verify:** pair the acknowledgement with the original backend/transaction identity and, for active cancellation and termination, a fresh, correlated server diagnostic. Check the surviving graph and application separately.
 
-Ordinary cancellation is restricted to active waiter B. Termination is restricted to idle root blocker A with B waiting on it. The separate idle-cancel-demo is permitted only for A with B and C outside transactions; it demonstrates that an acknowledged idle cancel does not close a transaction. It is not a mitigation recommendation. Duplicate actor labels, external blockers and prepared-transaction blockers cause review refusal. Repeated blocker PIDs are deduplicated.
+A positive read-only recheck reports a matching graph at that instant. It does not renew an expired review or make a consumed ID reusable. If the helper refuses dispatch or the caller loses its reply, inspect the actors and the operation outcome before considering a fresh preview.
+
+Ordinary cancellation is restricted to active waiter B. Termination is restricted to idle-in-transaction root blocker A with B waiting on it and C idle outside a transaction. The separate idle-cancel-demo is permitted only for A with B and C outside transactions; it demonstrates that an acknowledged idle cancel does not close a transaction. It is not a mitigation recommendation. Duplicate actor labels, external blockers and prepared-transaction blockers cause review refusal. Repeated blocker PIDs are deduplicated.
 
 The helper is deliberately scoped to this disposable lab. Labels and local private review records are guardrails, not authenticated application identity or an independent authorization boundary. Execute the SQL only through the helper; the filesystem marker and one-use review are enforced by the helper; expiry is checked by both the helper and SQL. The database signaling API itself does not enforce either.
 

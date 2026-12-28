@@ -61,7 +61,7 @@ TIMING OFF reduces node-level clock measurement overhead while retaining row/loo
 
 SETTINGS lists relevant planner settings that differ from built-in defaults, not every effective application/role setting. Capture additional context separately when needed. MEMORY describes planner memory, not total peak runtime memory.
 
-WAL requires ANALYZE and reports generation during the operation. Rolling back a write does not erase its generated WAL, consumed CPU or I/O. SERIALIZE TEXT/BINARY can include output-conversion work, but still does not measure actual network transmission to the client. GENERIC_PLAN cannot be combined with ANALYZE.
+WAL requires ANALYZE and reports generation during the operation. Rolling back a write does not erase its generated WAL, consumed CPU or I/O. SERIALIZE TEXT or BINARY requires ANALYZE and performs output conversion without sending rows to the client. With TIMING OFF, conversion still runs but its separate duration is unavailable. GENERIC_PLAN cannot be combined with ANALYZE.
 
 The lab begins with TIMING OFF and avoids gratuitous options. Use timing or serialization when it answers a defined question and record the changed measurement boundary.
 
@@ -69,7 +69,7 @@ The lab begins with TIMING OFF and avoids gratuitous options. Use timing or seri
 
 Transactional fixture rows can be restored by rollback. Sequence values obtained through nextval are not reclaimed by transaction rollback. A rolled-back insert can therefore leave the table empty while its sequence has advanced.
 
-Read-only mode blocks many write operations, including ordinary nextval use, but it is not complete isolation from arbitrary external effects. Functions, extensions, connections to other services and side effects outside PostgreSQL's transaction model need separate review.
+Read-only mode blocks many write operations, including nextval on a permanent sequence. A session may advance its own temporary sequence even in a read-only transaction. Read-only mode limits database writes, but it is not complete isolation from arbitrary external effects. Functions, extensions, connections to other services and side effects outside PostgreSQL's transaction model need separate review.
 
 Triggers can run during analyzed writes. Immediate trigger work and deferred behavior differ; a rollback-only experiment need not reproduce commit-time effects. A statement that invokes an external API cannot be made harmless by wrapping it in BEGIN/ROLLBACK.
 
@@ -87,7 +87,7 @@ EXPLAIN ANALYZE has profiling overhead and discards ordinary results. It does no
 
 Application drivers may use prepared statements and choose generic or custom plans. A literal SQL test can therefore differ from the application even with the same apparent predicate.
 
-Use EXPLAIN EXECUTE in a reviewed equivalent prepared-statement context when needed. Under plan_cache_mode=auto, PostgreSQL ordinarily starts with five custom executions and compares their average estimated cost with a generic plan; forcing either mode in a local experiment does not prove which plan the driver normally selects. Inspect the current role, search_path, parameter types, data skew and session settings. GENERIC_PLAN gives an estimate independent of particular parameter values; it is not a prediction of every custom execution.
+Use EXPLAIN EXECUTE in a reviewed equivalent prepared-statement context when needed. A parameterless prepared statement always uses a generic plan. For a parameterized statement under plan_cache_mode=auto, PostgreSQL ordinarily starts with five custom executions and compares their average estimated cost with a generic plan; forcing either mode in a local experiment does not prove which plan the driver normally selects. Inspect the current role, search_path, parameter types, data skew and session settings. GENERIC_PLAN gives an estimate independent of particular parameter values; it is not a prediction of every custom execution.
 
 Avoid forcing a planner GUC globally just to reproduce one candidate plan. If a local experiment changes plan_cache_mode or planner switches, use SET LOCAL where applicable, record it and verify restoration. More detailed estimate/statistics work follows in Chapter 028.
 
@@ -107,6 +107,7 @@ Complete estimated versus executed capture, repeated-loop interpretation, SQLSTA
 - [Reading execution plans](https://www.postgresql.org/docs/18/using-explain.html)
 - [Prepared plan selection](https://www.postgresql.org/docs/18/sql-prepare.html)
 - [Sequence nontransactional behavior](https://www.postgresql.org/docs/18/functions-sequence.html)
+- [PostgreSQL 18 sequence implementation and temporary relation exception](https://raw.githubusercontent.com/postgres/postgres/REL_18_STABLE/src/backend/commands/sequence.c)
 - [Function volatility and constant folding](https://www.postgresql.org/docs/18/xfunc-volatility.html)
 - [Timeouts and read-only settings](https://www.postgresql.org/docs/18/runtime-config-client.html)
 

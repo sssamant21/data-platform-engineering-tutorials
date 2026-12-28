@@ -22,6 +22,15 @@ class Readiness(unittest.TestCase):
         buf.seek(0)
         return blockers(buf, NOW, "v1")
 
+    def test_invalid_evidence_clock(self):
+        for bad in ("2026-12-23X12:00:00Z", "2026-12-23T12:00:00.0000001Z",
+                    "2026-12-23T12:00:00+00:00:00.5"):
+            with self.subTest(value=bad):
+                self.rows[1][8] = bad
+                self.assertIn("ORR01 invalid UTC timestamp", self.check())
+        self.rows[1][8] = "2026-12-23T12:00:00.000000+00:00"
+        self.assertEqual(self.check(), [])
+
     def test_template(self):
         with TEMPLATE.open(encoding="utf-8") as stream:
             self.assertEqual(len(blockers(stream, NOW, "v1")), 19)

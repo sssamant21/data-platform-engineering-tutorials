@@ -4,15 +4,15 @@ set -Eeuo pipefail
 umask 077
 action="${1:-help}"
 if [[ "$action" == help ]]; then
-  printf '%s\n' "Usage: bash 004-operations-lab.sh setup|verify|start|stop|restart-primary|restart-primary-pgss|restore-primary-pgss|restart-primary-jsonlog|restore-primary-jsonlog|primary-status|primary-log|start-primary|stop-primary-smart|stop-primary-fast|stop-primary-immediate|destroy" \
-    "setup prints PG_LAB_ROOT; export it before later commands." \
+  printf '%s\n' "Usage: bash 004-operations-lab.sh setup|setup-tcp|verify|start|stop|restart-primary|restart-primary-pgss|restore-primary-pgss|restart-primary-jsonlog|restore-primary-jsonlog|primary-status|primary-log|start-primary|stop-primary-smart|stop-primary-fast|stop-primary-immediate|destroy" \
+    "setup-tcp uses loopback TCP only and fast backup checkpoints. Both setup modes print PG_LAB_ROOT; export it before later commands." \
     "destroy requires PG_LAB_CONFIRM_DESTROY=yes." \
     "stop-primary-immediate requires PG_LAB_CONFIRM_IMMEDIATE=yes (disposable crash lab only)." \
     "restart-primary-pgss and restore-primary-pgss require PG_LAB_CONFIRM_PGSS=yes (Chapter 023 only)." \
     "restart-primary-jsonlog and restore-primary-jsonlog require PG_LAB_CONFIRM_JSONLOG=yes (Chapter 024 only)."
   exit 0
 fi
-case "$action" in setup|verify|start|stop|restart-primary|restart-primary-pgss|restore-primary-pgss|restart-primary-jsonlog|restore-primary-jsonlog|primary-status|primary-log|start-primary|stop-primary-smart|stop-primary-fast|stop-primary-immediate|destroy) ;; *) echo "Unknown action" >&2; exit 2;; esac
+case "$action" in setup|setup-tcp|verify|start|stop|restart-primary|restart-primary-pgss|restore-primary-pgss|restart-primary-jsonlog|restore-primary-jsonlog|primary-status|primary-log|start-primary|stop-primary-smart|stop-primary-fast|stop-primary-immediate|destroy) ;; *) echo "Unknown action" >&2; exit 2;; esac
 [[ "$(id -u)" != 0 ]] || { echo "Run as an unprivileged lab OS user, not root." >&2; exit 2; }
 for cmd in postgres initdb pg_ctl psql pg_basebackup python3 flock realpath stat readlink; do
   command -v "$cmd" >/dev/null || { echo "Missing tool: $cmd" >&2; exit 2; }
@@ -166,7 +166,13 @@ preflight_start_node() {
   actual="$("$postgres_bin" -D "$path" -C listen_addresses)" || return 1
   [[ "$actual" == 127.0.0.1 ]] || { fail "Unexpected listen_addresses for $node."; return 1; }
   actual="$("$postgres_bin" -D "$path" -C unix_socket_directories)" || return 1
-  [[ "$actual" == "$PG_LAB_ROOT/socket" ]] || { fail "Unexpected socket directory for $node."; return 1; }
+  expected="$PG_LAB_ROOT/socket"
+  if [[ -e "$PG_LAB_ROOT/TCP_ONLY" || -L "$PG_LAB_ROOT/TCP_ONLY" ]]; then
+    owned_file "$PG_LAB_ROOT/TCP_ONLY" || return 1
+    [[ "$(cat "$PG_LAB_ROOT/TCP_ONLY")" == loopback-only ]] || return 1
+    expected=""
+  fi
+  [[ "$actual" == "$expected" ]] || { fail "Unexpected socket directory for $node."; return 1; }
   log="$PG_LAB_ROOT/logs/$node.log"
   if [[ -e "$log" || -L "$log" ]]; then owned_file "$log" || return 1; fi
 }
@@ -421,7 +427,7 @@ SQL
   sql 55432 -c "SELECT application_name, state, sync_state FROM pg_stat_replication ORDER BY application_name;" || return 1
   printf '%s\n' "PASS: primary, two recovering standbys, two streaming senders and replicated probe."
 }
-if [[ "$action" == setup ]]; then
+if [[ "$action" == setup || "$action" == setup-tcp ]]; then
   [[ -z "${PG_LAB_ROOT:-}" ]] ||
     { echo "Unset PG_LAB_ROOT to create a fresh lab. Existing labs are not overwritten." >&2; exit 2; }
   python3 - <<'PY'
@@ -468,6 +474,13 @@ sql = [
 for name in ("initdb-password","credentials.pgpass","bootstrap.sql"):
     (root/name).chmod(0o600)
 PY
+  socket_dir="$PG_LAB_ROOT/socket"
+  backup_checkpoint=spread
+  if [[ "$action" == setup-tcp ]]; then
+    printf '%s\n' loopback-only > "$PG_LAB_ROOT/TCP_ONLY"
+    socket_dir=""
+    backup_checkpoint=fast
+  fi
   initdb -D "$PG_LAB_ROOT/primary" -U lab_admin \
     --pwfile="$PG_LAB_ROOT/initdb-password" \
     --auth-local=scram-sha-256 --auth-host=scram-sha-256 \
@@ -475,7 +488,7 @@ PY
   cat >> "$PG_LAB_ROOT/primary/postgresql.conf" <<CFG
 listen_addresses = '127.0.0.1'
 port = 55432
-unix_socket_directories = '$PG_LAB_ROOT/socket'
+unix_socket_directories = '$socket_dir'
 shared_buffers = '64MB'
 max_connections = 30
 wal_level = replica
@@ -504,7 +517,7 @@ HBA
     node="${spec%:*}"
     port="${spec#*:}"
     pg_basebackup -d "host=127.0.0.1 port=55432 user=lab_repl passfile=$PGPASSFILE application_name=$node sslmode=disable" \
-      -D "$PG_LAB_ROOT/$node" -R -X stream --no-slot -w
+      -D "$PG_LAB_ROOT/$node" -R -X stream --no-slot -w --checkpoint="$backup_checkpoint"
     printf '\nport = %s\n' "$port" >> "$PG_LAB_ROOT/$node/postgresql.conf"
     start_node "$node"
   done

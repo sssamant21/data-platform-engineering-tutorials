@@ -1,6 +1,6 @@
 # Chapter 075 — High Availability and Disaster Recovery Acceptance Lab
 
-**PostgreSQL 18 · Runtime and signoff pending**
+**PostgreSQL 18 · [Partial PostgreSQL 18.7 evidence](../REVIEW-071-080.md)**
 
 ## 1. Prepare the exercise
 

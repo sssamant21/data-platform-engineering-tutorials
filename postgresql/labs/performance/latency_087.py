@@ -13,11 +13,14 @@ def summarize(directory, *, rate=False):
     lag = []
     times = []
     failures = skips = 0
+    workers = {}
     for path in logs:
         if not path.stat().st_size:
             raise ValueError("Empty worker log")
         with path.open(encoding="ascii") as stream:
             for line in stream:
+                if not line.endswith("\n"):
+                    raise ValueError("Incomplete worker log line")
                 fields = line.split()
                 if len(fields) != expected_width:
                     raise ValueError("Check rate mode, log width and disabled retries")
@@ -25,6 +28,9 @@ def summarize(directory, *, rate=False):
                     raise ValueError("Invalid numeric field")
                 if fields[3] != "0" or int(fields[5]) >= 1000000:
                     raise ValueError("Expected one script and valid fractional seconds")
+                # A client belongs to one worker throughout a pgbench run.
+                if workers.setdefault(int(fields[0]), path) != path:
+                    raise ValueError("Client appears in multiple worker logs")
                 value = fields[2]
                 if value in ("failed", "deadlock", "serialization"):
                     failures += 1

@@ -35,7 +35,7 @@ For production, verify delivery, rotation, disk capacity, retention, ingestion l
 
 Choose thresholds from operational goals and volume, with an explicit temporary-investigation owner and expiry. Enabling all statements across a busy fleet is not a routine incident step. Check parameter context and privileges before deciding whether a change needs reload, restart or only a scoped session setting.
 
-Duration thresholds override sampling for statements above the full-logging threshold. When statement-category logging and duration logging are combined, statement text and duration may appear in separate records; use session identity rather than searching for one convenient combined line.
+The full-duration threshold takes precedence at or above its configured value. For example, with `log_min_duration_statement = 1s` and `log_min_duration_sample = 200ms`, a completed 1 s statement qualifies for full logging. A 300 ms statement is subject to `log_statement_sample_rate` on the sampled path. Other logging policies can still emit records. When statement-category logging and duration logging are combined, statement text and duration may appear in separate records; use session identity rather than searching for one convenient combined line.
 
 Canceled and failed statements need error evidence. SQLSTATE 57014 indicates query cancellation, not specifically a statement timeout; inspect the original diagnostic under restricted access to distinguish timeout from user cancellation. A query that fails before completion is not guaranteed to appear as a completed slow statement. Preserve the original SQLSTATE instead of interpreting a later failed-transaction error as the cause.
 
@@ -60,7 +60,7 @@ Result consumption may extend beyond server-side completion depending on protoco
 | Trace ID and span ID | Follow one logical operation and its attempts | PostgreSQL does not automatically attach distributed trace context |
 | SQLSTATE and attempt number | Explain outcome/retry behavior | One logical request can produce multiple attempts |
 
-For text logs, a reviewed log_line_prefix can include timestamp, PID, session, service, database, SQLSTATE and query identifier. JSON logs expose structured equivalents such as session_id, state_code, application_name and query_id. Query IDs require computation; statement-category logs can be emitted before one is calculated and may show zero.
+For text logs, a reviewed log_line_prefix can include timestamp, PID, session, service, database, SQLSTATE and query identifier. JSON logs expose structured equivalents such as session_id, state_code, application_name and query_id. For text records emitted by `log_statement`, the `%Q` prefix always reports zero because logging precedes query identification. Even with ID computation enabled, join those records to later events using session identity, line order and timestamps. Allow for omitted null fields in JSON.
 
 Capture backend identity from the connection actually used for the operation. A separate health-check connection's PID is not the worker's PID. With transaction-pooling middleware, logical client connections may use different backends across transactions; record mapping at the relevant scope.
 
