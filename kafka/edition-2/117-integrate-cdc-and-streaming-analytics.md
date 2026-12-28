@@ -109,4 +109,4 @@ Monitor retained WAL while the slot exists. If ending the lab, coordinate connec
 - [Python consumer assignment and watermarks](https://docs.confluent.io/platform/current/clients/confluent-kafka-python/html/index.html)
 - [PostgreSQL replication slot monitoring](https://www.postgresql.org/docs/17/view-pg-replication-slots.html)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 118, Operate under peak load
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 118, Operate under peak load](118-operate-under-peak-load.md)
