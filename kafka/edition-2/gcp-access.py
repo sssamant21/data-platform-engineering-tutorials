@@ -13,7 +13,7 @@ class Rules:
 
 
 TOPIC = Rules(True, frozenset({"Read", "Describe"}))
-GROUP = Rules(True, frozenset({"Read"}))
+GROUP = Rules(True, frozenset({"Read", "Describe"}))
 
 
 @dataclass(frozen=True)
@@ -49,7 +49,7 @@ def review(s):
         return "CHECK SASL"
     for label, rules, operation in [
         ("topic", s.topic, "Describe"), ("topic", s.topic, "Read"),
-        ("group", s.group, "Read"),
+        ("group", s.group, "Describe"), ("group", s.group, "Read"),
     ]:
         result = access(rules, operation)
         if result != "ALLOW":
@@ -69,9 +69,9 @@ if __name__ == "__main__":
         (replace(base, principal="User:other"), "CHECK identity"),
         (replace(base, connect=False), "CHECK IAM connect"),
         (replace(base, sasl=False), "CHECK SASL"),
-        (replace(base, group=Rules(True)), "DENY group Read"),
-        (replace(base, group=Rules(False)), "DEFAULT ALLOW group Read"),
-        (replace(base, group=Rules(None)), "UNKNOWN group Read"),
+        (replace(base, group=Rules(True)), "DENY group Describe"),
+        (replace(base, group=Rules(False)), "DEFAULT ALLOW group Describe"),
+        (replace(base, group=Rules(None)), "UNKNOWN group Describe"),
         (replace(base, group=replace(GROUP, deny=frozenset({"Read"}))), "DENY group Read"),
         (replace(base, topic=replace(TOPIC, allow=TOPIC.allow | {"Write"})), "REVIEW topic Write"),
         (replace(base, write_denied=None), "CHECK operation evidence"),

@@ -19,7 +19,7 @@ Reuse the historical version pair from [Chapter 064](064-version-upgrades-and-fe
 | Stage | Kafka binaries | Desired metadata level | Evidence needed to advance |
 |---|---|---|---|
 | Baseline | 4.1.2 | 4.1-IV1 | Healthy quorum, full ISR, recoverable source and sink, working CDC and dashboard |
-| Operator rollout | Mixed during transition | 4.1-IV1 | Check each replacement's image, quorum progress, leader availability and replica recovery |
+| Operator-managed Kafka rollout | Mixed during transition | 4.1-IV1 | Check each replacement's image, quorum progress, leader availability and replica recovery |
 | Observation | All 4.2.0 | 4.1-IV1 | Verify actual feature level, reconcile orders and repeat the healthy load exercise |
 | Separate finalization decision | All 4.2.0 | 4.2-IV1 if approved | Confirm downgrade limits, recovery plan and a new feature-level report |
 
@@ -36,7 +36,7 @@ server=orders-kafka-bootstrap:9092
 "${cli[@]}" /opt/kafka/bin/kafka-metadata-quorum.sh --bootstrap-server "$server" describe --status
 set -o pipefail
 "${cli[@]}" /opt/kafka/bin/kafka-topics.sh --bootstrap-server "$server" \
-  --describe --topic orders.accepted | python3 orders-replicas.py
+  --describe --topic 'orders[.]accepted' | python3 orders-replicas.py
 ```
 
 Capture results before and after the roll. Select a Ready Pod if the first one is restarting. Inspect actual image IDs on all three Pods using Chapter 116. Compare the finalized metadata level with the manifest. A quorum leader alone cannot establish that all voters are caught up. Check follower progress with the quorum tool's `describe --replication` output.
@@ -53,7 +53,7 @@ Suppose partition 7 contains a record committed at 11:59:58, but an earlier orde
 - Take the earliest verified boundary and subtract it from outage time. The result measures potential exposure. Count actual missing orders separately.
 - For an idle partition, use a verified source checkpoint proving no earlier omissions. Use `null` when evidence is unavailable. Never infer completeness from the newest timestamp or matching offset numbers across clusters.
 
-The evaluator assumes the boundaries already account for recoverable source history and sink reconstruction. It cannot establish those facts from Kafka offsets. If a required database or ledger is unavailable, withhold the affected evidence.
+A missing milestone prevents verified restoration. If the recorded verification time already exceeds 900 seconds, report the overrun even when other evidence is missing. The evaluator assumes the boundaries already account for recoverable source history and sink reconstruction. It cannot establish those facts from Kafka offsets. If a required database or ledger is unavailable, withhold the affected evidence.
 
 ## 4. Time restoration and test the decision · 15 minutes
 

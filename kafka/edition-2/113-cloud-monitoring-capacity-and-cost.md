@@ -26,7 +26,7 @@ In Cloud Monitoring's Metrics Explorer, select the correct project, location and
 
 A **delta** reports the change over its interval. A **gauge** reports a level at a point in time. For raw byte deltas use a rate alignment, or divide the delta by its actual interval once. If the chart already shows bytes per second, dividing by 60 again understates throughput by a factor of 60.
 
-Use the topic series for orders or the cluster byte series for all topics. Adding them together counts the same traffic twice. Check the descriptor's sampling and visibility delay before treating the newest blank point as a failure. An incomplete interval stays unknown.
+Use the topic series for orders or the cluster byte series for all topics. Adding them together counts the same traffic twice. Check the descriptor's sampling and visibility delay before treating the newest blank point as a failure. For topic bytes and broker CPU, samples arrive every 60 seconds and can take up to another 120 seconds to appear. These series alone cannot detect a 30-second freshness breach in time. Use an independent application timer. An incomplete interval stays unknown.
 
 **Check the resource type before paging.** Use `offset_lag` on `TopicPartitionConsumerGroup` for the dashboard group. Despite its name, `consumer_lag` on `TopicPartition` measures follower replica lag. Healthy replicas can coexist with a stalled application. For CPU, divide the `cpu/core_usage_time` delta by interval seconds once, then compare it with the matching `cpu/limit` gauge. Skip the first division if the chart already shows a per-second rate.
 

@@ -54,6 +54,15 @@ class Audit(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.audit()
 
+    def test_total_range(self):
+        for i, amount in enumerate([2**63 - 1, 1, 0]):
+            self.rows[i]["amount_cents"] = self.events[i]["value"]["amount_cents"] = amount
+        with self.assertRaisesRegex(ValueError, "integer range"):
+            self.audit()
+        self.assertEqual(self.db.execute("SELECT count(*) FROM sqlite_master").fetchone(), (0,))
+        self.rows[1]["amount_cents"] = self.events[1]["value"]["amount_cents"] = 0
+        self.assertEqual(self.audit()["usd_cents"], 2**63 - 1)
+
     def test_drift(self):
         self.audit()
         self.db.execute("UPDATE dashboard SET n=7")

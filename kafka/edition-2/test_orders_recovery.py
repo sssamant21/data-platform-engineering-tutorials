@@ -27,6 +27,13 @@ class Recovery(unittest.TestCase):
         self.times["service_verified"] = 901
         self.assertEqual(evaluate(self.run_data)["reasons"], ["RPO exceeded", "RTO exceeded"])
 
+    def test_late_and_incomplete(self):
+        self.times["fenced"] = None
+        self.times["service_verified"] = 901
+        result = evaluate(self.run_data)
+        self.assertIsNone(result["verified_restore_s"])
+        self.assertEqual(result["reasons"], ["unverified fenced", "RTO exceeded"])
+
     def test_missing_gate(self):
         for step in self.times:
             with self.subTest(step=step):

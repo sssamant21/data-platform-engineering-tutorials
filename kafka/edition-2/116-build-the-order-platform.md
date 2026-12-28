@@ -17,7 +17,9 @@ From a clean checkout in `kafka/edition-2`, use one Bash session. Stop on any un
 ```bash
 set -euo pipefail
 umask 077
-test -z "$(git status --porcelain)"
+export PYTHONDONTWRITEBYTECODE=1
+changes=$(git status --porcelain)
+test -z "$changes"
 evidence=$(mktemp -d)
 echo "$evidence"
 git rev-parse HEAD | tee "$evidence/revision"
@@ -45,7 +47,7 @@ The node pool creates three Kafka processes. The topic assigns three copies of e
 "${k[@]}" get pods -o wide | tee "$evidence/placement"
 "${k[@]}" get pvc | tee "$evidence/storage"
 "${k[@]}" get kafka/orders kafkatopic/orders-accepted -o yaml > "$evidence/resources"
-"${k[@]}" get pods -o jsonpath='{range .items[*]}{.metadata.name}{" "}{.status.containerStatuses[*].imageID}{"\\n"}{end}' > "$evidence/images"
+"${k[@]}" get pods -o jsonpath='{range .items[*]}{.metadata.name}{" "}{.status.containerStatuses[*].imageID}{"\n"}{end}' > "$evidence/images"
 ```
 
 Check that each observed generation matches its resource generation. Verify Kafka 4.1.2, metadata level 4.1-IV1, three bound volumes and three distinct broker hosts. Scheduling can place multiple Pods on one worker. If that happened, correct placement before claiming worker fault tolerance. Record the operator release and running image ID from its installation namespace alongside the broker image IDs. If a wait expires, inspect events and resource conditions before retrying.
@@ -59,13 +61,13 @@ pod=$("${k[@]}" get pods -l strimzi.io/pool-name=dual -o jsonpath='{.items[0].me
 cli=("${k[@]}" exec "$pod" -c kafka --)
 server=orders-kafka-bootstrap:9092
 "${cli[@]}" /opt/kafka/bin/kafka-topics.sh --bootstrap-server "$server" \
-  --describe --topic orders.accepted > "$evidence/topic"
+  --describe --topic 'orders[.]accepted' > "$evidence/topic"
 python3 orders-replicas.py < "$evidence/topic"
 "${cli[@]}" /opt/kafka/bin/kafka-configs.sh --bootstrap-server "$server" \
   --entity-type topics --entity-name orders.accepted --describe --all | tee "$evidence/config"
 ```
 
-Expect twelve distinct partition IDs from 0 through 11, each with a leader and three distinct replicas in sync. **ISR** means the replicas currently keeping up with the leader. Two in sync can still meet the minimum write threshold with a healthy leader and producer `acks=all`. Starting a failure drill in that state consumes the margin for another loss. For this three-broker lab, every partition must use the same three broker IDs, although replica order can vary. Compare those IDs with your broker inventory. The checker rejects inconsistent broker sets, duplicate fields and reassignment rows. Wait for a stable sample with full ISR before starting the drill. This specific placement rule would be inappropriate on a larger cluster with more brokers than replicas.
+Expect twelve distinct partition IDs from 0 through 11, each with a leader and three distinct replicas in sync. **ISR** means the replicas currently keeping up with the leader. Two in sync can still meet the minimum write threshold with a healthy leader and producer `acks=all`. Starting a failure drill in that state consumes the margin for another loss. For this three-broker lab, every partition must use the same three broker IDs, although replica order can vary. Compare those IDs with your broker inventory. The topic selector is a regular expression. The bracketed dot matches a literal period. The checker requires the topic summary and rejects inconsistent broker sets, duplicate fields and reassignment rows. Wait for a stable sample with full ISR before starting the drill. This specific placement rule would be inappropriate on a larger cluster with more brokers than replicas.
 
 Run `python3 -m unittest test_orders_replicas` to try the [offline cases](test_orders_replicas.py). The parser follows the [Kafka 4.1.2 topic report format](https://github.com/apache/kafka/blob/4.1.2/tools/src/main/java/org/apache/kafka/tools/TopicCommand.java).
 
@@ -73,7 +75,7 @@ Separately verify `min.insync.replicas=2`, `cleanup.policy=delete`, `retention.m
 
 ## 4. Test atomic acceptance · 15 minutes
 
-Apply the migration once. The composite foreign key prevents an outbox row from changing the order's amount or currency. The function performs both inserts in the caller's transaction. A duplicate event ID fails the second insert and rolls back the first. Restrict application writes to an approved acceptance path before granting access. Direct writes to the orders table could bypass the function.
+Apply the migration once. The composite foreign key prevents an outbox row from changing the order's amount or currency. The function performs both inserts in the caller's transaction. A duplicate event ID fails the second insert and rolls back the first. Restrict application writes to an approved acceptance path before granting access. The function runs with caller privileges. An EXECUTE grant alone does not confer INSERT rights. Use the owner only in this isolated lab. Direct writes to the orders table could bypass the function. For deployment, design and test a restricted write service or separately reviewed privilege boundary.
 
 ```bash
 "${db[@]}" -f orders-source.sql

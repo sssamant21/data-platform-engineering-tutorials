@@ -49,8 +49,11 @@ A Kafka access control list (ACL) contains rules for principals, operations and 
 |---|---|---|
 | Topic `orders` | Describe | Retrieve the topic metadata |
 | Topic `orders` | Read | Fetch records |
+| Group `orders-dashboard` | Describe | Discover the coordinator for the group |
 | Group `orders-dashboard` | Read | Join and use the approved consumer group |
 | Topic `orders` | Write | Receive an authorization denial in the isolated negative test |
+
+A Read allowance normally implies Describe on that resource. Check for an explicit Describe denial as well. A client may fail coordinator discovery before it can attempt a join. A group grant alone cannot restrict every fetch to that group because a reader with topic access can manually assign partitions. Enforce the approved client path separately.
 
 **Google-managed default.** The managed service sets `allow.everyone.if.no.acl.found=true`. For an ordinary authenticated client, distinguish these cases.
 
@@ -72,7 +75,7 @@ Save [gcp-access.py](gcp-access.py) and inspect `Rules`. It summarizes evidence 
 | `Rules(True)` | ACLs cover the resource. No applicable grant was found for this principal. |
 | `Rules(False)` | The reviewer confirmed no ACL covers the resource. |
 | `Rules(None)` | The reviewer could not establish coverage. |
-| `GROUP` | The group is covered and the reader has Read permission. |
+| `GROUP` | The group is covered and the reader has effective Describe and Read permissions. |
 
 Predict cases F, G and H before running the script. In each case the dashboard successfully authenticated.
 
@@ -88,9 +91,9 @@ B CHECK TLS
 C CHECK identity
 D CHECK IAM connect
 E CHECK SASL
-F DENY group Read
-G DEFAULT ALLOW group Read
-H UNKNOWN group Read
+F DENY group Describe
+G DEFAULT ALLOW group Describe
+H UNKNOWN group Describe
 I DENY group Read
 J REVIEW topic Write
 K CHECK operation evidence
@@ -100,7 +103,7 @@ PASS 13 scenarios and 81 evidence combinations
 ```
 
 - **A–E** distinguish a passing sample from server trust, identity, IAM connection and SASL problems.
-- **F–H** distinguish a denied group read, an implicitly open group and unknown coverage. All three require follow-up for different reasons.
+- **F–H** distinguish a denied coordinator lookup, an implicitly open group and unknown coverage. All three require follow-up for different reasons.
 - **I** includes both a grant and an applicable denial. **J** gives the reader effective write access.
 - **K–L** lack a confirmed negative or positive operation result. **M** identifies an uncovered topic.
 

@@ -42,6 +42,8 @@ def reconcile(source, records, db):
         expected[e] = (o, a)
         orders.add(o)
     require(expected, "empty source")
+    total = sum(a for o, a in expected.values())
+    require(total < 2**63, "dashboard total exceeds integer range")
     db.executescript("""
         CREATE TABLE IF NOT EXISTS applied(event TEXT PRIMARY KEY, oid TEXT UNIQUE, cents INTEGER);
         CREATE TABLE IF NOT EXISTS dashboard(id INTEGER PRIMARY KEY, n INTEGER, cents INTEGER);
@@ -66,7 +68,6 @@ def reconcile(source, records, db):
     require(published == set(expected), "missing published event")
     actual = {e: (o, a) for e, o, a in db.execute("SELECT * FROM applied")}
     require(actual == expected, "ledger mismatch")
-    total = sum(a for o, a in expected.values())
     require(db.execute("SELECT * FROM dashboard").fetchall() == [(1, len(expected), total)],
             "dashboard mismatch")
     return dict(deliveries=deliveries, repeats=repeats, orders=len(expected), usd_cents=total)

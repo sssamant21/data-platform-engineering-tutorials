@@ -2,6 +2,33 @@
 
 [Master contents](MASTER-TOC.md) · [Curriculum design](CURRICULUM.md)
 
+## Detailed review of 111–120 · December 28, 2026
+
+Reviewed from `baf97b4` on draft PR #55. Detailed chapter review now covers **120/120 chapters (100%)**. The final batch contains 50 timed sections, eight teaching subsections, 20 Bash blocks, five expected transcripts, one properties fragment and one JSON event. Earlier entries describe previous revisions. Chapter coverage measures review progress only.
+
+| Chapter | §1 | §2 | §3 | §4 | §5 |
+|---|---|---|---|---|---|
+| 111 | Isolate the failing request | Verify principal and TLS | Distinguish group Describe, Read and direct assignment | Test denials and unknown coverage | Recheck access after refresh |
+| 112 | Separate provisioning and performance | Check 1–10 subnets and growth allowance | Separate follower and application lag | Test broker and address boundaries | Require restart and alert proof |
+| 113 | Separate quota failure from latency | Account for sampling and visibility delay | Recompute 53.3% versus 90% | Verify DCUs and USD 216 delta | Test replay with live reads |
+| 114 | Require independent evidence | Stop on degraded ISR | Evaluate all three losses | Check shared availability after cleanup | Hold outstanding grant |
+| 115 | Define source acceptance | Validate the four-field example | Check replay identity and retention | Allow time for reconciliation | Record evidence per owner |
+| 116 | Check prerequisites and Git status | Validate manifests and image capture | Match literal topic and require summary | Exercise rollback and publication | Retain lab cost inventory |
+| 117 | Identify equal-value substitution | Check publication, routing and worker setup | Commit and export three acceptances | Reject integer overflow before writing | Separate file replay from group recovery |
+| 118 | Check nearest rank | Reproduce 248 ms sampled age | Verify expected HOLD under strict Bash | Trace exact topic and group | Retain the breach through drain |
+| 119 | Separate upgrade and disaster drills | Pin metadata during binary rollout | Check weakest complete boundary | Report late verification even with missing fencing | Require reconciled failback |
+| 120 | Bound decision scope | Include replica tests | Recompute 180,000-event deficit | Keep production traffic on hold | Distinguish assessment from approval |
+
+### Evidence and limits
+
+- In a trusted checkout run [the offline checks](check-capstone.py) with `python3 -B check-capstone.py` and `python3 -B -m unittest test_orders_replicas test_orders_audit test_orders_peak test_orders_recovery`. Six regression tests and 37 unit tests passed on Python 3.12.16. Bash syntax passed for all 20 blocks. Executed 11 local blocks including both strict-shell stall checks and matched all five transcripts. The cloud worksheets include 81 access combinations, 72 provisioning boundaries, 90 quota checks and 288 zone cases.
+- Both 360,000-order simulations returned a 250 ms p95. The stall breached at second 331 and peaked at 40,000 ms sampled age. The SQLite tests covered an exact signed 64-bit maximum, overflow rejection, rollback, substitution and restart. Recovery tests covered missing milestones, exact limits, ties and simultaneous failures.
+- Separately ran the migration and both SQL bodies on disposable PostgreSQL 17.6 with logical WAL in single-user mode. Verified duplicate-event rollback, zero remaining rows, the outbox publication and three committed JSON rows totaling 6,000 cents. This excludes libpq, replication streaming and live connector execution.
+- Checked all three manifests against the v1 schemas from Strimzi 1.0.1 installation CRDs 040, 045 and 043 with a Draft 7 validator. Checked the pinned version list and Kafka 4.1.2 TopicCommand report fields. Parsed Chapter 111 properties using Kafka 4.1.2 ConsumerConfig on Java 21 with string deserializers. Authentication and operator reconciliation were outside those checks.
+- Earlier offline suites including Promtool passed. Edition structure passed across 120 chapters. Matched 644 external chapter link occurrences to 310 destinations and 236 [source checks](source-review.csv) to linked references across 153 destinations. This inventory comparison does not recheck every live URL or independently certify every claim.
+
+Publication remains pending. Open checks include edition-wide consistency, external destination refresh, independent technical review, Windows/WSL, rendered pages and navigation. Live Google Cloud provisioning, IAM, ACLs, telemetry, Kubernetes scheduling, Kafka Connect, sustained replay, real fault injection, upgrades, fencing and regional recovery remain unverified.
+
 ## Detailed review of 101–110 · December 28, 2026
 
 Reviewed from `fb2b597` on draft PR #55. Detailed coverage now spans **110/120 chapters (91.7%)**. Reviewed 50 timed sections, 19 teaching subsections, ten Python worksheets, ten Bash blocks, ten expected transcripts, two inline Python exercises and one Java client properties fragment. Earlier entries below describe previous revisions.

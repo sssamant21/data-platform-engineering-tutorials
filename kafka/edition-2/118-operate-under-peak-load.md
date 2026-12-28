@@ -36,7 +36,11 @@ The checker requires exactly 400 commits in every one-second bucket for this det
 Run the incident as a separate command. Exit code 1 is the expected HOLD decision. Inspect the JSON result to distinguish a decision from a Python error.
 
 ```bash
-python3 orders_peak.py stall
+rc=0
+report=$(python3 orders_peak.py stall) || rc=$?
+printf '%s\n' "$report"
+test "$rc" -eq 1
+python3 -c 'import json,sys; sys.exit(json.load(sys.stdin)["decision"] != "HOLD")' <<< "$report"
 ```
 
 The model assigns every twelfth order to partition 0. This is a controlled distribution for the exercise. Actual key placement depends on the producer and key bytes. From second 300 through just before second 340, the simulated sink blocks work for partition 0. The other eleven partitions continue. After release, partition 0 makes one result visible every 5 ms while it has a backlog.
@@ -71,7 +75,7 @@ date -u
 bin/kafka-consumer-groups.sh --bootstrap-server "${LAB_BOOTSTRAP:?}" \
   --describe --group "${ANALYTICS_GROUP:?}"
 bin/kafka-topics.sh --bootstrap-server "$LAB_BOOTSTRAP" \
-  --describe --topic orders.accepted
+  --describe --topic 'orders[.]accepted'
 ```
 
 Trace one delayed ID through the outbox, Kafka partition and offset, sink transaction and dashboard read. Compare it with an unaffected ID committed at roughly the same time.

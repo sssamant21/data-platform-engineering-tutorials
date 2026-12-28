@@ -41,6 +41,8 @@ def check(report, brief):
         if len(brokers) > brief["replication_factor"]:
             raise ValueError("unexpected broker set for this three-broker lab")
         seen.add(part)
+    if not header:
+        raise ValueError("missing topic summary")
     if seen != set(range(brief["partitions"])):
         raise ValueError(f"unexpected partition set {sorted(seen)}")
     return len(seen)

@@ -6,7 +6,7 @@
 
 ## 1. Predict the result · 10 minutes
 
-Checkout accepts two orders for $25.99 each and one for $8.02. Kafka delivers the first twice and skips the second. A dashboard that adds every delivery displays three orders worth $60.00. Both figures match Checkout. Which customer order disappeared?
+Checkout accepts two orders for $25.99 each and one for $8.02. The captured file contains two deliveries of the first and none of the second. A dashboard that adds every delivery displays three orders worth $60.00. Both figures match Checkout. Which customer order disappeared?
 
 An **event ID** identifies one acceptance. A **partition and offset** identify one stored Kafka record within this topic. The same acceptance can occupy two offsets after a publisher restart. Compare the identities before trusting the sums.
 
@@ -22,7 +22,7 @@ Read `test_equal_total_gap`. The audit rejects the missing second event even tho
 
 For the live path use only the isolated Chapter 116 lab. Start with an empty source and topic, a new slot name, fresh Connect offsets and no other writers. Use a lab host inside the cluster network with access to the files, PostgreSQL service, Kafka advertised listeners and a private authenticated Connect endpoint. Reuse the Chapter 116 Bash session, including `db`, `evidence` and `set -euo pipefail`. Run the Python client in a reviewed environment with `confluent-kafka` installed. Record the client, worker and Debezium plugin versions.
 
-Prepare a Kafka Connect worker pointed at the orders cluster with the Debezium PostgreSQL plugin, source exactly-once mode disabled for this simple offset exercise, topic creation disabled and permission to override producer acknowledgments. Enable the Kafka FileConfigProvider under the alias `file`. Mount the password properties file and trusted CA at the template paths on every worker. Give the dedicated source role login, replication, database connect, schema usage and SELECT on the outbox. Check PostgreSQL host access and TLS hostname verification. Keep publication management with the database owner.
+Prepare a Kafka Connect worker pointed at the orders cluster with the Debezium PostgreSQL plugin, source exactly-once mode disabled for this simple offset exercise, topic creation disabled and permission to override producer acknowledgments. Pre-create the compacted Connect internal topics with suitable replication, including one partition for the configuration topic. Verify the worker override policy accepts `producer.override.acks`. Enable the Kafka FileConfigProvider under the alias `file`. Mount the password properties file and trusted CA at the template paths on every worker. Give the dedicated source role login, replication, database connect, schema usage and SELECT on the outbox. Check PostgreSQL host access and TLS hostname verification. Keep publication management with the database owner.
 
 Read the [connector configuration](orders-cdc.json) in order.
 
@@ -37,13 +37,13 @@ Read the [connector configuration](orders-cdc.json) in order.
 Copy the template into the private evidence directory as `connector.json`. Replace only the lab hostname placeholder. Leave the password reference intact. Set `CONNECT_URL` to the verified HTTPS lab endpoint and `CONNECT_AUTH` to a private curl configuration file containing the required authentication settings.
 
 ```bash
-api=(curl --fail --silent --show-error --config "${CONNECT_AUTH:?}" --proto '=https')
+api=(curl -q --fail --silent --show-error --config "${CONNECT_AUTH:?}" --proto '=https')
 "${api[@]}" -H 'Content-Type: application/json' --data-binary "@$evidence/connector.json" \
   "${CONNECT_URL:?}/connectors" > /dev/null
 "${api[@]}" "$CONNECT_URL/connectors/orders-cdc/status"
 ```
 
-Stop if the connector already exists or validation fails. Confirm the connector and its single task are RUNNING. Check the empty initial snapshot has completed, streaming is active and the slot is consuming WAL. A running task alone cannot establish any of these data checks.
+Stop if the connector already exists or validation fails. The status request can race startup. Repeat only the status GET for up to two minutes, keeping the last response privately. Stop on FAILED or timeout. Confirm the connector and its single task are RUNNING. Check the empty initial snapshot has completed, streaming is active and the slot is consuming WAL. A running task alone cannot establish any of these data checks.
 
 ## 3. Commit a closed cohort · 10 minutes
 
@@ -72,7 +72,7 @@ Wait for capture progress through the transaction and stable topic ends. Check t
 
 ## 4. Reconcile the stream and replay it · 15 minutes
 
-The audit reader directly assigns all twelve partitions. It records each starting offset and exclusive end, then consumes the bounded range. For example, an end of 3 with a start of 0 covers offsets 0, 1 and 2. This lab assumes dense offsets starting at zero on a fresh, nontransactional topic. Compaction, truncation or transaction markers require a different range check.
+The audit reader directly assigns all twelve partitions. It records each starting offset and exclusive end, then consumes the bounded range. With explicit assignment the group ID does not establish group membership or test join permissions. For example, an end of 3 with a start of 0 covers offsets 0, 1 and 2. This lab assumes dense offsets starting at zero on a fresh, nontransactional topic. Compaction, truncation or transaction markers require a different range check.
 
 ```bash
 python3 orders_audit.py capture orders-kafka-bootstrap.orders-lab.svc:9092 \
@@ -92,7 +92,7 @@ With three clean deliveries, expect the following results.
 | Restart with same ledger | 3 | 3 | 3 | 6000 |
 | Independent rebuild | 3 | 0 | 3 | 6000 |
 
-Each event updates the SQLite ID ledger and running total in one transaction. Exact repeats have no second effect. Investigate every unexpected repeat even if the ledger reconciles. A changed amount under an existing ID blocks the run. Earlier valid events may already be committed. Retain the failed sample and isolate its dashboard.
+The exercise limits the combined total to a signed 64-bit integer. Reject larger cohorts before writes because SQLite can promote an overflowing sum to floating point. Each event updates the SQLite ID ledger and running total in one transaction. Exact repeats have no second effect. Investigate every unexpected repeat even if the ledger reconciles. A changed amount under an existing ID blocks the run. Earlier valid events may already be committed. Retain the failed sample and isolate its dashboard.
 
 ## 5. Decide whether to proceed · 10 minutes
 

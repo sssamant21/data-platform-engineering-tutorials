@@ -25,7 +25,7 @@ def review(p):
             or type(p.memory_gib) is not int
             or not p.vcpus <= p.memory_gib <= 8 * p.vcpus):
         return "HOLD capacity"
-    if (not isinstance(p.free_ips, tuple) or not p.free_ips
+    if (not isinstance(p.free_ips, tuple) or not 1 <= len(p.free_ips) <= 10
             or any(type(n) is not int or n < 0 for n in p.free_ips)):
         return "HOLD inventory"
     required = initial_brokers(p.vcpus) + 1

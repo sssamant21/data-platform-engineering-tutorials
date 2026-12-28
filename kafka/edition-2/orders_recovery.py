@@ -36,7 +36,7 @@ def evaluate(run):
     reasons = ["unverified " + item for item in missing]
     if exposure is not None and exposure > BRIEF["rpo_seconds"]:
         reasons.append("RPO exceeded")
-    if elapsed is not None and elapsed > BRIEF["rto_seconds"]:
+    if times[-1] is not None and times[-1] > BRIEF["rto_seconds"]:
         reasons.append("RTO exceeded")
     return dict(exposure_s=exposure, verified_restore_s=elapsed,
                 limiting_partitions=sorted(int(p) for p, t in boundaries.items()

@@ -20,7 +20,7 @@ From the edition directory, run the following with Python 3.11+ and SQLite suppo
 git rev-parse HEAD
 python3 --version
 python3 order-brief.py
-python3 -m unittest test_orders_audit test_orders_peak test_orders_recovery
+python3 -m unittest test_orders_replicas test_orders_audit test_orders_peak test_orders_recovery
 python3 orders_peak.py normal
 python3 orders_recovery.py
 ```
@@ -28,7 +28,11 @@ python3 orders_recovery.py
 Run the incident separately. Expect a JSON decision of HOLD and exit status 1. A traceback is a failed exercise.
 
 ```bash
-python3 orders_peak.py stall
+rc=0
+report=$(python3 orders_peak.py stall) || rc=$?
+printf '%s\n' "$report"
+test "$rc" -eq 1
+python3 -c 'import json,sys; sys.exit(json.load(sys.stdin)["decision"] != "HOLD")' <<< "$report"
 ```
 
 Classify each claim by what the evidence can establish. A passing test can mean that a checker correctly rejected an unsafe situation.
@@ -59,7 +63,7 @@ Why did the percentile stay green? At rank 342,000 of 360,000, the p95 can exclu
 
 Can a replay reader processing 5,000 events/s meet the deadline? The rebuild alone requires 17,550,000 ÷ 3,600 = 4,875 events/s on average. A shared capacity of 5,000 leaves only 4,600 for replay during a 400 events/s peak. That falls short of a steady replay pace during the burst. The final outcome depends on time available to catch up.
 
-**Work the full hour.** Assume one 900-second peak and 2,700 seconds at 100 live events/s. With constant shared capacity and live traffic served first, the replay could process 4,600 × 900 + 4,900 × 2,700 = 17,370,000 events. That leaves 180,000 unfinished at the deadline, even before retries. Time a real isolated rebuild and reconcile its contents.
+**Work the full hour.** Assume one 900-second peak and 2,700 seconds at 100 live events/s. With constant shared capacity and live traffic served first, the replay could process 4,600 × 900 + 4,900 × 2,700 = 17,370,000 events. That leaves 180,000 unfinished at the deadline, even before retries. At least 5,050 shared events/s are needed on average for these two groups if all 3,600 seconds are available. Allow additional capacity for startup, reconciliation and variability. Time a real isolated rebuild and reconcile its contents.
 
 ### Recovery and access
 

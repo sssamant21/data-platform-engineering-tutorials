@@ -26,7 +26,7 @@ A provisioning review answers two questions. Can the service create the requeste
 
 **Broker allocation.** For a new cluster, divide total vCPUs by 15, round up and take at least three brokers. Google allocates the brokers across three zones. Use the actual broker inventory for an existing cluster. Scaling down redistributes vCPUs across the existing brokers and preserves their count.
 
-**Private endpoints.** Budget one usable IP address per broker plus one for bootstrap in each connected subnet. The connected subnets must be in the cluster Region, with at most one connected subnet per VPC network. Count free, usable addresses after reservations and existing allocations.
+**Private endpoints.** Budget one usable IP address per broker plus one for bootstrap in each connected subnet. For a private cluster, connect one to ten subnets. Google recommends planning for three times the minimum at the largest expected size. For six vCPUs with no planned growth that means twelve usable addresses per subnet. The worksheet enforces the allocation minimum only. The connected subnets must be in the cluster Region, with at most one connected subnet per VPC network. Count free, usable addresses after reservations and existing allocations.
 
 | New cluster | Initial brokers | Addresses per connected subnet |
 |---|---:|---:|

@@ -56,7 +56,7 @@ An architecture decision record captures a choice, the reason for it, its cost a
 | Start with twelve partitions keyed by order ID | Keep related records together and allow parallel processing. | Measure skew and hot keys before changing the partition count. |
 | Use replication factor three, minimum ISR two and producer `acks=all` | Preserve a write threshold with one replica unavailable when all three began in sync. | Check placement, leader availability and actual acknowledgments. A second unavailable replica can stop writes. |
 | Store processed event IDs and update dashboard totals in one sink transaction | A repeat after a crash can be identified before it changes the total again. | Commit the sink, interrupt the consumer before its offset commit and verify exactly one effect on restart. |
-| Retain 60 hours of events for a 48-hour replay requirement | The nominal 12-hour margin accommodates detection, startup and replay delays. | Verify effective time and size limits, available disk and the oldest readable order during peak load. |
+| Retain 60 hours of events for a 48-hour replay requirement | The nominal 12-hour margin must cover capture timestamp skew, detection, startup and replay delays. | Verify effective time and size limits, available disk and the oldest readable order during peak load. |
 
 The **outbox** is a table of events waiting for publication. CDC reads committed changes from the source. A consumer can see the same event again, so the sink must compare a repeated ID with the original content. An exact repeat leaves the aggregate unchanged. A different amount under the same ID requires investigation. A new event ID for an already accepted order also violates this project's business rule.
 
@@ -92,7 +92,7 @@ Concurrent replay and peak live reads: 5,275 events/s
 | Replay consumption over 3,600 seconds | 4,875 events/s |
 | Replay plus one live consumer group at peak | 5,275 events/s |
 
-The last figure assumes a steady replay while another live peak occurs. It counts reads by two groups. Producer traffic, protocol overhead, replication and other consumers require separate accounting. The payload figure covers one logical copy of the 48-hour input. It cannot size a broker disk by itself.
+The one-hour clock includes setup and reconciliation. Reserving five minutes for those steps raises the minimum processing rate to 5,319 events/s (17,550,000 divided by 3,300, rounded up). The last figure assumes a steady replay while another live peak occurs. It counts reads by two groups. Producer traffic, protocol overhead, replication and other consumers require separate accounting. The payload figure covers one logical copy of the 48-hour input. It cannot size a broker disk by itself.
 
 **Challenge.** In a copy of the brief change `replay_deadline_seconds` from 3600 to 1800. The required replay rate doubles to 9,750 events/s while the historical event count stays fixed. Combined peak reads rise to 10,150 events/s. Restore the original brief before continuing.
 

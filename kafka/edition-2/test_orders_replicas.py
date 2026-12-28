@@ -41,6 +41,11 @@ class ReplicaReport(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.verify()
 
+    def test_missing_header(self):
+        self.header = ""
+        with self.assertRaisesRegex(ValueError, "missing topic summary"):
+            self.verify()
+
     def test_summary(self):
         self.header = self.header.replace("12", "11")
         with self.assertRaises(ValueError):
