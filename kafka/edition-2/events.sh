@@ -21,10 +21,16 @@ umask 077
 tmp=$(mktemp -d)
 created=no
 cleanup() {
+  local status=$?
   rm -rf -- "$tmp"
   if [[ $created == yes ]]; then
-    k delete pod "$pod" --wait=false || echo "Check remaining Pod $pod" >&2
+    if ! k delete pod "$pod" --wait=true --timeout=90s; then
+      echo "Client cleanup failed. Inspect Pod $pod before continuing." >&2
+      exit 1
+    fi
+    echo "Client Pod removed: $pod"
   fi
+  exit "$status"
 }
 trap cleanup EXIT
 cat > "$tmp/topic.yaml" <<YAML

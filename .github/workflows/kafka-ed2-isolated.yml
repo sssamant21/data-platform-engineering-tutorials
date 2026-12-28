@@ -48,6 +48,11 @@ jobs:
             bash kraft.sh verify
             bash events.sh plan
             bash events.sh run kafka-ed2 | tee "$out/$run-events"
+            client=$(sed -n 's/^Client Pod: //p' "$out/$run-events")
+            [[ "$client" =~ ^ch017-[0-9]+-[0-9]+-cli$ ]]
+            remaining=$(k get pod "$client" --ignore-not-found -o name)
+            test -z "$remaining"
+            echo "Client absence verified" >> "$out/$run-events"
             k get kafka sre-kafka -o json | jq -er '.status.clusterId' > "$out/$run-kafka"
             k get kafkatopics.kafka.strimzi.io -o json | jq -er '.items | if length==1 then .[0].status.topicId else error("topic count") end' > "$out/$run-topic"
             k get pvc -o json | jq -er '.items | if length==1 and .[0].status.phase=="Bound" then .[0].metadata.uid else error("claim") end' > "$out/$run-claim"
@@ -78,6 +83,11 @@ jobs:
             k() { kubectl --kubeconfig "$HOME/.kafka-ed2/kubeconfig" --context kind-kafka-ed2 -n kafka-lab "$@"; }
             k get pods,pvc,services -o wide
             k get events --sort-by=.metadata.creationTimestamp | tail -30
+            client=$(sed -n 's/^Client Pod: //p' "$out/$run-events")
+            [[ "$client" =~ ^ch017-[0-9]+-[0-9]+-cli$ ]]
+            remaining=$(k get pod "$client" --ignore-not-found -o name)
+            test -z "$remaining"
+            echo "Client absence verified" >> "$out/$run-events"
             k get kafka sre-kafka -o json | jq .status || true
           fi
       - uses: actions/upload-artifact@v6
