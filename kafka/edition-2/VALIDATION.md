@@ -8,6 +8,15 @@ Edition 2 is the only maintained Kafka tutorial. The [migration table](MIGRATION
 
 The entries below describe the revisions tested at the time of each review.
 
+## Runtime checks for 031–040 · December 28, 2026
+
+All eight Python worksheet examples and boundary checks passed. The full certification column stays pending. Reproduction and observed limits are in `kafka/qa/quorum/README.md` and `kafka/qa/quorum/results.txt`.
+
+- **031–032.** Kafka 4.1.2 reported three dynamic voters and a caught-up observer. The decoder and metadata shell showed the same topic in a copied snapshot. Chapter 032 now explains the ignored control records seen in the shell.
+- **033–034.** Stopping the leader triggered an election with a higher epoch. With two voters down a topic creation timed out and an existing partition acknowledged a write. Restoring the original directories returned voter lag to zero.
+- **035–036.** Verified a follower restart, addition of 104 and removal of a former follower by directory identity. Membership changed from three to four and back to three. The timed-out request had produced the desired topic by the post-recovery inspection. We verified full ISR and a partition write without resubmitting. Chapter 036 records this outcome separately from the paper scenarios.
+- **037–040.** The [disposable Strimzi run](https://github.com/sssamant21/data-platform-engineering-tutorials/actions/runs/52400687829) reconciled a 500m to 750m CPU change, preserved claim, volume and topic identities across Pod replacement, accepted rack and spread patches in server dry runs and rejected a dry-run eviction at zero allowance. Cluster cleanup passed. Multi-zone scheduling, actual reclamation and node drains remain open.
+
 ## Runtime checks for 021–030 · December 28, 2026
 
 The offline suite and disposable Linux Kafka 4.1.2 lab passed. See `kafka/qa/storage/README.md` and `kafka/qa/storage/results.txt` for the reproduction commands, test boundaries and results. The certification column remains pending for full coverage.
@@ -324,7 +333,7 @@ Reviewed from `dfbff36` on draft PR #55. Detailed coverage now spans **40/120 ch
 - Bash syntax passed for 17 blocks and both helpers. Separate local fixtures covered 20 command paths with stand-in Kafka tools and 34 helper paths with simulated workspace and kubectl responses and real jq filters. Cases included failed requests, stale identities, missing mounts, policy drift and inconsistent reverse references. The Python checker excludes these fixture trials.
 - Matched 605 chapter URL occurrences to 280 inventory entries and all 155 source review rows to their lessons. This comparison does not re-fetch every edition URL.
 
-Docker, kind and kubectl were unavailable. Live elections, membership changes, CLI results, operator reconciliation, scheduling, storage attachment and eviction behavior remain unverified. Windows/WSL, independent review, rendered pages and publication remain open.
+The original review used offline fixtures. See the later runtime checks above for measured coverage. Windows/WSL, independent review, rendered pages and publication remain open.
 
 ## Detailed review of 021–030 · December 28, 2026
 

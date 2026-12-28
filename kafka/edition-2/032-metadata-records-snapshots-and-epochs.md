@@ -129,6 +129,8 @@ The following optional Bash commands use the Kafka 4.1 distribution. Set `SNAPSH
 )
 ```
 
+At the shell prompt, enter `ls /image/topics/byName` and compare the names with the decoded `TOPIC_RECORD` entries. Enter `exit` to leave. During a Kafka 4.1.2 lab the shell logged that it ignored control records such as `KRAFT_VOTERS` while still listing the expected topic. Verify the records and shell results separately. A successful exit alone cannot establish that every record was interpreted. Investigate unexpected errors and use the live quorum report for current voter membership.
+
 A snapshot alone establishes historical state. To explain the current state, compare its boundary with the later committed metadata and the effective topic configuration. Capture timestamps and confirm the same cluster identity and topic ID throughout.
 
 Two Kafka settings help explain why snapshot age varies.

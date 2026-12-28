@@ -1,0 +1,18 @@
+Nodes started
+031 kraft.version 1, three voters and caught-up observer 104
+032 copied populated snapshot, decoded records and listed orders in shell
+033 new leader and higher epoch, one voter left, create returned _TIMED_OUT
+034 orders write acknowledged during loss, recovered majority and zero voter lag
+036 present after recovery, skipped duplicate create
+036 three partitions, RF3, minimum ISR 2, all replicas in sync, partition 1 acknowledged
+035 follower restarted with original identity, voter count 3 to 4 to 3, topic ID stable
+
+GitHub Actions run 52400687829, selected log lines without timestamps
+PASS: v1.36.1 linux/amd64 and both image indexes match
+PASS: v1.36.1 linux/amd64 and both image indexes match
+037 pool and PodSet reconciled 500m to 750m, replacement ready
+038 dual role, scheduled node and server dry runs verified
+039 PVC and PV identity, Delete policy and topic ID preserved
+Error from server (TooManyRequests): Cannot evict pod as it would violate the pod's disruption budget.
+040 zero allowance and dry-run eviction denial verified
+PASS cleanup
