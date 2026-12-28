@@ -3,7 +3,7 @@ name: Kafka Chapter 001 Lab Certification
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [qa/kafka-001-010-a006be2]
     paths:
       - 'kafka/qa/runtime/strimzi-single-node.yaml'
       - 'kafka/qa/certify_chapter_001.py'

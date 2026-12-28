@@ -3,7 +3,7 @@ name: Kafka Chapter 002 Offset Recovery Lab
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [qa/kafka-001-010-a006be2]
     paths:
       - 'kafka/qa/runtime/strimzi-six-pod.yaml'
       - 'kafka/qa/runtime/chapter-002-topic.yaml'

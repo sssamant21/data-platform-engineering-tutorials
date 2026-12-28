@@ -3,7 +3,7 @@ name: Kafka Chapter 001 Six-Pod Lab
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [qa/kafka-001-010-a006be2]
     paths:
       - 'kafka/qa/runtime/strimzi-six-pod.yaml'
       - 'kafka/qa/certify_chapter_001_six_pod.py'
