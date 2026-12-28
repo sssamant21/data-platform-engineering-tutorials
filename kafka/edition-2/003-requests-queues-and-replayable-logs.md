@@ -139,7 +139,7 @@ The model counts delivery attempts. It sends no email and starts no brokers. The
 
 1. Record the affected time range and the original groups’ committed positions. Check retained history and the required starting state for every partition.
 2. If history is incomplete, stop and locate an authoritative snapshot or archive. A shorter replay can produce plausible but incomplete totals.
-3. Use a separate rebuild group and isolated output table. Disable outbound notifications for the rebuild. Record an exclusive stopping offset per partition and process only offsets below it. Preserve the input throughout the run. Fixed boundaries cannot prevent deletion or compaction.
+3. Use a separate rebuild group and isolated output table. Disable outbound notifications for the rebuild. Record an exclusive stopping offset per partition and process only offsets below it. For example, a poll starting at 18 might return 18, 19 and 20 when the exclusive stop is 20. Process only 18 and 19. For a resumable Java rebuild, set `enable.auto.commit=false` and save 20 for this partition only after both results are durable. A no-argument `commitSync()` can save 21 and skip record 20 on a later run. Make output writes safe to repeat after a crash. Preserve the input throughout the run. Fixed boundaries cannot prevent deletion or compaction.
 4. Limit replay throughput and watch broker load and live consumer freshness. Pause if the live workload degrades.
 5. Compare unique event IDs and sales totals with the source ledger. Keep the existing report if reconciliation fails. Once verified, switch the report and retire temporary resources under the team’s normal change process.
 

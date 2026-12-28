@@ -164,7 +164,7 @@ This exercise assumes a list of decoded pairs and four string fields. The timest
 
 ## 5. Respond to support · 5 minutes
 
-1. Preserve the topic, partition, offsets, event IDs and observation times. Avoid copying customer or payment secrets into logs.
+1. Preserve the cluster, topic instance, partition, offsets, leader epochs when available, event IDs and observation times. Avoid copying customer or payment secrets into logs.
 2. Compare the service's payment attempt reference with authoritative capture IDs and statuses. The teaching fixture deliberately omits those references.
 3. If the reference is missing or conflicting, escalate to the payments owner. Avoid retrying a charge or issuing a refund based on notification count.
 4. Check dashboard freshness, repeat counts and conflicting-ID counts separately. An increase in repeat counts warrants investigation even when the ledger is correct.

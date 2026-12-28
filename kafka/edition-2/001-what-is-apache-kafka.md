@@ -108,7 +108,7 @@ Use the placement table above. Assume each broker runs on a different computer, 
 1. Broker B leads partition 1.
 2. A still leads partition 0. C holds the remaining copy of partition 1 and is the candidate for leadership. Both partitions temporarily have only one available copy.
 3. Check the dashboard’s saved position, whether all required records still exist in each partition, and whether the dashboard can reconnect and process faster than new work arrives. A low starting offset alone cannot prove completeness because cleanup can remove intermediate events. If the missing history has expired, another source is needed.
-4. Neither. Give the report an independent reading position. Kafka applications commonly use separate consumer groups for this purpose.
+4. Neither. Give the report its own reading position in each partition and check that the extra reads fit within the available capacity. Kafka applications commonly use separate consumer groups for this purpose.
 
 </details>
 

@@ -34,7 +34,7 @@ This is a separate training snapshot from Chapter 002. The table contains all th
 ### Evidence B · Payment worker
 
 - In `payments.requests`, partition 1, offset 77 contains request `r9` for order `o42`. The worker’s committed next position is 77.
-- The provider accepted the capture. The worker crashed before saving its result locally or committing further progress. Assume manual commits, one request at a time and no other failures.
+- The provider accepted the capture. The worker crashed before saving its result locally or committing further progress. Assume manual commits, one request processed at a time, a valid saved position, retained input and no other failures.
 - The provider supports status lookup by request ID and protects identical retries under the same ID for 24 hours. These are assumptions about this fictional provider.
 - The complete provider ledger for this order shows one successful capture, `c7`, for request `r9`. The order service later reconciled the status and recorded the Paid fact. The publisher’s attempt logs are unavailable.
 
@@ -115,7 +115,7 @@ An order number confirms a saved order under this checkout contract. It says not
 | Cause remains open | The two offsets establish two stored copies. Without publisher evidence, a particular retry mechanism cannot be identified. |
 | Restart at 77 | The worker can read r9 again. Its committed position belongs to the request topic, independent of the dashboard offsets. |
 
-Look up `r9`. Since the ledger already confirms `c7`, save that result durably under `r9` without issuing another capture. Make repeated handling return the saved result. With the stated sequential processing and successful durable save, commit **78** as the next position for request partition 1. If the worker crashes again before committing, the durable mapping lets it recognize the completed operation.
+Look up `r9`. Since the ledger already confirms `c7`, save that result durably under `r9` without issuing another capture. Make repeated handling return the saved result. With the stated sequential processing and successful durable save, commit **78** explicitly as the next position for request partition 1. A poll may have returned later requests too. Committing the entire batch now could skip them. If the worker crashes again before committing, the durable mapping lets it recognize the completed operation.
 
 If the provider cannot confirm the outcome and its protection window has expired, pause the affected work and escalate for reconciliation. Preserve the request and attempt evidence. Avoid a new request ID or a blind retry. Kafka offset commits alone cannot make an external payment and a local write atomic.
 
@@ -137,7 +137,7 @@ The dashboard catches up three minutes after restart, five minutes after the out
 The oldest required record can be **27 hours old** at completion, from 24 hours of input plus two hours of delay and one hour to finish. This is a planning minimum for a fixed report cutoff with aligned business and retention clocks. If timestamps differ or publication is delayed, account for that separately. A 27-hour retention setting alone cannot guarantee a complete report. Allow margin for operational delays and verify actual history before starting. A size limit can remove segments early. Compaction can remove earlier values for an order key. A complete history requirement calls for a source that preserves every required transition.
 
 1. Define the report interval in UTC. Use a separate group and a fresh output table. Disable all external actions.
-2. Verify the earliest available position for each partition against the required history. Capture an exclusive end offset per partition for a repeatable run. If reporting by business time, allow for late publications and reconcile against the source before declaring the interval complete.
+2. Verify the earliest available position for each partition against the required history. Capture an exclusive end offset per partition and protect the entire input range until verification finishes. Boundaries alone cannot prevent cleanup during the run. If reporting by business time, allow for late publications and reconcile against the source before declaring the interval complete.
 3. Read from verified start positions, excluding the end offsets even when a poll crosses the boundary. If late events change the input, capture updated boundaries and reconcile again. Compare unique event IDs, order states and capture IDs against source records. For the sample, expect one Created order and one Paid transition referencing c7.
 4. Stop if source history is incomplete, facts conflict or live processing degrades. Keep the existing report in service until the rebuilt result passes comparison.
 

@@ -21,7 +21,13 @@ def require(test, label):
 def check_chapters():
     require(len(chapters) == 120, "expected 120 chapters")
     for name in ["MASTER-TOC.md", "VALIDATION.md"]:
-        rows = re.findall(r"^\| .*?\]\((\d{3}-[^)]+\.md)\)", docs[name], re.M)
+        body = docs[name]
+        if name == "VALIDATION.md":
+            # Detailed reviews also link lessons, often in reverse batch order.
+            sections = re.split(r"^## Chapter evidence[ \t]*$", body, flags=re.M)
+            require(len(sections) == 2, "expected one Chapter evidence section")
+            body = re.split(r"^## ", sections[-1], maxsplit=1, flags=re.M)[0]
+        rows = re.findall(r"^\| .*?\]\((\d{3}-[^)]+\.md)\)", body, re.M)
         require(rows == chapters, name + " chapter sequence")
     for i, name in enumerate(chapters, 1):
         body = docs[name]

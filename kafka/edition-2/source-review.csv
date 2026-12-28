@@ -132,3 +132,8 @@
 "118-operate-under-peak-load.md","Topic descriptions expose per-partition ISR for comparison during the workload.","https://kafka.apache.org/41/operations/basic-kafka-operations/","Isr:"
 "119-upgrade-and-recover-the-platform.md","The pinned operator version lists the target Kafka release.","https://github.com/strimzi/strimzi-kafka-operator/blob/1.0.1/kafka-versions.yaml","4.2.0"
 "120-defend-the-production-readiness-decision.md","Readiness review should consider dependencies and operational evidence.","https://sre.google/sre-book/reliable-product-launches/","checklist"
+"003-requests-queues-and-replayable-logs.md","A no-argument synchronous commit can include unprocessed records from the poll.","https://kafka.apache.org/41/javadoc/org/apache/kafka/clients/consumer/KafkaConsumer.html","commitSync()"
+"004-latency-throughput-and-backlog.md","The consumer end depends on transaction isolation and replication.","https://kafka.apache.org/41/javadoc/org/apache/kafka/clients/consumer/KafkaConsumer.html","high watermark"
+"006-design-an-order-event-stream.md","Commit the next position after the completed work for that partition.","https://kafka.apache.org/41/javadoc/org/apache/kafka/clients/consumer/KafkaConsumer.html","nextRecordToBeProcessed"
+"008-topics-partitions-and-offsets.md","Poll can advance past transaction markers without returning application records.","https://kafka.apache.org/41/javadoc/org/apache/kafka/clients/consumer/KafkaConsumer.html","control records"
+"010-partition-leaders-followers-and-replication.md","At-minimum and below-minimum tests use the effective minimum.","https://github.com/apache/kafka/blob/4.1.2/core/src/main/scala/kafka/cluster/Partition.scala","effectiveMinIsr"

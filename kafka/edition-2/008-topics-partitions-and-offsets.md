@@ -26,7 +26,7 @@ The broker ID from [Chapter 007](007-clusters-brokers-and-client-discovery.md) t
 
 ### Read the store’s log
 
-Here are two partitions from a training cluster. Partition 0 continues the [Chapter 006 case](006-design-an-order-event-stream.md). Partition 1 contains other orders. The event IDs are application data.
+Here are two partitions from a training cluster. Partition 0 continues the [Chapter 006 case](006-design-an-order-event-stream.md). Partition 1 contains other orders. The event IDs are application data. Use the supplied partition assignments. For example, a producer can explicitly select partition 1 for o90. The UTF-8 keyed rule in Chapter 009 would select partition 0 for o90 with two partitions (912,416,966 divided by two leaves no remainder).
 
 | Topic | Partition | Offset | Order | Event ID | Fact |
 |---|---:|---:|---|---|---|
@@ -68,7 +68,7 @@ Suppose the dashboard reads partition 0 in order.
 | The application finishes both updates and commits 20. | 20 | 20 |
 | It restarts with the saved position still valid. | 20 | 20 |
 
-A **poll** is a call the application makes to receive records. The current position advances as records are returned. The **committed position** is the saved point for recovery. In this example, a crash after the poll but before the commit can cause records 18 and 19 to be read again.
+A **poll** is a call the application makes to receive records. The current position advances as records are returned. A poll can also move past hidden entries such as transaction markers without returning an application record. The **committed position** is the saved point for recovery. In this example, a crash after the poll but before the commit can cause records 18 and 19 to be read again.
 
 A commit of 20 means “resume at 20.” The record at 20 is still waiting. After processing that record, the next position is 21. At that moment, 21 is a valid place to wait for new data even though no record exists there yet.
 

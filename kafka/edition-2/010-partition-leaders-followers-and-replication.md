@@ -22,7 +22,7 @@ A **replica** is a copy of one partition’s log on a broker. The **replication 
 
 This example has three partitions and nine assigned replicas. Broker 1 leads partition 0 while following partitions 1 and 2. Its role depends on the partition.
 
-**Predict.** If the producer writes one record to partition 0, how many orders should the dashboard count after replication? One. The three copies share the same partition and offset. A normal consumer reading that partition sees one logical record. By contrast, the repeated event in [Chapter 008](008-topics-partitions-and-offsets.md) occupied two separate offsets.
+**Predict.** If the producer writes one OrderCreated record for a new order to partition 0, how many new orders should the dashboard count after replication? One. The three copies share the same partition and offset. A normal consumer reading that partition sees one logical record. By contrast, the repeated event in [Chapter 008](008-topics-partitions-and-offsets.md) occupied two separate offsets.
 
 ## 2. Trace a write · 15 minutes
 
@@ -59,7 +59,7 @@ The ISR stays unchanged throughout this trace. That detail explains the opening 
 
 ## 3. Read the settings together · 10 minutes
 
-The producer chooses how much confirmation it requests. For Kafka 4.1 Java producers, idempotence requires `acks=all`, `retries>0` and `max.in.flight.requests.per.connection` at most 5. Setting `acks=0` or `acks=1` disables implicit idempotence. Explicit `enable.idempotence=true` with either setting causes a configuration error. The topic’s minimum ISR sets a lower limit for successful writes using `acks=all`.
+The producer chooses how much confirmation it requests. For Kafka 4.1 Java producers, idempotence requires `acks=all`, `retries>0` and `max.in.flight.requests.per.connection` at most 5. Setting `acks=0` or `acks=1` disables implicit idempotence. Explicit `enable.idempotence=true` with either setting causes a configuration error. For an ordinary partition with a stable assignment, Kafka 4.1.2 caps the effective minimum at the replication factor (see [Chapter 020](020-replica-placement-and-in-sync-replicas.md)). This lesson uses two, below the replication factor of three. The effective minimum sets a lower limit for successful writes using `acks=all`.
 
 | Producer setting | What the producer waits for | Risk to consider |
 |---|---|---|
@@ -180,10 +180,10 @@ A maintenance engineer wants to restart broker 2 during case C. Broker 3 is stil
 | Signal | Meaning | First check |
 |---|---|---|
 | `UnderReplicatedPartitions` | Fewer in-sync copies than expected during ordinary operation | Identify affected brokers and partitions. |
-| `AtMinIsrPartitionCount` | ISR size equals the configured minimum | Check whether the next restart would remove a required member. |
+| `AtMinIsrPartitionCount` | ISR size equals the effective minimum | Check whether the next restart would remove a required member. |
 | `UnderMinIsrPartitionCount` | ISR size is below the minimum | Check failed writes and restore replica health. |
 
-Examine follower fetch lag, storage latency and network errors. Confirm broker 3 has rejoined the ISR and check all partitions affected by the next restart. Verify that writes succeed and latency has recovered before resuming. Lowering the minimum changes the durability trade-off and needs a separate decision.
+These metrics show current partition counts. A count can fall when a partition moves from at-minimum to below-minimum, so read all three together and identify the affected partitions. Examine follower fetch lag, storage latency and network errors. Confirm broker 3 has rejoined the ISR and check all partitions affected by the next restart. Verify that writes succeed and latency has recovered before resuming. Lowering the minimum changes the durability trade-off and needs a separate decision.
 
 If a leader fails, the active KRaft controller coordinates selection of an eligible replacement. The producer refreshes metadata to locate it. Eligibility depends on cluster state and configuration. Eligible Leader Replicas (ELR) are enabled by default on new Kafka 4.1 clusters. Check the actual feature level on upgraded clusters. ELR can make a replica outside the current ISR eligible for a safe election. It does not count as an extra ISR member in this exercise. The paper exercise gives you the leader explicitly.
 
@@ -206,6 +206,7 @@ If a leader fails, the active KRaft controller coordinates selection of an eligi
 
 ## Primary references
 
+- [Kafka 4.1.2 · Effective minimum ISR and partition health checks](https://github.com/apache/kafka/blob/4.1.2/core/src/main/scala/kafka/cluster/Partition.scala)
 - [Apache Kafka 4.1 · Partition replication, follower fetches and ISR membership](https://kafka.apache.org/41/design/design/)
 - [Apache Kafka 4.1 · Minimum ISR and write errors](https://kafka.apache.org/41/configuration/topic-configs/)
 - [Apache Kafka 4.1 · Producer acknowledgements](https://kafka.apache.org/41/configuration/producer-configs/)

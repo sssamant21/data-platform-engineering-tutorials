@@ -47,7 +47,7 @@ flowchart TD
 
 The diagram assumes a valid record. An invalid explicit partition does not fall back to hashing. A **batch** is a group of records sent together. With the built-in Java producer, records without a key can stay on one partition while a batch fills. This is called **sticky partitioning**. Do not predict that consecutive keyless records will visit partitions 0, 1 and 2 in turn.
 
-With the built-in rule, `partitioner.ignore.keys=true` bypasses key-based routing even when the record carries a key. The default is false. With the standard string serializer, a null key supplies no key bytes. An empty string serialized as zero bytes still supplies a key and can send every empty string to the same partition.
+With the built-in rule, `partitioner.ignore.keys=true` bypasses key-based routing even when the record carries a key. The default is false. With the standard string serializer, a null key supplies no key bytes. An empty string serialized as a non-null byte array of length zero still supplies a key and can send every empty string to the same partition.
 
 Once the producer selects the partition, it looks up that partition’s leader as described in [Chapter 007](007-clusters-brokers-and-client-discovery.md).
 

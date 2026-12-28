@@ -93,7 +93,7 @@ Use the original tables and start each case with a fresh producer. Assume a reac
 
 | Case | Addresses reachable by the application | Target partition | Additional evidence |
 |---|---|---:|---|
-| A | Brokers 2 and 3 | 1 | Broker 1 is unavailable. |
+| A | Brokers 2 and 3 | 1 | The application cannot reach broker 1. The broker itself remains healthy. |
 | B | Broker 3 only | 1 | The configuration still lists brokers 1 and 2. |
 | C | Brokers 1 and 2 | 1 | The broker 3 hostname cannot be resolved. |
 | D | Brokers 1 and 2 | 0 | Same network as C. |

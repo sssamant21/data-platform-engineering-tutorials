@@ -62,7 +62,7 @@ An empty backlog means no accumulated waiting work in this model. Processing and
 
 ## 3. What does Kafka lag measure? · 10 minutes
 
-In Chapter 003, a consumer group saved its next reading position. Kafka calls that position the **committed offset**. A group report can compare it with the partition’s end position. Here is a simplified example with consecutive offsets.
+In Chapter 003, a consumer group saved its next reading position. Kafka calls that position the **committed offset**. A group report can compare it with the partition’s end position. Here is a simplified example with consecutive offsets, fully replicated writes and no open transactions. The end is an exclusive position. For example, end 140 means the last record is at 139. A broker replica can contain additional writes that readers cannot see yet.
 
 | Partition | Committed position | Log end | Group lag |
 |---|---:|---:|---:|

@@ -56,7 +56,7 @@ Using the order ID as a key helps keep one order’s records together when all p
 
 | Observation | Possible explanation | What to check |
 |---|---|---|
-| Same topic instance, partition and offset read twice | A reader restarted or replayed a record. | Saved reading position and restart history |
+| Same location read twice in an unchanged log | A reader restarted or replayed a record. | Saved reading position and restart history |
 | Same event ID at two offsets | Two copies reached the log. | Source event, publisher attempts and retry history |
 | One stored record, two notifications | The downstream action may have been repeated. | Worker attempts and provider receipts |
 
@@ -115,6 +115,8 @@ def reconstruct(records):
     history = {}
     repeats = 0
     for partition, offset, order, event_id, version, state in records:
+        if type(version) is not int or version < 1:
+            raise ValueError("invalid version")
         fact = (order, version, state)
         if event_id in seen:
             if seen[event_id] != fact:
@@ -145,6 +147,7 @@ assert repeats == 1
 assert reconstruct(rows[:-1]) == (history, 0)
 assert reconstruct([]) == ({}, 0)
 for extra, reason in [
+    ((0, 83, "C", "c1", True, "Created"), "invalid version"),
     ((0, 83, "A", "a2", 2, "Refunded"), "event ID conflict"),
     ((0, 83, "A", "a3", 2, "Refunded"), "version conflict"),
     ((0, 83, "A", "a4", 4, "Refunded"), "incomplete history"),
@@ -155,7 +158,7 @@ for extra, reason in [
         assert str(error) == reason
     else:
         raise AssertionError(reason)
-print("8 checks passed")
+print("9 checks passed")
 ```
 
 Expected output
@@ -163,10 +166,10 @@ Expected output
 ```text
 {'A': ['Created', 'Paid'], 'B': ['Created', 'Paid']}
 Repeated copies: 1
-8 checks passed
+9 checks passed
 ```
 
-The model assumes valid input types and counts repeated observations. It does not distinguish a reread from two stored copies. Compare their partition and offset pairs for that distinction. It detects gaps through the highest version it receives. If the final update never arrives, earlier versions can appear complete. Compare with the source’s latest version to detect that case. A live processor also needs durable progress, bounded waiting for gaps and a recovery plan for late records.
+Versions must be positive whole numbers. Python treats `True` as equal to 1, so the exercise checks the type before comparing versions. The model assumes valid types for other fields and counts repeated observations. It does not distinguish a reread from two stored copies. Compare their partition and offset pairs within the same unchanged topic instance. If truncation is possible, also compare leader epochs and payloads as in Chapter 002. It detects gaps through the highest version it receives. If the final update never arrives, earlier versions can appear complete. Compare with the source’s latest version to detect that case. A live processor also needs durable progress, bounded waiting for gaps and a recovery plan for late records.
 
 ## 5. Investigate without repeating the payment · 5 minutes
 

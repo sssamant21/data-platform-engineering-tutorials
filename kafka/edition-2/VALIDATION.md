@@ -2,6 +2,21 @@
 
 [Master contents](MASTER-TOC.md) · [Curriculum design](CURRICULUM.md)
 
+## Follow-up review of 001–010 · December 28, 2026
+
+Rechecked the 60 sections in the 001–010 matrix below against draft `6f4f66d`, including the introductions, worked answers, diagrams, settings and code. Chapters 011–020 were already reviewed on this branch. This second pass leaves detailed coverage at 20/120.
+
+- **001–003.** Added capacity and incident evidence checks. Rechecked the outbox, 201/202 responses, manual queue acknowledgement and group recovery. A Java poll returning 18–20 can advance to 21. For a rebuild ending before 20, save 20 only after the selected results are durable.
+- **004–006.** Distinguished the exclusive end from the last record. Checked the lag example, source clocks and retry assumptions. Fixed a version check that accepted Python `True` or `1.0` as version 1. Made the payment worker's explicit next position and the rebuild's input preservation requirements clear. The fictional ledger and 24-hour retry contract are exercise inputs.
+- **007–009.** Separated a client connectivity fault from broker failure. Checked the seed fragment, metadata paths and consumer visibility, including polls that advance over control records. Ran Kafka 4.1.0 Java `murmur2`, `toPositive` and `partitionForKey` in isolation. All five fixture values matched. With two partitions, o42, o81 and o90 map to 0, 1 and 0. The supplied o90 location in 008 requires a different routing choice under those assumptions.
+- **010.** Specified the creation event being counted. Checked the stable ISR trace, acknowledgements, ELR and maintenance advice. Kafka 4.1.2 `Partition.scala` uses the effective minimum in its at-minimum and below-minimum tests. These are current counts that can decrease.
+
+On a trusted checkout run `python3 check-foundations.py` from this directory. It executes the inline examples. On Linux Python 3.12.16 all eight programs (nine blocks) matched their output. Checks included JSON and seed fixtures, 10,000 backlog projections, 120 observation permutations, six invalid versions, snapshot boundaries, routing and 48 replica combinations. All 34 existing order project tests passed.
+
+The edition checker previously counted 20 review links as extra chapter evidence rows. It now checks the ordered list specifically under Chapter evidence and still checks links throughout the document. It passed on all 120 chapters and rejected missing, duplicate and swapped rows in three separate altered copies.
+
+No live infrastructure, Windows, rendered pages or independent reviewer acceptance is claimed. No publication.
+
 ## Detailed review of 011–020 · December 28, 2026
 
 Reviewed from `e20a647` on draft PR #55. Coverage includes 60 timed sections, 17 subheadings, six diagrams, all tables and worked answers, inline examples, six shell helpers, two Python worksheets and the two-document KRaft manifest. The earlier chapter entries describe prior revisions. This pass brings detailed content review to 20/120 chapters. Practical acceptance remains separate.
@@ -46,7 +61,7 @@ Starting revision `6f33bd4` on the Edition 2 draft. Reviewed the introductions, 
 | [007](007-clusters-brokers-and-client-discovery.md) | Broker vs controller | Seed pair, leader IDs 2/3/1, protocol selection | Advertised DNS failure vs election | A via 2, B no seed, C no leader route, D/E reach 2 | Network, trust, identity and authorization | Cached vs new connections |
 | [008](008-topics-partitions-and-offsets.md) | Two distinct records at 18 | Next writes 21 and 20 | Poll to 20, commit and restart | Exact, gap, expired, end and beyond-end cases | All three snapshots and boundaries | Preserve coordinates and check visibility |
 | [009](009-keys-and-partition-selection.md) | Per-order vs customer vs constant | Explicit, custom, keyed and sticky precedence | UTF-8 and all routing numbers | o42 moves 1 to 0, prior data remains | Fence writers, reconcile, 12,000/min growth | Serializer and metadata differences |
-| [010](010-partition-leaders-followers-and-replication.md) | Nine replicas, one logical write | Offset 21, fetch 22 and stable ISR | Acknowledgements, idempotence and visibility | A waits, B/C/F meet condition, D below minimum, E no leader | Pause restart in C, check all three counters and ELR | Under-replicated success at two ISR |
+| [010](010-partition-leaders-followers-and-replication.md) | Nine replicas, one logical write | Offset 21, fetch 22 and stable ISR | Acknowledgements, idempotence and visibility | A waits, B/C/F meet condition, D below minimum, E no leader | Pause restart in C, check all three partition counts and ELR | Under-replicated success at two ISR |
 
 ### Evidence and limits
 
