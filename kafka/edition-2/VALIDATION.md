@@ -8,6 +8,15 @@ Edition 2 is the only maintained Kafka tutorial. The [migration table](MIGRATION
 
 The entries below describe the revisions tested at the time of each review.
 
+## Runtime checks for 021–030 · December 28, 2026
+
+The offline suite and disposable Linux Kafka 4.1.2 lab passed. See `kafka/qa/storage/README.md` and `kafka/qa/storage/results.txt` for the reproduction commands, test boundaries and results. The certification column remains pending for full coverage.
+
+- **021–024.** Verified deletion, compaction with a retained tombstone, a remote read after local eviction, an unavailable segment followed by restoration, and an independent read behind a committed position. The test provider used a second directory on the same filesystem.
+- **025–026.** Observed batching and retries on the Java client. Explicit resubmission produced another record. The broker pause did not identify the precise point of acknowledgment loss.
+- **027–029.** Ran both lesson Java fragments and the group inspection commands. Confirmed failed and partial receipt checkpoints, sequential consumer replacement and the different output and offset effects of abort and commit. Concurrent revocation and ambiguous transaction outcomes remain open.
+- **030.** Reopened the SQLite ledger against a real Kafka checkpoint. Five attempts produced three entries totaling 4,500 cents. A mismatched replay stopped at 42 with 3,700 cents posted. All inputs were synthetic.
+
 ## Runtime checks for 011–020 · December 28, 2026
 
 - **011–012.** Verified classic range assignments for four, three and eight readers, independent replay positions, and o42 routing to partition 1 on broker 3. The paper snapshot gives dashboard lag 34 and warehouse lag 5. Removing broker 2 leaves only one in-sync replica for partition 1, so hold that restart.
@@ -344,7 +353,7 @@ Run `python3 check-storage-delivery.py` in a trusted edition checkout. The [offl
 - Compared both Java examples with the 4.1.2 signatures. Eight paths passed using Java 21 test doubles for empty polls, control-only progress, successful processing and application failure. Five Bash trials with a stub group command checked argument quoting, missing configuration and short-circuiting at each command. All 14 Bash blocks passed syntax checks.
 - Matched 596 chapter link occurrences to 274 inventory URLs and all 146 source-review rows to their respective lessons. This is an inventory comparison. The new links include tagged broker and client code and group configuration documentation.
 
-Live segment cleaning, remote copies, Kafka clients and brokers, rebalances, transaction failure injection, provider behavior, Windows, rendered pages and independent review remain open. No cluster, provider or publication changes were made.
+This earlier review was offline. The runtime entry above records subsequent broker checks. External provider behavior, Windows and independent review remain open.
 
 ## Follow-up review of 001–010 · December 28, 2026
 
