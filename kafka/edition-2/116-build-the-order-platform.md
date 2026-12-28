@@ -113,4 +113,4 @@ Keep the isolated lab for Chapter 117 or retire it through the lab owner's clean
 - [PostgreSQL 17 logical replication prerequisites](https://www.postgresql.org/docs/17/logical-replication-config.html)
 - [PostgreSQL 17 publication definition](https://www.postgresql.org/docs/17/sql-createpublication.html)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 117, Integrate CDC and streaming analytics
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 117, Integrate CDC and streaming analytics](117-integrate-cdc-and-streaming-analytics.md)

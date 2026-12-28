@@ -120,7 +120,8 @@
 | [114](114-review-a-google-cloud-deployment.md) | Written | Incident response, zonal ISR analysis and cleanup evidence reviewed | 288 zone combinations and five cleanup scenarios passed, five preceding labs rerun | Pending |
 | [115](115-business-requirements-and-architecture-decisions.md) | Written | Project ownership, event contract, CDC, load and recovery targets reviewed | 108 workload combinations and 35 invalid briefs checked offline | Pending |
 | [116](116-build-the-order-platform.md) | Written | Deployment and source transaction reviewed | YAML, Bash syntax and replica fixtures checked offline | Pending |
-| 117–120 | Planned | Pending | Pending | Pending |
+| [117](117-integrate-cdc-and-streaming-analytics.md) | Written | CDC mapping and bounded replay reviewed | Ten local tests and three simulated capture cases passed | Pending |
+| 118–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -757,4 +758,10 @@
 - Replica checker accepted a healthy sample and rejected eight synthetic reports covering empty input, repeated and missing partitions, unavailable leader, incomplete ISR, duplicate replicas, incorrect topic and out-of-range partition.
 - PostgreSQL 17 is a prerequisite. SQL reviewed only. Live server validation, deployment, placement, configuration, source transaction and version evidence remain pending.
 
-Next planned lesson — 117, Integrate CDC and streaming analytics.
+## 117 · December 27, 2026
+
+- Parsed connector JSON, checked table and topic patterns against sample names and syntax-checked four Bash blocks.
+- Ten Python/SQLite tests passed including replay, duplicate delivery, equal-total omission, malformed input, sink drift and transactional rollback. A simulated consumer accepted a fixed range and rejected an offset gap and moving end.
+- Live PostgreSQL execution, worker configuration and plugin validation, Kafka capture and end-to-end reconciliation remain pending. File replay does not verify continuous group commits or latency.
+
+Next planned lesson — 118, Operate under peak load.
