@@ -2,6 +2,35 @@
 
 [Master contents](MASTER-TOC.md) · [Curriculum design](CURRICULUM.md)
 
+## Detailed review of 021–030 · December 28, 2026
+
+Reviewed from `55c1687` on draft PR #55. Detailed coverage now spans **30/120 chapters (25%)**. Checked all 60 timed sections, 25 subordinate headings, tables, answers, three diagrams, settings, examples and ten companion worksheets. The six columns below follow each lesson in order. Earlier dated results describe prior revisions.
+
+| Chapter | §1 | §2 | §3 | §4 | §5 | §6 |
+|---|---|---|---|---|---|---|
+| 021 | Start 100, end 340 | Seek 167 from 150 at byte 20,480 | Strict age threshold, delayed file removal | 60 versus 61 MiB | Last segment rolls at the 11:35 check, gap 33 | Distinguish orders from positions |
+| 022 | Full replacements, stable keys | Null vs bytes, snapshot at 3 | Scans bounded at 8, stale c2 | 27 h exceeds 24 h | Reconcile deletes in empty replacement | Rewinding stale state fails |
+| 023 | Upload follows roll | Provider, metadata listener, delete-only lab assumptions | Starts 100/300, end 500, 36/84 GiB | Metadata vs data faults | Preserve 167, verify across 299/300 | 350 proves local access only |
+| 024 | Compare identities and positions | Four independent incident timelines | Skip vs repeat, aligned and expired | Preserve original evidence | 33 expired, stale key, repair [167,170), 133 bypassed | Reject blanket resets |
+| 025 | Call vs completion | Per-partition batches vs broker requests | 4/3/5 batches | 10 ms total, 30,005 ms minimum | Buffer wait vs failures | Linger vs backpressure |
+| 026 | Event, key and sequence | Lost reply vs resubmission | In-flight ordering | Java 4.1.2 configuration validation | K17/K18 and provider uncertainty | Six in flight can fail initialization |
+| 027 | Position 43 vs durable 42 | Six crash windows | SQLite duplicate suppression | P0 resumes 41, P1 resumes 87 | 330 s vs 200 s | Valid commit skips missing receipt |
+| 028 | Only P1 moves, idle member unspecified | Group overrides vs broker defaults | Revocation, loss, late database work | Resume 42/40/41 or verify | Three describe calls | Ownership vs leadership |
+| 029 | Output and offsets share a decision | Poll progress including control records | Retry same decision or close | One result vs one or two charges | Hold unknown settlement | Abort leaves running position advanced |
+| 030 | Four offsets, three operations | Stop before saving 42 | Five attempts, 4,500 cents | Hold mismatch at 42 | Pay-C pending, 3,700 cents held | Require individual amounts and checkpoint |
+
+### Reproduction and findings
+
+Run `python3 check-storage-delivery.py` in a trusted edition checkout. The [offline checker](check-storage-delivery.py) invokes local worksheets, including temporary SQLite files and child processes. It never invokes the live group command.
+
+- All 11 displayed output blocks matched on Linux Python 3.12.16. Checked 100 sparse seeks, 810 minute positions, 103 size limits, four keyed updates, 1,506 tier classifications, 1,331 checkpoint comparisons, 84 batching configurations and 12 invalid inputs. The new size trial demonstrates why the partition can stay above target after a successful size check.
+- Corrected the 026 worksheet. The tagged Java 4.1.2 ProducerConfig checks the in-flight limit before applying automatic disablement for acknowledgements or retries. In a Java 21 harness the validation method and acknowledgement parser with stubbed configuration access and logging matched the revised Python policy in 240 cases. This supersedes the earlier configuration result. The harness excludes client initialization and network traffic.
+- All 16 receipt restart combinations, 24 handoffs and 128 SQLite transaction observations passed. Verified four payment stop points both with and without conflict. The parent now checks stopped and held state as well as the successful final ledger and repeat pass.
+- Compared both Java examples with the 4.1.2 signatures. Eight paths passed using Java 21 test doubles for empty polls, control-only progress, successful processing and application failure. Five Bash trials with a stub group command checked argument quoting, missing configuration and short-circuiting at each command. All 14 Bash blocks passed syntax checks.
+- Matched 596 chapter link occurrences to 274 inventory URLs and all 146 source-review rows to their respective lessons. This is an inventory comparison. The new links include tagged broker and client code and group configuration documentation.
+
+Live segment cleaning, remote copies, Kafka clients and brokers, rebalances, transaction failure injection, provider behavior, Windows, rendered pages and independent review remain open. No cluster, provider or publication changes were made.
+
 ## Follow-up review of 001–010 · December 28, 2026
 
 Rechecked the 60 sections in the 001–010 matrix below against draft `6f4f66d`, including the introductions, worked answers, diagrams, settings and code. Chapters 011–020 were already reviewed on this branch. This second pass leaves detailed coverage at 20/120.
@@ -149,7 +178,7 @@ python3 -m unittest test_orders_replicas test_orders_audit test_orders_peak test
 | [023](023-tiered-storage-and-remote-reads.md) | Written | Kafka 4.1 tiering requirements and lab manifest checked | 1,506 offline classifications and four invalid calls passed | Pending |
 | [024](024-investigate-missing-history.md) | Written | Kafka 4.1 storage and consumer semantics reviewed | Four offline cases and 1,331 checkpoint combinations checked | Pending |
 | [025](025-producer-buffers-batching-and-acknowledgements.md) | Written | Kafka 4.1 producer API, configuration and monitoring reviewed | 2,240 offline batch comparisons passed | Pending |
-| [026](026-retries-idempotence-and-ordering.md) | Written | Kafka 4.1 producer settings, session scope and batch sequences reviewed | 108 configurations, four traces and 12 CLI cases checked offline | Pending |
+| [026](026-retries-idempotence-and-ordering.md) | Written | Kafka 4.1 producer settings, session scope and batch sequences reviewed | 240 configurations matched Java validation logic offline | Pending |
 | [027](027-consumer-polling-and-offset-commits.md) | Written | Java consumer API, poll settings and SQLite conflict handling reviewed | 16 restart combinations and four invalid boundaries passed | Pending |
 | [028](028-group-coordination-and-rebalancing.md) | Written | Kafka 4.1 group protocols, callbacks and CLI reviewed | 24 simulated handoff cases and eight Python CLI calls passed | Pending |
 | [029](029-transactions-and-external-side-effects.md) | Written | Kafka 4.1 transaction API, visibility and recovery reviewed | 128 SQLite checkpoints across 32 sequences passed | Pending |

@@ -74,7 +74,7 @@ The Java client enables idempotence by default when its settings are compatible.
 | `retries` | Greater than zero |
 | `max.in.flight.requests.per.connection` | Between 1 and 5 inclusive |
 
-If `enable.idempotence=true` is explicit, a conflicting setting raises a configuration error. If the application leaves idempotence unspecified, a conflicting setting can disable it. Explicitly enabling the feature helps surface a conflicting override during initialization.
+If `enable.idempotence=true` is explicit, a conflicting setting raises a configuration error. With idempotence unspecified in Java 4.1.2, zero retries or `acks=1` or `acks=0` disables it if the in-flight limit is valid. **An in-flight limit above five raises a configuration error even with idempotence unspecified.** The client checks this limit before applying automatic disablement. Only explicit `enable.idempotence=false` skips that check in this nontransactional exercise. Explicitly enabling the feature helps surface a conflicting override during initialization.
 
 Retries consume time. Prefer controlling the overall send budget with `delivery.timeout.ms` and leaving the retry count at the client default unless a measured requirement calls for a different policy. Even a large retry count cannot extend an expired delivery deadline. A serialization error requires correcting the input or serializer.
 
@@ -107,6 +107,8 @@ The worksheet uses three retries as a budget, two allowed in-flight requests and
 | 3. Explicitly off | Off | 2 | Yes |
 | 4. Off with one in flight | Off | 2 | No |
 | 5. Only `acks=1` overridden | Off | 2 | Yes |
+
+**Check the boundary.** Run `python3 retry-traces.py --inflight 6` and expect an error. Compare with `python3 retry-traces.py --mode off --inflight 6`, which allows the reordering trace. Use `--acks=-1` to check the alias for `all`.
 
 **Negative test.** Run `python3 retry-traces.py --mode on --acks 1`. Expect a nonzero exit and a conflict message. The worksheet rejects the incompatible settings locally. It has no broker connection and does not implement Kafka’s full sequence tracking, producer recovery or transaction protocol.
 
@@ -148,6 +150,7 @@ The on-call engineer finds the following synthetic evidence. The application ass
 
 ## Primary references
 
+- [Kafka 4.1.2 · Idempotence validation order](https://github.com/apache/kafka/blob/4.1.2/clients/src/main/java/org/apache/kafka/clients/producer/ProducerConfig.java)
 - [Apache Kafka 4.1 · Producer retries, idempotence and in-flight limits](https://kafka.apache.org/41/configuration/producer-configs/)
 - [Apache Kafka 4.1 · Java producer session scope and application resends](https://kafka.apache.org/41/javadoc/org/apache/kafka/clients/producer/KafkaProducer.html)
 - [Apache Kafka 4.1 · Record batch fields and duplicate checking](https://kafka.apache.org/41/implementation/message-format/)

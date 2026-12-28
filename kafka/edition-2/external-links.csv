@@ -268,3 +268,8 @@
 "116","1","https://www.postgresql.org/docs/17/sql-createpublication.html","","Web page","PostgreSQL: Documentation: 17: CREATE PUBLICATION"
 "117","1","https://docs.confluent.io/platform/current/clients/confluent-kafka-python/html/index.html","","Web page","confluent_kafka API — confluent-kafka 2.16.1 documentation"
 "120","1","https://sre.google/sre-book/reliable-product-launches/","","Web page","Google SRE - Deployment Strategies for Product Launches"
+"021","1","https://github.com/apache/kafka/blob/4.1.2/storage/src/main/java/org/apache/kafka/storage/internals/log/LogSegment.java","","GitHub blob","de5e0f50433ed4b1ed9c67cca73301aa2cccb21d"
+"021","1","https://github.com/apache/kafka/blob/4.1.2/storage/src/main/java/org/apache/kafka/storage/internals/log/UnifiedLog.java","","GitHub blob","b5b16e42232bb7fa2c0d2de812189869b4cb4ef6"
+"025","1","https://github.com/apache/kafka/blob/4.1.2/clients/src/main/java/org/apache/kafka/clients/producer/KafkaProducer.java","","GitHub blob","1b1d7bb7e832cb7ecfee2c22302ae55ad4b17713"
+"026","1","https://github.com/apache/kafka/blob/4.1.2/clients/src/main/java/org/apache/kafka/clients/producer/ProducerConfig.java","","GitHub blob","283f021017da78305deb639a3af67759d083cf8b"
+"028","1","https://kafka.apache.org/41/configuration/group-configs/","","Web page","Group Configs | Apache Kafka"

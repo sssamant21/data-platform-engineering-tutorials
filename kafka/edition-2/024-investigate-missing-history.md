@@ -17,7 +17,7 @@ An offset identifies a position within one partition of one topic. Start by matc
 | Overall start | Earliest retained position across available storage tiers |
 | Local start | Earliest position retained on the broker’s local disk |
 | End | Next append position in these stable, fully replicated examples |
-| Consumer position | Where the running reader will fetch next |
+| Consumer position | Next logical read position, even if the client already buffered later data |
 | Group commit | Saved next position used when the group resumes normally |
 | Durable next position | First offset the application has yet to finish, according to its own verified processing ledger |
 
@@ -139,7 +139,7 @@ Isolate the stale view. Build an empty replacement using the complete retained s
 
 Polling advanced the consumer position normally. The callback incorrectly treated every fetched record as finished. The committed position is valid, so the reset policy does not automatically rewind it. All three records are available in Kafka.
 
-Pause the affected processing path and preserve the ledger. Correct the callback to commit only the next position after a contiguous sequence of durable writes. Before replaying, check external payment outcomes as well as database IDs. Use an approved, bounded repair for **[167, 170)** with idempotent handling. Verify one intended business effect per event, test a restart and reconcile the next position before resuming.
+Pause the affected processing path and preserve the ledger. Correct the callback to commit only the next position after a contiguous sequence of durable writes. Before replaying, check external payment outcomes as well as database IDs. Use an approved, bounded repair for **[167, 170)** with idempotent handling. Keep the live group paused and use independent read positions. Even if a poll includes 170 or later, apply only the three verified records. Advance the durable checkpoint with each effect and verify it reaches 170 before releasing the live worker. Verify one intended business effect per event, test a restart and reconcile the next position before resuming.
 
 If the database had advanced to 170 while Kafka still held 167, a restart could deliver completed work again. That explains the reverse trial’s repeat risk.
 

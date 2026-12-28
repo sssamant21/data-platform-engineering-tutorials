@@ -78,11 +78,20 @@ def run(stop, conflict):
         status = launch(stop)
         with closing(sqlite3.connect(path)) as db:
             if status == 75:
-                inspect(db, "stopped")
+                stopped = inspect(db, "stopped")
+                expected_stop = {key: amount for offset, key, amount in INPUTS if offset <= stop}
+                if position(db) != stop or stopped != expected_stop:
+                    raise RuntimeError("incorrect state at simulated stop")
                 status = launch(-1)
+            elif not (conflict and stop >= 42 and status == 2):
+                raise RuntimeError("expected a controlled stop before restart")
             rows = inspect(db, "restart" if status == 0 else "held")
+            if conflict:
+                if status != 2 or position(db) != 42 or rows != {"pay-A": 1200, "pay-B": 2500}:
+                    raise RuntimeError("conflict did not preserve the expected ledger and checkpoint")
+                return 2
             if status != 0:
-                return status
+                raise RuntimeError("unexpected restart failure")
             if rows != EXPECTED or position(db) != 44:
                 raise RuntimeError("reconciliation failed")
             # Independent repeat of all inputs. Never reset the group checkpoint.

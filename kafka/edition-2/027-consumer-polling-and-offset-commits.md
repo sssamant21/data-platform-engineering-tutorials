@@ -69,7 +69,7 @@ done=3 commit=43 | repeated=[] | missing=[] | rows=3
 - `repeated` lists offsets attempted again whose event IDs already existed.
 - `missing` lists offsets with no receipt after replay. `rows` counts stored IDs.
 
-**Why did five replay attempts across the second and fifth trials create no extra rows?** The database uses the stable event ID as a primary key. Each insert uses `ON CONFLICT(event_id) DO NOTHING`. A repeated ID cannot create a second receipt in that database.
+**Why did five repeated insert attempts across the second and fifth trials create no extra rows?** The database uses the stable event ID as a primary key. Each insert uses `ON CONFLICT(event_id) DO NOTHING`. A repeated ID cannot create a second receipt in that database.
 
 Here the receipt is the entire local effect. If a worker also changes an account balance, apply that change only when the event ID is newly accepted and commit both in one database transaction. A local receipt cannot guarantee that an external card processor charged the account exactly once.
 
@@ -86,12 +86,12 @@ var records = consumer.poll(java.time.Duration.ofMillis(250));
 for (var record : records) {
     saveReceiptOnce(record);
 }
-if (!records.isEmpty()) {
+if (!records.nextOffsets().isEmpty()) {
     consumer.commitSync(records.nextOffsets());
 }
 ```
 
-The commit is reached only when the entire returned set has completed. If a write fails, stop this processing path. Catching the error and polling again without repositioning can advance past the failed record. Restart from the verified group commit or deliberately seek to an appropriate recovery position while the partition is still assigned.
+The commit is reached only when the entire returned set has completed. A poll can advance past transaction markers without returning application records. Checking the next-offset map also captures that progress. This assumes no unfinished work from an earlier poll. If a write fails, stop this processing path. Catching the error and polling again without repositioning can advance past the failed record. Restart from the verified group commit or deliberately seek to an appropriate recovery position while the partition is still assigned.
 
 `commitSync` waits for the commit result or an error. A timeout does not establish which offset was saved. Inspect the actual group commit and durable results before recovery. `commitAsync` returns without waiting. Observe its callback and guard against sending an older failed checkpoint after newer work has advanced. Neither method commits a database transaction.
 

@@ -36,7 +36,7 @@ A file name begins with the segment base offset padded with zeros. For the first
 
 A **sparse index** stores selected entries. Kafka can skip much of the file, then scan batches to locate the requested data. The topic setting `index.interval.bytes` influences how frequently entries are added. Denser indexes take more space.
 
-For this paper lookup, assume single-record batches at the indexed positions. The table includes absolute offsets for readability.
+For this paper lookup, assume single-record batches at the indexed positions. The table includes absolute offsets for readability. A real offset index entry can pair the last offset of a multi-record batch with the byte position where that batch starts. The numbers below illustrate the lookup independently of the segment sizes.
 
 | Relative offset | Absolute offset | Byte position |
 |---:|---:|---:|
@@ -83,7 +83,7 @@ At 10:50 the order is **100 minutes old**. Its individual one-hour mark was 10:1
 
 Restart from the 10:30 snapshot. Now suppose `retention.bytes` is **62,914,560 bytes**, or 60 MiB, per partition. The three data segments together occupy 100 MiB. Removing the oldest 40 MiB brings the total to 60 MiB.
 
-**Predict the outcome.** The size rule can remove segment 100 at this check, even though its largest timestamp is only 42 minutes old. Either enabled limit can drive deletion. A consumer that needs a full hour of replay can lose part of that window during a traffic spike.
+**Predict the outcome.** Kafka 4.1.2 checks whether removing the entire oldest eligible segment would leave at least the target size. Here 100 − 40 = 60 MiB, so the size rule can remove segment 100 at this check, even though its largest timestamp is only 42 minutes old. With a 61 MiB target the same removal would leave too little data. The size check alone would keep all 100 MiB even after the check. Either enabled limit can drive deletion. A consumer that needs a full hour of replay can lose part of that window during a traffic spike.
 
 | Question | Setting to examine |
 |---|---|
@@ -112,7 +112,18 @@ Seek 167 from offset 150 at byte 20480
 11:30 UTC | start 300 | position 167 outside range
 ```
 
-The worksheet evaluates the two closed segments from the original snapshot at each check. Its fixed active segment stays in place. It models the time-only trial with whole-minute timestamps. It does not open Kafka files, simulate the size trial or measure operating system disk usage.
+The worksheet checks the original snapshot oldest first. With the one-hour limit, segment 300 stays through 11:30 because its maximum timestamp is exactly 60 minutes old. At 11:35 the fully replicated log can roll to an empty segment at 340 and remove the last data segment without another write. The time trial uses whole-minute timestamps.
+
+To check the last roll and the size trial, run this from the same directory. Expect `340 200 100`.
+
+```python
+import runpy
+
+model = runpy.run_path("retention-worksheet.py")
+print(model["log_start"](695), model["size_start"](60), model["size_start"](61))
+```
+
+The worksheet does not open Kafka files or measure disk usage.
 
 ### Incident decision
 
@@ -137,6 +148,8 @@ At 10:50 a group has committed **167** as its next position. The earliest availa
 
 ## Primary references
 
+- [Kafka 4.1.2 · Retention checks and segment deletion](https://github.com/apache/kafka/blob/4.1.2/storage/src/main/java/org/apache/kafka/storage/internals/log/UnifiedLog.java)
+- [Kafka 4.1.2 · Sparse offset indexing](https://github.com/apache/kafka/blob/4.1.2/storage/src/main/java/org/apache/kafka/storage/internals/log/LogSegment.java)
 - [Apache Kafka 4.1 · Log reads and segment deletion](https://kafka.apache.org/41/implementation/log/)
 - [Apache Kafka 4.1 · Topic retention, timestamps, indexes and rolling](https://kafka.apache.org/41/configuration/topic-configs/)
 - [Apache Kafka 4.1 · Broker retention checks](https://kafka.apache.org/41/configuration/broker-configs/)

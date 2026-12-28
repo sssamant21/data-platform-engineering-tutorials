@@ -35,7 +35,7 @@ Use this checklist when reviewing a proposed environment. Record the version, ev
 | Broker support | Verify `remote.log.storage.system.enable=true` on the brokers and check the distribution’s compatibility documentation. |
 | Storage provider | Identify the installed `RemoteStorageManager` implementation, class name, dependency loading path and supported backend. Apache Kafka supplies the interface. A production provider must be selected separately. |
 | Remote metadata | Identify the `RemoteLogMetadataManager`. Kafka’s default implementation stores metadata in an internal topic and requires `remote.log.metadata.manager.listener.name`. Check listener connectivity and metadata availability. |
-| Topic | Verify `remote.storage.enable=true`, active copying and a supported cleanup policy. Kafka 4.1 excludes compacted topics, including policies combining compaction and deletion. |
+| Topic | Verify `remote.storage.enable=true`, `remote.log.copy.disable=false`, active copying and a supported cleanup policy. Kafka 4.1 excludes compacted topics, including policies combining compaction and deletion. |
 | Deployment | Verify operator and image compatibility, provider access from brokers, network reachability and storage lifecycle rules. Check for missing producer snapshots on legacy segments created before Kafka 2.8. |
 | Acceptance test | In an isolated deployment, verify an identified record after its local segment has gone. Correlate the returned event ID and offset with broker remote fetch evidence. |
 
@@ -80,7 +80,7 @@ Consider a topic configured with the following illustrative values, with copying
 | `local.retention.bytes` | -2 | Inherit the overall size limit |
 | `retention.bytes` | -1 | No size limit in this example |
 
-The seven days include the local day. A six-day-old event may require a remote read. Check actual offsets because segment boundaries, copy progress and cleanup scheduling affect what remains. A shorter size limit can also shorten history. The local limits must fit within their corresponding overall limits.
+The seven days include the local day. A six-day-old event may require a remote read. Check actual offsets because segment boundaries, copy progress and cleanup scheduling affect what remains. A shorter size limit can also shorten history. The local limits must fit within their corresponding overall limits. With `remote.log.copy.disable=true`, new uploads stop and topic-wide retention governs expiration. Do not apply the one-day local estimate in that mode.
 
 Estimate the storage footprint for 12 GiB of compressed log data per day across the topic. One local day at replication factor three gives roughly **36 GiB** across brokers. Seven days of completed segments at one logical remote copy gives roughly **84 GiB** before provider overhead. The tiers overlap. Allow additional space for active segments, indexes, delayed uploads and recovery. These estimates cannot size individual brokers without the partition distribution.
 

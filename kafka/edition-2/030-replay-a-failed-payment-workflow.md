@@ -38,7 +38,7 @@ The worker processes one record at a time. Its mock ledger and simulated group c
 | 3 | Exit before saving the next position. | The ledger and checkpoint survive the worker. |
 | 4 | A replacement opens the database. | It reads the saved position and starts there. |
 
-Which ID will the replacement encounter twice across the two processes? Which ID appears at two different Kafka offsets? Write these down separately. They have different causes.
+Which ID will be processed at the same offset by both workers? Which ID appears at two different Kafka offsets? Write these down separately. They have different causes.
 
 The replacement consults the ledger for each operation. The primary key prevents a second row under the same ID. After an insert conflicts, the worker compares the stored amount with the requested amount. A matching amount allows progress. A different amount stops the worker before it advances the checkpoint.
 
@@ -98,7 +98,7 @@ The recovery job now reuses pay-A at offset 42 with **1,500 cents**. The checkou
 python3 payment-replay.py --conflict
 ```
 
-This negative test intentionally returns exit code 2. Look for the HOLD line to distinguish the business conflict from an invalid command-line argument.
+This negative test intentionally returns exit code 2. Look for the HOLD line to distinguish the business conflict from an invalid command-line argument. The parent verifies the held checkpoint and individual saved amounts before returning 2. With `--stop 42` or `--stop 43` plus `--conflict`, the first worker encounters the conflict before the planned stop. No restart occurs.
 
 ```text
 40 pay-A posted

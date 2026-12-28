@@ -25,7 +25,7 @@ Here are two stable snapshots for group `receipts` and topic `payments.v1`. The 
 | P2 | B | B |
 | P3 | B | B |
 
-Only P1 changed owners. This is one possible allocation. Neither the name C nor its join time predicts which partition it will receive. With four partitions, a fifth consumer in this group would have no partition to process from this topic.
+Only P1 changed owners. This is one possible allocation. Neither the name C nor its join time predicts which partition it will receive. With four partitions, at least one of five consumers would have no partition to process from this topic. The idle member need not be the last one to join.
 
 ## 2. Locate the protocol settings · 10 minutes
 
@@ -38,6 +38,8 @@ Two clusters can both run Kafka 4.1 and coordinate consumers differently. Check 
 | Who controls heartbeat frequency? | Client `heartbeat.interval.ms` | Broker `group.consumer.heartbeat.interval.ms` |
 | Who controls the session timeout? | Client `session.timeout.ms` within broker limits | Broker `group.consumer.session.timeout.ms` |
 | How does ownership change? | An eager assignor revokes all assignments during a rebalance. A cooperative assignor can release a subset over multiple rounds. | Members reconcile changes incrementally without a group-wide synchronization barrier. |
+
+For the consumer protocol, inspect per-group `consumer.heartbeat.interval.ms` and `consumer.session.timeout.ms` overrides as well as the broker defaults in the table.
 
 A **heartbeat** lets the coordinator track membership. The **session timeout** limits how long the coordinator waits without a heartbeat. The client’s `max.poll.interval.ms` addresses another problem. A consumer can continue sending heartbeats while its application takes too long to poll again.
 
@@ -147,6 +149,7 @@ Confirm recovery by checking stable ownership across several observations, conti
 
 ## Primary references
 
+- [Kafka 4.1 · Group heartbeat and session overrides](https://kafka.apache.org/41/configuration/group-configs/)
 - [Apache Kafka 4.1 · Consumer rebalance protocol](https://kafka.apache.org/41/operations/consumer-rebalance-protocol/)
 - [Apache Kafka 4.1 · Consumer settings, static membership and poll intervals](https://kafka.apache.org/41/configuration/consumer-configs/)
 - [Apache Kafka 4.1 · Java ConsumerRebalanceListener callbacks](https://kafka.apache.org/41/javadoc/org/apache/kafka/clients/consumer/ConsumerRebalanceListener.html)

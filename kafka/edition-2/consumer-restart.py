@@ -18,7 +18,8 @@ def apply(db, event):
 
 def trial(done, committed):
     """Close after 'done' durable receipts and restart from a supplied group offset."""
-    if done not in range(4) or committed not in range(40, 44):
+    if (type(done) is not int or type(committed) is not int
+            or done not in range(4) or committed not in range(40, 44)):
         raise ValueError("expected 0..3 completed receipts and offset 40..43")
     with TemporaryDirectory() as directory:
         path = Path(directory) / "receipts.db"

@@ -56,7 +56,7 @@ The following Java fragment shows the successful path. The application supplies 
 producer.initTransactions();  // Once per producer instance, before the poll loop.
 
 var records = consumer.poll(java.time.Duration.ofMillis(250));
-if (!records.isEmpty()) {
+if (!records.nextOffsets().isEmpty()) {
     producer.beginTransaction();
     for (var record : records) {
         producer.send(validationResult(record));
@@ -70,7 +70,9 @@ if (!records.isEmpty()) {
 1. **Initialize.** The producer resolves unfinished work from an earlier instance with the same transactional ID and obtains its producer identity. A newer instance can fence the old one, preventing it from continuing to write under that identity.
 2. **Begin and send.** Each output belongs to the current transaction. An individual send can succeed while the transaction is still open.
 3. **Stage offsets.** Supply the next positions for the fully processed poll and the consumer’s current group metadata. Successful return from `sendOffsetsToTransaction` means the coordinator acknowledged the request. The group offsets are still pending.
-4. **Commit.** The producer completes outstanding sends and requests the transaction decision. Do not also call `consumer.commitSync()` or `consumer.commitAsync()` for this workflow. An independent commit could advance the group without the output.
+4. **Commit.** The producer completes outstanding sends and requests the transaction decision. A failed transactional send can cause the commit to throw. Treat only a successful commit as confirmation. Do not also call `consumer.commitSync()` or `consumer.commitAsync()` for this workflow. An independent commit could advance the group without the output.
+
+The map can contain progress past control records even when the loop produces no output. In that case this path commits only the input positions. Keep the whole processing cycle within the poll budget and the open transaction within its transaction timeout.
 
 If you process only part of a poll, the complete `records.nextOffsets()` map can skip unfinished records. Review [Chapter 027](027-consumer-polling-and-offset-commits.md) before designing partial checkpoints.
 

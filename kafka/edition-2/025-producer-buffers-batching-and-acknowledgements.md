@@ -121,7 +121,7 @@ From the caller’s perspective, completion took **10 ms**. The call took 1 ms, 
 | `request.timeout.ms` | How long the client waits for a response to an individual request before taking the next action. |
 | `delivery.timeout.ms` | Upper bound on reporting the delivery result after `send()` returns, including queueing, acknowledgement waits and retries. A record can fail earlier. |
 
-For `request.timeout.ms=30000` and `linger.ms=5`, the delivery timeout must be at least **30,005 ms**. A proposed value of 30,000 ms fails the configuration rule. The minimum valid value leaves little room for retries. Choose a budget that fits the application’s recovery requirements.
+For `request.timeout.ms=30000` and `linger.ms=5`, the delivery timeout must be at least **30,005 ms**. An explicitly configured 30,000 ms fails the configuration rule. Kafka 4.1.2 can raise an omitted delivery timeout when the default is too short for the configured request timeout and linger. Check the effective budget. The minimum valid value leaves little room for retries. Choose a budget that fits the application’s recovery requirements.
 
 ## 5. Diagnose the traffic spike · 10 minutes
 
@@ -136,7 +136,7 @@ Compare two one-minute windows from the same producer client. These values are i
 | `bufferpool-wait-ratio` | 0 | 0.18 |
 | `record-retry-rate` | 0/s | 22/s |
 
-**Would you change linger first?** The producer is running short of buffer space while requests take longer and retries increase. Batches can remain queued beyond linger under backpressure. These averages describe different samples. Adding 180 and 210 cannot establish an individual event’s latency.
+**Would you change linger first?** The 0.18 wait ratio measures waiting time for buffer allocation, not the percentage of failed records. The producer is running short of buffer space while requests take longer and retries increase. Batches can remain queued beyond linger under backpressure. These averages describe different samples. Adding 180 and 210 cannot establish an individual event’s latency.
 
 1. Compare application input rate, send-call duration, callback duration and final failures by client and destination. Check for slow callbacks or a change in record sizes.
 2. Correlate slow requests with broker throttling, network errors, leader changes, replication health and disk latency. A single hot partition may explain a skewed result.
@@ -161,6 +161,7 @@ For a timeout after transmission, preserve the event ID. The broker may have app
 
 ## Primary references
 
+- [Kafka 4.1.2 · Delivery timeout validation](https://github.com/apache/kafka/blob/4.1.2/clients/src/main/java/org/apache/kafka/clients/producer/KafkaProducer.java)
 - [Apache Kafka 4.1 · Java producer API, futures and callbacks](https://kafka.apache.org/41/javadoc/org/apache/kafka/clients/producer/KafkaProducer.html)
 - [Apache Kafka 4.1 · Producer configuration, defaults and timeout constraints](https://kafka.apache.org/41/configuration/producer-configs/)
 - [Apache Kafka 4.1 · Producer monitoring metrics](https://kafka.apache.org/41/operations/monitoring/)

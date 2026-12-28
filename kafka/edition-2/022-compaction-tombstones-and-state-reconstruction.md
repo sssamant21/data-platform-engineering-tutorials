@@ -47,7 +47,7 @@ Kafka uses partition offset order for this exercise. A late update with an older
 
 ## 3. Compare three views of the log · 15 minutes
 
-Assume the eight records have been committed, no more arrive, and the log has rolled so the relevant segments can be cleaned. These are possible observations at different times. They are not a schedule for the cleaner.
+Consider a fixed range ending at position 8. Assume all eight records are committed and their segments have already rolled. A cleaner pass can remove old versions and retain the marker. Observation C assumes a later cleaning pass after the marker became eligible for removal. Later writes outside our range can drive cleaning and are assumed to use unrelated keys. For the opening zero-lag incident, assume the reader also processed those later records and saved its position at the live end. These are possible observations at different times. They are not a schedule for the cleaner.
 
 | Observation | Offsets returned by a scan | What changed? |
 |---|---|---|
@@ -55,7 +55,7 @@ Assume the eight records have been committed, no more arrive, and the log has ro
 | B · Tombstone retained | 4, 5, 6, 7 | Older values have been removed. Offset 4 still tells readers to delete c2. |
 | C · Tombstone removed | 5, 6, 7 | Neither the old c2 value nor its delete marker remains. |
 
-Compaction preserves the offsets and order of surviving records. Assume the log start remains 0 and the end position is 8. A fetch from position 3 in C can return offset 5 first. Position 3 is still within the log’s range. This differs from the out-of-range offset in Chapter 021.
+Compaction preserves the offsets and order of surviving records. Assume the log start remains 0 and stop the scan before offset 8, even if the live end advances. A fetch from position 3 in C can return offset 5 first. Position 3 is still within the log’s range. This differs from the out-of-range offset in Chapter 021.
 
 ### Which restore is correct?
 
@@ -68,7 +68,7 @@ Cover the result column and predict each outcome. The old snapshot always starts
 | Old snapshot | C from position 3 | **Incorrectly present** | No remaining record touches c2. |
 | Empty | C from the beginning | Absent | Nothing adds c2. |
 
-**The stale restore reaches position 8.** Its lag is zero because the consumer has read everything still available. Kafka cannot infer that a key in an external cache should have been removed. Rewinding the consumer while keeping that cache populated repeats the same mistake.
+**The stale restore reaches position 8.** Its lag against the fixed target is zero. Catching up on unrelated keys beyond that target still leaves c2 in the cache. Kafka cannot infer that a key in an external cache should have been removed. Rewinding the consumer while keeping that cache populated repeats the same mistake.
 
 A later non-null value for c2 would create it again under this contract. A tombstone does not prevent future writes.
 
