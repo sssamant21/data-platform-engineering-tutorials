@@ -19,6 +19,9 @@ def simulate(events, crash_at=None, phase="before", protected=False):
         raise ValueError("Choose before or after commit")
     if crash_at is not None and (type(crash_at) is not int or not 0 <= crash_at < len(events)):
         raise ValueError("Crash offset outside the input")
+    if type(protected) is not bool:
+        raise ValueError("Supply an explicit protection flag")
+    delivered = {}
     effects, attempts = [], []
     resume = None
     with closing(sqlite3.connect(":memory:")) as db:
@@ -41,7 +44,10 @@ def simulate(events, crash_at=None, phase="before", protected=False):
             db.execute("INSERT INTO output VALUES(?,?,?)", (pos, key, state[key]))
             db.execute("UPDATE progress SET next_pos=?", (pos + 1,))
             # This simulated external service is outside the SQLite transaction.
-            if not protected or event not in effects:
+            if protected and event in delivered and delivered[event] != (key, cents):
+                raise ValueError("Conflicting notification content")
+            if not protected or event not in delivered:
+                delivered[event] = (key, cents)
                 effects.append(event)
             crash = pos == crash_at and resume is None
             if crash and phase == "before":

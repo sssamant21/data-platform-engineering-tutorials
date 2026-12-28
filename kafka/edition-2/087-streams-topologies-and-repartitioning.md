@@ -119,11 +119,11 @@ python3 streams-partition-trace.py --case duplicate
 | --- | --- | --- |
 | routed | 3 on task 1 | All three records contribute to one aggregate |
 | local | 2 on task 0 and 1 on task 1 | The model deliberately keeps records on their input partitions after changing keys |
-| duplicate | 4 on task 1 | A second copy of order o1 arrives at a new offset and contributes again |
+| duplicate | 4 on task 1 | A second copy of order o1 arrives on the original partition at p0 offset 13 and contributes again |
 
 The local case is a deliberately incorrect design. It illustrates the problem the automatic repartition step prevents. Adding the two partial counts by hand gives three, but a downstream table that replaces Ada's value on each update would keep only the last partial count it received.
 
-**Try a skewed workload.** In a local copy, change Bo and Cy in the `ORDERS` rows to Ada. Leave the routing table alone. Run the routed case. Store 0 is empty and store 1 holds all five events for Ada. More application instances cannot split a single key's ordinary count across several tasks. A hot key needs its own design review.
+**Try a skewed workload.** In a local copy, change Bo and Cy in the `ORDERS` rows to Ada. Leave the routing table alone. Run the routed case. Store 0 is empty and store 1 holds a single entry for Ada with count five. More application instances cannot split a single key's ordinary count across several tasks. A hot key needs its own design review.
 
 ## 5. Make the deployment decision · 10 minutes
 
@@ -132,7 +132,7 @@ Repartitioning introduces Kafka writes, reads, serialization and broker storage.
 Submit the processor path, final counts and answers to these questions.
 
 - **Can we remove the shuffle?** Only when the upstream layout already provides the required customer grouping and the topology preserves it, or when a redesigned aggregation explicitly combines partial results.
-- **Do the counts represent unique orders?** The example counts records with non-null keys and values. Distinct orders require a separate identity and deduplication policy. A second business event at a different offset is still another input.
+- **Do the counts represent unique orders?** The count uses the selected customer key and ignores null grouped keys or values. A null original order ID could still yield a valid customer key. The worksheet rejects missing order IDs, so enforce the same input contract before key selection in a real application. Distinct orders require a separate identity and deduplication policy. A second business event at a different offset is still another input.
 - **What remains unverified?** The Python trace models routing and state ownership. A live check must validate the compiled topology, actual partition assignments, internal topics, state restoration and output values.
 
 **Example handoff**

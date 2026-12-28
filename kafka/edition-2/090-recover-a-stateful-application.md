@@ -119,7 +119,7 @@ python3 stateful-recovery.py --case ahead
 
 ### Understand the limits of the fixture
 
-The program requires consecutive offsets from zero because this particular fixture defines six known rows. Real Kafka offsets can have gaps. Use an independent event manifest or another authoritative source to establish production coverage. The script compares aggregate values only. It cannot detect every pair of missing and duplicated events that cancels out within one customer's balance.
+The program requires consecutive offsets from zero because this particular fixture defines six known rows. Real Kafka offsets can have gaps. Use an independent event manifest or another authoritative source to establish production coverage. The verifier rejects repeated event IDs, blank identities, invalid cents and customer totals that would overflow SQLite’s signed 64-bit integer sum. For example, replacing e6 with e5 while keeping every amount unchanged must produce HOLD. The two calculations still share the input fixture. Without an independent manifest, a changed identity that remains unique can escape detection. It cannot detect every pair of missing and duplicated events that cancels out within one customer's balance.
 
 ## 5. Make the release decision · 10 minutes
 
@@ -131,7 +131,7 @@ Submit a recovery record with the following evidence.
 4. **Downstream verification.** Compare the latest committed customer-facing result for each key. Confirm a fresh test order changes only the intended customer's total.
 5. **Decision and owner.** Name the person who can reopen the dashboard and the owner of any unresolved discrepancy.
 
-A full application reset can change input positions and remove internal topics. Existing output records and external effects need separate handling. Preserve the evidence and review the recovery plan before considering a reset. Keep any independent replay isolated from production outputs.
+A full application reset can change input positions and remove internal topics. Existing output records, local state directories on each instance and external effects need separate handling. Preserve the evidence and review the recovery plan before considering a reset. Keep any independent replay isolated from production outputs.
 
 **Example handoff**
 

@@ -302,3 +302,5 @@
 "070 072","2","https://github.com/apache/kafka/blob/4.1.2/clients/src/main/java/org/apache/kafka/clients/consumer/internals/AbstractCoordinator.java","","GitHub blob","a07e12a518abb6b9c98068e3e3fe649f867e17d1"
 "079","1","https://github.com/apache/kafka/blob/4.1.2/connect/runtime/src/main/java/org/apache/kafka/connect/runtime/distributed/DistributedConfig.java","","GitHub blob","16ab0d47a3c726b5874ad6e383f42d6a75961c0a"
 "080","1","https://github.com/apache/kafka/blob/4.1.2/connect/runtime/src/main/java/org/apache/kafka/connect/runtime/AbstractWorkerSourceTask.java","","GitHub blob","9a74d81770fa7872fef7f488a281f03d33a54f5b"
+"083","1","https://www.postgresql.org/docs/17/protocol-replication.html","","Web page","PostgreSQL 17 streaming replication protocol"
+"085","1","https://json-schema.org/understanding-json-schema/reference/numeric","","Web page","JSON Schema - Numeric types"

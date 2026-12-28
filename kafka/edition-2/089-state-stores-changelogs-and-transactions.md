@@ -121,7 +121,7 @@ python3 streams-commit-lab.py --case duplicate
 | protected | 0, 1, 2, 2 | 1,700 | 1 |
 | duplicate | 0, 1, 2, 3 | 2,400 | 2 |
 
-The protected case models a destination that recognizes a repeated event ID. The in-memory list illustrates the decision only. A production destination must retain its idempotency records across failures and for the required replay period.
+The protected case models a destination that recognizes a repeated event ID. It compares the customer and cents on retry and raises an error on conflicting content. This protection covers notifications only. A second input offset still contributes to the aggregate. The in-memory dictionary records the first payload and the list records successful effects. Both disappear on process exit. A production destination must retain its idempotency records across failures and for the required replay period.
 
 **Why does the duplicate case reach $24?** The input now contains e3 at two different offsets. The application adds $7 for each input record. Kafka's transaction guarantee cannot infer that those records represent a single business event. A unique-order total requires a separate deduplication rule and a retention policy for event identities.
 

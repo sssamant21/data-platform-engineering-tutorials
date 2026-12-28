@@ -35,7 +35,7 @@ The sink must process new arrivals while draining old work. Returning to 120 wri
 Compare these observations over the same interval.
 
 - **Consumer group progress** — Check committed offsets and log ends per partition. Offset differences measure positions and can differ from exact business record counts.
-- **Connect task activity** — `sink-record-active-count` tracks records already read by a task that have yet to finish processing and acknowledgement. It excludes unread work still in Kafka.
+- **Connect task activity** — `sink-record-active-count` in Kafka 4.1.2 sums positive differences between consumed and committed positions for tracked partitions. It excludes unread work and can include completed writes awaiting offset commit. Offset gaps can distort the record count.
 - **Destination health** — Compare successful operations, pool waits, write latency and errors. Confirm whether timed-out operations actually committed.
 - **Error handling** — Compare changes in `total-records-skipped`, `deadletterqueue-produce-requests` and `deadletterqueue-produce-failures`. An attempted DLQ write alone does not establish that a record is available for repair.
 
@@ -75,6 +75,8 @@ errors.log.include.messages=false
 | `errors.tolerance` | The default `none` fails the task on an unhandled record error. Here `all` permits skipping eligible failures |
 | DLQ topic and context headers | Specify the reporting topic and attach diagnostic context such as the original topic, partition, offset and failure stage |
 | `errors.log.include.messages` | Keeps the optional record details out of Connect's error log messages. Review plugin logs separately |
+
+The framework retries an operation that throws Connect’s `RetriableException`. Tolerating a conversion error does not make it retriable. At the separate `put()` boundary a retriable batch failure pauses fetching across the task’s assignment during redelivery. Other partitions on that task can stall too.
 
 The 30-second setting does **not** impose a universal deadline on every database call or every batch redelivery. A sink plugin can use `ErrantRecordReporter` to report individual problematic records. Check whether the plugin supports it and which errors it reports. An arbitrary exception from `put()` may still fail the task.
 
@@ -117,7 +119,7 @@ python3 sink-error-policy.py --case ordered
 
 **Why would ordering matter?** Suppose offset 11 creates an order and offset 12 ships it. Replaying creation after shipment can leave an invalid history. If the events are unrelated, the service owner might permit later work to continue. When order matters, choose a policy that preserves the dependent sequence before allowing the connector to skip records.
 
-The model handles truncated JSON and a simulated destination refusal. It does not validate arbitrary schemas, implement Connect's retry schedule or guarantee that a real connector will hold when a DLQ write fails. Test those behaviors with the exact plugin and worker versions before relying on them.
+The model requires UTF-8 JSON with exactly one nonblank string field named `id`. Invalid encoding, duplicate names and missing IDs follow the same quarantine or hold rule as truncated JSON. A simulated destination refusal follows the retry path. It does not validate arbitrary schemas, implement Connect's retry schedule or guarantee that a real connector will hold when a DLQ write fails. Test those behaviors with the exact plugin and worker versions before relying on them.
 
 ## 5. Repair and verify · 10 minutes
 

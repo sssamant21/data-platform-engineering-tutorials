@@ -37,7 +37,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--case", choices=["routed", "local", "duplicate"], default="routed")
     case = parser.parse_args().case
-    records = ORDERS + ((1, 22, "o1", "Ada"),) if case == "duplicate" else ORDERS
+    records = ORDERS + ((0, 13, "o1", "Ada"),) if case == "duplicate" else ORDERS
     steps, stores = trace(records, case != "local")
     for p, offset, key, customer, dest, total in steps:
         print(f"p{p}@{offset} {key} -> {customer} | task {dest} count={total}")

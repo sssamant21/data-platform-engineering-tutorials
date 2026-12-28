@@ -2,6 +2,33 @@
 
 [Master contents](MASTER-TOC.md) · [Curriculum design](CURRICULUM.md)
 
+## Detailed review of 081–090 · December 28, 2026
+
+Reviewed from `8ce9ad5` on draft PR #55. Detailed coverage now spans **90/120 chapters (75%)**. Reviewed 50 timed sections and 36 teaching subsections, ten worksheets, four schema files, 19 Bash blocks, 12 transcripts, two inline Python exercises, two SQL queries, three properties fragments, two Java blocks, three JSON blocks, one Protobuf block, a registry endpoint and a topology diagram. Earlier entries below describe previous revisions.
+
+| Chapter | §1 | §2 | §3 | §4 | §5 |
+|---|---|---|---|---|---|
+| 081 | Snapshot versus change | Replica identity and unchanged TOAST placeholders | Boundary 2 excludes rolled-back VOID | Late start misses 3 and 4, replay repeats 3 | Preserve slot, offsets and business evidence |
+| 082 | Parse error versus refusal | 26,400 outstanding, 330 s drain, offset-based active count | Framework retry versus batch redelivery | Quarantine malformed IDs only when independent and confirmed | Verify effects before repair |
+| 083 | Estimate from 09:15 | Sample one WAL position and inspect validity | 48 min slot, 64 min disk, 24 min burst | Require positive whole-minute margin | Check confirmed position before restart |
+| 084 | State and audit obligations | Inspect failed sink after connectivity recovers | Four events at 900–903 | Rollback versus committed replay, missed delete and hidden update | Verify 904 and fresh delivery |
+| 085 | Dollars versus cents | Distinguish event ID and order key | Presence, signed limits and numeric representation | Separate subject version and ID | Ledger rejects zero and wrong units for this order |
+| 086 | Coupon risk | Compatibility direction and replay | Compare closed schemas and test real discount rules | Optional versus required, inspect registry verdict | Keep compatible readers after writer rollback |
+| 087 | Split counts | Distinguish repartition, changelog and output | Verify selected key and grouped Serdes | Same-partition duplicate and hot key | Count records versus unique orders |
+| 088 | Choose reporting clock | Half-open window | Equality at cutoff rejects late order | Use returned asymmetric join policy | Reconcile 5,100 versus 5,400 cents |
+| 089 | Trace notification separately | Restore replacement totals | Kafka transaction and committed reads | Reject conflicting protected retries | Verify external effects independently |
+| 090 | Customer-level comparison | Exclusive boundaries 4 and 6 | Independent SQL sums | Reject repeated IDs, overflow, incomplete and shifted inputs | Hold despite matching grand totals |
+
+### Evidence and limits
+
+- Run [the offline regression](check-cdc-streams.py) in a trusted checkout with `python3 check-cdc-streams.py`, Bash and the pinned jsonschema 4.26.0 package. All 12 tests passed on Python 3.12.16. Ran 27 worksheet commands, checked both dependency instructions against the installed version, matched all 12 transcripts and ran both inline edits in temporary copies. Covered 4,913 WAL capacity combinations, ten order-preserving input interleavings, 301 grace settings, 486 join boundary checks and 12 crash and protection combinations.
+- Separately ran the Chapter 083 query on a disposable PostgreSQL 17.6 database in single-user mode because the environment denied Unix socket creation. Verified no matching slot, a reserved pgoutput slot with a 64 MB limit and the same slot with unlimited retention. The capped observation reported 78,545,728 safe bytes and a restart distance of 145,536 bytes. The unlimited observation returned null safe bytes. No streaming client or WAL exhaustion test ran.
+- Compiled the Protobuf definition with grpcio-tools 1.86.1. Verified absent versus present zero and eight binary round trips across Protobuf and fastavro 1.14.0 using −1, 0, 2599 and the largest signed 64-bit integer. The negative amount is representable but violates the application contract.
+- Compiled both Java fragments on Java 21 with Kafka Streams 4.1.2. TopologyTestDriver showed the by-customer repartition boundary, final counts Ada 3, Bo 1 and Cy 1, then Ada 4 on duplicate input. The sales trace produced 3,700 and 1,400 cents. The symmetric join emitted p1 and p2 and the one-sided join emitted only p2. These are single-partition driver tests. Checked all eight settings against Kafka 4.1.2 ConfigDef types and available individual validators. These fragments are incomplete deployment configurations.
+- Earlier offline suites, Promtool, 34 orders tests and the 120-chapter structure check passed. Matched 637 chapter link occurrences to 305 external URLs and 199 source review rows to their lessons. Reviewed the diagram statically. The inventory check does not retest every live URL.
+
+Live Debezium snapshot and WAL handoff, Connect retries and DLQ delivery, registry enforcement, multi-partition broker routing, transactional visibility, task movement and recovery remain untested. Windows/WSL, independent review, rendered website checks and publication remain open.
+
 ## Detailed review of 071–080 · December 28, 2026
 
 Reviewed from `5d19638` on draft PR #55. Detailed coverage now spans **80/120 chapters (66.7%)**. This batch covers 50 timed sections, 39 teaching subsections, ten Python worksheets, 21 Bash blocks, five inline Python exercises, nine expected transcripts, a worker configuration fragment, two REST paths, a topology diagram and a JSON record. Earlier entries below describe previous revisions.

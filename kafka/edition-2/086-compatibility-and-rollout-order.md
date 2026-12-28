@@ -44,14 +44,14 @@ Version 1 requires `event_id`, `order_id`, `amount_cents` and `currency`. Both v
 }
 ```
 
-A v2 writer may omit the coupon. When supplied, it must be a nonempty string. JSON null and an absent property have different meanings. The schema rejects null. The v1 reader rejects any supplied coupon because its allowed property list is closed.
+A v2 writer may omit the coupon. The schema cannot tell whether the order was discounted. For example, a single space passes `minLength: 1`. Check the approved code and discount against checkout’s ledger in the application. When supplied, it must be a nonempty string. JSON null and an absent property have different meanings. The schema rejects null. The v1 reader rejects any supplied coupon because its allowed property list is closed.
 
 | Reader | Old event without coupon | New event with coupon |
 | --- | --- | --- |
 | v1 | Accept | Reject |
 | v2 | Accept | Accept |
 
-For these specific schemas, every valid v1 value also satisfies v2. A single valid v2 event containing a coupon disproves the reverse direction. The example is backward compatible at the JSON instance level. A v2 producer that sends only undiscounted orders during a canary could conceal the incompatibility.
+To reproduce the inclusion check, remove only the coupon definition from a copy of v2. The result must equal v1, including the required list and all existing field constraints. For these specific schemas, every valid v1 value also satisfies v2. A single valid v2 event containing a coupon disproves the reverse direction. The example is backward compatible at the JSON instance level. A v2 producer that sends only undiscounted orders during a canary could conceal the incompatibility.
 
 **What if v1 had allowed extra properties?** An old producer could have emitted `"coupon": 42`. The proposed v2 reader would reject that number. Inspect the original schema before classifying a change as safe.
 
@@ -110,7 +110,7 @@ Now the proposed reader rejects both historical v1 records. The old reader still
 2. **Registry compatibility** checks a proposed schema against the configured subject history. For Confluent Schema Registry, inspect the effective subject policy and use the compatibility test endpoint before registration.
 3. **Application behavior** includes deserialization, key checks, business calculations and side effects. Test the actual consumers with retained and proposed records. Verify that billing uses the final amount exactly once.
 
-With the default topic-based subject naming used in Chapter 085, the Confluent API path for a policy-based compatibility test is shown below. It is a reference for an authorized test registry. It requires a request body containing the candidate schema and the appropriate schema type.
+With the default topic-based subject naming used in Chapter 085, the Confluent API path for a policy-based compatibility test is shown below. It is a reference for an authorized test registry. For this candidate, use `schemaType` set to `JSON` and `schema` set to the serialized schema string. Inspect the response field `is_compatible` even on HTTP 200. A successful request can return false.
 
 ```http
 POST /compatibility/subjects/orders.accepted-value/versions

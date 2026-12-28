@@ -79,6 +79,8 @@ The string fields use implicit presence. An absent string reads as an empty stri
 
 Open [order-accepted.schema.json](order-accepted.schema.json). The file declares Draft 2020-12. The object requires all four fields and rejects additional properties. It uses integer bounds for cents, a constant for USD and minimum lengths for IDs.
 
+JSON Schema treats `2599.0` as an integer because it has no fractional part. This lab adds a stricter application rule requiring a Python `int` from a lossless integer token. A floating-point parser can silently round a large value before validation. Reject ambiguous input at decoding time.
+
 A minimum length of one still allows spaces. The application must reject whitespace-only IDs and compare the Kafka key with the value. The upper bound matches a signed 64-bit integer. Verify that every client can preserve large integers exactly, especially clients that parse numbers into floating-point values.
 
 | Decision | Avro example | Protobuf example | JSON Schema example |
@@ -119,6 +121,7 @@ On Windows, use `py -3.11` in place of `python3` when using that interpreter, or
 original | ACCEPT
 zero | ACCEPT
 missing | REJECT schema
+integral-float | REJECT amount representation
 fraction | REJECT schema
 extra | REJECT schema
 blank | REJECT blank ID
@@ -126,7 +129,7 @@ wrong-key | REJECT key mismatch
 wrong-unit | ACCEPT
 ```
 
-The validator checks the schema first. The program then rejects blank IDs and compares the supplied key with the order ID. ACCEPT means those checks passed. No price lookup or previous event history is available to this program.
+The validator checks the schema first. The program then checks the amount representation, rejects blank IDs and compares the supplied key with the order ID. ACCEPT means those checks passed. No price lookup or previous event history is available to this program.
 
 ### Explain the unexpected results
 
@@ -153,6 +156,7 @@ The exercise validates JSON Schema and Python rules. It does not compile the Pro
 
 ### Primary references
 
+- [JSON Schema - Numeric types](https://json-schema.org/understanding-json-schema/reference/numeric)
 - [Apache Avro specification, records and defaults](https://avro.apache.org/docs/1.12.0/specification/)
 - [Protocol Buffers language guide, field numbers and presence](https://protobuf.dev/programming-guides/proto3/)
 - [JSON Schema object properties and required fields](https://json-schema.org/understanding-json-schema/reference/object)

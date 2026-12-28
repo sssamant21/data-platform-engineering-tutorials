@@ -29,8 +29,25 @@ def differences(actual, expected):
 def verify(events, changes, resume, boundary=4, end=6):
     if any(type(x) is not int for x in (resume, boundary, end)) or not 0 <= resume <= end or not 0 <= boundary <= end:
         raise ValueError("Invalid input positions")
-    if [row[0] for row in events] != list(range(end)):
+    events = tuple(events)
+    if len(events) != end or any(type(row[0]) is not int or row[0] != i
+                                 for i, row in enumerate(events)):
         return "HOLD | incomplete input fixture"
+    if any(type(x) is not str or not x.strip() for _, event, key, _ in events for x in (event, key)):
+        return "HOLD | invalid identity"
+    if len({row[1] for row in events}) != end:
+        return "HOLD | repeated event ID"
+    changes = tuple(changes)
+    if any(type(key) is not str or not key.strip() for key, _ in changes):
+        return "HOLD | invalid store key"
+    if any(type(v) is not int or not 0 <= v < 2**63
+           for v in [row[3] for row in events] + [value for _, value in changes]):
+        return "HOLD | invalid cents"
+    totals = {}
+    for _, _, customer, cents in events:
+        totals[customer] = totals.get(customer, 0) + cents
+        if totals[customer] >= 2**63:
+            return "HOLD | SQLite sum overflow"
     state = dict(changes)
     before = differences(state, replay(events, boundary))
     # Continue in isolation even on mismatch to illustrate the consequence.

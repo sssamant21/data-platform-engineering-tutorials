@@ -44,6 +44,8 @@ If the connector stops before initial snapshot completion has been recorded, it 
 | `u` | Update | The new row state in `after` and available prior information in `before` |
 | `d` | Delete | The row key and available prior information, with `after` null |
 
+An update need not contain a complete replacement row. Under default replica identity, an unchanged out-of-line TOAST value outside the key can appear as a Debezium unavailable-value placeholder. Preserve the verified prior value or reconcile with the source at the same boundary. Never persist the placeholder as business data.
+
 The PostgreSQL table's replica identity controls which old values are available for updates and deletes. With the default primary-key identity, do not assume a complete old row. If `tombstones.on.delete` is enabled, a delete can be followed by a Kafka record with the same key and a null value. That tombstone supports log compaction. It is separate from the delete envelope.
 
 ## 3. Predict the event history · 10 minutes

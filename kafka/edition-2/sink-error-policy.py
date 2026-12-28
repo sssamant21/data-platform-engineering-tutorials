@@ -15,6 +15,21 @@ class Result:
     retries: int
 
 
+def decode(raw):
+    def unique(pairs):
+        if len(dict(pairs)) != len(pairs):
+            raise ValueError("Duplicate member")
+        return dict(pairs)
+
+    if type(raw) is not bytes:
+        raise ValueError("Expected UTF-8 bytes")
+    event = json.loads(raw.decode("utf-8"), object_pairs_hook=unique)
+    if (type(event) is not dict or set(event) != {"id"}
+            or type(event["id"]) is not str or not event["id"].strip()):
+        raise ValueError("Expected a single nonblank ID")
+    return event
+
+
 def simulate(rows=ROWS, fail_at=11, failures=0, dlq_ok=True, ordered=False):
     if any(type(v) is not bool for v in (dlq_ok, ordered)):
         raise ValueError("Use explicit policy flags")
@@ -26,8 +41,8 @@ def simulate(rows=ROWS, fail_at=11, failures=0, dlq_ok=True, ordered=False):
     retries = 0
     for offset, raw in enumerate(rows, start=10):
         try:
-            event = json.loads(raw)
-        except json.JSONDecodeError:
+            event = decode(raw)
+        except ValueError:
             if ordered or not dlq_ok:
                 return Result("HOLD", offset, tuple(applied), tuple(dlq), retries)
             dlq.append(offset)  # simulated confirmation, retaining only the offset

@@ -37,7 +37,7 @@ The four Kafka records in this fixture occupy offsets 900 through 903 in one par
 - Confirm the correct connector, topic, partition, group and destination. Check the task assignment and status again because worker status updates are asynchronous.
 - Confirm that Kafka still retains the required interval and the records can be decoded. Check whether any earlier attempt committed a destination effect without advancing consumer progress.
 - Keep the source slot and connector offsets intact. If the source is also stalled, return to the [WAL retention assessment](083-database-log-retention-and-restart-safety.md).
-- If the destination remains unavailable, follow the [retry and backpressure procedure](082-backpressure-retries-and-dead-letter-queues.md). Treat a connection refusal as a destination problem. Quarantining valid orders would leave the outage unresolved.
+- If the destination remains unavailable, follow the [retry and backpressure procedure](082-backpressure-retries-and-dead-letter-queues.md). Check the configured endpoint, network path and database listener. A refusal alone does not identify which failed. Quarantining valid orders would leave the outage unresolved.
 
 ## 3. Establish the expected result · 10 minutes
 
@@ -56,6 +56,8 @@ Write the two acceptance checks on paper.
 
 1. **Current state** — Order 41 is SHIPPED, order 43 is NEW and order 42 is absent. Both the baseline and final tables contain two rows. A row count cannot distinguish them.
 2. **History** — Exactly four receipts match the expected sequence, operation, order ID and resulting state. In this exercise, the receipt for sequence 5 identifies the deleted order even though its row is gone.
+
+The briefing assumes the task failed. Restoring connectivity alone does not restart a FAILED task. After verifying the cause, retained input and destination state, have the authorized operator restart the affected task and check its new status and first processed position.
 
 The script applies each change and records its receipt in one destination transaction. It processes the four changes separately, so an observer could see intermediate states. If the business requires atomic visibility of an entire source transaction, this lab's destination design is insufficient.
 
@@ -103,7 +105,7 @@ The `rows` field compares every current key and value. The `history` field compa
 
 **Missing delete.** In `miss-delete`, order 42 survives at the destination. Verify the original key, delete event and any later recreation of that key. A delayed delete applied to a newer order could remove valid data.
 
-**Failure inside the transaction.** In `rollback`, the script raises an exception after inserting order 43 but before inserting its receipt. SQLite rolls back both effects of that attempted transaction. The script checks the unchanged baseline and empty receipts before retrying. Compare this with `replay`, where both changes were already committed.
+**Failure inside the transaction.** In `rollback`, the script raises an exception after inserting order 43 but before inserting its receipt. SQLite rolls back the row insert. The receipt insert never ran. The script checks the unchanged baseline and empty receipts before retrying. Compare this with `replay`, where both changes were already committed.
 
 ### Inspect the implementation
 

@@ -82,7 +82,7 @@ The match interval includes **both endpoints**. The 30-second join grace allows 
 
 A stream-stream inner join can produce one output for each matching pair. Both p1 and p2 qualify here. Determine whether they represent separate payments, retries or corrections before counting revenue. Summing the full order amount once per pair can double the reported sale.
 
-**Business question** — Should a payment before the order be eligible? The symmetric example permits it. If the contract requires payments to occur at or after acceptance, set the earlier allowance to zero, for example with `paymentWindows.before(Duration.ZERO)` when orders are the left input. Retest both boundaries and review source clock accuracy.
+**Business question** — Should a payment before the order be eligible? The symmetric example permits it. If the contract requires payments to occur at or after acceptance, set the earlier allowance to zero, when orders are the left input. Use the returned object, for example `JoinWindows afterOrder = paymentWindows.before(Duration.ZERO);`. Pass `afterOrder` to the join. Discarding the return value leaves the symmetric policy unchanged. Retest both boundaries and review source clock accuracy.
 
 ## 5. Run the trace and explain the result · 15 minutes
 
@@ -119,6 +119,8 @@ python3 window-join-trace.py --grace 121
 | 0 seconds | $30 | $14 | The first window closes as the 10:05 event is processed |
 | 120 seconds | $37 | $14 | The $7 order arrives before closure |
 | 121 seconds | $40 | $14 | At second 420 the first window remains open until 421 |
+
+Call `eligible("o7", 300, key, ts, before=0)` in the list comprehension to model the one-sided policy. Only p2 qualifies. Restore the symmetric default for the grace tests.
 
 The eligible payment IDs remain p1 and p2 in every run. The command-line flag changes only the sales aggregation.
 

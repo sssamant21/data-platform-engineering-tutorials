@@ -19,19 +19,25 @@ Recall the [snapshot handoff](081-debezium-snapshots-and-transaction-logs.md). T
 Use the following query only on an authorized PostgreSQL 17 primary. It reads metadata without modifying the slot. Substitute the approved slot name if necessary.
 
 ```sql
-SELECT clock_timestamp() AS observed_at,
+WITH sample AS MATERIALIZED (
+    SELECT clock_timestamp() AS observed_at,
+           pg_current_wal_lsn() AS current_write_lsn
+)
+SELECT observed_at,
        current_database() AS connected_database,
        slot_name, database, plugin, active, active_pid,
        restart_lsn, confirmed_flush_lsn,
        wal_status, invalidation_reason, safe_wal_size,
        current_setting('max_slot_wal_keep_size') AS slot_limit,
-       pg_current_wal_lsn() AS current_write_lsn,
-       pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn)
+       current_write_lsn,
+       pg_wal_lsn_diff(current_write_lsn, restart_lsn)
            AS restart_distance_bytes
-FROM pg_replication_slots
+FROM pg_replication_slots CROSS JOIN sample
 WHERE slot_type = 'logical'
   AND slot_name = 'orders_cdc';
 ```
+
+Materializing the single reading keeps the displayed write position and distance calculation consistent. Slot data can still change during collection. Repeat anomalous samples. A null restart position means there is no usable distance estimate.
 
 Record the server identity, observation time, database and plugin. A missing row requires investigation. Check the endpoint and expected configuration before assuming the slot was dropped. If the slot is active, identify the attached process before attempting to start another reader.
 
@@ -50,7 +56,7 @@ Record the server identity, observation time, database and plugin. A missing row
 - **unreserved** — Required WAL is no longer fully protected by the slot. Files may be removed at the next checkpoint. Escalate immediately. This state can recover before removal.
 - **lost** — The slot is unusable. Stop the routine restart plan and assess recovery options with the database owner.
 
-PostgreSQL enforces `max_slot_wal_keep_size` at checkpoint time. Its default of −1 permits unlimited slot retention under that setting. A null `safe_wal_size` can indicate an uncapped slot or a lost slot. Check status, invalidation and the configured limit together. An uncapped slot can still exhaust storage.
+PostgreSQL enforces `max_slot_wal_keep_size` at checkpoint time. Its default of −1 permits unlimited slot retention under that setting. A null `safe_wal_size` can indicate an uncapped slot or a lost slot. Check status, invalidation and the configured limit together. An uncapped slot can still exhaust storage. The retention boundary depends on WAL segments. Do not substitute the configured limit minus the restart distance for the reported safe byte count.
 
 ## 3. Estimate the remaining window · 15 minutes
 
@@ -126,6 +132,8 @@ print(assess(Sample(status="extended", safe=24576)))
 | WAL is at risk or storage is close to reserve | Escalate to the database owner. Review capacity relief and recovery time together. Avoid further delay while investigating |
 | Slot is lost or required history is unavailable | Evaluate an independent change history or a supported new snapshot and reconciliation plan |
 
+For logical replication, PostgreSQL starts at the greater of the requested LSN and the slot’s `confirmed_flush_lsn`. If the slot has advanced beyond the saved connector position, verify what was durably published across that interval. Retained WAL alone cannot guarantee that this slot will resend it.
+
 Never delete files from `pg_wal` manually. Dropping or advancing a slot, clearing Connect offsets or starting a replacement snapshot can remove recovery options. Preserve the evidence and obtain a reviewed recovery plan before changing state.
 
 **Why a new snapshot may be insufficient.** An order inserted and deleted during the outage can be absent from a later table snapshot. A current-state dashboard might be rebuildable from that snapshot. A complete billing audit would still need an independent history of the two transitions.
@@ -138,6 +146,7 @@ After a restart, check that new changes reach Kafka and the sink. Compare accept
 
 ### Primary references
 
+- [PostgreSQL 17 streaming replication protocol](https://www.postgresql.org/docs/17/protocol-replication.html)
 - [PostgreSQL 17 replication slot fields and status values](https://www.postgresql.org/docs/17/view-pg-replication-slots.html)
 - [PostgreSQL 17 WAL retention settings](https://www.postgresql.org/docs/17/runtime-config-replication.html) and [WAL position functions](https://www.postgresql.org/docs/17/functions-admin.html)
 - [Debezium PostgreSQL connector snapshots, offsets and WAL management](https://debezium.io/documentation/reference/stable/connectors/postgresql.html)
