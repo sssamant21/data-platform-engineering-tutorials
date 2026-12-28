@@ -51,13 +51,13 @@ Kubernetes can delay PVC deletion while a Pod object uses the claim. A claim mar
 
 ## 3. Investigate the Pending broker · 15 minutes
 
-Use this synthetic deployment in namespace `kafka-prod`. Each broker has one persistent data volume. The final column comes from the existing PV, not from the current StorageClass.
+Use this synthetic deployment in namespace `kafka-prod`. Each broker has one persistent data volume. Brokers 10 and 11 share pool `data`. Broker 12 belongs to a separate pool `archive` with a different claim deletion setting. Claim and volume names are shortened. The final column comes from the existing PV, not from the current StorageClass.
 
 | Broker | Pod | PVC and UID | PV | Allowed zone | deleteClaim | PV policy |
 |---:|---|---|---|---|---|---|
 | 10 | orders-data-10 | data-10 / c10 | pv-a | A | false | Delete |
 | 11 | orders-data-11 | data-11 / c11 | pv-b | B | false | Retain |
-| 12 | orders-data-12 | data-12 / c12 | pv-c | C | true | Retain |
+| 12 | orders-archive-12 | data-12 / c12 | pv-c | C | true | Retain |
 
 Broker 10’s original worker failed. Its replacement Pod references `data-10`. The PVC remains Bound to `pv-a`. The PV points back to `kafka-prod/data-10` with UID `c10`. The provider confirms a zonal disk in A. Scheduling events report a volume node affinity conflict. The only workers with free capacity are in B and C.
 
@@ -79,7 +79,7 @@ For broker 12, normal node removal with `deleteClaim: true` requests PVC deletio
 
 ## 4. Inspect the disposable lab · 10 minutes
 
-If the [Chapter 016 lab](016-bootstrap-a-kraft-cluster.md) is running, use Bash on Linux or WSL 2 with the original workspace helper, kubectl and jq. Otherwise use the paper evidence above. The helper assumes the original single Pod and single PVC.
+If the [Chapter 016 lab](016-bootstrap-a-kraft-cluster.md) is running, use Bash on Linux or WSL 2 with the original workspace helper, kubectl and jq. Otherwise use the paper evidence above. The helper assumes the original single Pod and single PVC. It reports the mount path from the Pod specification. This cannot establish that the filesystem is mounted inside a running container.
 
 ```bash
 bash trace-storage.sh
@@ -96,7 +96,7 @@ Compare the output with [kraft-lab.yaml](kraft-lab.yaml). The `dual` pool uses J
 | `volume.uid` and `volume.policy` | Volume object identity and current reclaim policy |
 | `volume.driver` and `volume.nodeAffinity` | CSI driver and placement restrictions when present. A null CSI driver can indicate another volume type. |
 
-The helper repeats the Pod and PVC checks to catch changes during collection. The queries are separate observations. Before acting, recheck the PV and backend mapping. The helper omits the provider volume handle and cannot verify attachment, backups or disk contents. Keep the output private.
+The helper matches the claim to the Kafka container mount and repeats the Pod, PVC and PV identity checks, including the reclaim policy, to catch changes during collection. The queries are separate observations. Before acting, recheck the PV and backend mapping. The helper omits the provider volume handle and cannot verify attachment, backups or disk contents. Keep the output private.
 
 ## 5. Write a storage handoff · 10 minutes
 

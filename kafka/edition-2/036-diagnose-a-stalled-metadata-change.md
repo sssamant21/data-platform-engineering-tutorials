@@ -58,7 +58,7 @@ Does the high watermark prove the topic was created? Which other evidence does? 
 | 11:00:00 | The create operation returns success with the new topic ID. |
 | 11:00:01 | A readiness check through another broker cannot yet describe the topic. The pipeline declares failure. |
 | 11:00:05 | A bounded follow-up check returns the expected topic ID, all three assignments, the requested minimum ISR and leaders for every partition. |
-| 11:00:10 | The same voter set and leader epoch remain stable. The metadata high watermark has increased. An approved test record is acknowledged on receipts-v2 partition 1. |
+| 11:00:10 | The same voter set and leader epoch remain stable. All three partitions report the intended three replicas in sync. The metadata high watermark has increased. An approved test record is acknowledged on receipts-v2 partition 1. |
 
 Kafka’s Admin API documents a delay between successful creation and visibility on every broker. Is another create request necessary? What should the readiness check do differently?
 
@@ -156,9 +156,9 @@ Before closing, verify a leader for partition 1, expected ISR recovery and succe
 
 ### C · Correct the readiness check
 
-The initial check ran before the new state was visible through that broker. The later observation confirms the expected identity and settings. Do not issue another create request.
+Delayed propagation is consistent with the first failed check. Without the original error and broker evidence, that observation alone cannot rule out a temporary client or authorization failure. The later observation confirms the expected identity and settings. Do not issue another create request.
 
-Replace the single immediate check with bounded polling, a delay between attempts and a deadline based on the deployment’s requirements. Verify identity, configuration and partition readiness separately. An existing topic with a different identity or unexpected configuration warrants investigation. Choose the deadline using measured deployment times.
+Replace the single immediate check with bounded polling, a delay between attempts and a deadline based on the deployment’s requirements. Verify identity, configuration and partition readiness separately. Acknowledgement on partition 1 tests that path only. Check every partition required by the rollout. An existing topic with a different identity or unexpected configuration warrants investigation. Choose the deadline using measured deployment times.
 
 ### D · Preserve uncertainty
 

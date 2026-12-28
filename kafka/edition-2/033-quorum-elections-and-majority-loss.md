@@ -10,7 +10,7 @@ You will reconstruct two network failures, predict which operations can proceed 
 
 ## 1. Establish the last healthy state · 10 minutes
 
-Assume controller 103 from [Chapter 032](032-metadata-records-snapshots-and-epochs.md) has finished recovery. Fresh observations at 09:15 confirm the following synthetic baseline. No membership change is underway.
+Assume controller 103 from [Chapter 032](032-metadata-records-snapshots-and-epochs.md) has finished recovery. Fresh observations at 09:16 confirm the following synthetic baseline. No membership change is underway.
 
 | Evidence | Baseline |
 |---|---|
@@ -35,14 +35,14 @@ At 09:17, controller 102 loses contact with both other voters. Controllers 101 a
 
 A **candidate** is a voter seeking leadership. A **term**, called a leader epoch in Kafka, identifies an election period. Here is one possible successful election, simplified to the deciding vote.
 
-1. Followers lose successful metadata fetches from the prior leader. After failure detection, an eligible voter starts an election.
+1. Followers lose successful metadata fetches from the prior leader. With Kafka 4.1.2 peers, a prospective candidate first seeks pre-votes without increasing the epoch. A successful pre-vote lets it start the actual election. A pre-vote does not bind the later vote.
 2. In this example, 101 campaigns in epoch 9 and votes for itself. It presents its log history to the other voter.
 3. Voter 103 checks the candidate’s history and grants its vote. A voter can support only one candidate in the same election epoch.
 4. Controller 101 has two votes. It takes leadership and can make progress once it establishes the new term and replicates metadata to a majority.
 
 This sequence illustrates a possible outcome. Either eligible voter could win. If both vote for themselves in the same term, neither has two votes. A later election can resolve the split. An outdated candidate can also fail to win support.
 
-**Why can’t 102 keep committing changes?** The configured majority remains two. A disconnected leader cannot replicate new decisions to that majority. Kafka’s `controller.quorum.fetch.timeout.ms` also bounds how long a leader can go without the required voter fetch activity before resigning. A stale dashboard can continue displaying its old leader ID.
+**Why can’t 102 keep committing changes?** The configured majority remains two. A disconnected leader cannot replicate new decisions to that majority. Kafka 4.1.2 uses a separate leader quorum check timer of 1.5 times `controller.quorum.fetch.timeout.ms`. For example, a 2,000 ms setting gives a 3,000 ms timer. Here the voting leader counts itself and needs valid fetch or snapshot-fetch activity from at least one other voter to refresh that timer. Expiry prompts resignation. The timer does not predict total failover time. A stale dashboard can continue displaying its old leader ID.
 
 For a fixed set of three voters, any two groups of two share a voter. That voter cannot grant two different candidates a vote in the same term. An observer cannot supply the missing vote.
 
@@ -92,7 +92,7 @@ majority group=[] | NO MAJORITY
 P0 needs a replacement leader
 ```
 
-Each command starts from the **09:15 baseline**. The first trial asks which voters could replace 102. The second isolates all three voters. The third also removes broker 201. The empty list means no group has enough votes. It does not mean that membership has been erased.
+Each command starts from the **09:16 baseline**. The first trial asks which voters could replace 102. The second isolates all three voters. The third also removes broker 201. The empty list means no group has enough votes. It does not mean that membership has been erased.
 
 Try `python3 quorum-outage.py one`. Only voter 101 remains online. Compare the output with `split`. Both lack a majority, but the repair work differs. One incident calls for checking stopped nodes. The other calls for checking communication between running nodes.
 
@@ -130,6 +130,8 @@ If a majority of the original metadata stores may be permanently lost, preserve 
 
 ## Primary references
 
+- [Kafka 4.1.2 · Pre-votes and candidate transitions](https://github.com/apache/kafka/blob/4.1.2/raft/src/main/java/org/apache/kafka/raft/KafkaRaftClient.java)
+- [Kafka 4.1.2 · Leader quorum check timer](https://github.com/apache/kafka/blob/4.1.2/raft/src/main/java/org/apache/kafka/raft/LeaderState.java)
 - [Apache Kafka 4.1 · KRaft controllers, majority requirements and recovery precautions](https://kafka.apache.org/41/operations/kraft/)
 - [Apache Kafka 4.1 · Quorum election and fetch timeouts](https://kafka.apache.org/41/configuration/broker-configs/)
 - [Apache Kafka KIP-595 · Votes, epochs and log reconciliation](https://cwiki.apache.org/confluence/spaces/KAFKA/pages/148647470/KIP-595+A+Raft+Protocol+for+the+Metadata+Quorum)

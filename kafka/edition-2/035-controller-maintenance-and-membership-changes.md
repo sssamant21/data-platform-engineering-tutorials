@@ -16,7 +16,7 @@ The example uses self-managed Apache Kafka **4.1.2** with dedicated controllers.
 |---|---|
 | Cluster ID | Matches the approved cluster inventory |
 | Voters | 101, 102 and 103 |
-| Active controller | 101 |
+| Active controller | 101 in epoch 10 |
 | New controller | 104, running as a caught-up observer |
 | Target | 103, a voting follower with its original metadata directory |
 | Finalized `kraft.version` | 1 |
@@ -65,11 +65,11 @@ For a **new, empty controller** joining an existing dynamic cluster, the Apache 
 
 The Kafka 4.1 `kafka-metadata-quorum.sh add-controller` operation uses the joining controller’s configuration through `--command-config`. Verify the intended controller’s local identity and metadata directory before submitting the change. The bootstrap endpoint locates the cluster. It does not select the new voter.
 
-Wait for status to report 101, 102, 103 and 104 as voters with the expected directory IDs. Repeat the replication check and confirm that all four are healthy. If the tool times out, keep 103 running. Determine whether the addition committed before deciding what to do next.
+Require a successful add response and verify that status reports 101, 102, 103 and 104 as voters with the expected directory IDs. If the response was lost, obtain independent evidence that the corresponding voter record committed before proceeding. Repeat the replication check and confirm that all four are healthy. If the tool times out, keep 103 running. Determine whether the addition committed before deciding what to do next.
 
 ### Phase 3 · Stop and remove 103
 
-The Apache Kafka 4.1 operations guide recommends shutting down the controller being removed before issuing the removal. Recheck that 103 is still the intended follower. Record its exact voter ID and directory ID before shutdown. Prevent the service manager from automatically restarting the retiring process during the change.
+This plan stops the retiring follower first. The operations guide ties its shutdown recommendation to releases without pre-vote. Kafka 4.1.2 implements pre-vote, so the sequence here is a choice for this exercise. Recheck that 103 is still the intended follower. Record its exact voter ID and directory ID before shutdown. Prevent the service manager from automatically restarting the retiring process during the change.
 
 After shutdown, confirm that 101, 102 and 104 remain healthy together. The four-member quorum still needs **three** votes. Use the reviewed `remove-controller` operation with the old voter’s `--controller-id` and `--controller-directory-id`. A host label or node number alone is insufficient.
 
@@ -81,10 +81,12 @@ Confirm the final voter set is exactly 101, 102 and 104. Verify directory IDs, s
 |---|---|---:|---:|---:|
 | Original | 101, 102, 103 | 3 | 2 | 1 |
 | Addition confirmed | 101, 102, 103, 104 | 4 | 3 | 1 |
-| 103 stopped, removal pending | 101, 102, 103, 104 | 3 | 3 | **0** |
+| 103 stopped, before removal request | 101, 102, 103, 104 | 3 | 3 | **0** |
 | Removal confirmed | 101, 102, 104 | 3 | 2 | 1 |
 
-Stopping a process changes availability immediately. The membership denominator changes only when the quorum commits the membership update.
+**During the transition**, Kafka 4.1.2 can use the latest voter record for quorum calculations as soon as it is appended, before commitment. The table shows settled configurations and the point immediately before the removal request. The new list in `CurrentVoters` alone cannot prove commitment.
+
+The new configuration supplies the majority for the change itself. Adding 104 requires three of the four voters to replicate that record. Removing 103 requires two of the three remaining voters. The add and remove handlers complete successfully once the high watermark has passed the voter record. After a timeout, match the exact change, including voter identities, to committed history on the authoritative lineage. For example, a record at 250 needs an exclusive high watermark of at least 251 on that history. A higher watermark after an election cannot by itself establish which record survived. Escalate if this evidence is unavailable. Preserve the surviving controllers and keep further changes on hold.
 
 ## 4. Rehearse the stop conditions · 10 minutes
 
@@ -99,6 +101,7 @@ python3 controller-plan.py timeout
 python3 controller-plan.py stop
 python3 controller-plan.py remove
 python3 controller-plan.py mismatch
+python3 controller-plan.py election
 ```
 
 Expected output follows in command order.
@@ -112,11 +115,12 @@ HOLD | verify identity and final state
 REVIEW | projected ready=3 need=3
 REVIEW | projected ready=3 need=2
 HOLD | verify identity and final state
+HOLD | leader changed, refresh baseline
 ```
 
 **REVIEW** means the supplied facts satisfy this worksheet’s assumptions. It does not authorize execution. **HOLD** identifies missing or conflicting evidence. Both are ordinary printed results. Do not use the script’s exit code to automate maintenance.
 
-The worksheet assumes the operator has already verified communication, directory identity and readiness. It does no live discovery. The timeout case intentionally withholds approval even though the proposed four-voter list looks plausible. An uncertain observation cannot establish final membership.
+The worksheet assumes the operator has already verified communication, directory identity and readiness. It does no live discovery. The election case changes the active controller to 102, which requires a fresh baseline even though the target is still a follower. A new epoch also requires reassessment if 101 wins again. The timeout case intentionally withholds approval even though the proposed four-voter list looks plausible. An uncertain observation cannot establish final membership.
 
 ## 5. Write a recovery decision · 10 minutes
 
@@ -153,6 +157,8 @@ Your own ticket should identify the release, management owner, cluster ID, origi
 
 ## Primary references
 
+- [Kafka 4.1.2 · Removing a voter and confirming commitment](https://github.com/apache/kafka/blob/4.1.2/raft/src/main/java/org/apache/kafka/raft/internals/RemoveVoterHandler.java)
+- [Kafka 4.1.2 · Adding a voter and confirming commitment](https://github.com/apache/kafka/blob/4.1.2/raft/src/main/java/org/apache/kafka/raft/internals/AddVoterHandler.java)
 - [Apache Kafka 4.1 · KRaft feature levels, provisioning and controller membership changes](https://kafka.apache.org/41/operations/kraft/)
 - [Apache Kafka 4.1 · Node identities and quorum discovery configuration](https://kafka.apache.org/41/configuration/broker-configs/)
 - [Apache Kafka 4.1 · Controller monitoring](https://kafka.apache.org/41/operations/monitoring/)

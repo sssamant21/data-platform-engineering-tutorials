@@ -8,6 +8,8 @@ LEADER = 102
 
 def evaluate(voters, observers, leader, unavailable):
     groups = [tuple(ids) for ids in (voters, observers, unavailable)]
+    if any(type(n) is not int or n < 0 for ids in groups for n in ids) or type(leader) is not int:
+        raise ValueError("expected nonnegative integer node IDs")
     if any(len(ids) != len(set(ids)) for ids in groups):
         raise ValueError("duplicate node ID in a list")
     members, readers, down = map(set, groups)

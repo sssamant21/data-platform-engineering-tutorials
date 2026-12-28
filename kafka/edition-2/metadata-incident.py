@@ -13,6 +13,9 @@ class Evidence:
 
 
 def assess(e):
+    if any(x is not None and type(x) is not bool for x in
+           (e.majority, e.new_commit, e.partition_leader, e.target_matches)):
+        raise ValueError("expected True, False or None for each observation")
     if e.majority is False and e.new_commit is True:
         return "RECHECK SAMPLE", "RECHECK SAMPLE", "RECHECK SAMPLE"
     if e.majority is False:

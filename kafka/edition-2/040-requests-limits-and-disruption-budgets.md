@@ -88,7 +88,7 @@ When 12 recovers, refresh the PDB status. Check the reported allowance immediate
 
 ### When a denial comes from Strimzi Drain Cleaner
 
-The Strimzi 1.0.1 Drain Cleaner is an optional admission webhook. In its default mode, it denies the Kubernetes eviction and asks the Cluster Operator to move the Pod. A denial can therefore accompany a planned handoff even when the PDB allows one disruption.
+Strimzi Drain Cleaner, documented in the Strimzi 1.0.1 operator guide, is an optional admission webhook. In its default mode, it denies the Kubernetes eviction and asks the Cluster Operator to move the Pod. A denial can therefore accompany a planned handoff even when the PDB allows one disruption.
 
 Check the denial message, webhook deployment and mode, operator reconciliation progress, replacement Pod UID and readiness. The documented legacy mode instead allows the webhook request through and relies on a zero-eviction PDB while the operator handles movement. Determine which path is installed before interpreting the response.
 
@@ -105,7 +105,7 @@ python3 drain-review.py
 Expected output follows.
 
 ```text
-initial | PDB blocks eviction, CPU, ISR
+initial | PDB blocks eviction, CPU, ISR, controller majority
 recovered | CPU
 other-zone | volume zone
 cleaner | check Drain Cleaner handoff
@@ -115,12 +115,12 @@ review | continue wider review
 | Trial | What changes? | What you should conclude |
 |---|---|---|
 | initial | Node 12 is unhealthy. Candidate w4 has 2,100m available. | Both eviction and replacement face obstacles. Orders would also fall below minimum ISR. |
-| recovered | Node 12 is Ready, its replica has rejoined the ISR and the PDB allows one eviction. | w4 still lacks CPU. |
+| recovered | Node 12 is Ready, its replica has rejoined the ISR, voters 11 and 12 can communicate and the PDB allows one eviction. | w4 still lacks CPU. |
 | other-zone | Consider a zone B candidate with enough resources. | The existing volume requires A. |
 | cleaner | A zone A worker now has 2,500m and 5,120 MiB available. Default Drain Cleaner is enabled. | Verify the operator handoff before interpreting a denial. |
 | review | The same capacity is available without Drain Cleaner. | The modeled checks pass. Complete the remaining operational checks. |
 
-Run `python3 drain-review.py recovered` to isolate the second trial. The worksheet uses supplied numbers for one healthy target, one PDB and one partition. It cannot authorize a drain. It does not model controller quorum, all other Pods on w1, scheduling plugins, attachment timing or operator behavior.
+Run `python3 drain-review.py recovered` to isolate the second trial. The worksheet uses supplied numbers for one healthy target, one PDB and one partition. It cannot authorize a drain. It counts the remaining members of a supplied communicating voter group against the fixed three-voter majority. The voter evidence is independent of readiness and ISR. It cannot predict elections, other workloads, scheduling plugins, attachment timing or operator behavior.
 
 ## 5. Check Kafka independently · 10 minutes
 
@@ -157,6 +157,7 @@ After an approved move, verify the replacement’s PVC identity, placement, read
 
 ## Primary references
 
+- [Strimzi 1.0.1 · Disruption budget generation](https://github.com/strimzi/strimzi-kafka-operator/blob/1.0.1/cluster-operator/src/main/java/io/strimzi/operator/cluster/model/KafkaCluster.java)
 - [Strimzi 1.0.1 · Pod disruption budget template and conversion](https://strimzi.io/docs/operators/1.0.1/configuring)
 - [Strimzi 1.0.1 · Drain Cleaner modes](https://strimzi.io/docs/operators/1.0.1/deploying)
 - [Kubernetes · Container requests, limits and scheduling](https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/)

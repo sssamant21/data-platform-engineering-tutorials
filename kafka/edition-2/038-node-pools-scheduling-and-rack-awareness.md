@@ -66,7 +66,7 @@ spec:
 
 The selector counts matching Pods in the same namespace. The zone label defines the domains. With three eligible zones, `maxSkew: 1` limits how far the incoming Pod’s projected zone count can exceed the smallest eligible count. Starting at 2, 2, 1, the sixth matching Pod fits the zone with one Pod. Adding it to a zone with two would produce a skew of two.
 
-With fewer than three eligible zones, `minDomains: 3` makes the scheduler use zero as the global minimum. With two eligible zones already holding one matching Pod each, a third Pod would raise one count to two. Under this hard constraint it stays Pending. Check Kubernetes version support, eligible nodes, resource requests, taints, affinity and volume topology before diagnosing a capacity shortage.
+Count eligible topology domains using the node inclusion policies. By default node affinity is honored and node taints are ignored for this count. Other scheduling checks can still reject nodes in a counted zone. With fewer than three eligible zones, `minDomains: 3` makes the scheduler use zero as the global minimum. With two eligible zones already holding one matching Pod each, a third Pod would raise one count to two. Under this hard constraint it stays Pending. Check Kubernetes version support, eligible nodes, resource requests, taints, affinity and volume topology before diagnosing a capacity shortage.
 
 This rule applies to incoming Pods. It does not automatically redistribute running Pods or move Kafka partition replicas. A zone rule also permits multiple Pods on a single worker. Review host-level spread or anti-affinity separately if a worker failure must be tolerated.
 

@@ -116,12 +116,14 @@ The Python model does not decode Kafka binaries, verify a snapshot checksum, com
 
 For a Kafka 4.1 review, obtain an authorized, consistent copy of a populated snapshot. Restrict the copy and decoded output to the incident team. The output can reveal internal topology, identities and configuration. Keep the live metadata directory unchanged.
 
-The following optional Bash commands use the Kafka 4.1 distribution. Set `SNAPSHOT` to the absolute path of the copied checkpoint. Run the first command to decode records. The second opens an interactive shell for examining the snapshot’s state.
+The following optional Bash commands use the Kafka 4.1 distribution. Set `SNAPSHOT` to the absolute path of the copied checkpoint, preserving the original filename. The dump tool splits its file argument on commas even when Bash quotes the path. Run the first command to decode records. The second opens an interactive shell for examining the snapshot’s state.
 
 ```bash
 (
   : "${SNAPSHOT:?Set the path of a copied metadata snapshot}"
-  test -f "$SNAPSHOT" && test -r "$SNAPSHOT" || exit 1
+  [[ "$SNAPSHOT" == /* && "$SNAPSHOT" != *,* && -f "$SNAPSHOT" && -r "$SNAPSHOT" ]] || exit 1
+  [[ ${SNAPSHOT##*/} =~ ^[0-9]{20}-[0-9]{10}\.checkpoint$ ]] || exit 1
+  [[ ${SNAPSHOT##*/} != 00000000000000000000-0000000000.checkpoint ]] || exit 1
   bin/kafka-dump-log.sh --cluster-metadata-decoder --files "$SNAPSHOT" &&
   bin/kafka-metadata-shell.sh --snapshot "$SNAPSHOT"
 )
@@ -158,6 +160,7 @@ An older snapshot can be normal on a quiet cluster. Check whether new committed 
 
 ## Primary references
 
+- [Kafka 4.1.2 · Snapshot decoding and file list parsing](https://github.com/apache/kafka/blob/4.1.2/core/src/main/scala/kafka/tools/DumpLogSegments.scala)
 - [Apache Kafka 4.1 · KRaft snapshots and metadata inspection tools](https://kafka.apache.org/41/operations/kraft/)
 - [Apache Kafka 4.1 · Metadata log and snapshot configuration](https://kafka.apache.org/41/configuration/broker-configs/)
 - [Apache Kafka KIP-630 · Snapshot identity and follower recovery](https://cwiki.apache.org/confluence/spaces/KAFKA/pages/158864763/KIP-630+Kafka+Raft+Snapshot)

@@ -13,13 +13,15 @@ ZONES = ("A", "B", "C")
 
 
 def inspect(brokers, replicas, isr):
+    if any(type(n) is not int or n < 0 for n in (*brokers, *replicas, *isr)):
+        raise ValueError("invalid broker ID")
     if len(replicas) != 3 or len(set(replicas)) != 3:
         raise ValueError("expected three distinct replicas")
     if len(set(isr)) != len(isr) or not set(isr) <= set(replicas):
         raise ValueError("invalid ISR")
     workers = {}
     for node, (worker, zone, rack) in brokers.items():
-        if not worker or zone not in ZONES or rack != zone:
+        if not isinstance(worker, str) or not worker.strip() or zone not in ZONES or rack != zone:
             raise ValueError(f"verify placement for broker {node}")
         if workers.setdefault(worker, zone) != zone:
             raise ValueError("conflicting zones for the same worker")

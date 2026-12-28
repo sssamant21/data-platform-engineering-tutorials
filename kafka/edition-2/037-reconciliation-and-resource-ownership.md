@@ -103,14 +103,14 @@ Run in Bash on Linux or WSL 2 from the Edition 2 directory with the course helpe
 bash trace-reconciliation.sh
 ```
 
-The [inspection script](trace-reconciliation.sh) runs the course workspace check, selects the dedicated kubeconfig and context `kind-kafka-ed2`, and reads only namespace `kafka-lab` for the Strimzi resources. It issues no apply, edit, restart or delete command. Keep the output private because it includes infrastructure identities.
+The [inspection script](trace-reconciliation.sh) runs the course workspace check, selects the dedicated kubeconfig and context `kind-kafka-ed2`, and reads only namespace `kafka-lab` for the Strimzi resources. The workspace preflight also reads cluster inventory and checks permissions. It issues no apply, edit, restart or delete command. Keep the output private because it includes infrastructure identities.
 
 1. Match the Kafka and pool names, cluster IDs when present, and the pool’s cluster label. Expect a null `cpuRequest` in the Kafka summary because that object does not have the pool’s resource path.
 2. Compare generation and observed generation separately for each object. A null observed generation means the script found no value. Record the missing evidence.
 3. Find the PodSet entry for the matching Pod name. Compare the Kafka container’s CPU request with the same named container in the current Pod. Inspect all owner references and match UIDs where present.
 4. On the unchanged course deployment, expect **500m** for the Kafka container. The paper example’s 750m change was never applied by this script.
 
-A successful exit means the queries returned usable output. It does not certify convergence. The script prints multiple matching resources during transitions and stops on a failed query or an empty PodSet or Pod selection. The reads occur at different times. Repeat the inspection if UIDs, generations or conditions change during collection.
+A successful exit means the queries returned usable output. It does not certify convergence. The script requires the expected resource identities, Kafka container requests and matching PodSet and Pod names. It reports owner references for manual verification. Missing or conflicting observations during a rollout require a new capture. The reads occur at different times. Repeat the inspection if UIDs, generations or conditions change during collection.
 
 ## 5. Choose the correction owner · 10 minutes
 
@@ -145,6 +145,7 @@ For the lab, use the [Chapter 015 operator checks](015-install-the-strimzi-clust
 
 ## Primary references
 
+- [Strimzi 1.0.1 · Generation of per-pool PodSets](https://github.com/strimzi/strimzi-kafka-operator/blob/1.0.1/cluster-operator/src/main/java/io/strimzi/operator/cluster/model/KafkaCluster.java)
 - [Strimzi 1.0.1 · Resource status, Pod management and reconciliation pauses](https://strimzi.io/docs/operators/1.0.1/deploying)
 - [Strimzi 1.0.1 · KafkaNodePool and StrimziPodSet schemas](https://strimzi.io/docs/operators/1.0.1/configuring)
 - [Kubernetes · Owners and dependents](https://kubernetes.io/docs/concepts/overview/working-with-objects/owners-dependents/)

@@ -13,11 +13,15 @@ SCENARIOS = {
 
 def assess(voters, previous, groups):
     members = set(voters)
+    if type(previous) is not int or any(type(n) is not int or n < 0 for n in members):
+        raise ValueError("invalid voter identity")
     if len(members) != len(voters) or previous not in members:
         raise ValueError("invalid voter list or previous leader")
     seen = set()
     majority = None
     for group in groups:
+        if any(type(n) is not int for n in group):
+            raise ValueError("expected integer voter IDs")
         ids = set(group)
         if not ids or len(ids) != len(group) or ids & seen or not ids <= members:
             raise ValueError("expected nonempty disjoint groups of voters")

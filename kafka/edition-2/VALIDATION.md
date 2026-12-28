@@ -2,6 +2,33 @@
 
 [Master contents](MASTER-TOC.md) · [Curriculum design](CURRICULUM.md)
 
+## Detailed review of 031–040 · December 28, 2026
+
+Reviewed from `dfbff36` on draft PR #55. Detailed coverage now spans **40/120 chapters (33.3%)**. Reviewed 60 timed sections, 25 subordinate headings, the diagram, tables, configurations, commands, eight Python worksheets, two Bash helpers and worked answers. The matrix follows each lesson in order. Earlier results below refer to earlier revisions.
+
+| Chapter | §1 | §2 | §3 | §4 | §5 | §6 |
+|---|---|---|---|---|---|---|
+| 031 | Metadata vs records | Combined node has one vote | Finalized mode, 104 observes | Two of three, one after stop | Hold 101 until 103 recovers | Process count vs membership |
+| 032 | Metadata vs application offsets | Snapshot ends at 120 in term 7 | Replay [120,124), 201 and 48 h | Stop on gap or term regression | Preserve snapshot name, reject multi-file paths | No proof of data deletion |
+| 033 | Recovered baseline at 09:16 | Pre-vote and leader quorum timer | Healthy writes vs blocked ISR change | Connected pair vs isolated voters | Restore original voter connectivity | Observer cannot vote |
+| 034 | Separate timestamped calls | Voter lag vs time | Aligned watermarks 199/215/220 | 102 closes gap or trails by 35 | Application vs replication progress | 20 behind leader, 19 behind commit |
+| 035 | Finalized version and directory | Same identity restart | New majority commits voter record | Hold on timeout, changed leader or term | Protect storage pending confirmation | Process absence cannot confirm removal |
+| 036 | Three independent questions | Four cluster timelines | Preserve uncollected checks | Mixed and contradictory cases | Propagation possible, cause uncertain | Owner and closure evidence |
+| 037 | 500m to 750m on pool | UID vs labels | Pause at 5/4, recovery at 5/5 | Match generated and current Pod | Correct earliest mismatch | Readiness vs convergence |
+| 038 | Pod vs replica placement | Three domains and node inclusion | AAC vs ABC, partial ISR | Losing A leaves 2/1/1 | Move then recover then verify | Separate placement and workload checks |
+| 039 | Mount to PVC to PV | Claim deletion vs reclamation | Separate pool for broker 12 | Recheck binding, policy and identities | Reused claim name | Retention does not prove usability |
+| 040 | Ready target and one PDB | 2,250m and 4,608 MiB | Minimum two, allowance zero | Quorum independent of ISR | Zone A short by 150m | Verify placement and replication |
+
+### Evidence and limits
+
+- From a trusted checkout run `python3 check-quorum-placement.py` for the [offline Python checks](check-quorum-placement.py). All eight output examples and alternative trials passed. Checked 508 voter availability scenarios, six snapshot boundaries with 60 fault placements, 64 connectivity assignments, 441 lag comparisons and eight invalid samples. The plan passed 2,048 combinations plus a same-leader epoch change. All 81 incident combinations, 160 replica and ISR combinations and 2,304 drain combinations passed.
+- Compared Kafka 4.1.2 source for snapshots, command options, pre-votes, quorum timing, voter lag and both membership handlers. In 035 the previous rule delayed the majority change until commitment. Kafka uses the appended configuration to commit its own change. A changed membership display alone cannot confirm success.
+- Checked the five YAML fragments against the relevant Strimzi 1.0.1 v1 CRD field paths and types, and validated the two complete lab resources against the release schemas offline. This excludes API admission and operator behavior.
+- Bash syntax passed for 17 blocks and both helpers. Separate local fixtures covered 20 command paths with stand-in Kafka tools and 34 helper paths with simulated workspace and kubectl responses and real jq filters. Cases included failed requests, stale identities, missing mounts, policy drift and inconsistent reverse references. The Python checker excludes these fixture trials.
+- Matched 605 chapter URL occurrences to 280 inventory entries and all 155 source review rows to their lessons. This comparison does not re-fetch every edition URL.
+
+Docker, kind and kubectl were unavailable. Live elections, membership changes, CLI results, operator reconciliation, scheduling, storage attachment and eviction behavior remain unverified. Windows/WSL, independent review, rendered pages and publication remain open.
+
 ## Detailed review of 021–030 · December 28, 2026
 
 Reviewed from `55c1687` on draft PR #55. Detailed coverage now spans **30/120 chapters (25%)**. Checked all 60 timed sections, 25 subordinate headings, tables, answers, three diagrams, settings, examples and ten companion worksheets. The six columns below follow each lesson in order. Earlier dated results describe prior revisions.
@@ -187,12 +214,12 @@ python3 -m unittest test_orders_replicas test_orders_audit test_orders_peak test
 | [032](032-metadata-records-snapshots-and-epochs.md) | Written | Kafka 4.1 snapshot operations, KIP-630 and KIP-595 reviewed | Six replay boundaries and 60 fault placements passed | Pending |
 | [033](033-quorum-elections-and-majority-loss.md) | Written | Kafka 4.1 quorum rules, KIP-595 and outage behavior reviewed | 5,312 offline connectivity cases passed | Pending |
 | [034](034-inspect-quorum-health.md) | Written | Kafka 4.1 quorum commands, replica timestamps and metrics reviewed | 441 lag comparisons and ten rejected samples checked | Pending |
-| [035](035-controller-maintenance-and-membership-changes.md) | Written | Kafka 4.1 restart planning and dynamic membership sequence reviewed | 1,024 offline plan combinations and eight examples passed | Pending |
+| [035](035-controller-maintenance-and-membership-changes.md) | Written | Kafka 4.1 restart planning and dynamic membership sequence reviewed | 2,048 plan combinations, epoch change and nine examples passed | Pending |
 | [036](036-diagnose-a-stalled-metadata-change.md) | Written | KRaft, topic visibility and offline partition evidence reviewed | 81 offline evidence combinations and eight CLI calls passed | Pending |
 | [037](037-reconciliation-and-resource-ownership.md) | Written | Strimzi 1.0.1 status, ownership and course manifest reviewed | Nine simulated inspection cases passed | Pending |
 | [038](038-node-pools-scheduling-and-rack-awareness.md) | Written | Strimzi rack and scheduling fields, worker and ISR mapping reviewed | 216 offline combinations and six invalid inputs passed | Pending |
 | [039](039-persistent-volumes-and-reclaim-policies.md) | Written | Strimzi claim handling and Kubernetes reclaim rules reviewed | 15 simulated inspection cases passed | Pending |
-| [040](040-requests-limits-and-disruption-budgets.md) | Written | Strimzi 1.0.1 PDB generation, Drain Cleaner and Kubernetes scheduling reviewed | 864 combinations and six invalid inputs passed | Pending |
+| [040](040-requests-limits-and-disruption-budgets.md) | Written | Strimzi 1.0.1 PDB generation, Drain Cleaner and Kubernetes scheduling reviewed | 2,304 drain scenarios including controller quorum passed | Pending |
 | [041](041-scaling-and-partition-reassignment.md) | Written | Strimzi 1.0.1 broker scaling, Cruise Control and Kafka 4.1 reassignment reviewed | 480 offline budget combinations and ten invalid inputs passed | Pending |
 | [042](042-review-a-maintenance-window.md) | Written | Kubernetes drain and PV affinity, Kafka minimum ISR and Strimzi handoff reviewed | Eight synthetic observations and placement arithmetic checked offline | Pending |
 | [043](043-listeners-dns-and-network-policies.md) | Written | Kafka listeners, Kubernetes DNS and policy selectors, Strimzi peers and kcat reviewed | Bash syntax and 11 simulated cases passed | Pending |

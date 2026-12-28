@@ -75,7 +75,7 @@ A node ID can be reused during a replacement. The `directoryId` helps distinguis
 
 | Evidence | Interpretation |
 |---|---|
-| Finalized `kraft.version=0` | Static membership. Inspect the configured `controller.quorum.voters` map of IDs and endpoints. |
+| Finalized `kraft.version=0` or feature absent from a successful, complete report | Static membership. Inspect the configured `controller.quorum.voters` map of IDs and endpoints. |
 | Finalized `kraft.version=1` | Dynamic membership. The metadata log records voter changes. Verify the current voter set from runtime status. |
 | `controller.quorum.bootstrap.servers` | Controller endpoints used for discovery. Counting addresses cannot establish the number of votes. |
 
@@ -95,7 +95,7 @@ With an authorized Kafka 4.1 environment, run the following from the Kafka distr
 )
 ```
 
-Verify the cluster ID against the approved inventory before interpreting the remaining fields. Capture timestamps. If leadership is unknown or the two observations span a membership change, collect a fresh, consistent view. Status identifies membership. Check liveness and replication separately.
+Verify the cluster ID against the approved inventory before interpreting the remaining fields. Capture timestamps. If leadership is unknown or the two observations span a membership change, collect a fresh, consistent view. Assume no membership change is in flight here. During a transition the leader can report a changed voter set before its record commits. See [Chapter 035](035-controller-maintenance-and-membership-changes.md) before treating the result as settled. Check liveness and replication separately.
 
 ## 4. Calculate the restart impact · 10 minutes
 

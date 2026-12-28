@@ -11,6 +11,7 @@ class Evidence:
     voters: frozenset[int] = ORIGINAL
     ready: frozenset[int] = EXPANDED  # Includes the caught-up observer.
     leader: int = 101
+    epoch: int = 10
     version: int = 1
     identity_ok: bool = True
     settled: bool = True
@@ -20,7 +21,9 @@ class Evidence:
 def review(step, e):
     if step not in ("restart", "add", "stop", "remove"):
         raise ValueError("unknown plan step")
-    if not e.identity_ok or not e.settled:
+    if (e.identity_ok is not True or e.settled is not True or type(e.target_stopped) is not bool
+            or type(e.leader) is not int or type(e.version) is not int
+            or any(type(n) is not int for n in (*e.voters, *e.ready)) or not e.ready <= EXPANDED):
         return "HOLD | verify identity and final state"
     if e.version not in (0, 1) or (step != "restart" and e.version != 1):
         return "HOLD | check membership mode"
@@ -29,6 +32,8 @@ def review(step, e):
         return "HOLD | unexpected membership or leader"
     if e.leader == 103:
         return "HOLD | target is now active"
+    if e.leader != 101 or type(e.epoch) is not int or e.epoch != 10:
+        return "HOLD | leader changed, refresh baseline"
     if e.target_stopped != (step == "remove") or (e.target_stopped and 103 in e.ready):
         return "HOLD | verify target process state"
     if step == "add" and 104 not in e.ready:
@@ -56,6 +61,7 @@ CASES = {
     "timeout": ("stop", replace(four, settled=False)),
     "stop": ("stop", four),
     "remove": ("remove", stopped),
+    "election": ("restart", replace(base, leader=102)),
     "mismatch": ("remove", replace(stopped, identity_ok=False)),
 }
 

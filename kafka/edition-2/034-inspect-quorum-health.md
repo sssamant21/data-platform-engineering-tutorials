@@ -43,14 +43,14 @@ The following synthetic sample A was recorded at 09:30:00 UTC. The table shorten
 | ClusterId | lab | Matches the exercise inventory |
 | LeaderId | 101 | Active metadata controller at observation time |
 | LeaderEpoch | 10 | Leadership term for this comparison |
-| HighWatermark | 198 | Metadata positions below 198 are committed |
+| HighWatermark | 199 | Metadata positions below 199 are committed |
 | MaxFollowerLag | 20 | Largest reported voter follower gap in metadata offsets |
 | CurrentVoters | 101, 102, 103 | Two votes required for a majority |
 | CurrentObservers | 104, 201, 202 | Metadata followers without voting rights |
 
-The leader’s log end in the next report is 200. Its last two positions, 198 and 199, lie beyond the committed prefix at sample A. A follower can have an end position above the high watermark while still trailing the leader.
+The leader’s log end in the next report is 200. Only position 199 lies beyond the committed prefix in sample A. The tables model aligned observations in an established term with fixed membership. The second-highest voter end is 199, so two voters have the prefix through 198. A real status call and replication call can capture different instants.
 
-**Avoid mixing units.** `MaxFollowerLag` counts offsets. `MaxFollowerLagTimeMs` is a time indicator. An offset gap of 20 gives no direct estimate of seconds remaining. Treat unavailable timing values as unknown and examine the individual replica timestamps.
+**Avoid mixing units.** `MaxFollowerLag` counts offsets. Kafka 4.1.2 calculates `MaxFollowerLagTimeMs` using the last caught-up timestamps of the leader and the voter selected for greatest offset lag. It reports zero when the leader itself is selected and −1 when a required timestamp is unavailable. The selected voter need not have the oldest timestamp. An offset gap of 20 gives no direct estimate of seconds remaining. Treat unavailable timing values as unknown and examine the individual replica timestamps.
 
 ## 3. Interpret three replication samples · 15 minutes
 
@@ -65,7 +65,7 @@ The table below normalizes the useful fields from sample A. Times have been conv
 
 **Last fetch** records when the leader last received a fetch from that replica. **Last caught up** records when the replica was last known to have caught up. A recent fetch can coexist with a substantial backlog. Either timestamp may be unavailable. Compare timestamps against a consistent clock.
 
-For a matching observation, calculate **lag = leader log end − replica log end**. Voter 102 trails by 200 − 180 = 20. Subtracting its end from the high watermark would give 18, which answers a different question. Observer 104 trails by 50. It deserves investigation but cannot supply a vote.
+For a matching observation, calculate **lag = leader log end − replica log end**. Voter 102 trails by 200 − 180 = 20. Subtracting its end from the high watermark would give 19, which answers a different question. Observer 104 trails by 50. It deserves investigation but cannot supply a vote.
 
 ### Is voter 102 recovering?
 
@@ -73,8 +73,8 @@ All three observations below have leader 101, epoch 10 and the same voter identi
 
 | UTC | Sample | Leader end | High watermark | 102 end | 103 end | 104 end |
 |---|---|---:|---:|---:|---:|---:|
-| 09:30:00 | A | 200 | 198 | 180 | 199 | 150 |
-| 09:30:30 | B | 215 | 214 | 210 | 215 | 175 |
+| 09:30:00 | A | 200 | 199 | 180 | 199 | 150 |
+| 09:30:30 | B | 215 | 215 | 210 | 215 | 175 |
 | 09:31:00 | C | 220 | 220 | 220 | 220 | 190 |
 
 Work out the lag for 102 at B and C before continuing.
@@ -110,7 +110,7 @@ The first two trials compare A with B and A with C. The third changes B so voter
 
 **Negative test.** Run `python3 quorum-health.py election`. It deliberately returns exit code 2 because the ending epoch is 11. The leader ID is still 101. The same controller can lead again in a later term. Start a fresh baseline and inspect the intervening election evidence.
 
-This offline worksheet uses fixed fields and compares voting followers only. It does not parse CLI output, authenticate the cluster, check directory IDs or validate clock freshness. Its rejection of a changed epoch is an exercise rule for comparing stable intervals. An epoch change alone does not establish an outage.
+This offline worksheet uses fixed fields and compares voting followers only. It rejects decreasing leader ends within a term and inconsistent offsets, including invalid observer ends in these aligned fixtures. It does not parse CLI output, authenticate the cluster, check directory IDs or validate clock freshness. Its rejection of a changed epoch is an exercise rule for comparing stable intervals. An epoch change alone does not establish an outage.
 
 ## 5. Decide whether to proceed · 10 minutes
 
@@ -134,20 +134,22 @@ The CLI log end is a next position. An applied-record metric identifies a record
 
 ## 6. Check your understanding · 5 minutes
 
-1. At B, why is voter 102’s lag five rather than four?
+1. At A, why is voter 102’s lag 20 rather than 19?
 2. Can a recent fetch prove a replica has caught up?
 3. Does a reported maximum voter follower lag of zero establish that all observers are current?
 4. If the CLI fails from one host, should the operator immediately restart the active controller?
 
 **Answers**
 
-1. Compare 215 with 210. The high watermark of 214 is the committed boundary.
+1. Compare 200 with 180. The high watermark of 199 is the committed boundary.
 2. No. Check the replica’s log end, catch-up history and trend.
 3. No. At C the voting followers match the leader while observer 104 trails by 30.
 4. No. Verify the target, client permissions and connectivity from another authorized vantage point before attributing the failure to the controller.
 
 ## Primary references
 
+- [Kafka 4.1.2 · Majority replication boundary](https://github.com/apache/kafka/blob/4.1.2/raft/src/main/java/org/apache/kafka/raft/LeaderState.java)
+- [Kafka 4.1.2 · Voter lag and timing calculations](https://github.com/apache/kafka/blob/4.1.2/tools/src/main/java/org/apache/kafka/tools/MetadataQuorumCommand.java)
 - [Apache Kafka 4.1 · KRaft runtime status and replication inspection](https://kafka.apache.org/41/operations/kraft/)
 - [Apache Kafka 4.1 · Replica log end and timestamp definitions](https://kafka.apache.org/41/javadoc/org/apache/kafka/clients/admin/QuorumInfo.ReplicaState.html)
 - [Apache Kafka 4.1 · Controller monitoring metrics](https://kafka.apache.org/41/operations/monitoring/)

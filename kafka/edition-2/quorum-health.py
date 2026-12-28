@@ -15,17 +15,25 @@ class Sample:
 
 def compare(first, last):
     for sample in (first, last):
+        if not isinstance(sample.cluster, str) or not sample.cluster.strip():
+            raise ValueError("missing cluster identity")
+        offsets = sample.voters | sample.observers
+        values = (sample.leader, sample.epoch, sample.high_watermark, *offsets, *offsets.values())
+        if any(type(x) is not int or x < 0 for x in values):
+            raise ValueError("expected nonnegative integer IDs, epochs and offsets")
         if sample.leader not in sample.voters or sample.voters.keys() & sample.observers.keys():
             raise ValueError("invalid leader or overlapping roles")
         end = sample.voters[sample.leader]
         if not 0 <= sample.high_watermark <= end or sample.epoch < 0:
             raise ValueError("invalid boundary or epoch")
-        if any(not 0 <= value <= end for value in sample.voters.values()):
-            raise ValueError("verify voter offsets before comparing")
+        if any(value > end for value in offsets.values()):
+            raise ValueError("verify replica offsets before comparing")
     if first.cluster != last.cluster or first.voters.keys() != last.voters.keys():
         raise ValueError("cluster or voter set changed")
     if (first.leader, first.epoch) != (last.leader, last.epoch):
         raise ValueError("leadership changed, start a new comparison")
+    if last.voters[last.leader] < first.voters[first.leader]:
+        raise ValueError("leader end decreased in the same term")
     if last.high_watermark < first.high_watermark:
         raise ValueError("recheck decreasing high watermark")
     rows = []
@@ -38,8 +46,8 @@ def compare(first, last):
     return rows
 
 
-A = Sample("lab", 101, 10, 198, {101: 200, 102: 180, 103: 199}, {104: 150})
-B = Sample("lab", 101, 10, 214, {101: 215, 102: 210, 103: 215}, {104: 175})
+A = Sample("lab", 101, 10, 199, {101: 200, 102: 180, 103: 199}, {104: 150})
+B = Sample("lab", 101, 10, 215, {101: 215, 102: 210, 103: 215}, {104: 175})
 C = Sample("lab", 101, 10, 220, {101: 220, 102: 220, 103: 220}, {104: 190})
 
 if __name__ == "__main__":

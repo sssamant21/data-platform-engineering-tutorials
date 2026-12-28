@@ -15,18 +15,25 @@ TAIL = (
 
 def rebuild(records, committed_end):
     """Apply only a contiguous committed prefix of this teaching fixture."""
-    if not START <= committed_end <= START + len(records):
+    if type(committed_end) is not int or not START <= committed_end <= START + len(records):
         raise ValueError("committed end outside the supplied range")
     image = IMAGE.copy()
     epoch = SNAP_EPOCH
     for expected in range(START, committed_end):
         offset, term, key, value = records[expected - START]
+        if type(offset) is not int or type(term) is not int:
+            raise ValueError("expected integer offset and epoch")
         if offset != expected:
             raise ValueError(f"expected offset {expected}, found {offset}")
         if term < epoch:
             raise ValueError(f"epoch decreased at {offset}")
         epoch = term
-        if key is not None:
+        if key is None:
+            if value is not None:
+                raise ValueError("unexpected marker payload")
+        elif key not in IMAGE or type(value) is not int or value < -1:
+            raise ValueError("invalid field or value in the two-field trace")
+        else:
             image[key] = value
     return image
 
