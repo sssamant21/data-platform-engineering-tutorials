@@ -78,7 +78,7 @@ bash -n release-check.sh
 bash release-check.sh
 ```
 
-The script repeats the workspace checks, reads the Kubernetes server version and node architecture, and inspects the two registry tags. It accepts Linux amd64 or arm64 for this lab. It compares the top-level digest and checks that the registry lists a matching platform. It neither downloads the image layers nor starts containers.
+The script repeats the workspace checks, reads the Kubernetes server version and node architecture, and inspects the two registry tags. It accepts Linux amd64 or arm64 for this lab. It expects exactly one top-level Digest line in the standard multi-platform report and checks that the registry lists a matching platform. It neither downloads the image layers nor starts containers.
 
 **Expected result on an amd64 node** after the two digest references
 
@@ -93,7 +93,7 @@ docker buildx imagetools inspect quay.io/strimzi/operator:1.0.1
 docker buildx imagetools inspect quay.io/strimzi/kafka:1.0.1-kafka-4.1.2
 ```
 
-Use the [Buildx inspection reference](https://docs.docker.com/reference/cli/docker/buildx/imagetools/inspect/) to interpret the report. A formatting change can also cause the script to stop. Check the original report before updating the parser.
+Use the [Buildx inspection reference](https://docs.docker.com/reference/cli/docker/buildx/imagetools/inspect/) to interpret the report. Missing or multiple digest lines, or a formatting change, can cause the script to stop. Check the original report before updating the parser.
 
 ## 5. Make a deployment decision · 10 minutes
 

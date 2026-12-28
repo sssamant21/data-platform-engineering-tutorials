@@ -108,10 +108,10 @@ lab=(kubectl --kubeconfig "$HOME/.kafka-ed2/kubeconfig" --context kind-kafka-ed2
 | Pool status | Same cluster ID, current generation, one node ID and both roles |
 | Kafka Pod | One Ready Pod selected by cluster and pool labels, with no deletion pending |
 | PersistentVolumeClaim | The claim referenced by that Pod is Bound and uses the standard class |
-| Bootstrap Service | Port 9092 and a ready endpoint that is not terminating |
+| Bootstrap Service | TCP port 9092 and a ready, non-terminating endpoint on that port targeting the verified Kafka Pod UID |
 | Topic management | Inspect the Entity Operator Pod for readiness and check logs for recurring errors before Chapter 017 |
 
-The script checks the first five rows. Inspect the final row manually. Record sanitized results and the observation time. Matching status and endpoints establish resource readiness. The next chapter tests whether clients can actually exchange records.
+The script checks the first five rows. Inspect the final row manually. Record sanitized results and the observation time. Compare the endpoint target with the current Pod. Services that publish unready addresses can report ready endpoints early, so the helper checks Pod readiness separately. These checks describe the sampled resources. The next chapter tests whether clients can actually exchange records.
 
 ## 5. Investigate a failed check · 5 minutes
 

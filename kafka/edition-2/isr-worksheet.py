@@ -13,9 +13,11 @@ class Snapshot:
         assigned = set(self.replicas)
         if not assigned or len(assigned) != len(self.replicas):
             raise ValueError("expected distinct assigned brokers")
-        if self.minimum < 1 or not self.isr <= assigned:
+        if any(type(n) is not int or n < 0 for n in (*self.replicas, *self.isr)):
+            raise ValueError("expected nonnegative integer broker IDs")
+        if type(self.minimum) is not int or self.minimum < 1 or not self.isr <= assigned:
             raise ValueError("invalid minimum or ISR")
-        if self.leader is not None and self.leader not in self.isr:
+        if self.leader is not None and (type(self.leader) is not int or self.leader not in self.isr):
             raise ValueError("the active leader must be in the ISR")
 
     def predict(self, acks="all"):
@@ -27,7 +29,8 @@ class Snapshot:
             return "NO BROKER REPLY REQUESTED"
         if acks == "1":
             return "LOCAL ACK POSSIBLE"
-        if len(self.isr) < self.minimum:
+        # Kafka 4.1.2 Partition.effectiveMinIsr, without reassignment.
+        if len(self.isr) < min(self.minimum, len(self.replicas)):
             return "BELOW MINIMUM"
         return f"WAIT FOR {len(self.isr)} ISR MEMBERS"
 

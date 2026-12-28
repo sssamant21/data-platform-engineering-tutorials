@@ -68,7 +68,7 @@ docker system df
 df -h "$HOME"
 kind version
 kubectl version --client
-kind get clusters
+KIND_EXPERIMENTAL_PROVIDER=docker kind get clusters
 ```
 
 **Stop before creating anything** if Docker points to a remote or shared engine, Docker cannot start Linux containers, or an existing cluster already uses `kafka-ed2`. Verify the engine independently. A Unix socket can be forwarded. Confirm that `$HOME/.kafka-ed2` is unused. The script requires the two specified CLI versions and a Unix socket with no `DOCKER_HOST` override.
@@ -77,13 +77,13 @@ Record the CPU count, memory and free disk. Docker’s memory figure is in bytes
 
 ## 3. Create the workspace · 15 minutes
 
-Read the script first. It uses a fixed cluster name, a dedicated kubeconfig and the Docker container ID to identify the lab. It does not change your usual kubectl context. Use the same Bash environment and Docker engine throughout.
+Read the script first. It uses a fixed cluster name, a dedicated kubeconfig and the Docker container ID to identify the lab. Before using the saved connection it requires exactly one named kind node and compares the private configuration with a fresh export from that node. An edited or rotated configuration can stop this check. Keep both private. It does not change your usual kubectl context. Use the same Bash environment and Docker engine throughout.
 
 ```bash
 bash workspace.sh create
 ```
 
-The first run downloads the pinned node image. The script creates a private directory, starts kind, waits for the node, checks permissions and creates a namespace. It uses this YAML document, where indentation identifies nested fields.
+Unless the image is cached, the first run downloads the pinned node image. The script creates a private directory, starts kind, waits for the node, checks permissions and creates a namespace. It uses this YAML document, where indentation identifies nested fields.
 
 ```yaml
 apiVersion: v1
@@ -162,13 +162,13 @@ Save only the summarized results. Keep credentials and raw configuration files p
 | Node or system Pods are still starting | Allow image pulls to finish and rerun `check`. Investigate repeated failures and resource pressure. |
 | Storage class missing | Inspect the storage provisioner and system Pods. Defer workloads that need persistent storage. |
 | Unexpected context or changed container ID | Stop. Verify the local engine and the original lab identity before any further action. |
-| Creation failed before identity was saved | Inspect `kind get clusters` and `docker ps -a`. Preserve the creation error. The helper refuses deletion without a verified identity. |
+| Creation failed before identity was saved | Inspect `KIND_EXPERIMENTAL_PROVIDER=docker kind get clusters` and `docker ps -a`. Preserve the creation error. The helper refuses deletion without a verified identity. |
 
-**Continuing to Chapter 014?** Keep the workspace and run `check` when you return. If you are finished, confirm all cluster data is disposable. The following command removes the entire named kind cluster and its local data, including any later lessons’ workloads. It also removes the two private state files after successful deletion.
+**Continuing to Chapter 014?** Keep the workspace and run `check` when you return. If you are finished, verify the entire cluster, including mounts, storage and workloads outside `kafka-lab`, is yours and disposable. Use Chapter 018’s inventory before removing a populated lab. Stop if ownership is unclear. The following command removes the entire named kind cluster and its local data, including any later lessons’ workloads. It also removes the two private state files after successful deletion.
 
 ```bash
 bash workspace.sh delete kafka-ed2
-kind get clusters
+KIND_EXPERIMENTAL_PROVIDER=docker kind get clusters
 ```
 
 Verify that `kafka-ed2` is absent. Downloaded Docker images may remain cached.

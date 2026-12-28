@@ -2,6 +2,35 @@
 
 [Master contents](MASTER-TOC.md) · [Curriculum design](CURRICULUM.md)
 
+## Detailed review of 011–020 · December 28, 2026
+
+Reviewed from `e20a647` on draft PR #55. Coverage includes 60 timed sections, 17 subheadings, six diagrams, all tables and worked answers, inline examples, six shell helpers, two Python worksheets and the two-document KRaft manifest. The earlier chapter entries describe prior revisions. This pass brings detailed content review to 20/120 chapters. Practical acceptance remains separate.
+
+| Chapter | §1 | §2 | §3 | §4 | §5 | §6 |
+|---|---|---|---|---|---|---|
+| [011](011-consumer-groups-and-independent-replay.md) | Group isolation | Range without rack matching or static IDs | 304 can repeat after reassignment | 6 live positions, 24 rebuild records, then 21 | Protect input, output and boundaries | Idle members and shared capacity |
+| [012](012-read-a-kafka-metadata-snapshot.md) | Valid commits and visible intervals | o42 to P1 on broker 3 | Surviving ISR counts 2/1/2 | Dashboard 34, warehouse 5 | Hold restart, recheck other topics | Separate reduced ISR from measured lag |
+| [013](013-build-a-disposable-kubernetes-workspace.md) | Kubernetes and Kafka roles | kind pin and Docker provider | Verify saved configuration against local node | 3250m and 6656 Mi headroom | Preserve state if node remains | 344 Mi shortfall |
+| [014](014-select-compatible-releases.md) | API vs broker vs metadata versions | 4.1.2 with 4.1-IV1 | Index vs platform digest | Reject ambiguous Buildx output | Review changed pins and platform | 4.3.0 outside operator row |
+| [015](015-install-the-strimzi-cluster-operator.md) | Cluster-wide effects | Bindings and image mappings | Dry run before non-atomic create | Require current, available Deployment | Preserve partial state | CRDs alone cannot show reconciliation |
+| [016](016-bootstrap-a-kraft-cluster.md) | Dual-role single node | 600m and 2560 Mi, one 5 Gi claim | Checksum and fresh namespace checks | Match TCP port, Pod UID and readiness | Claim and generation failures | Stale Ready condition |
+| [017](017-create-a-topic-and-exchange-keyed-events.md) | o42 to P1, o43 to P2 | Dry run, limited Pod lifetime | Topic ID and dedicated reader group | Three valid orders and ends 0/2/1 | Preserve failed-run evidence | RF 3 infeasible |
+| [018](018-rebuild-the-lab-from-a-clean-environment.md) | Fresh identity vs cached images | Inventory is sequential | Ownership before deletion | Compare identities and unsorted evidence | Unknown volume stops cleanup | Two real runs required |
+| [019](019-topic-design-and-partition-growth.md) | Lifecycle and ordering contract | Six workers, skew and indivisible partitions | o42 moves 1 to 4 | Three calculator runs | Latest reset risk and cutover | 9,001/s requires seven workers |
+| [020](020-replica-placement-and-in-sync-replicas.md) | Zone A shares two P1 replicas | Effective minimum and visibility | P0 meets threshold, P1 and P2 below | All nine zone results | Defer broker 4 restart | Rejoining ISR vs full recovery |
+
+### Checks on the revised examples
+
+- Chapter 011 reproduced the printed output and passed all ten embedded checks on Linux Python 3.12.16. Checked 1,500 assignment combinations (1–50 partitions and 1–30 readers) and eight invalid inputs. Recomputed 012 from the tables. For the 30-record replay, both retention and visibility must cover [200, 230).
+- Compared the kind image with v0.32.0 source, Strimzi 1.0.1 with its support row, deployment and CRDs, and the Kafka metadata level with 4.1.2 source. Inspected CLI options, parsing, formatter and routing. The 4.1.2 routing methods match the 009 Java harness. Reproduced all four three-partition destinations. Checked the manifest digest, namespace and version snippets, client Pod fields and validated KafkaNodePool, Kafka and KafkaTopic against the release v1 schemas offline.
+- Bash syntax passed for 30 inline blocks and six helpers. Thirty simulated runs exercised the helper chain with stubbed infrastructure commands, actual shell, jq and awk checks, and selected release binding and Deployment fixtures. Included edited kubeconfig, extra node, terminating namespace, failed discovery, conflicting digest lines, zero replicas, failed dry run, wrong endpoint port or UID, missing topic ID, extra append, all six message permutations and teardown refusals. Three permutations passed the order rule. The other three failed as expected.
+- Chapter 019 matched the sample output and both alternatives. Checked 10,000 ceiling divisions and rejected six zero inputs. At a fixed balanced load, five workers sharing six partitions can accumulate 78,000 pending events per minute even though the aggregate lower bound is 54,000.
+- Chapter 020 matched the sample and all nine zone counts. Checked 168 combinations of seven nonempty ISR sets, four configured minimums, three acknowledgement choices and two leader states, plus six invalid inputs. The previous model incorrectly rejected a full three-member ISR when the configured minimum was four. The tagged broker implementation caps the effective minimum at three in that example. Added the implementation to both CSV inventories. Historical audit totals below describe their original revisions.
+
+### Practical acceptance still open
+
+Docker, kind and kubectl were unavailable here. No actual cluster was created or deleted. Current Quay tag bindings, image pulls and runtime builds, full upstream installation, admission, storage, reconciliation, message exchange, teardown and two independent rebuilds remain unverified. The registry check used fixtures. Windows/WSL, security review, independent review, rendered diagrams and publication remain open.
+
 ## Detailed review of 001–010 · December 28, 2026
 
 Starting revision `6f33bd4` on the Edition 2 draft. Reviewed the introductions, 60 timed sections, 23 subordinate headings, tables, diagrams, examples, settings, worked answers and references. The six columns below follow each chapter in order. They summarize the checks and amended assumptions. The December 24 entries below describe the earlier versions.
@@ -26,7 +55,7 @@ Starting revision `6f33bd4` on the Edition 2 draft. Reviewed the introductions, 
 - Ran all nine Python blocks as eight programs under Linux Python 3.12.16 with assertions enabled. All eight matched the expected output, including the optional appended tests. Parsed the JSON and compared it to the creation fixture. Checked the properties fragment against both seed addresses. Traced nine diagrams against the examples. Total lesson time is 630 minutes.
 - Additional offline tests passed. Compared the backlog function against one-second steps for all four inputs from 0 through 9. Checked all 120 permutations of the five observations, three malformed event values, a conflicting refund, a missing version, the five discovery routes and each snapshot from one position below start through one past end. Tested 48 leader-present combinations of ISR and copied sets containing the leader, plus a contradictory follower-only copy.
 - Ran the three tagged Java methods named in 009 in an isolated Java 21 harness. Five nonnegative values and ten destinations matched, including the empty key. This verifies the calculation only.
-- Open work includes live broker, queue, network, failure and cleanup behavior, Windows execution, rendered diagrams and site navigation, independent review and publication. No live payment or email actions were performed. Detailed review of 011–120 remains separate from the targeted review below.
+- Open work includes live broker, queue, network, failure and cleanup behavior, Windows execution, rendered diagrams and site navigation, independent review and publication. No live payment or email actions were performed. See the newer review above for 011–020.
 
 ## Technical source review · December 28, 2026
 

@@ -19,6 +19,7 @@
 "018-rebuild-the-lab-from-a-clean-environment.md","Cluster deletion uses the selected kind name.","https://kind.sigs.k8s.io/docs/user/quick-start/","delete cluster"
 "019-topic-design-and-partition-growth.md","Adding partitions can change future keyed placement.","https://kafka.apache.org/41/operations/basic-kafka-operations/","hash(key)"
 "020-replica-placement-and-in-sync-replicas.md","Local acknowledgement alone does not establish consumer visibility.","https://kafka.apache.org/41/configuration/topic-configs/","regardless of the"
+"020-replica-placement-and-in-sync-replicas.md","Kafka 4.1.2 caps the effective minimum ISR at the replica count in a stable assignment.","https://github.com/apache/kafka/blob/4.1.2/core/src/main/scala/kafka/cluster/Partition.scala","private def effectiveMinIsr"
 "021-log-segments-indexes-and-retention.md","The size retention limit applies per partition.","https://kafka.apache.org/41/configuration/topic-configs/","partition level"
 "022-compaction-tombstones-and-state-reconstruction.md","A keyed null value is a deletion marker subject to cleanup.","https://kafka.apache.org/41/design/design/","tombstone"
 "023-tiered-storage-and-remote-reads.md","Older retained data may be fetched from remote storage.","https://kafka.apache.org/41/operations/tiered-storage/","from the remote storage"

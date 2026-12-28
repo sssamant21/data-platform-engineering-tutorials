@@ -15,7 +15,7 @@ esac
 check_image() {
   local repo=$1 tag=$2 expected=$3 report actual
   report=$(docker buildx imagetools inspect "$repo:$tag") || die "Cannot inspect $repo:$tag"
-  actual=$(awk '$1 == "Digest:" {print $2; exit}' <<< "$report")
+  actual=$(awk '$1 == "Digest:" {print $2}' <<< "$report")
   [[ "$actual" == "$expected" ]] || die "Digest mismatch or missing digest: $repo:$tag ($actual)"
   awk -v target="linux/$arch" '
     $1 == "Platform:" && ($2 == target || index($2, target "/") == 1) {found=1}

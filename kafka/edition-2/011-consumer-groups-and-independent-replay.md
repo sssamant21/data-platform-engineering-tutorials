@@ -33,7 +33,7 @@ Both teams can read partition 0. Within one conventional group using automatic s
 
 ## 2. Assign six partitions · 10 minutes
 
-An **assignor** is the rule used to divide partitions among readers. Use the Java classic group protocol’s `RangeAssignor` for this paper exercise. There is one topic, all members subscribe to it, and their IDs sort as A, B, C, D. The range rule assigns consecutive partition numbers to each member.
+An **assignor** is the rule used to divide partitions among readers. Use the Java classic group protocol’s `RangeAssignor` for this paper exercise. There is one topic, all members subscribe to it, and their IDs sort as A, B, C, D. Assume dynamic membership without rack-aware matching. Static instance IDs or rack locality can change the assignment. The range rule assigns consecutive partition numbers to each member.
 
 1. Divide six partitions by four readers. Each reader gets one partition, with two left over.
 2. Give one extra partition to each of the first two readers.
@@ -115,7 +115,7 @@ Save as `groups.py` and run `python3 groups.py` or `py -3.13 groups.py` on Windo
 
 ```python
 def assign(count, members):
-    if count < 1 or members < 1:
+    if any(type(n) is not int or n < 1 for n in (count, members)):
         raise ValueError("positive counts required")
     base, extra = divmod(count, members)
     start = 0
@@ -132,6 +132,8 @@ def remaining(positions, starts, ends):
         raise ValueError("missing partition")
     total = 0
     for pos, start, end in zip(positions, starts, ends):
+        if any(type(n) is not int or n < 0 for n in (pos, start, end)):
+            raise ValueError("nonnegative integer offsets required")
         if not start <= pos <= end:
             raise ValueError("position outside snapshot")
         total += end - pos
@@ -191,7 +193,7 @@ Independent offsets protect reading progress. Both groups still use broker resou
 | Capacity | Compare live processing latency, broker load and lag before and during the replay. Pause the rebuild if live service deteriorates. |
 | Completion | Stop at the recorded boundaries, reconcile the results with the source and confirm the live group progressed normally. |
 
-A date-based report needs an additional check for late-arriving events. A fixed end position makes a replay repeatable but cannot include records published after the snapshot.
+A date-based report needs an additional check for late-arriving events. An exclusive end bounds a read. For repeatable results, preserve the input against expiry and compaction, use consistent transaction visibility and discard any records at or beyond each boundary. Reconcile late publications separately.
 
 **Incident practice.** The dashboard is behind and two readers appear idle. First compare the number of subscribed partitions with group membership. Then inspect assignment and lag per partition. If one partition is responsible for most of the delay, examine its keys and the downstream processing time before adding readers. If assignments keep changing, check member departures and processing delays.
 

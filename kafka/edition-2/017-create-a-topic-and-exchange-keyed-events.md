@@ -71,13 +71,13 @@ bash events.sh run kafka-ed2
 
 Read the [script](events.sh) alongside the output. Follow these steps.
 
-1. **Create the KafkaTopic.** The helper waits for Ready=True and checks the observed generation and topic name. This confirms the operator processed the current request.
+1. **Create the KafkaTopic.** The helper waits for Ready=True and checks the observed generation, topic name and nonempty Kafka topic ID. This confirms the operator processed the current request.
 2. **Start the client.** The helper runs commands in a temporary Pod. The address `sre-kafka-kafka-bootstrap:9092` resolves inside the same namespace. The broker addresses returned in metadata must also be reachable.
 3. **Check the starting point.** The topic description should show three partitions with one replica each. The helper requires all three latest offsets to be zero before sending anything.
 4. **Publish the lines.** The producer reads standard input through `kubectl exec -i`. The option `parse.key=true` splits each line at the first colon because `key.separator=:` is set. The colon is a separator and is excluded from the key. Without parsing, the whole line would become the value.
-5. **Read from the beginning.** The console consumer uses a fresh group, stops after three records and prints partition, offset, key and value. The helper checks the results and the final end offsets.
+5. **Read from the beginning.** The console consumer uses a dedicated group named after the generated topic with automatic commits disabled, stops after three records and prints partition, offset, key and value. The helper checks the results and the final end offsets.
 
-The producer uses synchronous sends and `acks=all`. With only one in-sync replica, a successful acknowledgement comes from the leader alone. No additional copy exists on another broker.
+`--from-beginning` selects the earliest reset policy. It cannot rewind an existing valid commit. This lab assumes a new topic and an unused group ID. The producer uses synchronous sends and `acks=all`. With only one in-sync replica, a successful acknowledgement comes from the leader alone. No additional copy exists on another broker.
 
 If the command stops, preserve the output before retrying. The helper requests deletion of the temporary client Pod on exit once creation has succeeded. It leaves the KafkaTopic in place, including on a later check failure.
 
@@ -129,7 +129,7 @@ A KafkaTopic with Ready=True confirms topic reconciliation. The keyed records pr
 
 1. Why is partition 0 empty even though there are three records?
 2. Why can two different orders both have offset zero?
-3. What would change if the operator created three replicas per partition on the one-broker lab?
+3. What would change if the operator requested three replicas per partition on the one-broker lab?
 
 <details>
 <summary>Answer key</summary>

@@ -36,7 +36,7 @@ Topic `orders.events` has three partitions, replication factor three and `min.in
 
 ### C. Group progress
 
-Each group uses automatic assignment. Both subscribe only to this topic. The committed offset is the next position to resume from. The log end is exclusive. Assume all commits are valid and that no offset gaps exist in this example.
+Each group uses automatic assignment. Both subscribe only to this topic. The committed offset is the next position to resume from. The log end is exclusive. Assume valid commits and consecutive records visible to both groups through the stated exclusive ends. These ends match the readable boundaries in this exercise. In a live cluster, replication and open transactions can limit what a consumer can read.
 
 | Partition | Log end | Dashboard reader | Dashboard commit | Warehouse reader | Warehouse commit |
 |---:|---:|---|---:|---|---:|
@@ -122,7 +122,7 @@ The requested location is the training cluster, topic `orders.events`, partition
 
 **Hold the restart.** Partition 1 has only two in-sync replicas out of three assigned. It can currently satisfy the stated replication requirement if both make progress. Removing broker 2 would take away its only in-sync follower. A green broker health check cannot show whether every replica is caught up.
 
-Ask the broker operator to investigate why broker 1 is behind on partition 1. Check follower fetch progress, storage latency and network errors. Verify sustained ISR recovery, controller health, client write success and the other partitions and topics hosted on broker 2. Keep the minimum ISR unchanged during diagnosis.
+Ask the broker operator to investigate why broker 1 is outside the ISR on partition 1. Check follower fetch progress, storage latency and network errors. Verify sustained ISR recovery, controller health, client write success and the other partitions and topics hosted on broker 2. Keep the minimum ISR unchanged during diagnosis.
 
 **Optional challenge.** With full recovery on partition 1, removing broker 2 leaves brokers 3 and 1 in sync there. All three partitions would retain two in-sync copies under the stated assumptions. Partition 0 still needs a leader change. The sample removes one known blocker. A wider check is still necessary because the packet covers one topic at one instant.
 
@@ -137,9 +137,9 @@ Ask the broker operator to investigate why broker 1 is behind on partition 1. Ch
 
 D1 owns partition 1, which contributes 30 of the dashboard’s 34 positions. D1 also owns partition 0. Four dashboard members can own at most three partitions concurrently in this conventional group. At least one member will have no assignment. A rebalance might separate D1’s two partitions, but it cannot divide partition 1 between two members.
 
-**Replica lag** concerns a follower copying data from its leader. **Consumer group lag** compares a group’s saved progress with the log end. The two symptoms coincide on partition 1. Their cause is still unknown. Compare follower fetch lag over time with dashboard processing rates, commit timing and downstream database latency. Measure the age of a known recent order to quantify customer-visible delay. A single offset difference cannot establish elapsed time or a recovery estimate.
+**Replica lag** concerns a follower copying data from its leader. **Consumer group lag** compares a group’s saved progress with the log end. The reduced ISR and the largest dashboard gap coincide on partition 1. The snapshot supplies no measured follower lag. Their cause is still unknown. Compare follower fetch lag over time with dashboard processing rates, commit timing and downstream database latency. Measure the age of a known recent order to quantify customer-visible delay. A single offset difference cannot establish elapsed time or a recovery estimate.
 
-For the analyst, use an isolated reader with a dedicated group ID and a temporary output table. Verify that offset 200 is still available. Explicitly start partition 1 at 200 and process only offsets below 230, filtering out any later records returned in the final batch. Expect 30 records under the supplied assumptions. Leave the dashboard and warehouse commits untouched, disable external actions and pause the replay if live processing deteriorates.
+For the analyst, use an isolated reader with a dedicated group ID and a temporary output table. Verify the full interval is retained and visible. Keep that input available throughout the replay. Explicitly start partition 1 at 200 and process only offsets below 230, filtering out any later records returned in the final batch. Expect 30 records under the supplied assumptions. Leave the dashboard and warehouse commits untouched, disable external actions and pause the replay if live processing deteriorates.
 
 ### Example handoff
 

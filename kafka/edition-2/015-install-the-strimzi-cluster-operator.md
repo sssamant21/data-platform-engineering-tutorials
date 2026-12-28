@@ -79,7 +79,7 @@ bash operator.sh install kafka-ed2
 
 The second argument confirms the expected cluster name. The helper checks the pinned source and images again, repeats the server dry run, rechecks the workspace and uses `kubectl create`. A conflicting resource can cause creation to stop after earlier resources were created. The operation is not atomic. If it fails, follow Section 5 before retrying.
 
-The helper waits for the three course CRDs to become Established and the Deployment rollout to finish. It checks the v1 API, service account, configured watch namespace and image references. A successful run ends with the following message.
+The helper waits for the three course CRDs to become Established and the Deployment rollout to finish. It checks that the Deployment has observed the current generation and reports one requested, updated, ready and available replica. A scaled-to-zero Deployment fails this check even if rollout status returns success. It also checks the v1 API, service account, configured watch namespace and image references. A successful run ends with the following message.
 
 ```text
 Operator checks passed. Inspect logs and events before proceeding.

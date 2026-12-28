@@ -68,6 +68,7 @@
 "017","1","https://kubernetes.io/docs/reference/kubectl/generated/kubectl_exec/","","Web page","kubectl exec | Kubernetes"
 "018","1","https://kubernetes.io/docs/reference/kubectl/generated/kubectl_api-resources/","","Web page","kubectl api-resources | Kubernetes"
 "018","1","https://kubernetes.io/docs/concepts/overview/working-with-objects/names/","","Web page","Object Names and IDs | Kubernetes"
+"020","1","https://github.com/apache/kafka/blob/4.1.2/core/src/main/scala/kafka/cluster/Partition.scala","","GitHub blob","9e9b66f2ed17c58ce71606ef4627bf155a9a66d7"
 "021 024","2","https://kafka.apache.org/41/implementation/log/","","Web page","Log | Apache Kafka"
 "023 024","2","https://kafka.apache.org/41/operations/tiered-storage/","","Web page","Tiered Storage | Apache Kafka"
 "026","1","https://kafka.apache.org/41/implementation/message-format/","","Web page","Message Format | Apache Kafka"

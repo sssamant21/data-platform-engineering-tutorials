@@ -71,7 +71,8 @@ k create -f "$tmp/topic.yaml"
 resource="kafkatopics.kafka.strimzi.io/$topic"
 k wait --for=condition=Ready "$resource" --timeout=180s
 k get "$resource" -o json | jq -e --arg name "$topic" '
-  .metadata.generation != null and .status.observedGeneration==.metadata.generation and
+  .metadata.deletionTimestamp==null and .metadata.generation != null and
+  ((.status.topicId // "") | strings | length > 0) and .status.observedGeneration==.metadata.generation and
   .status.topicName==$name and .spec.partitions==3 and .spec.replicas==1 and
   any(.status.conditions[]?; .type=="Ready" and .status=="True")' >/dev/null
 k create -f "$tmp/client.yaml"
@@ -89,7 +90,7 @@ printf '%s\n' 'o42:e1-created' 'o43:e3-created' 'o42:e2-paid' |
   timeout 90s "${lab[@]}" exec -i "$pod" -- /opt/kafka/bin/kafka-console-producer.sh \
     --bootstrap-server "$bootstrap" --topic "$topic" --sync \
     --producer-property acks=all --property parse.key=true --property key.separator=:
-cli kafka-console-consumer --from-beginning --max-messages 3 --timeout-ms 30000 \
+cli kafka-console-consumer --group "$topic-reader" --consumer-property enable.auto.commit=false --from-beginning --max-messages 3 --timeout-ms 30000 \
   --property print.partition=true --property print.offset=true --property print.key=true \
   --property 'key.separator=|' > "$tmp/records"
 cat "$tmp/records"

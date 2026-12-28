@@ -53,7 +53,7 @@ lab=(kubectl --kubeconfig "$HOME/.kafka-ed2/kubeconfig" --context kind-kafka-ed2
   -o custom-columns='TOPIC:.metadata.name,ID:.status.topicId'
 ```
 
-Record the ID corresponding to the new topic. Confirm the three records and final PASS line. Wait for the temporary client Pod to disappear. If it remains, inspect its state before continuing.
+Record the nonempty `.status.topicId` for the exact topic printed by the successful run. A missing ID leaves the comparison incomplete. Confirm the three records and final PASS line. Wait for the temporary client Pod to disappear. If it remains, inspect its state before continuing.
 
 ### Inventory the entire target
 
@@ -76,7 +76,7 @@ The helper checks the Chapter 013 identity, discovers listable Kubernetes resour
 | Workloads and networking | Pods, Deployments, Services, EndpointSlices and any unrelated jobs or applications |
 | Storage | Claims, persistent volumes, reclaim policies, Docker mounts and any externally managed data |
 
-The list is a point-in-time observation of discoverable resources. It cannot establish ownership or reveal every external dependency. Inspect any unexpected mount or workload with its owner. A Kafka volume configured with `deleteClaim: false` can still lose its contents when the enclosing kind node is destroyed.
+The queries run sequentially. This inventory is not an atomic snapshot. Check for changes before making the deletion decision. It cannot establish ownership or reveal every external dependency. Inspect any unexpected mount or workload with its owner. A Kafka volume configured with `deleteClaim: false` can still lose its contents when the enclosing kind node is destroyed.
 
 ## 3. Remove only the reviewed lab · 10 minutes
 
@@ -146,7 +146,7 @@ head -n 3 "$evidence/"{A,B}-inventory.txt
 cat "$evidence/"{A,B}-cluster.txt
 ```
 
-Inspect the second inventory fully. Compare the node IDs and both kinds of cluster identity from Section 1. Record the new topic ID. The deliberately reused names alone cannot prove a fresh build.
+Require the same successful exit and completion message as in Run A. Inspect the second inventory fully. Compare the node IDs and both kinds of cluster identity from Section 1. Record the new topic ID. The deliberately reused names alone cannot prove a fresh build.
 
 Use this comparison after **both** runs have passed Chapter 017’s order checks.
 

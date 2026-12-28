@@ -16,6 +16,14 @@ verify_target() {
   [[ -s "$cfg" && -s "$dir/node-id" ]] || die "Missing lab identity"
   actual=$(node_id)
   [[ -n "$actual" && "$actual" == "$(<"$dir/node-id")" ]] || die "Node changed"
+  nodes=$(kind get nodes --name "$name")
+  [[ "$nodes" == "$node" ]] || die "Expected exactly the original kind node"
+  # Compare privately before using the saved credentials. Ignore trailing newlines.
+  (
+    set +x
+    fresh=$(kind get kubeconfig --name "$name") || exit 1
+    [[ -n "$fresh" && "$fresh" == "$(<"$cfg")" ]]
+  ) || die "Private kubeconfig differs from the local kind cluster"
   current=$(kubectl --kubeconfig "$cfg" config current-context)
   [[ "$current" == "$ctx" ]] || die "Unexpected context"
   k get node "$node" -o name
@@ -49,6 +57,8 @@ if [[ "$action" == delete ]]; then
   kind delete cluster --name "$name" --kubeconfig "$cfg"
   clusters=$(kind get clusters)
   if grep -Fxq "$name" <<< "$clusters"; then die "Cluster still listed"; fi
+  remaining=$(docker ps -a --filter "name=^/$node$" --format '{{.Names}}')
+  [[ -z "$remaining" ]] || die "Node still exists. Preserve lab identity."
   rm -f -- "$cfg" "$dir/node-id"
   rmdir "$dir" || die "Cluster deleted. Review remaining local files."
   echo "Deleted local lab $name"
@@ -66,6 +76,7 @@ metadata:
 YAML
 fi
 k get namespace kafka-lab
+[[ "$(k get namespace kafka-lab -o jsonpath='{.status.phase}')" == Active ]] || die "Namespace is not Active"
 k auth can-i create pods -n kafka-lab --quiet
 k auth can-i create persistentvolumeclaims -n kafka-lab --quiet
 k auth can-i create customresourcedefinitions.apiextensions.k8s.io --quiet

@@ -46,7 +46,7 @@ Assume a reachable, writable leader, stable membership during each request, ordi
 | 2 | Both copies must participate | Local leader acknowledgement possible | No broker reply requested |
 | 1 | Below minimum, write rejected before append under these stable conditions | Local leader acknowledgement possible | No broker reply requested |
 
-**The minimum controls admission.** With three members in the ISR, the leader cannot confirm an `acks=all` write as soon as the fastest two have copied it. With two members, both must have it. With no leader, there is no active broker to accept the partition write, even if the client requests no reply.
+**Kafka 4.1.2 uses the smaller of the configured minimum and the assigned replica count in this stable layout. For example, configuring four on a three-replica partition still gives an effective threshold of three. Flag that mismatch in a design review. It cannot create a fourth copy. The effective minimum matters at admission and when confirming success.** With three members in the ISR, the leader cannot confirm an `acks=all` write as soon as the fastest two have copied it. With two members, both must have it. With no leader, there is no active broker to accept the partition write, even if the client requests no reply.
 
 A local acknowledgement and consumer visibility are different observations. Kafka 4.1 applies a strict minimum ISR rule. Below the minimum, the **high watermark**, the boundary of replicated data available for ordinary consumption, cannot advance. A producer using `acks=1` could receive a reply while a consumer still cannot read that new record. Previously committed records may remain readable through a healthy leader.
 
@@ -121,7 +121,7 @@ At 10:03 another engineer asks whether to restart broker 4 for scheduled mainten
 
 **Incident update example**
 
-> At 10:02, two of three order partitions were below the minimum of two in-sync replicas. P0 can accept writes after leadership moved to broker 3. P1 and P2 cannot currently confirm writes with the required durability. We deferred the broker 4 restart and are restoring zone A and investigating follower lag on broker 3. The team is reconciling timed-out orders.
+> At 10:02, two of three order partitions were below the minimum of two in-sync replicas. P0 meets the replica requirement after leadership moved to broker 3. We are verifying client delivery. P1 and P2 cannot currently confirm writes with the required durability. We deferred the broker 4 restart and are restoring zone A and investigating follower lag on broker 3. The team is reconciling timed-out orders.
 
 ## 6. Check your understanding · 5 minutes
 
@@ -137,6 +137,7 @@ At 10:03 another engineer asks whether to restart broker 4 for scheduled mainten
 
 ## Primary references
 
+- [Kafka 4.1.2 · Partition.effectiveMinIsr and leader append checks](https://github.com/apache/kafka/blob/4.1.2/core/src/main/scala/kafka/cluster/Partition.scala)
 - [Apache Kafka 4.1 · Replica placement across racks](https://kafka.apache.org/41/operations/basic-kafka-operations/)
 - [Apache Kafka 4.1 · Topic settings and minimum ISR](https://kafka.apache.org/41/configuration/topic-configs/)
 - [Apache Kafka 4.1 · Producer acknowledgements and idempotence](https://kafka.apache.org/41/configuration/producer-configs/)

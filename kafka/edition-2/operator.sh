@@ -27,6 +27,10 @@ verify() {
   k -n "$ns" get "deployment/$name" -o json |
     jq -e --arg op "$op" --arg kafka "$kafka" '
       .spec.template.spec as $pod |
+      .metadata.deletionTimestamp == null and
+      .spec.replicas == 1 and .status.readyReplicas == 1 and
+      .status.availableReplicas == 1 and .status.updatedReplicas == 1 and
+      .metadata.generation != null and .status.observedGeneration == .metadata.generation and
       $pod.serviceAccountName == "strimzi-cluster-operator" and
       any($pod.containers[];
         .name == "strimzi-cluster-operator" and .image == $op and

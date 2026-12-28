@@ -38,7 +38,7 @@ Assume balanced traffic, one processing worker per consumer, six available consu
 - Fulfillment needs ⌈8,400 ÷ 1,500⌉ = **6 workers** and at least **6 partitions** to keep them active.
 - The same partitions serve both paths. Take the larger requirement, **6**. Adding 5 and 6 would count the same logs twice.
 
-At six partitions the average load is 1,400 events per second per partition. With only five workers the group could process at most 7,500 events per second under this model. Its backlog would grow by at least 900 events per second, or 54,000 in one minute at peak.
+At six partitions the average load is 1,400 events per second per partition. With only five workers the group could process at most 7,500 events per second under this model. This is an upper bound. At exactly 1,400 per partition, one worker must handle two partitions. The other four can each finish only their assigned 1,400, so the five together finish at most 7,100 per second. The aggregate capacity bound implies at least 900 additional pending events per second, or 54,000 per minute. With the fixed 2/1/1/1/1 assignment above, the overloaded worker alone accumulates 1,300 per second, or 78,000 per minute.
 
 **Challenge the average.** In a synthetic retry storm, one order ID accounts for 2,100 events per second. That key alone exceeds both budgets. Even an otherwise empty partition would leave its worker at least 600 events per second behind if all events arrive. Investigate the retries and measure the busiest partition. Randomly appending a suffix to the key could spread writes but would break the per-order routing contract.
 

@@ -40,18 +40,18 @@ fi
 k wait --for=condition=Ready "$cluster/sre-kafka" --timeout=600s --request-timeout=620s
 state=$(k get "$cluster/sre-kafka" -o json)
 jq -e '
-  .metadata.generation != null and
+  .metadata.deletionTimestamp==null and .metadata.generation != null and
   .status.observedGeneration == .metadata.generation and
   any(.status.conditions[]?; .type=="Ready" and .status=="True") and
   .status.kafkaVersion=="4.1.2" and .status.kafkaMetadataVersion=="4.1-IV1" and
   ((.status.clusterId // "") | length > 0) and
   any(.status.listeners[]?; .name=="plain" and
-    ((.bootstrapServers // "") | endswith(":9092")))
+    ((.bootstrapServers // "") | test("^sre-kafka-kafka-bootstrap([.]kafka-lab[.]svc([.][A-Za-z0-9.-]+)?)?:9092$")))
 ' <<< "$state" >/dev/null || die "Kafka status stale or unexpected"
 id=$(jq -r '.status.clusterId' <<< "$state")
 k get "$pool/dual" -o json | jq -e --arg id "$id" '
   .metadata.labels["strimzi.io/cluster"]=="sre-kafka" and
-  .metadata.generation != null and .status.observedGeneration==.metadata.generation and
+  .metadata.deletionTimestamp==null and .metadata.generation != null and .status.observedGeneration==.metadata.generation and
   .status.clusterId==$id and .status.replicas==1 and
   (.status.nodeIds | length)==1 and (.status.roles | sort)==["broker","controller"]
 ' >/dev/null || die "Node pool has not converged"
@@ -60,14 +60,18 @@ jq -e '(.items | length)==1 and
   .items[0].metadata.deletionTimestamp==null and
   any(.items[0].status.conditions[]?; .type=="Ready" and .status=="True")' \
   <<< "$pods" >/dev/null || die "Expected one ready Kafka Pod"
+pod_uid=$(jq -er '.items[0].metadata.uid | strings | select(length>0)' <<< "$pods")
 claim=$(jq -er '[.items[0].spec.volumes[].persistentVolumeClaim.claimName | select(. != null)]
   | if length==1 then .[0] else error("Expected one claim") end' <<< "$pods")
-k get "pvc/$claim" -o json | jq -e '.status.phase=="Bound" and .spec.storageClassName=="standard"' \
+k get "pvc/$claim" -o json | jq -e '.metadata.deletionTimestamp==null and .status.phase=="Bound" and .spec.storageClassName=="standard"' \
   >/dev/null || die "Unexpected claim status or storage class"
-k get "service/$bootstrap" -o json | jq -e 'any(.spec.ports[]; .port==9092)' \
+k get "service/$bootstrap" -o json | jq -e '.metadata.deletionTimestamp==null and any(.spec.ports[]; .port==9092 and .protocol=="TCP")' \
   >/dev/null || die "Bootstrap port missing"
 k get endpointslices.discovery.k8s.io -l "kubernetes.io/service-name=$bootstrap" -o json |
-  jq -e 'any(.items[].endpoints[]?; .conditions.ready==true and .conditions.terminating!=true)' \
+  jq -e --arg uid "$pod_uid" 'any(.items[]; .metadata.deletionTimestamp==null and
+    any(.ports[]?; .port==9092 and .protocol=="TCP") and
+    any(.endpoints[]?; .targetRef.kind=="Pod" and .targetRef.uid==$uid and
+      .conditions.ready==true and .conditions.terminating!=true))' \
   >/dev/null || die "No ready bootstrap endpoint"
 jq -r '.status.listeners[] | select(.name=="plain") | .bootstrapServers' <<< "$state"
 echo "KRaft lab resource checks passed. Client delivery remains untested."
