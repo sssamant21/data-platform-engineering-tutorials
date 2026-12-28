@@ -1,0 +1,34 @@
+name: Edition 2 listener validation
+on:
+  push:
+    branches: ['qa/ed2-listener-39c724f']
+permissions:
+  contents: read
+jobs:
+  lab:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    defaults:
+      run:
+        working-directory: kafka/edition-2
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Verified kind and kubectl binaries
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin" "$RUNNER_TEMP/report"
+          cd "$RUNNER_TEMP/bin"
+          for spec in kind=https://github.com/kubernetes-sigs/kind/releases/download/v0.32.0/kind-linux-amd64 kubectl=https://dl.k8s.io/release/v1.36.1/bin/linux/amd64/kubectl; do
+            tool=${spec%%=*}
+            url=${spec#*=}
+            curl --retry 3 -fsSL "$url" -o "$tool"
+            suffix=sha256; if [[ "$tool" == kind ]]; then suffix=sha256sum; fi
+            hash=$(curl --retry 3 -fsSL "$url.$suffix")
+            echo "${hash%% *}  $tool" | sha256sum -c -
+            chmod +x "$tool"
+          done
+          echo "$PWD" >> "$GITHUB_PATH"
+      - name: Check advertised listener and egress
+        run: bash ../qa/delivery/listener.sh
