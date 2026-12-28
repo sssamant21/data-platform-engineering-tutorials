@@ -8,6 +8,16 @@ Edition 2 is the only maintained Kafka tutorial. The [migration table](MIGRATION
 
 The entries below describe the revisions tested at the time of each review.
 
+## Runtime checks for 041–050 · December 28, 2026
+
+The worksheets, live functional checks and performance decisions have separate scopes. See `kafka/qa/delivery/` for commands, captured outputs and limits. Full certification is still pending.
+
+- **041–042.** Adding broker 15 preserved existing assignments. Reassignment changed only P0 and P2 as planned. A separate two-partition topic remained writable during the broker 10 stop. All six moved or unchanged partition values and four maintenance writes matched after recovery.
+- **043.** The [Strimzi listener run](https://github.com/sssamant21/data-platform-engineering-tutorials/actions/runs/52402272778) verified both advertised and bootstrap access. DNS worked during a controlled egress denial. Changing the pool selector restored TCP and metadata. Cluster cleanup passed.
+- **044–046.** Verified listener name rejection, the local TLS rollover suite, SCRAM over TLS, two ACL listings and both directions of tenant isolation. OAuth service integration and live Kafka CA rotation remain open.
+- **047–048.** Repeated headers survived in a separate DLQ copy after advancing the source log start. Reconciled all 12 rotation IDs and rejected both a write by the original client and fresh v1 authentication. The copy was manual and the identities were managed directly. Connect delivery, physical disposal, User Operator rotation and a complete session audit remain open.
+- **049–050.** The two runs reconciled 27,000 benchmark records with zero reported producer retries. Generator p99 delay exceeded 5 ms in all nine measured profile phases, including the quarter-rate calibration. Capacity results are invalid. Gzip reduced outgoing bytes on highly repetitive values and restoring the original settings completed successfully. The results do not support capacity or codec approval.
+
 ## Runtime checks for 031–040 · December 28, 2026
 
 All eight Python worksheet examples and boundary checks passed. The full certification column stays pending. Reproduction and observed limits are in `kafka/qa/quorum/README.md` and `kafka/qa/quorum/results.txt`.
@@ -306,7 +316,7 @@ Reviewed from `0ad6e3e` on draft PR #55. Detailed coverage now spans **50/120 ch
 - Added 11 source comparisons covering kcat, Strimzi and Kafka 4.1.2 implementation details. Reconciled 616 chapter URL occurrences against 289 inventory entries and all 166 source rows against their lessons. This is an inventory check, not a fresh fetch of every URL.
 - Edition structure passed across 120 chapters. Earlier foundation, storage and quorum suites and all 34 orders tests passed.
 
-Live Kafka, Strimzi and Kubernetes behavior, network paths, identity services, Connect error handling, disposal evidence, capacity and rollback remain unverified. Windows/WSL, rendered website checks, independent review and publication remain open.
+The original review used local worksheets and stand-ins. The later runtime entry above records measured coverage and remaining limits. Windows/WSL, rendered website checks, independent review and publication remain open.
 
 ## Detailed review of 031–040 · December 28, 2026
 

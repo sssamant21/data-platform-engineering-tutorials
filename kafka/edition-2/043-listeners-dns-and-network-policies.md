@@ -127,6 +127,8 @@ egress:
 
 The two selectors share one list item. Both must match. Putting them in separate items would allow either destination set, broadening access. Verify labels on Pods, not just Services. Check the network plugin’s handling of Service address translation. For Strimzi-managed listener ingress, review `networkPolicyPeers` in the Kafka listener configuration and the generated policies. That setting cannot grant a producer permission to leave its own namespace under an isolating egress policy.
 
+**Lab check.** In a disposable one-broker deployment, a client first reached the bootstrap Service and the advertised broker on port 9092. With DNS allowed and a nonmatching destination pool in the egress rule, the advertised name still resolved and the TCP check failed. Correcting only the pool selector restored the metadata response. The change in behavior under a controlled rule change is stronger evidence than a timeout alone. The 9093 policy fragment above describes a different network.
+
 **Counterexample.** If broker 11 instead returns a name lookup error and there is no TCP attempt, inspect the advertised hostname, Service and endpoint records, resolver configuration and DNS reachability first. Opening the broker port cannot create a missing record.
 
 ## 5. Recover and explain the result · 10 minutes
