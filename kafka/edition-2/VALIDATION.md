@@ -119,7 +119,8 @@
 | [113](113-cloud-monitoring-capacity-and-cost.md) | Written | Cloud Monitoring metric types, regional quota and DCU charges reviewed | 90 boundaries, six invalid cases, two samples and four estimates verified offline | Pending |
 | [114](114-review-a-google-cloud-deployment.md) | Written | Incident response, zonal ISR analysis and cleanup evidence reviewed | 288 zone combinations and five cleanup scenarios passed, five preceding labs rerun | Pending |
 | [115](115-business-requirements-and-architecture-decisions.md) | Written | Project ownership, event contract, CDC, load and recovery targets reviewed | 108 workload combinations and 35 invalid briefs checked offline | Pending |
-| 116–120 | Planned | Pending | Pending | Pending |
+| [116](116-build-the-order-platform.md) | Written | Deployment and source transaction reviewed | YAML, Bash syntax and replica fixtures checked offline | Pending |
+| 117–120 | Planned | Pending | Pending | Pending |
 
 ## 001 · December 24, 2026
 
@@ -750,4 +751,10 @@
 - Verified 108 synthetic workload combinations and 35 invalid inputs with Python 3.12.16 on Linux. Matched the Chapter 085 acceptance contract, exact calculator output, 30-minute replay exercise and 60-minute schedule.
 - Deployment, actual CDC and sink reconciliation, peak load, recovery, Windows testing and independent review remain pending. The brief contains proposed targets.
 
-Next planned lesson — 116, Build the order platform.
+## 116 · December 27, 2026
+
+- Parsed three YAML resources and compared pool size, topic, partition count, replication, minimum ISR and retention time with the brief. Bash syntax passed for four blocks.
+- Replica checker accepted a healthy sample and rejected eight synthetic reports covering empty input, repeated and missing partitions, unavailable leader, incomplete ISR, duplicate replicas, incorrect topic and out-of-range partition.
+- PostgreSQL 17 is a prerequisite. SQL reviewed only. Live server validation, deployment, placement, configuration, source transaction and version evidence remain pending.
+
+Next planned lesson — 117, Integrate CDC and streaming analytics.

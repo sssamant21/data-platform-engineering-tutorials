@@ -1,0 +1,59 @@
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaNodePool
+metadata:
+  namespace: orders-lab
+  name: dual
+  labels:
+    strimzi.io/cluster: orders
+spec:
+  replicas: 3
+  roles: [controller, broker]
+  resources:
+    requests: {cpu: "1", memory: 2Gi}
+    limits: {memory: 2Gi}
+  storage:
+    type: jbod
+    volumes:
+      - id: 0
+        type: persistent-claim
+        size: 64Gi
+        deleteClaim: false
+        kraftMetadata: shared
+---
+apiVersion: kafka.strimzi.io/v1
+kind: Kafka
+metadata:
+  namespace: orders-lab
+  name: orders
+spec:
+  kafka:
+    version: 4.1.2
+    metadataVersion: 4.1-IV1
+    listeners:
+      - {name: plain, port: 9092, type: internal, tls: false}
+    config:
+      auto.create.topics.enable: false
+      offsets.topic.replication.factor: 3
+      transaction.state.log.replication.factor: 3
+      transaction.state.log.min.isr: 2
+      default.replication.factor: 3
+      min.insync.replicas: 2
+  entityOperator:
+    topicOperator: {}
+---
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  namespace: orders-lab
+  name: orders-accepted
+  labels:
+    strimzi.io/cluster: orders
+spec:
+  topicName: orders.accepted
+  partitions: 12
+  replicas: 3
+  config:
+    min.insync.replicas: 2
+    cleanup.policy: delete
+    retention.ms: 216000000
+    retention.bytes: -1

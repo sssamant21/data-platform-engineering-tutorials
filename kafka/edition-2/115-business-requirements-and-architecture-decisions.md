@@ -119,4 +119,4 @@ Submit your brief, the decision table and one example of a requirement you would
 - [Apache Kafka — Delivery semantics and external systems](https://kafka.apache.org/41/design/design/)
 - [AWS Well-Architected — Recovery objectives](https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/disaster-recovery-dr-objectives.html)
 
-[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · Next planned lesson — 116, Build the order platform
+[Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 116, Build the order platform](116-build-the-order-platform.md)
