@@ -59,7 +59,7 @@ The ISR stays unchanged throughout this trace. That detail explains the opening 
 
 ## 3. Read the settings together · 10 minutes
 
-The producer chooses how much confirmation it requests. The topic’s minimum ISR sets a lower limit for successful writes using `acks=all`.
+The producer chooses how much confirmation it requests. For Kafka 4.1 Java producers, idempotence requires `acks=all`, `retries>0` and `max.in.flight.requests.per.connection` at most 5. Setting `acks=0` or `acks=1` disables implicit idempotence. Explicit `enable.idempotence=true` with either setting causes a configuration error. The topic’s minimum ISR sets a lower limit for successful writes using `acks=all`.
 
 | Producer setting | What the producer waits for | Risk to consider |
 |---|---|---|
@@ -73,7 +73,7 @@ For the rest of the lesson, use **replication factor 3**, **minimum ISR 2** and 
 - With two replicas in sync before the write, both must have it. The partition has less protection against another failure.
 - With only the leader in sync before the write, Kafka rejects the request under these settings.
 
-These examples assume stable membership during each request, ordinary replication and no reassignment. The minimum is a threshold for accepting the write. It does not let the leader choose the fastest two out of three current ISR members.
+These examples assume stable membership during each request, ordinary replication and no reassignment. The minimum matters both before append and when confirming success. An `acks=1` reply alone does not establish consumer visibility. With strict minimum ISR enforcement the high watermark (the replicated read boundary) cannot advance below the minimum. It does not let the leader choose the fastest two out of three current ISR members.
 
 **If the ISR changes during a write**, a producer can receive an error after the leader has appended a record. A missing success response leaves room for uncertainty. Check the event ID and the application’s retry behavior as discussed in [Chapter 005](005-partial-failures-time-and-event-ordering.md).
 
@@ -118,6 +118,8 @@ def assess(leader, isr, copied):
         return "no leader"
     if leader not in isr:
         raise ValueError("leader missing from ISR")
+    if copied and leader not in copied:
+        raise ValueError("follower copy without leader append in this trace")
     if len(isr) < 2:
         return "below minimum"
     if not isr <= copied:
@@ -167,7 +169,7 @@ F replication condition met
 10 checks passed
 ```
 
-The model evaluates a snapshot. It cannot predict timeouts, elections, membership changes, transaction visibility or whether the acknowledgement reaches the producer.
+The model assumes a single unchanged leader for each write. It rejects a follower copy without a leader copy under that assumption. The model evaluates a snapshot. It cannot predict timeouts, elections, membership changes, transaction visibility or whether the acknowledgement reaches the producer.
 
 ## 5. Decide whether to continue maintenance · 5 minutes
 
@@ -183,7 +185,7 @@ A maintenance engineer wants to restart broker 2 during case C. Broker 3 is stil
 
 Examine follower fetch lag, storage latency and network errors. Confirm broker 3 has rejoined the ISR and check all partitions affected by the next restart. Verify that writes succeed and latency has recovered before resuming. Lowering the minimum changes the durability trade-off and needs a separate decision.
 
-If a leader fails, the active KRaft controller coordinates selection of an eligible replacement. The producer refreshes metadata to locate it. Eligibility depends on cluster state and configuration. Kafka 4.1 also supports Eligible Leader Replicas, covered in the references. The paper exercise gives you the leader explicitly.
+If a leader fails, the active KRaft controller coordinates selection of an eligible replacement. The producer refreshes metadata to locate it. Eligibility depends on cluster state and configuration. Eligible Leader Replicas (ELR) are enabled by default on new Kafka 4.1 clusters. Check the actual feature level on upgraded clusters. ELR can make a replica outside the current ISR eligible for a safe election. It does not count as an extra ISR member in this exercise. The paper exercise gives you the leader explicitly.
 
 ## 6. Knowledge check · 5 minutes
 

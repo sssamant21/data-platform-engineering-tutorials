@@ -76,7 +76,7 @@ A commit of 20 means “resume at 20.” The record at 20 is still waiting. Afte
 
 The store also maintains a separate `orders.status` topic for rebuilding current order states. It uses **log compaction**, a cleanup process that can remove older values for a key while retaining a newer value. Compaction leaves the remaining records at their original offsets.
 
-Use the following fixed snapshots. The **start** is the earliest permitted reading position. The **exclusive end** is the position just beyond the last entry in this simplified log. All retained records in these snapshots are visible to the reader.
+Use the following fixed snapshots. The **start** is the earliest permitted reading position. The **exclusive end** is the position just beyond the last entry in this simplified log. All retained records in these snapshots are visible to the reader. In a live system, a consumer using `isolation.level=read_committed` can stop at an open transaction and skip aborted records. Its visible end can differ from the log end.
 
 | Topic | Partition | Start | Exclusive end | Visible offsets and event IDs |
 |---|---:|---:|---:|---|
@@ -84,7 +84,7 @@ Use the following fixed snapshots. The **start** is the earliest permitted readi
 | orders.events | 1 | 17 | 20 | 17 → e3, 18 → e4, 19 → e5 |
 | orders.status | 0 | 17 | 21 | 17 → s1, 20 → s4 |
 
-In the status log, earlier versions at 18 and 19 were compacted away. For each case, decide whether the requested record exists and what a forward read can return first. Assume no automatic reset or new arrivals during the exercise.
+In the status log, offset 17 belongs to another key. Offsets 18 and 19 were earlier values for the key at 20 and were compacted away. For each case, decide whether the requested record exists and what a forward read can return first. Assume no automatic reset or new arrivals during the exercise.
 
 | Case | Topic | Partition | Requested position |
 |---|---|---:|---:|

@@ -19,6 +19,8 @@ A **record key** is a value the producer can use to select a partition. The reco
 | e3 | o43 | c7 | Created |
 | e4 | o42 | c7 | Shipped |
 
+These IDs are local to this exercise. For example, `c7` here identifies a customer. Chapter 006 used that label for a capture. Assume a fixed partition count, identical serialized keys, built-in Java routing with keys honored and no explicit overrides unless a step changes those assumptions.
+
 Ask which updates the application must compare in sequence.
 
 - **Per order** — Use the order ID. The producer uses `o42` for e1, e2 and e4. Order o43 can be processed independently.
@@ -43,9 +45,9 @@ flowchart TD
     F -->|"No"| H["Use sticky batch selection"]
 ```
 
-A **batch** is a group of records sent together. With the built-in Java producer, records without a key can stay on one partition while a batch fills. This is called **sticky partitioning**. Do not predict that consecutive keyless records will visit partitions 0, 1 and 2 in turn.
+The diagram assumes a valid record. An invalid explicit partition does not fall back to hashing. A **batch** is a group of records sent together. With the built-in Java producer, records without a key can stay on one partition while a batch fills. This is called **sticky partitioning**. Do not predict that consecutive keyless records will visit partitions 0, 1 and 2 in turn.
 
-With the built-in rule, `partitioner.ignore.keys=true` bypasses key-based routing even when the record carries a key. The default is false. A null key supplies no key bytes. An empty string serialized as zero bytes still supplies a key and can send every empty string to the same partition.
+With the built-in rule, `partitioner.ignore.keys=true` bypasses key-based routing even when the record carries a key. The default is false. With the standard string serializer, a null key supplies no key bytes. An empty string serialized as zero bytes still supplies a key and can send every empty string to the same partition.
 
 Once the producer selects the partition, it looks up that partition’s leader as described in [Chapter 007](007-clusters-brokers-and-client-discovery.md).
 
@@ -85,7 +87,7 @@ The topic initially has three partitions. The producer sends Created and Paid fo
 2. The original records remain in partition 1 until cleanup removes them. Increasing the partition count changes routing for some future writes.
 3. Yes. Readers can progress independently across partitions. Offsets from different partitions do not establish the business sequence.
 4. o44 remains on partition 0 and o45 remains on partition 1. The proportion that moved in this four-key sample does not predict a production workload.
-5. No. One heavily used key, often called a **hot key**, still maps to one partition at a time under the same routing rule. Order ID may distribute that customer’s work if ordering is only required per order. Changing the key requires a migration plan.
+5. No. One heavily used key, often called a **hot key**, maps to one partition for each fixed partition count under this rule. During expansion producers with different metadata can temporarily disagree. Order ID may distribute that customer’s work if ordering is only required per order. Changing the key requires a migration plan.
 
 </details>
 

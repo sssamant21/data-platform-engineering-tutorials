@@ -12,7 +12,7 @@ By the end of this lesson, you will be able to choose how each system communicat
 
 ## 1. Draw the boundaries · 10 minutes
 
-Assume checkout promises a saved order number immediately. The receipt may arrive later. Analytics must be able to rebuild yesterday’s totals. Those three requirements lead to three different decisions.
+Assume checkout promises a saved order number immediately. The order confirmation email may arrive later. Analytics must be able to rebuild yesterday’s totals. Those three requirements lead to three different decisions.
 
 ```mermaid
 flowchart TD
@@ -20,8 +20,8 @@ flowchart TD
     B -->|"201 Created and order ID"| A
     B -->|"Save order and publication intent together"| C["Order database and outbox"]
     C -->|"Relay publishes OrderCreated"| D["Kafka topic orders.events"]
-    D -->|"Notification group"| E["Receipt dispatcher"]
-    E -->|"Enqueue receipt job"| F["Work queue"]
+    D -->|"Notification group"| E["Confirmation dispatcher"]
+    E -->|"Enqueue confirmation job"| F["Work queue"]
     F -->|"One delivery attempt"| G["Email worker"]
     D -->|"Analytics group"| H["Sales reports"]
     D -->|"Dashboard group"| I["Live order view"]
@@ -49,7 +49,7 @@ Imagine the email provider accepted the message just before the worker crashed. 
 
 Kafka appends records to ordered partitions. Reading a record leaves it available to other readers while it remains retained. In a conventional consumer group, a partition is assigned to one consumer at a time. Separate groups can read the same partition independently.
 
-A **committed offset** tells the group where to resume for that partition. A consumer’s current position may be farther ahead because it has already fetched records. Committing progress leaves the records in the log. Retention can remove old history even when a group is behind, and compaction can remove older values for a key.
+A **committed offset** tells the group where to resume for that partition. A consumer’s current position may be farther ahead because `poll()` has returned records to the application since its last commit. A background fetch into the client buffer alone does not advance that position. Committing progress leaves the records in the log. Retention can remove old history even when a group is behind, and compaction can remove older values for a key.
 
 | Decision | Checkout | Email | Analytics |
 |---|---|---|---|
@@ -80,7 +80,7 @@ Predict the number of email attempts, then trace each reader on paper. To run th
 from collections import deque
 
 # One email job. The worker stops after sending but before acknowledging.
-ready = deque(["receipt-o42"])
+ready = deque(["order-confirmation:o42"])
 attempts = [ready.popleft()]
 ready.appendleft(attempts[0])  # broker requeues the unacknowledged job
 attempts.append(ready.popleft())  # second worker succeeds and acknowledges
@@ -105,7 +105,7 @@ print("Analytics:", analytics)
 print("Rebuild:", rebuild)
 
 assert list(ready) == []
-assert attempts == ["receipt-o42", "receipt-o42"]
+assert attempts == ["order-confirmation:o42", "order-confirmation:o42"]
 assert dashboard == []
 assert analytics == ["e2", "e2"]
 assert rebuild == ["e1", "e2", "e2"]
@@ -124,7 +124,7 @@ else:
 Expected output
 
 ```text
-Email attempts: ['receipt-o42', 'receipt-o42']
+Email attempts: ['order-confirmation:o42', 'order-confirmation:o42']
 Dashboard: []
 Analytics: ['e2', 'e2']
 Rebuild: ['e1', 'e2', 'e2']
@@ -139,7 +139,7 @@ The model counts delivery attempts. It sends no email and starts no brokers. The
 
 1. Record the affected time range and the original groups’ committed positions. Check retained history and the required starting state for every partition.
 2. If history is incomplete, stop and locate an authoritative snapshot or archive. A shorter replay can produce plausible but incomplete totals.
-3. Use a separate rebuild group and isolated output table. Disable outbound notifications for the rebuild. Record a stopping offset per partition so the comparison covers a fixed input.
+3. Use a separate rebuild group and isolated output table. Disable outbound notifications for the rebuild. Record an exclusive stopping offset per partition and process only offsets below it. Preserve the input throughout the run. Fixed boundaries cannot prevent deletion or compaction.
 4. Limit replay throughput and watch broker load and live consumer freshness. Pause if the live workload degrades.
 5. Compare unique event IDs and sales totals with the source ledger. Keep the existing report if reconciliation fails. Once verified, switch the report and retire temporary resources under the team’s normal change process.
 

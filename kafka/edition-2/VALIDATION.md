@@ -2,6 +2,32 @@
 
 [Master contents](MASTER-TOC.md) · [Curriculum design](CURRICULUM.md)
 
+## Detailed review of 001–010 · December 28, 2026
+
+Starting revision `6f33bd4` on the Edition 2 draft. Reviewed the introductions, 60 timed sections, 23 subordinate headings, tables, diagrams, examples, settings, worked answers and references. The six columns below follow each chapter in order. They summarize the checks and amended assumptions. The December 24 entries below describe the earlier versions.
+
+| Chapter | §1 | §2 | §3 | §4 | §5 | §6 |
+|---|---|---|---|---|---|---|
+| [001](001-what-is-apache-kafka.md) | Database and publish gap | Shared failure domain | Count 1, 2, 2 and replay | Two leaders and four replicas | B down leaves A and C, partition 1 needs election | Independent readers and retained input |
+| [002](002-when-a-business-event-becomes-a-record.md) | Commands, facts, refund identity | Outbox transaction and retry | Key bytes, headers, UTC and nine-second delay | Three arrivals, two IDs, conflict rejected | Ledger determines captures | Coordinate reuse after truncation |
+| [003](003-requests-queues-and-replayable-logs.md) | Checkout persistence before reply | 201/202, manual acknowledgement, poll vs commit | 18/19/21 starts, reset only if needed | Two sends, expired input rejected | Exclusive boundaries, isolated sink, durable handoff | Shared assignments and missing 18 |
+| [004](004-latency-throughput-and-backlog.md) | Latency, completions and capacity | 90,000 peak, 45,000 halfway, 300 s recovery | 40 + 10 positions vs client window maximum | 1,100/s needed, 36,000 left at 900/s | Independent partition limits and downstream load | Equal rates preserve backlog |
+| [005](005-partial-failures-time-and-event-ordering.md) | Lost request vs lost reply | Clock skew gives apparent −3 s | Retry ordering, keyed routing and duplicate evidence | B reversed, A repeated, missing b1 rejected | Rebuild without payment effects | Versions vs cross-partition offsets |
+| [006](006-design-an-order-event-stream.md) | Three records, one ledger capture, hypothetical 24 h protection | Separate groups and permissions | Recover c7 under r9 then commit 78 | 54,000 at restart, 180 s drain, 300 s total, 27 h input age | Estimate measured from restart | Diagram, answer key, late inputs and safety veto |
+| [007](007-clusters-brokers-and-client-discovery.md) | Broker vs controller | Seed pair, leader IDs 2/3/1, protocol selection | Advertised DNS failure vs election | A via 2, B no seed, C no leader route, D/E reach 2 | Network, trust, identity and authorization | Cached vs new connections |
+| [008](008-topics-partitions-and-offsets.md) | Two distinct records at 18 | Next writes 21 and 20 | Poll to 20, commit and restart | Exact, gap, expired, end and beyond-end cases | All three snapshots and boundaries | Preserve coordinates and check visibility |
+| [009](009-keys-and-partition-selection.md) | Per-order vs customer vs constant | Explicit, custom, keyed and sticky precedence | UTF-8 and all routing numbers | o42 moves 1 to 0, prior data remains | Fence writers, reconcile, 12,000/min growth | Serializer and metadata differences |
+| [010](010-partition-leaders-followers-and-replication.md) | Nine replicas, one logical write | Offset 21, fetch 22 and stable ISR | Acknowledgements, idempotence and visibility | A waits, B/C/F meet condition, D below minimum, E no leader | Pause restart in C, check all three counters and ELR | Under-replicated success at two ISR |
+
+### Evidence and limits
+
+- Compared the lessons with the references at the end of each chapter. Kafka behavior follows the 4.1 documentation and tagged 4.1.0 Java code for routing. Additional implementation checks covered `StringSerializer.serialize`, `CompletedFetch` and `Partition.updateFollowerFetchState`. The KafkaConsumer API describes position changes on poll. The LogTruncationException API explains divergent offsets. The producer configuration describes incompatible idempotence settings. The ELR guide distinguishes new clusters from upgrades.
+- Rechecked HTTP status semantics, RabbitMQ manual redelivery, AWS outbox and request identity guidance and Google SRE monitoring guidance. The payment contract, incident timelines and workload rates are assumptions. The calculations and decisions apply to those assumptions.
+- Ran all nine Python blocks as eight programs under Linux Python 3.12.16 with assertions enabled. All eight matched the expected output, including the optional appended tests. Parsed the JSON and compared it to the creation fixture. Checked the properties fragment against both seed addresses. Traced nine diagrams against the examples. Total lesson time is 630 minutes.
+- Additional offline tests passed. Compared the backlog function against one-second steps for all four inputs from 0 through 9. Checked all 120 permutations of the five observations, three malformed event values, a conflicting refund, a missing version, the five discovery routes and each snapshot from one position below start through one past end. Tested 48 leader-present combinations of ISR and copied sets containing the leader, plus a contradictory follower-only copy.
+- Ran the three tagged Java methods named in 009 in an isolated Java 21 harness. Five nonnegative values and ten destinations matched, including the empty key. This verifies the calculation only.
+- Open work includes live broker, queue, network, failure and cleanup behavior, Windows execution, rendered diagrams and site navigation, independent review and publication. No live payment or email actions were performed. Detailed review of 011–120 remains separate from the targeted review below.
+
 ## Technical source review · December 28, 2026
 
 The [source review](source-review.csv) records 132 checks against 87 distinct references across Chapters 001–120. Each row names a reviewed point, a source linked in the chapter and a search term for the relevant passage or implementation. Use the term to locate the context, including adjacent conditions. The lessons at `ff14a45` were the starting point. Rows reflect the changes below.

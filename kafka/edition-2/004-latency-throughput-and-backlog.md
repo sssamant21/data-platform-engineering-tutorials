@@ -77,14 +77,14 @@ The group is 50 offset positions behind across the two partitions. Partition 0 c
 - The Kafka consumer metric `records-lag-max` reports the largest partition lag observed for that client during its measurement window, based on its current consumption position. It can differ from committed group lag in both scope and timing.
 - `records-consumed-rate` measures records consumed per second. Collect an application counter for successful dashboard updates as well.
 
-Suppose the consumer fetched all available records, but the database that stores the dashboard view is slow. The client’s current position can reach the end while updates still wait in memory. Measure how long known events take to appear on screen. During quiet periods, an old last-event timestamp alone can simply mean there were no new orders.
+Suppose `poll()` has returned all available records to the application, but the database that stores the dashboard view is slow. The client’s current position can reach the end while updates still wait in memory. Measure how long known events take to appear on screen. During quiet periods, an old last-event timestamp alone can simply mean there were no new orders.
 
 ## 4. Paper lab · Can we recover by 09:08? · 15 minutes
 
 At 09:05 the business asks for the backlog to be cleared within **three minutes**. The backlog is 90,000 and arrivals continue at 600 per second.
 
 1. Convert three minutes to seconds.
-2. Calculate how much old work must finish each second.
+2. Calculate the required average net reduction in pending work per second.
 3. Add the incoming work to find the minimum sustained capacity.
 4. If capacity stays at 900 per second, how much work remains at 09:08?
 
@@ -178,7 +178,7 @@ A useful update at 09:05 would be “The dashboard has 90,000 updates pending. W
 
 1. No. Measure the event’s start and finish times. Estimating backlog recovery requires throughput and incoming demand.
 2. The backlog stays at 5,000 under the constant-rate assumptions. More capacity or lower incoming demand is needed to catch up.
-3. A client can fetch records faster than it writes results. Check downstream processing, failures and the timestamp of a known recent event.
+3. An application can poll records faster than it writes results. Check downstream processing, failures and the timestamp of a known recent event.
 
 </details>
 

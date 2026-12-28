@@ -26,7 +26,7 @@ Each partition has its own **leader** when healthy. The leader accepts writes fo
 
 **Bootstrapping** means using a small amount of initial information to discover the rest. Imagine calling a store’s reception desk to ask which department handles your order. Once you have the department’s number, you call it directly.
 
-Here is one setting from a producer configuration. The addresses are fictional. This fragment illustrates discovery and omits security settings.
+Here is one setting from a producer configuration. The addresses are fictional. This fragment illustrates discovery and omits security settings. Port 9093 alone does not select TLS. Match the client’s `security.protocol` and credentials to the intended listener. The sequence assumes `acks=all` and successful replication.
 
 ```properties
 bootstrap.servers=b1.example:9093,b2.example:9093
@@ -99,7 +99,7 @@ Use the original tables and start each case with a fresh producer. Assume a reac
 | D | Brokers 1 and 2 | 0 | Same network as C. |
 | E | Brokers 1 and 2 | 1 | Fresh metadata now lists broker 2 as leader of partition 1. |
 
-For each case, draw the connection to a seed, the metadata response and the connection to the leader. Stop at the first failed step. A reachable route establishes only that the client can contact the destination. The exercise does not establish that a write was acknowledged.
+For each case, draw the connection to a seed, the metadata response and the connection to the leader. Try alternate configured seeds if the first fails. Stop when no seed can supply metadata or when the route to the selected leader fails. A reachable route establishes only that the client can contact the destination. The exercise does not establish that a write was acknowledged.
 
 <details>
 <summary>Check your routes</summary>

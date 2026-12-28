@@ -50,7 +50,7 @@ Imagine a shopkeeper writes “order created” on a slip, then “payment recei
 
 Kafka assigns offsets within a partition. A reader moving forward through that partition sees stored records in offset order. If two publishers send different updates for the same order, Kafka can receive the later business update first. It does not inspect the business fields and rearrange the log.
 
-Using the order ID as a key helps keep one order’s records together when the key bytes, partitioning rule and partition count remain stable. It cannot correct a publication sequence that was already reversed. Parallel application workers can also finish processing in a different order from the one in which they read records.
+Using the order ID as a key helps keep one order’s records together when all producers honor the same key bytes with the same deterministic keyed rule, a fixed partition count and no explicit overrides. It cannot correct a publication sequence that was already reversed. Parallel application workers can also finish processing in a different order from the one in which they read records.
 
 ### Three ways an event can appear twice
 
@@ -166,7 +166,7 @@ Repeated copies: 1
 8 checks passed
 ```
 
-The model detects gaps through the highest version it receives. If the final update never arrives, earlier versions can appear complete. Compare with the source’s latest version to detect that case. A live processor also needs durable progress, bounded waiting for gaps and a recovery plan for late records.
+The model assumes valid input types and counts repeated observations. It does not distinguish a reread from two stored copies. Compare their partition and offset pairs for that distinction. It detects gaps through the highest version it receives. If the final update never arrives, earlier versions can appear complete. Compare with the source’s latest version to detect that case. A live processor also needs durable progress, bounded waiting for gaps and a recovery plan for late records.
 
 ## 5. Investigate without repeating the payment · 5 minutes
 

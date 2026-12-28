@@ -64,7 +64,7 @@ The following JSON shows the **value** of the first record. Our application choo
 
 **Why keep both IDs?** A single order can be created, paid and refunded. Deduplicating on `order_id` alone would discard valid transitions. Generate an event ID once for each fact and retain it when retrying. If two services use independent ID spaces, include the source in the identity or use globally unique IDs.
 
-**Optional deeper look.** A partitioner is the rule the producer uses to choose a partition. A serializer converts the key and value into bytes. With the standard keyed partitioner, identical key bytes and a fixed partition count route the order to the same partition, assuming no explicit partition override. The producer can batch records before sending them to the broker. The partition log establishes append order. Independent producers can publish in a different order from business time.
+**Optional deeper look.** A partitioner is the rule the producer uses to choose a partition. A serializer converts the key and value into bytes. With Kafka 4.1’s built-in Java partitioner and `partitioner.ignore.keys=false`, identical key bytes and a fixed partition count route the order to the same partition, assuming no explicit partition override. The producer can batch records before sending them to the broker. The partition log establishes append order. Independent producers can publish in a different order from business time.
 
 **Which clock matters?** With `CreateTime`, Kafka uses the producer record timestamp, which the producer can supply or default to its current time. With `LogAppendTime`, the broker assigns its append time. The payload field `occurred_at` remains independent of either choice. If the event occurred at 12:00:00 UTC, reached the broker at 12:00:04 and appeared on screen at 12:00:09, the observed end-to-end delay is nine seconds, assuming synchronized clocks. Those observations alone cannot isolate the cause.
 
@@ -89,6 +89,8 @@ from datetime import datetime, timedelta
 def reconcile(records):
     seen = {}
     for key, value in records:
+        if not isinstance(value, dict):
+            raise ValueError("expected an event object")
         for field in ("event_id", "order_id", "event_type", "occurred_at"):
             if not isinstance(value.get(field), str) or not value[field].strip():
                 raise ValueError(f"missing or invalid {field}")
@@ -158,7 +160,7 @@ Run with normal Python settings so assertions are enabled. The last line should 
 
 </details>
 
-The script compares four-field examples in memory. Its storage grows with the number of distinct IDs and disappears on restart. It performs no payment action. In a real payment workflow, use durable idempotency at the business operation boundary, such as a stable payment request ID accepted by the provider. Different event IDs can still refer to the same payment attempt.
+This exercise assumes a list of decoded pairs and four string fields. The timestamp must parse with Python’s `datetime.fromisoformat` and have a zero UTC offset. This accepts `+00:00` as well as `Z`. It checks neither a strict wire format nor a list of allowed event types. The script compares complete dictionaries in memory. Its storage grows with the number of distinct IDs and disappears on restart. It performs no payment action. In a real payment workflow, use durable idempotency at the business operation boundary, such as a stable payment request ID accepted by the provider. Different event IDs can still refer to the same payment attempt.
 
 ## 5. Respond to support · 5 minutes
 
@@ -180,7 +182,7 @@ A defensible response is “We found two records for the same reported payment e
 
 1. Keep the order ID and use a new event ID because payment is a new fact.
 2. Yes. Compare offsets within a partition of the same topic and cluster.
-3. Compare the cluster, topic instance, partition and offset. The same location observed twice indicates the same stored record. Distinct locations with identical event identities and payloads show multiple stored copies. Investigate producer and relay logs before assigning a cause.
+3. Compare the cluster, topic instance, partition and offset. In an unchanged log, observing the same location twice indicates a repeated read. If the log was truncated, compare the event ID, payload and leader epoch (leadership generation) before drawing that conclusion. Distinct locations with identical event identities and payloads show multiple stored copies. Investigate producer and relay logs before assigning a cause.
 
 </details>
 

@@ -23,7 +23,7 @@ A **capture** is the step that collects an authorized payment. A **capture ID** 
 
 ### Evidence A · Dashboard input
 
-The table contains all three arrivals for this order on the same date. Each row shows the complete business fields for this exercise. All timestamps are in UTC.
+This is a separate training snapshot from Chapter 002. The table contains all three arrivals for this order on the same date. Each row shows the complete business fields for this exercise. All timestamps are in UTC.
 
 | Partition | Offset | Event ID | Order | State | Version | Business time | Capture ID |
 |---:|---:|---|---|---|---:|---|---|
@@ -99,7 +99,7 @@ flowchart TD
     H --> I["Temporary report table"]
 ```
 
-Use `o42` as the order key. With stable key serialization, partitioning and partition count, the order’s events go to the same partition. The two state changes have separate identities, `e1` and `e2`. The event ID survives a retry.
+Use `o42` as the order key. With stable key serialization, the same deterministic key-based rule, a fixed partition count and no overrides, the order’s events go to the same partition. The two state changes have separate identities, `e1` and `e2`. The event ID survives a retry.
 
 Use separate groups such as `warehouse` and `dashboard`. In a shared conventional group, members divide the partitions. One application could miss events assigned to the other. The warehouse acts only on relevant facts and protects its packing operation against repeats. The report reader has read access to the order stream and writes only to a temporary table. It has no payment credentials, notification destination or permission to publish payment requests.
 
@@ -134,11 +134,11 @@ The dashboard catches up three minutes after restart, five minutes after the out
 
 ### Historical replay
 
-The oldest required record can be **27 hours old** at completion, from 24 hours of input plus two hours of delay and one hour to finish. This is a planning minimum. Allow margin for operational delays and verify actual history before starting. A size limit can remove segments early. Compaction can remove earlier values for an order key. A complete history requirement calls for a source that preserves every required transition.
+The oldest required record can be **27 hours old** at completion, from 24 hours of input plus two hours of delay and one hour to finish. This is a planning minimum for a fixed report cutoff with aligned business and retention clocks. If timestamps differ or publication is delayed, account for that separately. A 27-hour retention setting alone cannot guarantee a complete report. Allow margin for operational delays and verify actual history before starting. A size limit can remove segments early. Compaction can remove earlier values for an order key. A complete history requirement calls for a source that preserves every required transition.
 
 1. Define the report interval in UTC. Use a separate group and a fresh output table. Disable all external actions.
 2. Verify the earliest available position for each partition against the required history. Capture an exclusive end offset per partition for a repeatable run. If reporting by business time, allow for late publications and reconcile against the source before declaring the interval complete.
-3. Read from verified start positions up to the recorded boundaries. Compare unique event IDs, order states and capture IDs against source records. For the sample, expect one Created order and one Paid transition referencing c7.
+3. Read from verified start positions, excluding the end offsets even when a poll crosses the boundary. If late events change the input, capture updated boundaries and reconcile again. Compare unique event IDs, order states and capture IDs against source records. For the sample, expect one Created order and one Paid transition referencing c7.
 4. Stop if source history is incomplete, facts conflict or live processing degrades. Keep the existing report in service until the rebuilt result passes comparison.
 
 ### Support update

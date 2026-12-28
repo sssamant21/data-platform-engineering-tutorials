@@ -76,7 +76,7 @@ Now look inside the Kafka cluster.
 
 - A **broker** is a Kafka server that stores records and handles client requests.
 - A **partition** is one ordered part of a topic. Kafka can spread partitions across brokers to share work. There is no single guaranteed order across all partitions of a topic.
-- An **offset** is a numbered position in one partition. To locate a record in a cluster, identify the topic, partition and offset together.
+- An **offset** is a numbered position in one partition. Identify the cluster, topic instance, partition and offset together. A recreated topic can reuse a name.
 - A **replica** is a copy of a partition. One copy acts as the **leader** and accepts writes. Other copies, called **followers**, copy its records.
 - A **controller** helps manage information about the cluster, such as which broker leads each partition. Modern Kafka uses a coordination system called **KRaft** for this work. A server can have a broker role, a controller role or both.
 
@@ -107,7 +107,7 @@ Use the placement table above. Assume each broker runs on a different computer, 
 
 1. Broker B leads partition 1.
 2. A still leads partition 0. C holds the remaining copy of partition 1 and is the candidate for leadership. Both partitions temporarily have only one available copy.
-3. Check the dashboard’s saved position, the earliest history Kafka still holds, and whether the dashboard can reconnect and process the backlog. If the missing history has expired, another source is needed.
+3. Check the dashboard’s saved position, whether all required records still exist in each partition, and whether the dashboard can reconnect and process faster than new work arrives. A low starting offset alone cannot prove completeness because cleanup can remove intermediate events. If the missing history has expired, another source is needed.
 4. Neither. Give the report an independent reading position. Kafka applications commonly use separate consumer groups for this purpose.
 
 </details>
