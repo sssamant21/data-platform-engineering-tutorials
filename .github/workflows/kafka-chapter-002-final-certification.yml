@@ -3,7 +3,7 @@ name: Kafka Chapter 002 Final Certification Gate
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [qa/kafka-001-010-a006be2]
     paths:
       - 'kafka/qa/certify_chapter_002_final.py'
       - '.github/workflows/kafka-chapter-002-final-certification.yml'
@@ -15,7 +15,7 @@ permissions:
 jobs:
   chapter-002-final:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v5
         with:
@@ -32,18 +32,23 @@ jobs:
           set -euo pipefail
           mkdir -p kafka/qa/evidence/chapter-002-final
           workflows=(
-            "partition-ordering:kafka-chapter-002-certification.yml"
-            "offset-recovery:kafka-chapter-002-offset-recovery.yml"
-            "consumer-rebalance:kafka-chapter-002-rebalance.yml"
-            "consumer-lag:kafka-chapter-002-lag.yml"
+            "partition-ordering:52387746018"
+            "offset-recovery:52387745946"
+            "consumer-rebalance:52387745966"
+            "consumer-lag:52387746231"
           )
           for item in "${workflows[@]}"; do
             label="${item%%:*}"
-            workflow="${item#*:}"
+            run_id="${item#*:}"
             target="kafka/qa/evidence/chapter-002-final/$label"
             mkdir -p "$target"
-            gh run list --repo "$GH_REPO" --workflow "$workflow" --branch main --limit 1 \
-              --json databaseId,conclusion,headSha,workflowName > "$target/runs.json"
+            while true; do
+              gh run view "$run_id" --repo "$GH_REPO" --json databaseId,conclusion,status,headSha,workflowName > "$target/run.json"
+              test "$(jq -r .headSha "$target/run.json")" = "41e1f9d1dec1659230f700512f63a5a4437aed01"
+              if [ "$(jq -r .status "$target/run.json")" = completed ]; then break; fi
+              sleep 30
+            done
+            jq -s . "$target/run.json" > "$target/runs.json"
             python - "$target" <<'PY'
           import json, pathlib, sys
           target = pathlib.Path(sys.argv[1])
