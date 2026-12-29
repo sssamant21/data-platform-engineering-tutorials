@@ -38,7 +38,9 @@ def run(root, plugins):
 
     source = next(course.glob("093-*md")).read_text()
     (move,) = re.findall(r"```(?:hcl|terraform)\n(moved .*?)```", source, re.S)
-    move = move.replace("aws_ebs_volume.", "local_file.")
+    builtin = plugins is None
+    kind = "terraform_data" if builtin else "local_file"
+    move = move.replace("aws_ebs_volume.", kind + ".")
     base = """terraform {
   required_providers {
     local = {
@@ -52,16 +54,19 @@ resource "local_file" "old_name" {
   content = "orders"
 }
 """
+    if builtin:
+        base = 'resource "terraform_data" "old_name" {\n  input = "orders"\n}\n'
     path = root / "main.tf"
     path.write_text(base)
-    tf("init", "-input=false", "-plugin-dir=" + str(plugins))
+    init_args = [] if builtin else ["-plugin-dir=" + str(plugins)]
+    tf("init", "-input=false", *init_args)
     tf("apply", "-input=false", "-auto-approve")
 
     def resource():
         return json.loads(tf("show", "-json"))["values"]["root_module"]["resources"][0]
 
     before = resource()
-    inode = (root / "data.txt").stat().st_ino
+    inode = None if builtin else (root / "data.txt").stat().st_ino
     with subprocess.Popen(
         ["terraform", "console", "-no-color"],
         cwd=root,
@@ -93,11 +98,12 @@ resource "local_file" "old_name" {
         return changes[0]
 
     row = plan()
-    address = "local_file.broker_2"
+    address = kind + ".broker_2"
     review = runpy.run_path(str(course / "terraform-review.py"))["review"]
-    owner = {address: ("file/data.txt", "tf-lab", ["tf-lab"])}
+    identity = "terraform_data/" + before["values"]["id"] if builtin else "file/data.txt"
+    owner = {address: (identity, "tf-lab", ["tf-lab"])}
     check(
-        row["previous_address"] == before["address"] == "local_file.old_name"
+        row["previous_address"] == before["address"] == kind + ".old_name"
         and row["change"]["actions"] == ["no-op"]
         and not review([row], owner),
         "move",
@@ -107,19 +113,20 @@ resource "local_file" "old_name" {
     check(
         after["address"] == address
         and after["values"]["id"] == before["values"]["id"]
-        and (root / "data.txt").stat().st_ino == inode,
+        and (builtin or (root / "data.txt").stat().st_ino == inode),
         "identity",
     )
     check(
-        review([row], {address: ("file/data.txt", "tf-lab", ["tf-lab", "argo-cd"])}),
+        review([row], {address: (identity, "tf-lab", ["tf-lab", "argo-cd"])}),
         "ownership",
     )
     for replace in (False, True):
         if replace:
+            marker = "  input" if builtin else "  filename"
             path.write_text(
                 path.read_text().replace(
-                    "  filename",
-                    "  lifecycle { create_before_destroy = true }\n  filename",
+                    marker,
+                    "  lifecycle { create_before_destroy = true }\n" + marker,
                 )
             )
         row = plan("-replace=" + address)
@@ -127,6 +134,9 @@ resource "local_file" "old_name" {
         check(
             row["change"]["actions"] == actions and review([row], owner), "replacement"
         )
+    if builtin:
+        print("093 terraform_data lock contention blocked, no-op move retained ID, both replacements and dual ownership held")
+        return
     print(
         "093 local provider 2.5.3 lock contention blocked, previous address and no-op verified, file ID and inode retained, both replacement plans and dual ownership held"
     )
@@ -134,4 +144,4 @@ resource "local_file" "old_name" {
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as d:
-        run(Path(d), Path(sys.argv[1]).resolve())
+        run(Path(d), None if sys.argv[1] == "--builtin" else Path(sys.argv[1]).resolve())

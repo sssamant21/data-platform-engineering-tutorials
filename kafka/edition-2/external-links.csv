@@ -215,7 +215,7 @@
 "099","1","https://docs.aws.amazon.com/cli/latest/reference/kafka/create-cluster-v2.html","","Web page","create-cluster-v2 — AWS CLI 2.44.2 Command Reference"
 "099","1","https://docs.aws.amazon.com/cli/latest/reference/kafka/list-kafka-versions.html","","Web page","list-kafka-versions — AWS CLI 2.43.3 Command Reference"
 "099","1","https://docs.aws.amazon.com/msk/latest/developerguide/supported-kafka-versions.html","","Web page","Supported Apache Kafka versions - Amazon Managed Streaming for Apache Kafka"
-"099","1","https://docs.aws.amazon.com/msk/latest/developerguide/msk-update-storage.html","","Web page","Scale up Amazon MSK Standard broker storage - Amazon Managed Streaming for Apache Kafka"
+"099 100","2","https://docs.aws.amazon.com/msk/latest/developerguide/msk-update-storage.html","","Web page","Scale up Amazon MSK Standard broker storage - Amazon Managed Streaming for Apache Kafka"
 "099","1","https://docs.aws.amazon.com/msk/latest/developerguide/msk-configuration.html","","Web page","Amazon MSK Provisioned configuration - Amazon Managed Streaming for Apache Kafka"
 "100","1","https://docs.aws.amazon.com/msk/latest/developerguide/metrics-details.html","","Web page","Amazon MSK metrics for monitoring Standard brokers with CloudWatch - Amazon Managed Streaming for Apache Kafka"
 "100","1","https://docs.aws.amazon.com/msk/latest/developerguide/consumer-lag.html","","Web page","Monitor consumer lags - Amazon Managed Streaming for Apache Kafka"
@@ -310,3 +310,4 @@
 "105","1","https://github.com/apache/kafka/blob/4.1.2/metadata/src/main/java/org/apache/kafka/metadata/authorizer/StandardAuthorizerData.java","","GitHub blob","6b139b5d910f158774a6eda7cf66d7ce2369e4be"
 "106","1","https://learn.microsoft.com/en-us/azure/templates/microsoft.eventhub/namespaces/eventhubs","","Web page","Microsoft Learn — Event hub retention properties"
 "084","1","https://www.sqlite.org/autoinc.html","","Web page","SQLite Autoincrement"
+"100","1","https://docs.aws.amazon.com/AmazonCloudWatch/latest/APIReference/API_MetricDataResult.html","","Web page","MetricDataResult - Amazon CloudWatch"

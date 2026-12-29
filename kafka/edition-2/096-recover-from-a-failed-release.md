@@ -70,9 +70,10 @@ I ESCALATE p4 [1000,1250)
 J HOLD reconciliation
 K PASS sampled recovery
 L HOLD replay end
+M HOLD target identity
 ```
 
-The Git operations are real. The cluster observations are simulated. A through L are independent scenarios, each starting from the same baseline. The first failed check determines the printed result. Check every partition independently during an incident. A service failure must not delay investigation of a confirmed history gap. A successful script exit means the scenarios behaved as expected.
+The Git operations are real. The cluster observations are simulated. A through M are independent scenarios, each starting from the same baseline. The first failed check determines the printed result. Check every partition independently during an incident. A service failure must not delay investigation of a confirmed history gap. A successful script exit means the scenarios behaved as expected.
 
 ### Interpret the evidence
 
@@ -83,6 +84,8 @@ The Git operations are real. The cluster observations are simulated. A through L
 - **J** has three sink records, the same count as the source. Order 1 occurs twice and order 2 is missing. Comparing counts per ID catches both errors.
 - **K** places the earliest offset exactly at 1,000 on partition 4. The boundary check and three sample IDs pass. This cannot prove completeness across the full recovery window.
 - **L** has an exclusive end of 1,000 on partition 4. The required historical position is outside the visible interval.
+
+- **M** shows the same topic name with a different Kafka topic ID. Stop before comparing offsets. The three synthetic identifiers represent the KafkaTopic UID, Kafka cluster ID and Kafka topic ID. Collect them independently before and after the release. If an object was recreated, establish a new mapping to the recovery source before proceeding.
 
 **Challenge.** In a scratch copy, change the start in K from 1,000 to 1,001. Predict the result before running it. The test should raise an assertion because the old expectation still says PASS. Update only K's expected result to `ESCALATE p4 [1000,1001)` and rerun. Explain why even this small gap requires investigation.
 

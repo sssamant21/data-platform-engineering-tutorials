@@ -7,6 +7,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 HOURS_48 = 172800000
+# Synthetic identifiers recorded before the release. Names may survive recreation.
+TARGET = ("k8s-uid-original", "kafka-cluster-lab", "orders-topic-original")
 
 
 def rehearse():
@@ -52,9 +54,11 @@ def rehearse():
 
 
 def decision(revision, sample):
-    if not isinstance(sample, dict) or not {"revision", "sync", "live_ms", "generation",
+    if not isinstance(sample, dict) or not {"target", "revision", "sync", "live_ms", "generation",
             "observed", "ready", "effective_ms", "probes", "earliest", "ends", "sink"} <= sample.keys():
         return "HOLD incomplete evidence"
+    if sample["target"] != TARGET:
+        return "HOLD target identity"
     if (not isinstance(revision, str) or not revision.strip() or type(sample["live_ms"]) is not int
             or sample["revision"] != revision or sample["sync"] != "Synced"
             or sample["live_ms"] != HOURS_48):
@@ -94,7 +98,7 @@ if __name__ == "__main__":
     revision = rehearse()
     print("Git revert verified, handoff preserved")
     starts = dict.fromkeys(range(12), 900)
-    base = dict(revision=revision, sync="Synced", live_ms=HOURS_48,
+    base = dict(target=TARGET, revision=revision, sync="Synced", live_ms=HOURS_48,
                 generation=11, observed=11, ready="True", effective_ms=HOURS_48,
                 probes=[True, True, True], earliest=starts, ends=dict.fromkeys(range(12), 1500),
                 sink=["order-1", "order-2", "order-3"])
@@ -111,8 +115,9 @@ if __name__ == "__main__":
         ({"sink": ["order-1", "order-1", "order-3"]}, "HOLD reconciliation"),
         ({"earliest": starts | {4: 1000}}, "PASS sampled recovery"),
         ({"ends": base["ends"] | {4: 1000}}, "HOLD replay end"),
+        ({"target": (*TARGET[:2], "orders-topic-recreated")}, "HOLD target identity"),
     ]
-    for label, (changes, expected) in zip("ABCDEFGHIJKL", cases, strict=True):
+    for label, (changes, expected) in zip("ABCDEFGHIJKLM", cases, strict=True):
         actual = decision(revision, base | changes)
         if actual != expected:
             raise AssertionError((label, expected, actual))

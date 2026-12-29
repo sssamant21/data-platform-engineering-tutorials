@@ -57,6 +57,18 @@ with TemporaryDirectory() as temp:
     check("A", 2, "UNKNOWN runner")
     evaluator.write_text("print('OK p0=0 p1=0 max=0')\nprint()\n")
     check("A", 2, "UNKNOWN runner")
+    for output, code in [
+        ("OK p0=100 p1=3 max=100", 0),
+        ("REVIEW p0=99 p1=3 max=99", 1),
+        ("OK p0=2 p1=98 max=2", 0),
+        ("OK p0=08 p1=1 max=8", 0),
+        ("REVIEW p0=9223372036854775808 p1=1 max=9223372036854775808", 1),
+    ]:
+        evaluator.write_text(f"print({output!r})\nraise SystemExit({code})\n")
+        check("A", 2, "UNKNOWN runner")
+    upper = "REVIEW p0=1 p1=9223372036854775807 max=9223372036854775807"
+    evaluator.write_text(f"print({upper!r})\nraise SystemExit(1)\n")
+    check("A", 1, upper)
     evaluator.write_text("import time\nprint('OK early', flush=True)\ntime.sleep(30)\n")
     check("A", 2, "UNKNOWN timeout")
-print("PASS 10 fixture cases and 14 additional checks")
+print("PASS 10 fixture cases and 20 additional checks")

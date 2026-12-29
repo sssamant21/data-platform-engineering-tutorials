@@ -115,7 +115,7 @@ def placement(subnets):
             {
                 "association": {
                     "clusterName": "orders",
-                    "namespace": "apps",
+                    "namespace": "streaming",
                     "serviceAccount": "dashboard",
                     "roleArn": "arn:aws:iam::000000000000:role/orders-reader",
                 }
@@ -128,12 +128,21 @@ def placement(subnets):
         association = eks.describe_pod_identity_association(
             clusterName="orders", associationId="a-demo"
         )["association"]
-        check(
-            association["namespace"] == "apps"
-            and association["serviceAccount"] == "dashboard"
-            and association["roleArn"].endswith("/orders-reader"),
-            "binding",
-        )
+
+        def matches(binding):
+            return all(binding.get(key) == value for key, value in {
+                "clusterName": "orders",
+                "namespace": "streaming",
+                "serviceAccount": "dashboard",
+                "roleArn": "arn:aws:iam::000000000000:role/orders-reader",
+            }.items())
+
+        check(matches(association), "binding")
+        for field, other in [
+            ("namespace", "apps"), ("clusterName", "other"), ("serviceAccount", "writer"),
+            ("roleArn", "arn:aws:iam::111111111111:role/orders-reader"),
+        ]:
+            check(not matches(association | {field: other}), field)
     rows = [
         {
             "SubnetId": name,
@@ -251,7 +260,9 @@ def cluster(active):
 
         def expansion(info, total):
             if (
-                info["State"] != "ACTIVE"
+                type(total) is not int
+                or info.get("ClusterArn") != arn
+                or info["State"] != "ACTIVE"
                 or not info.get("CurrentVersion")
                 or total <= info["Provisioned"]["NumberOfBrokerNodes"]
                 or total % len(zones)
@@ -264,7 +275,8 @@ def cluster(active):
             )
 
         check(
-            all(expansion(observed, n) is None for n in (2, 3, 4, 5))
+            all(expansion(observed, n) is None for n in (2, 3, 4, 5, 6.0, None))
+            and expansion(dict(observed, ClusterArn="other"), 6) is None
             and expansion(dict(observed, State="UPDATING"), 6) is None
             and expansion(dict(observed, CurrentVersion=""), 6) is None,
             "unsafe expansion",
@@ -332,7 +344,7 @@ def metrics():
                 {
                     "Id": ident,
                     "Timestamps": [t],
-                    "Values": [value],
+                    "Values": [float(value)],
                     "StatusCode": "Complete",
                 }
             )
@@ -343,9 +355,9 @@ def metrics():
         if len(rows) != len(queries) or set(by_id) != {q["Id"] for q in queries}:
             return None
         if any(
-            r["Timestamps"] != [t]
-            or r["StatusCode"] != "Complete"
-            or len(r["Values"]) != 1
+            r.get("Timestamps") != [t]
+            or r.get("StatusCode") != "Complete"
+            or not isinstance(r.get("Values"), list) or len(r["Values"]) != 1
             for r in rows
         ):
             return None
@@ -362,6 +374,7 @@ def metrics():
         )
         check(
             decode(sample[:-1]) is None
+            and decode([{k:v for k,v in sample[0].items() if k != "Values"}] + sample[1:]) is None
             and decode(sample[1:] + sample[1:2]) is None
             and decode([dict(sample[0], StatusCode="PartialData")] + sample[1:]) is None
             and decode(

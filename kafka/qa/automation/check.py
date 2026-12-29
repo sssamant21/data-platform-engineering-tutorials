@@ -272,6 +272,7 @@ def history(root, home, addr, cfg, admin, *rest):
             return case["decision"](
                 rev,
                 dict(
+                    target=case["TARGET"],  # Synthetic release identity, like the GitOps evidence below.
                     revision=rev,
                     sync="Synced",
                     live_ms=172800000,
@@ -377,7 +378,8 @@ def failover(root, home, addr, cfg, admin, registered, start, stop, java):
     wait(
         lambda: registered(5)
         and healthy(admin, "spread", layout)
-        and healthy(admin, "strict", layout)
+        and healthy(admin, "strict", layout),
+        seconds=150,  # Allow a cold broker restart and replica catch-up on slow lab hosts.
     )
     print(
         "097/098 TLS seed 12, p4 leader 10 ->",
