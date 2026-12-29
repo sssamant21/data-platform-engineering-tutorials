@@ -39,4 +39,8 @@ else
     -e SCHEMA_REGISTRY_KAFKASTORE_BOOTSTRAP_SERVERS=PLAINTEXT://127.0.0.1:9092 \
     -e SCHEMA_REGISTRY_KAFKASTORE_TOPIC_REPLICATION_FACTOR=1 confluentinc/cp-schema-registry:8.1.0
 fi
-python3 -u kafka/qa/streams/hosted.py "$1" "$prefix"
+if [[ ${2:-} == orders && $1 == cdc ]]; then
+  python3 -u kafka/qa/capstone/cdc.py "$1" "$prefix"
+else
+  python3 -u kafka/qa/streams/hosted.py "$1" "$prefix"
+fi
