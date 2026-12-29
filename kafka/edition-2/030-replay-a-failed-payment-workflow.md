@@ -40,6 +40,8 @@ The worker processes one record at a time. Its mock ledger and simulated group c
 
 Which ID will be processed at the same offset by both workers? Which ID appears at two different Kafka offsets? Write these down separately. They have different causes.
 
+Before writing, the replacement checks for exactly one integer next position from 40 through 44. It verifies that every earlier input has a matching ledger entry. A checkpoint of 42 with only pay-A recorded would skip pay-B, so the worker stops before posting pay-C. This check requires the complete retained input and a single sequential worker. A ledger entry ahead of the checkpoint is expected after a crash.
+
 The replacement consults the ledger for each operation. The primary key prevents a second row under the same ID. After an insert conflicts, the worker compares the stored amount with the requested amount. A matching amount allows progress. A different amount stops the worker before it advances the checkpoint.
 
 This follows the checkpoint rule in [Chapter 027](027-consumer-polling-and-offset-commits.md). A real consumer must also verify that it still owns the partition, as discussed in [Chapter 028](028-group-coordination-and-rebalancing.md). This exercise runs workers sequentially and does not model concurrent ownership.

@@ -112,7 +112,7 @@ The script uses Python `None` for a Kafka null. It copies the old snapshot befor
 
 1. **Isolate the suspect view.** Prevent it from authorizing access. Preserve its checkpoint, snapshot creation time, topic identity, partition bounds and effective cleanup settings. Use synthetic or redacted IDs in incident notes.
 2. **Check the recovery source.** Confirm full replacement values, stable key placement and adequate history. If an earlier delete policy removed required state, rebuild from an authoritative source with a consistent change boundary.
-3. **Build a separate empty view.** Record a target end position per partition. Replay from the earliest available positions and keep tracking new writes. Verify that every partition reaches the target and that the scan fits the recovery window.
+3. **Build a separate empty view.** Record a target end position per partition. Replay from the earliest available positions and keep tracking new writes. A fixed end offset does not freeze the log. A newer value beyond the target can cause a required earlier value to disappear during the scan. If the report needs an exact historical state, use a consistent snapshot and a preserved change history. Verify that every partition reaches the target and that the scan fits the recovery window.
 4. **Reconcile before switching.** Compare keys and values at a consistent boundary with the source of truth. Include deleted IDs, newly created IDs and changed plans. Investigate unexpected keys even when counts match.
 5. **Switch only after verification.** Save state and matching next offsets together. Confirm current updates and removals reach the new view. Keep the suspect copy isolated for diagnosis according to the applicable data-handling rules.
 

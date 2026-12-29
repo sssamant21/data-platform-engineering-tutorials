@@ -88,7 +88,7 @@ Restart from the 10:30 snapshot. Now suppose `retention.bytes` is **62,914,560 b
 | Question | Setting to examine |
 |---|---|
 | When does Kafka start another file? | `segment.bytes` and `segment.ms` influence rolling. Retention can also trigger a roll. |
-| How much log history fits on one partition? | `retention.bytes` limits partition data in whole-segment increments. Disk use can exceed the target between checks. |
+| How much log history fits on one partition? | `retention.bytes` limits partition data in whole-segment increments. Disk use can remain above the target even after a check if removing the next whole segment would leave less than the target. |
 | What if time retention is unlimited? | `retention.ms=-1` disables the time limit. An enabled size limit can still remove data. |
 | What if a group has fallen behind? | Consumer progress does not prevent segment deletion. Compare its committed next offset with the partition start. |
 
