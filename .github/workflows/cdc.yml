@@ -19,5 +19,5 @@ jobs:
       - run: |
           python3 -m venv "$RUNNER_TEMP/env"
           source "$RUNNER_TEMP/env/bin/activate"
-          python3 -m pip install --only-binary=:all: confluent-kafka==2.12.2
+          python3 -m pip install --only-binary=:all: 'confluent-kafka[json,schemaregistry]==2.12.2' jsonschema==4.26.0
           bash kafka/qa/streams/hosted.sh "${{ matrix.mode }}"
