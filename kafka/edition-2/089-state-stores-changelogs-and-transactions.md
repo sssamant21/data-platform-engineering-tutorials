@@ -140,6 +140,8 @@ A replacement task reports RUNNING. Collect these checks before closing the inci
 
 **Self-check** — If compaction leaves one changelog entry for Ada, can you prove how many orders she placed? The entry can restore her total. Recover the individual events from an appropriate retained history to establish the order count.
 
+**Lab observation.** The process stopped after calculating Bo’s new total of 700 and before forwarding that result. The committed next input offset remained 4. After restart, the application attempted the same calculation again and published one committed update. A separate transaction probe exposed both an aborted and a committed value to a read-uncommitted consumer. Only the committed value reached the read-committed consumer.
+
 ### Primary references
 
 - [Kafka Streams processing guarantees](https://kafka.apache.org/41/streams/core-concepts/) and [state restoration architecture](https://kafka.apache.org/41/streams/architecture/)

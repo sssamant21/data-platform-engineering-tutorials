@@ -1,0 +1,82 @@
+import java.time.Duration;
+import java.nio.file.*;
+import java.util.*;
+import java.util.concurrent.CountDownLatch;
+import org.apache.kafka.common.TopicPartition;
+import org.apache.kafka.common.serialization.Serdes;
+import org.apache.kafka.streams.*;
+import org.apache.kafka.streams.kstream.*;
+import org.apache.kafka.streams.processor.StateRestoreListener;
+
+class Exercise {
+    static Topology counts(StreamsBuilder builder) {
+        // CHAPTER087
+        return topology;
+    }
+    static Topology timing(StreamsBuilder builder) {
+        // CHAPTER088
+        builder.stream("sales", Consumed.with(Serdes.String(),Serdes.Long()))
+            .groupByKey().windowedBy(salesWindows).reduce(Math::addExact)
+            .toStream().selectKey((window,total)->Long.toString(window.window().start()))
+            .to("windows", Produced.with(Serdes.String(),Serdes.Long()));
+        var orders = builder.stream("order-times", Consumed.with(Serdes.String(),Serdes.String()));
+        var payments = builder.stream("payments", Consumed.with(Serdes.String(),Serdes.String()));
+        var serdes = StreamJoined.with(Serdes.String(),Serdes.String(),Serdes.String());
+        orders.join(payments,(order,payment)->payment,paymentWindows,serdes)
+              .to("symmetric", Produced.with(Serdes.String(),Serdes.String()));
+        orders.join(payments,(order,payment)->payment,paymentWindows.before(Duration.ZERO),serdes)
+              .to("after", Produced.with(Serdes.String(),Serdes.String()));
+        return builder.build();
+    }
+    static void mark(String file,String value) {
+        try {
+            Files.writeString(Path.of(file),value+"\n",StandardOpenOption.CREATE,StandardOpenOption.APPEND);
+        } catch(Exception e) { throw new IllegalStateException(e); }
+    }
+    static Topology recovery(StreamsBuilder builder,boolean inject) {
+        builder.stream("amounts",Consumed.with(Serdes.String(),Serdes.Long()))
+               .groupByKey().reduce(Math::addExact,Materialized.as("totals"))
+               .toStream().peek((key,total)->{
+                   mark("attempts",key+"="+total);
+                   if(inject && key.equals("Bo") && total==700L) {
+                       mark("blocked","pending");
+                       try { new CountDownLatch(1).await(); }
+                       catch(InterruptedException e) { throw new IllegalStateException(e); }
+                   }
+               }).to("balances",Produced.with(Serdes.String(),Serdes.Long()));
+        return builder.build();
+    }
+    public static void main(String[] args) throws Exception {
+        var props = new Properties();
+        props.put("bootstrap.servers",args[0]);
+        props.put("application.id",args[1]);
+        props.put("state.dir",args[2]);
+        props.put("statestore.cache.max.bytes","0");
+        props.put("replication.factor","3");
+        props.put("commit.interval.ms","250");
+        props.put("auto.offset.reset","earliest");
+        props.put("num.stream.threads","1");
+        props.put("max.task.idle.ms","100");
+        var builder = new StreamsBuilder();
+        var topology = switch(args[1]) {
+            case "counts" -> counts(builder);
+            case "timing" -> timing(builder);
+            case "ledger" -> {
+                props.put("processing.guarantee","exactly_once_v2");
+                yield recovery(builder,args[3].equals("interrupt"));
+            }
+            default -> throw new IllegalArgumentException();
+        };
+        var app = new KafkaStreams(topology,props);
+        app.setGlobalStateRestoreListener(new StateRestoreListener() {
+            public void onRestoreStart(TopicPartition p,String store,long start,long end) {}
+            public void onBatchRestored(TopicPartition p,String store,long end,long count) {}
+            public void onRestoreEnd(TopicPartition p,String store,long count) {
+                mark("restores",store+"="+count);
+            }
+        });
+        Runtime.getRuntime().addShutdownHook(new Thread(()->app.close(Duration.ofSeconds(12))));
+        app.start();
+        new CountDownLatch(1).await();
+    }
+}

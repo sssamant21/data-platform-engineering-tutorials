@@ -137,6 +137,8 @@ Award two points for a complete answer, one for a partial answer and zero for mi
 
 Aim for eight out of ten. Repeat the gap and missing-delete cases if your decision relied only on row counts, a running task or a caught-up consumer group.
 
+**Lab observation.** The live fixture used offsets 0 and 1 for snapshot rows, then 2 through 5 for changes. The SQLite consumer rolled back an interrupted write, applied all four changes and recognized a repeated delivery. It committed 6, then accepted a new order at 6 and advanced to 7. Compare identities and next positions within each trace. The briefing’s offset 904 belongs to its own log.
+
 ### Primary references
 
 - [Debezium PostgreSQL change events and tombstones](https://debezium.io/documentation/reference/stable/connectors/postgresql.html)

@@ -8,6 +8,15 @@ Edition 2 is the only maintained Kafka tutorial. The [migration table](MIGRATION
 
 The entries below describe the revisions tested at the time of each review.
 
+## Runtime checks for 081–090 · December 28, 2026
+
+See `kafka/qa/streams/README.md` and `kafka/qa/streams/results.txt` for reproduction, scope and measured results. The [hosted probes](https://github.com/sssamant21/data-platform-engineering-tutorials/actions/runs/52424122971) use separate CDC and registry environments. The local lab uses three combined Kafka 4.1.2 nodes. Curriculum QA now runs the twelve offline tests.
+
+- **081–084.** Captured two PostgreSQL snapshot rows, stopped Debezium, excluded a rolled-back update and recovered all four committed changes on resume. Inspected the slot in all three phases. Reconciled the SQLite destination and confirmed a fresh insert at 6 and commit 7. Separately paused a Connect sink, verified 26,399 projected IDs and inspected one DLQ record from a 26,400-record burst. WAL loss, timed throughput, remote sink refusal and retry exhaustion remain open.
+- **085–086.** Schema Registry 8.1.0 accepted the optional coupon only under backward-transitive compatibility among the three tested policies. Required coupon failed all three. The old validator rejected offset 101 in a live v1/v2/v1 replay. Returning to v1 did not remove the need for v2 readers.
+- **087–088.** Two input partitions converged through the named repartition topic. A repeated order increased Ada from 3 to 4. The timed topology returned windows of 3,700 and 1,400 cents, two symmetric matches and one after-only match.
+- **089–090.** A separate isolation check hid an aborted value. Interrupted processing at the fifth record. The replacement restored four updates from the changelog and advanced the committed position from 4 to 6. Both boundaries matched independent SQL by customer. Multi-host migration, external notifications, production certification and publishing remain open.
+
 ## Runtime checks for 071–080 · December 28, 2026
 
 See `kafka/qa/recovery/README.md` for reproduction and `kafka/qa/recovery/results.txt` for evidence. The [three hosted jobs](https://github.com/sssamant21/data-platform-engineering-tutorials/actions/runs/52411525362) used separate Linux runners. The replication lab used two Kafka clusters on one host. The ten offline tests now run in curriculum QA.
@@ -239,7 +248,7 @@ Reviewed from `8ce9ad5` on draft PR #55. Detailed coverage now spans **90/120 ch
 - Compiled both Java fragments on Java 21 with Kafka Streams 4.1.2. TopologyTestDriver showed the by-customer repartition boundary, final counts Ada 3, Bo 1 and Cy 1, then Ada 4 on duplicate input. The sales trace produced 3,700 and 1,400 cents. The symmetric join emitted p1 and p2 and the one-sided join emitted only p2. These are single-partition driver tests. Checked all eight settings against Kafka 4.1.2 ConfigDef types and available individual validators. These fragments are incomplete deployment configurations.
 - Earlier offline suites, Promtool, 34 orders tests and the 120-chapter structure check passed. Matched 637 chapter link occurrences to 305 external URLs and 199 source review rows to their lessons. Reviewed the diagram statically. The inventory check does not retest every live URL.
 
-Live Debezium snapshot and WAL handoff, Connect retries and DLQ delivery, registry enforcement, multi-partition broker routing, transactional visibility, task movement and recovery remain untested. Windows/WSL, independent review, rendered website checks and publication remain open.
+The original offline review excluded live Debezium handoff, Connect delivery, registry enforcement, multi-partition broker routing, transactional visibility, task movement and recovery. Windows/WSL, independent review, rendered website checks and publication remain open.
 
 ## Detailed review of 071–080 · December 28, 2026
 

@@ -143,6 +143,8 @@ Award two points each for correct boundaries, correct per-customer arithmetic, d
 
 The exercise verifies a Python restoration model against actual SQLite queries. Live Kafka Streams task movement, RocksDB restoration, transactional visibility and downstream recovery require a separate cluster rehearsal.
 
+**Lab observation.** The replacement process retained the application ID and used an empty state directory. Its restore listener reported four updates to the totals store. The committed next input position advanced from 4 to 6. Independent SQL sums agreed with the changelog and output by customer at both boundaries. The final totals were Ada 1,800, Bo 700 and Cy 300 cents.
+
 ### Primary references
 
 - [Kafka Streams architecture and state restoration](https://kafka.apache.org/41/streams/architecture/)

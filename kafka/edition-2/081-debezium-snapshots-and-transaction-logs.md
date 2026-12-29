@@ -133,6 +133,8 @@ Avoid dropping the slot or clearing connector offsets as a diagnostic shortcut. 
 
 > The snapshot read order 42 as NEW. Its payment committed during the scan. The late-start exercise resumed after sequence 4, excluding the payment and the creation of order 44. We will verify the original source position and retained history before selecting a recovery path. The replay exercise also showed why matching final rows cannot rule out repeated effects.
 
+**Lab observation.** Debezium read orders 41 and 42 from a PostgreSQL 17 snapshot. With the connector stopped, the test rolled back a VOID update, inserted 43, updated 41, deleted 42 and updated 41 again. On resume, the topic contained those four committed changes in order. Delete tombstones were disabled in this fixture. Count them separately when enabled.
+
 ### Primary references
 
 - [Debezium PostgreSQL connector, snapshot workflow and event structure](https://debezium.io/documentation/reference/stable/connectors/postgresql.html)

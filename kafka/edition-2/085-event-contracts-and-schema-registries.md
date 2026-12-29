@@ -154,6 +154,8 @@ Run the program again. Both `wrong-unit` and `zero` should now fail the ledger c
 
 The exercise validates JSON Schema and Python rules. It does not compile the Protobuf definition, encode Avro records, register subjects or test live producer and consumer compatibility.
 
+**Lab observation.** A registry-aware JSON serializer wrote three records to orders.accepted. A fresh registry client decoded each value using the schema ID in its frame and checked the Kafka key against the order ID. Rolling the writer back reused the first ID. It did not remove the intervening record or its schema.
+
 ### Primary references
 
 - [JSON Schema - Numeric types](https://json-schema.org/understanding-json-schema/reference/numeric)

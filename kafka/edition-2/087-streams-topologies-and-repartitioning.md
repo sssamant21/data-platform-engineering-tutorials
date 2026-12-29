@@ -133,11 +133,13 @@ Submit the processor path, final counts and answers to these questions.
 
 - **Can we remove the shuffle?** Only when the upstream layout already provides the required customer grouping and the topology preserves it, or when a redesigned aggregation explicitly combines partial results.
 - **Do the counts represent unique orders?** The count uses the selected customer key and ignores null grouped keys or values. A null original order ID could still yield a valid customer key. The worksheet rejects missing order IDs, so enforce the same input contract before key selection in a real application. Distinct orders require a separate identity and deduplication policy. A second business event at a different offset is still another input.
-- **What remains unverified?** The Python trace models routing and state ownership. A live check must validate the compiled topology, actual partition assignments, internal topics, state restoration and output values.
+- **What does the Python trace omit?** It models routing and state ownership. In a live check, validate the compiled topology, actual partition assignments, internal topics, state restoration and output values.
 
 **Example handoff**
 
 > The original order key spreads Ada's records across two input partitions. The customer-keyed aggregation brings all three to one task. The duplicate exercise raises the count to four, so the dashboard must describe this metric as accepted records until the team implements and verifies unique-order handling.
+
+**Lab observation.** The Kafka Streams application consumed two input partitions and created the by-customer repartition topic. Ada’s records from both inputs produced one sequence of counts through 3. Sending o5 again raised the count to 4. These are record counts. A distinct-order metric needs an explicit identity and deduplication rule.
 
 ### Primary references
 

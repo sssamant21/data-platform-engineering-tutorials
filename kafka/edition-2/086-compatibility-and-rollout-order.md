@@ -142,6 +142,8 @@ If billing fails at 101, pause expansion, preserve the failed record identity an
 
 **Self-check** — Which test would catch a billing service that accepts both schemas but subtracts the discount twice? Compare the resulting receipt with the authoritative order amount for a discounted order. Structural compatibility cannot establish the correctness of the calculation.
 
+**Lab observation.** With the supplied closed JSON schemas on Schema Registry 8.1.0, the optional coupon passed BACKWARD_TRANSITIVE and failed FORWARD_TRANSITIVE and FULL_TRANSITIVE. A required coupon failed all three. The v1 validator rejected offset 101 after the producer returned to v1 at 102. Keep the upgraded reader available for historical replay.
+
 ### Primary references
 
 - [Confluent schema compatibility modes and upgrade order](https://docs.confluent.io/platform/current/schema-registry/fundamentals/schema-evolution.html)
