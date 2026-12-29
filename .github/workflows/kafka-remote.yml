@@ -1,0 +1,42 @@
+name: Kafka external destination audit
+on:
+  push:
+    branches: [qa/kafka-remote-check-1f98380]
+permissions:
+  contents: read
+jobs:
+  links:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: |
+          python3 - <<'PY'
+          import csv,urllib.request as http,urllib.parse as url,json,re,concurrent.futures as cf,html,time
+          rows=list(csv.DictReader(open('kafka/edition-2/external-links.csv')))
+          def probe(pair):
+              i,r=pair
+              if r['method'].startswith('GitHub'):return
+              target=r['url']
+              if r['method']=='Quay browser':target=target.replace('quay.io/repository','quay.io/api/v1/repository')
+              for n in range(2):
+                  try:
+                      with http.urlopen(target,timeout=14) as response:
+                          raw=response.read().decode('utf-8','replace')
+                          title=re.search('<title[^>]*>(.*?)</title>',raw,re.I|re.S)
+                          title=' '.join(html.unescape(title[1]).split()) if title else ''
+                          frag=url.urlsplit(target).fragment
+                          if frag and ('id="'+frag+'"') not in raw:raise ValueError('missing fragment')
+                          if r['method']=='Quay browser':
+                              assert target.split('/')[-1] == json.loads(raw)['digest']
+                              title='verified digest'
+                          result=[i,response.status,response.url,title[:220],len(raw)]
+                          break
+                  except Exception as e:
+                      result=[i,getattr(e,'code',0),target,str(e)[:120],0]
+                      time.sleep(1)
+              print('CHECK '+json.dumps(result),flush=True)
+          with cf.ThreadPoolExecutor(5) as pool:list(pool.map(probe,enumerate(rows)))
+          PY
