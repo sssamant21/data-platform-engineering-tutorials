@@ -8,7 +8,7 @@ Edition 2 is the only maintained Kafka tutorial. The [migration table](MIGRATION
 
 ## Reference review · December 29, 2026
 
-The source-review.csv ledger now maps 927 points across 120 chapters to 313 distinct sources. The review covers all 647 distinct chapter and URL pairs. Other claims remain open, including additional claims that share a mapped reference. The offline Kafka 4.1.2 configuration check parsed all 12 properties fragments across nine chapters. Reproduction steps and limitations are in kafka/qa/sources/README.md in the repository.
+The source-review.csv ledger now maps 959 points across 120 chapters to 313 distinct sources. The review covers all 647 distinct chapter and URL pairs. Other claims remain open, including additional claims that share a mapped reference. The offline Kafka 4.1.2 configuration check parsed all 12 properties fragments across nine chapters. Reproduction steps and limitations are in kafka/qa/sources/README.md in the repository.
 
 The final cross-chapter pass checks client defaults, retention, scheduling, storage and recovery settings. The rendered preview checks code text and table structure against the source. See kafka/qa/PUBLICATION.md for the review scope and open checks.
 
@@ -30,7 +30,7 @@ Chapters 041–050 have 59 mapped points across all 55 chapter and reference pai
 
 Chapters 031–040 have 55 mapped points across all 49 chapter and reference pairs. The quorum worksheet now checks the mapping between voter and directory identities. The Kafka tests ran locally. The Kubernetes evidence comes from an earlier hosted job and offline schema checks. See kafka/qa/sources/quorum.md.
 
-Chapters 021–030 have 60 mapped points covering all 44 chapter and reference pairs. Local Kafka 4.1.2 tests exercised segment deletion, compaction, remote fetches, retries, group recovery and transactions. The revised SQLite worker refused eight inconsistent checkpoint scenarios. See kafka/qa/sources/storage.md for the review and its limits.
+Chapters 021–030 have 92 mapped points covering all 44 chapter and reference pairs. Local Kafka 4.1.2 tests exercised segment deletion, compaction, remote fetches, retries, group recovery and transactions. The SQLite worker passed eight checkpoint refusal tests and 50 ledger recovery cases. See kafka/qa/sources/storage-followup.md for evidence and limitations.
 
 Chapters 011–020 have 106 mapped points covering all 71 chapter and reference pairs. A fresh local Kafka 4.1.2 run passed. The two Kubernetes builds were verified from the earlier artifact. New Chapter 018 evidence checks ran with mocked API responses. The follow-up tests the pre-send topic identity and ISR checks against recorded and simulated responses. See kafka/qa/sources/workspace-followup.md.
 

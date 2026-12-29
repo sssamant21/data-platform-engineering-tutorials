@@ -55,7 +55,7 @@ The Kafka 4.1 Java producer defaults to a 16,384-byte batch size and a five-mill
 
 ## 3. Predict six arrivals · 15 minutes
 
-Use a simplified model. Each batch holds three equal-sized records. Its timer starts when the first record enters the empty batch. A full batch becomes ready immediately. Otherwise it becomes ready five milliseconds after the first arrival. At an exact tie the worksheet expires the previous batch first.
+Use a simplified model with whole milliseconds, integer partition IDs and a positive integer slot count. Each batch holds three equal-sized records. Its timer starts when the first record enters the empty batch. A full batch becomes ready immediately. Otherwise it becomes ready five milliseconds after the first arrival. At an exact tie the worksheet expires the previous batch first.
 
 The model assumes instantaneous draining at readiness. Real Kafka uses bytes, record overhead, sender scheduling and broker conditions. The worksheet’s `--slots` option is a teaching aid. Kafka has no corresponding record-count setting.
 

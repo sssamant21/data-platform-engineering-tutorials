@@ -9,9 +9,10 @@ def handoff(done, outcome):
     """Model a stable log and no new effects after the supplied completion snapshot."""
     if outcome not in ("confirmed", "lost", "unknown"):
         raise ValueError("invalid handoff outcome")
-    done = set(done)
-    if not done.issubset(RECORDS):
+    done = tuple(done)
+    if any(type(offset) is not int or offset not in RECORDS for offset in done):
         raise ValueError("completed offsets must be 40, 41 or 42")
+    done = set(done)
     safe = next((offset for offset in RECORDS if offset not in done), END)
     if outcome == "unknown":
         return None

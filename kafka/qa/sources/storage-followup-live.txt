@@ -1,0 +1,16 @@
+030 eight checkpoint refusals and 50 ledger recovery cases passed
+021–030 passed: displayed results, boundary cases and SQLite recovery
+025 single partition burst averaged multiple records per produce request
+026 incompatible acks rejected, retry counter increased
+027 receipt failure left commit 40, replay saved all three and committed 43
+029 aborted position 41, group 40, replay committed group 41
+026 A,B,A in order including resubmission. 029 both isolation views matched
+021 history 8 12 reset refused, tail matched
+022 compacted offsets [4, 5, 6, 7] c2 tombstone retained
+023 local base 0 evicted, hot read OK, cold unavailable while hidden, restored offset 0 matched
+024 zero lag at 43, record 42 still readable without resetting group
+027 group 40, position 43, committed next 42
+028 CLI stable, membership listed, lag 1, successor resumed 42 and saved 43
+030 replay [40, 41, 41, 42, 43] next 44 cents 4500
+030 conflict [40, 41, 41, 42] next 42 cents 3700
+240 cases, 94 rejected, 36 enabled, 110 disabled

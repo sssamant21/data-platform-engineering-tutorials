@@ -91,7 +91,7 @@ python3 group-handoff.py confirmed --done 40 42
 python3 group-handoff.py unknown
 ```
 
-The worksheet assumes the starting group commit is 40. By default, 40 and 41 have completed. In the lost case the exercise explicitly assumes no later commit reached Kafka. In the unknown case a commit was attempted but its result is unavailable.
+Pass completed offsets as integers from 40 through 42. Repeating an offset does not count as additional work. The worksheet assumes the starting group commit is 40. By default, 40 and 41 have completed. In the lost case the exercise explicitly assumes no later commit reached Kafka. In the unknown case a commit was attempted but its result is unavailable.
 
 ```text
 resume=42 | delivered=[42] | repeated=[]
