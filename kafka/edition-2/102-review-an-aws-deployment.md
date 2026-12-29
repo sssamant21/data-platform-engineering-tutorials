@@ -132,6 +132,8 @@ Award two points per row for a correct decision backed by evidence, one for an i
 
 A strong submission explains what remains unverified even after a perfect score. Carry this distinction between managed infrastructure and application outcomes into the Azure comparison.
 
+**Lab observation.** The AWS worksheet held the deployment when the local test partition had two in-sync replicas. The hold cleared after the third replica returned. Only ISR membership came from the running cluster. Storage, connectivity, replay evidence and recovery times were controlled worksheet inputs.
+
 ### Primary references
 
 - [AWS — MSK listener ports](https://docs.aws.amazon.com/msk/latest/developerguide/port-info.html) · [IAM client permissions](https://docs.aws.amazon.com/msk/latest/developerguide/iam-access-control-use-cases.html)

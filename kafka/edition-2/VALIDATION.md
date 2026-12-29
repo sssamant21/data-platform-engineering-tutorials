@@ -8,6 +8,17 @@ Edition 2 is the only maintained Kafka tutorial. The [migration table](MIGRATION
 
 The entries below describe the revisions tested at the time of each review.
 
+## Runtime checks for 101–110 · December 28, 2026
+
+See `kafka/qa/cloud/README.md` and `kafka/qa/cloud/results.txt` for commands and evidence. Curriculum QA now includes the eleven offline chapter tests.
+
+- **101–102.** Local MirrorMaker 2 translated 104 to 44, preserved a later target position and supported resume through 46 after source loss. An actual ISR reduction triggered the AWS worksheet hold.
+- **103–104.** Copied six events between twelve-partition Kafka topics. The [hosted Kubernetes rehearsal](https://github.com/sssamant21/data-platform-engineering-tutorials/actions/runs/52428299515) blocked incompatible placement and recovered the same volume marker on the original worker.
+- **105–108.** Verified read access and write denial twice over TLS, ran two Java fixture logins, reconciled two readers through 2,000 IDs and rejected five invalid metric inputs. Resumed two missing source writes and one missing SQLite effect. A retry inserted zero effects.
+- **109–110.** Applied measured ISR membership to both handoff models. Used actual leaders and a substituted closed port in a nine-path TCP matrix. Three consumer groups verified twelve outage writes after recovery.
+
+These are local and hosted lab results. Cloud infrastructure, managed replication and failback, real identity federation, provider networking and storage, monitored service limits, pricing and timed regional objectives remain open.
+
 ## Runtime checks for 091–100 · December 28, 2026
 
 See [reproduction steps](https://github.com/sssamant21/data-platform-engineering-tutorials/blob/6f8afe63f6bcd114acba250c987b282d3f79a2c5/kafka/qa/automation/README.md) and [recorded observations](https://github.com/sssamant21/data-platform-engineering-tutorials/blob/6f8afe63f6bcd114acba250c987b282d3f79a2c5/kafka/qa/automation/results.txt). The ten offline tests now run in curriculum QA. The hosted and local experiments are separate runs.
@@ -207,7 +218,7 @@ Reviewed from `fb2b597` on draft PR #55. Detailed coverage now spans **110/120 c
 - Separately parsed the four Event Hubs Java properties and JAAS login module with Kafka 4.1.2 producer and consumer configuration definitions on Java 21, supplying lab serializers and deserializers. No OAuth callback or network connection was used. Reviewed effective Describe access against Kafka 4.1.2 authorizer source. The AWS final intake pause is a local rehearsal choice to avoid a moving drain boundary.
 - Earlier offline suites including Promtool and 34 orders tests passed. Edition structure passed across 120 chapters. Matched 644 external URL occurrences to 310 inventory entries and 223 source review rows to chapter links. Inventory checks do not refresh every URL.
 
-Live broker maintenance, replication, offset synchronization, authentication, provider IAM and networking, volume attachment, concurrent replay, failover and fallback remain untested. Actual regional pricing, Windows/WSL, independent review, rendered website checks and publication remain open.
+The original offline review excluded runtime execution. See the later runtime entry above for the local and hosted checks. Actual regional pricing, Windows/WSL, independent review, rendered website checks and publication remain open.
 
 ## Detailed review of 091–100 · December 28, 2026
 

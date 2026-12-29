@@ -100,6 +100,8 @@ For the replay, start with known orders across all twelve partitions and an inde
 
 **Exit check.** Why can one producer send records successfully while the migration remains blocked? Explain which control belongs to the provider, which capability still needs a client test and which team owns the recovery result.
 
+**Lab observation.** Two local Kafka clusters handled a twelve-partition migration with two active keys. The six test events matched. Keep the Event Hubs client test pending until the same clients and startup operations have run against the intended namespace.
+
 ### Primary references
 
 - [Microsoft Learn — Standard partition limits](https://learn.microsoft.com/en-us/azure/event-hubs/event-hubs-faq)

@@ -117,6 +117,8 @@ For this bounded drill keep intake paused across the final drain and check the f
 
 > Orders resumed after 13 minutes, within the 15-minute target. Partition 4 is verified only through 09:58:45 UTC. The 75-second exposure exceeds our one-minute limit by 15 seconds. The data owner will reconcile accepted order IDs through 10:00 UTC and report any missing or duplicate effects before we close recovery.
 
+**Lab observation.** In a loopback MirrorMaker 2 test, source position 104 translated to 44 on the prefixed target topic. A second group already at 45 stayed there. After the source stopped, the first group read e4 and e5 and committed 46. This verifies a local resume path. MSK Replicator and regional recovery times still require independent measurements.
+
 ### Primary references
 
 - [AWS — Patching MSK Provisioned brokers](https://docs.aws.amazon.com/msk/latest/developerguide/patching-impact.html)

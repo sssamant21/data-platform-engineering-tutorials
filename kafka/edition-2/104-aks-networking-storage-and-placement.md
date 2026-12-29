@@ -108,6 +108,8 @@ Submit a short decision with the immediate action, the owner and the evidence re
 
 **Exit exercise.** Explain why increasing total cluster CPU can leave a pod Pending, why a ZRS disk cannot override hard scheduling rules and why a successful bootstrap connection is insufficient to close this incident.
 
+**Lab observation.** On a disposable Kubernetes cluster, the scheduler rejected a pod pinned to worker A because its volume required worker B. Returning to B recovered the same volume and the marker offset-104. The volume used local storage. An Azure Disk attachment still needs a separate test.
+
 ### Primary references
 
 - [Microsoft Learn — AKS zones and zonal disk restrictions](https://learn.microsoft.com/en-us/azure/aks/reliability-availability-zones-configure)

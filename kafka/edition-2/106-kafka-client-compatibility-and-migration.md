@@ -116,6 +116,8 @@ For the next rehearsal, record the final source boundary, stop competing writers
 
 **Exit check.** Submit one result each for producer, consumer and administration behavior, plus a reconciliation report. Mark each result as simulated, live-tested or pending. Include the deployment dependency that changed and the evidence still needed before a production switch.
 
+**Lab observation.** The two-cluster test copied six events and reconciled each order independently. Repeating one exported event triggered the duplicate check. Both endpoints ran Apache Kafka. Test the startup administration calls on Event Hubs before approving the migration.
+
 ### Primary references
 
 - [Microsoft Learn — Event hub retention properties](https://learn.microsoft.com/en-us/azure/templates/microsoft.eventhub/namespaces/eventhubs)

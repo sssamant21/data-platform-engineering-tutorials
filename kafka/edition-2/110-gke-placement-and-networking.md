@@ -105,6 +105,8 @@ Moving the dashboard to B could temporarily restore service if the new placement
 
 **Exit exercise.** Explain how the investigation changes if broker 1 fails from all three zones, or if every broker fails only from A. Identify the common destination in the first case and the shared client-side dependencies in the second. Treat both as hypotheses until the service and network evidence agree.
 
+**Lab observation.** The test mapped twelve real Kafka leaders to three logical client locations. Redirecting one A-to-broker-1 probe to a closed port identified partitions 1, 4, 7 and 10 as exposed. All nine TCP probes passed after the substitution was removed. Three independent groups later read all twelve test records. These were loopback probes on one host.
+
 ### Primary references
 
 - [Google Cloud — Regional GKE clusters](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/regional-clusters) · [Persistent volume topology](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/persistent-volumes)
