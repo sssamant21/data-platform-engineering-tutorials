@@ -81,6 +81,8 @@ The lagging case means broker 2 is already outside the ISR. A small fetch delay 
 
 This model assumes no further catch-up or failure during the observation. It calculates one necessary condition for writes. It cannot prove controller quorum, leader election, connectivity, available capacity or successful acknowledgments within a client deadline. In a rehearsal, inspect all twelve partitions and verify application writes and reads before declaring success.
 
+**Before draining an EKS node**, map it to broker IDs and identify every affected partition. Evaluate each partition against its current ISR and minimum, then check controller availability separately. If a second replica is already out of sync, a three-zone layout alone cannot justify maintenance. Require recovery of the affected replicas before proceeding to another node.
+
 ## 5. Write the decision record · 10 minutes
 
 Choose a model for the opening scenario. Include who responds, what could change your recommendation and how you would verify resilience.

@@ -58,6 +58,11 @@ with TemporaryDirectory() as temp:
     evaluator.write_text("print('OK p0=0 p1=0 max=0')\nprint()\n")
     check("A", 2, "UNKNOWN runner")
     for output, code in [
+        ("OK p0=0 p1=0 max=0\x00", 0),
+        ("O\x00K p0=0 p1=0 max=0", 0),
+        ("UNKNOWN unexpected", 2),
+        ("BLOCKED other", 3),
+        ("OK p0=0 p1=0 max=0", 137),
         ("OK p0=100 p1=3 max=100", 0),
         ("REVIEW p0=99 p1=3 max=99", 1),
         ("OK p0=2 p1=98 max=2", 0),
@@ -71,4 +76,4 @@ with TemporaryDirectory() as temp:
     check("A", 1, upper)
     evaluator.write_text("import time\nprint('OK early', flush=True)\ntime.sleep(30)\n")
     check("A", 2, "UNKNOWN timeout")
-print("PASS 10 fixture cases and 20 additional checks")
+print("PASS 10 fixture cases and 25 additional checks")

@@ -82,6 +82,8 @@ Try the following in a scratch copy. Restore the original before each experiment
 
 The script deliberately recognizes a small set of actions. It cannot inspect provider-specific changes, prove that inventory is authentic, or discover other workspaces. Even a clean result means **continue review**. For example, an in-place change that shortens retention deserves a separate data-impact review.
 
+**Resolve ambiguous identities first.** If one inventory row names `disk` and another adds a trailing space, hold the review and correct the inventory at its source. For a replacement, inspect `replace_paths` when present and compare the affected attributes with the approved change. If a plan is locked, confirm the lock owner and operation before considering recovery. A competing plan is expected to wait or fail.
+
 ## 5. Write the review decision · 10 minutes
 
 A useful response says what to hold, who should investigate and what would change the decision.

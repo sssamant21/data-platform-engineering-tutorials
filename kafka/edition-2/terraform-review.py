@@ -37,6 +37,8 @@ def review(changes, inventory):
         if not isinstance(address, str) or address not in inventory:
             findings.append("unmapped address")
             continue
+        if not address.strip() or address != address.strip():
+            findings.append("invalid address")
         if address in seen:
             findings.append(f"{address} duplicate address")
         seen.add(address)
@@ -45,7 +47,7 @@ def review(changes, inventory):
             findings.append(f"{address} malformed inventory")
             continue
         identity, owner, writers = entry
-        if not isinstance(identity, str) or not identity.strip() or identity in objects:
+        if not isinstance(identity, str) or not identity.strip() or identity != identity.strip() or identity in objects:
             findings.append(f"{address} missing or duplicate identity")
         else:
             objects.add(identity)

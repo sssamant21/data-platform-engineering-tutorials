@@ -64,8 +64,18 @@ class Review(unittest.TestCase):
             self.assertEqual(not found, identity == "disk" and len(writers) == 1 and actions[0] in ("no-op", "update"))
         self.assertTrue(m["review"]([row], {address: ()}))
 
+    def test_ownership_aliases(self):
+        m = lesson("terraform-review")
+        for address, identity in [("", "disk"), (" disk", "disk"), ("disk", "disk ")]:
+            self.assertTrue(m["review"](
+                [{"address": address, "change": {"actions": ["no-op"]}}],
+                {address: (identity, "tf-lab", ["tf-lab"])}))
+
     def test_generations(self):
         m = lesson("reconciliation-trace")
+        for field in ("uid", "topic_id"):
+            for value in (None, "", "recreated"):
+                self.assertEqual(m["diagnose"](replace(m["BASE"], **{field: value})), "CHECK TARGET")
         for a, b in product((None, 0, True, 1, 8, 8.0), repeat=2):
             result = m["diagnose"](replace(m["BASE"], generation=a, observed=b))
             valid = type(a) is int and type(b) is int and a == b and a > 0
@@ -87,6 +97,16 @@ class Review(unittest.TestCase):
             self.assertNotEqual(failure.returncode, 0)
             self.assertIn("duplicate key", failure.stderr)
 
+    def test_policy_fields(self):
+        import json
+        m = lesson("topic-policy")
+        raw = json.dumps(m["APPROVED"])
+        for old, replacement in [
+                ('"retention.ms": 172800000', '"retention.ms": 3600000, "retention.ms": 172800000'),
+                ('"partitions": 12', '"partitions": NaN'),
+                ('"replicas": 3', '"replicas": Infinity')]:
+            self.assertEqual(m["check"](raw.replace(old, replacement))[0], 2)
+
     def test_release(self):
         m = lesson("release-recovery")
         base = dict(target=m["TARGET"], revision="test", sync="Synced", live_ms=172800000,
@@ -99,6 +119,11 @@ class Review(unittest.TestCase):
                         f"ESCALATE p{p} [1000,{first})" if first > 1000 else
                         "HOLD replay end" if end <= 1000 else "PASS sampled recovery")
             self.assertEqual(m["decision"]("test", s), expected)
+        for p in range(12):
+            for field in ("earliest", "ends"):
+                offsets = {k: v for k, v in base[field].items() if k != p}
+                self.assertEqual(m["decision"]("test", base | {field: offsets}),
+                                 "HOLD incomplete evidence")
         for index in range(3):
             target = list(base["target"])
             target[index] = "recreated"

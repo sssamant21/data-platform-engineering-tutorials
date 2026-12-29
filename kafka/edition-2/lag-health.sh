@@ -12,7 +12,15 @@ if (( $# != 1 )); then
 fi
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd) || { echo 'UNKNOWN path'; exit 2; }
 # Preserve trailing newlines in command substitution until framing is checked.
-result=$(timeout -k 1s 5s python3 "$here/lag-health.py" "$1"; status=$?; printf .; exit "$status")
+# Bash cannot store NUL bytes. Turn each into a newline before capture so
+# even a hidden byte at the end invalidates the single-line protocol.
+result=$(
+    timeout -k 1s 5s python3 "$here/lag-health.py" "$1" | tr '\000' '\n'
+    statuses=("${PIPESTATUS[@]}")
+    (( statuses[1] == 0 )) || exit 125
+    printf .
+    exit "${statuses[0]}"
+)
 rc=$?
 if (( rc == 124 )); then
     echo 'UNKNOWN timeout'
@@ -37,7 +45,9 @@ case "$rc:$result" in
                 exit "$rc"
             fi
         fi ;;
-    2:UNKNOWN\ ?*|3:BLOCKED\ ?*)
+    2:UNKNOWN\ usage|2:UNKNOWN\ schema|2:UNKNOWN\ case|2:UNKNOWN\ cluster|\
+    2:UNKNOWN\ resource|2:UNKNOWN\ timing|2:UNKNOWN\ deadline|2:UNKNOWN\ stale|\
+    2:UNKNOWN\ partitions|2:UNKNOWN\ offsets|2:UNKNOWN\ input|3:BLOCKED\ action)
         printf '%s\n' "$result"
         exit "$rc" ;;
 esac

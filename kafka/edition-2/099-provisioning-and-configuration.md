@@ -95,6 +95,8 @@ A healthy storage projection cannot establish whether the proposed broker type c
 
 Rehearse a controlled broker disruption in an approved test environment. Confirm that the remaining brokers can serve the workload, that the ISR recovers and that clients catch up within the team's objective. Do not infer these outcomes from the calculator.
 
+**Bind the storage check to the recovery requirement.** At the projected rate, 700 GiB per broker clears the 48-hour estimate of 660 GiB but falls below the 60-hour minimum of 811 GiB. Record which window the owner approved. A longer recovery requirement changes both the storage calculation and the retention review. Hold the request if any selected subnet lacks a usable zone ID.
+
 ## 5. Record the decision · 10 minutes
 
 Write a short recommendation. Include the specific condition that would change your choice.

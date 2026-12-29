@@ -108,6 +108,8 @@ PASS 7 snapshots and 8 additional checks
 
 The extra checks cover a wrong target, unexpected rendered value, hidden live difference, missing or inconsistent generation, unknown readiness, missing Kafka metadata and a pending probe. The script expects normalized synthetic inputs. It does not query controllers, enforce a time budget or authorize a release.
 
+**Test a same-name replacement.** Imagine that the generation and observed generation both read 8 but the topic ID changed since approval. The updated worksheet returns `CHECK TARGET` for a changed topic ID or Kubernetes UID. Obtain a new baseline and verify data continuity before using that resource's status to approve the release.
+
 ## 5. Decide how to recover · 10 minutes
 
 A teammate suggests reverting Git to six partitions. First establish whether Kafka has already expanded the topic. Kafka cannot reduce the partition count in place. A Git revert after expansion can leave the desired and actual counts permanently different.

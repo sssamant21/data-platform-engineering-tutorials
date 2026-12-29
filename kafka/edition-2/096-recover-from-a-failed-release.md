@@ -89,6 +89,8 @@ The Git operations are real. The cluster observations are simulated. A through M
 
 **Challenge.** In a scratch copy, change the start in K from 1,000 to 1,001. Predict the result before running it. The test should raise an assertion because the old expectation still says PASS. Update only K's expected result to `ESCALATE p4 [1000,1001)` and rerun. Explain why even this small gap requires investigation.
 
+**Build a partition-by-partition handoff.** Collect both boundaries under the replay reader's isolation level. For the lab's half-open interval, a start of 1,000 includes the requested position, while an end of 1,000 leaves nothing to read there. A missing boundary on even one partition keeps the result open. The worksheet reports the first unavailable range, so inspect the remaining partitions before estimating total exposure.
+
 ## 5. Hand off or close · 10 minutes
 
 For case I, preserve the original consumer positions. Do not reset offsets just to clear the alert. Identify affected consumers and reconcile the requested interval against an authoritative source. If records are missing, validate a replay in isolation, check duplicate handling and obtain owner approval before writing to a shared sink. Restoring the retention setting cannot recreate deleted segments.
