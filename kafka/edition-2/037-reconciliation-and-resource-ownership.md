@@ -110,7 +110,7 @@ The [inspection script](trace-reconciliation.sh) runs the course workspace check
 3. Find the PodSet entry for the matching Pod name. Compare the Kafka container’s CPU request with the same named container in the current Pod. Inspect all owner references and match UIDs where present.
 4. On the unchanged course deployment, expect **500m** for the Kafka container. The paper example’s 750m change was never applied by this script.
 
-A successful exit means the queries returned usable output. It does not certify convergence. The script requires the expected resource identities, Kafka container requests and matching PodSet and Pod names. It reports owner references for manual verification. Missing or conflicting observations during a rollout require a new capture. The reads occur at different times. Repeat the inspection if UIDs, generations or conditions change during collection.
+A successful exit means the queries returned usable output. It does not certify convergence. The script requires the expected resource identities, Kafka container requests and matching PodSet and Pod names. For this lab, the Pod must have one StrimziPodSet owner reference whose name and UID both match the selected PodSet. A replacement with the same name has a different UID. Matching the kind on one reference and the UID on another would give a false match. Check the other reported ownership links separately. Missing or conflicting observations during a rollout require a new capture. The reads occur at different times. Repeat the inspection if UIDs, generations or conditions change during collection.
 
 ## 5. Choose the correction owner · 10 minutes
 

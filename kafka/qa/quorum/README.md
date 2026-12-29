@@ -28,6 +28,8 @@ The runner verifies the archive against the foundations SHA-512, creates fresh i
 
 ## Strimzi · 037–040
 
+Run `python3 -I kafka/qa/quorum/trace_cases.py` from the repository root with Bash and jq for the offline owner, generation and storage checks. This uses simulated API responses. The archived hosted run below predates the stricter trace checks.
+
 [Disposable run 52400687829](https://github.com/sssamant21/data-platform-engineering-tutorials/actions/runs/52400687829) used the [isolated workflow](https://github.com/sssamant21/data-platform-engineering-tutorials/blob/0cf8b717a6a266d27a6aae35ab81ff8c15483c38/.github/workflows/placement.yml) and [placement.sh](placement.sh). It created a new kind cluster on a hosted Linux runner, deployed the course operator and dual-role pool, ran the events helper, tested the changes and deleted the cluster. The script requires a fresh hosted runner because it creates and changes disposable resources. Do not run against a shared environment.
 
 | Chapter | What passed | What remains |

@@ -96,7 +96,7 @@ Compare the output with [kraft-lab.yaml](kraft-lab.yaml). The `dual` pool uses J
 | `volume.uid` and `volume.policy` | Volume object identity and current reclaim policy |
 | `volume.driver` and `volume.nodeAffinity` | CSI driver and placement restrictions when present. A null CSI driver can indicate another volume type. |
 
-The helper matches the claim to the Kafka container mount and repeats the Pod, PVC and PV identity checks, including the reclaim policy, to catch changes during collection. The queries are separate observations. Before acting, recheck the PV and backend mapping. The helper omits the provider volume handle and cannot verify attachment, backups or disk contents. Keep the output private.
+For this class-backed lab, the helper requires a reported PVC capacity and matching nonempty storage class names on the claim and volume. Other deployments may intentionally use classless volumes. The helper matches the claim to the Kafka container mount and repeats the Pod, PVC and PV identity checks, including the reclaim policy, to catch changes during collection. The queries are separate observations. Before acting, recheck the PV and backend mapping. The helper omits the provider volume handle and cannot verify attachment, backups or disk contents. Keep the output private.
 
 ## 5. Write a storage handoff · 10 minutes
 

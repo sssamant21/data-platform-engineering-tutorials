@@ -50,7 +50,10 @@ date -u
      ($pool.cpuRequest|present|not) or
      ($k.clusterId and $pool.clusterId and $k.clusterId!=$pool.clusterId) or
      ($set.spec.pods|length)!=1 or $set.spec.pods[0].metadata.name!=$pod.metadata.name
-  then error("Verify resource identity, desired Pod and CPU evidence") else
+  then error("Verify resource identity, desired Pod and CPU evidence")
+  elif ([$pod.metadata.ownerReferences[]? | select(.kind=="StrimziPodSet")] |
+        length!=1 or .[0].name!=$set.metadata.name or .[0].uid!=$set.metadata.uid)
+  then error("Verify the Pod owner against the current StrimziPodSet name and UID") else
     {kafka:$k,pool:$pool,
      podSet:($set | {name:.metadata.name,uid:.metadata.uid,owners:owners,
        desired:[.spec.pods[] | {name:.metadata.name,containers:containers}]}),
