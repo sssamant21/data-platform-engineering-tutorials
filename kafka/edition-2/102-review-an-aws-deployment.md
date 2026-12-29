@@ -91,6 +91,10 @@ PASS 11 decisions and 2 subtotals
 
 The script checks the supplied facts and assumptions. Two additional tests remove broker 2 from the pre-failure ISR or withhold ISR evidence. Both block review. The other eleven partitions are assumed healthy. A replay retest is required regardless of CPU because dashboard freshness and replay completion are separate requirements. It cannot verify real IAM policies, Replicator health, client writes or the evidence behind the retest flag. A clean result advances the proposal to human review.
 
+The example assumes the offset mapping is verified. Set `mapping_verified=None` in the revised review to see why the recovery decision stays open even with sufficient storage and a successful replay benchmark.
+
+**Keep the two clocks separate.** Recovery at 10:13 is within the 15-minute RTO. Coverage through 09:58:45 on partition 4 leaves 75 seconds of exposure, exceeding the RPO by 15 seconds. That gap measures uncertainty. Use accepted event IDs to determine actual loss. A lower storage quote or a healthy replica count cannot close this finding.
+
 ## 5. Defend the decision · 10 minutes
 
 ### Worked review

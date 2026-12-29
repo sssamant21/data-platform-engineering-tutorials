@@ -105,6 +105,8 @@ The 24 additional checks enumerate subsets of each sample's approved capabilitie
 
 **Challenge.** In a scratch copy, change G's `receive:returns` to `receive:orders`. The old assertion should fail because G now returns `PASS sample`. Update G's expected result and rerun. Explain why replacing the resource label fixes this synthetic case while a real environment still requires positive and negative probes.
 
+**Check credential renewal separately.** Record the expected workload subject and principal before login. Allow for federation changes to propagate, then test a fresh connection and a renewal cycle using the intended identity. Repeat both an allowed receive and an explicitly denied send against an isolated test hub. A timeout leaves the denial unverified. Keep tokens out of the evidence.
+
 ## 5. Write the handoff · 10 minutes
 
 The operator confirms successful TLS and token authentication to the intended Event Hubs namespace. The dashboard uses the correct identity. The only receiver assignment is scoped to `returns`, and the service denies reads on `orders`.

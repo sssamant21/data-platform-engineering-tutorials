@@ -25,6 +25,7 @@ class Review:
     elapsed: int = 780
     replay_retested: bool = False
     isr: frozenset[int] | None = frozenset({0, 1, 2})
+    mapping_verified: bool | None = True  # Assumed for the two worked scenarios
 
 
 def review(plan):
@@ -35,7 +36,9 @@ def review(plan):
     _, minimum, margin = storage["size"](2560, 60, plan.volume_gib)
     snapshot = spend["DURING"]
     _, _, _, broker, cpu = spend["summarize"](snapshot)
-    drill = recovery["assess"](recovery["sample"](plan.exposure, plan.elapsed))
+    drill = recovery["assess"](replace(
+        recovery["sample"](plan.exposure, plan.elapsed), mapping_verified=plan.mapping_verified
+    ))
     monthly = 2 * spend["subtotal"](3, Decimal("0.20"), plan.billed_gb)
     holds = []
     if threshold != "THRESHOLD_MET":

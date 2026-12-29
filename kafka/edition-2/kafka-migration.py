@@ -50,11 +50,12 @@ class Evidence:
     describe: str = "pass"
     retention_workflow: str = "pass"
     effects: tuple[Event, ...] = INTERLEAVED
+    idle_reconnect: str = "pass"  # Synthetic outcome, independent of the initial send
 
 
 def decision(e):
     findings = []
-    for field in ("producer", "consumer", "describe", "retention_workflow"):
+    for field in ("producer", "consumer", "describe", "retention_workflow", "idle_reconnect"):
         status = getattr(e, field)
         if status != "pass":
             findings.append(field + "=" + (status if status in ("fail", "pending") else "unknown"))

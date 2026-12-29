@@ -24,6 +24,7 @@ java -cp "$dir/kafka_2.13-4.1.2/libs/*" kafka/qa/cloud/Login.java kafka/edition-
 
 ## Evidence boundaries
 
+- The default run combines migration and replication. For independent runs, invoke the same command twice with `--phase migration` and then `--phase replication`. Each phase creates fresh clusters. The first covers paths, broker loss, migration and fallback. The second covers the MirrorMaker 2 checkpoint and source stop.
 - The recovery harness starts a single-node source and three-node target on loopback. Earlier chapter numbers in the output identify shared MirrorMaker 2 setup and checkpoint assertions. The source is stopped after synchronization. The experiment uses a prefixed topic, one-way replication and an idle group. It does not measure regional RPO or RTO or prove failback.
 - The outage test stops one combined node. Real ISR observations feed the AWS and Google Cloud worksheets with other inputs controlled. The TCP matrix uses three logical origins on one host. One probe targets an intentionally closed port. Impact is calculated from actual leaders. The three independent consumer groups read after recovery.
 - The migration harness copies a bounded set of records between Kafka clusters. It compares per-key order and content. The duplicate is injected into the comparison. Fallback seeds different durable source and SQLite prefixes and retries the reconciled interval. Writer fencing is assumed in this single-writer exercise.

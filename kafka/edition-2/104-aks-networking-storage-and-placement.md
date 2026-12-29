@@ -102,6 +102,8 @@ The lab checks eight possible subsets each for capacity, scheduling and volume t
 
 The optional `reachable` zone set limits the shortlist to independently verified paths. An empty set holds the listener check. Unknown path evidence yields UNKNOWN. The code evaluates synthetic conditions in sequence. CANDIDATE indicates that the supplied checks passed. Actual pod placement, CSI attachment, Kafka readiness and client delivery each require independent observations.
 
+**Separate scheduling from service recovery.** Capacity in B can resolve the scheduling constraint while the original disk is still attached elsewhere. Record the volume identity and verify safe detachment before reattachment. After the replacement starts, test each advertised endpoint from the intended workload. A successful bootstrap connection can coexist with a failed leader path.
+
 ## 5. Write the recovery handoff · 10 minutes
 
 Submit a short decision with the immediate action, the owner and the evidence required before resuming maintenance.

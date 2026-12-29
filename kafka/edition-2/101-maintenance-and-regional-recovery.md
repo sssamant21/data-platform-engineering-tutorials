@@ -103,6 +103,8 @@ The nine boundary checks pair 59, 60 and 61 seconds of exposure with 899, 900 an
 
 **Challenge.** In a scratch copy change case J from `sample(75)` to `sample(60)`. The previous expectation should fail. Change its expected result to `PASS sample` and rerun. Explain why the incident still needs an audit of the final minute.
 
+**Recheck a recreated topic.** A topic name can survive deletion and recreation while its offset history changes. AWS documents different handling for legacy and enhanced offset synchronization. Record both topic identities and confirm that the translated group position belongs to the current logs. In the worksheet, set `mapping_verified` to `None` when evidence is missing. Even an on-time recovery then returns `HOLD offset mapping`.
+
 ## 5. Plan the return and write the handoff · 10 minutes
 
 **Failback** returns service to the original Region after it has recovered. Treat it as another controlled migration. A healthy primary cluster may be missing every order accepted since the switch.

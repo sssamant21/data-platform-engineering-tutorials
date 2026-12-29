@@ -47,7 +47,7 @@ For the orders workload, record the following checks before selecting a platform
 | No Kafka on-call rotation | The current team cannot cover the proposed self-operated Kafka deployment | A staffed ownership plan or a design with provider-operated infrastructure |
 | Regional recovery | The prior drill set a 60-second RPO and 15-minute RTO | Azure-specific replication and recovery evidence, including downstream reconciliation |
 
-The two quota comparisons eliminate obvious mismatches. Standard fixes the partition count when the event hub is created. An existing six-partition hub cannot expand in place to twelve. Provision a separate target and verify ordering, routing and replay boundaries before considering cutover. They cannot predict sustained performance. In particular, twelve partitions do not grant twelve throughput units. Other event hubs in the namespace may compete for the same capacity. Record the tier, Region and date when checking Microsoft's current limits.
+The two quota comparisons eliminate obvious mismatches. Standard fixes the partition count when the event hub is created. An existing six-partition hub cannot expand in place to twelve. Provision a separate target and verify ordering, routing and replay boundaries before considering cutover. Quota comparisons cannot predict sustained performance. In particular, twelve partitions do not grant twelve throughput units. Other event hubs in the namespace may compete for the same capacity. Record the tier, Region and date when checking Microsoft's current limits.
 
 **Practice question.** An engineer demonstrates one successful produce and fetch. Which tasks remain unproven? Start with group rebalancing, offset recovery, duplicate handling, administration operations and whether the oldest required order can be replayed before the recovery deadline.
 
@@ -89,6 +89,8 @@ PASS 10 scenarios and 6 invalid inputs
 **EVALUATE** means the candidate remains eligible for further work. The partition test assumes a new event hub. It does not verify the layout of an existing one. The script does not test Azure, measure capacity, compare costs or certify a migration. It reports the first applicable Event Hubs constraint. Record all constraints in the written review.
 
 **Challenge.** In a scratch copy, change H from 33 partitions to 32. The original expectation should fail. Change H's expected Event Hubs result to `EVALUATE` and rerun. Explain why this change clears the quota check while the original workload still needs a throughput test.
+
+**Test an existing destination.** In the worksheet, `existing_partitions=None` represents a new hub. For an existing Standard hub, supply its verified count. With twelve required partitions and six existing partitions, a successful client trial still yields `HOLD fixed partitions`. If inventory is unavailable, pause the review until you can distinguish a new destination from an existing one.
 
 ## 5. Defend the recommendation · 10 minutes
 

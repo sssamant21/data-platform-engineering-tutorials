@@ -19,6 +19,7 @@ class Drill:
     target_ready: bool = True
     group_verified: bool = True
     sink: tuple = EXPECTED
+    mapping_verified: bool | None = True  # Synthetic baseline after identity checks
 
 
 def assess(d):
@@ -26,6 +27,8 @@ def assess(d):
         return "HOLD writer control"
     if d.target_ready is not True or d.group_verified is not True:
         return "HOLD target or group"
+    if d.mapping_verified is not True:
+        return "HOLD offset mapping"
     if (not isinstance(d.through, dict) or any(type(p) is not int for p in d.through)
             or set(d.through) != PARTITIONS):
         return "UNKNOWN coverage"
