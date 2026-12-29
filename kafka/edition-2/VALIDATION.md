@@ -10,7 +10,7 @@ The entries below describe the revisions tested at the time of each review.
 
 ## Runtime checks for 091–100 · December 28, 2026
 
-See [reproduction steps](../qa/automation/README.md) and [recorded observations](../qa/automation/results.txt). The ten offline tests now run in curriculum QA. The hosted and local experiments are separate runs.
+See [reproduction steps](https://github.com/sssamant21/data-platform-engineering-tutorials/blob/6f8afe63f6bcd114acba250c987b282d3f79a2c5/kafka/qa/automation/README.md) and [recorded observations](https://github.com/sssamant21/data-platform-engineering-tutorials/blob/6f8afe63f6bcd114acba250c987b282d3f79a2c5/kafka/qa/automation/results.txt). The ten offline tests now run in curriculum QA. The hosted and local experiments are separate runs.
 
 - **091–092.** Four scheduled samples on Kafka 4.1.2 returned OK, REVIEW, REVIEW and OK at maximum gaps of 20, 190, 100 and 99. A restricted observer matched the CLI. Group positions stayed unchanged during each check. An ungranted group and unavailable endpoint both failed.
 - **093.** The [hosted Terraform run](https://github.com/sssamant21/data-platform-engineering-tutorials/actions/runs/52425653733) blocked a competing plan, retained identity through an address move and flagged two replacement orders and competing ownership. This used a real local provider with a file stand-in for EBS.
