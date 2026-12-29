@@ -50,6 +50,8 @@ Trace the existing claim before proposing a repair. Follow the broker pod's volu
 
 A zonal **locally redundant storage (LRS)** disk in B cannot attach directly to a node in C. **Zone-redundant storage (ZRS)** replicates disk data across zones in supported regions. For a ZRS design, verify the PV topology, driver support and previous attachment state before counting a different zone as usable. Inspect the actual disk even if a built-in AKS storage class normally selects ZRS. Existing volumes and custom classes can differ.
 
+**Check the disk actually bound to the claim.** The incident deliberately uses zonal LRS. Microsoft documents ZRS for built-in AKS disk classes on zonally deployed clusters starting with Kubernetes 1.29, with an LRS exception for `managed-csi-premium-v2`. Check the installed class, region, disk resource and PV topology. A newer default does not change the evidence for an existing disk.
+
 For new claims, a compatible StorageClass with `volumeBindingMode: WaitForFirstConsumer` lets provisioning account for where the first consuming pod can run. It cannot relocate a previously bound zonal disk.
 
 Strimzi rack awareness can use `topology.kubernetes.io/zone` to expose failure domains to Kafka. Kubernetes topology spread rules influence where pods run. Kafka replica assignments determine which brokers store a partition. Check both after deployment. With exactly three brokers and replication factor three, moving broker 1 into zone A puts two replicas of every partition in A. Losing A next would leave at most one surviving replica per partition. Inspect the KRaft controller quorum separately before further disruption.

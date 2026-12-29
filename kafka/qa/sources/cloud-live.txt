@@ -1,0 +1,23 @@
+December 29, 2026 | Kafka 4.1.2 | JDK 21 | Python 3.12 | confluent-kafka 2.12.2
+First startup attempts failed with temporary storage exhausted. Both isolated reruns exited 0 after cleanup.
+Local JVMs used JAVA_TOOL_OPTIONS=-XX:TieredStopAtLevel=1.
+Registered east 1 brokers 1 voters
+Registered west 3 brokers 3 voters
+110 TCP matrix with controlled endpoint substitution {'A': [1, 4, 7, 10], 'B': [], 'C': []}
+110 TCP matrix with controlled endpoint substitution {'A': [], 'B': [], 'C': []}
+102/109 measured ISR [0, 2] AWS holds ['replicas'] managed Cloud platform | HOLD
+102/109 measured ISR [0, 2] AWS holds ['replicas'] strimzi Kafka platform | HOLD
+102/109 measured ISR [0, 1, 2] AWS holds [] managed Cloud platform | UNKNOWN
+102/109 measured ISR [0, 1, 2] AWS holds [] strimzi Kafka platform | UNKNOWN
+104/110 full ISR restored, three independent groups each read 12 outage writes
+103/106 12 partitions, two active keys, six matched events, duplicate held
+108 REVIEW restored=2 new_effects=1 SQLite retry inserted zero additional effects
+075 heartbeat, retained [40,46), six keyed copies, two checkpoints 104 -> 44, idle commits 44 and 45
+101 source stopped, target group resumed at 44, read e4 and e5 and committed 46
+Five brokers registered
+105 TLS/SCRAM generation 1 allowed read and explicit write denial
+105 TLS/SCRAM generation 2 allowed read and explicit write denial
+107/108 replay at 250 during second batch, live and replay verified IDs 0 through 1999
+105 Kafka JAAS module completed two fixture logins and removed both tokens on logout
+106 Kafka 4.1.2 producer and consumer parsed both 180000 ms values
+107 synthetic series floor 4 TU, requested floor 6 TU, missing, duplicate, null, shifted and split data rejected

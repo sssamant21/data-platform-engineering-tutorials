@@ -248,7 +248,7 @@
 "109","1","https://docs.cloud.google.com/kubernetes-engine/docs/concepts/cluster-upgrades","","Web page","Standard cluster upgrades  |  Google Kubernetes Engine (GKE)  |  Google Cloud Documentation"
 "109 112","2","https://docs.cloud.google.com/managed-service-for-apache-kafka/docs/overview","","Web page","Managed Service for Apache Kafka overview  |  Google Cloud Documentation"
 "109 112 114","3","https://docs.cloud.google.com/managed-service-for-apache-kafka/docs/brokers","","Web page","Overview of brokers in Managed Service for Apache Kafka  |  Google Cloud Documentation"
-"109 113","2","https://docs.cloud.google.com/managed-service-for-apache-kafka/docs/update-cluster","","Web page","Update a Google Cloud Managed Service for Apache Kafka cluster  |  Google Cloud Documentation"
+"109 110 113","3","https://docs.cloud.google.com/managed-service-for-apache-kafka/docs/update-cluster","","Web page","Update a Google Cloud Managed Service for Apache Kafka cluster  |  Google Cloud Documentation"
 "110","1","https://docs.cloud.google.com/kubernetes-engine/docs/concepts/regional-clusters","","Web page","Regional clusters  |  Google Kubernetes Engine (GKE)  |  Google Cloud Documentation"
 "110","1","https://docs.cloud.google.com/kubernetes-engine/docs/concepts/persistent-volumes","","Web page","GKE persistent volumes and provisioning  |  Google Kubernetes Engine (GKE)  |  Google Cloud Documentation"
 "110 112","2","https://docs.cloud.google.com/managed-service-for-apache-kafka/docs/networking-kafka","","Web page","Configure networking for Managed Service for Apache Kafka  |  Google Cloud Documentation"
@@ -311,3 +311,4 @@
 "106","1","https://learn.microsoft.com/en-us/azure/templates/microsoft.eventhub/namespaces/eventhubs","","Web page","Microsoft Learn — Event hub retention properties"
 "084","1","https://www.sqlite.org/autoinc.html","","Web page","SQLite Autoincrement"
 "100","1","https://docs.aws.amazon.com/AmazonCloudWatch/latest/APIReference/API_MetricDataResult.html","","Web page","MetricDataResult - Amazon CloudWatch"
+"107","1","https://learn.microsoft.com/en-us/rest/api/monitor/metrics/list?view=rest-monitor-2023-10-01","","Web page","Metrics - List - Azure Monitor REST API"

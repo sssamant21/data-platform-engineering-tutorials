@@ -8,6 +8,15 @@ HEALTHY = dict.fromkeys(PATHS, "ok")
 INCIDENT = HEALTHY | {("A", 1): "tcp"}
 
 
+def endpoint_ips(vcpus, existing_brokers=0):
+    """Managed Kafka only. Estimate usable endpoint IPs per connected subnet."""
+    if type(vcpus) is not int or vcpus < 3:
+        raise ValueError("Use at least three whole vCPUs for this exercise")
+    if type(existing_brokers) is not int or existing_brokers < 0:
+        raise ValueError("Use a nonnegative observed broker count")
+    return 1 + max(3, (vcpus + 14) // 15, existing_brokers)
+
+
 def impact(paths, leaders):
     """Assume leader fetches and each client examines all partitions."""
     if (not isinstance(paths, dict) or set(paths) != set(PATHS) or

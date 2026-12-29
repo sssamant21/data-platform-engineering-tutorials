@@ -2,6 +2,7 @@
 
 from pathlib import Path
 import runpy
+import math
 
 lab = runpy.run_path(
     str(Path(__file__).resolve().parents[2] / "edition-2/azure-capacity.py")
@@ -11,22 +12,32 @@ minute = "2026-12-01T10:00:00Z"
 
 
 def floor(rows):
+    if not isinstance(rows, list):
+        return None
     totals = {}
     for row in rows:
-        name = row["name"]["value"]
-        if name not in names or name in totals or len(row["timeseries"]) != 1:
+        if not isinstance(row, dict) or not isinstance(row.get("name"), dict):
             return None
-        series = row["timeseries"][0]
-        if series["metadatavalues"] or len(series["data"]) != 1:
+        name = row["name"].get("value")
+        series = row.get("timeseries")
+        if (name not in names or name in totals or not isinstance(series, list)
+                or len(series) != 1 or not isinstance(series[0], dict)):
             return None
-        point = series["data"][0]
-        if (
-            point.get("timeStamp") != minute
-            or type(point.get("total")) is not int
-            or point["total"] < 0
-        ):
+        data = series[0].get("data")
+        if (series[0].get("metadatavalues") != [] or not isinstance(data, list)
+                or len(data) != 1 or not isinstance(data[0], dict)):
             return None
-        totals[name] = point["total"]
+        point = data[0]
+        total = point.get("total")
+        if point.get("timeStamp") != minute:
+            return None
+        if type(total) is float:
+            if not math.isfinite(total) or not total.is_integer() or abs(total) >= 2**53:
+                return None
+            total = int(total)
+        if type(total) is not int or total < 0:
+            return None
+        totals[name] = total
     if set(totals) != set(names):
         return None
     return max(lab["minimum"]([totals[n] for n in names]))
@@ -48,7 +59,13 @@ if __name__ == "__main__":
     rows = [series(n, v) for n, v in zip(names, lab["OBSERVED"], strict=True)]
     if floor(rows[::-1]) != 4 or max(lab["minimum"](lab["REQUESTED"])) != 6:
         raise RuntimeError("capacity")
+    if floor([series(n, float(v)) for n, v in zip(names, lab["REQUESTED"], strict=True)]) != 6:
+        raise RuntimeError("integral doubles")
     for replacement in (
+        [{}], [None], [dict(rows[0], timeseries=[{}])],
+        [series(names[0], True)], [series(names[0], 1.25)],
+        [series(names[0], float("nan"))], [series(names[0], float("inf"))],
+        [series(names[0], float(2**53))],
         [],
         [rows[1]],
         [series(names[0], None)],

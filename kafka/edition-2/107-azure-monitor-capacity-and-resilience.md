@@ -77,6 +77,8 @@ The cost exercise uses **fictional rates** of USD 0.04 per TU-hour and USD 0.025
 | Six for 60 billing hours, four for 660 | 3,000 | $120.00 | $116.64 | $236.64 |
 | Six throughout | 4,320 | $172.80 | $116.64 | $289.44 |
 
+The worksheet uses the published Standard maximum of 40 TUs per namespace. A calculated floor above 40 is a signal to revisit workload demand, partitioning across namespaces or tier selection. Do not round it down to 40. The cost model rejects an hourly schedule outside 1–40. Confirm the actual namespace quota and auto-inflate ceiling separately.
+
 The worksheet requires one observation per billing hour in the 720-hour fixture. Missing or invalid readings raise an error. The middle option adds $4.80 only if capacity actually returns to four for the remaining hours. Event Hubs auto-inflate can raise TUs up to its configured maximum. It does not automatically reduce them after traffic falls. Assign a capacity owner to review the measured load before reducing units. Recheck storage allowance as well.
 
 **Retention check.** At 1.5 MB/s, 60 hours represents 324 GB of incoming payload. Four TUs give 336 GB of included retention storage at 84 GB per TU. That leaves just 12 GB under this simplified estimate. If tooling rounds retention up to three days, the same rate yields 388.8 GB in 72 hours, exceeding the four-unit allowance by 52.8 GB. Verify actual retained volume across the namespace, retention settings and potential overage charges. Microsoft bills ingress in 64 KB units. A 96 KB event consumes two billable units. Keep this billing count separate from the observed message rate. The exercise assumes one billable unit per event.
@@ -107,12 +109,13 @@ Event Hubs regional promotion or failover requires operator action for the featu
 
 **Exit exercise.** Submit the limiting metric, a costed experiment and one recovery blocker. Explain why the observed four-TU workload can still miss its deadline and why a successful metadata failover cannot establish replay readiness.
 
-**Lab observation.** The synthetic metric adapter calculated four TUs from observed totals and six from requested demand. Missing, duplicate, null, shifted and entity-specific inputs invalidated the namespace comparison. In a separate Kafka test, a replay reader had consumed 250 records when the next batch arrived. Both readers verified all 2,000 IDs. This test did not measure Azure throughput.
+**Lab observation.** The Azure Monitor API represents totals as doubles. For these count and byte metrics, the adapter accepts a whole-valued reading such as `108000.0` and rejects a fractional or nonfinite count. Match the namespace, aggregation, units and one-minute interval before calculating capacity. The synthetic metric adapter calculated four TUs from observed totals and six from requested demand. Missing, duplicate, null, shifted and entity-specific inputs invalidated the namespace comparison. In a separate Kafka test, a replay reader had consumed 250 records when the next batch arrived. Both readers verified all 2,000 IDs. This test did not measure Azure throughput.
 
 ### Primary references
 
 - [Microsoft Learn — Azure Monitor metrics for Event Hubs namespaces](https://learn.microsoft.com/en-us/azure/azure-monitor/reference/supported-metrics/microsoft-eventhub-namespaces-metrics)
 - [Microsoft Learn — Event Hubs quotas and limits](https://learn.microsoft.com/en-us/azure/event-hubs/event-hubs-quotas) · [Auto-inflate behavior](https://learn.microsoft.com/en-us/azure/event-hubs/event-hubs-auto-inflate)
+- [Microsoft Learn — Azure Monitor metric values and timestamps](https://learn.microsoft.com/en-us/rest/api/monitor/metrics/list?view=rest-monitor-2023-10-01)
 - [Microsoft Azure — Event Hubs billing and pricing](https://azure.microsoft.com/en-us/pricing/details/event-hubs/)
 - [Microsoft Learn — Event Hubs zone and regional reliability](https://learn.microsoft.com/en-us/azure/reliability/reliability-event-hubs)
 - [Microsoft Learn — Monitor AKS](https://learn.microsoft.com/en-us/azure/aks/monitor-aks) · [Strimzi — Kafka monitoring and consumer lag](https://strimzi.io/docs/operators/latest/deploying.html)

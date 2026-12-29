@@ -25,6 +25,11 @@ class Evidence:
 
 
 def review(e):
+    # An observed forbidden success remains urgent even if another check failed.
+    if e.forbidden_probe_denied is False:
+        return "HOLD forbidden operation succeeded"
+    if type(e.platform) is not str or type(e.workload) is not str:
+        return "UNKNOWN policy"
     policy = POLICY.get((e.platform, e.workload))
     if policy is None:
         return "UNKNOWN policy"
@@ -36,8 +41,6 @@ def review(e):
             return "CHECK " + stage
     if e.principal != identity:
         return "CHECK principal"
-    if e.forbidden_probe_denied is False:
-        return "HOLD forbidden operation succeeded"
     if not isinstance(e.grants, frozenset):
         return "UNKNOWN grants"
     if required - e.grants:
