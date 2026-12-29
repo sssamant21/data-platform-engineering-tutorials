@@ -18,6 +18,8 @@ python3 -m unittest -v test_orders_audit
 
 Read `test_equal_total_gap`. The audit rejects the missing second event even though the raw sum matches. In `test_rollback`, an injected failure between recording an ID and updating the dashboard leaves neither change committed.
 
+In `test_interrupted_file_replay`, the reader stops after committing the first effect. Reopening the SQLite file shows one order worth 2,599 cents. Replaying all three events counts one repeat and ends at 6,000 cents. This tests a local file restart. A live group still needs a crash test between sink success and offset commit.
+
 ## 2. Connect the empty outbox · 15 minutes
 
 For the live path use only the isolated Chapter 116 lab. Start with an empty source and topic, a new slot name, fresh Connect offsets and no other writers. Use a lab host inside the cluster network with access to the files, PostgreSQL service, Kafka advertised listeners and a private authenticated Connect endpoint. Reuse the Chapter 116 Bash session, including `db`, `evidence` and `set -euo pipefail`. Run the Python client in a reviewed environment with `confluent-kafka` installed. Record the client, worker and Debezium plugin versions.
@@ -95,7 +97,7 @@ With three clean deliveries, expect the following results.
 | Restart with same ledger | 3 | 3 | 3 | 6000 |
 | Independent rebuild | 3 | 0 | 3 | 6000 |
 
-Keep the bounds log with the capture. The file audit checks event identities and payloads. Only the live capture checks offset continuity and headers. Reject extra fields in a saved delivery and require partition and offset together when supplied.
+Keep the bounds log with the capture. The file audit checks event identities and payloads. Use one format per file. Synthetic input can omit positions throughout. For a positioned capture, the file audit expects each partition to start at zero and advance by one in file order. A repeated event at a new offset is valid evidence of redelivery. Reusing an offset or skipping one invalidates the capture. Only the live reader checks headers and compares the observed ranges with broker watermarks. The file alone cannot rule out a missing tail.
 
 The exercise limits the combined total to a signed 64-bit integer. Reject larger cohorts before writes because SQLite can promote an overflowing sum to floating point. Each event updates the SQLite ID ledger and running total in one transaction. Exact repeats have no second effect. Investigate every unexpected repeat even if the ledger reconciles. A changed amount under an existing ID blocks the run. Earlier valid events may already be committed. Retain the failed sample and isolate its dashboard.
 

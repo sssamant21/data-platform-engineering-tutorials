@@ -98,6 +98,8 @@ The one-hour clock includes setup and reconciliation. Reserving five minutes for
 
 The calculator checks the example contract, owner fields and selected arithmetic constraints. It never sends records. A small development run can test correctness, but record its actual scale and leave the full performance objective pending.
 
+**Ordering decision.** This fixture permits one acceptance per order. A repeated event ID with the same payload can be ignored after its effect commits. A second event ID for that order violates the fixture. If updates are introduced, define a per-order sequence and a gap policy at the source before changing the sink. Partition order cannot repair an out-of-order relay.
+
 ## 5. Hand the design to the build team · 10 minutes
 
 Submit your brief, the decision table and one example of a requirement you would refuse to mark complete without more evidence. Keep a record with the requirement, owner, expected value, observed value, environment, UTC interval, revision, evidence location and status.

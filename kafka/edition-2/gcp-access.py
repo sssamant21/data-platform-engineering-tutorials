@@ -29,8 +29,9 @@ class Sample:
 
 
 def access(rules, operation):
-    if (type(rules.covered) is not bool
-            or type(rules.allow) is not frozenset or type(rules.deny) is not frozenset):
+    if (not isinstance(rules, Rules) or type(rules.covered) is not bool
+            or type(rules.allow) is not frozenset or type(rules.deny) is not frozenset
+            or not (rules.allow | rules.deny) <= {"Describe", "Read", "Write"}):
         return "UNKNOWN"
     if rules.covered is False:
         return "DEFAULT ALLOW" if not (rules.allow or rules.deny) else "UNKNOWN"

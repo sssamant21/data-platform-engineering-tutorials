@@ -44,6 +44,8 @@ Each cell shows the minute before replay followed by a minute during replay. Out
 
 Orders output rises from 360 ÷ 60 = 6 MiB/s to 840 ÷ 60 = 14 MiB/s. Broker 1 accounts for the entire 8 MiB/s increase. The cluster used 192 of 360 available core-seconds during replay, or 53.3%. That average hides broker 1's 90% reading.
 
+Check the measurement before acting. A missing broker 1 series would leave 84 core-seconds over 240 observed core-seconds, or 35%. That describes only brokers 0 and 2. Mark cluster utilization unknown and investigate the missing series. Never count missing samples as zero.
+
 The dashboard's oldest unprocessed order ages from 12 to 67 seconds against the team's 30-second objective. Producer traffic stays steady. The replay group is reading older records from partitions led by broker 1. Replication remains healthy.
 
 **Working hypothesis.** Replay traffic competes with live reads on broker 1. Test it by comparing partition leadership, per-client fetch rates, request latency and sink processing time. Check other topics before attributing all broker CPU to orders.

@@ -26,6 +26,7 @@ Reuse the historical version pair from [Chapter 064](064-version-upgrades-and-fe
 In a scratch copy of [orders-lab.yaml](orders-lab.yaml), change only the Kafka resource's `spec.kafka.version` for the first rollout. Keep `metadataVersion` explicitly pinned. Review the diff before any lab change. Use Strimzi's supported procedure and let the operator manage restarts. The following commands inspect the running lab using a verified lab context and the Chapter 116 broker client.
 
 ```bash
+set -euo pipefail
 k=(kubectl --context "${LAB_CONTEXT:?}" -n orders-lab)
 "${k[@]}" get kafka orders -o yaml
 "${k[@]}" get pods -l strimzi.io/pool-name=dual -o wide
@@ -35,12 +36,11 @@ server=orders-kafka-bootstrap:9092
 "${cli[@]}" /opt/kafka/bin/kafka-features.sh --bootstrap-server "$server" describe
 "${cli[@]}" /opt/kafka/bin/kafka-metadata-quorum.sh --bootstrap-server "$server" describe --status
 "${cli[@]}" /opt/kafka/bin/kafka-metadata-quorum.sh --bootstrap-server "$server" describe --replication
-set -o pipefail
 "${cli[@]}" /opt/kafka/bin/kafka-topics.sh --bootstrap-server "$server" \
   --describe --topic 'orders[.]accepted' | python3 orders-replicas.py
 ```
 
-Capture results before and after the roll. Select a Ready Pod if the first one is restarting. Inspect actual image IDs on all three Pods using Chapter 116. Compare the finalized metadata level with the manifest. A quorum leader alone cannot establish that all voters are caught up. Check follower progress with the quorum tool's `describe --replication` output.
+Run the checks as a Bash script. A failed inspection stops the script. Treat the stage as unverified until the missing evidence is collected. Capture results before and after the roll. Select a Ready Pod if the first one is restarting. Inspect actual image IDs on all three Pods using Chapter 116. Compare the finalized metadata level with the manifest. A quorum leader alone cannot establish that all voters are caught up. Check follower progress with the quorum tool's `describe --replication` output.
 
 **Stop condition.** If replicas fail to rejoin, the controller quorum is unstable or orders disappear, halt further planned changes and investigate operator conditions. Before finalization, confirm the documented downgrade path for the actual feature levels and software. After finalization, an older image may be unable to read the metadata. Keep a tested forward repair or isolated restore available. A Git revert alone cannot undo an on-disk format change.
 

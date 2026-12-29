@@ -72,6 +72,8 @@ Expect twelve distinct partition IDs from 0 through 11, each with a leader and t
 
 Run `python3 -m unittest test_orders_replicas` to try the [offline cases](test_orders_replicas.py). The parser follows the [Kafka 4.1.2 topic report format](https://github.com/apache/kafka/blob/4.1.2/tools/src/main/java/org/apache/kafka/tools/TopicCommand.java).
 
+Save the topic ID and map each replica ID to its Pod, node and failure domain. Compare the mapping with the rack label configuration, if enabled. A replacement topic can have the same name and a full ISR with none of the original records. Stop a continuity drill on an unexpected topic ID change and reconcile the source before proceeding.
+
 Separately verify `min.insync.replicas=2`, `cleanup.policy=delete`, `retention.ms=216000000` and `retention.bytes=-1`. The latter removes the topic's per-partition byte limit. Monitor free disk independently. Verify producer acknowledgments when configuring CDC in Chapter 117.
 
 ## 4. Test atomic acceptance · 15 minutes

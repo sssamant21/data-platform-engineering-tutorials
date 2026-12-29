@@ -91,6 +91,8 @@ Trace one delayed ID through the outbox, Kafka partition and offset, sink transa
 
 Lag is measured in offsets. It cannot tell you the age of a particular order. See [Chapter 057](057-client-lag-and-event-freshness.md). Confirm the cause before changing capacity. In the exercise, remove the artificial delay, let the backlog drain and reconcile IDs and USD cents using Chapter 117. Resetting offsets to the end would skip the very records under investigation.
 
+If capture stalls, compare the slot’s `restart_lsn`, `confirmed_flush_lsn` and `wal_status` with the connector position. Acknowledged WAL progress cannot prove a visible order. If `wal_status` is `lost`, stop treating this as a slow reader. Preserve the last reconciled boundary and involve the database owner to plan a new snapshot or another verified recovery path. Check for gaps and duplicates before resuming.
+
 ## 5. Write the incident handoff · 10 minutes
 
 Record the run ID, revision, actual rate and serialized size, affected partition, detection time, mitigation, drain time, p95, worst sampled age and gaps in monitoring. For live runs, continue observing through drain, include pre-existing pending orders in the operational freshness monitor and retain evidence of any missed samples. The simulator starts empty and reconstructs every tick from complete synthetic timestamps.
