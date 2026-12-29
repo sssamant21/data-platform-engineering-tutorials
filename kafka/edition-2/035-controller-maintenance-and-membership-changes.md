@@ -47,7 +47,7 @@ The patch keeps the same node ID, directory ID, storage and cluster identity. Al
 | Start | Restore the original mount and configuration. Start 103 using the same identity. | The cluster reports the expected voter and directory ID. Fetches resume. |
 | Verify | Compare repeated status and replication samples with baseline. | 103 catches up, applies metadata and remains stable. No new controller errors or unexplained client impact. |
 
-**Three members** require two votes. With 103 stopped, two remain. A second voter failure would remove the majority. The observer cannot cover that failure.
+**Three members** require two votes. With 103 stopped, two remain. A second voter failure would remove the majority. The observer cannot cover that failure. If a controller starts under the expected node number but reports a different directory ID, stop the rolling sequence. Treat that as an identity change until the mount and membership are reconciled.
 
 If 103 cannot rejoin, stop the rollout. Preserve its metadata directory, inspect startup and listener errors and check the mounted volume. Revert the patch through the approved host procedure if appropriate. Never format the existing directory to get past a startup error.
 

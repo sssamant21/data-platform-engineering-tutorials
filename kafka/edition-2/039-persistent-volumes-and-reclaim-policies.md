@@ -65,7 +65,7 @@ Broker 10’s original worker failed. Its replacement Pod references `data-10`. 
 
 ### Decision for broker 10
 
-**Hold the PVC deletion.** The evidence identifies a placement conflict. The claim still points to the original storage. Direct deletion bypasses the operator’s automatic retention setting, and this PV has a Delete policy. Once protection clears, the disk could be removed. A newly provisioned blank volume would not contain the broker’s existing log.
+**Hold the PVC deletion.** The evidence identifies a placement conflict. The claim still points to the original storage. Direct deletion bypasses the operator’s automatic retention setting, and this PV has a Delete policy. Once protection clears, the disk could be removed. A newly provisioned blank volume would not contain the broker’s existing log. Compare the original PVC UID with the PV’s `spec.claimRef.uid` before treating a same-name replacement as the original claim.
 
 Review these options in order.
 

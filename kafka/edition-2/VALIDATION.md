@@ -8,7 +8,9 @@ Edition 2 is the only maintained Kafka tutorial. The [migration table](MIGRATION
 
 ## Reference review · December 29, 2026
 
-The source-review.csv ledger now maps 372 points across 120 chapters to 204 distinct sources. The review covers 338 of 642 distinct chapter and URL pairs. Other claims remain open, including additional claims that share a mapped reference. The offline Kafka 4.1.2 configuration check parsed all 12 properties fragments across nine chapters. Reproduction steps and limitations are in kafka/qa/sources/README.md in the repository.
+The source-review.csv ledger now maps 404 points across 120 chapters to 209 distinct sources. The review covers 368 of 642 distinct chapter and URL pairs. Other claims remain open, including additional claims that share a mapped reference. The offline Kafka 4.1.2 configuration check parsed all 12 properties fragments across nine chapters. Reproduction steps and limitations are in kafka/qa/sources/README.md in the repository.
+
+Chapters 031–040 have 51 mapped points across all 49 chapter and reference pairs. The quorum worksheet now checks the mapping between voter and directory identities. The Kafka tests ran locally. The Kubernetes evidence comes from an earlier hosted job and offline schema checks. See kafka/qa/sources/quorum.md.
 
 Chapters 021–030 have 49 mapped points covering all 44 chapter and reference pairs. Local Kafka 4.1.2 tests exercised segment deletion, compaction, remote fetches, retries, group recovery and transactions. The revised SQLite worker refused eight inconsistent checkpoint scenarios. See kafka/qa/sources/storage.md for the review and its limits.
 

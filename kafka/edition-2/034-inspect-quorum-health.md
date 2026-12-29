@@ -110,7 +110,9 @@ The first two trials compare A with B and A with C. The third changes B so voter
 
 **Negative test.** Run `python3 quorum-health.py election`. It deliberately returns exit code 2 because the ending epoch is 11. The leader ID is still 101. The same controller can lead again in a later term. Start a fresh baseline and inspect the intervening election evidence.
 
-This offline worksheet uses fixed fields and compares voting followers only. It rejects decreasing leader ends within a term and inconsistent offsets, including invalid observer ends in these aligned fixtures. It does not parse CLI output, authenticate the cluster, check directory IDs or validate clock freshness. Its rejection of a changed epoch is an exercise rule for comparing stable intervals. An epoch change alone does not establish an outage.
+**Replacement test.** Run `python3 quorum-health.py replacement`. It keeps the node numbers and epoch unchanged but changes the synthetic directory ID for voter 102. The program exits with code 2. Comparing 180 and 210 as one replica’s progress would be misleading. Verify the storage change and collect a fresh baseline.
+
+This offline worksheet uses fixed fields and compares voting followers only. It rejects decreasing leader ends within a term and inconsistent offsets, including invalid observer ends in these aligned fixtures. It checks that each voter has a unique, nonempty directory label and that the mapping stays unchanged. The labels are illustrative. The worksheet cannot parse CLI output, authenticate the cluster, verify a physical mount or establish clock freshness. Its rejection of a changed epoch is an exercise rule for comparing stable intervals. An epoch change alone does not establish an outage.
 
 ## 5. Decide whether to proceed · 10 minutes
 
