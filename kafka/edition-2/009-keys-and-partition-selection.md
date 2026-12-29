@@ -55,7 +55,7 @@ Once the producer selects the partition, it looks up that partition’s leader a
 
 Use a separate practice topic, `orders.routing-lab`. Earlier lessons supplied stored offsets for investigation. Here we calculate new destinations for a specific producer configuration.
 
-Assume UTF-8 string keys, no explicit partition, no custom partitioner and keys honored. A **hash** turns the key bytes into a number. The Java client computes a nonnegative number from the hash and divides it by the number of partitions. **The remainder is the partition number.** With three partitions, the possible remainders are 0, 1 and 2.
+Assume UTF-8 string keys, no explicit partition, no custom partitioner and keys honored. A **hash** turns the key bytes into a number. The Java client computes a nonnegative number from the hash and divides it by the number of partitions. **The remainder is the partition number. For this client, the nonnegative conversion clears the sign bit with `hash & 0x7fffffff`. Taking the absolute value can produce a different partition.** With three partitions, the possible remainders are 0, 1 and 2.
 
 For `o42`, the supplied number is 482,837,896. Divide by 3. The result is 160,945,965 with **1 left over**, so the record goes to partition 1.
 

@@ -26,7 +26,7 @@ This example has three partitions and nine assigned replicas. Broker 1 leads par
 
 ## 2. Trace a write · 15 minutes
 
-Assume the three replicas of partition 0 are healthy and the next offset is 21. The producer requests `acks=all`. An acknowledgement is the broker’s reply that the requested write conditions have been met.
+Assume the three replicas of partition 0 are healthy and the next offset is 21. The producer requests `acks=all`. A successful acknowledgement confirms that the requested write conditions have been met. An error response can arrive even after a local append.
 
 ```mermaid
 sequenceDiagram
@@ -183,7 +183,7 @@ A maintenance engineer wants to restart broker 2 during case C. Broker 3 is stil
 | `AtMinIsrPartitionCount` | ISR size equals the effective minimum | Check whether the next restart would remove a required member. |
 | `UnderMinIsrPartitionCount` | ISR size is below the minimum | Check failed writes and restore replica health. |
 
-These metrics show current partition counts. A count can fall when a partition moves from at-minimum to below-minimum, so read all three together and identify the affected partitions. Examine follower fetch lag, storage latency and network errors. Confirm broker 3 has rejoined the ISR and check all partitions affected by the next restart. Verify that writes succeed and latency has recovered before resuming. Lowering the minimum changes the durability trade-off and needs a separate decision.
+These are broker-local counts for partitions led by that broker. Check all brokers and current leadership. A lower count on one broker can reflect a leadership move. A count can fall when a partition moves from at-minimum to below-minimum, so read all three together and identify the affected partitions. Examine follower fetch lag, storage latency and network errors. Confirm broker 3 has rejoined the ISR and check all partitions affected by the next restart. Verify that writes succeed and latency has recovered before resuming. Lowering the minimum changes the durability trade-off and needs a separate decision.
 
 If a leader fails, the active KRaft controller coordinates selection of an eligible replacement. The producer refreshes metadata to locate it. Eligibility depends on cluster state and configuration. Eligible Leader Replicas (ELR) are enabled by default on new Kafka 4.1 clusters. Check the actual feature level on upgraded clusters. ELR can make a replica outside the current ISR eligible for a safe election. It does not count as an extra ISR member in this exercise. The paper exercise gives you the leader explicitly.
 

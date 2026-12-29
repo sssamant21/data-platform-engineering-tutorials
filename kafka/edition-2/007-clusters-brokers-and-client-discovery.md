@@ -180,7 +180,7 @@ New leadership: b2.example:9093
 2. **Compare addresses.** Distinguish the configured seeds from the broker addresses returned to the application. Verify the current leader for each affected partition.
 3. **Check from the application’s network.** Verify name resolution and network access to the advertised host and port. A successful connection from an administrator’s laptop may follow a different route.
 4. **Separate connection failures from permission failures.** If the address is reachable, check certificate trust, client identity and permission to write. Preserve the original errors and keep credentials out of the incident record.
-5. **Confirm recovery.** Use an approved test topic or observed application traffic to verify the affected routes and successful acknowledgements. Check that any accumulated backlog is falling.
+5. **Confirm recovery.** Use observed application traffic or an approved test partition led by the affected broker through the same listener. Verify successful acknowledgements. A test write routed to a different broker leaves the failed route untested. Check that any accumulated backlog is falling.
 
 **Practice update for Case C** — “The order producer receives cluster metadata. It cannot resolve the hostname returned for the leader of partition 1. We are checking name resolution from the application network and verifying whether other partitions are affected.”
 

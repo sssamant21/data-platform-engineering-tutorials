@@ -57,7 +57,7 @@ Using the order ID as a key helps keep one order’s records together when all p
 | Observation | Possible explanation | What to check |
 |---|---|---|
 | Same location read twice in an unchanged log | A reader restarted or replayed a record. | Saved reading position and restart history |
-| Same event ID at two offsets | Two copies reached the log. | Source event, publisher attempts and retry history |
+| Same event ID at two offsets | The ID was stored twice. Compare the payloads to rule out conflicting reuse. | Source event, publisher attempts and retry history |
 | One stored record, two notifications | The downstream action may have been repeated. | Worker attempts and provider receipts |
 
 **Optional producer detail.** An idempotent producer can prevent duplicates caused by its own protocol retries within Kafka’s guarantees. An application submitting another send for the same business fact is a new operation. Also, with idempotence disabled, retries enabled and more than one request in flight per connection, a later batch can succeed before an earlier failed batch is retried. Chapter 026 revisits producer retries.
