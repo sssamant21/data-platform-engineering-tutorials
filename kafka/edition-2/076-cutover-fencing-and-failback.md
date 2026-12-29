@@ -126,7 +126,7 @@ Send this update during the initial comparison, before pausing west. The script 
 
 **Self-check** — Why test the original east process after returning to east? Its region matches again. Rejecting epoch 1 proves the system distinguishes a stale process from the new owner in this exercise.
 
-**Lab observation.** A shared SQLite transaction checked the current owner and epoch before accepting each ID. After west paused, the test copied 12 west records back to a fresh east topic and verified them before enabling epoch 3. The original east writer at epoch 1 was still denied. The lab checked admission and Kafka publication separately. A crash between them requires its own recovery design.
+**Lab observation.** A shared SQLite transaction checked the current owner and epoch before accepting each ID. After west paused, the test copied 12 west records back to a fresh east topic. It checked the ordered offsets, keys and values and the full retained range `[0,12)` on both sides before enabling epoch 3. Checking only the first 12 records would miss an extra write at offset 12. Equal numeric bounds are specific to these two fresh, dense test partitions. For a real failback, compare each partition with its own approved boundaries and reconcile event identities across clusters. The original east writer at epoch 1 was still denied. The lab checked admission and Kafka publication separately. A crash between them requires its own recovery design.
 
 ### Primary references
 

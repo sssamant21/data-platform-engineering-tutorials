@@ -84,7 +84,7 @@ GET /connectors/orders-source/status
 GET /connectors/orders-source/offsets
 ```
 
-Check the connector state, each expected task ID, its state and its worker ID. Compare offset observations with source activity and actual output IDs. Status updates propagate asynchronously, so a response can briefly describe a previous assignment. A stationary cursor can be normal on an idle source.
+Check the connector state, each expected task ID, its state and its worker ID. Compare offset observations with source activity and actual output IDs. Status updates propagate asynchronously, so a response can briefly describe a previous assignment. A stationary cursor can be normal on an idle source. Compare the source partition and the units of its cursor before calculating a gap. For the file task below, 9 and 24 are byte positions. Subtracting them gives 15 bytes, which cannot tell you the number of records without knowing their encoding and lengths.
 
 Read the cursor in the connector's own units. The file lab uses three bytes per line (two ASCII characters and a newline). A saved position of 9 therefore points just past B3. Starting there after publishing B5 repeats B4 and B5. A database log position or a file with variable-length lines needs its own interpretation. The worker's `offset.flush.interval.ms` controls how often it tries to commit offsets. It cannot tell you how many rows will repeat.
 

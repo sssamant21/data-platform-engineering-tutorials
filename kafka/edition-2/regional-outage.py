@@ -1,5 +1,6 @@
 """Part 13 tabletop exercise. No Kafka client, external services or real clock."""
 import argparse
+import re
 from collections import Counter
 
 EXPECTED = tuple(f"e{i:02d}" for i in range(1, 13))
@@ -40,6 +41,10 @@ def objectives(ages, elapsed, consistent):
 
 
 def reconcile(observed):
+    if not isinstance(observed, (list, tuple)) or any(
+        type(event) is not str or not re.fullmatch(r"e[0-9]{2}", event) for event in observed
+    ):
+        raise ValueError("Expected a list or tuple of exercise IDs such as e01")
     want, got = Counter(EXPECTED), Counter(observed)
     missing = ",".join(sorted((want - got).elements())) or "-"
     extra = ",".join(sorted((got - want).elements())) or "-"

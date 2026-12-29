@@ -113,6 +113,8 @@ Expected output
 12:25 missing=- extra=-
 ```
 
+A dash in the report means there are no IDs to list. The exercise accepts only IDs formed from a lowercase `e` and two ASCII digits. Reject a malformed report before comparing counts. Otherwise an extra row with the literal ID `-` could look like a clean result. An unexpected but valid ID such as `e13` must still appear as an extra.
+
 For this drill, unknown, inconsistent or over-budget coverage blocks activation review. The script compares the supplied ages against an independent partition inventory, evaluates fixed evidence flags, compares the supplied times with the objectives and counts ID occurrences. It cannot inspect an actual fence, validate a Kafka checkpoint, confirm business payloads or measure real failover performance.
 
 ### Decisions and timing
