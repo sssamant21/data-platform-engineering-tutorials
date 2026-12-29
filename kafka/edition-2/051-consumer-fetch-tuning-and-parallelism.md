@@ -113,7 +113,9 @@ Begin with a time-aligned view of arrival rate, partition ownership, completed r
 
 Kafka’s client metric `records-lag-max` reports the maximum partition lag in the observation window using the consumer’s current position. Committed group offsets and completed business operations can tell different stories. A consumer can poll quickly, queue thousands of unfinished writes and appear healthy on a fetch dashboard.
 
-For a controlled fetch comparison, keep six consumers, identical assignments and the same traffic. Compare the default `fetch.min.bytes=1` with `fetch.min.bytes=65536` while holding `fetch.max.wait.ms=500` fixed. Collect CPU, fetch rate, memory, processing throughput and p99 scheduled-to-completion latency. Use the same completion point for both runs. A faster recovery alone does not establish the Chapter 049 latency target.
+For a controlled fetch comparison, keep six consumers, identical assignments and the same traffic. Compare the default `fetch.min.bytes=1` with `fetch.min.bytes=65536` while holding `fetch.max.wait.ms=500` fixed. Collect CPU, fetch rate, memory, processing throughput and p99 scheduled-to-completion latency. Use the same completion point for both runs. In the Java lab, completion means the consumer has checked the record. The lab uses manual assignment and measures CPU for the entire client JVM, including its producer. Neither measurement isolates downstream processing.
+
+Before comparing trials, inspect the p99 time from the scheduled send to the actual producer call. The lab applies the Chapter 049 limit of 5 ms to the unrounded delay. If either run misses that limit, keep the delivery evidence and repeat with an isolated generator before drawing a performance conclusion. A faster recovery alone does not establish the Chapter 049 latency target.
 
 ## 5. Protect ordering and verify recovery · 10 minutes
 
@@ -139,7 +141,7 @@ The Java KafkaConsumer is not thread-safe. Keep polling, partition control and c
 
 ## Primary references and validation
 
-The course uses Kafka 4.1.2. The Linux worksheet was checked against 500 independently simulated assignment cases, eight invalid inputs and two capacity boundaries. A small Java lab compared the two minimum fetch sizes with six fixed consumers. Both trials delivered all 1,200 records. Rebalances, downstream processing and production rollback remain untested.
+The course uses Kafka 4.1.2. The Linux worksheet was checked against 500 independently simulated assignment cases, eight invalid inputs and two capacity boundaries. A small Java lab compared the two minimum fetch sizes with six fixed consumers. Both trials delivered all 1,200 records. In the repeat run both exceeded the 5 ms generator limit, so neither supports a tuning recommendation. Rebalances, downstream processing and production rollback remain untested.
 
 - [Kafka 4.1.2 · Fetch and poll defaults](https://github.com/apache/kafka/blob/4.1.2/clients/src/main/java/org/apache/kafka/clients/consumer/ConsumerConfig.java)
 - [Kafka 4.1 · Consumer settings and fetch limits](https://kafka.apache.org/41/configuration/consumer-configs/)

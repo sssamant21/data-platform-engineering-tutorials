@@ -118,7 +118,7 @@ The sample rate card assumes 30 days, six identical brokers and full-month provi
 
 For a recovery event, map the actual source and destination zones to the relevant billing rules. If all 4,527.16 GiB were charged once at a hypothetical $0.01/GiB, the incremental cost would be $45.27 per event. Keep this separate from the recurring subtotal. A provider may include some replication paths in the service price. Check the service, region, billing units and chargeable direction before adding a line item.
 
-For example, Amazon EBS gp3 pricing distinguishes provisioned capacity from additional performance. Amazon MSK lists broker replication transfer separately from client transfer rules. Compare a managed service against its own rate card to avoid charging twice for bundled resources.
+For Amazon EBS gp3, price the provisioned capacity and any IOPS or throughput above the included baseline. For Amazon MSK Provisioned, AWS does not charge for data transfer used for replication between brokers or between metadata nodes and brokers. Do not apply the hypothetical $45.27 charge to that traffic. Check client paths and cross-cluster replication separately. Compare a managed service against its own rate card to avoid charging twice for bundled resources.
 
 ## 5. Defend the recommendation · 10 minutes
 

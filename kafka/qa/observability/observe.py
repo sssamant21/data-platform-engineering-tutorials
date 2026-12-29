@@ -308,8 +308,9 @@ def verify(lab,course,check,wait,state,q,layouts):
     ages = sorted(q(age))
     check(len(ages)==2 and ages[1]>=100 and abs(ages[1]-ages[0]-90)<.01 and not q(missing),"ages")
     print("057 two pending age series, E02 older by 90s despite zero committed lag")
+    unknown = 'ALERTS{alertname="LabOrdersReconciliationUnknown",alertstate="firing"}'
     alert = 'ALERTS{alertname="LabOrdersFreshnessBudgetBurn",alertstate="firing"}'
-    wait(lambda: q(alert)==[1])
+    wait(lambda: q(alert)==[1] and not q(unknown))
     state["stale"]=True
     print("059 live burn alert fired on accelerated synthetic counters")
     victim=12
@@ -331,8 +332,8 @@ def verify(lab,course,check,wait,state,q,layouts):
     identity = lambda path: re.search(r"(?m)^directory.id=(\S+)", (path/"meta.properties").read_text())[1]
     check(identity(old)!=identity(lab.root/"retired"),"new storage")
     print(f"054 b12 empty-directory restart to full lab ISR {elapsed:.2f}s, all 26 partitions recovered")
-    wait(lambda: not q(alert) and q('time()-lab_last_reconcile_seconds{pipeline="orders"}')[0]>90)
-    print("059 stale evidence suppressed alert while burn remained high")
+    wait(lambda: not q(alert) and q(unknown)==[1] and q('time()-lab_last_reconcile_seconds{pipeline="orders"}')[0]>90)
+    print("059 stale evidence raised reconciliation warning and suppressed burn alert")
     state["stale"]=False
-    wait(lambda: q(alert)==[1])
-    print("059 fresh evidence restored alert without a notification route")
+    wait(lambda: q(alert)==[1] and not q(unknown))
+    print("059 fresh evidence cleared warning and restored burn alert without a notification route")

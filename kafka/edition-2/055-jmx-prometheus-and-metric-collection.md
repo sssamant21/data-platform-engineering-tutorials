@@ -87,7 +87,7 @@ The worksheet deliberately compares adjacent slots only. It does not implement P
 Use an approved read-only Prometheus console for a monitored lab. The original single-broker course deployment does not supply this three-broker fixture. If live access is unavailable, record that check as pending.
 
 1. Obtain the expected broker IDs from the workload inventory. In Prometheus, open the targets view or inspect `GET /api/v1/targets?state=active` through the approved interface.
-2. Match the scrape URL, final labels and last scrape timestamp to one broker. Inspect health and the last error. If a broker is absent, review discovery and dropped targets, including namespace and label selectors.
+2. Match the scrape URL, final labels and last scrape timestamp to one broker. Inspect health and the last error. If a broker is absent, request `GET /api/v1/targets?state=dropped` separately. The active-only response excludes dropped targets. Review discovery and relabeling, including namespace and label selectors. A broker that discovery never returned can be missing from both lists.
 3. Check whether a known Kafka metric is present in the exporter output and then in Prometheus. An endpoint can respond successfully while exposing only JVM or exporter metrics.
 4. Confirm whether the current broker should expose the topic. Track partition leadership, recent traffic and metric registration. Store sanitized evidence without credentials or unrestricted endpoint details.
 
