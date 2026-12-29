@@ -23,7 +23,7 @@
     "key.converter": "org.apache.kafka.connect.storage.StringConverter",
     "value.converter": "org.apache.kafka.connect.json.JsonConverter",
     "value.converter.schemas.enable": "false",
-    "transforms": "unwrap,key,scalar,route",
+    "transforms": "unwrap,key,scalar,route,dropContext",
     "transforms.unwrap.type": "io.debezium.transforms.ExtractNewRecordState",
     "transforms.key.type": "org.apache.kafka.connect.transforms.ValueToKey",
     "transforms.key.fields": "order_id",
@@ -31,6 +31,8 @@
     "transforms.scalar.field": "order_id",
     "transforms.route.type": "org.apache.kafka.connect.transforms.RegexRouter",
     "transforms.route.regex": "^checkout117\\.checkout\\.outbox$",
-    "transforms.route.replacement": "orders.accepted"
+    "transforms.route.replacement": "orders.accepted",
+    "transforms.dropContext.type": "org.apache.kafka.connect.transforms.DropHeaders",
+    "transforms.dropContext.headers": "__debezium.context.connectorLogicalName,__debezium.context.taskId,__debezium.context.connectorName"
   }
 }

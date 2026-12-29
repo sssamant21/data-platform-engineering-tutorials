@@ -85,10 +85,10 @@ with closing(Consumer({**cfg, "group.id": "bounds", "enable.auto.commit": False}
         )
 
     wait(ready)
-    c.assign([TopicPartition(name,i,0) for i in range(12)])
-    probe=c.poll(20)
+    c.assign([TopicPartition(name, i, 0) for i in range(12)])
+    probe = c.poll(20)
     check(probe is not None and not probe.error(), "probe")
-    print("Header names", [k for k,_ in probe.headers() or []])
+    print("Header names", [k for k, _ in probe.headers() or []])
 audit = runpy.run_path(str(course / "orders_audit.py"))
 with tempfile.TemporaryDirectory() as d:
     for attempt in range(2):
