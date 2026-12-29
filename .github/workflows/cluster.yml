@@ -1,0 +1,28 @@
+name: Orders cluster rehearsal
+on:
+  push:
+    branches: ['qa/orders-cluster-78502b1']
+permissions:
+  contents: read
+jobs:
+  cluster:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          for spec in kind=https://github.com/kubernetes-sigs/kind/releases/download/v0.32.0/kind-linux-amd64 kubectl=https://dl.k8s.io/release/v1.36.1/bin/linux/amd64/kubectl; do
+            tool=${spec%%=*}
+            url=${spec#*=}
+            curl --retry 3 -fsSL "$url" -o "$tool"
+            suffix=sha256; if [[ "$tool" == kind ]]; then suffix=sha256sum; fi
+            hash=$(curl --retry 3 -fsSL "$url.$suffix")
+            echo "${hash%% *}  $tool" | sha256sum -c -
+            chmod +x "$tool"
+          done
+          echo "$PWD" >> "$GITHUB_PATH"
+      - run: bash kafka/qa/capstone/cluster.sh
