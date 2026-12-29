@@ -10,7 +10,9 @@ Edition 2 is the only maintained Kafka tutorial. The [migration table](MIGRATION
 
 The source-review.csv ledger now maps 1263 points across 120 chapters to 313 distinct sources. The review covers all 647 distinct chapter and URL pairs. Other claims remain open, including additional claims that share a mapped reference. The offline Kafka 4.1.2 configuration check parsed all 12 properties fragments across nine chapters. Reproduction steps and limitations are in kafka/qa/sources/README.md in the repository.
 
-The final cross-chapter pass checks client defaults, retention, scheduling, storage and recovery settings. The rendered preview checks code text and table structure against the source. See kafka/qa/PUBLICATION.md for the review scope and open checks.
+The release review distinguishes historical runs from current results. Chapter 050 needs a valid benchmark window. Chapter 101 needs a repeat of the MirrorMaker 2 recovery exercise. Chapter 120 remains on HOLD for production traffic.
+
+The final cross-chapter pass checks client defaults, retention, scheduling, storage and recovery settings. The rendered preview checks code text and table structure against the source. See kafka/qa/PUBLICATION-65.md for the review scope and open checks.
 
 Chapters 111–120 have 115 mapped points across all 48 chapter and reference pairs. Reviewed managed Kafka identity, resize limits, monitoring, CDC and upgrade safety. Local broker recovery and replay passed. See kafka/qa/sources/capstone-followup.md for the scope of the production hold and outstanding tests.
 

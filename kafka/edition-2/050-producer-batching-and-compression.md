@@ -155,7 +155,7 @@ For a follow-up, keep the codec fixed and compare 16,384 with 65,536 bytes at th
 
 ## Primary references and validation
 
-The course uses Kafka 4.1.2. The Python gzip lab ran locally on Linux. The Kafka comparison remains a worked scenario. Live producer benchmarks and rollback testing are pending.
+The course uses Kafka 4.1.2. The Python gzip lab ran locally on Linux. The 60-second comparison is a worked scenario. The separate 1,200-record runs verified delivery and a return to configuration A. All three missed the generator timing limit. Repeat the benchmark and rollback under a valid load profile before using the timing results.
 
 - [Kafka 4.1.2 · Producer batch metrics](https://github.com/apache/kafka/blob/4.1.2/clients/src/main/java/org/apache/kafka/clients/producer/internals/Sender.java)
 - [Apache Kafka 4.1 · Java producer settings](https://kafka.apache.org/41/configuration/producer-configs/)
