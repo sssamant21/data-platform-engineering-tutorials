@@ -81,14 +81,14 @@ python3 consumer-game-day.py
 Expected output
 
 ```text
-normal | REVIEW | peak=60 final=0 streak=3 missing=0 extra=0
+normal | REVIEW | sampled_peak=60 before_processing_peak=62 final=0 streak=3 missing=0 extra=0
 wrong-target | CANCEL | target mismatch
 blind | ABORT t=10 | restore and verify separately
 blind-recovery | ABORT t=40 | restore and verify separately
 reassigned | ABORT t=15 | restore and verify separately
 surge | ABORT t=15 | restore and verify separately
-slow | HOLD | peak=60 final=30 streak=0 missing=30 extra=0
-duplicate | HOLD | peak=60 final=0 streak=3 missing=1 extra=1
+slow | HOLD | sampled_peak=60 before_processing_peak=62 final=30 streak=0 missing=30 extra=0
+duplicate | HOLD | sampled_peak=60 before_processing_peak=62 final=0 streak=3 missing=1 extra=1
 ```
 
 Read each result as a decision for the facilitator.
@@ -134,7 +134,7 @@ An early stop begins the recovery procedure. Use this checklist for the planned 
 
 **Example report**
 
-> The normal simulation reached 60 outstanding events and caught up at second 50. Three clear samples followed the end of the pause, and all 120 IDs matched. The surge scenario reached the abort threshold at second 15. Restoration after that abort remains unverified. The consumer operator will demonstrate recovery under independent observation before the live rehearsal is considered complete.
+> The largest five-second sample was 60 outstanding events. The backlog briefly reached 62 before processing at second 31. The consumer caught up at second 50. Three clear samples followed the end of the pause, and all 120 IDs matched. The surge scenario reached the abort threshold at second 15. Restoration after that abort remains unverified. The consumer operator will demonstrate recovery under independent observation before the live rehearsal is considered complete.
 
 **Submit** your prediction, the scope boundary, a named observer, the first stop signal and a restoration checklist. Explain which results came from the simulation and what a live test would still need to prove.
 

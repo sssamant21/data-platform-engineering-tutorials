@@ -1,8 +1,8 @@
 # Kafka Edition 2 reference review · December 29, 2026
 
-The [review ledger](../../edition-2/source-review.csv) pairs a specific teaching point with a cited source and search text. This pass started at `1f98380`. It covers 545 points in 120 chapters using 238 distinct destinations. Of 642 distinct chapter and URL pairs, 476 have a mapped point and 166 remain unmapped. The 644 link occurrences include repeated links. A mapped pair can still have other claims to check.
+The [review ledger](../../edition-2/source-review.csv) pairs a specific teaching point with a cited source and search text. This pass started at `1f98380`. It covers 595 points in 120 chapters using 247 distinct destinations. Of 642 distinct chapter and URL pairs, 508 have a mapped point and 134 remain unmapped. The 644 link occurrences include repeated links. A mapped pair can still have other claims to check.
 
-See the [detailed foundations review](foundations.md) for Chapters 001–010 and the [workspace review](workspace.md) for Chapters 011–020. The [storage and delivery review](storage.md) covers Chapters 021–030. See the [quorum and placement review](quorum.md) for Chapters 031–040 and the [scaling, security and performance review](delivery.md) for Chapters 041–050. The [capacity and observability review](observability.md) covers Chapters 051–060. See the [administration and incident review](administration.md) for Chapters 061–070.
+See the [detailed foundations review](foundations.md) for Chapters 001–010 and the [workspace review](workspace.md) for Chapters 011–020. The [storage and delivery review](storage.md) covers Chapters 021–030. See the [quorum and placement review](quorum.md) for Chapters 031–040 and the [scaling, security and performance review](delivery.md) for Chapters 041–050. The [capacity and observability review](observability.md) covers Chapters 051–060. See the [administration and incident review](administration.md) for Chapters 061–070. The [recovery and Connect review](recovery.md) covers Chapters 071–080.
 
 ## Evidence and limits
 

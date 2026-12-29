@@ -28,9 +28,11 @@ def run(case):
     paused = True
     streak = 0
     history = []
+    peak = 0
     for second in range(1, 61):
         rate = 5 if case == "surge" else 2
         sent.extend(range(len(sent), len(sent) + rate))
+        peak = max(peak, len(sent) - len(applied))
         visible = not ((case == "blind" and second == 10)
                        or (case == "blind-recovery" and second == 40))
         action = decision(second, len(sent) - len(applied), True, visible,
@@ -51,7 +53,7 @@ def run(case):
     missing = sum((Counter(sent) - Counter(applied)).values())
     extra = sum((Counter(applied) - Counter(sent)).values())
     verdict = "REVIEW" if streak >= 3 and not missing and not extra else "HOLD"
-    return (f"{verdict} | peak={max(g for _, g in history)} "
+    return (f"{verdict} | sampled_peak={max(g for _, g in history)} before_processing_peak={peak} "
             f"final={history[-1][1]} streak={streak} missing={missing} extra={extra}")
 
 

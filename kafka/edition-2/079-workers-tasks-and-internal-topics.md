@@ -86,6 +86,8 @@ GET /connectors/orders-source/offsets
 
 Check the connector state, each expected task ID, its state and its worker ID. Compare offset observations with source activity and actual output IDs. Status updates propagate asynchronously, so a response can briefly describe a previous assignment. A stationary cursor can be normal on an idle source.
 
+Read the cursor in the connector's own units. The file lab uses three bytes per line (two ASCII characters and a newline). A saved position of 9 therefore points just past B3. Starting there after publishing B5 repeats B4 and B5. A database log position or a file with variable-length lines needs its own interpretation. The worker's `offset.flush.interval.ms` controls how often it tries to commit offsets. It cannot tell you how many rows will repeat.
+
 ## 4. Trace the restart · 20 minutes
 
 Assume an at-least-once source with contiguous event numbers starting at 1 in each stream. The business identity combines stream and sequence, so A4 and B4 are distinct. Worker w2 exits unexpectedly after Kafka acknowledges B5 but before the next source offset flush. Its last durable checkpoint is B3.

@@ -62,7 +62,9 @@ East's mirrored history appears on west as `east.orders` under the default Mirro
 | 43 | e10 | Applied |
 | 44 | e11 | Pending |
 
-The translated checkpoint suggests 41. The old test group has committed 45. For p1, explicitly position the isolated reader at 41 after assignment. Check each record before applying it, even in a batch spanning the boundary. Stop before offset 45 and verify the expected IDs. The old group commit does not position this reader. The operator has separately reviewed p0 and p2.
+For this tabletop scenario, assume a sparse mapping yields a restart candidate of 41. The old test group has committed 45. For p1, explicitly position the isolated reader at 41 after assignment. Check each record before applying it, even in a batch spanning the boundary. Stop before offset 45 and verify the expected IDs. The old group commit does not position this reader. The operator has separately reviewed p0 and p2.
+
+**Compare the separate Kafka lab.** In Chapter 075, MirrorMaker 2 translated 104 to 44. The lab also tested a deliberately earlier start at 41 and read through offset 45 inclusive, replaying e1–e3 and finding e4 and e5. That lab used different IDs and a different stop boundary. For the table above, process only offsets 41–44.
 
 Answer these questions before proceeding.
 
