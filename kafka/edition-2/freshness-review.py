@@ -13,6 +13,12 @@ def audit(rows):
     for row in rows:
         if set(row) != set(FIELDS) or None in row.values():
             raise ValueError("Invalid columns")
+        for field in ("partition", "offset", "created_s", "completed_s"):
+            value = row[field]
+            if field == "completed_s" and value == "":
+                continue
+            if not (value.isascii() and value.isdecimal()):
+                raise ValueError(f"Expected unsigned ASCII digits in {field}")
         p, offset = int(row["partition"]), int(row["offset"])
         event = row["event_id"].strip()
         key = p, offset

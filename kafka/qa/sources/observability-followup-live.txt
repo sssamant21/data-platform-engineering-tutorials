@@ -1,0 +1,43 @@
+Checking order-freshness.rules.yml
+  SUCCESS: 7 rules found
+
+  SUCCESS
+
+  SUCCESS
+
+051–060 offline checks passed
+060 09:04:30 FIRING 900
+060 09:10:00 OPEN 250
+060 09:12:00 WATCH 0
+060 09:17:00 REVIEW 0
+060 17000 IDs reconciled, 1000 deadline misses retained, wrong-version control detected
+
+Prometheus 3.5.0 loopback, one-second evaluation, synthetic inputs
+normal LabOrdersFreshnessBudgetBurn
+extra LabOrdersReconciliationUnknown
+normal LabOrdersFreshnessBudgetBurn
+over LabOrdersReconciliationUnknown
+normal LabOrdersFreshnessBudgetBurn
+stale LabOrdersReconciliationUnknown
+normal LabOrdersFreshnessBudgetBurn
+
+Reduced loopback profile, 3 brokers and 3 controllers, direct panel queries
+registered 3 brokers
+055 all targets scraped
+058 three OTLP spans received, producer link, child error and retry event verified
+057 CLI lag 0 and 2, position 104 and 203, unfinished E02 at offset 101
+055 topic counter reconciled 308 records across leaders
+056 Prometheus directly evaluated 12 panels, first row [[3.0], [3.0], [1.0], [3.0]]
+056 both chapter commands verified cluster identity and two followers
+051 min=1 generator_p99_ms=52.395 INVALID generator delay
+051 min=1 ids=1200 p99_ms=661.38 records/s=743.9 fetches/s=99.8 client_cpu_ms=2020.0 end_heap_MiB=17.1
+051 min=65536 generator_p99_ms=40.441 INVALID generator delay
+051 min=65536 ids=1200 p99_ms=2363.06 records/s=322.9 fetches/s=7.3 client_cpu_ms=2870.0 end_heap_MiB=26.9
+052 three JVM heap gauges, CPU time and Produce timing observed, 60 iostat intervals
+053 orders log bytes including followers 10530 from six files
+057 two pending age series, E02 older by 90s despite zero committed lag
+059 live burn alert fired on accelerated synthetic counters
+055/056 b12 scrape down, at-min and under-replicated positive, below-min zero
+054 b12 empty-directory restart to full lab ISR 16.54s, all 26 partitions recovered
+059 stale evidence raised reconciliation warning and suppressed burn alert
+059 fresh evidence cleared warning and restored burn alert without a notification route
