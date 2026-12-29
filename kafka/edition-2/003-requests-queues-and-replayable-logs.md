@@ -35,7 +35,7 @@ The diagram illustrates a possible design. A Kafka consumer group could send con
 
 ### Request and response
 
-A client sends a request and expects a correlated answer. In this API, a successful `POST /orders` returns `201 Created` and order ID `o42`. HTTP `202 Accepted` would mean that the request was accepted for processing and completion is still pending. A client receiving 202 needs a way to check the outcome.
+A client sends a request and expects a correlated answer. In this API, a successful `POST /orders` returns `201 Created` and order ID `o42`. HTTP `202 Accepted` would mean that the request was accepted for processing and completion is still pending. A client receiving 202 needs a way to check the outcome. Acceptance does not guarantee that the server will eventually complete the work.
 
 A timeout leaves the outcome uncertain. The service might have saved the order just before the connection failed. Look up the request using a stable checkout reference or retry under an agreed idempotency contract. A blind second submission could create a second order.
 
@@ -92,6 +92,8 @@ committed = {"dashboard": 21, "analytics": 19}
 
 
 def read_from(start):
+    if type(start) is not int:
+        raise ValueError("expected an integer offset")
     if start < log[0][0] or start > log[-1][0] + 1:
         raise ValueError("position outside the retained range")
     return [event for offset, event in log if offset >= start]
@@ -131,14 +133,14 @@ Rebuild: ['e1', 'e2', 'e2']
 Replay blocked: position outside the retained range
 ```
 
-The model counts delivery attempts. It sends no email and starts no brokers. The final check deliberately rejects an incomplete replay. A real Kafka client can reset or raise an error depending on configuration. The list models a nonempty partition with consecutive offsets and simplifies expiry to a single removal. Kafka log cleanup operates on segments.
+Try a starting position of 19.5. The model rejects it because a fractional position would silently skip offset 19 in a numeric comparison. The model counts delivery attempts. It sends no email and starts no brokers. The final check deliberately rejects an incomplete replay. A real Kafka client can reset or raise an error depending on configuration. The list models a nonempty partition with consecutive offsets and simplifies expiry to a single removal. Kafka log cleanup operates on segments.
 
 **Change one assumption.** On paper, move the worker acknowledgement before the email call. If the process crashes between those actions, the queue considers the job handled and the customer may never receive the message. Explain why changing acknowledgement timing alone cannot guarantee exactly one email.
 
 ## 5. Recover yesterday’s report · 5 minutes
 
 1. Define yesterday in the report’s time zone and record its UTC start (inclusive) and end (exclusive). Save the original groups’ committed positions. A partition offset orders appends, so a late event for yesterday can follow one for today. Filter by the agreed business timestamp and confirm the source cutoff before publishing totals. Check retained history and the required starting state for every partition.
-2. If history is incomplete, stop and locate an authoritative snapshot or archive. A shorter replay can produce plausible but incomplete totals. For a Java consumer with verified starting offsets, set `auto.offset.reset=none` and explicitly seek each assigned partition to its start. Stop on a missing or out-of-range position. This setting cannot detect an in-range hole left by compaction.
+2. If history is incomplete, stop and locate an authoritative snapshot or archive. A shorter replay can produce plausible but incomplete totals. For a Java consumer with verified starting offsets, set `auto.offset.reset=none` and explicitly seek each assigned partition to its start. Seek only after assignment. On reassignment, resume each partition from its durable rebuild checkpoint or its verified initial start. Stop if an expected checkpoint is missing or a required position is out of range. This setting cannot detect an in-range hole left by compaction.
 3. Use a separate rebuild group and isolated output table. Disable outbound notifications for the rebuild. Record an exclusive stopping offset per partition and process only offsets below it. For example, a poll starting at 18 might return 18, 19 and 20 when the exclusive stop is 20. Process only 18 and 19. For a resumable Java rebuild, set `enable.auto.commit=false` and save 20 for this partition only after both results are durable. A no-argument `commitSync()` can save 21 and skip record 20 on a later run. Make output writes safe to repeat after a crash. Preserve the input throughout the run. Fixed boundaries cannot prevent deletion or compaction.
 4. Limit replay throughput and watch broker load and live consumer freshness. Pause if the live workload degrades.
 5. Compare unique event IDs and sales totals with the source ledger. Keep the existing report if reconciliation fails. Once verified, switch the report and retire temporary resources under the team’s normal change process.

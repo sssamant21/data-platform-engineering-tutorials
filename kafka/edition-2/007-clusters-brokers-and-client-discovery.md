@@ -129,6 +129,10 @@ seeds = [brokers[1], brokers[2]]
 
 
 def trace(partition, reachable, snapshot):
+    if type(partition) is not int or partition < 0:
+        raise ValueError("invalid partition")
+    if any(type(p) is not int or p < 0 for p in snapshot):
+        raise ValueError("invalid partition in snapshot")
     if not any(address in reachable for address in seeds):
         return "bootstrap unavailable"
     if partition not in snapshot:
@@ -136,6 +140,8 @@ def trace(partition, reachable, snapshot):
     leader = snapshot[partition]
     if leader is None:
         return "no leader"
+    if type(leader) is not int or leader < 0:
+        raise ValueError("invalid leader ID")
     if leader not in brokers:
         return "broker address missing"
     address = brokers[leader]
@@ -173,6 +179,8 @@ Network fault: leader unreachable
 New leadership: b2.example:9093
 10 checks passed
 ```
+
+The exercise uses `None` for a missing leader. Normalize any client-specific sentinel before using the model. A malformed ID stops the check before it can be mistaken for a valid broker address.
 
 ## 5. First response to a discovery incident · 5 minutes
 

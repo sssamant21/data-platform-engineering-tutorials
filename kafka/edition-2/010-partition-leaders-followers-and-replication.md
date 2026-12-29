@@ -112,6 +112,11 @@ Save as `replicas.py`. Run `python3 replicas.py` or `py -3.13 replicas.py` in Wi
 def assess(leader, isr, copied):
     """One partition, three assigned replicas, minimum ISR two."""
     assigned = {1, 2, 3}
+    if leader is not None and (type(leader) is not int or leader not in assigned):
+        raise ValueError("invalid leader")
+    for group in (isr, copied):
+        if not isinstance(group, set) or any(type(node) is not int for node in group):
+            raise ValueError("expected a set of integer broker IDs")
     if not isr <= assigned or not copied <= assigned:
         raise ValueError("unknown replica")
     if leader is None:
@@ -169,7 +174,7 @@ F replication condition met
 10 checks passed
 ```
 
-The model assumes a single unchanged leader for each write. It rejects a follower copy without a leader copy under that assumption. The model evaluates a snapshot. It cannot predict timeouts, elections, membership changes, transaction visibility or whether the acknowledgement reaches the producer.
+Validate IDs before building sets from raw evidence. Python can collapse `1` and `True` into a single set member, losing the original distinction. The model assumes a single unchanged leader for each write. It rejects a follower copy without a leader copy under that assumption. The model evaluates a snapshot. It cannot predict timeouts, elections, membership changes, transaction visibility or whether the acknowledgement reaches the producer.
 
 ## 5. Decide whether to continue maintenance · 5 minutes
 

@@ -91,7 +91,7 @@ The `orders` topic is divided into two partitions. Each partition has two copies
 
 A dash means the broker holds no copy of that partition. There are **two partitions and four copies** in total. Dividing the topic into partitions spreads work. Keeping extra copies provides recovery options and uses extra storage.
 
-If Broker A stops, Broker B already has a copy of partition 0. It can take over if its copy is eligible and the controllers can elect it. Whether clients can resume writing also depends on the configured write requirements. A copy on disk alone cannot guarantee uninterrupted service.
+If Broker A stops, Broker B already has a copy of partition 0. It can take over if its copy is eligible and the controllers can elect it. Whether clients can resume writing also depends on the configured write requirements. A copy on disk alone cannot guarantee uninterrupted service. Count the available copies per partition before deciding whether a write can succeed. For example, with two assigned copies, a minimum of two in sync and all acknowledgements required, one surviving leader cannot accept a new write under those settings. Chapter 010 walks through the acknowledgement rule.
 
 ## 5. Paper lab · Investigate an outage · 10 minutes
 

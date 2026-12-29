@@ -43,6 +43,38 @@ def check():
     seeds = ",".join(samples[7]["seeds"])
     assert blocks(7, "properties") == [f"bootstrap.servers={seeds}\n"]
 
+    def reject(func, *args):
+        try:
+            func(*args)
+        except ValueError:
+            return
+        raise AssertionError((func.__name__, args))
+
+    event = samples[2]["created"]
+    for extra in (True, 1):
+        reject(samples[2]["reconcile"], [("o42", event | {"extra": extra})])
+    for x in (True, 1.0, "1", None):
+        reject(samples[3]["read_from"], x)
+        reject(samples[5]["reconstruct"], [(x, 1, "A", "a1", 1, "Created")])
+        reject(samples[5]["reconstruct"], [(0, x, "A", "a1", 1, "Created")])
+        reject(samples[7]["trace"], x, samples[7]["all_up"], samples[7]["leaders"])
+        reject(samples[7]["trace"], 1, samples[7]["all_up"], {x: 1})
+        reject(samples[8]["inspect_position"], "orders.events", x, 18)
+        reject(samples[8]["inspect_position"], "orders.events", 0, x)
+        reject(samples[10]["assess"], 1, {1, 2}, {x, 2})
+        reject(samples[10]["assess"], 1, {x, 2}, {1, 2})
+        if x is not None:
+            reject(samples[7]["trace"], 1, samples[7]["all_up"], {1: x})
+            reject(samples[10]["assess"], x, {1, 2}, {1, 2})
+    for index in (2, 3, 5):
+        row = [0, 1, "A", "a1", 1, "Created"]
+        row[index] = "  "
+        reject(samples[5]["reconstruct"], [row])
+    reject(samples[9]["route"], "new-key", 3)
+    assert samples[9]["route"]("new-key", 3, explicit=2) == 2
+    assert samples[3]["read_from"](21) == []
+    reject(samples[3]["read_from"], 22)
+    reject(samples[8]["inspect_position"], "orders.events", 0, 18.5)
     project = samples[4]["project"]
     for start, rate, capacity, seconds in itertools.product(range(10), repeat=4):
         pending = start

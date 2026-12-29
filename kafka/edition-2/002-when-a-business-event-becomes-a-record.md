@@ -94,6 +94,8 @@ def reconcile(records):
         for field in ("event_id", "order_id", "event_type", "occurred_at"):
             if not isinstance(value.get(field), str) or not value[field].strip():
                 raise ValueError(f"missing or invalid {field}")
+        if len(value) != 4:
+            raise ValueError("unexpected event field")
         if key != value["order_id"]:
             raise ValueError("key and order_id differ")
         when = datetime.fromisoformat(value["occurred_at"])
@@ -160,7 +162,7 @@ Run with normal Python settings so assertions are enabled. The last line should 
 
 </details>
 
-This exercise assumes a list of decoded pairs and four string fields. The timestamp must parse with Python’s `datetime.fromisoformat` and have a zero UTC offset. This accepts `+00:00` as well as `Z`. It checks neither a strict wire format nor a list of allowed event types. The script compares complete dictionaries in memory. Its storage grows with the number of distinct IDs and disappears on restart. It performs no payment action. In a real payment workflow, use durable idempotency at the business operation boundary, such as a stable payment request ID accepted by the provider. Different event IDs can still refer to the same payment attempt.
+This exercise accepts a list of decoded pairs with exactly the four named string fields. An extra field stops this lab for review. In a real application, define compatible extensions in the event contract. Python can compare a Boolean and an integer as equal, so unrestricted dictionary equality could miss a type change in an extra field. The timestamp must parse with Python’s `datetime.fromisoformat` and have a zero UTC offset. This accepts `+00:00` as well as `Z`. It checks neither a strict wire format nor a list of allowed event types. The script compares complete dictionaries in memory. Its storage grows with the number of distinct IDs and disappears on restart. It performs no payment action. In a real payment workflow, use durable idempotency at the business operation boundary, such as a stable payment request ID accepted by the provider. Different event IDs can still refer to the same payment attempt.
 
 ## 5. Respond to support · 5 minutes
 
