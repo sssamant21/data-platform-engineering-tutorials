@@ -20,5 +20,6 @@ jobs:
           echo '1eaed12ca41fcfe094da3d76a7e9aa0639ad3409c43be0103ee9f5a1ff4b7437  tf.zip' | sha256sum -c -
           echo '40d9dfc9c549e406b5aab73c023aa485633c1b6b730c933d7bcc2fa67fd1ae6e  local.zip' | sha256sum -c -
           unzip -q tf.zip
+          mkdir -p plugins/registry.terraform.io/hashicorp/local/2.5.3/linux_amd64
           unzip -q local.zip -d plugins/registry.terraform.io/hashicorp/local/2.5.3/linux_amd64
           PATH="$RUNNER_TEMP:$PATH" python3 "$GITHUB_WORKSPACE/kafka/qa/automation/rename.py" "$RUNNER_TEMP/plugins"
