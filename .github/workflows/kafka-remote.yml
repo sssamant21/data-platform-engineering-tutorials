@@ -14,29 +14,18 @@ jobs:
           persist-credentials: false
       - run: |
           python3 - <<'PY'
-          import csv,urllib.request as http,urllib.parse as url,json,re,concurrent.futures as cf,html,time
-          rows=list(csv.DictReader(open('kafka/edition-2/external-links.csv')))
-          def probe(pair):
-              i,r=pair
-              if r['method'].startswith('GitHub'):return
-              target=r['url']
-              if r['method']=='Quay browser':target=target.replace('quay.io/repository','quay.io/api/v1/repository')
-              for n in range(2):
-                  try:
-                      with http.urlopen(target,timeout=14) as response:
-                          raw=response.read().decode('utf-8','replace')
-                          title=re.search('<title[^>]*>(.*?)</title>',raw,re.I|re.S)
-                          title=' '.join(html.unescape(title[1]).split()) if title else ''
-                          frag=url.urlsplit(target).fragment
-                          if frag and ('id="'+frag+'"') not in raw:raise ValueError('missing fragment')
-                          if r['method']=='Quay browser':
-                              assert target.split('/')[-1] == json.loads(raw)['digest']
-                              title='verified digest'
-                          result=[i,response.status,response.url,title[:220],len(raw)]
-                          break
-                  except Exception as e:
-                      result=[i,getattr(e,'code',0),target,str(e)[:120],0]
-                      time.sleep(1)
-              print('CHECK '+json.dumps(result),flush=True)
-          with cf.ThreadPoolExecutor(5) as pool:list(pool.map(probe,enumerate(rows)))
+          import csv,urllib.request as h,concurrent.futures as cf,re,html,json
+          rows=list(csv.DictReader(open('kafka/edition-2/source-review.csv')))
+          def probe(url):
+            try:
+              raw=h.urlopen(url,timeout=30).read().decode('utf8','replace')
+              raw=re.sub(r'(?is)<(script|style)\b.*?</\1>', '',raw)
+              page=' '.join(html.unescape(re.sub('<[^>]+>',' ',raw)).split())
+              for i,r in enumerate(rows):
+                if r['chapter_source']!=url:continue
+                key=r['find_in_source'].lower()
+                p=page.lower().find(key)
+                print('SOURCE '+json.dumps([i,page[max(0,p-105):p+len(key)+150] if p>=0 else '']),flush=True)
+            except Exception as e:print('ERROR',url,str(e))
+          with cf.ThreadPoolExecutor(4) as pool:list(pool.map(probe,sorted({r['chapter_source'] for r in rows if any(s in r['chapter_source'] for s in ('amazon.com','google.com','azure.microsoft.com'))})))
           PY
