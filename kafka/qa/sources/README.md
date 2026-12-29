@@ -1,10 +1,10 @@
 # Kafka Edition 2 reference review · December 29, 2026
 
-The [review ledger](../../edition-2/source-review.csv) pairs a specific teaching point with a cited source and search text. This pass started at `1f98380`. It covers 896 points in 120 chapters using 313 distinct destinations. All 647 distinct chapter and URL pairs have a mapped point. The 649 link occurrences include repeated links. A mapped pair can still have other claims to check.
+The [review ledger](../../edition-2/source-review.csv) pairs a specific teaching point with a cited source and search text. This pass started at `1f98380`. It covers 927 points in 120 chapters using 313 distinct destinations. All 647 distinct chapter and URL pairs have a mapped point. The 649 link occurrences include repeated links. A mapped pair can still have other claims to check.
 
 See the [detailed foundations review](foundations.md) for Chapters 001–010 and the [workspace review](workspace.md) for Chapters 011–020. The [storage and delivery review](storage.md) covers Chapters 021–030. See the [quorum and placement review](quorum.md) for Chapters 031–040 and the [scaling, security and performance review](delivery.md) for Chapters 041–050. The [capacity and observability review](observability.md) covers Chapters 051–060. See the [administration and incident review](administration.md) for Chapters 061–070. The [recovery and Connect review](recovery.md) covers Chapters 071–080. See the [CDC, contracts and Streams review](streams.md) for Chapters 081–090. The [automation and AWS review](automation.md) covers Chapters 091–100. The [regional recovery and cloud review](cloud.md) covers Chapters 101–110. See the [managed Kafka and capstone review](capstone.md) for Chapters 111–120.
 
-The [publication review](../PUBLICATION.md) covers the 33 additions in PR #64. The [foundations follow-up](foundation-followup.md) adds 36 more checks across Chapters 001–010. Counts in the individual batch notes refer to the review at that revision.
+The [publication review](../PUBLICATION.md) covers the 33 additions in PR #64. The [foundations follow-up](foundation-followup.md) adds 36 more checks across Chapters 001–010. The [workspace follow-up](workspace-followup.md) adds 31 checks across Chapters 011–020. Counts in the individual batch notes refer to the review at that revision.
 
 ## Evidence and limits
 

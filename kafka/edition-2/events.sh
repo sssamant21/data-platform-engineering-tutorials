@@ -76,15 +76,38 @@ fi
 k create -f "$tmp/topic.yaml"
 resource="kafkatopics.kafka.strimzi.io/$topic"
 k wait --for=condition=Ready "$resource" --timeout=180s
-k get "$resource" -o json | jq -e --arg name "$topic" '
+topic_id=$(k get "$resource" -o json | jq -er --arg name "$topic" '
+  select(
   .metadata.deletionTimestamp==null and .metadata.generation != null and
   ((.status.topicId // "") | strings | length > 0) and .status.observedGeneration==.metadata.generation and
   .status.topicName==$name and .spec.partitions==3 and .spec.replicas==1 and
-  any(.status.conditions[]?; .type=="Ready" and .status=="True")' >/dev/null
+  any(.status.conditions[]?; .type=="Ready" and .status=="True")) | .status.topicId')
 k create -f "$tmp/client.yaml"
 created=yes
 k wait --for=condition=Ready "pod/$pod" --timeout=180s
-cli kafka-topics --describe
+# Match the Kafka 4.1.2 CLI format for this single-broker fixture only.
+verify_description() {
+  awk -F '\t' -v topic="$topic" -v id="$topic_id" '
+    NR==1 {
+      if ($1!="Topic: " topic || $2!="TopicId: " id || $3!="PartitionCount: 3" ||
+          $4!="ReplicationFactor: 1" || $5!~/^Configs: (.*,)?min.insync.replicas=1(,|$)/) bad=1
+      next
+    }
+    {
+      if ($2!="Topic: " topic || $3!~/^Partition: [012]$/ || seen[$3]++ ||
+          $4!~/^Leader: [0-9]+$/) bad=1
+      if (NR==2) broker=substr($4,9)
+      if ($4!="Leader: " broker || $5!="Replicas: " broker || $6!="Isr: " broker) bad=1
+    }
+    END {exit (bad || NR!=4)}
+  '
+}
+cli kafka-topics --describe > "$tmp/description"
+cat "$tmp/description"
+verify_description < "$tmp/description" || {
+  echo "Unexpected topic identity, configuration or replica state. No records sent." >&2
+  exit 1
+}
 check_ends() {
   local actual expected
   actual=$(cli kafka-get-offsets --time latest | LC_ALL=C sort)
