@@ -1,0 +1,23 @@
+name: Kafka CDC and schema checks
+on:
+  push:
+    branches: ['qa/ed2-cdc-85391b5']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [cdc, registry]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: |
+          python3 -m venv "$RUNNER_TEMP/env"
+          source "$RUNNER_TEMP/env/bin/activate"
+          python3 -m pip install --only-binary=:all: confluent-kafka==2.12.2
+          bash kafka/qa/streams/hosted.sh "${{ matrix.mode }}"
