@@ -109,11 +109,10 @@ class Benchmark {
             for (int hi : phases ? new int[]{3600,5400,6600} : new int[]{1200}) {
                 System.out.printf(Locale.ROOT,"[%d,%d) p99 ms delay=%.2f ack=%.2f receipt=%.2f%n",
                     lo, hi, p99(delay,lo,hi), p99(ack,lo,hi), p99(receipt,lo,hi));
-                if (phases) {
-                    String status = p99(delay,lo,hi)>5 ? "INVALID generator delay" :
-                        p99(ack,lo,hi)>50 || p99(receipt,lo,hi)>200 ? "HOLD latency" : "within scaled thresholds";
-                    System.out.println(status);
-                }
+                // Apply the same timing gates to A, B and rollback before rounding.
+                String status = p99(delay,lo,hi)>5 ? "INVALID generator delay" :
+                    p99(ack,lo,hi)>50 || p99(receipt,lo,hi)>200 ? "HOLD latency" : "within scaled thresholds";
+                System.out.println(status);
                 lo = hi;
             }
         }

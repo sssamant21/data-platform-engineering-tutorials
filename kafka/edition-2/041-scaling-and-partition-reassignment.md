@@ -141,6 +141,8 @@ If the environment uses Kafka’s native reassignment tool instead, distinguish 
 3. No. The original broker’s growth budget, actual proposal, service impact and time for verification still need evidence.
 4. No. The workload requires broker storage and replica placement changes.
 
+**Lab scope.** In the small Kafka lab, broker 15 joined without changing the six assignments. An explicit move replaced broker 10 on P0 and P2. The lab checked the final assignments, ISR and record values. KiB payloads exercise the procedure only. Measure sustained transfer and growth before using the hour estimate.
+
 ## Primary references
 
 - [Strimzi 1.0.1 · Broker pool scaling and Cruise Control reassignment](https://strimzi.io/docs/operators/1.0.1/deploying)

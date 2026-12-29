@@ -111,6 +111,8 @@ Pass with **8/10 and no unresolved unsafe action**. Rework any plan that bypasse
 
 **Retry scenario.** Suppose the window ends at 02:30, the incident owner clears the change at 01:45 and w5 now has 2,100m free. Time permits a move, but CPU falls short by 150m. Hold until an eligible zone B placement is verified and all checks are refreshed.
 
+**Lab scope.** A separate Kafka test stopped broker 10 and observed both partitions shrink from three in-sync replicas to two. Both accepted writes and recovered to three replicas. The test did not evict a Pod, reattach a volume or prove that the simulated maintenance window is safe.
+
 ## Primary references
 
 - [Kubernetes · Safe node drains and eviction](https://kubernetes.io/docs/tasks/administer-cluster/safely-drain-node/)

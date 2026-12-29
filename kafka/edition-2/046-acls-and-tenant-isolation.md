@@ -162,7 +162,7 @@ Repeat the full positive and negative matrix after policy convergence. Confirm l
 
 ## Primary references and validation
 
-The Linux worksheet passed 16 write cases, 64 topic-and-group combinations and six additional wildcard, prefix and deny checks. Live Kafka authorization, Strimzi reconciliation and cross-tenant delivery tests remain pending.
+The Linux worksheet passed 16 write cases, 64 topic-and-group combinations and six additional wildcard, prefix and deny checks. A separate Kafka lab tested six literal grants, two allowed writes, two allowed reads and six explicit denials across both tenants. The errors alone do not identify which protocol request failed. Strimzi reconciliation and live wildcard and prefix cases remain open.
 
 - [Strimzi 1.0.1 · KafkaUser schema](https://github.com/strimzi/strimzi-kafka-operator/blob/1.0.1/install/cluster-operator/044-Crd-kafkauser.yaml)
 - [Kafka 4.1.2 · Producer ID initialization](https://github.com/apache/kafka/blob/4.1.2/core/src/main/scala/kafka/server/KafkaApis.scala)

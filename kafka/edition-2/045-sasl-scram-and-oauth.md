@@ -174,7 +174,7 @@ It proves that the observed requests still succeed. An established session may r
 
 ## Primary references and validation
 
-The course uses Kafka 4.1.2 and Strimzi 1.0.1. The worksheet was checked on Linux against 540 timestamp calculations and nine invalid command inputs. Live SCRAM login, token issuance, broker validation, reauthentication and credential retirement remain untested.
+The course uses Kafka 4.1.2 and Strimzi 1.0.1. The worksheet was checked on Linux against 540 timestamp calculations and nine invalid command inputs. A local Kafka test authenticated four principals using SCRAM over TLS and rejected fresh logins with a retired credential at two brokers. OAuth issuance, token validation, renewal and reauthentication remain open.
 
 - [Kafka 4.1.2 · OAuth defaults](https://github.com/apache/kafka/blob/4.1.2/clients/src/main/java/org/apache/kafka/common/config/internals/BrokerSecurityConfigs.java)
 - [Kafka 4.1.2 · Endpoint validation](https://github.com/apache/kafka/blob/4.1.2/clients/src/main/java/org/apache/kafka/common/security/oauthbearer/internals/secured/ConfigurationUtils.java)
