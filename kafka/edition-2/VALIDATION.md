@@ -4,9 +4,17 @@
 
 ## Maintenance status · December 28, 2026
 
-Edition 2 is the only maintained Kafka tutorial. The [migration table](MIGRATION.md) connects former chapters to current topics. Static checks and the lab inventory now cover only these 120 chapters. Edition 1 results remain archived separately. Live certification for Edition 2 is pending.
+Edition 2 is the only maintained Kafka tutorial. The [migration table](MIGRATION.md) connects former chapters to current topics. Static checks and the lab inventory now cover only these 120 chapters. Edition 1 results remain archived separately. All 120 chapters have scoped review. Full individual runtime certification remains open for all 120.
 
-The entries below describe the revisions tested at the time of each review.
+## Publication assessment · Draft PR #63
+
+The shared Pages build includes Kafka at the existing course route. The proposed update is suitable for educational draft review. Merge, deployment and live verification of this revision are pending. The Chapter 120 production exercise remains on HOLD.
+
+- **Curriculum.** Twenty parts contain 120 chapters and 645 timed sections. The complete route takes 123 hours 30 minutes. Choosing one cloud track takes 111 hours 30 minutes. The Kubernetes baseline uses Kafka 4.1.2 and Strimzi 1.0.1. Chapter 064 deliberately tests an upgrade, and the Chapter 094 resource example uses a separate simulated version.
+- **Evidence.** The [twelve batch guides](https://github.com/sssamant21/data-platform-engineering-tutorials/tree/20c006bcc1f73643b749c95b8cb1916f5014a280/kafka/qa) separate live experiments, local substitutes and modeled inputs. The inventory counts 413 fenced blocks in chapter files. The two workspace deletion examples in Chapters 013 and 018 require the disposable cluster identity checks in the workspace helper.
+- **Remaining work.** Before claiming full operational coverage, map individual lab IDs to reproducible results, exercise managed cloud identities and networks, repeat full-scale peak and replay tests, and verify regional failover and failback. Windows and WSL testing, independent review and a new external destination sweep remain open.
+
+The historical entries below describe the revisions tested at the time of each review. Their PR and publication statuses apply to those revisions only.
 
 ## Runtime checks for 111–120 · December 28, 2026
 
@@ -135,7 +143,7 @@ Rebuilt the shared site from main at `bd9a6b3` and compared it with the same rev
 
 - All 1,627 files in the six existing course directories matched byte for byte. The shared landing page retained its six links and added Kafka as the seventh. The only new top-level directory was `kafka/`.
 - The PostgreSQL build verified Chapter 000, 100 chapter and lab pairs and 2,857 local links. The Kafka build verified the landing page, 120 chapters, five supporting pages, search coverage and 302 download links. The combined artifact passed local route and asset checks at the project URL prefix.
-- The changes remain on draft PR #55. These local builds exclude artifact upload and deployment. Verify the hosted site after publication. Infrastructure tests and independent review remain open.
+- These results were recorded on draft PR #55. These local builds exclude artifact upload and deployment. Verify the hosted site after publication. Infrastructure tests and independent review remain open.
 
 ## Combined Pages build · December 28, 2026
 
@@ -149,7 +157,7 @@ No merge or deployment was performed. GitHub Actions execution and live Pages ch
 
 ## Publication readiness audit · December 28, 2026
 
-**Draft PR #55 remains open.** Reviewed Edition 2 from `7b62e0e`. All 120 chapters have a detailed review. Local checks passed. The shared Pages workflow does not yet include Kafka. No deployment, merge or change to the other curricula was made. This entry supersedes the status of earlier preview checks.
+**Historical review on draft PR #55.** Reviewed Edition 2 from `7b62e0e`. All 120 chapters have a detailed review. Local checks passed. The workflow at that revision did not yet include Kafka. No deployment, merge or change to the other curricula was made. This entry supersedes the status of earlier preview checks.
 
 ### Consistency and regression
 

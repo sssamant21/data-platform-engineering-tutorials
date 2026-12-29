@@ -30,6 +30,7 @@ LANGUAGES = {
 }
 # Indicators require human review; never execute extracted content.
 RISK_PATTERNS = [
+    ("workspace_delete", re.compile(r"\bworkspace\.sh\s+delete\b", re.I)),
     ("kubernetes_delete", re.compile(r"\bkubectl\s+delete\b", re.I)),
     ("namespace_delete", re.compile(r"\bkubectl\s+delete\s+(?:ns|namespace)\b", re.I)),
     ("force_delete", re.compile(r"--force\b|--grace-period[= ]0\b", re.I)),

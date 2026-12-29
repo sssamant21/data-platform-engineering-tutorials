@@ -9,11 +9,13 @@ from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 
+from runtime_coverage import batch_guide
+from validate_code_blocks import extract
+
 CHAPTER = re.compile(r"^\d{3}[-_].*\.md$", re.I)
-FENCE = re.compile(r"^\s*`{3,}(\w+)?", re.M)
 SHELL = {"bash", "sh", "shell", "console", "powershell"}
 K8S = {"yaml", "yml"}
-RISK = re.compile(r"\b(kubectl\s+delete|helm\s+uninstall|kafka-topics(?:\.sh)?[^\n]*--delete|rm\s+-rf)\b", re.I)
+RISK = re.compile(r"\b(workspace\.sh\s+delete|kubectl\s+delete|helm\s+uninstall|kafka-topics(?:\.sh)?[^\n]*--delete|rm\s+-rf)\b", re.I)
 
 def main() -> int:
     p = argparse.ArgumentParser()
@@ -30,16 +32,20 @@ def main() -> int:
     records = []
     for file in chapters:
         data = file.read_text(encoding="utf-8")
-        languages = [m.group(1).lower() if m.group(1) else "" for m in FENCE.finditer(data)]
+        blocks = list(extract(data))
+        if any(unclosed for *_, unclosed in blocks):
+            p.error(f"Unclosed fence in {file}")
+        languages = [block[2] for block in blocks]
         records.append({
             "chapter": str(file.as_posix()),
             "fenced_blocks": len(languages),
             "shell_blocks": sum(x in SHELL for x in languages),
             "yaml_blocks": sum(x in K8S for x in languages),
             "has_lab_language": bool(re.search(r"\b(lab|hands.on|exercise|validation)\b", data, re.I)),
-            "potentially_destructive_commands": bool(RISK.search(data)),
+            "potentially_destructive_commands": any(RISK.search(b[3]) for b in blocks if b[2] in SHELL),
             "certification": "NOT_CERTIFIED",
             "runtime_evidence": None,
+            "batch_guide": batch_guide(int(file.name[:3])),
             "notes": "Inventory only; requires mapped executable test and successful evidence."
         })
     counts = Counter(r["certification"] for r in records)

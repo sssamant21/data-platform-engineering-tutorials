@@ -12,9 +12,24 @@ The [frozen course](https://github.com/sssamant21/data-platform-engineering-tuto
 
 ## Runtime checks
 
-[Chapters 001–010 evidence and reproduction instructions](qa/foundations/README.md) cover the paper exercises, embedded examples and additional local Kafka scenarios. Students can still complete the first ten lessons without a broker.
+Each guide describes the checks performed and their limits. The inventory links each chapter to its batch. Full certification requires individual lab results.
 
-[Chapters 011–020 evidence and lab instructions](qa/workspace/README.md) cover consumer groups, a disposable Kubernetes workspace, the Strimzi operator, keyed records, a clean rebuild and replication checks.
+| Chapters | Evidence and reproduction |
+|---|---|
+| 001–010 | [Foundations and replication](qa/foundations/README.md) |
+| 011–020 | [Kubernetes and Strimzi](qa/workspace/README.md) |
+| 021–030 | [Storage and delivery](qa/storage/README.md) |
+| 031–040 | [Quorum and placement](qa/quorum/README.md) |
+| 041–050 | [Maintenance and security](qa/delivery/README.md) |
+| 051–060 | [Observability and capacity](qa/observability/README.md) |
+| 061–070 | [Administration and incident triage](qa/admin/README.md) |
+| 071–080 | [Recovery and Connect](qa/recovery/README.md) |
+| 081–090 | [CDC and Streams](qa/streams/README.md) |
+| 091–100 | [Automation and AWS models](qa/automation/README.md) |
+| 101–110 | [Cloud migration and recovery](qa/cloud/README.md) |
+| 111–120 | [Google Cloud models and capstone](qa/capstone/README.md) |
+
+See the [publication assessment](qa/PUBLICATION.md) for combined website checks and outstanding certification work.
 
 ## Maintainer checks
 
@@ -24,8 +39,9 @@ Run these commands from the repository root with Python 3.13 and Bash.
 python kafka/edition-2/check-edition.py
 python -m unittest discover -s kafka/edition-2 -p 'test_*.py'
 python kafka/edition-2/test-lag-health.py
-python kafka/qa/build_chapter_certification.py
-python kafka/qa/inventory_chapter_labs.py --root kafka/edition-2
+python -B kafka/qa/build_chapter_certification.py
+python -B kafka/qa/inventory_chapter_labs.py --root kafka/edition-2
+python -B kafka/qa/test_inventory.py
 ```
 
 The inventory reports coverage only. Runtime credit requires fresh evidence for the Edition 2 objective and source revision.
