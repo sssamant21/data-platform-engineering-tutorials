@@ -1,6 +1,6 @@
 """093. A local-file stand-in for the EBS address in the worksheet."""
 
-import fcntl, json, os, re, runpy, subprocess, sys, tempfile
+import time, json, os, re, runpy, subprocess, sys, tempfile
 from pathlib import Path
 
 course = Path(__file__).resolve().parents[2] / "edition-2"
@@ -29,8 +29,8 @@ def run(root, plugins):
         if blocked:
             check(
                 result.returncode != 0
-                and "Error acquiring the state lock" in result.stderr,
-                "lock",
+                and "acquiring the state lock" in (result.stderr + result.stdout),
+                ("lock", result.returncode, result.stderr[:360], result.stdout[:180]),
             )
         elif result.returncode:
             raise RuntimeError(result.stderr[:850])
@@ -62,9 +62,27 @@ resource "local_file" "old_name" {
 
     before = resource()
     inode = (root / "data.txt").stat().st_ino
-    with (root / "terraform.tfstate").open("r+") as f:
-        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        tf("plan", "-input=false", "-lock-timeout=0s", "-no-color", blocked=True)
+    with subprocess.Popen(
+        ["terraform", "console", "-no-color"],
+        cwd=root,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        env={"HOME": str(root), "PATH": os.environ["PATH"], "CHECKPOINT_DISABLE": "1"},
+    ) as owner:
+        try:
+            for _ in range(100):
+                if (root / ".terraform.tfstate.lock.info").exists():
+                    break
+                time.sleep(0.1)
+            check(
+                owner.poll() is None
+                and (root / ".terraform.tfstate.lock.info").exists(),
+                "console lock",
+            )
+            tf("plan", "-input=false", "-lock-timeout=0s", "-no-color", blocked=True)
+        finally:
+            owner.communicate(input=b"exit\n", timeout=15)
     path.write_text(base.replace("old_name", "broker_2") + move)
     tf("validate")
 
