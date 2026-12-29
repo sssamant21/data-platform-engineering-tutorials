@@ -71,10 +71,12 @@ errors.log.include.messages=false
 | Setting | Interpretation |
 | --- | --- |
 | `errors.retry.timeout` | A 30-second retry budget for eligible operations handled by the framework's retry mechanism. The default is zero |
-| `errors.retry.delay.max.ms` | Maximum configured delay between retries in that mechanism. Kafka Connect adds jitter at the limit |
+| `errors.retry.delay.max.ms` | Maximum configured delay between retries in that mechanism. Kafka Connect 4.1.2 randomizes the delay only when the calculated backoff exceeds this maximum |
 | `errors.tolerance` | The default `none` fails the task on an unhandled record error. Here `all` permits skipping eligible failures |
 | DLQ topic and context headers | Specify the reporting topic and attach diagnostic context such as the original topic, partition, offset and failure stage |
 | `errors.log.include.messages` | Keeps the optional record details out of Connect's error log messages. Review plugin logs separately |
+
+With the example settings and enough time remaining, consecutive waits start at 300, 600, 1,200, 2,400 and 4,800 ms. The next calculated delay is 9,600 ms, so Connect draws a wait from 0 through 4,999 ms. It shortens any wait that would extend past the retry deadline. Do not use this sequence to predict sink batch redelivery.
 
 The framework retries an operation that throws Connect’s `RetriableException`. Tolerating a conversion error does not make it retriable. At the separate `put()` boundary a retriable batch failure pauses fetching across the task’s assignment during redelivery. Other partitions on that task can stall too.
 

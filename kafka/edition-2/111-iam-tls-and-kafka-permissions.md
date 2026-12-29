@@ -53,7 +53,7 @@ A Kafka access control list (ACL) contains rules for principals, operations and 
 | Group `orders-dashboard` | Read | Join and use the approved consumer group |
 | Topic `orders` | Write | Receive an authorization denial in the isolated negative test |
 
-A Read allowance normally implies Describe on that resource. Check for an explicit Describe denial as well. A client may fail coordinator discovery before it can attempt a join. A group grant alone cannot restrict every fetch to that group because a reader with topic access can manually assign partitions. Enforce the approved client path separately.
+A Read allowance normally implies Describe on that resource. Check for an explicit Describe denial as well. For the classic consumer protocol, group coordinator discovery checks Describe on the group. The subsequent JoinGroup request checks Read. If discovery succeeds but the join fails, check group Read before changing topic permissions. A group grant alone cannot restrict every fetch to that group because a reader with topic access can manually assign partitions. Enforce the approved client path separately.
 
 **Google-managed default.** The managed service sets `allow.everyone.if.no.acl.found=true`. For an ordinary authenticated client, distinguish these cases.
 

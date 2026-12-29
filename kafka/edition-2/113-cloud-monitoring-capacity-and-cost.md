@@ -28,7 +28,7 @@ A **delta** reports the change over its interval. A **gauge** reports a level at
 
 Use the topic series for orders or the cluster byte series for all topics. Adding them together counts the same traffic twice. Check the descriptor's sampling and visibility delay before treating the newest blank point as a failure. For topic bytes and broker CPU, samples arrive every 60 seconds and can take up to another 120 seconds to appear. These series alone cannot detect a 30-second freshness breach in time. Use an independent application timer. An incomplete interval stays unknown.
 
-**Check the resource type before paging.** Use `offset_lag` on `TopicPartitionConsumerGroup` for the dashboard group. Despite its name, `consumer_lag` on `TopicPartition` measures follower replica lag. Healthy replicas can coexist with a stalled application. For CPU, divide the `cpu/core_usage_time` delta by interval seconds once, then compare it with the matching `cpu/limit` gauge. Skip the first division if the chart already shows a per-second rate.
+**Check the resource type before paging.** Use `offset_lag` on `TopicPartitionConsumerGroup` for the dashboard group. Despite its name, `consumer_lag` on `TopicPartition` measures follower replica lag. Healthy replicas can coexist with a stalled application. For CPU, select the managed Kafka resource `managedkafka.googleapis.com/Cluster` and match both series by cluster, interval and `broker_index`. Other services also use the suffix `cpu/limit`. For each broker, divide the `cpu/core_usage_time` delta by interval seconds once, then compare it with the matching `cpu/limit` gauge. Skip the first division if the chart already shows a per-second rate.
 
 **CPU example.** A broker consuming 108 vCPU-seconds in a minute has used an average of 1.8 cores. With a steady limit of two cores, its average utilization is 90%. If capacity changes during the window, split the measurement at the change or use the actual available core-seconds.
 
@@ -103,7 +103,7 @@ The output's peak is the highest broker average in that minute. The script check
 
 **Exit check.** Identify one signal that would weaken the replay hypothesis, one quota that still needs verification and one expense absent from the calculator. Bring the before-and-after measurements to the deployment review in Chapter 114.
 
-**Lab observation.** The synthetic replay raised average CPU to 53.3% while broker 1 reached 90%. The proposed change from six to nine DCUs added 216 USD at the worksheet rate and exceeded the sample quota by one. No Google Cloud bill or monitoring series was collected.
+**Lab observation.** The synthetic replay raised average CPU to 53.3% while broker 1 reached 90%. Moving from six vCPUs and 24 GiB to nine vCPUs and 36 GiB raised modeled compute from six to nine DCUs and added 216 USD at the worksheet rate. With four vCPUs in use elsewhere, the proposal exceeded the regional quota of 12 vCPUs by one vCPU. No Google Cloud bill or monitoring series was collected.
 
 ### Primary references
 

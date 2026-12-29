@@ -6,7 +6,13 @@
 
 Edition 2 is the only maintained Kafka tutorial. The [migration table](MIGRATION.md) connects former chapters to current topics. Static checks and the lab inventory now cover only these 120 chapters. Edition 1 results remain archived separately. All 120 chapters have scoped review. Full individual runtime certification remains open for all 120.
 
-## Publication assessment · Draft PR #63
+## Reference review · December 28, 2026
+
+The source-review.csv ledger now maps 241 points across 120 chapters to 153 distinct sources. The review covers 216 of 642 distinct chapter and URL pairs. Other claims remain open, including additional claims that share a mapped reference. The offline Kafka 4.1.2 configuration check parsed all 12 properties fragments across nine chapters. Reproduction steps and limitations are in kafka/qa/sources/README.md in the repository.
+
+Corrected the Connect retry calculation in Chapter 082, clarified dry-run and classic group permissions in Chapters 095 and 111, and separated broker CPU metrics, billing and quota units in Chapter 113.
+
+## Historical publication assessment · Draft PR #63
 
 The shared Pages build includes Kafka at the existing course route. The proposed update is suitable for educational draft review. Merge, deployment and live verification of this revision are pending. The Chapter 120 production exercise remains on HOLD.
 

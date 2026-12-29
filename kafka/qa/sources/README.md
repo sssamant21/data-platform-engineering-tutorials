@@ -1,0 +1,22 @@
+# Kafka Edition 2 reference review · December 28, 2026
+
+The [review ledger](../../edition-2/source-review.csv) pairs a specific teaching point with a cited source and search text. This pass started at `1f98380`. It covers 241 points in 120 chapters using 153 distinct destinations. Of 642 distinct chapter and URL pairs, 216 have a mapped point and 426 remain unmapped. The 644 link occurrences include repeated links. A mapped pair can still have other claims to check.
+
+## Evidence and limits
+
+- Compared the locators with documentation and pinned source text, normalizing whitespace. Used the [hosted retrieval run](https://github.com/sssamant21/data-platform-engineering-tutorials/actions/runs/52440499826) for sources unavailable locally. A matching phrase is a way to find the passage. Read its scope, version and surrounding conditions before relying on it.
+- Chapter 082 uses Kafka 4.1.2 RetryWithToleranceOperator.backoff and WorkerSinkTask redelivery. The strict greater-than comparison matters. A calculated wait equal to the maximum stays unchanged, subject to the deadline.
+- Chapter 095 applies Kubernetes dry-run authorization and webhook side-effect rules. Chapter 111 separates classic group discovery from JoinGroup. Chapter 113 matches the Kafka broker CPU gauge with its delta and separates vCPU quota from compute billing. In the Google metric catalog search for the broker description because the same suffix also occurs under Flink.
+- These checks do not establish every statement in the chapters or certify live operations. In particular, a cloud service tier, regional quota or provider preview feature must be checked again for the intended deployment.
+
+## Reproduce the inventory and configuration checks
+
+Run from the repository root with JDK 21, the Apache Kafka 2.13 binary distribution for 4.1.2 and the Maven Central artifact `software.amazon.msk:aws-msk-iam-auth:2.3.2:all`. Set KAFKA_HOME to the extracted directory and IAM_JAR to the all-in-one JAR. The JAR used here had SHA-256 `746f7a331eb02fd92fcad43935a97ce3d219e5f8a97a643012b2bb14c9020011`.
+
+```bash
+python3 kafka/edition-2/check-edition.py
+python3 kafka/qa/sources/source_coverage.py
+java -cp "$KAFKA_HOME/libs/*:$IAM_JAR" kafka/qa/sources/PropertiesCheck.java kafka/edition-2
+```
+
+The inventory compares the two CSV files offline. It does not fetch documents. The Java check parsed all 12 properties fragments in nine chapters. It rejects duplicate or unknown keys and applies Kafka configuration types and validators. It supplies missing bootstrap, serialization, converter and identification settings for parsing only. Shared client settings use a producer or consumer schema as indicated in the code. It does not instantiate a connector, validate JAAS credentials, contact a cluster or prove that a fragment is a complete deployment configuration.
