@@ -84,6 +84,20 @@ def audit(base):
                 links.append((f, a["href"]))
         body = src.read_text(encoding="utf-8")
         prose = re.sub(r"^```.*?^```[ \t]*$", "", body, flags=re.M | re.S)
+        # A preserved block count alone can hide altered commands and truncated table cells.
+        blocks = re.findall(r"^```[^\n]*\n(.*?)^```[ \t]*$", body, re.M | re.S)
+        for number, (original, rendered) in enumerate(
+                zip(blocks, article.select("pre"), strict=True), 1):
+            if original.rstrip("\n") != rendered.get_text().rstrip("\n"):
+                raise ValueError(f"{src.name} changed code in block {number}")
+        rows = [line for line in prose.splitlines()
+                if line.startswith("|") and not re.match(r"^\|\s*:?-{2,}", line)]
+        for number, (line, row) in enumerate(
+                zip(rows, article.select("table tr"), strict=True), 1):
+            cells = len(re.split(r"(?<!\\)\|", line.strip().strip("|")))
+            if cells != len(row.find_all(["td", "th"], recursive=False)):
+                raise ValueError(f"{src.name} changed table width in row {number}")
+            stats["table rows"] += 1
         for tag, pattern in [("h1", "^# "), ("h2", "^## "), ("h3", "^### "),
                              ("table", r"^\|\s*:?-{2,}"), ("a[href]", r"\]\("),
                              ("details", "^<details"), ("pre", r"^```[a-z]")]:
