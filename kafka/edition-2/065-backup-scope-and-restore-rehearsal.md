@@ -117,6 +117,8 @@ For a live rehearsal use a separate authorized cluster, distinct credentials and
 
 **Handoff exercise** — Write one sentence identifying what passed and what remains unproven. A suitable answer for the Python run is “The topic definition and all four synthetic events matched the expected files. Broker recovery, application behavior, downstream safety and recovery times still require a live rehearsal.”
 
+**Lab observation.** In the Kafka rehearsal, a transaction marker occupied offset 71. The harness waited for the log end to reach 72 before sending the next event through another producer. For a real export, use the offsets returned with the records. A successful transaction call alone does not tell a second producer the offset of its next write.
+
 ### Primary references
 
 - [Apache Kafka basic operations and replication](https://kafka.apache.org/41/operations/basic-kafka-operations/)

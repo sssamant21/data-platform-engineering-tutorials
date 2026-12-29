@@ -122,6 +122,8 @@ Submit the business tolerances, the weakest verified recovery point, the timed m
 
 **Review question** — If the business changes the requirement to zero loss of accepted orders, what changes? Identify a durable record that survives the specified failure before acceptance is acknowledged. Verify its failure behavior and reconstruction path. Faster asynchronous copying alone cannot establish that guarantee.
 
+**Lab observation.** MirrorMaker 2 copied four ordered records in each of three partitions with synthetic coverage ages of 30, 90 and 60 seconds. The oldest verified boundary determined the 90-second exposure. The timestamps were supplied by the exercise. Measuring replication performance requires independently timed observations.
+
 ### Primary references
 
 - [AWS Well-Architected Framework, defining recovery objectives](https://docs.aws.amazon.com/wellarchitected/latest/framework/rel13-bp01.html)

@@ -1,0 +1,38 @@
+Edition 2 | 071-080 | December 28, 2026 | Kafka 4.1.2
+Scoped observations. Recovery times in the worksheets are synthetic.
+Offline suite passed 10 tests.
+
+GitHub Actions 52411525362 | disposable Ubuntu runners, JDK 21
+Five brokers registered
+072 same SCRAM client over TLS, joined paused, group denial, joined paused after one literal grant restored
+072 retained 1000/1180 and 2000/2120, two assigned members read all 300 distinct pending IDs
+073 original P1 rejected below minimum ISR
+073 A one voter and two brokers stopped, all revised writes acknowledged, ISR and quorum restored
+073 B one voter and two brokers stopped, all revised writes acknowledged, ISR and quorum restored
+073 C one voter and two brokers stopped, all revised writes acknowledged, ISR and quorum restored
+073 reconciled nine writes
+077 live 5s gap samples [10, 20, 30, 40, 50, 60, 45, 30, 15, 0, 0, 0] 120 IDs reconciled, elapsed seconds 60.51
+071 same count, duplicate and missing held, corrected 45 eligible for review
+
+Local Linux | Java 21, Python 3.12, confluent-kafka 2.12.2
+One east combined node, three west combined nodes, distributed Connect on west
+Registered east 1 brokers 1 voters
+Registered west 3 brokers 3 voters
+worker1 REST ready
+075 source commits 104 and later target 45
+Source running
+Checkpoint running
+Heartbeat running
+075 heartbeat, retained [40,46), six keyed copies, two checkpoints 104 -> 44, idle commits 44 and 45
+078 bounded read from 41 returned three replay candidates and e4,e5
+074/078 verified mirrored batches with synthetic coverage ages [30, 90, 60]
+074/078 verified mirrored batches with synthetic coverage ages [40, 105, 70]
+file source ready
+worker2 REST ready
+079 cursor 9 -> 24, replacement published ['B1', 'B2', 'B3', 'B4', 'B5', 'B4', 'B5', 'B6', 'B7', 'B8']
+worker1 REST ready
+079 REST task moved, three compacted internal topics with 1/3/3 partitions and RF3
+080 Connect sink projected two copies of evt-42-1, group committed 2
+080 SQLite reader reopened at 0, two replays, one durable row, conflicting cents held at offset 2
+078 east stopped, 12 west events, report duplicated e11, e12 repaired twice with one durable effect
+076 east 1 -> pause -> west 2 -> pause -> east 3, denied stale epochs, checked 12 replayed records

@@ -137,6 +137,8 @@ Write a recovery plan for the malformed case.
 
 **Self-check** — The consumer group has caught up, but the DLQ contains 500 new records. What recovered? The group advanced. Business completion still depends on classifying those failures and verifying the missing outcomes.
 
+**Lab observation.** A paused FileStream sink accumulated 26,400 independent inputs. After resume, the sink committed 26,400 but wrote 26,399 IDs. The DLQ contained the malformed bytes and identified input offset 1. An empty group backlog would have missed that exception. The backlog was loaded in a burst, so the run did not measure the worksheet’s 330-second drain estimate.
+
 ### Primary references
 
 - [Kafka Connect error handling](https://kafka.apache.org/41/kafka-connect/user-guide/) and [connector configuration](https://kafka.apache.org/41/configuration/kafka-connect-configs/)

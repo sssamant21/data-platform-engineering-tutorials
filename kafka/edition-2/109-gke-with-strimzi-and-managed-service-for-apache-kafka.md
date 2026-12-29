@@ -109,6 +109,8 @@ For a persistent failure, include the project, Region, managed cluster resource,
 
 **Exit exercise.** Rewrite the update for case A. Identify one action that now belongs to the Kafka platform team, one task Google still performs and one application check that remains unchanged. Name the owner of the next client library upgrade.
 
+**Lab observation.** The local broker stop reduced the in-sync replica count to two. Both ownership models returned HOLD with different responders. Restoring all replicas changed the result to UNKNOWN because the exercise deliberately withheld sink evidence.
+
 ### Primary references
 
 - [Google Cloud — GKE shared responsibility](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/shared-responsibility) · [Standard cluster upgrades](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/cluster-upgrades)

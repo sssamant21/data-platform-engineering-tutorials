@@ -1,0 +1,23 @@
+Five brokers registered
+041 unassigned broker 15 added, P0 and P2 moved, six assignments and full ISR verified
+042 broker 10 stopped, ISR 3 to 2 to 3, both writes acknowledged, ten records reconciled
+044 listener certificate accepted for loopback IP, mismatched hostname rejected
+045 SCRAM-SHA-512 over TLS, four application principals
+046 two ACL listings, six exact grants, four positive checks and six explicit denials
+048 E01-E12 reconciled, former client denied, fresh v1 rejected twice, fresh v2 red only
+047 source start=end=1, separate DLQ copy retained both repeated headers
+random input SHA256 885581b4ba074ace903656c1806834a7038edec61c738502b1245045f69e83a3
+orders input SHA256 80d60eb2492add9002d4a013b2077849ca29bfc635e84ef4b7394015473f4353
+profile records=6600 reconciled outgoing-byte-total=15346502 retries=0
+[600,3600) p99 ms delay=14.80 ack=458.77 receipt=483.90
+INVALID generator delay
+[3600,5400) p99 ms delay=15.45 ack=356.25 receipt=362.50
+INVALID generator delay
+[5400,6600) p99 ms delay=28.69 ack=293.14 receipt=307.07
+INVALID generator delay
+baseline records=1200 reconciled outgoing-byte-total=2794917 retries=0
+[0,1200) p99 ms delay=16.19 ack=156.92 receipt=165.75
+compressed records=1200 reconciled outgoing-byte-total=102838 retries=0
+[0,1200) p99 ms delay=44.78 ack=221.30 receipt=249.84
+rollback records=1200 reconciled outgoing-byte-total=2788049 retries=0
+[0,1200) p99 ms delay=7.36 ack=224.00 receipt=231.21

@@ -1,0 +1,15 @@
+GitHub Actions 52402272778, job 162093458436. Selected lines without timestamps.
+PASS: v1.36.1 linux/amd64 and both image indexes match
+PASS: v1.36.1 linux/amd64 and both image indexes match
+Checking sre-kafka-kafka-bootstrap.kafka-lab.svc:9092
+  broker 0 at sre-kafka-dual-0.sre-kafka-kafka-brokers.kafka-lab.svc:9092 (controller)
+Checking sre-kafka-dual-0.sre-kafka-kafka-brokers.kafka-lab.svc:9092
+  broker 0 at sre-kafka-dual-0.sre-kafka-kafka-brokers.kafka-lab.svc:9092 (controller)
+PASS bootstrap and advertised broker DNS, TCP and Kafka metadata
+Checking sre-kafka-dual-0.sre-kafka-kafka-brokers.kafka-lab.svc:9092
+HOLD: TCP connection failed or timed out
+PASS negative control resolved DNS and blocked TCP
+Checking sre-kafka-dual-0.sre-kafka-kafka-brokers.kafka-lab.svc:9092
+  broker 0 at sre-kafka-dual-0.sre-kafka-kafka-brokers.kafka-lab.svc:9092 (controller)
+PASS matching namespace and pool
+PASS cleanup

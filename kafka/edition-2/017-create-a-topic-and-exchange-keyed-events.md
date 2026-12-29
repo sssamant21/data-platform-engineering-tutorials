@@ -79,7 +79,7 @@ Read the [script](events.sh) alongside the output. Follow these steps.
 
 `--from-beginning` selects the earliest reset policy. It cannot rewind an existing valid commit. This lab assumes a new topic and an unused group ID. The producer uses synchronous sends and `acks=all`. With only one in-sync replica, a successful acknowledgement comes from the leader alone. No additional copy exists on another broker.
 
-If the command stops, preserve the output before retrying. The helper requests deletion of the temporary client Pod on exit once creation has succeeded. It leaves the KafkaTopic in place, including on a later check failure.
+If the command stops, preserve the output before retrying. Once client creation succeeds, the exit handler requests deletion and waits up to 90 seconds for the temporary Pod to disappear. A cleanup failure makes the run fail even when delivery passed. It leaves the KafkaTopic in place, including on a later check failure.
 
 ## 4. Interpret the evidence · 15 minutes
 
@@ -101,7 +101,7 @@ The o43 record may appear first, between the two o42 records or last. Kafka pres
 
 **Why check the end offsets too?** A consumer limited to three records could stop before reading an unexpected fourth record. Checking the end positions catches extra appends that are already visible at the final check. This is a bounded test of one run. It cannot establish exactly-once processing or rule out future writes.
 
-Expect a final line containing `PASS` and the generated topic name. Then inspect the retained resource. Use the same Bash session as Section 2.
+Look for the delivery `PASS` line with the generated topic name, the `Client Pod removed` line and a zero exit status. A delivery line alone cannot establish successful cleanup. Then inspect the retained resource. Use the same Bash session as Section 2.
 
 ```bash
 "${lab[@]}" get kafkatopics.kafka.strimzi.io
@@ -111,7 +111,7 @@ read -r -p 'Paste the topic name printed by the run: ' topic
 "${lab[@]}" get pods
 ```
 
-Save the topic name, Ready condition, three record lines and final result. The generated client Pod may briefly remain Terminating. Keep the topic for the Chapter 018 inventory. Repeating the run creates another topic and consumes additional resources.
+Save the topic name, Ready condition, three record lines and final result. If the generated Pod is still present, stop before rebuilding and inspect the cleanup error and Pod conditions. Keep the topic for the Chapter 018 inventory. Repeating the run creates another topic and consumes additional resources.
 
 ## 5. Troubleshoot a failed run · 5 minutes
 
@@ -148,6 +148,6 @@ A KafkaTopic with Ready=True confirms topic reconciliation. The keyed records pr
 - [Consumer options](https://github.com/apache/kafka/blob/4.1.2/tools/src/main/java/org/apache/kafka/tools/consumer/ConsoleConsumerOptions.java), [record formatter](https://github.com/apache/kafka/blob/4.1.2/tools/src/main/java/org/apache/kafka/tools/consumer/DefaultMessageFormatter.java) and [offset inspection](https://github.com/apache/kafka/blob/4.1.2/tools/src/main/java/org/apache/kafka/tools/GetOffsetShell.java)
 - [Kubernetes exec and standard input](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_exec/)
 
-The record output is illustrative. Live broker delivery and Pod cleanup remain unverified.
+The Linux amd64 lab reproduced the three keyed records and final end offsets. The tracker distinguishes delivery from the client removal check.
 
 [Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 018, Rebuild the lab from a clean environment](018-rebuild-the-lab-from-a-clean-environment.md)

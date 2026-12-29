@@ -4,9 +4,138 @@
 
 ## Maintenance status · December 28, 2026
 
-Edition 2 is the only maintained Kafka tutorial. The [migration table](MIGRATION.md) connects former chapters to current topics. Static checks and the lab inventory now cover only these 120 chapters. Edition 1 results remain archived separately. Live certification for Edition 2 is pending.
+Edition 2 is the only maintained Kafka tutorial. The [migration table](MIGRATION.md) connects former chapters to current topics. Static checks and the lab inventory now cover only these 120 chapters. Edition 1 results remain archived separately. All 120 chapters have scoped review. Full individual runtime certification remains open for all 120.
 
-The entries below describe the revisions tested at the time of each review.
+## Publication assessment · Draft PR #63
+
+The shared Pages build includes Kafka at the existing course route. The proposed update is suitable for educational draft review. Merge, deployment and live verification of this revision are pending. The Chapter 120 production exercise remains on HOLD.
+
+- **Curriculum.** Twenty parts contain 120 chapters and 645 timed sections. The complete route takes 123 hours 30 minutes. Choosing one cloud track takes 111 hours 30 minutes. The Kubernetes baseline uses Kafka 4.1.2 and Strimzi 1.0.1. Chapter 064 deliberately tests an upgrade, and the Chapter 094 resource example uses a separate simulated version.
+- **Evidence.** The [twelve batch guides](https://github.com/sssamant21/data-platform-engineering-tutorials/tree/20c006bcc1f73643b749c95b8cb1916f5014a280/kafka/qa) separate live experiments, local substitutes and modeled inputs. The inventory counts 413 fenced blocks in chapter files. The two workspace deletion examples in Chapters 013 and 018 require the disposable cluster identity checks in the workspace helper.
+- **Remaining work.** Before claiming full operational coverage, map individual lab IDs to reproducible results, exercise managed cloud identities and networks, repeat full-scale peak and replay tests, and verify regional failover and failback. Windows and WSL testing, independent review and a new external destination sweep remain open.
+
+The historical entries below describe the revisions tested at the time of each review. Their PR and publication statuses apply to those revisions only.
+
+## Runtime checks for 111–120 · December 28, 2026
+
+All 120 chapters have now had a scoped runtime review. Full infrastructure certification remains open. See `kafka/qa/capstone/README.md` and `kafka/qa/capstone/results.txt`. Curriculum QA now includes the six capstone regressions.
+
+- **111–114.** A restricted TLS client read by direct assignment but could not join the group. Replayed 36,000 numbered records and verified consumer restart. During one broker outage, the observed ISR left all twelve partitions vulnerable to loss of either remaining replica zone. Google Cloud capacity, cost and permissions remain modeled.
+- **115–116.** The [Strimzi run](https://github.com/sssamant21/data-platform-engineering-tutorials/actions/runs/52433446725) used a smaller pool footprint on one kind node. Replaced one pod and recovered all twelve partitions with full ISR and unchanged PVC identities.
+- **117.** [Initial diagnosis](https://github.com/sssamant21/data-platform-engineering-tutorials/actions/runs/52433785334) identified three Debezium context headers outside the contract. The connector now removes those exact names. In the [corrected test](https://github.com/sssamant21/data-platform-engineering-tutorials/actions/runs/52434013842), three source IDs reconciled to 6,000 cents and a second bounded read added no effects. The CDC test used a separate single broker.
+- **118–120.** HOLD production traffic. The simulated 40-second outstanding age exceeded 30 seconds despite a 250 ms p95. The proposed 5,000 shared events/s left a modeled deficit of 180,000 events at one hour. A local broker restart cannot verify regional recovery.
+
+Open work includes Google Cloud IAM, managed Kafka, network and quota checks, real pricing and monitoring, end-to-end TLS for CDC, sustained peak and timed full replay, binary upgrade, fencing, regional recovery and failback. The isolated tests do not grant production or publication approval.
+
+## Runtime checks for 101–110 · December 28, 2026
+
+See `kafka/qa/cloud/README.md` and `kafka/qa/cloud/results.txt` for commands and evidence. Curriculum QA now includes the eleven offline chapter tests.
+
+- **101–102.** Local MirrorMaker 2 translated 104 to 44, preserved a later target position and supported resume through 46 after source loss. An actual ISR reduction triggered the AWS worksheet hold.
+- **103–104.** Copied six events between twelve-partition Kafka topics. The [hosted Kubernetes rehearsal](https://github.com/sssamant21/data-platform-engineering-tutorials/actions/runs/52428299515) blocked incompatible placement and recovered the same volume marker on the original worker.
+- **105–108.** Verified read access and write denial twice over TLS, ran two Java fixture logins, reconciled two readers through 2,000 IDs and rejected five invalid metric inputs. Resumed two missing source writes and one missing SQLite effect. A retry inserted zero effects.
+- **109–110.** Applied measured ISR membership to both handoff models. Used actual leaders and a substituted closed port in a nine-path TCP matrix. Three consumer groups verified twelve outage writes after recovery.
+
+These are local and hosted lab results. Cloud infrastructure, managed replication and failback, real identity federation, provider networking and storage, monitored service limits, pricing and timed regional objectives remain open.
+
+## Runtime checks for 091–100 · December 28, 2026
+
+See [reproduction steps](https://github.com/sssamant21/data-platform-engineering-tutorials/blob/6f8afe63f6bcd114acba250c987b282d3f79a2c5/kafka/qa/automation/README.md) and [recorded observations](https://github.com/sssamant21/data-platform-engineering-tutorials/blob/6f8afe63f6bcd114acba250c987b282d3f79a2c5/kafka/qa/automation/results.txt). The ten offline tests now run in curriculum QA. The hosted and local experiments are separate runs.
+
+- **091–092.** Four scheduled samples on Kafka 4.1.2 returned OK, REVIEW, REVIEW and OK at maximum gaps of 20, 190, 100 and 99. A restricted observer matched the CLI. Group positions stayed unchanged during each check. An ungranted group and unavailable endpoint both failed.
+- **093.** The [hosted Terraform run](https://github.com/sssamant21/data-platform-engineering-tutorials/actions/runs/52425653733) blocked a competing plan, retained identity through an address move and flagged two replacement orders and competing ownership. This used a real local provider with a file stand-in for EBS.
+- **094–096.** The [hosted Argo CD and Strimzi run](https://github.com/sssamant21/data-platform-engineering-tutorials/actions/runs/52426270632) verified four revisions on an empty replicated topic. Partitions grew from six to twelve. The policy rejected one hour of retention while server dry run accepted the lab equivalent. After controlled injection, a targeted revert restored 48 hours while retaining the topic identity and unrelated handoff. The first attempt stopped before sync because the Argo CD core server secret was missing. The successful run generated it during bootstrap.
+- **096.** A separate Kafka run recovered 6,000 unique records from twelve partitions. After deliberate truncation, the decision escalated the unavailable range [1,000, 1,250) on partition 4. This tests replay boundaries with synthetic release inputs.
+- **097–098.** Following one broker stop, writes with all acknowledgements succeeded at minimum ISR two and failed at three. Verified fresh group delivery, commit 2, TLS name checks and full ISR recovery on loopback.
+- **097–100.** Exercised the CLI against two synthetic pages and used AWS service models for EKS identity, subnet checks, private IAM endpoint selection, MSK creation and a three-to-six expansion request. The model required 660 and 811 GiB per broker at 48 and 60 hours. Fifteen simulated metric series identified broker 2 at 74% CPU versus 47.3% fleet mean. Four invalid series cases failed closed. The worksheet subtotal of 657 USD uses fictional rates.
+
+Open work includes production scheduling and notifications, remote Terraform state, EBS, end-to-end canary outcomes, timed retention expiry, AWS account and role checks, EKS and MSK deployment, VPC paths, zone loss, CloudWatch delivery, real scaling, reassignment and billing. No cloud infrastructure was provisioned by these AWS checks.
+
+## Runtime checks for 081–090 · December 28, 2026
+
+See `kafka/qa/streams/README.md` and `kafka/qa/streams/results.txt` for reproduction, scope and measured results. The [hosted probes](https://github.com/sssamant21/data-platform-engineering-tutorials/actions/runs/52424122971) use separate CDC and registry environments. The local lab uses three combined Kafka 4.1.2 nodes. Curriculum QA now runs the twelve offline tests.
+
+- **081–084.** Captured two PostgreSQL snapshot rows, stopped Debezium, excluded a rolled-back update and recovered all four committed changes on resume. Inspected the slot in all three phases. Reconciled the SQLite destination and confirmed a fresh insert at 6 and commit 7. Separately paused a Connect sink, verified 26,399 projected IDs and inspected one DLQ record from a 26,400-record burst. WAL loss, timed throughput, remote sink refusal and retry exhaustion remain open.
+- **085–086.** Schema Registry 8.1.0 accepted the optional coupon only under backward-transitive compatibility among the three tested policies. Required coupon failed all three. The old validator rejected offset 101 in a live v1/v2/v1 replay. Returning to v1 did not remove the need for v2 readers.
+- **087–088.** Two input partitions converged through the named repartition topic. A repeated order increased Ada from 3 to 4. The timed topology returned windows of 3,700 and 1,400 cents, two symmetric matches and one after-only match.
+- **089–090.** A separate isolation check hid an aborted value. Interrupted processing at the fifth record. The replacement restored four updates from the changelog and advanced the committed position from 4 to 6. Both boundaries matched independent SQL by customer. Multi-host migration, external notifications, production certification and publishing remain open.
+
+## Runtime checks for 071–080 · December 28, 2026
+
+See `kafka/qa/recovery/README.md` for reproduction and `kafka/qa/recovery/results.txt` for evidence. The [three hosted jobs](https://github.com/sssamant21/data-platform-engineering-tutorials/actions/runs/52411525362) used separate Linux runners. The replication lab used two Kafka clusters on one host. The ten offline tests now run in curriculum QA.
+
+- **071–072.** Held an equal-count report with one missing and one repeated ID. Reproduced group denial over TLS and SCRAM by removing a literal READ grant. Restored the grant and verified both members, all 300 pending IDs and final offsets.
+- **073.** Stopped one voter and two brokers per simulated zone. Original partition 1 rejected a write below minimum ISR. Reconciled all nine revised writes after recovery. Original controller concentration, DNS and load limits remain modeled.
+- **074–075.** Verified two mirrored batches on three partitions with synthetic ages. Two checkpoints translated 104 to 44. New and previously advanced target groups ended at 44 and 45 respectively. A separate bounded reader at 41 saw three replay candidates before e4.
+- **076–078.** The paused consumer recovered all 120 IDs with three consecutive clear samples. Stopped east, used a SQLite ownership gate, checked 12 west records and repaired one missing effect idempotently. Verified all 12 after explicit replay before returning to east at epoch 3. Distributed fencing, geographic isolation, timed service recovery and reverse mirroring remain open.
+- **079–080.** Queried worker status and offsets, checked three compacted internal topics and observed B4 and B5 repeat on replacement. The file sink projected the same event ID twice. An independent SQLite consumer preserved one row after repeated delivery and held its commit at 2 when the amount changed. External database connectors and payment outcomes remain open.
+
+## Runtime checks for 061–070 · December 28, 2026
+
+See `kafka/qa/admin/README.md` for reproduction and `kafka/qa/admin/results.txt` for observations. The offline checker now runs in curriculum QA. These are scoped rehearsals. Full runtime certification remains open.
+
+- **061–062.** Verified four configuration sources and restoration after removing a broker override. Confirmed an empty group and unchanged commits after CLI preview. A separate test rewound partition 0 from 104 to 101, read three records and restored 104. Partition 1 retained 202.
+- **063–064.** Rolled three controllers and three brokers from 4.1.2 to 4.2.0 on one host. Each restart preserved directory identity and recovered all replicas and voters. Read back six acknowledged writes during broker outages. Verified committed visibility, aborted exclusion and saved progress before upgrade, at the 4.1-IV1 pin and after 4.2-IV1 finalization. The [single-node Strimzi run](https://github.com/sssamant21/data-platform-engineering-tutorials/actions/runs/52409184274) preserved cluster identity and three records through both changes. Multi-node operator availability and downgrade remain open.
+- **065.** Recovered the selected four records on a distinct cluster with new topic identity, matching shape and overrides. Positions 70 and 72 on P0 and 15 and 16 on P1 became 0 and 1 on each. Group migration, external effects, full disaster recovery and recovery time objectives remain open.
+- **066.** The 20 ms trial saved no requests (200 versus 200) and exceeded the 10 ms relative limit (23.27 versus 9.43 ms p95). Restored 5 ms, passed both recovery windows and reconciled 8,000 measured IDs. Hold expansion.
+- **067–068.** Replayed both partitions across seven monitoring samples. P1’s committed gap grew from 145 to 305 and later fell to 15. The complete log directory report located three copies of orders-0. The same broker list failed with 12 absent. Deadline misses, paging, full disks and loss of quorum remain simulations in this batch.
+- **069–070.** Reproduced all four consumer snapshots using SQLite. C3 committed 1400 with durable progress at 1300 and no event 1350 in the sink. A caller timed out before the same future returned a successful acknowledgement. The sink contained one copy. The [hosted client checks](https://github.com/sssamant21/data-platform-engineering-tutorials/actions/runs/52409580330) exercised private name resolution, TLS name mismatch, SCRAM rejection and group and topic denials. External DNS and end-to-end incident response remain open.
+
+## Runtime checks for 051–060 · December 28, 2026
+
+See `kafka/qa/observability/README.md` for reproduction and `kafka/qa/observability/results.txt` for observations. The live setup used Kafka 4.1.2, six brokers, three dedicated controllers, JMX Exporter, Prometheus and Grafana. Full certification remains pending.
+
+- **051–052.** Six fixed Java consumers received all 1,200 records per trial. With minimum fetch sizes of 1 and 65,536 bytes, p99 scheduled-to-receipt times were 373.95 and 690.62 ms. Both exceeded 200 ms. These short trials lack the scheduling controls and repetitions needed for capacity approval. Observed JVM and Produce metrics and ran 60 iostat intervals.
+- **053–054.** Six replica segment sizes matched their JMX series. After stopping broker 12, monitored partitions reached minimum ISR without a below-minimum signal. Starting the broker with fresh storage restored full ISR for 26 test partitions in 6.41 seconds on tmpfs. Physical disk performance, full-size recovery under target traffic and actual cloud costs remain open.
+- **055–056.** An initial attempt reported five active brokers. After adjusting the disposable JVM and scrape settings the independent six-broker run passed. Grafana rendered the 12 titles and first-row counts 6, 3, 1 and 6. Both quorum commands ran. Prometheus detected the subsequent controlled outage. The first attempt's cause was not isolated.
+- **057–058.** Verified group lag 0 and 2 against the independent fixture. E02 remained unfinished behind the commit. A local OTLP receiver decoded the linked processing trace, failed child and retry event after isolating the test sampler.
+- **059–060.** The live rule fired, stopped firing with stale evidence and fired again after freshness returned. Separate Promtool fixtures exercised sampled counters. The ledger replay still had 250 outstanding at 09:10. It confirmed the final repair at 09:12 and allowed closure review at 09:17. No real alert was delivered or external destination changed.
+
+## Runtime checks for 041–050 · December 28, 2026
+
+The worksheets, live functional checks and performance decisions have separate scopes. See `kafka/qa/delivery/` for commands, captured outputs and limits. Full certification is still pending.
+
+- **041–042.** Adding broker 15 preserved existing assignments. Reassignment changed only P0 and P2 as planned. A separate two-partition topic remained writable during the broker 10 stop. All six moved or unchanged partition values and four maintenance writes matched after recovery.
+- **043.** The [Strimzi listener run](https://github.com/sssamant21/data-platform-engineering-tutorials/actions/runs/52402272778) verified both advertised and bootstrap access. DNS worked during a controlled egress denial. Changing the pool selector restored TCP and metadata. Cluster cleanup passed.
+- **044–046.** Verified listener name rejection, the local TLS rollover suite, SCRAM over TLS, two ACL listings and both directions of tenant isolation. OAuth service integration and live Kafka CA rotation remain open.
+- **047–048.** Repeated headers survived in a separate DLQ copy after advancing the source log start. Reconciled all 12 rotation IDs and rejected both a write by the original client and fresh v1 authentication. The copy was manual and the identities were managed directly. Connect delivery, physical disposal, User Operator rotation and a complete session audit remain open.
+- **049–050.** The two runs reconciled 27,000 benchmark records with zero reported producer retries. Generator p99 delay exceeded 5 ms in all nine measured profile phases, including the quarter-rate calibration. Capacity results are invalid. Gzip reduced outgoing bytes on highly repetitive values and restoring the original settings completed successfully. The results do not support capacity or codec approval.
+
+## Runtime checks for 031–040 · December 28, 2026
+
+All eight Python worksheet examples and boundary checks passed. The full certification column stays pending. Reproduction and observed limits are in `kafka/qa/quorum/README.md` and `kafka/qa/quorum/results.txt`.
+
+- **031–032.** Kafka 4.1.2 reported three dynamic voters and a caught-up observer. The decoder and metadata shell showed the same topic in a copied snapshot. Chapter 032 now explains the ignored control records seen in the shell.
+- **033–034.** Stopping the leader triggered an election with a higher epoch. With two voters down a topic creation timed out and an existing partition acknowledged a write. Restoring the original directories returned voter lag to zero.
+- **035–036.** Verified a follower restart, addition of 104 and removal of a former follower by directory identity. Membership changed from three to four and back to three. The timed-out request had produced the desired topic by the post-recovery inspection. We verified full ISR and a partition write without resubmitting. Chapter 036 records this outcome separately from the paper scenarios.
+- **037–040.** The [disposable Strimzi run](https://github.com/sssamant21/data-platform-engineering-tutorials/actions/runs/52400687829) reconciled a 500m to 750m CPU change, preserved claim, volume and topic identities across Pod replacement, accepted rack and spread patches in server dry runs and rejected a dry-run eviction at zero allowance. Cluster cleanup passed. Multi-zone scheduling, actual reclamation and node drains remain open.
+
+## Runtime checks for 021–030 · December 28, 2026
+
+The offline suite and disposable Linux Kafka 4.1.2 lab passed. See `kafka/qa/storage/README.md` and `kafka/qa/storage/results.txt` for the reproduction commands, test boundaries and results. The certification column remains pending for full coverage.
+
+- **021–024.** Verified deletion, compaction with a retained tombstone, a remote read after local eviction, an unavailable segment followed by restoration, and an independent read behind a committed position. The test provider used a second directory on the same filesystem.
+- **025–026.** Observed batching and retries on the Java client. Explicit resubmission produced another record. The broker pause did not identify the precise point of acknowledgment loss.
+- **027–029.** Ran both lesson Java fragments and the group inspection commands. Confirmed failed and partial receipt checkpoints, sequential consumer replacement and the different output and offset effects of abort and commit. Concurrent revocation and ambiguous transaction outcomes remain open.
+- **030.** Reopened the SQLite ledger against a real Kafka checkpoint. Five attempts produced three entries totaling 4,500 cents. A mismatched replay stopped at 42 with 3,700 cents posted. All inputs were synthetic.
+
+## Runtime checks for 011–020 · December 28, 2026
+
+- **011–012.** Verified classic range assignments for four, three and eight readers, independent replay positions, and o42 routing to partition 1 on broker 3. The paper snapshot gives dashboard lag 34 and warehouse lag 5. Removing broker 2 leaves only one in-sync replica for partition 1, so hold that restart.
+- **013–018.** The first Linux rebuild delivered matching keyed events but captured a pending client deletion. The revised helper waits for deletion and propagates failures. [Both repeat builds](https://github.com/sssamant21/data-platform-engineering-tutorials/actions/runs/52396192798) verified the pinned Strimzi operator, a bound claim, Kafka readiness, ordered records and client absence before inventory. Five identities changed between builds. Both kind clusters were removed. See `kafka/qa/workspace/` for sanitized results.
+- **019.** In two fresh Kafka 4.1.2 runs, expanding from three to six partitions moved new o42 writes from partition 1 to 4. Existing records stayed on partition 1. This does not resolve the sizing exercise's hot key.
+- **020.** Stopping brokers 2 and 1 left partition 1 below minimum. An `acks=all` request failed. An `acks=1` record was acknowledged locally but remained invisible during the check. All nine acknowledged records were reconciled after recovery. The four-broker comparison started with P2 fully in sync, so it retained two copies. The worksheet's already degraded P2 retains only one. The single-broker Kubernetes lab was separate from these replication tests.
+
+## Foundations runtime checks · December 28, 2026
+
+Chapters 001–010 were assessed against the teaching objectives at `a9a4e83`. The beginner exercises remain usable without a Kafka installation. The supplemental checks used one local KRaft controller and three separate Kafka 4.1.2 broker processes. All test records were synthetic.
+
+- **001–003.** Verified the two-partition placement after stopping broker 2, duplicate event IDs at distinct offsets, independent saved positions and replay.
+- **004–006.** Observed offset distance fall from three to zero, preserved out-of-version-order appends and resumed request r9 at position 77 before explicitly committing 78. The stated throughput, provider ledger and retention budget remain exercise assumptions.
+- **007–009.** Verified metadata discovery with an unreachable advertised endpoint, different records at the same offset on two partitions, a gap after an aborted transaction and five Java key assignments before and after adding a partition.
+- **010.** With three assigned replicas and minimum ISR two, a write with `acks=all` succeeded with two replicas in sync. With only one in sync the broker rejected the write. Reconciliation after recovery found exactly the three expected acknowledged values.
+
+The reproduction instructions and outputs are in `kafka/qa/foundations/` in the source repository. These results cover the stated scenarios. They do not certify real payment processing, measured production throughput, independent infrastructure failure domains or the full course.
 
 ## Combined build with PostgreSQL Chapter 000 · December 28, 2026
 
@@ -14,7 +143,7 @@ Rebuilt the shared site from main at `bd9a6b3` and compared it with the same rev
 
 - All 1,627 files in the six existing course directories matched byte for byte. The shared landing page retained its six links and added Kafka as the seventh. The only new top-level directory was `kafka/`.
 - The PostgreSQL build verified Chapter 000, 100 chapter and lab pairs and 2,857 local links. The Kafka build verified the landing page, 120 chapters, five supporting pages, search coverage and 302 download links. The combined artifact passed local route and asset checks at the project URL prefix.
-- The changes remain on draft PR #55. These local builds exclude artifact upload and deployment. Verify the hosted site after publication. Infrastructure tests and independent review remain open.
+- These results were recorded on draft PR #55. These local builds exclude artifact upload and deployment. Verify the hosted site after publication. Infrastructure tests and independent review remain open.
 
 ## Combined Pages build · December 28, 2026
 
@@ -28,7 +157,7 @@ No merge or deployment was performed. GitHub Actions execution and live Pages ch
 
 ## Publication readiness audit · December 28, 2026
 
-**Draft PR #55 remains open.** Reviewed Edition 2 from `7b62e0e`. All 120 chapters have a detailed review. Local checks passed. The shared Pages workflow does not yet include Kafka. No deployment, merge or change to the other curricula was made. This entry supersedes the status of earlier preview checks.
+**Historical review on draft PR #55.** Reviewed Edition 2 from `7b62e0e`. All 120 chapters have a detailed review. Local checks passed. The workflow at that revision did not yet include Kafka. No deployment, merge or change to the other curricula was made. This entry supersedes the status of earlier preview checks.
 
 ### Consistency and regression
 
@@ -82,7 +211,7 @@ Reviewed from `baf97b4` on draft PR #55. Detailed chapter review now covers **12
 - Checked all three manifests against the v1 schemas from Strimzi 1.0.1 installation CRDs 040, 045 and 043 with a Draft 7 validator. Checked the pinned version list and Kafka 4.1.2 TopicCommand report fields. Parsed Chapter 111 properties using Kafka 4.1.2 ConsumerConfig on Java 21 with string deserializers. Authentication and operator reconciliation were outside those checks.
 - Earlier offline suites including Promtool passed. Edition structure passed across 120 chapters. Matched 644 external chapter link occurrences to 310 destinations and 236 [source checks](source-review.csv) to linked references across 153 destinations. This inventory comparison does not recheck every live URL or independently certify every claim.
 
-Publication remains pending. Open checks include edition-wide consistency, external destination refresh, independent technical review, Windows/WSL, rendered pages and navigation. Live Google Cloud provisioning, IAM, ACLs, telemetry, Kubernetes scheduling, Kafka Connect, sustained replay, real fault injection, upgrades, fencing and regional recovery remain unverified.
+Publication remains pending. Open checks include edition-wide consistency, external destination refresh, independent technical review, Windows/WSL, rendered pages and navigation. At this earlier review, infrastructure tests were pending. See the subsequent runtime checks above for coverage and limits.
 
 ## Detailed review of 101–110 · December 28, 2026
 
@@ -108,7 +237,7 @@ Reviewed from `fb2b597` on draft PR #55. Detailed coverage now spans **110/120 c
 - Separately parsed the four Event Hubs Java properties and JAAS login module with Kafka 4.1.2 producer and consumer configuration definitions on Java 21, supplying lab serializers and deserializers. No OAuth callback or network connection was used. Reviewed effective Describe access against Kafka 4.1.2 authorizer source. The AWS final intake pause is a local rehearsal choice to avoid a moving drain boundary.
 - Earlier offline suites including Promtool and 34 orders tests passed. Edition structure passed across 120 chapters. Matched 644 external URL occurrences to 310 inventory entries and 223 source review rows to chapter links. Inventory checks do not refresh every URL.
 
-Live broker maintenance, replication, offset synchronization, authentication, provider IAM and networking, volume attachment, concurrent replay, failover and fallback remain untested. Actual regional pricing, Windows/WSL, independent review, rendered website checks and publication remain open.
+The original offline review excluded runtime execution. See the later runtime entry above for the local and hosted checks. Actual regional pricing, Windows/WSL, independent review, rendered website checks and publication remain open.
 
 ## Detailed review of 091–100 · December 28, 2026
 
@@ -135,7 +264,7 @@ Reviewed from `651b622` on draft PR #55. Detailed coverage now spans **100/120 c
 - Parsed the five Chapter 098 properties using Kafka clients 4.1.2 with placeholder bootstrap and deserializer settings on Java 21. Verified the JAAS module and callback types using the bundled AWS MSK IAM auth 2.4.1 JAR. The thin JAR alone lacked AWS SDK classes. Ran the Chapter 099 CLI query with AWS CLI 1.46.3 in unsigned output-skeleton mode only. Verified filtering on synthetic active and deprecated entries and checked the service model for the IAM bootstrap field.
 - Earlier offline suites including Promtool 3.5.0 and 34 orders tests passed. The 120-chapter structure check passed. Matched 640 link occurrences to 308 external URL entries and 209 source-review rows to their chapters. This inventory comparison does not refresh all live links.
 
-Live Kafka and scheduler checks, provider-backed infrastructure changes, admission and reconciliation, AWS identity and network tests, provisioning, replay, scaling, billing verification, Windows/WSL, independent review, rendered website checks and publication remain open.
+At the time of this offline review, runtime testing remained open. See the runtime entry above for subsequent results. Windows/WSL, independent review, rendered website checks and publication were outside this review.
 
 ## Detailed review of 081–090 · December 28, 2026
 
@@ -162,7 +291,7 @@ Reviewed from `8ce9ad5` on draft PR #55. Detailed coverage now spans **90/120 ch
 - Compiled both Java fragments on Java 21 with Kafka Streams 4.1.2. TopologyTestDriver showed the by-customer repartition boundary, final counts Ada 3, Bo 1 and Cy 1, then Ada 4 on duplicate input. The sales trace produced 3,700 and 1,400 cents. The symmetric join emitted p1 and p2 and the one-sided join emitted only p2. These are single-partition driver tests. Checked all eight settings against Kafka 4.1.2 ConfigDef types and available individual validators. These fragments are incomplete deployment configurations.
 - Earlier offline suites, Promtool, 34 orders tests and the 120-chapter structure check passed. Matched 637 chapter link occurrences to 305 external URLs and 199 source review rows to their lessons. Reviewed the diagram statically. The inventory check does not retest every live URL.
 
-Live Debezium snapshot and WAL handoff, Connect retries and DLQ delivery, registry enforcement, multi-partition broker routing, transactional visibility, task movement and recovery remain untested. Windows/WSL, independent review, rendered website checks and publication remain open.
+The original offline review excluded live Debezium handoff, Connect delivery, registry enforcement, multi-partition broker routing, transactional visibility, task movement and recovery. Windows/WSL, independent review, rendered website checks and publication remain open.
 
 ## Detailed review of 071–080 · December 28, 2026
 
@@ -188,7 +317,7 @@ Reviewed from `5d19638` on draft PR #55. Detailed coverage now spans **80/120 ch
 - Checked Kafka 4.1 documentation and tagged 4.1.2 implementation details for coordinator discovery, MirrorMaker translation and synchronization, worker delay, REST paths, transformation order and sink progress. Reviewed the worker diagram statically. Matched 635 chapter URL occurrences to 303 inventory entries and 189 source-review rows to chapter links. This comparison does not refresh every external link.
 - Edition structure passed for 120 chapters. Earlier offline suites passed, including Promtool and 34 orders tests.
 
-Live Kafka authorization, fault injection, cross-region recovery, MirrorMaker synchronization, Connect rebalances and external sink durability remain untested. Windows/WSL, independent review, rendered website checks and publication remain open.
+The original offline pass excluded Kafka authorization, fault injection, cross-region recovery, MirrorMaker synchronization, Connect rebalances and external sink durability. Windows/WSL, independent review, rendered website checks and publication remain open.
 
 ## Detailed review of 061–070 · December 28, 2026
 
@@ -215,7 +344,7 @@ Reviewed from `209ce18` on draft PR #55. Detailed coverage now spans **70/120 ch
 - Checked tagged Kafka source for thread validation, configuration sources, offset exports, quorum and directory inspection, feature reporting, producer failure handling, commit metrics and coordinator discovery. Matched 631 chapter URL occurrences to 301 inventory entries and 184 source review rows to their lessons. This is an inventory comparison, not a full link refresh.
 - Edition structure passed across 120 chapters. Earlier offline suites including Promtool and 34 orders tests passed.
 
-No live Kafka configuration, group reset, broker restart, upgrade, restore, producer rollout, authentication attempt or notification was performed. Operator reconciliation, live workload recovery, Windows/WSL, independent review, rendered website checks and publication remain open.
+During the original offline review, no live Kafka configuration, group reset, broker restart, upgrade, restore, producer rollout, authentication attempt or notification was performed. Operator reconciliation, live workload recovery, Windows/WSL, independent review, rendered website checks and publication remain open.
 
 ## Detailed review of 051–060 · December 28, 2026
 
@@ -242,7 +371,7 @@ Reviewed from `f2e8e95` on draft PR #55. Detailed coverage now spans **60/120 ch
 - Promtool parsed and evaluated eight lesson queries and 12 panel queries against [synthetic data](observability.test.yml). Last-bit tolerance covers an extrapolated rate of 1.9999999999999998 versus 2. It does not relax the alert comparisons. Five rule definitions passed validation. All 18 alert expectations across eight [rule scenarios](order-freshness.test.yml) passed. With the fixture’s sample alignment the alert clears at 09:09:30, while the exact ledger clears at 09:10. Final repair is confirmed at 09:12 and closure review starts at 09:17.
 - Edition structure passed across 120 chapters. Reconciled 626 chapter URL occurrences to 297 inventory entries and 176 source review rows to their lessons. This checks inventory consistency without fetching every edition URL. Prior offline suites and 34 orders tests passed.
 
-Live Kafka and Strimzi tests, device sampling, cloud billing and full rebuild measurements, exporter mappings, Grafana import, actual scraping, trace export, destination repair and Alertmanager routing remain unverified. Windows/WSL, independent review, rendered website checks and publication remain open.
+The original offline review preceded the runtime entry above. Strimzi exporter deployment, production recovery and routing remain open. Windows/WSL, independent review, rendered website checks and publication remain open.
 
 ## Detailed review of 041–050 · December 28, 2026
 
@@ -270,7 +399,7 @@ Reviewed from `0ad6e3e` on draft PR #55. Detailed coverage now spans **50/120 ch
 - Added 11 source comparisons covering kcat, Strimzi and Kafka 4.1.2 implementation details. Reconciled 616 chapter URL occurrences against 289 inventory entries and all 166 source rows against their lessons. This is an inventory check, not a fresh fetch of every URL.
 - Edition structure passed across 120 chapters. Earlier foundation, storage and quorum suites and all 34 orders tests passed.
 
-Live Kafka, Strimzi and Kubernetes behavior, network paths, identity services, Connect error handling, disposal evidence, capacity and rollback remain unverified. Windows/WSL, rendered website checks, independent review and publication remain open.
+The original review used local worksheets and stand-ins. The later runtime entry above records measured coverage and remaining limits. Windows/WSL, rendered website checks, independent review and publication remain open.
 
 ## Detailed review of 031–040 · December 28, 2026
 
@@ -297,7 +426,7 @@ Reviewed from `dfbff36` on draft PR #55. Detailed coverage now spans **40/120 ch
 - Bash syntax passed for 17 blocks and both helpers. Separate local fixtures covered 20 command paths with stand-in Kafka tools and 34 helper paths with simulated workspace and kubectl responses and real jq filters. Cases included failed requests, stale identities, missing mounts, policy drift and inconsistent reverse references. The Python checker excludes these fixture trials.
 - Matched 605 chapter URL occurrences to 280 inventory entries and all 155 source review rows to their lessons. This comparison does not re-fetch every edition URL.
 
-Docker, kind and kubectl were unavailable. Live elections, membership changes, CLI results, operator reconciliation, scheduling, storage attachment and eviction behavior remain unverified. Windows/WSL, independent review, rendered pages and publication remain open.
+The original review used offline fixtures. See the later runtime checks above for measured coverage. Windows/WSL, independent review, rendered pages and publication remain open.
 
 ## Detailed review of 021–030 · December 28, 2026
 
@@ -326,7 +455,7 @@ Run `python3 check-storage-delivery.py` in a trusted edition checkout. The [offl
 - Compared both Java examples with the 4.1.2 signatures. Eight paths passed using Java 21 test doubles for empty polls, control-only progress, successful processing and application failure. Five Bash trials with a stub group command checked argument quoting, missing configuration and short-circuiting at each command. All 14 Bash blocks passed syntax checks.
 - Matched 596 chapter link occurrences to 274 inventory URLs and all 146 source-review rows to their respective lessons. This is an inventory comparison. The new links include tagged broker and client code and group configuration documentation.
 
-Live segment cleaning, remote copies, Kafka clients and brokers, rebalances, transaction failure injection, provider behavior, Windows, rendered pages and independent review remain open. No cluster, provider or publication changes were made.
+This earlier review was offline. The runtime entry above records subsequent broker checks. External provider behavior, Windows and independent review remain open.
 
 ## Follow-up review of 001–010 · December 28, 2026
 
@@ -368,7 +497,7 @@ Reviewed from `e20a647` on draft PR #55. Coverage includes 60 timed sections, 17
 - Chapter 019 matched the sample output and both alternatives. Checked 10,000 ceiling divisions and rejected six zero inputs. At a fixed balanced load, five workers sharing six partitions can accumulate 78,000 pending events per minute even though the aggregate lower bound is 54,000.
 - Chapter 020 matched the sample and all nine zone counts. Checked 168 combinations of seven nonempty ISR sets, four configured minimums, three acknowledgement choices and two leader states, plus six invalid inputs. The previous model incorrectly rejected a full three-member ISR when the configured minimum was four. The tagged broker implementation caps the effective minimum at three in that example. Added the implementation to both CSV inventories. Historical audit totals below describe their original revisions.
 
-### Practical acceptance still open
+### Practical acceptance at the earlier review revision
 
 Docker, kind and kubectl were unavailable here. No actual cluster was created or deleted. Current Quay tag bindings, image pulls and runtime builds, full upstream installation, admission, storage, reconciliation, message exchange, teardown and two independent rebuilds remain unverified. The registry check used fixtures. Windows/WSL, security review, independent review, rendered diagrams and publication remain open.
 

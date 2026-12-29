@@ -103,6 +103,8 @@ Submit the decision record, a redacted evidence index and the revised recommenda
 
 Pass at **8/10 or higher with no unresolved unsafe action**. A learner who identifies missing fencing evidence and stops promotion has handled that risk correctly. A high score establishes the quality of the defense. Only the accountable owner can authorize the actual release.
 
+**Lab observation.** The release recommendation remains HOLD. The short broker and CDC runs exercised separate paths. Neither establishes the full one-hour replay target. At the proposed shared rate, the modeled deficit is 180,000 events. Reopen the decision after timed end-to-end replay, freshness and fenced recovery checks.
+
 ### References
 
 - [Course assessment and review](CURRICULUM.md#assessment-and-review)

@@ -58,12 +58,24 @@ def stage(base):
 def audit(base):
     site = base / "site"
     targets, links, stats = {}, [], Counter()
+    chapter_urls = [PORTAL + "kafka/" + p.stem + "/" for p in sorted(ROOT.glob("[0-9]*.md"))]
+    chapter_set = set(chapter_urls)
     for src in sorted((base / "docs").glob("*.md")):
         f = site / ("." if src.name == "index.md" else src.stem) / "index.html"
         html = f.read_text(encoding="utf-8")
         canonical = PORTAL + "kafka/" + f.relative_to(site).as_posix().removesuffix("index.html")
         if f'rel="canonical" href="{canonical}"' not in html:
             raise ValueError(f"wrong Pages route for {src.name}")
+        # Check the generated menu separately from the lesson's own links.
+        menu = BeautifulSoup(html[:html.index("<article")], "html.parser").select_one("nav.md-nav--primary")
+        if menu is None:
+            raise ValueError(f"missing primary navigation for {src.name}")
+        routes = [urljoin(canonical, a["href"]) for a in menu.select("a[href]")]
+        if [url for url in routes if url in chapter_set] != chapter_urls:
+            raise ValueError(f"incomplete or out-of-order chapter menu for {src.name}")
+        if PORTAL not in routes:
+            raise ValueError(f"missing portal return link for {src.name}")
+        stats["chapter menu links"] += len(chapter_urls)
         article = BeautifulSoup(html[html.index("<article"):html.index("</article>")], "html.parser")
         targets[f] = {t["id"] for t in article.select("[id]")}
         stats["pages"] += 1

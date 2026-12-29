@@ -103,6 +103,8 @@ The output's peak is the highest broker average in that minute. The script check
 
 **Exit check.** Identify one signal that would weaken the replay hypothesis, one quota that still needs verification and one expense absent from the calculator. Bring the before-and-after measurements to the deployment review in Chapter 114.
 
+**Lab observation.** The synthetic replay raised average CPU to 53.3% while broker 1 reached 90%. The proposed change from six to nine DCUs added 216 USD at the worksheet rate and exceeded the sample quota by one. No Google Cloud bill or monitoring series was collected.
+
 ### Primary references
 
 - [Google Cloud — Managed Kafka monitoring](https://docs.cloud.google.com/managed-service-for-apache-kafka/docs/monitor-cluster) · [Metric descriptors and units](https://docs.cloud.google.com/monitoring/api/metrics_gcp_i_o)

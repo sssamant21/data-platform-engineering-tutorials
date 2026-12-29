@@ -127,6 +127,8 @@ Award two points for a supported decision with a named owner, one for an incompl
 
 For the final project, carry forward a named owner for each unresolved risk and the evidence needed to close it.
 
+**Lab observation.** With one replica in each of three logical zones, stopping broker C left all twelve partitions with two in-sync replicas. Applying the loss model to that measured state identified twelve partitions at risk for loss of A or B. Restoring C reduced each count to zero. The test did not remove a physical zone.
+
 ### Primary references
 
 - [Google Cloud — Broker allocation across zones](https://docs.cloud.google.com/managed-service-for-apache-kafka/docs/brokers)

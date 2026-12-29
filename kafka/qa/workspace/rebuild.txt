@@ -1,0 +1,18 @@
+Artifact SHA-256 dad2cd1c74ec2cec87aaf9ce4cfafb994b732a26cffcf3b7b96e0d7a14b7eeb0
+node distinct
+system distinct
+kafka distinct
+topic distinct
+claim distinct
+quay.io/strimzi/operator@sha256:9c32dfe22d8602f43e8d8780706fbf65f023bcde3cef272688f35d1eead2640f
+quay.io/strimzi/kafka@sha256:39bce6f044fe43c62b1355b4e855866899685f316db15cd25a27f7f37fffa99f
+PASS: v1.36.1 linux/amd64 and both image indexes match
+A ch017-1798495972-23170 original order
+Partition:1|Offset:0|o42|e1-created
+Partition:1|Offset:1|o42|e2-paid
+Partition:2|Offset:0|o43|e3-created
+B ch017-1798496184-30527 original order
+Partition:1|Offset:0|o42|e1-created
+Partition:1|Offset:1|o42|e2-paid
+Partition:2|Offset:0|o43|e3-created
+Both cleanup gates passed

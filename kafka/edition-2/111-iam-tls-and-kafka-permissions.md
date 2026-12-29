@@ -121,6 +121,8 @@ In an isolated environment, have checkout emit a unique test order. Confirm that
 
 **Exit check.** Explain why an implicitly allowed group read fails this review, why a group denial calls for examining the group ACL and what changes when the same application moves to mTLS.
 
+**Lab observation.** A TLS client with topic Read and group Describe fetched offset zero by direct assignment. The same client received GROUP_AUTHORIZATION_FAILED when it tried to join the group. The test used local SCRAM credentials. Google Cloud IAM and managed service defaults still require a cloud test.
+
 ### Primary references
 
 - [Google Cloud — Managed Kafka IAM and Kafka authorization](https://docs.cloud.google.com/managed-service-for-apache-kafka/docs/access-control)

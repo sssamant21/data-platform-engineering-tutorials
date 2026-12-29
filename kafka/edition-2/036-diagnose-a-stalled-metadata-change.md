@@ -89,6 +89,8 @@ For paper study, use the tables above. For an authorized Kafka 4.1 environment, 
 
 The block stops at the first failed command. Mark later checks **uncollected**. A failed quorum query does not establish that a topic is absent. Preserve the error and obtain independent evidence from an authorized operator if needed.
 
+**Lab observation.** In a separate Kafka 4.1.2 run, two of three controller voters were stopped. A request to create `receipts-v2` timed out while an existing orders partition still acknowledged a write. After quorum recovery the topic existed with three partitions, replication factor three and `min.insync.replicas=2`. The operator skipped a second create and verified all three in-sync replicas on each partition. These observations establish the outcome after recovery. They do not tell us when the original request committed.
+
 Repeat successful observations with timestamps. Verify topic configuration through the approved configuration inventory or an authorized configuration description if a value is inherited. Do not assume an omitted topic override means the effective value is zero.
 
 | Evidence source | Use it to check |

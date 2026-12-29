@@ -111,6 +111,8 @@ The operator confirms successful TLS and token authentication to the intended Ev
 
 **Exit exercise.** Rewrite this handoff for the Strimzi group denial in H. Name the exact principal evidence, topic, group, permitted action and forbidden operation. Explain why the recovery decision depends on both probes.
 
+**Lab observation.** Two successive SCRAM credentials over TLS allowed reads and denied writes on local Kafka. Separately, the Kafka OAuth login module accepted two fixture tokens in consecutive login cycles and removed each on logout. These tests leave Entra federation, token refresh and Azure role scope unverified.
+
 ### Primary references
 
 - [Kafka 4.1.2 — Standard authorizer permission matching](https://github.com/apache/kafka/blob/4.1.2/metadata/src/main/java/org/apache/kafka/metadata/authorizer/StandardAuthorizerData.java)

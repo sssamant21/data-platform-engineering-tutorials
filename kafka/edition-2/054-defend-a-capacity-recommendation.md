@@ -143,7 +143,7 @@ Pass with **8/10 and no unresolved unsafe action**. Rework any recommendation th
 
 ## Primary references and validation
 
-Linux tests covered 486 combinations of latency, drain, ISR and copy rate, plus missing and duplicate trials. The data is fictional. Broker failure, full rebuild, measured service continuity and actual pricing remain unverified.
+Linux tests covered 486 combinations of latency, drain, ISR and copy rate, plus missing and duplicate trials. The data is fictional. A small Kafka lab stopped broker 12 and started the same broker ID on an empty directory. Its 26 application partitions returned to full ISR. The lab did not reproduce the target traffic, copy volume or service continuity requirements. Keep the capacity decision on hold.
 
 - [Kafka 4.1.2 · Minimum ISR](https://github.com/apache/kafka/blob/4.1.2/core/src/main/scala/kafka/cluster/Partition.scala)
 - [Kafka 4.1 · Minimum ISR and producer acknowledgements](https://kafka.apache.org/41/configuration/topic-configs/)

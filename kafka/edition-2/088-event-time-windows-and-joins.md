@@ -128,6 +128,8 @@ The eligible payment IDs remain p1 and p2 in every run. The command-line flag ch
 
 **Submit** the two totals, eligible payment IDs and a recommendation for the reporting owner. Include the cost of keeping windows open longer, the risk of multiple join matches and a plan for reconciling late orders against the authoritative ledger.
 
+**Lab observation.** The running topology accepted five of the six sales updates. Its final window values were 3,700 and 1,400 cents. The symmetric join returned p1 and p2. Using the window returned by before(Duration.ZERO) retained only p2. Both inputs in this timing test had one partition.
+
 ### Primary references
 
 - [Kafka Streams time concepts](https://kafka.apache.org/41/streams/core-concepts/) and [Streams DSL joins and partitioning](https://kafka.apache.org/41/streams/developer-guide/dsl-api/)

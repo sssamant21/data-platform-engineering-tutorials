@@ -144,7 +144,7 @@ Pass with **8/10 and no unresolved unsafe action**. Rework any response that tre
 
 ## Primary references and validation
 
-Linux checks covered the 34-slot timeline, all four rolling windows, telemetry boundaries and malformed observations. Live Prometheus firing, Alertmanager delivery, Kafka processing and destination recovery remain unverified.
+Linux checks covered the 34-slot timeline, all four rolling windows, telemetry boundaries and malformed observations. A separate live Prometheus lab verified firing and stale-evidence suppression. An accelerated SQLite replay reconciled 17,000 synthetic IDs and caught a wrong destination version with unchanged totals. Alertmanager delivery and production destination recovery remain unverified.
 
 - [Prometheus · Querying basics](https://prometheus.io/docs/prometheus/latest/querying/basics/)
 - [Google SRE Workbook · Multi-window burn rates](https://sre.google/workbook/alerting-on-slos/)

@@ -130,6 +130,8 @@ At 10:08 the latest cohort meets the deadline and the gap has narrowed. Partitio
 
 **Self-check** — Can another responder tell which service is affected, what was measured, who can act and what evidence is still needed? If the timeline declares the deployment to be the proven cause or the incident closed at 10:08, revise it.
 
+**Lab observation.** In a replay of the two monitoring snapshots at 10:01 and 10:03, P1’s committed position advanced by 40 while its end advanced by 200. A growing gap of 160 was consistent with ongoing progress. The gap by itself could not establish how many orders missed a deadline.
+
 ### Primary references
 
 - [Apache Kafka consumer group inspection](https://kafka.apache.org/41/operations/basic-kafka-operations/)

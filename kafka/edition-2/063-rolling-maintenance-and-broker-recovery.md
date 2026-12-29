@@ -159,7 +159,7 @@ Do not reformat storage, delete a claim, force an unclean election or reduce min
 
 ## Primary references and validation
 
-The Linux reviewer passed 1,296 health combinations, 54 malformed observations and three fault exercises. The CLI examples received Bash syntax checks. Live restart, ISR recovery, operator behavior and application delivery remain unverified.
+The Linux reviewer passed 1,296 health combinations, 54 malformed observations and three fault exercises. In the six-process rehearsal, brokers 10, 11 and 12 restarted in sequence. Both orders partitions recovered all three in-sync replicas before the next restart. A consumer read back all six records acknowledged during the outages. The lab used one host and did not test zone failure or application latency.
 
 - [Kafka 4.1 · Graceful shutdown](https://kafka.apache.org/41/operations/basic-kafka-operations/)
 - [Kafka 4.1 · Replication and availability metrics](https://kafka.apache.org/41/operations/monitoring/)

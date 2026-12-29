@@ -98,6 +98,8 @@ Choose a recurring Kafka task from your own team. Write a short proposal that an
 
 Before moving to Chapter 092, explain how a zero-lag result could hide both an incomplete sample and a real downstream error. A missing partition can disappear from the report, and a consumer may commit before its external write succeeds. Completeness checks address the first risk. Independent business reconciliation addresses the second.
 
+**Lab observation.** Four scheduled checks read actual Kafka positions. Partition 0 had an end of 1,000. A commit of 900 triggered REVIEW and 901 returned OK because the other partition’s gap was only one. The harness changed the inputs between samples and confirmed the checker left both commits unchanged.
+
 ### Primary references
 
 - [Google SRE — Eliminating Toil](https://sre.google/sre-book/eliminating-toil/)

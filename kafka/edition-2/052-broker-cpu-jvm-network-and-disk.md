@@ -142,7 +142,7 @@ Review [producer batching](050-producer-batching-and-compression.md) and [consum
 
 ## Primary references and validation
 
-The course uses Kafka 4.1.2. The local reviewer processed the synthetic windows on Linux. Live JMX collection, device sampling, load tests and remediation remain unverified.
+The course uses Kafka 4.1.2. The local reviewer processed the synthetic windows on Linux. The lab collected JVM heap, process CPU time and Produce timing through JMX and ran the 60-interval iostat command. The data directory used memory-backed storage. Physical device behavior and production remediation remain unverified.
 
 - [Kafka 4.1.2 · Request timing](https://github.com/apache/kafka/blob/4.1.2/core/src/main/scala/kafka/network/RequestChannel.scala)
 - [Kafka 4.1 · Broker request metrics and idle fractions](https://kafka.apache.org/41/operations/monitoring/)

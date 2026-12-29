@@ -29,8 +29,9 @@ jobs:
           python-version: "3.13"
       - name: Generate chapter inventory and certification baseline
         run: |
-          python kafka/qa/build_chapter_certification.py
-          python kafka/qa/inventory_chapter_labs.py --root kafka/edition-2
+          python -B kafka/qa/build_chapter_certification.py
+          python -B kafka/qa/inventory_chapter_labs.py --root kafka/edition-2
+          python -B kafka/qa/test_inventory.py
       - name: Upload inventory evidence
         if: always()
         uses: actions/upload-artifact@v6

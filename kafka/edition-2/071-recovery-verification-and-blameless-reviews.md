@@ -119,6 +119,8 @@ Use the review date as day zero. These are example commitments for the exercise.
 
 **Submit** a closure recommendation, the UTC timeline, a supported finding, an unresolved question and two owned actions with acceptance tests. Record the actual closure time only after the decision is made. Track preventive work separately until its acceptance evidence is reviewed.
 
+**Lab observation.** Kafka delivered two reports with 45 rows each. Replacing e45 with a second e44 held the first report even with three healthy windows. The corrected set qualified for review. A report mismatch still requires checking the underlying ledger before replay.
+
 ### Primary references
 
 - [Kafka consumer positions and commits](https://kafka.apache.org/41/javadoc/org/apache/kafka/clients/consumer/KafkaConsumer.html) and [client lag metrics](https://kafka.apache.org/41/operations/monitoring/)

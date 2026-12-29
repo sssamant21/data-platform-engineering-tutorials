@@ -110,6 +110,8 @@ Record UTC time, owner, revision, runtime versions, placement, config comparison
 
 Keep the isolated lab for Chapter 117 or retire it through the lab owner's cleanup process. The manifest retains volume claims. Inventory retained claims, backing disks and the separate database before closing the cost record.
 
+**Lab observation.** On a reduced-size kind cluster, the checker confirmed twelve partitions with leaders and full ISR before and after replacing one broker pod. The topic ID and all three PVC identities remained unchanged. The empty topic test did not establish durability under host loss.
+
 ### Primary references
 
 - [Strimzi deployment guide](https://strimzi.io/docs/operators/latest/deploying.html)

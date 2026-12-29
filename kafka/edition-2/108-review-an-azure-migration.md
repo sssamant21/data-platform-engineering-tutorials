@@ -128,6 +128,8 @@ Award two points per area for a correct decision with evidence and an owner, one
 
 A full score demonstrates a complete tabletop review. Production approval still requires live evidence for the proposed deployment.
 
+**Lab observation.** The fallback drill started with B4 already restored to Kafka and A4 and B4 already applied in SQLite. The restart restored two missing source records and added one sink effect. A second application added zero effects. The single test writer stopped before the export. Distributed fencing remains a separate requirement.
+
 ### Primary references
 
 - [Microsoft Learn — Kafka client configuration and administration limits](https://learn.microsoft.com/en-us/azure/event-hubs/apache-kafka-configurations)

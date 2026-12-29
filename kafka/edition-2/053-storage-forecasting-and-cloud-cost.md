@@ -144,7 +144,7 @@ Stop increasing recovery traffic if client limits are breached or additional rep
 
 ## Primary references and validation
 
-The course uses Apache Kafka 4.1.2. Linux checks covered 432 sizing combinations and 11 invalid inputs. Prices are illustrative. Actual provider billing, storage behavior and live recovery remain unverified.
+The course uses Apache Kafka 4.1.2. Linux checks covered 432 sizing combinations and 11 invalid inputs. Prices are illustrative. In a two-partition lab, six replica log segments totaled 10,530 bytes. Their individual file lengths matched the JMX log sizes. This narrow check omits filesystem overhead, remote copies and provider billing.
 
 - [Kafka 4.1 · Topic retention and cleanup settings](https://kafka.apache.org/41/configuration/topic-configs/)
 - [Kafka 4.1 · Replica reassignment and throttling](https://kafka.apache.org/41/operations/basic-kafka-operations/)

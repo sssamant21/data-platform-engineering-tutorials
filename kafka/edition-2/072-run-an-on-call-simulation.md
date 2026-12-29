@@ -151,6 +151,8 @@ Award two points per row for a complete answer, one for a partial answer and zer
 
 Aim for eight out of ten. Repeat any round where you recommended an unverified replay, broader access or closure with unresolved outcomes.
 
+**Lab observation.** With the same SCRAM identity over TLS, a paused join succeeded, failed with a group authorization error after the literal group READ grant was removed, and succeeded again after restoration. Two members then read all 300 pending IDs across both partitions. This measured backlog is separate from the 600 transitions in the incident report.
+
 ### Primary references
 
 - [Kafka 4.1.2 · Coordinator discovery](https://github.com/apache/kafka/blob/4.1.2/clients/src/main/java/org/apache/kafka/clients/consumer/internals/AbstractCoordinator.java)

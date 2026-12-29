@@ -116,6 +116,8 @@ bin/kafka-consumer-groups.sh \
   --describe --group "${LAB_GROUP:?set lab group}"
 ```
 
+**Lab observation.** The inspection ran after the test consumer closed. The CLI reported no active members and still returned the stored offsets. Partition 0 had committed 104 at an end of 104, even though the ledger showed no completion for E02 at 101. The consumer position came from the running client before it closed. Do not infer it from a later group report.
+
 The group tool requests the latest offsets separately from the group commits. Its end offset need not match a transactional reader’s last stable offset. Record the topic, partition, CURRENT-OFFSET, LOG-END-OFFSET and LAG alongside the UTC capture time. Compare each partition with the application’s current position, retry age and destination evidence. If collection times differ substantially, repeat the snapshot before diagnosing an impossible offset ordering.
 
 ### Add application measurements
@@ -178,7 +180,7 @@ Choose the source timestamp deliberately. A Kafka record can carry producer crea
 
 ## Primary references and validation
 
-Linux checks covered 128 completion patterns and 64 malformed, duplicate or incomplete ledger cases. Both PromQL examples ran against synthetic data with Promtool. Live group inspection, application instrumentation and destination repair remain unverified.
+Linux checks covered 128 completion patterns and 64 malformed, duplicate or incomplete ledger cases. Both PromQL examples ran against synthetic data with Promtool. The live Kafka group command reported lag 0 and 2. The separate lab gauges replayed the ledger's pending times. An actual application still needs independent visibility and repair evidence.
 
 - [Kafka 4.1.2 · Group offset inspection](https://github.com/apache/kafka/blob/4.1.2/tools/src/main/java/org/apache/kafka/tools/consumer/group/ConsumerGroupCommand.java)
 - [Kafka 4.1 · Consumer position, committed offsets and processing](https://kafka.apache.org/41/javadoc/org/apache/kafka/clients/consumer/KafkaConsumer.html)

@@ -139,7 +139,7 @@ The Java KafkaConsumer is not thread-safe. Keep polling, partition control and c
 
 ## Primary references and validation
 
-The course uses Kafka 4.1.2. The Linux worksheet was checked against 500 independently simulated assignment cases, eight invalid inputs and two capacity boundaries. Actual fetch performance, rebalances, downstream processing and rollback remain untested.
+The course uses Kafka 4.1.2. The Linux worksheet was checked against 500 independently simulated assignment cases, eight invalid inputs and two capacity boundaries. A small Java lab compared the two minimum fetch sizes with six fixed consumers. Both trials delivered all 1,200 records. Rebalances, downstream processing and production rollback remain untested.
 
 - [Kafka 4.1.2 · Fetch and poll defaults](https://github.com/apache/kafka/blob/4.1.2/clients/src/main/java/org/apache/kafka/clients/consumer/ConsumerConfig.java)
 - [Kafka 4.1 · Consumer settings and fetch limits](https://kafka.apache.org/41/configuration/consumer-configs/)

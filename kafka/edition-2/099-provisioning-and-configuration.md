@@ -103,6 +103,8 @@ Write a short recommendation. Include the specific condition that would change y
 
 **Exit check.** Explain why each broker stores all twelve partitions in this design, why the 41.875 GiB shortfall requires 60 GiB of additional volume, and why a successful 48-hour storage estimate cannot prove that a consumer can recover two days of data. Bring the candidate sizes and benchmark measurements to Chapter 100.
 
+**Lab observation.** The CLI read two pages from a local endpoint and filtered out deprecated entries. Offline checks rejected the 600 GiB request, a deprecated version and repeated zone labels. A 700 GiB candidate fit the 48-hour model but fell below the 811 GiB minimum at 60 hours. The simulated API returned CREATING. No AWS resources were provisioned.
+
 ### Primary references
 
 - [AWS — Create an MSK Provisioned cluster](https://docs.aws.amazon.com/msk/latest/developerguide/msk-create-cluster.html) · [Provisioning fields and units](https://docs.aws.amazon.com/cli/latest/reference/kafka/create-cluster-v2.html)

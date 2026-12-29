@@ -118,6 +118,8 @@ Increasing the count can also change the partition selected for future records u
 
 > Revision r12 is synced. Strimzi reports generation 8 ready and Kafka shows twelve partitions. The synthetic order failed the downstream check. Keep the change open. The orders team will trace the test ID through producer acknowledgments, consumer processing and the sink before we reassess.
 
+**Lab observation.** Argo CD synchronized two pinned revisions in a disposable cluster. The first produced six partitions and the second produced twelve. Strimzi reported the matching generation and Ready condition each time. The Kafka CLI confirmed both counts. The Kubernetes UID and Kafka topic ID remained stable. This test used an empty topic, so downstream delivery still needs a separate probe.
+
 ### Primary references
 
 - [Strimzi 1.4.0 KafkaTopic CRD](https://github.com/strimzi/strimzi-kafka-operator/blob/1.4.0/install/cluster-operator/043-Crd-kafkatopic.yaml)

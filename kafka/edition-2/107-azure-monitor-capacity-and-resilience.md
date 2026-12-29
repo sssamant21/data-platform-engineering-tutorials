@@ -107,6 +107,8 @@ Event Hubs regional promotion or failover requires operator action for the featu
 
 **Exit exercise.** Submit the limiting metric, a costed experiment and one recovery blocker. Explain why the observed four-TU workload can still miss its deadline and why a successful metadata failover cannot establish replay readiness.
 
+**Lab observation.** The synthetic metric adapter calculated four TUs from observed totals and six from requested demand. Missing, duplicate, null, shifted and entity-specific inputs invalidated the namespace comparison. In a separate Kafka test, a replay reader had consumed 250 records when the next batch arrived. Both readers verified all 2,000 IDs. This test did not measure Azure throughput.
+
 ### Primary references
 
 - [Microsoft Learn — Azure Monitor metrics for Event Hubs namespaces](https://learn.microsoft.com/en-us/azure/azure-monitor/reference/supported-metrics/microsoft-eventhub-namespaces-metrics)

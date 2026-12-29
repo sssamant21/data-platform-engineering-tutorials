@@ -6,10 +6,12 @@ import json
 import re
 from pathlib import Path
 
+from runtime_coverage import batch_guide
+
 ROOT = Path(__file__).resolve().parents[1]
 CHAPTER = re.compile(r"^(\d{3})-[^/]+\.md$")
 FIELDS = ["chapter", "path", "title", "markdown_present", "static_qa",
-          "runtime_qa", "certification", "evidence", "notes"]
+          "runtime_qa", "certification", "evidence", "batch_guide", "notes"]
 
 def inventory():
     chapters = {}
@@ -36,10 +38,11 @@ def inventory():
             "chapter": f"{n:03}", "path": str(path.relative_to(ROOT)) if path else "",
             "title": title, "markdown_present": "YES" if path else "NO",
             "static_qa": "NOT_ATTRIBUTED",
-            "runtime_qa": "NOT_TESTED",
+            "runtime_qa": "NOT_ATTRIBUTED",
             "certification": "NOT_CERTIFIED",
             "evidence": "",
-            "notes": "Shared Kafka and Strimzi smoke tests do not certify this chapter."
+            "batch_guide": batch_guide(n) if path else "",
+            "notes": "See batch guide for scoped results. Individual certification remains open."
                      if path else "Chapter markdown missing; investigate."
         })
     return rows

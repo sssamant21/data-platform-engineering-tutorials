@@ -53,7 +53,7 @@ lab=(kubectl --kubeconfig "$HOME/.kafka-ed2/kubeconfig" --context kind-kafka-ed2
   -o custom-columns='TOPIC:.metadata.name,ID:.status.topicId'
 ```
 
-Record the nonempty `.status.topicId` for the exact topic printed by the successful run. A missing ID leaves the comparison incomplete. Confirm the three records and final PASS line. Wait for the temporary client Pod to disappear. If it remains, inspect its state before continuing.
+Record the nonempty `.status.topicId` for the exact topic printed by the successful run. A missing ID leaves the comparison incomplete. Confirm three records, the delivery PASS, the client removal message and a zero exit status. Check that the named client Pod is absent before continuing. If it remains, inspect its state and stop.
 
 ### Inventory the entire target
 
@@ -146,7 +146,7 @@ head -n 3 "$evidence/"{A,B}-inventory.txt
 cat "$evidence/"{A,B}-cluster.txt
 ```
 
-Require the same successful exit and completion message as in Run A. Inspect the second inventory fully. Compare the node IDs and both kinds of cluster identity from Section 1. Record the new topic ID. The deliberately reused names alone cannot prove a fresh build.
+Require the same delivery and cleanup checks as in Run A. For the inventory, require a successful exit and the same completion message. Inspect the second inventory fully. Compare the node IDs and both kinds of cluster identity from Section 1. Record the new topic ID. The deliberately reused names alone cannot prove a fresh build.
 
 Use this comparison after **both** runs have passed Chapter 017’s order checks.
 

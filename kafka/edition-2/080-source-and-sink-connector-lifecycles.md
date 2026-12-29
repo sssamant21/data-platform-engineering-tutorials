@@ -124,6 +124,8 @@ Prepare a handoff for the combined scenario. Include the source position, topic 
 
 **Self-check** — A sink reports RUNNING and its consumer group has caught up. Can you close a duplicate billing incident? Check the payment provider's durable transaction history against the expected business operation. A caught-up group establishes consumer progress. It cannot establish how often the provider acted.
 
+**Lab observation.** A Connect file sink projected the same event ID from two Kafka records and committed 2. A separate SQLite consumer restarted after applying the first row, accepted both repeated deliveries without changing the amount and rejected a conflicting payload at offset 2. Its commit remained at 2 so the conflict stayed visible for investigation.
+
 ### Primary references
 
 - [Kafka 4.1.2 · Sink worker processing](https://github.com/apache/kafka/blob/4.1.2/connect/runtime/src/main/java/org/apache/kafka/connect/runtime/WorkerSinkTask.java)

@@ -1,0 +1,39 @@
+Kafka Edition 2 · December 28, 2026 · selected output
+
+Local Kafka 4.1.2
+Five brokers registered
+091/092 0 OK p0=20 p1=5 max=20 unchanged commits
+091/092 1 REVIEW p0=190 p1=10 max=190 unchanged commits
+091/092 1 REVIEW p0=100 p1=1 max=100 unchanged commits
+091/092 0 OK p0=99 p1=1 max=99 unchanged commits
+
+Consumer group 'orders-dashboard' has no active members.
+092 DESCRIBE-only readings matched CLI, ungranted group and unavailable endpoint rejected
+096 replayed 6000 IDs on 12 partitions, after controlled truncation ESCALATE p4 [1000,1250)
+098 fresh group joined and new leader certificate matched loopback, incorrect name rejected
+097/098 TLS seed 12, p4 leader 10 -> 11 min ISR 2 write passed, 3 rejected, read two IDs, commit 2, full ISR restored
+
+Terraform · hosted run 52425653733
+093 local provider 2.5.3 lock contention blocked, previous address and no-op verified, file ID and inode retained, both replacement plans and dual ownership held
+
+AWS · synthetic inputs only
+099 CLI paginated twice, excluded deprecated entries, synthetic active versions ['4.0.0', '4.1.2']
+097/098 simulated EKS VPC and Pod Identity binding, missing subnet, cross-VPC and duplicate zone rejected
+100 simulated 3 to 6 total brokers, held non-expansions, uneven targets, absent version and busy state
+098/099 stubbed private IAM bootstrap, MSK request shape and per-broker minima [660, 811]
+100 CloudWatch fixture 15 series, missing, duplicate, partial and shifted data held, peak 74%, mean 47.3%, fictional USD 657.00
+
+Argo CD core 3.2.4 and Strimzi · hosted run 52426270632
+Topic: orders	TopicId: XHB3ogp9QTipWkvI3sJBVw	PartitionCount: 6	ReplicationFactor: 3	Configs: min.insync.replicas=2,cleanup.policy=delete,retention.ms=172800000,retention.bytes=-1
+PASS revision 01de10daa651959335769ef117059489fcd8cdd9 generation 1 partitions 6 retention 172800000 unchanged identity
+Topic: orders	TopicId: XHB3ogp9QTipWkvI3sJBVw	PartitionCount: 12	ReplicationFactor: 3	Configs: min.insync.replicas=2,cleanup.policy=delete,retention.ms=172800000,retention.bytes=-1
+PASS revision 018a1c18eeba26c6fa4e1c2376e6b061bb29bf9a generation 2 partitions 12 retention 172800000 unchanged identity
+REJECT root.spec.config.retention.ms value
+PASS manifest only
+kafkatopic.kafka.strimzi.io/orders configured (server dry run)
+Topic: orders	TopicId: XHB3ogp9QTipWkvI3sJBVw	PartitionCount: 12	ReplicationFactor: 3	Configs: min.insync.replicas=2,cleanup.policy=delete,retention.ms=3600000,retention.bytes=-1
+PASS revision 3e95997b6690ea9a5a6070e6a511c4ae7b6b35a5 generation 3 partitions 12 retention 3600000 unchanged identity
+Topic: orders	TopicId: XHB3ogp9QTipWkvI3sJBVw	PartitionCount: 12	ReplicationFactor: 3	Configs: min.insync.replicas=2,cleanup.policy=delete,retention.ms=172800000,retention.bytes=-1
+PASS revision cefea3fec77f026a6b5f09a5a87cbec87ad23891 generation 4 partitions 12 retention 172800000 unchanged identity
+PASS targeted revert preserved handoff
+Deleted local lab kafka-ed2

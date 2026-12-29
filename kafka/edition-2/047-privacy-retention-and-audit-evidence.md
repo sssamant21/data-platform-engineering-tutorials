@@ -26,6 +26,8 @@ The producer sent the following synthetic event. The diagnostic header was added
 
 The JSON shows a simplified view. Kafka headers are ordered and can repeat a name. Inspect every occurrence and decode values according to the producer contract.
 
+**Why check repeated names?** A lab record had two `debug_email` headers. The first contained a synthetic address and the last contained `redacted`. Converting the headers to a dictionary would hide the first value. After a test client copied the record to a separate DLQ and the source start offset advanced to the end, both headers were still readable in that copy. Review the ordered entries without printing the values into a second log.
+
 The search sink rejected the first delivery because of a mapping conflict. Assume this connector reported the individual failure through `ErrantRecordReporter`, the worker tolerated it under `errors.tolerance=all` and the configured DLQ write succeeded. A mapping conflict alone does not guarantee this behavior. Check the connector’s support and delivery evidence. In this case Kafka Connect routed the failed record to a **dead-letter queue (DLQ)**, a separate topic for failed records. A repair job later indexed the original header as a searchable field. A backup ran before the search team corrected the document.
 
 ```mermaid

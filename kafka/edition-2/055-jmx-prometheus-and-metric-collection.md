@@ -171,7 +171,7 @@ Declare collection restored for this exercise only after every expected target r
 
 ## Primary references and validation
 
-The Linux worksheet was checked against 49 adjacent-slot combinations and 136 invalid input cases. Live JMX export, Strimzi deployment and Prometheus scraping remain unverified. Promtool evaluated the four queries against synthetic series.
+The Linux worksheet was checked against 49 adjacent-slot combinations and 136 invalid input cases. Prometheus scraped the self-managed Kafka lab through JMX Exporter. The orders counters summed to 308 records across leaders. The Strimzi metrics deployment remains unverified. Promtool evaluated the four queries against synthetic series.
 
 - [Apache Kafka 4.1 · Broker MBeans and topic metrics](https://kafka.apache.org/41/operations/monitoring/)
 - [Strimzi 1.0.1 · Enabling Prometheus JMX Exporter](https://strimzi.io/docs/operators/1.0.1/deploying)

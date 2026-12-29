@@ -157,6 +157,8 @@ Award two points for complete evidence, one for a partial answer and zero for an
 
 Aim for eight out of ten. Repeat the affected stage if you authorized concurrent writers or a broad replay without confirming business outcomes. Retain the timeline and one improvement with an owner, deadline and acceptance test.
 
+**Lab observation.** The lab stopped the east Kafka process and accepted 12 synthetic events through the west path. The sink contained one e11 and no e12. After comparing the accepted payload, the test applied the e12 repair twice and verified one matching effect. The two clusters shared a host, so these results cannot establish regional recovery time.
+
 ### Primary references
 
 - [Kafka cross-cluster mirroring and topic naming](https://kafka.apache.org/41/operations/geo-replication-cross-cluster-data-mirroring/)
