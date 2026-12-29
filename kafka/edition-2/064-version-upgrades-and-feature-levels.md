@@ -28,7 +28,7 @@ The suffix **IV** identifies an internal version within a Kafka release. Kafka 4
 
 Read three separate pieces of evidence.
 
-1. **Desired state** comes from the Kafka custom resource. An omitted `metadataVersion` can let Strimzi update metadata automatically. A blank field gives you no assurance that the old level will remain in use.
+1. **Desired state** comes from the Kafka custom resource. An omitted `metadataVersion` can let Strimzi update metadata automatically. A blank field gives you no assurance that the old level will remain in use. Compare the live custom resource with the rendered change before applying it. If the planned pin is absent from either, stop and verify the current finalized level before proceeding.
 2. **Running software** comes from the actual process versions and image identities on every node. Check custom image contents against the release record. A changed specification can coexist with an old pod.
 3. **Finalized state** comes from the cluster. A supported maximum describes a capability. The finalized level tells you what is active. Record both, together with the cluster ID and observation time.
 

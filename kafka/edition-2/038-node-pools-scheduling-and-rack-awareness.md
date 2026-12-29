@@ -68,7 +68,7 @@ The selector counts matching Pods in the same namespace. The zone label defines 
 
 Count eligible topology domains using the node inclusion policies. By default node affinity is honored and node taints are ignored for this count. Other scheduling checks can still reject nodes in a counted zone. With fewer than three eligible zones, `minDomains: 3` makes the scheduler use zero as the global minimum. With two eligible zones already holding one matching Pod each, a third Pod would raise one count to two. Under this hard constraint it stays Pending. Check Kubernetes version support, eligible nodes, resource requests, taints, affinity and volume topology before diagnosing a capacity shortage.
 
-This rule applies to incoming Pods. It does not automatically redistribute running Pods or move Kafka partition replicas. A zone rule also permits multiple Pods on a single worker. Review host-level spread or anti-affinity separately if a worker failure must be tolerated.
+Use the actual Pod labels when checking the selector. A selector that misses the broker Pods can give a misleadingly low count in every zone. This rule applies to incoming Pods. It does not automatically redistribute running Pods or move Kafka partition replicas. A zone rule also permits multiple Pods on a single worker. Review host-level spread or anti-affinity separately if a worker failure must be tolerated.
 
 ## 3. Join the evidence by broker ID · 15 minutes
 

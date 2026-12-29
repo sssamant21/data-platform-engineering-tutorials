@@ -1,0 +1,27 @@
+Kafka Edition 2 | 091–100 | December 29, 2026 | selected observations
+Local Linux, Kafka 4.1.2, JDK 21, Python 3.12, confluent-kafka 2.12.2
+First attempt timed out waiting for broker recovery at 65 seconds.
+A retry with SerialGC forced globally exited at the consumer group CLI.
+Final run used JAVA_TOOL_OPTIONS=-XX:TieredStopAtLevel=1 and allowed 150 seconds
+for post-restart convergence. No replication requirement was relaxed.
+Five brokers registered
+091/092 0 OK p0=20 p1=5 max=20 unchanged commits
+091/092 1 REVIEW p0=190 p1=10 max=190 unchanged commits
+091/092 1 REVIEW p0=100 p1=1 max=100 unchanged commits
+091/092 0 OK p0=99 p1=1 max=99 unchanged commits
+092 DESCRIBE-only readings matched CLI, ungranted group and unavailable endpoint rejected
+096 replayed 6000 IDs on 12 partitions, after controlled truncation ESCALATE p4 [1000,1250)
+098 fresh group joined and new leader certificate matched loopback, incorrect name rejected
+097/098 TLS seed 12, p4 leader 10 -> 11 min ISR 2 write passed, 3 rejected, read two IDs, commit 2, full ISR restored
+
+Additional local checks
+094/095 three structural checks, two negative cases, stale status and retention rejection verified
+093 terraform_data lock contention blocked, no-op move retained ID, both replacements and dual ownership held
+Parsed 098-vpc-connectivity-and-client-identity.md 5 keys
+
+AWS CLI 1.46.3 with local responses and synthetic rates
+099 CLI paginated twice, excluded deprecated entries, synthetic active versions ['4.0.0', '4.1.2']
+097/098 simulated EKS VPC and Pod Identity binding, missing subnet, cross-VPC and duplicate zone rejected
+100 simulated 3 to 6 total brokers, held non-expansions, uneven targets, absent version and busy state
+098/099 stubbed private IAM bootstrap, MSK request shape and per-broker minima [660, 811]
+100 CloudWatch fixture 15 series, missing, duplicate, partial and shifted data held, peak 74%, mean 47.3%, fictional USD 657.00

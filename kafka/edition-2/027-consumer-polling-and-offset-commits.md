@@ -108,7 +108,7 @@ P0 must resume at 41. Committing 43 because 42 completed would skip unfinished w
 
 P1 has gaps, as can happen after [compaction](022-compaction-tombstones-and-state-reconstruction.md). The next actual unprocessed record is 87. Track completion in the order records were returned for that partition. Once all its records are finished, use that partition’s entry from `records.nextOffsets()`. Preserve the leader epoch when constructing partial checkpoints from the next record.
 
-With asynchronous workers, pause outstanding partitions as needed, keep polling for group progress and commit only completed work for partitions still assigned. A pause affects future polls. It does not put already returned records back. Chapter 028 examines what to do when ownership changes.
+With asynchronous workers, pause outstanding partitions as needed, keep polling for group progress and commit only completed work for partitions still assigned. Before sending a delayed checkpoint, verify that the same assignment still owns the work. A partition may have been revoked and then reassigned to this very process. A pause affects future polls. It does not put already returned records back. Chapter 028 examines what to do when ownership changes.
 
 ## 5. Check the time budget · 5 minutes
 

@@ -31,6 +31,8 @@ For this Standard-tier exercise start with `compression.type=none`. Microsoft's 
 
 Run the following as a test plan in an authorized isolated environment. Use a dedicated target event hub, test identities and an isolated sink. Keep the source authoritative. The Python exercise in section 4 evaluates supplied evidence without executing these APIs.
 
+**Test an idle connection.** For Java producers and consumers, Microsoft recommends `metadata.max.age.ms=180000` and `connections.max.idle.ms=180000` for Event Hubs. Both are below the documented 240,000 ms idle boundary. Leave the test workload idle beyond four minutes, then send and read a uniquely identified record. Capture reconnect behavior, latency and any duplicate effect. Use the corresponding client-specific guidance for librdkafka.
+
 ### Producer
 
 1. Publish a bounded batch with stable event IDs, order IDs as keys, sequence numbers, headers and representative payload sizes.

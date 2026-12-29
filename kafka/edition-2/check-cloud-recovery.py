@@ -91,6 +91,11 @@ class CloudReview(unittest.TestCase):
             sample = m["Evidence"](server_tls=transport, authenticated=auth,
                                    allowed_probe=allowed, forbidden_probe_denied=denied)
             self.assertEqual(m["review"](sample) == "PASS sample", all((transport, auth, allowed, denied)))
+        for changes in (dict(principal="writer-mi"), dict(authenticated=False),
+                        dict(server_tls=None), dict(platform=None)):
+            evidence = m["Evidence"](forbidden_probe_denied=False, **changes)
+            self.assertEqual(m["review"](evidence), "HOLD forbidden operation succeeded")
+        self.assertEqual(m["review"](m["Evidence"](platform=[])), "UNKNOWN policy")
         for grants in (None, frozenset(), frozenset({"receive:orders", "send:orders"})):
             self.assertTrue(m["review"](m["Evidence"](grants=grants, forbidden_probe_denied=False)).startswith("HOLD"))
 
@@ -110,7 +115,9 @@ class CloudReview(unittest.TestCase):
         for hours in range(721):
             peaks = iter([6]*hours + [4]*(720-hours))
             self.assertEqual(m["price"](peaks, events), Decimal("231.84") + Decimal("0.08")*hours)
-        for peaks in ([], [4]*719, [4]*721, [4]*719+[True]):
+        self.assertEqual(m["price"]([40]*720, 0), Decimal("1152"))
+        self.assertEqual(max(m["minimum"]((40_000_001, 0, 0, 0), seconds=1)), 41)
+        for peaks in ([41]*720, [], [4]*719, [4]*721, [4]*719+[True]):
             self.assertRaises(ValueError, m["price"], iter(peaks), events)
         self.assertEqual(1_500_000*60*3600, 324*10**9)
         self.assertAlmostEqual(32400/(8-1.5)/60, 83.08, places=2)
@@ -139,6 +146,11 @@ class CloudReview(unittest.TestCase):
 
     def test_paths(self):
         m = lab(110)
+        for vcpus, current, expected in ((3, 0, 4), (45, 0, 4), (46, 0, 5),
+                                         (60, 0, 5), (60, 5, 6), (75, 0, 6)):
+            self.assertEqual(m["endpoint_ips"](vcpus, current), expected)
+        for bad in (None, True, -1, 3.5):
+            self.assertRaises(ValueError, m["endpoint_ips"], bad)
         before = {p: p%2*2 for p in range(12)}
         scope = {"before": before}
         exec(block(110, "python"), scope)

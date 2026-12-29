@@ -105,6 +105,8 @@ The distinction matters during incident response. In this fixed one-partition ex
 
 Open `decode()` and `apply()`. The decoder rejects missing or extra fields, a key that disagrees with the order ID, and values outside the allowed types or ranges. The sink looks up the event ID and compares all four fields. It raises an error on conflicting content before advancing the simulated group position.
 
+Why compare the fields? SQLite's `INSERT OR IGNORE` can skip a duplicate key even when the amount has changed. A row count of one would hide that conflict. This lab has one writer. With concurrent writers, handle a competing insert by reading the durable row again and comparing it before marking the delivery successful. If the comparison fails or the outcome is uncertain, hold the offset and investigate.
+
 **Try a conflict.** In a local copy, insert the following lines inside the source loop immediately after the assignment to `payload` and before `log.append`. Match the indentation of `log.append`.
 
 ```python

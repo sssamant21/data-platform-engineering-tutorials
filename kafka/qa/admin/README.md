@@ -14,6 +14,8 @@ python3 -u kafka/qa/admin/run.py --canary "$old" "$new"
 python3 -u kafka/qa/admin/connection.py "$old"
 ```
 
+To rehearse the 4.1.2 administration and recovery steps without an upgrade, run `python3 -u kafka/qa/admin/run.py --restore-only "$old"`. This alternative creates two isolated clusters and runs the logical export, configuration changes, offset preview and replay, progress checks and restore. It skips the rolling restart, quorum and 4.2.0 feature tests. Keep the two-archive command for upgrade evidence.
+
 The curriculum workflow runs the offline checker. Live tests require separate runs. Keep synthetic logs private and publish only reviewed measurements. An assertion failure or timeout means the affected gate lacks evidence.
 
 ## Interpreting the exercises

@@ -48,7 +48,7 @@ For the ticket, the deployment inventory says the following.
 | 201 | data-a | broker | Leader for orders partition 0 |
 | 202 | data-b | broker | Coordinator for the receipts group |
 
-**Pause here.** The inventory shows four controller processes provisioned. It cannot tell you which of them can vote. Look for current membership before counting.
+**Pause here.** The inventory shows four controller processes provisioned. It cannot tell you which of them can vote. Look for current membership before counting. In a dynamic quorum, `controller.quorum.bootstrap.servers` supplies discovery addresses. A reachable address in that list need not represent a voting member.
 
 ## 3. Read the membership evidence · 15 minutes
 

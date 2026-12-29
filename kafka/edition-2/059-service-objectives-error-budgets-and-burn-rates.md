@@ -100,7 +100,7 @@ boundary | 14.4 14.4 14.4 6 | NO PAGE
 
 ## 4. Translate the decision into Prometheus · 10 minutes
 
-The [example rule group](order-freshness.rules.yml) defines four recording rules and one alert. A recording rule saves a query result as a new series. The alert evaluates the two pairs every 30 seconds. No extra `for` delay is configured. Actual notification timing also depends on collection, evaluation and Alertmanager routing.
+The [example rule group](order-freshness.rules.yml) defines four recording rules, a budget alert and a reconciliation warning. A recording rule saves a query result as a new series. The budget alert evaluates the two pairs every 30 seconds. No extra `for` delay is configured. Actual notification timing also depends on collection, evaluation and Alertmanager routing.
 
 This lab assumes one authoritative reconciler per pipeline, a stable instance and identical `job`, `instance`, `cluster` and `pipeline` labels on the two counters, the freshness gauge and `up`. Use job `order-reconciler`. Set the target labels during discovery. Keep event IDs out of metric labels.
 
@@ -113,6 +113,10 @@ This lab assumes one authoritative reconciler per pipeline, a stable instance an
 The one-hour calculation uses the rate of late events divided by the rate of eligible events, then divides by 0.001. The example requires a positive denominator. Prometheus estimates counter rates from observed samples and handles resets. Exact ledger counts and extrapolated rates can differ around boundaries. Keep the ledger for reporting and use the rules for timely detection.
 
 The rule checks that both counters are currently present. A range can still contain usable old samples after a metric disappears. The rule also requires a successful scrape and a reconciliation timestamp between zero and 90 seconds old. An unhealthy reconciler can therefore suppress the burn alert. **Pair it with independent monitoring of missing targets, stale reconciliation, missing counters and unexpected loss of source traffic.** Review [Chapter 055](055-jmx-prometheus-and-metric-collection.md). A recovering reconciler that publishes a large backlog of counts at once can shift apparent burn into the wrong interval. Rebuild historical impact from deadline timestamps.
+
+**When the page clears, check the warning.** `LabOrdersReconciliationUnknown` starts with the discovered targets in `up` and removes those with a successful scrape, both counters and a reconciliation age from 0 through 90 seconds. A failed scrape still produces a series with value zero. Prometheus activates an alert for each remaining series, even one with value zero.
+
+At 91 seconds, or with a future timestamp, treat the outcome as unknown. A fresh empty check with both counters present should raise neither alert when the windows have no traffic. The warning cannot detect a target after its `up` series disappears, a frozen counter behind a fresh timestamp or a failure of Prometheus itself. Monitor expected targets and independent demand separately.
 
 Save the [synthetic rule tests](order-freshness.test.yml) alongside the rules. Run both checks with Prometheus 3.5.0 tools in that directory before adapting the example.
 
@@ -152,7 +156,7 @@ This example message includes counts from the ledger. The supplied rule emits a 
 
 ## Primary references and validation
 
-Linux checks covered 4,096 synthetic window combinations, three empty or partial traffic cases and six invalid inputs. Promtool 3.5.0 checked the rules and evaluated synthetic series. A live Prometheus server evaluated the rule group against accelerated synthetic counters. The alert fired, stopped firing when reconciliation went stale and fired again after fresh evidence returned. This tests the data-quality gate. Notification routing remains unverified.
+Linux checks covered 4,096 synthetic window combinations, three empty or partial traffic cases and six invalid inputs. Promtool 3.5.0 checked the rules and evaluated synthetic series. A live Prometheus server evaluated the rule group against accelerated synthetic counters. The burn alert fired. When reconciliation went stale, the warning fired and the burn alert cleared. Fresh evidence cleared the warning and restored the burn alert. This tests the data-quality gate. Notification routing remains unverified.
 
 - [Prometheus · Unit testing rules](https://prometheus.io/docs/prometheus/latest/configuration/unit_testing_rules/)
 - [Google SRE Workbook · Implementing SLOs](https://sre.google/workbook/implementing-slos/)

@@ -42,6 +42,8 @@ Check DNS egress, the application's egress policy and the broker's ingress polic
 
 This exercise uses a private cluster and an approved VPC network. Use a connected subnet in the cluster’s region. Google allows at most one connected subnet per VPC network for this cluster. Client zones A, B and C do not require three separate subnet connections in the same VPC. The service creates private DNS entries and Private Service Connect endpoints for bootstrap and individual brokers. Private Service Connect gives clients private addresses in the consumer network for reaching a service hosted elsewhere.
 
+For a new 60-vCPU managed cluster, plan for four brokers and one bootstrap endpoint. If an existing cluster already has five brokers, the same 60-vCPU target still needs at least six usable addresses per connected subnet. The worksheet function `endpoint_ips(60, 5)` returns 6. It estimates the endpoint requirement only. Check actual broker inventory, available addresses, update constraints and growth margin separately.
+
 For three brokers, budget **four endpoint IP addresses per connected subnet** for the Kafka cluster. Leave capacity for growth and other subnet users. These addresses serve the bootstrap endpoint and the three broker endpoints. They do not represent four brokers.
 
 Use the service-provided bootstrap hostname and port. Record DNS answers from the client network for every advertised broker name. The same names can resolve to different IPs in different connected networks. Avoid copying a working IP from another network into client configuration.
@@ -111,6 +113,7 @@ Moving the dashboard to B could temporarily restore service if the new placement
 
 - [Google Cloud — Regional GKE clusters](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/regional-clusters) · [Persistent volume topology](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/persistent-volumes)
 - [Google Cloud — Managed Kafka networking, DNS and subnet sizing](https://docs.cloud.google.com/managed-service-for-apache-kafka/docs/networking-kafka)
+- [Google Cloud — Existing broker counts during cluster updates](https://docs.cloud.google.com/managed-service-for-apache-kafka/docs/update-cluster)
 - [Strimzi — Internal listeners and rack awareness](https://strimzi.io/docs/operators/latest/deploying.html)
 - [Kubernetes — NetworkPolicy behavior](https://kubernetes.io/docs/concepts/services-networking/network-policies/)
 - [Apache Kafka — Consumer bootstrap discovery](https://kafka.apache.org/41/configuration/consumer-configs/)

@@ -27,7 +27,8 @@ class Fetch {
         pp.put("bootstrap.servers",seed);
         pp.put("acks","all");
         var ready = new CountDownLatch(6);
-        long[] targets = new long[N], done = new long[N];
+        long[] targets = new long[N], done = new long[N], delay = new long[N];
+        byte[] payload = new byte[1024];
         var cpu = (com.sun.management.OperatingSystemMXBean)ManagementFactory.getOperatingSystemMXBean();
         try (var pool = Executors.newFixedThreadPool(6);
              var producer = new KafkaProducer<>(pp,new IntegerSerializer(),new ByteArraySerializer())) {
@@ -48,7 +49,7 @@ class Fetch {
                             check(batch.count()<=20);
                             for (var record:batch) {
                                 int id=record.key();
-                                check(record.partition()==id%12 && record.value().length==1024 && done[id]==0);
+                                check(record.partition()==id%12 && Arrays.equals(record.value(),payload) && done[id]==0);
                                 done[id]=System.nanoTime();
                                 count++;
                             }
@@ -68,9 +69,11 @@ class Fetch {
             var acks=new ArrayList<Future<RecordMetadata>>();
             for (int i=0;i<N;i++) {
                 targets[i]=begin+1_000_000L*i;
+                var record = new ProducerRecord<>(topic,i%12,i,payload);
                 long remaining;
                 while ((remaining=targets[i]-System.nanoTime())>0) LockSupport.parkNanos(remaining);
-                acks.add(producer.send(new ProducerRecord<>(topic,i%12,i,new byte[1024])));
+                delay[i]=System.nanoTime()-targets[i];
+                acks.add(producer.send(record));
             }
             for (var a:acks) a.get(15,TimeUnit.SECONDS);
             double fetches=0;
@@ -81,8 +84,12 @@ class Fetch {
                 done[i]-=targets[i];
             }
             Arrays.sort(done);
+            Arrays.sort(delay);
+            int rank = (99*N + 99)/100 - 1;
+            System.out.printf(Locale.ROOT,"051 min=%d generator_p99_ms=%.3f %s%n",
+                minimum, delay[rank]/1e6, delay[rank]>5_000_000L ? "INVALID generator delay" : "within scheduling limit");
             System.out.printf(Locale.ROOT,"051 min=%d ids=%d p99_ms=%.2f records/s=%.1f fetches/s=%.1f client_cpu_ms=%.1f end_heap_MiB=%.1f%n",
-                minimum,N,done[1187]/1e6,N/seconds,fetches/seconds,(cpu.getProcessCpuTime()-cpu0)/1e6,heap()/1048576.);
+                minimum,N,done[rank]/1e6,N/seconds,fetches/seconds,(cpu.getProcessCpuTime()-cpu0)/1e6,heap()/1048576.);
         }
     }
     public static void main(String[] args) throws Exception {

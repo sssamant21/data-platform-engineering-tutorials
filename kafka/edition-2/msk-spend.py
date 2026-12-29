@@ -1,14 +1,15 @@
 """Chapter 100. Synthetic one-minute averages and fictional USD rates."""
 from decimal import Decimal as D
 from typing import NamedTuple
+from math import isfinite
 
 
 class Broker(NamedTuple):
-    inbound: int     # bytes/s from clients
-    outbound: int    # bytes/s to clients
-    user: int        # percent
-    system: int      # percent
-    disk: int        # percent
+    inbound: float   # bytes/s from clients
+    outbound: float  # bytes/s to clients
+    user: float      # percent
+    system: float    # percent
+    disk: float      # percent
 
 
 MIB = 2**20
@@ -29,12 +30,16 @@ def summarize(rows):
         raise ValueError("incomplete or unexpected broker inventory")
     cpu = {}
     for key, b in rows.items():
-        if (not isinstance(b, Broker) or any(type(v) is not int or v < 0 for v in b)
+        if (not isinstance(b, Broker) or any(
+                type(v) not in (int, float) or v < 0 or (type(v) is float and not isfinite(v))
+                for v in b)
                 or b.disk > 100 or b.user + b.system > 100):
             raise ValueError("invalid synthetic observation")
         cpu[key] = b.user + b.system
     incoming = sum(b.inbound for b in rows.values()) / MIB
     outgoing = sum(b.outbound for b in rows.values()) / MIB
+    if not isfinite(incoming) or not isfinite(outgoing):
+        raise ValueError("invalid aggregate rate")
     busiest = max(cpu, key=cpu.get)
     return incoming, outgoing, sum(cpu.values()) / 3, busiest, cpu[busiest]
 

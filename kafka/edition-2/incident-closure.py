@@ -21,10 +21,10 @@ def review(windows, expected, observed, scope_checked, minute):
         raise ValueError("Provide lists or tuples of event IDs")
     if type(scope_checked) is not bool:
         raise ValueError("Provide a Boolean scope decision")
-    if not expected or len(set(expected)) != len(expected):
-        raise ValueError("Expected IDs must be present and unique")
     if any(not isinstance(x, str) or not x.strip() for x in (*expected, *observed)):
         raise ValueError("Invalid event ID")
+    if not expected or len(set(expected)) != len(expected):
+        raise ValueError("Expected IDs must be present and unique")
     previous = None
     streak = 0
     for w in windows:

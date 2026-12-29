@@ -187,7 +187,11 @@ log.cleaner.dedupe.buffer.size=16777216
 def main(root, archives, phases):
     homes = {}
     baseline = runpy.run_path(str(HERE.parent / "foundations/run.py"))["SHA512"]
-    check(len(archives) == 2, "expected 4.1.2 and 4.2.0 archives")
+    if phases == ("backup", "restore"):
+        check(len(archives) == 1, "--restore-only requires just the 4.1.2 archive")
+        print("4.1.2 administration and logical restore only. No rolling upgrade.")
+    else:
+        check(len(archives) == 2, "expected 4.1.2 and 4.2.0 archives")
     for archive, version, digest in zip(archives, [OLD, NEW], [baseline, DIGEST]):
         with archive.open("rb") as f:
             check(
@@ -213,4 +217,7 @@ if __name__ == "__main__":
         if paths[:1] == ["--canary"]:
             paths = paths[1:]
             phases = ("canary",)
+        elif paths[:1] == ["--restore-only"]:
+            paths = paths[1:]
+            phases = ("backup", "restore")
         main(Path(directory), [Path(p).resolve() for p in paths], phases)

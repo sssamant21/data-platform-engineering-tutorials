@@ -63,7 +63,7 @@ Why did the percentile stay green? At rank 342,000 of 360,000, the p95 can exclu
 
 Can a replay reader processing 5,000 events/s meet the deadline? The rebuild alone requires 17,550,000 ÷ 3,600 = 4,875 events/s on average. A shared capacity of 5,000 leaves only 4,600 for replay during a 400 events/s peak. That falls short of a steady replay pace during the burst. The final outcome depends on time available to catch up.
 
-**Work the full hour.** Assume one 900-second peak and 2,700 seconds at 100 live events/s. With constant shared capacity and live traffic served first, the replay could process 4,600 × 900 + 4,900 × 2,700 = 17,370,000 events. That leaves 180,000 unfinished at the deadline, even before retries. At least 5,050 shared events/s are needed on average for these two groups if all 3,600 seconds are available. Allow additional capacity for startup, reconciliation and variability. Time a real isolated rebuild and reconcile its contents.
+**Work the full hour.** Assume one 900-second peak and 2,700 seconds at 100 live events/s. With constant shared capacity and live traffic served first, the replay could process 4,600 × 900 + 4,900 × 2,700 = 17,370,000 events. That leaves 180,000 unfinished at the deadline, even before retries. At least 5,050 shared events/s are needed on average for these two groups if all 3,600 seconds are available. At 5,000 shared reads/s with live traffic back at 100/s, clearing the remaining 180,000 would take at least another 37 whole seconds. A review at 5,050/s leaves no time for reconciliation inside the hour if reads consume that full budget. Allow additional capacity for startup, reconciliation and variability. Time a real isolated rebuild and reconcile its contents.
 
 ### Recovery and access
 

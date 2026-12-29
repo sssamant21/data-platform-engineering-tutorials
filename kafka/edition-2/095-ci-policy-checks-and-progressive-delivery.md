@@ -98,7 +98,7 @@ PASS manifest only
 
 **Try a second failure.** In the temporary correction block, add `candidate["spec"]["replicas"] = 1` before the temporary directory opens. The checker rejects the replica count. Python raises a process error because the example requires a successful check. Restore the original block before continuing.
 
-In a real pipeline, protect the checker and approval record from unreviewed edits. Render the exact revision for each destination. Compare the full resource inventory against the approved baseline, including removals. Validate the installed custom resource schema and use an authorized server-side dry run to exercise admission without persisting the change. Check the actual destination independently of the label. A dry run cannot prove how the Topic Operator or Kafka will behave.
+In a real pipeline, protect the checker and approval record from unreviewed edits. Render the exact revision for each destination. Compare the full resource inventory against the approved baseline, including removals. Validate the installed custom resource schema and use an authorized server-side dry run to exercise admission without persisting the change. Use the deployment identity and the same API operation planned for rollout. A dry run requires the same authorization as the real request. If an admission webhook blocks the dry run, check its side-effect declaration and dry-run handling with its owner before proceeding. Check the actual destination independently of the label. A dry run cannot prove how the Topic Operator or Kafka will behave.
 
 ## 4. Decide how far to roll out · 15 minutes
 

@@ -25,6 +25,8 @@ A **dimension** identifies which resource a metric describes. A **statistic** su
 
 Use the cluster name and broker ID for CPU, data-log disk use and under-replicated partitions. Query `OfflinePartitionsCount` once at cluster scope. Require every expected broker in the same period before computing the mean. Use one dimension set per calculation. Combining broker totals with their topic breakdowns counts the same traffic twice. Client byte rates and replication traffic are separate measurements. To convert bytes per second to MiB/s, divide by 1,048,576. To estimate a volume, multiply each average rate by its duration and add the resulting bytes.
 
+When using `GetMetricData`, match results by query ID and pair each value with its timestamp. Preserve fractional values. For example, 65.125% user CPU plus 9.25% system CPU gives 74.375%. For this one-minute exercise, hold the comparison until each requested series has one complete reading for the same minute. Investigate missing points and retrieve remaining pages when available.
+
 A missing lag point is unknown. MSK emits consumer lag only for groups in `STABLE` or `EMPTY` state. Even then, check for a committed offset and inspect the exact group name. A colon can prevent emission, and CloudWatch drops lag metrics for non-ASCII group names. Verify that the expected series exists before drawing a conclusion. Offset lag alone does not tell you how old the dashboard data is.
 
 ## 3. Locate the bottleneck · 15 minutes
@@ -92,7 +94,7 @@ These subtotals exclude additional provisioned throughput, applicable data trans
 | CPU remains elevated across brokers | Benchmark a larger broker or additional brokers | Test the workload during maintenance and account for redistribution |
 | Disk usage trends toward the reserve | Review retention obligations, growth and storage expansion | Capacity arrives before exhaustion and fits the budget |
 
-For this three-zone cluster, six brokers is a possible expansion target. The target is the new total and must be a multiple of the zone count. Plan reassignment of existing partitions and budget for the extra replication load. Check actual placement afterward. Adding brokers alone cannot establish that the hot leader moved. One hot partition still has one leader at a time. Storage auto scaling expands disk capacity subject to its policy and timing limits. It does not add broker CPU. AWS limits automatic storage scaling to one action per six hours. Budget space for peak growth and completion delays across that interval. Storage does not shrink again when utilization falls.
+For this three-zone cluster, six brokers is a possible expansion target. The target is the new total and must be a multiple of the zone count. Plan reassignment of existing partitions and budget for the extra replication load. Check actual placement afterward. Adding brokers alone cannot establish that the hot leader moved. One hot partition still has one leader at a time. Storage auto scaling expands disk capacity subject to its policy and timing limits. It does not add broker CPU. AWS permits at most one automatic storage increase per six hours. That is the minimum spacing. Optimization after a storage increase can take more than 24 hours, depending on storage size and utilization. Check the cluster’s actual readiness before planning a second increase. Size the first increase for peak growth through the expected cooldown and include time to respond if the projection changes. Storage does not shrink again when utilization falls.
 
 **Decision record.** Keep the three-broker configuration for the next controlled test. The replay owner will cap historical fetch traffic and measure completion time. The platform team will compare per-broker CPU, client throughput, replica health and dashboard freshness. If both workloads cannot meet their objectives together, benchmark the larger and wider configurations before committing extra spend.
 
@@ -105,7 +107,8 @@ For this three-zone cluster, six brokers is a possible expansion target. The tar
 - [AWS — Standard broker CloudWatch metrics and dimensions](https://docs.aws.amazon.com/msk/latest/developerguide/metrics-details.html)
 - [AWS — Consumer lag visibility](https://docs.aws.amazon.com/msk/latest/developerguide/consumer-lag.html)
 - [AWS — Standard broker CPU and scaling guidance](https://docs.aws.amazon.com/msk/latest/developerguide/bestpractices.html)
-- [AWS — Broker count expansion](https://docs.aws.amazon.com/msk/latest/developerguide/msk-update-broker-count.html) · [Storage auto scaling](https://docs.aws.amazon.com/msk/latest/developerguide/msk-autoexpand.html)
+- [AWS — Broker count expansion](https://docs.aws.amazon.com/msk/latest/developerguide/msk-update-broker-count.html) · [Storage cooldown](https://docs.aws.amazon.com/msk/latest/developerguide/msk-update-storage.html) · [Storage auto scaling](https://docs.aws.amazon.com/msk/latest/developerguide/msk-autoexpand.html)
+- [AWS — CloudWatch result status, timestamps and numeric values](https://docs.aws.amazon.com/AmazonCloudWatch/latest/APIReference/API_MetricDataResult.html)
 - [AWS — Amazon MSK pricing and billing examples](https://aws.amazon.com/msk/pricing/)
 
 [Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 101, Maintenance and regional recovery](101-maintenance-and-regional-recovery.md)

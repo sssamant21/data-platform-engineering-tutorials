@@ -34,11 +34,12 @@ def continuity(rows):
     return gap
 
 
-def review(old_login, old_session, new_login, blue_write):
+def review(old_login, old_session, new_login, red_write, blue_write):
     """Evaluate fixed scenario labels supplied by the exercise author."""
     return (old_login == "authentication-failed"
             and old_session == "closed-confirmed"
             and new_login == "authenticated"
+            and red_write == "acknowledged-and-received"
             and blue_write == "topic-denied")
 
 
@@ -55,7 +56,8 @@ def main():
         return 1
     print(f"12 unique scheduled events | largest receipt gap: {gap} s")
     for label, session in [("A", "unknown"), ("B", "closed-confirmed")]:
-        ok = review("authentication-failed", session, "authenticated", "topic-denied")
+        ok = review("authentication-failed", session, "authenticated",
+                    "acknowledged-and-received", "topic-denied")
         print(label, "scenario checks met" if ok else "HOLD")
     return 0
 

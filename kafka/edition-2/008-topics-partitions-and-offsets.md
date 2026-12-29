@@ -70,7 +70,7 @@ Suppose the dashboard reads partition 0 in order.
 
 A **poll** is a call the application makes to receive records. The current position advances as records are returned. A poll can also move past hidden entries such as transaction markers without returning an application record. The **committed position** is the saved point for recovery. In this example, a crash after the poll but before the commit can cause records 18 and 19 to be read again.
 
-A commit of 20 means “resume at 20.” The record at 20 is still waiting. After processing that record, the next position is 21. At that moment, 21 is a valid place to wait for new data even though no record exists there yet.
+A commit of 20 means “resume at position 20.” In a compacted log the next returned record could have a higher offset. The record at 20 is still waiting. After processing that record, the next position is 21. At that moment, 21 is a valid place to wait for new data even though no record exists there yet.
 
 ## 4. Paper lab · When offset 18 is missing · 15 minutes
 

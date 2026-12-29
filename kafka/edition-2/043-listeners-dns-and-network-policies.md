@@ -146,7 +146,7 @@ The two selectors share one list item. Both must match. Putting them in separate
 
 ## Primary references and validation
 
-Kafka 4.1.2 and Strimzi 1.0.1 course baseline. Bash syntax and simulated command outcomes were checked offline. Live DNS, TCP, Kafka metadata, policy enforcement and application delivery remain unverified.
+Kafka 4.1.2 and Strimzi 1.0.1 course baseline. Bash syntax and simulated command outcomes were checked offline. A hosted lab (see Validation evidence below) verified DNS, TCP and metadata for bootstrap and advertised brokers. With the client excluded, DNS still resolved but TCP failed. The lab did not test application delivery.
 
 - [kcat 1.7.1 · Configuration precedence](https://github.com/edenhill/kcat/blob/1.7.1/kcat.c)
 - [Apache Kafka 4.1 · Broker listeners](https://kafka.apache.org/41/configuration/broker-configs/)

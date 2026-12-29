@@ -56,7 +56,7 @@ Use the admitted Pod specification when auditing actual workloads. Inspect added
 | w4 | A | 2,100m | 5,120 MiB | Short by 150m CPU |
 | w5 | B | 4,000m | 8,192 MiB | Enough resources, incompatible disk zone |
 
-The current PV requires zone A, as in [Chapter 039](039-persistent-volumes-and-reclaim-policies.md). Neither candidate works. CPU and memory must fit together on one eligible worker. Capacity across workers cannot be pooled for a single Pod.
+The current PV requires zone A, as in [Chapter 039](039-persistent-volumes-and-reclaim-policies.md). Neither candidate works. The zone A worker is short by 150m of CPU. Freeing that amount on the zone B worker cannot make the existing volume attachable there. CPU and memory must fit together on one eligible worker. Capacity across workers cannot be pooled for a single Pod.
 
 ## 3. Explain the eviction rejection · 15 minutes
 

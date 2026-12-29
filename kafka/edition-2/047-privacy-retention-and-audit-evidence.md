@@ -147,7 +147,7 @@ For each finding record UTC time, environment, resource identity, data category,
 
 ## Primary references and validation
 
-The course uses Apache Kafka 4.1.2. The local checker passed 240 field combinations and tests for missing, duplicate and malformed entries. No live deletion, access-history inspection, backup expiry or restore was performed. The exercise makes no legal compliance determination.
+The course uses Apache Kafka 4.1.2. The local checker passed 240 field combinations and tests for missing, duplicate and malformed entries. In a local Kafka test, advancing the source partition’s start offset to its end left both repeated headers readable in a manually populated DLQ. This tests logical replay boundaries. Connect processing, physical erasure, access history, backup expiry and restore remain open. The exercise makes no legal compliance determination.
 
 - [Kafka 4.1.2 · Segment expiry](https://github.com/apache/kafka/blob/4.1.2/storage/src/main/java/org/apache/kafka/storage/internals/log/UnifiedLog.java)
 - [Kafka 4.1.2 · DLQ contents](https://github.com/apache/kafka/blob/4.1.2/connect/runtime/src/main/java/org/apache/kafka/connect/runtime/errors/DeadLetterQueueReporter.java)

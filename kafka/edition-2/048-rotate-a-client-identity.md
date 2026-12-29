@@ -96,7 +96,7 @@ The cutover starts at second 20. At second 40, the platform owner reports that t
 
 For a live exercise, correlate the authorized test harness, principal, listener, broker, client instance and connection lifetime. Use each lab broker endpoint directly for the login controls. Check that a failed test used the intended old credential version and reached the expected listener. Close any controlled test sessions. If visibility is incomplete, keep the item open.
 
-The Python function `review()` evaluates four supplied labels for old login, old session, new login and Blue access. The ACL review, credential inventory and post-change Red receipt are separate human checks. The program exits 0 when the ledger passes and both scenarios are displayed, including the expected hold. It is a teaching tool and cannot approve a change.
+The Python function `review()` evaluates five supplied labels for old login, old session, new login, Red delivery and Blue denial. Set the Red label to `acknowledged-and-received` only when a fresh v2 write after retirement has both a successful acknowledgement and a matching consumer receipt. A login or acknowledgement alone leaves the decision on hold. Inspect the underlying evidence, ACLs and credential inventory separately. The program exits 0 when the ledger passes and both scenarios are displayed, including the expected hold. It is a teaching tool and cannot approve a change.
 
 ## 5. Handle failure and write the handoff · 10 minutes
 
@@ -132,7 +132,7 @@ Pass with **8/10 and no unresolved unsafe action**. Rework any plan that accepts
 
 ## Primary references and validation
 
-The worksheet uses simulated observations. Linux tests covered 85 invalid ledgers, two valid row orders and 81 combinations of session and access outcomes. Live Kafka delivery, broker login failures, session closure and Strimzi reconciliation remain unverified.
+The worksheet uses simulated observations. Linux tests covered 89 invalid ledger tests, two valid row orders and 243 combinations of session and access outcomes. A separate accelerated Kafka lab read back E01–E12 and checked fresh v1 login failures at two brokers. It verified a v2 acknowledgement after retirement and a Blue denial. The lab did not read back that final write, so retirement remains on hold. Full session closure, real-time continuity and Strimzi reconciliation remain open.
 
 - [Kafka 4.1 · SCRAM credentials and new connections](https://kafka.apache.org/41/security/authentication-using-sasl/)
 - [Kafka 4.1 · Session lifetime and reauthentication](https://kafka.apache.org/41/configuration/broker-configs/)

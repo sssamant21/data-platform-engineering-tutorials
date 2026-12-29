@@ -106,7 +106,7 @@ ALIGNED | verify business outcomes separately
 STOP | checkpoint below retained start
 ```
 
-Use this arithmetic only for a verified, contiguous partition and a ledger that advances in processing order. It cannot detect missing keys in Case B or establish access to the remote object in Case D. STOP is a printed investigation finding. Invalid input returns a nonzero exit code.
+The worksheet prints STOP as a finding and still exits successfully for a well-formed input below the retained start. Check the result text before proceeding. Use this arithmetic only for a verified, contiguous partition and a ledger that advances in processing order. It cannot detect missing keys in Case B or establish access to the remote object in Case D. STOP is a printed investigation finding. Invalid input returns a nonzero exit code.
 
 ## 4. Write the incident handoff · 10 minutes
 

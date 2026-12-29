@@ -49,7 +49,7 @@ lab=(kubectl --kubeconfig "$HOME/.kafka-ed2/kubeconfig" --context kind-kafka-ed2
 bash events.sh plan
 ```
 
-The plan sends both objects to Kubernetes for a server dry run and prints their YAML. It does not persist them. Each invocation generates a new name, so the run will use a different topic from the preview.
+The plan sends both objects to Kubernetes for a server dry run and prints their YAML. It does not persist them. Each invocation generates a candidate name from the time and a random suffix. The run performs its own server dry run. If creation reports an existing name, stop and inspect the collision. Never reuse an existing topic for the zero-offset test.
 
 | Field to inspect | Expected value | Purpose |
 |---|---|---|

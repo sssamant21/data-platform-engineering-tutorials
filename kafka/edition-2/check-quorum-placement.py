@@ -39,6 +39,7 @@ def examples():
     run(32, "--fault epoch", "epoch decreased at 122")
     assert "NO MAJORITY" in run(33, "one")
     run(34, "election", "leadership changed")
+    run(34, "replacement", "voter directory changed")
     assert "NO MAJORITY | LEADER ABSENT" in run(36, "mixed")
     assert run(36, "conflict").count("RECHECK SAMPLE") == 3
     assert run(38, "--trial move").count("below minimum=[]") == 2
@@ -94,6 +95,15 @@ def boundaries():
                    dict(observers={104: 216}), dict(high_watermark=216), dict(high_watermark=198),
                    dict(high_watermark=199, voters={101: 199, 102: 199, 103: 199})):
         reject(q["compare"], q["A"], replace(q["B"], **change))
+    ids = q["DIRECTORIES"]
+    for directories in (None, {}, {101: "a", 102: "b"}, {**ids, 104: "extra"},
+                        {**ids, 102: ""}, {**ids, 102: " "}, {**ids, 102: None},
+                        {**ids, 102: ids[101]}, {**ids, 102: "new"},
+                        {101: "dir-a", 102.0: "dir-b", 103: "dir-c"},
+                        {101: "dir-b", 102: "dir-a", 103: "dir-c"}):
+        reject(q["compare"], q["A"], replace(q["B"], directories=directories))
+    reordered = replace(q["B"], directories=dict(reversed(list(ids.items()))))
+    assert q["compare"](q["A"], reordered) == q["compare"](q["A"], q["B"])
     plan = ws[35]
     for step, base in [plan["CASES"][k] for k in ("restart", "add", "stop", "remove")]:
         for leader, settled, identity, version, ready in product(
@@ -122,6 +132,9 @@ def boundaries():
             _, counts = audit["inspect"](audit["BROKERS"], replicas, isr)
             assert counts == [len(set(isr) - pair) for pair in ({10, 11}, {12, 13}, {14, 15})]
     drain = ws[40]
+    for stale in (dict(current=False), dict(healthy=2, allowed=1), dict(allowed=2)):
+        assert "refresh PDB" in drain["inspect"](replace(drain["fit"], **stale))
+    assert "check Drain Cleaner handoff" in drain["inspect"](drain["CASES"]["cleaner"])
     for cpu, memory, zone, available, sync, connected in product(
             (2249, 2250, 2251), (4607, 4608, 4609), ("A", "B"), (0, 1),
             subsets((10, 11, 12)), subsets((10, 11, 12))):

@@ -14,7 +14,7 @@ Your deliverables are an upgrade record and a timed recovery decision. Use the [
 
 ## 2. Rehearse the upgrade · 15 minutes
 
-Reuse the historical version pair from [Chapter 064](064-version-upgrades-and-feature-levels.md). Strimzi 1.0.1 lists Kafka 4.1.2 and 4.2.0. Verify the installed operator, supported versions, image digests and client compatibility for any actual change. Here each process restart affects both broker and controller capacity.
+Reuse the historical version pair from [Chapter 064](064-version-upgrades-and-feature-levels.md). Strimzi 1.0.1 lists Kafka 4.1.2 and 4.2.0. Verify the installed operator, supported versions, image digests and client compatibility for any actual change. Keep classic-to-Streams group migration out of this 4.2.0 exercise. Apache documents an offline migration defect (KAFKA-20254) fixed in 4.2.1. Check operator support before selecting a patched release. Here each process restart affects both broker and controller capacity.
 
 | Stage | Kafka binaries | Desired metadata level | Evidence needed to advance |
 |---|---|---|---|
@@ -34,6 +34,7 @@ cli=("${k[@]}" exec "$pod" -c kafka --)
 server=orders-kafka-bootstrap:9092
 "${cli[@]}" /opt/kafka/bin/kafka-features.sh --bootstrap-server "$server" describe
 "${cli[@]}" /opt/kafka/bin/kafka-metadata-quorum.sh --bootstrap-server "$server" describe --status
+"${cli[@]}" /opt/kafka/bin/kafka-metadata-quorum.sh --bootstrap-server "$server" describe --replication
 set -o pipefail
 "${cli[@]}" /opt/kafka/bin/kafka-topics.sh --bootstrap-server "$server" \
   --describe --topic 'orders[.]accepted' | python3 orders-replicas.py

@@ -87,7 +87,7 @@ For paper study, use the tables above. For an authorized Kafka 4.1 environment, 
 )
 ```
 
-The block stops at the first failed command. Mark later checks **uncollected**. A failed quorum query does not establish that a topic is absent. Preserve the error and obtain independent evidence from an authorized operator if needed.
+The block stops at the first failed command. Mark later checks **uncollected**. A failed quorum query does not establish that a topic is absent. After a create timeout, allow for metadata propagation and repeat the description against the intended cluster. Compare the topic ID, partition count, replica assignments and minimum ISR with the request before any retry or test write. Preserve the error and obtain independent evidence from an authorized operator if needed.
 
 **Lab observation.** In a separate Kafka 4.1.2 run, two of three controller voters were stopped. A request to create `receipts-v2` timed out while an existing orders partition still acknowledged a write. After quorum recovery the topic existed with three partitions, replication factor three and `min.insync.replicas=2`. The operator skipped a second create and verified all three in-sync replicas on each partition. These observations establish the outcome after recovery. They do not tell us when the original request committed.
 

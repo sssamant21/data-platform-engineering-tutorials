@@ -67,6 +67,8 @@ The ability to retrieve bootstrap endpoints through the AWS management API does 
 | Topic orders | `kafka-cluster:DescribeTopic`, `kafka-cluster:ReadData` |
 | Group orders-dashboard | `kafka-cluster:DescribeGroup`, `kafka-cluster:AlterGroup` |
 
+Compare the entire associated role ARN, including account and path. The same role name in another account is a different identity. Check the running workload separately because the association alone cannot confirm which credentials the client used.
+
 Despite its name, `AlterGroup` is required for joining the group. A grant on another group does not cover this one. Review actual resource ARNs including the account, Region and cluster identifier. Check applicable conditions, boundaries and explicit denies. Use this checklist to review the deployed IAM policy for this consumer.
 
 ## 4. Diagnose the first failing check · 20 minutes

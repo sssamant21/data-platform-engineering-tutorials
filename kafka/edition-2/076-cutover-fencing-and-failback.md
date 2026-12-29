@@ -28,6 +28,8 @@ Use a single authoritative order acceptance ledger for this example. Every path 
 | West paused | None | 3 | Rejected |
 | East active again | East | 3 | Rejected even though the region matches |
 
+Treat the paused state as an absence of authority. Accept only authenticated identities for east or west. A request claiming to be the paused state must fail even if it supplies the current epoch. During a rehearsal, check that all three probes (old owner, prospective owner and invalid identity) leave the acceptance ledger unchanged.
+
 In this architecture the ledger must check ownership and record acceptance in one atomic operation. A worker that checks its permission, pauses and later writes without another check can race with cutover. The protected resource must reject stale authority when the write takes effect. If the authority cannot be reached or its state is uncertain, the design stops accepting new orders.
 
 The ledger must itself survive the failure being tested. A separate editable flag in each region would allow the two copies to disagree. Production design also needs authenticated callers, durable ownership changes and controlled issuance of the new authority. An epoch number by itself is not a credential.

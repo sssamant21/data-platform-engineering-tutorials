@@ -37,6 +37,17 @@ def read(path):
     return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique)
 
 
+def checked_export(path):
+    """Check this fixed exercise against expectations independent of the export."""
+    data = read(path)
+    if (type(data) is not list or len(data) != 4
+            or any(type(v) is not str or not v.strip() for v in data[:2])):
+        raise ValueError("Missing export identity or contents")
+    if json.dumps(data[2:], sort_keys=True) != json.dumps([TOPIC, EVENTS], sort_keys=True):
+        raise ValueError("Export differs from the trusted exercise definition")
+    return data
+
+
 def verify(path, expected):
     try:
         return json.dumps(read(path), sort_keys=True) == json.dumps(expected, sort_keys=True)

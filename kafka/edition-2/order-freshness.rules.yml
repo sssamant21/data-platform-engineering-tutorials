@@ -53,3 +53,21 @@ groups:
         annotations:
           summary: 'Order freshness budget burning in {{ $labels.cluster }} / {{ $labels.pipeline }}'
           description: 'Check deadline counts, oldest pending age, sink retries and recent changes. Reconcile before replay.'
+      # This covers discovered targets. Check missing targets against inventory separately.
+      - alert: LabOrdersReconciliationUnknown
+        expr: |
+          up{job="order-reconciler"}
+          unless on (job, instance, cluster, pipeline)
+          (
+            (up{job="order-reconciler"} == 1)
+            and on (job, instance, cluster, pipeline) lab_orders_due_total{job="order-reconciler"}
+            and on (job, instance, cluster, pipeline) lab_orders_late_total{job="order-reconciler"}
+            and on (job, instance, cluster, pipeline)
+              (time() - lab_last_reconcile_seconds{job="order-reconciler"} >= 0)
+            and on (job, instance, cluster, pipeline)
+              (time() - lab_last_reconcile_seconds{job="order-reconciler"} <= 90)
+          )
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Check reconciliation evidence in {{ $labels.cluster }} / {{ $labels.pipeline }}'

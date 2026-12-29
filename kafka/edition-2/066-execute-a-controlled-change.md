@@ -72,7 +72,7 @@ TRIAL STOPPED / RESTORED
 
 The trial saves 40 requests, or 20%. Its p95 reaches 29 ms, which exceeds the absolute limit by 4 ms. It also exceeds control by 14 ms, breaching the relative limit by 4 ms. The script prints the first failed rule. Record both violations in the handoff.
 
-Read `run()` to locate the trial and restoration assignments. The script changes a local variable and evaluates predefined observations. The helper `p95()` constructs synthetic samples with the specified percentile. This demonstrates decision logic and cannot predict the performance effect of changing a real producer. The final line reports the simulated outcome. The process can exit normally even when the exercise calls for escalation.
+Read `run()` to locate the trial and restoration assignments. The script changes a local variable and evaluates predefined observations. The helper `p95()` constructs synthetic samples with the specified percentile. This demonstrates decision logic and cannot predict the performance effect of changing a real producer. The final line reports the simulated outcome. The process can exit normally even when the exercise calls for escalation. If either stream lacks an outcome or reports a send error, the final line keeps the trial on hold even after both recovery windows pass. Match every expected trial ID against the producer result and destination before closing the change.
 
 ## 4. Exercise rollback and challenge the decision · 15 minutes
 
@@ -80,6 +80,7 @@ Read `run()` to locate the trial and restoration assignments. The script changes
 python3 controlled-change.py --case benefit
 python3 controlled-change.py --case missing
 python3 controlled-change.py --case control-missing
+python3 controlled-change.py --case send-error
 python3 controlled-change.py --case relapse
 ```
 
@@ -88,6 +89,7 @@ python3 controlled-change.py --case relapse
 | benefit | Canary p95 is 22 ms against 15 ms control, with 160 requests | Record a passing trial, restore the test setting and request a longer review before expansion |
 | control-missing | Only 999 control outcomes | Stop. The comparison lacks a complete control window. |
 | missing | Only 999 of 1,000 expected canary outcomes are accounted for | End the trial and reconcile the missing event. A healthy later window cannot settle its outcome |
+| send-error | All callbacks returned, but one canary send failed | Restore the setting and keep the change open until the failed event is reconciled. |
 | relapse | The second recovery p95 rises to 28 ms | Escalate and keep expansion paused. Verify the running configuration and inspect shared dependencies |
 
 ### Translate the simulation to an isolated Kafka lab

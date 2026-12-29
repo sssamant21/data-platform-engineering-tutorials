@@ -132,7 +132,7 @@ With mTLS, plan the opposite direction separately. Brokers need to trust the new
 
 ## Primary references and validation
 
-The course uses Apache Kafka 4.1.2 and Strimzi 1.0.1. Tested locally with Python 3.12.16 and the OpenSSL 3.5.10 CLI on Linux. Nine local TLS handshake cases and two certificate-purpose checks passed. Live Kafka, Strimzi rotation, intermediate-chain delivery, revocation and end-to-end mTLS remain untested.
+The course uses Apache Kafka 4.1.2 and Strimzi 1.0.1. Tested locally with Python 3.12.16 and the OpenSSL 3.5.10 CLI on Linux. Nine local TLS handshake cases and two certificate-purpose checks passed. A separate local Kafka listener accepted the correct loopback IP and rejected a mismatched hostname. This checks server identity only. Strimzi CA rotation, intermediate-chain delivery, revocation and application mTLS remain open.
 
 - [Kafka 4.1 · TLS and hostname verification](https://kafka.apache.org/41/security/encryption-and-authentication-using-ssl/)
 - [Kafka 4.1 · Java producer SSL settings](https://kafka.apache.org/41/configuration/producer-configs/)

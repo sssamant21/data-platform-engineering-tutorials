@@ -154,6 +154,8 @@ Run the program again. Both `wrong-unit` and `zero` should now fail the ledger c
 
 The exercise validates JSON Schema and Python rules. It does not compile the Protobuf definition, encode Avro records, register subjects or test live producer and consumer compatibility.
 
+**Binary format check.** The downloaded Avro and Protobuf definitions both round-tripped zero, 2,599, −1 and the largest signed 64-bit integer. Both formats therefore need an application check for negative amounts. The Avro writer rejected a missing amount. The generated Protobuf reader returned zero for a missing amount, but its presence check distinguished that case from an explicitly supplied zero. These checks use local binary messages without registry framing.
+
 **Lab observation.** A registry-aware JSON serializer wrote three records to orders.accepted. A fresh registry client decoded each value using the schema ID in its frame and checked the Kafka key against the order ID. Rolling the writer back reused the first ID. It did not remove the intervening record or its schema.
 
 ### Primary references

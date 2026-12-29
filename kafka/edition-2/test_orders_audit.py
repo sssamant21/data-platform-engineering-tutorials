@@ -33,6 +33,15 @@ class Audit(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "missing"):
             self.audit()
 
+    def test_delivery_contract(self):
+        for extra in [dict(headers=["unexpected"]), dict(offset=2),
+                      dict(partition=12, offset=1), dict(partition=1, offset=False),
+                      dict(partition=0, offset=-1)]:
+            with self.subTest(extra=extra), self.assertRaises(ValueError):
+                reconcile(self.rows, [self.events[0] | extra] + self.events[1:], self.db)
+        self.events[0].update(partition=11, offset=0)
+        self.assertEqual(self.audit()["orders"], 3)
+
     def test_key(self):
         self.events[0]["key"] = "wrong"
         with self.assertRaisesRegex(ValueError, "key"):

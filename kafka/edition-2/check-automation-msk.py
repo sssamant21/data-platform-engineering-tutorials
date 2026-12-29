@@ -89,7 +89,7 @@ class Review(unittest.TestCase):
 
     def test_release(self):
         m = lesson("release-recovery")
-        base = dict(revision="test", sync="Synced", live_ms=172800000,
+        base = dict(target=m["TARGET"], revision="test", sync="Synced", live_ms=172800000,
                     generation=11, observed=11, ready="True", effective_ms=172800000,
                     probes=[True]*3, earliest=dict.fromkeys(range(12), 900),
                     ends=dict.fromkeys(range(12), 1500), sink=["order-1", "order-2", "order-3"])
@@ -99,6 +99,10 @@ class Review(unittest.TestCase):
                         f"ESCALATE p{p} [1000,{first})" if first > 1000 else
                         "HOLD replay end" if end <= 1000 else "PASS sampled recovery")
             self.assertEqual(m["decision"]("test", s), expected)
+        for index in range(3):
+            target = list(base["target"])
+            target[index] = "recreated"
+            self.assertEqual(m["decision"]("test", base | {"target": tuple(target)}), "HOLD target identity")
         for field in base:
             self.assertTrue(m["decision"]("test", {k:v for k,v in base.items() if k != field}).startswith("HOLD"))
         for invalid in ({"generation": None, "observed": None}, {"probes": [1, 1, 1]},
@@ -133,6 +137,11 @@ class Review(unittest.TestCase):
 
     def test_spend(self):
         m = lesson("msk-spend")
+        sample = m["DURING"].copy()
+        sample[2] = sample[2]._replace(user=65.125, system=9.25)
+        self.assertEqual(m["summarize"](sample)[3:], (2, 74.375))
+        for bad in (float("nan"), float("inf"), -0.5, True, None, "1"):
+            self.assertRaises(ValueError, m["summarize"], sample | {2:sample[2]._replace(user=bad)})
         self.assertEqual((6.5 - 2.5) / 2.5, 1.6)
         for hour in range(1, 720):
             subtotal = m["monthly_cost"](3, Decimal("0.20"), [(hour, 700), (720-hour, 800)])

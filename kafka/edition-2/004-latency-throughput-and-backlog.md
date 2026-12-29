@@ -69,7 +69,7 @@ In Chapter 003, a consumer group saved its next reading position. Kafka calls th
 | 0 | 100 | 140 | 40 |
 | 1 | 70 | 80 | 10 |
 
-The group is 50 offset positions behind across the two partitions. Partition 0 contributes 40. Those numbers have no time unit. Offsets can have gaps, and applications may commit before or after completing work. Check the application’s commit policy before translating this figure into a count of unfinished updates.
+The group is 40 + 10 = **50 offset positions** behind across the two partitions. Those numbers have no time unit. Offsets can have gaps, and applications may commit before or after completing work. Check the application’s commit policy before translating this figure into a count of unfinished updates.
 
 ### Optional operator detail
 

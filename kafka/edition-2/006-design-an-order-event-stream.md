@@ -138,7 +138,7 @@ The oldest required record can be **27 hours old** at completion, from 24 hours 
 
 1. Define the report interval in UTC. Use a separate group and a fresh output table. Disable all external actions.
 2. Verify the earliest available position for each partition against the required history. Capture an exclusive end offset per partition and protect the entire input range until verification finishes. Boundaries alone cannot prevent cleanup during the run. If reporting by business time, allow for late publications and reconcile against the source before declaring the interval complete.
-3. Read from verified start positions, excluding the end offsets even when a poll crosses the boundary. If late events change the input, capture updated boundaries and reconcile again. Compare unique event IDs, order states and capture IDs against source records. For the sample, expect one Created order and one Paid transition referencing c7.
+3. Read from verified start positions, excluding the end offsets even when a poll crosses the boundary. Filter by business time within the UTC interval. If late events change the input, capture updated boundaries and reconcile again. For example, an order created at 23:59 UTC can be appended after a 00:01 order. Include the former in the earlier day’s report and exclude the latter. Compare unique event IDs, order states and capture IDs against source records. For the sample, expect one Created order and one Paid transition referencing c7.
 4. Stop if source history is incomplete, facts conflict or live processing degrades. Keep the existing report in service until the rebuilt result passes comparison.
 
 ### Support update

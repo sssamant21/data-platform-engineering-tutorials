@@ -29,7 +29,8 @@ class Sample:
 
 
 def access(rules, operation):
-    if rules.covered is None:
+    if (type(rules.covered) is not bool
+            or type(rules.allow) is not frozenset or type(rules.deny) is not frozenset):
         return "UNKNOWN"
     if rules.covered is False:
         return "DEFAULT ALLOW" if not (rules.allow or rules.deny) else "UNKNOWN"

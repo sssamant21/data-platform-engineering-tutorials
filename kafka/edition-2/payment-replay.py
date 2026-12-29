@@ -26,16 +26,31 @@ def post(db, key, amount):
 
 
 def position(db):
-    return db.execute("SELECT next_offset FROM checkpoint").fetchone()[0]
+    rows = db.execute("SELECT next_offset FROM checkpoint").fetchall()
+    if len(rows) != 1:
+        raise ValueError("expected one checkpoint")
+    start = rows[0][0]
+    if type(start) is not int or not INPUTS[0][0] <= start <= INPUTS[-1][0] + 1:
+        raise ValueError("checkpoint outside the fixture")
+    return start
 
 
 def worker(db, stop, conflict):
-    start = position(db)
+    # This small fixture retains the entire input and uses a single sequential writer.
+    try:
+        start = position(db)
+        ledger = dict(db.execute("SELECT id, cents FROM ledger"))
+    except ValueError as error:
+        print(f"HOLD | {error}")
+        return 2
     for offset, key, amount in INPUTS:
-        if offset < start:
-            continue
         if conflict and offset == 42:
             amount = 1500
+        if offset < start:
+            if ledger.get(key) != amount:
+                print(f"HOLD | checkpoint skips unresolved input at {offset}")
+                return 2
+            continue
         try:
             inserted = post(db, key, amount)
         except ValueError as error:

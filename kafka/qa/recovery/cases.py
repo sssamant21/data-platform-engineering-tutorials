@@ -249,10 +249,22 @@ def game(lab, course, check, wait):
         # An explicit commit provides the starting position before subscription.
         with closing(reader(lab, "game", "drill")) as init:
             init.commit(offsets=[TP("pause", 0, 0)], asynchronous=False)
-        c.subscribe(["pause"])
+        ownership_changed = False
+
+        def revoked(consumer, partitions):
+            nonlocal ownership_changed
+            if partitions:
+                ownership_changed = True
+
+        c.subscribe(["pause"], on_revoke=revoked, on_lost=revoked)
         wait(joined)
         assigned = c.assignment()
+        def owns():
+            return not ownership_changed and c.assignment() == assigned
+
+        check(owns(), "unstable assignment")
         c.pause(assigned)
+        paused = True
         got = []
         samples = []
         start = time.monotonic()
@@ -269,7 +281,7 @@ def game(lab, course, check, wait):
                     count,
                     True,
                     True,
-                    c.assignment() == assigned,
+                    owns(),
                     len(
                         lab.sites["game"][1]
                         .list_topics(timeout=3)
@@ -283,10 +295,12 @@ def game(lab, course, check, wait):
                 if t == 30:
                     check(action == "RESUME", "resume")
                     c.resume(assigned)
+                    paused = False
                 if t > 30:
                     for _ in range(min(count, 5)):
                         m = c.poll(2)
                         check(m is not None and not m.error(), "delivery")
+                        check(owns(), "assignment changed during poll")
                         got.append(int(m.value()))
                     c.commit(message=m, asynchronous=False)
                 if t % 5 == 0:
@@ -296,7 +310,8 @@ def game(lab, course, check, wait):
                         - c.committed([tp], timeout=5)[0].offset
                     )
         finally:
-            c.resume(assigned)
+            if paused and owns():
+                c.resume(assigned)
         check(
             samples == [10, 20, 30, 40, 50, 60, 45, 30, 15, 0, 0, 0]
             and got == list(range(120)),
@@ -564,6 +579,8 @@ def cutover(lab, course, check, wait):
         CREATE TABLE effects(id TEXT PRIMARY KEY,body TEXT);""")
 
         def admit(site, epoch, event, body):
+            if site not in ("east", "west") or type(epoch) is not int:
+                return "DENIED"
             with closing(sqlite3.connect(path)) as writer, writer:
                 writer.execute("BEGIN IMMEDIATE")
                 if writer.execute("SELECT * FROM owner").fetchone() != (site, epoch):
@@ -592,6 +609,11 @@ def cutover(lab, course, check, wait):
             == admit("west", 2, "early", "x")
             == "DENIED",
             "paused",
+        )
+        check(
+            admit("paused", 2, "invalid-owner", "x") == "DENIED"
+            and not db.execute("SELECT 1 FROM events WHERE id='invalid-owner'").fetchone(),
+            "pause marker must never authorize a write",
         )
         change("paused", 2, "west")
         check(admit("east", 1, "stale", "x") == "DENIED", "old epoch")

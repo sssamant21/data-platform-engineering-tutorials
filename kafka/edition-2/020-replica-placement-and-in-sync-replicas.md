@@ -111,7 +111,7 @@ The first three acknowledgement predictions describe the healthy-zone baseline. 
 
 ## 5. Make the operational decision · 10 minutes
 
-At 10:03 another engineer asks whether to restart broker 4 for scheduled maintenance. **Defer the restart.** P0 needs broker 4 for its second in-sync copy. P2 depends on it for its only current in-sync copy and active leader.
+At 10:03 another engineer asks whether to restart broker 4 for scheduled maintenance. **Defer the restart.** P0 needs broker 4 for its second in-sync copy. Use the current ISR in this decision. Counting all assigned replicas would incorrectly treat the lagging P2 copy on broker 3 as available. P2 depends on it for its only current in-sync copy and active leader.
 
 1. **Preserve evidence.** Record timestamps, affected topic and partitions, leader IDs, assignments, ISR membership, effective minimum ISR, producer settings and delivery errors. Keep order payloads out of incident notes.
 2. **Check shared dependencies.** Confirm controller health and zone connectivity. Check broker 3’s disk latency, replication traffic and follower lag for P2. Its leadership of P1 alone cannot establish that its P2 replica is healthy.

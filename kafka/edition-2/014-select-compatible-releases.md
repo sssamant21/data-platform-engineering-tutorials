@@ -80,7 +80,7 @@ bash -n release-check.sh
 bash release-check.sh
 ```
 
-The script repeats the workspace checks, reads the Kubernetes server version and node architecture, and inspects the two registry tags. It accepts Linux amd64 or arm64 for this lab. It expects exactly one top-level Digest line in the standard multi-platform report and checks that the registry lists a matching platform. It neither downloads the image layers nor starts containers.
+The script repeats the workspace checks, reads the Kubernetes server version and node architecture, and inspects the two registry tags. It checks for an advertised Linux amd64 or arm64 image matching the node. Only Linux amd64 has completed the recorded two-build lab. The platform listing alone cannot establish that the image starts. It expects exactly one top-level Digest line in the standard multi-platform report and checks that the registry lists a matching platform. It neither downloads the image layers nor starts containers.
 
 **Expected result on an amd64 node** after the two digest references
 

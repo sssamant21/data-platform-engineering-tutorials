@@ -77,7 +77,7 @@ Read `evaluate()` in [lag-health.py](lag-health.py). Trace C and D before readin
 
 ## 4. Handle a stalled process · 20 minutes
 
-Read [lag-health.sh](lag-health.sh). The wrapper captures standard output in `result`, then saves the exit status in `rc`. It appends a marker inside the command substitution because Bash strips trailing newlines. After checking the final newline and removing the marker, it requires one line with the expected status prefix and, for OK or REVIEW, the three numeric fields. The evaluator owns the arithmetic. A Python crash can return 1, the same number used for REVIEW. Without the matching REVIEW prefix the wrapper reports UNKNOWN runner. This is a basic consistency check for a trusted evaluator.
+Read [lag-health.sh](lag-health.sh). The wrapper captures standard output in `result`, then saves the exit status in `rc`. It appends a marker inside the command substitution because Bash strips trailing newlines. After checking the final newline and removing the marker, it requires one line with the expected status prefix and, for OK or REVIEW, the three numeric fields. Python computes each partition gap. Before reporting success or review, Bash checks that each value is a canonical decimal integer in the signed 64-bit nonnegative range, recomputes the maximum and checks the 100-position threshold against the exit code. It cannot validate the original offsets from this line alone. A Python crash can return 1, the same number used for REVIEW. Without the matching REVIEW prefix the wrapper reports UNKNOWN runner. This is a basic consistency check for a trusted evaluator.
 
 Two clocks matter here.
 
@@ -95,10 +95,10 @@ python3 test-lag-health.py
 Expected output
 
 ```text
-PASS 10 fixture cases and 14 additional checks
+PASS 10 fixture cases and 20 additional checks
 ```
 
-The suite copies the scripts and CSV into a temporary directory. It checks the exact output and exit code for every original case, then tries an unknown case, the 99 boundary, a duplicate partition, a negative offset, wrong group and topic, inconsistent timing, overflow, a bad header, an absent file, an exit mismatch, malformed output, an extra blank line and a stalled process.
+The suite copies the scripts and CSV into a temporary directory. It checks the exact output and exit code for every original case, then tries an unknown case, the 99 boundary, a duplicate partition, a negative offset, wrong group and topic, inconsistent timing, overflow, a bad header, an absent file, an exit mismatch, malformed output, an extra blank line, inconsistent maxima and verdicts, numeric limits and a stalled process.
 
 In the last test a substitute evaluator prints `OK early`, flushes it and sleeps for 30 seconds. GNU timeout normally returns 124 at the deadline. The wrapper discards the buffered line and returns `UNKNOWN timeout` with status 2. Other unexpected failures, including a forced kill, fall back to UNKNOWN runner. Forwarding the first line immediately could have cleared an alert while the check was still running.
 

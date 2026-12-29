@@ -36,7 +36,7 @@ Both resources belong to `kafka-lab`. A pool’s `replicas: 1` requests one Kafk
 
 Open the manifest alongside the [Strimzi single-node example](https://github.com/strimzi/strimzi-kafka-operator/blob/833dbbd4fc745678f11ad96ed66571704cd73cd0/examples/kafka/kafka-single-node.yaml). The course makes several deliberate changes.
 
-- **Versions.** Kafka 4.1.2 and metadata level 4.1-IV1 match [Chapter 014](014-select-compatible-releases.md). The operator supplies the pinned Kafka image through its release mapping.
+- **Versions.** Kafka 4.1.2 and metadata level 4.1-IV1 match [Chapter 014](014-select-compatible-releases.md). The operator supplies the pinned Kafka image through its release mapping. Check the running Pod’s image ID as well. A platform-specific manifest digest can differ from its parent index, so verify the platform mapping before declaring a mismatch.
 - **Storage.** The `jbod` list lets a pool describe separate volumes. Here one 5 Gi claim uses the `standard` class. Volume 0 holds both Kafka records and KRaft metadata. `deleteClaim: false` asks Strimzi to retain the claim when deleting the Kafka cluster. Destroying the kind environment can still destroy the underlying storage.
 - **Networking.** The internal listener uses plaintext port 9092 without authentication. Other reachable workloads may access it. Use only synthetic data on the isolated lab. Do not expose this listener externally.
 - **Replication.** The broker defaults and internal offset and transaction topic settings use one copy so they can work on one node. These settings offer no replica failover.

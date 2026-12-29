@@ -3,6 +3,7 @@ from decimal import Decimal as D
 from itertools import product
 
 # Rates per second in order: ingress bytes, ingress events, egress bytes, egress events.
+MAX_STANDARD_TUS = 40
 LIMITS = (1_000_000, 1_000, 2_000_000, 4_096)
 OBSERVED = (90_000_000, 108_000, 456_000_000, 547_200)
 REQUESTED = (90_000_000, 108_000, 630_000_000, 756_000)
@@ -23,8 +24,8 @@ def price(hourly_highs, billable_events):
     hourly_highs = tuple(hourly_highs)
     if len(hourly_highs) != 720:
         raise ValueError("Supply all 720 hourly peaks for the fictional month")
-    if any(type(h) is not int or h < 1 for h in hourly_highs):
-        raise ValueError("positive hourly TU counts required")
+    if any(type(h) is not int or not 1 <= h <= MAX_STANDARD_TUS for h in hourly_highs):
+        raise ValueError("expected 1 through 40 TUs per hour for this Standard worksheet")
     if type(billable_events) is not int or billable_events < 0:
         raise ValueError("invalid billable event count")
     return sum(hourly_highs) * D("0.04") + billable_events * D("0.025") / 1_000_000

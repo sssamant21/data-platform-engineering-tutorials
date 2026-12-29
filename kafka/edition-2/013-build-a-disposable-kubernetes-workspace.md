@@ -96,7 +96,7 @@ metadata:
 - `kind` identifies the resource type. Here it means Namespace. The lowercase command `kind` is the cluster creation tool.
 - `metadata.name` gives the object its name.
 
-The namespace is already created by the script. There is no need to apply the example again. The two private files are `$HOME/.kafka-ed2/kubeconfig` and `$HOME/.kafka-ed2/node-id`. Never commit or share them.
+The namespace is already created by the script. The permission checks cover selected API verbs. They do not reserve resources or test admission, storage provisioning or all of the operator installation permissions. There is no need to apply the example again. The two private files are `$HOME/.kafka-ed2/kubeconfig` and `$HOME/.kafka-ed2/node-id`. Never commit or share them.
 
 **Expected indicators** include node `kafka-ed2-control-plane` becoming Ready, namespace `kafka-lab` becoming Active, storage class `standard` appearing and the final line below.
 

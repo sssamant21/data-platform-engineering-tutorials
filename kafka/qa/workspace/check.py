@@ -9,6 +9,7 @@ import runpy
 import subprocess
 import shutil
 import sys
+import tempfile
 
 if not __debug__:
     raise SystemExit("Assertions required")
@@ -113,3 +114,49 @@ exit "$2"
     assert ("delete called" in result.stdout) == (created == "yes")
     assert ("Client Pod removed" in result.stdout) == (created == "yes" and not deletion)
 print("017 five exit-handler cases passed, including cleanup refusal and preserved delivery failure")
+
+# Exercise the exact lesson functions with a fake kubectl and real jq.
+functions = "\n".join(re.findall(
+    r"^(?:capture_run|compare_runs)\(\) \(\n.*?^\)$", lessons[18], re.M | re.S))
+assert functions.count("() (") == 2
+fixture = r"""
+set -euo pipefail
+evidence=$1
+fault=$2
+lab=(mock)
+mock() {
+  case "$2" in
+    pod)
+      [[ $fault != api ]] || return 1
+      if [[ $fault == stale ]]; then echo pod/leftover; fi ;;
+    kafkas.kafka.strimzi.io)
+      printf '{"status":{"clusterId":"id-%s"}}' "$run" ;;
+    kafkatopics.kafka.strimzi.io)
+      [[ $3 == ch017-1-2 ]] || return 1
+      if [[ $fault == missing ]]; then echo '{"status":{}}'
+      else printf '{"status":{"topicId":"id-%s"}}' "$run"; fi ;;
+    pvc)
+      if [[ $fault == unbound ]]; then echo '{"items":[]}'
+      else printf '{"items":[{"status":{"phase":"Bound"},"metadata":{"uid":"id-%s"}}]}' "$run"; fi ;;
+    *) return 1 ;;
+  esac
+}
+capture_run A
+capture_run B && compare_runs
+for kind in cluster topic claim; do
+  if [[ $fault == "$kind" ]]; then cp "$evidence/A-$kind.txt" "$evidence/B-$kind.txt"; fi
+done
+compare_runs
+"""
+with tempfile.TemporaryDirectory() as directory:
+    for run in "AB":
+        (Path(directory) / f"{run}-events.txt").write_text(
+            "Topic: ch017-1-2\nPASS: ch017-1-2 delivered three keyed records across two partitions\n"
+            "Client Pod removed: ch017-1-2-cli\n", encoding="utf-8")
+    for fault in ("ok", "api", "stale", "missing", "unbound", "cluster", "topic", "claim"):
+        result = subprocess.run(["bash", "-c", functions + "\n" + fixture, "test", directory, fault],
+                                capture_output=True, text=True, timeout=10)
+        assert (result.returncode == 0) == (fault == "ok"), (fault, result.stderr)
+        if fault in ("cluster", "topic", "claim"):
+            assert "HOLD:" in result.stderr
+print("018 eight mocked identity and cleanup cases passed")

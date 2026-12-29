@@ -98,7 +98,7 @@ UTC state outstanding burn(5m/30m/1h/6h)
 | WATCH | Outstanding work is zero, the page is inactive and telemetry is fresh. Continue observing. |
 | REVIEW | Five uninterrupted minutes have elapsed since entry into WATCH. Review the evidence before closure. |
 
-The watch period is an exercise policy. It is independent of the Prometheus alert expression. A telemetry failure can suppress that expression. The reviewer explicitly marks such intervals UNKNOWN. A real system needs independent collection alerts. The offline ledger retains the underlying deadline counts for retrospective analysis even when a simulated scrape fails.
+If `LabOrdersReconciliationUnknown` fires, record UNKNOWN and reset the watch even if the budget alert has cleared. If both alerts are absent, verify the expected reconciler is still present before starting WATCH. The watch period is an exercise policy. It is independent of the Prometheus alert expression. A telemetry failure can suppress that expression. The reviewer explicitly marks such intervals UNKNOWN. A real system needs independent collection alerts. The offline ledger retains the underlying deadline counts for retrospective analysis even when a simulated scrape fails.
 
 ### Fault exercises
 

@@ -78,6 +78,8 @@ bin/kafka-topics.sh --bootstrap-server "$LAB_BOOTSTRAP" \
   --describe --topic 'orders[.]accepted'
 ```
 
+Compare the consumer fetch metric `records-lag-max` (current position) with the group report (committed position). A consumer can fetch ahead of durable processing. Check `UnderReplicatedPartitions` and `UnderMinIsrPartitionCount` separately. A partition with two of three replicas in sync and minimum ISR two contributes to the first count only.
+
 Trace one delayed ID through the outbox, Kafka partition and offset, sink transaction and dashboard read. Compare it with an unaffected ID committed at roughly the same time.
 
 | Observation | Next evidence to collect |

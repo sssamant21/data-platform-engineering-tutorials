@@ -120,11 +120,21 @@ def identity():
     ledger = rows("rotation-events.csv")
     rotation = script("rotation-review")
     check = rotation["continuity"]
-    assert check(ledger[::-1]) == 13
+    assert check(ledger) == check(ledger[::-1]) == 13
+    for i, row in enumerate(ledger):
+        sent = int(row["sent_s"])
+        invalid(check, ledger[:i] + ledger[i+1:])
+        invalid(check, ledger + [row])
+        for field, value in [("event_id", "E99"), ("writer", "other"),
+                             ("sent_s", str(sent + 1)), ("ack_s", str(sent + 3)),
+                             ("received_s", str(sent + 6))]:
+            invalid(check, ledger[:i] + [dict(row, **{field: value})] + ledger[i+1:])
     for i, field, value in [(6, "received_s", "60"), (7, "event_id", "E07"),
                             (1, "sent_s", "1_0"), (7, "ack_s", "73"), (7, "received_s", "76")]:
         invalid(check, ledger[:i] + [dict(ledger[i], **{field: value})] + ledger[i+1:])
-    good = ("authentication-failed", "closed-confirmed", "authenticated", "topic-denied")
+    good = ("authentication-failed", "closed-confirmed", "authenticated",
+            "acknowledged-and-received", "topic-denied")
+    assert not rotation["review"](*good[:3], "acknowledged", good[-1])
     for labels in product(*[(v, "unknown", "timeout") for v in good]):
         assert rotation["review"](*labels) == (labels == good)
 

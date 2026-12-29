@@ -155,7 +155,7 @@ An older snapshot can be normal on a quiet cluster. Check whether new committed 
 
 **Answers**
 
-1. Start at 600. The snapshot already represents the state through 599.
+1. Start at 600. The snapshot already represents the state through 599. If the exclusive committed boundary is also 600, the replay interval is empty.
 2. No. It can provide a valid earlier state if the history is compatible.
 3. Changes at positions 95 through 109 would be missing. A suitable snapshot supplies the state needed before later replay.
 4. No. The record is outside the original committed interval. Even after commitment, actual removal depends on segment eligibility and cleanup, as shown in [Chapter 021](021-log-segments-indexes-and-retention.md).

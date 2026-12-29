@@ -19,7 +19,8 @@ A clean rebuild starts with a new kind node and fresh Kubernetes and Kafka state
 | Course files, release versions and image digests | Identical |
 | Cluster name, namespace, Kafka resource name and bootstrap Service | Same names by design |
 | Docker node ID, kube-system namespace UID and Kafka cluster ID | Different for a fresh lab |
-| Generated topic name and topic ID | Different for each run |
+| Generated topic name and topic ID | Record the exact name and require a distinct Kafka topic ID. Names alone can repeat. |
+| Bound Kafka claim UID | Different for each build |
 | Keys, values and per-partition offsets | Same for these fresh topics |
 | Order of records from different partitions | May differ |
 
@@ -47,10 +48,24 @@ bash release-check.sh | tee "$evidence/A-images.txt"
 bash kraft.sh verify
 bash events.sh run kafka-ed2 | tee "$evidence/A-events.txt"
 lab=(kubectl --kubeconfig "$HOME/.kafka-ed2/kubeconfig" --context kind-kafka-ed2 -n kafka-lab)
-"${lab[@]}" get kafkas.kafka.strimzi.io sre-kafka -o json |
-  jq -er '.status.clusterId' | tee "$evidence/A-cluster.txt"
-"${lab[@]}" get kafkatopics.kafka.strimzi.io \
-  -o custom-columns='TOPIC:.metadata.name,ID:.status.topicId'
+capture_run() (
+  set -euo pipefail
+  run=$1
+  topic=$(sed -n 's/^Topic: //p' "$evidence/$run-events.txt")
+  [[ $topic =~ ^ch017-[0-9]+-[0-9]+$ ]] || exit 1
+  grep -Fxq "Client Pod removed: $topic-cli" "$evidence/$run-events.txt" || exit 1
+  grep -Fxq "PASS: $topic delivered three keyed records across two partitions" "$evidence/$run-events.txt" || exit 1
+  remaining=$("${lab[@]}" get pod "$topic-cli" --ignore-not-found -o name) || exit 1
+  [[ -z $remaining ]] || exit 1
+  "${lab[@]}" get kafkas.kafka.strimzi.io sre-kafka -o json |
+    jq -er '.status.clusterId | strings | select(length > 0)' > "$evidence/$run-cluster.txt" || exit 1
+  "${lab[@]}" get kafkatopics.kafka.strimzi.io "$topic" -o json |
+    jq -er '.status.topicId | strings | select(length > 0)' > "$evidence/$run-topic.txt" || exit 1
+  "${lab[@]}" get pvc -o json |
+    jq -er '.items | select(length == 1 and .[0].status.phase == "Bound")
+      | .[0].metadata.uid | strings | select(length > 0)' > "$evidence/$run-claim.txt" || exit 1
+)
+capture_run A
 ```
 
 Record the nonempty `.status.topicId` for the exact topic printed by the successful run. A missing ID leaves the comparison incomplete. Confirm three records, the delivery PASS, the client removal message and a zero exit status. Check that the named client Pod is absent before continuing. If it remains, inspect its state and stop.
@@ -137,16 +152,24 @@ Review each plan before running the corresponding create or install step. Check 
 ```bash
 bash events.sh plan
 bash events.sh run kafka-ed2 | tee "$evidence/B-events.txt"
-"${lab[@]}" get kafkas.kafka.strimzi.io sre-kafka -o json |
-  jq -er '.status.clusterId' | tee "$evidence/B-cluster.txt"
-"${lab[@]}" get kafkatopics.kafka.strimzi.io \
-  -o custom-columns='TOPIC:.metadata.name,ID:.status.topicId'
+compare_runs() (
+  set -euo pipefail
+  for field in cluster topic claim; do
+    a=$(<"$evidence/A-$field.txt")
+    b=$(<"$evidence/B-$field.txt")
+    if [[ -z $a || -z $b || $a == "$b" ]]; then
+      echo "HOLD: missing or repeated $field identity" >&2
+      exit 1
+    fi
+  done
+)
+capture_run B && compare_runs
 bash inventory.sh > "$evidence/B-inventory.txt"
 head -n 3 "$evidence/"{A,B}-inventory.txt
 cat "$evidence/"{A,B}-cluster.txt
 ```
 
-Require the same delivery and cleanup checks as in Run A. For the inventory, require a successful exit and the same completion message. Inspect the second inventory fully. Compare the node IDs and both kinds of cluster identity from Section 1. Record the new topic ID. The deliberately reused names alone cannot prove a fresh build.
+Stop on any failed command or HOLD. The capture expects one bound claim in this dedicated namespace. Match its UID to the Kafka Pod’s claim in each inventory. Require the same delivery and cleanup checks as in Run A. For the inventory, require a successful exit and the same completion message. Inspect the second inventory fully. Compare the node IDs and both kinds of cluster identity from Section 1. Record the new topic ID. The deliberately reused names alone cannot prove a fresh build.
 
 Use this comparison after **both** runs have passed Chapter 017’s order checks.
 

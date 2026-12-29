@@ -121,7 +121,7 @@ From the caller’s perspective, completion took **10 ms**. The call took 1 ms, 
 | `request.timeout.ms` | How long the client waits for a response to an individual request before taking the next action. |
 | `delivery.timeout.ms` | Upper bound on reporting the delivery result after `send()` returns, including queueing, acknowledgement waits and retries. A record can fail earlier. |
 
-For `request.timeout.ms=30000` and `linger.ms=5`, the delivery timeout must be at least **30,005 ms**. An explicitly configured 30,000 ms fails the configuration rule. Kafka 4.1.2 can raise an omitted delivery timeout when the default is too short for the configured request timeout and linger. Check the effective budget. The minimum valid value leaves little room for retries. Choose a budget that fits the application’s recovery requirements.
+For `request.timeout.ms=30000` and `linger.ms=5`, the delivery timeout must be at least **30,005 ms**. An explicitly configured 30,000 ms fails the configuration rule. Kafka 4.1.2 can raise an omitted delivery timeout when the default is too short for the configured request timeout and linger. Check the effective budget. The minimum valid value leaves little room for retries. A record can also join an older batch and inherit its earlier expiry, so a newly returned future does not guarantee a fresh full timeout. Choose a budget that fits the application’s recovery requirements.
 
 ## 5. Diagnose the traffic spike · 10 minutes
 

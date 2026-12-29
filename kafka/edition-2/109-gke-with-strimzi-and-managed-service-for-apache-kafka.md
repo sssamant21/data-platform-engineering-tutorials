@@ -28,6 +28,10 @@ By the end of the lesson you should be able to assign the first investigation, d
 | Who tests the application? | Application and data owners | Application and data owners |
 | Who verifies recovery? | Incident lead collects platform, client and business evidence. | Incident lead collects the same evidence and escalates provider issues when needed. |
 
+**Check a capacity change.** Google calculates the initial broker count as the larger of three and the vCPU count divided by 15 rounded up. At 45 vCPUs there are three brokers. At 48 vCPUs the allocation would span four, reducing average vCPUs per broker from 15 to 12. That 20% drop exceeds the default 10% per-broker reduction limit during an upscale. Check memory per broker too. A larger cluster total can still fail the update check.
+
+Reducing compute later does not remove brokers. Use the observed broker inventory when budgeting subnet addresses in Chapter 110.
+
 For the orders workload, check all twelve partitions. A three-zone cluster tells you where brokers can run. It does not prove that every partition has three caught-up copies in separate zones. Verify the actual assignments, leader availability and in-sync replica set (ISR).
 
 **Decision exercise.** The team requires direct control over the broker pod template and disk placement. Who will operate that configuration overnight? If the team only needs to preserve a replay window, translate that requirement into a timed replay test before selecting a deployment model.

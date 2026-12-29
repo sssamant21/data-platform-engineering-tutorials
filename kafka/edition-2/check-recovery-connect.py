@@ -71,6 +71,8 @@ class Review(unittest.TestCase):
         m = runpy.run_path(str(path(71)))
         w, ids, review = m["WINDOWS"], m["EXPECTED"], m["review"]
         self.assertEqual(review(w, ids, ids, True, 13), (5, 0, 0, "REVIEW"))
+        for invalid in ([[]], [" "], ["e1", "e1"]):
+            self.assertRaises(ValueError, review, w, invalid, ids, True, 13)
         for rows in (w[:-1], w[:3]+w[4:], [], w[:-1]+[replace(w[-1], gap1=11)],
                      w[:-1]+[replace(w[-1], late=5)]):
             self.assertEqual(review(rows, ids, ids, True, 13)[3], "HOLD")
@@ -118,7 +120,10 @@ class Review(unittest.TestCase):
         for flags in product((True, False), repeat=4):
             d = m["Exercise"]()
             d.admit("east", 1, "id")
+            self.assertRaises(ValueError, d.admit, "east", True, "bad")
             d.pause("east", 1)
+            self.assertRaises(ValueError, d.admit, "paused", 2, "bad")
+            self.assertEqual(d.activate("paused", 2, m["Evidence"](*flags)), "HOLD")
             self.assertEqual(d.admit("east", 1, "id"), "DENIED")
             self.assertEqual(d.activate("west", 2, m["Evidence"](*flags)), "ACTIVE" if all(flags) else "HOLD")
             if all(flags):
@@ -133,6 +138,8 @@ class Review(unittest.TestCase):
             for t, gap in product((29, 30, 31, 60), (74, 75, 76)):
                 expected = "ABORT" if gap >= 75 or not all(flags) else "WAIT" if t < 30 else "RESUME"
                 self.assertEqual(m["decision"](t, gap, *flags), expected)
+        for case in ("normal", "slow", "duplicate"):
+            self.assertIn("sampled_peak=60 before_processing_peak=62", m["run"](case))
         self.assertIn("ABORT t=40", m["run"]("blind-recovery"))
 
     def test_connect(self):

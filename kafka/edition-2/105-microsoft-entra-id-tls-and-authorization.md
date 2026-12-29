@@ -65,6 +65,8 @@ Review the managed KafkaUser and effective Kafka ACLs. For this ordinary group c
 
 Save [azure-access.py](azure-access.py) and inspect `POLICY`. The short strings represent reviewed capabilities. They are neither Azure role definition IDs nor Kafka ACL commands. The model checks a narrow local policy, with a separate expected identity for each workload.
 
+**Combined failure.** Suppose the dashboard presents the writer identity and an isolated test confirms that the prohibited send succeeded. Hold the rollout immediately, preserve the principal and operation evidence, and escalate to the access owner. The identity mismatch still needs investigation. A timeout or a missing probe result cannot establish either success or denial.
+
 Predict what happens in G, H and I. G has the right operation on the wrong event hub. H has topic access but lacks the consumer group permission. I can both receive and send as the dashboard.
 
 ```bash

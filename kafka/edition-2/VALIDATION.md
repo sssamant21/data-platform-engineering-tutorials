@@ -6,7 +6,39 @@
 
 Edition 2 is the only maintained Kafka tutorial. The [migration table](MIGRATION.md) connects former chapters to current topics. Static checks and the lab inventory now cover only these 120 chapters. Edition 1 results remain archived separately. All 120 chapters have scoped review. Full individual runtime certification remains open for all 120.
 
-## Publication assessment · Draft PR #63
+## Reference review · December 29, 2026
+
+The source-review.csv ledger now maps 860 points across 120 chapters to 313 distinct sources. The review covers all 647 distinct chapter and URL pairs. Other claims remain open, including additional claims that share a mapped reference. The offline Kafka 4.1.2 configuration check parsed all 12 properties fragments across nine chapters. Reproduction steps and limitations are in kafka/qa/sources/README.md in the repository.
+
+The final cross-chapter pass checks client defaults, retention, scheduling, storage and recovery settings. The rendered preview checks code text and table structure against the source. See kafka/qa/PUBLICATION.md for the review scope and open checks.
+
+Chapters 111–120 have 80 mapped points across all 48 chapter and reference pairs. Reviewed managed Kafka identity, resize limits, monitoring, CDC and upgrade safety. Local broker recovery and replay passed. See kafka/qa/sources/capstone.md for the scope of the production hold and outstanding tests.
+
+Chapters 101–110 have 96 mapped points across 65 chapter and reference pairs. Updated AKS storage guidance, access decisions, Java idle checks, Azure metric handling, Standard tier limits and Google Cloud broker and endpoint capacity planning. See kafka/qa/sources/cloud.md for the local and hosted evidence and outstanding provider tests.
+
+Chapters 091–100 have 83 mapped points across all 59 chapter and reference pairs. The exercises now cross-check reported lag, release identity, Pod Identity bindings and fractional CloudWatch observations. See kafka/qa/sources/automation.md for the distinction between local Kafka, Terraform, hosted GitOps and simulated AWS results.
+
+Chapters 081–090 have 81 mapped points across all 50 chapter and reference pairs. The review covers PostgreSQL slot observations, binary schema checks, sink error handling, window boundaries and recovery. The CDC model rejects invalid receipts and the recovery exercise checks its source against a fixed manifest. See kafka/qa/sources/streams.md for the distinction between fresh local runs and previously hosted tests.
+
+Chapters 071–080 have 65 mapped points across all 47 chapter and reference pairs. Updated the regional admission and consumer cleanup checks, separated the replay boundaries and distinguished sampled backlog from the pre-processing peak. See kafka/qa/sources/recovery.md for isolated lab results and evidence limits.
+
+Chapters 061–070 have 76 mapped points across all 55 chapter and reference pairs. The restore test now checks the export against independent expectations. A successful producer rollback leaves unresolved trial outcomes on hold. See kafka/qa/sources/administration.md for the CLI filter checks, live lab scope and earlier upgrade evidence.
+
+Chapters 051–060 have 75 mapped points across all 55 chapter and reference pairs. The consumer lab now reports generator delay. The alert examples distinguish missing reconciliation evidence from recovery. See kafka/qa/sources/observability.md for scope and results.
+
+Chapters 041–050 have 59 mapped points across all 55 chapter and reference pairs. The rotation worksheet now requires evidence of post-retirement delivery. The benchmark reports timing decisions for baseline, gzip and rollback. See kafka/qa/sources/delivery.md for the local and hosted results and remaining limits.
+
+Chapters 031–040 have 55 mapped points across all 49 chapter and reference pairs. The quorum worksheet now checks the mapping between voter and directory identities. The Kafka tests ran locally. The Kubernetes evidence comes from an earlier hosted job and offline schema checks. See kafka/qa/sources/quorum.md.
+
+Chapters 021–030 have 60 mapped points covering all 44 chapter and reference pairs. Local Kafka 4.1.2 tests exercised segment deletion, compaction, remote fetches, retries, group recovery and transactions. The revised SQLite worker refused eight inconsistent checkpoint scenarios. See kafka/qa/sources/storage.md for the review and its limits.
+
+Chapters 011–020 have 75 mapped points covering all 71 chapter and reference pairs. A fresh local Kafka 4.1.2 run passed. The two Kubernetes builds were verified from the earlier artifact. New Chapter 018 evidence checks ran with mocked API responses. See kafka/qa/sources/workspace.md.
+
+Chapters 001–010 now have 55 mapped points covering all 49 chapter and reference pairs. The review included the 60 numbered sections, worked examples and answer keys. The Linux exercises use a local Kafka cluster and simulated application dependencies. See kafka/qa/sources/foundations.md for test boundaries and results.
+
+Corrected the Connect retry calculation in Chapter 082, clarified dry-run and classic group permissions in Chapters 095 and 111, and separated broker CPU metrics, billing and quota units in Chapter 113.
+
+## Historical publication assessment · Draft PR #63
 
 The shared Pages build includes Kafka at the existing course route. The proposed update is suitable for educational draft review. Merge, deployment and live verification of this revision are pending. The Chapter 120 production exercise remains on HOLD.
 

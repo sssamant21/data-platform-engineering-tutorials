@@ -12,7 +12,7 @@ Use a dedicated, disposable Kubernetes cluster with a fresh `orders-lab` namespa
 
 Provision a separate empty PostgreSQL 17 database named `orders_lab` with logical WAL, available replication slots and WAL senders, and an owner allowed to create a publication. Configure a private libpq service named `orders_lab` for that database. Keep credentials outside Git. Database provisioning and operator installation are prerequisites.
 
-From a clean checkout in `kafka/edition-2`, use one Bash session. Stop on any unexpected result. Review the displayed context, namespace, storage class and database endpoint against your lab inventory before applying changes.
+Set `LAB_CONTEXT` independently from the approved lab inventory. Compare the API server and namespace with that inventory before running the deployment block. From a clean checkout in `kafka/edition-2`, use one Bash session. Stop on any unexpected result. Review the displayed context, namespace, storage class and database endpoint against your lab inventory before applying changes.
 
 ```bash
 set -euo pipefail
@@ -25,6 +25,7 @@ echo "$evidence"
 git rev-parse HEAD | tee "$evidence/revision"
 sha256sum orders-lab.yaml orders-source.sql order-brief.json orders-replicas.py > "$evidence/inputs"
 ctx=$(kubectl config current-context)
+test "$ctx" = "${LAB_CONTEXT:?Set LAB_CONTEXT from the approved disposable cluster inventory}"
 echo "$ctx" | tee "$evidence/context"
 k=(kubectl --context "$ctx" -n orders-lab)
 "${k[@]}" version > "$evidence/kubernetes"

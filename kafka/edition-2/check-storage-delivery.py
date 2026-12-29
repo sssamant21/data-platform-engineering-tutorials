@@ -1,5 +1,8 @@
 """Offline checks for Chapters 021–030. Run only on trusted local worksheets."""
+import contextlib
+import io
 import itertools
+import sqlite3
 import re
 import runpy
 import subprocess
@@ -51,6 +54,30 @@ def cases():
         held = run(30, "--stop", str(stop), "--conflict", status=2)
         assert held.endswith("".join(expected(30)[1].splitlines(True)[-2:]))
         assert ("stopped |" in held) == (stop < 42)
+
+
+def checkpoint_cases():
+    worker = runpy.run_path(str(ROOT / "payment-replay.py"))["worker"]
+    # A malformed checkpoint must not cause additional postings or silently skip a conflict.
+    for positions, conflict in [
+        ([], False), ([40, 41], False), ([39], False), ([45], False),
+        ([41.5], False), ([42], False), ([43], True), ([44], False),
+    ]:
+        with contextlib.closing(sqlite3.connect(":memory:")) as db:
+            db.executescript("""
+                CREATE TABLE ledger(id TEXT PRIMARY KEY, cents INTEGER NOT NULL);
+                CREATE TABLE checkpoint(next_offset INTEGER NOT NULL);
+                INSERT INTO ledger VALUES ('pay-A',1200);
+            """)
+            if conflict:
+                db.execute("INSERT INTO ledger VALUES ('pay-B',2500)")
+            db.executemany("INSERT INTO checkpoint VALUES (?)", [(n,) for n in positions])
+            db.commit()
+            before = db.total_changes
+            with contextlib.redirect_stdout(io.StringIO()) as output:
+                assert worker(db, -1, conflict) == 2
+            assert output.getvalue().startswith("HOLD |") and before == db.total_changes
+    print("030 eight inconsistent checkpoints refused before any write")
 
 
 def boundaries():
@@ -141,5 +168,6 @@ if __name__ == "__main__":
     if not __debug__:
         raise SystemExit("Enable assertions to run this checker")
     cases()
+    checkpoint_cases()
     boundaries()
     print("021–030 passed: displayed results, boundary cases and SQLite recovery")

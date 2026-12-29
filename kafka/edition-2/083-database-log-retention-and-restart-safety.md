@@ -144,6 +144,8 @@ After a restart, check that new changes reach Kafka and the sink. Compare accept
 
 > At 09:15 UTC the orders slot had an estimated 48 minutes of WAL headroom and 64 minutes before the disk reserve. Our 40-minute plan leaves eight minutes at the measured rate. A doubling of WAL production cuts the window to 24 minutes. The database owner will refresh both rates while the connector owner verifies saved progress and source history. Escalate if the repair budget reaches either limit.
 
+**Compare two slot limits.** On a separate idle PostgreSQL 17.6 test instance, the same reserved slot reported 78,691,208 safe bytes with a 64 MB cap and a null value after the cap was removed. Its restart distance remained 56 bytes. The second reading removes the slot-cap estimate from this worksheet. Continue to monitor disk space and slot validity.
+
 **Lab observation.** The PostgreSQL 17 query returned a reserved slot before, during and after a short connector stop. During the stop, active changed to false while restart distance increased. The reported safe byte count exceeded the nominal 64 MB setting in this run. Read the server fields together and measure disk space separately. Treating the setting minus restart distance as the reported safe byte count would have produced a different answer.
 
 ### Primary references

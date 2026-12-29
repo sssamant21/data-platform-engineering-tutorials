@@ -76,7 +76,7 @@ The Java listener’s default `onPartitionsLost` delegates to `onPartitionsRevok
 
 ### Protect the database from late work
 
-Keep the consumer on its owning thread. Tag worker tasks with a local assignment generation. Invalidate that generation when ownership ends, and ignore stale completions when calculating future checkpoints. A task token cannot cancel a database write that already reached the server.
+Keep the consumer on its owning thread. Tag worker tasks with a local assignment generation. Keep the token specific to the partition so that a partial revocation does not invalidate work on retained partitions. Invalidate that generation when ownership ends, and ignore stale completions when calculating future checkpoints. A task token cannot cancel a database write that already reached the server.
 
 For receipts, use an event ID that remains stable across attempts and a database uniqueness rule. For a balance update, accept the ID and apply the corresponding change in the same transaction. If the operation depends on strict ordering, also enforce an appropriate sequence or ownership check at the destination.
 

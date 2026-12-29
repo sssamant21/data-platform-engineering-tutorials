@@ -481,7 +481,9 @@ def backup(lab, course, check, wait):
 def restore(lab, course, check, wait):
     for phase in (config, offsets, progress):
         phase(lab, course, check, wait)
-    cid, tid, spec, events = json.loads((lab.root.parent / "export.json").read_text())
+    demo = runpy.run_path(str(course / "restore-rehearsal.py"))
+    cid, tid, spec, events = demo["checked_export"](lab.root.parent / "export.json")
+    print("065 export contents matched independent topic and event fixtures")
     name = spec["name"]
     create(lab, name, wait, overrides=spec["overrides"])
     check(cid != lab.cid and identity(lab, spec, check) != tid, "identity")
@@ -489,8 +491,11 @@ def restore(lab, course, check, wait):
     for part, rows in events.items():
         for i, e in enumerate(rows):
             check(submit(p, name, int(part), record(e), e["key"]) == i, "target")
-            e["source_offset"] = i
-    check(capture(lab, name, events, False) == events, "target comparison")
+    expected = {
+        part: [dict(e, source_offset=i) for i, e in enumerate(rows)]
+        for part, rows in events.items()
+    }
+    check(capture(lab, name, events, False) == expected, "target comparison")
     print(
         "065 distinct cluster and topic, shape, both overrides, keys, ordered payloads and new offsets 0,1 verified"
     )

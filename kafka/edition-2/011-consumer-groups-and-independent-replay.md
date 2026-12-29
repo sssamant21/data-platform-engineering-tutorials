@@ -81,7 +81,7 @@ Return to a fresh snapshot of the six partitions. All offsets in each interval a
 | 4 | 500 | 503 | 504 |
 | 5 | 600 | 604 | 606 |
 
-For this lab, assume the analyst needs the entire retained interval shown. A new group named `report-rebuild-01` has no saved offsets. It starts at the earliest available position on each partition.
+For this lab, assume the analyst needs the entire retained interval shown. A new group named `report-rebuild-01` has no saved offsets. For this exercise configure `auto.offset.reset=earliest` before the first poll. A new group ID by itself does not select the beginning. The Java 4.1 default is `latest`, which would miss the existing records here.
 
 1. Subtract the live commit from the exclusive end on each row. How many positions remain for the live group in total?
 2. Repeat using the earliest positions. How many records can the rebuild read?

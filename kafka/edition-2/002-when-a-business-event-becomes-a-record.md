@@ -129,7 +129,7 @@ Expected output
 arrivals=3 distinct_events=2 repeats=1
 ```
 
-**Interpretation.** Three offsets identify three stored records. There is one order and there are two distinct event IDs. Two different offsets contain identical copies of `e2`. Reading offset 19 twice would instead be a repeated read of one stored record. Both cases can produce repeated notifications. Kafka producer idempotence can suppress internal retry duplicates within its guarantees. An application that submits the same event again can still create a second record.
+**Interpretation.** Three offsets identify three stored records. There is one order and there are two distinct event IDs. Offsets 19 and 20 contain the same decoded key and value for `e2`. The exercise compares those fields only. It cannot establish byte-for-byte equality of the stored records or compare their Kafka timestamps and headers. Reading offset 19 twice would instead be a repeated read of one stored record. Both cases can produce repeated notifications. Kafka producer idempotence can suppress internal retry duplicates within its guarantees. An application that submits the same event again can still create a second record.
 
 **Try a conflict.** Change the last `paid.copy()` to `paid | {"event_type": "PaymentRefunded"}`. Expect `ValueError: conflicting payload for e2`. Restore the original line afterward. A genuine refund needs its own ID. Preserve conflicting evidence for investigation.
 

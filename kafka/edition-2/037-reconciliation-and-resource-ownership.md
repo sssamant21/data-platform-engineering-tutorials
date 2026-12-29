@@ -47,7 +47,7 @@ flowchart TD
     O --> T["Resource status"]
 ```
 
-The arrows show how configuration reaches a Pod. They do not assert that every arrow is a Kubernetes owner reference.
+The arrows show how configuration reaches a Pod. Match each owner reference to the current object UID. A deleted and recreated pool can have the same name and generation number as its predecessor. They do not assert that every arrow is a Kubernetes owner reference.
 
 | Question | Evidence | What it establishes |
 |---|---|---|

@@ -81,7 +81,7 @@ moderate HOLD | T1 copy (4.19 h projected) | T2 copy (4.25 h projected) | T3 cop
 fast HOLD | T2 ack_ms, delivery_ms (3.95 h projected)
 ```
 
-The script checks all 12 trial summaries and lists failed checks. It checks the scheduled total only. Verify the 60-second duration, arrival spacing, skipped sends and generator delay independently. For example, 15,000 events/s for 120 seconds gives the same count and fails the workload requirement. The projected time beside a failure gives context. A time below four hours can appear beside a latency failure. A normal program exit means the review completed. It does not approve the deployment.
+The script checks all 12 trial summaries and lists failed checks. It checks the scheduled total only. Verify the 60-second duration, arrival spacing, skipped sends and generator delay independently. Under the Chapter 049 workload rules, any skipped send or a phase with generator p99 above 5 ms invalidates the trial for capacity decisions, even if every row in the summary passes. For example, 15,000 events/s for 120 seconds gives the same count and fails the workload requirement. The projected time beside a failure gives context. A time below four hours can appear beside a latency failure. A normal program exit means the review completed. It does not approve the deployment.
 
 **Fault exercise.** In a disposable copy, change only fast trial 2 from 57 to 50 ms for acknowledgement. The receipt failure should remain. Change its receipt value from 216 to 200 ms. The fast sample now meets the numerical checks. Explain why the full rebuild remains unverified. Restore the original data before submitting your recommendation.
 
