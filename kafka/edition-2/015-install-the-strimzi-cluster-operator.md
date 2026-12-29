@@ -113,7 +113,7 @@ lab=(kubectl --kubeconfig "$HOME/.kafka-ed2/kubeconfig" --context kind-kafka-ed2
 | Logs and events | No recurring access, startup or image errors | An empty event list alone proves little |
 | Kafka resource list | Empty on a fresh install | Readiness of a Kafka resource that has yet to be created |
 
-Record the time, namespace, operator image, rollout status, served versions and any warnings. Redact sensitive values before sharing logs. In Chapter 016, compare the Kafka resource’s desired generation with its observed generation, inspect conditions and correlate them with operator logs and Kubernetes events. That is where the first broker reconciliation can be evaluated.
+Record the time, namespace, operator image, rollout status, served versions and any warnings. A successful rollout checks the Deployment. Verify the watched namespace and service account separately. A running operator can still lack permission to reconcile a particular resource. Redact sensitive values before sharing logs. In Chapter 016, compare the Kafka resource’s desired generation with its observed generation, inspect conditions and correlate them with operator logs and Kubernetes events. That is where the first broker reconciliation can be evaluated.
 
 ## 5. Troubleshoot and recover · 5 minutes
 

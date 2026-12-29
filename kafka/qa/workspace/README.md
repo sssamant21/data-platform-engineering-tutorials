@@ -4,7 +4,7 @@ The beginner worksheets and the broker experiments use different fixtures. Match
 
 ## Reproduce the local checks
 
-Use a trusted checkout. Run these commands at the repository root with Python 3.12 or 3.13, Bash and a JDK 21 for the broker phase. Download the [pinned Kafka binary](../foundations/README.md) first for that phase.
+Use a trusted checkout. Run these commands at the repository root with Python 3.12 or 3.13, Bash, jq and a JDK 21 for the broker phase. Download the [pinned Kafka binary](../foundations/README.md) first for that phase.
 
 ```bash
 python3 -I kafka/qa/workspace/check.py

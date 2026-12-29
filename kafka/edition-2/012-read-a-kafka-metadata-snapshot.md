@@ -108,7 +108,7 @@ sequenceDiagram
     B3-->>P: Acknowledge if write conditions hold
 ```
 
-This is a possible successful path. The snapshot does not establish that the write succeeded. Broker 2 is an in-sync follower. Broker 1 is an assigned follower outside the ISR for this partition even though it can answer metadata requests.
+This is a possible successful path. The snapshot does not establish that the write succeeded. Capture the producer acknowledgement with its returned partition and offset. If the result is uncertain, reconcile the event ID before resending. Broker 2 is an in-sync follower. Broker 1 is an assigned follower outside the ISR for this partition even though it can answer metadata requests.
 
 The requested location is the training cluster, topic `orders.events`, partition 1, offset 200. Multiple keys can share a partition. Inspect the actual record key and event ID before linking it to order o42.
 

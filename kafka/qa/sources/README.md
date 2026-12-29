@@ -1,8 +1,8 @@
 # Kafka Edition 2 reference review · December 29, 2026
 
-The [review ledger](../../edition-2/source-review.csv) pairs a specific teaching point with a cited source and search text. This pass started at `1f98380`. It covers 280 points in 120 chapters using 161 distinct destinations. Of 642 distinct chapter and URL pairs, 252 have a mapped point and 390 remain unmapped. The 644 link occurrences include repeated links. A mapped pair can still have other claims to check.
+The [review ledger](../../edition-2/source-review.csv) pairs a specific teaching point with a cited source and search text. This pass started at `1f98380`. It covers 341 points in 120 chapters using 200 distinct destinations. Of 642 distinct chapter and URL pairs, 312 have a mapped point and 330 remain unmapped. The 644 link occurrences include repeated links. A mapped pair can still have other claims to check.
 
-See the [detailed foundations review](foundations.md) for Chapters 001–010.
+See the [detailed foundations review](foundations.md) for Chapters 001–010 and the [workspace review](workspace.md) for Chapters 011–020.
 
 ## Evidence and limits
 
