@@ -25,7 +25,7 @@ Two orders partitions have replication factor three, `min.insync.replicas=2` and
 
 A graceful shutdown gives Kafka an opportunity to transfer leadership to eligible replicas. Confirm the resulting leaders. The first partition needs another leader. The second can retain its leader. Client metadata refresh and retries can still cause delays.
 
-For each affected partition, remove the proposed broker ID from the **current** ISR on paper. Count the remaining members. With two in sync, both must acknowledge an all-acks write. With only one, the minimum is no longer met. Never infer the remaining set from the assigned replica list alone.
+For each affected partition, remove the proposed broker ID from the **current** ISR on paper. Count the remaining members. With two in sync, both must acknowledge an all-acks write. With only one, the minimum is no longer met. Never infer the remaining set from the assigned replica list alone. If the partition lacks a leader, stop the maintenance sequence even when the last reported ISR looks sufficient. See the [leaderless partition example](068-broker-quorum-and-storage-failures.md).
 
 ### Prepare a change record
 

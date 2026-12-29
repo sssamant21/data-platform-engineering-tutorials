@@ -58,6 +58,8 @@ def run(case):
     trial = Window(15, 22 if case == "benefit" else 29, 160)
     if case == "missing":
         trial = Window(15, 22, 160, completed=999)
+    if case == "send-error":
+        trial = Window(15, 22, 160, errors=1)
     if case == "control-missing":
         trial = Window(15, 22, 160, control_completed=999)
     decision = observe("trial", setting, trial, baseline.requests * 9 // 10)
@@ -68,10 +70,12 @@ def run(case):
                                 Window(15, 28 if case == "relapse" else 15, 199)], 1):
         if observe(f"restore-{i}", setting, window, N) != "pass":
             return "ESCALATE"
+    if decision in ("incomplete", "errors", "invalid"):
+        return "SETTING RESTORED / HOLD: reconcile trial outcomes"
     return "TRIAL PASSED / RESTORED" if decision == "pass" else "TRIAL STOPPED / RESTORED"
 
 
 if __name__ == "__main__":
     parser = ArgumentParser(description=__doc__)
-    parser.add_argument("--case", default="slow", choices=["slow", "benefit", "missing", "control-missing", "relapse"])
+    parser.add_argument("--case", default="slow", choices=["slow", "benefit", "missing", "control-missing", "send-error", "relapse"])
     print(run(parser.parse_args().case))

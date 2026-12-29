@@ -1,0 +1,21 @@
+4.1.2 administration and logical restore only. No rolling upgrade.
+Registered three brokers in backup
+065 logical export matched 70,72 and 15,16 including a transaction marker gap
+Registered three brokers in restore
+061 verified four configuration sources, 11 inherited 10, override 14, deletion restored inheritance, baseline restored
+062 original and proposed CLI CSVs accepted, Empty group, no preview mutation
+062 temporary P0 rewind replayed 101-103, restored 104, P1 stayed 202
+067 measured P0/P1 committed gaps [[5, 5], [10, 65], [10, 145], [10, 305], [10, 185], [10, 95], [10, 15]]
+069 C1 (1400, 1200, 1100, 1100) effect 1350 present 0
+069 C2 (1400, 1400, 1400, 1100) effect 1350 present 1
+069 C3 (1400, 1400, 1300, 1400) effect 1350 present 0
+069 C4 (1400, 1400, 1400, 1400) effect 1350 present 1
+065 export contents matched independent topic and event fixtures
+065 distinct cluster and topic, shape, both overrides, keys, ordered payloads and new offsets 0,1 verified
+Five brokers registered
+070 isolated hosts file, loopback control and UnknownHostException
+044 listener certificate accepted for loopback IP, mismatched hostname rejected
+045 SCRAM-SHA-512 over TLS, four application principals
+046 two ACL listings, six exact grants, four positive checks and six explicit denials
+048 E01-E12 reconciled, former client denied, fresh v1 rejected twice, fresh v2 red only
+070 TLS name, SCRAM, group and topic denials with successful controls

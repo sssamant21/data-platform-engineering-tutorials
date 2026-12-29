@@ -8,7 +8,9 @@ Edition 2 is the only maintained Kafka tutorial. The [migration table](MIGRATION
 
 ## Reference review · December 29, 2026
 
-The source-review.csv ledger now maps 488 points across 120 chapters to 232 distinct sources. The review covers 437 of 642 distinct chapter and URL pairs. Other claims remain open, including additional claims that share a mapped reference. The offline Kafka 4.1.2 configuration check parsed all 12 properties fragments across nine chapters. Reproduction steps and limitations are in kafka/qa/sources/README.md in the repository.
+The source-review.csv ledger now maps 545 points across 120 chapters to 238 distinct sources. The review covers 476 of 642 distinct chapter and URL pairs. Other claims remain open, including additional claims that share a mapped reference. The offline Kafka 4.1.2 configuration check parsed all 12 properties fragments across nine chapters. Reproduction steps and limitations are in kafka/qa/sources/README.md in the repository.
+
+Chapters 061–070 have 75 mapped points across all 55 chapter and reference pairs. The restore test now checks the export against independent expectations. A successful producer rollback leaves unresolved trial outcomes on hold. See kafka/qa/sources/administration.md for the CLI filter checks, live lab scope and earlier upgrade evidence.
 
 Chapters 051–060 have 70 mapped points across all 55 chapter and reference pairs. The consumer lab now reports generator delay. The alert examples distinguish missing reconciliation evidence from recovery. See kafka/qa/sources/observability.md for scope and results.
 

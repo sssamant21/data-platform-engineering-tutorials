@@ -33,6 +33,8 @@ A Java producer can spend time waiting to accept a record, delivering it and rep
 | `delivery.timeout.ms` | 30,000 | Upper bound for reporting delivery success or failure after `send()` returns, including queueing and retries |
 | Application wait | 2,000 ms | How long this caller waits on the returned future |
 
+A timeout from a timed wait on a future leaves the send outstanding or already completed in a race. Keep the same future or callback and correlate its eventual result by event ID. Starting a new send is a separate operation even with producer idempotence enabled.
+
 These are teaching values. The delivery budget satisfies the constraint of at least request timeout plus linger. A record can fail earlier, including when it joins a batch with an earlier expiration.
 
 ### P1 — Buffer pressure

@@ -77,6 +77,8 @@ Find `EVENTS`. Partition 0 contains order A, created and then paid. Partition 1 
 
 A recreated topic can have the same name and a different topic ID. Record both source and destination identities. A source offset here is a label in the exported evidence. When replaying with a producer, Kafka assigns offsets on the target. Preserve a mapping or a stable event identity for reconciliation. Copying the original group's committed offset to a newly populated topic can skip work or repeat effects.
 
+**Check the export before replay.** Comparing a restored topic only with the file used to populate it can miss a changed or truncated export. In the separate Kafka lab, the reviewer compares the saved definition and every ordered event with the original exercise fixtures before creating the target topic. It keeps source offsets intact when calculating expected target offsets. In a real rehearsal, retain an independently approved inventory from the same recovery point and verify source identity separately. The fixture check cannot authenticate an archive.
+
 ## 4. Break the restore · 10 minutes
 
 Run each command separately. Each fault should produce `CONFIG PASS | DATA FAIL` and exit code 1. A failed check is the intended outcome for these cases.

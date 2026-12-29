@@ -102,6 +102,27 @@ def change():
         path = Path(d) / "sample.json"
         path.write_text('{"value":"cancelled","value":"paid"}', encoding="utf-8")
         assert not module(65)["verify"](path, {"value": "paid"})
+        restore = module(65)
+        export = ["cluster", "topic", restore["TOPIC"], restore["EVENTS"]]
+        def check_export(data, valid=False):
+            restore["write"](path, data)
+            if valid:
+                assert restore["checked_export"](path) == data
+            else:
+                reject(restore["checked_export"], path)
+        check_export(export, True)
+        check_export(export[:-1])
+        check_export(["", *export[1:]])
+        check_export([export[0], " ", *export[2:]])
+        check_export([*export[:2], dict(export[2], partitions=3), export[3]])
+        events = export[3]["0"]
+        for altered in [events[:-1], events[::-1], [events[0]] * 2,
+                        [dict(events[0], source_offset=70.0), events[1]],
+                        [dict(events[0], value="changed"), events[1]]]:
+            check_export([*export[:3], {**export[3], "0": altered}])
+        check_export(export, True)
+        path.write_text(path.read_text().replace('"id":', '"id":"shadow","id":', 1))
+        reject(restore["checked_export"], path)
     c = module(66)
     for control, canary, requests, errors, completed in product([14, 15, 25, 26], [22, 24, 25, 26],
                                                                [179, 180, 181], [0, 1], [999, 1000]):
@@ -112,8 +133,12 @@ def change():
                                  **{prefix+"errors": errors, prefix+"completed": completed})
             assert (c["check"](window, 180) == "pass") == expect
     for case, expected in [("benefit", "TRIAL PASSED"), ("missing", "result=incomplete"),
-                           ("control-missing", "result=incomplete"), ("relapse", "ESCALATE")]:
-        assert expected in output(66, "--case", case)
+                           ("control-missing", "result=incomplete"), ("send-error", "result=errors"),
+                           ("relapse", "ESCALATE")]:
+        transcript = output(66, "--case", case)
+        assert expected in transcript
+        if case in ("missing", "control-missing", "send-error"):
+            assert "SETTING RESTORED / HOLD: reconcile trial outcomes" in transcript
 
 
 def triage():

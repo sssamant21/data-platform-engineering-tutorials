@@ -99,6 +99,8 @@ C | controller instability
 D | capacity pressure / offline directory / no partition leader / quorum unverified
 ```
 
+**Interpret the CLI filters carefully.** In Kafka 4.1.2, `kafka-topics.sh --describe --under-min-isr-partitions` includes a partition with no leader even when its reported ISR count equals the minimum. The separate `--at-min-isr-partitions` filter compares counts alone. With no leader, two reported ISR members and a minimum of two, the same partition can appear in both reports. Do not add the report counts. Check the leader and partition identity first. The worksheet reports the outage directly.
+
 **Investigate D.** The partition has no leader even though the snapshot reports two ISR members. Escalate the partition outage immediately. Ask Kafka operations to repeat the leader check and verify the metadata quorum from a known working administrative path. Ask the storage owner to map the failed directory to replica placement. A timeout alone cannot establish majority loss.
 
 **Change one field at a time** in a local copy.
