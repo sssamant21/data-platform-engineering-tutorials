@@ -35,6 +35,13 @@ class Capstone(unittest.TestCase):
         rules = m["Rules"](True, frozenset({"Read", "Describe"}), frozenset({"Describe"}))
         self.assertEqual(m["review"](m["Sample"](group=rules)), "DENY group Describe")
 
+    def test_untyped_acl(self):
+        m = runpy.run_path("gcp-access.py")
+        for covered, allow in [("false", m["GROUP"].allow), (1, m["GROUP"].allow),
+                               (True, "Read Describe")]:
+            rules = m["Rules"](covered, allow)
+            self.assertEqual(m["review"](m["Sample"](group=rules)), "UNKNOWN group Describe")
+
     def test_inventory(self):
         m = runpy.run_path("gcp-provision.py")
         for count in range(12):

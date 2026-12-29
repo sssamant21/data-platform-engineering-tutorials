@@ -46,7 +46,7 @@ api=(curl -q --fail --silent --show-error --config "${CONNECT_AUTH:?}" --proto '
 "${api[@]}" "$CONNECT_URL/connectors/orders-cdc/status"
 ```
 
-Stop if the connector already exists or validation fails. The status request can race startup. Repeat only the status GET for up to two minutes, keeping the last response privately. Stop on FAILED or timeout. Confirm the connector and its single task are RUNNING. Check the empty initial snapshot has completed, streaming is active and the slot is consuming WAL. A running task alone cannot establish any of these data checks.
+If creation times out, inspect the connector by name and confirm ownership and configuration before any retry. A lost response can follow a successful creation. Stop if the connector already exists unexpectedly or validation fails. The status request can race startup. Repeat only the status GET for up to two minutes, keeping the last response privately. Stop on FAILED or timeout. Confirm the connector and its single task are RUNNING. Check the empty initial snapshot has completed, streaming is active and the slot is consuming WAL. A running task alone cannot establish any of these data checks.
 
 ## 3. Commit a closed cohort · 10 minutes
 
@@ -94,6 +94,8 @@ With three clean deliveries, expect the following results.
 | Fresh dashboard | 3 | 0 | 3 | 6000 |
 | Restart with same ledger | 3 | 3 | 3 | 6000 |
 | Independent rebuild | 3 | 0 | 3 | 6000 |
+
+Keep the bounds log with the capture. The file audit checks event identities and payloads. Only the live capture checks offset continuity and headers. Reject extra fields in a saved delivery and require partition and offset together when supplied.
 
 The exercise limits the combined total to a signed 64-bit integer. Reject larger cohorts before writes because SQLite can promote an overflowing sum to floating point. Each event updates the SQLite ID ledger and running total in one transaction. Exact repeats have no second effect. Investigate every unexpected repeat even if the ledger reconciles. A changed amount under an existing ID blocks the run. Earlier valid events may already be committed. Retain the failed sample and isolate its dashboard.
 

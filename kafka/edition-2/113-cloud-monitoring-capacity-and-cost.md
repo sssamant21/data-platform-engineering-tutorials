@@ -71,7 +71,9 @@ Use a fictional USD 0.10 per DCU-hour for a constant 720-hour month. For six vCP
 | 9 / 36 | 9.0 | $648.00 | +$216.00 | Short by one |
 | 6 / 36 | 7.2 | $518.40 | +$86.40 | Two spare |
 
-More RAM at the same CPU count costs less than the eight-vCPU option. The observations do not establish memory pressure. Check heap, garbage collection and cache behavior before choosing it. An eight-vCPU benchmark also needs a plan for the lack of remaining quota. A capacity update can cause rolling broker restarts.
+More RAM at the same CPU count costs less than the eight-vCPU option. The observations do not establish memory pressure. Check heap, garbage collection and cache behavior before choosing it. An eight-vCPU benchmark also needs a plan for the lack of remaining quota. A capacity update can cause rolling broker restarts. Benchmark the actual batch sizes, especially below 10 KB, before using a published throughput estimate.
+
+**Check the resize separately.** Broker count never decreases on a resize. Allow at least one vCPU and one GiB per existing broker. During an upscale, neither average vCPUs nor average memory per broker may fall by more than 10%. Going from 45 to 48 vCPUs adds a fourth broker and cuts average vCPUs from 15 to 12, a 20% drop. That request fails even with spare quota. Check disk constraints and address headroom too. The worksheet models compute and quota only.
 
 The table is a compute subtotal. Add local storage, long-term storage, applicable data transfer, networking, monitoring and any connector resources for a deployment estimate. Use the actual location, billing period and contractual rates. A temporary fall in CPU usage does not by itself reduce provisioned compute charges.
 

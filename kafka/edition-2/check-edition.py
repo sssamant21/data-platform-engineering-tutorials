@@ -88,12 +88,18 @@ def check_consistency():
         occurrences = inventory[row["url"]]
         require(row["chapters"].split() == occurrences and int(row["occurrences"]) == len(occurrences),
                 "link count or chapter mismatch " + row["url"])
+    mapped = set()
     with (root / "source-review.csv").open(encoding="utf-8", newline="") as f:
         for row in csv.DictReader(f):
             name = row["chapter"]
             require(name in chapters and "](" + row["chapter_source"] + ")" in docs[name],
                     name + " unlinked source " + row["chapter_source"])
+            require(row["reviewed_point"].strip() and row["find_in_source"].strip(),
+                    name + " missing review point or locator")
+            mapped.add((name[:3], row["chapter_source"]))
             stats["source records"] += 1
+    expected = {(number, url) for url, numbers in inventory.items() for number in numbers}
+    require(mapped == expected, f"source coverage mismatch {sorted(mapped ^ expected)}")
 
 
 def check_docs():

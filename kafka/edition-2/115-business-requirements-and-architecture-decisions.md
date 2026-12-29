@@ -26,7 +26,7 @@ Treat the source database transaction as the point of acceptance. Give each orde
 | Platform | Regional RPO of 60 seconds and RTO of 15 minutes | Compare the oldest complete recovery boundary across partitions and the time to verified service restoration with the outage time. |
 | Product owner | Decide whether to release | Review results, missing evidence, risk owners and fallback conditions in Chapter 120. |
 
-For the peak measurement, collect every order committed in the 15-minute burst. Sort the completed delays and take the observation at rank ⌈0.95 × count⌉, counting from one. Keep measuring until the cohort is accounted for. A missing order blocks a pass even if the completed subset looks fast. Sample the oldest outstanding order every second and record the maximum observed age. Report any monitoring gaps.
+For the peak measurement, collect every order committed in the 15-minute burst. Sort the completed delays and take the observation at rank ⌈0.95 × count⌉, counting from one. Keep measuring until the cohort is accounted for. A missing order blocks a pass even if the completed subset looks fast. Sample the oldest outstanding order every second and record the maximum observed age. Report any monitoring gaps. Treat missing samples as incomplete evidence. The one-second check can miss a short excursion between observations, so retain the individual delays as well.
 
 **Example.** One missing $25.99 acceptance and one duplicate $25.99 acceptance leave both count and total unchanged. Compare stable event IDs and their payloads before trusting either aggregate.
 

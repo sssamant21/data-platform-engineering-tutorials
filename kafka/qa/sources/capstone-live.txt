@@ -1,0 +1,9 @@
+Five brokers registered
+105 TLS/SCRAM generation 1 allowed read and explicit write denial
+105 TLS/SCRAM generation 2 allowed read and explicit write denial
+107/108 replay at 250 during second batch, live and replay verified IDs 0 through 1999
+111 direct assignment succeeded and group join failed without group READ
+114 broker down None partitions at risk under additional A/B/C loss [0, 0, 0]
+114 broker down 12 partitions at risk under additional A/B/C loss [12, 12, 0]
+114 broker down None partitions at risk under additional A/B/C loss [0, 0, 0]
+112/113/118/119 verified 36000 1 KiB values including 12000 outage writes, independent replay and group restart through 3000 per partition

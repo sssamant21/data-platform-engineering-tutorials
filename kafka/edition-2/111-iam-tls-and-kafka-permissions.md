@@ -29,7 +29,7 @@ For this example, the platform team links the GKE workload's Kubernetes service 
 
 The predefined **Managed Kafka Client** role, `roles/managedkafka.client`, supplies the SASL connection permission. Check the scope and effective IAM policy before assigning a role. Client connection permission and the authority to manage a cloud resource are distinct.
 
-The linked service account design matters. Google also documents direct GKE workload identities with separate prerequisites. Verify the actual principal format for your selected design before preparing an ACL. Avoid copying a principal from a different authentication path.
+The linked service account design matters. For direct GKE workload identities, Google lists GKE 1.31.1-gke.1241000 or later and the Kubernetes service account annotation `iam.gke.io/return-principal-id-as-email: "true"`. Check the local auth server dependency if used. Verify the direct identity separately from the linked IAM service account in this example. Verify the actual principal format for your selected design before preparing an ACL. Avoid copying a principal from a different authentication path.
 
 These properties select the transport and mechanism for the example. The application also needs the correct endpoint, token provider or callback for its library, and a working credential refresh path.
 
@@ -74,7 +74,7 @@ Save [gcp-access.py](gcp-access.py) and inspect `Rules`. It summarizes evidence 
 |---|---|
 | `Rules(True)` | ACLs cover the resource. No applicable grant was found for this principal. |
 | `Rules(False)` | The reviewer confirmed no ACL covers the resource. |
-| `Rules(None)` | The reviewer could not establish coverage. |
+| `Rules(None)` | The reviewer could not establish coverage. A string such as `"false"` also yields UNKNOWN. |
 | `GROUP` | The group is covered and the reader has effective Describe and Read permissions. |
 
 Predict cases F, G and H before running the script. In each case the dashboard successfully authenticated.

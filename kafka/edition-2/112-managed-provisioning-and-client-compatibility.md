@@ -52,7 +52,7 @@ Pin the application image, client library, serializer, authentication method and
 | Administration | Run the deployment job's exact describe operation under its normal identity. | Capture the result for the intended topic. Treat a timeout as unresolved until connectivity, permissions and compatibility are checked. |
 | Replay | Read known historical orders from a controlled starting boundary. | Reconcile IDs and business effects against an independent ledger, including records near the required age. |
 
-If the application depends on transactions, schema services or additional Admin APIs, record each as a separate requirement. A client library can expose a method that the service constrains.
+If the application depends on transactions, schema services or additional Admin APIs, record each as a separate requirement. A client library can expose a method that the service constrains. The cited service overview lists Kafka 3.7.1. Record the current service version before each rehearsal. The Apache Kafka 4.1.2 restart below is a separate test.
 
 ### Replace a broker JMX dependency
 

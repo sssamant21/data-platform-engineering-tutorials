@@ -33,6 +33,8 @@ Read the observations in sequence. After each entry, write down what you know, w
 | 10:07 | Partition 4 has in-sync replicas in A and B. Its replica in C has fallen behind. All partitions still have leaders. | Should the team continue the disruptive portion of the test? |
 | 10:10 | One dashboard pod reaches bootstrap but times out connecting to the new leader. A second pod can fetch from it. | Which evidence separates a client path issue from an access denial? |
 
+Record both the measurement time and when each sample became visible. Use the application timer for the 30-second decision. Compare group `offset_lag` with follower `consumer_lag` when investigating the delay. A three-zone broker inventory alone cannot establish replica placement or current ISR.
+
 Use the following review prompts. The observations could have different causes.
 
 - [109 · Ownership](109-gke-with-strimzi-and-managed-service-for-apache-kafka.md) — Assign the managed cluster investigation and the application investigation separately. Identify who can stop the load generator.
