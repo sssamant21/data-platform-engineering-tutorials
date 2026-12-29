@@ -106,6 +106,8 @@ Award one point for each demonstrated outcome.
 
 A complete submission includes the script output and a written decision for I and K. For K, limit the claim to the sample. Before resuming the failed release path, require the same manifest policy on that path and verify that the one-hour candidate is rejected.
 
+**Lab observation.** In a separate replay test, all twelve partitions initially covered offsets 900 through 1,499. Reading from 1,000 returned 6,000 distinct records. Moving partition 4’s start to 1,250 forced escalation for the missing interval [1,000, 1,250). The lab deliberately trimmed synthetic records to create the gap. It did not wait for retention expiry.
+
 ### Primary references
 
 - [Git — Reverting earlier commits](https://git-scm.com/docs/git-revert)

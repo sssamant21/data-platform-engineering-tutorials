@@ -114,6 +114,8 @@ You receive two more observations. Broker 2 is the new leader of partition 4. Fr
 
 **Exit check.** Draw the three broker roles on your own network diagram. Label the effective client security group, the return traffic path, the pod's IAM role and the three resource types in its access policy. Explain which observation would justify switching from a network investigation to an authorization review.
 
+**Lab observation.** A client bootstrapped through broker 12. Partition 4 moved from broker 10 to broker 11. A fresh TLS consumer joined the group, read both test IDs and committed 2. The new leader passed certificate verification for the lab address and failed for a mismatched name. This exercised local mutual TLS. The private IAM endpoint response was simulated separately.
+
 ### Primary references
 
 - [EKS Pod Identity Agent setup](https://docs.aws.amazon.com/eks/latest/userguide/pod-id-agent-setup.html)

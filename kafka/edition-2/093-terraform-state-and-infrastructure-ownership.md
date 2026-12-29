@@ -105,6 +105,8 @@ For the manifest, agree on one desired partition count and one writer. Coordinat
 
 **Exit check.** Removing the disk replacement leaves the manifest conflict open. A second state claiming the disk adds a separate problem even if both plans show no changes today. Record the object identity, conflicting writers and required evidence for each finding.
 
+**Lab observation.** The local-provider rehearsal used a file in place of a volume. A second plan failed while a Terraform console held the state lock. Applying the move preserved both the file ID and its inode. Both replacement orders triggered the review gate and neither replacement plan was applied. Remote state and AWS lifecycle behavior require separate checks.
+
 ### Primary references
 
 - [HashiCorp — Terraform state and object bindings](https://developer.hashicorp.com/terraform/language/state)

@@ -91,6 +91,8 @@ A team with a staffed Kafka and Kubernetes rotation and a verified need for brok
 
 **Exit exercise.** Explain who deploys a patched managed-node image, who executes an MSK broker upgrade, why three replicas may leave only one usable copy and what evidence proves the two-day replay requirement. A strong answer names the responsible team, shows the ISR calculation and includes a timed replay reconciled against an independent order source.
 
+**Lab observation.** In a local Kafka cluster, stopping the leader of partition 4 left two replicas in sync. With all acknowledgements required, a minimum ISR of two allowed a write. A separate topic requiring three returned NOT_ENOUGH_REPLICAS. Both topics returned to full ISR after restart. A single broker stop does not reproduce a whole Availability Zone failure.
+
 ### Primary references
 
 - [Amazon EKS managed node groups](https://docs.aws.amazon.com/eks/latest/userguide/managed-node-groups.html)

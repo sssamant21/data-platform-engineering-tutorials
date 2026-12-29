@@ -8,6 +8,19 @@ Edition 2 is the only maintained Kafka tutorial. The [migration table](MIGRATION
 
 The entries below describe the revisions tested at the time of each review.
 
+## Runtime checks for 091–100 · December 28, 2026
+
+See [reproduction steps](../qa/automation/README.md) and [recorded observations](../qa/automation/results.txt). The ten offline tests now run in curriculum QA. The hosted and local experiments are separate runs.
+
+- **091–092.** Four scheduled samples on Kafka 4.1.2 returned OK, REVIEW, REVIEW and OK at maximum gaps of 20, 190, 100 and 99. A restricted observer matched the CLI. Group positions stayed unchanged during each check. An ungranted group and unavailable endpoint both failed.
+- **093.** The [hosted Terraform run](https://github.com/sssamant21/data-platform-engineering-tutorials/actions/runs/52425653733) blocked a competing plan, retained identity through an address move and flagged two replacement orders and competing ownership. This used a real local provider with a file stand-in for EBS.
+- **094–096.** The [hosted Argo CD and Strimzi run](https://github.com/sssamant21/data-platform-engineering-tutorials/actions/runs/52426270632) verified four revisions on an empty replicated topic. Partitions grew from six to twelve. The policy rejected one hour of retention while server dry run accepted the lab equivalent. After controlled injection, a targeted revert restored 48 hours while retaining the topic identity and unrelated handoff. The first attempt stopped before sync because the Argo CD core server secret was missing. The successful run generated it during bootstrap.
+- **096.** A separate Kafka run recovered 6,000 unique records from twelve partitions. After deliberate truncation, the decision escalated the unavailable range [1,000, 1,250) on partition 4. This tests replay boundaries with synthetic release inputs.
+- **097–098.** Following one broker stop, writes with all acknowledgements succeeded at minimum ISR two and failed at three. Verified fresh group delivery, commit 2, TLS name checks and full ISR recovery on loopback.
+- **097–100.** Exercised the CLI against two synthetic pages and used AWS service models for EKS identity, subnet checks, private IAM endpoint selection, MSK creation and a three-to-six expansion request. The model required 660 and 811 GiB per broker at 48 and 60 hours. Fifteen simulated metric series identified broker 2 at 74% CPU versus 47.3% fleet mean. Four invalid series cases failed closed. The worksheet subtotal of 657 USD uses fictional rates.
+
+Open work includes production scheduling and notifications, remote Terraform state, EBS, end-to-end canary outcomes, timed retention expiry, AWS account and role checks, EKS and MSK deployment, VPC paths, zone loss, CloudWatch delivery, real scaling, reassignment and billing. No cloud infrastructure was provisioned by these AWS checks.
+
 ## Runtime checks for 081–090 · December 28, 2026
 
 See `kafka/qa/streams/README.md` and `kafka/qa/streams/results.txt` for reproduction, scope and measured results. The [hosted probes](https://github.com/sssamant21/data-platform-engineering-tutorials/actions/runs/52424122971) use separate CDC and registry environments. The local lab uses three combined Kafka 4.1.2 nodes. Curriculum QA now runs the twelve offline tests.
@@ -221,7 +234,7 @@ Reviewed from `651b622` on draft PR #55. Detailed coverage now spans **100/120 c
 - Parsed the five Chapter 098 properties using Kafka clients 4.1.2 with placeholder bootstrap and deserializer settings on Java 21. Verified the JAAS module and callback types using the bundled AWS MSK IAM auth 2.4.1 JAR. The thin JAR alone lacked AWS SDK classes. Ran the Chapter 099 CLI query with AWS CLI 1.46.3 in unsigned output-skeleton mode only. Verified filtering on synthetic active and deprecated entries and checked the service model for the IAM bootstrap field.
 - Earlier offline suites including Promtool 3.5.0 and 34 orders tests passed. The 120-chapter structure check passed. Matched 640 link occurrences to 308 external URL entries and 209 source-review rows to their chapters. This inventory comparison does not refresh all live links.
 
-Live Kafka and scheduler checks, provider-backed infrastructure changes, admission and reconciliation, AWS identity and network tests, provisioning, replay, scaling, billing verification, Windows/WSL, independent review, rendered website checks and publication remain open.
+At the time of this offline review, runtime testing remained open. See the runtime entry above for subsequent results. Windows/WSL, independent review, rendered website checks and publication were outside this review.
 
 ## Detailed review of 081–090 · December 28, 2026
 

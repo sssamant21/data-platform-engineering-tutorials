@@ -98,6 +98,8 @@ For this three-zone cluster, six brokers is a possible expansion target. The tar
 
 **Exit check.** Explain why the least expensive capacity change fails to address the evidence, calculate the incremental cost of six brokers and name a measurement that could overturn the replay hypothesis.
 
+**Lab observation.** The test supplied 15 CloudWatch series in reverse order. Looking up the series by query ID recovered a 74% peak on broker 2 and a 47.3% mean. Missing, duplicate, partial and misaligned readings each invalidated the comparison. A simulated expansion requested six brokers in total and rejected targets of four and five across three zones. The $657 subtotal uses the worksheet’s fictional rates.
+
 ### Primary references
 
 - [AWS — Standard broker CloudWatch metrics and dimensions](https://docs.aws.amazon.com/msk/latest/developerguide/metrics-details.html)

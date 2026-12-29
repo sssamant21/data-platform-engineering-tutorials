@@ -134,6 +134,8 @@ If the unsafe one-hour setting reached Kafka, stop further promotion, establish 
 
 **Exit check.** Explain why a schema-valid manifest can be unsafe, why the first canary must be isolated and why a passing policy check cannot override a capacity shortfall.
 
+**Lab observation.** The policy rejected the one-hour candidate and accepted the 48-hour correction. A Kubernetes server dry run accepted the one-hour setting after the namespace and cluster label were changed for the lab. An isolated fault injection then reproduced the regression on an empty topic. A targeted Git revert restored 48 hours and preserved an unrelated handoff commit.
+
 ### Primary references
 
 - [Apache Kafka 4.1 — Topic retention settings](https://kafka.apache.org/41/configuration/topic-configs/)

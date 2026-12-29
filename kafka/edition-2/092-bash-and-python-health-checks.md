@@ -112,6 +112,8 @@ Compare the collector with a manual group description in an isolated cluster. Ke
 
 **Answer.** B supplies valid evidence of elevated lag. D provides no evidence about the intended cluster. A process that has yet to finish may still fail. For A, inspect source event freshness and reconcile downstream writes against accepted orders. A quiet producer or a failed sink can leave a small offset difference.
 
+**Lab observation.** The TLS lab compared the final report with a separate Kafka CLI group description. Both reported gaps of 99 and 1. A separate group without permission returned an authorization error. A closed loopback endpoint supplied no reading. Neither failure is evidence of a zero gap.
+
 ### Primary references
 
 - [Apache Kafka 4.1 — Consumer group descriptions](https://kafka.apache.org/41/operations/basic-kafka-operations/)
