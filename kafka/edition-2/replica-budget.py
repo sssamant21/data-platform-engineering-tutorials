@@ -8,17 +8,26 @@ MOVES = ((120, (10, 11, 12), (15, 11, 12)),
 
 
 def movement(moves, zones):
+    moves = tuple(moves)
+    if len(moves) != 2:
+        raise ValueError("expected both P0 and P2 moves")
     total = 0
     for size, old, new in moves:
         if type(size) is not int or size <= 0 or len(old) != 3 or len(new) != 3:
             raise ValueError("expected positive size and RF 3")
         for group in (old, new):
+            if any(type(n) is not int or n < 0 for n in group):
+                raise ValueError("expected nonnegative integer broker IDs")
             if not set(group) <= zones.keys() or {zones[n] for n in group} != {"A", "B", "C"}:
                 raise ValueError("verify broker IDs and zone coverage")
         added = set(new) - set(old)
         if added != {15} or set(old) - set(new) != {10}:
             raise ValueError("expected only a move from 10 to 15")
         total += size
+    # The two source assignments are distinct in this fixed teaching fixture.
+    expected = {(10, 11, 12): 120, (10, 13, 14): 80}
+    if {tuple(old): size for size, old, _ in moves} != expected:
+        raise ValueError("source sizes and assignments must match P0 and P2")
     return total
 
 

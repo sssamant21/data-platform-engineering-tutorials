@@ -34,6 +34,9 @@ def p99(pairs):
 
 
 def score(rows, expected):
+    if type(expected) is not int or expected <= 0:
+        raise ValueError("Expected a positive integer event count")
+    rows = tuple(rows)
     if sum(k for _, _, k in rows) != expected:
         raise ValueError("Observation count differs from schedule")
     ack = p99([(a, k) for a, _, k in rows])
@@ -44,15 +47,22 @@ def score(rows, expected):
 def main():
     combined = []
     total = 0
+    failed = []
     for name, seconds, rate, rows in PHASES:
         n = seconds * rate
         mib = Fraction(payload_bytes(n, SIZES), seconds * 2**20)
         ack, end, result = score(rows, n)
         print(f"{name}: {n} events | {float(mib):.2f} MiB/s | p99 {ack}/{end} ms | {result}")
+        if result == "HOLD":
+            failed.append(name)
         combined.extend(rows)
         total += n
     ack, end, result = score(combined, total)
     print(f"pooled: {total} events | p99 {ack}/{end} ms | {result} (diagnostic only)")
+    if failed:
+        print("Phase decision: HOLD | failed latency limits: " + ", ".join(failed))
+    else:
+        print("Phase latency limits met | verify generator timing and delivery separately")
 
 
 if __name__ == "__main__":

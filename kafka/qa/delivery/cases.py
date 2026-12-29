@@ -201,10 +201,21 @@ def access(root, home, addr, cfg, admin, registered, start, stop, java, course):
     for i in (11, 12):
         probe(old, "login", broker=i)
     del secrets_by_user[old]
-    check(send(Producer({**client(new), "enable.idempotence": True}), "red.orders", "after") == 14,
-          "replacement")
+    replacement = Producer({**client(new), "enable.idempotence": True, "message.timeout.ms": 10000})
+    offset = send(replacement, "red.orders", "after")
+    check(offset == 14, "unexpected post-retirement offset")
+    with closing(Consumer({**client("red-reader"), "group.id": "red.audit",
+                           "enable.auto.commit": False, "auto.offset.reset": "error"})) as reader:
+        reader.assign([TP("red.orders", 0, offset)])
+        receipt = reader.poll(15)
+        check(receipt is not None and not receipt.error()
+              and (receipt.topic(), receipt.partition(), receipt.offset(), receipt.value())
+              == ("red.orders", 0, offset, b"after"), "post-retirement receipt mismatch")
+        check(reader.get_watermark_offsets(TP("red.orders", 0), timeout=5) == (0, offset + 1),
+              "unexpected Red log bounds")
     probe(new, "write", "blue.orders")
-    print("048 E01-E12 reconciled, former client denied, fresh v1 rejected twice, fresh v2 red only")
+    print("048 E01-E12 reconciled, former client denied, fresh v1 rejected twice")
+    print("048 fresh v2 Red acknowledged and received at P0 offset 14, end 15, Blue denied")
 
 
 def privacy(root, home, addr, cfg, admin, registered, start, stop, java, course):
@@ -245,5 +256,13 @@ def benchmark(root, home, addr, cfg, admin, registered, start, stop, java, cours
     for name in ("profile", "calibration", "baseline", "compressed", "rollback"):
         layout = [[10+i%6, 10+(i+1)%6, 10+(i+2)%6] for i in range(12)]
         create(admin, name, layout)
-    subprocess.run(java + [Path(__file__).with_name("Benchmark.java"), addr[11]], cwd=root,
-                   check=True, timeout=220)
+    # Keep compilation outside the measured JVM and retain application stack traces.
+    classes = root / "benchmark-classes"
+    classes.mkdir()
+    cp = os.pathsep.join(str(jar) for jar in sorted((home / "libs").glob("*.jar")))
+    subprocess.run(["java", "-m", "jdk.compiler/com.sun.tools.javac.Main", "-proc:none", "-cp", cp,
+                    "-d", str(classes), str(Path(__file__).resolve().with_name("Benchmark.java"))],
+                   cwd=root, check=True, timeout=60)
+    runtime = java.copy()
+    runtime[runtime.index("-cp") + 1] = str(classes) + os.pathsep + cp
+    subprocess.run(runtime + ["Benchmark", addr[11]], cwd=root, check=True, timeout=220)

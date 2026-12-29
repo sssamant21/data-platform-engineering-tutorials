@@ -8,7 +8,7 @@ Edition 2 is the only maintained Kafka tutorial. The [migration table](MIGRATION
 
 ## Reference review · December 29, 2026
 
-The source-review.csv ledger now maps 993 points across 120 chapters to 313 distinct sources. The review covers all 647 distinct chapter and URL pairs. Other claims remain open, including additional claims that share a mapped reference. The offline Kafka 4.1.2 configuration check parsed all 12 properties fragments across nine chapters. Reproduction steps and limitations are in kafka/qa/sources/README.md in the repository.
+The source-review.csv ledger now maps 1025 points across 120 chapters to 313 distinct sources. The review covers all 647 distinct chapter and URL pairs. Other claims remain open, including additional claims that share a mapped reference. The offline Kafka 4.1.2 configuration check parsed all 12 properties fragments across nine chapters. Reproduction steps and limitations are in kafka/qa/sources/README.md in the repository.
 
 The final cross-chapter pass checks client defaults, retention, scheduling, storage and recovery settings. The rendered preview checks code text and table structure against the source. See kafka/qa/PUBLICATION.md for the review scope and open checks.
 
@@ -26,7 +26,7 @@ Chapters 061–070 have 76 mapped points across all 55 chapter and reference pai
 
 Chapters 051–060 have 75 mapped points across all 55 chapter and reference pairs. The consumer lab now reports generator delay. The alert examples distinguish missing reconciliation evidence from recovery. See kafka/qa/sources/observability.md for scope and results.
 
-Chapters 041–050 have 59 mapped points across all 55 chapter and reference pairs. The rotation worksheet now requires evidence of post-retirement delivery. The benchmark reports timing decisions for baseline, gzip and rollback. See kafka/qa/sources/delivery.md for the local and hosted results and remaining limits.
+Chapters 041–050 have 91 mapped points across all 55 chapter and reference pairs. A fresh post-retirement Red write was acknowledged and consumed at offset 14. Full session closure remains open. The benchmark reports timing decisions for baseline, gzip and rollback. See kafka/qa/sources/delivery-followup.md for the current review, local and hosted results and remaining limits.
 
 Chapters 031–040 have 89 mapped points across all 49 chapter and reference pairs. The quorum worksheet now checks the mapping between voter and directory identities. The Kafka tests ran locally. The Kubernetes evidence comes from an earlier hosted job and offline schema checks. The revised trace checks passed 13 simulated cases. See kafka/qa/sources/quorum-followup.md.
 

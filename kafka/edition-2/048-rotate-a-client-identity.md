@@ -132,7 +132,7 @@ Pass with **8/10 and no unresolved unsafe action**. Rework any plan that accepts
 
 ## Primary references and validation
 
-The worksheet uses simulated observations. Linux tests covered 89 invalid ledger tests, two valid row orders and 243 combinations of session and access outcomes. A separate accelerated Kafka lab read back E01–E12 and checked fresh v1 login failures at two brokers. It verified a v2 acknowledgement after retirement and a Blue denial. The lab did not read back that final write, so retirement remains on hold. Full session closure, real-time continuity and Strimzi reconciliation remain open.
+The worksheet uses simulated observations. Linux tests covered 89 invalid ledger tests, two valid row orders and 243 combinations of session and access outcomes. A separate accelerated Kafka lab read back E01–E12 and checked fresh v1 login failures at two brokers. After retiring v1, a fresh v2 producer received an acknowledgement for the Red test record. An independent Red reader matched its topic, partition 0, offset 14 and synthetic value. The next position was 15. A fresh v2 write to Blue was denied. Keep retirement on hold until all old sessions are accounted for. This accelerated lab does not establish real-time continuity or Strimzi reconciliation.
 
 - [Kafka 4.1 · SCRAM credentials and new connections](https://kafka.apache.org/41/security/authentication-using-sasl/)
 - [Kafka 4.1 · Session lifetime and reauthentication](https://kafka.apache.org/41/configuration/broker-configs/)

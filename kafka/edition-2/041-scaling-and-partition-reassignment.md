@@ -111,7 +111,7 @@ Fits disk budget: True | fits copy window: True
 | 64 MiB/s copy rate | Net rate 48 MiB/s. Catch-up takes 4,267 seconds rounded up. | Hold. The copy exceeds the hour. |
 | 16 MiB/s copy rate | Incoming data consumes the entire copy rate. | Hold. The backlog cannot shrink under these assumptions. |
 
-The worksheet uses whole-number inputs. `--rate` and `--growth` use MiB/s, `--free` and `--reserve` use GiB, and `--window` uses seconds. The script checks the two fixed assignments and their zone coverage. It does not inspect actual disk usage, source capacity, Kafka traffic or a Cruise Control proposal.
+The worksheet uses whole-number inputs. `--rate` and `--growth` use MiB/s, `--free` and `--reserve` use GiB, and `--window` uses seconds. The script requires both source assignments and their sizes from this table, then checks the broker IDs and zone coverage. A duplicate P0 row cannot stand in for P2. In a real proposal, identify each move by topic ID and partition because different partitions can share a replica list. It does not inspect actual disk usage, source capacity, Kafka traffic or a Cruise Control proposal.
 
 ## 5. Review the operational sequence · 10 minutes
 
