@@ -1,0 +1,66 @@
+"""093. A local-file stand-in for the EBS address in the worksheet."""
+import fcntl,json,os,re,runpy,subprocess,sys,tempfile
+from pathlib import Path
+course=Path(__file__).resolve().parents[2]/'edition-2'
+
+def check(ok,detail):
+    if not ok:raise RuntimeError(detail)
+
+def run(root,plugins):
+    def tf(*args,blocked=False):
+        result=subprocess.run(['terraform',*args],text=True,capture_output=True,timeout=45,cwd=root,
+            env={'HOME':str(root),'PATH':os.environ['PATH'],'CHECKPOINT_DISABLE':'1','TF_IN_AUTOMATION':'1'})
+        if blocked:check(result.returncode!=0 and 'Error acquiring the state lock' in result.stderr,'lock')
+        elif result.returncode:raise RuntimeError(result.stderr[:850])
+        return result.stdout
+    source=next(course.glob('093-*md')).read_text()
+    move,=re.findall(r'```(?:hcl|terraform)\n(moved .*?)```',source,re.S)
+    move=move.replace('aws_ebs_volume.','local_file.')
+    base="""terraform {
+  required_providers {
+    local = {
+      source = "hashicorp/local"
+      version = "2.5.3"
+    }
+  }
+}
+resource "local_file" "old_name" {
+  filename = "data.txt"
+  content = "orders"
+}
+"""
+    path=root/'main.tf'
+    path.write_text(base)
+    tf('init','-input=false','-plugin-dir='+str(plugins))
+    tf('apply','-input=false','-auto-approve')
+    def resource():return json.loads(tf('show','-json'))['values']['root_module']['resources'][0]
+    before=resource()
+    inode=(root/'data.txt').stat().st_ino
+    with (root/'terraform.tfstate').open('r+') as f:
+        fcntl.flock(f,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        tf('plan','-input=false','-lock-timeout=0s','-no-color',blocked=True)
+    path.write_text(base.replace('old_name','broker_2')+move)
+    tf('validate')
+    def plan(*args):
+        tf('plan','-out=plan','-input=false',*args)
+        changes=json.loads(tf('show','-json','plan'))['resource_changes']
+        check(len(changes)==1,'inventory')
+        return changes[0]
+    row=plan()
+    address='local_file.broker_2'
+    review=runpy.run_path(str(course/'terraform-review.py'))['review']
+    owner={address:('file/data.txt','tf-lab',['tf-lab'])}
+    check(row['previous_address']==before['address']=='local_file.old_name' and row['change']['actions']==['no-op'] and not review([row],owner),'move')
+    tf('apply','-input=false','plan')
+    after=resource()
+    check(after['address']==address and after['values']['id']==before['values']['id'] and (root/'data.txt').stat().st_ino==inode,'identity')
+    check(review([row],{address:('file/data.txt','tf-lab',['tf-lab','argo-cd'])}),'ownership')
+    for replace in (False,True):
+        if replace:path.write_text(path.read_text().replace('  filename','  lifecycle { create_before_destroy = true }\n  filename'))
+        row=plan('-replace='+address)
+        actions=['create','delete'] if replace else ['delete','create']
+        check(row['change']['actions']==actions and review([row],owner),'replacement')
+    print('093 local provider 2.5.3 lock contention blocked, previous address and no-op verified, file ID and inode retained, both replacement plans and dual ownership held')
+
+if __name__=='__main__':
+    with tempfile.TemporaryDirectory() as d:run(Path(d),Path(sys.argv[1]).resolve())

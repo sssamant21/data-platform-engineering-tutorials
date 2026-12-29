@@ -1,0 +1,24 @@
+name: Local Terraform plan validation
+on:
+  push:
+    branches: ['qa/ed2-tf-817f6e8']
+permissions:
+  contents: read
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 https://releases.hashicorp.com/terraform/1.12.2/terraform_1.12.2_linux_amd64.zip -o tf.zip
+          curl -fsSL --retry 3 https://releases.hashicorp.com/terraform-provider-local/2.5.3/terraform-provider-local_2.5.3_linux_amd64.zip -o local.zip
+          echo '1eaed12ca41fcfe094da3d76a7e9aa0639ad3409c43be0103ee9f5a1ff4b7437  tf.zip' | sha256sum -c -
+          echo '40d9dfc9c549e406b5aab73c023aa485633c1b6b730c933d7bcc2fa67fd1ae6e  local.zip' | sha256sum -c -
+          unzip -q tf.zip
+          unzip -q local.zip -d plugins/registry.terraform.io/hashicorp/local/2.5.3/linux_amd64
+          PATH="$RUNNER_TEMP:$PATH" python3 "$GITHUB_WORKSPACE/kafka/qa/automation/rename.py" "$RUNNER_TEMP/plugins"
