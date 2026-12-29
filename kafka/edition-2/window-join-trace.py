@@ -31,7 +31,9 @@ def eligible(order_key, order_ts, payment_key, payment_ts, before=120):
     check_number(before)
     check_number(order_ts)
     check_number(payment_ts)
-    return bool(order_key) and order_key == payment_key and -before <= payment_ts - order_ts <= 120
+    if any(not isinstance(key, str) or not key.strip() for key in (order_key, payment_key)):
+        return False
+    return order_key == payment_key and -before <= payment_ts - order_ts <= 120
 
 
 if __name__ == "__main__":

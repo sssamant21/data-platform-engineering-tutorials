@@ -119,6 +119,8 @@ python3 stateful-recovery.py --case ahead
 
 ### Understand the limits of the fixture
 
+**Check the input before trusting agreement.** Suppose e6 changes from 100 to 900 cents in the replay file. Both paths use this row after restart, so both could agree on an incorrect total of 3,600 cents. The checker now compares candidate rows and positions with the six fixed entries in `INPUT` and the incident boundary of 4. Try passing a modified copy to `verify()` and keep the reference unchanged. In production obtain the reference from an independently controlled acceptance ledger. This exercise cannot detect a change to the reference itself.
+
 The program requires consecutive offsets from zero because this particular fixture defines six known rows. Real Kafka offsets can have gaps. Use an independent event manifest or another authoritative source to establish production coverage. The verifier rejects repeated event IDs, blank identities, invalid cents and customer totals that would overflow SQLite’s signed 64-bit integer sum. For example, replacing e6 with e5 while keeping every amount unchanged must produce HOLD. The two calculations still share the input fixture. Without an independent manifest, a changed identity that remains unique can escape detection. It cannot detect every pair of missing and duplicated events that cancels out within one customer's balance.
 
 ## 5. Make the release decision · 10 minutes

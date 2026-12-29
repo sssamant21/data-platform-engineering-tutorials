@@ -8,7 +8,9 @@ Edition 2 is the only maintained Kafka tutorial. The [migration table](MIGRATION
 
 ## Reference review · December 29, 2026
 
-The source-review.csv ledger now maps 595 points across 120 chapters to 247 distinct sources. The review covers 508 of 642 distinct chapter and URL pairs. Other claims remain open, including additional claims that share a mapped reference. The offline Kafka 4.1.2 configuration check parsed all 12 properties fragments across nine chapters. Reproduction steps and limitations are in kafka/qa/sources/README.md in the repository.
+The source-review.csv ledger now maps 650 points across 120 chapters to 264 distinct sources. The review covers 540 of 643 distinct chapter and URL pairs. Other claims remain open, including additional claims that share a mapped reference. The offline Kafka 4.1.2 configuration check parsed all 12 properties fragments across nine chapters. Reproduction steps and limitations are in kafka/qa/sources/README.md in the repository.
+
+Chapters 081–090 have 77 mapped points across all 50 chapter and reference pairs. The review covers PostgreSQL slot observations, binary schema checks, sink error handling, window boundaries and recovery. The CDC model rejects invalid receipts and the recovery exercise checks its source against a fixed manifest. See kafka/qa/sources/streams.md for the distinction between fresh local runs and previously hosted tests.
 
 Chapters 071–080 have 65 mapped points across all 47 chapter and reference pairs. Updated the regional admission and consumer cleanup checks, separated the replay boundaries and distinguished sampled backlog from the pre-processing peak. See kafka/qa/sources/recovery.md for isolated lab results and evidence limits.
 

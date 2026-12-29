@@ -309,3 +309,4 @@
 "098","1","https://docs.aws.amazon.com/eks/latest/userguide/pod-id-agent-setup.html","","Web page","EKS Pod Identity Agent setup"
 "105","1","https://github.com/apache/kafka/blob/4.1.2/metadata/src/main/java/org/apache/kafka/metadata/authorizer/StandardAuthorizerData.java","","GitHub blob","6b139b5d910f158774a6eda7cf66d7ce2369e4be"
 "106","1","https://learn.microsoft.com/en-us/azure/templates/microsoft.eventhub/namespaces/eventhubs","","Web page","Microsoft Learn — Event hub retention properties"
+"084","1","https://www.sqlite.org/autoinc.html","","Web page","SQLite Autoincrement"

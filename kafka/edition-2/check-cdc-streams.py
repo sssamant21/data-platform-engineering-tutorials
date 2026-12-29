@@ -106,6 +106,11 @@ class Review(unittest.TestCase):
         with closing(sqlite3.connect(":memory:")) as db:
             db.executescript(m["TARGET"])
             original = (3, "c", 43, "NEW")
+            for bad in [(None, "c", 43, "NEW"), (True, "c", 43, "NEW"),
+                        (3, "c", None, "NEW"), (3, "c", 43, " "), (3, "d", 43, "NEW")]:
+                self.assertRaises(ValueError, m["apply"], db, bad)
+            self.assertEqual(db.execute("SELECT * FROM receipts").fetchall(), [])
+            self.assertEqual(m["rows"](db), [])
             self.assertRaises(InterruptedError, m["apply"], db, original, True)
             self.assertEqual(m["rows"](db), [])
             self.assertEqual(m["apply"](db, original), "applied")
@@ -152,6 +157,8 @@ class Review(unittest.TestCase):
             self.assertEqual(totals, {0: 3000+700*(g > 0)+300*(g > 120), 300: 1400})
         for before, delta in product((0, 120), range(-121, 122)):
             self.assertEqual(m["eligible"]("o7", 300, "o7", 300+delta, before), -before <= delta <= 120)
+        for key in ("", " ", None, 1, True):
+            self.assertFalse(m["eligible"](key, 300, key, 300))
         self.assertFalse(m["eligible"]("o7", 300, "o8", 300))
 
     def test_transaction(self):
@@ -169,6 +176,13 @@ class Review(unittest.TestCase):
     def test_restoration(self):
         m = lab(90)
         rows, changes, verify = m["INPUT"], m["CHANGES"], m["verify"]
+        chapter = next(ROOT.glob("090-*.md")).read_text(encoding="utf-8")
+        manifest = re.findall(r"^\| (\d+) \| (e\d+) \| (\w+) \| ([0-9,]+) \|", chapter, re.M)
+        self.assertEqual(rows, tuple((int(i), e, k, int(v.replace(",", ""))) for i, e, k, v in manifest))
+        for bad in [(5, "e6", "Ada", 900), (5, "e7", "Ada", 100), (), None]:
+            self.assertTrue(verify(rows[:-1]+(bad,), changes, 4).startswith("HOLD"))
+        self.assertTrue(verify(rows, changes+((),), 4).startswith("HOLD"))
+        self.assertTrue(verify(rows[:4], changes, 4, end=4).startswith("HOLD"))
         for pos in range(7):
             self.assertEqual(verify(rows, changes, pos).startswith("REVIEW"), pos == 4)
         for i in range(6):

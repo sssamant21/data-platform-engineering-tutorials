@@ -67,7 +67,7 @@ The aggregation can publish changing totals before closure. Grace alone does not
 
 ## 4. Match orders to payments · 15 minutes
 
-The join uses order ID as the key on both streams. Revisit [Chapter 087](087-streams-topologies-and-repartitioning.md) if either input is keyed differently. For this stream-stream inner join, use matching partition counts and compatible key serialization and partitioning so records for the same order reach the same task.
+The join uses order ID as the key on both streams. The worksheet requires a nonblank string ID before comparing keys. Enforce that business rule before the Java join if the input is untrusted. Two matching whitespace strings could otherwise produce an unwanted match. Revisit [Chapter 087](087-streams-topologies-and-repartitioning.md) if either input is keyed differently. For this stream-stream inner join, use matching partition counts and compatible key serialization and partitioning so records for the same order reach the same task.
 
 Order `o7` has event time 10:05:00. The join accepts a timestamp difference of at most two minutes in either direction. Assume both sides are available in the join state when evaluated.
 

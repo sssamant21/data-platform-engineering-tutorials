@@ -31,7 +31,17 @@ def rows(db):
 
 
 def apply(db, event, interrupt=False):
+    if not isinstance(event, (list, tuple)) or len(event) != 4:
+        raise ValueError("Expected sequence, operation, order ID and state")
+    event = tuple(event)
     seq, op, key, state = event
+    if any(type(n) is not int or not 0 < n < 2**63 for n in (seq, key)):
+        raise ValueError("Expected positive journal and order IDs")
+    if op == "d":
+        if state is not None:
+            raise ValueError("The exercise encodes a delete with no resulting state")
+    elif op not in ("c", "u") or not isinstance(state, str) or not state.strip():
+        raise ValueError("Expected a create or update with a nonblank state")
     with db:
         old = db.execute("SELECT * FROM receipts WHERE seq=?", (seq,)).fetchone()
         if old is not None:

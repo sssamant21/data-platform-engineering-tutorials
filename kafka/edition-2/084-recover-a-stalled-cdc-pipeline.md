@@ -111,6 +111,8 @@ The `rows` field compares every current key and value. The `history` field compa
 
 Find `apply()` and `run()` in the script. Identify the receipt lookup, the transaction boundary and the point where the destination connection reopens. Explain why the two restart scenarios produce the same final table but different repeat counts.
 
+Validate the change before touching the destination. In this journal, sequence and order ID must be positive integers. SQLite can assign a new row ID when a null value is inserted into an `INTEGER PRIMARY KEY` column. Accepting a missing sequence could therefore create a receipt for a change the source never identified. The state on a delete must be null in this exercise. A Debezium delete envelope and a Kafka tombstone have different representations.
+
 The sequence is unique only in this disposable journal. For a real system, select a stable identity that survives retries and distinguishes different sources and changes. A database receipt protects only work covered by its transaction. Separate billing, messaging and fulfillment operations need their own verification.
 
 ## 5. Submit the recovery handoff · 15 minutes
@@ -145,5 +147,6 @@ Aim for eight out of ten. Repeat the gap and missing-delete cases if your decisi
 - [Kafka Connect administration and task status](https://kafka.apache.org/41/kafka-connect/administration/)
 - [PostgreSQL 17 replication slot status](https://www.postgresql.org/docs/17/view-pg-replication-slots.html)
 - [SQLite triggers and OLD and NEW row values](https://www.sqlite.org/lang_createtrigger.html)
+- [SQLite automatic row IDs and null integer primary keys](https://www.sqlite.org/autoinc.html)
 
 [Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 085, Event contracts and schema registries](085-event-contracts-and-schema-registries.md)
