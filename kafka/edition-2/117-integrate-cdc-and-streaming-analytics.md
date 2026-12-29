@@ -32,7 +32,10 @@ Read the [connector configuration](orders-cdc.json) in order.
 | unwrap | The four fields of the inserted row |
 | key then scalar | A single order ID serialized as UTF-8 text |
 | route | The record goes to orders.accepted |
+| dropContext | Remove only the three Debezium context headers identified below |
 | JSON converter with schemas disabled | A JSON object without the Connect schema wrapper |
+
+The lab contract expects no Kafka headers. The tested Debezium worker added `__debezium.context.connectorLogicalName`, `__debezium.context.taskId` and `__debezium.context.connectorName`. The final DropHeaders transformation removes these three names. Any other header still fails the bounded audit. Review tracing and governance requirements before adapting this rule to another stream.
 
 Copy the template into the private evidence directory as `connector.json`. Replace only the lab hostname placeholder. Leave the password reference intact. Set `CONNECT_URL` to the verified HTTPS lab endpoint and `CONNECT_AUTH` to a private curl configuration file containing the required authentication settings.
 
@@ -101,6 +104,8 @@ Preserve source rows, partition bounds, decoded deliveries, task status, both da
 This small audit processes records from a file and replays the entire range on restart. It makes no Kafka group commits. For continuous processing, use the approved analytics group, commit only the next contiguous position after durable sink success and test a crash before that commit. Keep the source comparison outside the timed processing path. Chapter 118 needs independent commit and visibility timestamps. The file replay cannot establish live latency or sustained throughput.
 
 Monitor retained WAL while the slot exists. If ending the lab, coordinate connector removal and retirement of the inactive lab slot with the database owner after confirming no restart needs its position.
+
+**Lab observation.** The initial connector run emitted headers outside the audit contract. After the connector correction, two bounded captures of the same three committed events produced three dashboard entries totaling 6,000 cents. The second pass counted three repeats and added no effects. The test ran with a single loopback broker and a disposable PostgreSQL database.
 
 ### Primary references
 

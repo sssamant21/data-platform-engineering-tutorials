@@ -8,6 +8,17 @@ Edition 2 is the only maintained Kafka tutorial. The [migration table](MIGRATION
 
 The entries below describe the revisions tested at the time of each review.
 
+## Runtime checks for 111–120 · December 28, 2026
+
+All 120 chapters have now had a scoped runtime review. Full infrastructure certification remains open. See `kafka/qa/capstone/README.md` and `kafka/qa/capstone/results.txt`. Curriculum QA now includes the six capstone regressions.
+
+- **111–114.** A restricted TLS client read by direct assignment but could not join the group. Replayed 36,000 numbered records and verified consumer restart. During one broker outage, the observed ISR left all twelve partitions vulnerable to loss of either remaining replica zone. Google Cloud capacity, cost and permissions remain modeled.
+- **115–116.** The [Strimzi run](https://github.com/sssamant21/data-platform-engineering-tutorials/actions/runs/52433446725) used a smaller pool footprint on one kind node. Replaced one pod and recovered all twelve partitions with full ISR and unchanged PVC identities.
+- **117.** [Initial diagnosis](https://github.com/sssamant21/data-platform-engineering-tutorials/actions/runs/52433785334) identified three Debezium context headers outside the contract. The connector now removes those exact names. In the [corrected test](https://github.com/sssamant21/data-platform-engineering-tutorials/actions/runs/52434013842), three source IDs reconciled to 6,000 cents and a second bounded read added no effects. The CDC test used a separate single broker.
+- **118–120.** HOLD production traffic. The simulated 40-second outstanding age exceeded 30 seconds despite a 250 ms p95. The proposed 5,000 shared events/s left a modeled deficit of 180,000 events at one hour. A local broker restart cannot verify regional recovery.
+
+Open work includes Google Cloud IAM, managed Kafka, network and quota checks, real pricing and monitoring, end-to-end TLS for CDC, sustained peak and timed full replay, binary upgrade, fencing, regional recovery and failback. The isolated tests do not grant production or publication approval.
+
 ## Runtime checks for 101–110 · December 28, 2026
 
 See `kafka/qa/cloud/README.md` and `kafka/qa/cloud/results.txt` for commands and evidence. Curriculum QA now includes the eleven offline chapter tests.
@@ -192,7 +203,7 @@ Reviewed from `baf97b4` on draft PR #55. Detailed chapter review now covers **12
 - Checked all three manifests against the v1 schemas from Strimzi 1.0.1 installation CRDs 040, 045 and 043 with a Draft 7 validator. Checked the pinned version list and Kafka 4.1.2 TopicCommand report fields. Parsed Chapter 111 properties using Kafka 4.1.2 ConsumerConfig on Java 21 with string deserializers. Authentication and operator reconciliation were outside those checks.
 - Earlier offline suites including Promtool passed. Edition structure passed across 120 chapters. Matched 644 external chapter link occurrences to 310 destinations and 236 [source checks](source-review.csv) to linked references across 153 destinations. This inventory comparison does not recheck every live URL or independently certify every claim.
 
-Publication remains pending. Open checks include edition-wide consistency, external destination refresh, independent technical review, Windows/WSL, rendered pages and navigation. Live Google Cloud provisioning, IAM, ACLs, telemetry, Kubernetes scheduling, Kafka Connect, sustained replay, real fault injection, upgrades, fencing and regional recovery remain unverified.
+Publication remains pending. Open checks include edition-wide consistency, external destination refresh, independent technical review, Windows/WSL, rendered pages and navigation. At this earlier review, infrastructure tests were pending. See the subsequent runtime checks above for coverage and limits.
 
 ## Detailed review of 101–110 · December 28, 2026
 

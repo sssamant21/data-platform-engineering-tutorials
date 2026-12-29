@@ -107,6 +107,8 @@ The lab checks six CPU counts, four memory values per count and three address co
 
 **Exit check.** Identify which issue would prevent endpoint allocation, which could allow a cluster to run without an effective alert and which could repeat an order's business effect. Specify the evidence that closes each finding.
 
+**Lab observation.** A fresh Kafka consumer restarted from the group’s committed positions and processed the remaining 12,000 records across twelve partitions. The final committed position was 3,000 on every partition. This tests restart behavior on Apache Kafka. Managed endpoint compatibility remains open.
+
 ### Primary references
 
 - [Google Cloud — Cluster creation](https://docs.cloud.google.com/managed-service-for-apache-kafka/docs/create-cluster) · [Capacity planning](https://docs.cloud.google.com/managed-service-for-apache-kafka/docs/plan-cluster-size) · [Quotas and limits](https://docs.cloud.google.com/managed-service-for-apache-kafka/docs/quotas)

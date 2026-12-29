@@ -112,6 +112,8 @@ Submit your brief, the decision table and one example of a requirement you would
 
 **Worked decision.** Proceed to the isolated build. The proposed workload and ownership are documented. Throughput, fault tolerance and recovery remain unverified. A successful calculator run establishes the test inputs only.
 
+**Lab observation.** The replay-only floor was 4,875 events per second. Adding 400 live events per second gives a peak demand of 5,275. That peak and the 5,050 hourly average in Chapter 120 answer different questions. The average assumes only fifteen minutes at peak.
+
 ### Primary references
 
 - [AWS Prescriptive Guidance — Transactional outbox and duplicate delivery](https://docs.aws.amazon.com/prescriptive-guidance/latest/cloud-design-patterns/transactional-outbox.html)

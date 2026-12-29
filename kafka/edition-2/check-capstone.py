@@ -62,7 +62,14 @@ class Capstone(unittest.TestCase):
         row = json.loads(re.search(r"```json\n(.*?)```", docs[115], re.S)[1])
         self.assertEqual(fields(row), ("evt-42-1", "ord-42", 2599))
         c = json.loads(Path("orders-cdc.json").read_text())["config"]
-        self.assertEqual(c["transforms"], "unwrap,key,scalar,route")
+        self.assertEqual(c["transforms"], "unwrap,key,scalar,route,dropContext")
+        self.assertEqual(c["transforms.dropContext.type"],
+                         "org.apache.kafka.connect.transforms.DropHeaders")
+        self.assertCountEqual(c["transforms.dropContext.headers"].split(","), [
+            "__debezium.context.connectorLogicalName",
+            "__debezium.context.taskId",
+            "__debezium.context.connectorName",
+        ])
         self.assertEqual(c["producer.override.acks"], "all")
         self.assertTrue(re.fullmatch(c["table.include.list"], "checkout.outbox"))
         self.assertFalse(re.fullmatch(c["table.include.list"], "checkoutXoutbox"))

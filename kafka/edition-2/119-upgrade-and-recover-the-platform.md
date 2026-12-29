@@ -95,6 +95,8 @@ Hand the release reviewer two independent results. Include the last verified rev
 
 A simulated PASS leaves the actual upgrade, regional writer isolation, independent backups, replay under live traffic and failback unverified. Carry each gap into Chapter 120.
 
+**Lab observation.** The local lab verified all 36,000 numbered payloads on replay, including 12,000 written while a broker was down. In separate timeline simulations, 75 seconds of exposure and 930 seconds to verified restoration each triggered HOLD. A broker restart cannot establish regional recovery or upgrade safety.
+
 ### Primary references
 
 - [Strimzi 1.0.1 supported Kafka versions](https://github.com/strimzi/strimzi-kafka-operator/blob/1.0.1/kafka-versions.yaml)

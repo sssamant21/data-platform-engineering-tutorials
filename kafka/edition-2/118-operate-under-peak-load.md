@@ -97,6 +97,8 @@ Record the run ID, revision, actual rate and serialized size, affected partition
 
 A simulator PASS covers only the modeled timing and workload checks. It provides no evidence of physical throughput, payload integrity, live group recovery or regional resilience. Carry those open items into the upgrade and recovery exercise.
 
+**Lab observation.** The normal and stalled simulations both processed 360,000 orders with a 250 ms p95. In the stalled case, sampled age reached 40 seconds and the first breach appeared at second 331. The final pending count of zero did not clear the incident.
+
 ### Primary references
 
 - [Apache Kafka 4.1 consumer group operations](https://kafka.apache.org/41/operations/basic-kafka-operations/)

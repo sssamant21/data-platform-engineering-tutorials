@@ -51,6 +51,7 @@ jobs:
           python -I kafka/edition-2/check-cdc-streams.py
           python -B kafka/edition-2/check-automation-msk.py
           python -B kafka/edition-2/check-cloud-recovery.py
+          python -B kafka/edition-2/check-capstone.py
           python -I kafka/qa/observability/incident.py
           python -m unittest discover -s kafka/edition-2 -p 'test_*.py'
           python kafka/edition-2/test-lag-health.py
