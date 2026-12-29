@@ -7,7 +7,10 @@ FIELDS = "minute active p0_isr p1_isr offline quorum_ok telemetry_ok ack_p99_ms 
 
 
 def ids(raw):
-    values = [int(v) for v in raw.split()]
+    tokens = raw.split()
+    if not tokens or any(not (v.isascii() and v.isdecimal()) for v in tokens):
+        raise ValueError("Require a confirmed list of numeric broker IDs")
+    values = [int(v) for v in tokens]
     if len(values) != len(set(values)) or not set(values) <= ALL:
         raise ValueError("Unexpected or duplicate broker")
     return set(values)
@@ -19,9 +22,10 @@ def check(row):
     for field in ("quorum_ok", "telemetry_ok", "probe_ok"):
         if row[field] not in ("0", "1"):
             raise ValueError("Invalid flag")
+    for field in ("minute", "offline", "ack_p99_ms"):
+        if not (row[field].isascii() and row[field].isdecimal()):
+            raise ValueError("Require unsigned integer measurements")
     offline, latency = int(row["offline"]), int(row["ack_p99_ms"])
-    if min(offline, latency) < 0:
-        raise ValueError("Invalid measurement")
     active = ids(row["active"])
     replicas = [ids(row[k]) for k in ("p0_isr", "p1_isr")]
     if offline or row["quorum_ok"] == "0" or not {11, 12} <= active:
@@ -44,9 +48,9 @@ def replay(rows):
     escalated = False
     result = []
     for minute, row in enumerate(rows):
+        state = check(row)
         if int(row["minute"]) != minute:
             raise ValueError("Missing or out-of-order minute")
-        state = check(row)
         escalated |= state == "ESCALATE"
         if escalated:
             state = "ESCALATE"

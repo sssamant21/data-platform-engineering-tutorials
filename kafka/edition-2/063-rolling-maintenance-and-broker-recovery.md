@@ -74,7 +74,7 @@ The 50 ms limit and two-minute watch are exercise choices. A real change needs l
 
 ### B. Interpret the evidence
 
-Read [broker-recovery.csv](broker-recovery.csv) in order. Each minute is a checkpoint. The lab assumes continuous monitoring between rows unless `telemetry_ok` is zero. A zero in that field makes the interval unsuitable for proving stability. For this fixture, the supplied membership lists are confirmed observations even during a wider telemetry gap. A confirmed loss of 11 or 12 from either ISR still triggers escalation. If ISR membership includes an inactive broker, repeat the snapshots before relying on them. Never encode an unavailable membership list as a confirmed empty set.
+Read [broker-recovery.csv](broker-recovery.csv) in order. Each minute is a checkpoint. The lab assumes continuous monitoring between rows unless `telemetry_ok` is zero. A zero in that field makes the interval unsuitable for proving stability. For this fixture, the supplied membership lists are confirmed observations even during a wider telemetry gap. A confirmed loss of 11 or 12 from either ISR still triggers escalation. If ISR membership includes an inactive broker, repeat the snapshots before relying on them. Never encode an unavailable membership list as a confirmed empty set. The worksheet rejects blank lists. Collect fresh evidence before resuming the watch.
 
 | Minute | Observation | Question |
 |---:|---|---|

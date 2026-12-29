@@ -476,17 +476,19 @@ def backup(lab, course, check, wait):
     print(
         "065 logical export matched 70,72 and 15,16 including a transaction marker gap"
     )
+    return lab.cid, tid
 
 
-def restore(lab, course, check, wait):
+def restore(lab, course, check, wait, source_ids):
+    demo = runpy.run_path(str(course / "restore-rehearsal.py"))
+    cid, tid, spec, events = demo["checked_export"](lab.root.parent / "export.json", source_ids)
+    check(cid != lab.cid, "source and target clusters must differ")
+    print("065 source IDs matched memory and contents matched independent fixtures")
     for phase in (config, offsets, progress):
         phase(lab, course, check, wait)
-    demo = runpy.run_path(str(course / "restore-rehearsal.py"))
-    cid, tid, spec, events = demo["checked_export"](lab.root.parent / "export.json")
-    print("065 export contents matched independent topic and event fixtures")
     name = spec["name"]
     create(lab, name, wait, overrides=spec["overrides"])
-    check(cid != lab.cid and identity(lab, spec, check) != tid, "identity")
+    check(identity(lab, spec, check) != tid, "topic identity")
     p = writer(lab)
     for part, rows in events.items():
         for i, e in enumerate(rows):
@@ -686,5 +688,6 @@ def roll(lab, course, check, wait):
 
 
 def source(*args):
-    for phase in (backup, roll):
-        phase(*args)
+    source_ids = backup(*args)
+    roll(*args)
+    return source_ids

@@ -122,6 +122,8 @@ python3 incident-triage.py
 | 10:07 | One late order per 100. Gap 95 | First check below threshold |
 | 10:08 | Zero late orders per 100. Gap 15 | Move to recovery monitoring and keep reconciliation open |
 
+Run `python3 incident-triage.py --pairs` to mark consecutive samples. The pair ending at 10:01 meets the page threshold. The 10:02 declaration supplies no monitor sample, so 10:03 cannot form a pair with 10:01. The pair ending at 10:08 qualifies for recovery monitoring. These flags cover only the sample rule. An offline partition still calls for immediate escalation.
+
 At 10:08 the latest cohort meets the deadline and the gap has narrowed. Partition 1 still exceeds its 09:58 baseline gap of five. The monitor checks new cohorts, so a clean sample cannot confirm the fate of earlier orders.
 
 > **10:08 UTC · Monitoring** — Both recent samples fell below the alert threshold after the status writer rollback. The latest sample had zero late updates out of 100. The application owner is reconciling earlier delayed orders. Kafka operations is tracking the remaining partition 1 gap. The cause remains under investigation. Next update by 10:13 UTC.

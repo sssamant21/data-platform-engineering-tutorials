@@ -26,17 +26,17 @@ class Canary {
                     var pair=List.of(c,t);
                     for(int j=0;j<2;j++) pair.get(j).send(new ProducerRecord<>("paired",j,null,"warm"+w)).get();
                     long[][] times=new long[2][1000];
-                    long late=0;
+                    long[] late=new long[2];
                     System.out.println("BEGIN "+w);
                     long start=System.nanoTime();
                     for(int i=0;i<1000;i++) {
                         long due=start+300000000L*(i/5);
                         until(due);
-                        late=Math.max(late,System.nanoTime()-due);
                         for(int j=0;j<2;j++) {
                             var rec=new ProducerRecord<String,String>("paired",j,null,j+"-"+w+"-"+i);
                             int n=i, side=j;
                             long sent=System.nanoTime();
+                            late[j]=Math.max(late[j],sent-due);
                             pair.get(j).send(rec,(meta,e)->{
                                 if(e==null) times[side][n]=System.nanoTime()-sent;
                             });
@@ -48,8 +48,12 @@ class Canary {
                         Arrays.sort(samples);
                         if(samples[0]<=0) throw new AssertionError("incomplete window");
                     }
-                    System.out.printf(Locale.ROOT,"END %d linger=%d p95ms=%.2f,%.2f maxStartDelayMs=%.2f%n",
-                                      w,linger,times[0][949]/1e6,times[1][949]/1e6,late/1e6);
+                    long control=times[0][949], trial=times[1][949];
+                    boolean absolute=control<=25_000_000L && trial<=25_000_000L;
+                    boolean relative=trial-control<=10_000_000L;
+                    System.out.printf(Locale.ROOT,
+                            "END %d linger=%d p95ms=%.2f,%.2f maxStartDelayMs=%.2f,%.2f absolute=%b relative=%b%n",
+                            w,linger,control/1e6,trial/1e6,late[0]/1e6,late[1]/1e6,absolute,relative);
                 }
             }
         }

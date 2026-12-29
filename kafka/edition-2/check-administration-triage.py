@@ -77,6 +77,11 @@ def administration():
     assert replay(data[:5]+[dict(data[5], telemetry_ok="1")]+data[6:]).index("REVIEW") == 6
     assert replay(data[:-1]+[dict(data[-1], probe_ok="0")])[-1] == "CLIENT HOLD"
     assert module(63)["check"](dict(data[-1], active="11 12")) == "UNKNOWN"
+    for field in ("active", "p0_isr", "p1_isr"):
+        for invalid in (" ", "1_0 11 12", "10 11 11 12"):
+            reject(replay, data[:-1] + [dict(data[-1], **{field: invalid})])
+    for field, invalid in [("minute", "+8"), ("offline", "0_0"), ("ack_p99_ms", "4_0")]:
+        reject(replay, data[:-1] + [dict(data[-1], **{field: invalid})])
     u = module(64)
     base, target = u["BASE"], u["TARGET"]
     for versions in product([u["OLD"], u["NEW"]], repeat=6):
@@ -104,13 +109,17 @@ def change():
         assert not module(65)["verify"](path, {"value": "paid"})
         restore = module(65)
         export = ["cluster", "topic", restore["TOPIC"], restore["EVENTS"]]
+        source_ids = ("cluster", "topic")
         def check_export(data, valid=False):
             restore["write"](path, data)
             if valid:
-                assert restore["checked_export"](path) == data
+                assert restore["checked_export"](path, source_ids) == data
             else:
-                reject(restore["checked_export"], path)
+                reject(restore["checked_export"], path, source_ids)
         check_export(export, True)
+        reject(restore["checked_export"], path, None)
+        for ids in [("other", "topic"), ("cluster", "other"), ("topic", "cluster")]:
+            check_export([*ids, *export[2:]])
         check_export(export[:-1])
         check_export(["", *export[1:]])
         check_export([export[0], " ", *export[2:]])
@@ -122,7 +131,7 @@ def change():
             check_export([*export[:3], {**export[3], "0": altered}])
         check_export(export, True)
         path.write_text(path.read_text().replace('"id":', '"id":"shadow","id":', 1))
-        reject(restore["checked_export"], path)
+        reject(restore["checked_export"], path, source_ids)
     c = module(66)
     for control, canary, requests, errors, completed in product([14, 15, 25, 26], [22, 24, 25, 26],
                                                                [179, 180, 181], [0, 1], [999, 1000]):
@@ -149,6 +158,16 @@ def triage():
     assert "gaps=10,305" in timeline(data, "10:03")[-1]
     assert "gaps=10,15" in timeline(data, "10:08")[-1]
     reject(timeline, data[::-1], "10:08")
+    marked = output(67, "--pairs")
+    assert [s[:5] for s in marked.splitlines() if "[page threshold met]" in s] == ["10:01"]
+    assert [s[:5] for s in marked.splitlines() if "[recovery monitoring candidate]" in s] == ["10:08"]
+    for a, b, spacing in product(range(101), range(101), (1, 2)):
+        pair = [dict(data[0], utc="10:00", late=str(a)),
+                dict(data[0], utc=f"10:0{spacing}", late=str(b))]
+        result = timeline(pair, "10:02", True)[-1]
+        assert ("[page threshold met]" in result) == (spacing == 1 and min(a, b) >= 5)
+        assert ("[recovery monitoring candidate]" in result) == (spacing == 1 and max(a, b) < 5)
+    reject(timeline, [dict(data[0], late="0_5")], "10:03")
     f = module(68)
     for free, dirs, leader, isr, quorum in product([0, 6, 10, 11, 100], [0, 1, 2], [True, False],
                                                   range(4), ["stable", "unstable", "unknown"]):

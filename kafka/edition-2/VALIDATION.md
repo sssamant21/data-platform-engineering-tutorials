@@ -8,7 +8,7 @@ Edition 2 is the only maintained Kafka tutorial. The [migration table](MIGRATION
 
 ## Reference review · December 29, 2026
 
-The source-review.csv ledger now maps 1056 points across 120 chapters to 313 distinct sources. The review covers all 647 distinct chapter and URL pairs. Other claims remain open, including additional claims that share a mapped reference. The offline Kafka 4.1.2 configuration check parsed all 12 properties fragments across nine chapters. Reproduction steps and limitations are in kafka/qa/sources/README.md in the repository.
+The source-review.csv ledger now maps 1089 points across 120 chapters to 313 distinct sources. The review covers all 647 distinct chapter and URL pairs. Other claims remain open, including additional claims that share a mapped reference. The offline Kafka 4.1.2 configuration check parsed all 12 properties fragments across nine chapters. Reproduction steps and limitations are in kafka/qa/sources/README.md in the repository.
 
 The final cross-chapter pass checks client defaults, retention, scheduling, storage and recovery settings. The rendered preview checks code text and table structure against the source. See kafka/qa/PUBLICATION.md for the review scope and open checks.
 
@@ -22,7 +22,7 @@ Chapters 081–090 have 81 mapped points across all 50 chapter and reference pai
 
 Chapters 071–080 have 65 mapped points across all 47 chapter and reference pairs. Updated the regional admission and consumer cleanup checks, separated the replay boundaries and distinguished sampled backlog from the pre-processing peak. See kafka/qa/sources/recovery.md for isolated lab results and evidence limits.
 
-Chapters 061–070 have 76 mapped points across all 55 chapter and reference pairs. The restore test now checks the export against independent expectations. A successful producer rollback leaves unresolved trial outcomes on hold. See kafka/qa/sources/administration.md for the CLI filter checks, live lab scope and earlier upgrade evidence.
+Chapters 061–070 have 109 mapped points across all 55 chapter and reference pairs. The restore test now checks the export against independent expectations. A successful producer rollback leaves unresolved trial outcomes on hold. The restore runner compares both source IDs with the backup session. See kafka/qa/sources/administration-followup.md for the upgrade, recovery and incident evidence.
 
 Chapters 051–060 have 106 mapped points across all 55 chapter and reference pairs. The consumer lab now reports generator delay. The alert examples distinguish missing reconciliation evidence from recovery. The follow-up checks consistent event identity and alert inputs. See kafka/qa/sources/observability-followup.md for scope and results.
 

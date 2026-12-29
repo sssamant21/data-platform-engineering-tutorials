@@ -149,7 +149,7 @@ Avoid changing partition count as a replay technique. It can alter key placement
 The lab ends at preview. For a separate approved change, document what must be true before and after application.
 
 1. **Revalidate.** Check the current cluster and topic identities, group inactivity, partition scope, earliest and end offsets, latest commits and destination readiness. Regenerate the preview if anything changed.
-2. **Verify before restart.** Compare every affected position and the untouched partitions with the reviewed plan. If any result is unexpected, keep consumers stopped and reconcile each partition individually.
+2. **Verify before restart.** Kafka’s Admin operation `alterConsumerGroupOffsets` requires an empty group and ignores partitions omitted from the map. A multi-partition change can succeed for only some partitions. Inspect per-partition results and fetch the committed offsets again before retrying. Compare every affected position and the untouched partitions with the reviewed plan. If any result is unexpected, keep consumers stopped and reconcile each partition individually.
 3. **Bound rollback.** While consumers remain stopped and no work has resumed, the original positions can support a separately reviewed restoration plan if still retained. After processing resumes, moving offsets back cannot undo database writes or notifications. Reconcile new progress before considering another offset change.
 4. **Verify the outcome.** Confirm the intended event is visible exactly as required, check for duplicate effects and monitor lag and oldest pending age. Preserve sanitized evidence according to the lab’s retention policy.
 
