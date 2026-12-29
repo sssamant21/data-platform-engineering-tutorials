@@ -22,6 +22,8 @@ curl -fsSL --retry 3 https://raw.githubusercontent.com/argoproj/argo-cd/v3.2.4/m
 echo "ed3704edfbe5c39a194591a7dd096352053a4c386cff3319f3430ffdaf0f2eeb  $tmp/core" | sha256sum -c -
 k create namespace argocd
 a apply --server-side -f "$tmp/core" >/dev/null
+openssl rand -base64 32 | tr -d "\n" > "$tmp/key"
+k create secret generic argocd-secret --from-file=server.secretkey="$tmp/key" --dry-run=client -o json | a apply --server-side --field-manager=lab-bootstrap -f -
 bash operator.sh install kafka-ed2
 bash operator.sh verify
 # Three small combined nodes. Keep the existing course files unchanged.
@@ -95,7 +97,7 @@ YAML
   identity=$(jq -er '[.metadata.uid,.status.topicId] | if all(.[];type=="string" and length>0) then join("/") else error("identity") end' "$tmp/sample")
   [[ ${original:-$identity} == "$identity" ]]
   original=$identity
-  lab exec sre-kafka-dual-0 -c kafka -- /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --describe --topic orders > "$tmp/report"
+  lab exec sre-kafka-dual-0 -c kafka -- env KAFKA_HEAP_OPTS="-Xms32m -Xmx160m" /opt/kafka/bin/kafka-topics.sh --bootstrap-server sre-kafka-kafka-bootstrap.kafka-lab.svc:9092 --describe --topic orders > "$tmp/report"
   grep -F "PartitionCount: $1" "$tmp/report" | grep -F "retention.ms=$2"
   [[ $(grep -c 'Partition: ' "$tmp/report") == "$1" ]]
   echo "PASS revision $rev generation $(jq .metadata.generation "$tmp/sample") partitions $1 retention $2 unchanged identity"
