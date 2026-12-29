@@ -118,6 +118,10 @@ The script deliberately delivers sequence 3 twice. Applying the absolute state P
 
 **Exercise** — Find the line that calls `writer.rollback()`. Explain why the snapshot output alone cannot prove that rollback worked. The snapshot was already isolated from later writes. Check the committed change history and the writer's final state as independent evidence.
 
+**Check the capture scope.** Debezium treats each entry in `table.include.list` as an anchored regular expression. For this single table, use the JSON fragment `"table.include.list": "public\\.orders"`. JSON decoding leaves one backslash before the dot, so it matches the literal separator. Check the event's database, schema and table, then compare its key with the primary key in the row image. Use the prior image for this lab's delete.
+
+**Before starting capture**, check the worker's header converter as well as the key and value converters. A byte-array header converter failed on a string header in this lab. With topic auto-creation disabled, provision the heartbeat topic when heartbeats are enabled. The lab uses the default heartbeat prefix and topic prefix `lab`, giving `__debezium-heartbeat.lab`. Verify that source offsets advance before testing a restart.
+
 ## 5. Diagnose a restart · 10 minutes
 
 A responder reports that a PostgreSQL connector restarted halfway through a large initial scan. Several keys appeared twice and one destination row is stale. Collect the following evidence before recommending a new snapshot.

@@ -8,7 +8,7 @@ Edition 2 is the only maintained Kafka tutorial. The [migration table](MIGRATION
 
 ## Reference review · December 29, 2026
 
-The source-review.csv ledger now maps 1124 points across 120 chapters to 313 distinct sources. The review covers all 647 distinct chapter and URL pairs. Other claims remain open, including additional claims that share a mapped reference. The offline Kafka 4.1.2 configuration check parsed all 12 properties fragments across nine chapters. Reproduction steps and limitations are in kafka/qa/sources/README.md in the repository.
+The source-review.csv ledger now maps 1158 points across 120 chapters to 313 distinct sources. The review covers all 647 distinct chapter and URL pairs. Other claims remain open, including additional claims that share a mapped reference. The offline Kafka 4.1.2 configuration check parsed all 12 properties fragments across nine chapters. Reproduction steps and limitations are in kafka/qa/sources/README.md in the repository.
 
 The final cross-chapter pass checks client defaults, retention, scheduling, storage and recovery settings. The rendered preview checks code text and table structure against the source. See kafka/qa/PUBLICATION.md for the review scope and open checks.
 
@@ -18,7 +18,7 @@ Chapters 101–110 have 96 mapped points across 65 chapter and reference pairs. 
 
 Chapters 091–100 have 83 mapped points across all 59 chapter and reference pairs. The exercises now cross-check reported lag, release identity, Pod Identity bindings and fractional CloudWatch observations. See kafka/qa/sources/automation.md for the distinction between local Kafka, Terraform, hosted GitOps and simulated AWS results.
 
-Chapters 081–090 have 81 mapped points across all 50 chapter and reference pairs. The review covers PostgreSQL slot observations, binary schema checks, sink error handling, window boundaries and recovery. The CDC model rejects invalid receipts and the recovery exercise checks its source against a fixed manifest. See kafka/qa/sources/streams.md for the distinction between fresh local runs and previously hosted tests.
+Chapters 081–090 have 115 mapped points across all 50 chapter and reference pairs. The review covers PostgreSQL slot observations, binary schema checks, sink error handling, window boundaries and recovery. The CDC model rejects invalid receipts and the recovery exercise checks its source against a fixed manifest. See kafka/qa/sources/streams-followup.md for the new tests and limitations.
 
 Chapters 071–080 have 100 mapped points across all 47 chapter and reference pairs. Updated the regional admission and consumer cleanup checks, separated the replay boundaries and distinguished sampled backlog from the pre-processing peak. The follow-up checks mapping history, complete failback ranges and malformed outcome reports. See kafka/qa/sources/recovery-followup.md for results and limits.
 

@@ -18,11 +18,16 @@ def aggregate(records, grace):
     for ts, cents in records:
         check_number(ts)
         check_number(cents)
+        if cents > 2**63 - 1:
+            raise OverflowError("Amount exceeds signed long")
         observed = max(observed, ts)
         start = (ts // 300) * 300
         accepted = observed < start + 300 + grace
         if accepted:
-            totals[start] = totals.get(start, 0) + cents
+            total = totals.get(start, 0) + cents
+            if total > 2**63 - 1:
+                raise OverflowError("Window total exceeds signed long")
+            totals[start] = total
         trace.append((ts, observed, start, accepted))
     return totals, trace
 

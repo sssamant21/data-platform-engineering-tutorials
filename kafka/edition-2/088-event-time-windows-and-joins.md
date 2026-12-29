@@ -84,6 +84,8 @@ A stream-stream inner join can produce one output for each matching pair. Both p
 
 **Business question** — Should a payment before the order be eligible? The symmetric example permits it. If the contract requires payments to occur at or after acceptance, set the earlier allowance to zero, when orders are the left input. Use the returned object, for example `JoinWindows afterOrder = paymentWindows.before(Duration.ZERO);`. Pass `afterOrder` to the join. Discarding the return value leaves the symmetric policy unchanged. Retest both boundaries and review source clock accuracy.
 
+**Check units and limits.** Convert the worksheet's seconds to milliseconds for Kafka record timestamps. The Java exercise uses `Math.addExact` for long totals. The worksheet rejects amounts above the signed 64-bit maximum and raises on an accepted addition that exceeds it. A late record with a valid amount cannot overflow a closed window. Different windows have independent totals.
+
 ## 5. Run the trace and explain the result · 15 minutes
 
 Download [window-join-trace.py](window-join-trace.py). Run it from its directory. On Windows with the Python 3.11 launcher use `py -3.11` instead of `python3`.

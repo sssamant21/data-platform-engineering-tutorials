@@ -32,7 +32,7 @@ def main():
     with tempfile.TemporaryDirectory() as folder:
         message = compile_message(folder)
         base = dict(event_id="evt-42-1", order_id="ord-42", currency="USD")
-        for cents in (0, 2599, -1, 2**63 - 1):
+        for cents in (0, 2599, -1, -(2**63), 2**63 - 1):
             row = dict(base, amount_cents=cents)
             buffer = BytesIO()
             schemaless_writer(buffer, schema, row)
@@ -41,6 +41,20 @@ def main():
             decoded = message.FromString(message(**row).SerializeToString())
             check(decoded.HasField("amount_cents"), "Protobuf presence")
             check(all(getattr(decoded, k) == v for k, v in row.items()), "Protobuf round trip")
+        for cents in (-(2**63) - 1, 2**63):
+            row = dict(base, amount_cents=cents)
+            try:
+                schemaless_writer(BytesIO(), schema, row)
+            except ValueError as exc:
+                check("out of range for long" in str(exc), "unexpected Avro error")
+            else:
+                raise AssertionError("Avro accepted out-of-range long")
+            try:
+                message(**row)
+            except ValueError:
+                pass
+            else:
+                raise AssertionError("Protobuf accepted out-of-range int64")
         absent = message.FromString(message(**base).SerializeToString())
         check(absent.amount_cents == 0 and not absent.HasField("amount_cents"), "absent amount")
         try:
@@ -49,7 +63,7 @@ def main():
             check("amount_cents" in str(exc), "wrong missing field")
         else:
             raise AssertionError("missing amount was accepted")
-    print("085 Avro and Protobuf each round-tripped 0, 2599, -1 and signed int64 max")
+    print("085 Avro and Protobuf each round-tripped 0, 2599, -1 and both int64 limits, rejected both adjacent out-of-range values")
     print("085 Avro missing amount rejected, Protobuf omitted amount distinct from explicit zero")
 
 

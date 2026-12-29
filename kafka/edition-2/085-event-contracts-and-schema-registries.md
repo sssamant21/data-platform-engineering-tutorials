@@ -106,6 +106,8 @@ A broker accepting a record does not by itself prove application-level validatio
 
 **Review question** — A team changes the meaning of `amount_cents` to dollars without changing its type. Can a structural compatibility check reliably catch the change? No. Preserve the original unit and introduce an explicitly reviewed migration if the business meaning must change.
 
+**Check both limits.** The Avro long and Protobuf int64 fixtures round-trip −9,223,372,036,854,775,808 and 9,223,372,036,854,775,807. Both tested writers reject the integers just outside that range. Apply the nonnegative business rule separately. Check the signed upper bound before serializing a shared event even if a JSON validator accepts a larger integer.
+
 ## 5. Test the contract and submit a decision · 20 minutes
 
 Save [order-contract.py](order-contract.py) and [order-accepted.schema.json](order-accepted.schema.json) together. Use Python 3.11 or later with the `jsonschema` package. If needed, install it in your lab virtual environment. The validation run requires no Kafka or registry connection.

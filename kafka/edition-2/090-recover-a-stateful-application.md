@@ -123,6 +123,8 @@ python3 stateful-recovery.py --case ahead
 
 The program requires consecutive offsets from zero because this particular fixture defines six known rows. Real Kafka offsets can have gaps. Use an independent event manifest or another authoritative source to establish production coverage. The verifier rejects repeated event IDs, blank identities, invalid cents and customer totals that would overflow SQLite’s signed 64-bit integer sum. For example, replacing e6 with e5 while keeping every amount unchanged must produce HOLD. The two calculations still share the input fixture. Without an independent manifest, a changed identity that remains unique can escape detection. It cannot detect every pair of missing and duplicated events that cancels out within one customer's balance.
 
+**Record the recovery path.** A warm standby may already hold much of the state. Measure its remaining lag separately from a restore into an empty directory. Record committed input positions, visible outputs and elapsed time for each path. Before a reset, list the input positions that will change and internal topics that will be deleted. Reconcile existing downstream results before allowing replay.
+
 ## 5. Make the release decision · 10 minutes
 
 Submit a recovery record with the following evidence.
