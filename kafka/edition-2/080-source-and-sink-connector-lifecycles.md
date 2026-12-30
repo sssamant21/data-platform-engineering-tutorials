@@ -20,10 +20,10 @@ A **schema** defines the fields, their types and what they mean. Use this fixed 
 | --- | --- | --- | --- |
 | `event_id` | Nonblank string | `evt-42-1` | Stable identity of this specific change |
 | `order_id` | Nonblank string | `ord-42` | Business identity and Kafka record key |
-| `revision` | Positive integer | 1 | Version of the order represented by this change |
-| `amount_cents` | Nonnegative integer | 2599 | Amount in US cents |
+| `revision` | Integer from 1 through 2⁶³ − 1 | 1 | Version of the order represented by this change |
+| `amount_cents` | Integer from 0 through 2⁶³ − 1 | 2599 | Amount in US cents |
 
-The Kafka key is `ord-42`. The value represents the following object.
+The integer bounds reflect this SQLite worksheet’s signed 64-bit storage. The Kafka key is `ord-42`. The value represents the following object.
 
 ```json
 {

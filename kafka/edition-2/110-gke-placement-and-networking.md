@@ -99,6 +99,10 @@ Zone A should now list partitions 4 and 7. B and C should remain clear. Restore 
 
 For a production group, intersect the affected partitions with the assignments of each member. A client in A that owns neither 4 nor 7 may continue processing normally while a broader network risk remains.
 
+In the endpoint worksheet, zero existing brokers means a new cluster. An inventory of only one or two brokers for an existing managed cluster is incomplete. Refresh the inventory before estimating address demand.
+
+**Repeat the path check after an election.** Save a complete partition-to-leader map alongside the client probes. If the map changes during collection, refresh it before attributing failures. A missing partition leaves the result unknown. Repeat the matrix after the repair and verify consumer progress separately. A successful TCP connection alone gives no evidence of authorization or delivery.
+
 ## 5. Write a recovery handoff · 10 minutes
 
 > Partition 4 stopped progressing from zone A when its leader changed to broker 1. Clients in B and C reach broker 1, and A reaches brokers 0 and 2. The platform team will compare DNS answers, endpoint health and effective network rules for the A-to-1 path. The application owner will verify partition 4 progress and reconcile order IDs after the repair.

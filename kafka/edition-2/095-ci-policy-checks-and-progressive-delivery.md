@@ -124,6 +124,8 @@ Once the storage owner demonstrates sufficient headroom on each broker, use this
 
 A five-minute observation can reveal immediate errors. It cannot demonstrate that a record remains readable after 30 hours. A successful 30-hour replay establishes one observation. To evaluate the full recovery objective, test across partitions near the required boundary under representative load and budget a safety margin for replay time. If only one production topic exists, rehearse on a separate representative topic and treat the production change as a single shared event.
 
+**Keep admission and rollout evidence separate.** A duplicate retention key can conceal two conflicting values. Reject the raw candidate before any parser rewrites it. Then run the server dry run on the exact approved artifact. During a staged rollout, compare equivalent workloads over the same interval and allow time to observe delayed effects. A short canary cannot establish a two-day replay window.
+
 ## 5. Make the release decision · 10 minutes
 
 The corrected candidate passes CI. Argo CD shows the lab revision as Synced. The service owner wants to proceed immediately. Write a decision that names the blocking evidence, who owns it and what happens next.

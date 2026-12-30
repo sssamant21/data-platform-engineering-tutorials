@@ -103,6 +103,8 @@ There are two deployment models, two incident categories and three possible valu
 
 **Challenge.** In a scratch copy change case E's `all_leaders=False` to `all_leaders=True`. Keep `sink_verified=None`. The original assertion should fail. Update the expected result for E to `Cloud platform | UNKNOWN` and rerun. Explain which observation is still missing.
 
+**Check both resources at the boundary.** In `gcp-handoff.py`, `upscale(45, 180, 3, 54, 216)` represents current vCPUs, current GiB, observed brokers, target vCPUs and target GiB. Four brokers would average 13.5 vCPUs and 54 GiB each. Both averages fall exactly 10%, within the default limit. At 215 GiB the memory check fails. This whole-unit exercise screens the decrease rule only. Check quotas, disk constraints and actual utilization independently.
+
 ## 5. Write the incident update · 10 minutes
 
 Assume case B. All twelve partitions have leaders, but partition 4 has just two of its three replicas in sync. An independent test order reached the dashboard. Write an update identifying the owner, present impact, next action and condition for resuming work.

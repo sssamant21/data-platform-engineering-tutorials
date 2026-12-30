@@ -95,7 +95,7 @@ L HOLD describe=pending effects=missing
 PASS 12 scenarios and 720 permutations (20 valid)
 ```
 
-The four status fields are synthetic evidence for the producer, consumer, Kafka describe operation and target retention workflow. The script independently checks the final applied effects. Missing or malformed evidence returns `HOLD effects=unknown`. A confirmed empty export instead means all expected effects are missing. It compares ID multiplicities, keys, states and per-key order. A raw delivery retry that the sink safely deduplicates can still produce one correct business effect.
+The five status fields are synthetic evidence for the producer, consumer, Kafka describe operation, target retention workflow and idle reconnect. The baseline assumes all five succeeded. The script independently checks the final applied effects. Missing or malformed evidence returns `HOLD effects=unknown`. A confirmed empty export instead means all expected effects are missing. It compares ID multiplicities, keys, states and per-key order. A raw delivery retry that the sink safely deduplicates can still produce one correct business effect.
 
 | Cases | What the result tells you |
 |---|---|
@@ -108,6 +108,8 @@ The four status fields are synthetic evidence for the producer, consumer, Kafka 
 
 **Challenge.** In a scratch copy replace case H's `SOURCE[:-1] + SOURCE[:1]` with `SOURCE[:-1] + SOURCE[-1:]`. The old expectation should fail. Change H's expected result to `PASS sample` and rerun. Explain why the original count looked correct and how the ledger exposed the problem.
 
+**Challenge the reconnect result.** Change only `idle_reconnect` to `"pending"` in the baseline. A correct six-row sink still yields `HOLD idle_reconnect=pending`. On the real endpoint, wait for the post-idle producer result and verify the matching read, committed position and downstream effect. A successful asynchronous send submission alone cannot settle the test.
+
 ## 5. Decide whether to proceed · 10 minutes
 
 Assume both client paths passed, the describe operation timed out and retention is still configured by the old job. The sink has six rows but contains A1 twice and no B3. Write a decision and assign the follow-up work.
@@ -116,7 +118,7 @@ Assume both client paths passed, the describe operation timed out and retention 
 
 For the next rehearsal, record the final source boundary, stop competing writers, confirm target catch-up and verify the target's starting positions. Define who can stop the switch. If the target has accepted new orders, account for those writes before directing traffic back to the source. A bootstrap address change alone cannot recover them.
 
-**Exit check.** Submit one result each for producer, consumer and administration behavior, plus a reconciliation report. Mark each result as simulated, live-tested or pending. Include the deployment dependency that changed and the evidence still needed before a production switch.
+**Exit check.** Submit one result each for producer, consumer, idle reconnect and administration behavior, plus a reconciliation report. Mark each result as simulated, live-tested or pending. Include the deployment dependency that changed and the evidence still needed before a production switch.
 
 **Lab observation.** The two-cluster test copied six events and reconciled each order independently. Repeating one exported event triggered the duplicate check. Both endpoints ran Apache Kafka. Test the startup administration calls on Event Hubs before approving the migration.
 

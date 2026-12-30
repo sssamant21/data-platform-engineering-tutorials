@@ -103,6 +103,8 @@ For an authorized live rehearsal, stop scheduled work, preserve approved evidenc
 
 Have the access owner review the exact temporary binding and any inherited permissions. If testing Kafka ACLs, consider the effect of removing the last applicable ACL on a resource. Verify shared dependencies and investigate unexpected changes. Review residual costs after billing data arrives.
 
+A misspelled grant such as `test-grnat` also returns UNKNOWN. Match the approved inventory to the actual resource identifiers, resolve discrepancies and collect a fresh snapshot before concluding that access was removed.
+
 The script compares short labels for five tracked objects. It cannot detect unrelated resources or verify actual permissions. Presence alone cannot prove shared services are available. Repeat a permitted connectivity check from the dependent workload and compare it with the baseline. A missing shared object triggers escalation. A missing inventory yields UNKNOWN. A successful deletion with a remaining test grant still yields HOLD. Even REVIEW requires a person to examine the evidence.
 
 ## 5. Submit the decision · 10 minutes

@@ -12,8 +12,8 @@ def endpoint_ips(vcpus, existing_brokers=0):
     """Managed Kafka only. Estimate usable endpoint IPs per connected subnet."""
     if type(vcpus) is not int or vcpus < 3:
         raise ValueError("Use at least three whole vCPUs for this exercise")
-    if type(existing_brokers) is not int or existing_brokers < 0:
-        raise ValueError("Use a nonnegative observed broker count")
+    if type(existing_brokers) is not int or (existing_brokers != 0 and existing_brokers < 3):
+        raise ValueError("Use zero for creation or at least three observed brokers")
     return 1 + max(3, (vcpus + 14) // 15, existing_brokers)
 
 

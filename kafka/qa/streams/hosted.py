@@ -80,7 +80,9 @@ def cdc():
     print("Postgres", sql("show server_version;"))
     name = "lab.public.orders"
     admin = AdminClient(cfg)
-    admin.create_topics([NewTopic(name, 1, 1)])[name].result(30)
+    topics = [NewTopic(name, 1, 1), NewTopic("__debezium-heartbeat.lab", 1, 1)]
+    for created in admin.create_topics(topics).values():
+        created.result(30)
     base = "connectors/capture/"
     options = {
         "connector.class": "io.debezium.connector.postgresql.PostgresConnector",
@@ -90,13 +92,14 @@ def cdc():
         "database.password": os.environ["POSTGRES_PASSWORD"],
         "database.dbname": "postgres",
         "topic.prefix": "lab",
-        "table.include.list": "public.orders",
+        "table.include.list": r"public\.orders",
         "slot.name": "orders_cdc",
         "plugin.name": "pgoutput",
         "publication.name": "lab_pub",
         "snapshot.mode": "initial",
         "tombstones.on.delete": "false",
         "heartbeat.interval.ms": "1000",
+        "header.converter": "org.apache.kafka.connect.storage.SimpleHeaderConverter",
         "key.converter": "org.apache.kafka.connect.json.JsonConverter",
         "value.converter": "org.apache.kafka.connect.json.JsonConverter",
         "value.converter.schemas.enable": "false",
@@ -131,6 +134,10 @@ def cdc():
             check(m is not None and not m.error(), "record missing")
             e = json.loads(m.value())
             row = e["after"] or e["before"]
+            source = e["source"]
+            check((source["db"], source["schema"], source["table"]) ==
+                  ("postgres", "public", "orders"), "unexpected source")
+            check(json.loads(m.key()) == {"id": row["id"]}, "wrong event key")
             events.append(
                 (m.offset(), e["op"], row["id"], row["state"] if e["after"] else None)
             )
@@ -138,7 +145,8 @@ def cdc():
 
     seed = read(2)
     check(
-        sorted((op, k, v) for _, op, k, v in seed)
+        [r[0] for r in seed] == [0, 1]
+        and sorted((op, k, v) for _, op, k, v in seed)
         == [("r", 41, "NEW"), ("r", 42, "NEW")],
         seed,
     )
@@ -151,6 +159,8 @@ def cdc():
         row = sql(query).split("|")
         check(
             row[2:6] == ["orders_cdc", "postgres", "pgoutput", active]
+            and (bool(row[6]) == (active == "t"))
+            and row[7] and row[8]
             and row[9] in ("reserved", "extended")
             and row[10] == ""
             and int(row[11]) > 0
@@ -214,9 +224,16 @@ def cdc():
     check(
         fresh == (6, "c", 44, "NEW") and model["apply"](db, fresh) == "applied", fresh
     )
+    expected = [(41, "SHIPPED"), (43, "NEW"), (44, "NEW")]
+    check(sql("SELECT id, state FROM public.orders ORDER BY id")
+          == "41|SHIPPED\n43|NEW\n44|NEW", "unexpected source state")
+    check(model["rows"](db) == expected, "unexpected target state")
+    receipts = db.execute("SELECT * FROM receipts ORDER BY seq").fetchall()
+    check(receipts == rows + [fresh], "receipt mismatch")
+    check(c.get_watermark_offsets(TP(name, 0), timeout=10) == (0, 7), "topic bounds")
     c.commit(offsets=[TP(name, 0, 7)], asynchronous=False)
     check(c.committed([TP(name, 0)], timeout=10)[0].offset == 7, "commit")
-    print("084 rollback, replay, four receipts, correct state, fresh 44 and commit 7")
+    print("084 keys and source verified, rollback, replay, five receipts, source and sink match at commit 7")
     c.close()
 
 

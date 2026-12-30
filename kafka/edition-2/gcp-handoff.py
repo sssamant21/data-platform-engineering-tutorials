@@ -19,6 +19,25 @@ class Sample:
     sink_verified: bool | None = True
 
 
+def upscale(current_cpu, current_gib, brokers, target_cpu, target_gib):
+    """Whole-unit exercise. Screen only the default per-broker decrease guard."""
+    if any(type(x) is not int or x <= 0 for x in
+           (current_cpu, current_gib, brokers, target_cpu, target_gib)):
+        raise ValueError("positive whole inputs required")
+    if (brokers < 3 or brokers * 15 < current_cpu or current_cpu < brokers
+            or not current_cpu <= current_gib <= 8 * current_cpu
+            or not target_cpu <= target_gib <= 8 * target_cpu
+            or target_cpu < current_cpu or target_gib < current_gib
+            or (target_cpu, target_gib) == (current_cpu, current_gib)):
+        raise ValueError("expected a consistent baseline and an upscale")
+    after = max(brokers, (target_cpu + 14) // 15)
+    # Compare per-broker averages without floating-point rounding.
+    held = [name for name, old, new in (("cpu", current_cpu, target_cpu),
+                                       ("memory", current_gib, target_gib))
+            if 10 * new * brokers < 9 * old * after]
+    return after, held
+
+
 def assess(s):
     if type(s.model) is not str or type(s.incident) is not str:
         return "Unassigned | CHECK inventory"

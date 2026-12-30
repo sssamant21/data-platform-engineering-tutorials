@@ -84,7 +84,7 @@ rules.append(Rule("User:red-reader", "Read", "topic", "*"))
 
 Run the copy again. The third check should raise a `RuntimeError` containing `blue.orders`, `red.audit` and `(True, True)`. The extra grant makes the forbidden read possible in the model. Remove that line and rerun the original four checks.
 
-The model evaluates only the supplied Read and Write rules with exact principals and unrestricted hosts. It omits broker protocol details, implied operations, wildcard principals, superusers and authentication. It produces no records and makes no network calls.
+Both checks use the same policy snapshot. The model validates all rules even after a matching deny, so moving an unsupported rule later cannot hide it. The model evaluates only the supplied Read and Write rules with exact principals and unrestricted hosts. It omits broker protocol details, implied operations, wildcard principals, superusers and authentication. It produces no records and makes no network calls.
 
 ### B. Review the managed policy
 

@@ -118,6 +118,8 @@ POST /compatibility/subjects/orders.accepted-value/versions
 
 The worksheet does not call this endpoint. A local pass cannot establish that the candidate passed the deployed registry's policy, schema dialect support or serializer checks.
 
+**Challenge a latest-only test.** Consider a separate subject whose history spans a policy change. The earliest closed schema allowed an optional string coupon. The current closed schema omits that property. A candidate adds an optional integer coupon. Every current payload still fits, but a retained record containing `"coupon": "SAVE5"` fails the candidate reader. This reader test assumes the earlier removal was permitted under the policy then in effect.
+
 ## 5. Plan rollout and rollback · 15 minutes
 
 Use the optional-coupon design. Assume the registry owner has verified the actual subject and policy. If the policy requires forward compatibility, stop and redesign the change before registration. Avoid weakening a shared policy to force the release through.

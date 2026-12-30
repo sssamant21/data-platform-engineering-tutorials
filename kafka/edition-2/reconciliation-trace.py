@@ -4,6 +4,8 @@ from dataclasses import dataclass, replace
 
 @dataclass(frozen=True)
 class Sample:
+    uid: str = "orders-uid-1"
+    topic_id: str = "orders-topic-1"
     target: str = "lab-7/streaming/orders"
     revision: str = "r12"
     desired: int = 12
@@ -18,7 +20,7 @@ class Sample:
 
 def diagnose(s):
     # The caller supplies a normalized snapshot from the exercise.
-    if s.target != "lab-7/streaming/orders":
+    if (s.target, s.uid, s.topic_id) != ("lab-7/streaming/orders", "orders-uid-1", "orders-topic-1"):
         return "CHECK TARGET"
     if type(s.desired) is not int or s.revision != "r12" or s.desired != 12:
         return "CHECK REVISION"

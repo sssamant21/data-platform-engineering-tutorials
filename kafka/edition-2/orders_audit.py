@@ -51,14 +51,22 @@ def reconcile(source, records, db):
     """)
     published = set()
     deliveries = repeats = 0
+    positioned = None
+    next_offset = [0] * 12
     for record in records:
         require(type(record) is dict and set(record) in (
             {"key", "value"}, {"key", "value", "partition", "offset"}),
             "unexpected delivery fields")
-        if "partition" in record:
+        if positioned is None:
+            positioned = "partition" in record
+        require(positioned == ("partition" in record), "mixed position evidence")
+        if positioned:
             require(type(record["partition"]) is int and 0 <= record["partition"] < 12
                     and type(record["offset"]) is int and record["offset"] >= 0,
                     "invalid delivery position")
+            p = record["partition"]
+            require(record["offset"] == next_offset[p], "unexpected delivery offset")
+            next_offset[p] += 1
         e, o, a = fields(record["value"])
         require(record["key"] == o, "wrong Kafka key")
         require(expected.get(e) == (o, a), "unexpected event or changed payload")

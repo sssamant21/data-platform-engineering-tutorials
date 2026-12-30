@@ -29,6 +29,50 @@ class Guards(unittest.TestCase):
                 self.assertEqual(db.execute("SELECT * FROM owner").fetchall(), [("west", 2)])
                 self.assertEqual(db.execute("SELECT * FROM events").fetchall(), [("baseline", "ok", 1)])
 
+    def test_transitions(self):
+        transition = CASES["transition"]
+        with closing(sqlite3.connect(":memory:")) as db:
+            db.executescript("CREATE TABLE owner(site TEXT, epoch INTEGER);"
+                             "INSERT INTO owner VALUES('east',1);")
+            def state():
+                return db.execute("SELECT * FROM owner").fetchall()
+            for old, epoch, new, result in (
+                    ("east", 1, "paused", 2), ("paused", 2, "west", 2),
+                    ("west", 2, "paused", 3), ("paused", 3, "east", 3)):
+                for wrong in {"paused", "east", "west", "unknown"} - {new}:
+                    self.assertRaises(ValueError, transition, db, old, epoch, wrong)
+                self.assertRaises(ValueError, transition, db, old, True, new)
+                self.assertEqual(state(), [(old, epoch)])
+                transition(db, old, epoch, new)
+                self.assertRaises(ValueError, transition, db, old, epoch, new)
+                self.assertEqual(state(), [(new, result)])
+
+    def test_complete_copy(self):
+        verify = CASES["verify_copy"]
+        rows = [("a", "paid"), ("b", "sent")]
+        def message(i, key, value):
+            m = Mock()
+            m.offset.return_value = i
+            m.key.return_value = key.encode()
+            m.value.return_value = value.encode()
+            return m
+        good = [message(i, *row) for i, row in enumerate(rows)]
+        c = Mock()
+        for bounds, records in [
+                ([(0, 2), (0, 2)], good),
+                ([(0, 3)], good), ([(1, 2)], good), ([(0, 1)], good),
+                ([(0, 2), (0, 3)], good), ([(0, 2), (1, 2)], good),
+                ([(0, 2)], good[::-1]),
+                ([(0, 2)], [good[0], message(2, *rows[1])]),
+                ([(0, 2)], [good[0], message(1, "b", "changed")]),
+                ([(0, 2)], [good[0], message(1, "wrong", "sent")])]:
+            c.get_watermark_offsets.side_effect = bounds
+            with patch.dict(verify.__globals__, take=Mock(return_value=records)):
+                if bounds == [(0, 2), (0, 2)]:
+                    verify(c, "copy", rows)
+                else:
+                    self.assertRaises(ValueError, verify, c, "copy", rows)
+
     def test_cleanup(self):
         game = CASES["game"]
         for event in ("on_revoke", "on_lost", None):

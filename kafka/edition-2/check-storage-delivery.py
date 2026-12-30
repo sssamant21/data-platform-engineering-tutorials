@@ -77,7 +77,33 @@ def checkpoint_cases():
             with contextlib.redirect_stdout(io.StringIO()) as output:
                 assert worker(db, -1, conflict) == 2
             assert output.getvalue().startswith("HOLD |") and before == db.total_changes
-    print("030 eight inconsistent checkpoints refused before any write")
+    # Enumerate every subset of the manifest at each next position. A crash can
+    # leave exactly the current posting ahead of progress, including a duplicate.
+    manifest = [("pay-A", 1200), ("pay-B", 2500), ("pay-C", 800)]
+    valid = {40: {0, 1}, 41: {1, 3}, 42: {3}, 43: {3, 7}, 44: {7}}
+    for start, mask in itertools.product(valid, range(10)):
+        rows = [row for i, row in enumerate(manifest) if mask & (1 << i)]
+        if mask == 8:
+            rows = manifest + [("unknown", 10)]
+        if mask == 9:
+            rows = [("pay-A", 1500)]
+        with contextlib.closing(sqlite3.connect(":memory:")) as db:
+            db.executescript("""
+                CREATE TABLE ledger(id TEXT PRIMARY KEY, cents INTEGER NOT NULL);
+                CREATE TABLE checkpoint(next_offset INTEGER NOT NULL);
+            """)
+            db.executemany("INSERT INTO ledger VALUES (?, ?)", rows)
+            db.execute("INSERT INTO checkpoint VALUES (?)", (start,))
+            db.commit()
+            before = db.total_changes
+            with contextlib.redirect_stdout(io.StringIO()):
+                status = worker(db, -1, False)
+            if mask in valid[start]:
+                assert status == 0 and db.execute("SELECT next_offset FROM checkpoint").fetchall() == [(44,)]
+                assert db.execute("SELECT * FROM ledger ORDER BY id").fetchall() == manifest
+            else:
+                assert status == 2 and before == db.total_changes, (start, mask)
+    print("030 eight checkpoint refusals and 50 ledger recovery cases passed")
 
 
 def boundaries():
@@ -87,7 +113,11 @@ def boundaries():
         (ws[21]["seek"], (167.5,)), (ws[21]["replay"], (167, 99)),
         (ws[22]["replay"], ([(1, "a", None), (1, "a", "old")],)),
         (ws[23]["classify"], (-1,)), (ws[24]["audit"], (0, 10, 11, 10)),
-        (ws[25]["ready"], ([], 5, 0)),
+        (ws[25]["ready"], ([], 5, 0)), (ws[25]["ready"], ([], 5, 1.5)),
+        (ws[25]["ready"], ([(1, True, "x")], 5, 1)),
+        (ws[25]["ready"], ([(1.5, 1, "x")], 5, 1)),
+        (ws[25]["ready"], ([], False, 1)),
+        (ws[28]["handoff"], ([40, 40.0], "confirmed")),
         (ws[26]["policy"], ("off", "all", 2147483648, 2)),
         (ws[27]["trial"], (True, 40)), (ws[27]["trial"], (2, 42.0)),
         (ws[28]["handoff"], ([43], "lost")),

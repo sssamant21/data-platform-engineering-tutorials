@@ -65,6 +65,12 @@ def maintenance():
     m = script("replica-budget")
     assert m["movement"](m["MOVES"], m["ZONES"]) == 200
     invalid(m["movement"], [(120, (10, 11, 12), (10, 15, 12))], m["ZONES"])
+    p0, p2 = m["MOVES"]
+    assert m["movement"](iter((p2, p0)), m["ZONES"]) == 200
+    for plan in ([], [p0], [p2, p2], [p0, p2, p0], [(80, *p0[1:]), p2],
+                 [(120, (10.0, 11, 12), p0[2]), p2], [(120, p0[1], (15.0, 11, 12)), p2],
+                 [(120, p0[1], (10, 15, 12)), p2]):
+        invalid(m["movement"], plan, m["ZONES"])
     for rate, free, window in product([16, 64, 80, 120], range(300, 321), [3199, 3200, 3600]):
         result = m["estimate"](200, rate, 16, free, 60, window)
         if rate == 16:
@@ -112,6 +118,20 @@ def identity():
     for pair in ([wildcard, deny], [deny, wildcard]):
         assert not allow(pair, reader, "Read", "topic", "blue.orders")
     invalid(allow, [rule("User:*", "Read", "topic", "*")], reader, "Read", "topic", "blue.orders")
+    for principal, topic, group in product(
+            ("User:red-reader", "User:blue-reader", "User:red-writer", "User:blue-writer"),
+            ("red.orders", "blue.orders", "red.payroll", "redwood.orders"),
+            ("red.audit", "blue.audit", "red.other", "redwood.audit")):
+        tenant = principal.split(":")[1].split("-")[0]
+        expect = (principal.endswith("-reader") and topic == tenant + ".orders",
+                  principal.endswith("-reader") and group == tenant + ".audit")
+        assert a["consume"](iter(rules), principal, topic, group) == expect
+        if group == "red.audit":
+            assert allow(rules, principal, "Write", "topic", topic) == (
+                principal.endswith("-writer") and topic == tenant + ".orders")
+    unsupported = rule("User:*", "Read", "topic", "*")
+    for pair in ([deny, unsupported], [unsupported, deny]):
+        invalid(allow, pair, reader, "Read", "topic", "blue.orders")
     review = script("evidence-review")["review"]
     copies = rows("copy-register.csv")
     invalid(review, copies + copies[:1])
@@ -141,6 +161,10 @@ def identity():
 
 def performance():
     w = script("workload-profile")
+    assert output("workload-profile").endswith("Phase decision: HOLD | failed latency limits: burst\n")
+    for bad_count in (True, 1.0, 0, -1):
+        invalid(w["score"], [(1, 1, 1)], bad_count)
+    assert w["score"](iter([(50, 200, 1)]), 1) == (50, 200, "PASS")
     rng = random.Random(49)
     for _ in range(500):
         sample = sorted(rng.randrange(300) for _ in range(rng.randint(1, 500)))
@@ -148,6 +172,11 @@ def performance():
     for ack, end, status in [(50, 200, "PASS"), (51, 200, "HOLD"), (50, 201, "HOLD")]:
         assert w["score"]([(ack, end, 1)], 1)[2] == status
     assert w["payload_bytes"](6000000, w["SIZES"]) == 13200000 * 1024
+    for n in range(100, 10001, 100):
+        expanded = [size for size, pct in w["SIZES"] for _ in range(n * pct // 100)]
+        assert len(expanded) == n and sum(expanded) == w["payload_bytes"](n, w["SIZES"])
+    for n, mix in [(0, w["SIZES"]), (1, w["SIZES"]), (100, [(1024, 99)])]:
+        invalid(w["payload_bytes"], n, mix)
     b = script("batch-compression")
     for structured in (True, False):
         parts = b["corpus"](structured)

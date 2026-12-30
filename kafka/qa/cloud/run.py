@@ -1,6 +1,6 @@
 """Disposable Kafka clusters only. No cloud credentials or external endpoints."""
 
-import hashlib, json, runpy, socket, sqlite3, sys, tarfile, tempfile
+import hashlib, json, runpy, socket, sqlite3, tarfile, tempfile
 from contextlib import closing
 from pathlib import Path
 from confluent_kafka import TopicPartition as TP
@@ -25,17 +25,19 @@ def paths(lab):
     layout = [ids[i:] + ids[:i] for i in [0, 1, 2] * 4]
     topic(lab, w, "routes", 12, layout)
 
-    def meta():
-        return admin.list_topics(timeout=6).topics["routes"].partitions
+    def snapshot(expected):
+        # A successful create response can precede metadata propagation.
+        routes = admin.list_topics(timeout=6).topics.get("routes")
+        if routes is None or routes.error or set(routes.partitions) != set(range(12)):
+            return None
+        rows = routes.partitions
+        if any(row.error or set(row.isrs) != expected or row.leader not in expected
+               for row in rows.values()):
+            return None
+        return rows
 
-    def full():
-        rows = meta()
-        return len(rows) == 12 and all(
-            len(row.isrs) == 3 and row.leader >= 0 for row in rows.values()
-        )
-
-    wait(full)
-    leaders = {i: p.leader - 10 for i, p in meta().items()}
+    initial = wait(lambda: snapshot(set(ids)))
+    leaders = {i: p.leader - 10 for i, p in initial.items()}
     m = lesson("gke-paths")
     with socket.socket() as blocked:
         blocked.bind(("127.0.0.1", 0))
@@ -64,12 +66,10 @@ def paths(lab):
     aws = lesson("aws-review")
     gcp = lesson("gcp-handoff")
     lab.stop("west11")
-    wait(
-        lambda: all(len(p.isrs) == 2 and p.leader in (10, 12) for p in meta().values())
-    )
+    degraded = wait(lambda: snapshot({10, 12}))
 
-    def decision(ok):
-        isr = frozenset(i - 10 for i in meta()[4].isrs)
+    def decision(rows, ok):
+        isr = frozenset(i - 10 for i in rows[4].isrs)
         holds = aws["review"](aws["Review"]("ok", 850, 850, 45, 780, True, isr))[-1]
         check(holds == ([] if ok else ["replicas"]), holds)
         for model in ["managed", "strimzi"]:
@@ -79,13 +79,13 @@ def paths(lab):
             check(state.endswith("UNKNOWN" if ok else "HOLD"), state)
             print("102/109 measured ISR", sorted(isr), "AWS holds", holds, model, state)
 
-    decision(False)
+    decision(degraded, False)
     p = producer(lab, w)
     for i in range(12):
         check(submit(p, "routes", i, str(i)) == 0, i)
     lab.start("west11")
-    wait(full)
-    decision(True)
+    restored = wait(lambda: snapshot(set(ids)))
+    decision(restored, True)
     for zone in "ABC":
         with closing(reader(lab, w, "probe-" + zone)) as c:
             c.subscribe(
@@ -164,10 +164,12 @@ def migrate(lab):
             con.execute(
                 "create table if not exists effects(id text primary key,k text,state text)"
             )
-            con.executemany(
-                "insert or ignore into effects values(?,?,?)",
-                [(e.event_id, e.order, e.state) for e in events],
-            )
+            for e in events:
+                old = con.execute("select k,state from effects where id=?", (e.event_id,)).fetchone()
+                if old is None:
+                    con.execute("insert into effects values(?,?,?)", (e.event_id, e.order, e.state))
+                elif old != (e.order, e.state):
+                    raise ValueError("conflicting effect")
             rows = tuple(
                 a["Event"](*r)
                 for r in con.execute("select * from effects order by rowid")
@@ -175,6 +177,14 @@ def migrate(lab):
             return rows, con.total_changes
 
     prior, _ = apply(a["Drill"]().applied)
+    try:
+        apply([a["B5"], a["Event"]("B4", "B", "wrong")])
+    except ValueError as error:
+        check(str(error) == "conflicting effect", error)
+    else:
+        raise AssertionError("conflict accepted")
+    check(apply([]) == (prior, 0), "partial effect escaped rollback")
+    print("108 conflicting B4 rolled back the preceding B5 insert")
     source = tail("east", 1)
     result = a["simulate"](
         a["Drill"](captured=captured, applied=prior, source_prior=source)
@@ -195,7 +205,7 @@ def migrate(lab):
     print("108", result, "SQLite retry inserted zero additional effects")
 
 
-def main(archive):
+def main(archive, phase="all"):
     with archive.open("rb") as f:
         check(
             hashlib.file_digest(f, "sha512").hexdigest()
@@ -210,8 +220,11 @@ def main(archive):
         try:
             lab.cluster("east", [1], [1])
             lab.cluster("west", [10, 11, 12], [10, 11, 12], {10: "A", 11: "B", 12: "C"})
-            paths(lab)
-            migrate(lab)
+            if phase in ("all", "migration"):
+                paths(lab)
+                migrate(lab)
+            if phase == "migration":
+                return
             lab.worker("worker1", 15000)
             for phase in ("seed", "mirror", "translated"):
                 cases[phase](lab, runtime["COURSE"], check, wait)
@@ -232,4 +245,9 @@ def main(archive):
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]).resolve())
+    import argparse
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("archive", type=Path)
+    parser.add_argument("--phase", choices=("all", "migration", "replication"), default="all")
+    args = parser.parse_args()
+    main(args.archive.resolve(), args.phase)

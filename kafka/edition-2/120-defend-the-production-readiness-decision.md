@@ -65,6 +65,8 @@ Can a replay reader processing 5,000 events/s meet the deadline? The rebuild alo
 
 **Work the full hour.** Assume one 900-second peak and 2,700 seconds at 100 live events/s. With constant shared capacity and live traffic served first, the replay could process 4,600 × 900 + 4,900 × 2,700 = 17,370,000 events. That leaves 180,000 unfinished at the deadline, even before retries. At least 5,050 shared events/s are needed on average for these two groups if all 3,600 seconds are available. At 5,000 shared reads/s with live traffic back at 100/s, clearing the remaining 180,000 would take at least another 37 whole seconds. A review at 5,050/s leaves no time for reconciliation inside the hour if reads consume that full budget. Allow additional capacity for startup, reconciliation and variability. Time a real isolated rebuild and reconcile its contents.
 
+**Reserve five minutes for reconciliation.** Suppose the full 900-second peak falls within the first 3,300 seconds. Live orders consume 900 × 400 + 2,400 × 100 = 600,000 reads in that interval. The shared floor becomes (17,550,000 + 600,000) ÷ 3,300 = **5,500 reads/s**. Live orders continue during the last 300 seconds. Measure the cost of comparing the frozen cohort while serving them. If the comparison needs the same constrained reader, include that work in the budget.
+
 ### Recovery and access
 
 If traffic resumes after 720 seconds but verification ends after 930 seconds, the 900-second objective is missed by 30 seconds. If partition 7 has no completeness evidence, withhold the recovery point claim. Explain who can stop promotion if the original writer still accepts orders.

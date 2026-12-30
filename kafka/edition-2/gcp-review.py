@@ -11,7 +11,8 @@ SHARED = {"shared-vpc", "shared-subnet"}
 
 def at_risk(snapshot, lost):
     """One replica per zone. Assume no further ISR changes during the loss."""
-    if lost not in ZONES or set(snapshot) != set(HEALTHY):
+    if (lost not in ZONES or not isinstance(snapshot, dict)
+            or any(type(p) is not int for p in snapshot) or set(snapshot) != set(HEALTHY)):
         raise ValueError("check zone or partition inventory")
     if any(not isinstance(s, frozenset) or not s <= ZONES for s in snapshot.values()):
         raise ValueError("check ISR evidence")
@@ -20,7 +21,8 @@ def at_risk(snapshot, lost):
 
 def cleanup(after, complete, operation):
     """Assume a scoped, fresh inventory of the five tracked resources."""
-    if complete is not True or after is None:
+    if (complete is not True or not isinstance(after, (set, frozenset))
+            or not after <= SHARED | TEMP):
         return "UNKNOWN inventory"
     if SHARED - after:
         return "ESCALATE shared resource missing"

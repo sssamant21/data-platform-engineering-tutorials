@@ -2,7 +2,7 @@
 
 ## Reproduction
 
-Use a trusted checkout on disposable Linux with Bash, OpenSSL 3, JDK 21, Python 3.12 and enough memory for seven server JVMs plus clients. The first command is in curriculum CI. The live runner verifies the binary archive against the foundations SHA-512. It accepts no target cluster and runs commands from these lessons.
+Use a trusted checkout on disposable Linux with Bash, OpenSSL 3, JDK 21, Python 3.12 and enough memory for seven server JVMs plus clients. The first command is in curriculum CI. The live benchmark needs java on PATH with the JDK 21 compiler module available. It compiles Benchmark.java into a temporary directory before launching the measured JVM. The live runner verifies the binary archive against the foundations SHA-512. It accepts no target cluster and runs commands from these lessons.
 
 ```bash
 python3 -I kafka/edition-2/check-maintenance-performance.py
@@ -26,7 +26,7 @@ The self-managed lab uses one controller and six brokers on loopback. The intern
 | 045 | Fresh SCRAM clients authenticated over TLS. The retired credential failed with explicit authentication errors on two endpoints. | OAuth renewal and outages remain worksheet scenarios. |
 | 046 | The six literal ACLs came from the lesson matrix. Ran both ACL listing commands, two allowed writes, two allowed reads and both directions of writer, reader-topic and reader-group denials. | A client authorization error cannot identify the rejecting protocol stage by itself. |
 | 047 | Manually copied a synthetic record and its ordered headers to an independent DLQ. Advancing source log start to the end left both same-name headers readable in the DLQ. | No Connect worker, physical erasure, log purge or backup expiry verification. |
-| 048 | Read E01–E12 in order with v1 owning the first two. Revoked its ACL and tested the original client before credential deletion. A fresh v2 write succeeded and Blue writes were denied before and after retirement. | Direct Admin API, accelerated sends. No User Operator, session inventory or production handoff SLA claim. |
+| 048 | Read E01–E12 in order with v1 owning the first two. Revoked its ACL and tested the original client before credential deletion. The follow-up matched the new Red write at the acknowledged offset 14, checked the end at 15 and confirmed Blue denial. Earlier logs cover the acknowledgement only. | Direct Admin API, accelerated sends. No User Operator, session inventory or production handoff SLA claim. |
 
 For 043 the [isolated workflow](https://github.com/sssamant21/data-platform-engineering-tutorials/blob/5f4035fb8ca09915f71c97c527661c4d41eef469/.github/workflows/listener.yml) runs listener.sh from the course directory on a fresh hosted runner. Check for both the negative and positive controls in the log. A LIMIT line leaves enforcement unverified. The cluster was deleted after the test.
 

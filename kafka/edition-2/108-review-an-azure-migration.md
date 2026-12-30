@@ -102,6 +102,8 @@ The script also checks all six export orders against eight subsets of prior sink
 
 **Fallback handoff.** Fence both production write paths and pause competing sink workers. Preserve the final target ledger. Verify source readiness and restore missing history through an authorized recovery path. Read it back before resuming one consumer path from a verified boundary. Reconcile durable effects, transfer write authority back to Kafka and verify new orders. Keep the target fenced until the incident lead closes the recovery review.
 
+**Distinguish retries from conflicts.** A second B4 with the same order and state is a retry. A second B4 with changed state is a conflict. In the SQLite rehearsal, the transaction inserts B5 and then encounters a conflicting B4. It must roll back B5 as well. Recheck durable effects against the independent ledger before retrying the interval.
+
 ## 5. Defend the decision · 10 minutes
 
 ### Worked review

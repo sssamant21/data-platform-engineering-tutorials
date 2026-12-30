@@ -9,10 +9,13 @@ The curriculum workflow runs the two Python checks without Promtool. For full lo
 ```bash
 python3 -I kafka/edition-2/check-capacity-observability.py --promtool
 python3 -I kafka/qa/observability/incident.py
+python3 -I kafka/qa/observability/alert_transitions.py
 python3 -m pip install confluent-kafka==2.12.2 opentelemetry-sdk==1.37.0 opentelemetry-exporter-otlp-proto-http==1.37.0 playwright
 python3 -m playwright install chromium
 python3 -u kafka/qa/observability/run.py kafka_2.13-4.1.2.tgz jmx_prometheus_javaagent-1.0.1.jar grafana-v11.6.0
 ```
+
+The standalone alert test uses one-second scrapes and rule evaluations in a temporary directory. It checks for exactly one firing alert after each change to the synthetic counters or timestamp. It does not send notifications.
 
 Alternatively, set CHROMIUM to an installed headless Chromium executable. The measured run used Chromium 133 with an explicit en-US locale. Verify all 12 panel titles and first-row values in the rendered page. An imported dashboard alone is insufficient evidence of successful rendering.
 

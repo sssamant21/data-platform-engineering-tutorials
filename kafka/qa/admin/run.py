@@ -201,11 +201,16 @@ def main(root, archives, phases):
         with tarfile.open(archive) as tar:
             tar.extractall(root, filter="data")
         homes[version] = root / f"kafka_2.13-{version}"
+    source_ids = None
     for name in phases:
         lab = Lab(root / name, homes)
         try:
             lab.boot()
-            runpy.run_path(str(HERE / "checks.py"))[name](lab, COURSE, check, wait)
+            phase = runpy.run_path(str(HERE / "checks.py"))[name]
+            if name == "restore":
+                phase(lab, COURSE, check, wait, source_ids)
+            else:
+                source_ids = phase(lab, COURSE, check, wait)
         finally:
             lab.close()
 

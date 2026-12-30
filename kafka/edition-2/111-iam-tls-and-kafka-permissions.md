@@ -107,6 +107,8 @@ PASS 13 scenarios and 81 evidence combinations
 - **I** includes both a grant and an applicable denial. **J** gives the reader effective write access.
 - **K–L** lack a confirmed negative or positive operation result. **M** identifies an uncovered topic.
 
+For this worksheet, expand broad grants and implied permissions first, then supply only the exact operation names `Describe`, `Read` and `Write` relevant to the checks. A raw `All` grant or a misspelled `WRITE` now yields UNKNOWN. Otherwise an unrecognized write grant could look like a denial.
+
 The 81 combinations vary topic coverage, group coverage, successful read evidence and confirmed write denial. Each input has three states. The exercise reports the first discrepancy and expects normalized inputs. It cannot discover actual IAM bindings, resolve raw Kafka ACL patterns, or perform live authentication.
 
 **Challenge.** In a scratch copy change case F from `group=Rules(True)` to `group=GROUP`. The old assertion should fail. Update F's expected value to `PASS sample` and rerun. Compare with I, where a denial still applies. Explain why adding an allowance alone would leave I blocked.

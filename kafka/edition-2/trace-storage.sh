@@ -29,7 +29,7 @@ pvc_identity() {
   k "pvc/$claim" | jq -ce --arg name "$claim" '
     if .kind!="PersistentVolumeClaim" or .metadata.namespace!="kafka-lab" or .metadata.name!=$name or
        .metadata.deletionTimestamp or .status.phase!="Bound" or
-       ([.metadata.uid,.spec.volumeName] | all(.[]; type=="string" and test("\\S")) | not)
+       ([.metadata.uid,.spec.volumeName,.spec.storageClassName,.status.capacity.storage] | all(.[]; type=="string" and test("\\S")) | not)
     then error("Verify PVC identity and binding")
     else {claim:.metadata.name,uid:.metadata.uid,pv:.spec.volumeName,
           storageClass:.spec.storageClassName,capacity:.status.capacity.storage} end'
@@ -41,6 +41,7 @@ volume_identity() {
     if .kind!="PersistentVolume" or .metadata.name!=$pvc.pv or .metadata.deletionTimestamp or
        (.metadata.uid|type!="string" or (test("\\S")|not)) or
        (.spec.persistentVolumeReclaimPolicy|IN("Retain","Delete","Recycle")|not) or
+       .spec.storageClassName!=$pvc.storageClass or
        .status.phase!="Bound" or .spec.claimRef.namespace!="kafka-lab" or
        .spec.claimRef.name!=$pvc.claim or .spec.claimRef.uid!=$pvc.uid
     then error("PV does not confirm this claim or its policy")

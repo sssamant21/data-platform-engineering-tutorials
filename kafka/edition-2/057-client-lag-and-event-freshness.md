@@ -99,7 +99,7 @@ The gap between 104 and 101 spans three offsets, but only one event in that inte
 
 ### C. Challenge the conclusion
 
-1. In a disposable copy of the CSV, set E02’s completion to 118. Partition 0 now has zero pending events. Its first unfinished boundary becomes 104. E02 still took 98 seconds, so the historical 60-second target was missed.
+1. Use unsigned ASCII digits for numeric fields and leave missing completion times empty. In a disposable copy of the CSV, set E02’s completion to 118. Partition 0 now has zero pending events. Its first unfinished boundary becomes 104. E02 still took 98 seconds, so the historical 60-second target was missed.
 2. Restore the original data, then remove E02’s row entirely. The reviewer should reject the incomplete ledger. An omitted event must not make the incident appear resolved.
 3. Restore the supplied CSV. List the evidence needed to distinguish a stalled retry, an unobserved successful write and a genuinely lost event.
 

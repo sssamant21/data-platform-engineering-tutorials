@@ -14,6 +14,7 @@ class Requirements:
     staffed: bool = False
     # Evidence from a hypothetical Event Hubs client compatibility test.
     client_test: str = "pending"
+    existing_partitions: int | None = None  # None means a new Standard event hub
 
 
 def review(r):
@@ -26,6 +27,11 @@ def review(r):
         hubs = "EXCLUDE control"
     elif r.partitions > MAX_PARTITIONS or r.hours > MAX_HOURS:
         hubs = "EXCLUDE limits"
+    elif r.existing_partitions is not None and (
+            type(r.existing_partitions) is not int or not 1 <= r.existing_partitions <= MAX_PARTITIONS):
+        hubs = "UNKNOWN"
+    elif r.existing_partitions is not None and r.existing_partitions != r.partitions:
+        hubs = "HOLD fixed partitions"
     elif r.client_test == "fail":
         hubs = "HOLD compatibility"
     elif r.client_test == "pending":

@@ -115,6 +115,8 @@ Validate the change before touching the destination. In this journal, sequence a
 
 The sequence is unique only in this disposable journal. For a real system, select a stable identity that survives retries and distinguishes different sources and changes. A database receipt protects only work covered by its transaction. Separate billing, messaging and fulfillment operations need their own verification.
 
+**Keep receipt identities stable.** The single-partition test uses offsets 2 through 6 as receipt IDs for five changes. Two snapshot rows initialize the target separately. In a multi-partition sink, scope positions to the source cluster, topic incarnation and partition. Preserve a stable upstream event ID when replay crosses topics because republishing can assign new positions.
+
 ## 5. Submit the recovery handoff · 15 minutes
 
 Prepare a short timeline, a comparison of the six scenarios and a recommendation to the incident commander. State which facts came from the simulated briefing and which results you measured in SQLite.

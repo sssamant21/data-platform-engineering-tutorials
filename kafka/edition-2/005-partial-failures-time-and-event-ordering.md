@@ -117,6 +117,10 @@ def reconstruct(records):
     for partition, offset, order, event_id, version, state in records:
         if type(version) is not int or version < 1:
             raise ValueError("invalid version")
+        if any(type(x) is not int or x < 0 for x in (partition, offset)):
+            raise ValueError("invalid record location")
+        if any(not isinstance(x, str) or not x.strip() for x in (order, event_id, state)):
+            raise ValueError("invalid event identity or state")
         fact = (order, version, state)
         if event_id in seen:
             if seen[event_id] != fact:
@@ -169,7 +173,7 @@ Repeated copies: 1
 9 checks passed
 ```
 
-Versions must be positive whole numbers. Python treats `True` as equal to 1, so the exercise checks the type before comparing versions. The model assumes valid types for other fields and counts repeated observations. It does not distinguish a reread from two stored copies. Compare their partition and offset pairs within the same unchanged topic instance. If truncation is possible, also compare leader epochs and payloads as in Chapter 002. It detects gaps through the highest version it receives. If the final update never arrives, earlier versions can appear complete. Compare with the source’s latest version to detect that case. A live processor also needs durable progress, bounded waiting for gaps and a recovery plan for late records.
+Versions must be positive whole numbers. Python treats `True` as equal to 1, so the exercise checks the type before comparing versions. Partition and offset must be nonnegative integers. Order, event ID and state must be nonblank strings. The model counts repeated observations. It does not distinguish a reread from two stored copies. Compare their partition and offset pairs within the same unchanged topic instance. If truncation is possible, also compare leader epochs and payloads as in Chapter 002. It detects gaps through the highest version it receives. If the final update never arrives, earlier versions can appear complete. Compare with the source’s latest version to detect that case. A live processor also needs durable progress, bounded waiting for gaps and a recovery plan for late records.
 
 ## 5. Investigate without repeating the payment · 5 minutes
 

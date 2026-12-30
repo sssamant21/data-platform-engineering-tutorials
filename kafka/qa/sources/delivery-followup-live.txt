@@ -1,0 +1,62 @@
+Initial run (interrupted after calibration)
+Five brokers registered
+041 unassigned broker 15 added, P0 and P2 moved, six assignments and full ISR verified
+042 broker 10 stopped, ISR 3 to 2 to 3, both writes acknowledged, ten records reconciled
+044 listener certificate accepted for loopback IP, mismatched hostname rejected
+045 SCRAM-SHA-512 over TLS, four application principals
+046 two ACL listings, six exact grants, four positive checks and six explicit denials
+048 E01-E12 reconciled, former client denied, fresh v1 rejected twice, fresh v2 red only
+047 source start=end=1, separate DLQ copy retained both repeated headers
+random input SHA256 885581b4ba074ace903656c1806834a7038edec61c738502b1245045f69e83a3
+orders input SHA256 80d60eb2492add9002d4a013b2077849ca29bfc635e84ef4b7394015473f4353
+profile records=6600 reconciled outgoing-byte-total=15255043 retries=0
+[600,3600) p99 ms delay=208.27 ack=2797.46 receipt=2800.18
+INVALID generator delay
+[3600,5400) p99 ms delay=43.78 ack=2711.09 receipt=2737.97
+INVALID generator delay
+[5400,6600) p99 ms delay=11.61 ack=2594.30 receipt=2601.73
+INVALID generator delay
+calibration records=6600 reconciled outgoing-byte-total=15756553 retries=81
+[600,3600) p99 ms delay=77.92 ack=842.09 receipt=862.02
+INVALID generator delay
+[3600,5400) p99 ms delay=80.31 ack=9819.02 receipt=9817.16
+INVALID generator delay
+[5400,6600) p99 ms delay=99.99 ack=9079.09 receipt=9098.09
+INVALID generator delay
+Java source launcher failed before reporting the baseline.
+
+Fresh access scenario with updated receipt check
+Five brokers registered
+044 listener certificate accepted for loopback IP, mismatched hostname rejected
+045 SCRAM-SHA-512 over TLS, four application principals
+046 two ACL listings, six exact grants, four positive checks and six explicit denials
+048 E01-E12 reconciled, former client denied, fresh v1 rejected twice
+048 fresh v2 Red acknowledged and received at P0 offset 14, end 15, Blue denied
+
+Fresh six-broker benchmark after separate compilation
+Five brokers registered
+random input SHA256 885581b4ba074ace903656c1806834a7038edec61c738502b1245045f69e83a3
+orders input SHA256 80d60eb2492add9002d4a013b2077849ca29bfc635e84ef4b7394015473f4353
+profile records=6600 reconciled outgoing-byte-total=15255469 retries=0
+[600,3600) p99 ms delay=156.54 ack=9292.29 receipt=9365.53
+INVALID generator delay
+[3600,5400) p99 ms delay=214.85 ack=12710.29 receipt=12850.61
+INVALID generator delay
+[5400,6600) p99 ms delay=119.80 ack=13733.01 receipt=13755.17
+INVALID generator delay
+calibration records=6600 reconciled outgoing-byte-total=15621150 retries=0
+[600,3600) p99 ms delay=48.90 ack=724.04 receipt=757.94
+INVALID generator delay
+[3600,5400) p99 ms delay=79.01 ack=870.36 receipt=915.86
+INVALID generator delay
+[5400,6600) p99 ms delay=19.86 ack=435.83 receipt=469.92
+INVALID generator delay
+baseline records=1200 reconciled outgoing-byte-total=2774294 retries=0
+[0,1200) p99 ms delay=46.61 ack=1327.61 receipt=1340.92
+INVALID generator delay
+compressed records=1200 reconciled outgoing-byte-total=69400 retries=0
+[0,1200) p99 ms delay=26.78 ack=683.35 receipt=707.00
+INVALID generator delay
+rollback records=1200 reconciled outgoing-byte-total=2774330 retries=0
+[0,1200) p99 ms delay=71.34 ack=882.82 receipt=908.92
+INVALID generator delay

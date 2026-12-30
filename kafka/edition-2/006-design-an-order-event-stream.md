@@ -117,7 +117,7 @@ An order number confirms a saved order under this checkout contract. It says not
 
 Look up `r9`. Since the ledger already confirms `c7`, save that result durably under `r9` without issuing another capture. Make repeated handling return the saved result. With the stated sequential processing and successful durable save, commit **78** explicitly as the next position for request partition 1. A poll may have returned later requests too. Committing the entire batch now could skip them. If the worker crashes again before committing, the durable mapping lets it recognize the completed operation.
 
-If the provider cannot confirm the outcome and its protection window has expired, pause the affected work and escalate for reconciliation. Preserve the request and attempt evidence. Avoid a new request ID or a blind retry. Kafka offset commits alone cannot make an external payment and a local write atomic.
+Keep the request parameters with the saved result. If the same request ID arrives with a different order or amount, stop and investigate the conflict before reusing a result or calling the provider. If the provider cannot confirm the outcome and its protection window has expired, pause the affected work and escalate for reconciliation. Preserve the request and attempt evidence. Avoid a new request ID or a blind retry. Kafka offset commits alone cannot make an external payment and a local write atomic.
 
 A Refunded row using `e2` conflicts with the existing fact. Preserve both observations and check the source. A genuine refund needs its own event ID and a later order version.
 

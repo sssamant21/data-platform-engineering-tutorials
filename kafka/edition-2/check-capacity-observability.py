@@ -104,6 +104,19 @@ def capacity():
         assert (not issues) == (ack <= 50 and receipt <= 200 and drain <= 120 and isr >= 2 and gross >= 314)
 
 
+def reconcile_trace(events, trace):
+    # The two published exercises share one unchanged snapshot.
+    load(57, "audit")(events)
+    age, _ = load(58, "review")(trace)
+    ledger = {(int(e["partition"]), int(e["offset"])): e for e in events}
+    for line in trace:
+        stage = json.loads(line)
+        row = ledger.get((stage["partition"], stage["offset"]))
+        if (not row or row["event_id"] != stage["event"] or row["completed_s"]
+                or 120 - int(row["created_s"]) != age):
+            raise ValueError("Trace differs from the pending event in Chapter 057")
+
+
 def evidence():
     audit = load(55, "audit")
     data = rows("scrape-slots")
@@ -121,6 +134,14 @@ def evidence():
             assert first == (int(pending[0]["offset"]) if pending else (104, 204)[p])
     reject(check, events[:1] + events[2:])
     trace = read("order-trace.jsonl").splitlines()
+    for field, value in zip(("partition", "offset", "created_s", "completed_s"),
+                            ("+0", "1_01", "２０", "2_3")):
+        reject(check, [events[0], dict(events[1], **{field: value}), *events[2:]])
+    reconcile_trace(events[::-1], trace)
+    for change in (dict(event_id="E99"), dict(created_s="19"), dict(completed_s="118")):
+        reject(reconcile_trace, [events[0], dict(events[1], **change), *events[2:]], trace)
+    reject(reconcile_trace, [events[0], dict(events[1], event_id="E03"),
+                             dict(events[2], event_id="E02"), *events[3:]], trace)
     review = load(58, "review")
     for order in permutations(trace):
         assert review(order) == (100, 91)

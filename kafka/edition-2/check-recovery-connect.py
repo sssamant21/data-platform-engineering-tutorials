@@ -1,5 +1,9 @@
 """Offline regression for trusted Chapters 071–080. Python 3.11+ and Bash."""
+import csv
+import json
 import re
+import sqlite3
+from contextlib import closing
 import runpy
 import subprocess
 import sys
@@ -70,6 +74,15 @@ class Review(unittest.TestCase):
     def test_closure(self):
         m = runpy.run_path(str(path(71)))
         w, ids, review = m["WINDOWS"], m["EXPECTED"], m["review"]
+        with (ROOT / "incident-timeline.csv").open(encoding="utf-8", newline="") as stream:
+            samples = [r for r in csv.DictReader(stream) if r["source"] == "monitor"]
+        self.assertEqual(sum(int(r["late"]) for r in samples), len(ids))
+        final = samples[-1]
+        self.assertEqual(final["utc"], "10:08")
+        self.assertEqual(w[0], m["Window"](8, int(final["checked"]), int(final["late"]),
+                        int(final["p0_end"]) - int(final["p0_commit"]),
+                        int(final["p1_end"]) - int(final["p1_commit"]),
+                        int(final["offline"]), int(final["urp"])))
         self.assertEqual(review(w, ids, ids, True, 13), (5, 0, 0, "REVIEW"))
         for invalid in ([[]], [" "], ["e1", "e1"]):
             self.assertRaises(ValueError, review, w, invalid, ids, True, 13)
@@ -94,6 +107,10 @@ class Review(unittest.TestCase):
 
     def test_recovery(self):
         a, b = (runpy.run_path(str(path(n))) for n in (74, 78))
+        for extra in ("-", "", "e1", "e１２", "e01,e02", None):
+            self.assertRaises(ValueError, b["reconcile"], b["EXPECTED"] + (extra,))
+        self.assertEqual(b["reconcile"](b["EXPECTED"] + ("e13",)), "missing=- extra=e13")
+        self.assertEqual(b["reconcile"](b["REPORT"]), "missing=e12 extra=e11")
         for ages in product((None, 0, 120, 121), repeat=3):
             points = {f"p{i}": x for i, x in enumerate(ages) if x is not None}
             for consistent in (True, False):
@@ -144,6 +161,16 @@ class Review(unittest.TestCase):
 
     def test_connect(self):
         m = runpy.run_path(str(path(79)))
+        for latest in range(13):
+            for published in range(latest + 1):
+                for saved, retained in product(range(published + 1), range(1, latest + 2)):
+                    result = m["restart"](saved, published, latest, retained)
+                    if saved + 1 < retained:
+                        self.assertIsNone(result)
+                    else:
+                        after, repeated = result
+                        self.assertEqual(after, list(range(saved + 1, latest + 1)))
+                        self.assertEqual(repeated, list(range(saved + 1, published + 1)))
         self.assertIsNone(m["restart"](3, 5, 8, 5))
         self.assertEqual(m["restart"](5, 5, 8, 6), ([6, 7, 8], []))
         self.assertEqual(m["restart"](3, 5, 8, 4), ([4, 5, 6, 7, 8], [4, 5]))
@@ -162,6 +189,18 @@ class Review(unittest.TestCase):
                         data.replace("2599", "true").encode(), data.replace("2599", str(2**63)).encode()]:
             self.assertRaises(ValueError, m["decode"], "ord-42", payload)
         self.assertRaises(ValueError, m["decode"], "other", data.encode())
+        with closing(sqlite3.connect(":memory:")) as db:
+            db.execute("CREATE TABLE receipts " + m["DDL"])
+            def apply(**changes):
+                row = dict(json.loads(data), **changes)
+                return m["apply"](db, row["order_id"], json.dumps(row).encode())
+            self.assertEqual(apply(), "insert")
+            self.assertEqual(apply(), "replay")
+            for changed in [dict(amount_cents=2600), dict(order_id="ord-43"), dict(revision=2)]:
+                self.assertRaises(ValueError, apply, **changed)
+            self.assertEqual(db.execute("SELECT * FROM receipts").fetchall(), [m["ROW"]])
+            self.assertEqual(apply(event_id="evt-42-2", revision=2), "insert")
+            self.assertEqual(apply(event_id="max", revision=2**63-1, amount_cents=2**63-1), "insert")
         for case, offsets in [("normal", [0]), ("source", [0, 1]), ("sink", [0, 0]), ("both", [0, 0, 1])]:
             cursor, size, attempts, position, rows = m["run"](case)
             self.assertEqual((cursor, size, position, rows), (1, max(offsets)+1, max(offsets)+1, [m["ROW"]]))

@@ -123,6 +123,8 @@ print(assess(Sample(status="extended", safe=24576)))
 - With 11,264 MiB free, only 3,072 MiB remains above reserve. Disk becomes limiting at 16 minutes.
 - With 24,576 MiB of safe WAL at the original rate, the slot estimate is 96 minutes. Disk limits the review window to 64 minutes. The extended status still deserves investigation.
 
+**Compare two observations.** When the reader disconnects, expect an inactive slot with a null `active_pid`. On PostgreSQL 17, correlate `inactive_since` with worker logs. After resume, match the attached PID to the expected session and trace fresh writes to the destination. If `wal_status` is `lost`, stop the normal restart plan.
+
 ## 5. Choose a restart or recovery path · 10 minutes
 
 | Evidence | Next action |

@@ -88,6 +88,12 @@ copied source number | HOLD: outside retained range
 
 The Python function `translate()` models the decision after mapping selection. It does not implement MM2's mapping storage, checkpoint scheduling or group synchronization. The separate `review()` function compares a target position with the synthetic event ledger. A dash means there are no matching IDs in this sample. A replay means the consumer could receive an already applied event. Whether that causes a duplicate business effect depends on application safeguards.
 
+### What if the mapping history changes?
+
+Kafka 4.1.2 searches retained mappings from newest to oldest for a source offset at or below the commit. Consider a separate example with two retained pairs, 100 → 40 and 104 → 43. Source commit 103 selects the older pair and translates to 41. Commit 104 translates to 43. The change in the candidate comes from the second mapping.
+
+If the next offset sync reports a lower source offset than the latest one, the store replaces its retained history for that partition. This is a rewind in the mapping stream. A consumer resetting its own commit does not by itself send a new offset sync. Recheck the available mappings, target boundaries and application ledger before relying on a previous start.
+
 ### Investigate the existing target commit
 
 Suppose a previous standby test left the target group at 45. A fresh checkpoint suggests 44. Starting at 45 reads e5 and leaves e4 behind. Both numbers are valid target positions. The ledger tells you which pending effect is at risk.

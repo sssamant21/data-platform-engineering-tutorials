@@ -95,7 +95,7 @@ The topic initially has three partitions. The producer sends Created and Paid fo
 
 Save as `routing.py`. Run `python3 routing.py` or `py -3.13 routing.py` in Windows PowerShell with Python 3.13 installed. Keep assertions enabled.
 
-This exercise supplies the Java client’s numbers for four order IDs and the empty string. It performs the remainder calculation locally. Only the listed strings are supported. Python’s built-in `hash()` uses a different algorithm. The model labels keyless routing without predicting a batch destination.
+This exercise supplies the Java client’s numbers for four order IDs and the empty string. It performs the remainder calculation locally. Only the listed strings have precomputed values. A different string stops this worksheet. The Kafka producer can still hash it. An explicit partition bypasses this lookup. Python’s built-in `hash()` uses a different algorithm. The model labels keyless routing without predicting a batch destination.
 
 ```python
 # Precomputed nonnegative values for UTF-8 keys from Kafka Java 4.1.0.
@@ -112,6 +112,8 @@ def route(key, count, explicit=None):
         return explicit
     if key is None:
         return "batch dependent"
+    if not isinstance(key, str) or key not in values:
+        raise ValueError("no precomputed value for that key")
     return values[key] % count
 
 

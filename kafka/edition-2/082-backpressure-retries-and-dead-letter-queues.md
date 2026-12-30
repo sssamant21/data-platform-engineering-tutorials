@@ -123,6 +123,8 @@ python3 sink-error-policy.py --case ordered
 
 The model requires UTF-8 JSON with exactly one nonblank string field named `id`. Invalid encoding, duplicate names and missing IDs follow the same quarantine or hold rule as truncated JSON. A simulated destination refusal follows the retry path. It does not validate arbitrary schemas, implement Connect's retry schedule or guarantee that a real connector will hold when a DLQ write fails. Test those behaviors with the exact plugin and worker versions before relying on them.
 
+**Check the reporting path.** A sink task using `ErrantRecordReporter.report()` can wait on the returned future. Investigate a failed report before counting a quarantine as durable. For a batching sink, check what its flush or pre-commit implementation confirms at the destination. Leave `errors.log.include.messages` disabled when payloads must stay out of worker logs.
+
 ## 5. Repair and verify · 10 minutes
 
 Write a recovery plan for the malformed case.

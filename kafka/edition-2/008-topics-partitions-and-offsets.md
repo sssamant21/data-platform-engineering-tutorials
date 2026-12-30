@@ -129,6 +129,8 @@ logs = {
 
 
 def inspect_position(topic, partition, offset):
+    if type(partition) is not int or partition < 0 or type(offset) is not int:
+        raise ValueError("expected a nonnegative partition and an integer offset")
     if (topic, partition) not in logs:
         return "unknown partition", None
     start, end, visible = logs[topic, partition]
@@ -170,7 +172,7 @@ orders.status 0 ('gap', (20, 's4'))
 10 checks passed
 ```
 
-The final assertion compares the complete pairs for e2. The event ID repeats, while the offsets differ. The model has no live connections, transactions or automatic reset behavior.
+An integer below the retained start is outside this snapshot. A fractional offset is invalid input, so the model rejects it before looking for a gap. The final assertion compares the complete pairs for e2. The event ID repeats, while the offsets differ. The model has no live connections, transactions or automatic reset behavior.
 
 ## 6. Support handoff and knowledge check · 5 minutes
 

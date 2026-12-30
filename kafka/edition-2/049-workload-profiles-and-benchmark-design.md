@@ -98,6 +98,7 @@ steady: 3000000 events | 21.48 MiB/s | p99 12/55 ms | PASS
 burst: 1800000 events | 64.45 MiB/s | p99 48/310 ms | HOLD
 recovery: 1200000 events | 21.48 MiB/s | p99 14/65 ms | PASS
 pooled: 6000000 events | p99 36/180 ms | PASS (diagnostic only)
+Phase decision: HOLD | failed latency limits: burst
 ```
 
 **Check the burst by hand.** The p99 rank is 1,782,000. Only 1,764,000 events arrived in 95 ms. The requested rank falls among the 36,000 events that took 310 ms. Acknowledgements meet the limit, but scheduled-to-receipt latency exceeds its limit by 110 ms.
@@ -154,7 +155,7 @@ Submit the workload schedule, payload mix, configuration snapshot, run identifie
 
 ## Primary references and validation
 
-Linux checks compared 500 nearest-rank calculations with independently sorted samples and 100 payload totals with expanded size lists. Three latency boundaries and seven invalid inputs were checked. No live Kafka throughput or capacity was measured.
+Linux checks compared 500 nearest-rank calculations with independently sorted samples and 100 payload totals with expanded size lists. Three latency boundaries and seven invalid inputs were checked. The worksheet uses synthetic inputs. The scaled Kafka trial above missed its scheduling target, so it did not establish capacity.
 
 - [Apache Kafka 4.1 · Producer settings and batching](https://kafka.apache.org/41/configuration/producer-configs/)
 - [Apache Kafka 4.1 · Producer, consumer and broker metrics](https://kafka.apache.org/41/operations/monitoring/)

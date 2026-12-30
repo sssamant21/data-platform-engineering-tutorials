@@ -566,6 +566,37 @@ def lifecycle(lab, course, check, wait):
         )
 
 
+def transition(db, old, epoch, new):
+    # This fixed rehearsal permits exactly one cutover and one failback.
+    steps = {("east", 1, "paused"): 2, ("paused", 2, "west"): 2,
+             ("west", 2, "paused"): 3, ("paused", 3, "east"): 3}
+    key = (old, epoch, new)
+    if type(epoch) is not int or key not in steps:
+        raise ValueError("Transition outside the approved rehearsal")
+    with db:
+        changed = db.execute(
+            "UPDATE owner SET site=?,epoch=? WHERE site=? AND epoch=?",
+            (new, steps[key], old, epoch),
+        )
+        if changed.rowcount != 1:
+            raise ValueError("Stale or ambiguous owner")
+
+
+def verify_copy(consumer, name, expected):
+    # Dedicated, non-transactional, dense partition starting at zero.
+    tp = TP(name, 0)
+    def bounds():
+        if consumer.get_watermark_offsets(tp, timeout=8) != (0, len(expected)):
+            raise ValueError("Unexpected retained range for " + name)
+    bounds()
+    consumer.assign([TP(name, 0, 0)])
+    actual = [(m.offset(), m.key().decode(), m.value().decode())
+              for m in take(consumer, len(expected))]
+    if actual != [(i, key, value) for i, (key, value) in enumerate(expected)]:
+        raise ValueError("Unexpected ordered records for " + name)
+    bounds()
+
+
 def cutover(lab, course, check, wait):
     # A single SQLite authority models atomic admission. Kafka publication is separate.
     drill = runpy.run_path(str(course / "regional-outage.py"))
@@ -579,7 +610,8 @@ def cutover(lab, course, check, wait):
         CREATE TABLE effects(id TEXT PRIMARY KEY,body TEXT);""")
 
         def admit(site, epoch, event, body):
-            if site not in ("east", "west") or type(epoch) is not int:
+            if (site not in ("east", "west") or type(epoch) is not int
+                    or any(type(v) is not str or not v.strip() for v in (event, body))):
                 return "DENIED"
             with closing(sqlite3.connect(path)) as writer, writer:
                 writer.execute("BEGIN IMMEDIATE")
@@ -594,14 +626,11 @@ def cutover(lab, course, check, wait):
                 return "ACCEPTED"
 
         def change(old, epoch, new):
-            with db:
-                changed = db.execute(
-                    "UPDATE owner SET site=?,epoch=? WHERE site=? AND epoch=?",
-                    (new, epoch + int(new == "paused"), old, epoch),
-                )
-                check(changed.rowcount == 1, "stale transition")
+            transition(db, old, epoch, new)
 
         check(admit("east", 1, "baseline", "ok") == "ACCEPTED", "initial")
+        check(admit("east", 1, " ", "invalid") == admit("east", 1, "bad", "") == "DENIED",
+              "missing event identity or body")
         lab.stop("east1")
         change("east", 1, "paused")
         check(
@@ -661,6 +690,8 @@ def cutover(lab, course, check, wait):
         )
         change("west", 2, "paused")
         check(admit("west", 2, "stale", "x") == "DENIED", "west pause")
+        with closing(reader(lab, "west")) as c:
+            verify_copy(c, "accepted", records)
         lab.start("east1")
 
         def ready():
@@ -674,12 +705,10 @@ def cutover(lab, course, check, wait):
         for event, body in records:
             submit(p, "recovered", 0, body, event)
         with closing(reader(lab, "east")) as c:
-            c.assign([TP("recovered", 0, 0)])
-            check(
-                [(m.key().decode(), m.value().decode()) for m in take(c, 12)]
-                == records,
-                "failback",
-            )
+            verify_copy(c, "recovered", records)
+        with closing(reader(lab, "west")) as c:
+            verify_copy(c, "accepted", records)
+        print("076 frozen west and restored east verified ordered offsets, keys, values and [0,12) bounds")
         change("paused", 3, "east")
         check(
             admit("east", 1, "stale", "x")

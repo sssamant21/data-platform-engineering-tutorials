@@ -23,6 +23,9 @@ def floor(rows):
         if (name not in names or name in totals or not isinstance(series, list)
                 or len(series) != 1 or not isinstance(series[0], dict)):
             return None
+        unit = "Bytes" if name.endswith("Bytes") else "Count"
+        if row.get("errorCode") != "Success" or row.get("errorMessage") or row.get("unit") != unit:
+            return None
         data = series[0].get("data")
         if (series[0].get("metadatavalues") != [] or not isinstance(data, list)
                 or len(data) != 1 or not isinstance(data[0], dict)):
@@ -46,6 +49,8 @@ def floor(rows):
 def series(name, total, stamp=minute, dimensions=None):
     return {
         "name": {"value": name},
+        "unit": "Bytes" if name.endswith("Bytes") else "Count",
+        "errorCode": "Success",
         "timeseries": [
             {
                 "metadatavalues": dimensions or [],
@@ -61,6 +66,13 @@ if __name__ == "__main__":
         raise RuntimeError("capacity")
     if floor([series(n, float(v)) for n, v in zip(names, lab["REQUESTED"], strict=True)]) != 6:
         raise RuntimeError("integral doubles")
+    for i, row in enumerate(rows):
+        for change in ({"unit": None}, {"unit": "Bytes" if i % 2 else "Count"},
+                       {"errorCode": "BadRequest"}, {"errorCode": None},
+                       {"errorMessage": "Incomplete result"}):
+            if floor(rows[:i] + [row | change] + rows[i+1:]) is not None:
+                raise RuntimeError("accepted an invalid unit or unsuccessful query")
+    print("107 held 20 invalid unit or query status combinations")
     for replacement in (
         [{}], [None], [dict(rows[0], timeseries=[{}])],
         [series(names[0], True)], [series(names[0], 1.25)],

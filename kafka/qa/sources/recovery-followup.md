@@ -1,0 +1,28 @@
+# Chapters 071–080 · Recovery and Kafka Connect follow-up
+
+Rechecked 65 recorded points and added 35 to the [review ledger](../../edition-2/source-review.csv). The 100 points cover 47 chapter and URL pairs at 35 destinations. Compared locators with the relevant rendered text or pinned source after normalizing whitespace and case. Separated the absent-group and absent-partition checks in MirrorCheckpointTask. The edition now has 1,124 mapped points. These are scoped checks, and additional claims can share a reference.
+
+| Chapter | Verification and decision |
+|---|---|
+| 071 | Linked the 45 expected IDs and the starting 10:08 window to the Chapter 067 cohorts. Kafka delivered two 45-row reports. One duplicate and one missing ID blocked the first. The corrected one qualified for human review under the supplied health and scope assumptions. |
+| 072 | The same TLS/SCRAM client joined with consumption paused, failed on group authorization and rejoined after the single literal grant returned. The retained gaps were 180 and 120. Two members accounted for all 300 pending IDs. The policy rollout and human notifications were simulated. |
+| 073 | Checked 8,192 placement cases. With six brokers and three voters, stopped two brokers and one voter for each logical zone in turn. Original P1 rejected the write during loss of A. All nine writes to revised assignments reconciled. The live voter distribution was always the revised one. Original quorum loss, DNS dependencies and load margins were modeled. |
+| 074 | Checked signed coverage times against the positive-age model in Chapter 078. Use the oldest complete partition boundary. Missing coverage or inconsistent reconstruction leaves exposure unknown. The lab supplies timestamps, so the results cannot establish regional replication delay. |
+| 075 | Compared Kafka 4.1.2 OffsetSyncStore with 49 single-mapping translations and 14 unavailable states. Added seven sparse cases, 392 queries against retained mappings after 130 updates and three queries after an upstream rewind. Checked replacement of the entire retained array. This tests lookup against the mappings Kafka kept. It is not an independent proof of the retention algorithm. |
+| 076 | The old failback check could accept an extra trailing record. The new checks read both boundaries before and after each ordered comparison and repeat the frozen source check before reactivation. Tested one complete copy and nine invalid copies. The SQLite rehearsal now rejects direct transfers, wrong sites, stale epochs and invalid event fields. The paper model also exercises all 16 combinations of activation evidence. |
+| 077 | Tested 192 decision combinations and mocked revocation, lost ownership and retained assignment. The 30-second pause produced a five-second sampled peak of 60 and three final zero gaps. All 120 IDs reconciled. The model's 62 is a pre-processing count. No live rebalance race or cloud fault service was exercised. |
+| 078 | Checked 2,048 activation cases. A literal dash as an extra ID previously produced a clean-looking report. Rejected six bad inputs and verified that e13 remains visible as an unexpected ID. The tabletop reader covers offsets 41–44 inclusive. The separate Kafka reader covers 41–45 with a different ledger. |
+| 079 | Checked 4,550 saved, published, latest and retention combinations for contiguous sequences through 12. A source cursor belongs to a specific input stream. The FileStream cursor is in bytes, unlike the synthetic sequence numbers. |
+| 080 | Tested four restart paths, equal-content replay, conflicts in order ID, revision and cents, a later revision under a new event ID and the upper signed 64-bit integer boundary. A file containing two projected IDs cannot establish whether a business effect happened twice. |
+
+## Reproduction and limits
+
+Use the [isolated lab commands](../recovery/README.md) plus the [Java and guard checks](recovery.md#reproduce) with JDK 21, Kafka 4.1.2 and confluent-kafka 2.12.2. Set two active JVM processors and tiered compilation level 1. The [sanitized observations](recovery-followup-live.txt) are from this pass. All Kafka processes shared one Linux host. These drills cannot certify independent regional failures, distributed fencing, production RPO or RTO, a commercial database connector or external payment effects.
+
+## Live replication observations
+
+The isolated east cluster had one combined node and west had three. MirrorMaker 2 copied six keyed events in the retained target range [40,46). Both checkpoints translated 104 to 44. The two idle groups ended at 44 and 45. The later commit would skip pending e4, so a checkpoint alone cannot authorize a cutover. Two sets of three mirrored partitions yielded synthetic exposure values of 90 and 105 seconds. The FileStream replacement resumed from byte 9 and reached byte 24. Its output repeated B4 and B5 exactly.
+
+The ten offline suite tests, four fixture guard tests and 38 regression tests passed. The 120-chapter structure check and local preview covered 126 pages, 1,465 local links and 302 download links. Publication remains separate.
+
+The three compacted Connect topics had 1, 3 and 3 partitions respectively, each with three in-sync replicas. The file sink projected both copies and committed 2. The separate SQLite reader kept one durable row and left the conflicting record at offset 2 for investigation. After east stopped, the west intake recorded 12 accepted events. Repeating the e12 repair produced one effect. The frozen west and recovered east partitions both passed the new [0,12) checks, including offsets, keys and values. The authority rejected stale writers and admitted east at epoch 3. Admission and Kafka publication remained separate commits.

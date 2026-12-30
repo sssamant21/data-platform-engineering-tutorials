@@ -1,0 +1,8 @@
+Nodes started
+031 kraft.version 1, three voters and caught-up observer 104
+032 copied populated snapshot, decoded records and listed orders in shell
+033 new leader and higher epoch, one voter left, create returned _TIMED_OUT
+034 orders write acknowledged during loss, recovered majority and zero voter lag
+036 present after recovery, skipped duplicate create
+036 three partitions, RF3, minimum ISR 2, all replicas in sync, partition 1 acknowledged
+035 follower restarted with original identity, voter count 3 to 4 to 3, topic ID stable

@@ -8,13 +8,13 @@ EVENTS = ((0, 1, "e1"), (1, 2, "e2"), (2, 1, "e3"),
 
 def ready(events, linger=5, capacity=3):
     """Equal-sized slots. At a tie, expire the previous batch before admission."""
-    if linger < 0 or capacity < 1:
+    if type(linger) is not int or type(capacity) is not int or linger < 0 or capacity < 1:
         raise ValueError("invalid linger or capacity")
     pending = {}
     result = []
     previous = 0
     for time, partition, event in events:
-        if time < previous or partition < 0:
+        if type(time) is not int or type(partition) is not int or time < previous or partition < 0:
             raise ValueError("expected ordered times and nonnegative partitions")
         previous = time
         if partition in pending and pending[partition][0] <= time:

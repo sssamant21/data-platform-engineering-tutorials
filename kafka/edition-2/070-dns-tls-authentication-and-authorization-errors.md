@@ -55,7 +55,7 @@ Ask the platform owner to compare the affected workload's resolver configuration
 
 **Finding** — The nested cause identifies a TLS hostname mismatch. The error alone does not identify the names covered. Assume a separate certificate inspection confirms the presented leaf covers only the seed name. A trusted issuer alone cannot establish that the certificate belongs to b2.
 
-Have the certificate and platform owners compare the advertised hostname with the DNS names in the certificate's Subject Alternative Name (SAN) extension. Check which certificate the listener or TLS proxy actually presents. A trust-chain failure, expired certificate or incompatible protocol would require different evidence. The outer handshake exception alone cannot choose among them.
+Have the certificate and platform owners compare the advertised hostname with the DNS names in the certificate's Subject Alternative Name (SAN) extension. Check which certificate the listener or TLS proxy actually presents. A trust-chain failure, expired certificate or incompatible protocol would require different evidence. The Java TLS layer can report `SSLHandshakeException`. Kafka can surface `SslAuthenticationException` with a nested cause. Inspect that cause before changing a truststore. A `GroupAuthorizationException` instead identifies a group permission check, as in D.
 
 Correct the endpoint or certificate through the managed deployment procedure. Keep hostname verification and trust validation enabled. Verify a new connection to the affected broker using the application's normal trust configuration.
 

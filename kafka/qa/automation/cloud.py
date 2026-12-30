@@ -160,7 +160,11 @@ def placement(subnets):
 
     def allowed(data):
         return (
-            len(data) == 3
+            isinstance(data, list) and len(data) == 3
+            and all(isinstance(r, dict) and all(
+                isinstance(r.get(k), str) and r[k].strip() and r[k] == r[k].strip()
+                for k in ("SubnetId", "VpcId", "State", "AvailabilityZoneId")
+            ) for r in data)
             and {r["SubnetId"] for r in data} == set(subnets)
             and all(r["VpcId"] == vpc and r["State"] == "available" for r in data)
             and len({r["AvailabilityZoneId"] for r in data}) == 3
@@ -176,6 +180,11 @@ def placement(subnets):
         ),
         "placement",
     )
+    for key in ("SubnetId", "VpcId", "State", "AvailabilityZoneId"):
+        incomplete = {k: v for k, v in actual[0].items() if k != key}
+        for row in (incomplete, incomplete | {key: None}, incomplete | {key: " "}):
+            check(not allowed([row] + actual[1:]), key)
+    print("097/098 rejected 12 missing, null or blank subnet attributes")
     print(
         "097/098 simulated EKS VPC and Pod Identity binding, missing subnet, cross-VPC and duplicate zone rejected"
     )
@@ -188,10 +197,14 @@ def cluster(active):
     check(minima == [660, 811], "minima")
     subnets = [f"subnet-{i:08d}" for i in range(3)]
 
-    def acceptable(version, storage, zones):
+    def acceptable(version, storage, zones, hours=48):
         return (
-            version in active
-            and storage >= minima[0]
+            isinstance(version, str) and version in active
+            and type(storage) is int
+            and type(hours) is int and hours in (48, 60)
+            and storage >= sizes["size"](2560, hours, storage)[1]
+            and isinstance(zones, list)
+            and all(isinstance(z, str) and z.strip() and z == z.strip() for z in zones)
             and len(set(zones)) == len(zones) == 3
         )
 
@@ -203,6 +216,17 @@ def cluster(active):
         and acceptable("4.1.2", 700, zones),
         "preflight",
     )
+    for hours, minimum in zip((48, 60), minima):
+        for size in (minimum - 1, minimum, minimum + 1):
+            check(acceptable("4.1.2", size, zones, hours) == (size >= minimum), "preflight")
+            check((sizes["size"](2560, hours, size)[2] >= 0) == (size >= minimum), "margin")
+    check(not acceptable("4.1.2", 700, zones, 60), "longer replay")
+    check(not acceptable("4.1.2", 850, zones, 48.0), "invalid duration")
+    print("099 six storage boundaries, 700 GiB accepted for 48 hours and held for 60")
+    for bad in (None, True, 700.0, "700"):
+        check(not acceptable("4.1.2", bad, zones), "storage type")
+    for invalid in (None, "ABC", ["a", "b", ""], ["a", None, "c"]):
+        check(not acceptable("4.1.2", 700, invalid), "invalid zones")
     req = {
         "ClusterName": "orders-lab",
         "Provisioned": {
@@ -259,12 +283,17 @@ def cluster(active):
         check(all(x.endswith(":9098") for x in brokers.split(",")), "IAM listener")
 
         def expansion(info, total):
+            if not isinstance(info, dict) or not isinstance(info.get("Provisioned"), dict):
+                return None
+            current = info["Provisioned"].get("NumberOfBrokerNodes")
+            version = info.get("CurrentVersion")
             if (
                 type(total) is not int
                 or info.get("ClusterArn") != arn
-                or info["State"] != "ACTIVE"
-                or not info.get("CurrentVersion")
-                or total <= info["Provisioned"]["NumberOfBrokerNodes"]
+                or info.get("State") != "ACTIVE"
+                or not isinstance(version, str) or not version.strip() or version != version.strip()
+                or type(current) is not int or current < 1 or current % len(zones)
+                or total <= current
                 or total % len(zones)
             ):
                 return None
@@ -274,6 +303,13 @@ def cluster(active):
                 TargetNumberOfBrokerNodes=total,
             )
 
+        for key in ("CurrentVersion", "State", "Provisioned", "ClusterArn"):
+            check(expansion({k:v for k,v in observed.items() if k != key}, 6) is None, key)
+        for invalid in (True, 0, 2, 3.0, None, "3"):
+            changed = observed | {"Provisioned": {"NumberOfBrokerNodes": invalid}}
+            check(expansion(changed, 6) is None, "invalid current count")
+        check(expansion(observed | {"CurrentVersion": " "}, 6) is None, "blank token")
+        print("100 rejected 11 incomplete or invalid expansion observations")
         check(
             all(expansion(observed, n) is None for n in (2, 3, 4, 5, 6.0, None))
             and expansion(dict(observed, ClusterArn="other"), 6) is None
@@ -351,6 +387,10 @@ def metrics():
     req = dict(MetricDataQueries=queries, StartTime=t, EndTime=t + timedelta(minutes=1))
 
     def decode(rows):
+        if not isinstance(rows, list) or any(
+            not isinstance(r, dict) or not isinstance(r.get("Id"), str) for r in rows
+        ):
+            return None
         by_id = {r["Id"]: r for r in rows}
         if len(rows) != len(queries) or set(by_id) != {q["Id"] for q in queries}:
             return None
@@ -366,9 +406,23 @@ def metrics():
             for b in [1, 2, 3]
         }
 
+    def single_page(response):
+        # This fixture expects one complete minute in one response.
+        if not isinstance(response, dict) or "NextToken" in response:
+            return None
+        return decode(response.get("MetricDataResults"))
+
     with Stubber(cw) as queue:
         queue.add_response("get_metric_data", {"MetricDataResults": values[::-1]}, req)
-        sample = cw.get_metric_data(**req)["MetricDataResults"]
+        response = cw.get_metric_data(**req)
+        sample = response["MetricDataResults"]
+        check(single_page(response) == decode(sample), "complete response")
+        check(single_page(response | {"NextToken": "another"}) is None, "pagination")
+        for i, row in enumerate(sample):
+            for field in ("Id", "Timestamps", "Values", "StatusCode"):
+                incomplete = {k:v for k,v in row.items() if k != field}
+                check(decode(sample[:i] + [incomplete] + sample[i+1:]) is None, field)
+        print("100 held all 60 single-field omissions and a paginated response")
         check(
             lesson["summarize"](decode(sample)) == (2.5, 6.5, 142 / 3, 2, 74), "summary"
         )

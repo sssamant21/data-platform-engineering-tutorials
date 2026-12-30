@@ -1,0 +1,48 @@
+007 one seed discovered [1, 2, 3]
+placement-0 leader=1 ISR=[1, 2]
+placement-1 leader=2 ISR=[2, 3]
+replicated-0 leader=1 ISR=[1, 2, 3]
+discovery-1 leader=3 ISR=[2, 3]
+007 alternate endpoint timed out only on P1; primary listener wrote at offset 0
+002–004 arrivals=e1,e2,e2 analytics=19 dashboard=21 backlog=3->0
+005,008 P1@18=e4 P0@18=e1 append order v2,v1 preserved
+006 request r9 redelivered at 77, committed 78; no payment service
+008 read_committed seek 0 returned 2 across aborted data and marker
+009 o42,o43,o44,o45,empty -> [1, 2, 0, 1, 0]
+routing-3 leader=2 ISR=[1, 2, 3]
+009 o42,o43,o44,o45,empty -> [0, 3, 0, 1, 1]
+growth-1 leader=3 ISR=[1, 2, 3]
+012 o42 -> partition 1, leader 3
+growth-0 leader=2 ISR=[1, 2, 3]
+growth-1 leader=3 ISR=[1, 2, 3]
+growth-2 leader=1 ISR=[1, 2, 3]
+growth-3 leader=2 ISR=[1, 2, 3]
+growth-4 leader=3 ISR=[1, 2, 3]
+growth-5 leader=1 ISR=[1, 2, 3]
+019 P1=[0:o42:created, 1:o42:paid, 2:o45:new] P4=0:o42:new; 011 commits current=1 replay=3
+011 4 readers [[0, 1], [2, 3], [4], [5]]
+011 3 readers [[0, 1], [2, 3], [4, 5]]
+011 8 readers [[0], [1], [2], [3], [4], [5], [], []]
+placement-0 leader=1 ISR=[1]
+placement-1 leader=3 ISR=[3]
+replicated-0 leader=1 ISR=[1, 3]
+001,007 leader B->C; 010 acks=all at ISR 2
+replicated-0 leader=1 ISR=[1]
+010 ISR 1 rejected with NotEnoughReplicasException
+replicated-0 leader=1 ISR=[1, 2, 3]
+placement-1 leader=3 ISR=[2, 3]
+010 recovered all three receipts in order
+zones-0 leader=1 ISR=[1, 3, 4]
+zones-1 leader=3 ISR=[1, 2, 3]
+zones-2 leader=4 ISR=[2, 3, 4]
+zones-0 leader=3 ISR=[3, 4]
+zones-1 leader=3 ISR=[3]
+zones-2 leader=4 ISR=[3, 4]
+020 brokers 1+2 down: P0/P2 accepted, P1 NotEnoughReplicasException
+zones-1 leader=3 ISR=[3]
+020 P1 acks=1 returned offset 1; read_uncommitted end stayed at 1
+zones-0 leader=3 ISR=[1, 3, 4]
+zones-1 leader=3 ISR=[1, 2, 3]
+zones-2 leader=4 ISR=[2, 3, 4]
+020 full ISR restored, all nine acknowledged records reconciled
+All live extensions passed

@@ -37,12 +37,14 @@ def read(path):
     return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique)
 
 
-def checked_export(path):
+def checked_export(path, source_ids):
     """Check this fixed exercise against expectations independent of the export."""
     data = read(path)
     if (type(data) is not list or len(data) != 4
             or any(type(v) is not str or not v.strip() for v in data[:2])):
         raise ValueError("Missing export identity or contents")
+    if tuple(data[:2]) != source_ids:
+        raise ValueError("Cluster or topic ID differs from the captured source")
     if json.dumps(data[2:], sort_keys=True) != json.dumps([TOPIC, EVENTS], sort_keys=True):
         raise ValueError("Export differs from the trusted exercise definition")
     return data

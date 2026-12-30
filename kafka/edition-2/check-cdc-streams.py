@@ -140,6 +140,19 @@ class Review(unittest.TestCase):
             for reader in new, required:
                 self.assertEqual(reader.is_valid(event), isinstance(value, str) and len(value) > 0)
 
+    def test_retained_coupon(self):
+        # Hypothetical history after a policy change, separate from the registry lab.
+        m = lab(86)
+        latest, earliest = m["readers"]()
+        schema = json.loads(json.dumps(earliest.schema))
+        schema["properties"]["coupon"] = {"type": "integer"}
+        candidate = earliest.evolve(schema=schema)
+        retained = dict(m["V1"], coupon="SAVE5")
+        for reader, expected in ((earliest, True), (latest, False), (candidate, False)):
+            self.assertTrue(reader.is_valid(m["V1"]))
+            self.assertEqual(reader.is_valid(retained), expected)
+        self.assertTrue(candidate.is_valid(dict(m["V1"], coupon=5)))
+
     def test_partition(self):
         m = lab(87)
         rows = m["ORDERS"]
@@ -152,6 +165,14 @@ class Review(unittest.TestCase):
 
     def test_time(self):
         m = lab(88)
+        cap = 2**63 - 1
+        with self.assertRaises(OverflowError):
+            m["aggregate"]([(0, cap + 1)], 0)
+        with self.assertRaises(OverflowError):
+            m["aggregate"]([(0, cap), (1, 1)], 0)
+        totals, trace = m["aggregate"]([(0, cap), (300, cap), (1, 1)], 0)
+        self.assertEqual(totals, {0: cap, 300: cap})
+        self.assertFalse(trace[-1][-1])
         for g in range(301):
             totals, _ = m["aggregate"](m["ORDERS"], g)
             self.assertEqual(totals, {0: 3000+700*(g > 0)+300*(g > 120), 300: 1400})

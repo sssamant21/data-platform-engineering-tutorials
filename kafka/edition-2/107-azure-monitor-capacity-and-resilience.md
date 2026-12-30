@@ -95,6 +95,8 @@ print(lab["minimum"]((90_000_000, 108_000, 630_000_000, 1_500_000)))
 
 The result is `(2, 2, 6, 7)`. At 25,000 events/s, six units cover only 24,576 outbound events/s. Smaller messages can make the count limit dominant at the same byte rate.
 
+**Reject a misleading total.** Imagine an IncomingBytes result marked Count, or a failed metric query that also contains a numeric value. The local adapter rejects both. Require `errorCode` to be `Success`, inspect any error message and verify Bytes for byte totals and Count for message totals. Requery the affected minute before calculating a capacity floor.
+
 ## 5. Check the recovery promise · 10 minutes
 
 A regional outage interrupts the replay. The team presents an Event Hubs Standard metadata geo-disaster recovery pairing as proof that the secondary contains the previous 60 hours. **Hold that claim.** Metadata geo-disaster recovery copies configuration and metadata without copying event data. An endpoint switch alone cannot produce the missing history. For metadata geo-disaster recovery, configure and verify entity-level RBAC assignments separately on the secondary. They are not copied. After failover, plan a new pairing to restore protection. Repointing the alias does not merge histories.

@@ -78,6 +78,8 @@ With H changed, the partition lags become 99 and 1. The maximum is 99, so the re
 
 **Example handoff for C.** Partition 0 is caught up, but partition 1 is absent. Please verify inventory and collection permissions, then collect a complete sample.
 
+**Find the break-even volume.** With five minutes saved per report and 15 minutes of weekly upkeep, three reports cover only the upkeep. At four reports the net saving is five minutes per week, so a four-hour build takes 48 weeks to recover. Recalculate if reviews or recurring false alarms consume more time. Keep offset resets outside the reporting identity regardless of the savings.
+
 ## 5. Decide whether to roll out · 10 minutes
 
 Run the check alongside the manual process for a representative set of shifts. Keep automatic notifications disabled during comparison. Record the request ID, UTC sample time, target identity, policy version, per-partition evidence, duration, result and reason. Omit credentials and event payloads.

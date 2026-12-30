@@ -17,7 +17,8 @@ OTHER = 4
 
 
 def summarize(rows, seconds=60):
-    if type(seconds) is not int or seconds < 1 or set(rows) != {0, 1, 2}:
+    if (type(seconds) is not int or seconds < 1 or not isinstance(rows, dict)
+            or any(type(k) is not int for k in rows) or set(rows) != {0, 1, 2}):
         raise ValueError("check interval and broker coverage")
     for b in rows.values():
         if (not isinstance(b, Broker) or any(type(v) is not int or v < 0 for v in b)

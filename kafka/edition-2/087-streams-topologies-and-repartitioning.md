@@ -125,6 +125,8 @@ The local case is a deliberately incorrect design. It illustrates the problem th
 
 **Try a skewed workload.** In a local copy, change Bo and Cy in the `ORDERS` rows to Ada. Leave the routing table alone. Run the routed case. Store 0 is empty and store 1 holds a single entry for Ada with count five. More application instances cannot split a single key's ordinary count across several tasks. A hot key needs its own design review.
 
+**Count by key at a fixed boundary.** The Java lab disables the state store cache. With caching enabled, consecutive updates to one key can be combined before forwarding. Compare the latest count for each customer after processing the same input positions. Counting output records can understate how many input orders were processed.
+
 ## 5. Make the deployment decision · 10 minutes
 
 Repartitioning introduces Kafka writes, reads, serialization and broker storage. Compare records and bytes per partition, task processing latency and lag on both sides of the boundary. One overloaded task alongside mostly idle peers suggests uneven routing or a hot key. Inspect key frequencies before adding instances.

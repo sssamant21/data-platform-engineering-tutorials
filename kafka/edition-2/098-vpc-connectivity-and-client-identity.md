@@ -108,6 +108,8 @@ The exercise models approved action and resource pairs using short labels. It do
 
 **Challenge.** In a scratch copy, add `leader="tcp"` to J's `replace()` call. Predict the first finding. The original expectation now fails because the leader check comes first. Change J's expected string to `CHECK leader tcp` and rerun. Restore the leader path and the original expectation. The wrong group grant is still present. This is why an incident review must repeat the full check after each repair.
 
+**Verify the role used by the running client.** An EKS Pod Identity association can take time to propagate. Credentials earlier in the SDK chain can still take precedence. Compare the effective account and assumed role with the approved binding without logging credentials. In this IPv4 example, private IAM uses port 9098 and public IAM uses 9198. Switching endpoints changes the network path and requires a separate access decision.
+
 ## 5. Hand off the incident · 5 minutes
 
 You receive two more observations. Broker 2 is the new leader of partition 4. From the affected pod, its DNS name resolves but TCP 9098 times out. The same pod can still use brokers 1 and 3. Write a handoff that distinguishes facts from the investigation request.

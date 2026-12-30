@@ -42,6 +42,20 @@ class Capstone(unittest.TestCase):
             rules = m["Rules"](covered, allow)
             self.assertEqual(m["review"](m["Sample"](group=rules)), "UNKNOWN group Describe")
 
+    def test_unresolved_evidence(self):
+        a = runpy.run_path("gcp-access.py")
+        for bad in ("WRITE", "All", 1):
+            rules = a["Rules"](True, a["TOPIC"].allow | {bad})
+            self.assertEqual(a["review"](a["Sample"](topic=rules)), "UNKNOWN topic Describe")
+        r = runpy.run_path("gcp-review.py")
+        self.assertEqual(r["cleanup"](r["SHARED"] | {"test-grnat"}, True, "succeeded"),
+                         "UNKNOWN inventory")
+        with self.assertRaises(ValueError):
+            r["at_risk"]({False: r["ZONES"], **dict(list(r["HEALTHY"].items())[1:])}, "A")
+        m = runpy.run_path("gcp-capacity.py")
+        with self.assertRaises(ValueError):
+            m["summarize"]({False: m["BEFORE"][0], 1: m["BEFORE"][1], 2: m["BEFORE"][2]})
+
     def test_inventory(self):
         m = runpy.run_path("gcp-provision.py")
         for count in range(12):
@@ -63,6 +77,11 @@ class Capstone(unittest.TestCase):
         reads = events + 900 * p["peak_eps"] + 2700 * p["baseline_eps"]
         self.assertEqual(reads - 5000 * 3600, 180000)
         self.assertEqual(reads, 5050 * 3600)
+        available = p["replay_deadline_seconds"] - 300
+        live = p["peak_seconds"] * p["peak_eps"] + (
+            available - p["peak_seconds"]) * p["baseline_eps"]
+        self.assertEqual(events + live, 5500 * available)
+        self.assertIn("5,500 reads/s", docs[120])
 
     def test_cdc(self):
         from orders_audit import fields

@@ -350,3 +350,81 @@ tests:
       - eval_time: 5m30s
         alertname: LabOrdersFreshnessBudgetBurn
         exp_alerts: []
+  - name: Late counter carries an unexpected partition label
+    interval: 30s
+    input_series:
+      - series: 'lab_orders_due_total{job="order-reconciler",instance="r1",cluster="lab",pipeline="orders"}'
+        values: '0+500x10'
+      - series: 'lab_orders_late_total{job="order-reconciler",instance="r1",cluster="lab",pipeline="orders",partition="0"}'
+        values: '0+100x10'
+      - series: 'up{job="order-reconciler",instance="r1",cluster="lab",pipeline="orders"}'
+        values: '1x10'
+      - series: 'lab_last_reconcile_seconds{job="order-reconciler",instance="r1",cluster="lab",pipeline="orders"}'
+        values: '0+30x10'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: LabOrdersFreshnessBudgetBurn
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: LabOrdersReconciliationUnknown
+        exp_alerts:
+          - exp_labels:
+              job: order-reconciler
+              instance: r1
+              cluster: lab
+              pipeline: orders
+              severity: warning
+            exp_annotations:
+              summary: Check reconciliation evidence in lab / orders
+  - name: Late count exceeds total due
+    interval: 30s
+    input_series:
+      - series: 'lab_orders_due_total{job="order-reconciler",instance="r1",cluster="lab",pipeline="orders"}'
+        values: '0+500x10'
+      - series: 'lab_orders_late_total{job="order-reconciler",instance="r1",cluster="lab",pipeline="orders"}'
+        values: '0+501x10'
+      - series: 'up{job="order-reconciler",instance="r1",cluster="lab",pipeline="orders"}'
+        values: '1x10'
+      - series: 'lab_last_reconcile_seconds{job="order-reconciler",instance="r1",cluster="lab",pipeline="orders"}'
+        values: '0+30x10'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: LabOrdersFreshnessBudgetBurn
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: LabOrdersReconciliationUnknown
+        exp_alerts:
+          - exp_labels:
+              job: order-reconciler
+              instance: r1
+              cluster: lab
+              pipeline: orders
+              severity: warning
+            exp_annotations:
+              summary: Check reconciliation evidence in lab / orders
+  - name: Negative counter
+    interval: 30s
+    input_series:
+      - series: 'lab_orders_due_total{job="order-reconciler",instance="r1",cluster="lab",pipeline="orders"}'
+        values: '0+500x10'
+      - series: 'lab_orders_late_total{job="order-reconciler",instance="r1",cluster="lab",pipeline="orders"}'
+        values: '-1x10'
+      - series: 'up{job="order-reconciler",instance="r1",cluster="lab",pipeline="orders"}'
+        values: '1x10'
+      - series: 'lab_last_reconcile_seconds{job="order-reconciler",instance="r1",cluster="lab",pipeline="orders"}'
+        values: '0+30x10'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: LabOrdersFreshnessBudgetBurn
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: LabOrdersReconciliationUnknown
+        exp_alerts:
+          - exp_labels:
+              job: order-reconciler
+              instance: r1
+              cluster: lab
+              pipeline: orders
+              severity: warning
+            exp_annotations:
+              summary: Check reconciliation evidence in lab / orders

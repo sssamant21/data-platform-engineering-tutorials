@@ -36,6 +36,8 @@ A provisioning review answers two questions. Can the service create the requeste
 | 60 vCPUs | 4 | 5 |
 | 61 vCPUs | 5 | 6 |
 
+**Growth check.** At 45 vCPUs a new cluster needs four addresses per subnet. At 46 it needs five. If that larger cluster later shrinks to 45 vCPUs and retains four brokers, it still needs five. Check actual broker and endpoint counts before releasing addresses. For a new cluster, confirm the Region before creation because the location cannot be edited later.
+
 The proposed subnets have nine free addresses in total. The second still falls short by one. An unused address in the first network cannot satisfy a request in the second. Select an eligible subnet with room for planned growth, then repeat Chapter 110's DNS and broker path checks from both workload networks.
 
 **Capacity evidence.** The six-vCPU example demonstrates arithmetic only. Before selecting a size, record expected producer bytes, consumer fan-out, concurrent replay traffic, message sizes, partition skew and latency objectives. Benchmark the application with a representative key distribution and a recovery load.

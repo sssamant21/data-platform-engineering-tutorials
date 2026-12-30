@@ -25,11 +25,11 @@ Check the producer timeouts before trying a new value. Kafka specifies that `del
 
 ## 2. Agree on evidence · 10 minutes
 
-For this exercise each window represents 60 seconds with 1,000 synthetic sends per producer. Use the same record sizes, partition distribution and send schedule. Assume bursty arrivals. Uniform spacing would put sends 60 ms apart, longer than either linger value, so waiting 20 ms alone would rarely combine them. Capture the actual within-window schedule. Keep the streams distinguishable with separate client IDs and event IDs. Exclude startup and warm-up from the measured windows. Never duplicate real orders to create a control.
+For this exercise each window represents 60 seconds with 1,000 synthetic sends per producer. Use the same record sizes, partition distribution and send schedule. Assume bursty arrivals. Uniform spacing would put sends 60 ms apart, longer than either linger value, so waiting 20 ms alone would rarely combine them. Capture the actual within-window schedule. Record each producer’s delay from the planned send time to its own call. A slow first call can delay the second even when the scheduler woke on time. Keep the streams distinguishable with separate client IDs and event IDs. Exclude startup and warm-up from the measured windows. Never duplicate real orders to create a control.
 
-Measure elapsed time from immediately before the application calls `send()` until its completion callback. Record synchronous exceptions separately and count them as failures. For a complete successful window, sort the 1,000 elapsed times from fastest to slowest. The nearest-rank 95th percentile (p95) is observation 950. It describes producer completion. Downstream order processing needs its own probe.
+Measure elapsed time from immediately before the application calls `send()` until its completion callback. Record synchronous exceptions separately and count them as failures. Compare the producer’s `record-retry-rate` and available buffer capacity across the same windows. Retried records and Produce requests measure different things. One request can carry multiple records. For a complete successful window, sort the 1,000 elapsed times from fastest to slowest. The nearest-rank 95th percentile (p95) is observation 950. It describes producer completion. Downstream order processing needs its own probe.
 
-Apply these **exercise thresholds**. They are local decisions for this workload.
+Apply these **exercise thresholds** to unrounded measurements. A displayed value of 25.00 ms can hide a slight breach. They are local decisions for this workload.
 
 | Check | Rule |
 | --- | --- |

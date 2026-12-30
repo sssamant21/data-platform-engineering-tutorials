@@ -43,6 +43,11 @@ def worker(db, stop, conflict):
     except ValueError as error:
         print(f"HOLD | {error}")
         return 2
+    # Only the current operation can be durable ahead of this sequential checkpoint.
+    allowed = {key for offset, key, _ in INPUTS if offset <= start}
+    if any(key not in allowed or EXPECTED.get(key) != cents for key, cents in ledger.items()):
+        print("HOLD | ledger outside the expected recovery window or amount mismatch")
+        return 2
     for offset, key, amount in INPUTS:
         if conflict and offset == 42:
             amount = 1500

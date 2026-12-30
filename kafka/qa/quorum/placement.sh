@@ -18,9 +18,9 @@ trace() {
   bash trace-reconciliation.sh | sed '1d;$d' > "$tmp/$1.json"
   jq -e --arg cpu "$2" '
     .pool.cpuRequest==$cpu and .pod.ready==["True"] and
-    .pool.generation==.pool.observed and .kafka.generation==.kafka.observed and
-    any(.pod.owners[]; .kind=="StrimziPodSet") and
-    (.podSet.uid as $id | any(.pod.owners[]; .uid==$id)) and
+    all((.pool,.kafka); (.generation|type)=="number" and .generation>0 and .generation==.observed) and
+    (.podSet as $set | any(.pod.owners[];
+      .kind=="StrimziPodSet" and .name==$set.name and .uid==$set.uid)) and
     all((.podSet.desired[0].containers,.pod.containers); any(.[]; .name=="kafka" and .cpu==$cpu))
   ' "$tmp/$1.json"
   bash trace-storage.sh > "$tmp/$1-storage"

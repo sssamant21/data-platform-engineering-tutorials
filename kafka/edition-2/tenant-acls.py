@@ -15,7 +15,7 @@ class Rule:
 def allowed(rules, who, op, kind, name):
     if op not in ("Read", "Write") or kind not in ("topic", "group"):
         raise ValueError("Unsupported request")
-    grant = False
+    grant = denied = False
     for r in rules:
         if (r.operation not in ("Read", "Write") or r.kind not in ("topic", "group")
                 or "*" in r.principal or not r.principal or not r.name):
@@ -28,9 +28,10 @@ def allowed(rules, who, op, kind, name):
                  else name.startswith(r.name))
         if match:
             if r.effect == "deny":
-                return False
-            grant = True
-    return grant
+                denied = True
+            else:
+                grant = True
+    return grant and not denied
 
 
 def policy():
@@ -47,6 +48,7 @@ def policy():
 
 
 def consume(rules, reader, topic, group):
+    rules = tuple(rules)  # Both decisions must see the same policy.
     topic_ok = allowed(rules, reader, "Read", "topic", topic)
     group_ok = allowed(rules, reader, "Read", "group", group)
     return topic_ok, group_ok

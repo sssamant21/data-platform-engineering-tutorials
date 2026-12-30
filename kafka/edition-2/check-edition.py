@@ -89,6 +89,8 @@ def check_consistency():
         require(row["chapters"].split() == occurrences and int(row["occurrences"]) == len(occurrences),
                 "link count or chapter mismatch " + row["url"])
     mapped = set()
+    points, locators = set(), set()
+    batches = Counter()
     with (root / "source-review.csv").open(encoding="utf-8", newline="") as f:
         for row in csv.DictReader(f):
             name = row["chapter"]
@@ -96,10 +98,30 @@ def check_consistency():
                     name + " unlinked source " + row["chapter_source"])
             require(row["reviewed_point"].strip() and row["find_in_source"].strip(),
                     name + " missing review point or locator")
+            point = (name, " ".join(row["reviewed_point"].split()).casefold())
+            locator = (name, row["chapter_source"], " ".join(row["find_in_source"].split()).casefold())
+            require(point not in points, f"duplicate teaching point {point}")
+            require(locator not in locators, f"reused source locator {locator}")
+            points.add(point)
+            locators.add(locator)
+            batches[(int(name[:3]) - 1) // 10] += 1
             mapped.add((name[:3], row["chapter_source"]))
             stats["source records"] += 1
     expected = {(number, url) for url, numbers in inventory.items() for number in numbers}
     require(mapped == expected, f"source coverage mismatch {sorted(mapped ^ expected)}")
+
+    tracker = docs["VALIDATION.md"]
+    summary = (f"maps {len(points)} points across {len(chapters)} chapters to "
+               f"{len(inventory)} distinct sources")
+    require(summary in tracker and f"all {len(expected)} distinct chapter and URL pairs" in tracker,
+            "stale reference totals in VALIDATION.md")
+    for start in range(1, 121, 10):
+        label = f"Chapters {start:03}–{start+9:03}"
+        count = batches[(start - 1) // 10]
+        pairs = sum(start <= int(number) < start + 10 for number, _ in expected)
+        pattern = (rf"^{label} (?:now )?have {count} mapped points "
+                   rf"(?:across|covering) (?:all )?{pairs} chapter and reference pairs[.]")
+        require(re.search(pattern, tracker, re.M), f"stale reference totals for {label}")
 
 
 def check_docs():

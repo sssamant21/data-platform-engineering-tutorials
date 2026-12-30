@@ -1,0 +1,32 @@
+December 29, 2026 | Local disposable loopback labs | Kafka 4.1.2 | JDK 21
+PostgreSQL 17.6 and Debezium PostgreSQL 3.3.1.Final | Connector-level header converter | Heartbeat topic provisioned
+083 no row before slot creation
+083 idle slot capped safe bytes positive, uncapped NULL
+Registered west 1 brokers 1 voters
+worker1 REST ready
+Connect version 4.1.2
+Postgres 17.6
+083 slot active, status, safe bytes, distance t reserved 78524600 96
+083 slot active, status, safe bytes, distance f reserved 78523880 816
+081 two snapshot reads, no rolled-back VOID, four streamed changes [(2, 'c', 43, 'NEW'), (3, 'u', 41, 'PAID'), (4, 'd', 42, None), (5, 'u', 41, 'SHIPPED')]
+083 slot active, status, safe bytes, distance t reserved 78523880 816
+084 keys and source verified, rollback, replay, five receipts, source and sink match at commit 7
+084 fresh database state verified 41|SHIPPED,43|NEW,44|NEW
+
+Three-broker Connect and Streams
+Registered west 3 brokers 3 voters
+worker1 REST ready
+082 paused backlog 26400, committed 26400, 26399 good IDs, one malformed record at 1 with DLQ headers
+launched counts normal
+087 two partitions, by-customer repartition, totals {'Ada': 3, 'Cy': 1, 'Bo': 1} then Ada 4 on duplicate o5, output partitions {'Ada': 1, 'Cy': 1, 'Bo': 0}
+launched timing normal
+088 five accepted updates, window cents {0: 3700, 300: 1400} symmetric p1,p2, after-only p2
+089 separate transaction probe, two raw values and only one committed value
+launched ledger interrupt
+089 killed with Bo=700 in progress, committed prefix 4 and four visible outputs
+launched ledger recover
+090 new state directory, restore callbacks ['totals=0', 'totals=4'] commit 6, attempts Bo=700 twice, committed once, SQL matched {'Ada': 1800, 'Bo': 700, 'Cy': 300}
+
+Binary fixtures, no registry
+085 Avro and Protobuf each round-tripped 0, 2599, -1 and both int64 limits, rejected both adjacent out-of-range values
+085 Avro missing amount rejected, Protobuf omitted amount distinct from explicit zero

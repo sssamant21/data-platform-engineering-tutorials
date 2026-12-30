@@ -34,6 +34,16 @@ groups:
             rate(lab_orders_due_total{job="order-reconciler"}[6h])
           ) / 0.001
           and (rate(lab_orders_due_total{job="order-reconciler"}[6h]) > 0)
+      # Require the same label set as up and a single population of deadlines.
+      - record: lab:orders_reconciliation:valid
+        expr: |
+          (up{job="order-reconciler"} == 1)
+          and (lab_orders_late_total{job="order-reconciler"} >= 0)
+          and (lab_orders_due_total{job="order-reconciler"} < +Inf)
+          and (lab_orders_late_total{job="order-reconciler"}
+               <= lab_orders_due_total{job="order-reconciler"})
+          and (time() - lab_last_reconcile_seconds{job="order-reconciler"} >= 0)
+          and (time() - lab_last_reconcile_seconds{job="order-reconciler"} <= 90)
       - alert: LabOrdersFreshnessBudgetBurn
         expr: |
           (
@@ -41,13 +51,7 @@ groups:
             or
             (lab:orders_freshness:burn_6h > 6 and lab:orders_freshness:burn_30m > 6)
           )
-          and on (job, instance, cluster, pipeline) lab_orders_due_total{job="order-reconciler"}
-          and on (job, instance, cluster, pipeline) lab_orders_late_total{job="order-reconciler"}
-          and on (job, instance, cluster, pipeline) (up{job="order-reconciler"} == 1)
-          and on (job, instance, cluster, pipeline)
-            (time() - lab_last_reconcile_seconds{job="order-reconciler"} <= 90)
-          and on (job, instance, cluster, pipeline)
-            (time() - lab_last_reconcile_seconds{job="order-reconciler"} >= 0)
+          and lab:orders_reconciliation:valid
         labels:
           severity: page
         annotations:
@@ -57,16 +61,7 @@ groups:
       - alert: LabOrdersReconciliationUnknown
         expr: |
           up{job="order-reconciler"}
-          unless on (job, instance, cluster, pipeline)
-          (
-            (up{job="order-reconciler"} == 1)
-            and on (job, instance, cluster, pipeline) lab_orders_due_total{job="order-reconciler"}
-            and on (job, instance, cluster, pipeline) lab_orders_late_total{job="order-reconciler"}
-            and on (job, instance, cluster, pipeline)
-              (time() - lab_last_reconcile_seconds{job="order-reconciler"} >= 0)
-            and on (job, instance, cluster, pipeline)
-              (time() - lab_last_reconcile_seconds{job="order-reconciler"} <= 90)
-          )
+          unless lab:orders_reconciliation:valid
         labels:
           severity: warning
         annotations:

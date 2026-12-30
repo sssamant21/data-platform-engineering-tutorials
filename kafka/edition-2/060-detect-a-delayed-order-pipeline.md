@@ -38,6 +38,8 @@ Each slot represents the preceding 30 seconds. Slot 1 ends at 09:00:30. At each 
 
 The page condition uses either complete pair. The [example Prometheus rules](order-freshness.rules.yml) have no additional pending duration. Actual Prometheus rates use sampled counters and extrapolation. Evaluation alignment, export delay and notification routing can shift real firing and receipt times.
 
+If the burn page clears, check `LabOrdersReconciliationUnknown` and compare discovered targets with inventory. A changed label or a late total above the due total can suppress the page while orders are still delayed. Restore consistent measurements and confirm destination visibility against the ledger before declaring recovery.
+
 ## 3. Diagnose the incident · 13 minutes
 
 Read the evidence in order. For each observation, record what it establishes and one uncertainty that remains.

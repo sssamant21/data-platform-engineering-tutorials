@@ -85,6 +85,8 @@ For the current option, multiply 3 × 720 × $0.20 for compute and 3 × 700 × $
 
 These subtotals exclude additional provisioned throughput, applicable data transfer, telemetry, logs, client compute and other services. For an actual forecast, use the Region's current rates, expected traffic paths, account discounts and the real billing period. A rise in outbound bytes can affect transfer charges depending on the route. The byte metric alone cannot determine the bill.
 
+**Do two independent checks before expanding.** First, a CloudWatch response can include a continuation token even when the returned rows look complete. Collect the remaining pages and reconcile the requested IDs and timestamps. The one-page lab stops on a token. Second, refresh the cluster ARN, state, current broker count and version token. For this three-zone design, reject a missing or inconsistent baseline before evaluating the target total.
+
 ## 5. Choose the next action · 10 minutes
 
 | Evidence | Candidate response | Verify before proceeding |

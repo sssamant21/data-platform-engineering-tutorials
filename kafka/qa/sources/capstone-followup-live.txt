@@ -1,0 +1,41 @@
+December 29, 2026 | Kafka 4.1.2 | reduced local topology | selected output
+Three brokers registered
+105 TLS/SCRAM generation 1 allowed read and explicit write denial
+105 TLS/SCRAM generation 2 allowed read and explicit write denial
+107/108 replay at 250 during second batch, live and replay verified IDs 0 through 1999
+111 direct assignment succeeded and group join failed without group READ
+114 broker down None partitions at risk under additional A/B/C loss [0, 0, 0]
+114 broker down 12 partitions at risk under additional A/B/C loss [12, 12, 0]
+114 broker down None partitions at risk under additional A/B/C loss [0, 0, 0]
+112/113/118/119 verified 36000 1 KiB values including 12000 outage writes, independent replay and group restart through 3000 per partition
+
+Offline exercises
+Peak events: 360,000
+Replay events: 17,550,000
+Replay payload: 16.737 GiB
+Minimum whole replay rate: 4,875 events/s
+Concurrent replay and peak live reads: 5,275 events/s
+{
+  "orders": 360000,
+  "pending": 0,
+  "exact_profile": true,
+  "p95_ms": 250,
+  "max_sampled_age_ms": 248,
+  "first_breach_ms": null,
+  "decision": "PASS"
+}
+{
+  "orders": 360000,
+  "pending": 0,
+  "exact_profile": true,
+  "p95_ms": 250,
+  "max_sampled_age_ms": 40000,
+  "first_breach_ms": 331000,
+  "decision": "HOLD"
+}
+baseline {"exposure_s": 45, "verified_restore_s": 840, "limiting_partitions": [7], "decision": "PASS", "reasons": []}
+stale {"exposure_s": 75, "verified_restore_s": 840, "limiting_partitions": [7], "decision": "HOLD", "reasons": ["RPO exceeded"]}
+slow {"exposure_s": 45, "verified_restore_s": 930, "limiting_partitions": [7], "decision": "HOLD", "reasons": ["RTO exceeded"]}
+unknown {"exposure_s": null, "verified_restore_s": null, "limiting_partitions": [], "decision": "HOLD", "reasons": ["unverified partition 7"]}
+Parsed 111-iam-tls-and-kafka-permissions.md 3 keys
+{'chapter menu links': 15120, 'pages': 126, 'table rows': 3007, 'h1': 126, 'h2': 898, 'h3': 371, 'table': 513, 'a[href]': 2260, 'details': 26, 'pre': 415, 'local links': 1465, 'download links': 302}

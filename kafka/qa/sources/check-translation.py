@@ -36,6 +36,7 @@ def main(home):
             raise AssertionError("Expected unavailable position")
     if rows != expected:
         raise AssertionError("OffsetSyncStore and Chapter 075 disagree")
+    print("075 seven sparse, 392 retained-history and three post-rewind translations verified")
     print("075 Kafka 4.1.2 matched 49 single-sync translations and 14 unavailable states")
 
 

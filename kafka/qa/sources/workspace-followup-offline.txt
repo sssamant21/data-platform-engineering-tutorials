@@ -1,0 +1,8 @@
+011 output and 1500 range assignments passed
+012 partition 1, leader 3, surviving ISR 2/1/2, lag 34/5, hold restart
+011–020 syntax: 30 inline blocks, six helpers, manifest digest and three refusal checks passed
+019 three sizing trials and 10000 ceiling checks passed
+020 nine zone counts and 168 snapshot checks passed
+017 five exit-handler cases passed, including cleanup refusal and preserved delivery failure
+018 eight mocked identity and cleanup cases passed
+017 15 operator and broker description checks passed

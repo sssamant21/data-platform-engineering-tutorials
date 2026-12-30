@@ -1,4 +1,6 @@
 import sqlite3
+import tempfile
+from pathlib import Path
 import unittest
 from orders_audit import decode, reconcile
 
@@ -40,7 +42,43 @@ class Audit(unittest.TestCase):
             with self.subTest(extra=extra), self.assertRaises(ValueError):
                 reconcile(self.rows, [self.events[0] | extra] + self.events[1:], self.db)
         self.events[0].update(partition=11, offset=0)
+        with self.assertRaisesRegex(ValueError, "mixed position"):
+            self.audit()
+        self.events[1].update(partition=0, offset=0)
+        self.events[2].update(partition=11, offset=1)
         self.assertEqual(self.audit()["orders"], 3)
+
+    def test_position_sequence(self):
+        for i, event in enumerate(self.events):
+            event.update(partition=2, offset=i)
+        for offset in (0, 2):
+            self.events[1]["offset"] = offset
+            with self.assertRaisesRegex(ValueError, "unexpected delivery offset"):
+                self.audit()
+        self.events[1]["offset"] = 1
+        self.events.append(self.events[0] | {"offset": 3})
+        self.assertEqual(self.audit()["orders"], 3)
+
+    def test_interrupted_file_replay(self):
+        def interrupted():
+            yield self.events[0]
+            raise InterruptedError
+
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "ledger.db"
+            db = sqlite3.connect(path)
+            try:
+                with self.assertRaises(InterruptedError):
+                    reconcile(self.rows, interrupted(), db)
+            finally:
+                db.close()
+            db = sqlite3.connect(path)
+            try:
+                self.assertEqual(db.execute("SELECT n,cents FROM dashboard").fetchone(), (1, 2599))
+                self.assertEqual(reconcile(self.rows, self.events, db),
+                                 dict(deliveries=3, repeats=1, orders=3, usd_cents=6000))
+            finally:
+                db.close()
 
     def test_key(self):
         self.events[0]["key"] = "wrong"

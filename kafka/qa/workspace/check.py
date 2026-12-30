@@ -160,3 +160,36 @@ with tempfile.TemporaryDirectory() as directory:
         if fault in ("cluster", "topic", "claim"):
             assert "HOLD:" in result.stderr
 print("018 eight mocked identity and cleanup cases passed")
+
+# Run the lesson's own pre-send checks with a simulated Strimzi response and CLI.
+events = (root / "events.sh").read_text()
+gate = events[events.index("topic_id=$("):events.index('k create -f "$tmp/client.yaml"')]
+guard = events[events.index("verify_description()"):events.index("cli kafka-topics --describe")]
+description = "Topic: demo\tTopicId: test-id\tPartitionCount: 3\tReplicationFactor: 1\tConfigs: min.insync.replicas=1\n"
+rows = [f"\tTopic: demo\tPartition: {i}\tLeader: 10\tReplicas: 10\tIsr: 10\tElr: \tLastKnownElr: \n"
+        for i in range(3)]
+valid = description + "".join(rows)
+status = ('{"metadata":{"generation":2},"spec":{"partitions":3,"replicas":1},'
+          '"status":{"topicId":"test-id","topicName":"demo","observedGeneration":2,'
+          '"conditions":[{"type":"Ready","status":"True"}]}}')
+shell = """
+set -euo pipefail
+topic=demo
+resource=fixture
+reply=$1
+k() { echo "$reply"; }
+""" + gate + guard + "\nverify_description\n"
+invalid = [valid.replace(a, b, 1) for a, b in (
+    ("test-id", "different"), ("demo", "other"), ("PartitionCount: 3", "PartitionCount: 4"),
+    ("ReplicationFactor: 1", "ReplicationFactor: 2"), ("replicas=1", "replicas=10"),
+    ("Partition: 1", "Partition: 0"), ("Leader: 10", "Leader: -1"),
+    ("Replicas: 10", "Replicas: 11"), ("Isr: 10", "Isr: "))] + [description + "".join(rows[:2])]
+cases = [(status, valid, True), (status, description + "".join(reversed(rows)), True)]
+cases.extend((status, output, False) for output in invalid)
+cases.extend((status.replace(a, b), valid, False) for a, b in (
+    ('"observedGeneration":2', '"observedGeneration":1'), ("test-id", ""), ("True", "False")))
+for reply, output, ok in cases:
+    result = subprocess.run(["bash", "-c", shell, "fixture", reply], input=output,
+                            text=True, capture_output=True, timeout=5)
+    assert result.returncode == (0 if ok else 1) or (not ok and result.returncode == 4), result
+print(f"017 {len(cases)} operator and broker description checks passed")

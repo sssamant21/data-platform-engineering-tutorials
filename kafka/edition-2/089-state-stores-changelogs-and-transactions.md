@@ -125,6 +125,8 @@ The protected case models a destination that recognizes a repeated event ID. It 
 
 **Why does the duplicate case reach $24?** The input now contains e3 at two different offsets. The application adds $7 for each input record. Kafka's transaction guarantee cannot infer that those records represent a single business event. A unique-order total requires a separate deduplication rule and a retention policy for event identities.
 
+**Investigate a stalled committed reader.** An open transaction can hold the last stable offset behind the high watermark, delaying later records in that partition even when they are nontransactional. Inspect transaction completion before declaring records missing. The configured commit interval helps explain timing but cannot guarantee a delivery deadline.
+
 ## 5. Verify recovery and report · 10 minutes
 
 A replacement task reports RUNNING. Collect these checks before closing the incident.

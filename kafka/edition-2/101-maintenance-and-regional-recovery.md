@@ -103,6 +103,8 @@ The nine boundary checks pair 59, 60 and 61 seconds of exposure with 899, 900 an
 
 **Challenge.** In a scratch copy change case J from `sample(75)` to `sample(60)`. The previous expectation should fail. Change its expected result to `PASS sample` and rerun. Explain why the incident still needs an audit of the final minute.
 
+**Recheck a recreated topic.** A topic name can survive deletion and recreation while its offset history changes. AWS documents different handling for legacy and enhanced offset synchronization. Record both topic identities and confirm that the translated group position belongs to the current logs. In the worksheet, set `mapping_verified` to `None` when evidence is missing. Even an on-time recovery then returns `HOLD offset mapping`.
+
 ## 5. Plan the return and write the handoff · 10 minutes
 
 **Failback** returns service to the original Region after it has recovered. Treat it as another controlled migration. A healthy primary cluster may be missing every order accepted since the switch.
@@ -117,7 +119,7 @@ For this bounded drill keep intake paused across the final drain and check the f
 
 > Orders resumed after 13 minutes, within the 15-minute target. Partition 4 is verified only through 09:58:45 UTC. The 75-second exposure exceeds our one-minute limit by 15 seconds. The data owner will reconcile accepted order IDs through 10:00 UTC and report any missing or duplicate effects before we close recovery.
 
-**Lab observation.** In a loopback MirrorMaker 2 test, source position 104 translated to 44 on the prefixed target topic. A second group already at 45 stayed there. After the source stopped, the first group read e4 and e5 and committed 46. This verifies a local resume path. MSK Replicator and regional recovery times still require independent measurements.
+**Historical lab observation.** In an earlier loopback MirrorMaker 2 test, source position 104 translated to 44 on the prefixed target topic. A second group already at 45 stayed there. After the source stopped, the first group read e4 and e5 and committed 46. A later rerun stopped before the replication worker was ready. The earlier offsets illustrate one resume path. Recheck translation, writer fencing, source shutdown and target consumption on a fresh deployment before relying on those results. MSK Replicator and regional recovery times still require independent measurements.
 
 ### Primary references
 
