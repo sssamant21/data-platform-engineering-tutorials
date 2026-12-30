@@ -1,5 +1,7 @@
 # PostgreSQL Database Engineering (DBRE/SRE) — Enterprise Learning Path
 
+> **Archived.** This track is retired. Use the [PostgreSQL 18 course](https://sssamant21.github.io/data-platform-engineering-tutorials/postgresql/) for current tutorials and labs. Original materials remain here for reference.
+
 **A separate, role-aligned PostgreSQL learning track** for Database Reliability Engineers, Site Reliability Engineers, Database Engineers, and Platform Engineers.
 
 > Inspired by publicly described responsibilities for an enterprise Postgres Database Team working across bare metal, AWS, and Kubernetes. This is an independent educational project, not Apple internal documentation or an official Apple course.

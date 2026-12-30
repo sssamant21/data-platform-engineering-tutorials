@@ -52,69 +52,6 @@ jobs:
               p.write_text(s, encoding="utf-8")
           PY
           mkdocs build --config-file mkdocs.yml
-          # Stage the separate 20-chapter enterprise curriculum in the same Pages artifact.
-          mkdir -p pg-website-source
-          cp -R ../postgresql/postgresql-dbre-sre-enterprise-learning-path/. pg-website-source/
-          # Rewrite links to the separate 100-chapter PostgreSQL curriculum as
-          # repository links; those files are intentionally outside this site's docs root.
-          python - <<'PY'
-          from pathlib import Path
-          import re
-          root = Path("pg-website-source").resolve()
-          repo_root = Path("../postgresql").resolve()
-          original_root = (repo_root / "postgresql-dbre-sre-enterprise-learning-path").resolve()
-          base = "https://github.com/sssamant21/data-platform-engineering-tutorials/blob/main/postgresql/"
-          pattern = re.compile(r'(?<!!)(\[[^\]]+\]\()([^()\s]+)(\))')
-          for doc in root.rglob("*.md"):
-              body = doc.read_text(encoding="utf-8")
-              def rewrite(m):
-                  target = m.group(2)
-                  if target.startswith(("http:", "https:", "#", "mailto:")):
-                      return m.group(0)
-                  path, sep, fragment = target.partition("#")
-                  if not path:
-                      return m.group(0)
-                  original_doc = original_root / doc.relative_to(root)
-                  resolved = (original_doc.parent / path).resolve()
-                  if resolved.is_relative_to(original_root) or not resolved.is_relative_to(repo_root):
-                      return m.group(0)
-                  relative = resolved.relative_to(repo_root).as_posix()
-                  return m.group(1) + base + relative + (sep + fragment if sep else "") + m.group(3)
-              doc.write_text(pattern.sub(rewrite, body), encoding="utf-8")
-          PY
-          # MkDocs treats README.md as the home page; keep links pointing to README.md.
-          python - <<'PY'
-          from pathlib import Path
-          import yaml
-          root = Path("pg-website-source")
-          chapters = sorted((root / "chapters").glob("[0-9][0-9]-*.md"))
-          labs = sorted((root / "labs").glob("chapter-*/README.md"))
-          assert len(chapters) == len(labs) == 20, "Expected 20 chapters and 20 labs"
-          nav = [
-              {"Course home": "README.md"},
-              {"Curriculum": "MASTER-TOC.md"},
-              {"Validation status": "STATUS-TRACKER.md"},
-              {"PostgreSQL 18 baseline": "POSTGRESQL-18-BASELINE.md"},
-              {"Chapters": [{p.stem.replace("-", " ", 1): p.relative_to(root).as_posix()} for p in chapters]},
-              {"Labs": [{p.parent.name: p.relative_to(root).as_posix()} for p in labs]},
-          ]
-          cfg = {
-              "site_name": "PostgreSQL Enterprise DBRE/SRE Learning Path",
-              "site_url": "https://sssamant21.github.io/data-platform-engineering-tutorials/postgresql-enterprise/",
-              "docs_dir": "pg-website-source",
-              "site_dir": "website-build/postgresql-enterprise",
-              "theme": {"name": "material"},
-              "plugins": ["search"],
-              "markdown_extensions": ["tables", "pymdownx.superfences"],
-              "nav": nav,
-          }
-          Path("pg-mkdocs.yml").write_text(yaml.safe_dump(cfg, sort_keys=False), encoding="utf-8")
-          PY
-          mkdocs build --config-file pg-mkdocs.yml --strict
-          # Verify both existing SQL and new PostgreSQL outputs before uploading.
-          test -f website-build/sql-tutorials/index.html
-          test -f website-build/postgresql-enterprise/index.html
-          test -f website-build/postgresql-enterprise/chapters/20-enterprise-postgresql-dbre-sre-capstone/index.html
           # Build MongoDB 8.0 Enterprise curriculum into the existing Pages artifact.
           # Do not deploy a second Pages artifact: that would replace SQL/PostgreSQL.
           mkdir -p mongo-website-source
@@ -153,7 +90,6 @@ jobs:
           test -f website-build/mongodb-enterprise/index.html
           test -f website-build/mongodb-enterprise/80-production-readiness-and-final-acceptance-project/index.html
           test -f website-build/sql-tutorials/index.html
-          test -f website-build/postgresql-enterprise/index.html
           # Publish the canonical Snowflake curriculum alongside existing tracks.
           mkdir -p snowflake-website-source
           cp -R ../snowflake/. snowflake-website-source/
@@ -190,9 +126,8 @@ jobs:
           test -f website-build/snowflake/index.html
           test -f website-build/snowflake/90-snowflake-production-pipeline-reliability-recovery-project/index.html
           test -f website-build/sql-tutorials/index.html
-          test -f website-build/postgresql-enterprise/index.html
           test -f website-build/mongodb-enterprise/index.html
-          # Publish the reference course alongside the separate enterprise track.
+          # Publish the maintained PostgreSQL 18 course.
           python ../postgresql/tools/check_preview.py website-build/postgresql
           test -s website-build/postgresql/index.html
           test -s website-build/postgresql/PROGRESS/index.html
@@ -212,7 +147,8 @@ jobs:
           test ! -e website-build/kafka
           mv "$RUNNER_TEMP/kafka-preview/site" website-build/kafka
           cp ../portal/index.html website-build/index.html
-          for route in sql-tutorials postgresql postgresql-enterprise mongodb-enterprise snowflake redis-enterprise kafka; do
+          python ../portal/finish.py website-build
+          for route in sql-tutorials postgresql mongodb-enterprise snowflake redis-enterprise kafka; do
             test -s "website-build/$route/index.html"
             grep -Fq "href=\"$route/\"" website-build/index.html
           done

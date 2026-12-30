@@ -27,17 +27,15 @@
     .diagram { position: absolute; right: 0; bottom: 4%; width: 43%; z-index: -1; max-height: 84%; }
     main { padding-block: 34px 54px; }
     h2 { font-size: 1.46rem; letter-spacing: -.035em; margin-bottom: 18px; }
-    .grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 18px; }
-    .card { grid-column: span 3; background: white; display: flex; flex-direction: column;
+    .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+    .card { background: white; display: flex; flex-direction: column;
       padding: 23px; border: 1px solid #dae2ed; border-radius: 16px; box-shadow: 0 3px 8px #19375b06; }
-    .card:nth-child(-n+3) { grid-column: span 4; }
     .card:hover, .card:focus-visible { border-color: #8cb1e9; box-shadow: 0 8px 20px #15366814; }
     .meta { color: #56677e; font-size: .8rem; font-weight: 550; gap: 6px; flex-wrap: wrap; }
     .icon { width: 46px; height: 46px; padding: 9px; border-radius: 13px; stroke: currentColor; fill: none;
       stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
     .sql { color: #275ada; background: #eaf1ff; }
     .pg { color: #176c92; background: #e2f4fa; }
-    .enterprise { color: #6e45bc; background: #f2edff; }
     .mongo { color: #087952; background: #e1f8ec; }
     .redis { color: #c83e39; background: #ffedec; }
     .snow { color: #057cae; background: #e5f6ff; }
@@ -49,8 +47,6 @@
     .card:hover .action { text-decoration: underline; text-underline-offset: 4px; }
     @media (max-width: 1130px) {
       .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .card, .card:nth-child(-n+3) { grid-column: auto; }
-      .card:last-child { grid-column: 1 / -1; }
     }
     @media (max-width: 760px) {
       .diagram { display: none; }
@@ -140,15 +136,6 @@
         </div>
         <h3 id="pg-title">PostgreSQL 18</h3>
         <p id="pg-summary">Practice everyday database operations, from tuning queries and managing backups to restoring service.</p>
-        <span class="action">Open tutorial</span>
-      </a>
-      <a class="card" href="postgresql-enterprise/" aria-labelledby="enterprise-title" aria-describedby="enterprise-info enterprise-summary">
-        <div class="meta">
-          <svg class="icon enterprise" viewBox="0 0 28 28" aria-hidden="true"><path d="m14 2 10 4v7q0 8-10 13Q4 21 4 13V6Z"/><path d="m9 14 3 3 7-7"/></svg>
-          <span id="enterprise-info">20 chapters</span>
-        </div>
-        <h3 id="enterprise-title">PostgreSQL Enterprise</h3>
-        <p id="enterprise-summary">Design highly available PostgreSQL deployments across bare metal, AWS and Kubernetes.</p>
         <span class="action">Open tutorial</span>
       </a>
       <a class="card" href="mongodb-enterprise/" aria-labelledby="mongo-title" aria-describedby="mongo-info mongo-summary">
