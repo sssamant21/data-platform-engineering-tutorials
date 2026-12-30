@@ -6,10 +6,9 @@
 
 The 100 chapters pair operational decisions with hands-on labs. Use disposable infrastructure for changes and fault injection. Read each lab's prerequisites and cleanup steps before starting. All 100 chapters have been reviewed. Each lab has partial evidence from an isolated exercise. Some exercises cover only an inspection query or a simulation. Full operational testing and independent acceptance remain open. See the [lab audit and outstanding checks](LAB-AUDIT.md).
 
-## Choose a track
+## Course and operational standards
 
 - Use the index below for the 100-chapter reference course.
-- The [20-chapter enterprise path](postgresql-dbre-sre-enterprise-learning-path/README.md) covers onboarding, bare metal, AWS RDS, Kubernetes and fleet operations. It has its own lab numbering and publication status.
 - The [operational standards](dbre-responsibility-for-postgresql/README.md) are seven drafts awaiting stakeholder review and operational validation.
 
 ## 01 — Operational foundations

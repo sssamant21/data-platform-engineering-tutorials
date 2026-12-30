@@ -1,0 +1,71 @@
+"""Finish the combined GitHub Pages artifact without changing individual course builds."""
+from html import escape
+from pathlib import Path
+import sys
+
+HOME = "/data-platform-engineering-tutorials/"
+COURSES = ("sql-tutorials", "postgresql", "mongodb-enterprise", "snowflake",
+           "redis-enterprise", "kafka")
+MARKER = '<article class="md-content__inner md-typeset">'
+BACK = f'''<nav aria-label="Tutorial library" class="md-typeset" style="margin:0 .8rem .85rem">
+  <a class="tutorial-home" href="{HOME}" style="display:inline-flex;align-items:center;gap:.32rem;min-height:2rem;font-size:.72rem;font-weight:600">
+    <svg aria-hidden="true" width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 10H3m6-6-6 6 6 6"/></svg>
+    Data Platform Engineering Tutorials
+  </a>
+</nav>
+'''
+
+
+def connect(root):
+    home = (root / "index.html").read_text(encoding="utf-8")
+    if 'href="postgresql-enterprise/' in home:
+        raise ValueError("Retired course still listed")
+    count = 0
+    for course in COURSES:
+        if home.count(f'href="{course}/"') != 1 or not (root / course / "index.html").is_file():
+            raise ValueError(f"Missing course or duplicate card: {course}")
+        for page in (root / course).rglob("*.html"):
+            original = page.read_text(encoding="utf-8")
+            if original.count(MARKER) != 1 or 'class="tutorial-home"' in original:
+                raise ValueError(f"Unexpected template or repeated processing: {page}")
+            page.write_text(original.replace(MARKER, BACK + MARKER), encoding="utf-8")
+            count += 1
+    print(f"Added library navigation to {count} pages across {len(COURSES)} courses")
+
+
+def redirect(root):
+    # Fixed historical URLs must survive changes to the archived Markdown tree.
+    legacy = root / "postgresql-enterprise"
+    if legacy.exists():
+        raise ValueError("The retired site should no longer be built")
+    mappings = Path(__file__).with_name("postgresql-redirects.txt").read_text().splitlines()
+    if len(mappings) != 50:
+        raise ValueError("Expected all 50 historical PostgreSQL Enterprise routes")
+    for line in mappings:
+        old, new = line.split()
+        if not (root / "postgresql" / new / "index.html").is_file():
+            raise ValueError(f"Missing PostgreSQL destination: {new}")
+        target = HOME + "postgresql/" + ("" if new == "." else escape(new) + "/")
+        page = legacy / old / "index.html"
+        page.parent.mkdir(parents=True, exist_ok=True)
+        with page.open("x", encoding="utf-8") as output:
+            output.write(f'''<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>PostgreSQL Enterprise has retired</title>
+<link rel="canonical" href="{target}">
+<meta http-equiv="refresh" content="0; url={target}">
+</head><body>
+<p>The PostgreSQL Enterprise tutorial has retired. <a href="{target}">Continue to PostgreSQL 18</a>.</p>
+<a href="{HOME}">Data Platform Engineering Tutorials</a>
+</body></html>
+''')
+    print(f"Verified {len(mappings)} retirement redirects")
+
+
+if __name__ == "__main__":
+    build = Path(sys.argv[1])
+    connect(build)
+    redirect(build)

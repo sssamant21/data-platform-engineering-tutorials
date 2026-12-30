@@ -51,7 +51,7 @@ Use service objectives and measured workloads to choose thresholds. Avoid univer
 | Fleet and regional operations | 17–19 | Review changes, capacity and regional recovery against service objectives. |
 | Independent acceptance | 20 | Rehearse incident response, retest fixes and submit the capstone evidence. |
 
-Use the [enterprise learning path](postgresql-dbre-sre-enterprise-learning-path/README.md) for managed-service and Kubernetes onboarding. Its chapter numbers are independent.
+Use the [PostgreSQL 18 course index](README.md) to find the chapter and lab for each topic.
 
 ## Master chapter list
 
