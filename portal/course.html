@@ -1,0 +1,27 @@
+<section class="course-banner" aria-labelledby="{{ heading_id }}">
+  <div class="course-wrap">
+    {{ back | safe }}
+    <div class="course-intro">
+      <div>
+        <div class="course-meta">{{ icon | safe }} {{ count }}</div>
+        <h1 id="{{ heading_id }}">{{ title }}{% if detail %}<span>{{ detail }}</span>{% endif %}</h1>
+        <p>{{ summary }}</p>
+      </div>
+      {{ diagram | safe }}
+    </div>
+    <nav class="course-links" aria-label="Course shortcuts">
+      <a href="{{ start }}/">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5q4-2 8 1 4-3 8-1v14q-4-2-8 1-4-3-8-1ZM12 6v14"/></svg>
+        <span>Start learning<small>{{ first }}</small></span>
+      </a>
+      <a href="{{ outline }}/">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.5M4 12h.5M4 18h.5"/></svg>
+        <span>Explore curriculum<small>All chapters</small></span>
+      </a>
+      <a href="{{ status }}/">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M10 3h4v3h-4Zm-2 10 3 3 5-6"/></svg>
+        <span>Course status<small>{{ status_label }}</small></span>
+      </a>
+    </nav>
+  </div>
+</section>

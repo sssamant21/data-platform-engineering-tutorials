@@ -3,6 +3,9 @@ from html import escape
 from pathlib import Path
 import sys
 
+from bs4 import BeautifulSoup
+from course import render
+
 HOME = "/data-platform-engineering-tutorials/"
 COURSES = ("sql-tutorials", "postgresql", "mongodb-enterprise", "snowflake",
            "redis-enterprise", "kafka")
@@ -20,6 +23,7 @@ def connect(root):
     home = (root / "index.html").read_text(encoding="utf-8")
     if 'href="postgresql-enterprise/' in home:
         raise ValueError("Retired course still listed")
+    library = BeautifulSoup(home, "html.parser")
     count = 0
     for course in COURSES:
         if home.count(f'href="{course}/"') != 1 or not (root / course / "index.html").is_file():
@@ -28,7 +32,13 @@ def connect(root):
             original = page.read_text(encoding="utf-8")
             if original.count(MARKER) != 1 or 'class="tutorial-home"' in original:
                 raise ValueError(f"Unexpected template or repeated processing: {page}")
-            page.write_text(original.replace(MARKER, BACK + MARKER), encoding="utf-8")
+            if page == root / course / "index.html":
+                result = render(original, page.parent, library, BACK)
+            else:
+                result = original.replace(MARKER, BACK + MARKER)
+            if result.count('class="tutorial-home"') != 1:
+                raise ValueError(f"Missing library navigation on {page}")
+            page.write_text(result, encoding="utf-8")
             count += 1
     print(f"Added library navigation to {count} pages across {len(COURSES)} courses")
 
