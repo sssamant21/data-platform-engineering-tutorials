@@ -975,7 +975,7 @@ Verify identity classification, owner, approved auth method, client compatibilit
 
 ## Official Snowflake references
 
-- [Authentication overview](https://docs.snowflake.com/en/user-guide/security-authentication)
+- [Authentication overview](https://docs.snowflake.com/en/user-guide/security-authentication-overview)
 - [User types](https://docs.snowflake.com/en/user-guide/admin-user-management)
 - [Key-pair authentication and rotation](https://docs.snowflake.com/en/user-guide/key-pair-auth)
 - [Workload identity federation](https://docs.snowflake.com/en/user-guide/workload-identity-federation)

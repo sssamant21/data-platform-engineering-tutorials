@@ -252,7 +252,7 @@ The relational concepts apply broadly. PostgreSQL-specific functions include `pg
 - [PostgreSQL 18 — Tutorial: SQL language](https://www.postgresql.org/docs/18/tutorial-sql.html)
 - [PostgreSQL 18 — How connections are established](https://www.postgresql.org/docs/18/connect-estab.html)
 - [PostgreSQL 18 — Query planning](https://www.postgresql.org/docs/18/planner-optimizer.html)
-- [PostgreSQL 18 — Server processes](https://www.postgresql.org/docs/18/process-title.html)
+- [PostgreSQL 18 — Server processes](https://www.postgresql.org/docs/18/tutorial-arch.html)
 - [PostgreSQL 18 — Monitoring statistics](https://www.postgresql.org/docs/18/monitoring-stats.html)
 - [PostgreSQL 18 — WAL introduction](https://www.postgresql.org/docs/18/wal-intro.html)
 
