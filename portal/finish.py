@@ -1,5 +1,7 @@
 """Finish the combined GitHub Pages artifact without changing individual course builds."""
+from hashlib import sha256
 from html import escape
+from os.path import relpath
 from pathlib import Path
 import sys
 
@@ -24,16 +26,31 @@ def connect(root):
     if 'href="postgresql-enterprise/' in home:
         raise ValueError("Retired course still listed")
     library = BeautifulSoup(home, "html.parser")
+    css = Path(__file__).with_name("chapter.css").read_bytes()
+    stylesheet = root / f"chapter-{sha256(css).hexdigest()[:12]}.css"
+    stylesheet.write_bytes(css)
     count = 0
     for course in COURSES:
         if home.count(f'href="{course}/"') != 1 or not (root / course / "index.html").is_file():
             raise ValueError(f"Missing course or duplicate card: {course}")
+        card = library.select_one(f'a.card[href="{course}/"]')
+        course_link = (f'<a class="course-home" href="{HOME}{course}/">'
+                       f'{card.svg}{escape(card.h3.get_text(strip=True))}</a>')
+        trail = f'<div class="chapter-trail">{BACK}{course_link}</div>\n'
         for page in (root / course).rglob("*.html"):
             original = page.read_text(encoding="utf-8")
             if original.count(MARKER) != 1 or 'class="tutorial-home"' in original:
                 raise ValueError(f"Unexpected template or repeated processing: {page}")
             if page == root / course / "index.html":
                 result = render(original, page.parent, library, BACK)
+            elif page.name == "index.html":
+                # Leave the entire generated article and its heading anchors untouched.
+                if original.count("</head>") != 1 or not original.split(MARKER)[1].lstrip().startswith("<h1"):
+                    raise ValueError(f"Unexpected chapter layout: {page}")
+                href = Path(relpath(stylesheet, page.parent)).as_posix()
+                link = f'<link rel="stylesheet" href="{href}">'
+                result = (original.replace("</head>", link + "\n</head>")
+                          .replace(MARKER, trail + MARKER))
             else:
                 result = original.replace(MARKER, BACK + MARKER)
             if result.count('class="tutorial-home"') != 1:
