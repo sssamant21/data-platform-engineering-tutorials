@@ -2,6 +2,12 @@
 
 [Master contents](MASTER-TOC.md) · [Curriculum design](CURRICULUM.md)
 
+## Educational release status · December 30, 2026
+
+All 120 chapters of Edition 2 are approved for educational publication with the documented limitations. Edition 1 remains retired. Educational release status does not certify the examples for production, and it supersedes the draft designation in the historical publication assessments below.
+
+Individual runtime certification remains open for all 120 chapters despite scoped review and batch evidence. Pending work includes live managed-cloud identity, networking and service limits; sustained peak and full replay; CDC failure and supported upgrades; regional fencing, failover and failback; native Windows and WSL; and independent technical review. Chapter 050 still needs a valid benchmark window and Chapter 101 a fresh MirrorMaker 2 recovery exercise. Chapter 120 retains the modeled **HOLD production traffic** decision. Use isolated environments and synthetic data, confirm cost limits, and review lab prerequisites and cleanup instructions.
+
 ## Maintenance status · December 28, 2026
 
 Edition 2 is the only maintained Kafka tutorial. The [migration table](MIGRATION.md) connects former chapters to current topics. Static checks and the lab inventory now cover only these 120 chapters. Edition 1 results remain archived separately. All 120 chapters have scoped review. Full individual runtime certification remains open for all 120.
