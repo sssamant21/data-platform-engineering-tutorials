@@ -1,0 +1,22 @@
+name: Safari reading page checks
+on:
+  push:
+    branches: [qa/native-safari-29b1cc4]
+permissions:
+  contents: read
+jobs:
+  safari:
+    runs-on: macos-15
+    timeout-minutes: 85
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          sudo safaridriver --enable
+          safaridriver --version
+          python -m pip install selenium
+          python -u portal/safari_check.py
