@@ -1,0 +1,28 @@
+name: Firefox reading page checks
+on:
+  push:
+    branches: [qa/native-firefox-29b1cc4]
+permissions:
+  contents: read
+jobs:
+  firefox:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    env:
+      SHARD: ${{ matrix.shard }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          firefox --version
+          geckodriver --version
+          python -m pip install selenium
+          python -u portal/firefox_check.py
