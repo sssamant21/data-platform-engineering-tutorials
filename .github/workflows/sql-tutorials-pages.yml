@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
     paths:
+      - 'portal/**'
       - 'sql-tutorials/**'
       - 'postgresql/**'
       - 'mongodb-enterprise/**'
@@ -210,7 +211,7 @@ jobs:
           python ../kafka/edition-2/preview-edition.py "$RUNNER_TEMP/kafka-preview"
           test ! -e website-build/kafka
           mv "$RUNNER_TEMP/kafka-preview/site" website-build/kafka
-          printf '%s\n' '<!doctype html><meta charset="utf-8"><title>Data Platform Engineering Tutorials</title><h1>Data Platform Engineering Tutorials</h1><p><a href="sql-tutorials/">SQL Engineering tutorials</a></p><p><a href="postgresql/">PostgreSQL 18 DBRE/SRE — 100 chapters and labs</a></p><p><a href="postgresql-enterprise/">PostgreSQL Enterprise DBRE/SRE learning path</a></p><p><a href="mongodb-enterprise/">MongoDB Enterprise 8.0 DBRE/SRE learning path</a></p><p><a href="snowflake/">Snowflake Production Tutorials</a></p><p><a href="redis-enterprise/">Redis Enterprise Production Engineering</a></p><p><a href="kafka/">Apache Kafka Engineering — Edition 2 (120 chapters, draft preview)</a></p>' > website-build/index.html
+          cp ../portal/index.html website-build/index.html
           for route in sql-tutorials postgresql postgresql-enterprise mongodb-enterprise snowflake redis-enterprise kafka; do
             test -s "website-build/$route/index.html"
             grep -Fq "href=\"$route/\"" website-build/index.html
