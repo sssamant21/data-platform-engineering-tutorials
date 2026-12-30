@@ -917,7 +917,7 @@ This view requires monitoring privileges and may lag. Use supported Information 
 
 ## Official Snowflake references
 
-- [Authentication overview](https://docs.snowflake.com/en/user-guide/security-authentication)
+- [Authentication overview](https://docs.snowflake.com/en/user-guide/security-authentication-overview)
 - [Key-pair authentication and rotation](https://docs.snowflake.com/en/user-guide/key-pair-auth)
 - [Federated authentication and SSO](https://docs.snowflake.com/en/user-guide/admin-security-fed-auth-overview)
 - [Authentication policies](https://docs.snowflake.com/en/user-guide/authentication-policies)

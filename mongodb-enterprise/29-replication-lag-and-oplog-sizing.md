@@ -430,7 +430,7 @@ If writes failed, reconcile stable IDs and recover topology before adapting clea
 
 - [MongoDB 8.0: replica-set oplog](https://www.mongodb.com/docs/v8.0/core/replica-set-oplog/)
 - [MongoDB 8.0: replSetGetStatus](https://www.mongodb.com/docs/v8.0/reference/command/replSetGetStatus/)
-- [MongoDB 8.0: check replica-set status](https://www.mongodb.com/docs/v8.0/tutorial/check-replica-set-status/)
+- [MongoDB 8.0: check replica-set status](https://www.mongodb.com/docs/v8.0/reference/method/rs.status/)
 - [MongoDB 8.0: change oplog size](https://www.mongodb.com/docs/v8.0/tutorial/change-oplog-size/)
 - [MongoDB 8.0: replSetResizeOplog](https://www.mongodb.com/docs/v8.0/reference/command/replSetResizeOplog/)
 - [MongoDB 8.0: $bsonSize](https://www.mongodb.com/docs/v8.0/reference/operator/aggregation/bsonSize/)

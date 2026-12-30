@@ -99,3 +99,19 @@ body[data-md-color-scheme="slate"] {
   .md-sidebar .md-nav__title { background: #f5f7fb; box-shadow: none; }
   [data-md-color-scheme="slate"] .md-sidebar .md-nav__title { background: var(--md-default-bg-color); }
 }
+
+/* Let wide diagrams scroll inside the article without shrinking labels to phone width. */
+.diagram-scroll { max-width: 100%; overflow-x: auto; margin-block: 1rem; }
+.diagram-scroll:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+.diagram-scroll > div.mermaid { min-width: 34rem; }
+@media (max-width: 37rem) {
+  .diagram-scroll:has(> div.mermaid)::before {
+    content: "Scroll horizontally to view the full diagram →";
+    display: block;
+    position: sticky;
+    left: 0;
+    margin-bottom: .5rem;
+    color: var(--link);
+    font-size: .7rem;
+  }
+}

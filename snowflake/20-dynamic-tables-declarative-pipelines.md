@@ -1004,11 +1004,11 @@ DROP TABLE IF EXISTS SNOWFLAKE_TUTORIAL.RAW.SALES_DT_LAB;
 ## Official Snowflake references
 
 - [Dynamic tables overview](https://docs.snowflake.com/en/user-guide/dynamic-tables/overview)
-- [Dynamic table refresh modes](https://docs.snowflake.com/en/user-guide/dynamic-tables/refresh-mode)
+- [Dynamic table refresh modes](https://docs.snowflake.com/en/user-guide/dynamic-tables/refresh-modes)
 - [Target lag and refresh scheduling](https://docs.snowflake.com/en/user-guide/dynamic-tables/target-lag)
 - [CREATE DYNAMIC TABLE](https://docs.snowflake.com/en/sql-reference/sql/create-dynamic-table)
 - [Dynamic table refresh history](https://docs.snowflake.com/en/sql-reference/functions/dynamic_table_refresh_history)
-- [Cost optimization](https://docs.snowflake.com/en/user-guide/dynamic-tables/costs)
+- [Cost optimization](https://docs.snowflake.com/en/user-guide/dynamic-tables/cost)
 
 ## 45. Architecture Comparison
 

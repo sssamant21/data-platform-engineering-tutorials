@@ -729,7 +729,7 @@ Creating a private endpoint does not by itself force a client to use that endpoi
 - [CREATE NETWORK RULE](https://docs.snowflake.com/en/sql-reference/sql/create-network-rule)
 - [ALTER USER](https://docs.snowflake.com/en/sql-reference/sql/alter-user)
 - [LOGIN_HISTORY](https://docs.snowflake.com/en/sql-reference/account-usage/login_history)
-- [Private connectivity overview](https://docs.snowflake.com/en/user-guide/private-connectivity-overview)
+- [Private connectivity for inbound network traffic](https://docs.snowflake.com/en/user-guide/private-connectivity-inbound)
 
 # Acceptance Criteria
 

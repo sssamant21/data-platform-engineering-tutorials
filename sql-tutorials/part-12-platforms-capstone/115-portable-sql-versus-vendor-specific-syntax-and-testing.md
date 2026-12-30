@@ -103,7 +103,7 @@ The lab uses a read-only transaction, synthetic CTEs, version/database checks, t
 - [PostgreSQL 18 — Pattern matching](https://www.postgresql.org/docs/18/functions-matching.html)
 - [PostgreSQL 18 — Conditional expressions](https://www.postgresql.org/docs/18/functions-conditional.html)
 - [SQL Server — SELECT TOP](https://learn.microsoft.com/en-us/sql/t-sql/queries/top-transact-sql)
-- [BigQuery — GoogleSQL query syntax](https://cloud.google.com/bigquery/docs/query-syntax)
+- [BigQuery — GoogleSQL query syntax](https://cloud.google.com/bigquery/docs/reference/standard-sql/query-syntax)
 - [Snowflake — SELECT](https://docs.snowflake.com/en/sql-reference/sql/select)
 
 **Next:** [Chapter 116 — PostgreSQL 18 SQL: lab baseline and advanced features](116-postgresql-18-sql-lab-baseline-and-advanced-features.md) (published; runtime validation pending).

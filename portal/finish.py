@@ -3,6 +3,7 @@ from hashlib import sha256
 from html import escape
 from os.path import relpath
 from pathlib import Path
+import re
 import sys
 
 from bs4 import BeautifulSoup
@@ -19,6 +20,23 @@ BACK = f'''<nav aria-label="Tutorial library" class="md-typeset" style="margin:0
   </a>
 </nav>
 '''
+
+
+def render_diagrams(html, course):
+    """Normalize fenced diagrams for Material, leaving their escaped source intact."""
+    if course == "postgresql":
+        html = html.replace('<pre><code class="language-mermaid">',
+                            '<pre class="mermaid"><code>')
+    elif course == "mongodb-enterprise":
+        # SuperFences loses the language tag on the MongoDB flow and state diagrams.
+        html = re.sub(
+            r'<div class="highlight"><pre><span></span><code>'
+            r'((?:flowchart TD|stateDiagram-v2)\n[^<]*)</code></pre></div>',
+            r'<pre class="mermaid"><code>\1</code></pre>', html)
+    return re.sub(
+        r'(<pre class="mermaid"><code>[^<]*</code></pre>)',
+        r'<div class="diagram-scroll" role="region" aria-label="Diagram" tabindex="0">\1</div>',
+        html)
 
 
 def connect(root):
@@ -51,6 +69,7 @@ def connect(root):
                 link = f'<link rel="stylesheet" href="{href}">'
                 result = (original.replace("</head>", link + "\n</head>")
                           .replace(MARKER, trail + MARKER))
+                result = render_diagrams(result, course)
             else:
                 result = original.replace(MARKER, BACK + MARKER)
             if result.count('class="tutorial-home"') != 1:
