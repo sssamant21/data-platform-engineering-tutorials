@@ -8,6 +8,7 @@ import sys
 
 from bs4 import BeautifulSoup
 from course import render
+from device import build_check
 
 HOME = "/data-platform-engineering-tutorials/"
 COURSES = ("sql-tutorials", "postgresql", "mongodb-enterprise", "snowflake",
@@ -115,3 +116,4 @@ if __name__ == "__main__":
     build = Path(sys.argv[1])
     connect(build)
     redirect(build)
+    build_check(build, COURSES)
