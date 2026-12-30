@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Device check · Data Platform Engineering Tutorials</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f5f7fb;color:#12223e;font:1rem/1.5 system-ui,sans-serif}
+header{background:linear-gradient(115deg,#091933,#123664);color:white;padding:1.5rem 1rem 3rem}
+main,header div{max-width:46rem;margin:auto}
+main{margin:-1.75rem auto 1rem;padding:0 1rem}
+h1{letter-spacing:-.035em;line-height:1.1;font-size:2rem;margin:1rem 0 .6rem}
+h2{font-size:1.05rem;margin:0}
+a{color:#1556bd}
+header a{color:#75e6eb;font-size:.9rem}
+p{margin:.6rem 0}
+header p{color:#dae7fc}
+section,details{border:1px solid #dce5f0;border-radius:1rem;background:white;padding:1rem;margin-bottom:1rem}
+progress{width:100%;height:1rem;accent-color:#0a7574}
+button{border:1px solid #b9cde8;background:#fff;color:#154997;min-height:46px;padding:.65rem .85rem;border-radius:.65rem;font:600 .95rem system-ui;cursor:pointer}
+button:disabled{opacity:.5;cursor:default}
+#run{background:#1556bd;color:white;border-color:#1556bd;flex:1}
+.actions{display:flex;flex-wrap:wrap;gap:.6rem}
+#status,#issues,#manual{overflow-wrap:anywhere}
+#status{color:#435671;font-size:.9rem;min-height:2.8em}
+summary{cursor:pointer;font-weight:650}
+li{margin:.6rem 0}
+iframe{display:block;width:100%;height:70vh;border:0;background:white;pointer-events:none}
+[hidden]{display:none}
+</style>
+</head>
+<body>
+<header><div>
+<a href="../">← Data Platform Engineering Tutorials</a>
+<h1>Device check</h1>
+<p>Test all six tutorials in this browser at the current screen width.</p>
+</div></header>
+<main>
+<section>
+<h2 id="count" aria-live="polite">Loading page list…</h2>
+<progress id="bar" value="0" max="1" aria-label="Pages checked"></progress>
+<p id="status">Preparing the check…</p>
+<div class="actions">
+<button id="run" disabled>Start check</button>
+<button id="save" disabled>Save report</button>
+<button id="reset" disabled>Reset</button>
+</div>
+<p id="issues"></p>
+</section>
+<section>
+<h2>Before you start</h2>
+<p>Use Wi-Fi and keep this tab open in portrait mode. The check loads hundreds of pages and can take a while. Pause at any time and resume in this browser.</p>
+<p>Results stay on this device. Save the JSON report to Files to share it. No report is uploaded automatically.</p>
+</section>
+<details><summary>What does this check?</summary>
+<p>Each page opens in the preview below. The check looks for clipped content, tests the navigation drawer and horizontal scrolling, and inspects tables, code blocks, diagrams, link targets and local anchors. It does not open external websites.</p>
+<p>For a hands-on check, open a chapter and try the menu, a link, text selection, scrolling and pinch zoom. These touch gestures are outside the automated report.</p>
+<ul id="manual"></ul>
+</details>
+</main>
+<div id="preview" aria-hidden="true"></div>
+<script src="device.js" defer></script>
+</body></html>
