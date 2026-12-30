@@ -1,6 +1,6 @@
 # Apache Kafka engineering · Edition 2
 
-**Maintained edition · 120 chapters · 20 parts · Draft preview**
+**Maintained edition · 120 chapters · 20 parts · Educational release**
 
 Edition 1 has retired. If you started there, use the [topic mapping](MIGRATION.md) to continue in Edition 2.
 
@@ -22,6 +22,6 @@ For the final project, complete Parts 01–16, choose one cloud track and finish
 
 ## Before running a lab
 
-Use synthetic data and an isolated environment. Confirm the target, cost limits and cleanup plan before creating resources. Offline checks and simulations do not establish live operational readiness.
+Use synthetic data and an isolated environment. Confirm the target, cost limits and cleanup plan before creating resources. Offline checks and simulations do not establish live operational readiness. All 120 chapters have scoped review, but individual runtime certification remains open. Managed cloud exercises, full-load and regional recovery tests, Windows/WSL testing and independent review remain outstanding. Chapter 120 retains its modeled HOLD decision for production traffic.
 
 [Review validation evidence and limitations](VALIDATION.md) · [Find a chapter from Edition 1](MIGRATION.md)

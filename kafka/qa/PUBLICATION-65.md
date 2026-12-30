@@ -1,5 +1,7 @@
 # Kafka Edition 2 publication review · December 29, 2026
 
+> Historical assessment: the draft-label recommendation is superseded by the December 30 educational release decision in the [validation tracker](../edition-2/VALIDATION.md). Test results, runtime limitations and the capstone HOLD decision remain unchanged.
+
 **Ready for review and publication as an educational draft with the limitations below.** Keep the draft banner and [validation tracker](../edition-2/VALIDATION.md). The Chapter 120 business decision remains **HOLD production traffic**. This assessment does not authorize a release, change traffic or certify any chapter for production.
 
 Reviewed [PR #65](https://github.com/sssamant21/data-platform-engineering-tutorials/pull/65) starting at `dc13a278` against `main` at `f87aee66`, including the corrections recorded here. All changed paths are inside Kafka. [Chapter evidence](publication-65.csv) identifies the Markdown and rendered HTML digests, review coverage and runtime status of each chapter. [Earlier review](PUBLICATION.md) describes PR #64.

@@ -1,6 +1,6 @@
 # Apache Kafka engineering · Edition 2
 
-**Master table of contents** · Draft edition · 20 parts · 120 drafted chapters
+**Master table of contents** · Educational release · 20 parts · 120 chapters
 
 [Validation tracker](VALIDATION.md) · [Curriculum design](CURRICULUM.md) · [Edition 1 mapping](MIGRATION.md) · [Course home](index.md)
 

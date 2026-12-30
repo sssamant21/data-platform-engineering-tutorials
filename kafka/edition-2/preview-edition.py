@@ -44,7 +44,7 @@ def stage(base):
             dest.write_text(body, encoding="utf-8")
         else:
             dest.write_bytes(src.read_bytes())
-    cfg = dict(site_name="Kafka Edition 2 · Draft", site_url=PORTAL + "kafka/",
+    cfg = dict(site_name="Kafka Edition 2 · Educational release", site_url=PORTAL + "kafka/",
                theme={"name": "material", "font": False, "features": ["content.code.copy"]},
                nav=nav, markdown_extensions=["tables", "attr_list", "md_in_html",
                    {"pymdownx.superfences": {"custom_fences": [

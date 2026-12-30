@@ -2,7 +2,7 @@
 
 [Master contents](MASTER-TOC.md) · [Source mapping](MIGRATION.md) · [Course home](index.md)
 
-**Design draft** · December 24, 2026 · See the [validation tracker](VALIDATION.md) for chapter progress and execution evidence.
+**Published curriculum design** · December 24, 2026 · See the [validation tracker](VALIDATION.md) for chapter progress and execution evidence.
 
 ## From beginner to professional
 

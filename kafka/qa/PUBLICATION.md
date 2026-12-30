@@ -1,5 +1,7 @@
 # Kafka Edition 2 publication assessment · December 29, 2026
 
+> Historical assessment: the draft-label recommendation is superseded by the December 30 educational release decision in the [validation tracker](../edition-2/VALIDATION.md). Test results, runtime limitations and the capstone HOLD decision remain unchanged.
+
 **Ready for review as an educational draft.** Keep the draft label and the link to [validation limits](../edition-2/VALIDATION.md). No deployment was performed. The Chapter 120 decision remains **HOLD production traffic**. A successful website build cannot resolve the simulated 40-second freshness breach or the modeled shortfall of 180,000 events.
 
 ## Candidate and evidence

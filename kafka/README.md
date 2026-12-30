@@ -2,7 +2,7 @@
 
 [Read the tutorial](https://sssamant21.github.io/data-platform-engineering-tutorials/kafka/) · [Start Chapter 001](edition-2/001-what-is-apache-kafka.md) · [All 120 chapters](edition-2/MASTER-TOC.md) · [Validation tracker](edition-2/VALIDATION.md)
 
-Edition 2 is the only maintained Kafka course. It covers 20 parts, from event streaming fundamentals to production recovery decisions. The course remains a draft. Check each lab’s prerequisites and use isolated infrastructure with synthetic data.
+Edition 2 is the only maintained Kafka course. It covers 20 parts, from event streaming fundamentals to production recovery decisions. All 120 chapters are an educational release with documented validation limitations; this is not full runtime or production certification. Check each lab’s prerequisites and use isolated infrastructure with synthetic data.
 
 ## Returning from Edition 1
 
