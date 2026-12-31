@@ -1,0 +1,2 @@
+Synthetic QA fixture for the attribution merge-gate test.
+Not tutorial content; never merge or publish this fixture.
