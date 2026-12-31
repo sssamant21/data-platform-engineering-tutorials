@@ -1230,13 +1230,16 @@ The executable baseline uses local striped locks, not Redis distributed leases. 
 
 ## 61. Safe Release Concept
 
-Atomic token-matched single-key release (conceptual Lua; not executed by the live sequential exercise):
+Atomic token-matched single-key release (conceptual Lua; not executed by the live sequential exercise). The ownership rule is described in [Redis distributed lock safety](https://redis.io/docs/latest/develop/clients/patterns/distributed-locks/); this example expresses the rule with a separate early-return implementation:
 
 ```lua
-if redis.call("GET", KEYS[1]) == ARGV[1] then
-    return redis.call("DEL", KEYS[1])
+local leaseKey = KEYS[1]
+local expectedOwner = ARGV[1]
+local observedOwner = redis.call("GET", leaseKey)
+if observedOwner ~= expectedOwner then
+    return 0
 end
-return 0
+return redis.call("DEL", leaseKey)
 ```
 
 Pass exactly the approved lease key as KEYS[1] and unique token as ARGV[1], never dynamically generate keys within the script. EVAL is atomic with respect to other Redis commands but scripts are not a rollback mechanism. Return 1 means this token was removed; 0 means absent/different token. A timeout does not establish release. A token mismatch must never trigger unconditional deletion. This is a release primitive, not distributed consistency or late-fill fencing.

@@ -258,7 +258,7 @@ Public key:
 
 ## 31. Generate Encrypted PKCS#8 Private Key
 
-A production-friendly example:
+The following standard OpenSSL command sequence is documented in [Snowflake key-pair authentication and rotation](https://docs.snowflake.com/en/user-guide/key-pair-auth).
 
 ```bash
 openssl genrsa 2048 | openssl pkcs8 -topk8 -v2 aes-256-cbc -inform PEM -out rsa_key.p8

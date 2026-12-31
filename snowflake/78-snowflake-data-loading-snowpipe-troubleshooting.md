@@ -298,7 +298,7 @@ For a recently recreated pipe, establish a verified cutoff from the old pipe’s
 
 ## 78.41 Verify refresh authority
 
-For a non-owner role verify OPERATE on the pipe, USAGE on an external stage or READ on an internal stage, USAGE on a referenced named file format, INSERT on the target and access to the parent database and schema. Ask the authorized operator to perform recovery if the monitoring role lacks these rights.
+Before a non-owner initiates refresh, check the permission set against the [Snowpipe management reference](https://docs.snowflake.com/en/user-guide/data-load-snowpipe-manage): the parent database and schema must be accessible; the role needs pipe OPERATE, target INSERT, and USAGE for a referenced named file format. Stage privileges depend on stage type: external stages require USAGE; internal stages require READ. If any required grant is missing, hand the operation to an authorized operator.
 
 ## 78.42 Auto-Ingest Dependency
 

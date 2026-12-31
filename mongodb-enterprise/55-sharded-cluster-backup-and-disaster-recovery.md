@@ -240,7 +240,7 @@ Direct shard reads above are restricted to forensic validation while balancing/w
 
 ## 7. Implement capture, lock and recovery phases
 
-Save as `scripts/control55.js`. `TARGET55` selects the network externally; persisted cluster IDs prevent adopting the wrong catalog. A locked capture requires independent access to unlock even if the capture command fails.
+Save as `scripts/control55.js`. `TARGET55` selects the network externally; persisted cluster IDs prevent adopting the wrong catalog. A locked capture requires independent access to unlock even if the capture command fails. The lock-marker interpretation follows the [MongoDB 8.0 sharded logical backup procedure](https://www.mongodb.com/docs/v8.0/tutorial/backup-sharded-cluster-with-database-dumps/); this lab uses a separate grouped observation implementation, not the documentation’s example pipeline.
 
 ```javascript
 load('/scripts/lib55.js');
@@ -251,11 +251,15 @@ const statePath55 = '/evidence/state55.json';
 function writeState55(state) { fs55.writeFileSync(statePath55,
   EJSON.stringify(state, {relaxed: false}), {mode: 0o600}); }
 function lockView55(admin) {
-  return admin.aggregate([{$currentOp: {}}, {$facet: {
-    locked: [{$match: {fsyncLock: {$exists: true}}}],
-    unlocked: [{$match: {fsyncLock: {$exists: false}}}]}},
-    {$project: {fsyncLocked: {$gt: [{$size: '$locked'}, 0]},
-      fsyncUnlocked: {$gt: [{$size: '$unlocked'}, 0]}}}]).toArray()[0];
+  // Group observations by presence of the lock marker; return only two booleans.
+  const groups = admin.aggregate([
+    {$currentOp: {}},
+    {$group: {_id: {$ne: [{$type: '$fsyncLock'}, 'missing']}}}
+  ]).toArray();
+  return {
+    fsyncLocked: groups.some(group => group._id === true),
+    fsyncUnlocked: groups.some(group => group._id === false)
+  };
 }
 function observeLocks55(locked) {
   const cfg = new Mongo('mongodb://cfg1:27017,cfg2:27017,cfg3:27017/?replicaSet=cfg35');

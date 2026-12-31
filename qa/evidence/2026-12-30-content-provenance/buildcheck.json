@@ -1,0 +1,11 @@
+{
+  "manifest_version": "b5e81757f2d147b9",
+  "reading_routes": 842,
+  "all_routes": 849,
+  "homepages": 7,
+  "route_inventory_matches": true,
+  "table_code_diagram_counts_match": true,
+  "unique_internal_path_fragment_pairs": 29144,
+  "broken": [],
+  "kafka_release_titles": 120
+}

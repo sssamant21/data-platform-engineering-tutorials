@@ -42,3 +42,7 @@ datastores-tutorials/
 ```
 
 Each datastore directory will grow independently while following the same practical learning model.
+
+## Content attribution and rights
+
+See the [third-party references and rights register](THIRD-PARTY-LICENSES.md) and [publication content provenance audit](qa/evidence/2026-12-30-content-provenance/README.md) for source-specific licensing considerations, similarity-review coverage, corrections, and limitations. This is an educational collection; no blanket third-party rights or repository-wide license is granted by these documents.
