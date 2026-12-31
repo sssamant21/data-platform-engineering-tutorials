@@ -1,0 +1,44 @@
+{
+  "date": "2026-12-30",
+  "pr": 78,
+  "release_commit": "0296ed64e79868c1c9d9b8c1841a8e5d223d2d3c",
+  "pr_run": {
+    "id": 52895527074,
+    "conclusion": "success"
+  },
+  "main_run": {
+    "id": 52895630482,
+    "conclusion": "success",
+    "artifact_id": 18301232906
+  },
+  "unit_tests": {
+    "local": 16,
+    "github_pr": 16,
+    "failures": 0
+  },
+  "tracked_scope_files": 1827,
+  "baseline_check": "PASS",
+  "existing_tutorial_source_or_deployment_changes": 0,
+  "live_check": {
+    "reading_routes_manifest": 842,
+    "checked_urls": [
+      "",
+      "sql-tutorials/",
+      "postgresql/",
+      "mongodb-enterprise/",
+      "snowflake/",
+      "redis-enterprise/",
+      "kafka/",
+      "copyright.html"
+    ],
+    "http_200": 8,
+    "sha256_match_prior_release": 8,
+    "prior_full_live_check": "qa/evidence/2026-12-30-copyright-policy/live-verification.json"
+  },
+  "limitations": [
+    "No fresh full 842-page crawl; unchanged tutorial source/deployment and 8 live URL hash checks",
+    "No branch protection or ruleset changes",
+    "Human reviewer declaration is not independently authenticated",
+    "No internet-wide plagiarism or license interpretation capability"
+  ]
+}
