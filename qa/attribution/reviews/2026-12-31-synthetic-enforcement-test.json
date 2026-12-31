@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "reviewer": "ChatGPT automated QA — synthetic test only, not an authenticated human reviewer",
+  "decision": "approved",
+  "review_summary": "Synthetic fixture reviewed for this isolated positive-control test. No external materials are incorporated; this record is not authorization to merge or publish.",
+  "items": [
+    {
+      "path": "portal/attribution-enforcement-test-fixture.txt",
+      "sha256": "204291f87a3a21f284380e2680ee8f8a303b1c397ca7bcdfc75419c5e8944e49",
+      "kind": "original",
+      "summary": "Newly created two-line QA-only fixture; no third-party material.",
+      "sources": []
+    }
+  ]
+}
