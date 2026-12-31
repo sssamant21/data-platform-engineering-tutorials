@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "reviewer": "Surendra Samant",
+  "decision": "approved",
+  "review_summary": "Maintainer explicitly approved publishing the three course document links and the unchanged Material for MkDocs MIT notice. Tutorial ownership and reuse terms are unchanged.",
+  "items": [
+    {
+      "path": "portal/finish.py",
+      "sha256": "83668eb6675996ec08595ae55d6ddd99efab9da18b6d8d655c27436f7c2ac4d8",
+      "kind": "third-party",
+      "summary": "Link the two Snowflake course documents and SQL Chapter 81 review. Render the installed theme notice separately from the tutorial terms.",
+      "sources": [
+        {
+          "url": "https://pypi.org/project/mkdocs-material/9.6.23/",
+          "revision": "mkdocs-material 9.6.23",
+          "material": "Theme legal notice from installed distribution metadata, licenses/LICENSE",
+          "rights_holder": "Martin Donath (2016-2025)",
+          "terms": "MIT license for Material for MkDocs",
+          "basis": "license",
+          "evidence": "https://github.com/squidfunk/mkdocs-material/blob/9.6.23/LICENSE",
+          "attribution": "Published copyright.html#theme-license follows the tutorial policy.",
+          "modifications": "Notice unchanged. HTML encoding only.",
+          "notice_paths": [],
+          "no_notice_reason": "The pinned package supplies its complete license at build time. portal/finish.py embeds that text on the policy page and checks for a missing notice."
+        }
+      ]
+    }
+  ]
+}

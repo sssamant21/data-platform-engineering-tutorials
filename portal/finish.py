@@ -1,5 +1,6 @@
 """Finish the combined GitHub Pages artifact without changing individual course builds."""
 from hashlib import sha256
+from importlib.metadata import distribution
 from html import escape
 from os.path import relpath
 from pathlib import Path
@@ -47,6 +48,13 @@ AUTHOR = "Author and Maintainer — Surendra Samant"
 def publish_policy(root):
     source = Path(__file__).parent
     policy = markdown((source / "COPYRIGHT.md").read_text(encoding="utf-8"))
+    theme = distribution("mkdocs-material")
+    notice = theme.read_text("licenses/LICENSE")
+    if not notice or "Permission is hereby granted" not in notice:
+        raise ValueError("Missing Material for MkDocs license")
+    policy += (f'<h2 id="theme-license">Material for MkDocs {escape(theme.version)}</h2>'
+               '<p>This MIT license covers the site theme. The tutorial reuse terms above still apply.</p>'
+               f'<pre style="white-space:pre-wrap;overflow-wrap:anywhere">{escape(notice)}</pre>')
     template = (source / "copyright.html").read_text(encoding="utf-8")
     if template.count("{{ policy }}") != 1 or "Copyright and licensing" not in policy:
         raise ValueError("Unexpected copyright template or policy")
@@ -57,6 +65,15 @@ def check_credit(text, href, page):
     if (text.count(AUTHOR) != 1 or text.count(f'<span data-author-credit>{AUTHOR}</span>') != 1
             or text.count(f'<a data-rights href="{href}">Copyright and licensing</a>') != 1):
         raise ValueError(f"Missing or duplicate author credit or copyright link on {page}")
+
+
+# Published supporting documents omitted from the generated course menus.
+SUPPLEMENTS = {
+    "snowflake": (("CHAPTER-STANDARD", "Chapter standard"),
+                  ("VALIDATION-REPORT-CH01-10", "Validation report for Chapters 1–10")),
+    "sql-tutorials": (("labs/validation/SQL-STATIC-REVIEW-081-2026-11-25",
+                       "Chapter 81 static review"),),
+}
 
 
 def connect(root):
@@ -82,6 +99,14 @@ def connect(root):
                 raise ValueError(f"Unexpected template or repeated processing: {page}")
             if page == root / course / "index.html":
                 result = render(original, page.parent, library, BACK)
+                if course in SUPPLEMENTS:
+                    links = []
+                    for path, label in SUPPLEMENTS[course]:
+                        if not (page.parent / path / "index.html").is_file():
+                            raise ValueError(f"Missing course document {course}/{path}")
+                        links.append(f'<a href="{path}/">{label}</a>')
+                    result = result.replace("</article>", '<nav aria-label="Course documentation">'
+                                            + " · ".join(links) + "</nav></article>", 1)
                 check_credit(result, "../copyright.html", page)
             elif page.name == "index.html":
                 # Leave the entire generated article and its heading anchors untouched.
