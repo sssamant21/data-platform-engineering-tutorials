@@ -192,7 +192,7 @@ SHOW SHARES LIKE 'CH62_PARTNER_A';
 SHOW GRANTS OF SHARE CH62_PARTNER_A;
 ```
 
-Check the outbound share’s `to` field for the one authorized lab account. SHOW GRANTS OF SHARE lists only accounts that have created a database from this share. It can be empty before §62.29. Repeat it after import. For larger recipient lists see §62.70.
+Check the outbound share’s `to` field for the one authorized lab account. The [SHOW GRANTS reference for shares](https://docs.snowflake.com/en/sql-reference/sql/show-grants) describes the consumer-side import condition: a recipient does not appear in this result until it creates a database using the share. Before §62.29 the result may therefore be empty. Repeat it after import. For larger recipient lists see §62.70.
 
 ## 62.25 Provider handoff
 

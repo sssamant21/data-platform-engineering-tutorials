@@ -322,17 +322,20 @@ Only a confirmed OK grants permission to proceed. A null reply means contention;
 
 ## 16. Ownership-Safe Release
 
-An old owner must never issue unconditional DEL on a lease that may have expired and been acquired by a successor. Save as `release.lua` for the optional sequential lab.
+An old owner must never issue unconditional DEL on a lease that may have expired and been acquired by a successor. Save as `release.lua` for the optional sequential lab. See [Redis distributed lock safety](https://redis.io/docs/latest/develop/clients/patterns/distributed-locks/) for the ownership rule; this version uses explicit token validation and early return.
 
 ``` lua
 if #KEYS ~= 1 or #ARGV ~= 1 or #ARGV[1] ~= 32
    or not ARGV[1]:match("^[0-9a-f]+$") then
     return redis.error_reply("invalid lease release")
 end
-if redis.call("GET", KEYS[1]) == ARGV[1] then
-    return redis.call("DEL", KEYS[1])
+local leaseKey = KEYS[1]
+local expectedOwner = ARGV[1]
+local observedOwner = redis.call("GET", leaseKey)
+if observedOwner ~= expectedOwner then
+    return 0
 end
-return 0
+return redis.call("DEL", leaseKey)
 ```
 
 A return of 1 means the matching lease was removed; 0 means absent or no longer owned. A timeout is indeterminate; do not assume success or delete another token. Redis scripts execute atomically on the executing server, not as a rollback transaction or a cross-system durability guarantee.
