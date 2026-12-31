@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "reviewer": "Surendra Samant",
+  "decision": "approved",
+  "review_summary": "Surendra Samant explicitly approved the Chapter 023 correction in PR #80, including the dashboard timeout scenario and the nearby PostgreSQL 18 reference.",
+  "items": [
+    {
+      "path": "postgresql/chapters/023-query-statistics-with-pg-stat-statements.md",
+      "sha256": "c32f9c450d45dcc30a10116fc2b01a00f933880862179281be958a65ae88aa1e",
+      "kind": "reference-only",
+      "summary": "Explain the separate planning and execution counters using a canceled dashboard request and a cached plan. Identify the appropriate application error SLI denominator.",
+      "sources": [
+        {
+          "url": "https://www.postgresql.org/docs/18/pgstatstatements.html#PGSTATSTATEMENTS-PG-STAT-STATEMENTS",
+          "revision": "PostgreSQL 18 manual, F.32.1",
+          "material": "Behavior of plans and calls for successful planning, canceled execution and cached plans."
+        }
+      ]
+    }
+  ]
+}
