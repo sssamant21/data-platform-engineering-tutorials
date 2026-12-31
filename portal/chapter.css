@@ -115,3 +115,11 @@ body[data-md-color-scheme="slate"] {
     font-size: .7rem;
   }
 }
+
+.tutorial-credit {display:flex; flex-wrap:wrap; align-items:baseline; gap:.25em 1.2em; font:500 15px/1.5 system-ui,sans-serif; color:#9ae8ed}
+.tutorial-credit a {color:inherit; font-size:14px; text-decoration:underline; text-underline-offset:.2em}
+.tutorial-credit a:focus-visible {outline:2px solid currentColor; outline-offset:3px}
+
+.md-content__inner > h1:first-child {margin-bottom:0}
+.md-content__inner > .tutorial-credit {margin:0 0 1.15rem;padding:.7rem 0;border-bottom:1px solid var(--line);color:var(--ink)}
+.md-content__inner > .tutorial-credit a {color:var(--link)}

@@ -7,6 +7,7 @@ import re
 import sys
 
 from bs4 import BeautifulSoup
+from markdown import markdown
 from course import render
 from device import build_check
 
@@ -40,10 +41,29 @@ def render_diagrams(html, course):
         html)
 
 
+AUTHOR = "Author and Maintainer — Surendra Samant"
+
+
+def publish_policy(root):
+    source = Path(__file__).parent
+    policy = markdown((source / "COPYRIGHT.md").read_text(encoding="utf-8"))
+    template = (source / "copyright.html").read_text(encoding="utf-8")
+    if template.count("{{ policy }}") != 1 or "Copyright and licensing" not in policy:
+        raise ValueError("Unexpected copyright template or policy")
+    (root / "copyright.html").write_text(template.replace("{{ policy }}", policy), encoding="utf-8")
+
+
+def check_credit(text, href, page):
+    if (text.count(AUTHOR) != 1 or text.count(f'<span data-author-credit>{AUTHOR}</span>') != 1
+            or text.count(f'<a data-rights href="{href}">Copyright and licensing</a>') != 1):
+        raise ValueError(f"Missing or duplicate author credit or copyright link on {page}")
+
+
 def connect(root):
     home = (root / "index.html").read_text(encoding="utf-8")
     if 'href="postgresql-enterprise/' in home:
         raise ValueError("Retired course still listed")
+    check_credit(home, "copyright.html", "portal")
     library = BeautifulSoup(home, "html.parser")
     css = Path(__file__).with_name("chapter.css").read_bytes()
     stylesheet = root / f"chapter-{sha256(css).hexdigest()[:12]}.css"
@@ -62,6 +82,7 @@ def connect(root):
                 raise ValueError(f"Unexpected template or repeated processing: {page}")
             if page == root / course / "index.html":
                 result = render(original, page.parent, library, BACK)
+                check_credit(result, "../copyright.html", page)
             elif page.name == "index.html":
                 # Leave the entire generated article and its heading anchors untouched.
                 if original.count("</head>") != 1 or not original.split(MARKER)[1].lstrip().startswith("<h1"):
@@ -71,6 +92,13 @@ def connect(root):
                 result = (original.replace("</head>", link + "\n</head>")
                           .replace(MARKER, trail + MARKER))
                 result = render_diagrams(result, course)
+                policy = Path(relpath(root / "copyright.html", page.parent)).as_posix()
+                credit = (f'<div class="tutorial-credit"><span data-author-credit>{AUTHOR}</span>'
+                          f'<a data-rights href="{policy}">Copyright and licensing</a></div>')
+                article = result.index(MARKER)
+                after_title = result.index("</h1>", article) + len("</h1>")
+                result = result[:after_title] + credit + result[after_title:]
+                check_credit(result, policy, page)
             else:
                 result = original.replace(MARKER, BACK + MARKER)
             if result.count('class="tutorial-home"') != 1:
@@ -114,6 +142,7 @@ def redirect(root):
 
 if __name__ == "__main__":
     build = Path(sys.argv[1])
+    publish_policy(build)
     connect(build)
     redirect(build)
     build_check(build, COURSES)
