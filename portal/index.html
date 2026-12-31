@@ -61,6 +61,11 @@
       .grid { grid-template-columns: 1fr; gap: 14px; }
       .card { padding: 20px; }
     }
+  .tutorial-credit {display:flex; flex-wrap:wrap; align-items:baseline; gap:.25em 1.2em; font:500 15px/1.5 system-ui,sans-serif; color:#9ae8ed}
+.tutorial-credit a {color:inherit; font-size:14px; text-decoration:underline; text-underline-offset:.2em}
+.tutorial-credit a:focus-visible {outline:2px solid currentColor; outline-offset:3px}
+header .tutorial-credit {max-width:54%; margin-bottom:12px}
+@media(max-width:800px){header .tutorial-credit{max-width:100%}}
   </style>
 </head>
 <body>
@@ -80,6 +85,7 @@
         </a>
       </div>
       <h1>Data Platform<br>Engineering <span>Tutorials</span></h1>
+      <div class="tutorial-credit"><span data-author-credit>Author and Maintainer — Surendra Samant</span><a data-rights href="copyright.html">Copyright and licensing</a></div>
       <p>Build and operate reliable data systems with hands-on labs, troubleshooting exercises and recovery drills.</p>
       <svg class="diagram" viewBox="0 0 520 300" aria-hidden="true" fill="none">
         <defs>

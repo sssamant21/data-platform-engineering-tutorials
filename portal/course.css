@@ -81,3 +81,7 @@ body[data-md-color-scheme="slate"] {
 [data-md-color-scheme="slate"] .course-links small { color: #c7d6ed; }
 [data-md-color-scheme="slate"] .course-links a::after,
 [data-md-color-scheme="slate"] .course-links a:hover { color: #69e3eb; }
+
+.tutorial-credit {display:flex; flex-wrap:wrap; align-items:baseline; gap:.25em 1.2em; font:500 15px/1.5 system-ui,sans-serif; color:#9ae8ed}
+.tutorial-credit a {color:inherit; font-size:14px; text-decoration:underline; text-underline-offset:.2em}
+.tutorial-credit a:focus-visible {outline:2px solid currentColor; outline-offset:3px}

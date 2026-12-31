@@ -2,6 +2,10 @@
 
 Production-oriented tutorials, hands-on labs, runbooks, and practical use cases for datastore administrators, DBREs, SREs, developers, and application/data engineering teams.
 
+**Author and Maintainer — Surendra Samant**
+
+[Copyright and licensing](portal/COPYRIGHT.md) · [Third-party notices](THIRD-PARTY-LICENSES.md)
+
 ## Datastores
 
 - **Elasticsearch** — administration, DBRE/SRE operations, mapping governance, query performance, troubleshooting, hands-on labs, runbooks, and production use cases.

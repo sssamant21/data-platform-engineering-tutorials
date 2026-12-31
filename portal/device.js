@@ -17,6 +17,11 @@ function inspect(frame, page) {
       doc.documentElement.scrollWidth > width + 2) fail('Page wider than screen');
   if (!find('article h1') || !find('.course-home') || !find('.tutorial-home') ||
       !find('.md-sidebar--primary a') || !find('.md-search__input')) fail('Navigation or heading missing');
+  const credit = find('[data-author-credit]');
+  if (all('[data-author-credit]').length !== 1 || !credit?.offsetHeight ||
+      credit.textContent !== 'Author and Maintainer — Surendra Samant' ||
+      find('a[data-rights]')?.href !== new URL('copyright.html', root).href)
+    fail('Author credit or copyright link missing');
   const menu = find('.md-header label[for="__drawer"]');
   const drawer = find('#__drawer');
   if (menu && drawer && menu.offsetWidth) {
