@@ -51,7 +51,9 @@ The supplied [collector](../scripts/023-query-statistics-snapshot.sql) calls pg_
 | WAL counters | Which successful statements generate WAL work? | Not committed application-write count or durability proof |
 | stats_since and minmax_stats_since | Which entry epochs are being observed? | Distinct total-counter and extrema boundaries |
 
-Planning and execution statistics are updated at their respective successful end phases. A successfully planned statement that fails during execution can contribute planning statistics without an execution call. Consequently calls cannot supply the denominator of an application error SLI. A canceled long query may be conspicuous in logs/activity and absent from successful execution totals.
+Imagine a dashboard request that times out while PostgreSQL is scanning a large table. If the planner finished and planning tracking was enabled, the statement can add one to `plans`. Canceling the scan before it finishes leaves `calls` unchanged for that attempt. A request that reuses a cached plan and finishes normally can do the reverse.
+
+For an application error SLI, count attempts at the application boundary. Use request IDs, cancellation logs and database activity to investigate attempts missing from the execution count. See the [PostgreSQL 18 notes on when pg_stat_statements records plans and calls](https://www.postgresql.org/docs/18/pgstatstatements.html#PGSTATSTATEMENTS-PG-STAT-STATEMENTS).
 
 Execution time includes elapsed server work and waits within its measurement boundary; it is not CPU utilization. Multiple sessions can overlap, so summed execution seconds can exceed wall-clock seconds. With track=all, nested and outer measurements can overlap too; do not sum them as disjoint costs.
 
