@@ -1,0 +1,80 @@
+{
+  "schema": 1,
+  "reviewer": "Surendra Samant",
+  "decision": "approved",
+  "review_summary": "Surendra Samant explicitly approved publication of the theme icon credits, bundled notices and Apache 2.0 license text. Tutorial terms remain unchanged.",
+  "items": [
+    {
+      "path": "portal/finish.py",
+      "sha256": "fc5345ab45b63abbc4582a5e12007c07a4302780f8cb8fce0b9a4ae0786273f9",
+      "kind": "third-party",
+      "summary": "Provide the separate site icon license notices on the published copyright page.",
+      "sources": [
+        {
+          "url": "https://www.apache.org/licenses/LICENSE-2.0.txt",
+          "rights_holder": "Apache Software Foundation",
+          "material": "Apache License text",
+          "revision": "January 2004",
+          "terms": "Apache License, Version 2.0",
+          "basis": "license",
+          "evidence": "https://www.apache.org/licenses/LICENSE-2.0.txt",
+          "attribution": "Site icons section of published copyright.html#icon-credits",
+          "modifications": "License text unchanged. HTML escaping for display. Theme scales and colors inline icons.",
+          "notice_paths": [
+            "portal/Apache-2.0.txt"
+          ],
+          "no_notice_reason": "The theme package supplies the full collection notice at build time. The builder verifies and displays the notice."
+        },
+        {
+          "url": "https://pictogrammers.com/docs/general/license/",
+          "rights_holder": "Pictogrammers and contributors",
+          "material": "Material Design Icons",
+          "revision": "mkdocs-material 9.6.23 material/LICENSE",
+          "terms": "Pictogrammers Free License, Apache 2.0 and respective icon terms",
+          "basis": "license",
+          "evidence": "https://pictogrammers.com/docs/general/license/",
+          "attribution": "Site icons section of published copyright.html#icon-credits",
+          "modifications": "License text unchanged. HTML escaping for display. Theme scales and colors inline icons.",
+          "notice_paths": [],
+          "no_notice_reason": "The theme package supplies the full collection notice at build time. The builder verifies and displays the notice."
+        },
+        {
+          "url": "https://fontawesome.com/license/free",
+          "rights_holder": "Fonticons, Inc. (2025)",
+          "material": "Git Alt brand icon",
+          "revision": "Font Awesome Free 7.1.0 in mkdocs-material 9.6.23",
+          "terms": "Font Awesome Free icons CC BY 4.0",
+          "basis": "license",
+          "evidence": "https://fontawesome.com/license/free",
+          "attribution": "Site icons section of published copyright.html#icon-credits",
+          "modifications": "License text unchanged. HTML escaping for display. Theme scales and colors inline icons.",
+          "notice_paths": [],
+          "no_notice_reason": "The theme package supplies the full collection notice at build time. The builder verifies and displays the notice."
+        }
+      ]
+    },
+    {
+      "path": "portal/Apache-2.0.txt",
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "kind": "third-party",
+      "summary": "Provide the separate site icon license notices on the published copyright page.",
+      "sources": [
+        {
+          "url": "https://www.apache.org/licenses/LICENSE-2.0.txt",
+          "rights_holder": "Apache Software Foundation",
+          "material": "Apache License text",
+          "revision": "January 2004",
+          "terms": "Apache License, Version 2.0",
+          "basis": "license",
+          "evidence": "https://www.apache.org/licenses/LICENSE-2.0.txt",
+          "attribution": "Site icons section of published copyright.html#icon-credits",
+          "modifications": "License text unchanged. HTML escaping for display. Theme scales and colors inline icons.",
+          "notice_paths": [
+            "portal/Apache-2.0.txt"
+          ],
+          "no_notice_reason": "The theme package supplies the full collection notice at build time. The builder verifies and displays the notice."
+        }
+      ]
+    }
+  ]
+}

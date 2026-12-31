@@ -55,6 +55,29 @@ def publish_policy(root):
     policy += (f'<h2 id="theme-license">Material for MkDocs {escape(theme.version)}</h2>'
                '<p>This MIT license covers the site theme. The tutorial reuse terms above still apply.</p>'
                f'<pre style="white-space:pre-wrap;overflow-wrap:anywhere">{escape(notice)}</pre>')
+    icons = theme.locate_file("material/templates/.icons")
+    mdi = (icons / "material/LICENSE").read_text(encoding="utf-8")
+    awesome = (icons / "fontawesome/LICENSE.txt").read_text(encoding="utf-8")
+    apache = (source / "Apache-2.0.txt").read_text(encoding="utf-8")
+    if "Pictogrammers" not in mdi or "CC BY 4.0" not in awesome or "END OF TERMS" not in apache:
+        raise ValueError("Missing or unexpected icon notices")
+    policy += (
+        '<h2 id="icon-credits">Site icons</h2>'
+        '<p>The theme embeds and styles SVG icons for navigation, search and display controls. '
+        'These notices apply to the indicated third-party assets only.</p>'
+        '<h3>Material Design Icons</h3>'
+        '<p><a href="https://pictogrammers.com/library/mdi/">Pictogrammers and contributors</a>. '
+        'The collection includes Apache 2.0 icons and icons under their respective terms.</p>'
+        '<h3>Git repository icon</h3>'
+        '<p><a href="https://fontawesome.com/icons/git-alt?style=brands">Git Alt</a> from '
+        'Font Awesome Free 7.1.0 by @fontawesome, © 2025 Fonticons, Inc. '
+        '<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. '
+        'The theme scales and colors the icon. Brand rights remain with their owners.</p>'
+    )
+    for label, text in (("Pictogrammers Free License", mdi), ("Apache License 2.0", apache),
+                        ("Font Awesome Free License", awesome)):
+        policy += (f'<details><summary>{label}</summary>'
+                   f'<pre style="white-space:pre-wrap;overflow-wrap:anywhere">{escape(text)}</pre></details>')
     template = (source / "copyright.html").read_text(encoding="utf-8")
     if template.count("{{ policy }}") != 1 or "Copyright and licensing" not in policy:
         raise ValueError("Unexpected copyright template or policy")
