@@ -1,0 +1,47 @@
+name: Tutorial copyright and attribution
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  attribution:
+    name: Tutorial attribution check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Unit tests
+        run: python3 -m unittest discover -s qa/attribution -p 'test_*.py'
+      - name: Validate changed tutorial files
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          case "$EVENT" in
+            pull_request) base="$PR_BASE" ;;
+            push) base="$PUSH_BEFORE" ;;
+            workflow_dispatch) base=HEAD ;;
+            *) exit 1 ;;
+          esac
+          test -n "$base"
+          if [ "$base" = 0000000000000000000000000000000000000000 ]; then
+            echo "No prior commit: explicit baseline review required"
+            exit 1
+          fi
+          python3 qa/attribution/check.py --base "$base" --head HEAD --report attribution-report.json
+      - name: Retain audit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tutorial-attribution-report
+          path: attribution-report.json
+          if-no-files-found: warn
+          retention-days: 90
