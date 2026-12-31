@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "reviewer": "Surendra Samant",
+  "decision": "approved",
+  "review_summary": "Surendra Samant expressly approved adding the bundled Octicons MIT notice, clarifying the Font Awesome stylesheet credit and replacing the Kafka navigation drawing with an original event-stream symbol.",
+  "items": [
+    {
+      "path": "portal/finish.py",
+      "sha256": "cb2467ccdefec5389472845f6383d660ed5597c580e9b19edfb73873d4b3cfec",
+      "kind": "third-party",
+      "summary": "Display GitHub Octicons MIT notice and extend Font Awesome credit to stylesheet.",
+      "sources": [
+        {
+          "url": "https://primer.style/octicons/",
+          "rights_holder": "GitHub Inc. (2025)",
+          "material": "Octicons in theme CSS",
+          "revision": "mkdocs-material 9.6.23 octicons/LICENSE",
+          "terms": "MIT License",
+          "basis": "license",
+          "evidence": "https://github.com/primer/octicons/blob/main/LICENSE",
+          "attribution": "Published copyright.html#icon-credits",
+          "modifications": "Unmodified bundled MIT notice escaped for HTML. Theme uses SVG masks.",
+          "notice_paths": [],
+          "no_notice_reason": "Build reads the full Octicons notice from the pinned theme and displays it in the site icon section."
+        },
+        {
+          "url": "https://fontawesome.com/license/free",
+          "rights_holder": "Fonticons, Inc. (2025)",
+          "material": "Git Alt and Font Awesome CSS icon",
+          "revision": "Font Awesome Free 7.1.0 in mkdocs-material 9.6.23",
+          "terms": "Font Awesome Free icons CC BY 4.0",
+          "basis": "license",
+          "evidence": "https://fontawesome.com/license/free",
+          "attribution": "Site icons section of published copyright.html#icon-credits",
+          "modifications": "License text unchanged. HTML escaping for display. Theme scales and colors inline icons.",
+          "notice_paths": [],
+          "no_notice_reason": "The theme package supplies the full collection notice at build time. The builder verifies and displays the notice."
+        }
+      ]
+    },
+    {
+      "path": "portal/index.html",
+      "sha256": "a0723d37b1fabd1eb66b49fd0eda96360e17faef8814c320232cea6b92abbca4",
+      "kind": "original",
+      "summary": "Use an independently drawn motif of offset arrows and a point to represent event flow. No third-party paths used for this replacement.",
+      "sources": []
+    }
+  ]
+}

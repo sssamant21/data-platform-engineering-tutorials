@@ -59,6 +59,9 @@ def publish_policy(root):
     mdi = (icons / "material/LICENSE").read_text(encoding="utf-8")
     awesome = (icons / "fontawesome/LICENSE.txt").read_text(encoding="utf-8")
     apache = (source / "Apache-2.0.txt").read_text(encoding="utf-8")
+    octicons = (icons / "octicons/LICENSE").read_text(encoding="utf-8")
+    if "GitHub" not in octicons or "Permission is hereby granted" not in octicons:
+        raise ValueError("Missing Octicons MIT notice")
     if "Pictogrammers" not in mdi or "CC BY 4.0" not in awesome or "END OF TERMS" not in apache:
         raise ValueError("Missing or unexpected icon notices")
     policy += (
@@ -68,14 +71,17 @@ def publish_policy(root):
         '<h3>Material Design Icons</h3>'
         '<p><a href="https://pictogrammers.com/library/mdi/">Pictogrammers and contributors</a>. '
         'The collection includes Apache 2.0 icons and icons under their respective terms.</p>'
-        '<h3>Git repository icon</h3>'
-        '<p><a href="https://fontawesome.com/icons/git-alt?style=brands">Git Alt</a> from '
+        '<h3>GitHub Octicons</h3>'
+        '<p>The theme stylesheet includes <a href="https://primer.style/octicons/">Octicons</a> '
+        'by GitHub, Inc. under the MIT license.</p>'
+        '<h3>Font Awesome icons</h3>'
+        '<p><a href="https://fontawesome.com/icons/git-alt?style=brands">Git Alt</a> and the stylesheet icon from '
         'Font Awesome Free 7.1.0 by @fontawesome, © 2025 Fonticons, Inc. '
         '<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. '
-        'The theme scales and colors the icon. Brand rights remain with their owners.</p>'
+        'The theme scales and colors the icons. Brand rights remain with their owners.</p>'
     )
     for label, text in (("Pictogrammers Free License", mdi), ("Apache License 2.0", apache),
-                        ("Font Awesome Free License", awesome)):
+                        ("Octicons MIT License", octicons), ("Font Awesome Free License", awesome)):
         policy += (f'<details><summary>{label}</summary>'
                    f'<pre style="white-space:pre-wrap;overflow-wrap:anywhere">{escape(text)}</pre></details>')
     template = (source / "copyright.html").read_text(encoding="utf-8")
