@@ -7,6 +7,7 @@ import re
 import sys
 
 from bs4 import BeautifulSoup
+from rights import add_rights, publish_policy
 from course import render
 from device import build_check
 
@@ -75,9 +76,11 @@ def connect(root):
                 result = original.replace(MARKER, BACK + MARKER)
             if result.count('class="tutorial-home"') != 1:
                 raise ValueError(f"Missing library navigation on {page}")
-            page.write_text(result, encoding="utf-8")
+            page.write_text(add_rights(result, HOME, "</article>"), encoding="utf-8")
             count += 1
-    print(f"Added library navigation to {count} pages across {len(COURSES)} courses")
+    (root / "index.html").write_text(add_rights(home, HOME, "</body>"), encoding="utf-8")
+    publish_policy(root, HOME)
+    print(f"Added library navigation and copyright policy links to {count} pages across {len(COURSES)} courses")
 
 
 def redirect(root):
