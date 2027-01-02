@@ -1,0 +1,62 @@
+{
+  "date": "2027-01-01",
+  "repository": "dpe",
+  "global_unique_external_rechecked": 615,
+  "global_status_counts": {
+    "403": 585,
+    "429": 2,
+    "200": 28
+  },
+  "global_classification": {
+    "unverified": 587,
+    "reachable": 28
+  },
+  "global_index_corroborated_sample": 13,
+  "repo_index_corroborated_sample": 2,
+  "repo_urls_rechecked": 100,
+  "repo_status_counts": {
+    "200": 28,
+    "403": 72
+  },
+  "repo_classification": {
+    "reachable": 28,
+    "unverified": 72
+  },
+  "repo_hosts": {
+    "www.mongodb.com": {
+      "200": 20
+    },
+    "docs.snowflake.com": {
+      "200": 8
+    },
+    "aws.amazon.com": {
+      "403": 4
+    },
+    "azure.microsoft.com": {
+      "403": 1
+    },
+    "cloud.google.com": {
+      "403": 5
+    },
+    "docs.aws.amazon.com": {
+      "403": 39
+    },
+    "docs.cloud.google.com": {
+      "403": 20
+    },
+    "docs.oracle.com": {
+      "403": 3
+    }
+  },
+  "global_live_routes": 1596,
+  "global_live_route_status": {
+    "200": 1596
+  },
+  "repo_live_routes": 850,
+  "repo_live_route_status": {
+    "200": 850
+  },
+  "confirmed_broken": 0,
+  "source_link_corrections": 0,
+  "method": "Ordinary GET to exact prior unresolved URL, follow standard redirects, cap concurrent requests per host at three, 15-second timeout; no retry of access denials or rate limits or bypass. A successful HTTP response confirms endpoint reachability, not accuracy, support for claims, licensing, or semantic equivalence. HTTP 403/429 and transport errors are unverified, not broken. Live HTTP HEAD with GET fallback on non-200, route inventory checksum-verified from prior GitHub audit; no content hash comparison or browser retest in this turn. Public search-index sampling of high-use blocked references is corroborative only; it does not alter direct HTTP classification. Repository-specific URL counts overlap across repositories."
+}
