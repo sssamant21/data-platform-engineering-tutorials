@@ -118,7 +118,7 @@ The sample rate card assumes 30 days, six identical brokers and full-month provi
 
 For a recovery event, map the actual source and destination zones to the relevant billing rules. If all 4,527.16 GiB were charged once at a hypothetical $0.01/GiB, the incremental cost would be $45.27 per event. Keep this separate from the recurring subtotal. A provider may include some replication paths in the service price. Check the service, region, billing units and chargeable direction before adding a line item.
 
-For Amazon EBS gp3, price the provisioned capacity and any IOPS or throughput above the included baseline. For Amazon MSK Provisioned, AWS does not charge for data transfer used for replication between brokers or between metadata nodes and brokers. Do not apply the hypothetical $45.27 charge to that traffic. Check client paths and cross-cluster replication separately. Compare a managed service against its own rate card to avoid charging twice for bundled resources.
+For Amazon EBS gp3, price the provisioned capacity and any IOPS or throughput above the included baseline. For the [Amazon MSK Provisioned estimate](https://aws.amazon.com/msk/pricing/), enter $0 for replication traffic within the cluster. This covers broker-to-broker copies and exchanges between brokers and metadata nodes. Leave the hypothetical $45.27 out of this line item. Check client paths and cross-cluster replication separately. Compare a managed service against its own rate card to avoid charging twice for bundled resources.
 
 ## 5. Defend the recommendation · 10 minutes
 
@@ -149,6 +149,5 @@ The course uses Apache Kafka 4.1.2. Linux checks covered 432 sizing combinations
 - [Kafka 4.1 · Topic retention and cleanup settings](https://kafka.apache.org/41/configuration/topic-configs/)
 - [Kafka 4.1 · Replica reassignment and throttling](https://kafka.apache.org/41/operations/basic-kafka-operations/)
 - [Amazon EBS · Provisioned storage and performance pricing](https://aws.amazon.com/ebs/pricing/)
-- [Amazon MSK · Service-specific transfer pricing](https://aws.amazon.com/msk/pricing/)
 
 [Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 054, Defend a capacity recommendation](054-defend-a-capacity-recommendation.md)

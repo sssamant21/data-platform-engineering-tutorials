@@ -1,0 +1,95 @@
+path,source_id,section,method,count,local_match_sha256,disposition
+sql-tutorials/STATUS-TRACKER.md,218,text,run,9,95418599873fa090ac8d1f7fc9586a1f3ce0e3539b8ec0e474189064b9a3d121,validation IDs and numeric masking
+sql-tutorials/STATUS-TRACKER.md,3493,text,run,9,2a5ce344970261a245fa53ea6339989407c9a64e6c0512bd88a6dbf727fec948,validation IDs and numeric masking
+sql-tutorials/STATUS-TRACKER.md,3950,text,run,9,f0b6c4af77f1f0a502f709dd573b256929c1d76f91dfd5a16b125e26cdcca60e,validation IDs and numeric masking
+sql-tutorials/STATUS-TRACKER.md,bookend,text,run,9,2a5ce344970261a245fa53ea6339989407c9a64e6c0512bd88a6dbf727fec948,validation IDs and numeric masking
+sql-tutorials/labs/validation/MARKDOWN-LINK-SMOKE-097-102-2026-11-14.md,3950,text,run,9,f0b6c4af77f1f0a502f709dd573b256929c1d76f91dfd5a16b125e26cdcca60e,validation IDs and numeric masking
+sql-tutorials/labs/validation/SQL-STATIC-REVIEW-091-096-2026-11-15.md,3493,text,run,9,2a5ce344970261a245fa53ea6339989407c9a64e6c0512bd88a6dbf727fec948,validation IDs and numeric masking
+sql-tutorials/labs/validation/SQL-STATIC-REVIEW-091-096-2026-11-15.md,bookend,text,run,9,2a5ce344970261a245fa53ea6339989407c9a64e6c0512bd88a6dbf727fec948,validation IDs and numeric masking
+postgresql/chapters/061-postgresql-backup-strategy-rpo-and-rto-fundamentals.md,2853,text,stem,10,db935409f833828c57c13c14f556c785d1f9d402909d407bb241b2c890f65873,standard recovery targets
+snowflake/36-snowflake-query-processing-internals.md,156,code,run,13,1b5d48d4b25f4750806ef397dbbe72506a1597f815ce90a138f21ffd19bdeee9,SQL idiom or warehouse parameter names
+snowflake/42-query-acceleration-service.md,728up,code,run,10,9661b7f53db59a523e93e6203a122d0f29305c2f4da90e99901c0c9c9596446a,SQL idiom or warehouse parameter names
+snowflake/42-query-acceleration-service.md,728up,code,run,10,ea3769387b2febdbb31e9cbfb6838f74c2b23f58e9e230caf1632996899614d6,SQL idiom or warehouse parameter names
+snowflake/44-multi-cluster-warehouses-concurrency.md,728up,code,stem,10,93d3b863cb3a19bb465ead9914bdab076efc9ba9d9329800e3f4a9257364f495,SQL idiom or warehouse parameter names
+snowflake/44-multi-cluster-warehouses-concurrency.md,728up,code,stem,10,391edbd1f1335bdae928fe8b79e7894960a9385995aead8722f40170e19731ce,SQL idiom or warehouse parameter names
+snowflake/45-performance-troubleshooting.md,156,code,run,14,96e6da1040cfe86f5dd5d8c93ccdfef01f219915ff7298ac65a2280d441cf129,SQL idiom or warehouse parameter names
+snowflake/48-warehouse-monitoring.md,3950,code,run,10,919d186c9882980e50374f853eab742ea9cdbbe155b499b2a7e0e8d0c4127277,SQL idiom or warehouse parameter names
+snowflake/76-snowflake-query-slowness-troubleshooting.md,3950,code,run,11,9ca9735229e149591498ddadc116e5c7d937871b01e7f10da3144a4e12bd0f88,SQL idiom or warehouse parameter names
+snowflake/76-snowflake-query-slowness-troubleshooting.md,3950,code,run,12,eb182c37cbbe084bd07e7049b85c95c931c98a95b17a5eb2c45553ba3420baa1,SQL idiom or warehouse parameter names
+snowflake/84-snowflake-capacity-planning-workload-isolation.md,3950,code,run,11,162988a50a53828e7d0a5469f62f072382c9ec2ed2ceaa463741c6d261d31fc6,SQL idiom or warehouse parameter names
+snowflake/84-snowflake-capacity-planning-workload-isolation.md,3950,code,run,12,44fa7375be2641cff6b5121803dc042f65a40dac2896dbc3d510d588b7336b24,SQL idiom or warehouse parameter names
+snowflake/88-snowflake-data-quality-validation-project.md,3950,code,run,9,e57f81b75c41bb564dff398102a9e9c333ca88ca3bd017214f6741523f74c9a9,SQL idiom or warehouse parameter names
+snowflake/90-snowflake-production-pipeline-reliability-recovery-project.md,3777,text,run,9,35bc498841a960da87a81b296d1d1ef4a7b7f3b627bff4f699d86cd4d009cb16,standard recovery targets
+redis-enterprise/08-replication-architecture-primary-replica-behavior.md,2853,text,run,10,3a92eb65e2dad15d4e686a721bf2c53faa1a0ae04c6fa720647ea0c47b2b6ac1,standard recovery targets
+kafka/edition-2/053-storage-forecasting-and-cloud-cost.md,2166,text,run,14,1d0c976299470726e6ca942408c3a4dea49df7f74ecf7b28866d5d745f0d2ad6,rewrite and cite at point of use
+kafka/edition-2/060-detect-a-delayed-order-pipeline.md,3751,code,run,9,0f5462f3e81ee342ed5aacd6416917c712ac8dfc11b7c0c7e50579fbca1a5010,time units
+kafka/edition-2/098-vpc-connectivity-and-client-identity.md,932,code,run,30,2d8ed0f2d501e73b3a9b15d253480e0093fb1bd0cb6eec8bca214c32bc542101,authentication properties or annotation
+kafka/edition-2/098-vpc-connectivity-and-client-identity.md,932,code,stem,10,353cc5add345b6e3d09de67b0234cafbbf3ca060f6c0afa889c3660bac298af4,authentication properties or annotation
+kafka/edition-2/098-vpc-connectivity-and-client-identity.md,932,code,stem,11,5d6609ecf16b84e0ce02ac59d61acfb2f5392f3169e80a5a5c20b5b29bf10a0f,authentication properties or annotation
+kafka/edition-2/098-vpc-connectivity-and-client-identity.md,932,code,stem,12,5d6609ecf16b84e0ce02ac59d61acfb2f5392f3169e80a5a5c20b5b29bf10a0f,authentication properties or annotation
+kafka/edition-2/098-vpc-connectivity-and-client-identity.md,932,code,stem,13,353cc5add345b6e3d09de67b0234cafbbf3ca060f6c0afa889c3660bac298af4,authentication properties or annotation
+kafka/edition-2/101-maintenance-and-regional-recovery.md,1442,text,stem,10,2d1af188778e2a8ea6ba28b27d065bb8a4aab3f6e4ad54b802b57262519fd9e1,standard recovery targets
+kafka/edition-2/101-maintenance-and-regional-recovery.md,2853,text,stem,10,2d1af188778e2a8ea6ba28b27d065bb8a4aab3f6e4ad54b802b57262519fd9e1,standard recovery targets
+kafka/edition-2/105-microsoft-entra-id-tls-and-authorization.md,2132,code,stem,10,6617553c8f676b3dfffe81f515f5701e394fc7b2cc9848362e492205b3c54a71,authentication properties or annotation
+kafka/edition-2/111-iam-tls-and-kafka-permissions.md,1400,text,run,9,a515d7e8238552ecb84adc428b0fd003c0dcf56b26ef5b1c143a48aecf2af2c4,authentication properties or annotation
+kafka/edition-2/111-iam-tls-and-kafka-permissions.md,1808,text,run,9,a515d7e8238552ecb84adc428b0fd003c0dcf56b26ef5b1c143a48aecf2af2c4,authentication properties or annotation
+kafka/edition-2/111-iam-tls-and-kafka-permissions.md,2132,text,run,9,a515d7e8238552ecb84adc428b0fd003c0dcf56b26ef5b1c143a48aecf2af2c4,authentication properties or annotation
+kafka/edition-2/111-iam-tls-and-kafka-permissions.md,889,text,run,9,a515d7e8238552ecb84adc428b0fd003c0dcf56b26ef5b1c143a48aecf2af2c4,authentication properties or annotation
+kafka/edition-2/external-links.csv,1032,text,run,9,db28efd168863559d4a2050e78a29dc59e884de8dd4a346f3d7369686f2a3d93,reference metadata
+kafka/edition-2/external-links.csv,1032,text,run,10,2413b0b13c746f61c8d4e61f9344f6aee02582c22ed6fc69437a5220619f0188,reference metadata
+kafka/edition-2/external-links.csv,1194,text,run,9,2417fefaace10958dbbe318d96469e204e7848b7cccb24f3a0fffcaafb58215f,reference metadata
+kafka/edition-2/external-links.csv,1194,text,run,11,5fe268e5fd05abfdd212c2f718e0aa7df314407a958e7f0fe899244c5c96c2bb,reference metadata
+kafka/edition-2/external-links.csv,1207,text,run,9,a8f287c0c7c1b1e3d59c65ea1bcc36b3c2331503cebfc5c4dcc3336dad8ca050,reference metadata
+kafka/edition-2/external-links.csv,1300,text,run,10,9a179639384b43bfdc11597fb0313ea75d0a9c0a611788de456764efa0dadf08,reference metadata
+kafka/edition-2/external-links.csv,1442,text,run,12,21bd8842c848cdb3e93ac580f41c0c3dd2817ef4f599be144d2d195d3d5e4901,reference metadata
+kafka/edition-2/external-links.csv,1464,text,run,9,db28efd168863559d4a2050e78a29dc59e884de8dd4a346f3d7369686f2a3d93,reference metadata
+kafka/edition-2/external-links.csv,1464,text,run,10,81835680bf226e116f966881c09f1da16c63bb79a671a26f980555f417e6d624,reference metadata
+kafka/edition-2/external-links.csv,1464,text,stem,10,d20e381ac70647bc346fb8eada286009f4dc044fa4b4029b695eee9993458399,reference metadata
+kafka/edition-2/external-links.csv,1775,text,run,11,57cbfcc480adc49c089f8f1431ddfa241fae0600f720ba8a74dd0de5fabee020,reference metadata
+kafka/edition-2/external-links.csv,1864,text,run,11,b680211169ac5e9d5039a170b680ce897fed5433d18fd5c40306cbad84483197,reference metadata
+kafka/edition-2/external-links.csv,1864,text,run,13,cd3499dcbf72b50d01728b3c314d86b0210baab1ae276c24b3dac5a5c0c3d395,reference metadata
+kafka/edition-2/external-links.csv,1889,text,run,9,ac21f4c4096d3a8178bb08dcf28ade58ad4e7ab1a2c41cb77fdcfa4c8cbb41d2,reference metadata
+kafka/edition-2/external-links.csv,1948,text,run,9,bdf0466b7e7fc5c37bf050a13da2be417f9b034dd2cbebb3448e896f277c6c31,reference metadata
+kafka/edition-2/external-links.csv,1948,text,run,10,19ba4bf1d10553363c5f60695830b23d97af4c37043190fc05dcb65bc8c7b9e8,reference metadata
+kafka/edition-2/external-links.csv,1994,text,run,9,1dd6215a04e77ae2d3fab9a18dc35f1371f1bb4e0eed7a46a5d5343c56c4fc23,reference metadata
+kafka/edition-2/external-links.csv,218,text,run,9,6d61c75b6bd165c62515ff81b29972eff5368a2a61157b68bf39c2c7e1f6501a,reference metadata
+kafka/edition-2/external-links.csv,218,text,run,10,d8ebb705535637695d76fd71e1deac2ac11620bd689605b245eea1edb16d0404,reference metadata
+kafka/edition-2/external-links.csv,218,text,run,16,be5f20d991ba839452d3cbc57d3d56d04f8edf9f0acc546dc3d03144d578b6ab,reference metadata
+kafka/edition-2/external-links.csv,2342,text,run,11,e23667f7e685122431a7fa32e7d85cc6ad57d8442c23049ec26c5e22ebab6edd,reference metadata
+kafka/edition-2/external-links.csv,2430,text,run,9,2417fefaace10958dbbe318d96469e204e7848b7cccb24f3a0fffcaafb58215f,reference metadata
+kafka/edition-2/external-links.csv,2430,text,run,13,8c6997f8266080ad1c9f9ca7fc2c27dda1a2ef33124bd7da4aad47210f7d226d,reference metadata
+kafka/edition-2/external-links.csv,2726,text,run,12,4bbb3a547e7fd026e365c6d6254d89b19b662028c67088e1b5f0f95175525f60,reference metadata
+kafka/edition-2/external-links.csv,281,text,run,10,6a1fe68e4f135750af005e078201381edd6d20f6f792ce8c7ef497c8ae36603d,reference metadata
+kafka/edition-2/external-links.csv,281,text,run,15,da82a0c5248fce5e795adab154a16fc50a30ade3511acc324b0c08751a641f1a,reference metadata
+kafka/edition-2/external-links.csv,281,text,stem,10,ef5db484a5a5ecbdccdc107185d4c9fe98cc12cd1071a9f5ac56ecf87349505e,reference metadata
+kafka/edition-2/external-links.csv,281,text,stem,10,3afb32e270c9ef5d4b85830af26947d1a9d4c07fdafaf9f18151306e0cf9cc08,reference metadata
+kafka/edition-2/external-links.csv,2830,text,run,13,b40fbb619aa6624ad8d12dc24d43eea328200f154d3d999457a50dcc3cf2c226,reference metadata
+kafka/edition-2/external-links.csv,2830,text,stem,10,e168aa601673681d78792a9ef0271bb2a5164717be2ea8b28c6f33ca90e3524b,reference metadata
+kafka/edition-2/external-links.csv,2830,text,stem,10,3d65dbbc3ea6fd1e5b22f28fedc6f601584a90e097a40ec5bf90b5bfdb23c297,reference metadata
+kafka/edition-2/external-links.csv,2853,text,run,12,21bd8842c848cdb3e93ac580f41c0c3dd2817ef4f599be144d2d195d3d5e4901,reference metadata
+kafka/edition-2/external-links.csv,2887,text,run,9,db28efd168863559d4a2050e78a29dc59e884de8dd4a346f3d7369686f2a3d93,reference metadata
+kafka/edition-2/external-links.csv,2887,text,run,9,bdf0466b7e7fc5c37bf050a13da2be417f9b034dd2cbebb3448e896f277c6c31,reference metadata
+kafka/edition-2/external-links.csv,2887,text,run,10,504c56a882cbe7d2be620037448b7a5d7233e5aeaabcd1c93c7cecbd2442855c,reference metadata
+kafka/edition-2/external-links.csv,317,text,run,13,592bb337e4fd30cd562b5c7d77e89cf1a8baac644b461230426f27d298de5622,reference metadata
+kafka/edition-2/external-links.csv,3176,text,run,11,03bc120a0bbf47c7afb4a26a3601a887624381209242152350b6c5d19066a9d6,reference metadata
+kafka/edition-2/external-links.csv,3370,text,run,13,56c86ec7e90b2e1c76e9a34de10b5ab30a8de1526a50c95ffbfce153c8c05912,reference metadata
+kafka/edition-2/external-links.csv,3493,text,run,9,b0e33c7e9032937154c6b128090b051bc2a48bfb117e1bf168bfe5c237843663,reference metadata
+kafka/edition-2/external-links.csv,3544,text,run,10,5220c817a86fb950dccd582540eb5c2596b5de2847d51321da5c09d6d6dcbdf6,reference metadata
+kafka/edition-2/external-links.csv,3592,text,run,9,23eaefe627ea351f55d63aa948227fcf75b77d0d6294b7c0d51e6f491d5524f0,reference metadata
+kafka/edition-2/external-links.csv,3599,text,run,11,9505c4a5840baa74f6c8abbb69ca1adc0f0724d230321ea63a5f6af1e4d7f44f,reference metadata
+kafka/edition-2/external-links.csv,3777,text,run,12,21bd8842c848cdb3e93ac580f41c0c3dd2817ef4f599be144d2d195d3d5e4901,reference metadata
+kafka/edition-2/external-links.csv,3791,text,run,14,b9529c656670c3728be4ad5518c252ded3ff738c621aea6b6a8be4ccbfb29dcb,reference metadata
+kafka/edition-2/external-links.csv,3808,text,run,12,3599db5ca73b1d9f17b95a25aa95fb1b851f6fdeb3c8e87a3da5f5ecb4b9d39a,reference metadata
+kafka/edition-2/external-links.csv,3808,text,stem,10,c444e81e21ea31e2caae75b6a1d5f1c8cda783e46ae7a6a8ace39d32a21c5703,reference metadata
+kafka/edition-2/external-links.csv,3808,text,stem,10,6ec0ef848a4442bc9161619b078c280aff27a5fa4eae2ea41496308f005af861,reference metadata
+kafka/edition-2/external-links.csv,3950,text,run,9,f61e7c763a9fc04975b1b4b3159fd52bb4b349c5d4f2dbe5cc76a3d7f1060be6,reference metadata
+kafka/edition-2/external-links.csv,558,text,run,9,db28efd168863559d4a2050e78a29dc59e884de8dd4a346f3d7369686f2a3d93,reference metadata
+kafka/edition-2/external-links.csv,558,text,run,10,75b7836e5a57088f4d15eace7def37278bb3695f573b31edfe261108f81e25b8,reference metadata
+kafka/edition-2/external-links.csv,668,text,run,9,1038098a834d39319310f8419458b64650575f84ce7a6ed049c8011ecedb1fd6,reference metadata
+kafka/edition-2/external-links.csv,880,text,run,14,d7576b1848e3ce57a1dedb36f0f07d9bed84a8b786f0c2e0446edc7b19cbfcae,reference metadata
+kafka/edition-2/external-links.csv,880,text,stem,10,aedca2fcface6cf3a61cb600895cb719d40a8992fc51f26b93fc37b5a567c3d3,reference metadata
+kafka/edition-2/external-links.csv,880,text,stem,11,95002135e104f483da47267cccfb411d207353559c7982a35fbdb83d9f4132ed,reference metadata
+kafka/edition-2/external-links.csv,932,text,run,12,740fefa912b7142191a32397339c5930f11d397a8f8a0d24d98d2f058cfd9d25,reference metadata
+kafka/edition-2/external-links.csv,933,text,run,10,f0897c9f673eb92037fb8085905b778303a46c7155d4291280effdbc4b4148fb,reference metadata
+kafka/edition-2/external-links.csv,bookend,text,run,9,b0e33c7e9032937154c6b128090b051bc2a48bfb117e1bf168bfe5c237843663,reference metadata
+postgresql/postgresql-dbre-sre-enterprise-learning-path/chapters/07-postgresql-on-aws-rds.md,868,text,run,10,b23d79e3f07088172d83c6bef7981afb53c45adaf9b1053245c51fd813400995,backup setting and product term
