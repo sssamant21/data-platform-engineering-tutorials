@@ -149,6 +149,5 @@ The course uses Apache Kafka 4.1.2. Linux checks covered 432 sizing combinations
 - [Kafka 4.1 · Topic retention and cleanup settings](https://kafka.apache.org/41/configuration/topic-configs/)
 - [Kafka 4.1 · Replica reassignment and throttling](https://kafka.apache.org/41/operations/basic-kafka-operations/)
 - [Amazon EBS · Provisioned storage and performance pricing](https://aws.amazon.com/ebs/pricing/)
-- [Amazon MSK · Service-specific transfer pricing](https://aws.amazon.com/msk/pricing/)
 
 [Validation evidence](VALIDATION.md) · [Course map](MASTER-TOC.md) · [Next · 054, Defend a capacity recommendation](054-defend-a-capacity-recommendation.md)
