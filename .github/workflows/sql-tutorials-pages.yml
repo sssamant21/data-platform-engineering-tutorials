@@ -152,6 +152,18 @@ jobs:
             test -s "website-build/$route/index.html"
             grep -Fq "href=\"$route/\"" website-build/index.html
           done
+      - name: Gate publication on copyright policy links
+        run: |
+          python -m unittest discover -s portal -p test_policy_links.py
+          python portal/policy_links.py sql-tutorials/website-build --report policy-link-report.json
+      - name: Retain policy link evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: policy-link-report
+          path: policy-link-report.json
+          if-no-files-found: warn
+          retention-days: 90
       - uses: actions/upload-pages-artifact@v3
         with:
           path: sql-tutorials/website-build

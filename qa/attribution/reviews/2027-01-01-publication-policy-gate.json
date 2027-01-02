@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "reviewer": "Surendra Samant",
+  "decision": "approved",
+  "review_summary": "Maintainer expressly approved the reviewed changes in this conversation on 2027-01-01, retaining existing branch protection and authorizing merge and validation. Approval applies to the exact proposed-file SHA-256 inventory. Newly authored repository-specific code and tests, and route inventory derived from the maintained site; no external expressive material identified. This declaration is not a legal clearance.",
+  "items": [
+    {
+      "path": "portal/policy_links.py",
+      "sha256": "c9cdf59f264a9a9f759538b405f5c0f7ed183ed1de1e9d635ca403e28596a0f9",
+      "kind": "original",
+      "summary": "Newly authored repository-specific policy-link and route validator; no copied third-party code identified.",
+      "sources": []
+    },
+    {
+      "path": "portal/policy_routes.txt",
+      "sha256": "17472ca8f53f1d87e1551c3f05c42d9b72d71648573337f1bdf6e82ba66f336a",
+      "kind": "original",
+      "summary": "Inventory mechanically derived from the published repository routes and prior audit.",
+      "sources": []
+    },
+    {
+      "path": "portal/test_policy_links.py",
+      "sha256": "7c0995dec1969da9bb2998cf94486d00f7058640c35cc0025e9d3c50d1a6a9d2",
+      "kind": "original",
+      "summary": "Newly authored positive and negative validation fixtures and tests.",
+      "sources": []
+    }
+  ]
+}

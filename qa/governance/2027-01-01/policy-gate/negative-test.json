@@ -1,0 +1,13 @@
+{
+  "route": "kafka/orders-release-decision/index.html",
+  "negative_report": {
+    "baseline": 849,
+    "checked_reading_pages": 849,
+    "policy_exists": true,
+    "errors": [
+      "Missing direct policy link: kafka/orders-release-decision/index.html"
+    ],
+    "pass": false
+  },
+  "repair_idempotent": false
+}
