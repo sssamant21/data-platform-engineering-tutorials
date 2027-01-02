@@ -1,0 +1,47 @@
+{
+  "date": "2027-01-01",
+  "baseline_core_pages": 1305,
+  "supplemental_pages": 276,
+  "support_pages": 15,
+  "publication_pr": "https://github.com/sssamant21/platform-engineering-tutorials/pull/38",
+  "publication_commit": "cf55efbca910cedec55128c64f72b91214ab70d9",
+  "pages_deployment": "https://github.com/sssamant21/platform-engineering-tutorials/actions/runs/53226194447",
+  "regression_workflow": "https://github.com/sssamant21/platform-engineering-tutorials/actions/runs/53226195509",
+  "deployment_conclusion": "success",
+  "regression_conclusion": "success",
+  "external_unique_total_initially_unverified": 1899,
+  "external_followup_status": {
+    "200": 1284,
+    "403": 570,
+    "429": 2,
+    "None": 43
+  },
+  "external_followup_classification": {
+    "reachable": 1284,
+    "unverified": 615
+  },
+  "live_observed": 1596,
+  "live_status": {
+    "200": 1596
+  },
+  "live_new_direct_links": 276,
+  "live_additive_only": 276,
+  "live_unchanged_other": 1320,
+  "method": "External HEAD; GET on 404/410/405/501. First run had connector queue timeouts; those were retried in small batches with per-host cap 3. HTTP reachability is not content, license or claim certification. HTTP 403, 429 and transport errors are unverified, not broken. Live GET and compare prior body SHA-256; supplemental links verified from parsed HTML, and removing exact insertion compared against prior body digest. No independent legal or human editorial clearance.",
+  "repository": "data-platform-engineering-tutorials",
+  "repo_routes_expected": 850,
+  "repo_routes_observed": 850,
+  "repo_live_status": {
+    "200": 850
+  },
+  "repo_external_expected": 803,
+  "repo_external_status": {
+    "200": 703,
+    "None": 40,
+    "403": 60
+  },
+  "repo_external_classification": {
+    "reachable": 703,
+    "unverified": 100
+  }
+}
