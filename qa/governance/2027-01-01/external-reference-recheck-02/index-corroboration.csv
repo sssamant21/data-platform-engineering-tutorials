@@ -1,0 +1,3 @@
+requested_url,indexed_official_url,relationship,observation
+https://docs.aws.amazon.com/eks/latest/userguide/pod-identities.html,https://docs.aws.amazon.com/us_us/eks/latest/userguide/pod-identities.html,official localized equivalent,Public search index corroborates matching EKS Pod Identity document; direct GET remains unresolved
+https://cloud.google.com/bigquery/docs/reference/standard-sql/query-syntax,https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/query-syntax,official docs host equivalent,Public search index corroborates matching BigQuery query syntax document; old URL direct GET remains unresolved
