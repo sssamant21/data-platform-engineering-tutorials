@@ -1,0 +1,22 @@
+{
+  "baseline": 849,
+  "checked_reading_pages": 849,
+  "policy_exists": true,
+  "errors": [],
+  "pass": true,
+  "repository": "dpe",
+  "inventory_count": 850,
+  "retrieved": 850,
+  "changed_since_pre_merge_snapshot": [
+    "kafka/053-storage-forecasting-and-cloud-cost/"
+  ],
+  "unchanged_since_pre_merge_snapshot": 849,
+  "retrieval_method": "Live GET. Exact status retained for Platform Engineering; Data Platform captured successful retrieval of HTML and content hashes without retaining the exact numeric code. Static HTML policy-link check and root policy existence; no fresh external reference or full legal/semantic audit.",
+  "merge_commit": "c794e407d89eb1c62346cd9c8f8d085b051be2a3",
+  "workflow_runs": {
+    "publication": 53229533723,
+    "attribution_pr": 53229455032,
+    "attribution_main": 53229533651
+  },
+  "note": "Existing protections retained. PE Pages branch retains direct-push capability; policy check runs on PR and post-push; DPE policy gate blocks build artifact upload/deployment on failure. The 615 unresolved external references remain in the prior report."
+}
