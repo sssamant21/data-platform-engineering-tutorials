@@ -1,0 +1,44 @@
+id,url,status,destination,words,raw_sha256
+1072,https://15445.courses.cs.cmu.edu/fall2024/notes/,HTTP Error 503: Service Unavailable,,0,
+1150,https://www.usenix.org/conference/atc12/technical-sessions/presentation/ongaro,HTTP Error 404: Not Found,,0,
+1432,https://registry.terraform.io/providers/snowflakedb/snowflake/2.25.0/docs,200,https://registry.terraform.io/providers/snowflakedb/snowflake/2.25.0/docs,10,e82fbca0ee5887e6aa39bc98555e05342bdf29de0c31a86b8928110d6fb31cbb
+1809,https://university.redis.io/,200,https://university.redis.io/,9,fd98835fe57acb72b500ee24ac435aeca214e21f613d2c8053819b80697a3441
+2270,https://docs.oracle.com/en/database/oracle/oracle-database/23/sqlrf/,HTTP Error 403: Forbidden,,0,
+2480,https://www.open.edu/openlearn/science-maths-technology/an-introduction-databases/content-section-0,HTTP Error 403: Forbidden,,0,
+2542,https://www.usenix.org/conference/osdi14/technical-sessions/presentation/ongaro,HTTP Error 404: Not Found,,0,
+292,https://www.postgresqltutorial.com/postgresql-tutorial/,HTTP Error 403: Forbidden,,0,
+3497,https://dl.acm.org/doi/10.1145/2463676.2463712,HTTP Error 403: Forbidden,,0,
+3796,https://www.cs.cmu.edu/~pavlo/courses/fall2024/,HTTP Error 404: Not Found,,0,
+400,https://www.khanacademy.org/computing/computer-programming/sql,200,https://www.khanacademy.org/computing/computer-programming/sql,2,cf520071b71cb7b3b535c54bc6a9b2e2a0c09c270920e37bfef3b9dbcfff2e63
+4160,https://raw.githubusercontent.com/redis/redis-py/master/docs/examples/examples_asyncio.ipynb,HTTP Error 404: Not Found,,0,
+4163,https://raw.githubusercontent.com/redis/redis-py/master/docs/examples/redis_commands.ipynb,HTTP Error 404: Not Found,,0,
+4191,https://www.postgresql.org/docs/current/tutorial-create.html,HTTP Error 404: Not Found,,0,
+4192,https://www.postgresql.org/docs/current/tutorial-createcluster.html,HTTP Error 404: Not Found,,0,
+4195,https://www.postgresql.org/docs/current/tutorial-insert.html,HTTP Error 404: Not Found,,0,
+4196,https://www.postgresql.org/docs/current/tutorial-query.html,HTTP Error 404: Not Found,,0,
+423,https://www.microsoft.com/en-us/research/publication/aries-a-transaction-recovery-method-supporting-fine-granularity-locking-and-partial-rollbacks-using-write-ahead-logging/,HTTP Error 404: Not Found,,0,
+544,https://www.cse.unsw.edu.au/~cs3311/23T3/,HTTP Error 403: Forbidden,,0,
+728,https://registry.terraform.io/providers/snowflakedb/snowflake/2.25.0/docs/resources/warehouse,200,https://registry.terraform.io/providers/snowflakedb/snowflake/2.25.0/docs/resources/warehouse,10,e82fbca0ee5887e6aa39bc98555e05342bdf29de0c31a86b8928110d6fb31cbb
+828,https://www.cs.umb.edu/~poneil/DBText.pdf,HTTP Error 404: Not Found,,0,
+bench,https://citeseerx.ist.psu.edu/document?doi=f7bfcf58a57862b35022e7dd4954b8c15e731fb5&repid=rep1&type=pdf#page=1,HTTP Error 404: Not Found,,0,
+bigbench,https://dblp.org/rec/conf/sigmod/GhazalRHRPCJ13.html,HTTP Error 503: Service Unavailable,,0,
+cmu,https://15445.courses.cs.cmu.edu/fall2024/,HTTP Error 503: Service Unavailable,,0,
+cmu1,https://15445.courses.cs.cmu.edu/fall2024/notes/01-relationalmodel.pdf,HTTP Error 503: Service Unavailable,,0,
+cmu2,https://15445.courses.cs.cmu.edu/fall2024/notes/02-modernsql.pdf,HTTP Error 503: Service Unavailable,,0,
+cmuSQL,https://15445.courses.cs.cmu.edu/fall2024/notes/02-modernsql.pdf#page=1,HTTP Error 503: Service Unavailable,,0,
+dbcourse,https://www.open.edu/openlearn/science-maths-technology/introduction-databases/content-section-0,HTTP Error 403: Forbidden,,0,
+khan,https://www.khanacademy.org/computing/computer-programming/sql-basics,200,https://www.khanacademy.org/computing/computer-programming/sql-basics,2,4176bf8259aa10a3bc484364244d58d8e6a1c399fbc4f9ba4dc099182e94dd4e
+sqlbook,https://opentextbc.ca/dbdesign01/chapter/chapter-16-sql-data-manipulation-language/,HTTP Error 403: Forbidden,,0,
+sqlcourse,https://www.khanacademy.org/computing/computer-programming/sql/sql-basics/v/welcome-to-sql,200,https://www.khanacademy.org/computing/computer-programming/sql/sql-basics/v/welcome-to-sql,2,fb8591d09caefb9c8e5ba8e4089ac50a3ddb4e1d64ff6853236b0b25a16229b7
+textbook,https://opentextbc.ca/dbdesign01/chapter/chapter-15-sql-structured-query-language/,HTTP Error 403: Forbidden,,0,
+unsw,https://cgi.cse.unsw.edu.au/~cs3311/23T3/,HTTP Error 403: Forbidden,,0,
+unswSQL,https://cgi.cse.unsw.edu.au/~cs3311/23T3/pracs/01/index.php,HTTP Error 403: Forbidden,,0,
+compression,https://avonmor.com/labs/kafka-message-compression-pt1/,HTTP Error 403: Forbidden,,0,
+compression2,https://medium.com/lydtech-consulting/kafka-message-compression-1-of-2-4b056a89a74f,HTTP Error 403: Forbidden,,0,
+postgres,https://medium.com/@danielonthenet/postgresql-replication-deep-dive-53b593243f3f,HTTP Error 403: Forbidden,,0,
+pubsub,https://emmanuelvalverderamos.substack.com/p/streaming-vs-pub-sub-and-the-architectural,HTTP Error 403: Forbidden,,0,
+fabric,https://learn.microsoft.com/en-us/fabric/enterprise/capacity-planning-troubleshoot-throttling,200,https://learn.microsoft.com/en-us/fabric/enterprise/capacity-planning-troubleshoot-throttling,3418,8dc39d1e27e97f60f8f90aef43a57be07e50fc35d39aaaaa04ff72caca6981ac
+outbox,https://habr.com/ru/articles/1072066/,200,https://habr.com/ru/articles/1072066/,6612,92e1c00b576406fb1ac95c3982d88f97821d6ee20fc99f0a385726b4658f5b7a
+openlearn,https://www.open.edu/openlearn/mod/oucontent/view.php?id=2786&printable=1,HTTP Error 403: Forbidden,,0,
+oraclepdf,https://docs.oracle.com/en/database/oracle/oracle-database/23/sqlrf/sql-language-reference.pdf,HTTP Error 403: Forbidden,,0,
+oracle23,https://docs.oracle.com/en/database/oracle/oracle-database/23/sqlrf/SELECT.html,HTTP Error 403: Forbidden,,0,
