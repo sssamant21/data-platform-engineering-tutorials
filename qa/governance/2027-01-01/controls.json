@@ -1,0 +1,140 @@
+{
+  "repository_control": {
+    "repository": "sssamant21/data-platform-engineering-tutorials",
+    "main_sha": "3299c53acda1a57321e881d30f1439f958ab8e77",
+    "files": [
+      {
+        "path": ".github/CODEOWNERS",
+        "blob_sha": "6075c9b93fa0e85a53608a23cdb927d81d2b66a0"
+      },
+      {
+        "path": ".github/workflows/tutorial-attribution.yml",
+        "blob_sha": "08d340c4fbd2396391bef12c12cb2d1d983e4831"
+      },
+      {
+        "path": "qa/attribution/check.py",
+        "blob_sha": "d7398298c79c4e8860837c30f3fb1243cd08b471"
+      },
+      {
+        "path": "qa/attribution/test_check.py",
+        "blob_sha": "4e6f99f0c7a30b7ed8788b7000776add954faa48"
+      },
+      {
+        "path": "qa/attribution/README.md",
+        "blob_sha": "d7c21c78f38c865de1a7c4f4db326ce84d5f8cf8"
+      },
+      {
+        "path": "portal/COPYRIGHT.md",
+        "blob_sha": "68bb3afb9bb5bf99583dc9fcad3fff3ae587c7af"
+      },
+      {
+        "path": "THIRD-PARTY-LICENSES.md",
+        "blob_sha": "8ccb0b6e17ae61d7d19355d5b962f9e495cbf837"
+      }
+    ],
+    "latest_attribution_run": [
+      {
+        "id": 53223163803,
+        "status": "completed",
+        "conclusion": "success"
+      }
+    ],
+    "delta_since_codeowners": [],
+    "branch_protection": {
+      "required_status_check": "Tutorial attribution check",
+      "main": true,
+      "force_push_allowed": false,
+      "deletion_allowed": false,
+      "require_pull_request_review": false,
+      "admin_bypass_retained": true,
+      "settings_url": "https://github.com/sssamant21/data-platform-engineering-tutorials/settings/branch_protection_rules/88547549"
+    }
+  },
+  "source_delta_since_prior_enforcement": [
+    {
+      "filename": ".github/CODEOWNERS",
+      "status": "added",
+      "additions": 21,
+      "deletions": 0,
+      "changes": 21,
+      "previous_filename": null
+    },
+    {
+      "filename": "portal/Apache-2.0.txt",
+      "status": "added",
+      "additions": 202,
+      "deletions": 0,
+      "changes": 202,
+      "previous_filename": null
+    },
+    {
+      "filename": "portal/finish.py",
+      "status": "modified",
+      "additions": 29,
+      "deletions": 0,
+      "changes": 29,
+      "previous_filename": null
+    },
+    {
+      "filename": "portal/index.html",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "changes": 2,
+      "previous_filename": null
+    },
+    {
+      "filename": "qa/attribution/reviews/2026-12-31-site-icons.json",
+      "status": "added",
+      "additions": 80,
+      "deletions": 0,
+      "changes": 80,
+      "previous_filename": null
+    },
+    {
+      "filename": "qa/attribution/reviews/2026-12-31-stylesheet-icons.json",
+      "status": "added",
+      "additions": 49,
+      "deletions": 0,
+      "changes": 49,
+      "previous_filename": null
+    }
+  ],
+  "latest_digest_checks": [
+    {
+      "path": "portal/finish.py",
+      "sha256": "cb2467ccdefec5389472845f6383d660ed5597c580e9b19edfb73873d4b3cfec",
+      "declared": "cb2467ccdefec5389472845f6383d660ed5597c580e9b19edfb73873d4b3cfec",
+      "match": true
+    },
+    {
+      "path": "portal/Apache-2.0.txt",
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "declared": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "match": true
+    },
+    {
+      "path": "portal/index.html",
+      "sha256": "a0723d37b1fabd1eb66b49fd0eda96360e17faef8814c320232cea6b92abbca4",
+      "declared": "a0723d37b1fabd1eb66b49fd0eda96360e17faef8814c320232cea6b92abbca4",
+      "match": true
+    }
+  ],
+  "postgresql023_latest_record_digest": "c32f9c450d45dcc30a10116fc2b01a00f933880862179281be958a65ae88aa1e",
+  "live_policy": {
+    "dpe": "Material Design Icons, GitHub Octicons, Font Awesome, Apache License",
+    "pe": "Inter Project Authors",
+    "apache_official_sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    "kafka_120": "Educational release; HOLD present"
+  },
+  "external_source_comparison": [
+    "https://www.apache.org/licenses/LICENSE-2.0.txt",
+    "https://pictogrammers.com/docs/general/license/",
+    "https://github.com/primer/octicons/blob/main/LICENSE",
+    "https://fontawesome.com/license/free"
+  ],
+  "limitations": [
+    "Font Awesome pinned version fetched notice via existing approved record; exact upstream 7.1.0 license URL could not be verified via web search.",
+    "No fresh exhaustive external corpus comparison; prior unchanged content not re-certified."
+  ]
+}
