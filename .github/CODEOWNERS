@@ -1,0 +1,21 @@
+# Ownership of governance controls; does not grant new repository access.
+# Require review from code owners in main's branch protection to enforce approvals.
+# Keep the owner able to maintain the repository; authors cannot approve their own PRs.
+
+# Protect the ownership file itself and all workflow definitions and PR templates.
+/.github/ @sssamant21
+
+# Protect the provenance checker, tests, guidance, and review evidence.
+/qa/attribution/ @sssamant21
+
+# Protect repository copyright policy and licensing notices.
+/README.md @sssamant21
+/portal/COPYRIGHT.md @sssamant21
+/THIRD-PARTY-LICENSES.md @sssamant21
+
+**/COPYRIGHT* @sssamant21
+**/LICENSE* @sssamant21
+**/LICENCE* @sssamant21
+**/NOTICE* @sssamant21
+**/COPYING* @sssamant21
+**/THIRD-PARTY-LICENSES* @sssamant21
