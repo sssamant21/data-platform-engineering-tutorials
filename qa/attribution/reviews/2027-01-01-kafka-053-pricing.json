@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "reviewer": "Surendra Samant",
+  "decision": "approved",
+  "review_summary": "Surendra Samant approved the Kafka 053 pricing clarification and publication in PR #85. The existing AWS citation moves beside the worked example.",
+  "items": [
+    {
+      "path": "kafka/edition-2/053-storage-forecasting-and-cloud-cost.md",
+      "sha256": "92f83dda2043f46f6da0a594cb9762154c16797d8c4d19f653ad9576f4e561b9",
+      "kind": "reference-only",
+      "summary": "Apply the within-cluster replication pricing rule to the exercise, separate the hypothetical $45.27 transfer cost and retain the checks for client and cross-cluster traffic.",
+      "sources": [
+        {
+          "url": "https://aws.amazon.com/msk/pricing/",
+          "revision": "Amazon MSK pricing, MSK Provisioned data transfer, reviewed 2027-01-01",
+          "material": "Pricing of replication traffic among brokers and between brokers and metadata nodes."
+        }
+      ]
+    }
+  ]
+}
