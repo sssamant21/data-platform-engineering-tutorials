@@ -1,0 +1,8 @@
+path,source,section,method,size,decision
+sql-tutorials/STATUS-TRACKER.md,3493,text,run,9,Masked alphanumeric identifier fragment
+sql-tutorials/labs/validation/SQL-STATIC-REVIEW-091-096-2026-11-15.md,3493,text,run,9,Masked alphanumeric identifier fragment
+snowflake/42-query-acceleration-service.md,728,code,run,10,Warehouse configuration field names
+snowflake/42-query-acceleration-service.md,728,code,run,10,Warehouse configuration field names
+snowflake/44-multi-cluster-warehouses-concurrency.md,728,code,stem,10,Warehouse configuration field names
+snowflake/44-multi-cluster-warehouses-concurrency.md,728,code,stem,10,Warehouse configuration field names
+kafka/edition-2/external-links.csv,3493,text,run,9,Masked alphanumeric identifier fragment
