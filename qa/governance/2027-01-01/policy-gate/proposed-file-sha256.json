@@ -1,0 +1,6 @@
+{
+  ".github/workflows/sql-tutorials-pages.yml": "6b3955dd91df144e713c43e085afc66132c4e8e3e5088ced65e7d0ae7b36ee09",
+  "portal/policy_links.py": "c9cdf59f264a9a9f759538b405f5c0f7ed183ed1de1e9d635ca403e28596a0f9",
+  "portal/policy_routes.txt": "17472ca8f53f1d87e1551c3f05c42d9b72d71648573337f1bdf6e82ba66f336a",
+  "portal/test_policy_links.py": "7c0995dec1969da9bb2998cf94486d00f7058640c35cc0025e9d3c50d1a6a9d2"
+}
