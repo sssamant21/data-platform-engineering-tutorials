@@ -1,0 +1,7 @@
+# Governance follow-up — 2027-01-01
+
+This is the follow-up to the first governance audit in the parent directory. The run revisits the prior 1,899 unique unverified external URLs and the entire prior live-route inventory. Counts for repository-specific external references overlap by URL and must not be added. See summary.json for observed counts and limitations, live-routes-*.csv for per-route HTTP/hash evidence, external-recheck-*.csv for prior/current reference evidence.
+
+Publication PR #38 in Platform Engineering added 276 visible policy links to supplemental OpenShift labs and runbooks, Python labs, and Infrastructure as Code lab indexes. GitHub reported successful Pages deployment and published tutorial regression at the exact merged commit, cf55efbca910cedec55128c64f72b91214ab70d9. The protected main branches were not changed by the publication PR. Existing core/tutorial text and route paths were not intentionally modified. No source export builder was modified; a future full regeneration of supplemental HTML must retain or reapply these links.
+
+This is a technical governance and reachability follow-up, not a legal clearance, plagiarism certification, source-content comparison, or runtime lab certification. External denials, throttling and transport failures remain open; do not call them broken without positive evidence. A successful HTTP result does not establish accuracy, licensing or support for claims.
